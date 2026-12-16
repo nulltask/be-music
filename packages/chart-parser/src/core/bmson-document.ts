@@ -1,5 +1,10 @@
 import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { readBmsonExtraFields } from './bmson-extra-fields.ts';
+import {
+  countBmsonExtensionValues,
+  listBmsonExtensionLaneNotes,
+  pushBmsonExtensionEvents,
+} from './bmson-extension-events.ts';
 import { applyBmsonHeaderFields } from './bmson-header-fields.ts';
 import {
   createEmptyJSON,
@@ -142,7 +147,10 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   // too: a mine on a lane no playable note uses still gets that lane instead of being dropped.
   const keyChannels = normalizeBmsonKeyChannels(document.key_channels);
   const mineChannels = normalizeBmsonMineChannels(document.mine_channels);
-  const laneMap = buildBmsonLaneMap([...soundChannels, ...keyChannels, ...mineChannels], json.bmson.info.modeHint);
+  const laneMap = buildBmsonLaneMap(
+    [...soundChannels, ...keyChannels, ...mineChannels, ...listBmsonExtensionLaneNotes(document)],
+    json.bmson.info.modeHint,
+  );
   const bpmEvents = normalizeBmsonBPMEvents(document.bpm_events);
   const stopEvents = normalizeBmsonStopEvents(document.stop_events);
   // Spec: `stop_events.duration` is measured in **pulses** at the chart's `resolution`. The downstream timing resolver
@@ -188,6 +196,7 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     countDistinctValues(bpmValues),
     countDistinctValues(stopUnits),
     countDistinctValues(scrollRates),
+    ...countBmsonExtensionValues(document),
   ]);
   if (keyBase === 62) {
     json.bms.base = 62;
@@ -354,6 +363,9 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
       ...(scrollFieldsByPulse.get(y)?.extraFields ? { bmson: { ...scrollFieldsByPulse.get(y) } } : {}),
     });
   });
+
+  // KaleidBeat's fields for its BMS channels (`text_events`, `potion_notes`, `dummy_notes`, ...).
+  pushBmsonExtensionEvents(json, document, { keyBase, laneMap, positionResolver });
 
   json.events = sortAndNormalizeEvents(json.events, keyBase, true);
   return json;

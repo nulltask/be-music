@@ -1,6 +1,6 @@
 import { normalizeObjectKey, type BeMusicEvent } from '@be-music/chart-source';
 import { classifyExtensionChannel } from './extension-channels.ts';
-import { resolveChartLongNoteMode } from './note-rules.ts';
+import { isLongNoteMode, resolveChartLongNoteMode } from './note-rules.ts';
 import type { ResolvedNote, ResolvedNoteContext } from './resolved-notes.ts';
 
 const BASE62_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -20,12 +20,13 @@ export function resolvePotionRecovery(potionEvent: Pick<BeMusicEvent, 'value'>, 
 }
 
 /**
- * Resolves KaleidBeat's potion notes (`Fx` / `Gx`) on the lane they sit on, with their gauge recovery. BMS only:
- * a bmson chart has no such channel.
+ * Resolves KaleidBeat's potion notes (`Fx` / `Gx`) on the lane they sit on, with their gauge recovery: a bmson
+ * `potion_notes` entry's exact `recovery`, else the object value. BMS and bmson (whose parser writes these channels
+ * for KaleidBeat's `potion_notes`).
  */
 export function resolvePotionNotes(context: ResolvedNoteContext): ResolvedNote[] {
   const potions: ResolvedNote[] = [];
-  if (context.json.sourceFormat !== 'bms') return potions;
+  if (!readsExtensionChannels(context)) return potions;
   for (const event of context.sortedEvents) {
     const placed = classifyExtensionChannel(event.channel);
     if (placed?.kind !== 'potion' || isRest(event)) continue;
@@ -36,7 +37,7 @@ export function resolvePotionNotes(context: ResolvedNoteContext): ResolvedNote[]
       beat,
       seconds: context.timing.beatToSeconds(beat),
       sampleKey: normalizeObjectKey(event.value, context.idBase),
-      recovery: resolvePotionRecovery(event, context.idBase),
+      recovery: event.bmson?.recovery ?? resolvePotionRecovery(event, context.idBase),
       event,
     });
   }
@@ -46,11 +47,12 @@ export function resolvePotionNotes(context: ResolvedNoteContext): ResolvedNote[]
 /**
  * Resolves KaleidBeat's dummy notes (`Hx`-`Ox`): objects drawn like the note they copy and never judged. A dummy long
  * note (`Jx` / `Kx`) is a start and end pair on its lane, as `#LNTYPE 1` pairs `5x` / `6x` objects, and takes the
- * chart's long-note mode for its look; a start nothing ends is a dummy tap. Sorted by beat. BMS only.
+ * chart's long-note mode for its look, or the type a bmson `dummy_notes` entry gives (`t`); a start nothing ends is a
+ * dummy tap. Sorted by beat. BMS and bmson.
  */
 export function resolveDummyNotes(context: ResolvedNoteContext): ResolvedNote[] {
   const dummies: Array<{ -readonly [Key in keyof ResolvedNote]: ResolvedNote[Key] }> = [];
-  if (context.json.sourceFormat !== 'bms') return dummies;
+  if (!readsExtensionChannels(context)) return dummies;
   let open: Map<string, (typeof dummies)[number]> | undefined;
   for (const event of context.sortedEvents) {
     const placed = classifyExtensionChannel(event.channel);
@@ -70,7 +72,8 @@ export function resolveDummyNotes(context: ResolvedNoteContext): ResolvedNote[] 
         start.kind = 'ln';
         start.endBeat = beat;
         start.endSeconds = context.timing.beatToSeconds(beat);
-        start.lnMode = resolveChartLongNoteMode(context.json);
+        const type = start.event.bmson?.t;
+        start.lnMode = isLongNoteMode(type) ? type : resolveChartLongNoteMode(context.json);
       }
       continue;
     }
@@ -87,6 +90,11 @@ export function resolveDummyNotes(context: ResolvedNoteContext): ResolvedNote[] 
     dummies.push(note);
   }
   return dummies;
+}
+
+/** BMS charts, and bmson charts, whose parser writes these channels for KaleidBeat's bmson fields. */
+function readsExtensionChannels(context: ResolvedNoteContext): boolean {
+  return context.json.sourceFormat === 'bms' || context.json.sourceFormat === 'bmson';
 }
 
 function isRest(event: BeMusicEvent): boolean {

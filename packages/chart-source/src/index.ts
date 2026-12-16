@@ -93,6 +93,11 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
    * read in base 36 is the damage) does not apply to it.
    */
   damage?: number;
+  /**
+   * The gauge recovery (a percentage) of a KaleidBeat potion read from a bmson `potion_notes[].recovery`, which may
+   * have a fraction the object value cannot hold. Only set on potion events; it wins over the object value.
+   */
+  recovery?: number;
 }
 
 export interface BeMusicEvent {
