@@ -233,8 +233,8 @@ function normalizeEventBmsonExtension(value: unknown): BeMusicEvent['bmson'] | u
   if (typeof raw.c === 'boolean') {
     extension.c = raw.c;
   }
-  // beatoraja bmson extension — per-note long-note type (1: LN, 2: CN, 3: HCN).
-  if (raw.t === 1 || raw.t === 2 || raw.t === 3) {
+  // beatoraja bmson extension — per-note long-note type (1: LN, 2: CN, 3: HCN; KaleidBeat adds 4: HLN).
+  if (raw.t === 1 || raw.t === 2 || raw.t === 3 || raw.t === 4) {
     extension.t = raw.t;
   }
   // Per-mine gauge damage — sourced from bmson `mine_channels[].notes[].damage`. 0 is a valid value (the chart authored

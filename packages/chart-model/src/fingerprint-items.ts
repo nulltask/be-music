@@ -46,6 +46,7 @@ import {
   variantUsesFreeZone,
 } from './resolved-notes.ts';
 import { collectScrollChanges, collectSpeedChanges } from './timelines.ts';
+import { isLongNoteMode } from './note-rules.ts';
 import {
   collectStopChanges,
   collectTempoChanges,
@@ -595,7 +596,7 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
   }
   const json = withEvents(context, events);
   const lnType = json.bmson.info.lnType;
-  const chartLongNoteType = lnType === 1 || lnType === 2 || lnType === 3 ? lnType : undefined;
+  const chartLongNoteType = isLongNoteMode(lnType) ? lnType : undefined;
   if (json.sourceFormat === 'bms') {
     // KaleidBeat's FREE ZONE objects (`SF`-`SI`): one item per object, on the lane named after its channel. The zones
     // they build and the notes inside them follow from these, the notes and the measure lengths.

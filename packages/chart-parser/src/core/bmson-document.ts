@@ -1,5 +1,6 @@
 import { resolveBmsonModeHintLayout } from '@be-music/chart-model';
 import { readBmsonExtraFields } from './bmson-extra-fields.ts';
+import { applyBmsonHeaderFields } from './bmson-header-fields.ts';
 import {
   createEmptyJSON,
   type BmsonMineChannelEntry,
@@ -129,6 +130,8 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     json.metadata.stageFile = json.bmson.info.eyecatchImage;
   }
   if (json.bmson.info.titleImage) json.metadata.titleImage = json.bmson.info.titleImage;
+  // KaleidBeat's fields for its BMS headers (`difficulty`, `midi_file`, `options`, `bga.poor_mode`, ...).
+  applyBmsonHeaderFields(json, document.info, document.bga);
 
   const soundChannels = normalizeBmsonSoundChannels(document.sound_channels);
   json.preservation.bmson.soundChannels = soundChannels;
@@ -226,9 +229,10 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
       };
       const noteLength = normalizeBmsonNoteLength(note.l);
       const noteContinue = typeof note.c === 'boolean' ? note.c : undefined;
-      // beatoraja bmson extension — per-note long-note type, only meaningful on actual long notes (`l > 0`).
+      // beatoraja bmson extension — per-note long-note type, only meaningful on actual long notes (`l > 0`); KaleidBeat
+      // adds `4` (HLN).
       const noteLongNoteType =
-        (note.t === 1 || note.t === 2 || note.t === 3) && noteLength !== undefined && noteLength > 0
+        (note.t === 1 || note.t === 2 || note.t === 3 || note.t === 4) && noteLength !== undefined && noteLength > 0
           ? note.t
           : undefined;
       if (
