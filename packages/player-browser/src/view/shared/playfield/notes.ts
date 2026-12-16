@@ -1,4 +1,5 @@
 import { chartDeclaredOptions } from '../../../chart/chart-declared-options.ts';
+import { resolvePlayfieldConstantDurationMs } from './constant-duration.ts';
 import { resolveConstantVisibility, resolveConstantAlpha } from '@be-music/player-scene-model';
 import { resolveNoteDisplaySeconds } from '@be-music/player-scene-model';
 import { resolveShownGuideKinds, showsAnyGuide } from '../../../chart/bpm-guide.ts';
@@ -72,7 +73,7 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   const currentBeat = ctx.play.currentBeat(displaySeconds);
   const constant = resolveConstantVisibility({
     enabled: ctx.options.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
-    durationMs: ctx.options.noteDurationMs,
+    durationMs: resolvePlayfieldConstantDurationMs(ctx, seconds),
     fadeMs: ctx.options.constantFadeMs,
     noSpeed: ctx.play.playState.view.hiSpeed.locked,
   });
