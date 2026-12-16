@@ -1,5 +1,6 @@
 import { SERVICE_CSS_HASH } from './styles.generated.ts';
 export type { BuildInfo } from './build-info.ts';
+export { localTimePresentation, type LocalTimePrecision } from './local-time-model.ts';
 export {
   configuredServiceOrigins,
   serviceOrigins,

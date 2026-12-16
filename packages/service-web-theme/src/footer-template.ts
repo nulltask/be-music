@@ -1,6 +1,7 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import type { BuildInfo } from './build-info.ts';
+import { localTimeTemplate } from './local-time-template.ts';
 import { publicBetaNotice } from './public-beta.ts';
 import type { Locale } from './locale.ts';
 import {
@@ -23,7 +24,7 @@ export function buildInfoTemplate(info?: BuildInfo): TemplateResult {
   const label = valid ? `${timestamp.slice(0, 19).replace('T', ' ')} UTC` : 'unknown';
   const revision = info.revision || 'unknown';
   return html`<span class="build-info"
-    >Built ${valid ? html`<time datetime=${timestamp}>${label}</time>` : label} · Revision
+    >Built ${valid ? localTimeTemplate({ at: timestamp, fallback: label, precision: 'minute' }) : label} · Revision
     <code title=${revision}>${revision.slice(0, 8)}</code></span
   >`;
 }
