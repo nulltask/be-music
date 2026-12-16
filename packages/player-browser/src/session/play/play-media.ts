@@ -202,6 +202,22 @@ export async function decodePlayAudio(
   const silent = isSilentJudgeTimingPlay(ctx.options);
   // A SILENT play decodes nothing, so it keeps no other chart's samples either.
   if (silent) ctx.options.audio?.chartSamples.release();
+  // A KaleidBeat `.bmd` chart's synthesizer sounds, rendered from a SoundFont. Keep pitch renders them at the play
+  // tempo's BPM instead of stretching them, so a gate still ends on its tick. The renders start now, while the
+  // browser decodes the samples off the main thread.
+  const synthesizing =
+    silent || ctx.preparedChart === undefined
+      ? undefined
+      : loadBMDSynthSamples({
+          audioContext: ctx.audioContext,
+          resolved: ctx.preparedChart.resolvedChart,
+          source: ctx.source,
+          chartPath: ctx.chart.chartPath,
+          bpmScale: pitchMode === 'keep-pitch' ? (ctx.playbackTempo ?? ctx.tempo) : 1,
+          isCancelled: () => ctx.disposed,
+        });
+  // Awaited below; a failure of the samples first must not leave its rejection unhandled.
+  synthesizing?.catch(() => undefined);
   const stretched =
     !silent &&
     (await loadPlaySamples({
@@ -221,19 +237,10 @@ export async function decodePlayAudio(
       // The chart played last keeps its decodes in the audio service, so a quick retry skips decoding them.
       ...(ctx.options.audio !== undefined ? { sampleCache: ctx.options.audio.chartSamples } : {}),
     }));
-  // A KaleidBeat `.bmd` chart's synthesizer sounds, rendered from a SoundFont. Keep pitch renders them at the play
-  // tempo's BPM instead of stretching them, so a gate still ends on its tick.
   ctx.synthesizedSamples = undefined;
   ctx.synthesizedVoices = undefined;
-  if (!silent && ctx.preparedChart !== undefined) {
-    const synthesized = await loadBMDSynthSamples({
-      audioContext: ctx.audioContext,
-      resolved: ctx.preparedChart.resolvedChart,
-      source: ctx.source,
-      chartPath: ctx.chart.chartPath,
-      bpmScale: pitchMode === 'keep-pitch' ? (ctx.playbackTempo ?? ctx.tempo) : 1,
-      isCancelled: () => ctx.disposed,
-    });
+  if (synthesizing !== undefined) {
+    const synthesized = await synthesizing;
     if (synthesized !== undefined && !ctx.disposed) {
       ctx.synthesizedSamples = synthesized.byEvent;
       ctx.synthesizedVoices = synthesized.voiceByEvent;
