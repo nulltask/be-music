@@ -54,6 +54,9 @@ export async function synthesizeChartBMDSounds(
   for (const render of plan.renders) {
     throwIfAborted(signal);
     sounds.set(render.id, renderBMDSound(render.definition, { soundBank, sampleRate, bpm: render.bpm }));
+    // Each render's synthesizer queues a promise job that holds it, some megabytes, until the job runs. Without a
+    // pause here every synthesizer of the chart stays alive until the last sound is done.
+    await Promise.resolve();
   }
   const byEvent = new Map<BeMusicEvent, SynthesizedSound>();
   for (const [event, render] of plan.renderByEvent) byEvent.set(event, sounds.get(render.id)!);
