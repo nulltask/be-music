@@ -29,6 +29,7 @@ How beatoraja and other players read the same fields is compared in [BMS / bmson
 - [x] Root: `bpm_events`
 - [x] Root: `stop_events`
 - [x] Root: `scroll_events` (beatoraja extension), read as BMS `#SCROLL` (channel `SC`)
+- [x] Root: KaleidBeat's `text_events`, `judge_rank_events`, `speed_events`, `potion_notes`, `dummy_notes`, `dummy_mine_notes` and `dummy_potion_notes`, read as the BMS channels they stand for
 - [x] Root: `bga`
 - [x] Preserve beatoraja `bga_sequence` and event `id_set` / `condition` / `interval` through parsing, cloning, Be-Music JSON and bmson output
 - [x] Drive sequence/conditional-event selection from engine judgments and restore it during AUTO/replay seek
@@ -144,7 +145,7 @@ The resolved note carries `endSoundEvent`. Manual LN plays it when a held tail c
 
 ## Fields read by implementation (parser)
 
-- Root: `version`, `lines`, `resolution`(compatible), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja extensions), `bpm_events`, `stop_events`, `bga`
+- Root: `version`, `lines`, `resolution`(compatible), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja extensions), `bpm_events`, `stop_events`, `bga`; KaleidBeat's `text_events`, `judge_rank_events`, `speed_events`, `potion_notes`, `dummy_notes`, `dummy_mine_notes`, `dummy_potion_notes` ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#bmson))
 - `scroll_events[]`: `y`, `rate`
 - `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension); KaleidBeat's `difficulty`, `comment`, `midi_file`, `chara_file`, `loading_image`, `ready_image`, `decide_music`, `playstop_music`, `result_music`, `result_clear_music`, `result_fail_music`, `result_first_music`, `song_sound_mode`, `options`, `enable_constant`, `enable_forecast`, `display_invisible`, `target_hash` ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#bmson))
 - `sound_channels[].notes[]`: `x`, `y`, `l`, `c`, `t`, `up` (beatoraja extensions)
@@ -219,6 +220,7 @@ flowchart TD
 - Original array of `bpm_events` is kept in `preservation.bmson.bpmEvents`
 - Original array of `stop_events` is kept in `preservation.bmson.stopEvents`
 - The beatoraja extension `scroll_events` is converted to `bms.scroll` (the `#SCROLLxx` table, one key per distinct `rate`) + channel `SC`, so it plays through the BMS SCROLL machinery (scroll timeline, lane distances, green number). A rate holds until the next scroll event, as `#SCROLL` does; of several events on one `y` the last one in the list wins, as in beatoraja. Any finite `rate` is kept, zero and negative included; an entry without a finite `y` or `rate` is skipped. The authored array is kept in `preservation.bmson.scrollEvents` (left out when there is none)
+- KaleidBeat's fields for its BMS channels become those channels' objects: `text_events` → `99` and `resources.text`, `judge_rank_events` → `A0` and `bms.exRank`, `speed_events` → `SP` and `bms.speed` (of several events on one `y` the last one in the list wins), `potion_notes` → `Fx` / `Gx` with the exact `recovery` on `event.bmson.recovery`, `dummy_notes` → `Hx` / `Ix`, or a `Jx` / `Kx` start and end for `l > 0` with `t` on the start, `dummy_mine_notes` → `Lx` / `Mx`, `dummy_potion_notes` → `Nx` / `Ox`. The lanes go through the same lane map as the notes. The authored arrays stay in the root's unknown fields, which the bmson writer puts back; it reads none of these channels and reports no loss for them
 - beatoraja's bmson decoder gives the timelines it creates for later objects a scroll of 1.0 instead of the current rate (`BMSONDecoder.getTimeLine`, L588-606), so there a rate can fall back to 1.0 at the next note before the next scroll event. Be-Music keeps the rate until the next scroll event, as BMS charts and the extension's intent have it; on the gimmick chart checked (safe_state) the two readings drew the same
 - Original array of `sound_channels` is kept in `preservation.bmson.soundChannels`
 - The beatoraja extensions are read as jbms-parser (beatoraja) reads them. Both go through the same `mode_hint` lane map as `sound_channels`; a note whose `x` has no lane is dropped. Their WAVs are registered after `sound_channels`, `key_channels` first, then `mine_channels`
@@ -264,6 +266,7 @@ flowchart TD
 | `judge_rank`         | `#DEFEXRANK` with the same value (same unit, `100` = NORMAL), when positive; no `#RANK`                                                                                                                                                                                                                                         |
 | `total`              | Not written. bmson `total` is a percentage of the player's default TOTAL, which depends on the note count and the player, so no absolute `#TOTAL` is exact; the BMS default applies, which is what bmson's default `100` means                                                                                                  |
 | `scroll_events`      | `#SCROLLxx` (one per distinct rate) and `SC` objects                                                                                                                                                                                                                                                                            |
+| KaleidBeat fields    | `text_events`, `judge_rank_events`, `speed_events`, `potion_notes` and the `dummy_*` fields become `#TEXTxx` and `99`, `#EXRANKxx` and `A0`, `#SPEEDxx` and `SP`, and the `F`–`O` objects (a potion's value is its recovery, rounded, in base 36)                                                                               |
 | `c`, `up`            | Lost: BMS has no sample slicing or LN end sound                                                                                                                                                                                                                                                                                 |
 
 The other direction (BMS → bmson) is in the list above: long notes become `l`, `#LNMODE` becomes `info.ln_type`, a mine's base-36 value becomes `damage`, and `#TOTAL` is not written. A chart converted BMS → bmson → BMS keeps its long notes (as `#LNTYPE 1` pairs) and its mine damage.

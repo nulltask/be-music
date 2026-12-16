@@ -78,6 +78,8 @@ The spec has no mines. beatoraja defines two extension arrays [V] ([Bmson.java][
 
 Be-Music reads them as beatoraja does: `mine_channels` become mines (`D` / `E` channels) keeping `damage`, with zero damage when it is missing, and `key_channels` become invisible notes (`3x` / `4x`) ([`bmson-document.ts`][bm-bmson-document], [`note-rules.ts`][bm-note-rules]). Unlike beatoraja, Be-Music keeps a mine inside a long note or on a position that already has a note, as LR2 keeps such BMS mines ([§2.6](./format-compat-bms.md#26-mines), [`resolved-notes.ts`][bm-resolved-notes]). Qwilight reads `mine_channels` as traps [V].
 
+KaleidBeat adds `potion_notes`, which restore the gauge, and `dummy_notes`, `dummy_mine_notes` and `dummy_potion_notes`, which are drawn and never judged [C]. Be-Music reads them as the BMS potion and dummy channels ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#bmson)).
+
 ### 3.6 `judge_rank`
 
 The spec (L331-347) leaves the window to the player: the default `100` is the player's default window, and the percentage reading is marked non-normative. Its example uses LR2's `#RANK 2` windows. Players split into two readings, so no single value judges the same everywhere:
