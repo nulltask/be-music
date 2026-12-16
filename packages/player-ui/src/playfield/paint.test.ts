@@ -268,7 +268,7 @@ describe('playfield painters', () => {
     ]);
   });
 
-  it('draws a FREE ZONE as a band with edge lines under the scratch notes inside it', () => {
+  it('draws a FREE ZONE as a filled band, with no edge lines, under the scratch notes inside it', () => {
     const ctx = recorder();
     paintNotes(ctx, {
       measureLines: [],
@@ -277,14 +277,10 @@ describe('playfield painters', () => {
       notes: [{ kind: 'scratch', x: 0, w: 30, y: 60 }],
       freeZones: [{ kind: 'scratch', x: 0, w: 30, top: 20, bottom: 100, alpha: 0.5 }],
     });
-    expect(ctx.calls.slice(0, 3)).toEqual([
-      'fillRect 0,20,30,80 #ffffff 0.11',
-      'fillRect 0,20,30,2 #ffffff 0.4',
-      'fillRect 0,98,30,2 #ffffff 0.4',
-    ]);
+    expect(ctx.calls[0]).toBe('fillRect 0,20,30,80 #ffffff 0.11');
     // The scratch note inside it draws over the band.
     expect(ctx.calls.at(-1)).toMatch(/^fillRect 0,\d+,30,\d+ /);
-    expect(ctx.calls).toHaveLength(4);
+    expect(ctx.calls).toHaveLength(2);
   });
 
   it('draws measure lines under the notes and mines unlike playable notes', () => {
