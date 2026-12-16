@@ -42,7 +42,8 @@ export function parseURLMediaParams(href: string): URLMediaParams {
 /**
  * Whether the start screen opens with the drop card. A link that brings charts of its own skips it, since the card asking
  * for a folder would only cover them: a Registry play link (`?release=`), a Registry add link (`/library/add`) and a
- * chart archive (`?music=`). A skin archive alone (`?skin=`) brings no charts and keeps the card.
+ * chart archive (`?music=`). A skin archive alone (`?skin=`) brings no charts and keeps the card. The add dialog brings
+ * the card back when it closes without its target in the library.
  */
 export function opensDropPromptAtLaunch(href: string): boolean {
   const media = parseURLMediaParams(href);
