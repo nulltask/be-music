@@ -23,7 +23,7 @@ import type { ScanChart, ScanReport } from '../scan/analyze.ts';
 import { scoreboardChartURL, scoreboardChartsetURL } from '../http/scoreboard-origin.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
-import { formatBytes } from './format.ts';
+import { formatBytes, formatDate, withValue } from './format.ts';
 import { grantControl } from './package-pages.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
@@ -46,19 +46,12 @@ const FILE_SECTION_STATES: ReadonlySet<DraftState> = new Set(['DRAFT', 'UPLOADIN
 export const showsFileSection = (state: DraftState) => FILE_SECTION_STATES.has(state);
 
 /** A live status with a visual indicator. Its text describes what the Registry is doing. */
-function waitingStatus(message: string, muted = false) {
+function waitingStatus(message: string | TemplateResult, muted = false) {
   return html`<p class=${waitingStatusClass(muted)} role="status">
     <span class=${WAITING_RING_CLASS} aria-hidden="true"></span>
     ${message}
   </p>`;
 }
-
-const formatDate = (iso: string, locale: Locale) =>
-  new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(iso));
 
 const stateBadge = (t: PageText, state: DraftState) =>
   html`<span class="badge" data-variant=${state === 'NEEDS_FIX' || state === 'FAILED' ? 'destructive' : 'secondary'}
@@ -505,7 +498,7 @@ function scanStatus(t: PageText, locale: Locale, input: DraftPageInput) {
       // Put off after a passing failure: it says when it runs again, and can be run now.
       return job.retryAt === null
         ? html`${waitingStatus(t.scanQueued)} ${cancel}`
-        : html`${waitingStatus(t.jobDeferred(formatDate(job.retryAt, locale)))} ${retry} ${cancel}`;
+        : html`${waitingStatus(withValue(t.jobDeferred, formatDate(job.retryAt, locale)))} ${retry} ${cancel}`;
     case 'running':
       return html`${waitingStatus(t.scanning)} ${jobProgressView(t, job)} ${cancel}`;
     case 'failed':
@@ -730,10 +723,9 @@ function registrationOptions(
         ${
           declaration === null
             ? t.notDeclared
-            : t.declared(
-                t.roles[declaration.role],
+            : withValue(
+                (at) => t.declared(t.roles[declaration.role], at, declaration.termsVersion),
                 formatDate(declaration.declaredAt, locale),
-                declaration.termsVersion,
               )
         }
       </p>
@@ -1038,7 +1030,8 @@ function prepareStatus(t: PageText, locale: Locale, input: DraftPageInput) {
   switch (job.state) {
     case 'queued':
       if (job.retryAt !== null) {
-        return html`${waitingStatus(t.jobDeferred(formatDate(job.retryAt, locale)))} ${form('retry')} ${form('cancel')}`;
+        return html`${waitingStatus(withValue(t.jobDeferred, formatDate(job.retryAt, locale)))} ${form('retry')}
+        ${form('cancel')}`;
       }
     // falls through
     case 'running':
@@ -1150,7 +1143,9 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
   if (release !== undefined && release !== null) {
     const state =
       release.state === 'yanked'
-        ? t.publish.yanked(release.yankedAt === null ? '' : formatDate(release.yankedAt, locale))
+        ? release.yankedAt === null
+          ? t.publish.yanked('')
+          : withValue(t.publish.yanked, formatDate(release.yankedAt, locale))
         : release.held
           ? t.publish.held
           : t.publish.published(release.revision, t.publish.visibilities[release.visibility]);

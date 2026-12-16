@@ -16,17 +16,13 @@ import {
 } from '../publishers/teams.ts';
 import { TEAMS_PATH, teamManagePath, type PageContent } from './layout.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
+import { formatDate } from './format.ts';
 
 const card = (id: string, title: string, body: TemplateResult) =>
   html`<section class="card" data-size="sm" aria-labelledby=${`${id}-heading`} id=${id}>
     <header><h2 id=${`${id}-heading`}>${title}</h2></header>
     <section class="grid gap-4">${body}</section>
   </section>`;
-
-const formatDate = (iso: string, locale: Locale) =>
-  new Intl.DateTimeFormat(locale === 'ja' ? 'ja-JP' : 'en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(iso),
-  );
 
 const status = (message: string | undefined) =>
   message === undefined ? nothing : html`<p class="text-sm" role="status">${message}</p>`;
@@ -178,7 +174,7 @@ function memberRow(t: PublisherText, locale: Locale, input: TeamManageInput, mem
         : publisherLabel({ kind: 'artist', slug: member.artist.slug, name: member.artist.displayName }, input.issuer),
     href: member.artist === null ? undefined : publisherPath(member.artist),
     titleHint: member.artist?.displayName,
-    details: [self ? t.you : nothing, t.roles[member.role], formatDate(member.joinedAt, locale)],
+    details: [self ? t.you : nothing, t.roles[member.role], formatDate(member.joinedAt, locale, true)],
     extra:
       !editable && !removable
         ? nothing
@@ -332,7 +328,7 @@ function invitationsCard(t: PublisherText, locale: Locale, input: TeamManageInpu
                     ${publisherLabel({ kind: 'artist', slug: invitation.invitee.slug, name: invitation.invitee.displayName }, input.issuer)}
                     <span class="text-muted-foreground"
                       >@${invitation.invitee.slug} · ${t.roles[invitation.role]} · ${t.expires}
-                      ${formatDate(invitation.expiresAt, locale)}</span
+                      ${formatDate(invitation.expiresAt, locale, true)}</span
                     >
                   </li>`,
               )}
