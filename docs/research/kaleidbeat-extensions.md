@@ -32,6 +32,7 @@ The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` or `MIX`: whether those sounds replace the player's or play with them. | Supported; see [Chart system sounds](#chart-system-sounds).                                                                                                                                                                                                                                                                        |
 | `#BGAOVERFLOW`                                                                                           | Draws the BGA past its frame.                                                      | Kept (`bgaOverflow`); the BGA stays in its frame.                                                                                                                                                                                                                                                                                  |
 | `#TARGETHASH`                                                                                            | The SHA-256 of the chart a difficulty patch belongs to.                            | Kept (`targetHash`); not used.                                                                                                                                                                                                                                                                                                     |
+| `#4K`, `#6K`                                                                                             | A Qwilight 4-key or 6-key chart without a scratch.                                 | Kept (`keyMode`) and written back; the lanes in use still decide the lane mode. See [Key modes and the foot pedal](#key-modes-and-the-foot-pedal).                                                                                                                                                                                 |
 | `#SOUNDFONT`, `#WAVxx` with a synth definition (`.bmd`)                                                  | The SoundFont and the notes to synthesize.                                         | Supported; see [`.bmd` synthesis](#bmd-synthesis). `soundFont` keeps the header, and the `#WAVxx` text is kept as a sample path.                                                                                                                                                                                                   |
 | `#MAKER`                                                                                                 | Contributors other than the artist, read like `#SUBARTIST`.                        | Kept in `metadata.extras`, and shown as the sub-artist when the chart has no `#SUBARTIST`. **[I]**                                                                                                                                                                                                                                 |
 
@@ -206,6 +207,13 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 
 `17` / `27` are judged zones too. They are merged by BM98's rule instead and judged as above ([Player specification, FREE ZONE](../player-spec.md#free-zone)).
 
+## Key modes and the foot pedal
+
+- **`#4K` / `#6K`.** Qwilight's 4-key and 6-key charts are written on the 7-key channels without the middle keys: a 4K chart on keys 1, 2, 4 and 5, a 6K chart on keys 1, 2, 3, 5, 6 and 7. Be-Music keeps the header in `bms.keyMode` and writes it back. The lanes in use still decide the lane mode, so a 4K chart plays as 5 KEY and a 6K chart as 7 KEY, with the middle lanes empty. KaleidBeat plays them the same way with a 7KEYS skin (or a 5KEYS skin for 4K), or with no skin set. **[C]**
+- **4KEYS and 6KEYS skins (types 22 and 23).** Not implemented. Such a skin draws keys 1 to N packed from the left. Be-Music has no 4-key or 6-key lane layout, and it does not load a play skin of either type.
+- **Foot pedal on channel `26`** (the DSC and FPP charts). The pedal is on the 2P scratch channel, and the 2P keys are empty. Be-Music reads such a chart as 10 or 14 KEY by its lanes and plays the pedal on the 2P scratch lane, as KaleidBeat does with a 14KEYS or 10KEYS skin. **[C]** KaleidBeat's FOOTPEDAL layout (keys 1 to 7, the pedal, the scratch), its skin type 19 and its key config are not implemented.
+- **Foot pedal on channel `17`** (the nanasi charts; `57` for a long note). KaleidBeat reads `17` as the pedal only when the file or folder name contains `FP` or `pedal`, `17` has objects and the 2P side is empty. Be-Music keeps the LR2 reading: an object on `17` is a FREE ZONE note in 5 and 7 KEY ([FREE ZONE](#free-zone)). Which notes can be judged follows LR2 in every ruleset, and a file name does not change it. **[I]**
+
 ## `#OPTION` words
 
 The words are read in any case, separated by whitespace or commas, several to a line; `-` and `_` inside a word are ignored (`display_invisible`). A value with a source prefix (`774:`, `charatbeatHDX:`) is never read as KaleidBeat words, so those declarations keep their meaning. A word KaleidBeat does not define gets the `unsupported-option` diagnostic and the rest of the line still applies. A word used through `#CHANGEOPTIONxx` is `initial-only-option`.
@@ -307,7 +315,7 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 
 ## Open questions
 
-- KaleidBeat reads `#4K` / `#6K` as key-mode overrides. Be-Music keeps them as unknown headers.
+- The 4KEYS, 6KEYS and FOOTPEDAL play modes and their skin types (22, 23 and 19) need lane layouts Be-Music does not have.
 - `#CONDITIONAL` needs the judge core and the replay to carry live conditions.
 - `#BGAOVERFLOW` is not implemented.
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
