@@ -2,7 +2,7 @@ import { resolveConstantDurationMs, type ChartConstantLatch } from '../../chart/
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import type { BGAFeed } from '../../media/bga-camera.ts';
-import type { BGAOpacityTimelines } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 import { collectBPMGuideEvents, type BPMGuideKinds } from '../../chart/bpm-guide.ts';
 import { DisplayAreaInfoOverlay, resolveDisplayAreaLabels } from '../shared/display-area-info.ts';
 import { BPMChangeWarningOverlay } from '../shared/bpm-change-warning.ts';
@@ -182,6 +182,8 @@ export interface BeatorajaPlayRuntime {
   readonly bgaLayerTextures: ReadonlyMap<string, Texture>;
   readonly bgaVideos: ReadonlyMap<string, { video: HTMLVideoElement }>;
   readonly poorBGAMode?: 0 | 1 | 2;
+  /** KaleidBeat's BGA overflow, set once the BGA has loaded. */
+  readonly bgaOverflow?: BGAOverflow;
   readonly bgaTimeline: {
     base: BGACue[];
     layer: BGACue[];
@@ -513,6 +515,7 @@ export class BeatorajaPlayView implements PlayView {
       videos: new Map([...play.bgaVideos].map(([key, { video }]) => [key, video] as const)),
       cues: play.bgaTimeline,
       poorBGAMode: play.poorBGAMode,
+      ...(play.bgaOverflow !== undefined ? { overflow: play.bgaOverflow } : {}),
       chartOptionProgram: this.options.chartOptionProgram,
       ...(nonstop !== undefined && play.nonstopBGATimelines !== undefined
         ? { nonstop: { stages: nonstop.stages, timelines: play.nonstopBGATimelines } }
