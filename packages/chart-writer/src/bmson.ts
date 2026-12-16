@@ -1,4 +1,4 @@
-import { resolveLandmineDamage } from '@be-music/chart-model';
+import { resolveLandmineDamage, resolveLandmineDamageBase } from '@be-music/chart-model';
 import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source';
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
@@ -951,7 +951,7 @@ function resolveBMSLongNotesForBmsonOutput(json: BeMusicJSON): BMSLongNotesForBm
  */
 function resolveMineDamageForBmsonOutput(json: BeMusicJSON, event: BeMusicEvent, idBase: 36 | 62): number | undefined {
   if (json.sourceFormat === 'bmson') return event.bmson?.damage;
-  return resolveLandmineDamage(event, idBase, json.sourceFormat);
+  return resolveLandmineDamage(event, idBase, json.sourceFormat, resolveLandmineDamageBase(json));
 }
 
 /**
