@@ -1,5 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
-import { isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
+import { CLEAR_LAMPS, isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
 import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 // The play route: the play screen (`createPlayScene`), whichever family draws it. A chart plays at once (no decide
 // screen, a retry, F5, a course stage, a NONSTOP run or a replay): the select screen goes off the stage, kept, the play
@@ -685,6 +685,10 @@ export class PlayRoute {
         : {}),
       ...(replay !== undefined ? { replay } : {}),
       ...(overrides.preResolved !== undefined ? { preResolved: overrides.preResolved } : {}),
+      // KaleidBeat `#CONDITIONAL` conditions read `LAMP`: the chart's best clear lamp as the play starts.
+      ...(replay === undefined
+        ? { conditionalLamp: CLEAR_LAMPS.indexOf(this.records.lookupChartBestRecord(chartEntry)?.lamp ?? 'NO_PLAY') }
+        : {}),
       audio: this.audio,
       sounds: this.familyKits.selectSoundSet(kit.family),
       host: this.sceneHost,
