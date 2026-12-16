@@ -24,13 +24,12 @@ export function renderLongNote(
   yEnd: number,
   drawBottom: number,
   visibilityAlpha = 1,
-  // The lane the note draws on: a FREE ZONE column draws with its side's scratch images.
-  channel: string = note.channel,
 ): void {
-  const state = ctx.play.longNotes.stateOf(note.channel, note.beat, note.judged);
+  const channel = note.channel;
+  const state = ctx.play.longNotes.stateOf(channel, note.beat, note.judged);
   // LR2 has no draining hell charge note: a note let go stays at half alpha whatever its gauge does after.
-  const alpha = resolveLongNoteAlpha(ctx.play.longNotes.holdStateOf(note.channel, note.beat, note.judged));
-  const releasedAtMs = state === 'dropped' ? ctx.play.longNotes.releasedAtMs(note.channel, note.beat) : undefined;
+  const alpha = resolveLongNoteAlpha(ctx.play.longNotes.holdStateOf(channel, note.beat, note.judged));
+  const releasedAtMs = state === 'dropped' ? ctx.play.longNotes.releasedAtMs(channel, note.beat) : undefined;
   const releasedElapsedMs = releasedAtMs === undefined ? undefined : Math.max(0, ctx.play.playClock() - releasedAtMs);
   // `yStart` / `yEnd` are the chart-time intersections with the judgement line. With the bottom-edge anchor
   // convention (matching LR2 / BMS): - LN_START's *bottom edge* sits at `yStart` (just-timing of the head) - LN_END's
