@@ -19,8 +19,9 @@ export function resolveLandmineGaugeEffect(
   landmineEvent: Pick<BeMusicEvent, 'value' | 'bmson'>,
   base: 36 | 62 = 36,
   sourceFormat: BeMusicSourceFormat = 'bms',
+  damageBase: 36 | 62 = 36,
 ): LandmineGaugeEffect {
-  const damage = resolveLandmineDamage(landmineEvent, base, sourceFormat);
+  const damage = resolveLandmineDamage(landmineEvent, base, sourceFormat, damageBase);
   return {
     objectValue: normalizeObjectKey(landmineEvent.value, base),
     damage,

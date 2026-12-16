@@ -110,6 +110,15 @@ describe('replay recorder', () => {
     expect(mineNote?.damage).toBe(resolveLandmineGaugeEffect({ value: '0A' }).damage);
   });
 
+  test("records a .bmd chart's mine damage read in base 62", () => {
+    const json = makeJSON();
+    json.bms.bmd = true;
+    json.bms.base = 62;
+    const chart = { ...makeChartData(), landmineNotes: [landmine('14', 0.75, '1a')] };
+    const replay = createReplayRecorder(makeRecorderOptions({ json, chart })).finalize({ summary: makeSummary() });
+    expect(replay.chart.notes.find((note) => note.type === 'mine')?.damage).toBe(62 + 36);
+  });
+
   test('stamps the engine version and keeps the host-declared recorder fields', () => {
     const bare = createReplayRecorder(makeRecorderOptions()).finalize({ summary: makeSummary() });
     expect(bare.recorder).toEqual({ engine: packageJSON.version });
