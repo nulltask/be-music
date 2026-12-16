@@ -95,7 +95,7 @@ KaleidBeat plays an HLN the same way in each of its judge modes. It is counted a
 
 A potion is the opposite of a mine: it restores the gauge.
 
-- The object value is the recovery in gauge percent, read as a number in the chart's object-ID base: base 36, or base 62 in a `#BASE 62` chart and in a `.bmd` chart. `00` is no object. KaleidBeat reads a mine's damage the same way; Be-Music keeps reading mine damage in base 36, as beatoraja does.
+- The object value is the recovery in gauge percent, read as a number in the chart's object-ID base: base 36, or base 62 in a `#BASE 62` chart and in a `.bmd` chart. `00` is no object. KaleidBeat reads a mine's damage the same way. Be-Music does so only in a `.bmd` chart, which no other player reads; in a `#BASE 62` chart it reads mine damage in base 36, as beatoraja does. **[I]**
 - It is taken when its lane is held as it crosses the judgment line. It changes no judgment, combo or score, is not counted as a note and gives no POOR. A potion that passes untaken is gone.
 - The gauge rises by the raw value, up to its maximum, whatever the gauge type. In Be-Music a gauge that takes no recovery (a bmson chart whose TOTAL is 0 under the specification reading) does not rise. **[I]**
 - It stays under the mine modifier REMOVE. LR2's EXTRA mode removes it, as it removes mines.
