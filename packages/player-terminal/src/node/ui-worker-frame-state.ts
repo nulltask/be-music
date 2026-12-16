@@ -100,6 +100,8 @@ export function createUIWorkerFrameState(options: CreateUIWorkerFrameStateOption
             continue;
           }
           target.judged = update.judged;
+          if (update.conditionalHidden === true) target.conditionalHidden = true;
+          else delete target.conditionalHidden;
           if (typeof update.visibleUntilBeat === 'number' && Number.isFinite(update.visibleUntilBeat)) {
             target.visibleUntilBeat = update.visibleUntilBeat;
           } else {

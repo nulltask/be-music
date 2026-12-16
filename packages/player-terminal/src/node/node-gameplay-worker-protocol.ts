@@ -70,6 +70,8 @@ export interface NodeGameplayWorkerInitData {
   json: BeMusicJSON;
   /** The `#RANDOM` / `#SWITCH` draws `json` was resolved with. */
   randomDraws?: RandomDraws;
+  /** The chart with every KaleidBeat `#CONDITIONAL` branch (`ResolvedPlayChart.conditionalChart`), when it has blocks. */
+  conditionalChart?: BeMusicJSON;
   mode: 'auto' | 'manual';
   autoScratch?: boolean;
   playOptions: NodeGameplayWorkerPlayOptions;

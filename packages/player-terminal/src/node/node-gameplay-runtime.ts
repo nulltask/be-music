@@ -27,6 +27,8 @@ export interface NodeGameplayRuntimeOptions {
   json: BeMusicJSON;
   /** The `#RANDOM` / `#SWITCH` draws `json` was resolved with, for the engine's RANDOM summary. */
   randomDraws?: RandomDraws;
+  /** The chart with every KaleidBeat `#CONDITIONAL` branch (`ResolvedPlayChart.conditionalChart`), when it has blocks. */
+  conditionalChart?: BeMusicJSON;
   mode: 'auto' | 'manual';
   autoScratch?: boolean;
   playOptions: NodeGameplayWorkerPlayOptions;
@@ -296,6 +298,7 @@ function createWorkerInitData(options: NodeGameplayRuntimeOptions): NodeGameplay
   return {
     json: options.json,
     ...(options.randomDraws !== undefined ? { randomDraws: options.randomDraws } : {}),
+    ...(options.conditionalChart !== undefined ? { conditionalChart: options.conditionalChart } : {}),
     mode: options.mode,
     autoScratch: options.autoScratch,
     playOptions: options.playOptions,
