@@ -195,6 +195,13 @@ export {
 } from './bmd-synthesis.ts';
 export { resolvePotionRecovery } from './potion-dummy-notes.ts';
 export {
+  detectBGAOverflow,
+  readBGAOverflowDeclaration,
+  resolveBGAOverflow,
+  type BGAOverflow,
+  type BGAOverflowEvidence,
+} from './bga-overflow.ts';
+export {
   OPTION_WORDS,
   parseOptionWordDeclaration,
   resolveOptionWordFlags,
