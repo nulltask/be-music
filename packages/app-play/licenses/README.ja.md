@@ -12,3 +12,5 @@ Help の **Acknowledgements** の一覧は、バンドルした各パッケー�
 | `signalsmith-stretch`            | [Signalsmith-Audio/signalsmith-stretch の `LICENSE.txt`](https://github.com/Signalsmith-Audio/signalsmith-stretch/blob/main/LICENSE.txt) |
 
 パッケージが自分で `LICENSE` を同梱するようになったら、そちらを使うので、ここの写しは消せます。
+
+一覧には、npm パッケージではないものも表示します。KaleidBeat の `.bmd` 譜面用の既定の SoundFont である GeneralUser GS で、ライセンスの本文は [`packages/audio-synth/licenses/GeneralUser-GS.txt`](../../audio-synth/licenses/GeneralUser-GS.txt) にあります（`vite.config.ts` の `assets`）。

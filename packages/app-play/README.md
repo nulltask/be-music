@@ -28,4 +28,12 @@ The Player Worker [`@be-music/worker-play`](../worker-play/README.md) serves thi
 pnpm --filter @be-music/app-play run cf:r2:push
 ```
 
+The default SoundFont of KaleidBeat `.bmd` charts is in the same bucket. The deploy workflow builds and uploads it when the bucket lacks the current build; to do it by hand, with `ffmpeg` on the `PATH`:
+
+```bash
+pnpm --filter @be-music/app-play run cf:r2:push:soundfont
+```
+
+The build keeps the source release in Be-Music's cache folder (`BE_MUSIC_SOUNDFONT_SOURCE_DIR` names another), so it is downloaded from its author's repository once.
+
 `build:cf` builds the player for the Worker, leaving the ffmpeg core out of Static Assets.

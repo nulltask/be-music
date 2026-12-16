@@ -93,5 +93,36 @@ jobs:
       - name: Deploy the Scoreboard
         run: pnpm --filter @be-music/app-scoreboard run "deploy$SUFFIX"
 
+      # The default SoundFont of KaleidBeat `.bmd` charts is not in the repository: it is built from the pinned
+      # GeneralUser GS release with FFmpeg's libvorbis and kept in the Player's R2 bucket (docs/adr/0057-bmd-synthesis.md).
+      # Like the ffmpeg core, it is synced only when the bucket lacks this build: the check reads one small object, so a
+      # deploy that leaves the font alone restores, installs and builds nothing.
+      - name: Check the default SoundFont
+        id: soundfont
+        run: pnpm --filter @be-music/app-play run "cf:r2:check:soundfont$SUFFIX"
+
+      # The source release comes from its author's repository. It is kept in the Actions cache under its SHA-256, so
+      # a build downloads it only when the pinned release changes or the cache has dropped it.
+      - name: Restore the SoundFont source
+        if: steps.soundfont.outputs.needed == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/soundfont-source
+          key: soundfont-source-${{ steps.soundfont.outputs.source }}
+
+      - name: Install FFmpeg
+        if: steps.soundfont.outputs.needed == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # Before the Player deploys, so the font is there when the new code asks for it. A failure does not hold the
+      # deploy back: without the font only the synthesizer sounds of `.bmd` charts are silent, and the next deploy
+      # tries again.
+      - name: Build and upload the default SoundFont
+        if: steps.soundfont.outputs.needed == 'true'
+        continue-on-error: true
+        env:
+          BE_MUSIC_SOUNDFONT_SOURCE_DIR: ${{ runner.temp }}/soundfont-source
+        run: pnpm --filter @be-music/app-play run "cf:r2:sync:soundfont$SUFFIX"
+
       - name: Deploy the Player
         run: pnpm --filter @be-music/worker-play run "deploy$SUFFIX"

@@ -15,6 +15,7 @@ import {
   parseBMSExBMP,
   parseBMSExWAV,
   parseBmsWAVCmd,
+  planBMDSynthesis,
   resolveBMSLongNotes,
   resolveChart,
   resolveChartPlayVariant,
@@ -37,7 +38,7 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const fixtureDir = resolve(rootDir, 'test/fixtures');
 const fixture = (name: string) => resolve(fixtureDir, name);
 
-const CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmson']);
+const CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmd', '.bmson']);
 
 describe('test/fixtures corpus', () => {
   test('every chart fixture parses off disk', async () => {
@@ -397,5 +398,31 @@ describe('test/fixtures corpus', () => {
     // Resolution is exclusive: an object from the branch that was not taken never survives.
     expect(first.events.some((event) => event.measure === 0 && event.channel === '29')).toBe(false);
     expect(last.events.some((event) => event.measure === 4 && event.channel === '11')).toBe(false);
+  });
+
+  test('kaleidbeat-frog-song.bmd plays nothing but synthesizer definitions, drum kit included', async () => {
+    const json = await parseChartFile(fixture('kaleidbeat-frog-song.bmd'));
+
+    expect(json.bms.bmd).toBe(true);
+    // Base 62 without `#BASE 62`: the half note `0A` and the eighth note `0a` are different slots.
+    expect(json.resources.wav['0A']).toBe('P0 N60 V100 G96 E0=127,96=40');
+    expect(json.resources.wav['0a']).toBe('P0 N60 V90 G24');
+    // `;` comments are cut from a definition.
+    expect(json.resources.wav.D3).toBe('D N42 V70 A80');
+
+    const resolved = resolveChart(json);
+    const plan = planBMDSynthesis(resolved)!;
+    // Every object that plays a sample plays a definition: the chart names no audio file.
+    expect(plan.renderByEvent.size).toBe(resolved.sampleTriggers.length);
+    expect(plan.soundFont).toBeUndefined();
+    // Sixteen slots at one BPM are sixteen sounds: six quarter notes, two half notes, four eighth notes, four drums.
+    expect(plan.renders).toHaveLength(16);
+    const drums = plan.renders.filter((render) => render.definition.drum);
+    expect(drums.map((render) => render.definition.note).sort()).toEqual([36, 38, 42, 49]);
+    expect(drums.every((render) => render.definition.gate === undefined)).toBe(true);
+    // The drum kit is BGM: object data with spaces in it still places a hit on every beat.
+    const kicks = resolved.sampleTriggers.filter((trigger) => trigger.sampleKey === 'D1');
+    expect(kicks).toHaveLength(16);
+    expect(kicks.every((trigger) => trigger.channel === '01')).toBe(true);
   });
 });

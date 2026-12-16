@@ -1,0 +1,10 @@
+export { loadSoundBank, type SoundBank } from './sound-bank.ts';
+export {
+  BMD_TICKS_PER_WHOLE_NOTE,
+  bmdTickSeconds,
+  curveValueAt,
+  renderBMDSound,
+  type RenderBMDSoundOptions,
+  type SynthesizedSound,
+} from './render.ts';
+export { DEFAULT_SOUND_FONT, type DefaultSoundFont } from './default-sound-font.ts';

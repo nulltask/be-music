@@ -13,8 +13,8 @@ resolution. Add a chart here and it is picked up automatically; break one and th
 ## Conventions
 
 - Name a chart after the feature it exercises, in kebab-case.
-- Pick the extension deliberately. `.bms` / `.bme` / `.bml` / `.pms` feed lane-mode detection, so the extension is part
-  of what a fixture asserts.
+- Pick the extension deliberately. `.bms` / `.bme` / `.bml` / `.pms` feed lane-mode detection, and `.bmd` selects
+  KaleidBeat's dialect, so the extension is part of what a fixture asserts.
 - Open with the `*---------------------- ... FIELD` section banners the existing charts use, and explain in a `*`
   comment block what the chart is for and which behaviour would break if it changed.
 - Reference only audio files that already exist in this directory, so every chart is actually playable by hand.
@@ -107,6 +107,7 @@ Regenerate them through the editor API rather than by hand — that is what keep
 | `retrigger-same-key-cut.bms`            | BMS monophonic playback: a second trigger on the same lane cuts the first voice.               |
 | `retrigger-different-key-overlap.bms`   | A different lane does not cut, even when both slots point at the same file.                    |
 | `ogg-test.bms`                          | A chart whose `#WAV` names a non-wav codec, so the loader has to reach the Vorbis decoder.     |
+| `kaleidbeat-frog-song.bmd`              | A KaleidBeat `.bmd` chart with no audio file: every `#WAVxx` is a synthesizer definition (piano with gates and a volume curve, a drum kit as BGM), with base-62 ids, `;` comments and spaced object data. The offline renderer plays it with a SoundFont. |
 
 ## Audio assets
 

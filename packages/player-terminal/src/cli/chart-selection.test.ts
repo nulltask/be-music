@@ -85,12 +85,12 @@ describe('chart selection', () => {
   });
 
   test('listChartFiles: picks up every chart extension the test/fixtures corpus uses', async () => {
-    // The allow-list has four BMS-family extensions plus `.bmson`. Pointing it at the shared fixture directory keeps
+    // The allow-list has the BMS-family extensions, KaleidBeat's `.bmd` and `.bmson`. Pointing it at the shared fixture directory keeps
     // it honest against real files instead of synthetic names — `.bml` in particular had no fixture to open.
     const files = await listChartFiles(resolve(rootDir, 'test/fixtures'));
     const extensions = new Set(files.map((file) => extname(file).toLowerCase()));
 
-    expect(extensions).toEqual(new Set(['.bms', '.bme', '.bml', '.pms', '.bmson']));
+    expect(extensions).toEqual(new Set(['.bms', '.bme', '.bml', '.pms', '.bmd', '.bmson']));
     expect(files.some((file) => file.endsWith('7key-longnote.bml'))).toBe(true);
   });
 

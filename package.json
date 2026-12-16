@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@be-music/audio-sample": "workspace:*",
+    "@be-music/audio-synth": "workspace:*",
     "@be-music/chart-audio-renderer": "workspace:*",
     "@be-music/chart-editor": "workspace:*",
     "@be-music/chart-model": "workspace:*",

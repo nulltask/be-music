@@ -30,6 +30,8 @@ export interface EngineDriverAudioContext {
   decodedSamples: ReadonlyMap<string, AudioBuffer>;
   wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
+  /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
+  synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
   /** A stitched NONSTOP chart's per-stage rates and fades (`createNonstopStageMixer`). */
   stageMixer?: WebAudioStageMixer;
   /** Every sample's playback rate (`WebAudioSessionContext.playbackRate`): the play tempo when its pitch moves. */
@@ -131,6 +133,7 @@ export async function runEngineDriver(options: EngineDriverOptions): Promise<Eng
       decodedSamples: audio.decodedSamples,
       wavCmdVolumeMultipliers: audio.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: audio.bmsonSlicePlayback,
+      ...(audio.synthesizedSamples !== undefined ? { synthesizedSamples: audio.synthesizedSamples } : {}),
       ...(audio.stageMixer !== undefined ? { stageMixer: audio.stageMixer } : {}),
       ...(audio.playbackRate !== undefined ? { playbackRate: audio.playbackRate } : {}),
       ...(audio.playbackRateFollowsTempo === true ? { playbackRateFollowsTempo: true } : {}),

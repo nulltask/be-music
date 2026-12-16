@@ -27,6 +27,7 @@ function createSnapshot(
       'chart-writer': [],
       'chart-editor': [],
       'audio-sample': [],
+      'audio-synth': [],
       'service-avatar': [],
       'registry-schema': [],
       'chart-audio-renderer': [],

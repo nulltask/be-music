@@ -177,6 +177,7 @@ export interface PlayEngineContext
   readonly decodedSamples: Map<string, AudioBuffer>;
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
+  readonly synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
   readonly nonstopMixer: NonstopStageMixer | undefined;
   /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */
   readonly outputDelaySeconds: number;
@@ -630,6 +631,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
       autoSampleTriggers: ctx.autoSampleTriggers,
       decodedSamples: ctx.decodedSamples,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
+      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
     },
     (ctx.playbackTempo ?? ctx.tempo) / samplePlaybackRate(ctx),
   );
@@ -671,6 +673,7 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       decodedSamples: ctx.decodedSamples,
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
+      synthesizedSamples: ctx.synthesizedSamples,
       // The engine plays through its own session: a stitched NONSTOP chart's stage rates (FIT) and fades go with it.
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
       playbackRate: samplePlaybackRate(ctx),

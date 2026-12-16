@@ -59,6 +59,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/chart-parser`](./packages/chart-parser/README.ja.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmson` / `.n2s` / LRX / JSON のパーサ
 - [`@be-music/chart-writer`](./packages/chart-writer/README.ja.md): JSON から `.bms` / `.bmson` への文字列化
 - [`@be-music/audio-sample`](./packages/audio-sample/README.ja.md) は譜面の音声サンプルを解決し、ステレオ PCM に変換します。
+- [`@be-music/audio-synth`](./packages/audio-synth/README.ja.md) は KaleidBeat の `.bmd` 譜面に書かれたシンセサイザーの音を、SoundFont で PCM にレンダリングします。
 - [`@be-music/chart-audio-renderer`](./packages/chart-audio-renderer/README.ja.md): 譜面をレンダリングして `.wav` / `.aiff` を出力
 - [`@be-music/player-engine`](./packages/player-engine/README.ja.md): 規則と再生 engine を共有する package。1 つのプレイループ（手動・AUTO・リプレイ）、判定、score、gauge とクリアランプ、自己ベスト、コースの実行と NONSTOP、リプレイの形式、ホストが差し込む runtime 契約
 - [`@be-music/player-node-audio`](./packages/player-node-audio/README.ja.md): Node 用の音声セッション、サンプルデコード、PCM 出力を提供するホストアダプター
@@ -116,6 +117,8 @@ flowchart TD
   chart-writer --> editor
   parser --> player
   chart --> sample["audio-sample"] --> renderer
+  chart --> synth["audio-synth"] --> sample
+  synth --> web
   sample --> nodeaudio
   renderer --> tui
   player --> scene

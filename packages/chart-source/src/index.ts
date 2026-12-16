@@ -466,7 +466,6 @@ export interface ChartDiagnostic {
     | 'invalid-option'
     | 'unsupported-lane-type'
     | 'unsupported-channel'
-    | 'unsupported-sound-definition'
     | 'unsupported-conditional';
   readonly message: string;
   readonly subject?: string;

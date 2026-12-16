@@ -11,11 +11,15 @@ Render a chart from the repository root:
 ```bash
 pnpm run audio-render chart.bms out.wav
 pnpm run audio-render chart.bms out.aiff --sample-rate 48000
+pnpm run audio-render chart.bmd out.wav --soundfont ./font.sf2
 ```
+
+A KaleidBeat `.bmd` chart is rendered with the SoundFont its `#SOUNDFONT` names, then with `--soundfont <path>`, then with the default font, which is downloaded into the user's cache folder on first use ([`@be-music/audio-sample`](../audio-sample/README.md#synthesized-sounds-of-bmd-charts)).
 
 ## Compatibility
 
 - Supports BMS / bmson / JSON input
+- Synthesizes the sound definitions of KaleidBeat `.bmd` charts with a SoundFont
 - Output format `.wav` / `.aiff`
 - Sample loading: `WAV` / `MP3` / `OGG` (Vorbis/Opus) / `OPUS`
 - Reflects bar length / BPM / STOP
