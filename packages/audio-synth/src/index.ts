@@ -12,5 +12,7 @@ export {
   compressSoundBank,
   soundFontVorbisFFmpegArgs,
   type CompressedSoundBank,
+  type CompressSoundBankOptions,
   type SoundBankSampleEncoder,
 } from './compress.ts';
+export type { SoundBankTrim } from './trim.ts';
