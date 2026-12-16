@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
-import { countScoredNotes, isFreeZoneChannel, isHeldLongNote, isInvisibleNoteChannel, resolveChart } from './index.ts';
+import {
+  countScoredNotes,
+  isCountedNote,
+  isFreeZoneChannel,
+  isHeldLongNote,
+  isInvisibleNoteChannel,
+  resolveChart,
+} from './index.ts';
 
 function event(measure: number, channel: string, value: string, position: [number, number] = [0, 1]): BeMusicEvent {
   return { measure, channel, position, value };
@@ -45,11 +52,12 @@ describe('resolveChart', () => {
     expect(resolved.shadowedNotes.map((note) => note.sampleKey)).toEqual(['02']);
   });
 
-  test('gives FREE ZONE notes their fixed tail only in the That-Which-Must-Not-Be-Named families', () => {
+  test('places a one-beat FREE ZONE on 17 only in the That-Which-Must-Not-Be-Named families', () => {
     const json = bmsChart([event(0, '11', '01'), event(0, '16', '01'), event(0, '17', '01')]);
     expect(resolveChart(json).notes.find((note) => note.channel === '17')).toMatchObject({
       kind: 'ln',
-      freeZone: true,
+      judgedZone: true,
+      zoneRule: 'bm98',
       endBeat: 1,
     });
     // Under POPN-9 (`.pms`) channel 17 is an ordinary key.
@@ -58,17 +66,18 @@ describe('resolveChart', () => {
     expect(popn.notes.find((note) => note.channel === '17')).toMatchObject({ kind: 'tap' });
   });
 
-  test('countScoredNotes counts the resolved notes without FREE ZONE ones, with the variant that decided it', () => {
+  test('countScoredNotes counts a FREE ZONE once, without the scratch notes inside it, with the variant that decided it', () => {
     const json = bmsChart([event(0, '11', '01'), event(0, '16', '01'), event(0, '17', '01'), event(1, '51', '02')]);
     json.events.push(event(2, '51', '02'));
     const scored = (options: Parameters<typeof countScoredNotes>[1]) => {
       const resolved = resolveChart(json, options);
       return {
-        notes: resolved.notes.filter((note) => note.freeZone !== true).length,
+        notes: resolved.notes.filter(isCountedNote).length,
         playVariant: resolved.playVariant,
       };
     };
-    // That-Which-Must-Not-Be-Named 7 KEY: `17` is FREE ZONE and not scored; the `51` pair is one long note.
+    // That-Which-Must-Not-Be-Named 7 KEY: `17` is one FREE ZONE, and the `16` tap inside it is not scored; the `51` pair
+    // is one long note.
     expect(countScoredNotes(json, { inferBmsLNTypeWhenMissing: true })).toEqual(
       scored({ inferBmsLNTypeWhenMissing: true }),
     );
@@ -238,9 +247,9 @@ test('pairs bmson LN end sounds by pulse despite floating-point beat addition', 
 });
 
 describe('isHeldLongNote / isFreeZoneChannel', () => {
-  test('a long note with a tail is held, a FREE ZONE note is not', () => {
+  test('a long note with a tail is held, a FREE ZONE is not', () => {
     expect(isHeldLongNote({ kind: 'ln', endBeat: 4 })).toBe(true);
-    expect(isHeldLongNote({ kind: 'ln', endBeat: 4, freeZone: true })).toBe(false);
+    expect(isHeldLongNote({ kind: 'ln', endBeat: 4, judgedZone: true })).toBe(false);
     expect(isHeldLongNote({ kind: 'tap', endBeat: undefined })).toBe(false);
   });
 

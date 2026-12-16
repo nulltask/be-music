@@ -38,13 +38,17 @@ export interface ResolvedNote {
   readonly endSeconds?: number;
   /** `ln` only: the long-note mode (bmson per-note `t` > `info.ln_type` > `#LNMODE` > LN). */
   readonly lnMode?: LongNoteMode;
-  /** `ln` only: the note sits on a FREE ZONE column (`17` / `27` in the That-Which-Must-Not-Be-Named families), which has a fixed one-beat tail. */
-  readonly freeZone?: true;
   /**
-   * `ln` only: a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects) on the FREE ZONE column `17` / `27`, from `beat` to
-   * `endBeat`. The whole zone is one judged note of the scratch lane beside it (`16` / `26`).
+   * `ln` only: a judged FREE ZONE on the FREE ZONE column `17` / `27`, from `beat` to `endBeat`: BM98's objects on `17` /
+   * `27` (see {@link zoneRule}) or KaleidBeat's `SF`-`SI` objects. The whole zone is one judged note of the scratch lane
+   * beside it (`16` / `26`).
    */
   readonly judgedZone?: true;
+  /**
+   * On a {@link judgedZone}: `'bm98'` for a zone of BM98's `17` / `27` objects, judged by BM98's rule. Absent for a zone
+   * of KaleidBeat's `SF`-`SI` objects.
+   */
+  readonly zoneRule?: JudgedZoneRule;
   /**
    * `tap` only: the note lies inside a {@link judgedZone} of its lane. Hitting it counts towards the zone's judgment;
    * it has none of its own and is not counted as a note.
@@ -116,7 +120,6 @@ export type JudgedNoteTail =
   | { readonly kind: 'event'; readonly event: BeMusicEvent }
   | { readonly kind: 'after-event'; readonly event: BeMusicEvent }
   | { readonly kind: 'pulses'; readonly pulses: number }
-  | { readonly kind: 'free-zone' }
   | { readonly kind: 'beat-after-event'; readonly event: BeMusicEvent };
 
 /** A judged note before freezing: what {@link resolveJudgedNotes} keeps, plus the exact source of its tail. */
@@ -125,10 +128,10 @@ export interface JudgedNoteEntry {
   readonly channel: string;
   readonly beat: number;
   readonly lnMode?: LongNoteMode;
-  /** A FREE ZONE note (`17` / `27` under a variant that has FREE ZONE): judged by nobody, so not scored. */
-  readonly freeZone?: true;
   /** A judged FREE ZONE (see `ResolvedNote.judgedZone`). */
   readonly judgedZone?: true;
+  /** The rule of a judged FREE ZONE (see `ResolvedNote.zoneRule`). */
+  readonly zoneRule?: JudgedZoneRule;
   /** A tap inside a judged FREE ZONE of its lane (see `ResolvedNote.zoneInner`). */
   readonly zoneInner?: true;
   /** Set exactly when the note is a long note. */
@@ -138,8 +141,17 @@ export interface JudgedNoteEntry {
 /** plugout counts and judges an LRX long note's end, which Be-Music calls a CN. */
 const LRX_LONG_NOTE_MODE: LongNoteMode = 2;
 
-/** A FREE ZONE note's fixed tail, in beats. */
+/** The rule a judged FREE ZONE is judged by: `'bm98'` for BM98's `17` / `27` objects (KaleidBeat's otherwise). */
+export type JudgedZoneRule = 'bm98';
+
+/** A FREE ZONE object's length, in beats: one beat (40 of BM98's units), whatever the measure length or BPM. */
 const FREE_ZONE_BEAT_LENGTH = 1;
+
+/**
+ * How far past the end of a lane's last BM98 FREE ZONE object a new object may start and still extend its zone: 6/40 of
+ * a beat, as BM98 merges them.
+ */
+export const FREE_ZONE_MERGE_SLACK_BEATS = 6 / 40;
 
 interface MutableNote {
   event: BeMusicEvent;
@@ -149,8 +161,8 @@ interface MutableNote {
   endBeat?: number;
   endSeconds?: number;
   lnMode?: LongNoteMode;
-  freeZone?: true;
   judgedZone?: true;
+  zoneRule?: JudgedZoneRule;
   zoneInner?: true;
   tail?: JudgedNoteTail;
   soundEvents?: BeMusicEvent[];
@@ -224,10 +236,15 @@ function resolveMutableJudgedNotes(
     const beat = beatResolver.eventToBeat(event);
     const note: MutableNote = { event, channel, beat, seconds: timing.beatToSeconds(beat) };
     if (freeZoneActive && (channel === '17' || channel === '27')) {
-      note.endBeat = beat + FREE_ZONE_BEAT_LENGTH;
-      note.freeZone = true;
-      note.tail = { kind: 'free-zone' };
-    } else if (event.bmson?.l && event.bmson.l > 0 && bmsonResolution !== undefined) {
+      // BM98's FREE ZONE objects: merged into the zones of their column below.
+      const key = `bm98:${channel}`;
+      const object = { event, lane: channel, beat };
+      const list = (zoneObjects ??= new Map()).get(key);
+      if (list) list.push(object);
+      else zoneObjects.set(key, [object]);
+      continue;
+    }
+    if (event.bmson?.l && event.bmson.l > 0 && bmsonResolution !== undefined) {
       note.endBeat = beat + event.bmson.l / bmsonResolution;
       note.tail = { kind: 'pulses', pulses: event.bmson.l };
     } else if (json.sourceFormat === 'lrx' && event.lrx?.length && event.lrx.length > 0) {
@@ -246,9 +263,12 @@ function resolveMutableJudgedNotes(
   if (zoneObjects !== undefined) {
     const endObject = resolveZoneEndObject(json, context.idBase);
     for (const [key, objects] of zoneObjects) {
-      const zones = key.startsWith('free-zone-long')
-        ? pairJudgedZones(objects)
-        : mergeJudgedZones(objects, endObject, context.idBase);
+      const bm98 = key.startsWith('bm98:');
+      const zones = bm98
+        ? mergeBM98Zones(objects)
+        : key.startsWith('free-zone-long')
+          ? pairJudgedZones(objects)
+          : mergeJudgedZones(objects, endObject, context.idBase);
       for (const zone of zones) {
         notes.push({
           event: zone.start.event,
@@ -259,6 +279,7 @@ function resolveMutableJudgedNotes(
           endSeconds: timing.beatToSeconds(zone.endBeat),
           lnMode: resolveBmsonLongNoteMode(zone.start.event, chartLongNoteType),
           judgedZone: true,
+          ...(bm98 ? { zoneRule: 'bm98' as const } : {}),
           tail: zone.tail,
         });
       }
@@ -350,6 +371,28 @@ function mergeJudgedZones(objects: ZoneObject[], endObject: string | undefined, 
       endBeat: last.beat + FREE_ZONE_BEAT_LENGTH,
       tail: { kind: 'beat-after-event', event: last.event },
     });
+  }
+  return zones;
+}
+
+/**
+ * The zones of one column's BM98 FREE ZONE objects (`17` / `27`), as BM98 builds them. Each object lasts one beat, and
+ * an object that starts before the zone ends, or less than {@link FREE_ZONE_MERGE_SLACK_BEATS} after, extends the zone to
+ * one beat after itself.
+ */
+function mergeBM98Zones(objects: ZoneObject[]): JudgedZone[] {
+  const zones: JudgedZone[] = [];
+  for (let index = 0; index < objects.length;) {
+    const start = objects[index]!;
+    let last = start;
+    let endBeat = start.beat + FREE_ZONE_BEAT_LENGTH;
+    index += 1;
+    while (index < objects.length && objects[index]!.beat < endBeat + FREE_ZONE_MERGE_SLACK_BEATS) {
+      last = objects[index]!;
+      endBeat = Math.max(endBeat, last.beat + FREE_ZONE_BEAT_LENGTH);
+      index += 1;
+    }
+    zones.push({ start, endBeat, tail: { kind: 'beat-after-event', event: last.event } });
   }
   return zones;
 }
@@ -501,8 +544,8 @@ export function variantUsesFreeZone(variant: ChartPlayVariant): boolean {
 }
 
 /**
- * Whether `channel` is a FREE ZONE column under `variant` (`17` / `27`, see {@link variantUsesFreeZone}): its notes have
- * a fixed one-beat tail but are judged by nobody, so they are not long notes.
+ * Whether `channel` is a FREE ZONE column under `variant` (`17` / `27`, see {@link variantUsesFreeZone}): its objects
+ * place judged FREE ZONEs (`ResolvedNote.judgedZone`), not lane notes.
  */
 export function isFreeZoneChannel(channel: string, variant: ChartPlayVariant): boolean {
   return (channel === '17' || channel === '27') && variantUsesFreeZone(variant);
@@ -513,17 +556,17 @@ export function isFreeZoneChannel(channel: string, variant: ChartPlayVariant): b
  * zone, whose tail only marks the zone. What a chart lists as its long notes (the LN tag, the LN feature) counts these.
  */
 export function isHeldLongNote(
-  note: Pick<ResolvedNote, 'kind' | 'endBeat' | 'freeZone'> & Pick<Partial<ResolvedNote>, 'judgedZone'>,
+  note: Pick<ResolvedNote, 'kind' | 'endBeat'> & Pick<Partial<ResolvedNote>, 'judgedZone'>,
 ): boolean {
-  return note.kind === 'ln' && note.endBeat !== undefined && note.freeZone !== true && note.judgedZone !== true;
+  return note.kind === 'ln' && note.endBeat !== undefined && note.judgedZone !== true;
 }
 
 /**
- * Whether a judged note counts as one note of the chart: not a FREE ZONE note of `17` / `27`, which nobody judges,
- * and not a tap inside a judged FREE ZONE, which counts as one note itself.
+ * Whether a judged note counts as one note of the chart: not a tap inside a judged FREE ZONE, which counts as one note
+ * itself.
  */
-export function isCountedNote(note: Pick<ResolvedNote, 'freeZone' | 'zoneInner'>): boolean {
-  return note.freeZone !== true && note.zoneInner !== true;
+export function isCountedNote(note: Pick<ResolvedNote, 'zoneInner'>): boolean {
+  return note.zoneInner !== true;
 }
 
 /**
@@ -580,11 +623,9 @@ function freezeJudgedNote(note: MutableNote, idBase: 36 | 62, allowLongKeys: boo
     ...(note.soundEvents ? { soundEvents: note.soundEvents } : {}),
     ...(note.chainSounds ? { chainSounds: note.chainSounds } : {}),
   };
-  if (note.freeZone) {
-    resolved.freeZone = true;
-  }
   if (note.judgedZone) {
     resolved.judgedZone = true;
+    if (note.zoneRule !== undefined) resolved.zoneRule = note.zoneRule;
   }
   return resolved;
 }
