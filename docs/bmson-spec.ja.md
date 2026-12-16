@@ -40,7 +40,7 @@ beatoraja など他のプレイヤーが同じフィールドをどう読むか�
 - [x] `info` 拡張項目: `mode_hint`（独立した `generic-Nkeys` キーボード、1〜70 個の通常キーを含む）
 - [x] `info` 拡張項目: `judge_rank`
 - [x] `info` 拡張項目: `total`
-- [x] beatoraja 拡張 `info.ln_type` と note 単位 `t`（1: LN / 2: CN / 3: HCN）を IR に保持し、プレイヤーの LN モード解決と chart-writer 出力に使用
+- [x] beatoraja 拡張 `info.ln_type` と note 単位 `t`（1: LN / 2: CN / 3: HCN、KaleidBeat の 4: HLN）を IR に保持し、プレイヤーの LN モード解決と chart-writer 出力に使用
 - [x] `info` 拡張項目: `back_image`
 - [x] `info` 拡張項目: `eyecatch_image`
 - [x] `info` 拡張項目: `banner_image`
@@ -146,11 +146,11 @@ beatoraja の `up` 拡張は LN 終端キー音を表します。演奏レーン
 
 - ルート: `version`, `lines`, `resolution`(互換), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja 拡張), `bpm_events`, `stop_events`, `bga`
 - `scroll_events[]`: `y`, `rate`
-- `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension)
+- `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension)、KaleidBeat の `difficulty`, `comment`, `midi_file`, `chara_file`, `loading_image`, `ready_image`, `decide_music`, `playstop_music`, `result_music`, `result_clear_music`, `result_fail_music`, `result_first_music`, `song_sound_mode`, `options`, `enable_constant`, `enable_forecast`, `display_invisible`, `target_hash`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmson)）
 - `sound_channels[].notes[]`: `x`, `y`, `l`, `c`, `t`, `up` (beatoraja extensions)
 - `key_channels[].notes[]`: `x`, `y`
 - `mine_channels[].notes[]`: `x`, `y`, `damage`
-- `bga`: `bga_header`, `bga_events`, `layer_events`, `poor_events`
+- `bga`: `bga_header`, `bga_events`, `layer_events`, `poor_events`、KaleidBeat の `poor_mode`
 
 ## bmson -> BMS/bmson 中間表現 (`@be-music/chart-source`) 変換
 
@@ -188,7 +188,7 @@ flowchart TD
 - サウンドチャンネルごとに最低 2 文字の WAV キーを割り当てる。番号はチャンネル順（`sound_channels`、`key_channels`、`mine_channels`）に `01` から
 - `notes[].y` を分数位置へ変換してイベント化
 - `notes[].l/c` は `events[].bmson.l/c` として保持
-- `notes[].t`（1 = LN、2 = CN、3 = HCN）はロングノート（`l > 0`）のとき `events[].bmson.t` として保持し、`info.ln_type` は `bmson.info.lnType` に保持
+- `notes[].t`（1 = LN、2 = CN、3 = HCN、4 = HLN）はロングノート（`l > 0`）のとき `events[].bmson.t` として保持し、`info.ln_type` は `bmson.info.lnType` に保持
 - `lines` が存在する場合、`lines` 区間を小節として `measure` と `position` を算出
 - `notes[].x` は `info.mode_hint` に従って次の順で BMS チャンネルへ写像
   1. `mode_hint` が空または未指定なら `beat-7k`（bmson 1.0.0 の既定値）として扱う
@@ -246,7 +246,7 @@ flowchart TD
 - `SC` オブジェクトとその `#SCROLLxx` の速度から `scroll_events` を生成する（譜面にない場合は省く）。BMS から bmson へ変換しても、beatoraja で SCROLL のギミックが残る
 - `events[].bmson.l/c` を `sound_channels.notes[].l/c` へ反映 (未指定時は `l=0`, `c=false`)
 - BMS のロングノート（`#LNOBJ` のペア、または `5x` / `6x` のロングノート。`#LNTYPE 1` / `2`、`#LNTYPE` 省略時は Type 1）は、演奏レーン上の 1 つのノートとして終端までの `l` 付きで出力し、終端オブジェクト（と `#LNTYPE 2` の継続）はノートとして出力しない。終端のない `5x` / `6x` の始点はそのレーンの通常ノートのまま
-- ロングノートの `events[].bmson.t` を `notes[].t` へ、`bmson.info.lnType`（なければ BMS の `#LNMODE` `1`〜`3`。LN / CN / HCN の番号は同じ）を `info.ln_type` へ反映
+- ロングノートの `events[].bmson.t` を `notes[].t` へ、`bmson.info.lnType`（なければ BMS の `#LNMODE` `1`〜`4`。LN / CN / HCN / HLN の番号は同じ）を `info.ln_type` へ反映
 - 地雷（`Dx` / `Ex`）は `events[].bmson.damage` を `damage` として保ったまま（ない場合、BMS / JSON の地雷はオブジェクト値を base36 で読んだ値。値が大文字 base36 のダメージでなければ出力せず、どちらでも既定の `4` になる） `mine_channels` へ出力。BMS の地雷はすべて `#WAV00` で爆発するため、その名前の 1 チャンネルにまとめる（`#WAV00` がなければ名前は空）。bmson の地雷はそれぞれのサンプルを保つ。不可視オブジェクト（`3x` / `4x`）は WAV キーごとにまとめて `key_channels` へ出力。どちらの配列も各ノートを載っているレーンの `x` で出力し、該当オブジェクトがなければ出力しない
 - 地雷や不可視オブジェクトを含む譜面は、保持配列がそれらを持たないため常に正規化出力を使う
 - `preservation.bmson.bpmEvents` / `stopEvents` / `scrollEvents` / `soundChannels` が現在の IR と整合する場合は、それらの配列構造を優先して再出力

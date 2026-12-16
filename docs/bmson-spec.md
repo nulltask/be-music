@@ -40,7 +40,7 @@ How beatoraja and other players read the same fields is compared in [BMS / bmson
 - [x] `info` extended item: `mode_hint`, including distinct `generic-Nkeys` keyboards (1–70 normal keys)
 - [x] `info` extended item: `judge_rank`
 - [x] `info` extended item: `total`
-- [x] Preserve the beatoraja extensions `info.ln_type` and per-note `t` (1: LN / 2: CN / 3: HCN) in the IR, used for the player's LN mode resolution and chart-writer output
+- [x] Preserve the beatoraja extensions `info.ln_type` and per-note `t` (1: LN / 2: CN / 3: HCN, and KaleidBeat's 4: HLN) in the IR, used for the player's LN mode resolution and chart-writer output
 - [x] `info` extended item: `back_image`
 - [x] `info` extended item: `eyecatch_image`
 - [x] `info` extended item: `banner_image`
@@ -146,11 +146,11 @@ The resolved note carries `endSoundEvent`. Manual LN plays it when a held tail c
 
 - Root: `version`, `lines`, `resolution`(compatible), `info`, `sound_channels`, `key_channels` / `mine_channels` / `scroll_events` (beatoraja extensions), `bpm_events`, `stop_events`, `bga`
 - `scroll_events[]`: `y`, `rate`
-- `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension)
+- `info`: `title`, `subtitle`, `artist`, `genre`, `subartists`, `chart_name`, `level`, `init_bpm`, `resolution`, `mode_hint`, `judge_rank`, `total`, `back_image`, `eyecatch_image`, `title_image`, `banner_image`, `preview_music`, `ln_type` (beatoraja extension); KaleidBeat's `difficulty`, `comment`, `midi_file`, `chara_file`, `loading_image`, `ready_image`, `decide_music`, `playstop_music`, `result_music`, `result_clear_music`, `result_fail_music`, `result_first_music`, `song_sound_mode`, `options`, `enable_constant`, `enable_forecast`, `display_invisible`, `target_hash` ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#bmson))
 - `sound_channels[].notes[]`: `x`, `y`, `l`, `c`, `t`, `up` (beatoraja extensions)
 - `key_channels[].notes[]`: `x`, `y`
 - `mine_channels[].notes[]`: `x`, `y`, `damage`
-- `bga`: `bga_header`, `bga_events`, `layer_events`, `poor_events`
+- `bga`: `bga_header`, `bga_events`, `layer_events`, `poor_events`, KaleidBeat's `poor_mode`
 
 ## bmson -> BMS/bmson intermediate representation (`@be-music/chart-source`) conversion
 
@@ -188,7 +188,7 @@ flowchart TD
 - Each sound channel gets its own WAV key of at least two characters, numbered from `01` in channel order (`sound_channels`, then `key_channels`, then `mine_channels`)
 - Convert `notes[].y` to fractional position and turn it into an event
 - `notes[].l/c` is kept as `events[].bmson.l/c`
-- `notes[].t` (1 = LN, 2 = CN, 3 = HCN) is kept as `events[].bmson.t` on long notes (`l > 0`); `info.ln_type` is kept as `bmson.info.lnType`
+- `notes[].t` (1 = LN, 2 = CN, 3 = HCN, 4 = HLN) is kept as `events[].bmson.t` on long notes (`l > 0`); `info.ln_type` is kept as `bmson.info.lnType`
 - If `lines` exists, calculate `measure` and `position` using the `lines` interval as a measure.
 - Map `notes[].x` to BMS channels by `info.mode_hint`, in this order:
   1. A blank or missing `mode_hint` is treated as `beat-7k` (the bmson 1.0.0 default).
@@ -246,7 +246,7 @@ flowchart TD
 - Generate `scroll_events` from `SC` objects and their `#SCROLLxx` rate (left out when the chart has none), so BMS SCROLL gimmicks survive a BMS → bmson conversion for beatoraja
 - Reflect `events[].bmson.l/c` to `sound_channels.notes[].l/c` (if not specified, `l=0`, `c=false`)
 - Write a BMS long note — an `#LNOBJ` pair or a `5x` / `6x` long note (`#LNTYPE 1` / `2`; Type 1 when `#LNTYPE` is omitted) — as one note on its playable lane with `l` up to its end; the end object (and `#LNTYPE 2` continuations) is not written as a note. A `5x` / `6x` start without an end stays a short note on its lane
-- Reflect `events[].bmson.t` to `notes[].t` on long notes, and `bmson.info.lnType` (else BMS `#LNMODE` `1`–`3`, the same LN / CN / HCN numbering) to `info.ln_type`
+- Reflect `events[].bmson.t` to `notes[].t` on long notes, and `bmson.info.lnType` (else BMS `#LNMODE` `1`–`4`, the same LN / CN / HCN / HLN numbering) to `info.ln_type`
 - Write mines (`Dx` / `Ex`) to `mine_channels`, keeping `events[].bmson.damage` as `damage` (a BMS / JSON mine's value read in base 36 when it has none; the BMS fallback of `4` is written explicitly for invalid damage values). BMS mines all explode with `#WAV00`, so they share one channel named after it (an empty name when the chart has none); bmson mines keep their own samples. Write invisible objects (`3x` / `4x`) to `key_channels`, grouped by WAV key. Both arrays place each note on the `x` of the lane it sits on, and neither is written when the chart has no such objects
 - A chart with mines or invisible objects always takes the canonical output, because the preserved arrays do not hold them
 - If `preservation.bmson.bpmEvents` / `stopEvents` / `scrollEvents` / `soundChannels` are consistent with the current IR, re-output them in favor of their array structure.
