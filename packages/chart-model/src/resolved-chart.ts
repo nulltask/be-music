@@ -471,8 +471,9 @@ export interface ExRankChange {
 }
 
 /**
- * The `#EXRANKxx` changes of a BMS chart in chart order (none for bmson): `A0` objects whose `#EXRANKxx` reads as a
- * positive number. Not part of the package API.
+ * The `#EXRANKxx` changes of a BMS chart in chart order: `A0` objects whose `#EXRANKxx` reads as a positive number.
+ * A bmson chart has them for KaleidBeat's `judge_rank_events`, on the same percentage as `info.judge_rank`. Not part of
+ * the package API.
  */
 export function collectExRankChanges(
   json: BeMusicJSON,
@@ -480,7 +481,7 @@ export function collectExRankChanges(
   idBase: 36 | 62,
 ): ExRankChange[] {
   const changes: ExRankChange[] = [];
-  if (json.sourceFormat !== 'bms') {
+  if (json.sourceFormat !== 'bms' && json.sourceFormat !== 'bmson') {
     return changes;
   }
   for (const event of sortedEvents) {

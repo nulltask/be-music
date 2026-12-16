@@ -488,4 +488,31 @@ describe('conversion losses that change gameplay are reported (#1198)', () => {
     });
     expect(collect((onDiagnostic) => stringifyBmson(sliced, { onDiagnostic }))).toEqual([]);
   });
+
+  test("KaleidBeat's bmson event fields go back out once, with no conversion loss reported", () => {
+    const fields = {
+      text_events: [{ y: 0, text: 'Intro' }],
+      judge_rank_events: [{ y: 960, judge_rank: 50 }],
+      speed_events: [{ y: 0, rate: 2 }],
+      potion_notes: [{ x: 2, y: 480, recovery: 10 }],
+      dummy_notes: [{ x: 3, y: 480, l: 240, t: 3 }],
+    };
+    const source = bmson({
+      info: { title: 'Fields', init_bpm: 120, resolution: 240 },
+      sound_channels: [{ name: 'key.wav', notes: [{ x: 1, y: 0, l: 0, c: false }] }],
+      ...fields,
+    });
+    expect(source.events.some((event) => event.channel === 'SP' || event.channel === 'A0')).toBe(true);
+    let output = '';
+    expect(collect((onDiagnostic) => (output = stringifyBmson(source, { onDiagnostic })))).toEqual([]);
+    const written = JSON.parse(output) as Record<string, unknown>;
+    expect(written).toMatchObject(fields);
+    expect((written.sound_channels as Array<{ notes: unknown[] }>).flatMap((channel) => channel.notes)).toHaveLength(1);
+    const lines = stringifyBMS(source).split(/\r?\n/u);
+    expect(lines).toEqual(
+      expect.arrayContaining(['#TEXT01 Intro', '#EXRANK01 50', '#SPEED01 2', '#00099:01', '#001A0:01', '#000SP:01']),
+    );
+    // The dummy long note's start and end, at pulses 480 and 720.
+    expect(lines.filter((line) => /^#000(F2|J3):/u.test(line))).toEqual(['#000F2:000A', '#000J3:00000101']);
+  });
 });
