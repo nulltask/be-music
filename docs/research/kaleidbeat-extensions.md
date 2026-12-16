@@ -6,7 +6,7 @@ Investigated on 2026-12-15. This note records what KaleidBeat adds to BMS, what 
 
 ## Sources
 
-- The manual bundled with KaleidBeat: `documents/format-header.html` (headers), `documents/format-channel.html` (channels), `documents/format-bmd.html` (the `.bmd` dialect) and `documents/launcher.html` (the SoundFont setting).
+- The manual bundled with KaleidBeat: `documents/format-header.html` (headers), `documents/format-channel.html` (channels), `documents/format-bmd.html` (the `.bmd` dialect), `documents/skin-definition.html` (skin definitions) and `documents/launcher.html` (the SoundFont setting).
 - What the manual states is **[C]** in terms of the [compatibility evidence labels](../format-compat.md#13-evidence-labels): documented by the author. Details the manual leaves out (the order of precedence, the reach of a window, what a press does) are described as KaleidBeat plays them. A choice that is Be-Music's own is marked **[I]**.
 - LR2 and beatoraja define none of these commands. Where a KaleidBeat feature touches a rule they do define (mines, long notes, key-mode detection), Be-Music keeps the LR2 or beatoraja rule and adds the KaleidBeat behaviour next to it.
 
@@ -100,7 +100,7 @@ A potion is the opposite of a mine: it restores the gauge.
 - The gauge rises by the raw value, up to its maximum, whatever the gauge type. In Be-Music a gauge that takes no recovery (a bmson chart whose TOTAL is 0 under the specification reading) does not rise. **[I]**
 - It stays under the mine modifier REMOVE. LR2's EXTRA mode removes it, as it removes mines.
 - AUTO play does not take potions.
-- KaleidBeat draws a potion with the skin's potion image (`#SRC_POTION` / `#DST_POTION`), or with the mine image in inverted colours when the skin has none. Be-Music draws the mine image as it is.
+- A potion is drawn with the skin's potion image, or with the mine image in inverted colours when the skin has none; see [Skin note images](#skin-note-images).
 
 ## Dummy notes
 
@@ -111,6 +111,29 @@ A dummy object is drawn and never judged.
 - The lane options move them with the notes of their lane, as they move invisible objects.
 - The mine modifier REMOVE removes dummy mines. LR2's EXTRA mode removes every dummy, as it removes mines.
 - A dummy or a potion counts as a use of its lane when the lane mode is decided, as a note there does: a 5-key chart with a dummy on `H8` is a 7-key chart. Their `x7` is not a lane of these layouts and decides nothing.
+
+## Skin note images
+
+KaleidBeat's skins can give each long-note mode its own images and draw a potion apart from a mine. Be-Music reads the LR2 CSV commands and the beatoraja JSON and Lua `potion` set, and draws with them in the LR2 and beatoraja families.
+
+| Command                                                     | Image                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------ |
+| `#SRC_CN_START` / `#SRC_CN_BODY` / `#SRC_CN_END`            | A CN's parts                                                 |
+| `#SRC_HCN_START` / `#SRC_HCN_BODY` / `#SRC_HCN_END`         | An HCN's parts                                               |
+| `#SRC_HLN_START` / `#SRC_HLN_BODY` / `#SRC_HLN_END`         | An HLN's parts                                               |
+| `#SRC_LN_BODY_ACTIVE` / `#SRC_LN_BODY_INACTIVE`             | An LN's body while held and while not (`#SRC_CN_BODY_*` too) |
+| `#SRC_HCN_BODY_ACTIVE` / `#SRC_HCN_BODY_INACTIVE`           | An HCN's body on its first hold and before it is reached     |
+| `#SRC_HCN_REACTIVE`                                         | An HCN's body pressed again while it passes, gaining         |
+| `#SRC_HCN_DAMAGE`                                           | An HCN's body let go while it passes, draining               |
+| `#SRC_HLN_BODY_*` / `#SRC_HLN_REACTIVE` / `#SRC_HLN_DAMAGE` | The same for an HLN                                          |
+| `#SRC_POTION` / `#DST_POTION`                               | A potion                                                     |
+
+- These commands have no DST of their own: they are drawn in the lane `#DST_NOTE` places, as the LN images are. Be-Music reads `#DST_POTION` and draws a potion in that lane too. **[I]**
+- Each part falls back on its own: CN and HCN to LN, HLN to HCN and then LN. A skin that defines only `#SRC_CN_BODY` draws a CN's start and end with the LN images. A skin with none of them draws every long note with the LN images, as before.
+- Under auto scratch the `#SRC_AUTO_LN_*` images come first.
+- The family is the mode the note plays in under the selected ruleset: an LR2 play draws every long note with the LN images, and an HLN played as a hell charge note takes the HLN images.
+- Where the state image of a body is missing, Be-Music draws that family's plain body before falling back to the next family: a re-pressed body falls back to the held image and a draining one to the image of a body not held. **[I]**
+- A potion takes `#SRC_POTION`, or in a beatoraja skin the note set's `potion` image. Without one it is drawn with the mine image in inverted colours, which keep their alpha.
 
 ## FREE ZONE
 
@@ -259,5 +282,4 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 - The chart's own system sounds and loading images and `#BGAOVERFLOW` are not implemented.
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
 - The vibrato curve (`M`) is not rendered, and the select screen's preview does not play synthesized sounds.
-- A potion has no image of its own.
 - `CONSTANT` does not fix the visible time at the start of the chart.

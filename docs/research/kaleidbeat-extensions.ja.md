@@ -6,7 +6,7 @@
 
 ## 資料
 
-- KaleidBeat に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/launcher.html`（SoundFont の設定）を読みました。
+- KaleidBeat に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/skin-definition.html`（スキン定義）、`documents/launcher.html`（SoundFont の設定）を読みました。
 - マニュアルに書いてあることは、[互換性の根拠ラベル](../format-compat.ja.md#13-根拠のラベル)でいえば **[C]**（作者による文書）です。マニュアルが省いている細部（優先順位、範囲の広さ、押下の扱い）は、KaleidBeat の実際の挙動を書いています。Be-Music が独自に選んだ挙動には **[I]** を付けます。
 - LR2 と beatoraja は、これらの命令を定義していません。KaleidBeat の機能が両者の定義するルール（地雷、ロングノート、レーンモードの判定）に触れるところでは、LR2 や beatoraja のルールをそのまま残し、KaleidBeat の挙動を別に加えています。
 
@@ -100,7 +100,7 @@ KaleidBeat は、どの判定モードでも HLN を同じように扱います�
 - ゲージは、種類にかかわらず値の分だけそのまま増え、上限で止まります。Be-Music では、回復を受け付けないゲージ（仕様どおりの読み方で TOTAL が 0 の bmson）は増えません。**[I]**
 - 地雷オプションが REMOVE でも残ります。LR2 の EXTRA モードは、地雷と同じくポーションも取り除きます。
 - AUTO プレイはポーションを取りません。
-- KaleidBeat は、スキンのポーション画像（`#SRC_POTION` / `#DST_POTION`）で描き、スキンにそれがなければ地雷の画像を色反転して描きます。Be-Music は地雷の画像をそのまま使います。
+- ポーションはスキンのポーション画像で描き、スキンにそれがなければ地雷の画像を色反転して描きます。[スキンのノート画像](#スキンのノート画像)を参照してください。
 
 ## ダミーノート
 
@@ -111,6 +111,29 @@ KaleidBeat は、どの判定モードでも HLN を同じように扱います�
 - レーンオプションは、不可視ノートと同じく、そのレーンのノートと一緒にダミーを動かします。
 - 地雷オプションの REMOVE はダミーの地雷を取り除きます。LR2 の EXTRA モードは、地雷と同じくダミーをすべて取り除きます。
 - レーンモードを決めるとき、ダミーとポーションは、そのレーンにノートがあるのと同じに数えます。5 鍵の譜面でも、`H8` にダミーがあれば 7 鍵になります。`x7` はこれらのレーン配置にないレーンなので、判定には使いません。
+
+## スキンのノート画像
+
+KaleidBeat のスキンは、ロングノートのモードごとに画像を分け、ポーションを地雷と別の画像で描けます。Be-Music は LR2 の CSV の命令と、beatoraja の JSON と Lua の `potion` を読み、LR2 系と beatoraja 系のスキンで描きます。
+
+| 命令                                                        | 画像                                                     |
+| ----------------------------------------------------------- | -------------------------------------------------------- |
+| `#SRC_CN_START` / `#SRC_CN_BODY` / `#SRC_CN_END`            | CN の各部                                                |
+| `#SRC_HCN_START` / `#SRC_HCN_BODY` / `#SRC_HCN_END`         | HCN の各部                                               |
+| `#SRC_HLN_START` / `#SRC_HLN_BODY` / `#SRC_HLN_END`         | HLN の各部                                               |
+| `#SRC_LN_BODY_ACTIVE` / `#SRC_LN_BODY_INACTIVE`             | LN の BODY の押下中と非押下時（`#SRC_CN_BODY_*` も同じ） |
+| `#SRC_HCN_BODY_ACTIVE` / `#SRC_HCN_BODY_INACTIVE`           | HCN の BODY の最初の押下中と未到達                       |
+| `#SRC_HCN_REACTIVE`                                         | HCN の通過中に押し直して回復している間の BODY            |
+| `#SRC_HCN_DAMAGE`                                           | HCN の通過中に離してダメージを受けている間の BODY        |
+| `#SRC_HLN_BODY_*` / `#SRC_HLN_REACTIVE` / `#SRC_HLN_DAMAGE` | HLN の同じ画像                                           |
+| `#SRC_POTION` / `#DST_POTION`                               | ポーション                                               |
+
+- これらの命令には専用の DST がなく、LN の画像と同じく `#DST_NOTE` が置くレーンに描きます。Be-Music は `#DST_POTION` を読みますが、ポーションも同じレーンに描きます。**[I]**
+- 各部は個別にフォールバックします。CN と HCN は LN へ、HLN は HCN、LN の順です。`#SRC_CN_BODY` だけを定義したスキンでは、CN の始点と終点を LN の画像で描きます。どれも定義していないスキンでは、これまでどおりすべてのロングノートを LN の画像で描きます。
+- オートスクラッチでは `#SRC_AUTO_LN_*` を優先します。
+- どの画像を使うかは、選んだ ruleset でそのノートが実際に動くモードで決めます。LR2 のプレイではすべてのロングノートが LN の画像になり、ヘルチャージノートとして動く HLN は HLN の画像になります。
+- BODY の状態別の画像がないとき、Be-Music は次のモードへフォールバックする前に、同じモードの通常の BODY で描きます。押し直した BODY は押下中の画像へ、ダメージ中の BODY は非押下時の画像へフォールバックします。**[I]**
+- ポーションは `#SRC_POTION`、beatoraja のスキンでは note セットの `potion` の画像で描きます。なければ地雷の画像を色反転して描きます。アルファはそのまま残します。
 
 ## FREE ZONE
 
@@ -259,5 +282,4 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 - 譜面が用意するシステム音とロード画像、`#BGAOVERFLOW` は実装していません。
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - ビブラートのカーブ（`M`）はレンダリングしません。選曲画面のプレビューは合成の音を鳴らしません。
-- ポーション専用の画像がありません。
 - `CONSTANT` は、表示時間を曲開始時の値で固定しません。

@@ -202,6 +202,7 @@ Implemented element families include:
 - Number, text, slider, bargraph, button, and mouse cursor elements
 - Play-scene elements for BGA, groove gauge, judge line, measure line, judge/combo effects, key-on effects, LN hold effects, and bombs
 - Play-scene note graphics: `#SRC_NOTE`, `#SRC_LN_START` / `#SRC_LN_BODY` / `#SRC_LN_END`, `#SRC_MINE`, and their `#SRC_AUTO_*` autoplay variants
+- KaleidBeat's note graphics: the CN / HCN / HLN parts, the long-note body images by state, and `#SRC_POTION` / `#DST_POTION` ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#skin-note-images))
 - `#SRC_README` / `#DST_README` and `#SRC_ONMOUSE` / `#DST_ONMOUSE` elements
 - Select-scene bar body, title, level, lamp, my lamp, rival / rival lamp, rank, flash, cursor, and click-target elements
 - Result-scene gauge chart and score chart elements
