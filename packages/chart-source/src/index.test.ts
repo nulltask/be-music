@@ -251,3 +251,15 @@ test('cloneJSON owns ordered option declarations and does not add optional metad
   cloned.bms.options![0] = '774:HIDDEN_STEALTH';
   expect(source.bms.options[0]).toBe('774:HI-SPEED_x2.00');
 });
+
+test('cloneJSON copies #CONDITIONAL blocks and the branch tags of events', () => {
+  const json = createEmptyJSON('bms');
+  json.bms.conditionalBlocks = [{ measure: 2.5, branches: [{ when: 'MISS>=1' }, { default: true }] }];
+  json.events = [{ measure: 3, channel: '11', position: [0, 1], value: '01', conditional: { block: 0, branch: 1 } }];
+  const copy = cloneJSON(json);
+  expect(copy.bms.conditionalBlocks).toEqual(json.bms.conditionalBlocks);
+  expect(copy.bms.conditionalBlocks).not.toBe(json.bms.conditionalBlocks);
+  expect(copy.bms.conditionalBlocks![0]!.branches).not.toBe(json.bms.conditionalBlocks[0]!.branches);
+  expect(copy.events[0]!.conditional).toEqual({ block: 0, branch: 1 });
+  expect(copy.events[0]!.conditional).not.toBe(json.events[0]!.conditional);
+});
