@@ -323,8 +323,13 @@ export function resolveBMSControlFlow(input: BeMusicJSON, options: ResolveBMSCon
  *
  * @throws RangeError when `draws` was not drawn for `input`'s control flow.
  */
-export function resolveBMSControlFlowWithDraws(input: BeMusicJSON, draws: RandomDraws): BeMusicJSON {
+export function resolveBMSControlFlowWithDraws(
+  input: BeMusicJSON,
+  draws: RandomDraws,
+  options: { conditionalBranches?: boolean } = {},
+): BeMusicJSON {
   return resolveControlFlow(input, draws, {
+    ...(options.conditionalBranches === true ? { conditionalBranches: true } : {}),
     applyHeader: (json, command, commandRaw, value) => {
       // Replay path: prefer the case-preserved `commandRaw` when available so a `#WAV0a` captured inside a `#RANDOM` /
       // `#IF` block on a `#BASE 62` chart still registers under the lowercase key. Falls back to the uppercased
