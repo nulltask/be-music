@@ -144,6 +144,8 @@ describe('analyzeDraftFiles', () => {
         '#BPM 150',
         '#SOUNDFONT Fonts/Piano.sf2',
         '#WAV01 P0 N60 V100 G48',
+        '#WAV02 P0 N60 V100 G96 A32',
+        '#WAV03 D N38 V127',
         // Base 62 without #BASE 62: `0a` and `0A` are two slots.
         '#WAV0a kick.wav',
         '#WAV0A snare.wav',
@@ -165,6 +167,7 @@ describe('analyzeDraftFiles', () => {
     expect(second).toMatchObject({
       format: 'bmd',
       soundFontPath: 'song/fonts/piano.SF2',
+      soundFontNotes: ['D B0 N38 V127', 'P0 B0 N60 V100'],
       missingAudio: [],
       resolutionComplete: true,
     });
@@ -191,6 +194,7 @@ describe('analyzeDraftFiles', () => {
     });
     expect(report.charts[0]).toMatchObject({ assetRefs: [], resolutionComplete: true });
     expect(report.charts[0]!.soundFontPath).toBeUndefined();
+    expect(report.charts[0]!.soundFontNotes).toBeUndefined();
     expect(report.charts[1]!.assetRefs).toEqual(['song/kick.wav']);
     expect(report.issues).toEqual([
       expect.objectContaining({ severity: 'warning', code: 'missing-soundfont', path: 'song/a.bmd' }),

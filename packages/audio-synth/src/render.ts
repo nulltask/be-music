@@ -21,11 +21,18 @@ export interface RenderBMDSoundOptions {
   readonly bpm: number;
 }
 
+/**
+ * The headroom KaleidBeat's manual gives synthesized sounds against clipping when many of them mix, in dB. A rendered
+ * sound is this much quieter than the synthesizer's output.
+ */
+export const BMD_HEADROOM_DB = -6;
+const HEADROOM_GAIN = 10 ** (BMD_HEADROOM_DB / 20);
+
 /** Ticks in a whole note, the unit of a definition's gate and curve positions. */
 export const BMD_TICKS_PER_WHOLE_NOTE = 192;
 
 /** Velocity of a definition that writes no `V`. The manual gives none; this is the usual MIDI default. */
-const DEFAULT_VELOCITY = 100;
+export const BMD_DEFAULT_VELOCITY = 100;
 /** The longest a key stays down. A gate past this is cut, so that one definition cannot ask for hours of audio. */
 const MAX_HELD_SECONDS = 60;
 /** How long a one-shot sound (no gate) holds its key when the instrument does not end by itself. */
@@ -68,6 +75,8 @@ export function bmdTickSeconds(bpm: number): number {
  * - The vibrato curve (`M`) is not rendered: the manual says it works with the Windows synthesizer only.
  * - The pitch-bend curve (`W`) is used only with a gate, as the manual says; the pan and volume curves always are.
  *
+ * The result is {@link BMD_HEADROOM_DB} below the synthesizer's output, as the manual says KaleidBeat's is.
+ *
  * The result depends only on the arguments: the same definition, font, rate and BPM give the same samples.
  */
 export function renderBMDSound(definition: BMDSoundDefinition, options: RenderBMDSoundOptions): SynthesizedSound {
@@ -85,12 +94,10 @@ export function renderBMDSound(definition: BMDSoundDefinition, options: RenderBM
   });
   // The processor is left to the garbage collector: destroying it would destroy the shared sound bank with it.
   synth.soundBankManager.addSoundBank(synthesizerBankOf(options.soundBank), 'main');
-  const channel = definition.drum ? DRUM_CHANNEL : MELODIC_CHANNEL;
+  const channel = selectBMDInstrument(synth, definition);
   const send = (controller: number, value: number): void =>
     synth.controllerChange(channel, controller as MIDIController, value);
 
-  send(CC_BANK_SELECT, definition.bank <= 127 ? definition.bank : 0);
-  synth.programChange(channel, definition.drum ? 0 : (definition.program ?? 0));
   send(CC_REVERB_SEND, 0);
   send(CC_CHORUS_SEND, 0);
   for (const [controller, value] of Object.entries(controllers)) send(Number(controller), value);
@@ -128,7 +135,7 @@ export function renderBMDSound(definition: BMDSoundDefinition, options: RenderBM
   const maxTailFrames = Math.round(MAX_TAIL_SECONDS * sampleRate);
 
   applyCurves(0);
-  synth.noteOn(channel, definition.note, definition.velocity ?? DEFAULT_VELOCITY);
+  synth.noteOn(channel, definition.note, definition.velocity ?? BMD_DEFAULT_VELOCITY);
 
   const blocks: Float32Array[] = [];
   let frames = 0;
@@ -156,6 +163,19 @@ export function renderBMDSound(definition: BMDSoundDefinition, options: RenderBM
     if (frames - releasedAt >= maxTailFrames) break;
   }
   return joinBlocks(blocks, sampleRate);
+}
+
+/**
+ * Selects the definition's instrument on the channel it plays on, and returns that channel: a drum sound plays on the
+ * GM drum channel (program 0), any other on the first channel with its program. A bank above 127 selects bank 0. The
+ * synthesizer picks the preset, falling back as it does for a bank or program the font lacks. Shared with
+ * `trimSoundBank`, which keeps the presets this picks.
+ */
+export function selectBMDInstrument(synth: SpessaSynthProcessor, definition: BMDSoundDefinition): number {
+  const channel = definition.drum ? DRUM_CHANNEL : MELODIC_CHANNEL;
+  synth.controllerChange(channel, CC_BANK_SELECT as MIDIController, definition.bank <= 127 ? definition.bank : 0);
+  synth.programChange(channel, definition.drum ? 0 : (definition.program ?? 0));
+  return channel;
 }
 
 type Send = (controller: number, value: number) => void;
@@ -210,7 +230,10 @@ function peakOf(block: Float32Array): number {
   return peak;
 }
 
-/** Joins the blocks and drops the silence at the end. A sound that is silent throughout keeps one frame. */
+/**
+ * Joins the blocks, drops the silence at the end and applies the headroom. A sound that is silent throughout keeps one
+ * frame.
+ */
 function joinBlocks(blocks: readonly Float32Array[], sampleRate: number): SynthesizedSound {
   let frames = blocks.length * BLOCK_FRAMES;
   trim: for (let blockIndex = blocks.length - 1; blockIndex >= 0; blockIndex -= 1) {
@@ -227,8 +250,10 @@ function joinBlocks(blocks: readonly Float32Array[], sampleRate: number): Synthe
     const block = blocks[blockIndex]!;
     const offset = blockIndex * BLOCK_FRAMES;
     const count = Math.min(BLOCK_FRAMES, frames - offset);
-    left.set(block.subarray(0, count), offset);
-    right.set(block.subarray(BLOCK_FRAMES, BLOCK_FRAMES + count), offset);
+    for (let frame = 0; frame < count; frame += 1) {
+      left[offset + frame] = block[frame]! * HEADROOM_GAIN;
+      right[offset + frame] = block[BLOCK_FRAMES + frame]! * HEADROOM_GAIN;
+    }
   }
   return { sampleRate, left, right };
 }

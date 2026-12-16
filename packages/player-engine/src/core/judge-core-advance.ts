@@ -146,7 +146,12 @@ function detonateLandmine(
     }
     return;
   }
-  const landmineGaugeEffect = resolveLandmineGaugeEffect(landmine.event, config.idBase, config.sourceFormat);
+  const landmineGaugeEffect = resolveLandmineGaugeEffect(
+    landmine.event,
+    config.idBase,
+    config.sourceFormat,
+    config.mineDamageBase,
+  );
   const explosionKey = landmine.silent
     ? undefined
     : resolveLandmineSampleKey(config.landmineSampleKeys, landmine.seconds);

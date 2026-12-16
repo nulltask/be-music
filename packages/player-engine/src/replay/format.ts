@@ -244,6 +244,11 @@ export interface ReplayChart {
   playFingerprint?: string;
   /** The chart's source format. An LRX chart reads its rank and TOTAL as a BMS chart does. */
   sourceFormat: 'bms' | 'bmson' | 'lrx';
+  /**
+   * Present when the chart is a KaleidBeat `.bmd` file, whose `#WAVxx` may be synthesizer definitions. A display can
+   * tell its scores apart: KaleidBeat sends none of them to its ranking. Omitted for every other chart.
+   */
+  bmd?: true;
   /** Explicit TOTAL units for mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
   totalUnit?: 'absolute' | 'percent';
   /** Engine lane display mode (`'7keys'` / `'14keys'` / ... — `resolveLaneDisplayMode` output). */
@@ -685,6 +690,9 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   ] as const) {
     if (parsed[key] === undefined) delete parsed[key];
   }
+  if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')
+    throw new ReplayParseError('chart.bmd: expected a boolean');
+  if (chart.bmd === true) parsed.bmd = true;
   if (chart.chartOptions !== undefined) parsed.chartOptions = parseChartOptionProgram(chart.chartOptions);
   if (chart.chartPlayOptions !== undefined)
     parsed.chartPlayOptions = parseChartPlayOptionProgram(chart.chartPlayOptions);
