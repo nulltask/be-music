@@ -8,7 +8,7 @@ The **Source layer** represents the chart file. `resolveChart` is the only funct
 
 ```mermaid
 flowchart TD
-  files[".bms / .bme / .pms / .bmson / .json"]
+  files[".bms / .bme / .pms / .bmc / .bmd / .bmson / .json"]
   source["BeMusicJSON<br/>Source"]
   flat["Chart with branches resolved"]
   resolved["ResolvedChart<br/>Resolved"]
