@@ -69,6 +69,7 @@ import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import type { RuntimeMineNote, RuntimeNote } from '../../view/shared/playfield/context.ts';
 import type { GhostPresentation } from './ghost/ghost.ts';
 import type { PlayLoudnessAnalysis } from './play-loudness.ts';
+import { ChartConstantLatch } from '../../chart/chart-constant.ts';
 import { createAudioClockSmoother } from './play-clock.ts';
 import { AFTER_SAMPLES_LOAD_PROGRESS } from './play-load-progress.ts';
 import type { PlayfieldLaneRect } from '../../view/types.ts';
@@ -94,6 +95,8 @@ export class PlaySessionState extends PlayPresentation {
    * keyframes, bar lines and BGA cues are what this scene and the engine play.
    */
   resolvedPlayChart: ResolvedChart | undefined;
+  /** The visible time the chart's `#OPTION CONSTANT` is fixed at, taken as the chart starts (`ChartConstantLatch`). */
+  readonly chartConstant = new ChartConstantLatch();
   /** The `#RANDOM` / `#SWITCH` draws {@link resolvedChart} was resolved with; handed to the engine with it. */
   randomDraws: RandomDraws | undefined;
   randomSeeds: { p1?: string; p2?: string } = {};

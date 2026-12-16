@@ -203,6 +203,8 @@ export {
   type OptionWord,
 } from './option-words.ts';
 
+export { resolveBMSSubartist } from './subartist.ts';
+
 export { resolveChartReferenceBPM } from './reference-bpm.ts';
 export { buildChartTextTimeline, pickChartText, type ChartTextCue, type ChartTextTimeline } from './chart-text.ts';
 export { collectBmsWAVPlaybackModifiers, resolveBmsWAVPlayback, type BmsWAVPlaybackModifiers } from './wav-playback.ts';

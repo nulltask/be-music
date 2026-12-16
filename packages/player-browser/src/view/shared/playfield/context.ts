@@ -7,6 +7,7 @@ import type { BGAOpacityTimelines } from '@be-music/chart-model';
  */
 
 import type { BGAFeed } from '../../../media/bga-camera.ts';
+import type { ChartConstantLatch } from '../../../chart/chart-constant.ts';
 import type { ResolvedChart, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ScrollDistanceMapperLike, TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
@@ -70,6 +71,8 @@ export interface PlayfieldRuntime {
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly resolvedPlayChart: ResolvedChart | undefined;
+  /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
+  readonly chartConstant: ChartConstantLatch;
   readonly laneChannels: string[];
   readonly chartPlayVariant: ChartPlayVariant;
   /** The play variant of the chart a battle mode converted (`chartPlayVariant` is the converted one's). */
