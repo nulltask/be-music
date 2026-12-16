@@ -597,8 +597,8 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
   const json = withEvents(context, events);
   const lnType = json.bmson.info.lnType;
   const chartLongNoteType = isLongNoteMode(lnType) ? lnType : undefined;
-  if (json.sourceFormat === 'bms') {
-    // KaleidBeat's FREE ZONE objects (`SF`-`SI`): one item per object, on the lane named after its channel. The zones
+  if (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson') {
+    // KaleidBeat's FREE ZONE objects (`SF`-`SI`, from bmson's `free_zone_channels` in a bmson chart): one item per object, on the lane named after its channel. The zones
     // they build and the notes inside them follow from these, the notes and the measure lengths.
     let endObject: string | undefined | null = null;
     const seen = new Set<string>();
