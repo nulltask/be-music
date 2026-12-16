@@ -309,7 +309,7 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
   const authorPath = mine ? STUDIO_PATH : (CREATE_ITEMS.find(([name]) => name === current)?.[1] ?? STUDIO_PATH);
   const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
     html`<a
-      class="${UNDERLINED} justify-center px-1.5 py-2.5 sm:ps-1 sm:pe-3 ${
+      class="${UNDERLINED} justify-center px-1.5 py-2.5 sm:ps-1.5 sm:pe-2.5 ${
         active
           ? 'border-b-foreground font-semibold'
           : 'border-b-transparent text-muted-foreground hover:text-foreground'
@@ -330,7 +330,7 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
           class="${
             mobile
               ? 'hover:bg-muted rounded-md px-2 py-1.5'
-              : `${UNDERLINED} hover:text-foreground ps-1 pe-3 ${name === current ? 'border-b-muted-foreground' : 'border-b-transparent'}`
+              : `${UNDERLINED} hover:text-foreground ps-1.5 pe-2.5 ${name === current ? 'border-b-muted-foreground' : 'border-b-transparent'}`
           } ${navLinkClass(name === current)}"
           href=${href}
           aria-current=${pathname === href ? 'page' : name === current ? 'location' : nothing}
@@ -342,7 +342,7 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
       ${scope(publicPath, nav.explore, 'Search', !mine)} ${scope(authorPath, nav.studio, 'Settings', mine)}
     </nav>
     <nav class="hidden self-stretch text-sm lg:flex" aria-label=${label} data-registry-sections>
-      <span class="me-5 h-5 self-center border-l" aria-hidden="true"></span>${links(false)}
+      <span class="me-4.5 h-5 self-center border-l" aria-hidden="true"></span>${links(false)}
     </nav>
     ${popoverTemplate({
       id: 'registry-navigation',
