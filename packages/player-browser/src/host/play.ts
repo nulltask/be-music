@@ -53,6 +53,7 @@ import type { BPMGuideKinds } from '../chart/bpm-guide.ts';
 import { resolveLaneInputTokens } from '../session/play/play-cover-keys.ts';
 import { resolveControlScheme } from '../session/controls/control-buttons.ts';
 import { keyboardEventToTokens } from '../runtime/web-input-runtime.ts';
+import { chartSoundsOf, loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
 
 const log = logger('gameplay');
 
@@ -853,6 +854,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
     audio: options.audio,
     ...(options.sounds !== undefined ? { sounds: options.sounds } : {}),
+    ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['playStop'])),
     // A ghost draws a field of its own (a second playfield, marks over the lanes) only on a built-in family view.
     showsGhost: () => familySlot.current?.view.family === 'built-in',
   });

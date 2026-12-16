@@ -22,6 +22,7 @@ import { BUILT_IN_RESULT_TIMING, BuiltInResultView } from '../view/built-in/resu
 import { LR2ResultView, resolveLR2ResultTiming } from '../view/lr2/result-view.ts';
 import type { ResultFrame, ResultIntent, ResultView, ResultViewTiming } from '../view/types.ts';
 import type { ResultKit } from './family-kit.ts';
+import { chartSoundsOf, loadChartSystemSounds, RESULT_CHART_SOUNDS } from '../chart/chart-system-sounds.ts';
 
 const log = logger('result');
 
@@ -42,8 +43,10 @@ export interface ResultSceneOptions extends SessionSceneOptions {
    * jingles, and only a single play or a NONSTOP run offers a quick retry.
    */
   readonly run?: PlayRunKind;
-  /** Where the result's chart files are, for the images a skin shows. */
+  /** Where the result's chart files are, for the images a skin shows and the chart's own result sounds. */
   readonly source?: BrowserAssetSource;
+  /** Whether this is the chart's first play (no record before it), for the chart's first-play result sound. */
+  readonly firstPlay?: boolean;
   /**
    * The chart as the play played it (its `#RANDOM` branches drawn), when the host has it: a beatoraja skin's BPM graph,
    * note kinds and TOTAL readout read it, and show nothing of the chart without it.
@@ -184,6 +187,8 @@ export function createResultScene(kit: ResultSceneKit, options: ResultSceneOptio
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
     sounds: options.sounds,
+    ...chartSoundsOf(loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS)),
+    ...(options.firstPlay !== undefined ? { firstPlay: options.firstPlay } : {}),
     audio: options.audio,
     timing,
     ...(options.replaySlots !== undefined ? { replaySlots: options.replaySlots } : {}),
