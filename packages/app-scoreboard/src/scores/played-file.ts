@@ -1,14 +1,16 @@
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 
 /**
- * What a replay says about the play beyond its judgments: which chart file it came from, how long it ran, and the
- * lane arrangement it used.
+ * What a replay says about the play beyond its judgments: which chart file it came from, how long it ran, the lane
+ * arrangement it used, and whether the chart is a `.bmd` file.
  */
 export interface PlayedFile {
   fileSha256: string | null;
   fileMd5: string | null;
   durationMs: number;
   laneOption: string;
+  /** Whether the chart is a KaleidBeat `.bmd` file. */
+  bmd: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export function playedFileOf(replay: Pick<BeMusicReplay, 'chart' | 'inputs' | 'p
     fileMd5: hashes.get('md5') ?? null,
     durationMs: Math.round(endUs / 1000),
     laneOption: laneOptionOf(replay.play),
+    bmd: replay.chart.bmd === true,
   };
 }
 

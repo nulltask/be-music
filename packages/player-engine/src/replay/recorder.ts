@@ -603,6 +603,7 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
     noteCount: chart.scorableNotes.length,
     notes,
   };
+  if (json.bms.bmd === true) result.bmd = true;
   if (Number.isFinite(json.metadata.bpm)) result.headerBPM = json.metadata.bpm;
   let minBPM = Infinity;
   let maxBPM = -Infinity;

@@ -285,6 +285,11 @@ export const score = sqliteTable(
      * appended for a swapped double play), `OFF` for none. Null until filled in from the replay.
      */
     laneOption: text('lane_option'),
+    /**
+     * Whether the play's chart is a KaleidBeat `.bmd` file (`chart.bmd` of the replay), whose sounds a synthesizer may
+     * render. Such a play is ranked like any other; the pages mark it.
+     */
+    bmd: integer('bmd', { mode: 'boolean' }).notNull().default(false),
     playedRuleset: text('played_ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     gauge: text('gauge').notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
