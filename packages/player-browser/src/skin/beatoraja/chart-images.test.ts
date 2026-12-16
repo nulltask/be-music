@@ -43,6 +43,18 @@ describe('resolveBeatorajaChartImage', () => {
     expect(resolveBeatorajaChartImage({ stageFile }, -999)).toBeUndefined();
     expect(resolveBeatorajaChartImage(undefined, -100)).toBeUndefined();
   });
+
+  it("shows KaleidBeat's load-screen image for a play's phase in the stage file's slot", () => {
+    const stageFile = { label: 'stage' } as unknown as Texture;
+    const loadingFile = { label: 'loading' } as unknown as Texture;
+    const readyFile = { label: 'ready' } as unknown as Texture;
+    const images = { stageFile, loadingFile, readyFile };
+    expect(resolveBeatorajaChartImage(images, -100, 'loading')).toBe(loadingFile);
+    expect(resolveBeatorajaChartImage(images, -100, 'ready')).toBe(readyFile);
+    expect(resolveBeatorajaChartImage({ stageFile, loadingFile }, -100, 'ready')).toBe(stageFile);
+    // Outside a play the stage file's slot shows the stage file.
+    expect(resolveBeatorajaChartImage(images, -100)).toBe(stageFile);
+  });
 });
 
 describe('loadBeatorajaChartImages', () => {
@@ -69,6 +81,18 @@ describe('loadBeatorajaChartImages', () => {
     expect(images).not.toHaveProperty('backBMP');
     expect(images).not.toHaveProperty('banner');
     expect(decoded).toEqual(['stage.png', 'song/broken.png']);
+  });
+
+  it('decodes the load-screen images only when asked', async () => {
+    const json = chart('song/chart.bmc', { stageFile: 'stage.png' });
+    Object.assign(json.chart.bms, { loadingFile: 'loading.gif', readyFile: 'ready.png' });
+    const files = source({ 'song/stage.png': 1, 'song/loading.gif': 1, 'song/ready.png': 1 });
+    const play = await loadBeatorajaChartImages(json, files, { loadScreens: true });
+    expect(labelOf(play.loadingFile)).toBe('song/loading.gif');
+    expect(labelOf(play.readyFile)).toBe('song/ready.png');
+    const decide = await loadBeatorajaChartImages(json, files);
+    expect(decide).not.toHaveProperty('loadingFile');
+    expect(decide).not.toHaveProperty('readyFile');
   });
 
   it('loads nothing without a source or for a chart without images', async () => {

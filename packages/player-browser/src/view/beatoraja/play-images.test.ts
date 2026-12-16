@@ -4,7 +4,11 @@ import { expect, test, vi } from 'vite-plus/test';
 import { BeatorajaViewChartImages } from './scene-frame.ts';
 
 vi.mock('../../skin/beatoraja/chart-images.ts', () => ({
-  loadBeatorajaChartImages: async () => ({ stageFile: Texture.WHITE, banner: Texture.EMPTY }),
+  loadBeatorajaChartImages: async () => ({
+    stageFile: Texture.WHITE,
+    banner: Texture.EMPTY,
+    readyFile: new Texture({ label: 'ready' }),
+  }),
   loadBeatorajaChartImage: async (_path: string, name: string) => new Texture({ label: name }),
 }));
 
@@ -14,13 +18,15 @@ vi.mock('../../skin/beatoraja/pomyu-chara.ts', () => ({
 
 const chart = { chart: createEmptyJSON(), chartPath: 'chart.bms' };
 
-test('prepares the chart images and character sheets before a motion uses them', async () => {
+test('prepares the chart images, load-screen images and character sheets before a motion uses them', async () => {
   const images = new BeatorajaViewChartImages(chart, undefined, undefined, { pomyuChara: true });
   await images.load();
   expect([...images.textures()]).toEqual([
     Texture.WHITE,
     undefined,
     Texture.EMPTY,
+    undefined,
+    expect.objectContaining({ label: 'ready' }),
     expect.objectContaining({ label: 'pattern' }),
   ]);
 });
