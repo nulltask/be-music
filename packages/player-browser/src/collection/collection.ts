@@ -565,8 +565,8 @@ export async function loadChartCollectionFromFiles(
       genre: chart.metadata.genre,
       playLevel: chart.metadata.playLevel,
       bpm: chart.metadata.bpm,
-      // The notes the engine scores: FREE ZONE tails are judged by nobody, and mines / invisible objects are not
-      // notes at all. A long note counts once.
+      // The notes the engine scores: a FREE ZONE counts once without the scratch notes inside it, and mines /
+      // invisible objects are not notes at all. A long note counts once.
       totalNotes: scored.notes,
       chart,
     };
