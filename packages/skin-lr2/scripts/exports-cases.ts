@@ -101,6 +101,11 @@ export function registerLR2SkinExportsCases(define: DefineBenchmarkCase): void {
       lr2SkinAPI.isTGAImage(BENCH_TGA);
     },
   });
+  define('skin-lr2.listLR2LongNoteSourceKinds', {
+    run: () => {
+      lr2SkinAPI.listLR2LongNoteSourceKinds('body', 'hln', 'reactive');
+    },
+  });
   define('skin-lr2.loadLR2SkinFromFiles', {
     run: async () => {
       await lr2SkinAPI.loadLR2SkinFromFiles([BENCH_LR2_SKIN_FILE]);
