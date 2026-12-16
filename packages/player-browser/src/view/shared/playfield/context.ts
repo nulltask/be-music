@@ -1,4 +1,4 @@
-import type { BGAOpacityTimelines } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 /**
  * What the shared playfield's passes (`view/shared/playfield/*`) read and write: the layers and pools they draw into,
  * the skin's answers ({@link PlayfieldSkin}), the view's own drawing around them ({@link PlayChrome}) and its caches,
@@ -198,6 +198,8 @@ export interface PlayfieldRuntime {
   readonly bgaLayerTextures: Map<string, Texture>;
   readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string }>;
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }>;
+  /** KaleidBeat's BGA overflow: a large still image spills out of the BGA rect, over the skin. */
+  readonly bgaOverflow?: BGAOverflow;
   bgaActiveVideos: Record<string, { key: string; cueSeconds: number } | undefined>;
   readonly audioAnalyzer: AudioAnalyzer | undefined;
   readonly audioContextStartTime: number;

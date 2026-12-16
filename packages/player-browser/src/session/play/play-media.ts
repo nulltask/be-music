@@ -8,7 +8,13 @@ import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-sessi
  * The functions read and write the play's state through {@link PlayMediaContext}; the play session passes itself.
  */
 
-import { resolveLRXBGAProgram, type TimedSampleTrigger, type TimingResolver } from '@be-music/chart-model';
+import {
+  resolveLRXBGAProgram,
+  type BGAOverflow,
+  type TimedSampleTrigger,
+  type TimingResolver,
+} from '@be-music/chart-model';
+import { resolvePlayBGAOverflow } from '../../chart/bga-overflow.ts';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { TimedPlayableNote } from '@be-music/player-engine/display';
@@ -101,6 +107,8 @@ export interface PlayMediaContext {
   readonly bgaLayerTextures: Map<string, Texture>;
   readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string; dispose?: () => void }>;
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }>;
+  /** Set by {@link prepareBGA}: KaleidBeat's BGA overflow, when the chart's BGA spills out of its frame. */
+  bgaOverflow: BGAOverflow | undefined;
   readonly timingResolver: TimingResolver | undefined;
   readonly engineFrame: Readonly<PlayerUIFramePayload> | undefined;
   readonly lastPoorAt: number;
@@ -382,6 +390,12 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
   // Every file the chart names is missing (a Bemuse server's song whose package holds no BGA and serves no video): the
   // monitor shows SOUND ONLY rather than a black square.
   ctx.bgaMissing = !hasLoadedBGA(ctx);
+  ctx.bgaOverflow = resolvePlayBGAOverflow({
+    chart,
+    chartPath: chartEntry.chartPath,
+    files: source.files,
+    textures: [...ctx.bgaTextures.values(), ...ctx.bgaLayerTextures.values()],
+  });
   // An LRX chart that moves, crops or chains its BGA, or uses layer 203 / 204, is drawn as plugout draws it.
   const program =
     ctx.timingResolver !== undefined ? resolveLRXBGAProgram(chart, ctx.timingResolver.beatToSeconds) : undefined;
