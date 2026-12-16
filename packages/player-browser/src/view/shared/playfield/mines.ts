@@ -18,8 +18,11 @@ export function renderMineNote(
   lane: PlayfieldLaneRect,
   y: number,
   alpha = 1,
+  potion = false,
 ): void {
-  const cell = ctx.playfieldSkin.noteCell('mine', channel);
+  // A KaleidBeat potion takes the skin's potion image, else the mine's.
+  const cell =
+    (potion ? ctx.playfieldSkin.noteCell('potion', channel) : undefined) ?? ctx.playfieldSkin.noteCell('mine', channel);
   if (cell?.texture) {
     const sprite = ctx.noteLayerPool.acquireSprite();
     sprite.texture = cell.texture;

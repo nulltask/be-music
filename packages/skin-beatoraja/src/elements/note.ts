@@ -103,6 +103,8 @@ export interface BeatorajaNoteSection {
   hcnBodyMiss: ReadonlyArray<string>;
   /** Per-lane mine image IDs. */
   mine: ReadonlyArray<string>;
+  /** Per-lane KaleidBeat potion image IDs; a lane without one draws its mine image inverted. */
+  potion: ReadonlyArray<string>;
   /** Per-lane "hidden cover" image IDs (lift / hidden mode chrome). */
   hidden: ReadonlyArray<string>;
   /** Per-lane "already-judged" note image IDs (used by skins that fade processed notes in place). */
@@ -170,6 +172,7 @@ const EMPTY_SECTION: BeatorajaNoteSection = Object.freeze({
   hcnBodyReactive: [],
   hcnBodyMiss: [],
   mine: [],
+  potion: [],
   hidden: [],
   processed: [],
   dst: [],
@@ -237,6 +240,7 @@ export function normalizeBeatorajaNote(input: unknown): BeatorajaNoteSection {
     hcnBodyReactive,
     hcnBodyMiss,
     mine: stringArray(obj.mine),
+    potion: stringArray(obj.potion),
     hidden: stringArray(obj.hidden),
     processed: stringArray(obj.processed),
     dst: normalizeNoteDst(obj.dst),
