@@ -274,6 +274,7 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 - **Verification.** A replay's judged zones are compared with the document's `SF`–`SI` objects: each zone starts on an object of its column, and each object lies inside a recorded zone.
 - A replay viewed on a re-arranged chart does not move the dummies with it.
 - Synthesis changes neither: a replay and a fingerprint hold the `#WAVxx` text as they hold a file name, and no rendered audio.
+- **Scoreboard.** The manual says KaleidBeat sends no `.bmd` score to its ranking. Be-Music sends them; the replay marks the chart (`chart.bmd: true`), and the Scoreboard ranks such a play like any other and labels it `.bmd`. See [the Scoreboard specification](../scoreboard.md).
 
 ## Open questions
 
