@@ -515,4 +515,20 @@ describe('conversion losses that change gameplay are reported (#1198)', () => {
     // The dummy long note's start and end, at pulses 480 and 720.
     expect(lines.filter((line) => /^#000(F2|J3):/u.test(line))).toEqual(['#000F2:000A', '#000J3:00000101']);
   });
+
+  test("KaleidBeat's free_zone_channels go back as they were, its sound no extra note; BMS gets SG and a BGM", () => {
+    const freeZones = [{ name: 'fz.wav', notes: [{ x: 8, y: 480, l: 480 }] }];
+    const source = bmson({
+      info: { title: 'Zones', init_bpm: 120, resolution: 240, mode_hint: 'beat-7k' },
+      sound_channels: [{ name: 'key.wav', notes: [{ x: 1, y: 0, l: 0, c: false }] }],
+      free_zone_channels: freeZones,
+    });
+    let output = '';
+    expect(collect((onDiagnostic) => (output = stringifyBmson(source, { onDiagnostic })))).toEqual([]);
+    const written = JSON.parse(output) as Record<string, unknown>;
+    expect(written.free_zone_channels).toEqual(freeZones);
+    expect(written.sound_channels).toEqual([{ name: 'key.wav', notes: [{ x: 1, y: 0, l: 0, c: false }] }]);
+    const lines = stringifyBMS(source).split(/\r?\n/u);
+    expect(lines).toEqual(expect.arrayContaining(['#WAV02 fz.wav', '#000SG:0001', '#001SG:01', '#00001:0002']));
+  });
 });
