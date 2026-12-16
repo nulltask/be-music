@@ -10,6 +10,12 @@ export {
   type LR2SkinInformationType,
   type ScoreSkinPathOptions,
 } from './paths.ts';
+export {
+  listLR2LongNoteSourceKinds,
+  type LR2LongNoteBodyState,
+  type LR2LongNoteFamily,
+  type LR2NoteSourceKind,
+} from './skin/note-materials.ts';
 export * from './play-skin.ts';
 export * from './skin.ts';
 export * from './tga.ts';
