@@ -32,6 +32,7 @@ The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` or `MIX`: whether those sounds replace the player's or play with them. | Supported; see [Chart system sounds](#chart-system-sounds).                                                                                                                                                                                                                                                                        |
 | `#BGAOVERFLOW`                                                                                           | Draws the BGA past its frame.                                                      | Supported; see [BGA overflow](#bga-overflow). Kept in `bgaOverflow`.                                                                                                                                                                                                                                                               |
 | `#TARGETHASH`                                                                                            | The SHA-256 of the chart a difficulty patch belongs to.                            | Kept (`targetHash`); not used.                                                                                                                                                                                                                                                                                                     |
+| `#4K`, `#6K`                                                                                             | A Qwilight 4-key or 6-key chart without a scratch.                                 | Kept (`keyMode`) and written back; the lanes in use still decide the lane mode. See [Key modes and the foot pedal](#key-modes-and-the-foot-pedal).                                                                                                                                                                                 |
 | `#SOUNDFONT`, `#WAVxx` with a synth definition (`.bmd`)                                                  | The SoundFont and the notes to synthesize.                                         | Supported; see [`.bmd` synthesis](#bmd-synthesis). `soundFont` keeps the header, and the `#WAVxx` text is kept as a sample path.                                                                                                                                                                                                   |
 | `#MAKER`                                                                                                 | Contributors other than the artist, read like `#SUBARTIST`.                        | Kept in `metadata.extras`, and shown as the sub-artist when the chart has no `#SUBARTIST`. **[I]**                                                                                                                                                                                                                                 |
 
@@ -95,7 +96,7 @@ KaleidBeat plays an HLN the same way in each of its judge modes. It is counted a
 
 A potion is the opposite of a mine: it restores the gauge.
 
-- The object value is the recovery in gauge percent, read as a number in the chart's object-ID base: base 36, or base 62 in a `#BASE 62` chart and in a `.bmd` chart. `00` is no object. KaleidBeat reads a mine's damage the same way; Be-Music keeps reading mine damage in base 36, as beatoraja does.
+- The object value is the recovery in gauge percent, read as a number in the chart's object-ID base: base 36, or base 62 in a `#BASE 62` chart and in a `.bmd` chart. `00` is no object. KaleidBeat reads a mine's damage the same way. Be-Music does so only in a `.bmd` chart, which no other player reads; in a `#BASE 62` chart it reads mine damage in base 36, as beatoraja does. **[I]**
 - It is taken when its lane is held as it crosses the judgment line. It changes no judgment, combo or score, is not counted as a note and gives no POOR. A potion that passes untaken is gone.
 - The gauge rises by the raw value, up to its maximum, whatever the gauge type. In Be-Music a gauge that takes no recovery (a bmson chart whose TOTAL is 0 under the specification reading) does not rise. **[I]**
 - It stays under the mine modifier REMOVE. LR2's EXTRA mode removes it, as it removes mines.
@@ -216,6 +217,13 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 - **Layering.** The overflowing BGA draws over the skin's decorations and under the notes. With a beatoraja skin it goes in at the skin's note anchor, under the bar lines and notes; what the skin draws after the anchor (the lane cover, the judgement, the combo) stays on top. With an LR2 or built-in skin it goes over the skin layer and under the lanes, notes, covers and overlays, so an LR2 skin's judgement and combo images, which belong to the skin layer, draw under it. **[I]**
 - KaleidBeat puts the SUD+, HID+ and LIFT covers under the BGA and draws no notes where a cover was. Be-Music keeps the covers over the BGA.
 
+## Key modes and the foot pedal
+
+- **`#4K` / `#6K`.** Qwilight's 4-key and 6-key charts are written on the 7-key channels without the middle keys: a 4K chart on keys 1, 2, 4 and 5, a 6K chart on keys 1, 2, 3, 5, 6 and 7. Be-Music keeps the header in `bms.keyMode` and writes it back. The lanes in use still decide the lane mode, so a 4K chart plays as 5 KEY and a 6K chart as 7 KEY, with the middle lanes empty. KaleidBeat plays them the same way with a 7KEYS skin (or a 5KEYS skin for 4K), or with no skin set. **[C]**
+- **4KEYS and 6KEYS skins (types 22 and 23).** Not implemented. Such a skin draws keys 1 to N packed from the left. Be-Music has no 4-key or 6-key lane layout, and it does not load a play skin of either type.
+- **Foot pedal on channel `26`** (the DSC and FPP charts). The pedal is on the 2P scratch channel, and the 2P keys are empty. Be-Music reads such a chart as 10 or 14 KEY by its lanes and plays the pedal on the 2P scratch lane, as KaleidBeat does with a 14KEYS or 10KEYS skin. **[C]** KaleidBeat's FOOTPEDAL layout (keys 1 to 7, the pedal, the scratch), its skin type 19 and its key config are not implemented.
+- **Foot pedal on channel `17`** (the nanasi charts; `57` for a long note). KaleidBeat reads `17` as the pedal only when the file or folder name contains `FP` or `pedal`, `17` has objects and the 2P side is empty. Be-Music keeps the LR2 reading: an object on `17` is a FREE ZONE note in 5 and 7 KEY ([FREE ZONE](#free-zone)). Which notes can be judged follows LR2 in every ruleset, and a file name does not change it. **[I]**
+
 ## `#OPTION` words
 
 The words are read in any case, separated by whitespace or commas, several to a line; `-` and `_` inside a word are ignored (`display_invisible`). A value with a source prefix (`774:`, `charatbeatHDX:`) is never read as KaleidBeat words, so those declarations keep their meaning. A word KaleidBeat does not define gets the `unsupported-option` diagnostic and the rest of the line still applies. A word used through `#CHANGEOPTIONxx` is `initial-only-option`.
@@ -271,7 +279,7 @@ The manual does not say how KaleidBeat tells a definition from a file name. Be-M
 | `An`, `A t=v,…` | A fixed pan, or a pan curve.                                                                                   | Supported.                                                                                               |
 | `W t=v,…`       | The pitch-bend curve in cents, for a sound with a gate.                                                        | Supported, with a gate only. The bend range widens to fit the curve.                                     |
 | `E t=v,…`       | The volume curve (CC 11).                                                                                      | Supported.                                                                                               |
-| `M t=v,…`       | The vibrato curve, with the Windows synthesizer (`gm.dls`) only.                                               | Not rendered.                                                                                            |
+| `M t=v,…`       | The vibrato curve, with the Windows synthesizer (`gm.dls`) only.                                               | Not rendered: Be-Music plays a SoundFont, with which KaleidBeat does not apply it either.                |
 | `C n=v,…`       | Controller values at the start of the sound.                                                                   | Supported. Reverb and chorus are heard only when the definition sets their sends (`C91`, `C93`). **[I]** |
 
 A curve joins its points with straight lines; it holds the first value before the first point and the last value after the last. **[I]**
@@ -303,8 +311,8 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 ### Other choices
 
 - `#VOLWAV` applies to a synthesized sound. `#WAVCMD` and `#EXWAV` do not: they name operations on a sample file. **[I]**
-- The manual says KaleidBeat lowers synthesized sounds by 6 dB of headroom against clipping. Be-Music adds no gain of its own to a rendered sound, so its level against a chart's audio files is not KaleidBeat's. **[I]**
-- The select screen's preview of a chart without a preview file plays its audio files only.
+- A rendered sound is 6 dB below the synthesizer's output, the headroom the manual gives synthesized sounds against clipping.
+- The select screen's preview of a chart without a preview file plays the synthesized sounds too, rendered as a play renders them. The practice bar previews play the audio files only.
 
 ## Replays and fingerprints
 
@@ -313,10 +321,11 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 - **Verification.** A replay's judged zones are compared with the document's `SF`–`SI` objects: each zone starts on an object of its column, and each object lies inside a recorded zone.
 - A replay viewed on a re-arranged chart does not move the dummies with it.
 - Synthesis changes neither: a replay and a fingerprint hold the `#WAVxx` text as they hold a file name, and no rendered audio.
+- **Scoreboard.** The manual says KaleidBeat sends no `.bmd` score to its ranking. Be-Music sends them; the replay marks the chart (`chart.bmd: true`), and the Scoreboard ranks such a play like any other and labels it `.bmd`. See [the Scoreboard specification](../scoreboard.md).
 
 ## Open questions
 
-- KaleidBeat reads `#4K` / `#6K` as key-mode overrides. Be-Music keeps them as unknown headers.
+- The 4KEYS, 6KEYS and FOOTPEDAL play modes and their skin types (22, 23 and 19) need lane layouts Be-Music does not have.
 - `#CONDITIONAL` needs the judge core and the replay to carry live conditions.
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
-- The vibrato curve (`M`) is not rendered, and the select screen's preview does not play synthesized sounds.
+- The practice bar previews do not play synthesized sounds.
