@@ -345,6 +345,7 @@ classDiagram
 - `charset`: `#CHARSET` の値
 - `controlFlow`: 制御構文 (`#RANDOM`/`#IF`/`#SWITCH` 系) と、その内側のヘッダ/オブジェクト行（上記の印がある場合は無条件の OPTION 宣言も含む）
 - `controlFlow.kind = "object"` は通常イベントと同じ `events` 形式（必要に応じて `measureLength`）で保持
+- `conditionalBlocks`: 省略可。KaleidBeat の `#CONDITIONAL` の全分岐を残して解決した譜面（`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`）は、ブロックをファイル順にここへ並べます。`measure`（ブロックを評価する位置。小数部は小節内の位置）と `branches`（`{ "when": "MISS>=100" }` か `{ "default": true }`）を持ちます。分岐のオブジェクトには、この一覧を指す `conditional: { block, branch }` が付きます。
 - `controlFlow.kind = "header"` は、ファイルの後のほうに同じ非反復ヘッダのトップレベル行があるとき `overriddenByLaterHeader: true` を持つ。ヘッダ行はファイル順に適用するため、制御構文の解決ではこれを適用しない
 - パーサは制御構文をこの配列へ保持し、分岐の実行は再生/レンダリング時に行います
 - `scroll` の値は有限数を許可し、`0` および負値も保持対象です
