@@ -139,3 +139,26 @@ describe('Be-Music JSON with KaleidBeat headers', () => {
     expect(json.metadata.extras).toEqual({ MAKER: 'm' });
   });
 });
+
+describe('#4K / #6K', () => {
+  test('reads the key mode, in either case and with or without a value', () => {
+    expect(parseBMS('#4K\n#00111:01').bms.keyMode).toBe(4);
+    expect(parseBMS('#6k\n#00111:01').bms.keyMode).toBe(6);
+    expect(parseBMS('#4K 1').bms.keyMode).toBe(4);
+    expect(parseBMS('#00111:01').bms.keyMode).toBeUndefined();
+  });
+
+  test('a later line replaces an earlier one, and the object lines still parse', () => {
+    const json = parseBMS(['#4K', '#6K', '#WAV01 a.wav', '#00111:01'].join('\n'));
+    expect(json.bms.keyMode).toBe(6);
+    expect(json.events).toMatchObject([{ measure: 1, channel: '11', value: '01' }]);
+    expect(json.metadata.extras).toEqual({});
+  });
+
+  test('other headers that start with a digit are still dropped', () => {
+    const json = parseBMS(['#5K', '#4KEYS', '#00111:01'].join('\n'));
+    expect(json.bms.keyMode).toBeUndefined();
+    expect(json.metadata.extras).toEqual({});
+    expect(json.events).toHaveLength(1);
+  });
+});

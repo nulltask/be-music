@@ -1,5 +1,7 @@
+import type { BMDSoundDefinition } from '@be-music/chart-model';
 import { AudioFiles, BasicSoundBank, SoundBankLoader } from 'spessasynth_core';
 import { DEFAULT_SOUND_FONT } from './default-sound-font.ts';
+import { trimSoundBank, type SoundBankTrim } from './trim.ts';
 
 /**
  * Encodes one sample of a SoundFont: its mono PCM in `[-1, 1]` at its own rate, to an Ogg Vorbis stream. Returns
@@ -14,27 +16,46 @@ export type SoundBankSampleEncoder = (
 export interface CompressedSoundBank {
   /** The SFe bank. */
   bytes: Uint8Array;
+  /**
+   * What was removed for `CompressSoundBankOptions.keep`; absent when nothing was asked to be kept, or when the bank
+   * had to stay whole.
+   */
+  trimmed?: SoundBankTrim;
   /** The samples the encoder compressed. */
   encoded: number;
   /** The samples left as they were: already compressed, empty, or refused by the encoder. */
   kept: number;
 }
 
+export interface CompressSoundBankOptions {
+  /**
+   * The sounds the bank has to keep playing. When given, the presets, zones and samples none of them plays are removed
+   * first (`trimSoundBank`), so only what they need is encoded and written. The bank stays whole when trimming would
+   * change a preset one of them selects.
+   */
+  keep?: readonly BMDSoundDefinition[];
+}
+
 /**
  * Rewrites a SoundFont (SF2, SF3, SFe or DLS) as an SFe bank whose samples are the streams `encodeSample` makes, the
  * way Be-Music builds its default font (docs/adr/0057-bmd-synthesis.md). A sample that is already compressed (an SF3
  * or SFe font's Vorbis stream) is not encoded again, nor is one without a rate or of fewer than two frames. Everything
- * else the bank holds, its INFO chunk included, is written as it was read. Rejects when the bytes are not a sound bank.
+ * else the bank holds, its INFO chunk included, is written as it was read, but for what `options.keep` lets go.
+ * Rejects when the bytes are not a sound bank.
  */
 export async function compressSoundBank(
   bytes: Uint8Array,
   encodeSample: SoundBankSampleEncoder,
+  options: CompressSoundBankOptions = {},
 ): Promise<CompressedSoundBank> {
   await BasicSoundBank.ready;
-  // The loader keeps views into the buffer, so it gets a copy the caller cannot change.
-  const buffer = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(buffer).set(bytes);
-  const bank = SoundBankLoader.fromArrayBuffer(buffer);
+  let bank = loadBank(bytes);
+  let trimmed: SoundBankTrim | undefined;
+  if (options.keep !== undefined) {
+    trimmed = trimSoundBank(bank, options.keep);
+    // A refused trim may have changed the bank: start again from the bytes.
+    if (trimmed === undefined) bank = loadBank(bytes);
+  }
   let encoded = 0;
   let kept = 0;
   for (const sample of bank.samples) {
@@ -51,7 +72,14 @@ export async function compressSoundBank(
     sample.setRawData(stream, sample.sampleLength);
     encoded += 1;
   }
-  return { bytes: new Uint8Array(bank.writeSFe()), encoded, kept };
+  return { bytes: new Uint8Array(bank.writeSFe()), ...(trimmed === undefined ? {} : { trimmed }), encoded, kept };
+}
+
+function loadBank(bytes: Uint8Array): BasicSoundBank {
+  // The loader keeps views into the buffer, so it gets a copy the caller cannot change.
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return SoundBankLoader.fromArrayBuffer(buffer);
 }
 
 /**

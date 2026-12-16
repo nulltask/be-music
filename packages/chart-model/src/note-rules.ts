@@ -55,11 +55,15 @@ const BASE36_OBJECT_KEY_PATTERN = /^[0-9A-Z]{2}$/;
  * For a bmson chart (`sourceFormat: 'bmson'`) the value rule never applies: the parser numbers each `mine_channels`
  * WAV slot after the sound channels, so reading it as damage would make the damage depend on how many sound channels
  * the chart has. A bmson mine without a usable `damage` deals zero damage, matching beatoraja.
+ *
+ * `damageBase` 62 reads the value in base 62 instead, case kept: KaleidBeat reads a `.bmd` chart's mine damage in its
+ * object-ID base, and no other player reads `.bmd` (see {@link resolveLandmineDamageBase}).
  */
 export function resolveLandmineDamage(
   landmineEvent: Pick<BeMusicEvent, 'value' | 'bmson'>,
   base: 36 | 62 = 36,
   sourceFormat: BeMusicSourceFormat = 'bms',
+  damageBase: 36 | 62 = 36,
 ): number {
   const bmsonDamage = landmineEvent.bmson?.damage;
   if (typeof bmsonDamage === 'number' && Number.isFinite(bmsonDamage) && bmsonDamage >= 0) {
@@ -67,6 +71,10 @@ export function resolveLandmineDamage(
   }
   const objectValue = normalizeObjectKey(landmineEvent.value, base);
   if (sourceFormat === 'bmson') return 0;
+  if (damageBase === 62) {
+    const parsed = parseBase62Pair(landmineEvent.value);
+    return parsed !== undefined && parsed > 0 ? parsed : DEFAULT_LANDMINE_DAMAGE;
+  }
   if (!BASE36_OBJECT_KEY_PATTERN.test(objectValue)) {
     return DEFAULT_LANDMINE_DAMAGE;
   }
@@ -75,4 +83,22 @@ export function resolveLandmineDamage(
     return DEFAULT_LANDMINE_DAMAGE;
   }
   return parsedDamage;
+}
+
+/**
+ * The base a chart's mine damage values are read in: 62 for a KaleidBeat `.bmd` chart, which KaleidBeat reads in its
+ * object-ID base (always 62) and no other player reads; 36 for every other chart, `#BASE 62` included, as beatoraja reads
+ * them.
+ */
+export function resolveLandmineDamageBase(json: { readonly bms: { readonly bmd?: boolean } }): 36 | 62 {
+  return json.bms.bmd === true ? 62 : 36;
+}
+
+const BASE62_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+function parseBase62Pair(value: string): number | undefined {
+  if (value.length !== 2) return undefined;
+  const high = BASE62_DIGITS.indexOf(value[0]!);
+  const low = BASE62_DIGITS.indexOf(value[1]!);
+  return high < 0 || low < 0 ? undefined : high * 62 + low;
 }

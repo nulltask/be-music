@@ -102,6 +102,8 @@ export interface LibraryAddActions {
   /** Imports a difficulty table and remembers its URL; whether it imported. */
   addTable(tableURL: string): Promise<boolean>;
   hasTable(tableURL: string): boolean;
+  /** After the dialog closes; `inLibrary` when its target was followed or added, before or in the dialog. */
+  closed(inLibrary: boolean): void;
 }
 
 type DialogState =
@@ -197,6 +199,7 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
     dialog.remove();
     // Leave the add link, so a reload does not ask again.
     history.replaceState(history.state, '', '/');
+    actions.closed(state.kind === 'ready' && state.done);
   };
   const set = (next: DialogState) => {
     state = next;

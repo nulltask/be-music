@@ -1,6 +1,6 @@
 import htmx from 'htmx.org';
 import { followsInPlace } from './play-dialog.ts';
-import { isPage, languageOf, navigationPath } from './navigation-path.ts';
+import { isPage, languageOf, navigationPath, sameHeadAssets } from './navigation-path.ts';
 
 /**
  * Partial navigation between the Registry's pages. A link or a search form of the Registry fetches the page the
@@ -50,7 +50,8 @@ export function mountNavigation(hooks: NavigationHooks): void {
     }
     const text = await response.text().catch(() => undefined);
     if (controller.signal.aborted) return;
-    if (text === undefined) {
+    // A page that loads other assets (a deploy since this page loaded) needs its own head: load it the plain way.
+    if (text === undefined || !sameHeadAssets(text, document.documentElement.outerHTML)) {
       location.assign(path);
       return;
     }

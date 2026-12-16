@@ -1,6 +1,8 @@
 import { parseBMDSoundDefinition, type BMDSoundDefinition } from '@be-music/chart-model';
 import { beforeAll, describe, expect, test } from 'vite-plus/test';
+import { SpessaSynthProcessor, type MIDIController } from 'spessasynth_core';
 import {
+  BMD_HEADROOM_DB,
   bmdTickSeconds,
   curveValueAt,
   loadSoundBank,
@@ -8,6 +10,7 @@ import {
   type SoundBank,
   type SynthesizedSound,
 } from './index.ts';
+import { synthesizerBankOf } from './sound-bank.ts';
 import { buildTestSoundFont, TEST_FONT_DRUM_FRAMES, TEST_FONT_SAMPLE_RATE } from './test-sound-font.ts';
 
 const SAMPLE_RATE = TEST_FONT_SAMPLE_RATE;
@@ -162,6 +165,26 @@ describe('renderBMDSound', () => {
     const full = render('P0 N69 V100 G48');
     const quiet = render('P0 N69 V100 G48 C7=30');
     expect(rms(quiet.left)).toBeLessThan(rms(full.left) * 0.5);
+  });
+
+  test('is 6 dB below the synthesizer, for headroom', () => {
+    // The same note straight from the synthesizer, set up as the renderer sets it up.
+    const synth = new SpessaSynthProcessor(SAMPLE_RATE, {
+      effectsEnabled: false,
+      eventsEnabled: false,
+      maxBufferSize: 128,
+    });
+    synth.soundBankManager.addSoundBank(synthesizerBankOf(soundBank), 'main');
+    synth.controllerChange(0, 0 as MIDIController, 0);
+    synth.programChange(0, 0);
+    synth.controllerChange(0, 91 as MIDIController, 0);
+    synth.controllerChange(0, 93 as MIDIController, 0);
+    synth.noteOn(0, 69, 100);
+    const left = new Float32Array(128);
+    synth.process(left, new Float32Array(128), 0, 128);
+    const rendered = render('P0 N69 V100 G48').left.subarray(0, 128);
+    expect(BMD_HEADROOM_DB).toBe(-6);
+    expect(rms(rendered) / rms(left)).toBeCloseTo(10 ** (-6 / 20), 4);
   });
 
   test('does not render the vibrato curve', () => {
