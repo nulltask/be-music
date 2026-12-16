@@ -16,6 +16,7 @@
 
 import { PROCESSED_NOTE_ALPHA } from '../../shared/playfield/processed-note.ts';
 import { createGenericLaneRects } from './generic-lane-rects.ts';
+import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
 import { Container, Graphics, Sprite, type Texture, TilingSprite } from 'pixi.js';
 import { resolveConstantAlpha, type ConstantVisibility } from '@be-music/player-scene-model';
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
@@ -478,13 +479,15 @@ export class BeatorajaNoteLayer {
       // `lnactive` frame while holding the key.
       if (
         this.reversal === undefined
-          ? !isDrawnUntilJudged(drawWindow, note, this.autoplay)
-          : this.goneDrawObjects.isGone(drawWindow, note, this.autoplay)
+          ? !isDrawnUntilJudged(drawWindow, note, this.autoplay || isZoneColumn(note))
+          : this.goneDrawObjects.isGone(drawWindow, note, this.autoplay || isZoneColumn(note))
       ) {
         continue;
       }
-      const lane = resolveBeatorajaNoteLane(note.channel, this.variant);
-      if (lane === undefined || hiddenChannels?.has(note.channel)) continue;
+      // A FREE ZONE column draws on its side's scratch lane.
+      const drawChannel = resolveNoteDrawChannel(note.channel, this.variant);
+      const lane = resolveBeatorajaNoteLane(drawChannel, this.variant);
+      if (lane === undefined || hiddenChannels?.has(drawChannel)) continue;
       const rect = rects[lane];
       if (rect === undefined) continue;
       const constantAlpha =
@@ -609,7 +612,7 @@ export class BeatorajaNoteLayer {
     cursor.index = advanceDrawCursor(
       notes,
       cursor.index,
-      (note) => !isDrawnUntilJudged(drawWindow, note, this.autoplay),
+      (note) => !isDrawnUntilJudged(drawWindow, note, this.autoplay || isZoneColumn(note)),
     );
     cursor.seconds = frame.currentSeconds;
     this.drawCursor = cursor;
@@ -1072,4 +1075,12 @@ export class BeatorajaNoteLayer {
     for (const s of this.spritePool) s.visible = false;
     for (const t of this.tilingPool) t.visible = false;
   }
+}
+
+/**
+ * Whether a note is a FREE ZONE column. It is never judged itself (the zone's note on the scratch lane is), so it goes
+ * once its end has passed, as a note of an auto lane does.
+ */
+function isZoneColumn(note: PlayerUIFrameNote): boolean {
+  return (note as { judgedZone?: true }).judgedZone === true;
 }
