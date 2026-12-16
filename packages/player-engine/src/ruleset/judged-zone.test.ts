@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  bm98ZoneJudge,
+  judgedZoneAutoJudge,
+  recordJudgedZoneHit,
+  resolveJudgedZoneJudge,
   countsAsZoneHit,
   isJudgedZoneOpen,
   judgedZoneDueUs,
@@ -42,6 +46,23 @@ describe('judged FREE ZONE rules', () => {
     expect(judgedZoneJudge(true, 0, 0)).toBe(0);
     expect(judgedZoneJudge(true, 2, 2)).toBe(0);
     expect(judgedZoneJudge(true, 1, 2)).toBe(1);
+  });
+
+  test('BM98’s rule: missed unpressed, a GREAT when every hit landed at the top and a GOOD otherwise', () => {
+    expect(bm98ZoneJudge(false, 0, false)).toBe(4);
+    expect(bm98ZoneJudge(true, 0, false)).toBe(2);
+    expect(bm98ZoneJudge(true, 2, false)).toBe(1);
+    expect(bm98ZoneJudge(true, 2, true)).toBe(2);
+    const progress = { pressed: false, hits: 0, topHits: 0, broken: false };
+    recordJudgedZoneHit(progress, 1);
+    expect(resolveJudgedZoneJudge('bm98', progress, 2)).toBe(1);
+    // KaleidBeat's rule reads the same progress: one of two inner notes hit.
+    expect(resolveJudgedZoneJudge(undefined, progress, 2)).toBe(1);
+    recordJudgedZoneHit(progress, 2);
+    expect(progress).toEqual({ pressed: true, hits: 2, topHits: 1, broken: true });
+    expect(resolveJudgedZoneJudge('bm98', progress, 2)).toBe(2);
+    expect(resolveJudgedZoneJudge(undefined, progress, 2)).toBe(0);
+    expect([judgedZoneAutoJudge('bm98'), judgedZoneAutoJudge(undefined)]).toEqual([1, 0]);
   });
 
   test('an inner note counts when it is hit GOOD or better', () => {
