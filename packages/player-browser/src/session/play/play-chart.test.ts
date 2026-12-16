@@ -176,3 +176,42 @@ test.each([
   expect(play.notes.find((note) => note.event.channel === '11')?.channel).toBe('11');
   expect(play.notes.find((note) => note.event.channel === '16')?.channel).toBe('16');
 });
+
+test('a #CONDITIONAL chart plays its #DEFAULT content and prepares the other branches too', () => {
+  const json = parseChart(
+    [
+      '#BPM 240',
+      '#00111:01',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 2',
+      '#WHEN MISS>=1',
+      '#00211:01',
+      '#DEFAULT',
+      '#00212:01',
+      '#ENDCONDITIONAL',
+    ].join('\n'),
+    'bms',
+  );
+  const entry: LibraryChart = {
+    id: 'conditional',
+    sourceId: 'conditional',
+    sourceLabel: 'Conditional',
+    sourceKind: 'directory',
+    chartPath: 'conditional.bmc',
+    directoryLabel: '',
+    fileLabel: 'conditional.bmc',
+    title: 'Conditional',
+    totalNotes: 2,
+    chart: json,
+  };
+  const play = new PlaySession({ judgeRuleset: 'lr2' });
+  play.chart = entry;
+  prepareChart(play, entry);
+  expect(play.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+  // The play runs on the `#DEFAULT` content; the engine keeps the other branch's note dormant as the play starts.
+  expect(play.resolvedChart?.events.filter((event) => event.measure === 2).map((event) => event.channel)).toEqual([
+    '12',
+  ]);
+  const branchNotes = play.preparedChart!.notes.filter((note) => note.beat >= 8);
+  expect(branchNotes.map((note) => note.channel)).toEqual(['11', '12']);
+});

@@ -83,6 +83,7 @@ export type PlaySceneSettings = Omit<
   | 'onOutputLatency'
   | 'replay'
   | 'preResolved'
+  | 'conditionalLamp'
   | 'audio'
   | 'course'
   | 'courseInfo'
@@ -156,6 +157,11 @@ export interface PlaySceneOptions extends SessionSceneOptions {
    * plays the branches the screen showed. Without it the play draws its own; a replay plays its log's.
    */
   readonly preResolved?: ResolvedPlayChart;
+  /**
+   * The `LAMP` KaleidBeat `#CONDITIONAL` conditions read: the clear lamp of the player's best on the chart as the play
+   * starts, as its index in `CLEAR_LAMPS`. 0 (NO PLAY) when absent; a replay plays with the one it recorded.
+   */
+  readonly conditionalLamp?: number;
   /** The host's audio service: the play opens its own context and bus through it. */
   readonly audio: AudioService;
   /** Optional theme sounds; `playStop` plays once when the play fails. */
@@ -814,6 +820,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
         : {}),
       ...(options.replay !== undefined ? { replay: options.replay } : {}),
       ...(options.preResolved !== undefined ? { preResolved: options.preResolved } : {}),
+      ...(options.conditionalLamp !== undefined ? { conditionalLamp: options.conditionalLamp } : {}),
       ...resolvePracticeSessionOptions(
         playOptions,
         settings.judgeRuleset,

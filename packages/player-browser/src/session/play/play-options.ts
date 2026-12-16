@@ -524,6 +524,11 @@ export interface PlaySessionOptions {
    */
   preResolved?: ResolvedPlayChart;
   /**
+   * The `LAMP` a KaleidBeat `#CONDITIONAL` condition reads: the clear lamp of the player's best on the chart when the
+   * play starts, as its index in `CLEAR_LAMPS` (`PlayerOptions.conditionalLamp`). 0 when absent.
+   */
+  conditionalLamp?: number;
+  /**
    * The host's audio service: the play opens its own context and bus through it (`openPlayGraph`). Without one the play
    * makes them itself.
    */
