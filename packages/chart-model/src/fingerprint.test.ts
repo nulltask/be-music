@@ -507,6 +507,17 @@ describe('positions are exact (findings A2 – A5)', () => {
       { m: '3', p: '0', lane: '14', end: { m: '3', p: '19/384' }, ln: '1' },
     ]);
   });
+
+  test("takes KaleidBeat's bmson ln_type 4 as the HLN of #LNMODE 4", () => {
+    const bmson = JSON.stringify({
+      version: '1.0.0',
+      info: { init_bpm: 150, mode_hint: 'beat-7k', resolution: 240, ln_type: 4 },
+      sound_channels: [{ name: 'a.wav', notes: [{ x: 4, y: 960, l: 240, c: false }] }],
+    });
+    expect(createPlayFingerprintDocument(parseBmson(bmson), NO_PATH).notes).toEqual([
+      { m: '1', p: '0', lane: '14', end: { m: '1', p: '1/4' }, ln: '4' },
+    ]);
+  });
 });
 
 describe('engine fallbacks (findings A10 – A13)', () => {

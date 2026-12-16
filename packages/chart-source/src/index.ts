@@ -82,8 +82,8 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
   l?: number;
   c?: boolean;
   /**
-   * Per-note long-note type (beatoraja bmson extension `notes[].t`): `1` = LN, `2` = CN, `3` = HCN. Only meaningful
-   * on long notes (`l > 0`) and takes precedence over the chart-level `info.ln_type`.
+   * Per-note long-note type (beatoraja bmson extension `notes[].t`): `1` = LN, `2` = CN, `3` = HCN, and KaleidBeat's
+   * `4` = HLN. Only meaningful on long notes (`l > 0`) and takes precedence over the chart-level `info.ln_type`.
    */
   t?: number;
   /**
@@ -128,8 +128,8 @@ export interface BmsonInfoExtensions extends BmsonExtraFields {
   totalUnit?: 'absolute' | 'percent';
   total?: number;
   /**
-   * Chart-level long-note type (beatoraja bmson extension `info.ln_type`): `1` = LN, `2` = CN, `3` = HCN. A per-note
-   * `t` overrides this; unspecified charts follow the player's default LN mode.
+   * Chart-level long-note type (beatoraja bmson extension `info.ln_type`): `1` = LN, `2` = CN, `3` = HCN, and
+   * KaleidBeat's `4` = HLN. A per-note `t` overrides this; unspecified charts follow the player's default LN mode.
    */
   lnType?: number;
   backImage?: string;

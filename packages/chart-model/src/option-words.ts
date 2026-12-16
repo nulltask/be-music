@@ -46,10 +46,13 @@ export interface OptionWordFlags {
   strictMine: boolean;
 }
 
-/** The KaleidBeat `#OPTION` words of a BMS chart; every field is `false` for a chart that declares none. */
+/**
+ * The KaleidBeat `#OPTION` words of a BMS or bmson chart (the bmson parser keeps its `info.options` there as one
+ * declaration); every field is `false` for a chart that declares none.
+ */
 export function resolveOptionWordFlags(json: BeMusicJSON): OptionWordFlags {
   const declared = new Set<OptionWord>();
-  if (json.sourceFormat === 'bms') {
+  if (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson') {
     for (const declaration of json.bms.options ?? (json.bms.option ? [json.bms.option] : [])) {
       for (const word of parseOptionWordDeclaration(declaration)?.words ?? []) declared.add(word);
     }
