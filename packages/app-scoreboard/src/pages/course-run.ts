@@ -73,6 +73,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
     gauge: run.gauge,
     assistFlags: run.assistFlags,
     laneOption: null,
+    bmd: false,
     durationMs: null,
     verification: run.verification,
     recordedBy: run.recordedBy,

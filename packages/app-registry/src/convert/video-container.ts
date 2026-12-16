@@ -17,6 +17,7 @@ import {
   videoProbePaths,
   videoReceiveCommand,
   detachedStartCommand,
+  soundFontKeepCommand,
   videoStatusCommand,
   videoWorkPaths,
 } from './video-commands.ts';
@@ -46,7 +47,7 @@ export class VideoConverterContainer extends DurableObject<Env> {
   private readonly probes = new Map<string, Promise<VideoSize | undefined>>();
 
   advance(request: VideoConversionRequest): Promise<VideoConversion> {
-    const key = `${request.recipeId}:${request.sourceSha256}`;
+    const key = `${request.recipeId}:${request.conversionKey ?? request.sourceSha256}`;
     let call = this.inFlight.get(key);
     if (call === undefined) {
       call = this.advanceOnce(request).finally(() => this.inFlight.delete(key));
@@ -104,7 +105,8 @@ export class VideoConverterContainer extends DurableObject<Env> {
     if (recipe === undefined) throw new Error(`No such recipe: ${request.recipeId}`);
     const artifacts = this.env.ARTIFACTS;
     if (artifacts === undefined) throw new Error('Storage is not configured.');
-    const paths = videoWorkPaths(recipe, request.sourceSha256, request.inputExtension);
+    const paths = videoWorkPaths(recipe, request.conversionKey ?? request.sourceSha256, request.inputExtension);
+    const notes = recipe === SOUND_FONT_SFE_RECIPE ? request.soundFontNotes : undefined;
     await this.started();
     const container = this.ctx.container!;
     const status = parseVideoStatus(
@@ -121,7 +123,10 @@ export class VideoConverterContainer extends DurableObject<Env> {
       }
       await this.run(videoCleanCommand(paths));
       await this.run(videoReceiveCommand(paths), { stdin: source.body });
-      await this.run(detachedStartCommand(recipe, paths, VIDEO_CONVERSION_TIMEOUT_SECONDS));
+      if (notes !== undefined) {
+        await this.run(soundFontKeepCommand(paths), { stdin: new Response(`${notes.join('\n')}\n`).body! });
+      }
+      await this.run(detachedStartCommand(recipe, paths, VIDEO_CONVERSION_TIMEOUT_SECONDS, notes !== undefined));
       return { state: 'running' };
     }
     try {

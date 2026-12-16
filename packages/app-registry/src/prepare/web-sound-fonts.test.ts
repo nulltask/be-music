@@ -3,7 +3,7 @@ import type { VideoConversionRequest, VideoConverter } from '../convert/converte
 import { MAX_SOUND_FONT_INPUT_BYTES } from '../convert/recipes.ts';
 import type { ClaimedJob, JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
-import { convertWebSoundFonts, soundFontSources } from './web-sound-fonts.ts';
+import { convertWebSoundFonts, soundFontConversionKey, soundFontSources } from './web-sound-fonts.ts';
 
 const sha = (letter: string) => letter.repeat(64);
 
@@ -28,6 +28,39 @@ describe('soundFontSources', () => {
       { path: 'song/a.sf2', sha256: sha('a'), size: 10 },
       { path: 'song/b.sf2', sha256: sha('b'), size: 20 },
     ]);
+  });
+
+  test('keeps what every chart that names a font plays on it, the charts of a copy included', () => {
+    const report = {
+      charts: [
+        { soundFontPath: 'song/a.sf2', soundFontNotes: ['P0 B0 N60 V100'] },
+        { soundFontPath: 'song/copy.sf2', soundFontNotes: ['D B0 N38', 'P0 B0 N60 V100'] },
+        { soundFontPath: 'song/b.sf2', soundFontNotes: ['P1 B0 N60'] },
+        // Scanned before the notes were listed: its font is kept whole.
+        { soundFontPath: 'song/b.sf2' },
+      ],
+      files: [
+        { path: 'song/a.sf2', sha256: sha('a'), size: 10 },
+        { path: 'song/b.sf2', sha256: sha('b'), size: 20 },
+        { path: 'song/copy.sf2', sha256: sha('a'), size: 10 },
+      ],
+    } as unknown as ScanReport;
+    expect(soundFontSources(report, ['song/a.sf2', 'song/b.sf2', 'song/copy.sf2'])).toEqual([
+      { path: 'song/a.sf2', sha256: sha('a'), size: 10, notes: ['D B0 N38', 'P0 B0 N60 V100'] },
+      { path: 'song/b.sf2', sha256: sha('b'), size: 20 },
+    ]);
+  });
+});
+
+describe('soundFontConversionKey', () => {
+  test("is the font's hash for a font kept whole, and a hash of the font and its notes otherwise", () => {
+    expect(soundFontConversionKey({ sha256: sha('a') })).toBe(sha('a'));
+    const key = soundFontConversionKey({ sha256: sha('a'), notes: ['P0 B0 N60'] });
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(key).not.toBe(sha('a'));
+    expect(soundFontConversionKey({ sha256: sha('a'), notes: ['P0 B0 N60'] })).toBe(key);
+    expect(soundFontConversionKey({ sha256: sha('a'), notes: ['P0 B0 N61'] })).not.toBe(key);
+    expect(soundFontConversionKey({ sha256: sha('b'), notes: ['P0 B0 N60'] })).not.toBe(key);
   });
 });
 
@@ -90,7 +123,7 @@ describe('convertWebSoundFonts', () => {
       convertedBytes: 40,
     });
     expect(requests[0]).toEqual({
-      recipeId: 'soundfont-sfe-vorbis-1',
+      recipeId: 'soundfont-sfe-vorbis-2',
       inputExtension: 'sf2',
       sourceSha256: sha('a'),
       sourceKey: `blobs/${sha('a')}`,
@@ -100,13 +133,32 @@ describe('convertWebSoundFonts', () => {
     // Recorded by recipe and source: the result, the font that was no smaller and the one that failed.
     expect(written.map((values) => values.slice(0, 5))).toEqual(
       expect.arrayContaining([
-        ['soundfont-sfe-vorbis-1', sha('a'), sha('e'), 40, null],
-        ['soundfont-sfe-vorbis-1', sha('b'), null, null, 'not-smaller'],
-        ['soundfont-sfe-vorbis-1', sha('c'), null, null, 'conversion-failed'],
+        ['soundfont-sfe-vorbis-2', sha('a'), sha('e'), 40, null],
+        ['soundfont-sfe-vorbis-2', sha('b'), null, null, 'not-smaller'],
+        ['soundfont-sfe-vorbis-2', sha('c'), null, null, 'conversion-failed'],
       ]),
     );
     expect(reports.every(([stage]) => stage === 'soundfont')).toBe(true);
     expect(reports.at(-1)).toEqual(['soundfont', 3, 3]);
+  });
+
+  test('trims a font to its notes and records it under the font and its notes', async () => {
+    const { runner, requests, written } = setup({ [sha('a')]: { sha256: sha('e'), size: 40 } });
+    const source = { path: 'song/a.sf2', sha256: sha('a'), size: 100, notes: ['P0 B0 N60 V100'] };
+    const result = await convertWebSoundFonts(runner, job, {
+      sources: [source],
+      rights: { derivatives: true },
+      blobKey,
+    });
+    expect(result?.soundFonts.get(sha('a'))).toMatchObject({ sha256: sha('e'), size: 40 });
+    const key = soundFontConversionKey(source);
+    expect(requests[0]).toMatchObject({
+      sourceSha256: sha('a'),
+      sourceKey: `blobs/${sha('a')}`,
+      conversionKey: key,
+      soundFontNotes: ['P0 B0 N60 V100'],
+    });
+    expect(written.map((values) => values.slice(0, 4))).toEqual([['soundfont-sfe-vorbis-2', key, sha('e'), 40]]);
   });
 
   test('converts nothing without the derivatives right or a video Container', async () => {

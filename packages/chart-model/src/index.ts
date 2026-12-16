@@ -99,6 +99,7 @@ export {
   isLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
+  resolveLandmineDamageBase,
   type LongNoteMode,
 } from './note-rules.ts';
 

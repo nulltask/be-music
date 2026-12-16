@@ -12,6 +12,7 @@ export const PLAY_INFO_ROW_IDS = [
   'playedUnder',
   'gauge',
   'lanes',
+  'format',
   'assists',
   'length',
   'verified',
@@ -61,6 +62,7 @@ export function playInfoRows(
     ['playedUnder', p.playedUnder, t.rules.name(RULESET_LABELS[info.playedRuleset] ?? info.playedRuleset)],
     ['gauge', p.gauge, info.gauge],
     ['lanes', p.lanes, info.laneOption !== null && info.laneOption !== '-' ? info.laneOption : undefined],
+    ['format', p.format, info.bmd ? p.bmdChart : undefined],
     ['assists', p.assists, info.assistFlags.length > 0 ? info.assistFlags.join(', ') : p.none],
     [
       'length',

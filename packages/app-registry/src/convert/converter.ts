@@ -229,6 +229,16 @@ export interface VideoConversionRequest {
   sourceKey: string;
   /** A finished video is stored under this prefix followed by its own SHA-256. */
   outputKeyPrefix: string;
+  /**
+   * What names the conversion where the source's SHA-256 does not: a SoundFont trimmed to `soundFontNotes`, which
+   * another draft may trim to other notes. A SHA-256 itself.
+   */
+  conversionKey?: string;
+  /**
+   * The sounds a SoundFont keeps playing, each a `.bmd` sound definition (`soundFontNoteOf`): the conversion removes
+   * the presets, zones and samples none of them plays. Absent to keep the font whole.
+   */
+  soundFontNotes?: string[];
 }
 
 /** A video to measure: its blob, and the extension FFmpeg reads it by. */
