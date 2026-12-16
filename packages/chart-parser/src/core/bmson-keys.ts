@@ -45,14 +45,14 @@ export interface BmsonValueKeyTable {
 }
 
 /** One exact key per distinct value, in first-appearance order; repeated values share a key. */
-export function createBmsonValueKeyTable(values: readonly number[], base: 36 | 62): BmsonValueKeyTable {
+export function createBmsonValueKeyTable(values: readonly number[], base: 36 | 62, offset = 0): BmsonValueKeyTable {
   const keyByValue = new Map<number, string>();
   const table: Record<string, number> = {};
   const keys: string[] = [];
   for (const value of values) {
     let key = keyByValue.get(value);
     if (key === undefined) {
-      key = encodeBmsonKey(keyByValue.size + 1, base)!;
+      key = encodeBmsonKey(offset + keyByValue.size + 1, base)!;
       table[key] = value;
       keyByValue.set(value, key);
     }
