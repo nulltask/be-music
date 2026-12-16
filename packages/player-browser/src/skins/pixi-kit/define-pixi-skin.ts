@@ -12,6 +12,7 @@ import {
   type BeMusicSurface,
 } from '@be-music/player-skin-sdk';
 import { drawCautionMine } from './mine.ts';
+import { drawFreeZoneBand } from './free-zone-band.ts';
 import { ChildPool, LaggedDisposer } from './pools.ts';
 import { setTextResolution } from './resolution.ts';
 import { collectHitAreas, type PixiHitArea } from './skin-text.ts';
@@ -259,6 +260,10 @@ class GameplayScreen {
     notes.clear();
     const whiteLaneWidth = findWhiteLaneWidth(frame.lanes);
     this.droppedLongNotes.clear();
+    // FREE ZONEs first, so the notes draw over them: a band, not a long note.
+    for (const zone of frame.freeZones ?? []) {
+      drawFreeZoneBand(notes, zone.x, zone.w, zone.top, zone.bottom, zone.alpha ?? 1);
+    }
     for (const note of frame.longNotes) {
       skin.renderLongNote({
         graphics: note.state === 'dropped' ? this.droppedLongNotes : notes,

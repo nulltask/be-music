@@ -9,6 +9,7 @@ type DrawLabelKind =
   | 'ln-body-fallback'
   | 'ln-end'
   | 'ln-start'
+  | 'free-zone'
   | 'invisible-note'
   | 'invisible-note-fallback'
   | 'bomb'

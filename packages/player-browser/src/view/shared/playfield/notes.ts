@@ -44,6 +44,7 @@ import {
   resolveLR2Nabeatsu,
   type LR2ManiaNotePlacement,
 } from './lr2-mania-visual.ts';
+import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
 import { renderLongNote } from './long-notes.ts';
 import { renderMeasureLines } from './measure-lines.ts';
 import { renderMineNote } from './mines.ts';
@@ -317,10 +318,14 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
         continue;
       }
       const longLane = applyManiaLane(lane, maniaPlacement);
-      if (noteAlpha === 1) renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom, 1, drawChannel);
+      if (note.judgedZone === true) {
+        renderFreeZone(ctx, laneIndex, drawChannel, longLane, headY, yEnd, drawBottom, noteAlpha);
+        continue;
+      }
+      if (noteAlpha === 1) renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom);
       else
         ctx.noteLayerPool.withAlpha(noteAlpha, () =>
-          renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom, noteAlpha, drawChannel),
+          renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom, noteAlpha),
         );
       continue;
     }
@@ -433,6 +438,40 @@ function applyChartLaneVisual(
   if (visual === undefined || (visual.scale === 1 && visual.xOffset === 0)) return lane;
   const w = lane.w * visual.scale;
   return { ...lane, x: lane.x + (lane.w - w) / 2 + visual.xOffset, w };
+}
+
+/**
+ * A FREE ZONE on its side's scratch lane: a band from its end (`yEnd`) down to its start (`yStart`), not a long note. A
+ * Be-Music Skin draws it itself (`BeMusicFreeZone`).
+ */
+function renderFreeZone(
+  ctx: PlayfieldContext,
+  laneIndex: number,
+  channel: string,
+  lane: PlayfieldLaneRect,
+  yStart: number,
+  yEnd: number,
+  drawBottom: number,
+  alpha: number,
+): void {
+  const top = Math.max(lane.top - ctx.noteOverscan, Math.min(yStart, yEnd));
+  const bottom = Math.min(drawBottom, Math.max(yStart, yEnd));
+  if (bottom <= top) return;
+  const binding = ctx.skinBinding;
+  if (binding) {
+    binding.addFreeZone({
+      ...(alpha !== 1 ? { alpha } : {}),
+      kind: resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant),
+      x: lane.x,
+      w: lane.w,
+      top,
+      bottom,
+    });
+    return;
+  }
+  const graphic = ctx.noteLayerPool.acquireGraphics();
+  graphic.label = drawLabel(ctx, 'free-zone', laneIndex, channel);
+  drawFreeZoneBand(graphic, lane.x, lane.w, top, bottom, alpha);
 }
 
 /** A long note's end as scrolled and placed by the chart's own options, before the mania options. */

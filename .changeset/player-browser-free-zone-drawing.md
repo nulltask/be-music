@@ -2,4 +2,4 @@
 '@be-music/player-browser': patch
 ---
 
-Draw FREE ZONEs: a zone of BM98's `17` / `27` or KaleidBeat's `SF`–`SI` objects was judged but not drawn in any view. It now draws on the scratch lane with the skin's long-note images, under the scratch notes inside it, and goes once its end has passed.
+Draw FREE ZONEs: a zone of BM98's `17` / `27` or KaleidBeat's `SF`–`SI` objects was judged but not drawn in any view. Every view now draws it on the scratch lane as a pale band with a line at each end, not as a long note, under the scratch notes inside it, and drops it once its end has passed. Be-Music Skins get it as `frame.freeZones`, which the built-in Synesthesia and Plain skins draw.
