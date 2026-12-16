@@ -12,6 +12,7 @@ import type {
   ResolvedChart,
   ResolvedNote,
 } from '@be-music/chart-model';
+import { isCountedNote } from '@be-music/chart-model';
 
 /** One lane of the score, left to right as the play mode lays it out. */
 export interface ChartScoreLane {
@@ -246,8 +247,11 @@ export function layoutChartScore(
     if (lane === undefined || !Number.isFinite(note.beat)) continue;
     const index = barIndexOf(heads, note.beat);
     const bar = bars[index]!;
-    bar.noteCount += 1;
-    noteCount += 1;
+    // A judged FREE ZONE counts once; the scratch notes inside it are drawn but not counted, as the engine scores them.
+    if (isCountedNote(note)) {
+      bar.noteCount += 1;
+      noteCount += 1;
+    }
     if (note.kind === 'ln' && note.endBeat !== undefined && note.endBeat > note.beat + EPSILON) {
       placeLongNote(note, lane, note.endBeat);
     } else {

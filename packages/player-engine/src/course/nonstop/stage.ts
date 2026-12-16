@@ -73,7 +73,7 @@ export function createNonstopStageTiming(json: BeMusicJSON, options: { pms?: boo
   let lastNote = 0;
   const visible =
     json.sourceFormat === 'bmson'
-      ? resolved.notes.filter((note) => note.freeZone !== true).map((note) => note.event)
+      ? resolved.notes.filter((note) => note.judgedZone !== true).map((note) => note.event)
       : json.events;
   for (const event of visible) {
     const number = lr2ChannelNumber(event.channel);

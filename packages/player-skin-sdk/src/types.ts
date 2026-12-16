@@ -684,6 +684,21 @@ export interface BeMusicLongNote {
 export type BeMusicLongNoteMode = 'ln' | 'cn' | 'hcn';
 
 /**
+ * A FREE ZONE as drawn this frame: the stretch of a scratch lane, from `bottom` (its start, held on the line once passed)
+ * up to `top` (its end), that is judged as one note. It is not a note to hit: the scratch notes inside it are, and are
+ * in {@link BeMusicGameplayFrame.notes}. Draw it under them; the built-in skins draw a band (`FREE_ZONE_LOOK`).
+ */
+export interface BeMusicFreeZone {
+  /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
+  alpha?: number;
+  kind: BeMusicLaneKind;
+  x: number;
+  w: number;
+  top: number;
+  bottom: number;
+}
+
+/**
  * Where a long note is in its life:
  *
  * - `'pending'`: not reached yet.
@@ -783,6 +798,8 @@ export interface BeMusicGameplayFrame {
   lanes: readonly BeMusicLaneFrame[];
   notes: readonly BeMusicNote[];
   longNotes: readonly BeMusicLongNote[];
+  /** FREE ZONEs on screen. Absent from hosts that predate them. */
+  freeZones?: readonly BeMusicFreeZone[];
   /** Mine notes still ahead of the player. Always empty unless the skin sets {@link BeMusicGameplaySkin.drawsMines}. */
   mines: readonly BeMusicMine[];
   /**

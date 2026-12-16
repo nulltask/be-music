@@ -1,4 +1,5 @@
 import { chartDeclaredOptions } from '../../../chart/chart-declared-options.ts';
+import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
 import { resolveConstantVisibility, resolveConstantAlpha } from '@be-music/player-scene-model';
 import { resolveNoteDisplaySeconds } from '@be-music/player-scene-model';
 import { resolveShownGuideKinds, showsAnyGuide } from '../../../chart/bpm-guide.ts';
@@ -43,6 +44,7 @@ import {
   resolveLR2Nabeatsu,
   type LR2ManiaNotePlacement,
 } from './lr2-mania-visual.ts';
+import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
 import { renderLongNote } from './long-notes.ts';
 import { renderMeasureLines } from './measure-lines.ts';
 import { renderMineNote } from './mines.ts';
@@ -214,7 +216,9 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   // Under LR2's rules a note stays until it is judged and its beat has passed, so the walk starts from LR2's
   // `draw_count` (the first note not gone yet); beatoraja's rules start from the notes whose time can still be ahead.
   const isGone = (object: RuntimeNote | TimedLandmineNote): boolean => {
-    const autoplayed = ctx.play.isAutoplayedChannel(object.channel);
+    // A FREE ZONE column is never judged itself (the zone's note on the scratch lane is), so it goes once its end has
+    // passed, as a note of an auto lane does.
+    const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || (object as RuntimeNote).judgedZone === true;
     return reversal === undefined
       ? !isDrawnUntilJudged(drawWindow, object, autoplayed)
       : ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
@@ -260,23 +264,25 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
     if (drawWindow.rules === 'lr2' && isGone(note)) {
       continue;
     }
-    const lane = ctx.play.laneX.get(note.channel);
-    if (!lane || hiddenChannels?.has(note.channel)) {
+    // A FREE ZONE column draws on its side's scratch lane.
+    const drawChannel = resolveNoteDrawChannel(note.channel, ctx.play.chartPlayVariant);
+    const lane = ctx.play.laneX.get(drawChannel);
+    if (!lane || hiddenChannels?.has(drawChannel)) {
       continue;
     }
     const headVisual = chartVisual?.(
       lane.bottom - beatDistance(note.beat) * pixelsPerBeat * (lane.scrollScale ?? 1),
       lane,
-      note.channel,
+      drawChannel,
       note.beat,
     );
     // The LR2-spec lane index (LR2 `#SRC_NOTE,...,index`), for the lane kind a Be-Music Skin draws and the labels.
-    const laneIndex = resolveLR2LaneIndex(note.channel, ctx.play.chartPlayVariant);
+    const laneIndex = resolveLR2LaneIndex(drawChannel, ctx.play.chartPlayVariant);
     const scrolledY = headVisual?.y ?? lane.bottom - beatDistance(note.beat) * pixelsPerBeat * (lane.scrollScale ?? 1);
     // A long note's end before the mania options, which move it with the head.
     const scrolledEndY =
       note.endBeat !== undefined
-        ? scrolledLongNoteEndY(note.endBeat, lane, note.channel, note.beat, beatDistance, pixelsPerBeat, chartVisual)
+        ? scrolledLongNoteEndY(note.endBeat, lane, drawChannel, note.beat, beatDistance, pixelsPerBeat, chartVisual)
         : undefined;
     const maniaPlacement = placeMania?.(note, lane, laneIndex, scrolledY, scrolledEndY);
     const y = resolveDrawY(
@@ -312,6 +318,10 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
         continue;
       }
       const longLane = applyManiaLane(lane, maniaPlacement);
+      if (note.judgedZone === true) {
+        renderFreeZone(ctx, laneIndex, drawChannel, longLane, headY, yEnd, drawBottom, noteAlpha);
+        continue;
+      }
       if (noteAlpha === 1) renderLongNote(ctx, laneIndex, note, longLane, headY, yEnd, drawBottom);
       else
         ctx.noteLayerPool.withAlpha(noteAlpha, () =>
@@ -428,6 +438,40 @@ function applyChartLaneVisual(
   if (visual === undefined || (visual.scale === 1 && visual.xOffset === 0)) return lane;
   const w = lane.w * visual.scale;
   return { ...lane, x: lane.x + (lane.w - w) / 2 + visual.xOffset, w };
+}
+
+/**
+ * A FREE ZONE on its side's scratch lane: a band from its end (`yEnd`) down to its start (`yStart`), not a long note. A
+ * Be-Music Skin draws it itself (`BeMusicFreeZone`).
+ */
+function renderFreeZone(
+  ctx: PlayfieldContext,
+  laneIndex: number,
+  channel: string,
+  lane: PlayfieldLaneRect,
+  yStart: number,
+  yEnd: number,
+  drawBottom: number,
+  alpha: number,
+): void {
+  const top = Math.max(lane.top - ctx.noteOverscan, Math.min(yStart, yEnd));
+  const bottom = Math.min(drawBottom, Math.max(yStart, yEnd));
+  if (bottom <= top) return;
+  const binding = ctx.skinBinding;
+  if (binding) {
+    binding.addFreeZone({
+      ...(alpha !== 1 ? { alpha } : {}),
+      kind: resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant),
+      x: lane.x,
+      w: lane.w,
+      top,
+      bottom,
+    });
+    return;
+  }
+  const graphic = ctx.noteLayerPool.acquireGraphics();
+  graphic.label = drawLabel(ctx, 'free-zone', laneIndex, channel);
+  drawFreeZoneBand(graphic, lane.x, lane.w, top, bottom, alpha);
 }
 
 /** A long note's end as scrolled and placed by the chart's own options, before the mania options. */

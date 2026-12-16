@@ -87,7 +87,7 @@ A dummy object is drawn and never judged.
 
 ## FREE ZONE
 
-A FREE ZONE placed by `SF`–`SI` is **one judged note**. It is drawn on the FREE ZONE column (`17` for `SF` / `SG`, `27` for `SH` / `SI`) and played on the scratch lane beside it (`16` / `26`). The object values are not keysounds.
+A FREE ZONE placed by `SF`–`SI` is **one judged note**. It belongs to the FREE ZONE column (`17` for `SF` / `SG`, `27` for `SH` / `SI`) and is drawn, as a band rather than a long note, and played on the scratch lane beside it (`16` / `26`). The object values are not keysounds.
 
 Where the zones are:
 
@@ -125,7 +125,7 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 - In a lane mode without a FREE ZONE column (9 KEY, 24 / 48 KEY), the objects place nothing. **[I]**
 - NONSTOP stitches a course without its zones: the inner notes play as plain notes. **[I]**
 
-`17` / `27` keep Be-Music's own rule, a one-beat note with no judging effect ([Player specification, FREE ZONE](../player-spec.md#free-zone)): LR2 and beatoraja drop those channels, existing charts use them, and changing their rule would change those charts' note counts, replays and fingerprints.
+`17` / `27` are judged zones too. They are merged by BM98's rule instead and judged as above ([Player specification, FREE ZONE](../player-spec.md#free-zone)).
 
 ## `#OPTION` words
 

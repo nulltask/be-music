@@ -354,8 +354,8 @@ Header and object interpretation follows the support tables above and this docum
 - Otherwise the That-Which-Must-Not-Be-Named families apply: a 6 / 7 key column (`18` / `19` / `28` / `29`) means `7 KEY SP` / `14 KEY DP`, otherwise `5 KEY SP` / `5 KEY DP`. The lanes in use decide, whatever the extension: a `.bme` chart without a 6 / 7 key column is `5 KEY SP` / `5 KEY DP`, as in beatoraja (Be-Music decision; see [format-compat §5](./format-compat.md#5-be-music-decisions-in-short))
 - `.pms` The 9KEY of the musical score is estimated from the standard array (`PMS-STD`) / compatible array (`PMS-COMPAT`) from the channel distribution and reflected in the `LANE` display.
 - FREE ZONE (`17` / `27`) does not create an independent lane and draws on the scratch lane (`16` / `26`); under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are ordinary lanes instead
-- FREE ZONE Note length is fixed at quarter note
-- FREE ZONE is not subject to judgment (not included in `TOTAL` / `EX-SCORE` / `SCORE`)
+- Each FREE ZONE object is one beat long; objects within 6/40 of a beat of a zone's end extend it
+- A FREE ZONE is judged as one scratch note, like a KaleidBeat zone, and the scratch notes inside it are not counted (see [Player specification, FREE ZONE](./player-spec.md#free-zone))
 - BGA viewport background uses black (black even when transparent area/BGA is not displayed)
 - For scores containing control syntax, the selected `#RANDOM` pattern is displayed in `RANDOM current/total` format.
 - During play, `Shift+R` will restart the performance from the beginning, and `#RANDOM` will be redrawn.

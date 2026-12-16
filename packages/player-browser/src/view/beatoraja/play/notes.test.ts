@@ -185,7 +185,7 @@ describe('BeatorajaNoteLayer landmines', () => {
       currentSeconds: 0,
     };
     layer.update(frame, 1, new Set());
-    const noteLayer = layer.container.children[2]!;
+    const noteLayer = layer.container.children[3]!;
     expect(noteLayer.children.filter((child) => child.visible)).toHaveLength(1);
     expect(noteLayer.children[0]!.getBounds().minY).toBe(644);
     mine.judged = true;
@@ -230,7 +230,7 @@ describe('BeatorajaNoteLayer mine sprites', () => {
       currentSeconds: 0,
     };
     layer.update(frame, 1, new Set());
-    const sprite = layer.container.children[2]!.children[0] as Sprite;
+    const sprite = layer.container.children[3]!.children[0] as Sprite;
     expect(sprite).toBeInstanceOf(Sprite);
     expect(sprite.visible).toBe(true);
     expect(sprite.x).toBe(lane * 30);
@@ -338,14 +338,38 @@ describe('BeatorajaNoteLayer Visual CONSTANT', () => {
     };
     const constant = resolveConstantVisibility({ enabled: true, durationMs: 500, fadeMs: 100 });
     layer.update(frame, 1, new Set(), undefined, false, constant);
-    const shown = layer.container.children[2]!.children.filter((child) => child.visible);
+    const shown = layer.container.children[3]!.children.filter((child) => child.visible);
     expect(shown.map((child) => child.alpha)).toEqual([1, expect.closeTo(0.5)]);
     // Off, every note draws opaque again.
     layer.update(frame, 1, new Set(), undefined, false, resolveConstantVisibility());
-    const all = layer.container.children[2]!.children.filter((child) => child.visible);
+    const all = layer.container.children[3]!.children.filter((child) => child.visible);
     expect(all.map((child) => child.alpha)).toEqual([1, 1, 1]);
     layer.dispose();
   });
+});
+
+it('draws a FREE ZONE as a band on the scratch lane, not as a long note', () => {
+  const layer = new BeatorajaNoteLayer({
+    noteSection: normalizeBeatorajaNote({
+      dst: Array.from({ length: 8 }, (_, i) => ({ x: i * 50, y: 200, w: 50, h: 600 })),
+    }),
+    variant: '7',
+    images: new Map(),
+    textures: { get: () => undefined, values: () => [][Symbol.iterator](), pathOf: () => undefined },
+    canvasHeight: 1000,
+  });
+  const zone = { channel: '17', beat: 0.25, seconds: 0.25, endBeat: 0.5, judged: false, judgedZone: true as const };
+  const scratch = { channel: '16', beat: 0.25, seconds: 0.25, judged: false };
+  layer.update({ notes: [zone, scratch], currentBeat: 0, currentSeconds: 0 }, 1, new Set());
+  const [, zoneLayer, bodyLayer, noteLayer] = layer.container.children;
+  // The band spans the scratch lane's width, where the scratch note is drawn.
+  const tap = noteLayer!.children.filter((child) => child.visible);
+  expect(tap).toHaveLength(1);
+  expect(zoneLayer!.getBounds().minX).toBeCloseTo(tap[0]!.getBounds().minX);
+  expect(zoneLayer!.getBounds().width).toBeCloseTo(50);
+  // No long-note body is drawn for it.
+  expect(bodyLayer!.children.filter((child) => child.visible)).toHaveLength(0);
+  layer.dispose();
 });
 
 it.each([8, 36, 70])(
@@ -373,7 +397,7 @@ it.each([8, 36, 70])(
       1,
       ops,
     );
-    const visible = layer.container.children[2]!.children.filter((child) => child.visible);
+    const visible = layer.container.children[3]!.children.filter((child) => child.visible);
     expect(visible).toHaveLength(count);
     expect(visible.at(-1)!.getBounds().maxX).toBeCloseTo(180);
     expect(visible.at(-1)!.getBounds().minX).toBeCloseTo(180 - 160 / count);

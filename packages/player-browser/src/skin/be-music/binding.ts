@@ -20,6 +20,7 @@ import type {
   BeMusicGuideLabelStyle,
   BeMusicLaneCoverStyle,
   BeMusicLaneFrame,
+  BeMusicFreeZone,
   BeMusicLongNote,
   BeMusicInvisibleNote,
   BeMusicMine,
@@ -279,6 +280,7 @@ export class BeMusicGameplayBinding {
   private lanes: BeMusicLaneFrame[] = [];
   private notes: BeMusicNote[] = [];
   private longNotes: BeMusicLongNote[] = [];
+  private freeZones: BeMusicFreeZone[] = [];
   private mines: BeMusicMine[] = [];
   private invisibleNotes: BeMusicInvisibleNote[] = [];
   private bombs: BeMusicBomb[] = [];
@@ -332,6 +334,7 @@ export class BeMusicGameplayBinding {
     this.lanes = [];
     this.notes = [];
     this.longNotes = [];
+    this.freeZones = [];
     this.mines = [];
     this.invisibleNotes = [];
     this.bombs = [];
@@ -343,6 +346,7 @@ export class BeMusicGameplayBinding {
       lanes: this.lanes,
       notes: this.notes,
       longNotes: this.longNotes,
+      freeZones: this.freeZones,
       mines: this.mines,
       ...(this.drawsInvisibleNotes ? { invisibleNotes: this.invisibleNotes } : {}),
       bombs: this.bombs,
@@ -388,6 +392,10 @@ export class BeMusicGameplayBinding {
 
   addLongNote(note: BeMusicLongNote): void {
     this.longNotes.push(note);
+  }
+
+  addFreeZone(zone: BeMusicFreeZone): void {
+    this.freeZones.push(zone);
   }
 
   addMine(mine: BeMusicMine): void {

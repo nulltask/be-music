@@ -507,9 +507,27 @@ const GENERATED_LONG_NOTE_MODES: Readonly<Record<string, 1 | 2 | 3 | undefined>>
 const ZONE_OBJECT_COLUMNS: Record<string, string | undefined> = { SF: '17', SG: '17', SH: '27', SI: '27' };
 
 /**
- * Compares the recorded judged FREE ZONEs with the document's zone objects, column by column: each recorded zone
- * starts on an object, no two start together, and each object lies inside a recorded zone. A replay that records no
- * zone at all is not compared: a lane mode without a FREE ZONE column resolves none.
+ * The column and the rule of a document note that places a judged FREE ZONE: KaleidBeat's `SF`-`SI` objects, and
+ * BM98's FREE ZONE notes of `17` / `27` (`fz`) when the replay records zones they placed.
+ */
+function zoneObjectOf(
+  note: PlayDocument['notes'][number],
+  bm98: boolean,
+): { column: string; rule: 'bm98' | undefined } | undefined {
+  const column = ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()];
+  if (column !== undefined) return { column, rule: undefined };
+  return bm98 && note.freeZone ? { column: note.lane.toUpperCase(), rule: 'bm98' } : undefined;
+}
+
+/** Whether a replay records BM98's FREE ZONEs as judged zones (older replays record each object as a `freezone`). */
+function recordsBM98Zones(chart: BeMusicReplay['chart']): boolean {
+  return chart.notes.some((note) => note.zone === true && note.zoneRule === 'bm98');
+}
+
+/**
+ * Compares the recorded judged FREE ZONEs with the document's zone objects, column by column and rule by rule: each
+ * recorded zone starts on an object, no two start together, and each object lies inside a recorded zone. A replay that
+ * records no zone at all is not compared: a lane mode without a FREE ZONE column resolves none.
  */
 function checkJudgedZones(
   chart: BeMusicReplay['chart'],
@@ -518,20 +536,24 @@ function checkJudgedZones(
 ): ReplayChartVerification | undefined {
   const recorded = chart.notes.filter((note) => note.zone === true);
   if (recorded.length === 0) return undefined;
+  const bm98 = recordsBM98Zones(chart);
   const objects = document.notes
-    .map((note) => ({ note, column: ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()], timeUs: timing.timeUs(note) }))
-    .filter((object) => object.column !== undefined)
+    .flatMap((note) => {
+      const object = zoneObjectOf(note, bm98);
+      return object === undefined ? [] : [{ note, ...object, timeUs: timing.timeUs(note) }];
+    })
     .sort((left, right) => left.timeUs - right.timeUs);
   const starts = new Set<string>();
   for (const zone of recorded) {
     const column = sourceLane(zone);
-    const start = `${column}:${zone.timeUs}`;
+    const start = `${column}:${zone.zoneRule ?? ''}:${zone.timeUs}`;
     if (starts.has(start)) return mismatch('notes', `lane ${column}: two zones at ${zone.timeUs} us`);
     starts.add(start);
     if (
       !objects.some(
         (object) =>
           object.column === column &&
+          object.rule === zone.zoneRule &&
           Math.abs(zone.timeUs - object.timeUs) <= timing.toleranceUs(object.note, object.timeUs),
       )
     )
@@ -543,6 +565,7 @@ function checkJudgedZones(
       !recorded.some(
         (zone) =>
           sourceLane(zone) === object.column &&
+          zone.zoneRule === object.rule &&
           object.timeUs >= zone.timeUs - toleranceUs &&
           object.timeUs <= (zone.endTimeUs ?? zone.timeUs) + toleranceUs,
       )
@@ -572,8 +595,9 @@ function checkNotes(
     ),
     sourceLane,
   );
+  const bm98 = recordsBM98Zones(chart);
   const expected = byLane(
-    document.notes.filter((note) => ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()] === undefined),
+    document.notes.filter((note) => zoneObjectOf(note, bm98) === undefined),
     (note) => note.lane,
   );
   // What the long-note modifier changed: tails removed, or long notes generated on charted taps.
@@ -589,7 +613,7 @@ function checkNotes(
       const note = notes[index]!;
       if (Math.abs(note.timeUs - timeUs) > timing.toleranceUs(source, timeUs))
         return mismatch('notes', `lane ${lane} note ${index}: ${note.timeUs} us, document ${Math.round(timeUs)} us`);
-      // A FREE ZONE note is not scored, so a judged note must not pass for one.
+      // An older replay's FREE ZONE note is not scored, so a judged note must not pass for one.
       if (note.type === 'freezone' && !source.freeZone) return mismatch('notes', `lane ${lane} note ${index}: type`);
       if (source.freeZone) continue;
       const mode = note.lnMode ?? chart.lnMode;
