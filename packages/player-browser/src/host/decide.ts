@@ -17,6 +17,7 @@ import { BuiltInDecideView, resolveBuiltInDecideTiming } from '../view/built-in/
 import { LR2DecideView, resolveLR2DecideTiming } from '../view/lr2/decide-view.ts';
 import type { DecideFrame, DecideIntent, DecideView, SceneViewTiming } from '../view/types.ts';
 import type { DecideKit } from './family-kit.ts';
+import { chartSoundsOf, loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
 
 const log = logger('decide');
 
@@ -160,6 +161,7 @@ export function createDecideScene(kit: DecideSceneKit, options: DecideSceneOptio
     ...(options.course !== undefined ? { course: options.course } : {}),
     ...(options.playOptions !== undefined ? { playOptions: options.playOptions } : {}),
     sounds: options.sounds,
+    ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['decide'])),
     audio: options.audio,
     timing: decideTimingOf(kit),
     ...(options.progress !== undefined ? { progress: options.progress } : {}),

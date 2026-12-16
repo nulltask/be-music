@@ -31,6 +31,8 @@ import {
 } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS } from '../controls/control-buttons.ts';
 import { createControlButtonTracker, isStartAndSelectDown } from '../controls/button-tracker.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
+import { playChartLayeredSound } from '../chart-sounds.ts';
 
 /** What a key press does on the decide screen. */
 export type DecideKeyAction = 'continue' | 'cancel';
@@ -70,6 +72,8 @@ export interface DecideSessionOptions {
   readonly playOptions?: PlayOptions;
   /** The theme's sounds: the decide jingle is `decideBGM`, none without it. */
   readonly sounds: SystemSoundSet;
+  /** The chart's own sounds (KaleidBeat's): its `decide` plays in place of `decideBGM`, or with it under MIX. */
+  readonly chartSounds?: ChartSystemSoundLoads;
   readonly audio: DecideAudio;
   /** When the screen takes input and how it leaves, as the view's skin authors it. */
   readonly timing: SceneViewTiming;
@@ -139,8 +143,14 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
     this.nowMs = nowMs;
     this.leaving = undefined;
     this.completed = false;
-    const jingle = this.options.sounds.decideBGM;
-    if (jingle !== undefined) void this.options.audio.playJingle(jingle, { owner: this });
+    const entry = this.enteredAtMs;
+    playChartLayeredSound(
+      (sound) => void this.options.audio.playJingle(sound, { owner: this }),
+      this.options.sounds.decideBGM,
+      this.options.chartSounds?.decide,
+      this.options.chartSounds?.mix ?? false,
+      () => this.entered && this.enteredAtMs === entry,
+    );
   }
 
   /** Stops the screen's time and the jingle. */

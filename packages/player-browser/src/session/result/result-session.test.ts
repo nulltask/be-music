@@ -18,6 +18,7 @@ import {
   type ResultGaugeGraph,
 } from './result-session.ts';
 import { resolveControlActions, type ControlActionMap } from '../controls/control-actions.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 
 const CHART: LibraryChart = {
   id: 'chart',
@@ -101,6 +102,8 @@ function createSession(
     replaySlots?: () => readonly ReplaySlotState[];
     actions?: ControlActionMap;
     gaugeGraphs?: () => readonly ResultGaugeGraph[];
+    chartSounds?: ChartSystemSoundLoads;
+    firstPlay?: boolean;
   } = {},
 ) {
   const audio = createAudio();
@@ -119,6 +122,8 @@ function createSession(
     ...(options.replaySlots !== undefined ? { replaySlots: options.replaySlots } : {}),
     ...(options.actions !== undefined ? { actions: options.actions } : {}),
     ...(options.gaugeGraphs !== undefined ? { gaugeGraphs: options.gaugeGraphs } : {}),
+    ...(options.chartSounds !== undefined ? { chartSounds: options.chartSounds } : {}),
+    ...(options.firstPlay !== undefined ? { firstPlay: options.firstPlay } : {}),
     on: options.retry === false ? { continue: on.continue } : on,
   });
   return { session, audio, on };
@@ -307,6 +312,33 @@ describe('ResultSession', () => {
     const failed = createSession({ result: playResult({ cleared: false }) });
     failed.session.enter(0);
     expect(failed.audio.playJingle).toHaveBeenCalledWith(FAIL, { owner: failed.session });
+  });
+
+  it("plays the chart's result sound in place of the jingle: the first-play one, else the verdict's", async () => {
+    const first = { path: 'first.wav' };
+    const clear = { path: 'clear.wav' };
+    const chartSounds = { first: Promise.resolve(first), clear: Promise.resolve(clear), mix: false };
+    const firstPlay = createSession({ chartSounds, firstPlay: true });
+    firstPlay.session.enter(0);
+    await Promise.resolve();
+    expect(firstPlay.audio.playJingle.mock.calls).toEqual([[first, { owner: firstPlay.session }]]);
+
+    const again = createSession({ chartSounds });
+    again.session.enter(0);
+    await Promise.resolve();
+    expect(again.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([clear]);
+
+    // A fail with no chart sound for it keeps the theme's jingle.
+    const failed = createSession({ result: playResult({ cleared: false }), chartSounds });
+    failed.session.enter(0);
+    await Promise.resolve();
+    expect(failed.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([FAIL]);
+
+    // A course run plays its course jingles, not the chart's sounds.
+    const course = createSession({ run: 'course', chartSounds, firstPlay: true });
+    course.session.enter(0);
+    await Promise.resolve();
+    expect(course.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([COURSE_CLEAR]);
   });
 
   it('plays the course jingles for a course run, from the run it is given or its own', () => {
