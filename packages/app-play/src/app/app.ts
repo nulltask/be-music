@@ -962,6 +962,11 @@ export class PlayApp {
       hasCourse: (course) => maker.courses.some((saved) => sameCourse(saved, course)),
       addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
       hasTable: (url) => readStoredCourseTableURLs().includes(url),
+      // The add link skipped the drop card (`opensDropPromptAtLaunch`); a dialog left without its target brings no
+      // charts, so the card comes back.
+      closed: (inLibrary) => {
+        if (!inLibrary) this.elements.shell.classList.add('drop-prompt-open');
+      },
     });
   }
 
