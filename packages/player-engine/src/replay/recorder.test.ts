@@ -150,6 +150,15 @@ describe('replay recorder', () => {
     expect(replay.recorder?.engine).toBe(packageJSON.version);
   });
 
+  test('marks a .bmd chart, and no other', () => {
+    const json = makeJSON();
+    json.bms.bmd = true;
+    const bmd = createReplayRecorder(makeRecorderOptions({ json })).finalize({ summary: makeSummary() });
+    expect(bmd.chart.bmd).toBe(true);
+    const bms = createReplayRecorder(makeRecorderOptions()).finalize({ summary: makeSummary() });
+    expect(bms.chart).not.toHaveProperty('bmd');
+  });
+
   test('records an LRX chart as LRX, not as BMS', () => {
     const replay = createReplayRecorder(makeRecorderOptions({ json: { ...makeJSON(), sourceFormat: 'lrx' } })).finalize(
       { summary: makeSummary() },
