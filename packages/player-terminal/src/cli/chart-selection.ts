@@ -13,7 +13,7 @@ import {
   resolveBMSControlFlow,
   resolveLRXHeaderPath,
 } from '@be-music/chart-parser';
-import { isCountedNote, resolveChart, type ResolvedChart } from '@be-music/chart-model';
+import { isCountedNote, resolveBMSSubartist, resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import {
   estimateDifficultyFromNames,
   estimateDifficultyFromNoteCount,
@@ -709,7 +709,7 @@ function resolveChartSelectionSubartist(json: BeMusicJSON): string | undefined {
     }
   }
 
-  return sanitizeChartSelectionMetadataText(json.metadata.extras.SUBARTIST);
+  return sanitizeChartSelectionMetadataText(resolveBMSSubartist(json));
 }
 
 function resolveChartSelectionBannerPath(json: BeMusicJSON): string | undefined {

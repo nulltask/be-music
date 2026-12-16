@@ -33,7 +33,7 @@ The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
 | `#BGAOVERFLOW`                                                                                           | Draws the BGA past its frame.                                                      | Kept (`bgaOverflow`); the BGA stays in its frame.                                                                                                                                                                                                                                                                                  |
 | `#TARGETHASH`                                                                                            | The SHA-256 of the chart a difficulty patch belongs to.                            | Kept (`targetHash`); not used.                                                                                                                                                                                                                                                                                                     |
 | `#SOUNDFONT`, `#WAVxx` with a synth definition (`.bmd`)                                                  | The SoundFont and the notes to synthesize.                                         | Supported; see [`.bmd` synthesis](#bmd-synthesis). `soundFont` keeps the header, and the `#WAVxx` text is kept as a sample path.                                                                                                                                                                                                   |
-| `#MAKER`                                                                                                 | The chart's author.                                                                | Kept in `metadata.extras`, like any header Be-Music does not interpret.                                                                                                                                                                                                                                                            |
+| `#MAKER`                                                                                                 | Contributors other than the artist, read like `#SUBARTIST`.                        | Kept in `metadata.extras`, and shown as the sub-artist when the chart has no `#SUBARTIST`. **[I]**                                                                                                                                                                                                                                 |
 
 `#SPEEDxx` and channel `SP` are the Bemuse extension Be-Music already supports.
 
@@ -181,12 +181,12 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 
 The words are read in any case, separated by whitespace or commas, several to a line; `-` and `_` inside a word are ignored (`display_invisible`). A value with a source prefix (`774:`, `charatbeatHDX:`) is never read as KaleidBeat words, so those declarations keep their meaning. A word KaleidBeat does not define gets the `unsupported-option` diagnostic and the rest of the line still applies. A word used through `#CHANGEOPTIONxx` is `initial-only-option`.
 
-| Word               | Be-Music                                                                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CONSTANT`         | Draws the chart with the player's CONSTANT option on. The visible time is the player's current setting, not the value at the start of the chart as in KaleidBeat. **[I]** |
-| `FORECAST`         | Shows the BPM-change warning.                                                                                                                                             |
-| `DISPLAYINVISIBLE` | Draws invisible objects.                                                                                                                                                  |
-| `STRICTMINE`       | The first mine or potion ahead of a lane takes a key press, under every ruleset; see below.                                                                               |
+| Word               | Be-Music                                                                                                                                                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONSTANT`         | Draws the chart with the player's CONSTANT option on. The visible time is the white number at the start of the chart, held to 1–10000 ms: a hi-speed or cover change during play does not move it. When the player's own CONSTANT is on, its duration applies. **[I]** |
+| `FORECAST`         | Shows the BPM-change warning.                                                                                                                                                                                                                                          |
+| `DISPLAYINVISIBLE` | Draws invisible objects.                                                                                                                                                                                                                                               |
+| `STRICTMINE`       | The first mine or potion ahead of a lane takes a key press, under every ruleset; see below.                                                                                                                                                                            |
 
 A display word turns the aid on when the chart or the player asks for it. It does not change the player's stored option, and none of the three is an assist option in Be-Music.
 
@@ -277,9 +277,8 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 
 ## Open questions
 
-- KaleidBeat also reads the older headers `#ENABLECONSTANT`, `#ENABLEFORECAST`, `#DISPLAYINVISIBLE` and `#STRICTMINE` as the `#OPTION` words, and `#4K` / `#6K` as key-mode overrides. Be-Music keeps them as unknown headers.
+- KaleidBeat reads `#4K` / `#6K` as key-mode overrides. Be-Music keeps them as unknown headers.
 - `#CONDITIONAL` needs the judge core and the replay to carry live conditions.
 - The chart's own system sounds and loading images and `#BGAOVERFLOW` are not implemented.
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
 - The vibrato curve (`M`) is not rendered, and the select screen's preview does not play synthesized sounds.
-- `CONSTANT` does not fix the visible time at the start of the chart.

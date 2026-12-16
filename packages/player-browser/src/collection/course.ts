@@ -1,4 +1,4 @@
-import { isHeldLongNote, resolveChart } from '@be-music/chart-model';
+import { isHeldLongNote, resolveBMSSubartist, resolveChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import {
   createCourseChartScore,
@@ -272,7 +272,7 @@ export function createCourseChartRecord(
     typeof chartEntry.playLevel === 'number'
       ? chartEntry.playLevel
       : Number.parseInt(String(chartEntry.playLevel ?? ''), 10);
-  const subartist = chart.metadata.extras.SUBARTIST ?? chart.bmson.info.subartists?.join(' ');
+  const subartist = resolveBMSSubartist(chart) ?? chart.bmson.info.subartists?.join(' ');
   const record: CourseChartRecord & { chart: LibraryChart } = {
     chart: chartEntry,
     title: chartEntry.title,

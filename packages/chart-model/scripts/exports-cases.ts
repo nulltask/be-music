@@ -873,6 +873,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveOptionWordFlags(fixtures.sampleBmsJSON);
     },
   });
+  define('chart-model.resolveBMSSubartist', {
+    run: (fixtures) => {
+      chartAPI.resolveBMSSubartist(fixtures.sampleBmsJSON);
+    },
+  });
   define('chart-model.classifyExtensionChannel', {
     run: () => {
       chartAPI.classifyExtensionChannel('F1');
