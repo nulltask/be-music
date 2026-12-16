@@ -307,6 +307,11 @@ export interface ReplayChart {
   reversalActivationUs?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks, which its notes' `conditional` tags index. */
   conditionalBlocks?: ReplayConditionalBlock[];
+  /**
+   * The `LAMP` the `#CONDITIONAL` conditions read: the clear lamp of the player's best when the play started, as its
+   * index in `CLEAR_LAMPS`. Recorded with {@link conditionalBlocks}.
+   */
+  conditionalLamp?: number;
   notes: ReplayNote[];
 }
 
@@ -728,6 +733,8 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
     if (parsed[key] === undefined) delete parsed[key];
   }
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
+  if (chart.conditionalLamp !== undefined)
+    parsed.conditionalLamp = expectIndex(chart.conditionalLamp, 'chart.conditionalLamp');
   if (chart.chartOptions !== undefined) parsed.chartOptions = parseChartOptionProgram(chart.chartOptions);
   if (chart.chartPlayOptions !== undefined)
     parsed.chartPlayOptions = parseChartPlayOptionProgram(chart.chartPlayOptions);

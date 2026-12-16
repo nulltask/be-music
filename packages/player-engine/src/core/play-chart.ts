@@ -1,5 +1,5 @@
 import { linkJudgedZones } from './judged-zones.ts';
-import { addConditionalAlternatives, selectConditionalDefaultChart } from './conditional-branches.ts';
+import { selectConditionalDefaultChart } from './conditional-branches.ts';
 import { drawRandomOutcomes, resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
@@ -35,20 +35,12 @@ export function resolvePlayChart(source: BeMusicJSON, options: ResolvePlayChartO
  * inputs and long-note inference. Timing, triggers, timelines and chart facts all come from it.
  */
 export function resolveEngineChart(resolvedJSON: BeMusicJSON, options: PlayerOptions): ResolvedChart {
-  const resolveOptions = {
+  return resolveChart(resolvedJSON, {
     randomDraws: options.randomDraws,
     chartPath: options.laneModeExtension,
     playVariant: options.playVariant,
     inferBmsLNTypeWhenMissing: Boolean(options.inferBmsLNTypeWhenMissing),
-  };
-  const resolved = resolveChart(resolvedJSON, resolveOptions);
-  // The alternatives of `#CONDITIONAL` blocks play on the default chart's lane mode.
-  return options.conditionalChart === undefined
-    ? resolved
-    : addConditionalAlternatives(resolved, options.conditionalChart, {
-        ...resolveOptions,
-        playVariant: resolved.playVariant,
-      });
+  });
 }
 
 /**

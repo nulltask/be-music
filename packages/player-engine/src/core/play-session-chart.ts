@@ -104,6 +104,7 @@ export function playbackChartPreparationOptions(
     scrollSection: options.scrollSection,
     scrollRate: options.scrollRate,
     scrollModifierTimeline: options.scrollModifierTimeline,
+    conditionalChart: options.conditionalChart,
     chartNotes: chartPlayOptions.options.notes,
     chartNotesLegacy: isLegacyChartPlayOptionProgram(chartPlayOptions),
   };

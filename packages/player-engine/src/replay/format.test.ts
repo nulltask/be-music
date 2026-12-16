@@ -1087,6 +1087,7 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   const replay = makeReplay();
   const blocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
   replay.chart.conditionalBlocks = blocks;
+  replay.chart.conditionalLamp = 5;
   replay.chart.notes = [
     { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
     { id: 1, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } },
@@ -1095,6 +1096,7 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   ];
   const parsed = parseReplay(serializeReplay(replay));
   expect(parsed.chart.conditionalBlocks).toEqual(blocks);
+  expect(parsed.chart.conditionalLamp).toBe(5);
   expect(parsed.chart.notes.map((note) => isReplayNotePlayed(note, blocks))).toEqual([true, false, true, false]);
   expect(parsed.chart.notes.map((note) => isReplayDefaultNote(note, blocks))).toEqual([true, false, false, true]);
   // A block the play never evaluated keeps its default.
@@ -1103,4 +1105,5 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   expect(() =>
     parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ timeUs: 0, defaultBranch: -1 }] } }),
   ).toThrow(/defaultBranch/);
+  expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
 });
