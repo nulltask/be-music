@@ -84,6 +84,36 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.libraryRootFolders(BENCH_LIBRARY);
     },
   });
+  define('player-scene-model.buildLibraryCategories', {
+    run: () => {
+      sceneModelAPI.buildLibraryCategories({
+        charts: BENCH_CHARTS,
+        favorites: { music: [BENCH_CHARTS[0]!.id], charts: [BENCH_CHARTS[1]!.id] },
+        recentChartIds: [BENCH_CHARTS[2]!.id],
+        lampOf: () => 'HARD',
+      });
+    },
+  });
+  define('player-scene-model.levelFolders', {
+    run: () => {
+      sceneModelAPI.levelFolders(BENCH_CHARTS);
+    },
+  });
+  define('player-scene-model.recordFolders', {
+    run: () => {
+      sceneModelAPI.recordFolders(BENCH_CHARTS, () => 'EASY');
+    },
+  });
+  define('player-scene-model.chartMusicKey', {
+    run: () => {
+      sceneModelAPI.chartMusicKey(BENCH_CHARTS[0]!);
+    },
+  });
+  define('player-scene-model.locateLibraryEntry', {
+    run: () => {
+      sceneModelAPI.locateLibraryEntry(BENCH_LIBRARY, `chart:${BENCH_CHARTS.at(-1)!.id}`);
+    },
+  });
   define('player-scene-model.resolveLibraryChartPlayVariant', {
     run: () => {
       sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!);
