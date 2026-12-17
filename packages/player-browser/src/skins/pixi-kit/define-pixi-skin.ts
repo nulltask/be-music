@@ -1,4 +1,4 @@
-import { Container, Graphics, WebGLRenderer, type Renderer, type Texture } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, WebGLRenderer, type Renderer, type Texture } from 'pixi.js';
 import { runGPUPasses } from './gpu-pass.ts';
 import { PIXI_HOST_RENDER, pixiHostTarget } from './host-render.ts';
 import {
@@ -202,6 +202,11 @@ class GameplayScreen {
    * (`0x80` of `0xff`) until they go.
    */
   private readonly droppedLongNotes = new Graphics({ alpha: DROPPED_LONG_NOTE_ALPHA });
+  /**
+   * KaleidBeat potions, drawn as mines and shown in inverted colours (alpha kept), as KaleidBeat draws a potion with no
+   * image of its own. One filter over the layer inverts whatever look the skin gives its mines.
+   */
+  private readonly potions = new Graphics();
   private readonly bombs = new Container();
   private readonly overlayLayer = new Container();
   private readonly layerPool = new ChildPool(this.layer);
@@ -210,7 +215,18 @@ class GameplayScreen {
 
   constructor(definition: PixiSkinDefinition) {
     this.definition = definition;
-    this.root.addChild(this.layer, this.lanes, this.droppedLongNotes, this.notes, this.overlayLayer, this.bombs);
+    this.root.addChild(
+      this.layer,
+      this.lanes,
+      this.droppedLongNotes,
+      this.notes,
+      this.potions,
+      this.overlayLayer,
+      this.bombs,
+    );
+    const invert = new ColorMatrixFilter();
+    invert.negative(false);
+    this.potions.filters = [invert];
     // Each rebuilt-every-frame layer is its own render group: a pooled child shown or hidden, or a graphics whose
     // batches change, then re-collects only that layer's instructions instead of the whole screen's.
     this.layer.isRenderGroup = true;
@@ -283,12 +299,17 @@ class GameplayScreen {
     for (const note of frame.notes) {
       skin.renderNote({ graphics: notes, kind: note.kind, x: note.x, w: note.w, y: note.y, nowMs, whiteLaneWidth });
     }
-    // Mines after the notes, so a mine sharing a beat with a note paints on top.
+    // Mines after the notes, so a mine sharing a beat with a note paints on top. Potions go to their inverted layer.
+    const potions = this.potions;
+    potions.clear();
     for (const mine of frame.mines) {
+      const graphics = mine.potion ? potions : notes;
       if (skin.renderMine)
-        skin.renderMine({ graphics: notes, kind: mine.kind, x: mine.x, w: mine.w, y: mine.y, nowMs, whiteLaneWidth });
-      else drawCautionMine(notes, mine.x, mine.w, mine.y);
+        skin.renderMine({ graphics, kind: mine.kind, x: mine.x, w: mine.w, y: mine.y, nowMs, whiteLaneWidth });
+      else drawCautionMine(graphics, mine.x, mine.w, mine.y);
     }
+    // An empty layer skips the filter pass.
+    potions.visible = frame.mines.some((mine) => mine.potion === true);
 
     this.bombPool.begin();
     try {
@@ -311,6 +332,7 @@ class GameplayScreen {
 
   destroy(): void {
     for (const pool of [this.layerPool, this.overlayLayerPool, this.bombPool]) pool.destroy();
+    for (const filter of [this.potions.filters].flat()) filter?.destroy();
     this.root.destroy({ children: true });
   }
 }

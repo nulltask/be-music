@@ -180,6 +180,26 @@ describe('playfield painters', () => {
     expect(ctx.globalAlpha).toBe(1);
   });
 
+  it('paints a KaleidBeat potion as a mine in inverted colours', () => {
+    const ctx = recorder();
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [],
+      notes: [],
+      mines: [
+        { kind: 'white', x: 30, w: 20, y: 80 },
+        { kind: 'white', x: 30, w: 20, y: 120, potion: true, alpha: 0.5 },
+      ],
+    });
+    expect(ctx.calls).toEqual([
+      'fillRect 30,76,20,4 #ff5c6c 1',
+      'fillRect 32,78,16,0 #10151f 1',
+      'fillRect 30,116,20,4 #00a393 0.5',
+      'fillRect 32,118,16,0 #efeae0 0.5',
+    ]);
+    expect(ctx.globalAlpha).toBe(1);
+  });
+
   it('tells the long-note kinds apart by shape: an HCN zigzag and a BSS chevron', () => {
     const paint = (longNote: Parameters<typeof paintNotes>[1]['longNotes'][number]): string[] => {
       const ctx = recorder();

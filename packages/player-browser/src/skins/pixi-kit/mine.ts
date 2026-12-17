@@ -49,17 +49,24 @@ export function cautionMineStripes(x: number, w: number, y: number): number[][] 
   return stripes;
 }
 
+/** A 24-bit RGB colour with each channel inverted: how KaleidBeat draws a potion from a mine's look. */
+export function invertRGB(color: number): number {
+  return ~color & 0xffffff;
+}
+
 /**
  * The player's built-in mine: a dark red bar with yellow caution stripes, inset 2 px into its lane, bottom edge at the
- * just-timing `y`. Used for skins that don't draw mines themselves.
+ * just-timing `y`. Used for skins that don't draw mines themselves. A KaleidBeat potion (`inverted`) is the same bar in
+ * inverted colours, as KaleidBeat draws a potion with no image of its own.
  */
-export function drawCautionMine(graphics: Graphics, laneX: number, laneW: number, y: number): void {
+export function drawCautionMine(graphics: Graphics, laneX: number, laneW: number, y: number, inverted = false): void {
+  const color = inverted ? invertRGB : (value: number): number => value;
   const x = laneX + 2;
   const w = Math.max(4, laneW - 4);
   graphics
     .roundRect(x, y - CAUTION_MINE_HEIGHT, w, CAUTION_MINE_HEIGHT, 3)
-    .fill(0x6e1414)
-    .stroke({ color: 0xffd166, width: 1, alignment: 1 });
-  for (const stripe of cautionMineStripes(x, w, y)) graphics.poly(stripe).fill({ color: 0xffd166, alpha: 0.55 });
-  graphics.rect(x, y - CAUTION_MINE_HEIGHT, w, 1).fill({ color: 0xff8a8a, alpha: 0.8 });
+    .fill(color(0x6e1414))
+    .stroke({ color: color(0xffd166), width: 1, alignment: 1 });
+  for (const stripe of cautionMineStripes(x, w, y)) graphics.poly(stripe).fill({ color: color(0xffd166), alpha: 0.55 });
+  graphics.rect(x, y - CAUTION_MINE_HEIGHT, w, 1).fill({ color: color(0xff8a8a), alpha: 0.8 });
 }
