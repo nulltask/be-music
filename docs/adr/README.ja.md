@@ -88,3 +88,6 @@
 - [0055: Registry と Scoreboard を、方向ごとに 1 本の型付きバインディングでつなぐ](./0055-registry-scoreboard-bindings.ja.md)
 - [0056: Registry の一覧を FTS5 の trigram インデックスで検索する](./0056-registry-fts5-trigram-search.ja.md)
 - [0057: `.bmd` の音をプレイ前に PCM へレンダリングし、既定の SoundFont を R2 から配信する](./0057-bmd-synthesis.ja.md)
+- [0058: 選曲リストの木をスキン系統ごとに組む: Built-in は分類、LR2 と beatoraja は参照実装の木](./0058-select-tree-per-skin-family.ja.md)
+- [0059: Registry のカタログの行を、マニフェストのダイジェストではなくリリースと譜面で名付ける](./0059-registry-chart-row-id.ja.md)
+- [0060: Built-in の選曲画面では、どのフォルダからでもライブラリー全体を検索する](./0060-built-in-search-whole-library.ja.md)
