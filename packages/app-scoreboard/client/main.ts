@@ -1,5 +1,4 @@
 import './references.ts';
-import './local-time.ts';
 import { defineServiceUI, type BeMusicStatusElement } from '@be-music/service-web-theme/client';
 /**
  * The Scoreboard pages' client script, bundled by scripts/build-client.ts into src/pages/client.generated.ts. It wires

@@ -30,7 +30,8 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   vi.stubGlobal('__BE_MUSIC_BUILD_TIME__', '2026-10-20T08:00:00Z');
   vi.stubGlobal('__BE_MUSIC_BUILD_REVISION__', '0123456789abcdef');
   const pageHTML = await shellHTML();
-  expect(pageHTML.match(/2026-10-20 08:00:00 UTC/g)).toHaveLength(2);
+  expect(pageHTML.match(/>2026-10-20 08:00:00 UTC<\/time>/g)).toHaveLength(2);
+  expect(pageHTML.match(/<be-music-local-time/g)).toHaveLength(2);
   expect(pageHTML.match(/>01234567<\/code>/g)).toHaveLength(2);
   expect(pageHTML).toContain('class="service-build-footer"');
   const footer = pageHTML.slice(pageHTML.lastIndexOf('<footer'));

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { localTimePresentation, type LocalTimePrecision } from './local-time.ts';
+import { localTimePresentation, type LocalTimePrecision } from './local-time-model.ts';
 
 const now = Date.UTC(2026, 9, 15, 12);
 const present = (dateTime: string, precision: LocalTimePrecision = 'minute', locale = 'en', utc = 'utc') =>
@@ -49,6 +49,14 @@ describe('localTimePresentation', () => {
         now,
       }),
     ).toEqual({ text: '2026-10-13 06:20', title: '2026-10-13 06:20 UTC · utc' });
+  });
+
+  test('formats date and datetime in the locale’s medium style in the viewer’s zone', () => {
+    expect(present('2026-10-13T20:00:00.000Z', 'date', 'en-GB')?.text).toBe('14 Oct 2026');
+    expect(present('2026-10-13T20:00:00.000Z', 'datetime', 'en-GB')?.text).toBe('14 Oct 2026, 05:00');
+    const japanese = present('2026-10-13T20:00:00.000Z', 'datetime', 'ja-JP', '2026/10/13 20:00 UTC');
+    expect(japanese?.text).toBe('2026/10/14 5:00');
+    expect(japanese?.title).toBe('2026-10-14 05:00 Asia/Tokyo · 2026/10/13 20:00 UTC');
   });
 
   test('leaves an unreadable date to the server fallback', () => {

@@ -1,4 +1,4 @@
-import { localTimePresentation } from '../src/pages/local-time.ts';
+import { localTimePresentation } from '@be-music/service-web-theme';
 
 const input = {
   dateTime: '2026-10-13T06:20:00Z',

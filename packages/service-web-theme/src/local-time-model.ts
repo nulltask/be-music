@@ -1,6 +1,13 @@
-export type LocalTimePrecision = 'minute' | 'day' | 'relative';
+/**
+ * How a `<be-music-local-time>` reads its time: `minute`, `day` and `relative` in the ISO-like style of tables
+ * (`2026-10-13 15:20`), `date` and `datetime` in the page language's medium style (`13 Oct 2026, 15:20`).
+ */
+export type LocalTimePrecision = 'minute' | 'day' | 'relative' | 'date' | 'datetime';
 
-/** Local display values; the server's original UTC text remains available in the tooltip. */
+/**
+ * A time in the viewer's zone. The server renders UTC so a cached page reads the same everywhere; the browser shows
+ * this instead, keeping the server's UTC text in the tooltip. `undefined` leaves an unreadable time to the server text.
+ */
 export function localTimePresentation(input: {
   dateTime: string;
   utc: string;
@@ -23,6 +30,15 @@ export function localTimePresentation(input: {
   const part = (name: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === name)!.value;
   const day = `${part('year')}-${part('month')}-${part('day')}`;
   const minute = `${day} ${part('hour')}:${part('minute')}`;
+  const title = `${minute} ${input.timeZone} · ${input.utc}`;
+  if (input.precision === 'date' || input.precision === 'datetime') {
+    const text = new Intl.DateTimeFormat(input.locale || undefined, {
+      dateStyle: 'medium',
+      timeStyle: input.precision === 'datetime' ? 'short' : undefined,
+      timeZone: input.timeZone,
+    }).format(date);
+    return { text, title };
+  }
   let text = input.precision === 'day' ? day : minute;
   if (input.precision === 'relative') {
     const seconds = Math.max(0, (input.now - date.getTime()) / 1000);
@@ -39,5 +55,5 @@ export function localTimePresentation(input: {
               : relative.format(-Math.floor(seconds / 86400), 'day');
     }
   }
-  return { text, title: `${minute} ${input.timeZone} · ${input.utc}` };
+  return { text, title };
 }

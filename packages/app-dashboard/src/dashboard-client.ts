@@ -1,6 +1,7 @@
 // The Dashboard page's script: the Registry and Scoreboard cards (docs/registry-spec.md section 3.1, ADR 0047). The
 // browser reads each summary with the service's own session, so the Dashboard Worker needs no binding to either, which
 // both already bind to Accounts on this Worker. When a service does not answer, its card stays as the server rendered it.
+import { defineServiceUI } from '@be-music/service-web-theme/client';
 import { render, type TemplateResult } from 'lit';
 import { registrySummaryState, registrySummaryTemplate, type RegistrySummaryState } from './registry-summary.ts';
 import {
@@ -8,6 +9,9 @@ import {
   scoreboardSummaryTemplate,
   type ScoreboardSummaryState,
 } from './scoreboard-summary.ts';
+
+// Shared elements, among them the footer's build time in the viewer's zone.
+defineServiceUI();
 
 const SUMMARY_TIMEOUT_MS = 5000;
 const locale = document.documentElement.lang === 'ja' ? 'ja' : 'en';
