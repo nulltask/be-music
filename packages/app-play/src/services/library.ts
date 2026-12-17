@@ -87,14 +87,15 @@ import {
   type RegistryReleaseFiles,
 } from './registry-releases.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { composeLibraryFolders, linkedReleaseChart, REGISTRY_COURSE_LABELS } from './library-folders.ts';
+import { readRecentChartIds, storeRecentChartIds, withRecentChart } from './recent-charts.ts';
+import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import { fetchSubscriptions, readCatalog, type LibrarySubscription } from './registry-library.ts';
 import {
   linkedReleaseNavigation,
-  REGISTRY_FOLDER_LABELS,
-  registryFolder,
   RegistryReleaseRoutes,
-  routeOf,
+  catalogEntryRoute,
   type RegistryRoute,
   type RouteSource,
 } from './registry-folders.ts';
@@ -198,6 +199,7 @@ export class LibraryService {
   private readonly registryCatalogs = new Map<string, Awaited<ReturnType<typeof readCatalog>>>();
   /** Where the Registry folder lists each loaded release. */
   private readonly registryRoutes = new RegistryReleaseRoutes();
+  private recentChartIds = readRecentChartIds();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */
   private refreshPending = false;
   private refreshing: Promise<void> | undefined;
@@ -262,6 +264,8 @@ export class LibraryService {
     this.browseTo = options.browseTo;
     this.startReplayReplayFromFile = options.startReplayReplayFromFile;
     this.loadTheme = options.loadTheme;
+    // The built-in screen's categories are named in the player's language.
+    onPlayerLangChange(() => void this.relistCourseFolders().catch((error) => dropLog.warn('relist failed', error)));
     this.loadBeatorajaTheme = options.loadBeatorajaTheme;
     this.playSkins = options.playSkins;
     this.selectSkin = options.selectSkin;
@@ -891,25 +895,17 @@ export class LibraryService {
           },
     );
     void this.lookUpRegistryStages(listed);
-    const registry = registryFolder({
+    const { courseFolders, categories } = composeLibraryFolders({
       charts: this.collection.charts,
-      routes: this.registryRoutes.byFolder,
-      tables: listed.filter((folder) => folder.kind === 'difficulty-table'),
-      courses: resolveAddedCourseFolders(this.courseMaker.courses, lookup, {
-        expert: REGISTRY_FOLDER_LABELS.expert,
-        grade: REGISTRY_FOLDER_LABELS.grade,
-        nonstop: REGISTRY_FOLDER_LABELS.nonstop,
-      }),
+      ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
+      listed,
+      registryCourses: resolveAddedCourseFolders(this.courseMaker.courses, lookup, REGISTRY_COURSE_LABELS),
+      madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
+      routes: this.registryRoutes,
+      recentChartIds: this.recentChartIds,
+      copy: playerText().selectCategories,
     });
-    this.collection = {
-      ...this.collection,
-      courseFolders: [
-        // The Registry folder lists the difficulty tables and the courses added from the Registry.
-        ...(registry === undefined ? [] : [registry]),
-        ...listed.filter((folder) => folder.kind !== 'difficulty-table'),
-        ...resolveCourseMakerFolders(this.courseMaker.courses, lookup),
-      ],
-    };
+    this.collection = { ...this.collection, courseFolders, categories };
     this.appendKeptRandomCourses();
   }
 
@@ -996,8 +992,9 @@ export class LibraryService {
     try {
       const loaded = await this.appendRegistryRelease(manifestURL);
       if (loaded === undefined) return;
-      // The link's track is what the screen opens on: its artist's folder, with the cursor on its first chart.
-      const first = this.collection.charts.find((chart) => loaded.sourceIds.has(chart.sourceId));
+      // The link's track is what the screen opens on, with the cursor on its first chart, which a catalog may list.
+      const first = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts);
+      if (first !== undefined) this.noteRecentChart(first);
       if (first !== undefined) this.browseTo(linkedReleaseNavigation(loaded.release.manifest.track.artist, first));
       await this.showSelect();
     } catch (error) {
@@ -1044,7 +1041,7 @@ export class LibraryService {
       return undefined;
     }
     dropLog.info(`Registry release ${release.manifest.releaseId}: profile=${release.profileId}`);
-    this.registryRoutes.addLinked(release);
+    this.registryRoutes.addLinked(release, { tried: true });
     await this.loadCharts(release.files);
     const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
     const loaded = this.collection.charts
@@ -1056,6 +1053,15 @@ export class LibraryService {
       );
     }
     return { release, sourceIds };
+  }
+
+  /** Notes `chart` as played or opened now, for the built-in screen's Recent category. */
+  public noteRecentChart(chart: LibraryChart): void {
+    this.recentChartIds = withRecentChart(this.recentChartIds, chart.id);
+    storeRecentChartIds(this.recentChartIds);
+    const categories = this.collection.categories;
+    if (categories === undefined) return;
+    this.collection = { ...this.collection, categories: { ...categories, recentChartIds: this.recentChartIds } };
   }
 
   public needsRegistryChart(chart: LibraryChart): boolean {
@@ -1152,18 +1158,8 @@ export class LibraryService {
             dropLog.warn(`Library: release ${entry.releaseId} could not be read`, error);
           }
         }
-        const paths =
-          entry.charts?.map(({ sourcePath }) => sourcePath) ??
-          entry.chartIds?.flatMap((id) => this.legacyRegistryChartPaths.get(releaseKey)?.get(id) ?? []);
-        routes.set(releaseKey, [
-          ...(routes.get(releaseKey) ?? []),
-          {
-            ...routeOf(source, entry),
-            ...(entry.charts === undefined ? {} : { scope: `${releaseKey}:${entry.manifestDigest}` }),
-            paths,
-            position: entry.position,
-          },
-        ]);
+        const route = catalogEntryRoute(source, releaseKey, entry, this.legacyRegistryChartPaths.get(releaseKey));
+        routes.set(releaseKey, [...(routes.get(releaseKey) ?? []), route]);
       }
     }
     this.registryRoutes.setSubscribed(routes);

@@ -51,6 +51,27 @@ export function routeOf(source: RouteSource, entry: Pick<CatalogEntry, 'publishe
     : { kind: source.type, name: source.name };
 }
 
+/**
+ * The route a subscribed catalog's entry is listed by ({@link routeOf}), keeping it to the charts the entry names: by
+ * their paths, from the entry's charts or, for a catalog without them, the release's paths of its chart IDs. A catalog
+ * with charts lists rows of its own (`registryChartRowId`), which the route's scope names.
+ */
+export function catalogEntryRoute(
+  source: RouteSource,
+  releaseKey: string,
+  entry: Pick<CatalogEntry, 'publisher' | 'charts' | 'chartIds' | 'position'>,
+  legacyPaths: ReadonlyMap<string, string> | undefined,
+): RegistryRoute {
+  const paths =
+    entry.charts?.map(({ sourcePath }) => sourcePath) ?? entry.chartIds?.flatMap((id) => legacyPaths?.get(id) ?? []);
+  return {
+    ...routeOf(source, entry),
+    ...(entry.charts === undefined ? {} : { scope: releaseKey }),
+    ...(paths === undefined ? {} : { paths }),
+    ...(entry.position === undefined ? {} : { position: entry.position }),
+  };
+}
+
 /** The folder of the Registry folder a route's releases are listed in. */
 function groupOf(kind: RegistryRouteKind): 'artist' | 'package' {
   return kind === 'package' ? 'package' : 'artist';
@@ -68,7 +89,7 @@ export function releaseFolderOf(chart: Pick<LibraryChart, 'directoryLabel'>): st
  * One folder per route name of `group`, by name, each listing the charts of its releases in library order. A folder takes
  * the kind of the first route that names it, so an Artist and a Team of the same name share one folder.
  */
-function routeFolders(
+export function registryRouteFolders(
   charts: readonly LibraryChart[],
   routes: ReadonlyMap<string, readonly RegistryRoute[]>,
   group: 'artist' | 'package',
@@ -146,11 +167,15 @@ export interface RegistryFolderInput {
  */
 export function registryFolder(input: RegistryFolderInput): LibraryFolder | undefined {
   const groups: LibraryFolder[] = [
-    { label: REGISTRY_FOLDER_LABELS.artist, charts: [], folders: routeFolders(input.charts, input.routes, 'artist') },
+    {
+      label: REGISTRY_FOLDER_LABELS.artist,
+      charts: [],
+      folders: registryRouteFolders(input.charts, input.routes, 'artist'),
+    },
     {
       label: REGISTRY_FOLDER_LABELS.package,
       charts: [],
-      folders: routeFolders(input.charts, input.routes, 'package'),
+      folders: registryRouteFolders(input.charts, input.routes, 'package'),
     },
     { label: REGISTRY_FOLDER_LABELS.table, charts: [], folders: input.tables },
   ];
@@ -166,7 +191,7 @@ export function registryFolder(input: RegistryFolderInput): LibraryFolder | unde
 
 /**
  * Where the select screen opens on a release loaded by its own link (`?release=`): the Registry folder's Artist folder
- * of `artist`, where the release is listed, with the cursor on its `chart`. The parent cursors follow the
+ * of `artist`, where the release is listed, with the cursor on its `chart`, or wherever the library lists the chart. The parent cursors follow the
  * folders opened, wherever they are listed.
  */
 export function linkedReleaseNavigation(artist: string, chart: LibraryChart): BrowseSnapshot {
@@ -174,6 +199,8 @@ export function linkedReleaseNavigation(artist: string, chart: LibraryChart): Br
     folderPath: [REGISTRY_RELEASES_FOLDER, REGISTRY_FOLDER_LABELS.artist, artist],
     cursors: [0, 0, 0, 0],
     focusKey: libraryEntryKey({ kind: 'chart', chart }),
+    // A catalog may list it elsewhere (by its publisher, as a Package's), and the built-in screen by category.
+    locate: true,
   };
 }
 
@@ -187,10 +214,16 @@ export class RegistryReleaseRoutes {
   private readonly folders = new Map<string, string>();
   /** The route of each release loaded by its own link, by release ID. */
   private readonly linked = new Map<string, RegistryRoute>();
+  /** The releases only tried (opened by a link, a course's missing stage), not added to the library, by release ID. */
+  private readonly tried = new Set<string>();
   /** Where the subscriptions and the external catalogs list each release, by release ID. */
   private subscribed: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
   /** The routes by library folder, as last composed. */
   public byFolder: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
+  /** The routes by library folder of what is in the library: {@link byFolder} without the releases only tried. */
+  public memberByFolder: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
+  /** The library folders of the releases only tried, which no subscription lists. */
+  public triedFolders: ReadonlySet<string> = new Set();
 
   /** Notes the library folder (`registryReleaseFolder`) a release's charts are listed in. */
   public setFolder(releaseId: string, folder: string): void {
@@ -206,31 +239,45 @@ export class RegistryReleaseRoutes {
    * Lists a release loaded by its own link under its artist: a Team when the Team that publishes it is credited by its
    * name.
    */
-  public addLinked(release: {
-    folder: string;
-    manifest: { releaseId: string; publisher: { kind: string; name: string }; track: { artist: string } };
-  }): void {
+  public addLinked(
+    release: {
+      folder: string;
+      manifest: { releaseId: string; publisher: { kind: string; name: string }; track: { artist: string } };
+    },
+    options: { readonly tried?: boolean } = {},
+  ): void {
     const { releaseId, publisher, track } = release.manifest;
     this.setFolder(releaseId, release.folder);
     const kind = publisher.kind === 'team' && publisher.name === track.artist ? 'team' : 'artist';
     this.linked.set(releaseId, { kind, name: track.artist });
+    // A release the library also adds (an external manifest) is not a try, whichever way it came first.
+    if (options.tried === true) this.tried.add(releaseId);
+    else this.tried.delete(releaseId);
     this.compose();
   }
 
   /** Gathers the routes by library folder again. Returns whether that changed. */
   public compose(): boolean {
-    const byFolder = new Map<string, RegistryRoute[]>();
-    const add = (releaseId: string, route: RegistryRoute) => {
-      const folder = this.folders.get(releaseId);
-      if (folder === undefined) return;
-      const listed = byFolder.get(folder) ?? [];
-      listed.push(route);
-      byFolder.set(folder, listed);
+    const gather = (linked: (releaseId: string) => boolean) => {
+      const byFolder = new Map<string, RegistryRoute[]>();
+      const add = (releaseId: string, route: RegistryRoute) => {
+        const folder = this.folders.get(releaseId);
+        if (folder === undefined) return;
+        byFolder.set(folder, [...(byFolder.get(folder) ?? []), route]);
+      };
+      for (const [releaseId, routes] of this.subscribed) for (const route of routes) add(releaseId, route);
+      for (const [releaseId, route] of this.linked) if (linked(releaseId)) add(releaseId, route);
+      return byFolder;
     };
-    for (const [releaseId, routes] of this.subscribed) for (const route of routes) add(releaseId, route);
-    for (const [releaseId, route] of this.linked) add(releaseId, route);
-    const changed = JSON.stringify([...byFolder]) !== JSON.stringify([...this.byFolder]);
+    const byFolder = gather(() => true);
+    const memberByFolder = gather((releaseId) => !this.tried.has(releaseId));
+    const tried = new Set([...byFolder.keys()].filter((folder) => !memberByFolder.has(folder)));
+    const changed =
+      JSON.stringify([...byFolder]) !== JSON.stringify([...this.byFolder]) ||
+      JSON.stringify([...tried]) !== JSON.stringify([...this.triedFolders]);
     this.byFolder = byFolder;
+    this.memberByFolder = memberByFolder;
+    this.triedFolders = tried;
     return changed;
   }
 }

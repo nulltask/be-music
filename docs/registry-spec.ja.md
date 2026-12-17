@@ -232,6 +232,8 @@ Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / Extern
 
 選曲画面では、プレイヤーが追加したものを最上位の **Be-Music Registry** フォルダ 1 つにまとめて見せる。Registry の全件は並べない。中には種類ごとのフォルダを置き、中身があるものだけを出す。**アーティスト**（フォローしたアーティストやチームごとのフォルダ。フォローした Track はその公開者のフォルダ、リンクで直接開いたリリースはそのアーティストのフォルダに入る）、**Package**（フォローした Package や外部カタログごとのフォルダ）、**Difficulty Table**（Registry から追加したものも Options のものも含むすべての難易度表）、**Course**、**Dan**、**Non Stop**（Registry の Course を種類ごとに。プレイヤーが自分で作った MY COURSES、MY DAN、MY NONSTOP とは分ける）。フォローを外したリリースは、これらのフォルダから消える。同じ譜面ファイル（SHA-256 が同じもの）を複数のリリースが配布しているとき、たとえば楽曲を登録し直したときは、フォルダには一番新しいリリースのものだけを 1 つ並べる。
 
+これは LR2 スキンと beatoraja スキンの選曲画面である。標準の画面は代わりにライブラリーを分類で並べる（[一覧](./scene-model.ja.md#ライブラリ)）。アーティストとチームはクリエイターに、Package と外部カタログはパッケージに、難易度表と Registry の Course はそれぞれの分類に入る。リンクで直接開いたリリースや、コースの足りないステージのために読み込んだリリースは試遊の扱いで、最近と検索には出るがライブラリーには入れない。ライブラリーのカタログが並べる譜面をリンクでも読み込んだときは、カタログの行として 1 つだけ並べる。その行の id（`registry:{issuer}:{releaseId}:{chartId}`）はマニフェストのダイジェストを含まないので、リリースのメタデータが更新されても、お気に入りやカーソルの位置は外れない。
+
 ```text
 https://play.be-music.app/library/add?type=artist&id={uuid}
 https://play.be-music.app/library/add?type=team&id={uuid}
