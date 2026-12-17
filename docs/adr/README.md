@@ -88,3 +88,6 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0055: Connect the Registry and the Scoreboard through one typed binding each way](./0055-registry-scoreboard-bindings.md)
 - [0056: Search the Registry's lists through FTS5 trigram indexes](./0056-registry-fts5-trigram-search.md)
 - [0057: Render `.bmd` sounds to PCM before play, with a default SoundFont served from R2](./0057-bmd-synthesis.md)
+- [0058: Arrange the select list by skin family: categories on the built-in screen, the references' trees on LR2 and beatoraja](./0058-select-tree-per-skin-family.md)
+- [0059: Name a Registry catalog row by its release and chart, not its manifest digest](./0059-registry-chart-row-id.md)
+- [0060: Search the whole library from any folder on the built-in select screen](./0060-built-in-search-whole-library.md)
