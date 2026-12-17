@@ -3,6 +3,7 @@ import { drawLabel } from '../../../stage/draw-label.ts';
 
 import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
 import { drawCautionMine } from '../../../skins/pixi-kit/mine.ts';
+import { resolveInvertedTexture } from '../../../stage/inverted-texture.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
 import type { PlayfieldContext } from './context.ts';
 
@@ -20,12 +21,13 @@ export function renderMineNote(
   alpha = 1,
   potion = false,
 ): void {
-  // A KaleidBeat potion takes the skin's potion image, else the mine's.
-  const cell =
-    (potion ? ctx.playfieldSkin.noteCell('potion', channel) : undefined) ?? ctx.playfieldSkin.noteCell('mine', channel);
+  // A KaleidBeat potion takes the skin's potion image, else the mine's in inverted colours, as KaleidBeat draws it.
+  const potionCell = potion ? ctx.playfieldSkin.noteCell('potion', channel) : undefined;
+  const cell = potionCell ?? ctx.playfieldSkin.noteCell('mine', channel);
   if (cell?.texture) {
     const sprite = ctx.noteLayerPool.acquireSprite();
-    sprite.texture = cell.texture;
+    sprite.texture =
+      potion && potionCell === undefined ? (resolveInvertedTexture(cell.texture) ?? cell.texture) : cell.texture;
     sprite.label = drawLabel(ctx, 'mine', laneIndex, channel);
     sprite.x = lane.x + (lane.w - cell.width) / 2;
     sprite.y = y - cell.height;
@@ -37,6 +39,7 @@ export function renderMineNote(
   if (binding?.drawsMines) {
     binding.addMine({
       ...(alpha !== 1 ? { alpha } : {}),
+      ...(potion ? { potion: true as const } : {}),
       kind: resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant),
       x: lane.x,
       w: lane.w,
@@ -46,5 +49,5 @@ export function renderMineNote(
   }
   const graphic = ctx.noteLayerPool.acquireGraphics();
   graphic.label = drawLabel(ctx, 'mine-fallback', laneIndex, channel);
-  drawCautionMine(graphic, lane.x, lane.w, y);
+  drawCautionMine(graphic, lane.x, lane.w, y, potion);
 }

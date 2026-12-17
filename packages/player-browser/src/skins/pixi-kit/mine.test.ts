@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { CAUTION_MINE_HEIGHT, cautionMineStripes, clipPolygonToSpan } from './mine.ts';
+import { CAUTION_MINE_HEIGHT, cautionMineStripes, clipPolygonToSpan, invertRGB } from './mine.ts';
 
 const xs = (points: readonly number[]): number[] => points.filter((_, index) => index % 2 === 0);
 
@@ -46,5 +46,18 @@ describe('cautionMineStripes', () => {
         expect(stripe[index]).toBeLessThanOrEqual(y);
       }
     }
+  });
+});
+
+describe('invertRGB', () => {
+  it('inverts each channel of a 24-bit colour', () => {
+    expect(invertRGB(0x6e1414)).toBe(0x91ebeb);
+    expect(invertRGB(0xffd166)).toBe(0x002e99);
+    expect(invertRGB(0x000000)).toBe(0xffffff);
+    expect(invertRGB(0xffffff)).toBe(0x000000);
+  });
+
+  it('ignores bits above the 24-bit colour', () => {
+    expect(invertRGB(0xff123456)).toBe(0xedcba9);
   });
 });
