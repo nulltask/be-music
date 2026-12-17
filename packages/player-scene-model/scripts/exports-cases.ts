@@ -109,6 +109,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.chartMusicKey(BENCH_CHARTS[0]!);
     },
   });
+  define('player-scene-model.locateLibraryFolder', {
+    run: () => {
+      sceneModelAPI.locateLibraryFolder(BENCH_LIBRARY, [sceneModelAPI.chartFolderLabel(BENCH_CHARTS.at(-1)!)]);
+    },
+  });
   define('player-scene-model.locateLibraryEntry', {
     run: () => {
       sceneModelAPI.locateLibraryEntry(BENCH_LIBRARY, `chart:${BENCH_CHARTS.at(-1)!.id}`);

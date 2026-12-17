@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { browseEntries, createBrowseState, reduceBrowse } from '../browse/state.ts';
-import { captureBrowse, locateLibraryEntry, restoreBrowse } from '../browse/snapshot.ts';
+import { captureBrowse, locateLibraryEntry, locateLibraryFolder, restoreBrowse } from '../browse/snapshot.ts';
 import { makeChart, makeCourse, makeCourseFolder } from '../test-support/library.ts';
 import {
   buildLibraryCategories,
@@ -188,6 +188,23 @@ describe('the categories as a library root', () => {
     const { state } = restoreBrowse(library, { folderPath: ['Nowhere'], cursors: [0, 1], focusKey: 'chart:a' });
     expect(state.path.map((folder) => folder.label)).toEqual([LABELS.library]);
     expect(captureBrowse(library, state).focusKey).toBe('chart:a');
+  });
+
+  test('opens a folder from another tree where this one lists it', () => {
+    // A dropped folder, or a position saved on the LR2 screen: the chart folder Pack, under Sources here.
+    expect(locateLibraryFolder(library, ['Pack'])).toEqual([LABELS.sources, 'Pack']);
+    expect(locateLibraryFolder(library, ['Other', 'Pack'])).toBeUndefined();
+    expect(locateLibraryFolder(library, [])).toBeUndefined();
+    const dropped = restoreBrowse(library, { folderPath: ['Pack'], cursors: [0, 1] }).state;
+    expect(dropped.path.map((folder) => folder.label)).toEqual([LABELS.sources, 'Pack']);
+    expect(captureBrowse(library, dropped).focusKey).toBe('chart:a');
+    const focused = restoreBrowse(library, { folderPath: ['Pack'], cursors: [0, 0], focusKey: 'chart:a' }).state;
+    expect(focused.path.map((folder) => folder.label)).toEqual([LABELS.sources, 'Pack']);
+    expect(captureBrowse(library, focused).focusKey).toBe('chart:a');
+    // And back: the LR2 tree lists Pack at its root.
+    const lr2: Library = { charts };
+    const back = restoreBrowse(lr2, { folderPath: [LABELS.sources, 'Pack'], cursors: [0, 0, 0], focusKey: 'chart:a' });
+    expect(back.state.path.map((folder) => folder.label)).toEqual(['Pack']);
   });
 
   test('looks for a linked chart elsewhere only when asked to', () => {
