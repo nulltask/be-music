@@ -136,6 +136,7 @@ KaleidBeat's skins can give each long-note mode its own images and draw a potion
 - The family is the mode the note plays in under the selected ruleset: an LR2 play draws every long note with the LN images, and an HLN played as a hell charge note takes the HLN images.
 - Where the state image of a body is missing, Be-Music draws that family's plain body before falling back to the next family: a re-pressed body falls back to the held image and a draining one to the image of a body not held. **[I]**
 - A potion takes `#SRC_POTION`, or in a beatoraja skin the note set's `potion` image. Without one it is drawn with the mine image in inverted colours, which keep their alpha.
+- The built-in skins have no potion image: they draw a potion as their mine in inverted colours, a cyan bar where the mine is red.
 
 ## Chart system sounds
 
