@@ -96,6 +96,8 @@ export class PreviewApp {
   private readonly registryCharts = new RegistryCatalogCharts();
   /** The list's heading: the archive's file name, the release's track title, or the catalog's name. */
   private trackName = '';
+  /** A `?release=` release's chart paths by chart ID, so `?chart=` may name a chart as a play link does. */
+  private releaseChartPaths = new Map<string, string>();
   /** A catalog's release folders in its order, which the list follows; `undefined` for one track. */
   private releaseFolders: readonly string[] | undefined;
   private orderedCharts: readonly LibraryChart[] | undefined;
@@ -170,7 +172,10 @@ export class PreviewApp {
       });
       return;
     }
-    const named = track.chart === undefined ? undefined : findEmbedChart(this.charts, track.chart);
+    // `?chart=` names a release's chart by its ID, as on Be-Music Play, or any track's by its path.
+    const chartQuery =
+      track.chart === undefined ? undefined : (this.releaseChartPaths.get(track.chart.toLowerCase()) ?? track.chart);
+    const named = chartQuery === undefined ? undefined : findEmbedChart(this.charts, chartQuery);
     this.single = named ?? (this.charts.length === 1 ? this.charts[0] : undefined);
     if (this.single !== undefined) {
       const chart = this.single;
@@ -203,6 +208,9 @@ export class PreviewApp {
   private async readRelease(track: EmbedRelease): Promise<BrowserDroppedFile[]> {
     const release = await readRegistryReleaseFiles(track.manifestURL);
     this.trackName = release.manifest.track.title;
+    this.releaseChartPaths = new Map(
+      release.manifest.charts.map(({ chartId, sourcePath }) => [chartId.toLowerCase(), sourcePath]),
+    );
     for (const { path, reason } of release.skipped) console.warn(`Registry release: skipped ${path}: ${reason}`);
     return release.files;
   }

@@ -21,6 +21,21 @@ import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
 
 /**
+ * Why a Registry release cannot be played: its manifest or a file does not match what it says (`invalid`), or the
+ * player supports none of its profiles (`unsupported`).
+ */
+export class RegistryReleaseError extends Error {
+  public override readonly name = 'RegistryReleaseError';
+
+  public readonly kind: 'invalid' | 'unsupported';
+
+  public constructor(kind: 'invalid' | 'unsupported', message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/**
  * The capabilities this player supports (`REQUIRED_CAPABILITIES` of the registry spec, §4.4) in a browser that decodes
  * everything; `playerReleaseCapabilities` takes out what this browser does not.
  */
@@ -122,14 +137,14 @@ export function registryReleaseFolder(manifest: {
 /** Throws unless `bytes` are the file the manifest describes. */
 export async function verifyReleaseFileBytes(file: ResolvedReleaseFile, bytes: Uint8Array): Promise<void> {
   if (bytes.length !== file.size) {
-    throw new Error(`${file.path}: expected ${file.size} bytes, got ${bytes.length}`);
+    throw new RegistryReleaseError('invalid', `${file.path}: expected ${file.size} bytes, got ${bytes.length}`);
   }
   const sha256 = await sha256HexAsync(bytes);
   if (sha256 !== file.sha256) {
-    throw new Error(`${file.path}: SHA-256 does not match the manifest`);
+    throw new RegistryReleaseError('invalid', `${file.path}: SHA-256 does not match the manifest`);
   }
   if (file.md5 !== undefined && md5HexOfBytes(bytes) !== file.md5) {
-    throw new Error(`${file.path}: MD5 does not match the manifest`);
+    throw new RegistryReleaseError('invalid', `${file.path}: MD5 does not match the manifest`);
   }
 }
 
@@ -200,7 +215,7 @@ export async function readRegistryReleaseSummary(
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }),
   );
-  if (!parsed.ok) throw new Error('the release manifest is not valid');
+  if (!parsed.ok) throw new RegistryReleaseError('invalid', 'the release manifest is not valid');
   const { manifest } = parsed;
   return {
     manifestURL,
@@ -232,7 +247,7 @@ export async function readRegistryReleaseFiles(
   );
   if (!parsed.ok) {
     const issues = parsed.issues.slice(0, 5).map((issue) => `${issue.code} ${issue.path || '/'}`);
-    throw new Error(`the release manifest is not valid: ${issues.join(', ')}`);
+    throw new RegistryReleaseError('invalid', `the release manifest is not valid: ${issues.join(', ')}`);
   }
   const { manifest, manifestDigest } = parsed;
   const expected = options.expectedRelease;
@@ -242,7 +257,7 @@ export async function readRegistryReleaseFiles(
       expected.releaseId !== manifest.releaseId ||
       expected.manifestDigest !== manifestDigest)
   )
-    throw new Error('The manifest does not match the catalog release.');
+    throw new RegistryReleaseError('invalid', 'The manifest does not match the catalog release.');
   const selection = selectManifestProfile(
     manifest,
     options.capabilities ?? (await playerReleaseCapabilities()),
@@ -252,7 +267,7 @@ export async function readRegistryReleaseFiles(
     const reasons = selection.unsupported.map(
       ({ profileId, missingCapabilities }) => `${profileId} needs ${missingCapabilities.join(', ')}`,
     );
-    throw new Error(`no profile of the release is supported: ${reasons.join('; ')}`);
+    throw new RegistryReleaseError('unsupported', `no profile of the release is supported: ${reasons.join('; ')}`);
   }
   const profile = selection.profile;
   const folder = registryReleaseFolder(manifest);

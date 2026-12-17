@@ -176,6 +176,17 @@ describe('linkedReleaseNavigation', () => {
     expect(focused?.kind === 'chart' ? focused.chart.id : undefined).toBe('registry:b2');
   });
 
+  test("opens the folder the link's page picks, else wherever the library lists the chart", () => {
+    const row = chart('registry:i:r:c', 'Be-Music Registry/Ann - New [00000002]');
+    const pack: LibraryFolder = { label: 'Pack', charts: [row] };
+    const packages: LibraryFolder = { label: 'Packages', charts: [], folders: [pack] };
+    const library = { charts: [row], rootFolders: [{ label: 'Library', charts: [row] }, packages] };
+    const opened = restoreBrowse(library, linkedReleaseNavigation('Ann', row, ['Packages', 'Pack'])).state;
+    expect(opened.path.map((folder) => folder.label)).toEqual(['Packages', 'Pack']);
+    const located = restoreBrowse(library, linkedReleaseNavigation('Ann', row)).state;
+    expect(located.path.map((folder) => folder.label)).toEqual(['Library']);
+  });
+
   test('finds the chart where a catalog lists it, when it is not under its artist', () => {
     const row = chart('registry:i:r:c', 'Be-Music Registry/Ann - New [00000002]');
     const routes = new Map<string, RegistryRoute[]>([['Ann - New [00000002]', [{ kind: 'package', name: 'Pack' }]]]);

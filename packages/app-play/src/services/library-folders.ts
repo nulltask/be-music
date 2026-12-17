@@ -8,6 +8,7 @@ import {
   type LibraryFolder,
 } from '@be-music/player-scene-model';
 import type { PlayerCopy } from '../player-copy.ts';
+import type { PlayLinkContext } from '../play-link.ts';
 import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
   REGISTRY_FOLDER_LABELS,
@@ -25,27 +26,48 @@ export const REGISTRY_COURSE_LABELS = {
 } as const;
 
 /**
- * The chart a release opened by its own link puts the cursor on: its first chart in the library, as loaded, or the row
- * of a catalog that lists it, which takes the loaded chart's place.
+ * The chart a release opened by its own link puts the cursor on: the chart `chartId` names (`?chart=`), else its first
+ * chart; as loaded, or the row of a catalog that lists it, which takes the loaded chart's place.
  */
 export function linkedReleaseChart(
   charts: readonly LibraryChart[],
   loaded: {
     readonly release: {
       readonly folder: string;
-      readonly manifest: { readonly charts: readonly { sourcePath: string }[] };
+      readonly manifest: { readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[] };
     };
     readonly sourceIds: ReadonlySet<string>;
   },
   catalog: Pick<RegistryCatalogCharts, 'listedRowOf'>,
+  chartId?: string,
 ): LibraryChart | undefined {
-  const own = charts.find((chart) => loaded.sourceIds.has(chart.sourceId));
-  if (own !== undefined) return own;
-  for (const { sourcePath } of loaded.release.manifest.charts) {
-    const row = catalog.listedRowOf({ chartPath: `${loaded.release.folder}/${sourcePath}` });
+  const named = loaded.release.manifest.charts.find((chart) => chart.chartId === chartId);
+  const own = charts.filter((chart) => loaded.sourceIds.has(chart.sourceId));
+  const sources = named === undefined ? loaded.release.manifest.charts : [named];
+  for (const { sourcePath } of sources) {
+    const chartPath = `${loaded.release.folder}/${sourcePath}`;
+    const row = catalog.listedRowOf({ chartPath });
     if (row !== undefined) return row;
+    const found = own.find((chart) => chart.chartPath === chartPath);
+    if (found !== undefined) return found;
   }
-  return undefined;
+  return own[0];
+}
+
+/**
+ * The built-in select screen's folder a play link opens in, by the page it came from (`?from=`): a Package's or a
+ * creator's folder the library lists, by the name `names` gives its ID (`package:<id>`, `creator:<id>`). `undefined` for
+ * any other page or a container the library does not list, which opens wherever the library lists the chart.
+ */
+export function linkContextPath(
+  from: PlayLinkContext | undefined,
+  names: ReadonlyMap<string, string>,
+  copy: Pick<PlayerCopy['selectCategories'], 'packages' | 'creators'>,
+): string[] | undefined {
+  if (from === undefined || from.kind === 'table') return undefined;
+  const name = names.get(`${from.kind}:${from.id}`);
+  if (name === undefined) return undefined;
+  return [from.kind === 'package' ? copy.packages : copy.creators, name];
 }
 
 /** What {@link composeLibraryFolders} lists. */

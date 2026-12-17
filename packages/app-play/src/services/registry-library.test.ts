@@ -11,6 +11,7 @@ import {
   parseLibraryAddURL,
   putSubscription,
   readCatalog,
+  readLibraryCatalogs,
   registryCourseDefinition,
 } from './registry-library.ts';
 
@@ -263,5 +264,55 @@ describe('Registry Courses and tables', () => {
       `omit https://registry.example/v0/tables/${ID}`,
       `omit https://registry.example/v0/tables/${ID}`,
     ]);
+  });
+});
+
+describe('readLibraryCatalogs', () => {
+  const subscribed = `https://registry.example/v0/catalogs/artist/${uuid(1)}`;
+  const external = 'https://other.example/catalog.json';
+  const subscription = {
+    type: 'artist' as const,
+    id: uuid(1),
+    name: 'Ann (added)',
+    catalogURL: subscribed,
+    subscribedAt: '',
+  };
+
+  test("reads the subscriptions' catalogs, then the external ones, and learns each creator's name", async () => {
+    const contextNames = new Map<string, string>();
+    const catalogs = await readLibraryCatalogs({
+      subscriptions: [subscription],
+      externalURLs: [external],
+      read: new Map(),
+      contextNames,
+      signal: new AbortController().signal,
+      warn: () => undefined,
+      fetch: async () => json(page([entry(1)], 1)),
+      externalFetch: async () => json(page([entry(2)], 1)),
+    });
+    expect(catalogs.map(({ name, entries }) => [name, entries[0]?.title])).toEqual([
+      ['Ann (added)', 'Song 1'],
+      ['Ann', 'Song 2'],
+    ]);
+    expect([...contextNames]).toEqual([[`creator:${uuid(1)}`, 'Ann (added)']]);
+  });
+
+  test('keeps what a catalog listed when it cannot be read, and drops one that is gone', async () => {
+    const read = new Map();
+    const options = {
+      subscriptions: [subscription],
+      externalURLs: [],
+      read,
+      contextNames: new Map<string, string>(),
+      signal: new AbortController().signal,
+      warn: () => undefined,
+      externalFetch: async () => json({}, 500),
+    };
+    await readLibraryCatalogs({ ...options, fetch: async () => json(page([entry(1)], 1)) });
+    const kept = await readLibraryCatalogs({ ...options, fetch: async () => json({}, 500) });
+    expect(kept.map(({ entries }) => entries.length)).toEqual([1]);
+    const gone = await readLibraryCatalogs({ ...options, fetch: async () => json({}, 404) });
+    expect(gone).toEqual([]);
+    expect(read.size).toBe(0);
   });
 });

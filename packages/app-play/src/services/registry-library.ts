@@ -344,3 +344,63 @@ export async function fetchRegistryTable(
     return { ok: false, failure: 'unavailable' };
   }
 }
+
+/** What {@link readCatalog} read of a catalog: kept to read it again from where it was. */
+export type LibraryCatalog = Awaited<ReturnType<typeof readCatalog>>;
+
+/** A catalog the library lists: a subscription's, by the name it was added under, or an external one's. */
+export interface LibraryCatalogEntries {
+  readonly name: string;
+  readonly issuer: string;
+  readonly source: { readonly type: SubscriptionType; readonly name: string };
+  readonly entries: LibraryCatalog['entries'];
+}
+
+/**
+ * Reads the catalogs the library lists, the subscriptions' then the external ones, each from where `read` left it. A
+ * catalog that cannot be read keeps what it listed before, unless it is gone (404, 410). `contextNames` learns the name
+ * of each Package and creator subscribed to, by `package:<id>` / `creator:<id>`, for a play link's `?from=`.
+ */
+export async function readLibraryCatalogs(input: {
+  readonly subscriptions: readonly LibrarySubscription[];
+  readonly externalURLs: readonly string[];
+  readonly read: Map<string, LibraryCatalog>;
+  readonly contextNames: Map<string, string>;
+  readonly signal: AbortSignal;
+  readonly warn: (message: string, error: unknown) => void;
+  readonly fetch?: Fetch;
+  /** How an external catalog is read: a limited fetch, since its server is not the player's. */
+  readonly externalFetch: Fetch;
+}): Promise<LibraryCatalogEntries[]> {
+  const { read, signal } = input;
+  const catalogs: LibraryCatalogEntries[] = [];
+  const visit = async (url: string, doFetch: Fetch, subscription?: LibrarySubscription) => {
+    let catalog = read.get(url);
+    try {
+      catalog = await readCatalog(url, doFetch, signal, catalog);
+      read.set(url, catalog);
+    } catch (error) {
+      signal.throwIfAborted();
+      input.warn(`Library: ${url} could not be read`, error);
+      if (error instanceof Error && /HTTP (404|410)$/u.test(error.message)) {
+        read.delete(url);
+        catalog = undefined;
+      }
+    }
+    if (catalog === undefined) return;
+    const name = subscription?.name ?? catalog.target.name;
+    if (subscription !== undefined && subscription.type !== 'track') {
+      input.contextNames.set(`${subscription.type === 'package' ? 'package' : 'creator'}:${subscription.id}`, name);
+    }
+    catalogs.push({
+      name,
+      issuer: catalog.issuer,
+      source: { type: catalog.target.type, name },
+      entries: catalog.entries,
+    });
+  };
+  for (const subscription of input.subscriptions)
+    await visit(subscription.catalogURL, input.fetch ?? fetch, subscription);
+  for (const url of input.externalURLs) await visit(url, input.externalFetch);
+  return catalogs;
+}
