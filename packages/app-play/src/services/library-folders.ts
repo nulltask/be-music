@@ -1,0 +1,143 @@
+// The folders the select screens list beside the chart folders: the course folders of the LR2 and beatoraja screens,
+// with the Be-Music Registry folder first, and what the built-in screen lists in its categories
+// (`buildLibraryCategories`): the difficulty tables, the Packages and creators added, the sources and the courses.
+import {
+  groupChartsByFolder,
+  type LibraryCategorySources,
+  type LibraryChart,
+  type LibraryFolder,
+} from '@be-music/player-scene-model';
+import type { PlayerCopy } from '../player-copy.ts';
+import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import {
+  REGISTRY_FOLDER_LABELS,
+  registryFolder,
+  registryRouteFolders,
+  releaseFolderOf,
+  type RegistryReleaseRoutes,
+} from './registry-folders.ts';
+
+/** The folders the Registry Courses added are listed in, by kind (`resolveAddedCourseFolders`). */
+export const REGISTRY_COURSE_LABELS = {
+  expert: REGISTRY_FOLDER_LABELS.expert,
+  grade: REGISTRY_FOLDER_LABELS.grade,
+  nonstop: REGISTRY_FOLDER_LABELS.nonstop,
+} as const;
+
+/**
+ * The chart a release opened by its own link puts the cursor on: its first chart in the library, as loaded, or the row
+ * of a catalog that lists it, which takes the loaded chart's place.
+ */
+export function linkedReleaseChart(
+  charts: readonly LibraryChart[],
+  loaded: {
+    readonly release: {
+      readonly folder: string;
+      readonly manifest: { readonly charts: readonly { sourcePath: string }[] };
+    };
+    readonly sourceIds: ReadonlySet<string>;
+  },
+  catalog: Pick<RegistryCatalogCharts, 'listedRowOf'>,
+): LibraryChart | undefined {
+  const own = charts.find((chart) => loaded.sourceIds.has(chart.sourceId));
+  if (own !== undefined) return own;
+  for (const { sourcePath } of loaded.release.manifest.charts) {
+    const row = catalog.listedRowOf({ chartPath: `${loaded.release.folder}/${sourcePath}` });
+    if (row !== undefined) return row;
+  }
+  return undefined;
+}
+
+/** What {@link composeLibraryFolders} lists. */
+export interface LibraryFoldersInput {
+  readonly charts: readonly LibraryChart[];
+  /** The Bemuse servers' folder labels, listed greyed out before their charts arrive. */
+  readonly bemuseServerFolders?: readonly string[];
+  /** The course folders of the dropped course files and the difficulty tables (`resolveCourseFolders`). */
+  readonly listed: readonly LibraryFolder[];
+  /** The Registry Courses added, by kind (`resolveAddedCourseFolders`). */
+  readonly registryCourses: readonly LibraryFolder[];
+  /** The player's own courses (`resolveCourseMakerFolders`). */
+  readonly madeCourses: readonly LibraryFolder[];
+  readonly routes: Pick<RegistryReleaseRoutes, 'byFolder' | 'memberByFolder' | 'triedFolders'>;
+  /** The charts played or opened lately, newest first. */
+  readonly recentChartIds: readonly string[];
+  readonly copy: PlayerCopy['selectCategories'];
+}
+
+/** The course folders of the LR2 and beatoraja screens, and the built-in screen's categories. */
+export interface LibraryFolders {
+  readonly courseFolders: LibraryFolder[];
+  readonly categories: LibraryCategorySources;
+}
+
+/** Composes the folders the select screens list beside the chart folders. See the module comment. */
+export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolders {
+  const tables = input.listed.filter((folder) => folder.kind === 'difficulty-table');
+  const courseFiles = input.listed.filter((folder) => folder.kind !== 'difficulty-table');
+  const registry = registryFolder({
+    charts: input.charts,
+    routes: input.routes.byFolder,
+    tables,
+    courses: input.registryCourses,
+  });
+  const members = input.routes.memberByFolder;
+  return {
+    courseFolders: [
+      // The Registry folder lists the difficulty tables and the courses added from the Registry.
+      ...(registry === undefined ? [] : [registry]),
+      ...courseFiles,
+      ...input.madeCourses,
+    ],
+    categories: {
+      tables,
+      packages: registryRouteFolders(input.charts, members, 'package'),
+      creators: registryRouteFolders(input.charts, members, 'artist'),
+      sources: sourceFolders(input.charts, input.bemuseServerFolders ?? [], input.copy),
+      courses: [...input.registryCourses, ...courseFiles, ...input.madeCourses],
+      trialChartIds: triedChartIds(input.charts, input.routes.triedFolders),
+      recentChartIds: input.recentChartIds,
+      labels: input.copy,
+    },
+  };
+}
+
+/** Whether `chart` came from the Be-Music Registry: a catalog's row, or a release loaded in full. */
+function isRegistryChart(chart: LibraryChart): boolean {
+  return chart.id.startsWith('registry:') || releaseFolderOf(chart) !== undefined;
+}
+
+/**
+ * The Sources category: the local folders and the Bemuse servers, each a folder of their chart folders as the LR2 and
+ * beatoraja screens list them. The Registry's releases are listed by Package and creator instead.
+ */
+export function sourceFolders(
+  charts: readonly LibraryChart[],
+  bemuseServerFolders: readonly string[],
+  copy: Pick<PlayerCopy['selectCategories'], 'localSources' | 'bemuseSources'>,
+): LibraryFolder[] {
+  const local = charts.filter((chart) => !chart.bemuseServer && !isRegistryChart(chart));
+  const bemuse = groupChartsByFolder(charts.filter((chart) => chart.bemuseServer));
+  const listed = new Set(bemuse.map(({ label }) => label));
+  for (const label of bemuseServerFolders) {
+    if (!listed.has(label)) bemuse.push({ label, kind: 'bemuse-server', charts: [], disabled: true });
+  }
+  return [
+    { label: copy.localSources, charts: [], folders: groupChartsByFolder(local) },
+    { label: copy.bemuseSources, kind: 'bemuse-server', charts: [], folders: bemuse },
+  ];
+}
+
+/** The charts of the releases only tried, which the library leaves out. A catalog's row is always in it. */
+export function triedChartIds(charts: readonly LibraryChart[], triedFolders: ReadonlySet<string>): Set<string> {
+  if (triedFolders.size === 0) return new Set();
+  return new Set(
+    charts
+      .filter((chart) => !chart.id.startsWith('registry:'))
+      .filter((chart) => {
+        const folder = releaseFolderOf(chart);
+        return folder !== undefined && triedFolders.has(folder);
+      })
+      .map((chart) => chart.id),
+  );
+}

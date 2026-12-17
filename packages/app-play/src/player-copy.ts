@@ -11,6 +11,25 @@ export function resolvePlayerLang(language: string | undefined): PlayerLang {
 }
 
 const en = {
+  /** The built-in select screen's categories (`buildLibraryCategories`) and the folders of some of them. */
+  selectCategories: {
+    library: 'Library',
+    favorites: 'Favorites',
+    favoriteCharts: 'Charts',
+    favoriteMusic: 'Music',
+    recent: 'Recent',
+    recentPlays: 'Recently played',
+    level: 'Level',
+    noLevel: 'Other',
+    tables: 'Difficulty tables',
+    packages: 'Packages',
+    creators: 'Creators',
+    sources: 'Sources',
+    records: 'Records',
+    courses: 'Courses',
+    localSources: 'Local',
+    bemuseSources: 'Bemuse',
+  },
   shell: {
     search: 'Search title / artist / genre... (? for a filter)',
     dropTitle: 'Drop to load',
@@ -501,6 +520,24 @@ const en = {
 };
 
 const ja: typeof en = {
+  selectCategories: {
+    library: 'ライブラリー',
+    favorites: 'お気に入り',
+    favoriteCharts: '譜面',
+    favoriteMusic: '楽曲',
+    recent: '最近',
+    recentPlays: '最近プレイ',
+    level: 'レベル',
+    noLevel: 'その他',
+    tables: '難易度表',
+    packages: 'パッケージ',
+    creators: 'クリエイター',
+    sources: 'ソース',
+    records: '記録',
+    courses: 'コース',
+    localSources: 'ローカル',
+    bemuseSources: 'Bemuse',
+  },
   shell: {
     search: 'タイトル / アーティスト / ジャンルを検索（? でフィルタ）',
     dropTitle: 'ドロップして読み込む',
