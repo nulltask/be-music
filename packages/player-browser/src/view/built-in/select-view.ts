@@ -283,6 +283,7 @@ export class BuiltInSelectView implements SelectView {
       hasReadme: focused?.kind === 'chart' && hasReadtextForChart(frame.library, focused.chart),
       actions: this.actions,
       effects: this.kit.effects ?? 'full',
+      ...(this.kit.lang !== undefined ? { lang: this.kit.lang } : {}),
       launchAt: frame.startedAtMs,
       playOptions: frame.playOptions,
       playOptionChoices: PLAY_OPTION_CHOICES,

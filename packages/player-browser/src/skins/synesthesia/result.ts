@@ -43,6 +43,7 @@ import {
 import { resolveResultGrid } from './result-grid.ts';
 import type { PixiResultFrame, PixiResultSkin, SkinTextOptions } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
+import { synesthesiaText, type SynesthesiaText } from './copy.ts';
 
 /** How fast the entrance timeline plays: the choreography below is authored at 1x and runs 1.3x, so the card settles
  * sooner without changing its order or easing. */
@@ -69,6 +70,7 @@ export const synesthesiaResultSkin: PixiResultSkin = {
  */
 export function renderSynesthesiaResult(frame: PixiResultFrame): void {
   const { result, designWidth, designHeight, nowMs, rankLabel, layer } = frame;
+  const copy = synesthesiaText(frame.lang);
   // Panels sit on the landscape grid, or stack on a portrait stage (see resolveResultGrid).
   const grid = resolveResultGrid(designWidth, designHeight);
   const portrait = designHeight > designWidth;
@@ -364,6 +366,7 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
       columns,
       accent,
       elapsedMs: frame.shownMs,
+      copy,
       text,
       label,
     });
@@ -374,7 +377,7 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
     if (result.chart.genre) {
       label(result.chart.genre.toUpperCase(), trackTextX, trackTop + 30, track.root, SYN_DIM, trackTextW);
     }
-    text(track.root, result.chart.title || 'Untitled chart', trackTextX, trackTop + 30 + genreLift, {
+    text(track.root, result.chart.title || copy.untitledChart, trackTextX, trackTop + 30 + genreLift, {
       size: 15,
       weight: '500',
       fill: SYN_WHITE,
@@ -445,12 +448,13 @@ function drawCourseCard(
     accent: number;
     /** How long the result has shown: the stage list scrolls by it. */
     elapsedMs: number;
+    copy: SynesthesiaText;
     text: (target: Container, value: string, x: number, y: number, options: SkinTextOptions) => unknown;
     label: (value: string, x: number, y: number, target: Container, fill?: number, maxWidth?: number) => unknown;
   },
 ): void {
   const { target, g, x, top, w, columns, accent, text, label } = area;
-  text(target, course.title || 'Untitled course', x, top + 30, {
+  text(target, course.title || area.copy.untitledCourse, x, top + 30, {
     size: 15,
     weight: '500',
     fill: SYN_WHITE,
@@ -497,7 +501,7 @@ function drawCourseCard(
       fontFamily: SYN_DISPLAY_FONT,
       anchorY: 0.5,
     });
-    text(row, stage.title || 'Untitled chart', rowX + numberW, middle, {
+    text(row, stage.title || area.copy.untitledChart, rowX + numberW, middle, {
       size: 12,
       weight: '500',
       fill: SYN_WHITE,
