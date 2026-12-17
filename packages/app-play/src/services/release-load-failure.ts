@@ -1,0 +1,42 @@
+// Why a release a play link names could not be opened, as the player tells it (docs/player-browser.md, "Be-Music Registry releases").
+import { FetchNetworkError, FetchStatusError } from './bemuse-fetch.ts';
+import { RegistryReleaseError } from './registry-releases.ts';
+
+/**
+ * Why a release did not open: the link names none (`invalid-link`); the Registry has no such public release (404, which
+ * a private release also answers to anyone but its authors); it was taken down (410); it could not be reached; the
+ * server failed; it holds no chart this player plays; or a file did not match its manifest.
+ */
+export type ReleaseLoadFailureKind =
+  | 'invalid-link'
+  | 'not-found'
+  | 'taken-down'
+  | 'network'
+  | 'server'
+  | 'unsupported'
+  | 'invalid'
+  | 'other';
+
+export interface ReleaseLoadFailure {
+  readonly kind: ReleaseLoadFailureKind;
+  /** The error's own message, shown as the details. */
+  readonly detail?: string;
+}
+
+/** Whether a failure may pass when the player tries again. */
+export function isRetryableFailure(failure: ReleaseLoadFailure): boolean {
+  return failure.kind === 'network' || failure.kind === 'server' || failure.kind === 'other';
+}
+
+/** The failure `error` stands for. */
+export function releaseLoadFailure(error: unknown): ReleaseLoadFailure {
+  const detail = error instanceof Error ? error.message : String(error);
+  if (error instanceof FetchStatusError) {
+    if (error.status === 404) return { kind: 'not-found', detail };
+    if (error.status === 410) return { kind: 'taken-down', detail };
+    return { kind: error.status >= 500 ? 'server' : 'other', detail };
+  }
+  if (error instanceof FetchNetworkError) return { kind: 'network', detail };
+  if (error instanceof RegistryReleaseError) return { kind: error.kind, detail };
+  return { kind: 'other', detail };
+}

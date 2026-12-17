@@ -55,7 +55,7 @@
 
 ### Registry のリリースをプレビューする
 
-`/embed/?release=<マニフェストの URL>` は、アーカイブの代わりに Be-Music Registry のリリースをプレビューします。埋め込みはリリースのマニフェストを Registry から直接読み、ブラウザーが対応するプロファイルを選び、各ファイルをマニフェストと照合します。アセットはプレイで必要になったときにだけダウンロードします。リリース ID を渡すと、プレイヤーと同じ環境の Registry を引く近道になります。`play.be-music.app` では `/embed/?release=<リリース ID>` が `https://registry.be-music.app/v0/releases/<リリース ID>/manifest` を読みます。マニフェストの URL は HTTPS か、プレイヤーと同じオリジンに限ります。両方を指定した場合は `track` を優先します。`mode`、`chart`、`course`、`courseName` はアーカイブと同じように使えます。Load ボタンにはリリースの曲名を表示します。
+`/embed/?release=<マニフェストの URL>` は、アーカイブの代わりに Be-Music Registry のリリースをプレビューします。埋め込みはリリースのマニフェストを Registry から直接読み、ブラウザーが対応するプロファイルを選び、各ファイルをマニフェストと照合します。アセットはプレイで必要になったときにだけダウンロードします。リリース ID を渡すと、プレイヤーと同じ環境の Registry を引く近道になります。`play.be-music.app` では `/embed/?release=<リリース ID>` が `https://registry.be-music.app/v0/releases/<リリース ID>/manifest` を読みます。マニフェストの URL は HTTPS か、プレイヤーと同じオリジンに限ります。両方を指定した場合は `track` を優先します。`mode`、`chart`、`course`、`courseName` はアーカイブと同じように使えます（`chart` は、プレイリンクと同じく manifest の譜面 ID も受け付けます）。Load ボタンにはリリースの曲名を表示します。
 
 ```html
 <iframe

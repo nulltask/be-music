@@ -1,10 +1,12 @@
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
 import { notePlayedRelease } from '../services/played-release-note.ts';
-import { parseURLMediaParams } from '../url-load.ts';
 import { forgetPlayedRelease } from '../services/played-releases.ts';
 import { createReplayLinkDialog } from '../replay-link-dialog.ts';
 import { registryOrigin } from '../service-links.ts';
+import { parsePlayLink, withoutPlayLink, type PlayLink } from '../play-link.ts';
+import { createReleaseLinkDialog } from '../release-link-dialog.ts';
+import type { ReleaseLoadFailure } from '../services/release-load-failure.ts';
 import {
   fetchScoreReplay,
   findRegistryChartRelease,
@@ -895,16 +897,14 @@ export class PlayApp {
     });
 
     // Restore the remote library once the select screen is up. Local folders load independently.
-    const libraryLoaded = this.library.autoLoad(window.location.href, initialSelectReady);
+    const libraryLoaded = this.library.autoLoad(
+      window.location.href,
+      initialSelectReady,
+      this.readPlayLink(initialSelectReady),
+    );
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
     if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
-    // A play link (`?release=<manifest URL>`) the library loads; one played without adding its track is kept, so
-    // Options → Library can add it later.
-    const releaseURL = parseURLMediaParams(window.location.href).releaseURL;
-    if (releaseURL !== undefined) {
-      void initialSelectReady.then(() => notePlayedRelease(releaseURL, registryOrigin(window.location.hostname)));
-    }
     // A replay link from a Scoreboard score page (`?replay=<score ID>`).
     const linkedScore = parseReplayLink(window.location.href);
     if (linkedScore !== undefined) {
@@ -912,6 +912,47 @@ export class PlayApp {
       // The sources read in the background relist without showing the select screen again.
       void libraryLoaded.then(() => this.replayLink?.recheck());
     }
+  }
+
+  /**
+   * The play link (`?release=<release ID | manifest URL>&chart=…&from=…`) the library opens once it is listed. It leaves
+   * the address once read, so a reload does not load it again; a release that did not open says why. A release opened
+   * without its track added is kept, so Options → Library can add it later.
+   */
+  private readPlayLink(ready: Promise<void>): Parameters<LibraryService['autoLoad']>[2] {
+    const leaveLink = () => history.replaceState(history.state, '', withoutPlayLink(window.location.href));
+    const link = parsePlayLink(window.location.href, registryOrigin(window.location.hostname));
+    if (link === undefined) {
+      if (new URL(window.location.href).searchParams.has('release')) {
+        leaveLink();
+        void ready.then(() => this.showReleaseLinkFailure({ kind: 'invalid-link' }));
+      }
+      return undefined;
+    }
+    void ready.then(() => notePlayedRelease(link.manifestURL, registryOrigin(window.location.hostname)));
+    return {
+      link,
+      read: (failure) => {
+        leaveLink();
+        if (failure !== undefined) this.showReleaseLinkFailure(failure, link);
+      },
+    };
+  }
+
+  /** Tells why a play link's release did not open, and opens it again on Try again. */
+  private showReleaseLinkFailure(failure: ReleaseLoadFailure, link?: PlayLink): void {
+    const dialog = createReleaseLinkDialog({
+      retry: () => {
+        if (link === undefined) return;
+        dialog.show({ kind: 'loading' });
+        void this.library.loadRegistryRelease(link.manifestURL, link).then((again) => {
+          if (again === undefined) dialog.hide();
+          else dialog.show({ kind: 'failed', failure: again });
+        });
+      },
+      closed: () => undefined,
+    });
+    dialog.show({ kind: 'failed', failure });
   }
 
   /** Offers the replay of a Scoreboard play, on its chart from the library or the Registry. */
@@ -934,7 +975,9 @@ export class PlayApp {
       fetchReplay: () => fetchScoreReplay(scoreId),
       findChart: (replay, sha256) => this.replayRoute.findRecordedChart(replay, sha256),
       findRelease: (chart) => findRegistryChartRelease(chart, registryOrigin(window.location.hostname)),
-      loadRelease: (manifestURL) => this.library.loadRegistryRelease(manifestURL),
+      loadRelease: async (manifestURL) => {
+        await this.library.loadRegistryRelease(manifestURL);
+      },
       onChange: (state) => {
         if (this.replayLink === link) dialog.show(state);
       },

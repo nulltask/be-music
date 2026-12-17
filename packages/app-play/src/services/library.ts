@@ -69,7 +69,6 @@ import {
 import type { PlayAppElements } from '../types.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
-import type { Fetch } from './bemuse-fetch.ts';
 import { limitedFetch, readStoredExternalSources } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
@@ -87,17 +86,28 @@ import {
   type RegistryReleaseFiles,
 } from './registry-releases.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
-import { composeLibraryFolders, linkedReleaseChart, REGISTRY_COURSE_LABELS } from './library-folders.ts';
+import {
+  composeLibraryFolders,
+  linkContextPath,
+  linkedReleaseChart,
+  REGISTRY_COURSE_LABELS,
+} from './library-folders.ts';
+import type { PlayLink } from '../play-link.ts';
+import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
 import { readRecentChartIds, storeRecentChartIds, withRecentChart } from './recent-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
-import { fetchSubscriptions, readCatalog, type LibrarySubscription } from './registry-library.ts';
+import {
+  fetchSubscriptions,
+  readLibraryCatalogs,
+  type LibraryCatalog,
+  type LibrarySubscription,
+} from './registry-library.ts';
 import {
   linkedReleaseNavigation,
   RegistryReleaseRoutes,
   catalogEntryRoute,
   type RegistryRoute,
-  type RouteSource,
 } from './registry-folders.ts';
 import { pageRemoteCacheStore } from './remote-cache.ts';
 import type { TableFetchText } from '@be-music/player-engine/course';
@@ -196,10 +206,12 @@ export class LibraryService {
   private readonly catalogCharts = new RegistryCatalogCharts();
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
   private registrySubscriptions: LibrarySubscription[] = [];
-  private readonly registryCatalogs = new Map<string, Awaited<ReturnType<typeof readCatalog>>>();
+  private readonly registryCatalogs = new Map<string, LibraryCatalog>();
   /** Where the Registry folder lists each loaded release. */
   private readonly registryRoutes = new RegistryReleaseRoutes();
   private recentChartIds = readRecentChartIds();
+  /** The names of the Packages and creators subscribed to, by `package:<id>` / `creator:<id>`, for a link's `?from=`. */
+  private readonly linkContextNames = new Map<string, string>();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */
   private refreshPending = false;
   private refreshing: Promise<void> | undefined;
@@ -337,16 +349,23 @@ export class LibraryService {
    * same pipeline as a drag-drop, so the select screen lists the archive's charts (with any skin already applied).
    * Sequenced after the first select screen shows (`ready`).
    */
-  public autoLoad(href: string, ready: Promise<void>): Promise<void> {
+  public autoLoad(
+    href: string,
+    ready: Promise<void>,
+    link?: { link: PlayLink; read: (failure: ReleaseLoadFailure | undefined) => void },
+  ): Promise<void> {
     const mediaParams = parseURLMediaParams(href);
     const storedCourseTables = readStoredCourseTableURLs();
     const bemuseServers = readStoredBemuseServerURLs();
     return ready.then(async () => {
       if (mediaParams.musicURL || mediaParams.skinURL) await this.loadFromURL(mediaParams);
-      if (mediaParams.releaseURL) await this.loadRegistryRelease(mediaParams.releaseURL);
       const startedAt = Date.now();
       await Promise.all([
-        this.refreshRegistryLibrary(),
+        // A play link opens once the library is listed, so a chart already in it is opened on its own row.
+        this.refreshRegistryLibrary().then(async () => {
+          if (link === undefined) return;
+          link.read(await this.loadRegistryRelease(link.link.manifestURL, link.link));
+        }),
         ...bemuseServers.map((url) =>
           this.runBackgroundRefresh(async (signal) => {
             if (await this.loadBemuseServer(url, startedAt, signal)) await this.showStartupLibrary();
@@ -986,21 +1005,29 @@ export class LibraryService {
    * file checked against the manifest's hashes (`readRegistryReleaseFiles`). A chart whose chart fingerprint differs
    * from the manifest's still plays; the log says so, since its records would not meet the publisher's rankings.
    */
-  public async loadRegistryRelease(manifestURL: string): Promise<void> {
+  public async loadRegistryRelease(
+    manifestURL: string,
+    link: Omit<PlayLink, 'manifestURL'> = {},
+  ): Promise<ReleaseLoadFailure | undefined> {
     showLoadingOverlay(this.elements);
     const leftSelect = await this.leaveSelect();
     try {
       const loaded = await this.appendRegistryRelease(manifestURL);
-      if (loaded === undefined) return;
-      // The link's track is what the screen opens on, with the cursor on its first chart, which a catalog may list.
-      const first = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts);
-      if (first !== undefined) this.noteRecentChart(first);
-      if (first !== undefined) this.browseTo(linkedReleaseNavigation(loaded.release.manifest.track.artist, first));
+      if (loaded === undefined) return { kind: 'unsupported' };
+      // The screen opens on the link's chart, which a catalog may list, in the folder of the page it came from.
+      const chart = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts, link.chartId);
+      if (chart !== undefined) {
+        this.noteRecentChart(chart);
+        const context = linkContextPath(link.from, this.linkContextNames, playerText().selectCategories);
+        this.browseTo(linkedReleaseNavigation(loaded.release.manifest.track.artist, chart, context));
+      }
       await this.showSelect();
+      return undefined;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const failure = releaseLoadFailure(error);
       dropLog.error('Registry release load failed', error);
-      this.setStatus(`Release load failed: ${message}`);
+      this.setStatus(`Release load failed: ${failure.detail}`);
+      return failure;
     } finally {
       hideLoadingOverlay(this.elements);
       if (leftSelect && this.showing() === undefined) await this.showSelect();
@@ -1093,43 +1120,19 @@ export class LibraryService {
    * added.
    */
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
-    const catalogs: {
-      name: string;
-      issuer: string;
-      source: RouteSource;
-      entries: Awaited<ReturnType<typeof readCatalog>>['entries'];
-    }[] = [];
     const subscriptions = await fetchSubscriptions();
     if (subscriptions.ok) this.registrySubscriptions = subscriptions.value;
     else if (subscriptions.failure !== 'unavailable') this.registrySubscriptions = [];
     const external = readStoredExternalSources();
-    const externalFetch = limitedFetch((url, init) => fetch(url, init));
-    const visit = async (url: string, doFetch: Fetch, subscription?: LibrarySubscription) => {
-      let catalog = this.registryCatalogs.get(url);
-      try {
-        catalog = await readCatalog(url, doFetch, signal, catalog);
-        this.registryCatalogs.set(url, catalog);
-      } catch (error) {
-        signal.throwIfAborted();
-        dropLog.warn(`Library: ${url} could not be read`, error);
-        if (error instanceof Error && /HTTP (404|410)$/u.test(error.message)) {
-          this.registryCatalogs.delete(url);
-          catalog = undefined;
-        }
-      }
-      if (catalog === undefined) return;
-      const name = subscription?.name ?? catalog.target.name;
-      catalogs.push({
-        name,
-        issuer: catalog.issuer,
-        source: { type: catalog.target.type, name },
-        entries: catalog.entries,
-      });
-    };
-    for (const subscription of this.registrySubscriptions) {
-      await visit(subscription.catalogURL, fetch, subscription);
-    }
-    for (const source of external.filter((item) => item.kind === 'catalog')) await visit(source.url, externalFetch);
+    const catalogs = await readLibraryCatalogs({
+      subscriptions: this.registrySubscriptions,
+      externalURLs: external.filter((item) => item.kind === 'catalog').map(({ url }) => url),
+      read: this.registryCatalogs,
+      contextNames: this.linkContextNames,
+      externalFetch: limitedFetch((url, init) => fetch(url, init)),
+      signal,
+      warn: (message, error) => dropLog.warn(message, error),
+    });
 
     const remote = catalogs.flatMap(({ issuer, entries }) => entries.map((entry) => ({ issuer, entry })));
     const files: BrowserDroppedFile[] = [];

@@ -1,6 +1,12 @@
 import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
-import { composeLibraryFolders, linkedReleaseChart, sourceFolders, triedChartIds } from './library-folders.ts';
+import {
+  composeLibraryFolders,
+  linkContextPath,
+  linkedReleaseChart,
+  sourceFolders,
+  triedChartIds,
+} from './library-folders.ts';
 import type { RegistryRoute } from './registry-folders.ts';
 
 const copy = {
@@ -92,14 +98,56 @@ describe('composeLibraryFolders', () => {
 describe('linkedReleaseChart', () => {
   const release = { folder: 'Be-Music Registry/A - B [00000001]', manifest: { charts: [{ sourcePath: 'a.bms' }] } };
 
-  test('is the first chart the release loaded, else the catalog row that lists it', () => {
-    const loaded = chart('loaded', 'x', { sourceId: 's' });
+  test('is the catalog row that lists the chart, else the chart the release loaded', () => {
+    const loaded = chart('loaded', 'x', { sourceId: 's', chartPath: 'Be-Music Registry/A - B [00000001]/a.bms' });
     const row = chart('registry:i:r:c', 'y');
-    const catalog = {
+    const listed = {
       listedRowOf: ({ chartPath }: { chartPath: string }) => (chartPath.endsWith('/a.bms') ? row : undefined),
     };
-    expect(linkedReleaseChart([loaded], { release, sourceIds: new Set(['s']) }, catalog)).toBe(loaded);
-    expect(linkedReleaseChart([row], { release, sourceIds: new Set(['s']) }, catalog)).toBe(row);
-    expect(linkedReleaseChart([], { release, sourceIds: new Set() }, { listedRowOf: () => undefined })).toBeUndefined();
+    const unlisted = { listedRowOf: () => undefined };
+    expect(linkedReleaseChart([row], { release, sourceIds: new Set(['s']) }, listed)).toBe(row);
+    expect(linkedReleaseChart([loaded], { release, sourceIds: new Set(['s']) }, unlisted)).toBe(loaded);
+    expect(linkedReleaseChart([], { release, sourceIds: new Set() }, unlisted)).toBeUndefined();
+  });
+});
+
+describe('linkedReleaseChart with a chart ID', () => {
+  const release = {
+    folder: 'R',
+    manifest: {
+      charts: [
+        { chartId: 'c1', sourcePath: 'a.bms' },
+        { chartId: 'c2', sourcePath: 'b.bms' },
+      ],
+    },
+  };
+  const a = chart('a', 'R', { sourceId: 's', chartPath: 'R/a.bms' });
+  const b = chart('b', 'R', { sourceId: 's', chartPath: 'R/b.bms' });
+  const none = { listedRowOf: () => undefined };
+
+  test('puts the cursor on the chart the link names, not the first', () => {
+    expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none, 'c2')).toBe(b);
+  });
+
+  test('falls back on the first chart for an ID the release does not have', () => {
+    expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none, 'gone')).toBe(a);
+  });
+});
+
+describe('linkContextPath', () => {
+  const names = new Map([
+    ['package:p1', 'Starter Pack'],
+    ['creator:u1', 'nulltask'],
+  ]);
+
+  test("opens a Package's or a creator's folder the library lists", () => {
+    expect(linkContextPath({ kind: 'package', id: 'p1' }, names, copy)).toEqual(['Packages', 'Starter Pack']);
+    expect(linkContextPath({ kind: 'creator', id: 'u1' }, names, copy)).toEqual(['Creators', 'nulltask']);
+  });
+
+  test('leaves the folder to the library for a page it cannot place', () => {
+    expect(linkContextPath({ kind: 'package', id: 'p2' }, names, copy)).toBeUndefined();
+    expect(linkContextPath({ kind: 'table', id: 't' }, names, copy)).toBeUndefined();
+    expect(linkContextPath(undefined, names, copy)).toBeUndefined();
   });
 });
