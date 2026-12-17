@@ -1,6 +1,7 @@
 import { plainSkin, synesthesiaSkin } from '@be-music/player-browser/skin';
 import type { BeMusicSkin } from '@be-music/player-skin-sdk';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { setPlayerLang } from '../../player-copy.ts';
 import type { PlayerGUIState } from '../../types.ts';
 import { BE_MUSIC_SKINS } from '../built-in-skins.ts';
 import { BuiltInThemeService, type BuiltInThemeServiceOptions } from './built-in.ts';
@@ -16,8 +17,8 @@ function harness(state: Partial<Pick<PlayerGUIState, 'builtInSkin' | 'skinEffect
 }
 
 beforeEach(() => {
-  // `loadSkinFonts` asks `document.fonts` for an added skin's faces.
-  vi.stubGlobal('document', { fonts: { load: vi.fn(async () => []) } });
+  // `loadSkinFonts` asks `document.fonts` for an added skin's faces; `setPlayerLang` marks the document's language.
+  vi.stubGlobal('document', { fonts: { load: vi.fn(async () => []) }, documentElement: {} });
   vi.stubGlobal('window', { localStorage: { getItem: () => null, setItem: () => {} }, confirm: vi.fn(() => false) });
 });
 
@@ -26,25 +27,30 @@ afterEach(() => {
 });
 
 describe('BuiltInThemeService', () => {
-  test("the kit is the picked skin, the player's settings for it and the effect level, read as they change", () => {
+  test("the kit is the picked skin, the player's settings for it, the effect level and the language, read as they change", () => {
+    setPlayerLang('en');
     const { service, guiState } = harness({ skinEffects: 'reduced' });
     expect(service.builtInKit).toEqual({
       family: 'built-in',
       skin: synesthesiaSkin,
       settings: undefined,
       effects: 'reduced',
+      lang: 'en',
     });
 
     service.skinSettings.set(plainSkin.id, { accent: 'red' });
     guiState.builtInSkin = plainSkin.id;
     guiState.skinEffects = 'off';
+    setPlayerLang('ja');
     expect(service.beMusicSkin).toBe(plainSkin);
     expect(service.builtInKit).toEqual({
       family: 'built-in',
       skin: plainSkin,
       settings: { accent: 'red' },
       effects: 'off',
+      lang: 'ja',
     });
+    setPlayerLang('en');
   });
 
   test('an unknown skin id falls back to the first registered skin', () => {
