@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
+import { createEmptyJSON } from '@be-music/chart-source';
+import { seedLibraryChartPlayVariant } from '@be-music/player-scene-model';
 import {
   formatBPMRange,
   formatPlayVariantLabel,
@@ -140,5 +142,12 @@ describe('formatPlayVariantLabel', () => {
     expect(formatPlayVariantLabel({ chartPath: 'a.bms', chart: parseChart(PLAIN, 'bms') })).toBe('5 KEYS');
     const sevenKeys = [PLAIN, '#00118:01000000'].join('\n');
     expect(formatPlayVariantLabel({ chartPath: 'a.bms', chart: parseChart(sevenKeys, 'bms') })).toBe('7 KEYS');
+  });
+
+  it('names the variant a loader recorded for a chart not read yet, as a catalog row', () => {
+    // A Registry catalog row's chart has no events until it is read; the catalog says it is a 7-key chart.
+    const row = { chartPath: 'registry/a.bms', chart: createEmptyJSON('bms') };
+    seedLibraryChartPlayVariant(row, '7');
+    expect(formatPlayVariantLabel(row)).toBe('7 KEYS');
   });
 });
