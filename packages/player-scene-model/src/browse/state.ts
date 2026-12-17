@@ -78,6 +78,7 @@ export function browseFolder(state: BrowseState): LibraryFolder | undefined {
 interface EntriesMemo {
   charts: Library['charts'];
   courseFolders: Library['courseFolders'];
+  rootFolders: Library['rootFolders'];
   chartFilterRecord: Library['chartFilterRecord'];
   query: string;
   list: BrowseListOptions;
@@ -98,6 +99,7 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     memo !== undefined &&
     memo.charts === library.charts &&
     memo.courseFolders === library.courseFolders &&
+    memo.rootFolders === library.rootFolders &&
     memo.chartFilterRecord === library.chartFilterRecord &&
     memo.query === query &&
     (memo.list === state.list || sameBrowseListOptions(memo.list, state.list))
@@ -108,6 +110,7 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
   ENTRIES_MEMO.set(state.path, {
     charts: library.charts,
     courseFolders: library.courseFolders,
+    rootFolders: library.rootFolders,
     chartFilterRecord: library.chartFilterRecord,
     query,
     list: state.list,
@@ -119,8 +122,9 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
 /**
  * The bars listed with `path` open, for a search `query` ({@link normalizeSearchQuery}) and the list options:
  *
- * - At the root, the folder bars (chart folders, then course folders); while searching, every chart of the library
- *   instead, so typing a title rewrites the list at once.
+ * - At the root, the folder bars (chart folders, then course folders, or `library.rootFolders` in their own order);
+ *   while searching, every chart of the library instead, so typing a title rewrites the list at once. With
+ *   `library.searchWholeLibrary`, a search lists the whole library at every depth too.
  * - Inside a chart folder its charts, inside a course folder its courses, inside a folder of folders its folder bars.
  * - Then the filters ({@link entryMatchesListFilters}), the search at every depth, and the sort
  *   ({@link sortLibraryEntries}). A text search keeps the bars that match it ({@link matchesSearchQuery}); a chart
@@ -136,7 +140,7 @@ export function listEntriesAt(
 ): readonly LibraryEntry[] {
   const search = parseBrowseSearch(query);
   const searching = search.kind === 'text' || search.kind === 'filter';
-  const top = path[path.length - 1];
+  const top = searching && library.searchWholeLibrary ? undefined : path[path.length - 1];
   const base: LibraryEntry[] = top
     ? top.folders !== undefined
       ? top.folders.map((folder): LibraryEntry => ({ kind: 'folder', folder }))
@@ -156,7 +160,9 @@ export function listEntriesAt(
     entries = filterEntriesByChartQuery(entries, search.query, library.chartFilterRecord ?? libraryChartFilterRecord);
     if (search.query.orderBy.length > 0) return entries;
   }
-  return list.sort === 'OFF' ? entries : sortLibraryEntries(entries, list.sort);
+  // The categories keep their own order.
+  const fixed = top === undefined && !searching && library.rootFolders !== undefined;
+  return list.sort === 'OFF' || fixed ? entries : sortLibraryEntries(entries, list.sort);
 }
 
 /** The bar under the cursor, or `undefined` when the list is empty. */

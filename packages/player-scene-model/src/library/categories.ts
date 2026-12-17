@@ -1,0 +1,253 @@
+import type { ClearLamp } from '@be-music/player-engine/ruleset';
+import type { BrowseFavorites } from '../browse/state.ts';
+import { chartMusicKey, type LibraryChart, type LibraryFolder } from './entries.ts';
+
+/*
+ * The built-in select screen's library, by category: the folders it lists at the root in place of the chart folders the
+ * LR2 and beatoraja screens list (`libraryRootFolders`). Each category is a folder, shown in a fixed order and only
+ * when it has something to list, except the library itself, which is always shown.
+ */
+
+/** The categories at the root of the built-in select screen, in the order they are listed. */
+export const LIBRARY_CATEGORIES = [
+  'library',
+  'favorites',
+  'recent',
+  'level',
+  'tables',
+  'packages',
+  'creators',
+  'sources',
+  'records',
+  'courses',
+] as const;
+
+export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
+
+/** The names the categories and their fixed folders are listed by, in the player's language. */
+export interface LibraryCategoryLabels {
+  readonly library: string;
+  readonly favorites: string;
+  readonly favoriteCharts: string;
+  readonly favoriteMusic: string;
+  readonly recent: string;
+  readonly recentPlays: string;
+  readonly level: string;
+  /** The level folder of the charts without a level. */
+  readonly noLevel: string;
+  readonly tables: string;
+  readonly packages: string;
+  readonly creators: string;
+  readonly sources: string;
+  readonly records: string;
+  readonly courses: string;
+}
+
+export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
+  library: 'Library',
+  favorites: 'Favorites',
+  favoriteCharts: 'Charts',
+  favoriteMusic: 'Music',
+  recent: 'Recent',
+  recentPlays: 'Recently played',
+  level: 'Level',
+  noLevel: 'Other',
+  tables: 'Difficulty tables',
+  packages: 'Packages',
+  creators: 'Creators',
+  sources: 'Sources',
+  records: 'Records',
+  courses: 'Courses',
+};
+
+/** The clear lamps the Records category lists a folder of, worst first, as the lamps rank. */
+export const RECORD_CATEGORY_LAMPS: readonly ClearLamp[] = [
+  'NO_PLAY',
+  'FAILED',
+  'ASSIST_EASY',
+  'LIGHT_ASSIST_EASY',
+  'EASY',
+  'NORMAL',
+  'HARD',
+  'EX_HARD',
+  'FULL_COMBO',
+  'PERFECT',
+  'MAX',
+];
+
+/** How the Records category names each lamp's folder. */
+const LAMP_FOLDER_LABELS: Readonly<Record<ClearLamp, string>> = {
+  NO_PLAY: 'NO PLAY',
+  FAILED: 'FAILED',
+  ASSIST_EASY: 'ASSIST CLEAR',
+  LIGHT_ASSIST_EASY: 'LIGHT ASSIST',
+  EASY: 'EASY CLEAR',
+  NORMAL: 'CLEAR',
+  HARD: 'HARD CLEAR',
+  EX_HARD: 'EX HARD CLEAR',
+  FULL_COMBO: 'FULL COMBO',
+  PERFECT: 'PERFECT',
+  MAX: 'MAX',
+};
+
+/**
+ * What the host lists in the categories it knows the content of: the folders the Be-Music Registry and the player's
+ * settings add, and the sources the charts came from. Every folder is listed as given.
+ */
+export interface LibraryCategorySources {
+  /** The difficulty tables, each a folder of its levels and courses. */
+  readonly tables?: readonly LibraryFolder[];
+  /** One folder per Package or catalog added to the library. */
+  readonly packages?: readonly LibraryFolder[];
+  /** One folder per Artist or Team added to the library. */
+  readonly creators?: readonly LibraryFolder[];
+  /** The sources the charts came from: the local folders, the Bemuse servers. */
+  readonly sources?: readonly LibraryFolder[];
+  /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
+  readonly courses?: readonly LibraryFolder[];
+  /**
+   * The charts tried without being added to the library (a Registry release opened by its own link): listed only where
+   * the player reached them (Recent) and by a search, never in the library, its levels or its records.
+   */
+  readonly trialChartIds?: ReadonlySet<string>;
+  /** The charts played or opened lately, newest first, by chart id. */
+  readonly recentChartIds?: readonly string[];
+  readonly labels?: LibraryCategoryLabels;
+}
+
+/** What {@link buildLibraryCategories} lists. */
+export interface LibraryCategoryInput extends LibraryCategorySources {
+  /** Every chart of the collection, in library order. */
+  readonly charts: readonly LibraryChart[];
+  readonly favorites: BrowseFavorites;
+  /** A chart's best clear lamp; `undefined` for a chart never played. */
+  readonly lampOf?: (chart: LibraryChart) => ClearLamp | undefined;
+}
+
+const JAPANESE_COLLATOR = new Intl.Collator('ja', { numeric: true });
+
+/**
+ * The built-in select screen's root folders: Library, Favorites, Recent, Level, Difficulty tables, Packages, Creators,
+ * Sources, Records and Courses, in that order. The library is every chart but the ones tried
+ * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Favorites and Recent list what the player
+ * marked or played (tried charts included), and the rest are the host's folders as given. A category with nothing to
+ * list is left out, but the library is always listed.
+ */
+export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFolder[] {
+  const labels = input.labels ?? DEFAULT_LIBRARY_CATEGORY_LABELS;
+  const trial = input.trialChartIds;
+  const library = trial === undefined || trial.size === 0 ? input.charts : input.charts.filter((c) => !trial.has(c.id));
+  const folders: Record<LibraryCategory, LibraryFolder | undefined> = {
+    library: { label: labels.library, kind: 'library', charts: library },
+    favorites: favoritesFolder(input, labels),
+    recent: recentFolder(input, labels),
+    level: groupFolder(labels.level, 'level', levelFolders(library, labels)),
+    tables: groupFolder(labels.tables, 'difficulty-table', input.tables ?? []),
+    packages: groupFolder(labels.packages, 'package', input.packages ?? []),
+    creators: groupFolder(labels.creators, 'creators', input.creators ?? []),
+    sources: groupFolder(labels.sources, 'sources', input.sources ?? []),
+    records: groupFolder(labels.records, 'records', recordFolders(library, input.lampOf)),
+    courses: groupFolder(labels.courses, 'courses', input.courses ?? []),
+  };
+  return LIBRARY_CATEGORIES.flatMap((category) => {
+    const folder = folders[category];
+    return folder === undefined ? [] : [folder];
+  });
+}
+
+/** A category of `folders`, or `undefined` when none of them lists anything. */
+function groupFolder(
+  label: string,
+  kind: NonNullable<LibraryFolder['kind']>,
+  folders: readonly LibraryFolder[],
+): LibraryFolder | undefined {
+  const listed = folders.filter(hasEntries);
+  return listed.length === 0 ? undefined : { label, kind, charts: [], folders: listed };
+}
+
+function hasEntries(folder: LibraryFolder): boolean {
+  return (
+    folder.charts.length > 0 ||
+    (folder.courses?.length ?? 0) > 0 ||
+    (folder.folders?.some(hasEntries) ?? false) ||
+    // A Bemuse server's bar is listed before its charts arrive, greyed out.
+    folder.disabled === true
+  );
+}
+
+/**
+ * Favorites: the charts marked, in the order they were marked, and every chart of the music marked
+ * ({@link chartMusicKey}), each in a folder of its own.
+ */
+function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
+  const byId = new Map(input.charts.map((chart) => [chart.id, chart]));
+  const charts = input.favorites.charts.flatMap((id) => byId.get(id) ?? []);
+  const musicKeys = new Set(input.favorites.music.flatMap((id) => byId.get(id) ?? []).map(chartMusicKey));
+  const music = musicKeys.size === 0 ? [] : input.charts.filter((chart) => musicKeys.has(chartMusicKey(chart)));
+  return groupFolder(labels.favorites, 'favorites', [
+    { label: labels.favoriteCharts, charts },
+    { label: labels.favoriteMusic, charts: music },
+  ]);
+}
+
+/** Recent: the charts played or opened lately, newest first, those no longer in the collection left out. */
+function recentFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
+  const byId = new Map(input.charts.map((chart) => [chart.id, chart]));
+  const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? []);
+  return groupFolder(labels.recent, 'recent', [{ label: labels.recentPlays, charts }]);
+}
+
+/**
+ * Level: one folder per `#PLAYLEVEL` as written (not rounded), in numeric order, then the charts without a level.
+ * Each folder keeps the library's order.
+ */
+export function levelFolders(
+  charts: readonly LibraryChart[],
+  labels: Pick<LibraryCategoryLabels, 'noLevel'> = DEFAULT_LIBRARY_CATEGORY_LABELS,
+): LibraryFolder[] {
+  const levels = new Map<string, LibraryChart[]>();
+  const none: LibraryChart[] = [];
+  for (const chart of charts) {
+    const level = chart.playLevel === undefined ? '' : String(chart.playLevel).trim();
+    if (level === '') {
+      none.push(chart);
+      continue;
+    }
+    const listed = levels.get(level) ?? [];
+    listed.push(chart);
+    levels.set(level, listed);
+  }
+  const folders = [...levels.entries()]
+    .sort(([left], [right]) => compareLevels(left, right))
+    .map(([label, listed]): LibraryFolder => ({ label, charts: listed }));
+  return none.length === 0 ? folders : [...folders, { label: labels.noLevel, charts: none }];
+}
+
+/** Numeric levels by value first, then the other spellings (`★3`, `?`) in Japanese-aware order. */
+function compareLevels(left: string, right: string): number {
+  const a = Number(left);
+  const b = Number(right);
+  const numeric = (value: number) => Number.isFinite(value);
+  if (numeric(a) && numeric(b)) return a - b;
+  if (numeric(a) !== numeric(b)) return numeric(a) ? -1 : 1;
+  return JAPANESE_COLLATOR.compare(left, right);
+}
+
+/** Records: one folder per clear lamp, worst first, each listing the charts whose best lamp it is. */
+export function recordFolders(
+  charts: readonly LibraryChart[],
+  lampOf: ((chart: LibraryChart) => ClearLamp | undefined) | undefined,
+): LibraryFolder[] {
+  if (lampOf === undefined) return [];
+  const byLamp = new Map<ClearLamp, LibraryChart[]>();
+  for (const chart of charts) {
+    const lamp = lampOf(chart) ?? 'NO_PLAY';
+    const listed = byLamp.get(lamp) ?? [];
+    listed.push(chart);
+    byLamp.set(lamp, listed);
+  }
+  return RECORD_CATEGORY_LAMPS.flatMap((lamp) => {
+    const listed = byLamp.get(lamp);
+    return listed === undefined ? [] : [{ label: LAMP_FOLDER_LABELS[lamp], charts: listed }];
+  });
+}
