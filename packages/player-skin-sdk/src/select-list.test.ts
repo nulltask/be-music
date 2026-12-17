@@ -76,6 +76,29 @@ describe('browse entry row text', () => {
     playable: false,
   } as unknown as LibraryCourse;
 
+  test('counts in Japanese', () => {
+    const folder = { label: 'pack', charts: [chart] };
+    expect(browseEntryCount({ kind: 'chart', chart }, 'ja')).toBeUndefined();
+    expect(browseEntryCount({ kind: 'folder', folder }, 'ja')).toBe('1 譜面');
+    expect(browseEntryCount({ kind: 'folder', folder: { label: 'R', charts: [], folders: [folder] } }, 'ja')).toBe(
+      '1 フォルダ',
+    );
+    expect(browseEntryCount({ kind: 'folder', folder: { label: 'dan', charts: [], courses: [course] } }, 'ja')).toBe(
+      '1 コース',
+    );
+    expect(browseEntryCount({ kind: 'course', course }, 'ja')).toBe('2 ステージ · 1 譜面なし');
+    const random = { ...course, random: {} } as unknown as LibraryCourse;
+    expect(browseEntryCount({ kind: 'course', course: random }, 'ja')).toBe('2 ステージ · ランダム');
+    const newCourse = { ...course, stages: [], newCourse: true } as unknown as LibraryCourse;
+    expect(describeCourseCard(newCourse, undefined, 'ja').detail).toBe('コースを作る');
+    const randomMix = { ...course, stages: [], randomMix: true } as unknown as LibraryCourse;
+    expect(browseEntryCount({ kind: 'course', course: randomMix }, 'ja')).toBe('コースを抽選');
+    // The kind, lamp and trophy keep their names.
+    expect(describeCourseCard(course, { lamp: 'EX_HARD', trophy: 'goldmedal' }, 'ja').detail).toBe(
+      'DAN · 2 ステージ · 1 譜面なし · EX HARD · goldmedal',
+    );
+  });
+
   test('titles, counts and badges for charts, folders, course folders and courses', () => {
     expect(browseEntryTitle({ kind: 'chart', chart })).toBe('Song');
     expect(browseEntryCount({ kind: 'chart', chart })).toBeUndefined();
