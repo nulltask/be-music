@@ -1155,3 +1155,43 @@ describe('SelectSession with a gamepad', () => {
     expect(advance(10).panel).toBe(1);
   });
 });
+
+describe('the built-in screen’s categories', () => {
+  const policy = SELECT_POLICIES['built-in'];
+
+  it('lists the library by category, and its records by lamp', () => {
+    const records: SelectRecords = {
+      chart: (chart) => (chart.id === 'a' ? ({ lamp: 'HARD' } as BestRecord) : undefined),
+      course: () => undefined,
+    };
+    const { session } = createSession({ policy, records });
+    const labels = (state: ReturnType<typeof session.snapshot>) => state.folderPath;
+    expect(labels(session.snapshot())).toEqual([]);
+    session.restore({ folderPath: ['Records', 'HARD CLEAR'], cursors: [0, 0, 0] });
+    expect(session.focused()).toMatchObject({ kind: 'chart', chart: { id: 'a' } });
+  });
+
+  it('keeps the favourites for the host and lists them at once', () => {
+    const favorites = vi.fn();
+    const { session, intent } = createSession({
+      policy,
+      favorites: { music: [], charts: ['x'] },
+      browse: { folderPath: ['Library'], cursors: [0, 1], focusKey: 'chart:b' },
+      on: { favorites },
+    });
+    intent({ type: 'browse', command: { type: 'favorite', list: 'charts' } });
+    expect(favorites).toHaveBeenLastCalledWith({ music: [], charts: ['x', 'b'] });
+    // The cursor stays on its bar, and the Favorites category lists the chart now.
+    expect(session.focused()).toMatchObject({ kind: 'chart', chart: { id: 'b' } });
+    session.restore({ folderPath: ['Favorites', 'Charts'], cursors: [0, 0, 1] });
+    expect(session.focused()).toMatchObject({ kind: 'chart', chart: { id: 'b' } });
+  });
+
+  it('carries a chart over from another family’s tree', () => {
+    const { session } = createSession({
+      policy,
+      browse: { folderPath: ['pack'], cursors: [1, 2], focusKey: 'chart:c' },
+    });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Library'], focusKey: 'chart:c' });
+  });
+});

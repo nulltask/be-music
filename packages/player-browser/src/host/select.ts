@@ -5,7 +5,13 @@
 
 import { DOMSelectView } from '../view/built-in/dom-view.ts';
 import type { BeatorajaSkinConfig } from '@be-music/skin-beatoraja';
-import type { BrowseSnapshot, LibraryEntry, PlayOptions, SystemSoundSet } from '@be-music/player-scene-model';
+import type {
+  BrowseFavorites,
+  BrowseSnapshot,
+  LibraryEntry,
+  PlayOptions,
+  SystemSoundSet,
+} from '@be-music/player-scene-model';
 import type { BrowserChartCollection } from '../collection/types.ts';
 import { logger } from '../logger.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
@@ -47,6 +53,8 @@ export interface SelectSceneOptions extends SessionSceneOptions {
   readonly playOptions?: Partial<PlayOptions>;
   /** The player's best records, for the bars and panels. */
   readonly records?: SelectRecords;
+  /** The player's favourites, kept by the host through `on.favorites`. */
+  readonly favorites?: BrowseFavorites;
   /**
    * The theme's sounds: the select BGM (`selectBGM`, ducked under the chart preview), the cues, and the decide jingle
    * (`decideBGM`), which plays out through the screens that follow.
@@ -256,6 +264,7 @@ export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptio
     ...(options.browse !== undefined ? { browse: options.browse } : {}),
     ...(options.playOptions !== undefined ? { playOptions: options.playOptions } : {}),
     ...(options.records !== undefined ? { records: options.records } : {}),
+    ...(options.favorites !== undefined ? { favorites: options.favorites } : {}),
     sounds: options.sounds,
     audio: options.audio,
     ...(options.courseMaker !== undefined ? { courseMaker: options.courseMaker } : {}),
