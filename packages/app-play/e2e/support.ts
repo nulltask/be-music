@@ -451,13 +451,19 @@ export class Player {
     );
   }
 
-  /** Moves the select screen's cursor down the list (wrapping) until `match` holds for the bar under it. */
-  async cursorTo(match: (bar: TestHookBar) => boolean, what: string): Promise<TestHookState> {
+  /**
+   * Moves the select screen's cursor down the list (wrapping) until `match` holds for the bar under it. With `once`, it
+   * gives up once the cursor comes back to a bar it passed, rather than after 64 steps.
+   */
+  async cursorTo(match: (bar: TestHookBar) => boolean, what: string, once = false): Promise<TestHookState> {
     let state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
+    const passed = new Set<string>();
     for (let step = 0; step < 64; step += 1) {
       const bar = state.cursor?.bar;
       if (bar !== undefined && match(bar)) return state;
       const before = JSON.stringify(state.cursor);
+      if (once && passed.has(before)) break;
+      passed.add(before);
       await this.key('ArrowDown');
       state = await this.waitFor(
         (current) => current.scene.kind === 'select' && JSON.stringify(current.cursor) !== before,
@@ -468,10 +474,9 @@ export class Player {
     throw new Error(`no bar ${what} on the select screen; cursor: ${JSON.stringify(state.cursor)}`);
   }
 
-  /** Goes up to the root of the select screen, then into the folder `label`. */
-  async openFolder(label: string): Promise<TestHookState> {
+  /** Backs the select screen out to the root of its list. */
+  async toRoot(): Promise<TestHookState> {
     let state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
-    if (state.cursor?.folderPath.at(-1) === label) return state;
     for (let depth = state.cursor?.folderPath.length ?? 0; depth > 0; depth -= 1) {
       await this.key('Escape');
       state = await this.waitFor(
@@ -480,12 +485,43 @@ export class Player {
         10_000,
       );
     }
-    await this.cursorTo((bar) => bar.kind === 'folder' && bar.title === label, `the folder ${label}`);
-    await this.key('Enter');
-    return this.waitFor(
-      (current) => current.scene.kind === 'select' && current.cursor?.folderPath.at(-1) === label,
-      `the folder ${label} to open`,
-    );
+    return state;
+  }
+
+  /** Goes up to the root of the select screen, then into the folders `path`, root first. */
+  async openPath(path: readonly string[], once = false): Promise<TestHookState> {
+    let state = await this.toRoot();
+    for (const label of path) {
+      await this.cursorTo((bar) => bar.kind === 'folder' && bar.title === label, `the folder ${label}`, once);
+      const depth = state.cursor?.folderPath.length ?? 0;
+      await this.key('Enter');
+      state = await this.waitFor(
+        (current) =>
+          current.scene.kind === 'select' &&
+          current.cursor?.folderPath.length === depth + 1 &&
+          current.cursor.folderPath.at(-1) === label,
+        `the folder ${label} to open`,
+      );
+    }
+    return state;
+  }
+
+  /**
+   * Goes up to the root of the select screen, then into the folder `label`: at the root on the LR2 and beatoraja
+   * screens, under its category on the built-in one (Sources › Local, Sources › Bemuse, or Courses).
+   */
+  async openFolder(label: string): Promise<TestHookState> {
+    const state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
+    if (state.cursor?.folderPath.at(-1) === label) return state;
+    const paths = [[label], ...BUILT_IN_FOLDER_PARENTS.map((parents) => [...parents, label])];
+    for (const path of paths) {
+      try {
+        return await this.openPath(path, true);
+      } catch {
+        // Not under this parent: try the next.
+      }
+    }
+    throw new Error(`no folder ${label} on the select screen`);
   }
 
   /** Opens `folder` and puts the cursor on the bar titled `title`. */
@@ -545,6 +581,12 @@ export class Player {
     await this.page.mouse.click(left + x * scaleX, top + y * scaleY, { clickCount });
   }
 }
+
+/** Where the built-in select screen lists a folder the LR2 and beatoraja screens list at their root. */
+export const BUILT_IN_FOLDER_PARENTS = [['Sources', 'Local'], ['Sources', 'Bemuse'], ['Courses']] as const;
+
+/** The first bar at the root of the built-in select screen's list. */
+export const BUILT_IN_ROOT_TOP = 'Library';
 
 /**
  * Launch options for specs that time key presses against the chart clock. A CI runner has no GPU: left to fall back,
