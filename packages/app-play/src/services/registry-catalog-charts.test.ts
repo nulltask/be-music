@@ -5,7 +5,7 @@ import type { BMSReleaseManifestV0, CatalogChart, CatalogEntry } from '@be-music
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { expect, test, vi } from 'vite-plus/test';
 import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
-import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { RegistryCatalogCharts, registryChartPathKeyOf, registryChartRowId } from './registry-catalog-charts.ts';
 import { libraryChartReplaySlotTarget } from './replay-slots.ts';
 import { registryReleaseFolder, type RegistryReleaseFiles } from './registry-releases.ts';
 
@@ -144,4 +144,32 @@ test('can read preview audio independently of the selected chart', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('keeps a row id across manifest updates and lists a chart a release loaded in full once', () => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  store.replace([{ issuer, entry }]);
+  const row = store.charts[0]!;
+  expect(row.id).toBe(`registry:${issuer}:${entry.releaseId}:${summary.chartId}`);
+  expect(row.trackId).toBe(entry.trackId);
+  // A new manifest lists the chart afresh, under the same id.
+  store.replace([{ issuer, entry: { ...entry, manifestDigest: 'b'.repeat(64) } }]);
+  expect(store.charts[0]).not.toBe(row);
+  expect(store.charts[0]?.id).toBe(row.id);
+
+  const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
+  const loaded = { ...row, id: 'files:0:loaded', sourceId: 'files:0', chartPath: `${folder}/${summary.sourcePath}` };
+  const other = { ...row, id: 'files:0:other', sourceId: 'files:0', chartPath: `${folder}/song/b.bms` };
+  const local = { ...row, id: 'dir:local', sourceId: 'dir', chartPath: 'Pack/song/a.bms' };
+  expect(store.listedRowOf(loaded)).toBe(store.charts[0]);
+  expect(store.listedRowOf(other)).toBeUndefined();
+  expect(store.listedRowOf(local)).toBeUndefined();
+  const collection = store.withCollection({ charts: [loaded, other, local], sources: [], errors: [] });
+  expect(collection.charts.map(({ id }) => id)).toEqual(['files:0:other', 'dir:local', row.id]);
+});
+
+test('reads a Registry chart path as its release and path', () => {
+  expect(registryChartPathKeyOf('Be-Music Registry/Ann - Song [00000001]/song/a.bms')).toBe('00000001/song/a.bms');
+  expect(registryChartPathKeyOf('Pack/song/a.bms')).toBeUndefined();
+  expect(registryChartRowId('https://r.example', 'rel', 'chart')).toBe('registry:https://r.example:rel:chart');
 });
