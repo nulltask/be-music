@@ -36,7 +36,7 @@ export function embedStageTapPauses(mode: EmbedMode): boolean {
 interface EmbedOptions {
   /** `?mode=`: `play` lets the viewer play with the keyboard; `preview` (the default, and any other value) plays in AUTO. */
   readonly mode: EmbedMode;
-  /** `?chart=`: the chart to play on its own (`findEmbedChart`); the whole track's list without one. */
+  /** `?chart=`: the chart to play on its own, a release's by its chart ID or any by its path (`findEmbedChart`); the whole track's list without one. */
   readonly chart?: string;
   /** `?course=`: an LR2 or beatoraja course file inside the archive. Takes precedence over `chart`. */
   readonly course?: string;

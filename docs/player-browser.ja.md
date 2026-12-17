@@ -294,13 +294,15 @@ flowchart TD
 
 ### Be-Music Registry のリリース
 
-`?release=<manifest の URL>` のリンクは、Be-Music Registry のリリースを 1 つ読み込みます（[Registry 実装仕様](./registry-spec.ja.md) §4）。`?music=` がアーカイブを読み込むのと同じ扱いです（`services/registry-releases.ts`）。
+プレイリンク `?release=<リリース ID | manifest の URL>&chart=<譜面 ID>&from=<ページ>` は、Be-Music Registry のリリースを 1 つ読み込みます（[Registry 実装仕様](./registry-spec.ja.md) §4）。`?music=` がアーカイブを読み込むのと同じ扱いです（`play-link.ts`、`services/registry-releases.ts`）。リリース ID は、埋め込みと同じく Player と同じ環境の Registry のリリースを指します（`/v0/releases/<ID>/manifest`）。manifest の URL はそのまま、外部カタログのリリースとして読みます。
 
 - ほかのものを取得する前に、`@be-music/registry-schema` で manifest を検証します。拒否された manifest では読み込みを止め、ステータスに問題のコードを出します。
 - Player が対応する capability の optimized プロファイルのうち最初のものを選び、なければ original プロファイルを選びます。どれにも対応しないときは、各プロファイルに必要な capability をステータスに出します。
 - リリースは `Be-Music Registry` の下のフォルダになります。譜面は読み込み時に、アセットはプレイで開くときに取得します。バンドルのスライスは `Range` リクエストで読みます。Range を無視するサーバーはバンドル全体を返すので、それを同じリリースのほかのスライスにも使います。
 - すべてのファイルのサイズと SHA-256、譜面の MD5 が manifest と一致する必要があります。一致しない譜面は除いてログに記録し、一致しないアセットは開けません。
 - 譜面の読み込み後、chart fingerprint を manifest の値と比べます。不一致は警告のログだけです。バイト列は公開されたものと同じですが、この Player の読み方が違うため、記録が公開者のランキングと一致しません。
+
+リンクはライブラリーを並べてから開くので、購読しているカタログが並べる譜面は、そのカタログの行で開きます。選曲画面は `chart` が指す譜面（manifest の `charts[].chartId`）、なければリリースの最初の譜面で開き、プレイは始めません。標準の画面では、`from` がライブラリーにある Package（`package:<ID>`）かクリエイター（`creator:<ID>`）を指していれば、リンクを出したページのフォルダで開きます。そうでなければ、ライブラリーがその譜面を並べている場所（ライブラリー、試遊だけのリリースなら最近）で開きます。LR2 と beatoraja の画面では、Registry フォルダのリリースのアーティストの下で開きます。読み終えたら `release`、`chart`、`course`、`from` をアドレスから外すので、リロードしても同じリンクを読み直しません。ほかのパラメーターは残します。開けなかったリリースは、選曲画面の上のダイアログで理由を示します（`release-link-dialog.ts`、`services/release-load-failure.ts`）。リリースがない、または非公開（Registry はどちらにも 404 を返すので、Player は区別できません）、配信停止（410）、接続できない、Registry の障害、このプレイヤーで遊べる譜面がない、manifest かファイルが正しくない、のどれかです。時間をおけば直る失敗には「再試行」を出し、「閉じる」で選曲画面はライブラリーのままになります。
 
 `?release=` のリンクで読み込んだリリースは、その訪問のあいだだけ使います。Registry のページの「プレイ」は、ログインしていれば、先に Registry 側で「ライブラリーに追加する」チェックボックスのあるダイアログを開きます。チェックは最初は外れています。チェックすると、Registry がリリースの楽曲をフォローしてから（仕様 §3.5）リンクを開くので、楽曲がライブラリに残ります。チェックしなければ、テストプレイとしてリンクを開きます。この Player の Registry のリリースのうち、楽曲がライブラリにない状態でリンクから開いたものは、このブラウザーに最新 20 件まで残し（`services/played-release-note.ts`、`services/played-releases.ts`）、Options → Library & records → カタログ に「ライブラリに追加」ボタン付きで並べます。ボタンはフォローのダイアログを開くので、テストプレイした曲もあとから追加できます。
 

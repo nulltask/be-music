@@ -31,6 +31,7 @@ import {
   type LibraryEntry,
 } from '@be-music/player-scene-model';
 import { lookupCourseBestRecord } from '../../course-result.ts';
+import { readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { InlineSearch } from '../../inline-search.ts';
 import type { CourseMakerService } from '../../services/course-maker.ts';
@@ -62,7 +63,10 @@ export interface SelectRouteDeps {
   /** The page: the shell's `playing` and `empty` classes. */
   readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library the screen lists. */
-  readonly library: Pick<LibraryService, 'collection' | 'reloadCharts' | 'titleMissingCourseStages'>;
+  readonly library: Pick<
+    LibraryService,
+    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart'
+  >;
   /** The best records the screen shows on its bars. */
   readonly records: Pick<
     RecordsService,
@@ -293,10 +297,12 @@ export class SelectRoute {
         danRanks: () => this.records.currentDanRanks(),
         replaySlots: (entry) => this.replaySlots.exists(entry),
       },
+      favorites: readStoredFavorites(),
       sounds,
       audio: this.audio,
       courseMaker: this.courseMaker.maker,
       on: {
+        favorites: (favorites) => storeFavorites(favorites),
         start: (entry, { autoPlay, replaySlot }) =>
           replaySlot !== undefined
             ? this.startReplayFromSlot(entry, replaySlot)
@@ -448,6 +454,7 @@ export class SelectRoute {
   private startFromSelect(entry: SelectStartEntry, autoPlay: boolean): boolean {
     if (entry.kind === 'chart') {
       if (this.courseMaker.addChartToCourseBeingMade(entry.chart)) return false;
+      this.library.noteRecentChart(entry.chart);
       // The skin's AUTOPLAY forces auto play for this play only; the Options dialog's checkbox keeps its state.
       const overrides = autoPlay ? { autoPlay: true } : {};
       // PRACTICE first opens the chart's score to pick the bars to loop; the decide screen follows the start.

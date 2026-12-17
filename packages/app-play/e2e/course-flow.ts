@@ -56,7 +56,7 @@ async function startCourse(player: Player, setup: FamilyCase, title: string, aut
 async function expectBackOnCourseBar(player: Player, title: string, record?: { lamp: string }): Promise<void> {
   await player.leaveResult();
   const state = await player.waitFor((current) => current.scene.kind === 'select', 'the select screen');
-  expect(state.cursor?.folderPath).toEqual([COURSES]);
+  expect(state.cursor?.folderPath.at(-1)).toBe(COURSES);
   expect(state.cursor?.bar).toMatchObject({ kind: 'course', title, ...record });
 }
 

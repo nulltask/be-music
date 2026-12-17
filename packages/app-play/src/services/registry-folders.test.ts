@@ -9,6 +9,7 @@ import { seedChartFileHashes } from '@be-music/player-browser/collection';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  catalogEntryRoute,
   linkedReleaseNavigation,
   registryFolder,
   RegistryReleaseRoutes,
@@ -174,6 +175,26 @@ describe('linkedReleaseNavigation', () => {
     const focused = browseEntries(library, state)[browseCursor(state)];
     expect(focused?.kind === 'chart' ? focused.chart.id : undefined).toBe('registry:b2');
   });
+
+  test("opens the folder the link's page picks, else wherever the library lists the chart", () => {
+    const row = chart('registry:i:r:c', 'Be-Music Registry/Ann - New [00000002]');
+    const pack: LibraryFolder = { label: 'Pack', charts: [row] };
+    const packages: LibraryFolder = { label: 'Packages', charts: [], folders: [pack] };
+    const library = { charts: [row], rootFolders: [{ label: 'Library', charts: [row] }, packages] };
+    const opened = restoreBrowse(library, linkedReleaseNavigation('Ann', row, ['Packages', 'Pack'])).state;
+    expect(opened.path.map((folder) => folder.label)).toEqual(['Packages', 'Pack']);
+    const located = restoreBrowse(library, linkedReleaseNavigation('Ann', row)).state;
+    expect(located.path.map((folder) => folder.label)).toEqual(['Library']);
+  });
+
+  test('finds the chart where a catalog lists it, when it is not under its artist', () => {
+    const row = chart('registry:i:r:c', 'Be-Music Registry/Ann - New [00000002]');
+    const routes = new Map<string, RegistryRoute[]>([['Ann - New [00000002]', [{ kind: 'package', name: 'Pack' }]]]);
+    const registry = registryFolder({ charts: [row], routes, tables: [], courses: [] })!;
+    const library = { charts: [row], courseFolders: [registry] };
+    const { state } = restoreBrowse(library, linkedReleaseNavigation('Ann', row));
+    expect(state.path.map((folder) => folder.label)).toEqual(['Be-Music Registry', 'Package', 'Pack']);
+  });
 });
 
 describe('RegistryReleaseRoutes', () => {
@@ -202,5 +223,42 @@ describe('RegistryReleaseRoutes', () => {
     expect(routes.compose()).toBe(true);
     expect(routes.byFolder.get('Other')).toEqual([{ kind: 'package', name: 'Pack' }]);
     expect(routes.compose()).toBe(false);
+  });
+
+  test('keeps a release only tried out of the library until a subscription lists it', () => {
+    const routes = new RegistryReleaseRoutes();
+    routes.addLinked({ folder: 'Registry/Tried', manifest: manifest('r1', 'Artist') }, { tried: true });
+    routes.addLinked({ folder: 'Registry/Added', manifest: manifest('r2', 'Artist') });
+    expect([...routes.triedFolders]).toEqual(['Tried']);
+    expect([...routes.memberByFolder.keys()]).toEqual(['Added']);
+    expect([...routes.byFolder.keys()].sort()).toEqual(['Added', 'Tried']);
+    routes.setSubscribed(new Map([['r1', [{ kind: 'package', name: 'Pack' } as const]]]));
+    expect(routes.compose()).toBe(true);
+    expect([...routes.triedFolders]).toEqual([]);
+    expect(routes.memberByFolder.get('Tried')).toEqual([{ kind: 'package', name: 'Pack' }]);
+  });
+});
+
+describe('catalogEntryRoute', () => {
+  const source = { type: 'package', name: 'Pack' } as const;
+
+  test('keeps a route to the charts a catalog entry names, scoped to its own rows', () => {
+    const entry = { publisher, charts: [{ sourcePath: 'a.bms' }], position: 2 } as never;
+    expect(catalogEntryRoute(source, 'https://r:rel', entry, undefined)).toEqual({
+      kind: 'package',
+      name: 'Pack',
+      scope: 'https://r:rel',
+      paths: ['a.bms'],
+      position: 2,
+    });
+  });
+
+  test('reads the paths of an entry without charts from its release', () => {
+    const entry = { publisher, chartIds: ['c1', 'gone'] } as never;
+    expect(catalogEntryRoute(source, 'k', entry, new Map([['c1', 'x/a.bms']]))).toEqual({
+      kind: 'package',
+      name: 'Pack',
+      paths: ['x/a.bms'],
+    });
   });
 });

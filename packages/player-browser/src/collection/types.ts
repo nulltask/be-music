@@ -1,4 +1,9 @@
-import type { ChartSourceKind, LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import type {
+  ChartSourceKind,
+  LibraryChart,
+  LibraryCategorySources,
+  LibraryFolder,
+} from '@be-music/player-scene-model';
 import type { BrowserDroppedFile } from './dropped-file.ts';
 
 /**
@@ -33,6 +38,11 @@ export interface BrowserChartCollection {
   errors: Array<{ sourceId: string; path?: string; message: string }>;
   /** Course folders (see `resolveCourseFolders`), listed after the chart folders at the root of a select view. */
   courseFolders?: LibraryFolder[];
+  /**
+   * What the built-in select screen lists in the categories the host knows the content of (`buildLibraryCategories`):
+   * the tables, Packages, creators, sources and courses, the charts only tried and the recent ones.
+   */
+  categories?: LibraryCategorySources;
 }
 
 /**

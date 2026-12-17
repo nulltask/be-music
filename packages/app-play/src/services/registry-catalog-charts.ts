@@ -21,6 +21,10 @@ interface LoadedCatalogChart {
 
 interface CatalogChartLoad {
   row: LibraryChart;
+  /** The manifest the row was listed from: a new one lists the chart afresh under the same id. */
+  manifestDigest: string;
+  /** Where a release loaded in full puts this chart ({@link registryChartPathKey}). */
+  pathKey: string;
   source?: BrowserAssetSource;
   previewSource?: BrowserAssetSource;
   pending?: Promise<LoadedCatalogChart>;
@@ -51,10 +55,10 @@ export class RegistryCatalogCharts {
     let changed = false;
     for (const { issuer, entry } of entries) {
       for (const summary of entry.charts ?? []) {
-        const id = `registry:${issuer}:${entry.releaseId}:${entry.manifestDigest}:${summary.chartId}`;
+        const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
         if (listed.has(id)) continue;
         const found = this.listed.get(id);
-        if (found !== undefined) {
+        if (found !== undefined && found.manifestDigest === entry.manifestDigest) {
           const previous = found.row.catalogStats;
           const stats = catalogStatsOf(summary);
           if (
@@ -75,6 +79,8 @@ export class RegistryCatalogCharts {
         const row = this.toRow(id, entry, summary);
         const load = {
           row,
+          manifestDigest: entry.manifestDigest,
+          pathKey: registryChartPathKey(entry.releaseId, summary.sourcePath),
           previewSource: this.previewSource(row, summary),
           load: () => this.open(row, summary, issuer, entry),
         };
@@ -109,10 +115,34 @@ export class RegistryCatalogCharts {
     }
   }
 
+  /**
+   * The listed row of a chart that a release loaded in full delivers (`?release=`, a course's stage), or `undefined`
+   * when no catalog lists it: such a chart is listed as that row, not as a second one ({@link withCollection}).
+   */
+  public listedRowOf(chart: Pick<LibraryChart, 'chartPath'>): LibraryChart | undefined {
+    const key = registryChartPathKeyOf(chart.chartPath);
+    if (key === undefined) return undefined;
+    for (const load of this.listed.values()) if (load.pathKey === key) return load.row;
+    return undefined;
+  }
+
+  /**
+   * `collection` with the listed rows in place of its earlier ones. A chart a release loaded in full delivers, and a
+   * catalog also lists, is left out: the same chart is listed once, by its catalog row's id (docs: §3 of the select
+   * list spec), which reads it when it is played.
+   */
   public withCollection(collection: BrowserChartCollection): BrowserChartCollection {
+    const listedPaths = new Set([...this.listed.values()].map(({ pathKey }) => pathKey));
+    const listedElsewhere = (chart: LibraryChart) => {
+      const key = registryChartPathKeyOf(chart.chartPath);
+      return key !== undefined && listedPaths.has(key);
+    };
     return {
       ...collection,
-      charts: [...collection.charts.filter(({ id }) => !id.startsWith('registry:')), ...this.charts],
+      charts: [
+        ...collection.charts.filter((chart) => !chart.id.startsWith('registry:') && !listedElsewhere(chart)),
+        ...this.charts,
+      ],
       sources: [
         ...collection.sources.filter(({ id }) => !id.startsWith('registry:')),
         ...[...this.listed.values()].flatMap(({ source, previewSource }) => {
@@ -137,6 +167,7 @@ export class RegistryCatalogCharts {
     });
     const row: LibraryChart = {
       id,
+      trackId: entry.trackId,
       sourceId: id,
       sourceLabel: folder,
       sourceKind: 'files',
@@ -215,6 +246,28 @@ export class RegistryCatalogCharts {
     seedChartFileHashes(parsed.chart, { sha256: chart.sha256, md5: chart.md5 });
     return { chart: parsed, source: { ...source, id: row.sourceId } };
   }
+}
+
+/**
+ * The id of a catalog chart's row: the issuer, the release and the chart, without the manifest's digest, so a row keeps
+ * its id (its favourites, its place on the select screen) when its release's metadata is updated.
+ */
+export function registryChartRowId(issuer: string, releaseId: string, chartId: string): string {
+  return `registry:${issuer}:${releaseId}:${chartId}`;
+}
+
+/** A Registry chart by its release (the last 8 characters of its ID, as its library folder ends) and its path in it. */
+function registryChartPathKey(releaseId: string, sourcePath: string): string {
+  return `${releaseId.slice(-8)}/${sourcePath}`;
+}
+
+/**
+ * {@link registryChartPathKey} of a chart a release loaded in full puts at `chartPath` (`registryReleaseFolder`
+ * followed by its source path), or `undefined` for a chart outside the Registry's release folders.
+ */
+export function registryChartPathKeyOf(chartPath: string): string | undefined {
+  const match = /^Be-Music Registry\/[^/]* \[([0-9A-Za-z-]{8})\]\/(.+)$/u.exec(chartPath);
+  return match === null ? undefined : `${match[1]}/${match[2]}`;
 }
 
 class CatalogMediaFile extends DeferredDroppedFile {

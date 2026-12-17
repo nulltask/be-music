@@ -11,6 +11,42 @@ export function resolvePlayerLang(language: string | undefined): PlayerLang {
 }
 
 const en = {
+  /** The built-in select screen's categories (`buildLibraryCategories`) and the folders of some of them. */
+  releaseLink: {
+    heading: 'Could not open this release',
+    loading: 'Opening the release…',
+    retry: 'Try again',
+    close: 'Close',
+    details: 'Details',
+    failures: {
+      'invalid-link': 'This link does not name a release Be-Music can open.',
+      'not-found': 'This release does not exist, or its publisher keeps it private.',
+      'taken-down': 'This release was taken down and can no longer be played.',
+      network: 'The release could not be reached. Check your connection and try again.',
+      server: 'The Registry could not answer just now. Try again later.',
+      unsupported: 'This release has no chart this player can play.',
+      invalid: 'Its manifest or a file is not valid, so the release was not opened.',
+      other: 'The release could not be opened.',
+    },
+  },
+  selectCategories: {
+    library: 'Library',
+    favorites: 'Favorites',
+    favoriteCharts: 'Charts',
+    favoriteMusic: 'Music',
+    recent: 'Recent',
+    recentPlays: 'Recently played',
+    level: 'Level',
+    noLevel: 'Other',
+    tables: 'Difficulty tables',
+    packages: 'Packages',
+    creators: 'Creators',
+    sources: 'Sources',
+    records: 'Records',
+    courses: 'Courses',
+    localSources: 'Local',
+    bemuseSources: 'Bemuse',
+  },
   shell: {
     search: 'Search title / artist / genre... (? for a filter)',
     dropTitle: 'Drop to load',
@@ -501,6 +537,41 @@ const en = {
 };
 
 const ja: typeof en = {
+  releaseLink: {
+    heading: 'このリリースを開けませんでした',
+    loading: 'リリースを開いています…',
+    retry: '再試行',
+    close: '閉じる',
+    details: '詳細',
+    failures: {
+      'invalid-link': 'このリンクは、Be-Music が開けるリリースを指していません。',
+      'not-found': 'このリリースは存在しないか、公開者が非公開にしています。',
+      'taken-down': 'このリリースは配信が停止され、もう遊べません。',
+      network: 'リリースに接続できませんでした。接続を確かめて、もう一度試してください。',
+      server: 'Registry がいま応答できません。あとでもう一度試してください。',
+      unsupported: 'このリリースには、このプレイヤーで遊べる譜面がありません。',
+      invalid: 'マニフェストかファイルが正しくないため、このリリースを開きませんでした。',
+      other: 'リリースを開けませんでした。',
+    },
+  },
+  selectCategories: {
+    library: 'ライブラリー',
+    favorites: 'お気に入り',
+    favoriteCharts: '譜面',
+    favoriteMusic: '楽曲',
+    recent: '最近',
+    recentPlays: '最近プレイ',
+    level: 'レベル',
+    noLevel: 'その他',
+    tables: '難易度表',
+    packages: 'パッケージ',
+    creators: 'クリエイター',
+    sources: 'ソース',
+    records: '記録',
+    courses: 'コース',
+    localSources: 'ローカル',
+    bemuseSources: 'Bemuse',
+  },
   shell: {
     search: 'タイトル / アーティスト / ジャンルを検索（? でフィルタ）',
     dropTitle: 'ドロップして読み込む',

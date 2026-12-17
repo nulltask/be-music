@@ -39,7 +39,15 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
 
 - **Root folders.** `groupChartsByFolder` groups the charts by the first segment of their directory (their source label
   when they have none), folders in Japanese-aware label order, each folder's charts in their source order.
-  `libraryRootFolders` lists those folders, then the course folders, and keeps the result per chart list.
+  `libraryRootFolders` lists those folders, then the course folders, and keeps the result per chart list. A library
+  with `rootFolders` lists those instead, in their own order whatever the sort.
+- **Categories.** The built-in select screen lists the library by category (`buildLibraryCategories`), while the LR2
+  and beatoraja screens keep their own folders. Library is every chart except the ones only tried (a Registry
+  release opened by its own link); Favorites lists the charts marked and every chart of the music marked
+  (`chartMusicKey`: the catalog's track, else the chart's directory, never its title); Recent lists the charts played or
+  opened lately; Level groups the library by `#PLAYLEVEL` as written (`levelFolders`) and Records by best clear lamp
+  (`recordFolders`). Difficulty tables, Packages, Creators, Sources and Courses list the host's folders as given
+  (`LibraryCategorySources`). The categories come in that order, each only when it lists something, Library always.
 - **Key mode.** `resolveLibraryChartPlayVariant` is the chart's play variant (the lane-mode rule of `@be-music/chart-model`,
   cached per chart; a library loader seeds it with `seedLibraryChartPlayVariant`). `resolveLibraryChartKeyMode` is the
   key mode a key-mode filter lists it under: the one a bmson `mode_hint` names, else the play variant.
@@ -80,8 +88,9 @@ flowchart LR
 
 `browseEntries(library, state)` lists:
 
-- at the root, the folder bars: chart folders, then course folders;
-- while searching at the root, every chart of the library that matches, flattened out of the folders;
+- at the root, the folder bars: chart folders, then course folders, or the library's `rootFolders` unsorted;
+- while searching at the root, every chart of the library that matches, flattened out of the folders; with
+  `searchWholeLibrary` (the built-in screen), at every depth;
 - inside a chart folder its charts, inside a course folder its courses;
 - then the filters, the search at every depth, and the sort.
 
@@ -134,6 +143,11 @@ list options and the favourites. `restoreBrowse` takes it back over the library 
 2. the folder path walked by label as far as it matches, each parent cursor put on the bar of the folder opened from it;
 3. the cursor in the list shown on the saved bar when it is still listed, else on the saved index clamped to the list;
    when the walk stopped early, the cursor saved for the depth it stopped at, clamped.
+
+When the walk stops early, or the snapshot says `locate` (a link to a chart) and the saved bar is not where the path
+leads, the bar is looked for where the library lists it first (`locateLibraryEntry`, a walk of the folders in list
+order). So a position carried from the LR2 or beatoraja tree to the built-in categories, or the other way, lands on
+the same chart.
 
 This covers the course-folder restore fixes: the root lists the course folders after the chart folders, so a cursor
 left in a course folder comes back; the cursor kept is the live one at every depth; and a course bar is found by its

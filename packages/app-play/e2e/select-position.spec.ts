@@ -69,9 +69,9 @@ test('the select screen opens where the last visit left it', async ({ player }) 
 
   await page.reload();
   const first = await player.waitFor((state) => state.scene.kind === 'select', 'the first select screen after reload');
-  expect(first.cursor?.folderPath).toEqual(['Second pack']);
+  // The built-in screen lists the folder under Sources › Local.
+  expect(first.cursor?.folderPath.at(-1)).toBe('Second pack');
   expect(first.cursor?.bar).toMatchObject({ kind: 'chart', title: 'Second pack' });
-  expect(
-    JSON.parse((await page.evaluate(() => localStorage.getItem('be-music.select-position'))) ?? 'null'),
-  ).toMatchObject({ folderPath: ['Second pack'] });
+  const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('be-music.select-position'))) ?? 'null');
+  expect(saved?.folderPath.at(-1)).toBe('Second pack');
 });
