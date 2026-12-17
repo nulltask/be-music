@@ -72,18 +72,19 @@ describe('createSelectScene', () => {
     const { service } = createFakeAudio();
     const scene = createSelectScene(KIT, {
       library: makeCollection([makeChart('a', 'one'), makeChart('b', 'two')]),
-      browse: { folderPath: ['two'], cursors: [1, 0] },
+      browse: { folderPath: ['Library'], cursors: [0, 1] },
       playOptions: { sort: 'TITLE' },
       sounds: {},
       audio: service,
       on: { start: () => undefined },
       now: () => 0,
     });
-    expect(scene.snapshot()).toMatchObject({ folderPath: ['two'], focusKey: 'chart:b' });
+    // The built-in screen lists the library by category.
+    expect(scene.snapshot()).toMatchObject({ folderPath: ['Library'], focusKey: 'chart:b' });
     expect(scene.getPlayOptions().sort).toBe('TITLE');
     scene.setPlayOptions({ sort: 'LEVEL' });
     expect(scene.getPlayOptions().sort).toBe('LEVEL');
-    scene.restore({ folderPath: ['one'], cursors: [0, 0] });
+    scene.restore({ folderPath: ['Library'], cursors: [0, 0] });
     expect(scene.focused()).toMatchObject({ chart: { id: 'a' } });
     expect(scene.searchFieldRect()).toBeUndefined();
     scene.updateKit({ family: 'lr2' } as unknown as BuiltInKit);

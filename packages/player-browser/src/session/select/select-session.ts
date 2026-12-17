@@ -26,6 +26,7 @@ import {
   browseEntries,
   browseSearchError,
   browseSystemSound,
+  buildLibraryCategories,
   captureBrowse,
   chartFolderLabel,
   clampHiSpeed,
@@ -45,6 +46,7 @@ import {
   SORT_CYCLE,
   startSystemSound,
   type BrowseCommand,
+  type BrowseFavorites,
   type BrowseEvent,
   type BrowseListOptions,
   type BrowseSnapshot,
@@ -53,6 +55,7 @@ import {
   type LibraryChart,
   type LibraryCourse,
   type LibraryEntry,
+  type LibraryFolder,
   type PlayOptions,
   type SystemSoundSet,
   type SystemSoundSlot,
@@ -112,6 +115,8 @@ export interface SelectSessionEvents {
    */
   focus?(entry: LibraryEntry | undefined): void;
   practice?(chart: LibraryChart): void;
+  /** The player marked or unmarked a favourite: the favourites as they are now, for the host to keep. */
+  favorites?(favorites: BrowseFavorites): void;
   /** The player changed the play options on the screen; the host's own `setPlayOptions` is not reported. */
   playOptions?(options: PlayOptions): void;
   /** The player asked to type a search: the host lays its text field over the skin's search box. */
@@ -166,6 +171,8 @@ export interface SelectSessionOptions {
   readonly playOptions?: Partial<PlayOptions>;
   /** The player's best records, for the bars and panels. */
   readonly records?: SelectRecords;
+  /** The player's favourites, kept by the host (`on.favorites`). */
+  readonly favorites?: BrowseFavorites;
   /** The theme's sounds: the select BGM, the cues and the decide jingle (`decideBGM`). */
   readonly sounds: SystemSoundSet;
   readonly audio: SelectAudio;
@@ -287,11 +294,10 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.playOptions = resolvePlayOptions({ ...DEFAULT_PLAY_OPTIONS, ...options.playOptions });
     // Under a policy that keeps the sort and the filters in the browse position (beatoraja's MODE and SORT), the play
     // options' do not shape the list.
-    const base = openLibrary(
-      this.browseLibrary,
-      this.policy,
-      this.policy.listOptions === 'play-options' ? { list: listOptionsOf(this.playOptions) } : {},
-    );
+    const base = openLibrary(this.browseLibrary, this.policy, {
+      ...(this.policy.listOptions === 'play-options' ? { list: listOptionsOf(this.playOptions) } : {}),
+      ...(options.favorites !== undefined ? { favorites: options.favorites } : {}),
+    });
     this.browse =
       options.browse === undefined
         ? base
@@ -382,6 +388,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       charts,
       ...(bemuseServerFolders !== undefined ? { bemuseServerFolders } : {}),
       ...(courseFolders !== undefined ? { courseFolders } : {}),
+      ...(this.policy.layout === 'categories'
+        ? { rootFolders: this.categoryFolders(), searchWholeLibrary: true as const }
+        : {}),
       chartFilterRecord: (chart) => {
         let record = this.filterRecords.get(chart);
         if (record === undefined) {
@@ -391,6 +400,18 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         return record;
       },
     };
+  }
+
+  /** The built-in screen's categories over the library, the favourites and the records in force. */
+  private categoryFolders(): readonly LibraryFolder[] {
+    // Built before the browse state exists, as the screen opens: the favourites are the ones it opens with then.
+    const browse = this.browse as BrowseState | undefined;
+    return buildLibraryCategories({
+      ...this.library.categories,
+      charts: this.library.charts,
+      favorites: browse?.favorites ?? this.options.favorites ?? { music: [], charts: [] },
+      lampOf: (chart) => this.records.chart(chart)?.lamp,
+    });
   }
 
   /** Searches for `text` (`reduceBrowse`'s `search`): a changed query puts the cursor on the top of the new list. */
@@ -718,6 +739,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.browse = state;
     this.changed();
     if (event.kind === 'none') return event;
+    if (event.kind === 'favorite') this.favoritesChanged();
     this.events.push({ kind: 'browse', event, atMs });
     if (event.kind === 'cursor' || event.kind === 'folder-opened' || event.kind === 'folder-closed') {
       // The README shown belongs to the bar left; it closes without a cue, as the cursor cue plays.
@@ -730,6 +752,18 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     const slot = browseSystemSound(command, event);
     if (slot !== undefined && slot !== 'cursor') this.playCue(slot);
     return event;
+  }
+
+  /**
+   * The favourites changed: the host keeps them, and the built-in screen lists its Favorites category again, the
+   * cursor kept on its bar.
+   */
+  private favoritesChanged(): void {
+    this.options.on.favorites?.(this.browse.favorites);
+    if (this.policy.layout !== 'categories') return;
+    const place = captureBrowse(this.browseLibrary, this.browse);
+    this.browseLibrary = this.createBrowseLibrary();
+    this.browse = restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
   }
 
   /**

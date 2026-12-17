@@ -12,12 +12,15 @@
  * - **The keys.** LR2's key map, or beatoraja's (`select-keys.ts`).
  * - **The cursor cue on a folder.** LR2's list slides as a folder opens or closes, and its scratch cue plays with every
  *   slide, the folder's cue with it; beatoraja plays the folder's cue alone.
+ * - **The tree.** The LR2 and beatoraja screens keep their own folders (`libraryRootFolders`); the built-in screen lists
+ *   the library by category (`buildLibraryCategories`), searching the whole library from any folder.
  */
 
 import {
   createBrowseState,
   libraryRootFolders,
   restoreBrowse,
+  type BrowseFavorites,
   type BrowseListOptions,
   type BrowseRestore,
   type BrowseSnapshot,
@@ -47,6 +50,8 @@ export interface SelectPolicy {
   readonly keys: SelectKeyMap;
   /** Whether opening or closing a folder plays the cursor cue as well as the folder's. */
   readonly folderCursorCue: boolean;
+  /** The folders at the root: the chart and course folders, or the built-in screen's categories. */
+  readonly layout: 'folders' | 'categories';
   /**
    * The order the sort and the key mode filter keys step through, where the browse position keeps them
    * (`listOptions: 'browse'`): the skin's own (beatoraja's MODE and SORT). Defaults to LR2's.
@@ -60,11 +65,15 @@ const LR2_SELECT_POLICY: SelectPolicy = {
   listOptions: 'play-options',
   keys: 'lr2',
   folderCursorCue: true,
+  layout: 'folders',
 };
 
-/** Each skin family's select policy: the built-in screens follow LR2. */
+/**
+ * Each skin family's select policy: the built-in screens follow LR2 but list the library by category, opening on
+ * them rather than in a folder.
+ */
 export const SELECT_POLICIES: Readonly<Record<SceneFamily, SelectPolicy>> = {
-  'built-in': LR2_SELECT_POLICY,
+  'built-in': { ...LR2_SELECT_POLICY, openSingleFolder: false, layout: 'categories' },
   lr2: LR2_SELECT_POLICY,
   beatoraja: {
     atRoot: 'exit',
@@ -72,6 +81,7 @@ export const SELECT_POLICIES: Readonly<Record<SceneFamily, SelectPolicy>> = {
     listOptions: 'browse',
     keys: 'beatoraja',
     folderCursorCue: false,
+    layout: 'folders',
   },
 };
 
@@ -82,7 +92,11 @@ export const SELECT_POLICIES: Readonly<Record<SceneFamily, SelectPolicy>> = {
 export function openLibrary(
   library: Library,
   policy: SelectPolicy,
-  init: { readonly searchText?: string; readonly list?: Partial<BrowseListOptions> } = {},
+  init: {
+    readonly searchText?: string;
+    readonly list?: Partial<BrowseListOptions>;
+    readonly favorites?: Partial<BrowseFavorites>;
+  } = {},
 ): BrowseState {
   const state = createBrowseState(init);
   if (!policy.openSingleFolder) return state;
