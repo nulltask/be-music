@@ -1,5 +1,5 @@
 import type { TestHookFamily, TestHookState } from '../src/test-hook.ts';
-import { expect, openWithLibrary, SMOKE, smokeGroup, SONGS, test, type Player } from './support.ts';
+import { BUILT_IN_ROOT_TOP, expect, openWithLibrary, SMOKE, smokeGroup, SONGS, test, type Player } from './support.ts';
 
 /**
  * The select screen's list on the built-in, LR2 and beatoraja families (the browse model of `@be-music/player-scene-model`):
@@ -24,6 +24,9 @@ interface SelectFamilyCase {
   /** Whether the family has a difficulty filter (beatoraja has none). */
   difficultyFilter: boolean;
 }
+
+/** The first bar at the root: the built-in screen's first category, else the chart folder. */
+const rootTop = (setup: SelectFamilyCase) => (setup.family === 'built-in' ? BUILT_IN_ROOT_TOP : SONGS);
 
 /** Waits for the select screen's list option `key` to read `value`. */
 function listShows(player: Player, key: ListKey, value: string): Promise<TestHookState> {
@@ -248,18 +251,17 @@ for (const setup of FAMILIES) {
         await setup.open(player);
         await player.browseTo(SONGS, 'Fixture C');
         let state = await search(player, 'dense');
-        expect(state.cursor?.folderPath).toEqual([SONGS]);
+        expect(state.cursor?.folderPath.at(-1)).toBe(SONGS);
         expect(state.cursor?.bar?.title).toBe('Fixture D dense');
         expect(await walkList(player)).toEqual(['Fixture D dense']);
         await search(player, '');
-        await player.key('Escape');
-        await player.waitFor((current) => current.cursor?.folderPath.length === 0, 'the root of the list', 10_000);
+        await player.toRoot();
         // At the root, the search lists the matching charts of every folder.
         state = await search(player, 'Fixture G');
         expect(state.cursor?.bar).toMatchObject({ kind: 'chart', title: 'Fixture G' });
         // Clearing it lists the folders again, from the top.
         state = await search(player, '');
-        expect(state.cursor?.bar).toMatchObject({ kind: 'folder', title: SONGS });
+        expect(state.cursor?.bar).toMatchObject({ kind: 'folder', title: rootTop(setup) });
       },
     );
 
@@ -269,8 +271,7 @@ for (const setup of FAMILIES) {
       async ({ player }) => {
         await setup.open(player);
         await player.browseTo(SONGS, 'Fixture C');
-        await player.key('Escape');
-        await player.waitFor((current) => current.cursor?.folderPath.length === 0, 'the root of the list', 10_000);
+        await player.toRoot();
         // At the root, the expression lists the charts it selects from every folder, in its own order.
         let state = await search(player, "?title LIKE 'fixture%' AND level >= 5 ORDER BY level DESC");
         expect(state.cursor?.bar).toMatchObject({ kind: 'chart', title: 'Fixture D dense' });
@@ -280,12 +281,12 @@ for (const setup of FAMILIES) {
         expect(state.cursor?.bar).toMatchObject({ kind: 'chart', title: 'Fixture A' });
         // An expression that does not parse marks the field, says why, and leaves the list unfiltered.
         state = await search(player, '?mode = 7');
-        expect(state.cursor?.bar).toMatchObject({ kind: 'folder', title: SONGS });
+        expect(state.cursor?.bar).toMatchObject({ kind: 'folder', title: rootTop(setup) });
         await expect(player.page.locator('#search')).toHaveAttribute('aria-invalid', 'true');
         await expect(player.page.locator('#search-error')).toHaveText('ambiguous column name: mode');
         // Clearing it lists the folders again, with no error.
         state = await search(player, '');
-        expect(state.cursor?.bar).toMatchObject({ kind: 'folder', title: SONGS });
+        expect(state.cursor?.bar).toMatchObject({ kind: 'folder', title: rootTop(setup) });
         await expect(player.page.locator('#search')).toHaveAttribute('aria-invalid', 'false');
         await expect(player.page.locator('#search-error')).toBeHidden();
       },

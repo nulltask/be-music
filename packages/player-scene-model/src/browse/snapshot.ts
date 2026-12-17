@@ -28,6 +28,11 @@ export interface BrowseSnapshot {
    */
   readonly focusKey?: string;
   readonly searchText?: string;
+  /**
+   * Look for the bar ({@link focusKey}) wherever the library lists it when it is not where {@link folderPath} leads, as
+   * on a link to a chart. Without it, the bar is looked for elsewhere only when the folders are not found.
+   */
+  readonly locate?: true;
   readonly list?: Partial<BrowseListOptions>;
   readonly favorites?: Partial<BrowseFavorites>;
 }
@@ -58,9 +63,96 @@ export interface BrowseRestore {
  * (chart folders, then course folders, at the root; then the folders of a folder of folders). Each parent cursor is put on
  * the bar of the folder opened from it, so backing out lands there. The cursor in the list shown goes to the saved bar
  * ({@link BrowseSnapshot.focusKey}) when it is still listed, else to the saved index clamped to the list. When the walk
- * stops early, the cursor is the one saved for the depth it stopped at, clamped: near where the player was.
+ * stops early, the same folder is looked for where the tree lists it now ({@link locateLibraryFolder}), and the bar
+ * where the library lists it first ({@link locateLibraryEntry}), as after the skin family changed the tree; when neither
+ * is found, the cursor is the one saved for the depth the walk stopped at, clamped: near where the player was.
  */
 export function restoreBrowse(library: Library, snapshot: BrowseSnapshot): BrowseRestore {
+  const result = (found: BrowseRestore): BrowseRestore => ({ state: found.state, restoredDepth: found.restoredDepth });
+  let restored = restoreBrowseAt(library, snapshot);
+  if (restored.focused) return result(restored);
+  const walked = restored.restoredDepth === snapshot.folderPath.length;
+  if (!walked) {
+    // The folders are not there (another skin family's tree): the same folder where the tree lists it now.
+    const folderPath = locateLibraryFolder(library, snapshot.folderPath);
+    if (folderPath !== undefined) {
+      const cursors = Array.from({ length: folderPath.length + 1 }, () => 0);
+      cursors[folderPath.length] = snapshot.cursors[snapshot.folderPath.length] ?? 0;
+      const moved = restoreBrowseAt(library, { ...snapshot, folderPath, cursors });
+      if (moved.focused || snapshot.focusKey === undefined) return result(moved);
+      restored = moved;
+    }
+  }
+  const { focusKey } = snapshot;
+  if (focusKey === undefined) return result(restored);
+  if (walked && snapshot.locate !== true) return result(restored);
+  // The bar is not where the folders lead (another tree, a link's guess): where the library lists it first.
+  const folderPath = locateLibraryEntry(library, focusKey);
+  if (folderPath === undefined) return result(restored);
+  const located = restoreBrowseAt(library, {
+    ...snapshot,
+    folderPath,
+    cursors: Array.from({ length: folderPath.length + 1 }, () => 0),
+  });
+  return result(located.focused ? located : restored);
+}
+
+/**
+ * Where the library's tree lists the folder `folderPath` leads to, as labels from the root: the first folder, in list
+ * order, with the same label whose path and `folderPath` end alike (one is the other with folders before it), as the
+ * built-in screen's `Sources › Local › Pack` for the LR2 screen's `Pack` and back. `undefined` when there is none.
+ */
+export function locateLibraryFolder(library: Library, folderPath: readonly string[]): readonly string[] | undefined {
+  const target = folderPath.at(-1);
+  if (target === undefined) return undefined;
+  const endsAlike = (path: readonly string[]) => {
+    const length = Math.min(path.length, folderPath.length);
+    for (let index = 1; index <= length; index += 1) {
+      if (path[path.length - index] !== folderPath[folderPath.length - index]) return false;
+    }
+    return true;
+  };
+  const walk = (folders: readonly LibraryFolder[], path: readonly string[]): readonly string[] | undefined => {
+    for (const folder of folders) {
+      if (folder.disabled) continue;
+      const inside = [...path, folder.label];
+      if (folder.label === target && endsAlike(inside)) return inside;
+      if (folder.folders !== undefined) {
+        const found = walk(folder.folders, inside);
+        if (found !== undefined) return found;
+      }
+    }
+    return undefined;
+  };
+  return walk(libraryRootFolders(library), []);
+}
+
+/**
+ * The labels of the folders to open, root first, to reach the first bar keyed `key` (`libraryEntryKey`) in a walk of
+ * the library's folders in list order, or `undefined` when it lists no such bar.
+ */
+export function locateLibraryEntry(library: Library, key: string): readonly string[] | undefined {
+  const walk = (folders: readonly LibraryFolder[], path: readonly string[]): readonly string[] | undefined => {
+    for (const folder of folders) {
+      if (folder.disabled) continue;
+      const inside = [...path, folder.label];
+      if (folder.folders !== undefined) {
+        const found = walk(folder.folders, inside);
+        if (found !== undefined) return found;
+        continue;
+      }
+      const listed =
+        folder.courses !== undefined
+          ? folder.courses.some((course) => libraryEntryKey({ kind: 'course', course }) === key)
+          : folder.charts.some((chart) => libraryEntryKey({ kind: 'chart', chart }) === key);
+      if (listed) return inside;
+    }
+    return undefined;
+  };
+  return walk(libraryRootFolders(library), []);
+}
+
+function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRestore & { readonly focused: boolean } {
   let state = createBrowseState({
     ...(snapshot.searchText !== undefined ? { searchText: snapshot.searchText } : {}),
     ...(snapshot.list !== undefined ? { list: snapshot.list } : {}),
@@ -92,5 +184,5 @@ export function restoreBrowse(library: Library, snapshot: BrowseSnapshot): Brows
     cursors[cursors.length - 1] = cursor;
     state = { ...state, cursors };
   }
-  return { state, restoredDepth };
+  return { state, restoredDepth, focused: kept >= 0 };
 }

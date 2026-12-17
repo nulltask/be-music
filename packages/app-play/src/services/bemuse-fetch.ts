@@ -143,6 +143,23 @@ export async function readResponseBytes(response: Response, onBytes?: (count: nu
   return whole;
 }
 
+/** A request that reached no server: the network failed, or the server does not let other sites read it. */
+export class FetchNetworkError extends Error {
+  public override readonly name = 'FetchNetworkError';
+}
+
+/** A server's answer that was not OK, with its HTTP status. */
+export class FetchStatusError extends Error {
+  public override readonly name = 'FetchStatusError';
+
+  public readonly status: number;
+
+  public constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export function createBemuseFetcher(
   options: {
     fetch?: Fetch;
@@ -178,11 +195,14 @@ export function createBemuseFetcher(
       response = await request(url, init);
     } catch (error) {
       init?.signal?.throwIfAborted();
-      throw new Error(`could not fetch ${url} — network error or the server does not allow other sites to read it`, {
-        cause: error,
-      });
+      throw new FetchNetworkError(
+        `could not fetch ${url} — network error or the server does not allow other sites to read it`,
+        {
+          cause: error,
+        },
+      );
     }
-    if (!response.ok) throw new Error(`could not fetch ${url} — HTTP ${response.status}`);
+    if (!response.ok) throw new FetchStatusError(`could not fetch ${url} — HTTP ${response.status}`, response.status);
     return response;
   }
 

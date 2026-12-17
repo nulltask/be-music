@@ -7,14 +7,15 @@ const LR2 = SELECT_POLICIES.lr2;
 const BEATORAJA = SELECT_POLICIES.beatoraja;
 
 describe('SELECT_POLICIES', () => {
-  it('has the built-in screens follow LR2, and beatoraja leave at the root', () => {
-    expect(SELECT_POLICIES['built-in']).toEqual(LR2);
+  it('has the built-in screens follow LR2 over categories, and beatoraja leave at the root', () => {
+    expect(SELECT_POLICIES['built-in']).toEqual({ ...LR2, openSingleFolder: false, layout: 'categories' });
     expect(LR2).toEqual({
       atRoot: 'stay',
       openSingleFolder: true,
       listOptions: 'play-options',
       keys: 'lr2',
       folderCursorCue: true,
+      layout: 'folders',
     });
     expect(BEATORAJA).toEqual({
       atRoot: 'exit',
@@ -22,6 +23,7 @@ describe('SELECT_POLICIES', () => {
       listOptions: 'browse',
       keys: 'beatoraja',
       folderCursorCue: false,
+      layout: 'folders',
     });
   });
 });

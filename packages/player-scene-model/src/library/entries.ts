@@ -18,6 +18,11 @@ export interface LibraryChart {
   sourceKind: ChartSourceKind;
   bemuseServer?: true;
   chartPath: string;
+  /**
+   * The track the chart is a version of, when a catalog says so (a Be-Music Registry chart): the charts of one track
+   * are one piece of music for a favourite of the music ({@link chartMusicKey}).
+   */
+  trackId?: string;
   directoryLabel: string;
   fileLabel: string;
   title: string;
@@ -38,6 +43,14 @@ export interface LibraryChart {
 }
 
 /**
+ * The piece of music `chart` is one chart of, for the favourites of the music: its track when a catalog names one, else
+ * the directory it sits in, as beatoraja groups a song folder's charts. Never its title or artist (the glossary).
+ */
+export function chartMusicKey(chart: Pick<LibraryChart, 'trackId' | 'sourceId' | 'directoryLabel'>): string {
+  return chart.trackId !== undefined ? `track:${chart.trackId}` : `folder:${chart.sourceId}/${chart.directoryLabel}`;
+}
+
+/**
  * One folder bar of the library. A chart folder (`groupChartsByFolder`) is labelled with the top-level directory of its
  * charts inside their source (falling back to the source label) and lists them in `charts`; a course folder (a course
  * file, or one group of a difficulty table's courses) lists courses instead; a folder of folders lists `folders`.
@@ -45,7 +58,21 @@ export interface LibraryChart {
 export interface LibraryFolder {
   label: string;
   /** What the folder lists, when it is more than a folder of charts: the select screen marks these kinds. */
-  kind?: 'bemuse-server' | 'difficulty-table' | 'artist' | 'team' | 'package';
+  kind?:
+    | 'bemuse-server'
+    | 'difficulty-table'
+    | 'artist'
+    | 'team'
+    | 'package'
+    // The built-in screen's categories (`buildLibraryCategories`).
+    | 'library'
+    | 'favorites'
+    | 'recent'
+    | 'level'
+    | 'creators'
+    | 'sources'
+    | 'records'
+    | 'courses';
   disabled?: true;
   charts: readonly LibraryChart[];
   /** A course folder lists courses instead of charts. */
@@ -123,6 +150,16 @@ export interface Library {
   readonly charts: readonly LibraryChart[];
   readonly bemuseServerFolders?: readonly string[];
   readonly courseFolders?: readonly LibraryFolder[];
+  /**
+   * The folders listed at the root in place of the chart and course folders (`libraryRootFolders`), in their own order
+   * whatever the sort: the built-in screen's categories (`buildLibraryCategories`).
+   */
+  readonly rootFolders?: readonly LibraryFolder[];
+  /**
+   * A search lists the matching charts of the whole library, at any depth, rather than those of the folder shown (the
+   * built-in screen, whose categories list one chart in several folders).
+   */
+  readonly searchWholeLibrary?: true;
   /**
    * A chart as a chart filter search (`?…`) sees it: its song columns, best record and song information. Without it
    * the search reads what the library entry holds (`libraryChartFilterRecord`). Give a new function when what it reads

@@ -22,7 +22,7 @@ export const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
 export interface URLMediaParams {
   musicURL: string | undefined;
   skinURL: string | undefined;
-  /** `?release=`: a Be-Music Registry release's manifest URL. */
+  /** `?release=`: a Be-Music Registry release's ID or manifest URL (`parsePlayLink`). */
   releaseURL: string | undefined;
 }
 
