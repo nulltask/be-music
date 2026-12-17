@@ -187,6 +187,11 @@ export function paintLanes(ctx: BeMusicPlayfieldPaintContext, { lanes }: BeMusic
   }
 }
 
+/** A mine's edge and core. */
+const MINE_COLORS = { edge: '#ff5c6c', core: '#10151f' } as const;
+/** A KaleidBeat potion: the mine's colours inverted (`#ff5c6c` → `#00a393`, `#10151f` → `#efeae0`). */
+const POTION_COLORS = { edge: '#00a393', core: '#efeae0' } as const;
+
 export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotesData): void {
   ctx.fillStyle = '#e5efff';
   for (const line of data.measureLines) {
@@ -283,13 +288,15 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     ctx.fillStyle = NOTE_COLORS[note.kind];
     ctx.fillRect(note.x, note.y - noteHeight, note.w, noteHeight);
   }
-  // A mine reads as something to avoid: a red bar with a dark core, unlike any playable note.
+  // A mine reads as something to avoid: a red bar with a dark core, unlike any playable note. A KaleidBeat potion is
+  // the same bar in inverted colours, as KaleidBeat draws a potion with no image of its own.
   for (const mine of data.mines) {
     const noteHeight = resolveNoteHeight(mine.w, data.whiteLaneWidth);
+    const colors = mine.potion ? POTION_COLORS : MINE_COLORS;
     ctx.globalAlpha = mine.alpha ?? 1;
-    ctx.fillStyle = '#ff5c6c';
+    ctx.fillStyle = colors.edge;
     ctx.fillRect(mine.x, mine.y - noteHeight, mine.w, noteHeight);
-    ctx.fillStyle = '#10151f';
+    ctx.fillStyle = colors.core;
     ctx.fillRect(mine.x + 2, mine.y - noteHeight + 2, Math.max(0, mine.w - 4), Math.max(0, noteHeight - 4));
   }
   ctx.globalAlpha = 1;

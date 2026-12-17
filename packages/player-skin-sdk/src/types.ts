@@ -623,6 +623,12 @@ export interface BeMusicNote {
 export interface BeMusicMine {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
   alpha?: number;
+  /**
+   * A KaleidBeat potion, the opposite of a mine: taken while its lane is held as it crosses the judgement line, it
+   * restores the gauge. KaleidBeat draws one with the mine's look in inverted colours when the skin has no potion
+   * image, and the built-in skins do the same.
+   */
+  potion?: true;
   kind: BeMusicLaneKind;
   x: number;
   w: number;
