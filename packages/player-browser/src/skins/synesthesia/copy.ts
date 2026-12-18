@@ -38,7 +38,7 @@ const TEXT: Readonly<Record<BeMusicLang, SynesthesiaText>> = {
     searchPlaceholder: 'タイトル / アーティスト / ジャンル',
     shown: (shown, total) => `${shown} 件を表示 / 全 ${total} 譜面`,
     scope: { 'SEARCH RESULTS': '検索結果', CHARTS: '一覧', FOLDERS: 'フォルダ' },
-    library: 'ライブラリー',
+    library: 'ライブラリ',
     search: (query) => `検索: ${query}`,
     untitledChart: '無題の譜面',
     untitledCourse: '無題のコース',
