@@ -154,6 +154,11 @@ export interface LibraryCategorySources {
   /** The charts played or opened lately, newest first, by chart id. */
   readonly recentChartIds?: readonly string[];
   /**
+   * The rows standing for the charts played lately, by chart id: what Recent lists for a chart the player can no longer
+   * reach otherwise (its folder is gone, or its release no longer delivered), usually `unavailable`.
+   */
+  readonly recentPlays?: readonly LibraryChart[];
+  /**
    * The charts outside the library the player keeps because they favourited or played them (a Registry release tried
    * from the offer or a link): listed in Favorites and Recent, never in the library, its levels, its records or a
    * search.
@@ -278,12 +283,13 @@ function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLab
 }
 
 /**
- * Recent: the charts played or opened lately, newest first, in the library or not; those the player can no longer
- * reach are left out.
+ * Recent: the charts played or opened lately, newest first, in the library or not; one the player can no longer reach
+ * is listed by the row standing for it ({@link LibraryCategorySources.recentPlays}), else left out.
  */
 function recentFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
   const byId = reachableCharts(input);
-  const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? []);
+  const played = new Map((input.recentPlays ?? []).map((chart) => [chart.id, chart]));
+  const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? played.get(id) ?? []);
   return groupFolder(labels.recent, 'recent', [{ label: labels.recentPlays, charts }]);
 }
 
@@ -345,19 +351,26 @@ export function recordFolders(
 /**
  * The parts of a search's results beyond the library on the built-in screen ({@link LibrarySearchSections}): the charts
  * tried ({@link LibraryCategorySources.trialChartIds}) and kept outside the library that were played lately, newest
- * first, and the Registry's results.
+ * first, with the rows standing for those the player can no longer reach, and the Registry's results.
  */
 export function buildLibrarySearchSections(
   input: Pick<
     LibraryCategoryInput,
-    'charts' | 'trialChartIds' | 'recentChartIds' | 'kept' | 'registrySearch' | 'labels'
+    'charts' | 'trialChartIds' | 'recentChartIds' | 'recentPlays' | 'kept' | 'registrySearch' | 'labels'
   >,
 ): LibrarySearchSections {
   const labels = input.labels ?? DEFAULT_LIBRARY_CATEGORY_LABELS;
   const outside = input.trialChartIds ?? new Set<string>();
   const byId = new Map<string, LibraryChart>();
   for (const chart of input.kept ?? []) byId.set(chart.id, chart);
-  for (const chart of input.charts) if (outside.has(chart.id)) byId.set(chart.id, chart);
+  const library = new Set<string>();
+  for (const chart of input.charts) {
+    if (outside.has(chart.id)) byId.set(chart.id, chart);
+    else library.add(chart.id);
+  }
+  for (const chart of input.recentPlays ?? []) {
+    if (!byId.has(chart.id) && !library.has(chart.id)) byId.set(chart.id, chart);
+  }
   return {
     outside,
     recent: (input.recentChartIds ?? []).flatMap((id) => byId.get(id) ?? []),

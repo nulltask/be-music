@@ -43,9 +43,10 @@ export interface LibraryChart {
    * How a chart that is not one of the library's is played, when it is not: `trial`, a Be-Music Registry chart tried
    * without adding it; `candidates`, a difficulty table's chart several Registry releases deliver, one of which the
    * player picks first; `looking`, a table's chart the Registry is being asked for; `unresolved`, a table's chart found
-   * nowhere. Only a `trial` chart starts a play ({@link canStartChart}).
+   * nowhere; `unavailable`, a chart played lately the player can no longer reach (its folder is gone, or its release
+   * no longer delivered), listed by what was kept of it. Only a `trial` chart starts a play ({@link canStartChart}).
    */
-  availability?: 'trial' | 'candidates' | 'looking' | 'unresolved';
+  availability?: 'trial' | 'candidates' | 'looking' | 'unresolved' | 'unavailable';
   chart: BeMusicJSON;
 }
 
