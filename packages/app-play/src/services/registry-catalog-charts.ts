@@ -85,6 +85,7 @@ export class RegistryCatalogCharts {
     return this.listed.get(id)?.entry;
   }
 
+  private withdrawn: ReadonlySet<string> = new Set();
   private readonly read: typeof readRegistryReleaseFiles;
 
   public constructor(read = readRegistryReleaseFiles) {
@@ -128,6 +129,15 @@ export class RegistryCatalogCharts {
   /** Lists the Registry's offer beside the library. Returns whether a row was added, removed or updated. */
   public offer(offer: RegistryOffer): boolean {
     this.offered = offer;
+    return this.relist();
+  }
+
+  /**
+   * Notes the charts whose release the Registry no longer delivers: a row outside the library says `unavailable` in
+   * place of `trial`. Returns whether a row changed.
+   */
+  public withdraw(ids: ReadonlySet<string>): boolean {
+    this.withdrawn = ids;
     return this.relist();
   }
 
@@ -201,9 +211,10 @@ export class RegistryCatalogCharts {
     const offeredOnly = new Set([...listed.keys()].filter((id) => !subscribedIds.has(id)));
     // A chart outside the library is tried: its row says so, and stops saying so once the library lists it.
     for (const [id, { row }] of listed) {
-      if (offeredOnly.has(id) === (row.availability === 'trial')) continue;
-      if (offeredOnly.has(id)) row.availability = 'trial';
-      else delete row.availability;
+      const availability = !offeredOnly.has(id) ? undefined : this.withdrawn.has(id) ? 'unavailable' : 'trial';
+      if (row.availability === availability) continue;
+      if (availability === undefined) delete row.availability;
+      else row.availability = availability;
       changed = true;
     }
     // A row that moves between the library and the offer lists in other folders.

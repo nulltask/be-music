@@ -81,14 +81,17 @@ import {
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
   composeLibraryFolders,
+  hashCharts,
   linkContextPath,
   linkedReleaseChart,
   REGISTRY_COURSE_LABELS,
+  withKeptCourses,
 } from './library-folders.ts';
 import type { PlayLink } from '../play-link.ts';
 import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
-import { RegistryKeptCharts } from './registry-kept-charts.ts';
+import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
+import { RecentCourses } from './recent-courses.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import { indexedDBRegistryCourseStore } from './registry-course-store.ts';
 import { RegistryCourses } from './registry-courses.ts';
@@ -205,6 +208,8 @@ export class LibraryService {
   private readonly catalogCharts = new RegistryCatalogCharts();
   public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
   public readonly kept = new RegistryKeptCharts(this.catalogCharts, () => this.relistCourseFolders());
+  /** The Registry chart a chart of a release opened by its link was loaded from, by its id (`releaseChartRowIds`). */
+  private readonly recentIds = new Map<string, string>();
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
   private registrySubscriptions: LibrarySubscription[] = [];
   private readonly registryCatalogs = new Map<string, LibraryCatalog>();
@@ -258,6 +263,10 @@ export class LibraryService {
   });
   /** The Registry releases that deliver the stages the courses of tables on the Registry miss. */
   private readonly registryStages = new RegistryCourseStages();
+  private readonly recentCourses = new RecentCourses({
+    stages: this.registryStages,
+    relist: () => this.relistCourseFolders(),
+  });
   /**
    * When the player last reloaded the folders: what was kept from the difficulty tables and the Bemuse servers before
    * then is asked for again (`services/remote-cache.ts`).
@@ -349,20 +358,7 @@ export class LibraryService {
     replacedIds: ReadonlySet<string> = new Set(this.keptRandomCourses.map((entry) => entry.course.id)),
   ): void {
     // A table's folder may sit in the Registry folder: its courses are found wherever it is.
-    const withKept = (folder: LibraryFolder): LibraryFolder =>
-      folder.folders !== undefined
-        ? { ...folder, folders: folder.folders.map(withKept) }
-        : folder.courses === undefined
-          ? folder
-          : {
-              ...folder,
-              courses: [
-                ...folder.courses.filter((course) => !replacedIds.has(course.id)),
-                ...this.keptRandomCourses
-                  .filter((entry) => entry.folderLabel === folder.label)
-                  .map((entry) => entry.course),
-              ],
-            };
+    const withKept = (folder: LibraryFolder) => withKeptCourses(folder, this.keptRandomCourses, replacedIds);
     this.collection = { ...this.collection, courseFolders: this.collection.courseFolders?.map(withKept) };
   }
 
@@ -901,15 +897,9 @@ export class LibraryService {
     const needsHashes =
       this.courseGroups.some((group) => group.courses.length > 0) ||
       this.courseMaker.courses.length > 0 ||
+      this.recentCourses.hasCourses ||
       this.tableCharts.hasSongs;
-    const hashed = needsHashes
-      ? await Promise.all(
-          this.collection.charts.map(async (chartEntry) => ({
-            chart: chartEntry,
-            ...(await this.resolveChartHashes(chartEntry)),
-          })),
-        )
-      : [];
+    const hashed = needsHashes ? await hashCharts(this.collection.charts, this.resolveChartHashes) : [];
     signal?.throwIfAborted();
     const lookup = createChartHashLookup(hashed);
     // An `.n2x` list names its charts by path: they take the hashes of the charts at those paths first.
@@ -921,7 +911,8 @@ export class LibraryService {
             courses: folder.courses.map((course) => this.registryStages.withReleases(this.withSongTitles(course))),
           },
     );
-    void this.lookUpRegistryStages(listed);
+    const recentCourses = this.recentCourses.resolve(lookup);
+    void this.lookUpRegistryStages([...listed, { label: '', charts: [], courses: recentCourses }]);
     const { courseFolders, categories } = composeLibraryFolders({
       charts: this.collection.charts,
       ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
@@ -930,6 +921,7 @@ export class LibraryService {
       madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
       routes: this.registryRoutes,
       ...this.kept.sources(),
+      recentCourses,
       explore: this.explore.sources(),
       ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
       tableFolders: this.tableCharts.folders(
@@ -1058,7 +1050,10 @@ export class LibraryService {
     showLoadingOverlay(this.elements);
     try {
       for (const manifestURL of course.registryReleases ?? []) await this.appendRegistryRelease(manifestURL);
-      return findListedCourse(this.collection.courseFolders, course.id);
+      return (
+        findListedCourse(this.collection.courseFolders, course.id) ??
+        this.recentCourses.list().find(({ id }) => id === course.id)
+      );
     } catch (error) {
       dropLog.error('Registry release load failed', error);
       this.setStatus(`Release load failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -1087,9 +1082,9 @@ export class LibraryService {
     this.registryRoutes.addLinked(release, { tried: true });
     await this.loadCharts(release.files);
     const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
-    const loaded = this.collection.charts
-      .filter((chart) => sourceIds.has(chart.sourceId))
-      .map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
+    const own = this.collection.charts.filter((chart) => sourceIds.has(chart.sourceId));
+    for (const [id, rowId] of releaseChartRowIds(release, own)) this.recentIds.set(id, rowId);
+    const loaded = own.map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
     for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
       dropLog.warn(
         `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
@@ -1100,10 +1095,21 @@ export class LibraryService {
 
   /** Notes `chart` as played or opened now, for the built-in screen's Recent category. */
   public noteRecentChart(chart: LibraryChart): void {
-    this.kept.noteRecent(chart.id);
+    this.kept.noteRecent(chart, this.recentIds.get(chart.id));
+    this.listRecent();
+  }
+
+  /** Notes `course` as started now, for the Recent category. */
+  public noteRecentCourse(course: LibraryCourse): void {
+    this.recentCourses.note(course);
+    this.listRecent();
+  }
+
+  private listRecent(): void {
     const categories = this.collection.categories;
     if (categories === undefined) return;
-    this.collection = { ...this.collection, categories: { ...categories, ...this.kept.sources() } };
+    const recent = { ...this.kept.sources(), recentCourses: this.recentCourses.list() };
+    this.collection = { ...this.collection, categories: { ...categories, ...recent } };
   }
 
   public needsRegistryChart(chart: LibraryChart): boolean {
@@ -1116,6 +1122,7 @@ export class LibraryService {
       this.collection = this.catalogCharts.withCollection(this.collection);
       return true;
     } catch (error) {
+      this.kept.noteLoadFailure(chart, error);
       this.setStatus(`Could not load ${chart.title}. ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }

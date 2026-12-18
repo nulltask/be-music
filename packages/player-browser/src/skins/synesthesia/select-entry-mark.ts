@@ -11,13 +11,15 @@ const COURSE_MARKS = {
 
 /**
  * How a chart outside the library is played, in words as well as colour (the select list spec, §8.1): a Registry chart
- * tried, a difficulty table's chart to pick a release for, one being looked up, and one found nowhere.
+ * tried, a difficulty table's chart to pick a release for, one being looked up, one found nowhere, and a chart played
+ * lately that can no longer be reached.
  */
 const AVAILABILITY_MARKS = {
   trial: { label: 'TRIAL', color: 0x9be2cb, width: 46 },
   candidates: { label: 'PICK', color: 0xffbc80, width: 40 },
   looking: { label: 'LOOKING', color: 0xb9c3d6, width: 58 },
   unresolved: { label: 'NOT FOUND', color: 0xff9b9b, width: 71 },
+  unavailable: { label: 'UNAVAILABLE', color: 0xff9b9b, width: 84 },
 };
 
 export function drawSelectEntryIcon(

@@ -1,12 +1,15 @@
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import { FetchNetworkError, FetchStatusError } from './bemuse-fetch.ts';
 import { FAVORITES_STORAGE_KEY } from './favorites-storage.ts';
-import { RECENT_CHARTS_STORAGE_KEY } from './recent-charts.ts';
+import type { LibraryChart } from '@be-music/player-scene-model';
+import type { RecentPlay, RecentPlayStore } from './recent-plays.ts';
 import { parseRegistryChartRowId, RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
 import {
   KEPT_REGISTRY_CHARTS_STORAGE_KEY,
   parseKeptRegistryCharts,
   RegistryKeptCharts,
+  releaseChartRowIds,
   resolveRegistryChart,
 } from './registry-kept-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
@@ -47,19 +50,46 @@ function memoryStorage(values: Record<string, string> = {}) {
   };
 }
 
+/** A store of recent plays in memory, holding `plays` from an earlier visit. */
+function memoryRecentStore(plays: RecentPlay[] = []) {
+  const saved = new Map(plays.map((play) => [play.id, play]));
+  const store: RecentPlayStore = {
+    readAll: async () => [...saved.values()].sort((a, b) => b.playedAt - a.playedAt),
+    save: async (play, dropped) => {
+      for (const id of dropped) saved.delete(id);
+      saved.set(play.id, play);
+    },
+  };
+  return { store, saved };
+}
+
+const localChart = (id: string, title = id): LibraryChart =>
+  ({ id, title, chartPath: `Pack/${id}.bms`, directoryLabel: 'Pack', artist: 'Someone', playLevel: 5 }) as LibraryChart;
+
 function kept(
   storage = memoryStorage(),
   resolve = vi.fn(async (_id: string) => undefined as OfferedEntry | undefined),
+  recent = memoryRecentStore(),
+  probe = vi.fn(async (_url: string): Promise<unknown> => undefined),
 ) {
   const charts = new RegistryCatalogCharts();
   const relist = vi.fn();
+  let clock = 1000;
+  let timer: (() => void) | undefined;
   const keeper = new RegistryKeptCharts(charts, relist, {
     storage,
     origin: () => origin,
     resolve,
+    probe,
+    setTimeout: (run) => (timer = run),
+    clearTimeout: () => (timer = undefined),
+    recentStore: recent.store,
+    now: () => (clock += 1),
     warn: () => undefined,
   });
-  return { charts, relist, keeper, storage, resolve };
+  /** The cursor rests on the chart checked last. */
+  const rest = () => timer?.();
+  return { charts, relist, keeper, storage, resolve, recent, probe, rest };
 }
 
 describe('row ids', () => {
@@ -102,14 +132,136 @@ describe('RegistryKeptCharts', () => {
     expect(storage.map.get(KEPT_REGISTRY_CHARTS_STORAGE_KEY)).toBe('[]');
   });
 
-  test('notes the charts played, newest first, and keeps the Registry ones', () => {
-    const { charts, keeper, storage } = kept();
+  test('notes the charts played, newest first, with what their rows showed, and keeps the Registry ones', async () => {
+    const { charts, keeper, recent } = kept();
+    await keeper.loaded;
     charts.offer({ starter: [offered(1)], newest: [] });
-    keeper.noteRecent('local-a');
-    keeper.noteRecent(rowId(1));
+    const local = localChart('local-a', 'Local A');
+    keeper.noteRecent(local);
+    keeper.noteRecent(charts.rowOf(rowId(1))!);
     expect(keeper.sources().recentChartIds).toEqual([rowId(1), 'local-a']);
-    expect(JSON.parse(storage.map.get(RECENT_CHARTS_STORAGE_KEY) ?? '[]')).toEqual([rowId(1), 'local-a']);
+    expect(recent.saved.get('local-a')).toMatchObject({ title: 'Local A', artist: 'Someone', playLevel: 5 });
     expect(keeper.sources().kept.map(({ id }) => id)).toEqual([rowId(1)]);
+    // While it is loaded, Recent lists the chart itself.
+    expect(keeper.sources().recentPlays[1]).toBe(local);
+  });
+
+  test('lists a chart played on an earlier visit by what was kept of it, until it is played again', async () => {
+    const earlier = memoryRecentStore([
+      { id: 'gone', playedAt: 5, title: 'Gone Song', artist: 'Someone', playLevel: 7, directoryLabel: 'Pack' },
+    ]);
+    const { keeper, relist } = kept(memoryStorage(), undefined, earlier);
+    // A chart noted while the earlier plays are read stays first.
+    keeper.noteRecent(localChart('now'));
+    await keeper.loaded;
+    expect(relist).toHaveBeenCalled();
+    expect(keeper.sources().recentChartIds).toEqual(['now', 'gone']);
+    const row = keeper.sources().recentPlays[1]!;
+    expect(row).toMatchObject({ id: 'gone', title: 'Gone Song', availability: 'unavailable', playLevel: 7 });
+    // The same row stands for it each time, so the list does not change under the cursor.
+    expect(keeper.sources().recentPlays[1]).toBe(row);
+  });
+
+  test('says a chart is looked up until the Registry answers, then that it is out of reach', async () => {
+    let answer = (_entry: OfferedEntry | undefined): void => undefined;
+    const resolve = vi.fn((_id: string) => new Promise<OfferedEntry | undefined>((done) => (answer = done)));
+    const earlier = memoryRecentStore([
+      { id: rowId(1), playedAt: 5, title: 'Linked' },
+      { id: 'local', playedAt: 4, title: 'Local' },
+    ]);
+    const { keeper, relist } = kept(memoryStorage(), resolve, earlier);
+    await keeper.loaded;
+    const states = () => keeper.sources().recentPlays.map(({ availability }) => availability);
+    // A chart of a folder is asked for nowhere.
+    expect(states()).toEqual(['looking', 'unavailable']);
+    keeper.start();
+    expect(states()).toEqual(['looking', 'unavailable']);
+    relist.mockClear();
+    answer(undefined);
+    await vi.waitFor(() => expect(relist).toHaveBeenCalled());
+    expect(states()).toEqual(['unavailable', 'unavailable']);
+  });
+
+  describe('a kept chart the cursor rests on', () => {
+    const withKept = (probe: (url: string) => Promise<unknown>, storage = memoryStorage()) => {
+      const h = kept(storage, undefined, undefined, vi.fn(probe));
+      h.charts.offer({ starter: [offered(1)], newest: [] });
+      h.keeper.noteFavorites({ music: [], charts: [rowId(1)] });
+      h.charts.offer({ starter: [], newest: [] });
+      const row = () => h.charts.rowOf(rowId(1))!;
+      const focus = () => {
+        h.keeper.check(row());
+        h.rest();
+      };
+      return { ...h, row, focus };
+    };
+
+    test('becomes unavailable when its release is taken down, across visits, until it is delivered again', async () => {
+      const h = withKept(() => Promise.reject(new FetchStatusError('gone', 410)));
+      expect(h.row().availability).toBe('trial');
+      // Moving on before the cursor rests asks nothing.
+      h.keeper.check(h.row());
+      h.keeper.check(undefined);
+      h.rest();
+      expect(h.probe).not.toHaveBeenCalled();
+      h.focus();
+      await vi.waitFor(() => expect(h.row().availability).toBe('unavailable'));
+      expect(h.probe).toHaveBeenCalledWith(`${origin}/v0/releases/${uuid(1)}/manifest`);
+      h.focus();
+      expect(h.probe).toHaveBeenCalledTimes(1);
+
+      const charts = new RegistryCatalogCharts();
+      let run = (): void => undefined;
+      const next = new RegistryKeptCharts(charts, vi.fn(), {
+        storage: h.storage,
+        origin: () => origin,
+        recentStore: memoryRecentStore().store,
+        probe: async () => undefined,
+        setTimeout: (action) => (run = action),
+        clearTimeout: () => undefined,
+      });
+      expect(charts.rowOf(rowId(1))?.availability).toBe('unavailable');
+      next.check(charts.rowOf(rowId(1)));
+      run();
+      await vi.waitFor(() => expect(charts.rowOf(rowId(1))?.availability).toBe('trial'));
+    });
+
+    test('stays a trial while the Registry is out of reach, and is asked again', async () => {
+      const h = withKept(() => Promise.reject(new FetchNetworkError('offline')));
+      h.focus();
+      await vi.waitFor(() => {
+        h.focus();
+        expect(h.probe).toHaveBeenCalledTimes(2);
+      });
+      expect(h.row().availability).toBe('trial');
+    });
+
+    test('becomes unavailable when playing it finds its release gone', () => {
+      const h = withKept(async () => undefined);
+      h.keeper.noteLoadFailure(h.row(), new FetchNetworkError('offline'));
+      expect(h.row().availability).toBe('trial');
+      h.keeper.noteLoadFailure(h.row(), new FetchStatusError('missing', 404));
+      expect(h.row().availability).toBe('unavailable');
+    });
+  });
+
+  test("notes a linked release's chart as the Registry chart it was loaded from", () => {
+    const release = {
+      folder: 'registry/r1',
+      manifest: {
+        issuer: origin,
+        releaseId: uuid(1),
+        charts: [{ chartId: uuid(101), sourcePath: 'song1/a.bms' }, { sourcePath: 'song1/b.bms' }],
+      },
+    };
+    const ids = releaseChartRowIds(release, [
+      { id: 'path-a', chartPath: 'registry/r1/song1/a.bms' },
+      { id: 'path-b', chartPath: 'registry/r1/song1/b.bms' },
+    ]);
+    // A chart without a Chart ID keeps its own id.
+    expect([...ids]).toEqual([['path-a', rowId(1)]]);
+    // So does one listed by its Registry id already.
+    expect(releaseChartRowIds(release, [{ id: rowId(1), chartPath: 'registry/r1/song1/a.bms' }]).size).toBe(0);
   });
 
   test('looks up a favourite from another device on the Registry once the library is read, and only there', async () => {
