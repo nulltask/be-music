@@ -52,6 +52,30 @@ export function proxyUploadBadge(t: BrowseText): TemplateResult {
   >`;
 }
 
+/**
+ * The same badge in a list row. A wide screen shows it before the row's actions (`end`); a narrow one leads the
+ * details with its short form (`details`), so the actions leave the title its room and the details their first
+ * items. The details line clips a tooltip, so that one names the badge and its hint as its title.
+ */
+function proxyUploadRowBadge(t: BrowseText, placement: 'end' | 'details'): TemplateResult {
+  // The narrow badge leads the first detail instead of being one, so a wide screen shows no separator before it.
+  return placement === 'end'
+    ? html`<span
+        class="badge hidden sm:inline-flex"
+        data-variant="outline"
+        data-proxy-upload="end"
+        data-tooltip=${t.proxyUploadHint}
+        >${t.proxyUpload}</span
+      >`
+    : html`<span
+        class="badge me-1.5 px-1.5 py-0 align-middle sm:hidden"
+        data-variant="outline"
+        data-proxy-upload="details"
+        title=${`${t.proxyUpload}: ${t.proxyUploadHint}`}
+        >${t.proxyUploadShort}</span
+      >`;
+}
+
 /** A file a list row offers in its download menu. */
 export interface DownloadChoice {
   label: string;
@@ -124,7 +148,7 @@ function trackRowActions(
       : track.archives?.originalArchive === archive
         ? t.downloadOriginals(formatBytes(archive.size))
         : t.downloadCompact(formatBytes(archive.size));
-  return html`${track.proxyUpload === true ? proxyUploadBadge(t) : nothing}${
+  return html`${track.proxyUpload === true ? proxyUploadRowBadge(t, 'end') : nothing}${
       archive === undefined
         ? nothing
         : html`<a
@@ -307,7 +331,9 @@ export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): 
     href: trackPath(track.publisher, track.id),
     titleHint: track.title,
     details: [
-      track.artist,
+      track.proxyUpload === true
+        ? html`${proxyUploadRowBadge(browseText(locale), 'details')}${track.artist}`
+        : track.artist,
       ...chartSummaryDetails(browseText(locale), track.charts),
       track.genre,
       publisherAnchor(track.publisher, issuer),
@@ -744,7 +770,9 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
               href: entry.href,
               titleHint: entry.title,
               details: [
-                entry.artist,
+                entry.proxyUpload === true
+                  ? html`${proxyUploadRowBadge(browse, 'details')}${entry.artist}`
+                  : entry.artist,
                 ...chartSummaryDetails(browse, entry.charts),
                 entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
               ],
