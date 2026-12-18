@@ -1187,6 +1187,62 @@ describe('the built-in screen’s categories', () => {
     expect(session.focused()).toMatchObject({ kind: 'chart', chart: { id: 'b' } });
   });
 
+  /** An empty library with the Registry's offer: `starter` and `newest` charts, the newest read further. */
+  const offered = (starter: number, newest: number, reading: { starter?: boolean; newest?: boolean } = {}) => ({
+    ...makeCollection([]),
+    categories: {
+      explore: {
+        starter: {
+          charts: Array.from({ length: starter }, (_, i) => makeChart(`s${i}`, 'reg')),
+          loading: reading.starter,
+        },
+        newest: {
+          charts: Array.from({ length: newest }, (_, i) => makeChart(`n${i}`, 'reg')),
+          loading: reading.newest,
+          moreId: 'newest',
+        },
+      },
+    },
+  });
+
+  it('opens an empty library on the starter set, listed while it is read, and keeps the place as it arrives', () => {
+    const { session, advance } = createSession({ policy, library: offered(0, 0, { starter: true, newest: true }) });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Starter' });
+    expect(focusedTitle(advance(16))).toBe('Starter');
+    session.setLibrary(offered(3, 0, { newest: true }));
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Starter' });
+    // A library with charts in it opens on the root, as before.
+    const { session: filled } = createSession({ policy });
+    expect(filled.snapshot().folderPath).toEqual([]);
+  });
+
+  it('asks the host for the next part as the cursor nears the end, once per place', () => {
+    const more = vi.fn();
+    const library = offered(0, 30);
+    const { session, advance, intent } = createSession({
+      policy,
+      library,
+      browse: { folderPath: ['Discover the Registry', 'New'], cursors: [0, 0, 0] },
+      on: { more },
+    });
+    advance(16);
+    expect(more).not.toHaveBeenCalled();
+    // Up from the first bar wraps to the last: the next part is asked for at once, and once.
+    intent({ type: 'browse', command: { type: 'move', delta: -1 } });
+    advance(16);
+    advance(16);
+    expect(more).toHaveBeenCalledExactlyOnceWith('newest');
+    // Moving on asks again (a part that could not be read is tried again); while it is read, nothing is asked.
+    intent({ type: 'browse', command: { type: 'move', delta: -1 } });
+    advance(16);
+    expect(more).toHaveBeenCalledTimes(2);
+    session.setLibrary(offered(0, 30, { newest: true }));
+    intent({ type: 'browse', command: { type: 'move', delta: -1 } });
+    advance(16);
+    expect(more).toHaveBeenCalledTimes(2);
+    expect(session.frame(48).entries.at(-1)).toMatchObject({ folder: { kind: 'loading' } });
+  });
+
   it('carries a chart over from another family’s tree', () => {
     const { session } = createSession({
       policy,

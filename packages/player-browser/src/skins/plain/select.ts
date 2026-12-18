@@ -404,7 +404,12 @@ function drawRow(
 ): void {
   const dim = nowMs !== undefined ? TEXT : MUTED;
   if (entry.kind === 'folder') {
-    text(ctx, `▸ ${entry.folder.label}`, x + 12, midY, { size: 12, weight: 700, maxWidth: w - 120, nowMs });
+    text(ctx, `${entry.folder.kind === 'loading' ? '…' : '▸'} ${entry.folder.label}`, x + 12, midY, {
+      size: 12,
+      weight: 700,
+      maxWidth: w - 120,
+      nowMs,
+    });
     text(ctx, describeFolderSize(entry.folder), x + w - 12, midY, { size: 11, color: dim, align: 'right' });
     return;
   }
@@ -447,7 +452,12 @@ function drawPortraitRow(
   const dim = nowMs !== undefined ? TEXT : MUTED;
   const textW = w - 56;
   if (entry.kind === 'folder') {
-    text(ctx, `▸ ${entry.folder.label}`, x + 12, midY - 8, { size: 13, weight: 700, maxWidth: w - 24, nowMs });
+    text(ctx, `${entry.folder.kind === 'loading' ? '…' : '▸'} ${entry.folder.label}`, x + 12, midY - 8, {
+      size: 13,
+      weight: 700,
+      maxWidth: w - 24,
+      nowMs,
+    });
     text(ctx, describeFolderSize(entry.folder), x + 12, midY + 9, { size: 10, color: dim });
     return;
   }
@@ -483,6 +493,9 @@ function entryLamp(frame: BeMusicSelectFrame, entry: LibraryEntry): BestRecordSu
 
 /** A folder bar's size: its charts, its courses for a course folder, or its folders for a folder of folders. */
 function describeFolderSize(folder: LibraryFolder): string {
+  // A folder still being read says so, and its loading bar counts nothing.
+  if (folder.kind === 'loading') return '';
+  if (folder.loading !== undefined) return folder.loading.label;
   if (folder.folders !== undefined) return `${folder.folders.length} folders`;
   return folder.courses !== undefined ? `${folder.courses.length} courses` : `${folder.charts.length} charts`;
 }

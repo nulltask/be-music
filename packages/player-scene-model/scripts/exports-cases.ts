@@ -262,6 +262,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.focusedCourse(BENCH_LIBRARY, BENCH_IN_FOLDER);
     },
   });
+  define('player-scene-model.browseWantsMore', {
+    run: () => {
+      sceneModelAPI.browseWantsMore(BENCH_LIBRARY, BENCH_IN_FOLDER);
+    },
+  });
   define('player-scene-model.isFavorite', {
     run: () => {
       sceneModelAPI.isFavorite(BENCH_IN_FOLDER, 'chart-0');
