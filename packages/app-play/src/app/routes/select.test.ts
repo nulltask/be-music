@@ -152,6 +152,12 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       titleMissingCourseStages: vi.fn(async () => {}),
       noteRecentChart: vi.fn(),
       explore: { more: vi.fn() } as unknown as SelectRouteDeps['library']['explore'],
+      tableCharts: {
+        more: vi.fn(() => false),
+        lookUp: vi.fn(),
+        choiceOf: vi.fn(),
+        choose: vi.fn(),
+      } as unknown as SelectRouteDeps['library']['tableCharts'],
       kept: { noteFavorites: vi.fn() } as unknown as SelectRouteDeps['library']['kept'],
     },
     records: {
@@ -211,6 +217,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     playStatusShown: vi.fn(() => false),
     showChartDiagnostics: vi.fn(),
     offerLibraryAdd: vi.fn(),
+    openTableChart: vi.fn(),
     setStatus: vi.fn<SelectRouteDeps['setStatus']>(),
     unlockReplayOptions: vi.fn<SelectRouteDeps['unlockReplayOptions']>(),
     rememberHiSpeed: vi.fn<SelectRouteDeps['rememberHiSpeed']>(),
@@ -537,6 +544,29 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(chart);
     focus?.(undefined);
     expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(undefined);
+  });
+
+  test("a difficulty table's chart the library lacks is looked up on focus and offers its choice when decided", async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { on } = lastMade(h).options;
+    const { tableCharts } = h.deps.library;
+    const looking = { ...chartEntry('t'), availability: 'looking' as const };
+    on.focus?.({ kind: 'chart', chart: looking });
+    expect(tableCharts.lookUp).toHaveBeenCalledWith(looking);
+    expect(on.start({ kind: 'chart', chart: looking }, { autoPlay: false })).toBe(false);
+    expect(h.deps.openTableChart).not.toHaveBeenCalled();
+    const choice = { song: { level: '1', md5: 'a'.repeat(32) }, entries: [] };
+    vi.mocked(tableCharts.choiceOf).mockReturnValue(choice);
+    const candidates = { ...looking, availability: 'candidates' as const };
+    expect(on.start({ kind: 'chart', chart: candidates }, { autoPlay: false })).toBe(false);
+    expect(h.deps.openTableChart).toHaveBeenCalledWith(choice, expect.any(Function));
+    // A table folder's song list goes to the tables; any other id to the Registry's newest releases.
+    vi.mocked(tableCharts.more).mockReturnValueOnce(true);
+    on.more?.('table-songs:https://example.com/t');
+    on.more?.('registry-newest');
+    expect(h.deps.library.explore.more).toHaveBeenCalledTimes(1);
+    expect(h.deps.library.explore.more).toHaveBeenCalledWith('registry-newest');
   });
 
   test('a focused course asks the library to title the stages it is missing; a chart does not', async () => {

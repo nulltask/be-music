@@ -64,6 +64,7 @@ import { confirmSkinDrop, promptSkinDrop } from '../ui/skin-drop-prompt.ts';
 import { showPlayOptionMismatch } from '../ui/play-option-mismatch.ts';
 import { showMissingReplayCharts } from '../ui/replay-missing.ts';
 import { showMissingCourseStages } from '../ui/course-missing.ts';
+import { openTableChartDialog } from '../ui/table-chart-dialog.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
 import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements, SkinFamilyOverride } from '../types.ts';
@@ -580,6 +581,7 @@ export class PlayApp {
       },
       replaySlots: this.replaySlots,
       replaySlotsPanel: this.replaySlotsPanel,
+      openTableChart: (choice, pick) => openTableChartDialog(choice, pick),
       offerLibraryAdd: (chart) =>
         this.libraryAddPanel.show(chart && libraryAddOffer(chart, this.library, pageRegistryOrigin())),
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),

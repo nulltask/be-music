@@ -182,8 +182,10 @@ describe('buildLibraryCategories', () => {
       favorites: NO_FAVORITES,
       packages: [{ label: 'Empty', charts: [] }],
       sources: [{ label: 'server', kind: 'bemuse-server', charts: [], disabled: true }],
+      // A difficulty table whose song list is read when its folder is opened.
+      tables: [{ label: 'Table', kind: 'difficulty-table', charts: [], folders: [], moreId: 'table-songs:t' }],
     });
-    expect(labels(root)).toEqual([LABELS.library, LABELS.sources]);
+    expect(labels(root)).toEqual([LABELS.library, LABELS.tables, LABELS.sources]);
   });
 });
 

@@ -39,7 +39,22 @@ export interface LibraryChart {
     durationMs?: number;
     bpm?: { initial: number; min: number; max: number };
   };
+  /**
+   * How a chart that is not one of the library's is played, when it is not: `trial`, a Be-Music Registry chart tried
+   * without adding it; `candidates`, a difficulty table's chart several Registry releases deliver, one of which the
+   * player picks first; `looking`, a table's chart the Registry is being asked for; `unresolved`, a table's chart found
+   * nowhere. Only a `trial` chart starts a play ({@link canStartChart}).
+   */
+  availability?: 'trial' | 'candidates' | 'looking' | 'unresolved';
   chart: BeMusicJSON;
+}
+
+/**
+ * Whether deciding `chart` starts a play: one of the library's or a Registry chart tried. A difficulty table's chart
+ * still to pick, to find, or found nowhere does not; its host says what to do instead.
+ */
+export function canStartChart(chart: Pick<LibraryChart, 'availability'>): boolean {
+  return chart.availability === undefined || chart.availability === 'trial';
 }
 
 /**
