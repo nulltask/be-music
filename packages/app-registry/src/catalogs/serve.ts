@@ -85,7 +85,7 @@ async function serveBemuseCatalog(c: AppContext, target: CatalogTarget): Promise
   return new Response(object.body, { headers: catalogHeaders(etag) });
 }
 
-const NATIVE_TYPES = new Set(['artist', 'team', 'package', 'track']);
+const NATIVE_TYPES = new Set(['artist', 'team', 'package', 'track', 'chart']);
 
 /** `/v0/catalogs/:type/:id`: the native subscription catalogs. */
 export function mountCatalogRoutes(v0: Hono<AppEnv>): void {

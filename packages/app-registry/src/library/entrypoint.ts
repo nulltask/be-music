@@ -10,6 +10,7 @@ import { createApp } from '../app.ts';
 import type { Env } from '../env.ts';
 import { catalogStatsPage } from './chart-stats.ts';
 import { chartTracks, coursesByFingerprint, publishedTables, TABLE_FILE_PATH } from './scoreboard-reads.ts';
+import { libraryReasons, type LibraryReason } from './contains.ts';
 import { run, target, type LibraryResult } from './rpc.ts';
 import {
   listSubscriptions,
@@ -84,6 +85,13 @@ export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLi
     id: string,
   ): Promise<LibraryResult<{ subscription: SubscriptionView; created: boolean }>> {
     return run(accountSub, () => subscribe(this.context(), accountSub, ...target(type, id)));
+  }
+
+  async libraryReasons(accountSub: string, type: string, id: string): Promise<LibraryResult<LibraryReason[]>> {
+    return run(accountSub, () => {
+      const [kind, targetId] = target(type, id);
+      return libraryReasons(this.context(), accountSub, { kind, id: targetId });
+    });
   }
 
   async unsubscribe(accountSub: string, type: string, id: string): Promise<LibraryResult<null>> {

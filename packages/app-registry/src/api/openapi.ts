@@ -157,7 +157,7 @@ export function registryOpenAPI(origin: string) {
         get: {
           summary: 'Read a page of the selected catalog',
           parameters: [
-            path('type', { enum: ['artist', 'team', 'package', 'track'] }),
+            path('type', { enum: ['artist', 'team', 'package', 'track', 'chart'] }),
             path('id'),
             query('cursor'),
             ifNoneMatch,
