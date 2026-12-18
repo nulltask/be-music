@@ -70,6 +70,11 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
     label: 'Loading',
     drawing: svg`<path d="M21 12a9 9 0 1 1-6.219-8.56" />`,
   },
+  // Lucide's minus: a bar heading a part of the search results.
+  section: {
+    label: 'Section',
+    drawing: svg`<path d="M5 12h14" />`,
+  },
   package: {
     label: 'Package',
     drawing: svg`<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><polyline points="3.29 7 12 12 20.71 7" /><path d="m7.5 4.27 9 5.15" />`,
