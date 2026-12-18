@@ -2,7 +2,7 @@ import { catalogStatsPage } from '../library/chart-stats.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { artistAvatarURL, metadataLabel, publisherPath, trackPath } from '../browse/browse.ts';
 import type { Env } from '../env.ts';
-import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
+import { draftSteps, TEST_CHART, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 import { embedCode, listHref } from './browse-pages.ts';
 import { authorSectionOf, sectionOf } from './layout.ts';
@@ -30,9 +30,11 @@ async function published(
   visibility = 'public',
   publisherId?: string,
   role?: 'author' | 'licensed-distributor',
+  files?: Record<string, string>,
 ) {
   const draft = await steps.readyDraft(as, {
     ...(publisherId === undefined ? {} : { publisherId }),
+    ...(files === undefined ? {} : { files }),
     ...(role === undefined ? {} : { role }),
     rights: WEB_ONLY,
     config: { track: { title, artist: as, genre: 'TEST' } },
@@ -261,6 +263,15 @@ describe('public pages', () => {
     // Newest first, each with the link that opens its release in the player.
     expect(tracks.indexOf('Other Gamma')).toBeLessThan(tracks.indexOf('Browse Alpha'));
     expect(tracks).toContain(`href="https://play.be-music.app/?release=${alpha.release.id}"`);
+    // Each row says what its charts offer: their key modes, and no level where the charts give none.
+    expect(tracks).toMatch(/>7KEY</);
+    expect(tracks).not.toMatch(/>Level /);
+    await published('browse-ann', 'Leveled Kappa', 'public', undefined, undefined, {
+      'song/easy.bms': `${TEST_CHART}\n#PLAYLEVEL 3`,
+      'song/hard.bms': `${TEST_CHART}\n#PLAYLEVEL 12`,
+      'song/kick.wav': 'RIFF',
+    });
+    expect(await text('/tracks?q=leveled%20kappa')).toMatch(/>Level 3–12</);
     const searched = await text('/tracks?q=ｂｒｏｗｓｅ%20BETA');
     expect(searched).toContain('Browse Beta');
     expect(searched).not.toContain('Browse Alpha');

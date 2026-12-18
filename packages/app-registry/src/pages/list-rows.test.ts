@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vite-plus/test';
 import type { CourseView } from '../courses/courses.ts';
 import type { PackageView } from '../packages/packages.ts';
 import type { TableView } from '../tables/tables.ts';
-import { artistRow, courseRow, packageRow, tableRow } from './browse-pages.ts';
+import { artistRow, chartSummaryDetails, courseRow, packageRow, tableRow } from './browse-pages.ts';
+import { browseText } from './browse-text.ts';
 import { myCourseRow } from './course-pages.ts';
 import { draftRow } from './draft-pages.ts';
 import { myPackageRow } from './package-pages.ts';
@@ -113,5 +114,22 @@ describe('Studio list rows', () => {
     } as const;
     expect(renderHTML(draftRow('en', draft, undefined))).toContain('Ann');
     expect(renderHTML(draftRow('en', draft, undefined, undefined, owner.id))).not.toContain('Ann');
+  });
+});
+
+describe('a track’s chart summary', () => {
+  const t = browseText('en');
+  test('names the key modes and the level span', () => {
+    expect(chartSummaryDetails(t, { modes: ['7', '14'], level: { min: 3, max: 12 } })).toEqual([
+      '7KEY / 14KEY',
+      'Level 3–12',
+    ]);
+    expect(chartSummaryDetails(t, { modes: ['9-pms'], level: { min: 5, max: 5 } })).toEqual(['9KEY', 'Level 5']);
+    expect(browseText('ja').level).toBe('レベル');
+  });
+
+  test('says nothing a track’s charts do not give', () => {
+    expect(chartSummaryDetails(t, { modes: [], level: null })).toEqual([null, null]);
+    expect(chartSummaryDetails(t, undefined)).toEqual([]);
   });
 });

@@ -20,6 +20,7 @@ import { searchCourses, type CourseView } from '../courses/courses.ts';
 import { searchTables } from '../tables/tables.ts';
 import { MAX_PAGE_SIZE } from '../publishers/publishers.ts';
 import type { TrackListing } from '../browse/browse.ts';
+import { summarizeCharts } from '../browse/chart-summary.ts';
 import { formatBytes } from './format.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { ADD_ON_POLICIES } from '../db/schema.ts';
@@ -315,6 +316,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `package:${pkg.id}` }),
         archives: archives.get(entry.releaseId),
         proxyUpload: proxies.has(entry.releaseId),
+        charts: summarizeCharts(entry.charts ?? []),
       })),
     });
   });
@@ -370,6 +372,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
           archives: archives.get(entry.releaseId),
           proxyUpload: proxies.has(entry.releaseId),
+          charts: summarizeCharts(entry.charts ?? []),
         })),
       });
     };
