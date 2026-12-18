@@ -67,6 +67,14 @@ describe('buildLibraryCategories', () => {
     ]);
   });
 
+  test('lists the courses played lately in a folder of their own in Recent, in their order', () => {
+    const courses = [makeCourse('second'), makeCourse('first')];
+    const root = buildLibraryCategories({ charts: [], favorites: NO_FAVORITES, recentCourses: courses });
+    const recent = root.find((folder) => folder.kind === 'recent');
+    expect(labels(recent?.folders)).toEqual([LABELS.recentCourses]);
+    expect(recent?.folders?.[0]).toMatchObject({ courses, ordered: true });
+  });
+
   test('lists a chart played lately that can no longer be reached by the row standing for it', () => {
     const here = makeChart('here', 'Pack/A');
     const gone = makeChart('gone', 'Gone', { availability: 'unavailable' });
