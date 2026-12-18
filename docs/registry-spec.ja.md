@@ -267,7 +267,7 @@ sequenceDiagram
 ```
 
 - GETのaddリンクで自動的に購読を作らない。対象情報を表示し明示的操作で更新する。未サインイン時はサインイン後に同じ追加確認へ戻す。redirect先は内部許可パスのみ。重複登録は冪等、フォロー解除は対象を指定して削除する。ゲストはローカルファイル再生と公開テストプレイを継続できるが、永続購読にはAccount（guest を含む）を使う（v0の方針）。PlayerはRegistry APIを、Scoreboardと同様にAccountsのアクセストークン（Registry を audience とする）で呼ぶ。
-- アーティスト購読は本人名義の検索可能な公開Distributionの最新リリース、チーム購読はチーム名義の同等リリース、Track購読は当該Trackの公開Distributionの最新リリース、Package購読は最新Editionの固定収録を表示する。チームメンバーの個人曲は自動的に含めない。Packageに含まれる外部アーティストを自動フォローしない。
+- アーティスト購読は本人名義の検索可能な公開Distributionの最新リリース、チーム購読はチーム名義の同等リリース、Track購読は当該Trackの公開Distributionの最新リリース、Package購読は最新Editionの固定収録を表示する。譜面購読（`chart`、論理的な譜面のID）は、その譜面のDistributionの最新リリースをその譜面に絞って表示する。最新リリースがその譜面を含まなくなると何も表示しない（[ADR 0061](./adr/0061-registry-chart-subscriptions.ja.md)）。`GET /v0/me/library/contains?type=&id=` は、対象がAccountのライブラリにある理由として、それをもたらす購読をすべて返す。譜面は、譜面自身の購読、その楽曲がライブラリにある理由、または現在のEditionでその譜面を選んでいるPackageによってライブラリに入る。チームメンバーの個人曲は自動的に含めない。Packageに含まれる外部アーティストを自動フォローしない。
 - Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じリリース/Chartを取得した場合、全譜面の一覧では `(issuer, releaseId, chartId)` をキーに重複排除し、所属アーティスト・チーム・Packageをバッジ・フィルタとして保持する。同じChart SHA-256やchart fingerprintでも素材またはリリースが異なるものは自動統合しない。作品集の固定旧版とアーティストの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
 - 購読直後・Player起動時・foreground復帰時・手動Refresh時に再検証し、プレイ中はリストや譜面を差し替えない。初期は表示中60秒間隔（設定値）でも変更を検知する。ETag/304を使い、カタログの変更はページングで取得する。WebSocketは不要。新規追加、更新、利用不可を表示する。オフライン時は前回取得時刻とstale状態を表示し、停止状態を確認できないキャッシュを新規オンライン配信と扱わない。
 - カタログとメタデータだけを登録時に取得し、キー音・BGA等は選曲時に必要分を取得する。キャッシュは既存の Cache Storage 方式（`services/remote-cache.ts`、`bemuse-chunk-store.ts`）に倣い、容量制限とLRU、利用者による削除を用意する。購読解除はプレイ履歴・スコア・他の購読経由の曲を削除しない。公開停止された曲は新規取得を拒否し履歴からは削除しない。購入・限定公開アクセスの権利は購読で付与しない。
@@ -283,7 +283,7 @@ BMS Release Manifest（§4）は個別リリース用。購読対象のカタロ
 interface BMSLibraryCatalogV0 {
   schemaVersion: '0.0.0';
   issuer: string; // HTTPS origin
-  target: { type: 'artist' | 'team' | 'package' | 'track'; id: UUID; name: string };
+  target: { type: 'artist' | 'team' | 'package' | 'track' | 'chart'; id: UUID; name: string };
   revision: number;
   editionId?: UUID; // package only
   updatedAt: DateTime;
@@ -979,9 +979,10 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | POST           | `/v0/packages/:id/publish` / `/v0/packages/:id/yank`                                                  | Edition公開・Package停止                                                                                                                                                  |
 | GET            | `/v0/packages/:id/editions/:revision`                                                                 | 公開Edition情報（現在の配信許可を適用）                                                                                                                                   |
 | GET/PUT/DELETE | `/v0/releases/:id/package-grants` / `/v0/releases/:id/package-grants/:packageId`                      | 収録許諾管理（発行者限定、全公開Package許可は設定API）                                                                                                                    |
-| GET            | `/v0/catalogs/:type/:id?cursor=`                                                                      | native購読用カタログ（artist/team/package/track）                                                                                                                         |
+| GET            | `/v0/catalogs/:type/:id?cursor=`                                                                      | native購読用カタログ（artist/team/package/track/chart）                                                                                                                   |
 | GET            | `/v0/me/subscriptions`                                                                                | サインイン中のAccountの購読一覧                                                                                                                                           |
 | PUT/DELETE     | `/v0/me/subscriptions/:type/:id`                                                                      | 購読登録・解除（冪等）                                                                                                                                                    |
+| GET            | `/v0/me/library/contains?type=&id=`                                                                   | 対象がサインイン中のAccountのライブラリにある理由（どの購読によるか）                                                                                                     |
 | GET            | `/bemuse/artists/:id/index.json` / `/bemuse/teams/:id/index.json` / `/bemuse/packages/:id/index.json` | 主体・PackageごとのBemuse互換カタログ                                                                                                                                     |
 | GET            | `/v0/tracks?q=&cursor=&limit=`                                                                        | 公開楽曲検索、タグ・作者・モード等で絞り込み                                                                                                                              |
 | GET            | `/v0/tracks/:trackId`                                                                                 | 公開楽曲詳細、利用可能なdistributionと譜面                                                                                                                                |

@@ -134,6 +134,13 @@
       "when": 1797332621678,
       "tag": "0018_visibility_private",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797600306833,
+      "tag": "0019_chart_subscriptions",
+      "breakpoints": true
     }
   ]
 }

@@ -32,7 +32,7 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
   プレイの非表示、コース、そのランキングと自分の順位。コースとルールセットごとのベスト（トロフィーのベストを含む）を持ちます。
 - `GET /api/v0/openapi.json`: OpenAPI 3.1 のドキュメント。ルートの valibot スキーマ（`src/api/schemas.ts`）から生成します。リファレンスページは `/api-reference` です。コピーを [`openapi.json`](./openapi.json) としてコミットしており、古くなるとテストが失敗します。API を変えたら `vp test run -u` で更新してください。
 
-- `GET /api/v0/library/subscriptions` と `PUT`/`DELETE /api/v0/library/subscriptions/:type/:id`: サインイン中の Account の Be-Music Registry のサブスクリプション。`REGISTRY` service binding を通じて Registry の `RegistryLibrary` エントリポイントに渡します。サインインしていなければ 401、ゲストなら 403、binding がなければ 503 を返します。
+- `GET /api/v0/library/subscriptions`、`PUT`/`DELETE /api/v0/library/subscriptions/:type/:id`、`GET /api/v0/library/contains?type=&id=`: サインイン中の Account の Be-Music Registry のサブスクリプションと、対象がライブラリにある理由。`REGISTRY` service binding を通じて Registry の `RegistryLibrary` エントリポイントに渡します。サインインしていなければ 401、ゲストなら 403、binding がなければ 503 を返します。
 - `ScoreboardCharts` エントリポイントは、Registry の `SCOREBOARD` service binding に、ファイルハッシュの別名から分かる譜面 fingerprint を返します。これで、Registry にない譜面を含む Registry のコースも、このランキングを共有できます。Registry の楽曲ページとドラフトページのために、公開一覧にある譜面の chartset と LR2 でのプレイ数も返します。
 - 譜面ページとコースページには、Registry で公開されている楽曲やコースを表示します。1 時間ごとの Cron Trigger は、Registry が公開している難易度表も取り込みます。どちらも `REGISTRY` binding を通します（[ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.ja.md)）。
 

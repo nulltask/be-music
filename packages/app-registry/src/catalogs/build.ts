@@ -21,7 +21,10 @@ export interface CatalogContext {
   now: () => number;
 }
 
-/** A catalog: its kind and the ID of the Publisher or Track it lists (`''` for the global Bemuse catalog). */
+/**
+ * A catalog: its kind and the ID of the Publisher, Track, Package or logical chart it lists (`''` for the global
+ * Bemuse catalog).
+ */
 export interface CatalogTarget {
   kind: CatalogKind;
   id: string;
@@ -136,6 +139,7 @@ export async function packageDraftCatalog(
  */
 async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promise<ListedRow[]> {
   if (isPackage(target)) return packageReleases(ctx, target);
+  if (target.kind === 'chart') return chartRelease(ctx, target.id);
   const conditions = [LISTED_RELEASE, `p.status = 'active'`];
   const params: string[] = [];
   if (target.kind === 'track') {
@@ -157,6 +161,25 @@ async function listedReleases(ctx: CatalogContext, target: CatalogTarget): Promi
   return rows.results;
 }
 
+/**
+ * The latest listed Release of a logical chart's Distribution, narrowed to that chart, while it still delivers the
+ * chart (docs/registry-spec.md section 3.5, ADR 0061): a chart subscription follows the Distribution's updates as a
+ * Track subscription does, and lists nothing once the latest Release drops the chart.
+ */
+export async function chartRelease(ctx: CatalogContext, chartId: string): Promise<ListedRow[]> {
+  const rows = await ctx.env.DB.prepare(
+    `select ${LISTED_COLUMNS}, ?2 as selected_chart_ids_json
+     from distributions d join releases r on r.id = d.current_release_id join tracks t on t.id = d.track_id
+       join publishers p on p.id = d.publisher_id
+     where ${LISTED_RELEASE} and p.status = 'active' and exists (
+       select 1 from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+       where rc.release_id = r.id and cr.chart_id = ?1)`,
+  )
+    .bind(chartId, JSON.stringify([chartId]))
+    .all<ListedRow>();
+  return rows.results;
+}
+
 /** The name a native catalog gives its target, or `undefined` when the target does not exist (or is suspended). */
 export async function catalogTargetName(ctx: CatalogContext, target: CatalogTarget): Promise<string | undefined> {
   if (target.kind === 'bemuse') return 'Be-Music Registry';
@@ -168,6 +191,14 @@ export async function catalogTargetName(ctx: CatalogContext, target: CatalogTarg
       .bind(target.id)
       .first<{ name: string }>();
     return pkg?.name;
+  }
+  if (target.kind === 'chart') {
+    const chart = await ctx.env.DB.prepare(
+      'select t.title as name from charts c join tracks t on t.id = c.track_id where c.id = ?',
+    )
+      .bind(target.id)
+      .first<{ name: string }>();
+    return chart?.name;
   }
   const row =
     target.kind === 'track'
@@ -254,7 +285,7 @@ function nativeSnapshot(
   return {
     schemaVersion: CATALOG_SCHEMA_VERSION,
     issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
-    target: { type: target.kind as 'artist' | 'team' | 'package' | 'track', id: target.id, name },
+    target: { type: target.kind as 'artist' | 'team' | 'package' | 'track' | 'chart', id: target.id, name },
     revision,
     ...(editionId === undefined ? {} : { editionId }),
     updatedAt: new Date(ctx.now()).toISOString(),
@@ -392,8 +423,8 @@ export const catalogsOfPackage = (packageId: string): CatalogTarget[] => [
 ];
 
 /**
- * The catalogs a Release's publication change affects: its Publisher's and Track's, native and Bemuse, and those of
- * every Package whose latest Edition lists it.
+ * The catalogs a Release's publication change affects: its Publisher's and Track's, native and Bemuse, those of every
+ * Package whose latest Edition lists it, and the chart catalogs built so far of the charts its Distribution delivers.
  */
 export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string): Promise<CatalogTarget[]> {
   const affected = `select r.id from releases r join drafts ad on ad.id = r.draft_id
@@ -411,6 +442,17 @@ export async function catalogsOfRelease(ctx: CatalogContext, releaseId: string):
   )
     .bind(releaseId)
     .all<{ publisher_id: string; track_id: string; kind: 'artist' | 'team' }>();
+  // The chart catalogs built so far of every chart the Distributions ever delivered: an update may add or drop one.
+  const charts = await ctx.env.DB.prepare(
+    `select g.target_id from catalog_generations g where g.target_kind = 'chart' and g.target_id in (
+       select cr.chart_id from releases r join release_charts rc on rc.release_id = r.id
+         join chart_revisions cr on cr.id = rc.chart_revision_id
+       where r.distribution_id in (select distribution_id from releases where id in (${affected})))
+     order by g.target_id`,
+  )
+    .bind(releaseId)
+    .all<{ target_id: string }>();
+  for (const { target_id } of charts.results) targets.push({ kind: 'chart', id: target_id });
   for (const row of rows.results) {
     targets.push(
       { kind: row.kind, id: row.publisher_id },
