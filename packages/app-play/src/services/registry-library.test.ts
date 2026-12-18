@@ -5,7 +5,9 @@ import {
   deleteSubscription,
   fetchRegistryCourse,
   fetchRegistryTable,
+  fetchLibraryReasons,
   fetchSubscriptions,
+  otherLibraryReasons,
   libraryAddPath,
   libraryReleases,
   parseLibraryAddURL,
@@ -72,6 +74,36 @@ describe('parseLibraryAddURL', () => {
     expect(catalogURLOf('https://registry.example/', { type: 'track', id: ID })).toBe(
       `https://registry.example/v0/catalogs/track/${ID}`,
     );
+  });
+});
+
+describe('library reasons', () => {
+  test('ask the player origin why a target is in the library, keeping well-formed reasons', async () => {
+    const urls: string[] = [];
+    const reasons = [
+      { kind: 'chart', id: ID, name: 'Song' },
+      { kind: 'package', id: 'p', name: 'Pack' },
+      { kind: 'user', id: 'u', name: 'Nope' },
+      { kind: 'artist', id: 'a' },
+    ];
+    const answer = await fetchLibraryReasons({ type: 'chart', id: ID }, async (url: string) => {
+      urls.push(url);
+      return json({ reasons });
+    });
+    expect(answer).toEqual({ ok: true, value: reasons.slice(0, 2) });
+    expect(urls.map((url) => url.replace('http://localhost', ''))).toEqual([
+      `/api/v0/library/contains?type=chart&id=${ID}`,
+    ]);
+    expect(await fetchLibraryReasons({ type: 'chart', id: ID }, async () => json({}, 401))).toEqual({
+      ok: false,
+      failure: 'sign-in-required',
+    });
+  });
+
+  test("leave out the target's own subscription for what keeps it in the library", () => {
+    const own = { kind: 'chart', id: ID, name: 'Song' } as const;
+    const pack = { kind: 'package', id: ID, name: 'Pack' } as const;
+    expect(otherLibraryReasons([own, pack], { type: 'chart', id: ID })).toEqual([pack]);
   });
 });
 

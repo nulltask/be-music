@@ -8,12 +8,15 @@ import {
   deleteSubscription,
   fetchRegistryCourse,
   fetchRegistryTable,
+  fetchLibraryReasons,
   fetchSubscriptions,
   isSubscriptionRequest,
   libraryAddPath,
   putSubscription,
+  otherLibraryReasons,
   readCatalog,
   type LibraryAddRequest,
+  type LibraryReason,
   type LibraryFailure,
   type SubscriptionRequest,
 } from './services/registry-library.ts';
@@ -45,6 +48,12 @@ const TEXT = {
     follow: 'Add to library',
     following: 'In your library.',
     unfollow: 'Remove from library',
+    reason: (kind: string, name: string) => `${kind} “${name}”`,
+    reasonSeparator: ', ',
+    through: (reasons: string) => `In your library through ${reasons}.`,
+    removeKeeps: (reasons: string) => `It stays in your library through ${reasons}.`,
+    removeGone: 'This takes it out of your library. Records, replays, favourites and recent plays stay.',
+    keep: 'Keep',
     add: 'Add',
     added: 'Already in your library.',
     cancel: 'Close',
@@ -82,6 +91,12 @@ const TEXT = {
     follow: 'ライブラリに追加',
     following: 'ライブラリにあります。',
     unfollow: 'ライブラリから外す',
+    reason: (kind: string, name: string) => `${kind}『${name}』`,
+    reasonSeparator: '、',
+    through: (reasons: string) => `ライブラリにあります（${reasons}）。`,
+    removeKeeps: (reasons: string) => `${reasons}にも含まれているため、外してもライブラリに残ります。`,
+    removeGone: 'ライブラリから外します。記録、リプレイ、お気に入り、最近のプレイは消えません。',
+    keep: 'やめる',
     add: '追加',
     added: 'ライブラリに入っています。',
     cancel: '閉じる',
@@ -115,7 +130,17 @@ export interface LibraryAddActions {
 
 type DialogState =
   | { kind: 'loading' }
-  | { kind: 'ready'; name: string; detail: string; done: boolean; busy: boolean }
+  | {
+      kind: 'ready';
+      name: string;
+      detail: string;
+      done: boolean;
+      busy: boolean;
+      /** The other subscriptions that bring the target in, which removing its own leaves (select-library spec §5.4). */
+      others: readonly LibraryReason[];
+      /** Asking before removing the target's own subscription. */
+      confirming: boolean;
+    }
   | { kind: 'failed'; failure: AddFailure; name?: string };
 
 /** What a target is to the dialog once loaded: its name, a line about it, whether it is in already, and the change. */
@@ -123,6 +148,8 @@ interface Target {
   name: string;
   detail: string;
   done: boolean;
+  /** The other subscriptions that bring it into the library; empty for a Course or a table. */
+  others: readonly LibraryReason[];
   /** Adds (`true`) or removes (`false`); a failure, or nothing when it went through. */
   toggle(on: boolean): Promise<AddFailure | undefined>;
 }
@@ -145,12 +172,14 @@ async function subscriptionTarget(
   } catch {
     return { failure: 'not-found' };
   }
-  const subscriptions = await fetchSubscriptions();
+  const [subscriptions, reasons] = await Promise.all([fetchSubscriptions(), fetchLibraryReasons(request)]);
   if (!subscriptions.ok) return { failure: subscriptions.failure, name };
   return {
     name,
     detail,
     done: subscriptions.value.some((item) => item.type === request.type && item.id === request.id),
+    // Without the reasons (a Scoreboard that cannot ask yet), the dialog says nothing about them.
+    others: reasons.ok ? otherLibraryReasons(reasons.value, request) : [],
     async toggle(follow) {
       const answer = follow ? await putSubscription(request) : await deleteSubscription(request);
       if (!answer.ok) return answer.failure;
@@ -175,6 +204,7 @@ async function listTarget(
       name: course.name,
       detail: t.stages(course.stages.length),
       done: actions.hasCourse(course),
+      others: [],
       toggle: async () => (actions.addCourse(course) ? undefined : 'needs-md5'),
     };
   }
@@ -185,6 +215,7 @@ async function listTarget(
     name,
     detail: tableURL,
     done: actions.hasTable(tableURL),
+    others: [],
     toggle: async () => ((await actions.addTable(tableURL)) ? undefined : 'not-imported'),
   };
 }
@@ -210,7 +241,7 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
     dialog.remove();
     // Leave the add link, so a reload does not ask again.
     history.replaceState(history.state, '', '/');
-    actions.closed(state.kind === 'ready' && state.done);
+    actions.closed(state.kind === 'ready' && (state.done || state.others.length > 0));
   };
   const set = (next: DialogState) => {
     state = next;
@@ -218,12 +249,17 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
   };
   const toggle = async (on: boolean) => {
     if (state.kind !== 'ready' || target === undefined) return;
-    const { name, detail } = state;
+    const { name } = state;
     set({ ...state, busy: true });
     const failure = await target.toggle(on);
     if (failure !== undefined) return set({ kind: 'failed', failure, name });
-    set({ kind: 'ready', name, detail, done: on, busy: false });
+    set({ ...state, done: on, busy: false, confirming: false });
   };
+  const confirming = (on: boolean) => {
+    if (state.kind === 'ready') set({ ...state, confirming: on });
+  };
+  const reasonsText = (reasons: readonly LibraryReason[]) =>
+    reasons.map((reason) => t.reason(t.kinds[reason.kind], reason.name)).join(t.reasonSeparator);
 
   const lead = subscription
     ? request.type === 'chart'
@@ -233,7 +269,21 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
       ? t.courseLead
       : t.tableLead;
 
-  function actionButtons(done: boolean, busy: boolean) {
+  function actionButtons(done: boolean, busy: boolean, asking: boolean) {
+    if (asking) {
+      return html`<button class="btn" data-variant="outline" type="button" @click=${() => confirming(false)}>
+          ${t.keep}
+        </button>
+        <button
+          class="btn"
+          data-variant="destructive"
+          type="button"
+          ?disabled=${busy}
+          @click=${() => void toggle(false)}
+        >
+          ${t.unfollow}
+        </button>`;
+    }
     if (!subscription) {
       return done
         ? nothing
@@ -245,7 +295,7 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
           data-variant="outline"
           type="button"
           ?disabled=${busy}
-          @click=${() => void toggle(false)}
+          @click=${() => confirming(true)}
         >
           ${t.unfollow}
         </button>`
@@ -260,10 +310,21 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
       return html`${state.name === undefined ? nothing : html`<p class="font-semibold">${state.name}</p>`}
         <p role="alert">${t.failures[state.failure]}</p>`;
     }
-    const { name, detail, done } = state;
+    const { name, detail, done, others } = state;
+    const status = state.confirming
+      ? others.length > 0
+        ? t.removeKeeps(reasonsText(others))
+        : t.removeGone
+      : done
+        ? subscription
+          ? t.following
+          : t.added
+        : others.length > 0
+          ? `${t.through(reasonsText(others))} ${lead}`
+          : lead;
     return html`<p class="font-semibold">${name}</p>
       <p class="text-sm break-all">${detail}</p>
-      <p class="text-muted-foreground text-sm">${done ? (subscription ? t.following : t.added) : lead}</p>`;
+      <p class="text-muted-foreground text-sm" role=${state.confirming ? 'alert' : nothing}>${status}</p>`;
   }
 
   function footer() {
@@ -279,7 +340,8 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
         }
       </footer>`;
     }
-    return html`<footer>${cancel} ${actionButtons(state.done, state.busy)}</footer>`;
+    if (state.confirming) return html`<footer>${actionButtons(state.done, state.busy, true)}</footer>`;
+    return html`<footer>${cancel} ${actionButtons(state.done, state.busy, false)}</footer>`;
   }
 
   function draw() {
@@ -315,6 +377,7 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
       });
     }
     target = loaded;
-    set({ kind: 'ready', name: loaded.name, detail: loaded.detail, done: loaded.done, busy: false });
+    const { name, detail, done, others } = loaded;
+    set({ kind: 'ready', name, detail, done, busy: false, others, confirming: false });
   })();
 }
