@@ -1,4 +1,5 @@
 import type { BeMusicCourseBestRecord, BeMusicDanRank, LibraryCourse, LibraryEntry } from './chart.ts';
+import type { BeMusicLang } from './types.ts';
 
 /**
  * Whether deciding a course bar starts it (`canStartCourse` of `@be-music/player-scene-model`): every stage is in the
@@ -53,29 +54,52 @@ export function browseEntryTitle(entry: LibraryEntry): string {
   return entry.folder.label;
 }
 
+/** The words of {@link browseEntryCount} and {@link describeCourseCard}, by language. */
+const ENTRY_COUNT_TEXT = {
+  en: {
+    newCourse: 'make a course',
+    randomMix: 'draw a course',
+    stages: (count: number) => `${count} stage${count === 1 ? '' : 's'}`,
+    random: 'random',
+    missing: (count: number) => `${count} missing`,
+    folders: (count: number) => `${count} folder${count === 1 ? '' : 's'}`,
+    courses: (count: number) => `${count} course${count === 1 ? '' : 's'}`,
+    charts: (count: number) => `${count} chart${count === 1 ? '' : 's'}`,
+  },
+  ja: {
+    newCourse: 'コースを作る',
+    randomMix: 'コースを抽選',
+    stages: (count: number) => `${count} ステージ`,
+    random: 'ランダム',
+    missing: (count: number) => `${count} 譜面なし`,
+    folders: (count: number) => `${count} フォルダ`,
+    courses: (count: number) => `${count} コース`,
+    charts: (count: number) => `${count} 譜面`,
+  },
+} as const satisfies Record<BeMusicLang, unknown>;
+
 /**
- * The count a row shows in place of a chart's facts: a folder's charts (or courses, for a course folder, or folders, for a
- * folder of folders), or a course's
- * stages with how many are missing from the collection (`random` for a random course, whose stages are drawn on start).
- * `undefined` for a chart row.
+ * The count a row shows in place of a chart's facts, in `lang` (English by default): a folder's charts (or courses, for
+ * a course folder, or folders, for a folder of folders), or a course's stages with how many are missing from the
+ * collection (`random` for a random course, whose stages are drawn on start). `undefined` for a chart row.
  */
-export function browseEntryCount(entry: LibraryEntry): string | undefined {
+export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'): string | undefined {
+  const text = ENTRY_COUNT_TEXT[lang];
   if (entry.kind === 'chart') return undefined;
   if (entry.kind === 'course') {
-    if (entry.course.newCourse === true) return 'make a course';
-    if (entry.course.randomMix === true) return 'draw a course';
-    const stages = entry.course.stages.length;
-    if (entry.course.random !== undefined) return `${stages} stage${stages === 1 ? '' : 's'} · random`;
+    if (entry.course.newCourse === true) return text.newCourse;
+    if (entry.course.randomMix === true) return text.randomMix;
+    const stages = text.stages(entry.course.stages.length);
+    if (entry.course.random !== undefined) return `${stages} · ${text.random}`;
     const missing = entry.course.stages.filter((stage) => stage.chart === undefined).length;
-    return `${stages} stage${stages === 1 ? '' : 's'}${missing > 0 ? ` · ${missing} missing` : ''}`;
+    return missing > 0 ? `${stages} · ${text.missing(missing)}` : stages;
   }
   const folders = entry.folder.folders?.length;
-  if (folders !== undefined) return `${folders} folder${folders === 1 ? '' : 's'}`;
+  if (folders !== undefined) return text.folders(folders);
   // Neither a NEW COURSE nor a RANDOM MIX bar is a course.
   const courses = entry.folder.courses?.filter((course) => course.newCourse !== true && course.randomMix !== true);
-  if (courses !== undefined) return `${courses.length} course${courses.length === 1 ? '' : 's'}`;
-  const charts = entry.folder.charts.length;
-  return `${charts} chart${charts === 1 ? '' : 's'}`;
+  if (courses !== undefined) return text.courses(courses.length);
+  return text.charts(entry.folder.charts.length);
 }
 
 /**
@@ -99,17 +123,19 @@ export const COURSE_KIND_LABELS = { grade: 'DAN', expert: 'COURSE', nonstop: 'NO
  * What a select card shows for a focused course bar in place of a chart: the course's name, a line naming its kind and
  * its stage count (`make a course` on a NEW COURSE bar, `draw a course` on a RANDOM MIX bar), and its stage titles in order. With the player's `record`
  * on the course (`frame.courseBestRecord`), the line also names its best lamp and trophy (`DAN · 4 stages · HARD ·
- * goldmedal`); a lamp of `NO_PLAY` is left out.
+ * goldmedal`); a lamp of `NO_PLAY` is left out. The counts are in `lang` (English by default); the kind, lamp and trophy
+ * keep their names.
  */
 export function describeCourseCard(
   course: LibraryCourse,
   record?: BeMusicCourseBestRecord,
+  lang: BeMusicLang = 'en',
 ): { title: string; detail: string; stages: string[] } {
   const title = course.definition.name;
-  if (course.newCourse === true) return { title, detail: 'make a course', stages: [] };
-  if (course.randomMix === true) return { title, detail: 'draw a course', stages: [] };
+  if (course.newCourse === true) return { title, detail: ENTRY_COUNT_TEXT[lang].newCourse, stages: [] };
+  if (course.randomMix === true) return { title, detail: ENTRY_COUNT_TEXT[lang].randomMix, stages: [] };
   const kind = course.random !== undefined ? 'RANDOM COURSE' : COURSE_KIND_LABELS[course.definition.kind];
-  const count = browseEntryCount({ kind: 'course', course }) ?? '';
+  const count = browseEntryCount({ kind: 'course', course }, lang) ?? '';
   const best = [
     record !== undefined && record.lamp !== 'NO_PLAY' ? record.lamp.replaceAll('_', ' ') : undefined,
     record?.trophy,

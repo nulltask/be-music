@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { headAssetsOf, isPage, languageOf, navigationPath, sameHeadAssets } from './navigation-path.ts';
+import { headAssetsOf, isPage, languageOf, navigationPath, sameHeadAssets, followsInPlace } from './navigation-path.ts';
 
 const HERE = 'https://registry.example/studio/tracks?q=a';
 const link = (url: string, extra: Partial<Parameters<typeof navigationPath>[0]> = {}) =>
@@ -84,5 +84,18 @@ describe('headAssetsOf', () => {
     expect(sameHeadAssets(page('/assets/service.a.css', '/assets/client.2.js'), page('/assets/service.a.css'))).toBe(
       false,
     );
+  });
+});
+
+describe('followsInPlace', () => {
+  const plain = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  test('takes a plain click', () => {
+    expect(followsInPlace(plain)).toBe(true);
+  });
+  test('leaves clicks that open the link elsewhere to the browser', () => {
+    expect(followsInPlace({ ...plain, metaKey: true })).toBe(false);
+    expect(followsInPlace({ ...plain, ctrlKey: true })).toBe(false);
+    expect(followsInPlace({ ...plain, shiftKey: true })).toBe(false);
+    expect(followsInPlace({ ...plain, button: 1 })).toBe(false);
   });
 });

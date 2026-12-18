@@ -23,7 +23,7 @@ import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
 import { Problem } from '../http/problem.ts';
 import { courseListBody } from './browse-pages.ts';
-import { courseRowItems, followURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
+import { courseRowItems, libraryAddURL, listState, parseList, slugParam, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { courseEditBody, coursePublicBody, coursesBody, type CourseEditInput } from './course-pages.ts';
@@ -246,7 +246,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
       coursePublicBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
         course,
-        followURL: followURL(c, 'course', course.id),
+        addURL: libraryAddURL(c, 'course', course.id),
         chartLinks,
         scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
         rankedCharts: new Set(summaries.keys()),

@@ -12,7 +12,7 @@ import { myTableRow } from './table-pages.ts';
 const owner = { id: 'p-1', kind: 'artist', slug: 'ann', name: 'Ann' } as const;
 const at = '2026-10-13T20:00:00.000Z';
 
-const pkg: PackageView & { downloads: []; playURL: string; tracks: number } = {
+const pkg: PackageView & { downloads: []; addURL: string; tracks: number } = {
   id: 'k-1',
   slug: 'mix',
   title: 'Mix',
@@ -26,7 +26,7 @@ const pkg: PackageView & { downloads: []; playURL: string; tracks: number } = {
   createdAt: at,
   updatedAt: at,
   downloads: [],
-  playURL: 'https://play.example/add',
+  addURL: 'https://play.example/add',
   tracks: 3,
 };
 
@@ -70,7 +70,7 @@ describe('public list rows', () => {
   test('a row on its owner’s page leaves the owner out', () => {
     expect(renderHTML(packageRow('en', pkg, undefined, owner.id))).not.toContain('href="/artists/ann"');
     expect(renderHTML(tableRow('en', table, undefined, owner.id))).not.toContain('href="/artists/ann"');
-    expect(renderHTML(courseRow('en', { ...course, playURL: '' }, undefined, owner.id))).not.toContain(
+    expect(renderHTML(courseRow('en', { ...course, addURL: '' }, undefined, owner.id))).not.toContain(
       'href="/artists/ann"',
     );
   });

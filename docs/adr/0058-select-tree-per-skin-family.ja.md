@@ -12,19 +12,19 @@ LR2 と beatoraja はそれぞれ独自の選曲リストを定め、スキン�
 
 スキン系統ごとの選曲方針（`SelectPolicy.layout`、`packages/player-browser/src/session/select/select-policy.ts`）が木を選びます。
 
-- **Built-in**（`layout: 'categories'`）: ルートに固定の分類フォルダを次の順に並べ、中身があるときだけ出します（ライブラリーは常に出します）。ライブラリー、お気に入り、最近、レベル、難易度表、パッケージ、クリエイター、ソース、記録、コースです。`buildLibraryCategories`（`@be-music/player-scene-model`）が、ライブラリー、お気に入り、記録と、ホストが渡すもの（`LibraryCategorySources`）から組みます。Be-Music Registry フォルダは置かず、そのリリースはパッケージとクリエイターに入ります。
+- **Built-in**（`layout: 'categories'`）: ルートに固定の分類フォルダを次の順に並べ、中身があるときだけ出します（ライブラリは常に出します）。ライブラリ、お気に入り、最近、レベル、難易度表、パッケージ、クリエイター、ソース、記録、コースです。`buildLibraryCategories`（`@be-music/player-scene-model`）が、ライブラリ、お気に入り、記録と、ホストが渡すもの（`LibraryCategorySources`）から組みます。Be-Music Registry フォルダは置かず、そのリリースはパッケージとクリエイターに入ります。
 - **LR2 と beatoraja**（`layout: 'folders'`）: これまでの木のままです。Registry フォルダも、それぞれのバー種別と検索の範囲も変えません。
 
 どちらの木も同じ行から作るので、譜面はどちらでも同じ行 ID を持ちます（[ADR 0059](./0059-registry-chart-row-id.ja.md)）。一方の木から他方へ持ち越した位置は、保存したフォルダがなければ、フォーカスしていた行のキーで探します（`locateLibraryEntry`）。
 
 ```mermaid
 flowchart TD
-  rows[ライブラリーの行] --> policy{スキン系統}
+  rows[ライブラリの行] --> policy{スキン系統}
   policy -- Built-in --> cat[分類フォルダ]
   policy -- LR2 / beatoraja --> tree[参照実装の木]
 ```
 
-試遊しただけの譜面（リンクで開いたリリース、コースの足りないステージ）は、Built-in の画面ではライブラリー、レベル、記録に入れません。試遊のたびにそれらの件数が変わらないようにするためです。最近と検索には出ます。
+試遊しただけの譜面（リンクで開いたリリース、コースの足りないステージ）は、Built-in の画面ではライブラリ、レベル、記録に入れません。試遊のたびにそれらの件数が変わらないようにするためです。最近と検索には出ます。
 
 ## 結果
 
