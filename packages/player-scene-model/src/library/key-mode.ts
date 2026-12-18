@@ -19,7 +19,7 @@ const PLAY_VARIANT_BY_CHART = new WeakMap<BeMusicJSON, { chartPath: string; vari
  * count toward the variant.
  */
 export function resolveLibraryChartPlayVariant(
-  entry: LibraryChart,
+  entry: Pick<LibraryChart, 'chartPath' | 'chart'>,
   chart: BeMusicJSON = entry.chart,
 ): ChartPlayVariant {
   const cached = PLAY_VARIANT_BY_CHART.get(chart);

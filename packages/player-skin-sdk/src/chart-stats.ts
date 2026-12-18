@@ -1,5 +1,6 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { isHeldLongNote, resolveChart, resolveChartPlayVariant } from '@be-music/chart-model';
+import { isHeldLongNote, resolveChart } from '@be-music/chart-model';
+import { resolveLibraryChartPlayVariant } from '@be-music/player-scene-model';
 import type { LibraryChart } from './chart.ts';
 
 /**
@@ -151,7 +152,10 @@ export function resolveChartRowFacts(
   };
 }
 
-/** `'7K KEYS'`-style mode label for a song's play variant. */
+/**
+ * `'7 KEYS'`-style mode label for a chart's play variant (`resolveLibraryChartPlayVariant`): the one its loader
+ * recorded, as a catalog row's before its chart is read, else the one its events resolve to.
+ */
 export function formatPlayVariantLabel(chartEntry: Pick<LibraryChart, 'chartPath' | 'chart'>): string {
-  return `${resolveChartPlayVariant({ chartPath: chartEntry.chartPath, events: chartEntry.chart.events, bms: chartEntry.chart.bms, bmson: chartEntry.chart.bmson, lrx: chartEntry.chart.lrx })} KEYS`;
+  return `${resolveLibraryChartPlayVariant(chartEntry)} KEYS`;
 }
