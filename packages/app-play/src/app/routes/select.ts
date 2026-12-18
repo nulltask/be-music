@@ -29,6 +29,7 @@ import {
   resolveLibraryChartPlayVariant,
   type BrowseSnapshot,
   type LibraryChart,
+  type LibraryCourse,
   type LibraryEntry,
 } from '@be-music/player-scene-model';
 import { lookupCourseBestRecord } from '../../course-result.ts';
@@ -109,6 +110,8 @@ export interface SelectRouteDeps {
   readonly showChartDiagnostics: (chart?: BeMusicJSON, chartPath?: string) => void;
   /** Offers to add the chart under the cursor to the library, when it is a Registry chart outside it; none to hide. */
   readonly offerLibraryAdd: (chart?: LibraryChart) => void;
+  /** Shows what can be done with the course under the cursor, when it is a saved Registry Course; none to hide. */
+  readonly offerRegistryCourse: (course?: LibraryCourse) => void;
   /** Opens what a difficulty table's chart the library does not hold offers: its candidates, else its pages. */
   readonly openTableChart: (choice: TableChartChoice, pick: (entry: OfferedEntry) => void) => void;
   /** Re-enables the options a play latched. */
@@ -174,6 +177,7 @@ export class SelectRoute {
   private readonly setStatus: SelectRouteDeps['setStatus'];
   private readonly showChartDiagnostics: SelectRouteDeps['showChartDiagnostics'];
   private readonly offerLibraryAdd: SelectRouteDeps['offerLibraryAdd'];
+  private readonly offerRegistryCourse: SelectRouteDeps['offerRegistryCourse'];
   private readonly openTableChart: SelectRouteDeps['openTableChart'];
   private readonly unlockReplayOptions: SelectRouteDeps['unlockReplayOptions'];
   /** The record consequence last read from the options, so the status line says it only when it changes. */
@@ -214,6 +218,7 @@ export class SelectRoute {
     this.setStatus = deps.setStatus;
     this.showChartDiagnostics = deps.showChartDiagnostics;
     this.offerLibraryAdd = deps.offerLibraryAdd;
+    this.offerRegistryCourse = deps.offerRegistryCourse;
     this.openTableChart = deps.openTableChart;
     this.unlockReplayOptions = deps.unlockReplayOptions;
     this.rememberHiSpeed = deps.rememberHiSpeed;
@@ -264,10 +269,12 @@ export class SelectRoute {
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
     // Synesthesia's own controls run along the bottom of its stage, so its screen keeps the dock below the stage.
     setAuxiliaryDockBelowStage(kit.family === 'built-in' && kit.skin.id === 'synesthesia');
-    // The panels that act on the bar under the cursor: its replay slots, and adding a Registry chart to the library.
+    // The panels that act on the bar under the cursor: its replay slots, adding a Registry chart to the library, and
+    // updating or removing a Registry course.
     const showReplaySlots = (entry: LibraryEntry | undefined): void => {
       this.replaySlotsPanel.showSelect(entry, kit.family !== 'beatoraja');
       this.offerLibraryAdd(entry?.kind === 'chart' ? entry.chart : undefined);
+      this.offerRegistryCourse(entry?.kind === 'course' ? entry.course : undefined);
     };
     if (this.selectView !== undefined && this.selectView.identity.family !== kit.family) {
       // The family changed (an LR2 or a beatoraja theme dropped while the built-in screen is up, or the other way

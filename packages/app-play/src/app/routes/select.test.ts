@@ -217,6 +217,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     playStatusShown: vi.fn(() => false),
     showChartDiagnostics: vi.fn(),
     offerLibraryAdd: vi.fn(),
+    offerRegistryCourse: vi.fn(),
     openTableChart: vi.fn(),
     setStatus: vi.fn<SelectRouteDeps['setStatus']>(),
     unlockReplayOptions: vi.fn<SelectRouteDeps['unlockReplayOptions']>(),
@@ -544,6 +545,18 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(chart);
     focus?.(undefined);
     expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(undefined);
+  });
+
+  test('the Registry course panel follows the course under the cursor', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { focus } = lastMade(h).options.on;
+    const saved = course();
+    focus?.({ kind: 'course', course: saved });
+    expect(h.deps.offerRegistryCourse).toHaveBeenLastCalledWith(saved);
+    expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(undefined);
+    focus?.({ kind: 'chart', chart: chartEntry('a') });
+    expect(h.deps.offerRegistryCourse).toHaveBeenLastCalledWith(undefined);
   });
 
   test("a difficulty table's chart the library lacks is looked up on focus and offers its choice when decided", async () => {

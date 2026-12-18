@@ -1,4 +1,3 @@
-import type { CourseDefinition } from '@be-music/player-engine/course';
 import { html, nothing, render } from 'lit';
 import { accountSignInPath } from './account.ts';
 import { playerLang } from './player-copy.ts';
@@ -18,11 +17,12 @@ import {
   type LibraryAddRequest,
   type LibraryReason,
   type LibraryFailure,
+  type RegistryCourse,
   type SubscriptionRequest,
 } from './services/registry-library.ts';
 
 /** Why the dialog cannot go on: a Library failure, a Course the player cannot keep, or an import that failed. */
-type AddFailure = LibraryFailure | 'needs-md5' | 'not-imported';
+type AddFailure = LibraryFailure | 'not-imported';
 
 const TEXT = {
   en: {
@@ -42,7 +42,7 @@ const TEXT = {
     chartLead:
       'Add this chart alone to your library. It follows the updates of its release. Be-Music Play downloads the chart now and the remaining files when you play.',
     courseLead:
-      'Add the published version to My courses to join its Scoreboard ranking. You can play the course once the charts are in your library.',
+      'Add the published revision to Courses in your library to join its Scoreboard ranking. You can play the course once the charts are in your library. A newer revision is offered when it comes out, never taken for you.',
     tableLead:
       'Add this table and its courses to Options → Difficulty tables. Be-Music Play loads the latest revision each time it starts.',
     follow: 'Add to library',
@@ -65,7 +65,6 @@ const TEXT = {
         'To add to your library, first add a passkey or link Google or Discord to your guest account.',
       'not-found': 'This is not published, or no longer available.',
       unavailable: 'The Registry could not be reached. Try again later.',
-      'needs-md5': 'To add this course to My courses, every stage needs an MD5 hash.',
       'not-imported': 'The difficulty table could not be read. Try again later.',
     } satisfies Record<AddFailure, string>,
   },
@@ -86,7 +85,7 @@ const TEXT = {
     chartLead:
       'この譜面だけをライブラリに追加します。リリースが更新されると、新しい版に入れ替わります。まず譜面だけをダウンロードし、残りのファイルはプレイ時にダウンロードします。',
     courseLead:
-      '公開されたコースをそのまま「マイコース」に追加すると、Scoreboard でこのコースのランキングに参加できます。プレイにはライブラリに各ステージの譜面が必要です。',
+      '公開されている版をライブラリの「コース」に追加すると、Scoreboard でこのコースのランキングに参加できます。プレイにはライブラリに各ステージの譜面が必要です。新しい版が出ても自動では入れ替えず、更新するかを選べます。',
     tableLead: 'コースと一緒に「オプション」の「難易度表」に追加します。起動時に毎回、最新版を読み込みます。',
     follow: 'ライブラリに追加',
     following: 'ライブラリにあります。',
@@ -108,7 +107,6 @@ const TEXT = {
         'ゲストアカウントではライブラリに追加できません。先にパスキーを追加するか、Google または Discord と連携してください。',
       'not-found': 'これは公開されていないか、もう利用できません。',
       unavailable: 'Registry に接続できませんでした。あとでもう一度試してください。',
-      'needs-md5': 'このコースには MD5 のないステージがあり、マイコースに入れられません。',
       'not-imported': '難易度表を読めませんでした。あとでもう一度試してください。',
     } satisfies Record<AddFailure, string>,
   },
@@ -118,9 +116,10 @@ const TEXT = {
 export interface LibraryAddActions {
   /** After a follow or unfollow, so the library loads what changed. */
   subscriptionsChanged(): void;
-  /** Keeps a Course in My courses; `false` when it cannot be kept. Adding it again is harmless. */
-  addCourse(course: CourseDefinition): boolean;
-  hasCourse(course: CourseDefinition): boolean;
+  /** Keeps a Course's current revision in the library, in place of a revision kept before. */
+  addCourse(course: RegistryCourse): Promise<void>;
+  /** Whether the library keeps this revision of the Course. */
+  hasCourse(course: RegistryCourse): boolean;
   /** Imports a difficulty table and remembers its URL; whether it imported. */
   addTable(tableURL: string): Promise<boolean>;
   hasTable(tableURL: string): boolean;
@@ -199,13 +198,15 @@ async function listTarget(
     const answer = await fetchRegistryCourse(origin, request.id);
     if (!answer.ok) return { failure: answer.failure };
     const course = answer.value;
-    if (course.stages.some((stage) => stage.md5 === undefined)) return { failure: 'needs-md5', name: course.name };
     return {
       name: course.name,
-      detail: t.stages(course.stages.length),
+      detail: t.stages(course.course.stages.length),
       done: actions.hasCourse(course),
       others: [],
-      toggle: async () => (actions.addCourse(course) ? undefined : 'needs-md5'),
+      toggle: async () => {
+        await actions.addCourse(course);
+        return undefined;
+      },
     };
   }
   const answer = await fetchRegistryTable(origin, request.id);
@@ -223,7 +224,7 @@ async function listTarget(
 /**
  * The confirmation an add link opens (`/library/add?type=…&id=…`, docs/registry-spec.md §3.5 and §3.7): it shows the
  * target, and only its button changes anything. An Artist, Team, Package or Track is followed through the
- * Account (signed out, the dialog sends the player through sign-in and back); a Course joins My courses, and a
+ * Account (signed out, the dialog sends the player through sign-in and back); a Course joins the library's Courses, and a
  * difficulty table the tables in Options.
  */
 export function openLibraryAddDialog(request: LibraryAddRequest, actions: LibraryAddActions): void {

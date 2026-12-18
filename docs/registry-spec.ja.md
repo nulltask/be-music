@@ -325,7 +325,7 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 - **難易度表の内容:** 各 entry は `md5`（既存ツールとの互換のため必須）、`sha256`、`level`、`title`、`artist`、`url`・`url_diff`（配布元と差分の URL、HTTPS のみ）、`comment` を持つ。Registry の公開リリースを参照する entry は、その公開ページを `url` に入れる。非公開・unlisted・停止済みのリリースは掲載しない。停止は表の再生成で反映する。
 - **権利:** コースと難易度表は譜面を参照するだけで、配信許諾を与えない。外部 URL は利用者の入力であり、Registry はそれを取得しない（v0 ではリンク切れの検出もしない）。
 - **配信:** 難易度表は `registry.be-music.app/tables/{slug}/`（HTML、`header.json`、`data.json`）として CORS 付きで匿名配信する。コースは API と各形式の書き出し（`.lr2crs`、beatoraja JSON）で提供する。
-- **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は Player のコース一覧に取り込み、Be-Music Registry フォルダの種類別のフォルダに出す（§3.5）。Player はいま `header.json` のコースだけを読み、`data_url` の譜面一覧は読まない。難易度表をレベル別フォルダとして見せる機能は Player 側の別の変更とし、Registry の受け入れ条件には含めない。
+- **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は自作コースとは別に、ID と版で端末に保存し、Be-Music Registry フォルダの種類別のフォルダに出す（§3.5、[ADR 0062](./adr/0062-registry-course-storage.ja.md)）。新しい版が出たら Player はそれを示し、プレイヤーが選んだときだけ取り込む。Built-in の選曲画面は `data_url` から難易度表の譜面をレベル別に並べる（[Be-Music Play](./player-browser.ja.md)）。これは Player 側の変更で、Registry の受け入れ条件には含めない。
 
 ## 4. BMS Release Manifest Specification v0.0.0
 
