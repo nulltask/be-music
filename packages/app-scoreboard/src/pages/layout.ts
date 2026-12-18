@@ -187,7 +187,7 @@ function AccountMenu(props: { viewer: Viewer | null }, messages: Messages) {
         ${t.account.signIn}</button
       ><button
         type="button"
-        class="btn hidden sm:inline-flex"
+        class="btn hidden md:inline-flex"
         data-size="sm"
         data-variant="outline"
         data-account-action="open-sign-up"
@@ -277,6 +277,38 @@ function scoreboardSiteFooter(t: Messages) {
 }
 
 /**
+ * One ruleset choice: a check on the current one, its name and, in the header's own menu, what it scores by. A choice is
+ * kept in a cookie (`/ruleset/:id`) and swaps the page in place.
+ */
+function RulesetLink(
+  props: { id: (typeof RULESET_IDS)[number]; current: RulesetId; path: string; note: boolean },
+  messages: Messages,
+) {
+  const t = messages;
+  const { id } = props;
+  const href = `/ruleset/${id}?next=${encodeURIComponent(props.path)}`;
+  const partial = partialLinkAttributes(href, { push: false });
+  return html`<a
+    class="hover:bg-muted flex items-start gap-2 rounded-md px-2 py-1.5"
+    href=${href ?? nothing}
+    hx-get=${partial['hx-get'] ?? nothing}
+    hx-target=${partial['hx-target'] ?? nothing}
+    hx-select=${partial['hx-select'] ?? nothing}
+    hx-swap=${partial['hx-swap'] ?? nothing}
+    hx-select-oob=${partial['hx-select-oob'] ?? nothing}
+    hx-sync=${partial['hx-sync'] ?? nothing}
+    hx-indicator=${partial['hx-indicator'] ?? nothing}
+    hx-push-url=${partial['hx-push-url'] ?? nothing}
+    aria-current=${(id === props.current ? 'true' : undefined) ?? nothing}
+    ><span class=${`mt-0.5 ${id === props.current ? '' : 'invisible'}`}>${Icon({ svg: Check })}</span
+    ><span
+      ><span class=${props.note ? 'block font-medium' : 'block'}>${t.rules.name(RULESET_LABELS[id] ?? id)}</span
+      >${props.note ? html`<span class="text-muted-foreground block text-xs">${t.rules.notes[id]}</span>` : null}</span
+    ></a
+  >`;
+}
+
+/**
  * The scoring rules every figure on the pages is shown under, as a menu in the header next to the account: the
  * current ruleset on the button, the three to pick from in its popover. A choice is kept in a cookie
  * (`/ruleset/:id`) and brings the viewer back to the page, which the client script updates in place (partial-swap.ts).
@@ -289,38 +321,18 @@ function RulesetMenu(props: { current: RulesetId; path: string }, messages: Mess
     label: t.rules.menuAria(name(props.current)),
     title: t.rules.menuTitle,
     width: 'w-72',
-    className: 'relative',
+    // Below `md` the header row has no room for it: the header's menu (NavMenu) offers the rulesets there.
+    className: 'relative hidden md:block',
     trigger: html`
       ${Icon({ svg: Scale, class: 'text-muted-foreground' })}<span>${RULESET_LABELS[props.current]}</span
-      ><span class="hidden md:inline">${t.rules.word}</span>${Icon({
+      ><span class="hidden lg:inline">${t.rules.word}</span>${Icon({
         svg: ChevronDown,
         class: 'text-muted-foreground',
       })}
     `,
     content: html`
       <div class="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">${t.rules.showUnder}</div>
-      ${RULESET_IDS.map((id) => {
-        const href = `/ruleset/${id}?next=${encodeURIComponent(props.path)}`;
-        const partial = partialLinkAttributes(href, { push: false });
-        return html`<a
-          class="hover:bg-muted flex items-start gap-2 rounded-md px-2 py-1.5"
-          href=${href ?? nothing}
-          hx-get=${partial['hx-get'] ?? nothing}
-          hx-target=${partial['hx-target'] ?? nothing}
-          hx-select=${partial['hx-select'] ?? nothing}
-          hx-swap=${partial['hx-swap'] ?? nothing}
-          hx-select-oob=${partial['hx-select-oob'] ?? nothing}
-          hx-sync=${partial['hx-sync'] ?? nothing}
-          hx-indicator=${partial['hx-indicator'] ?? nothing}
-          hx-push-url=${partial['hx-push-url'] ?? nothing}
-          aria-current=${(id === props.current ? 'true' : undefined) ?? nothing}
-          ><span class=${`mt-0.5 ${id === props.current ? '' : 'invisible'}`}>${Icon({ svg: Check })}</span
-          ><span
-            ><span class="block font-medium">${name(id)}</span
-            ><span class="text-muted-foreground block text-xs">${t.rules.notes[id]}</span></span
-          ></a
-        >`;
-      })}
+      ${RULESET_IDS.map((id) => RulesetLink({ id, current: props.current, path: props.path, note: true }, t))}
       <p class="text-muted-foreground border-t px-2 pt-2 pb-1.5 text-xs">
         ${t.rules.meaning}${' '}<a
           class="text-foreground underline underline-offset-4"
@@ -349,16 +361,17 @@ function LanguageMenu(props: { current: Locale; path: string }, messages: Messag
     label: messages.language.menuAria(LOCALE_NAMES[props.current]),
     title: messages.language.menuTitle,
     choices: languageChoices(props),
-    className: 'relative hidden sm:block',
+    className: 'relative hidden md:block',
   });
 }
 
 /**
- * The header's menu on a phone, where only the main buttons (ruleset, account, Play) fit in the row: the navigation,
- * Help, Sign up when signed out, and the language, behind one button at the right edge. From `sm` up the header shows
- * all of them itself and this button is hidden.
+ * The header's menu below `md` (a phone, held either way), where only the main buttons (account, Play) fit in the row:
+ * the navigation, Help, Sign up when signed out, the ruleset and the language, behind one button at the right edge.
+ * From `md` up the header shows all of them itself and this button is hidden; from `lg` up the Beta badge and the
+ * Play and ruleset buttons' words join them.
  */
-function NavMenu(props: { current: Locale; path: string; signedIn: boolean }, messages: Messages) {
+function NavMenu(props: { current: Locale; ruleset: RulesetId; path: string; signedIn: boolean }, messages: Messages) {
   const t = messages;
   const item = 'hover:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start';
   return popoverTemplate({
@@ -367,7 +380,7 @@ function NavMenu(props: { current: Locale; path: string; signedIn: boolean }, me
     tooltip: t.nav.menu,
     tooltipAlign: 'end',
     width: 'w-56',
-    className: 'relative sm:hidden',
+    className: 'relative md:hidden',
     trigger: html` ${Icon({ svg: Menu })} `,
     content: html`
       <nav aria-label=${t.nav.label ?? nothing}>
@@ -384,6 +397,10 @@ function NavMenu(props: { current: Locale; path: string; signedIn: boolean }, me
               ${Icon({ svg: UserPlus })}${t.account.signUp}
             </button>`
       }
+      <div class="mt-1 border-t pt-1">
+        <div class="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">${t.rules.showUnder}</div>
+        ${RULESET_IDS.map((id) => RulesetLink({ id, current: props.ruleset, path: props.path, note: false }, t))}
+      </div>
       <div class="mt-1 border-t pt-1">
         <div class="text-muted-foreground px-2 pt-1.5 pb-1 text-xs">${t.language.menuTitle}</div>
         ${languageLinksTemplate(languageChoices({ current: props.current, path: props.path }))}
@@ -503,14 +520,17 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
         id=${SITE_HEADER_ID ?? nothing}
         class="bg-background/90 sticky top-0 z-40 border-b backdrop-blur [view-transition-name:site-header]"
       >
-        <div class="mx-auto flex max-w-5xl items-center gap-x-3 px-4 py-2.5 sm:gap-x-6">
-          <div class="flex shrink-0 items-center gap-1 [&>.badge]:order-last max-sm:[&>.badge]:hidden">
-            <a href="/" class="font-semibold tracking-tight whitespace-nowrap">Be-Music Scoreboard</a
+        <div class="mx-auto flex max-w-5xl items-center gap-x-3 px-4 py-2.5 md:gap-x-6">
+          <div class="flex shrink-0 items-center gap-1 max-sm:shrink [&>.badge]:order-last max-lg:[&>.badge]:hidden">
+            <a
+              href="/"
+              class="font-semibold tracking-tight whitespace-nowrap max-[420px]:w-min max-[420px]:leading-tight max-[420px]:whitespace-normal"
+              >Be-Music Scoreboard</a
             ><span class="badge" data-variant="outline">Beta</span>
             ${serviceSwitcherTemplate({ locale: props.meta.locale, hostname: new URL(props.meta.url).hostname, origins: props.meta.services, current: 'scoreboard' })}
           </div>
           <nav
-            class="text-muted-foreground hidden items-center gap-4 text-sm sm:flex"
+            class="text-muted-foreground hidden items-center gap-4 text-sm md:flex"
             aria-label=${t.nav.label ?? nothing}
           >
             <a
@@ -522,9 +542,9 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
               ></a
             >
           </nav>
-          <div class="ms-auto flex items-center gap-1 whitespace-nowrap sm:gap-2">
+          <div class="ms-auto flex items-center gap-1 whitespace-nowrap md:gap-2">
             ${RulesetMenu({ current: props.meta.ruleset, path: props.meta.path }, t)}<a
-              class="btn hidden sm:inline-flex"
+              class="btn hidden md:inline-flex"
               data-size="sm"
               data-variant="ghost"
               href="/help"
@@ -533,15 +553,20 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
               aria-label=${t.nav.help ?? nothing}
               >${EntityIcon({ kind: 'help', size: 'md', class: 'text-current' })}</a
             >${AccountMenu({ viewer: props.meta.viewer }, t)}<a
-              class="btn md:before:hidden"
+              class="btn lg:before:hidden"
               data-size="sm"
               href=${props.meta.services?.play ?? playerAppHref(props.meta.url)}
               data-tooltip=${t.nav.play ?? nothing}
               data-side="bottom"
               aria-label=${t.nav.play ?? nothing}
-              >${Icon({ svg: Play })}<span class="hidden md:inline">${t.nav.play}</span></a
+              >${Icon({ svg: Play })}<span class="hidden lg:inline">${t.nav.play}</span></a
             >${LanguageMenu({ current: props.meta.locale, path: props.meta.path }, t)}${NavMenu(
-              { current: props.meta.locale, path: props.meta.path, signedIn: props.meta.viewer !== null },
+              {
+                current: props.meta.locale,
+                ruleset: props.meta.ruleset,
+                path: props.meta.path,
+                signedIn: props.meta.viewer !== null,
+              },
               t,
             )}
           </div>
