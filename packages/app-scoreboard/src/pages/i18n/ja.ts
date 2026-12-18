@@ -116,7 +116,7 @@ export const ja: Messages = {
     github: 'GitHub',
     githubTitle: 'GitHub を開きます',
     beta: '計算ルールが固まるまで、ランキングはリセットされることがあります。',
-    copyright: '© 2026 nulltask · MIT License',
+    copyright: '© 2026 Be-Music Dev Team · MIT License',
   },
   help: {
     more: 'ヘルプで詳しく',

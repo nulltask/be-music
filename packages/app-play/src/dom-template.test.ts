@@ -42,10 +42,10 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(footer).toContain('href="https://registry.be-music.app/">Registry</a>');
   expect(footer).not.toContain('>Accounts</a>');
   expect(footer).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
-  expect(footer).toContain('© 2026 nulltask · MIT License');
+  expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
   // Build line on the left, service links in the centre, copyright on the right.
   expect(footer.indexOf('class="build-info"')).toBeLessThan(footer.indexOf('<nav'));
-  expect(footer.indexOf('<nav')).toBeLessThan(footer.indexOf('© 2026 nulltask'));
+  expect(footer.indexOf('<nav')).toBeLessThan(footer.indexOf('© 2026 Be-Music Dev Team'));
   // Public Beta sits in the drop card, not the footer.
   expect(footer).not.toContain('data-public-beta-notice');
   const dropCard = pageHTML.slice(
