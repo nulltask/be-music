@@ -235,6 +235,10 @@ describe('Package pages', () => {
     expect(publicPage).toMatch(
       new RegExp(`href="https://play\\.be-music\\.app/\\?release=[0-9a-f-]{36}&amp;from=package%3A${id}"`),
     );
+    // Each entry's row also adds its track to the library.
+    expect(publicPage).toMatch(
+      /library\/add\?type=track&amp;id=[0-9a-f-]{36}"[^>]*aria-label="Add the track to your library"/,
+    );
     // A visitor has nothing in a library, so the Package only offers to be added.
     expect(publicPage).toMatch(/data-library="add"[^>]*>[\s\S]*?Add to library/);
     // Anyone finds the published Package in the list; only its author sees the link that edits it.

@@ -82,6 +82,7 @@ export async function trackRowItems(c: AppContext, tracks: readonly TrackListing
     const trackArchives = archives.get(track.releaseId);
     return {
       ...track,
+      addURL: libraryAddURL(c, 'track', track.id),
       tryURL: playChartURL(c, { releaseId: track.releaseId }),
       ...(trackArchives === undefined ? {} : { archives: trackArchives }),
       proxyUpload: proxies.has(track.releaseId),
@@ -289,6 +290,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           : {}),
         ...(entry.position === undefined ? {} : { position: entry.position }),
         href: `/tracks/${entry.trackId}`,
+        addURL: libraryAddURL(c, 'track', entry.trackId),
         tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `package:${pkg.id}` }),
         archives: archives.get(entry.releaseId),
         proxyUpload: proxies.has(entry.releaseId),
@@ -349,6 +351,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           artist: entry.artist,
           publisherName: entry.publisher.name,
           href: trackPath({ kind, slug }, entry.trackId),
+          addURL: libraryAddURL(c, 'track', entry.trackId),
           tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
           archives: archives.get(entry.releaseId),
           proxyUpload: proxies.has(entry.releaseId),

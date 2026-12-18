@@ -103,12 +103,18 @@ function addButton(label: string, href: string): TemplateResult {
 
 /**
  * The icon-only buttons at the end of a track's row: when the rights allow, download its ZIP (the original files
- * where offered, otherwise the compact version), then play it in Be-Music Play. Every list row orders its actions
- * the same way. The label names each action.
+ * where offered, otherwise the compact version), then add the track to the library, then play it in Be-Music Play.
+ * Every list row orders its actions the same way. The label names each action.
  */
 function trackRowActions(
   t: BrowseText,
-  track: { title: string; tryURL: string; archives?: TrackRowArchives | undefined; proxyUpload?: boolean | undefined },
+  track: {
+    title: string;
+    addURL: string;
+    tryURL: string;
+    archives?: TrackRowArchives | undefined;
+    proxyUpload?: boolean | undefined;
+  },
 ): TemplateResult {
   const archive = track.archives?.originalArchive ?? track.archives?.compactArchive;
   const downloadLabel =
@@ -132,7 +138,7 @@ function trackRowActions(
             data-align="end"
             >${actionIcon('Download')}</a
           >`
-    }<a
+    }${addButton(t.addTrack, track.addURL)}<a
       class="btn"
       data-size="icon"
       href=${track.tryURL}
@@ -273,7 +279,12 @@ export function artistsBody(locale: Locale, input: ListState & { items: Publishe
 }
 
 /** A track's row in a list: its artist, genre and Publisher, then its download and Play buttons. */
-export type TrackRowItem = TrackListing & { tryURL: string; archives?: TrackRowArchives; proxyUpload?: boolean };
+export type TrackRowItem = TrackListing & {
+  addURL: string;
+  tryURL: string;
+  archives?: TrackRowArchives;
+  proxyUpload?: boolean;
+};
 
 export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): TemplateResult {
   return compactRow({
@@ -495,6 +506,8 @@ export interface PublicEntry {
   publisher?: PublisherLink;
   position?: number;
   href: string;
+  /** Be-Music Play's confirmation that adds the track to the library. */
+  addURL: string;
   tryURL: string;
   archives?: TrackRowArchives;
   /** Whether a licensed distributor uploaded the Release on the rights holder's behalf. */
