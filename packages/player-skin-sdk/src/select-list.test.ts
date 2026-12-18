@@ -93,6 +93,15 @@ describe('browse entry row text', () => {
     expect(describeCourseCard(newCourse, undefined, 'ja').detail).toBe('コースを作る');
     const randomMix = { ...course, stages: [], randomMix: true } as unknown as LibraryCourse;
     expect(browseEntryCount({ kind: 'course', course: randomMix }, 'ja')).toBe('コースを抽選');
+    // A folder still being read says so in the host's words; its loading bar shows no count or badge.
+    const reading = { label: 'New', charts: [chart], loading: { label: '読み込み中…' } };
+    expect(browseEntryCount({ kind: 'folder', folder: reading }, 'ja')).toBe('読み込み中…');
+    const bar = {
+      kind: 'folder',
+      folder: { label: '読み込み中…', kind: 'loading', disabled: true, charts: [] },
+    } as const;
+    expect(browseEntryCount(bar, 'ja')).toBe('');
+    expect(browseEntryBadge(bar)).toBe('');
     // The kind, lamp and trophy keep their names.
     expect(describeCourseCard(course, { lamp: 'EX_HARD', trophy: 'goldmedal' }, 'ja').detail).toBe(
       'DAN · 2 ステージ · 1 譜面なし · EX HARD · goldmedal',
