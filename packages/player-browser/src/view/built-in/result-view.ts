@@ -163,6 +163,7 @@ export class BuiltInResultView implements ResultView {
       shownMs: nowMs - enteredAtMs,
       nowMs,
       effects: this.kit.effects ?? 'full',
+      ...(this.kit.lang !== undefined ? { lang: this.kit.lang } : {}),
     });
   }
 

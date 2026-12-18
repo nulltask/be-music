@@ -20,7 +20,7 @@ import type { CourseDefinition } from '@be-music/player-engine/course';
 import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';
-import { playerText } from '../player-copy.ts';
+import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { readStoredSelectPosition, storeSelectPosition } from '../select-position-storage.ts';
 import { BGACameraService } from '../services/bga-camera.ts';
 import { requestPlayerWindowClose } from '../ui/close-window.ts';
@@ -813,6 +813,8 @@ export class PlayApp {
     // The replay slots load once; the select screen draws them again whenever they change.
     void this.replaySlots.store.load();
     this.replaySlots.store.subscribe(() => this.selectView?.refreshRecords());
+    // A built-in skin draws its words in the player's language: the scenes on screen take it from their next frame.
+    onPlayerLangChange(() => this.applyBeMusicSkinSettings());
     // Prepare the renderer and the saved index together. The first selection does not wait for disk walks or fetches.
     void this.mountStage().catch(() => undefined);
     let startRefresh!: () => void;
@@ -1087,8 +1089,8 @@ export class PlayApp {
   }
 
   /**
-   * Hands the active Be-Music Skin's settings to the scenes on screen (and to the select scene and a play loading off
-   * it), which draw with them from their next frame.
+   * Hands the active Be-Music Skin's settings and the player's language to the scenes on screen (and to the select scene
+   * and a play loading off it), which draw with them from their next frame.
    */
   private applyBeMusicSkinSettings(): void {
     for (const scene of new Set([this.router.select, this.router.play, this.router.current])) {
