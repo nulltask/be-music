@@ -7,10 +7,11 @@ import {
 } from './auxiliary-dock.ts';
 
 describe('auxiliary dock rules', () => {
-  it('orders warnings, then replay slots, then the course being made, then settings', () => {
+  it('orders warnings, then the bar, then replay slots, then the course being made, then settings', () => {
     expect(auxiliaryPanelOrder()).toEqual([
       'chart-diagnostics',
       'library-add',
+      'registry-course',
       'replay-slots',
       'course-maker',
       'skin-config',

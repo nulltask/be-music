@@ -92,3 +92,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0059: Name a Registry catalog row by its release and chart, not its manifest digest](./0059-registry-chart-row-id.md)
 - [0060: Search the whole library from any folder on the built-in select screen](./0060-built-in-search-whole-library.md)
 - [0061: Subscribe to one chart, and ask why something is in the library](./0061-registry-chart-subscriptions.md)
+- [0062: Keep a Registry Course by its ID and revision, apart from the player's own courses](./0062-registry-course-storage.md)
