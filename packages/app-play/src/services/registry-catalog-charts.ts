@@ -12,6 +12,7 @@ import {
 } from '@be-music/player-browser/collection';
 import { seedLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
 import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import { pageRegistryOrigin, readRegistryOffer, type OfferedEntry, type RegistryOffer } from './registry-offer.ts';
 import { readRegistryReleaseFiles, registryReleaseFolder, verifyReleaseFileBytes } from './registry-releases.ts';
 
 interface LoadedCatalogChart {
@@ -39,9 +40,25 @@ function catalogStatsOf(summary: CatalogChart): NonNullable<LibraryChart['catalo
 export class RegistryCatalogCharts {
   private listed = new Map<string, CatalogChartLoad>();
   private readonly pending = new WeakMap<LibraryChart, CatalogChartLoad>();
+  private subscribed: readonly OfferedEntry[] = [];
+  private offered: RegistryOffer = { starter: [], newest: [] };
+  /** The rows only the Registry's offer lists: they are tried, never part of the library ({@link charts}). */
+  private offeredOnly = new Set<string>();
+  private offerOrder: { starter: string[]; newest: string[] } = { starter: [], newest: [] };
+  private offerRead = false;
 
+  /** The rows the library lists: the subscribed catalogs', not those only offered. */
   public get charts(): LibraryChart[] {
-    return [...this.listed.values()].map(({ row }) => row);
+    return [...this.listed.values()].flatMap(({ row }) => (this.offeredOnly.has(row.id) ? [] : [row]));
+  }
+
+  /**
+   * The rows of the Registry's offer, in its order: a chart the library lists too is the library's row. They are
+   * listed apart from the library (`LibraryCategorySources.explore`).
+   */
+  public offeredCharts(): { starter: LibraryChart[]; newest: LibraryChart[] } {
+    const rows = (ids: readonly string[]) => ids.flatMap((id) => this.listed.get(id)?.row ?? []);
+    return { starter: rows(this.offerOrder.starter), newest: rows(this.offerOrder.newest) };
   }
 
   private readonly read: typeof readRegistryReleaseFiles;
@@ -50,10 +67,53 @@ export class RegistryCatalogCharts {
     this.read = read;
   }
 
-  public replace(entries: readonly { issuer: string; entry: CatalogEntry }[]): boolean {
+  /** Lists the subscribed catalogs' entries. Returns whether a row was added, removed or updated. */
+  public replace(entries: readonly OfferedEntry[]): boolean {
+    this.subscribed = entries;
+    return this.relist();
+  }
+
+  /** Lists the Registry's offer beside the library. Returns whether a row was added, removed or updated. */
+  public offer(offer: RegistryOffer): boolean {
+    this.offered = offer;
+    return this.relist();
+  }
+
+  /**
+   * Reads the offer of the page's Registry once a session and lists it ({@link offer}); a read cut short
+   * is tried again next time, and without a Registry (outside a page) nothing is read. Returns whether a row was
+   * added, removed or updated.
+   */
+  public async readOffer(
+    signal: AbortSignal,
+    registryOrigin = pageRegistryOrigin(),
+    read = readRegistryOffer,
+  ): Promise<boolean> {
+    if (this.offerRead || registryOrigin === undefined) return false;
+    const offer = await read(registryOrigin, { signal, warn: (message, error) => console.warn(message, error) });
+    this.offerRead = true;
+    return this.offer(offer);
+  }
+
+  private relist(): boolean {
     const listed = new Map<string, CatalogChartLoad>();
+    const order = { starter: [] as string[], newest: [] as string[] };
+    const sections = [
+      { entries: this.subscribed },
+      { entries: this.offered.starter, order: order.starter },
+      { entries: this.offered.newest, order: order.newest },
+    ];
+    const subscribedIds = new Set<string>();
     let changed = false;
-    for (const { issuer, entry } of entries) {
+    for (const section of sections)
+      for (const { issuer, entry } of section.entries) {
+        for (const summary of entry.charts ?? []) {
+          const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
+          if (section.order === undefined) subscribedIds.add(id);
+          else if (!section.order.includes(id)) section.order.push(id);
+        }
+      }
+    for (const { issuer, entry } of sections.flatMap((section) => section.entries)) {
       for (const summary of entry.charts ?? []) {
         const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
         if (listed.has(id)) continue;
@@ -91,6 +151,15 @@ export class RegistryCatalogCharts {
     }
     changed ||= this.listed.size !== listed.size;
     this.listed = listed;
+    const offeredOnly = new Set([...listed.keys()].filter((id) => !subscribedIds.has(id)));
+    // A row that moves between the library and the offer lists in other folders.
+    changed ||=
+      offeredOnly.size !== this.offeredOnly.size ||
+      [...offeredOnly].some((id) => !this.offeredOnly.has(id)) ||
+      order.starter.join() !== this.offerOrder.starter.join() ||
+      order.newest.join() !== this.offerOrder.newest.join();
+    this.offeredOnly = offeredOnly;
+    this.offerOrder = order;
     return changed;
   }
 
@@ -122,7 +191,9 @@ export class RegistryCatalogCharts {
   public listedRowOf(chart: Pick<LibraryChart, 'chartPath'>): LibraryChart | undefined {
     const key = registryChartPathKeyOf(chart.chartPath);
     if (key === undefined) return undefined;
-    for (const load of this.listed.values()) if (load.pathKey === key) return load.row;
+    for (const load of this.listed.values()) {
+      if (load.pathKey === key && !this.offeredOnly.has(load.row.id)) return load.row;
+    }
     return undefined;
   }
 
@@ -132,7 +203,10 @@ export class RegistryCatalogCharts {
    * list spec), which reads it when it is played.
    */
   public withCollection(collection: BrowserChartCollection): BrowserChartCollection {
-    const listedPaths = new Set([...this.listed.values()].map(({ pathKey }) => pathKey));
+    // Only the library's rows stand for a chart loaded in full: one only offered leaves it listed as it is.
+    const listedPaths = new Set(
+      [...this.listed.values()].flatMap(({ row, pathKey }) => (this.offeredOnly.has(row.id) ? [] : [pathKey])),
+    );
     const listedElsewhere = (chart: LibraryChart) => {
       const key = registryChartPathKeyOf(chart.chartPath);
       return key !== undefined && listedPaths.has(key);

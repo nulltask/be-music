@@ -72,7 +72,8 @@ export interface LibraryFolder {
     | 'creators'
     | 'sources'
     | 'records'
-    | 'courses';
+    | 'courses'
+    | 'explore';
   disabled?: true;
   charts: readonly LibraryChart[];
   /** A course folder lists courses instead of charts. */

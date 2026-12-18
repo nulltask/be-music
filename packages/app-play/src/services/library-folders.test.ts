@@ -24,6 +24,9 @@ const copy = {
   sources: 'Sources',
   records: 'Records',
   courses: 'Courses',
+  explore: 'Discover the Registry',
+  exploreStarter: 'Starter',
+  exploreNewest: 'New',
   localSources: 'Local',
   bemuseSources: 'Bemuse',
 };

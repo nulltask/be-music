@@ -28,7 +28,7 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
     drawing: svg`<path d="M18 21a8 8 0 0 0-16 0" /><circle cx="10" cy="8" r="5" /><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />`,
   },
   // The built-in screen's categories: Lucide's library-big, star, history, chart-no-axes-column, users-round,
-  // hard-drive, trophy and list-ordered.
+  // hard-drive, trophy, list-ordered and compass.
   library: {
     label: 'Library',
     drawing: svg`<rect width="8" height="18" x="3" y="3" rx="1" /><path d="M7 3v18" /><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" />`,
@@ -60,6 +60,10 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
   courses: {
     label: 'Courses',
     drawing: svg`<path d="M10 12h11" /><path d="M10 18h11" /><path d="M10 6h11" /><path d="M4 10h2" /><path d="M4 6h1v4" /><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />`,
+  },
+  explore: {
+    label: 'Discover the Registry',
+    drawing: svg`<path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /><circle cx="12" cy="12" r="10" />`,
   },
   package: {
     label: 'Package',

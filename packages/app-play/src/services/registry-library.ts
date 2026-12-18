@@ -129,6 +129,25 @@ function catalogMedia(blob: BlobDescriptor | undefined, pageURL: string): BlobDe
   return blob === undefined ? undefined : { ...blob, url: new URL(blob.url, pageURL).href };
 }
 
+/** `entry` with its manifest and media URLs resolved against the page that listed it. */
+export function absoluteCatalogEntry(entry: CatalogEntry, pageURL: string): CatalogEntry {
+  return {
+    ...entry,
+    manifestURL: new URL(entry.manifestURL, pageURL).href,
+    charts: entry.charts?.map((chart) =>
+      chart.presentation === undefined
+        ? chart
+        : {
+            ...chart,
+            presentation: {
+              preview: catalogMedia(chart.presentation.preview, pageURL),
+              banner: catalogMedia(chart.presentation.banner, pageURL),
+            },
+          },
+    ),
+  };
+}
+
 interface CatalogSnapshot {
   issuer: string;
   target: BMSLibraryCatalogV0['target'];
@@ -191,23 +210,7 @@ export async function readCatalog(
       if (first === undefined) etag = response.etag;
       first ??= result;
       const pageURL = url;
-      entries.push(
-        ...result.entries.map((entry) => ({
-          ...entry,
-          manifestURL: new URL(entry.manifestURL, pageURL).href,
-          charts: entry.charts?.map((chart) =>
-            chart.presentation === undefined
-              ? chart
-              : {
-                  ...chart,
-                  presentation: {
-                    preview: catalogMedia(chart.presentation.preview, pageURL),
-                    banner: catalogMedia(chart.presentation.banner, pageURL),
-                  },
-                },
-          ),
-        })),
-      );
+      entries.push(...result.entries.map((entry) => absoluteCatalogEntry(entry, pageURL)));
       const next: URL = new URL(catalogURL);
       if (result.nextCursor !== undefined) next.searchParams.set('cursor', result.nextCursor);
       url = result.nextCursor === undefined ? undefined : next.href;
