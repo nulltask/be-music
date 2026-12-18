@@ -101,6 +101,13 @@ describe('browse entry row text', () => {
       folder: { label: '読み込み中…', kind: 'loading', disabled: true, charts: [] },
     } as const;
     expect(browseEntryCount(bar, 'ja')).toBe('');
+    // A heading of the search results counts nothing either, and has no badge.
+    const heading = {
+      kind: 'folder',
+      folder: { label: 'Registry', kind: 'section', disabled: true, charts: [] },
+    } as const;
+    expect(browseEntryCount(heading, 'ja')).toBe('');
+    expect(browseEntryBadge(heading)).toBe('');
     expect(browseEntryBadge(bar)).toBe('');
     // The kind, lamp and trophy keep their names.
     expect(describeCourseCard(course, { lamp: 'EX_HARD', trophy: 'goldmedal' }, 'ja').detail).toBe(
