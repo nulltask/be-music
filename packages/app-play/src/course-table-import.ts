@@ -47,6 +47,8 @@ export interface ImportedCourseTable {
   symbol?: string;
   /** The table's levels in its own order (`level_order`). */
   levelOrder?: string[];
+  /** The key count of the table's charts, when its `mode` names one. */
+  keyMode?: number;
 }
 
 /** The trimmed URL when it is an absolute http(s) URL, else `undefined`. */
@@ -231,6 +233,7 @@ export async function importCourseTable(
     ...(table.dataURL !== undefined ? { dataURL: table.dataURL } : {}),
     ...(table.symbol !== undefined ? { symbol: table.symbol } : {}),
     ...(table.levelOrder !== undefined ? { levelOrder: table.levelOrder } : {}),
+    ...(table.keyMode !== undefined ? { keyMode: table.keyMode } : {}),
   };
 }
 

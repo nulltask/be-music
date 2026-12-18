@@ -1,6 +1,12 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { CourseChartLookup, TableFetchText } from '@be-music/player-engine/course';
-import type { LibraryCategoryLabels, LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import type { ChartPlayVariant } from '@be-music/chart-model';
+import {
+  seedLibraryChartPlayVariant,
+  type LibraryCategoryLabels,
+  type LibraryChart,
+  type LibraryFolder,
+} from '@be-music/player-scene-model';
 import { parseTableSongs, tableSongIndexOf, type TableSong, type TableSongIndex } from '../course-table-songs.ts';
 import { registryChartRowId } from './registry-catalog-charts.ts';
 import { resolveRegistryChart } from './registry-kept-charts.ts';
@@ -23,6 +29,8 @@ export interface TableInfo {
   dataURL?: string;
   symbol?: string;
   levelOrder?: readonly string[];
+  /** The key count of the table's charts, when the table names one: its charts not yet read are listed under it. */
+  keyMode?: number;
 }
 
 /** What the Registry was found to deliver for a table's chart, by the chart's key ({@link tableSongKey}). */
@@ -105,25 +113,43 @@ export async function findTableChartEntries(
   return [];
 }
 
-/** The row standing for a table's chart the library does not hold, labelled as the table names it. */
-function placeholderRow(id: string, song: TableSong, table: string): LibraryChart {
+/** The play variants a table's key count names. */
+const KEY_MODE_VARIANTS: Readonly<Record<number, ChartPlayVariant>> = {
+  5: '5',
+  7: '7',
+  9: '9',
+  10: '10',
+  14: '14',
+  24: '24',
+  48: '48',
+};
+
+/**
+ * The row standing for a table's chart the library does not hold, labelled as the table names it: its notes, length
+ * and BPM are unknown, and its key mode is the table's when it names one.
+ */
+function placeholderRow(id: string, song: TableSong, table: TableInfo): LibraryChart {
   const title = song.title ?? tableSongKey(song);
   const chart = createEmptyJSON('bms');
   Object.assign(chart.metadata, { title, artist: song.artist });
-  return {
+  const row: LibraryChart = {
     id,
     sourceId: id,
-    sourceLabel: table,
+    sourceLabel: table.label,
     sourceKind: 'files',
     chartPath: id,
-    directoryLabel: table,
+    directoryLabel: table.label,
     fileLabel: title,
     title,
     ...(song.artist !== undefined ? { artist: song.artist } : {}),
     totalNotes: 0,
+    catalogStats: {},
     availability: 'looking',
     chart,
   };
+  const variant = table.keyMode === undefined ? undefined : KEY_MODE_VARIANTS[table.keyMode];
+  if (variant !== undefined) seedLibraryChartPlayVariant(row, variant);
+  return row;
 }
 
 /** A table's chart the library does not hold: what the table says of it, and the releases found to deliver it. */
@@ -276,7 +302,7 @@ export class TableCharts {
           ? []
           : tableLevels(songList.songs, table.levelOrder).map(({ level, songs }) => ({
               label: level === '' ? labels.noLevel : `${table.symbol ?? ''}${level}`,
-              charts: songs.map((song) => this.rowOf(song, songs, table.label, lookup)),
+              charts: songs.map((song) => this.rowOf(song, songs, table, lookup)),
             }));
       const unread = table.dataURL !== undefined && songList === undefined;
       folders.push({
@@ -296,7 +322,7 @@ export class TableCharts {
   private rowOf(
     song: TableSong,
     level: readonly TableSong[],
-    table: string,
+    table: TableInfo,
     lookup: CourseChartLookup<LibraryChart>,
   ): LibraryChart {
     const local =

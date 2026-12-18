@@ -786,7 +786,7 @@ export class LibraryService {
     return imported;
   }
 
-  private installCourseTable(url: string, { group, dataURL, symbol, levelOrder }: ImportedCourseTable): void {
+  private installCourseTable(url: string, { group, dataURL, symbol, levelOrder, keyMode }: ImportedCourseTable): void {
     const previous = this.courseTableLabels.get(url);
     if (previous !== undefined && previous !== group.label) {
       this.courseGroups = this.courseGroups.filter(({ label }) => label !== previous);
@@ -801,6 +801,7 @@ export class LibraryService {
       ...(dataURL === undefined ? {} : { dataURL }),
       ...(symbol === undefined ? {} : { symbol }),
       ...(levelOrder === undefined ? {} : { levelOrder }),
+      ...(keyMode === undefined ? {} : { keyMode }),
     });
   }
 

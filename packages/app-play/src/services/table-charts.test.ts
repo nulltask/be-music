@@ -1,4 +1,4 @@
-import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import { resolveLibraryChartPlayVariant, type LibraryChart, type LibraryFolder } from '@be-music/player-scene-model';
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
@@ -113,7 +113,7 @@ function tables(find: TableChartsDeps['find'], songs: unknown[]) {
     relist,
     warn: () => undefined,
   });
-  charts.install(HEADER_URL, { label: 'Table', dataURL: DATA_URL, symbol: '★', levelOrder: ['1'] });
+  charts.install(HEADER_URL, { label: 'Table', dataURL: DATA_URL, symbol: '★', levelOrder: ['1'], keyMode: 14 });
   return { charts, catalog, relist };
 }
 
@@ -149,6 +149,9 @@ describe('TableCharts', () => {
     const before = levelCharts(charts.folders(lookup, new Map(), LABELS));
     expect(before[0]).toBe(own);
     expect(before.slice(1).map((chart) => chart.availability)).toEqual(['looking', 'looking', 'looking']);
+    // Its notes, length and BPM are unknown, and it is listed under the table's key mode.
+    expect(before[1]!.catalogStats).toEqual({});
+    expect(resolveLibraryChartPlayVariant(before[1]!)).toBe('14');
     relist.mockClear();
     await charts.lookUp(before[1]!);
     expect(find).toHaveBeenCalledTimes(3);
