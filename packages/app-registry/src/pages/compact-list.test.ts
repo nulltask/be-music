@@ -1,6 +1,6 @@
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { expect, test } from 'vite-plus/test';
-import { compactList, compactRow } from './compact-list.ts';
+import { compactList, compactRow, numberedTitle } from './compact-list.ts';
 
 test('renders compact rows as a named list and omits absent details', () => {
   const list = renderHTML(
@@ -37,4 +37,8 @@ test('a row with a detail page opens it from anywhere on the row, and keeps its 
   // The row's other links and buttons sit above the stretched link.
   expect(row).toContain(':not([data-row-link])]:z-10');
   expect(renderHTML(compactRow({ title: 'Plain' }))).not.toContain('data-row-link');
+});
+
+test('a numbered title leads with its place in tabular figures', () => {
+  expect(renderHTML(numberedTitle(3, 'Song'))).toBe('<span class="me-1 tabular-nums">3.</span>Song');
 });

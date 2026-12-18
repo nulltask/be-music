@@ -49,12 +49,13 @@ async function draftThroughPage(as: string, title?: string) {
 
 describe('the chart list labels', () => {
   test('show a mode as its keys, a tempo as one number or its range, and a length as minutes', () => {
-    expect([keysLabel('7'), keysLabel('14'), keysLabel('9-pms'), keysLabel('keyboard')]).toEqual([
-      '7KEY',
-      '14KEY',
-      '9KEY',
-      'keyboard',
-    ]);
+    expect([
+      keysLabel('7'),
+      keysLabel('14'),
+      keysLabel('9-pms'),
+      keysLabel('generic-6'),
+      keysLabel('keyboard'),
+    ]).toEqual(['7KEY', '14KEY', '9KEY', '6KEY', 'keyboard']);
     const stats = { notes: 1, durationSeconds: 1 };
     expect(bpmLabel({ bpm: 150 })).toBe('150');
     expect(bpmLabel({ bpm: 150, stats: { ...stats, bpmMin: 150, bpmMax: 150 } })).toBe('150');

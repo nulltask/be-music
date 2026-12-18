@@ -38,6 +38,14 @@ describe('localTimePresentation', () => {
     expect(present('2026-09-15T12:00:01Z', 'relative')?.text).toBe('29 days ago');
   });
 
+  test('reads a time within a week as relative and an older one as a medium-style date', () => {
+    expect(present('2026-10-12T12:00:00Z', 'recent')?.text).toBe('3 days ago');
+    expect(present('2026-10-08T12:00:01Z', 'recent')?.text).toBe('6 days ago');
+    expect(present('2026-10-08T12:00:00Z', 'recent', 'en-GB')?.text).toBe('8 Oct 2026');
+    expect(present('2026-10-08T12:00:00Z', 'recent', 'ja-JP')?.text).toBe('2026/10/08');
+    expect(present('2026-10-14T12:00:00Z', 'recent', 'ja')?.text).toBe('昨日');
+  });
+
   test('uses the requested timezone independently of the runtime timezone', () => {
     expect(
       localTimePresentation({

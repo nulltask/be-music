@@ -1,4 +1,5 @@
 import { publisherLabel } from './publisher-label.ts';
+import { modeKeys } from '../browse/chart-summary.ts';
 import { actionIcon } from './action-icon.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, archiveButton, restoreButton } from './archive-controls.ts';
 import { compactList, compactRow } from './compact-list.ts';
@@ -23,7 +24,7 @@ import type { ScanChart, ScanReport } from '../scan/analyze.ts';
 import { scoreboardChartURL, scoreboardChartsetURL } from '../http/scoreboard-origin.ts';
 import type { SameWork } from '../scoreboard/chartsets.ts';
 import { browseText } from './browse-text.ts';
-import { formatBytes, formatDate, withValue } from './format.ts';
+import { formatBytes, formatDate, formatRecent, withValue } from './format.ts';
 import { grantControl } from './package-pages.ts';
 import { registrationDialog } from './create-registration-dialog.ts';
 import { STUDIO_TRACKS_PATH, TERMS_PATH, type PageContent } from './layout.ts';
@@ -126,7 +127,7 @@ export function draftsBody(
       ${
         input.drafts.length === 0
           ? html`<p class="text-muted-foreground" data-empty-registrations>${t.noDrafts}</p>`
-          : draftList(locale, browseText(locale).mine.tracks, input)
+          : draftList(locale, browseText(locale).mine.tracks, { ...input, publisherId: context?.current.id })
       }
     </div>
     <p class="text-sm">
@@ -138,21 +139,25 @@ export function draftsBody(
 function draftList(
   locale: Locale,
   label: string,
-  input: { issuer?: string | undefined; drafts: readonly DraftSummary[] },
+  input: { issuer?: string | undefined; publisherId?: string | undefined; drafts: readonly DraftSummary[] },
   action?: (draft: DraftSummary, title: string) => TemplateResult,
 ): TemplateResult {
   return compactList(
     label,
-    input.drafts.map((draft) => draftRow(locale, draft, input.issuer, action)),
+    input.drafts.map((draft) => draftRow(locale, draft, input.issuer, action, input.publisherId)),
   );
 }
 
-/** A registration's row: its Publisher and when it last changed, then its state and `action`. */
+/**
+ * A registration's row: its Publisher (left out in `publisherId`'s own list) and when it last changed, then its state
+ * and `action`.
+ */
 export function draftRow(
   locale: Locale,
   draft: DraftSummary,
   issuer: string | undefined,
   action?: (draft: DraftSummary, title: string) => TemplateResult,
+  publisherId?: string,
 ): TemplateResult {
   const t = pageText(locale);
   const title = draft.title ?? t.untitled;
@@ -161,8 +166,10 @@ export function draftRow(
     href: `/drafts/${draft.id}`,
     titleHint: title,
     details: [
-      publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, issuer),
-      formatDate(draft.updatedAt, locale),
+      draft.publisher.id === publisherId
+        ? null
+        : publisherLabel({ ...draft.publisher, name: draft.publisher.displayName }, issuer),
+      formatRecent(draft.updatedAt, locale),
     ],
     end: html`${draft.state === 'UPLOADING' || JOB_HELD_DRAFT_STATES.has(draft.state) || draft.publishing ? html`<span class=${WAITING_RING_CLASS} aria-hidden="true"></span>` : nothing}
     ${stateBadge(t, draft.state)} ${action === undefined ? nothing : action(draft, title)}`,
@@ -172,7 +179,7 @@ export function draftRow(
 /** The archived registrations, each with the button that restores it (section 3.1). */
 export function archivedDraftsBody(
   locale: Locale,
-  input: { issuer?: string | undefined; drafts: DraftSummary[]; notice?: 'restored' },
+  input: { issuer?: string | undefined; publisherId?: string | undefined; drafts: DraftSummary[]; notice?: 'restored' },
 ): PageContent {
   const t = pageText(locale);
   const body = html`<div>
@@ -514,9 +521,9 @@ function scanStatus(t: PageText, locale: Locale, input: DraftPageInput) {
   }
 }
 
-/** A play mode as its key count (`7` → `7KEY`, `9-pms` → `9KEY`); a mode without one stays as it is. */
+/** A play mode as its key count (`7` → `7KEY`, `9-pms` → `9KEY`, `generic-6` → `6KEY`); a mode without one stays. */
 export function keysLabel(mode: string): string {
-  const keys = /^\d+/.exec(mode)?.[0];
+  const keys = modeKeys(mode);
   return keys === undefined ? mode : `${keys}KEY`;
 }
 

@@ -19,6 +19,11 @@ const TEXT = {
       'public' | 'unlisted' | 'private',
       string
     >,
+    /** The visibility as a list row names it. */
+    visibilityShort: { public: 'Public', unlisted: 'Unlisted', private: 'Private' } as Record<
+      'public' | 'unlisted' | 'private',
+      string
+    >,
     changeVisibility: 'Change visibility',
     visibilityNote: {
       package:
@@ -113,6 +118,10 @@ const TEXT = {
     none: 'パッケージはまだありません。',
     visibility: '公開範囲',
     visibilities: { public: '公開', unlisted: '限定公開（リンクを知っている人のみ）', private: '非公開' } as Record<
+      'public' | 'unlisted' | 'private',
+      string
+    >,
+    visibilityShort: { public: '公開', unlisted: '限定公開', private: '非公開' } as Record<
       'public' | 'unlisted' | 'private',
       string
     >,
