@@ -31,7 +31,7 @@ export const SERVICE_FOOTER_LINK_CLASS = 'underline underline-offset-4 hover:tex
 export const SERVICE_FOOTER_COLUMNS_CLASS =
   'text-muted-foreground grid w-full grid-cols-1 items-center justify-items-center gap-x-4 gap-y-1 border-t px-4 py-3 text-xs sm:grid-cols-[1fr_auto_1fr]';
 
-export const SERVICE_COPYRIGHT = '© 2026 nulltask · MIT License';
+export const SERVICE_COPYRIGHT = '© 2026 Be-Music Dev Team · MIT License';
 
 const SERVICE_PREFIXES = ['accounts', 'play', 'scoreboard', 'registry', 'donate'] as const;
 

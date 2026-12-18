@@ -119,7 +119,7 @@ export const en = {
     github: 'GitHub',
     githubTitle: 'Opens GitHub',
     beta: 'Rankings may be reset while scoring rules settle.',
-    copyright: '© 2026 nulltask · MIT License',
+    copyright: '© 2026 Be-Music Dev Team · MIT License',
   },
   help: {
     more: 'More in Help',
