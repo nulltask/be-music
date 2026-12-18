@@ -37,16 +37,16 @@ export interface RegistryRoute {
 
 /** The catalog a route comes from: a followed target, or an external catalog of the same shape. */
 export interface RouteSource {
-  type: 'artist' | 'team' | 'package' | 'track';
+  type: 'artist' | 'team' | 'package' | 'track' | 'chart';
   name: string;
 }
 
 /**
- * The route a catalog entry is listed by: an Artist, Team or Package under its name, and a followed Track under the
- * Artist or Team that publishes it (so it sits with that publisher's other releases).
+ * The route a catalog entry is listed by: an Artist, Team or Package under its name, and a followed Track or chart
+ * under the Artist or Team that publishes it (so it sits with that publisher's other releases).
  */
 export function routeOf(source: RouteSource, entry: Pick<CatalogEntry, 'publisher'>): RegistryRoute {
-  return source.type === 'track'
+  return source.type === 'track' || source.type === 'chart'
     ? { kind: entry.publisher.kind, name: entry.publisher.name }
     : { kind: source.type, name: source.name };
 }

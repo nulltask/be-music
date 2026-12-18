@@ -23,6 +23,7 @@ import { runIdempotent } from '../http/idempotency.ts';
 import { Problem } from '../http/problem.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
 import { etagMatches } from '../releases/delivery.ts';
+import { libraryReasons } from '../library/contains.ts';
 import { listSubscriptions, parseSubscriptionTarget, subscribe, unsubscribe } from '../library/subscriptions.ts';
 import { computeManifestDigest } from '@be-music/registry-schema';
 import { privateJSON, uuidParam } from './v0.ts';
@@ -148,6 +149,14 @@ export function mountPackageRoutes(v0: Hono<AppEnv>): void {
   v0.get('/me/subscriptions', async (c) => {
     const actor = await requireAccount(c);
     return privateJSON(c, { items: await listSubscriptions(libraryContext(c), actor.sub) });
+  });
+
+  // Why a target is in the Account's library (section 3.5): the subscriptions that bring it there, empty when none do.
+  v0.get('/me/library/contains', async (c) => {
+    const actor = await requireAccount(c);
+    const target = parseSubscriptionTarget(c.req.query('type') ?? '', c.req.query('id') ?? '');
+    if (target === undefined) throw new Problem(400, 'invalid-request', 'Name a subscription target.');
+    return privateJSON(c, { reasons: await libraryReasons(libraryContext(c), actor.sub, target) });
   });
 
   v0.put('/me/subscriptions/:type/:id', async (c) => {

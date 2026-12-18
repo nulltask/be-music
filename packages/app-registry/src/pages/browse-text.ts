@@ -68,7 +68,7 @@ const TEXT = {
     addTable: 'Register the table',
     inLibrary: (reasons: string) => (reasons === '' ? 'In your library' : `In your library (${reasons})`),
     libraryReason: (kind: SubscriptionKind, name: string) =>
-      `${{ artist: 'Artist', team: 'Team', package: 'Package', track: 'Track' }[kind]} “${name}”`,
+      `${{ artist: 'Artist', team: 'Team', package: 'Package', track: 'Track', chart: 'Chart' }[kind]} “${name}”`,
     libraryReasonSeparator: ', ',
     libraryHint: 'New releases arrive in your library in Be-Music Play.',
     download: 'Download',
@@ -182,7 +182,7 @@ const TEXT = {
     addTable: '難易度表を登録',
     inLibrary: (reasons: string) => (reasons === '' ? 'ライブラリにあります' : `ライブラリにあります（${reasons}）`),
     libraryReason: (kind: SubscriptionKind, name: string) =>
-      `${{ artist: 'Artist', team: 'Team', package: 'Package', track: '楽曲' }[kind]}『${name}』`,
+      `${{ artist: 'Artist', team: 'Team', package: 'Package', track: '楽曲', chart: '譜面' }[kind]}『${name}』`,
     libraryReasonSeparator: '、',
     libraryHint: '新しいリリースが Be-Music Play のライブラリに届きます。',
     download: 'ダウンロード',

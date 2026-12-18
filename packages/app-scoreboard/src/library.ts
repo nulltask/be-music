@@ -30,15 +30,25 @@ const answer = <T>(c: LibraryContext, result: LibraryResult<T>, ok: (value: T) =
 const noStore = { 'cache-control': 'private, no-store' };
 
 /**
- * `/api/v0/library/subscriptions`: the player's Registry subscriptions on its own origin (docs/registry-spec.md
- * section 3.5). The player is signed in to this Worker, so it forwards each call to the Registry with the session's
- * Account; the Registry stores and checks the subscriptions.
+ * `/api/v0/library/subscriptions` and `/api/v0/library/contains`: the player's Registry subscriptions, and why a
+ * target is in its library, on its own origin (docs/registry-spec.md section 3.5). The player is signed in to this
+ * Worker, so it forwards each call to the Registry with the session's Account; the Registry stores and checks the
+ * subscriptions.
  */
 export function mountLibraryRoutes(v0: Hono<AppEnv>): void {
   v0.get('/library/subscriptions', async (c) => {
     const access = libraryAccess(c);
     if (access instanceof Response) return access;
     return answer(c, await access.registry.subscriptions(access.sub), (items) => c.json({ items }, 200, noStore));
+  });
+
+  v0.get('/library/contains', async (c) => {
+    const access = libraryAccess(c);
+    if (access instanceof Response) return access;
+    const lookUp = access.registry.libraryReasons;
+    if (lookUp === undefined) return c.json({ error: 'registry-unavailable' }, 503);
+    const result = await lookUp.call(access.registry, access.sub, c.req.query('type') ?? '', c.req.query('id') ?? '');
+    return answer(c, result, (reasons) => c.json({ reasons }, 200, noStore));
   });
 
   v0.put('/library/subscriptions/:type/:id', async (c) => {

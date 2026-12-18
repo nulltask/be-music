@@ -590,6 +590,7 @@ export const CATALOG_KINDS = [
   'bemuse-team',
   'package',
   'bemuse-package',
+  'chart',
 ] as const;
 export type CatalogKind = (typeof CATALOG_KINDS)[number];
 
@@ -745,7 +746,7 @@ export const releasePackageGrants = sqliteTable(
 );
 
 /** What an Account can subscribe to (section 3.5). */
-export const SUBSCRIPTION_KINDS = ['artist', 'team', 'package', 'track'] as const;
+export const SUBSCRIPTION_KINDS = ['artist', 'team', 'package', 'track', 'chart'] as const;
 export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
 
 /** An Account's subscriptions, synced across its devices; subscribing never copies tracks (section 3.5). */

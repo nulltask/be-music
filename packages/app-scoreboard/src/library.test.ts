@@ -34,6 +34,11 @@ function fakeRegistry() {
       store.delete(id);
       return { ok: true, value: null };
     },
+    async libraryReasons(sub, type, id) {
+      calls.push(`contains ${sub} ${type} ${id}`);
+      if (type !== 'chart') return { ok: false, status: 404, code: 'not-found', detail: 'No such target.' };
+      return { ok: true, value: [...store.values()].map((item) => ({ kind: item.type, id: item.id, name: 'Ann' })) };
+    },
   };
   return { registry, calls };
 }
@@ -78,5 +83,17 @@ describe('library subscriptions', () => {
     expect((await app({ sub: 'guest', anonymous: true }, registry)('/library/subscriptions')).status).toBe(403);
     expect((await app({ sub: 'acct-1', anonymous: false })('/library/subscriptions')).status).toBe(503);
     expect(calls).toEqual([]);
+  });
+
+  test('ask the Registry why a chart is in the library', async () => {
+    const { registry, calls } = fakeRegistry();
+    const request = app({ sub: 'acct-1', anonymous: false }, registry);
+    await request(`/library/subscriptions/artist/${ID}`, 'PUT');
+    const contains = await request(`/library/contains?type=chart&id=${ID}`);
+    expect(contains.status).toBe(200);
+    expect(contains.headers.get('cache-control')).toBe('private, no-store');
+    expect(await contains.json()).toEqual({ reasons: [{ kind: 'artist', id: ID, name: 'Ann' }] });
+    expect((await request(`/library/contains?type=user&id=${ID}`)).status).toBe(404);
+    expect(calls.slice(1)).toEqual([`contains acct-1 chart ${ID}`, `contains acct-1 user ${ID}`]);
   });
 });
