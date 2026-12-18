@@ -12,7 +12,7 @@ import {
 } from '@be-music/registry-schema';
 import type { Fetch } from './bemuse-fetch.ts';
 
-export const SUBSCRIPTION_TYPES = ['artist', 'team', 'package', 'track'] as const;
+export const SUBSCRIPTION_TYPES = ['artist', 'team', 'package', 'track', 'chart'] as const;
 export type SubscriptionType = (typeof SUBSCRIPTION_TYPES)[number];
 
 /** A subscription as the Scoreboard passes it on from the Registry. */

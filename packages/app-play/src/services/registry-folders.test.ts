@@ -23,11 +23,12 @@ const chart = (id: string, directoryLabel: string) => ({ id, directoryLabel }) a
 const publisher = { id: '00000000-0000-4000-8000-000000000001', kind: 'artist' as const, name: 'Label' };
 
 describe('routeOf', () => {
-  test('lists a followed target by its kind, and a Track under its publisher', () => {
+  test('lists a followed target by its kind, and a Track or a chart under its publisher', () => {
     expect(routeOf({ type: 'artist', name: 'A' }, { publisher })).toEqual({ kind: 'artist', name: 'A' });
     expect(routeOf({ type: 'team', name: 'O' }, { publisher })).toEqual({ kind: 'team', name: 'O' });
     expect(routeOf({ type: 'package', name: 'C' }, { publisher })).toEqual({ kind: 'package', name: 'C' });
     expect(routeOf({ type: 'track', name: 'T' }, { publisher })).toEqual({ kind: 'artist', name: 'Label' });
+    expect(routeOf({ type: 'chart', name: 'T' }, { publisher })).toEqual({ kind: 'artist', name: 'Label' });
     const team = { ...publisher, kind: 'team' as const, name: 'Crew' };
     expect(routeOf({ type: 'track', name: 'T' }, { publisher: team })).toEqual({ kind: 'team', name: 'Crew' });
   });
