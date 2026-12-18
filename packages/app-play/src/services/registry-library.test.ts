@@ -15,6 +15,7 @@ import {
   readCatalog,
   readLibraryCatalogs,
   registryCourseDefinition,
+  registryCourseOf,
 } from './registry-library.ts';
 
 const ID = '018bcfe5-6800-7000-8000-000000000010';
@@ -217,6 +218,7 @@ describe('Registry Courses and tables', () => {
     name: 'Dan 1',
     currentRevision: {
       revision: 1,
+      courseFingerprint: 'f'.repeat(64),
       definition: {
         name: 'Dan 1',
         kind: 'grade',
@@ -231,7 +233,23 @@ describe('Registry Courses and tables', () => {
     },
   };
 
-  test('reads a published Course as one of My courses', () => {
+  test('reads a published Course with its revision and fingerprint', () => {
+    expect(registryCourseOf(course)).toMatchObject({
+      courseId: ID,
+      revision: 1,
+      courseFingerprint: 'f'.repeat(64),
+      name: 'Dan 1',
+      definition: course.currentRevision.definition,
+      course: { name: 'Dan 1', kind: 'grade' },
+    });
+    // A Course without a published revision is not one the player can keep.
+    expect(registryCourseOf({ ...course, currentRevision: { ...course.currentRevision, revision: undefined } })).toBe(
+      undefined,
+    );
+    expect(registryCourseOf({ ...course, id: undefined })).toBeUndefined();
+  });
+
+  test('reads a published Course as a course definition', () => {
     expect(registryCourseDefinition(course)).toEqual({
       name: 'Dan 1',
       kind: 'grade',
@@ -263,7 +281,7 @@ describe('Registry Courses and tables', () => {
       };
     expect(await fetchRegistryCourse('https://registry.example', ID, answer(200, course))).toMatchObject({
       ok: true,
-      value: { name: 'Dan 1' },
+      value: { courseId: ID, revision: 1, course: { name: 'Dan 1' } },
     });
     expect(await fetchRegistryCourse('https://registry.example', ID, answer(200, { id: ID }))).toEqual({
       ok: false,

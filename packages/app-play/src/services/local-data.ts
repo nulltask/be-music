@@ -30,6 +30,10 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
 /** What each IndexedDB database and store of the player holds. */
 const DATABASES: Readonly<Record<string, { description: string; stores: Readonly<Record<string, string>> }>> = {
   'be-music': { description: 'Courses you made', stores: { courses: 'Saved courses' } },
+  'be-music-registry-courses': {
+    description: 'Courses you added from the Be-Music Registry',
+    stores: { courses: 'Each Course’s kept revision, by its Registry and Course ID' },
+  },
   'be-music-replays': {
     description: 'Replay history and slots',
     stores: {

@@ -92,3 +92,4 @@
 - [0059: Registry のカタログの行を、マニフェストのダイジェストではなくリリースと譜面で名付ける](./0059-registry-chart-row-id.ja.md)
 - [0060: Built-in の選曲画面では、どのフォルダからでもライブラリ全体を検索する](./0060-built-in-search-whole-library.ja.md)
 - [0061: 譜面 1 つを購読し、ライブラリにある理由を問い合わせる](./0061-registry-chart-subscriptions.ja.md)
+- [0062: Registry のコースは ID と版で、自作コースとは別に保存する](./0062-registry-course-storage.ja.md)

@@ -1,4 +1,5 @@
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
+import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
 import { pageRegistryOrigin } from '../services/registry-offer.ts';
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
@@ -138,6 +139,13 @@ export class PlayApp {
   private readonly libraryAddPanel = createLibraryAddPanel((ref) =>
     this.openLibraryAdd({ type: 'chart', id: ref.chartId }),
   );
+  /** The select screen's panel for a saved Registry Course: a newer revision to take, and removing it. */
+  private readonly registryCoursePanel = createRegistryCoursePanel({
+    update: async ({ issuer, courseId }) => {
+      await this.library.registryCourses.update(issuer, courseId);
+    },
+    remove: ({ issuer, courseId }) => this.library.registryCourses.remove(issuer, courseId),
+  });
   /** Mounting {@link sceneHost} on the page, started as the first scene shows (`mountStage`). */
   private stageMount: Promise<void> | undefined;
   /**
@@ -153,6 +161,7 @@ export class PlayApp {
         await this.mountStage();
         this.chartDiagnostics.show();
         this.libraryAddPanel.show();
+        this.registryCoursePanel.show();
         // The dock shows only the panels that belong to the screen coming in (`ui/auxiliary-dock.ts`).
         setAuxiliaryDockScreen(role ?? 'start');
         await this.sceneHost.setScene(scene);
@@ -584,6 +593,8 @@ export class PlayApp {
       openTableChart: (choice, pick) => openTableChartDialog(choice, pick),
       offerLibraryAdd: (chart) =>
         this.libraryAddPanel.show(chart && libraryAddOffer(chart, this.library, pageRegistryOrigin())),
+      offerRegistryCourse: (course) =>
+        this.registryCoursePanel.show(course && this.library.registryCourses.offerOf(course)),
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
     });
     this.decideRoute = new DecideRoute({
@@ -1004,16 +1015,20 @@ export class PlayApp {
    * or the select screen's offer for a chart.
    */
   private openLibraryAdd(request: LibraryAddRequest, { fromLink = false } = {}): void {
-    const maker = this.courseMaker.maker;
-    const sameCourse = (a: CourseDefinition, b: CourseDefinition) =>
-      a.name === b.name &&
-      a.kind === b.kind &&
-      a.stages.length === b.stages.length &&
-      a.stages.every((stage, index) => stage.md5 === b.stages[index]!.md5);
+    const courses = this.library.registryCourses;
+    const issuer = registryOrigin(location.hostname);
     openLibraryAddDialog(request, {
       subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
-      addCourse: (course) => maker.addCourse(course) !== undefined,
-      hasCourse: (course) => maker.courses.some((saved) => sameCourse(saved, course)),
+      addCourse: (course) => courses.add(issuer, course),
+      hasCourse: (course) =>
+        courses
+          .list()
+          .some(
+            (saved) =>
+              saved.issuer === issuer &&
+              saved.courseId === course.courseId &&
+              saved.courseFingerprint === course.courseFingerprint,
+          ),
       addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
       hasTable: (url) => readStoredCourseTableURLs().includes(url),
       // The add link skipped the drop card (`opensDropPromptAtLaunch`); a dialog left without its target brings no

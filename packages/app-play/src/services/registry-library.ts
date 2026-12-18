@@ -281,8 +281,10 @@ export function libraryReleases(
 
 /** A published Registry Course as `GET /v0/courses/:id` answers it: the parts the player keeps. */
 interface RegistryCourseJSON {
+  id?: unknown;
   name?: unknown;
   currentRevision?: {
+    revision?: unknown;
     courseFingerprint?: unknown;
     definition?: {
       name?: unknown;
@@ -346,16 +348,49 @@ export function registryCourseDefinition(body: unknown): CourseDefinition | unde
   return course;
 }
 
+/** A published Registry Course's current revision: what the player keeps of it (select-library spec §7). */
+export interface RegistryCourse {
+  readonly courseId: string;
+  readonly revision: number;
+  /** The revision's course fingerprint, which its records and Scoreboard ranking are kept under. */
+  readonly courseFingerprint: string;
+  /** The Course's name, which a revision's definition may leave out. */
+  readonly name: string;
+  /** The revision's definition as the Registry published it, which {@link course} is read from. */
+  readonly definition: unknown;
+  readonly course: CourseDefinition;
+}
+
+/** A published Registry Course's current revision as `GET /v0/courses/:id` answers it; `undefined` for anything else. */
+export function registryCourseOf(body: unknown): RegistryCourse | undefined {
+  const json = body as RegistryCourseJSON | null;
+  const courseId = stringOf(json?.id);
+  const revision = json?.currentRevision?.revision;
+  const courseFingerprint = stringOf(json?.currentRevision?.courseFingerprint);
+  const course = registryCourseDefinition(body);
+  if (courseId === undefined || typeof revision !== 'number' || courseFingerprint === undefined || !course) {
+    return undefined;
+  }
+  return {
+    courseId,
+    revision,
+    courseFingerprint,
+    name: stringOf(json?.name) ?? course.name,
+    definition: json!.currentRevision!.definition,
+    course,
+  };
+}
+
 /** A published Registry Course by ID, read without credentials. */
 export async function fetchRegistryCourse(
   registryOrigin: string,
   id: string,
   doFetch: Fetch = fetch,
-): Promise<LibraryAnswer<CourseDefinition>> {
+): Promise<LibraryAnswer<RegistryCourse>> {
   try {
     const response = await doFetch(new URL(`/v0/courses/${id}`, registryOrigin).href, { credentials: 'omit' });
     if (!response.ok) return { ok: false, failure: failureOf(response.status === 401 ? 404 : response.status) };
-    const course = registryCourseDefinition(await response.json());
+    const course = registryCourseOf(await response.json());
     return course === undefined ? { ok: false, failure: 'not-found' } : { ok: true, value: course };
   } catch {
     return { ok: false, failure: 'unavailable' };

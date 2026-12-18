@@ -18,7 +18,13 @@ import type { CollapsiblePanelElement } from './collapsible-panel.ts';
 export type AuxiliaryDockScreen = 'start' | 'select' | 'decide' | 'play' | 'result';
 
 /** The panels the dock holds. */
-export type AuxiliaryPanelName = 'chart-diagnostics' | 'library-add' | 'replay-slots' | 'course-maker' | 'skin-config';
+export type AuxiliaryPanelName =
+  | 'chart-diagnostics'
+  | 'library-add'
+  | 'registry-course'
+  | 'replay-slots'
+  | 'course-maker'
+  | 'skin-config';
 
 interface AuxiliaryPanelRule {
   /** Its place in the row, from the start. */
@@ -28,16 +34,17 @@ interface AuxiliaryPanelRule {
 }
 
 /**
- * Every panel's place and screens. Warnings about the chart come first, then the panel that acts on the chart (adding
- * it to the library), then the one that acts on the play (replay slots), then the player's own work in progress (the
+ * Every panel's place and screens. Warnings about the chart come first, then the panels that act on the bar (adding a
+ * chart to the library, updating or removing a Registry course), then the one that acts on the play (replay slots), then the player's own work in progress (the
  * course being made), then settings (the skin's options).
  */
 export const AUXILIARY_PANELS: Readonly<Record<AuxiliaryPanelName, AuxiliaryPanelRule>> = {
   'chart-diagnostics': { order: 1, screens: ['select', 'decide'] },
   'library-add': { order: 2, screens: ['select'] },
-  'replay-slots': { order: 3, screens: ['select', 'result'] },
-  'course-maker': { order: 4, screens: ['select'] },
-  'skin-config': { order: 5, screens: ['select', 'decide', 'play'] },
+  'registry-course': { order: 3, screens: ['select'] },
+  'replay-slots': { order: 4, screens: ['select', 'result'] },
+  'course-maker': { order: 5, screens: ['select'] },
+  'skin-config': { order: 6, screens: ['select', 'decide', 'play'] },
 };
 
 /** Whether a panel may show on a screen. */

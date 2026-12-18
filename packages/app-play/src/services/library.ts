@@ -14,7 +14,6 @@ import {
   readCourseFile,
   resolveCourseFolders,
   readDropEntries,
-  resolveAddedCourseFolders,
   resolveCourseMakerFolders,
   splitDroppedChartAndThemeFiles,
   type BrowserDroppedFile,
@@ -91,7 +90,10 @@ import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-fail
 import { RegistryKeptCharts } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
+import { indexedDBRegistryCourseStore } from './registry-course-store.ts';
+import { RegistryCourses } from './registry-courses.ts';
 import {
+  fetchRegistryCourse,
   fetchSubscriptions,
   readLibraryCatalogs,
   type LibraryCatalog,
@@ -237,6 +239,15 @@ export class LibraryService {
     relist: () => this.relistCourseFolders(),
     warn: (message, error) => dropLog.warn(message, error),
   });
+  /** The Registry Courses the player added, kept by issuer, Course ID and revision (select-library spec §7). */
+  public readonly registryCourses = new RegistryCourses({
+    store: indexedDBRegistryCourseStore,
+    origin: pageRegistryOrigin,
+    fetchCourse: (origin, courseId) => fetchRegistryCourse(origin, courseId),
+    relist: () => this.relistCourseFolders(),
+    now: () => Date.now(),
+    warn: (message, error) => dropLog.warn(message, error),
+  });
   /** The Registry releases that deliver the stages the courses of tables on the Registry miss. */
   private readonly registryStages = new RegistryCourseStages();
   /**
@@ -362,6 +373,7 @@ export class LibraryService {
     const bemuseServers = readStoredBemuseServerURLs();
     return ready.then(async () => {
       this.explore.start();
+      void this.registryCourses.start();
       if (mediaParams.musicURL || mediaParams.skinURL) await this.loadFromURL(mediaParams);
       const startedAt = Date.now();
       await Promise.all([
@@ -906,7 +918,7 @@ export class LibraryService {
       charts: this.collection.charts,
       ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
       listed,
-      registryCourses: resolveAddedCourseFolders(this.courseMaker.courses, lookup, REGISTRY_COURSE_LABELS),
+      registryCourses: this.registryCourses.folders(lookup, REGISTRY_COURSE_LABELS),
       madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
       routes: this.registryRoutes,
       ...this.kept.sources(),
