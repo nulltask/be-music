@@ -210,6 +210,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     beatorajaSkinOptions: { refreshBeatorajaSelectSkinOptions: vi.fn(), clear: vi.fn() },
     playStatusShown: vi.fn(() => false),
     showChartDiagnostics: vi.fn(),
+    offerLibraryAdd: vi.fn(),
     setStatus: vi.fn<SelectRouteDeps['setStatus']>(),
     unlockReplayOptions: vi.fn<SelectRouteDeps['unlockReplayOptions']>(),
     rememberHiSpeed: vi.fn<SelectRouteDeps['rememberHiSpeed']>(),
@@ -525,6 +526,17 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(h.deps.showChartDiagnostics).toHaveBeenLastCalledWith(chart.chart, chart.chartPath);
     focus?.(undefined);
     expect(h.deps.showChartDiagnostics).toHaveBeenLastCalledWith(undefined, undefined);
+  });
+
+  test('the add-to-library offer follows the chart under the cursor', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { focus } = lastMade(h).options.on;
+    const chart = chartEntry('a');
+    focus?.({ kind: 'chart', chart });
+    expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(chart);
+    focus?.(undefined);
+    expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(undefined);
   });
 
   test('a focused course asks the library to title the stages it is missing; a chart does not', async () => {

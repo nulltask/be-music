@@ -1,7 +1,8 @@
+import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
+import { libraryAddOffer } from '../services/registry-chart-add.ts';
+import { pageRegistryOrigin } from '../services/registry-offer.ts';
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
-import { notePlayedRelease } from '../services/played-release-note.ts';
-import { forgetPlayedRelease } from '../services/played-releases.ts';
 import { createReplayLinkDialog } from '../replay-link-dialog.ts';
 import { registryOrigin } from '../service-links.ts';
 import { parsePlayLink, withoutPlayLink, type PlayLink } from '../play-link.ts';
@@ -132,6 +133,10 @@ export class PlayApp {
     document.querySelector<HTMLElement>('#fps-overlay') ?? document.createElement('div'),
   );
   private readonly chartDiagnostics = createChartDiagnosticsPanel();
+  /** The select screen's offer to add a Registry chart outside the library (`ui/library-add-panel.ts`). */
+  private readonly libraryAddPanel = createLibraryAddPanel((ref) =>
+    this.openLibraryAdd({ type: 'chart', id: ref.chartId }),
+  );
   /** Mounting {@link sceneHost} on the page, started as the first scene shows (`mountStage`). */
   private stageMount: Promise<void> | undefined;
   /**
@@ -146,6 +151,7 @@ export class PlayApp {
         if (role === 'decide' || role === 'play') this.library.pauseBackgroundRefresh();
         await this.mountStage();
         this.chartDiagnostics.show();
+        this.libraryAddPanel.show();
         // The dock shows only the panels that belong to the screen coming in (`ui/auxiliary-dock.ts`).
         setAuxiliaryDockScreen(role ?? 'start');
         await this.sceneHost.setScene(scene);
@@ -574,6 +580,8 @@ export class PlayApp {
       },
       replaySlots: this.replaySlots,
       replaySlotsPanel: this.replaySlotsPanel,
+      offerLibraryAdd: (chart) =>
+        this.libraryAddPanel.show(chart && libraryAddOffer(chart, this.library, pageRegistryOrigin())),
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
     });
     this.decideRoute = new DecideRoute({
@@ -906,7 +914,8 @@ export class PlayApp {
     );
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
-    if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
+    if (libraryAdd !== undefined)
+      void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd, { fromLink: true }));
     // A replay link from a Scoreboard score page (`?replay=<score ID>`).
     const linkedScore = parseReplayLink(window.location.href);
     if (linkedScore !== undefined) {
@@ -918,8 +927,8 @@ export class PlayApp {
 
   /**
    * The play link (`?release=<release ID | manifest URL>&chart=…&from=…`) the library opens once it is listed. It leaves
-   * the address once read, so a reload does not load it again; a release that did not open says why. A release opened
-   * without its track added is kept, so Options → Library can add it later.
+   * the address once read, so a reload does not load it again; a release that did not open says why. A chart it opens
+   * outside the library stays in Recent, where the select screen offers to add it (`ui/library-add-panel.ts`).
    */
   private readPlayLink(ready: Promise<void>): Parameters<LibraryService['autoLoad']>[2] {
     const leaveLink = () => history.replaceState(history.state, '', withoutPlayLink(window.location.href));
@@ -931,7 +940,6 @@ export class PlayApp {
       }
       return undefined;
     }
-    void ready.then(() => notePlayedRelease(link.manifestURL, registryOrigin(window.location.hostname)));
     return {
       link,
       read: (failure) => {
@@ -989,8 +997,11 @@ export class PlayApp {
     void link.load();
   }
 
-  /** Asks whether to follow or add a Registry target: an add link, or a Registry URL entered in Options. */
-  private openLibraryAdd(request: LibraryAddRequest): void {
+  /**
+   * Asks whether to add a Registry target to the library: an add link (`fromLink`), a Registry URL entered in Options,
+   * or the select screen's offer for a chart.
+   */
+  private openLibraryAdd(request: LibraryAddRequest, { fromLink = false } = {}): void {
     const maker = this.courseMaker.maker;
     const sameCourse = (a: CourseDefinition, b: CourseDefinition) =>
       a.name === b.name &&
@@ -998,11 +1009,7 @@ export class PlayApp {
       a.stages.length === b.stages.length &&
       a.stages.every((stage, index) => stage.md5 === b.stages[index]!.md5);
     openLibraryAddDialog(request, {
-      subscriptionsChanged: () => {
-        // A track played without adding it leaves the list of those once it is followed.
-        if (request.type === 'track') forgetPlayedRelease(request.id);
-        void this.library.refreshRegistryLibrary();
-      },
+      subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
       addCourse: (course) => maker.addCourse(course) !== undefined,
       hasCourse: (course) => maker.courses.some((saved) => sameCourse(saved, course)),
       addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
@@ -1010,7 +1017,7 @@ export class PlayApp {
       // The add link skipped the drop card (`opensDropPromptAtLaunch`); a dialog left without its target brings no
       // charts, so the card comes back.
       closed: (inLibrary) => {
-        if (!inLibrary) this.elements.shell.classList.add('drop-prompt-open');
+        if (fromLink && !inLibrary) this.elements.shell.classList.add('drop-prompt-open');
       },
     });
   }

@@ -211,7 +211,7 @@ export class LibraryService {
   private registrySubscriptions: LibrarySubscription[] = [];
   private readonly registryCatalogs = new Map<string, LibraryCatalog>();
   /** Where the Registry folder lists each loaded release. */
-  private readonly registryRoutes = new RegistryReleaseRoutes();
+  public readonly registryRoutes = new RegistryReleaseRoutes();
   /** The names of the Packages and creators subscribed to, by `package:<id>` / `creator:<id>`, for a link's `?from=`. */
   private readonly linkContextNames = new Map<string, string>();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */

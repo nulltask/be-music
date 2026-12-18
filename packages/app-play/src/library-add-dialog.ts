@@ -35,22 +35,25 @@ const TEXT = {
     },
     releases: (count: number) => `${count} ${count === 1 ? 'release' : 'releases'} now.`,
     stages: (count: number) => `${count} ${count === 1 ? 'stage' : 'stages'}.`,
-    lead: 'Follow to add current and future releases to your library. Be-Music Play downloads the charts now and the remaining files when you play.',
+    lead: 'Add it to your library to get its current and future releases. Be-Music Play downloads the charts now and the remaining files when you play.',
+    chartLead:
+      'Add this chart alone to your library. It follows the updates of its release. Be-Music Play downloads the chart now and the remaining files when you play.',
     courseLead:
       'Add the published version to My courses to join its Scoreboard ranking. You can play the course once the charts are in your library.',
     tableLead:
       'Add this table and its courses to Options → Difficulty tables. Be-Music Play loads the latest revision each time it starts.',
-    follow: 'Follow',
-    following: 'Following',
-    unfollow: 'Unfollow',
+    follow: 'Add to library',
+    following: 'In your library.',
+    unfollow: 'Remove from library',
     add: 'Add',
     added: 'Already in your library.',
     cancel: 'Close',
     loading: 'Loading…',
-    signIn: 'Sign in to follow',
+    signIn: 'Sign in to add',
     failures: {
-      'sign-in-required': 'Sign in to keep what you follow on every device.',
-      'account-required': 'To follow, first add a passkey or link Google or Discord to your guest account.',
+      'sign-in-required': 'Sign in to keep your library on every device.',
+      'account-required':
+        'To add to your library, first add a passkey or link Google or Discord to your guest account.',
       'not-found': 'This is not published, or no longer available.',
       unavailable: 'The Registry could not be reached. Try again later.',
       'needs-md5': 'To add this course to My courses, every stage needs an MD5 hash.',
@@ -70,22 +73,24 @@ const TEXT = {
     },
     releases: (count: number) => `いま ${count} 件のリリースがあります。`,
     stages: (count: number) => `${count} ステージ。`,
-    lead: 'フォローすると、公開済みのリリースと今後公開されるリリースがライブラリに追加されます。まず譜面だけをダウンロードし、残りのファイルはプレイ時にダウンロードします。',
+    lead: 'ライブラリに追加すると、公開済みのリリースと今後公開されるリリースがライブラリに入ります。まず譜面だけをダウンロードし、残りのファイルはプレイ時にダウンロードします。',
+    chartLead:
+      'この譜面だけをライブラリに追加します。リリースが更新されると、新しい版に入れ替わります。まず譜面だけをダウンロードし、残りのファイルはプレイ時にダウンロードします。',
     courseLead:
       '公開されたコースをそのまま「マイコース」に追加すると、Scoreboard でこのコースのランキングに参加できます。プレイにはライブラリに各ステージの譜面が必要です。',
     tableLead: 'コースと一緒に「オプション」の「難易度表」に追加します。起動時に毎回、最新版を読み込みます。',
-    follow: 'フォロー',
-    following: 'フォローしています。',
-    unfollow: 'フォローをやめる',
+    follow: 'ライブラリに追加',
+    following: 'ライブラリにあります。',
+    unfollow: 'ライブラリから外す',
     add: '追加',
     added: 'ライブラリに入っています。',
     cancel: '閉じる',
     loading: '読み込み中…',
-    signIn: 'ログインしてフォロー',
+    signIn: 'ログインして追加',
     failures: {
-      'sign-in-required': 'ログインすると、どの端末でもフォローした内容を確認できます。',
+      'sign-in-required': 'ログインすると、どの端末でも同じライブラリを使えます。',
       'account-required':
-        'ゲストアカウントではフォローできません。先にパスキーを追加するか、Google または Discord と連携してください。',
+        'ゲストアカウントではライブラリに追加できません。先にパスキーを追加するか、Google または Discord と連携してください。',
       'not-found': 'これは公開されていないか、もう利用できません。',
       unavailable: 'Registry に接続できませんでした。あとでもう一度試してください。',
       'needs-md5': 'このコースには MD5 のないステージがあり、マイコースに入れられません。',
@@ -118,7 +123,7 @@ interface Target {
   name: string;
   detail: string;
   done: boolean;
-  /** Follows or adds (`true`), or unfollows (`false`); a failure, or nothing when it went through. */
+  /** Adds (`true`) or removes (`false`); a failure, or nothing when it went through. */
   toggle(on: boolean): Promise<AddFailure | undefined>;
 }
 
@@ -128,11 +133,15 @@ async function subscriptionTarget(
   actions: LibraryAddActions,
 ): Promise<Target | { failure: AddFailure; name?: string }> {
   let name: string;
-  let releases: number;
+  let detail: string;
   try {
     const catalog = await readCatalog(catalogURLOf(registryOrigin(location.hostname), request));
     name = catalog.target.name;
-    releases = catalog.entries.length;
+    // A chart's catalog lists the one release that delivers it now.
+    const delivering = catalog.entries[0];
+    if (request.type !== 'chart') detail = t.releases(catalog.entries.length);
+    else if (delivering === undefined) return { failure: 'not-found', name };
+    else detail = delivering.artist;
   } catch {
     return { failure: 'not-found' };
   }
@@ -140,7 +149,7 @@ async function subscriptionTarget(
   if (!subscriptions.ok) return { failure: subscriptions.failure, name };
   return {
     name,
-    detail: t.releases(releases),
+    detail,
     done: subscriptions.value.some((item) => item.type === request.type && item.id === request.id),
     async toggle(follow) {
       const answer = follow ? await putSubscription(request) : await deleteSubscription(request);
@@ -216,7 +225,13 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
     set({ kind: 'ready', name, detail, done: on, busy: false });
   };
 
-  const lead = subscription ? t.lead : request.type === 'course' ? t.courseLead : t.tableLead;
+  const lead = subscription
+    ? request.type === 'chart'
+      ? t.chartLead
+      : t.lead
+    : request.type === 'course'
+      ? t.courseLead
+      : t.tableLead;
 
   function actionButtons(done: boolean, busy: boolean) {
     if (!subscription) {

@@ -200,9 +200,11 @@ describe('linkedReleaseNavigation', () => {
 
 describe('RegistryReleaseRoutes', () => {
   const manifest = (releaseId: string, artist: string, publisher = { kind: 'user', name: 'someone' }) => ({
+    issuer: 'https://registry.example',
     releaseId,
     publisher,
     track: { artist },
+    charts: [{ chartId: `${releaseId}-a`, sourcePath: 'a.bms' }, { sourcePath: 'legacy.bms' }],
   });
 
   test('lists a linked release under its artist, by its library folder', () => {
@@ -237,6 +239,21 @@ describe('RegistryReleaseRoutes', () => {
     expect(routes.compose()).toBe(true);
     expect([...routes.triedFolders]).toEqual([]);
     expect(routes.memberByFolder.get('Tried')).toEqual([{ kind: 'package', name: 'Pack' }]);
+  });
+
+  test('names the Registry chart of a chart file only tried, until a subscription lists its release', () => {
+    const routes = new RegistryReleaseRoutes();
+    routes.addLinked({ folder: 'Registry/Tried', manifest: manifest('r1', 'Artist') }, { tried: true });
+    routes.addLinked({ folder: 'Registry/Added', manifest: manifest('r2', 'Artist') });
+    expect(routes.triedChartOf('Registry/Tried/a.bms')).toEqual({
+      issuer: 'https://registry.example',
+      releaseId: 'r1',
+      chartId: 'r1-a',
+    });
+    expect(routes.triedChartOf('Registry/Tried/legacy.bms')).toBeUndefined();
+    expect(routes.triedChartOf('Registry/Added/a.bms')).toBeUndefined();
+    routes.setSubscribed(new Map([['r1', [{ kind: 'package', name: 'Pack' } as const]]]));
+    expect(routes.triedChartOf('Registry/Tried/a.bms')).toBeUndefined();
   });
 });
 

@@ -79,7 +79,7 @@ const en = {
     invalidBemuseServerURL: 'Enter the http(s) URL of a Bemuse music server.',
     externalSources: 'Catalogs',
     externalSourcesHint:
-      'Add the URL of a catalog or a release manifest from another site, or of a Bemuse server. Catalogs and releases load each time you open the player, from every browser you sign in to. A Registry page or catalog URL opens the follow dialog instead.',
+      'Add the URL of a catalog or a release manifest from another site, or of a Bemuse server. Catalogs and releases load each time you open the player, from every browser you sign in to. A Registry page or catalog URL opens the dialog that adds it to your library instead.',
     externalSourceURL: 'Catalog URL',
     addExternalSource: 'Add',
     removeExternalSource: (url: string) => `Remove ${url}`,
@@ -607,7 +607,7 @@ const ja: typeof en = {
     invalidBemuseServerURL: 'Bemuse 音楽サーバーの http(s) URL を入力してください。',
     externalSources: 'カタログ',
     externalSourcesHint:
-      'ほかのサイトのカタログやリリースの manifest、Bemuse サーバーの URL を追加できます。カタログとリリースは、ログインしたどのブラウザでもプレイヤーを開くたびに読み込みます。Registry のページやカタログの URL を入れると、フォローのダイアログが開きます。',
+      'ほかのサイトのカタログやリリースの manifest、Bemuse サーバーの URL を追加できます。カタログとリリースは、ログインしたどのブラウザでもプレイヤーを開くたびに読み込みます。Registry のページやカタログの URL を入れると、ライブラリに追加するダイアログが開きます。',
     externalSourceURL: 'カタログの URL',
     addExternalSource: '追加',
     removeExternalSource: (url: string) => `${url} の登録を削除`,

@@ -104,6 +104,8 @@ export interface SelectRouteDeps {
   readonly playStatusShown: () => boolean;
   readonly setStatus: (text: string) => void;
   readonly showChartDiagnostics: (chart?: BeMusicJSON, chartPath?: string) => void;
+  /** Offers to add the chart under the cursor to the library, when it is a Registry chart outside it; none to hide. */
+  readonly offerLibraryAdd: (chart?: LibraryChart) => void;
   /** Re-enables the options a play latched. */
   readonly unlockReplayOptions: () => void;
   /** Remembers a hi-speed set on the screen for the next play, and mirrors it onto the Options dialog. */
@@ -166,6 +168,7 @@ export class SelectRoute {
   private readonly playStatusShown: SelectRouteDeps['playStatusShown'];
   private readonly setStatus: SelectRouteDeps['setStatus'];
   private readonly showChartDiagnostics: SelectRouteDeps['showChartDiagnostics'];
+  private readonly offerLibraryAdd: SelectRouteDeps['offerLibraryAdd'];
   private readonly unlockReplayOptions: SelectRouteDeps['unlockReplayOptions'];
   /** The record consequence last read from the options, so the status line says it only when it changes. */
   private recordConsequenceShown: string | undefined;
@@ -204,6 +207,7 @@ export class SelectRoute {
     this.playStatusShown = deps.playStatusShown;
     this.setStatus = deps.setStatus;
     this.showChartDiagnostics = deps.showChartDiagnostics;
+    this.offerLibraryAdd = deps.offerLibraryAdd;
     this.unlockReplayOptions = deps.unlockReplayOptions;
     this.rememberHiSpeed = deps.rememberHiSpeed;
     this.showDecide = deps.showDecide;
@@ -253,8 +257,11 @@ export class SelectRoute {
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
     // Synesthesia's own controls run along the bottom of its stage, so its screen keeps the dock below the stage.
     setAuxiliaryDockBelowStage(kit.family === 'built-in' && kit.skin.id === 'synesthesia');
-    const showReplaySlots = (entry: LibraryEntry | undefined): void =>
+    // The panels that act on the bar under the cursor: its replay slots, and adding a Registry chart to the library.
+    const showReplaySlots = (entry: LibraryEntry | undefined): void => {
       this.replaySlotsPanel.showSelect(entry, kit.family !== 'beatoraja');
+      this.offerLibraryAdd(entry?.kind === 'chart' ? entry.chart : undefined);
+    };
     if (this.selectView !== undefined && this.selectView.identity.family !== kit.family) {
       // The family changed (an LR2 or a beatoraja theme dropped while the built-in screen is up, or the other way
       // round): only that family's view draws it, so the screen is made again below, carrying the cursor across (the
