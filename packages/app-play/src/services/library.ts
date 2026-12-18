@@ -922,6 +922,7 @@ export class LibraryService {
       madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
       routes: this.registryRoutes,
       recentChartIds: this.recentChartIds,
+      explore: this.catalogCharts.offeredCharts(),
       copy: playerText().selectCategories,
     });
     this.collection = { ...this.collection, courseFolders, categories };
@@ -1166,7 +1167,8 @@ export class LibraryService {
       }
     }
     this.registryRoutes.setSubscribed(routes);
-    const changed = this.catalogCharts.replace(remote);
+    const offered = await this.catalogCharts.readOffer(signal);
+    const changed = this.catalogCharts.replace(remote) || offered;
     this.collection = this.catalogCharts.withCollection(this.collection);
     for (const source of external.filter((item) => item.kind === 'manifest')) {
       if (this.registryLibraryReleases.has(source.url)) continue;
