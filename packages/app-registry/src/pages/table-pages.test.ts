@@ -109,7 +109,9 @@ describe('Difficulty table pages', () => {
     expect(table).toContain('<meta name="bmstable" content="header.json"');
     expect(table.indexOf('◆7')).toBeLessThan(table.indexOf('◆5'));
     expect(table).toContain('Outside');
-    expect(table).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
+    expect(table).toMatch(
+      new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"[^>]*>[\\s\\S]*?Register the table`),
+    );
 
     // Published, anyone finds it in the list, by part of its name, which leads to the table's page for readers.
     const listed = await (await registry.request('/difficulty-tables?q=page%20tab')).text();
@@ -129,7 +131,12 @@ describe('Difficulty table pages', () => {
     expect(reader).toMatch(
       /data-row-link\s+href="\/tracks\/[0-9a-f-]+"\s*>(?:(?!<\/a>)[\s\S])*?data-entity="track"(?:(?!<\/a>)[\s\S])*?Song/,
     );
-    expect(reader).toMatch(/href="https:\/\/play[^"]*release=[^"]*"\s+data-try/);
+    // Its play link opens the chart itself, in the table's level folder.
+    expect(reader).toMatch(
+      new RegExp(
+        `href="https://play[^"]*\\?release=[0-9a-f-]{36}&amp;chart=[0-9a-f-]{36}&amp;from=table%3A${id}%3A[^"]+"\\s+data-try`,
+      ),
+    );
     expect(reader).toMatch(new RegExp(`href="https://play[^"]*/library/add\\?type=table&amp;id=${id}"`));
     expect(reader).toMatch(/href="\/artists\/[^"]+"\s*><span[^>]*data-entity="artist"/);
     // The table's ID leads there too; anything else is not found.

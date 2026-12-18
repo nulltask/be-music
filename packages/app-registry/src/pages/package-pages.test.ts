@@ -230,17 +230,19 @@ describe('Package pages', () => {
       `src="https://play.be-music.app/embed/?catalog=http%3A%2F%2Flocalhost%2Fv0%2Fcatalogs%2Fpackage%2F${id}"`,
     );
     expect(publicPage).toContain(`https://play.be-music.app/library/add?type=package&amp;id=${id}`);
-    // Each entry links its track and tries its release in the player.
+    // Each entry links its track and plays its release in the player, in the Package's folder.
     expect(publicPage).toMatch(/href="\/tracks\/[0-9a-f-]{36}"/);
-    expect(publicPage).toContain(
-      'href="https://play.be-music.app/?release=http%3A%2F%2Flocalhost%2Fv0%2Fdistributions%2F',
+    expect(publicPage).toMatch(
+      new RegExp(`href="https://play\\.be-music\\.app/\\?release=[0-9a-f-]{36}&amp;from=package%3A${id}"`),
     );
+    // A visitor has nothing in a library, so the Package only offers to be added.
+    expect(publicPage).toMatch(/data-library="add"[^>]*>[\s\S]*?Add to library/);
     // Anyone finds the published Package in the list; only its author sees the link that edits it.
     const listed = await (await registry.request('/packages?q=page')).text();
     expect(listed).toContain('href="/packages/page-pack"');
-    // Its row plays it in Be-Music Play; it has no Download menu while none of its entries may be downloaded.
+    // Its row adds it to the library in Be-Music Play; it has no Download menu while none of its entries may be downloaded.
     expect(listed).toMatch(
-      new RegExp(`href="https://play.be-music.app/library/add\\?type=package&amp;id=${id}"[^>]*data-row-play`),
+      new RegExp(`href="https://play.be-music.app/library/add\\?type=package&amp;id=${id}"[^>]*data-library="add"`),
     );
     expect(listed).not.toContain(`download-package-${id}`);
     const profile = await (await registry.request('/users/cpage-ann')).text();
@@ -258,6 +260,18 @@ describe('Package pages', () => {
       entries: { distributionId: string }[];
     };
     expect(manifest.entries).toHaveLength(2);
+
+    // Once an Account adds the Package to its library, its page and the pages of its tracks say so and why.
+    await registry.artistOf('cpage-fan');
+    expect(
+      (await registry.request(`/v0/me/subscriptions/package/${id}`, { method: 'PUT', as: 'cpage-fan' })).status,
+    ).toBe(201);
+    const following = await (await registry.request('/packages/page-pack', { as: 'cpage-fan' })).text();
+    expect(following).toMatch(/data-library="in"[^>]*>[\s\S]*?In your library \(Package “Page Pack”\)/);
+    const trackId = /href="\/tracks\/([0-9a-f-]{36})"/.exec(publicPage)![1]!;
+    const trackPage = (await registry.request(`/tracks/${trackId}`, { redirect: 'manual' })).headers.get('location')!;
+    const track = await (await registry.request(trackPage, { as: 'cpage-fan' })).text();
+    expect(track).toContain('In your library (Package “Page Pack”)');
 
     // Its edit page changes its visibility at once, to private and back.
     expect(await (await registry.request(`/packages/${id}/edit`, { as: 'cpage-ann' })).text()).toContain(

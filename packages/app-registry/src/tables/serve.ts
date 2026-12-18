@@ -64,7 +64,7 @@ export function mountTableDelivery(app: Hono<AppEnv>): void {
         table,
         levelOrder,
         entries,
-        followURL: new URL(`/library/add?type=table&id=${table.id}`, serviceOrigins(new URL(c.req.url).hostname).play)
+        addURL: new URL(`/library/add?type=table&id=${table.id}`, serviceOrigins(new URL(c.req.url).hostname).play)
           .href,
       }),
     );

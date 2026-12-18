@@ -3,13 +3,11 @@ import type { Hono } from 'hono';
 import {
   browseArtists,
   browseTracks,
-  isSubscribed,
   loadPublicTrack,
   loadPublisherLink,
   embedCatalogURL,
   embedReleaseURL,
-  playReleaseURL,
-  trackOfManifest,
+  playChartURL,
   publisherPath,
   teamMemberArtists,
   trackPath,
@@ -36,15 +34,15 @@ import {
   publicBody,
   trackBody,
   tracksBody,
+  type LibraryStatus,
   type ListState,
   type PackageRowActions,
   type TrackRowItem,
 } from './browse-pages.ts';
 import type { PublicEntry, PublicPageInput } from './browse-pages.ts';
 import { browseText } from './browse-text.ts';
+import { libraryReasons, type LibraryTarget } from '../library/contains.ts';
 import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text } from './page-kit.ts';
-import { PLAY_PATH } from './play-dialog.ts';
-import { subscribe } from '../library/subscriptions.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -60,9 +58,21 @@ export function slugParam(c: AppContext): string {
   return slug.toLowerCase();
 }
 
-/** Where Be-Music Play confirms a follow (docs/registry-spec.md section 3.5). */
-export const followURL = (c: AppContext, kind: string, id: string) =>
+/** Where Be-Music Play confirms adding a subject to the library (docs/registry-spec.md section 3.5). */
+export const libraryAddURL = (c: AppContext, kind: string, id: string) =>
   new URL(`/library/add?type=${kind}&id=${id}`, serviceOrigins(new URL(c.req.url).hostname).play).href;
+
+/**
+ * A subject's "Add to library" link, and why the signed-in Account has it in its library already (`libraryReasons`);
+ * a visitor or a guest has nothing there.
+ */
+async function libraryStatus(c: AppContext, actor: Actor | null, target: LibraryTarget): Promise<LibraryStatus> {
+  const reasons =
+    actor === null || actor.anonymous
+      ? []
+      : await libraryReasons({ env: c.env, now: c.get('deps').now }, actor.sub, target);
+  return { addURL: libraryAddURL(c, target.kind, target.id), reasons };
+}
 
 /** Tracks with what their list rows offer: the Play link, the ZIP to download, and whether a distributor uploaded them. */
 export async function trackRowItems(c: AppContext, tracks: readonly TrackListing[]): Promise<TrackRowItem[]> {
@@ -72,7 +82,7 @@ export async function trackRowItems(c: AppContext, tracks: readonly TrackListing
     const trackArchives = archives.get(track.releaseId);
     return {
       ...track,
-      tryURL: playReleaseURL(c, track.manifestURL),
+      tryURL: playChartURL(c, { releaseId: track.releaseId }),
       ...(trackArchives === undefined ? {} : { archives: trackArchives }),
       proxyUpload: proxies.has(track.releaseId),
     };
@@ -94,7 +104,7 @@ export async function packageRowItems(
   );
   return packages.map((pkg) => ({
     ...pkg,
-    playURL: followURL(c, 'package', pkg.id),
+    addURL: libraryAddURL(c, 'package', pkg.id),
     downloads: (listed.get(pkg.id) ?? []).flatMap((release) => {
       const { originalArchive, compactArchive } = archives.get(release.releaseId) ?? {};
       const archive = originalArchive ?? compactArchive;
@@ -107,7 +117,7 @@ export async function packageRowItems(
 
 /** Courses with the link that follows each one. */
 export const courseRowItems = (c: AppContext, courses: readonly CourseView[]) =>
-  courses.map((course) => ({ ...course, playURL: followURL(c, 'course', course.id) }));
+  courses.map((course) => ({ ...course, addURL: libraryAddURL(c, 'course', course.id) }));
 
 const origin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
 
@@ -172,23 +182,6 @@ async function publicPage(c: AppContext, actor: Actor | null, input: Omit<Public
  * shows what the visitor registered, which the author pages under `/studio` list.
  */
 export function mountBrowsePages(pages: Hono<AppEnv>): void {
-  // The play dialog (src/pages/play-dialog.ts): follows the release's track when asked, then opens Be-Music Play on it.
-  pages.post(PLAY_PATH, async (c) => {
-    const form = await c.req.formData();
-    const manifestURL = text(form, 'release');
-    if (manifestURL === undefined || manifestURL.length > 2048 || !URL.canParse(manifestURL)) {
-      throw new Problem(400, 'invalid-body', 'The form names no release.');
-    }
-    if (form.get('add') !== null) {
-      const signedIn = await authorOrSignIn(c);
-      if ('response' in signedIn) return signedIn.response;
-      const trackId = await trackOfManifest(c, manifestURL);
-      if (trackId === undefined) throw new Problem(404, 'not-found', 'No such release.');
-      await subscribe({ env: c.env, now: c.get('deps').now, origin: origin(c) }, signedIn.actor.sub, 'track', trackId);
-    }
-    return seeOther(c, playReleaseURL(c, manifestURL));
-  });
-
   pages.get('/artists', async (c) => {
     const result = await browseArtists(c, listQuery(c));
     const frame = await frameFor(c, await visitor(c));
@@ -282,8 +275,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       description: pkg.description,
       owner: pkg.owner,
       edition: pkg.currentEdition.revision,
-      followURL: followURL(c, 'package', pkg.id),
-      following: await isSubscribed(c, actor, 'package', pkg.id),
+      library: await libraryStatus(c, actor, { kind: 'package', id: pkg.id }),
       catalogURL: pkg.catalogURL!,
       bemuseURL: pkg.bemuseURL!,
       ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
@@ -297,7 +289,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           : {}),
         ...(entry.position === undefined ? {} : { position: entry.position }),
         href: `/tracks/${entry.trackId}`,
-        tryURL: playReleaseURL(c, entry.manifestURL),
+        tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `package:${pkg.id}` }),
         archives: archives.get(entry.releaseId),
         proxyUpload: proxies.has(entry.releaseId),
       })),
@@ -312,7 +304,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
       const publisher = await publisherOfPath(c, kind, slug);
       if (publisher instanceof Response) return publisher;
       const actor = await visitor(c);
-      const [entries, artist, members, teams, following, publications] = await Promise.all([
+      const [entries, artist, members, teams, library, publications] = await Promise.all([
         catalogEntries(c, { kind, id: publisher.id }),
         kind === 'artist' ? loadPublicArtist(c, publisher.id) : undefined,
         kind === 'team' ? teamMemberArtists(c, [publisher.id]) : undefined,
@@ -325,7 +317,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
               .bind(publisher.id)
               .all<{ slug: string; name: string }>()
           : undefined,
-        isSubscribed(c, actor, kind, publisher.id),
+        libraryStatus(c, actor, { kind, id: publisher.id }),
         c.env.DB.prepare(`select kind, slug, name from (
           select 'package' as kind, slug, title as name from packages where owner_publisher_id=?1 and state='published' and visibility='public'
           union all select 'course', slug, name from courses where owner_publisher_id=?1 and state='published' and visibility='public'
@@ -348,8 +340,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         ...(teams === undefined ? {} : { teams: teams.results }),
         ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
         ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
-        followURL: followURL(c, kind, publisher.id),
-        following,
+        library,
         catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,
         bemuseURL: `${origin(c)}/bemuse/${kind}s/${publisher.id}/index.json`,
         entries: entries.map((entry): PublicEntry => ({
@@ -358,7 +349,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           artist: entry.artist,
           publisherName: entry.publisher.name,
           href: trackPath({ kind, slug }, entry.trackId),
-          tryURL: playReleaseURL(c, entry.manifestURL),
+          tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
           archives: archives.get(entry.releaseId),
           proxyUpload: proxies.has(entry.releaseId),
         })),
@@ -406,7 +397,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
           scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
           chartSummaries,
           ...(chartset === undefined ? {} : { chartset }),
-          following: await isSubscribed(c, actor, 'track', track.id),
+          library: await libraryStatus(c, actor, { kind: 'track', id: track.id }),
           proxyUploads: proxies,
           catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
           ...(baseRelease === null
@@ -420,7 +411,8 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
                   publisherId: frame.context?.current.id,
                 },
               }),
-          tryURLs: new Map(track.releases.map((release) => [release.id, playReleaseURL(c, release.manifestURL)])),
+          playURL: (releaseId: string, chartId?: string) =>
+            playChartURL(c, { releaseId, ...(chartId === undefined ? {} : { chartId }) }),
           ...(track.releases[0] === undefined ? {} : { embedURL: embedReleaseURL(c, track.releases[0].manifestURL) }),
         }),
       );

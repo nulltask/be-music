@@ -1,3 +1,4 @@
+import type { SubscriptionKind } from '../db/schema.ts';
 import type { Locale } from '@be-music/service-web-theme';
 
 /** The text of the public lists and the track page (docs/registry-spec.md section 3.5). */
@@ -16,14 +17,14 @@ const TEXT = {
     },
     artists: 'Creators',
     artistsLead:
-      'Creators publish BMS here, as Artists or Teams. Follow one to get their new releases in Be-Music Play.',
+      'Creators publish BMS here, as Artists or Teams. Add one to your library to get their new releases in Be-Music Play.',
     teams: 'Teams',
     members: 'Members',
     moreMembers: (n: number) => `${n} more`,
     tracks: 'Tracks',
     tracksLead:
       'Every public track, newest first. Play one in Be-Music Play, and add it to your library if you like it.',
-    packagesLead: 'Collections of releases. Follow one to keep its latest edition in Be-Music Play.',
+    packagesLead: 'Collections of releases. Add one to your library to keep its latest edition in Be-Music Play.',
     coursesLead: 'Play a series of charts in order, either as a course or for dan certification.',
     tablesLead: 'Difficulty tables that list charts by level, for Be-Music Play and beatoraja.',
     search: 'Search',
@@ -59,12 +60,16 @@ const TEXT = {
     compact: 'Compact version (ZIP)',
     compactLead:
       'The compact version uses Ogg Vorbis for audio and converts BMP images to PNG. Both LR2 and beatoraja support these formats.',
-    tryLead:
-      'Play opens the release in Be-Music Play. Signed in, you choose first whether to add the track to your library; you can also add it later.',
-    following: 'In your library',
-    follow: 'Follow',
-    followingPublisher: 'Following',
-    followHint: 'Get their new releases in Be-Music Play.',
+    tryLead: "Play opens the chart on Be-Music Play's select screen, without adding it to your library.",
+    playChart: (title: string) => `Play ${title} in Be-Music Play`,
+    addToLibrary: 'Add to library',
+    addCourse: 'Add the course',
+    addTable: 'Register the table',
+    inLibrary: (reasons: string) => (reasons === '' ? 'In your library' : `In your library (${reasons})`),
+    libraryReason: (kind: SubscriptionKind, name: string) =>
+      `${{ artist: 'Artist', team: 'Team', package: 'Package', track: 'Track' }[kind]} “${name}”`,
+    libraryReasonSeparator: ', ',
+    libraryHint: 'New releases arrive in your library in Be-Music Play.',
     download: 'Download',
     downloadFormat: 'Download: choose a format',
     copyTableURL: 'Copy the table URL',
@@ -126,7 +131,7 @@ const TEXT = {
     },
     artists: 'クリエイター',
     artistsLead:
-      'BMS を公開しているクリエイター（アーティストとチーム）の一覧です。フォローすると、新しいリリースが Be-Music Play に届きます。',
+      'BMS を公開しているクリエイター（アーティストとチーム）の一覧です。ライブラリーに追加すると、新しいリリースが Be-Music Play に届きます。',
     teams: '所属チーム',
     members: 'メンバー',
     moreMembers: (n: number) => `ほか ${n} 人`,
@@ -134,7 +139,7 @@ const TEXT = {
     tracksLead:
       '公開中の楽曲を新しい順に並べています。Be-Music Play でプレイして、気に入ったらライブラリーに追加できます。',
     packagesLead:
-      '複数のリリースをまとめた作品集です。フォローすると、最新の Edition が Be-Music Play に追加されます。',
+      '複数のリリースをまとめた作品集です。ライブラリーに追加すると、最新の Edition が Be-Music Play に届きます。',
     coursesLead: '譜面を順に演奏するコースと段位認定です。',
     tablesLead: '譜面をレベル別に並べた難易度表です。Be-Music Play と beatoraja に追加できます。',
     search: '検索',
@@ -166,12 +171,17 @@ const TEXT = {
     downloadCompact: (size: string) => `圧縮版ダウンロード（ZIP、${size}）`,
     compact: '圧縮版（ZIP）',
     compactLead: '圧縮版は、音声を Ogg Vorbis に、BMP 画像を PNG にしたものです。LR2 と beatoraja で読めます。',
-    tryLead:
-      'プレイすると、Be-Music Play でリリースを開きます。ログインしていれば、その前にライブラリーに追加するかを選べます。追加しなかった曲も、あとから追加できます。',
-    following: 'ライブラリーに追加済み',
-    follow: 'フォローする',
-    followingPublisher: 'フォロー中',
-    followHint: '新しいリリースを Be-Music Play で受け取ります。',
+    tryLead: 'プレイすると、Be-Music Play の選曲画面でその譜面を開きます。ライブラリーには追加しません。',
+    playChart: (title: string) => `${title} を Be-Music Play でプレイ`,
+    addToLibrary: 'ライブラリーに追加',
+    addCourse: 'コースを追加',
+    addTable: '難易度表を登録',
+    inLibrary: (reasons: string) =>
+      reasons === '' ? 'ライブラリーにあります' : `ライブラリーにあります（${reasons}）`,
+    libraryReason: (kind: SubscriptionKind, name: string) =>
+      `${{ artist: 'Artist', team: 'Team', package: 'Package', track: '楽曲' }[kind]}『${name}』`,
+    libraryReasonSeparator: '、',
+    libraryHint: '新しいリリースが Be-Music Play のライブラリーに届きます。',
     download: 'ダウンロード',
     downloadFormat: 'ダウンロード：形式を選ぶ',
     copyTableURL: '難易度表の URL をコピー',

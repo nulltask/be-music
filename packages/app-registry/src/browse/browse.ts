@@ -2,8 +2,8 @@ import { serviceOrigins } from '@be-music/service-web-theme';
 import { searchTextCondition } from './search-text.ts';
 import * as v from 'valibot';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
-import type { Actor, AppContext } from '../context.ts';
-import type { PublisherKind, SubscriptionKind } from '../db/schema.ts';
+import type { AppContext } from '../context.ts';
+import type { PublisherKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
 import { containsPattern, DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
 import { releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
@@ -31,51 +31,17 @@ export const publisherPath = (publisher: Pick<PublisherLink, 'kind' | 'slug'>) =
 export const trackPath = (publisher: Pick<PublisherLink, 'kind' | 'slug'>, trackId: string) =>
   `${publisherPath(publisher)}/tracks/${trackId}`;
 
-/** Be-Music Play opened on a Release's manifest, to try it without following anything (section 3.5). */
-export function playReleaseURL(c: AppContext, manifestURL: string): string {
-  const play = serviceOrigins(new URL(c.req.url).hostname).play;
-  // A catalog built without a public origin names its manifests by path; the player needs the whole URL.
-  const manifest = new URL(manifestURL, c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin).href;
-  return `${play}?release=${encodeURIComponent(manifest)}`;
-}
-
-const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const DISTRIBUTION_MANIFEST = new RegExp(`^/v0/distributions/(${ID})/releases/[1-9]\\d{0,8}/manifest$`);
-const RELEASE_MANIFEST = new RegExp(`^/v0/releases/(${ID})/manifest$`);
-
 /**
- * What a Release's manifest URL names on the Registry at `registryOrigin`: its Distribution by the canonical URL, or
- * the Release by the short one (docs/registry-spec.md section 4.4). `undefined` for any other URL, another site's
- * among them.
+ * Be-Music Play's play link (docs/player-browser.md, "Be-Music Registry releases"): the select screen on the chart
+ * `chartId` of the Release `releaseId` (its first chart without one), in the folder of `from` (`package:<id>`,
+ * `creator:<id>` or `table:<id>:<level>`). Opening it adds nothing to the library and starts no play.
  */
-export function manifestTarget(
-  manifestURL: string,
-  registryOrigin: string,
-): { distributionId: string } | { releaseId: string } | undefined {
-  if (!URL.canParse(manifestURL, registryOrigin)) return undefined;
-  const url = new URL(manifestURL, registryOrigin);
-  if (url.origin !== new URL(registryOrigin).origin) return undefined;
-  const distribution = DISTRIBUTION_MANIFEST.exec(url.pathname)?.[1];
-  if (distribution !== undefined) return { distributionId: distribution };
-  const release = RELEASE_MANIFEST.exec(url.pathname)?.[1];
-  return release === undefined ? undefined : { releaseId: release };
-}
-
-/** The Track of the Release whose manifest is at `manifestURL`, or `undefined` when it names none here. */
-export async function trackOfManifest(c: AppContext, manifestURL: string): Promise<string | undefined> {
-  const target = manifestTarget(manifestURL, c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin);
-  if (target === undefined) return undefined;
-  const row =
-    'distributionId' in target
-      ? await c.env.DB.prepare('select track_id from distributions where id = ?')
-          .bind(target.distributionId)
-          .first<{ track_id: string }>()
-      : await c.env.DB.prepare(
-          'select d.track_id from releases r join distributions d on d.id = r.distribution_id where r.id = ?',
-        )
-          .bind(target.releaseId)
-          .first<{ track_id: string }>();
-  return row?.track_id;
+export function playChartURL(c: AppContext, link: { releaseId: string; chartId?: string; from?: string }): string {
+  const url = new URL(serviceOrigins(new URL(c.req.url).hostname).play);
+  url.searchParams.set('release', link.releaseId);
+  if (link.chartId !== undefined) url.searchParams.set('chart', link.chartId);
+  if (link.from !== undefined) url.searchParams.set('from', link.from);
+  return url.href;
 }
 
 /**
@@ -109,13 +75,13 @@ export interface ReleaseShareLinks {
  */
 export async function releaseShareLinks(
   c: AppContext,
-  release: Pick<ReleaseView, 'distributionId' | 'manifestURL' | 'state' | 'held' | 'visibility'>,
+  release: Pick<ReleaseView, 'id' | 'distributionId' | 'manifestURL' | 'state' | 'held' | 'visibility'>,
   publisher: Pick<PublisherLink, 'kind' | 'slug'>,
 ): Promise<ReleaseShareLinks> {
   if (release.state !== 'published' || release.held || release.visibility === 'private') {
     return { trackURL: null, playURL: null };
   }
-  const playURL = playReleaseURL(c, release.manifestURL);
+  const playURL = playChartURL(c, { releaseId: release.id });
   if (release.visibility !== 'public') return { trackURL: null, playURL };
   const row = await c.env.DB.prepare('select track_id from distributions where id = ?')
     .bind(release.distributionId)
@@ -447,20 +413,4 @@ export async function loadPublisherLink(
     .bind(id, kind)
     .first<PublisherLink>();
   return row ?? undefined;
-}
-
-/** Whether the signed-in Account follows the target already; a guest or a visitor follows nothing. */
-export async function isSubscribed(
-  c: AppContext,
-  actor: Actor | null,
-  kind: SubscriptionKind,
-  id: string,
-): Promise<boolean> {
-  if (actor === null || actor.anonymous) return false;
-  const row = await c.env.DB.prepare(
-    'select 1 from subscriptions where account_sub = ? and target_kind = ? and target_id = ?',
-  )
-    .bind(actor.sub, kind, id)
-    .first();
-  return row !== null;
 }
