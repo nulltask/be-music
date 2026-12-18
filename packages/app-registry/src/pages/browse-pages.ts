@@ -43,22 +43,11 @@ export interface TrackRowArchives {
 }
 
 /**
- * Lets a badge show a tooltip of a sentence: Basecoat clips a badge's overflow, which hid the tooltip whole, and keeps
- * a tooltip on one line, which cut the hint short. It wraps within the screen instead.
- */
-const WRAPPING_TOOLTIP =
-  'overflow-visible before:w-max before:max-w-[min(18rem,calc(100vw-2rem))] before:whitespace-normal';
-
-/**
  * The badge of a Release a distributor the rights holder licensed uploaded on the holder's behalf, so a reader knows
  * the publisher is not the work's author.
  */
 export function proxyUploadBadge(t: BrowseText): TemplateResult {
-  return html`<span
-    class=${`badge ${WRAPPING_TOOLTIP}`}
-    data-variant="outline"
-    data-proxy-upload
-    data-tooltip=${t.proxyUploadHint}
+  return html`<span class="badge" data-variant="outline" data-proxy-upload data-tooltip=${t.proxyUploadHint}
     >${t.proxyUpload}</span
   >`;
 }
@@ -72,7 +61,7 @@ function proxyUploadRowBadge(t: BrowseText, placement: 'end' | 'details'): Templ
   // The narrow badge leads the first detail instead of being one, so a wide screen shows no separator before it.
   return placement === 'end'
     ? html`<span
-        class=${`badge hidden sm:inline-flex ${WRAPPING_TOOLTIP}`}
+        class="badge hidden sm:inline-flex"
         data-variant="outline"
         data-proxy-upload="end"
         data-tooltip=${t.proxyUploadHint}

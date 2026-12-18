@@ -22,3 +22,15 @@
   visibility: visible;
   opacity: 1;
 }
+
+/* Basecoat clips a badge's overflow, which hides the badge's tooltip whole, and keeps a tooltip on one line, which cuts
+   a sentence short. Let a badge's tooltip out, and wrap it within the screen. */
+.badge[data-tooltip] {
+  overflow: visible;
+}
+.badge[data-tooltip]::before {
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 2rem));
+  white-space: normal;
+  text-align: start;
+}
