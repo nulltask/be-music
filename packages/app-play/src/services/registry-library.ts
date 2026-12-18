@@ -26,6 +26,8 @@ export interface LibrarySubscription {
 
 /** Where the player keeps the Account's subscriptions: the Scoreboard API on this origin. */
 export const LIBRARY_SUBSCRIPTIONS_PATH = '/api/v0/library/subscriptions';
+/** Why a target is in the library, on the player's origin (the Scoreboard forwards it to the Registry). */
+export const LIBRARY_CONTAINS_PATH = '/api/v0/library/contains';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -99,6 +101,37 @@ export function fetchSubscriptions(doFetch: Fetch = fetch): Promise<LibraryAnswe
     return Array.isArray(body.items) ? body.items : [];
   });
 }
+
+/** A subscription that brings a target into the library, with its target's current name. */
+export interface LibraryReason {
+  kind: SubscriptionType;
+  id: string;
+  name: string;
+}
+
+/** Why `request` is in the Account's library: each subscription that brings it there, oldest first (ADR 0061). */
+export function fetchLibraryReasons(
+  request: SubscriptionRequest,
+  doFetch: Fetch = fetch,
+): Promise<LibraryAnswer<LibraryReason[]>> {
+  const query = new URLSearchParams({ type: request.type, id: request.id });
+  return call(doFetch, `${LIBRARY_CONTAINS_PATH}?${query}`, 'GET', async (response) => {
+    const body = (await response.json()) as { reasons?: unknown };
+    if (!Array.isArray(body.reasons)) return [];
+    return body.reasons.filter(
+      (reason): reason is LibraryReason =>
+        typeof reason === 'object' &&
+        reason !== null &&
+        (SUBSCRIPTION_TYPES as readonly unknown[]).includes((reason as LibraryReason).kind) &&
+        typeof (reason as LibraryReason).id === 'string' &&
+        typeof (reason as LibraryReason).name === 'string',
+    );
+  });
+}
+
+/** The reasons other than `request`'s own subscription: what keeps it in the library once that one is removed. */
+export const otherLibraryReasons = (reasons: readonly LibraryReason[], request: SubscriptionRequest): LibraryReason[] =>
+  reasons.filter((reason) => reason.kind !== request.type || reason.id !== request.id);
 
 /** Subscribes; subscribing again is harmless and returns the same subscription. */
 export function putSubscription(
