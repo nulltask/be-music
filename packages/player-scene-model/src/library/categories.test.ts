@@ -143,6 +143,32 @@ describe('buildLibraryCategories', () => {
     expect(favorites?.folders?.[1]?.charts.map((chart) => chart.id)).toEqual(['n', 'h', 'local-a', 'local-b']);
   });
 
+  test('lists favourites and recent plays outside the library: offered and kept charts', () => {
+    const owned = makeChart('owned', 'Pack/A', { trackId: 't0' });
+    const offered = makeChart('offered', 'Be-Music Registry/O', { trackId: 't1' });
+    const sibling = makeChart('sibling', 'Be-Music Registry/O', { trackId: 't1' });
+    const kept = makeChart('kept', 'Be-Music Registry/K', { trackId: 't2' });
+    const root = buildLibraryCategories({
+      charts: [owned],
+      favorites: { music: ['offered'], charts: ['kept', 'offered', 'gone'] },
+      explore: { newest: { charts: [offered] } },
+      kept: [kept, sibling],
+      recentChartIds: ['kept', 'owned', 'offered'],
+      lampOf: () => undefined,
+    });
+    const byKind = new Map(root.map((folder) => [folder.kind, folder]));
+    const favorites = byKind.get('favorites')?.folders;
+    expect(favorites?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept', 'offered']);
+    // The music marked lists every chart of it the player can reach, wherever it is listed.
+    expect(favorites?.[1]?.charts.map((chart) => chart.id)).toEqual(['offered', 'sibling']);
+    expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept', 'owned', 'offered']);
+    // Kept charts stay out of the library, its levels and its records.
+    expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['owned']);
+    expect(byKind.get('records')?.folders?.flatMap((folder) => folder.charts.map((chart) => chart.id))).toEqual([
+      'owned',
+    ]);
+  });
+
   test('lists recent charts newest first, once each, leaving out the ones gone', () => {
     const charts = [makeChart('a', 'P/A'), makeChart('b', 'P/B')];
     const root = buildLibraryCategories({ charts, favorites: NO_FAVORITES, recentChartIds: ['b', 'gone', 'a', 'b'] });

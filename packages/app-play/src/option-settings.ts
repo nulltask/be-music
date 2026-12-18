@@ -59,6 +59,8 @@ import {
 import { SCOREBOARD_SUBMIT_RULES } from './scoreboard-submit-rule.ts';
 import { REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule } from './services/replay-slots.ts';
 import { GHOST_MODES, GHOST_SOURCES } from './services/ghost.ts';
+import { FAVORITES_STORAGE_KEY, parseStoredFavorites, readStoredFavorites } from './services/favorites-storage.ts';
+import type { BrowseFavorites } from '@be-music/player-scene-model';
 import type { PlayerGUIState, SkinFamilyOverride } from './types.ts';
 import { WORKER_COUNT_STORAGE_KEY } from './worker-settings.ts';
 import { parseLaneKeys } from './lane-keys.ts';
@@ -267,6 +269,8 @@ export interface OptionSettings {
   bemuseServerURLs: string[];
   /** The registered external catalogs and manifests (Options → Library & records). */
   externalSources: ExternalSource[];
+  /** The favourites marked on the select screen, by chart id: the player's own marks, synced with the settings. */
+  favorites: BrowseFavorites;
 }
 
 /** The document in `localStorage` and on the player origin. `settings` holds only the fields that were saved. */
@@ -311,6 +315,7 @@ const LEGACY_KEYS = [
   REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
   BEMUSE_SERVER_URLS_STORAGE_KEY,
   EXTERNAL_SOURCES_STORAGE_KEY,
+  FAVORITES_STORAGE_KEY,
 ] as const;
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
@@ -665,6 +670,9 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
     if (urls.length > 0 || raw.bemuseServerURLs.length === 0) settings.bemuseServerURLs = urls;
   }
   if (Array.isArray(raw.externalSources)) settings.externalSources = parseExternalSources(raw.externalSources);
+  if (typeof raw.favorites === 'object' && raw.favorites !== null && !Array.isArray(raw.favorites)) {
+    settings.favorites = parseStoredFavorites(JSON.stringify(raw.favorites));
+  }
   return settings;
 }
 
@@ -743,6 +751,7 @@ export function optionSettingsFromLegacy(
   if (storage?.getItem(EXTERNAL_SOURCES_STORAGE_KEY) != null) {
     settings.externalSources = readStoredExternalSources(storage);
   }
+  if (storage?.getItem(FAVORITES_STORAGE_KEY) != null) settings.favorites = readStoredFavorites(storage);
   return { version: DOCUMENT_VERSION, updatedAt, settings };
 }
 
@@ -940,20 +949,22 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('recordingQuality');
 }
 
+/** The settings kept beside the Options dialog's state, which {@link captureOptionSettings} adds to its document. */
+export interface OptionSettingsExtras {
+  compressorTuning: Record<TunableCompressor, CompressorTuning>;
+  skinSettings: ReadonlyMap<string, Record<string, StoredSkinSettingValue>>;
+  courseTableURLs: readonly string[];
+  removedDefaultCourseTableURLs: readonly string[];
+  bemuseServerURLs: readonly string[];
+  externalSources: readonly ExternalSource[];
+  /** The select screen's favourites; `pickSettings` copies them, and leaves them out when there are none. */
+  favorites?: BrowseFavorites;
+  workerCount: number;
+  updatedAt?: number;
+}
+
 /** The live Options dialog, plus the settings kept beside it, as one document. */
-export function captureOptionSettings(
-  state: PlayerGUIState,
-  extras: {
-    compressorTuning: Record<TunableCompressor, CompressorTuning>;
-    skinSettings: ReadonlyMap<string, Record<string, StoredSkinSettingValue>>;
-    courseTableURLs: readonly string[];
-    removedDefaultCourseTableURLs: readonly string[];
-    bemuseServerURLs: readonly string[];
-    externalSources: readonly ExternalSource[];
-    workerCount: number;
-    updatedAt?: number;
-  },
-): OptionSettingsDocument {
+export function captureOptionSettings(state: PlayerGUIState, extras: OptionSettingsExtras): OptionSettingsDocument {
   const settings: Partial<OptionSettings> = {
     autoPlay: state.autoPlay,
     autoPauseOnBlur: state.autoPauseOnBlur,
@@ -1138,6 +1149,7 @@ export function captureOptionSettings(
     removedDefaultCourseTableURLs: [...extras.removedDefaultCourseTableURLs],
     bemuseServerURLs: [...extras.bemuseServerURLs],
     externalSources: extras.externalSources.map((source) => ({ ...source })),
+    favorites: extras.favorites,
   };
   return { version: DOCUMENT_VERSION, updatedAt: extras.updatedAt ?? Date.now(), settings: pickSettings(settings) };
 }
@@ -1195,6 +1207,7 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
     if (settings.externalSources) {
       storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
     }
+    if (settings.favorites) storage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(settings.favorites));
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
   }

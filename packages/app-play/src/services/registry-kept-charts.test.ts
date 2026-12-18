@@ -1,0 +1,194 @@
+import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import { describe, expect, test, vi } from 'vite-plus/test';
+import { FAVORITES_STORAGE_KEY } from './favorites-storage.ts';
+import { RECENT_CHARTS_STORAGE_KEY } from './recent-charts.ts';
+import { parseRegistryChartRowId, RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
+import {
+  KEPT_REGISTRY_CHARTS_STORAGE_KEY,
+  parseKeptRegistryCharts,
+  RegistryKeptCharts,
+  resolveRegistryChart,
+} from './registry-kept-charts.ts';
+import type { OfferedEntry } from './registry-offer.ts';
+
+const origin = 'https://registry.example';
+const uuid = (n: number) => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;
+const summary = (n: number): CatalogChart => ({
+  chartId: uuid(100 + n),
+  format: 'bms',
+  title: `Chart ${n}`,
+  sourcePath: `song${n}/a.bms`,
+  sha256: 'a'.repeat(64),
+  md5: 'b'.repeat(32),
+  chartFingerprint: `bmfp0:${'c'.repeat(64)}`,
+  mode: '7',
+  requiredCapabilities: ['bms'],
+});
+const entryOf = (n: number, charts = [summary(n)]): CatalogEntry => ({
+  releaseId: uuid(n),
+  distributionId: uuid(200 + n),
+  trackId: uuid(300 + n),
+  publisher: { id: uuid(400), name: 'Artist', kind: 'artist' },
+  title: `Song ${n}`,
+  artist: 'Artist',
+  manifestURL: `${origin}/v0/releases/${uuid(n)}/manifest`,
+  manifestDigest: 'a'.repeat(64),
+  charts,
+});
+const offered = (n: number, issuer = origin): OfferedEntry => ({ issuer, entry: entryOf(n) });
+const rowId = (n: number, issuer = origin) => registryChartRowId(issuer, uuid(n), uuid(100 + n));
+
+function memoryStorage(values: Record<string, string> = {}) {
+  const map = new Map(Object.entries(values));
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+    map,
+  };
+}
+
+function kept(
+  storage = memoryStorage(),
+  resolve = vi.fn(async (_id: string) => undefined as OfferedEntry | undefined),
+) {
+  const charts = new RegistryCatalogCharts();
+  const relist = vi.fn();
+  const keeper = new RegistryKeptCharts(charts, relist, {
+    storage,
+    origin: () => origin,
+    resolve,
+    warn: () => undefined,
+  });
+  return { charts, relist, keeper, storage, resolve };
+}
+
+describe('row ids', () => {
+  test('names the issuer, release and chart of a catalog row', () => {
+    expect(parseRegistryChartRowId(rowId(1))).toEqual({ issuer: origin, releaseId: uuid(1), chartId: uuid(101) });
+    expect(parseRegistryChartRowId('local-a')).toBeUndefined();
+    expect(parseRegistryChartRowId('registry:x:y:z')).toBeUndefined();
+  });
+});
+
+describe('parseKeptRegistryCharts', () => {
+  test('keeps valid entries of one chart each, once per chart', () => {
+    const two = { issuer: origin, entry: entryOf(3, [summary(3), summary(4)]) };
+    const raw = JSON.stringify([offered(1), offered(1), offered(2), two, { issuer: 3, entry: entryOf(5) }, null]);
+    expect(parseKeptRegistryCharts(raw).map(({ entry }) => entry.releaseId)).toEqual([uuid(1), uuid(2)]);
+    expect(parseKeptRegistryCharts('not json')).toEqual([]);
+    expect(parseKeptRegistryCharts(null)).toEqual([]);
+  });
+});
+
+describe('RegistryKeptCharts', () => {
+  test('keeps a favourite of the offer listed once the offer moves on, and across visits', () => {
+    const { charts, keeper, storage, relist } = kept();
+    charts.offer({ starter: [], newest: [offered(1), offered(2)] });
+    keeper.noteFavorites({ music: [], charts: [rowId(2)] });
+    charts.offer({ starter: [], newest: [offered(3)] });
+    expect(keeper.sources().kept.map(({ id }) => id)).toEqual([rowId(2)]);
+    // Kept, the chart is still not the library's.
+    expect(charts.charts).toEqual([]);
+    expect(relist).toHaveBeenCalled();
+    const stored = parseKeptRegistryCharts(storage.map.get(KEPT_REGISTRY_CHARTS_STORAGE_KEY));
+    expect(stored).toEqual([{ issuer: origin, entry: entryOf(2) }]);
+
+    // The next visit lists it from what was kept, before the Registry is asked.
+    const next = kept(memoryStorage({ [KEPT_REGISTRY_CHARTS_STORAGE_KEY]: JSON.stringify(stored) }));
+    expect(next.keeper.sources().kept.map(({ id }) => id)).toEqual([rowId(2)]);
+
+    keeper.noteFavorites({ music: [], charts: [] });
+    expect(keeper.sources().kept).toEqual([]);
+    expect(storage.map.get(KEPT_REGISTRY_CHARTS_STORAGE_KEY)).toBe('[]');
+  });
+
+  test('notes the charts played, newest first, and keeps the Registry ones', () => {
+    const { charts, keeper, storage } = kept();
+    charts.offer({ starter: [offered(1)], newest: [] });
+    keeper.noteRecent('local-a');
+    keeper.noteRecent(rowId(1));
+    expect(keeper.sources().recentChartIds).toEqual([rowId(1), 'local-a']);
+    expect(JSON.parse(storage.map.get(RECENT_CHARTS_STORAGE_KEY) ?? '[]')).toEqual([rowId(1), 'local-a']);
+    expect(keeper.sources().kept.map(({ id }) => id)).toEqual([rowId(1)]);
+  });
+
+  test('looks up a favourite from another device on the Registry once the library is read, and only there', async () => {
+    const favorites = { music: [], charts: [rowId(5), rowId(6, 'https://elsewhere.example')] };
+    const resolve = vi.fn(async (id: string) => (id === rowId(5) ? offered(5) : undefined));
+    const { keeper, relist } = kept(memoryStorage({ [FAVORITES_STORAGE_KEY]: JSON.stringify(favorites) }), resolve);
+    keeper.noteFavorites(favorites);
+    expect(resolve).not.toHaveBeenCalled();
+    keeper.start();
+    keeper.start();
+    await vi.waitFor(() => expect(keeper.sources().kept.map(({ id }) => id)).toEqual([rowId(5)]));
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(relist).toHaveBeenCalled();
+    // Asked once a session, found or not.
+    keeper.noteFavorites({ music: [], charts: [rowId(5), rowId(7)] });
+    keeper.noteFavorites({ music: [], charts: [rowId(5), rowId(7)] });
+    expect(resolve.mock.calls.map(([id]) => id)).toEqual([rowId(5), rowId(7)]);
+  });
+});
+
+describe('resolveRegistryChart', () => {
+  test("reads the release's track from its manifest, then the release's entry from the track's catalog", async () => {
+    const manifest = {
+      schemaVersion: '0.0.0',
+      issuer: origin,
+      distributionId: uuid(201),
+      trackId: uuid(301),
+      releaseId: uuid(1),
+      revision: 1,
+      publishedAt: '2026-12-07T00:00:00Z',
+      publisher: { id: uuid(400), kind: 'artist', name: 'Artist' },
+      track: { title: 'Song 1', artist: 'Artist', credits: [] },
+      rights: { webPlayback: true, originalDownload: true, derivatives: true, bemuseDistribution: false },
+      sourceFiles: [
+        { path: 'song1/a.bms', role: 'chart', sha256: 'a'.repeat(64), size: 10, mediaType: 'text/plain', url: 'f/a' },
+      ],
+      charts: [
+        {
+          chartId: uuid(101),
+          format: 'bms',
+          sourcePath: 'song1/a.bms',
+          sha256: 'a'.repeat(64),
+          md5: 'b'.repeat(32),
+          chartFingerprint: `bmfp0:${'c'.repeat(64)}`,
+          encoding: 'shift_jis',
+          mode: '7',
+          title: 'Chart 1',
+          features: [],
+          requiredCapabilities: ['bms'],
+          assetRefs: [],
+          resolutionComplete: true,
+        },
+      ],
+      profiles: [
+        { id: 'native-original', kind: 'original', chartIds: [uuid(101)], requiredCapabilities: ['bms'], assets: [] },
+      ],
+    };
+    const catalog = {
+      schemaVersion: '0.0.0',
+      issuer: origin,
+      target: { type: 'track', id: uuid(301), name: 'Song 1' },
+      revision: 1,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      entries: [entryOf(1, [summary(1), { ...summary(1), chartId: uuid(109), sourcePath: 'song1/b.bms' }])],
+    };
+    const doFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      if (url === `${origin}/v0/releases/${uuid(1)}/manifest`) return new Response(JSON.stringify(manifest));
+      if (url === `${origin}/v0/catalogs/track/${uuid(301)}`) return new Response(JSON.stringify(catalog));
+      return new Response('', { status: 404 });
+    });
+    await expect(resolveRegistryChart(rowId(1), { fetch: doFetch })).resolves.toEqual({
+      issuer: origin,
+      entry: { ...entryOf(1), charts: [summary(1)] },
+    });
+    // A release the track no longer lists, or another row's id, finds nothing.
+    await expect(
+      resolveRegistryChart(registryChartRowId(origin, uuid(1), uuid(999)), { fetch: doFetch }),
+    ).resolves.toBeUndefined();
+    await expect(resolveRegistryChart('local-a', { fetch: doFetch })).resolves.toBeUndefined();
+  });
+});

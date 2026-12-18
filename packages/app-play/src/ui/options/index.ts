@@ -3,6 +3,7 @@
 // (`layout.ts`); each option is built in a module of its own (`play-options.ts`, `tempo.ts`, …) with the dialog as
 // `this`, which places it by its id (`place`). The dialog reaches the app only through `OptionsDialogDeps`, which the
 // app (`app/app.ts`) builds.
+import { readStoredFavorites } from '../../services/favorites-storage.ts';
 import { pickLiveDisplayPlayOptions } from '@be-music/player-scene-model';
 import type { BeatorajaSkinConfig, BeatorajaSkinHeader } from '@be-music/skin-beatoraja';
 import type { LR2DiscoveredTheme } from '@be-music/skin-lr2';
@@ -619,6 +620,7 @@ export class OptionsDialog {
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
       bemuseServerURLs: readStoredBemuseServerURLs(),
       externalSources: readStoredExternalSources(),
+      favorites: readStoredFavorites(),
       workerCount: getBrowserWorkerCount(),
     });
     optionSettingsSync.save(document);
