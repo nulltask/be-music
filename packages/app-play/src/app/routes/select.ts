@@ -65,7 +65,7 @@ export interface SelectRouteDeps {
   /** The library the screen lists. */
   readonly library: Pick<
     LibraryService,
-    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart' | 'explore'
+    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart' | 'explore' | 'kept'
   >;
   /** The best records the screen shows on its bars. */
   readonly records: Pick<
@@ -302,7 +302,12 @@ export class SelectRoute {
       audio: this.audio,
       courseMaker: this.courseMaker.maker,
       on: {
-        favorites: (favorites) => storeFavorites(favorites),
+        // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
+        favorites: (favorites) => {
+          storeFavorites(favorites);
+          this.library.kept.noteFavorites(favorites);
+          this.optionsDialog.scheduleSettingsSave();
+        },
         start: (entry, { autoPlay, replaySlot }) =>
           replaySlot !== undefined
             ? this.startReplayFromSlot(entry, replaySlot)

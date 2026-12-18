@@ -22,6 +22,8 @@ interface LoadedCatalogChart {
 
 interface CatalogChartLoad {
   row: LibraryChart;
+  /** The entry the row was listed from, narrowed to the row's chart ({@link RegistryCatalogCharts.entryOf}). */
+  entry: OfferedEntry;
   /** The manifest the row was listed from: a new one lists the chart afresh under the same id. */
   manifestDigest: string;
   /** Where a release loaded in full puts this chart ({@link registryChartPathKey}). */
@@ -45,6 +47,9 @@ export class RegistryCatalogCharts {
   /** The rows only the Registry's offer lists: they are tried, never part of the library ({@link charts}). */
   private offeredOnly = new Set<string>();
   private offerOrder: { starter: string[]; newest: string[] } = { starter: [], newest: [] };
+  /** The entries of the charts the player keeps outside the library: favourited or played lately. */
+  private kept: readonly OfferedEntry[] = [];
+  private keptOrder: string[] = [];
 
   /** The rows the library lists: the subscribed catalogs', not those only offered. */
   public get charts(): LibraryChart[] {
@@ -60,6 +65,16 @@ export class RegistryCatalogCharts {
     return { starter: rows(this.offerOrder.starter), newest: rows(this.offerOrder.newest) };
   }
 
+  /** The rows of the charts the player keeps ({@link keep}): a chart the library lists too is the library's row. */
+  public keptCharts(): LibraryChart[] {
+    return this.keptOrder.flatMap((id) => this.listed.get(id)?.row ?? []);
+  }
+
+  /** The entry the row `id` is listed from, narrowed to its chart, or `undefined` when no catalog lists it now. */
+  public entryOf(id: string): OfferedEntry | undefined {
+    return this.listed.get(id)?.entry;
+  }
+
   private readonly read: typeof readRegistryReleaseFiles;
 
   public constructor(read = readRegistryReleaseFiles) {
@@ -72,6 +87,15 @@ export class RegistryCatalogCharts {
     return this.relist();
   }
 
+  /**
+   * Lists the charts the player keeps outside the library, each by its own entry, after the catalogs and the offer,
+   * whose newer entries win. Returns whether a row was added, removed or updated.
+   */
+  public keep(entries: readonly OfferedEntry[]): boolean {
+    this.kept = entries;
+    return this.relist();
+  }
+
   /** Lists the Registry's offer beside the library. Returns whether a row was added, removed or updated. */
   public offer(offer: RegistryOffer): boolean {
     this.offered = offer;
@@ -80,11 +104,12 @@ export class RegistryCatalogCharts {
 
   private relist(): boolean {
     const listed = new Map<string, CatalogChartLoad>();
-    const order = { starter: [] as string[], newest: [] as string[] };
+    const order = { starter: [] as string[], newest: [] as string[], kept: [] as string[] };
     const sections = [
       { entries: this.subscribed },
       { entries: this.offered.starter, order: order.starter },
       { entries: this.offered.newest, order: order.newest },
+      { entries: this.kept, order: order.kept },
     ];
     const subscribedIds = new Set<string>();
     let changed = false;
@@ -116,12 +141,14 @@ export class RegistryCatalogCharts {
             if (found.source === undefined) found.row.totalNotes = stats.noteCount ?? 0;
             changed = true;
           }
+          found.entry = narrowedEntry(issuer, entry, summary);
           listed.set(id, found);
           continue;
         }
         const row = this.toRow(id, entry, summary);
         const load = {
           row,
+          entry: narrowedEntry(issuer, entry, summary),
           manifestDigest: entry.manifestDigest,
           pathKey: registryChartPathKey(entry.releaseId, summary.sourcePath),
           previewSource: this.previewSource(row, summary),
@@ -141,8 +168,10 @@ export class RegistryCatalogCharts {
       [...offeredOnly].some((id) => !this.offeredOnly.has(id)) ||
       order.starter.join() !== this.offerOrder.starter.join() ||
       order.newest.join() !== this.offerOrder.newest.join();
+    changed ||= order.kept.join() !== this.keptOrder.join();
     this.offeredOnly = offeredOnly;
-    this.offerOrder = order;
+    this.offerOrder = { starter: order.starter, newest: order.newest };
+    this.keptOrder = order.kept;
     return changed;
   }
 
@@ -311,6 +340,36 @@ export class RegistryCatalogCharts {
  */
 export function registryChartRowId(issuer: string, releaseId: string, chartId: string): string {
   return `registry:${issuer}:${releaseId}:${chartId}`;
+}
+
+/** `entry` narrowed to the chart `summary`: what keeps that one chart listed ({@link RegistryCatalogCharts.keep}). */
+function narrowedEntry(issuer: string, entry: CatalogEntry, summary: CatalogChart): OfferedEntry {
+  const { trackId, distributionId, releaseId, manifestURL, manifestDigest, title, artist, publisher } = entry;
+  return {
+    issuer,
+    entry: {
+      trackId,
+      distributionId,
+      releaseId,
+      manifestURL,
+      manifestDigest,
+      title,
+      artist,
+      publisher,
+      charts: [summary],
+    },
+  };
+}
+
+/**
+ * The issuer, release and chart of a catalog chart's row id ({@link registryChartRowId}), or `undefined` for another
+ * row's id.
+ */
+export function parseRegistryChartRowId(
+  id: string,
+): { issuer: string; releaseId: string; chartId: string } | undefined {
+  const match = /^registry:(.+):([0-9a-f-]{36}):([0-9a-f-]{36})$/u.exec(id);
+  return match === null ? undefined : { issuer: match[1]!, releaseId: match[2]!, chartId: match[3]! };
 }
 
 /** A Registry chart by its release (the last 8 characters of its ID, as its library folder ends) and its path in it. */
