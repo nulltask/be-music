@@ -1154,7 +1154,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       });
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
     let factsW = chartEntry?.catalogStats === undefined ? 84 : 104;
-    if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 12, midY);
+    if (entry.kind === 'folder' && entry.folder.kind !== 'loading') drawSelectEntryArrow(row, rowX + rowW - 12, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 26 : 10);
     const factStyle = (fill: number, maxWidth: number = factsW): SkinTextOptions => ({
       size: 10,
@@ -1302,7 +1302,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         : facts.bpm === '—'
           ? facts.bpm
           : `${facts.bpm} BPM`;
-    if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 13, midY);
+    if (entry.kind === 'folder' && entry.folder.kind !== 'loading') drawSelectEntryArrow(row, rowX + rowW - 13, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 27 : 14);
     const metaNode = addSynesthesiaText(frame.layer, meta, factsRight, midY, {
       size: 9,

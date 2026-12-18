@@ -23,6 +23,7 @@ import {
 import type { CourseChartRecord } from '@be-music/player-engine/course';
 import {
   browseCursor,
+  browseWantsMore,
   browseEntries,
   browseSearchError,
   browseSystemSound,
@@ -114,6 +115,13 @@ export interface SelectSessionEvents {
    * surfaces for it (the replay slots' card) follow it. Reported from the frame.
    */
   focus?(entry: LibraryEntry | undefined): void;
+  /**
+   * The cursor nears the end of a folder read in parts (`browseWantsMore`): the host reads its next part (`id`, the
+   * folder's `moreId`) and gives the screen the library again. Reported from the frame, again whenever the cursor or
+   * the list changes while it still wants more, so a host that could not read the part is asked once more as the player
+   * moves on.
+   */
+  more?(id: string): void;
   practice?(chart: LibraryChart): void;
   /** The player marked or unmarked a favourite: the favourites as they are now, for the host to keep. */
   favorites?(favorites: BrowseFavorites): void;
@@ -281,6 +289,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   private replayPick: { readonly entry: SelectStartEntry; readonly slot: number } | undefined;
   /** The bar last reported through `on.focus`; `null` before the first report of an entry. */
   private reportedFocus: LibraryEntry | undefined | null = null;
+  /** The part last asked for through `on.more`, with the list and the cursor it was asked from. */
+  private reportedMore: { id: string; entries: readonly LibraryEntry[]; cursor: number } | undefined;
 
   public constructor(options: SelectSessionOptions) {
     this.options = options;
@@ -352,10 +362,11 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     const place = captureBrowse(this.browseLibrary, this.browse);
     this.library = library;
     this.browseLibrary = this.createBrowseLibrary();
-    const empty =
-      previous.charts.length === 0 &&
-      (previous.courseFolders?.length ?? 0) === 0 &&
-      (previous.bemuseServerFolders?.length ?? 0) === 0;
+    // A library with nothing to play yet (difficulty tables list only charts it has) keeps the player's place while it
+    // stays so: the tables and the Registry's offer arriving in parts relist it.
+    const isEmpty = (collection: BrowserChartCollection) =>
+      collection.charts.length === 0 && (collection.bemuseServerFolders?.length ?? 0) === 0;
+    const empty = isEmpty(previous) && !isEmpty(library);
     this.browse = empty
       ? openLibrary(this.browseLibrary, this.policy, { searchText: this.browse.searchText, list: this.browse.list })
       : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
@@ -453,6 +464,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.entered = false;
     this.launch = undefined;
     this.reportedFocus = null;
+    this.reportedMore = undefined;
     this.heldKey = undefined;
     this.levelEditHeld = false;
     this.buttonsHeld.reset();
@@ -667,6 +679,16 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     }
   }
 
+  /** Asks the host for the next part of the folder shown when the cursor nears its end (`on.more`). */
+  private reportMore(entries: readonly LibraryEntry[]): void {
+    const id = browseWantsMore(this.browseLibrary, this.browse);
+    const cursor = browseCursor(this.browse);
+    const reported = this.reportedMore;
+    if (id === undefined || (reported?.id === id && reported.entries === entries && reported.cursor === cursor)) return;
+    this.reportedMore = { id, entries, cursor };
+    this.options.on.more?.(id);
+  }
+
   public frame(nowMs: number): SelectFrame {
     const analyzer = this.options.audio.analyzer;
     if (this.entered) {
@@ -684,6 +706,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.reportedFocus = focused;
       this.options.on.focus?.(focused);
     }
+    if (this.entered) this.reportMore(entries);
     const replaySlots = this.replaySlotsOf(focused);
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
