@@ -12,6 +12,7 @@ import {
 } from './recent-plays.ts';
 import { parseRegistryChartRowId, registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { catalogURLOf, readCatalog } from './registry-library.ts';
+import { releaseLoadFailure } from './release-load-failure.ts';
 import { pageRegistryOrigin, type OfferedEntry } from './registry-offer.ts';
 import { readRegistryReleaseSummary } from './registry-releases.ts';
 
@@ -27,6 +28,34 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** `localStorage` key of the kept charts' entries. */
 export const KEPT_REGISTRY_CHARTS_STORAGE_KEY = 'be-music.kept-registry-charts';
+
+/** `localStorage` key of the kept charts whose release the Registry no longer delivers, by row id. */
+export const WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY = 'be-music.withdrawn-registry-charts';
+
+/** How long the cursor rests on a kept chart before the Registry is asked whether it still delivers it. */
+export const KEPT_CHART_CHECK_DELAY_MS = 400;
+
+/** Stored row ids of Registry charts. */
+export function parseWithdrawnCharts(raw: string | null | undefined): Set<string> {
+  try {
+    const value: unknown = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(value)) return new Set();
+    return new Set(value.filter((id) => typeof id === 'string' && parseRegistryChartRowId(id) !== undefined));
+  } catch {
+    return new Set();
+  }
+}
+
+/** Whether `error` says the release is gone: taken down, made private or deleted, not merely out of reach. */
+export function isWithdrawnRelease(error: unknown): boolean {
+  const { kind } = releaseLoadFailure(error);
+  return kind === 'not-found' || kind === 'taken-down';
+}
+
+/** The manifest URL of the release the row `id` names. */
+function manifestURLOf({ issuer, releaseId }: { issuer: string; releaseId: string }): string {
+  return new URL(`/v0/releases/${releaseId}/manifest`, issuer).href;
+}
 
 /** The row id of the one chart `kept` lists. */
 const rowIdOf = ({ issuer, entry }: OfferedEntry): string =>
@@ -65,8 +94,7 @@ export async function resolveRegistryChart(
   const ref = parseRegistryChartRowId(id);
   if (ref === undefined) return undefined;
   const doFetch = options.fetch ?? fetch;
-  const manifestURL = new URL(`/v0/releases/${ref.releaseId}/manifest`, ref.issuer).href;
-  const { trackId } = await readRegistryReleaseSummary(manifestURL, {
+  const { trackId } = await readRegistryReleaseSummary(manifestURLOf(ref), {
     fetch: doFetch,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
@@ -109,6 +137,10 @@ interface KeptDeps {
   /** The Registry a favourite from elsewhere is looked up on; others are not asked. */
   readonly origin: () => string | undefined;
   readonly resolve: (id: string) => Promise<OfferedEntry | undefined>;
+  /** Reads a release's manifest; throws when the Registry does not deliver it. */
+  readonly probe: (manifestURL: string) => Promise<unknown>;
+  readonly setTimeout: (run: () => void, ms: number) => unknown;
+  readonly clearTimeout: (timer: unknown) => void;
   /** Where the charts played lately are kept. */
   readonly recentStore: RecentPlayStore;
   readonly now: () => number;
@@ -140,6 +172,13 @@ export class RegistryKeptCharts {
   private entries: Map<string, OfferedEntry>;
   /** The charts looked up on the Registry this session, found or not: each is asked once. */
   private readonly asked = new Set<string>();
+  /** The charts looked up and not found, or not answered for. */
+  private readonly missed = new Set<string>();
+  /** The charts whose release the Registry no longer delivers, as of the last time it was asked. */
+  private withdrawn: Set<string> = new Set();
+  /** The kept charts the Registry was asked about this session ({@link check}). */
+  private readonly checked = new Set<string>();
+  private checkTimer: unknown;
   private started = false;
 
   public constructor(charts: RegistryCatalogCharts, relist: () => unknown, deps: Partial<KeptDeps> = {}) {
@@ -149,6 +188,9 @@ export class RegistryKeptCharts {
       storage: defaultStorage(),
       origin: pageRegistryOrigin,
       resolve: (id) => resolveRegistryChart(id),
+      probe: (manifestURL) => readRegistryReleaseSummary(manifestURL),
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
       recentStore: indexedDBRecentPlayStore,
       now: () => Date.now(),
       warn: (message, error) => console.warn(message, error),
@@ -159,11 +201,13 @@ export class RegistryKeptCharts {
     let stored: OfferedEntry[] = [];
     try {
       stored = parseKeptRegistryCharts(storage?.getItem(KEPT_REGISTRY_CHARTS_STORAGE_KEY));
+      this.withdrawn = parseWithdrawnCharts(storage?.getItem(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY));
     } catch {
       // Blocked storage keeps nothing from an earlier visit.
     }
     this.entries = new Map(stored.map((entry) => [rowIdOf(entry), entry]));
     this.charts.keep([...this.entries.values()]);
+    this.charts.withdraw(this.withdrawn);
     this.loaded = this.deps.recentStore.readAll().then(
       (plays) => {
         if (plays.length === 0) return;
@@ -190,11 +234,74 @@ export class RegistryKeptCharts {
   }
 
   private rowOf(play: RecentPlay): LibraryChart {
-    const made = this.rows.get(play.id);
-    if (made !== undefined && made.play.title === play.title) return made.row;
-    const row = recentPlayRow(play);
-    this.rows.set(play.id, { play, row });
-    return row;
+    let made = this.rows.get(play.id);
+    if (made === undefined || made.play.title !== play.title) {
+      made = { play, row: recentPlayRow(play) };
+      this.rows.set(play.id, made);
+    }
+    made.row.availability = this.isSought(play.id) ? 'looking' : 'unavailable';
+    return made.row;
+  }
+
+  /** Whether the Registry is being asked for the chart `id`, or will be once the library has been read. */
+  private isSought(id: string): boolean {
+    return this.canLookUp(id) && !this.missed.has(id);
+  }
+
+  /** Whether `id` is a chart of the page's Registry: others are not asked. */
+  private canLookUp(id: string): boolean {
+    const ref = parseRegistryChartRowId(id);
+    const origin = this.deps.origin();
+    return ref !== undefined && origin !== undefined && isRegistryIssuer(ref.issuer, origin);
+  }
+
+  /**
+   * The cursor is on `chart` (or on no chart): once it rests there, the Registry is asked, once a session, whether it
+   * still delivers a kept chart, and the row says so when it does not, or when it does again.
+   */
+  public check(chart: LibraryChart | undefined): void {
+    this.deps.clearTimeout(this.checkTimer);
+    if (chart === undefined || (chart.availability !== 'trial' && chart.availability !== 'unavailable')) return;
+    const { id } = chart;
+    const ref = parseRegistryChartRowId(id);
+    if (ref === undefined || !this.entries.has(id) || this.checked.has(id) || !this.canLookUp(id)) return;
+    // A chart already read this session plays without the Registry.
+    if (!this.charts.needsLoading(chart)) return;
+    this.checkTimer = this.deps.setTimeout(() => {
+      this.checked.add(id);
+      void this.deps.probe(manifestURLOf(ref)).then(
+        () => this.setWithdrawn(id, false),
+        (error: unknown) => {
+          if (isWithdrawnRelease(error)) this.setWithdrawn(id, true);
+          // Out of reach says nothing about the release: it is asked again the next time.
+          else this.checked.delete(id);
+        },
+      );
+    }, KEPT_CHART_CHECK_DELAY_MS);
+  }
+
+  /** `chart` could not be loaded to play: its row says so when its release is gone. */
+  public noteLoadFailure(chart: LibraryChart, error: unknown): void {
+    if (parseRegistryChartRowId(chart.id) !== undefined && isWithdrawnRelease(error)) {
+      this.setWithdrawn(chart.id, true);
+    }
+  }
+
+  private setWithdrawn(id: string, withdrawn: boolean): void {
+    if (this.withdrawn.has(id) === withdrawn) return;
+    if (withdrawn) this.withdrawn.add(id);
+    else this.withdrawn.delete(id);
+    this.storeWithdrawn();
+    if (this.charts.withdraw(this.withdrawn)) this.relist();
+  }
+
+  private storeWithdrawn(): void {
+    try {
+      const kept = [...this.withdrawn].filter((id) => this.entries.has(id));
+      this.deps.storage?.setItem(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY, JSON.stringify(kept));
+    } catch {
+      // Private mode or a full quota: the rows say so for this visit.
+    }
   }
 
   /**
@@ -263,18 +370,25 @@ export class RegistryKeptCharts {
 
   /** Looks the chart `id` up on the page's Registry, once, after the library has been read ({@link start}). */
   private lookUp(id: string): void {
-    const ref = parseRegistryChartRowId(id);
-    const origin = this.deps.origin();
-    if (!this.started || this.asked.has(id) || ref === undefined || origin === undefined) return;
-    if (!isRegistryIssuer(ref.issuer, origin)) return;
+    if (!this.started || this.asked.has(id) || !this.canLookUp(id)) return;
     this.asked.add(id);
     void this.deps
       .resolve(id)
       .then((entry) => {
-        if (entry === undefined || !this.wanted().includes(id) || this.entries.has(id)) return;
+        if (entry === undefined) return this.miss(id);
+        if (!this.wanted().includes(id) || this.entries.has(id)) return;
         this.entries.set(id, entry);
         this.listKept();
       })
-      .catch((error: unknown) => this.deps.warn(`Registry chart ${id}: could not look it up`, error));
+      .catch((error: unknown) => {
+        this.deps.warn(`Registry chart ${id}: could not look it up`, error);
+        this.miss(id);
+      });
+  }
+
+  /** The Registry does not give the chart `id`: its row in Recent stops saying it is looked up. */
+  private miss(id: string): void {
+    this.missed.add(id);
+    if (this.recent.some((play) => play.id === id)) this.relist();
   }
 }

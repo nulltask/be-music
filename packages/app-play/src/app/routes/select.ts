@@ -73,6 +73,7 @@ export interface SelectRouteDeps {
     | 'reloadCharts'
     | 'titleMissingCourseStages'
     | 'noteRecentChart'
+    | 'noteRecentCourse'
     | 'explore'
     | 'kept'
     | 'tableCharts'
@@ -370,6 +371,8 @@ export class SelectRoute {
           if (entry?.kind === 'chart' && entry.chart.availability === 'looking') {
             void this.library.tableCharts.lookUp(entry.chart);
           }
+          // A Registry chart kept for Recent or Favorites: whether the Registry still delivers it.
+          this.library.kept.check(entry?.kind === 'chart' ? entry.chart : undefined);
           // "Ghost status" says whether a play of the bar would show the picked ghost.
           const chart = entry?.kind === 'chart' ? entry : undefined;
           this.showChartDiagnostics(chart?.chart.chart, chart?.chart.chartPath);
@@ -525,6 +528,7 @@ export class SelectRoute {
       void this.showDecide(entry.chart, overrides);
       return true;
     }
+    if (canStartCourse(entry.course)) this.library.noteRecentCourse(entry.course);
     void this.courseRoute.startCourse(entry.course, autoPlay ? { autoPlay: true } : {});
     return canStartCourse(entry.course);
   }

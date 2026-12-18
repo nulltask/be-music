@@ -17,7 +17,8 @@ export const RECENT_PLAYS_LIMIT = 200;
 const STORE_VERSION = 0;
 const DB_NAME = 'be-music-recent-plays';
 const DB_VERSION = 1;
-const STORE_NAME = 'plays';
+/** The charts, and the courses (`recent-courses.ts`). */
+const STORE_NAMES = ['plays', 'courses'] as const;
 
 const PLAY_VARIANTS: ReadonlySet<string> = new Set(['5', '7', '9', '10', '14', '24', '48']);
 
@@ -141,19 +142,26 @@ function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME);
+      for (const name of STORE_NAMES) {
+        if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('indexedDB open failed'));
   });
 }
 
-function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+/** Runs `action` on one of the database's stores, settling once its transaction does. */
+export function runRecentPlays<T>(
+  name: (typeof STORE_NAMES)[number],
+  mode: IDBTransactionMode,
+  action: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
   return openDatabase().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, mode);
-        const request = action(transaction.objectStore(STORE_NAME));
+        const transaction = db.transaction(name, mode);
+        const request = action(transaction.objectStore(name));
         transaction.oncomplete = () => {
           resolve(request.result);
           db.close();
@@ -169,11 +177,11 @@ function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDB
 export const indexedDBRecentPlayStore: RecentPlayStore = {
   async readAll() {
     if (typeof indexedDB === 'undefined') return [];
-    return parseRecentPlays(await run<unknown[]>('readonly', (store) => store.getAll()));
+    return parseRecentPlays(await runRecentPlays<unknown[]>('plays', 'readonly', (store) => store.getAll()));
   },
   async save(play, dropped) {
     if (typeof indexedDB === 'undefined') return;
-    await run('readwrite', (store) => {
+    await runRecentPlays('plays', 'readwrite', (store) => {
       for (const id of dropped) store.delete(id);
       return store.put(serializeRecentPlay(play), play.id);
     });

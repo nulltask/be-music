@@ -5,6 +5,7 @@ import {
   groupChartsByFolder,
   type LibraryCategorySources,
   type LibraryChart,
+  type LibraryCourse,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
 import type { PlayerCopy } from '../player-copy.ts';
@@ -86,6 +87,8 @@ export interface LibraryFoldersInput {
   readonly recentChartIds: readonly string[];
   /** The rows standing for the charts played lately, for those no longer reached otherwise (`RegistryKeptCharts`). */
   readonly recentPlays?: LibraryCategorySources['recentPlays'];
+  /** The courses played lately, newest first (`RecentCourses`). */
+  readonly recentCourses?: LibraryCategorySources['recentCourses'];
   /** The Registry charts kept outside the library for the favourites and Recent (`RegistryKeptCharts`). */
   readonly kept?: LibraryCategorySources['kept'];
   /** What the Registry offers to try, listed apart from the library (`RegistryCatalogCharts.offeredCharts`). */
@@ -133,6 +136,7 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       trialChartIds: triedChartIds(input.charts, input.routes.triedFolders),
       recentChartIds: input.recentChartIds,
       ...(input.recentPlays === undefined ? {} : { recentPlays: input.recentPlays }),
+      ...(input.recentCourses === undefined ? {} : { recentCourses: input.recentCourses }),
       ...(input.kept === undefined ? {} : { kept: input.kept }),
       ...(input.explore === undefined ? {} : { explore: input.explore }),
       ...(input.registrySearch === undefined ? {} : { registrySearch: input.registrySearch }),
@@ -178,5 +182,34 @@ export function triedChartIds(charts: readonly LibraryChart[], triedFolders: Rea
         return folder !== undefined && triedFolders.has(folder);
       })
       .map((chart) => chart.id),
+  );
+}
+
+/** `folder`, and the folders inside it, with the kept courses of each in place of those `replacedIds` names. */
+export function withKeptCourses(
+  folder: LibraryFolder,
+  kept: readonly { readonly folderLabel: string; readonly course: LibraryCourse }[],
+  replacedIds: ReadonlySet<string>,
+): LibraryFolder {
+  if (folder.folders !== undefined) {
+    return { ...folder, folders: folder.folders.map((inner) => withKeptCourses(inner, kept, replacedIds)) };
+  }
+  if (folder.courses === undefined) return folder;
+  return {
+    ...folder,
+    courses: [
+      ...folder.courses.filter((course) => !replacedIds.has(course.id)),
+      ...kept.filter((entry) => entry.folderLabel === folder.label).map((entry) => entry.course),
+    ],
+  };
+}
+
+/** Each chart with its chart file's hashes, for matching course stages and table charts. */
+export function hashCharts<H extends object>(
+  charts: readonly LibraryChart[],
+  hashesOf: (chart: LibraryChart) => Promise<H | undefined>,
+): Promise<({ chart: LibraryChart } & Partial<H>)[]> {
+  return Promise.all(
+    charts.map(async (chart) => ({ chart, ...(await hashesOf(chart)) }) as { chart: LibraryChart } & Partial<H>),
   );
 }

@@ -151,6 +151,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       reloadCharts: vi.fn(async () => {}),
       titleMissingCourseStages: vi.fn(async () => {}),
       noteRecentChart: vi.fn(),
+      noteRecentCourse: vi.fn(),
       explore: { more: vi.fn() } as unknown as SelectRouteDeps['library']['explore'],
       registrySearch: { search: vi.fn() } as unknown as SelectRouteDeps['library']['registrySearch'],
       tableCharts: {
@@ -159,7 +160,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
         choiceOf: vi.fn(),
         choose: vi.fn(),
       } as unknown as SelectRouteDeps['library']['tableCharts'],
-      kept: { noteFavorites: vi.fn() } as unknown as SelectRouteDeps['library']['kept'],
+      kept: { noteFavorites: vi.fn(), check: vi.fn() } as unknown as SelectRouteDeps['library']['kept'],
     },
     records: {
       lookupChartBestRecord: vi.fn<SelectRouteDeps['records']['lookupChartBestRecord']>(() => undefined),
@@ -588,6 +589,17 @@ describe('SelectRoute: what the screen tells the app', () => {
     on.more?.('registry-newest');
     expect(h.deps.library.explore.more).toHaveBeenCalledTimes(1);
     expect(h.deps.library.explore.more).toHaveBeenCalledWith('registry-newest');
+  });
+
+  test('a course that can start is noted for Recent; one that misses stages is not', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { on } = lastMade(h).options;
+    const ready = { ...course(), playable: true };
+    on.start({ kind: 'course', course: { ...ready, playable: false } }, { autoPlay: false });
+    expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
+    on.start({ kind: 'course', course: ready }, { autoPlay: false });
+    expect(h.deps.library.noteRecentCourse).toHaveBeenCalledWith(ready);
   });
 
   test('a chart played lately that can no longer be reached says so and does not start', async () => {
