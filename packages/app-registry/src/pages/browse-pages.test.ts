@@ -349,7 +349,7 @@ describe('public pages', () => {
     // In Japanese, the reason reads as the spec words it.
     expect(
       await (await registry.request(betaPath, { as: 'browse-fan', headers: { 'accept-language': 'ja' } })).text(),
-    ).toMatch(/ライブラリーにあります（Artist『[^』]+』）/);
+    ).toMatch(/ライブラリにあります（Artist『[^』]+』）/);
   });
 
   test('show only releases anyone may find', async () => {

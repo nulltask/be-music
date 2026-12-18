@@ -2,7 +2,7 @@
 
 # @be-music/player-browser
 
-Be-Music のブラウザー版を PixiJS で動かすパッケージです。ホスト API は選曲・決定・プレイ・リザルトの各シーンセッションを作り、組み込み・LR2・beatoraja のビューで描画します。音声、譜面ライブラリー、スキンの読み込み、プレイの録画も扱います。[`@be-music/app-play` への組み込み](../app-play/README.ja.md)
+Be-Music のブラウザー版を PixiJS で動かすパッケージです。ホスト API は選曲・決定・プレイ・リザルトの各シーンセッションを作り、組み込み・LR2・beatoraja のビューで描画します。音声、譜面ライブラリ、スキンの読み込み、プレイの録画も扱います。[`@be-music/app-play` への組み込み](../app-play/README.ja.md)
 
 [Browser player 実装メモ](../../docs/player-browser.ja.md) を参照してください。
 
