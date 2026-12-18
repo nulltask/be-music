@@ -152,6 +152,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       titleMissingCourseStages: vi.fn(async () => {}),
       noteRecentChart: vi.fn(),
       explore: { more: vi.fn() } as unknown as SelectRouteDeps['library']['explore'],
+      kept: { noteFavorites: vi.fn() } as unknown as SelectRouteDeps['library']['kept'],
     },
     records: {
       lookupChartBestRecord: vi.fn<SelectRouteDeps['records']['lookupChartBestRecord']>(() => undefined),

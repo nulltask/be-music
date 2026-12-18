@@ -398,6 +398,7 @@ describe('captureOptionSettings', () => {
       removedDefaultCourseTableURLs: ['https://stellabms.xyz/st/table.html'],
       bemuseServerURLs: ['https://example.com/server/index.json'],
       externalSources: [{ url: 'https://example.com/catalog.json', kind: 'catalog' }],
+      favorites: { music: ['registry:https://registry.example:r:c'], charts: ['local-a'] },
       replaySlotAutoSave1: 'always',
       replaySlotAutoSave2: 'never',
       replaySlotAutoSave3: 'score-update',
@@ -426,6 +427,7 @@ describe('captureOptionSettings', () => {
       'removedDefaultCourseTableURLs',
       'bemuseServerURLs',
       'externalSources',
+      'favorites',
     ] as const) {
       expect(legacy[key], key).toEqual(expected[key]);
     }

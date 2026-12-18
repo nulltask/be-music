@@ -94,7 +94,7 @@ import {
 } from './library-folders.ts';
 import type { PlayLink } from '../play-link.ts';
 import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
-import { readRecentChartIds, storeRecentChartIds, withRecentChart } from './recent-charts.ts';
+import { RegistryKeptCharts } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import {
@@ -206,12 +206,12 @@ export class LibraryService {
   private readonly registryLibraryReleases = new Set<string>();
   private readonly catalogCharts = new RegistryCatalogCharts();
   public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
+  public readonly kept = new RegistryKeptCharts(this.catalogCharts, () => this.relistCourseFolders());
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
   private registrySubscriptions: LibrarySubscription[] = [];
   private readonly registryCatalogs = new Map<string, LibraryCatalog>();
   /** Where the Registry folder lists each loaded release. */
   private readonly registryRoutes = new RegistryReleaseRoutes();
-  private recentChartIds = readRecentChartIds();
   /** The names of the Packages and creators subscribed to, by `package:<id>` / `creator:<id>`, for a link's `?from=`. */
   private readonly linkContextNames = new Map<string, string>();
   /** The library changed on disk while no select screen showed; it is read again when one does ({@link selectShown}). */
@@ -366,6 +366,7 @@ export class LibraryService {
       await Promise.all([
         // A play link opens once the library is listed, so a chart already in it is opened on its own row.
         this.refreshRegistryLibrary().then(async () => {
+          this.kept.start();
           if (link === undefined) return;
           link.read(await this.loadRegistryRelease(link.link.manifestURL, link.link));
         }),
@@ -924,7 +925,7 @@ export class LibraryService {
       registryCourses: resolveAddedCourseFolders(this.courseMaker.courses, lookup, REGISTRY_COURSE_LABELS),
       madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
       routes: this.registryRoutes,
-      recentChartIds: this.recentChartIds,
+      ...this.kept.sources(),
       explore: this.explore.sources(),
       copy: playerText().selectCategories,
     });
@@ -1089,11 +1090,10 @@ export class LibraryService {
 
   /** Notes `chart` as played or opened now, for the built-in screen's Recent category. */
   public noteRecentChart(chart: LibraryChart): void {
-    this.recentChartIds = withRecentChart(this.recentChartIds, chart.id);
-    storeRecentChartIds(this.recentChartIds);
+    this.kept.noteRecent(chart.id);
     const categories = this.collection.categories;
     if (categories === undefined) return;
-    this.collection = { ...this.collection, categories: { ...categories, recentChartIds: this.recentChartIds } };
+    this.collection = { ...this.collection, categories: { ...categories, ...this.kept.sources() } };
   }
 
   public needsRegistryChart(chart: LibraryChart): boolean {

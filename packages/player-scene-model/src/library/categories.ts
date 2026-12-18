@@ -138,6 +138,12 @@ export interface LibraryCategorySources {
   readonly trialChartIds?: ReadonlySet<string>;
   /** The charts played or opened lately, newest first, by chart id. */
   readonly recentChartIds?: readonly string[];
+  /**
+   * The charts outside the library the player keeps because they favourited or played them (a Registry release tried
+   * from the offer or a link): listed in Favorites and Recent, never in the library, its levels, its records or a
+   * search.
+   */
+  readonly kept?: readonly LibraryChart[];
   readonly labels?: LibraryCategoryLabels;
 }
 
@@ -226,14 +232,27 @@ function hasEntries(folder: LibraryFolder): boolean {
 }
 
 /**
+ * Every chart the player can reach, by id: the collection's, then the Registry's offer and the kept charts that are
+ * not in it. Favorites and Recent find their charts here, wherever the player marked or played them.
+ */
+function reachableCharts(input: LibraryCategoryInput): Map<string, LibraryChart> {
+  const byId = new Map<string, LibraryChart>();
+  const others = [...(input.explore?.starter?.charts ?? []), ...(input.explore?.newest?.charts ?? [])];
+  for (const chart of [...input.charts, ...others, ...(input.kept ?? [])])
+    if (!byId.has(chart.id)) byId.set(chart.id, chart);
+  return byId;
+}
+
+/**
  * Favorites: the charts marked, in the order they were marked, and every chart of the music marked
- * ({@link chartMusicKey}), each in a folder of its own.
+ * ({@link chartMusicKey}), each in a folder of its own. A chart outside the library is listed too: a favourite is the
+ * player's mark, not a reason a chart is in the library.
  */
 function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
-  const byId = new Map(input.charts.map((chart) => [chart.id, chart]));
-  const charts = input.favorites.charts.flatMap((id) => byId.get(id) ?? []);
+  const byId = reachableCharts(input);
+  const charts = [...new Set(input.favorites.charts)].flatMap((id) => byId.get(id) ?? []);
   const musicKeys = new Set(input.favorites.music.flatMap((id) => byId.get(id) ?? []).map(chartMusicKey));
-  const music = musicKeys.size === 0 ? [] : input.charts.filter((chart) => musicKeys.has(chartMusicKey(chart)));
+  const music = musicKeys.size === 0 ? [] : [...byId.values()].filter((chart) => musicKeys.has(chartMusicKey(chart)));
   return groupFolder(labels.favorites, 'favorites', [
     { label: labels.favoriteCharts, charts },
     { label: labels.favoriteMusic, charts: music },
@@ -241,12 +260,11 @@ function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLab
 }
 
 /**
- * Recent: the charts played or opened lately, newest first, those no longer in the collection or the Registry's
- * offer left out.
+ * Recent: the charts played or opened lately, newest first, in the library or not; those the player can no longer
+ * reach are left out.
  */
 function recentFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
-  const offered = [...(input.explore?.starter?.charts ?? []), ...(input.explore?.newest?.charts ?? [])];
-  const byId = new Map([...offered, ...input.charts].map((chart) => [chart.id, chart]));
+  const byId = reachableCharts(input);
   const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? []);
   return groupFolder(labels.recent, 'recent', [{ label: labels.recentPlays, charts }]);
 }
