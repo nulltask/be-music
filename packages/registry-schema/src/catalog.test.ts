@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { type BMSLibraryCatalogV0, parseBMSLibraryCatalog, validateBMSLibraryCatalog } from './catalog.ts';
+import {
+  type BMSLibraryCatalogV0,
+  parseBMSLibraryCatalog,
+  validateBMSLibraryCatalog,
+  validateCatalogEntries,
+} from './catalog.ts';
 
 function sampleCatalog(): BMSLibraryCatalogV0 {
   return {
@@ -89,6 +94,30 @@ describe('validateBMSLibraryCatalog', () => {
     expect(validateBMSLibraryCatalog(catalog)).toMatchObject({
       ok: false,
       issues: [{ code: 'SCHEMA_VIOLATION', path: '/entries/0/manifestURL' }],
+    });
+  });
+});
+
+describe('validateCatalogEntries', () => {
+  const entry = () => {
+    const { position: _, ...rest } = sampleCatalog().entries[0]!;
+    return rest;
+  };
+
+  it('accepts entries outside a catalog page', () => {
+    expect(validateCatalogEntries([entry()])).toEqual({ ok: true, entries: [entry()] });
+    expect(validateCatalogEntries([])).toEqual({ ok: true, entries: [] });
+  });
+
+  it('refuses what a page refuses, and a position, which only a Package has', () => {
+    expect(validateCatalogEntries({}).ok).toBe(false);
+    expect(validateCatalogEntries([entry(), entry()])).toMatchObject({
+      ok: false,
+      issues: [{ code: 'DUPLICATE_ID', path: '/1/releaseId' }],
+    });
+    expect(validateCatalogEntries([{ ...entry(), position: 0 }])).toMatchObject({
+      ok: false,
+      issues: [{ code: 'SCHEMA_VIOLATION', path: '/0/position' }],
     });
   });
 });

@@ -3,6 +3,8 @@ export {
   CATALOG_SCHEMA_VERSION,
   bmsLibraryCatalogSchema,
   catalogEntrySchema,
+  validateCatalogEntries,
+  type CatalogEntriesValidationResult,
   parseBMSLibraryCatalog,
   validateBMSLibraryCatalog,
   type BMSLibraryCatalogV0,
