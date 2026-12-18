@@ -16,6 +16,7 @@ const copy = {
   favoriteMusic: 'Music',
   recent: 'Recent',
   recentPlays: 'Recently played',
+  recentCourses: 'Recent courses',
   level: 'Level',
   noLevel: 'Other',
   tables: 'Difficulty tables',
