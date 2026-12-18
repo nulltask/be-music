@@ -90,7 +90,9 @@ export interface LibraryFolder {
     | 'courses'
     | 'explore'
     // The bar listed after a folder's entries while more of them are read (`LibraryFolder.loading`).
-    | 'loading';
+    | 'loading'
+    // A disabled bar heading a part of the built-in screen's search results (`LibrarySearchSections`).
+    | 'section';
   disabled?: true;
   /**
    * While set, the folder's entries are still being read: its bar says so, and the list inside shows a disabled bar of
@@ -191,11 +193,47 @@ export interface Library {
    */
   readonly searchWholeLibrary?: true;
   /**
+   * The built-in screen's search results beyond the library: the charts tried and played lately, and the Be-Music
+   * Registry's results, listed after the library's under bars of kind `section` (select-library spec §4.7).
+   */
+  readonly searchSections?: LibrarySearchSections;
+  /**
    * A chart as a chart filter search (`?…`) sees it: its song columns, best record and song information. Without it
    * the search reads what the library entry holds (`libraryChartFilterRecord`). Give a new function when what it reads
    * changes (a new best record): the list is derived again for it.
    */
   readonly chartFilterRecord?: (chart: LibraryChart) => CourseChartRecord;
+}
+
+/** A Be-Music Registry search for a text: the charts it found, while it runs, or that it failed. */
+export interface LibraryRegistrySearch {
+  /** The text searched for, as typed: its results are listed while the search box holds the same query. */
+  readonly query: string;
+  readonly state: 'searching' | 'done' | 'failed';
+  /** The charts found, in the Registry's order (rows to try, not the library's). */
+  readonly charts: readonly LibraryChart[];
+}
+
+/** The labels of the search results' parts and of the Registry's state. */
+export interface LibrarySearchLabels {
+  readonly recent: string;
+  readonly registry: string;
+  readonly registrySearching: string;
+  readonly registryFailed: string;
+  readonly registryNone: string;
+}
+
+/**
+ * A text search's results beyond the library on the built-in screen: the library's charts come first, then the charts
+ * outside it the player played lately, then the Registry's. A chart is listed once, in the first part that has it.
+ */
+export interface LibrarySearchSections {
+  /** The charts of {@link Library.charts} that are not in the library (tried): searched among the recent ones only. */
+  readonly outside: ReadonlySet<string>;
+  /** The charts outside the library played or opened lately, newest first. */
+  readonly recent: readonly LibraryChart[];
+  readonly registry?: LibraryRegistrySearch;
+  readonly labels: LibrarySearchLabels;
 }
 
 /**
