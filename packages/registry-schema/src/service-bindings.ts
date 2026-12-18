@@ -130,11 +130,18 @@ export interface RegistryPublishedTable {
 
 /** A subscription as the Registry keeps it. */
 export interface LibrarySubscription {
-  type: 'artist' | 'team' | 'package' | 'track';
+  type: 'artist' | 'team' | 'package' | 'track' | 'chart';
   id: string;
   name: string | null;
   catalogURL: string;
   subscribedAt: string;
+}
+
+/** A subscription that brings a target into an Account's library, with its target's current name. */
+export interface LibraryReason {
+  kind: LibrarySubscription['type'];
+  id: string;
+  name: string;
 }
 
 /** A Registry library call's answer: its value, or the problem the Scoreboard answers the player with. */
@@ -161,4 +168,6 @@ export interface RegistryLibraryAPI {
     id: string,
   ): Promise<LibraryResult<{ subscription: LibrarySubscription; created: boolean }>>;
   unsubscribe(accountSub: string, type: string, id: string): Promise<LibraryResult<null>>;
+  /** Why a target (`type` and `id` as a subscription names them) is in the Account's library; empty when it is not. */
+  libraryReasons?(accountSub: string, type: string, id: string): Promise<LibraryResult<LibraryReason[]>>;
 }

@@ -93,6 +93,7 @@ export {
   chartHashKey,
   type ChartHash,
   type LibraryResult,
+  type LibraryReason,
   type LibrarySubscription,
   type RegistryChartStatsPage,
   type RegistryChartTrack,
