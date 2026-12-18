@@ -35,6 +35,7 @@ describe('buildLibraryCategories', () => {
       creators: [folder('nulltask')],
       sources: [folder('Local')],
       courses: [makeCourseFolder('MY DAN', [makeCourse('dan')])],
+      explore: { newest: [makeChart('new', 'Be-Music Registry/N')] },
       lampOf: () => 'HARD',
     });
     expect(labels(root)).toEqual([
@@ -48,6 +49,7 @@ describe('buildLibraryCategories', () => {
       LABELS.sources,
       LABELS.records,
       LABELS.courses,
+      LABELS.explore,
     ]);
     expect(root.map((category) => category.kind)).toEqual([
       'library',
@@ -60,6 +62,7 @@ describe('buildLibraryCategories', () => {
       'sources',
       'records',
       'courses',
+      'explore',
     ]);
   });
 
@@ -78,6 +81,30 @@ describe('buildLibraryCategories', () => {
     expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
     expect(byKind.get('records')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['kept']);
     expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['tried']);
+  });
+
+  test("lists the Registry's offer apart from the library, and in Recent once played", () => {
+    const kept = makeChart('kept', 'Pack/A', { playLevel: 1 });
+    const starter = makeChart('starter', 'Be-Music Registry/S', { playLevel: 2 });
+    const newest = [makeChart('new-1', 'Be-Music Registry/N'), makeChart('new-2', 'Be-Music Registry/M')];
+    const root = buildLibraryCategories({
+      charts: [kept],
+      favorites: NO_FAVORITES,
+      explore: { starter: [starter], newest },
+      recentChartIds: ['new-2'],
+      lampOf: () => undefined,
+    });
+    const byKind = new Map(root.map((folder) => [folder.kind, folder]));
+    const explore = byKind.get('explore');
+    expect(labels(explore?.folders)).toEqual([LABELS.exploreStarter, LABELS.exploreNewest]);
+    expect(explore?.folders?.[1]?.charts.map((chart) => chart.id)).toEqual(['new-1', 'new-2']);
+    // The offer is not the library: neither the library nor its levels and records list it.
+    expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['kept']);
+    expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
+    expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['new-2']);
+    // Without a starter set, only the newest releases are listed.
+    const withoutStarter = buildLibraryCategories({ charts: [], favorites: NO_FAVORITES, explore: { newest } });
+    expect(labels(withoutStarter.find((folder) => folder.kind === 'explore')?.folders)).toEqual([LABELS.exploreNewest]);
   });
 
   test('lists favourite charts as marked and every chart of a favourite piece of music', () => {
