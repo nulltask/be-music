@@ -290,8 +290,9 @@ export function chartSummaryDetails(t: BrowseText, charts: ChartSummary | undefi
 }
 
 /**
- * A track's row in a list: its artist, genre, Publisher, key modes, level span and when it was published, then its
- * download and Play buttons.
+ * A track's row in a list: its artist, key modes, level span, genre, Publisher and when it was published, then its
+ * download and Play buttons. A narrow screen cuts the details from the end, so what a player picks a chart by comes
+ * first.
  */
 export type TrackRowItem = TrackListing & {
   addURL: string;
@@ -307,9 +308,9 @@ export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): 
     titleHint: track.title,
     details: [
       track.artist,
+      ...chartSummaryDetails(browseText(locale), track.charts),
       track.genre,
       publisherAnchor(track.publisher, issuer),
-      ...chartSummaryDetails(browseText(locale), track.charts),
       formatRecent(track.publishedAt, locale),
     ],
     end: trackRowActions(browseText(locale), track),
@@ -744,8 +745,8 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
               titleHint: entry.title,
               details: [
                 entry.artist,
-                entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
                 ...chartSummaryDetails(browse, entry.charts),
+                entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
               ],
               end: trackRowActions(browse, entry),
             }),
