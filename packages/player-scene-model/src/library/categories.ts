@@ -20,6 +20,7 @@ export const LIBRARY_CATEGORIES = [
   'sources',
   'records',
   'courses',
+  'explore',
 ] as const;
 
 export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
@@ -41,6 +42,10 @@ export interface LibraryCategoryLabels {
   readonly sources: string;
   readonly records: string;
   readonly courses: string;
+  /** Discover the Registry, and its starter set and newest releases. */
+  readonly explore: string;
+  readonly exploreStarter: string;
+  readonly exploreNewest: string;
 }
 
 export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
@@ -58,6 +63,9 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   sources: 'Sources',
   records: 'Records',
   courses: 'Courses',
+  explore: 'Discover the Registry',
+  exploreStarter: 'Starter',
+  exploreNewest: 'New',
 };
 
 /** The clear lamps the Records category lists a folder of, worst first, as the lamps rank. */
@@ -106,6 +114,12 @@ export interface LibraryCategorySources {
   /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
   readonly courses?: readonly LibraryFolder[];
   /**
+   * What the Be-Music Registry offers to try: the charts of its starter set and of its newest releases, in their
+   * order. They are listed here (and in Recent once played), never in the library, its levels, its records or a
+   * search, and playing them adds nothing to the library.
+   */
+  readonly explore?: { readonly starter?: readonly LibraryChart[]; readonly newest?: readonly LibraryChart[] };
+  /**
    * The charts tried without being added to the library (a Registry release opened by its own link): listed only where
    * the player reached them (Recent) and by a search, never in the library, its levels or its records.
    */
@@ -128,7 +142,7 @@ const JAPANESE_COLLATOR = new Intl.Collator('ja', { numeric: true });
 
 /**
  * The built-in select screen's root folders: Library, Favorites, Recent, Level, Difficulty tables, Packages, Creators,
- * Sources, Records and Courses, in that order. The library is every chart but the ones tried
+ * Sources, Records, Courses and Discover the Registry, in that order. The library is every chart but the ones tried
  * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Favorites and Recent list what the player
  * marked or played (tried charts included), and the rest are the host's folders as given. A category with nothing to
  * list is left out, but the library is always listed.
@@ -148,6 +162,10 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     sources: groupFolder(labels.sources, 'sources', input.sources ?? []),
     records: groupFolder(labels.records, 'records', recordFolders(library, input.lampOf)),
     courses: groupFolder(labels.courses, 'courses', input.courses ?? []),
+    explore: groupFolder(labels.explore, 'explore', [
+      { label: labels.exploreStarter, charts: input.explore?.starter ?? [] },
+      { label: labels.exploreNewest, charts: input.explore?.newest ?? [] },
+    ]),
   };
   return LIBRARY_CATEGORIES.flatMap((category) => {
     const folder = folders[category];
@@ -190,9 +208,13 @@ function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLab
   ]);
 }
 
-/** Recent: the charts played or opened lately, newest first, those no longer in the collection left out. */
+/**
+ * Recent: the charts played or opened lately, newest first, those no longer in the collection or the Registry's
+ * offer left out.
+ */
 function recentFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
-  const byId = new Map(input.charts.map((chart) => [chart.id, chart]));
+  const offered = [...(input.explore?.starter ?? []), ...(input.explore?.newest ?? [])];
+  const byId = new Map([...offered, ...input.charts].map((chart) => [chart.id, chart]));
   const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? []);
   return groupFolder(labels.recent, 'recent', [{ label: labels.recentPlays, charts }]);
 }

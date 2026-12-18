@@ -173,3 +173,53 @@ test('reads a Registry chart path as its release and path', () => {
   expect(registryChartPathKeyOf('Pack/song/a.bms')).toBeUndefined();
   expect(registryChartRowId('https://r.example', 'rel', 'chart')).toBe('registry:https://r.example:rel:chart');
 });
+
+test("lists the Registry's offer apart from the library, and a subscribed chart as the library's row", async () => {
+  const read = vi.fn<typeof import('./registry-releases.ts').readRegistryReleaseFiles>();
+  const store = new RegistryCatalogCharts(read);
+  const other = { ...entry, releaseId: '018bcfe5-6800-7000-8000-000000000011', title: 'Two' };
+  const rowId = (releaseId: string) => registryChartRowId(issuer, releaseId, summary.chartId);
+  expect(
+    store.offer({
+      starter: [{ issuer, entry }],
+      newest: [
+        { issuer, entry: other },
+        { issuer, entry },
+      ],
+    }),
+  ).toBe(true);
+  // Offered rows are not the library's, but are listed, in order, and played as any catalog row.
+  expect(store.charts).toEqual([]);
+  const offered = store.offeredCharts();
+  expect(offered.starter.map(({ id }) => id)).toEqual([rowId(entry.releaseId)]);
+  expect(offered.newest.map(({ id }) => id)).toEqual([rowId(other.releaseId), rowId(entry.releaseId)]);
+  expect(offered.newest[1]).toBe(offered.starter[0]);
+  expect(store.needsLoading(offered.newest[0]!)).toBe(true);
+  // A chart only offered does not stand in for one a release loaded in full.
+  const folder = registryReleaseFolder({ releaseId: other.releaseId, track: other });
+  expect(store.listedRowOf({ chartPath: `${folder}/${summary.sourcePath}` })).toBeUndefined();
+
+  // Subscribing lists it in the library, as the same row; the offer still lists it.
+  expect(store.replace([{ issuer, entry }])).toBe(true);
+  expect(store.charts.map(({ id }) => id)).toEqual([rowId(entry.releaseId)]);
+  expect(store.offeredCharts().starter[0]).toBe(store.charts[0]);
+  expect(store.replace([{ issuer, entry }])).toBe(false);
+});
+
+test('reads the offer once a session, and again after a read cut short', async () => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  const signal = new AbortController().signal;
+  const offer = vi
+    .fn<typeof import('./registry-offer.ts').readRegistryOffer>()
+    .mockRejectedValueOnce(new DOMException('aborted', 'AbortError'))
+    .mockResolvedValue({ starter: [], newest: [{ issuer, entry }] });
+  await expect(store.readOffer(signal, issuer, offer)).rejects.toThrow('aborted');
+  expect(await store.readOffer(signal, issuer, offer)).toBe(true);
+  expect(await store.readOffer(signal, issuer, offer)).toBe(false);
+  expect(offer).toHaveBeenCalledTimes(2);
+  expect(offer).toHaveBeenLastCalledWith(issuer, expect.objectContaining({ signal }));
+  expect(store.offeredCharts().newest).toHaveLength(1);
+  // Outside a page there is no Registry to read.
+  expect(await new RegistryCatalogCharts(vi.fn()).readOffer(signal, undefined, offer)).toBe(false);
+  expect(offer).toHaveBeenCalledTimes(2);
+});

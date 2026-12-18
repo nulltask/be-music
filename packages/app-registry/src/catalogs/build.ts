@@ -37,7 +37,7 @@ export const catalogSnapshotKey = (target: CatalogTarget, generation: number) =>
 /** The condition a Release must meet to be listed anywhere: published, public and not held for review. */
 export const LISTED_RELEASE = `r.state = 'published' and r.visibility = 'public' and r.held_at is null and ${addOnSourceAvailable('r')}`;
 
-interface ListedRow {
+export interface ListedRow {
   release_id: string;
   distribution_id: string;
   track_id: string;
@@ -59,7 +59,7 @@ interface ListedRow {
 
 const isPackage = (target: CatalogTarget) => target.kind === 'package' || target.kind === 'bemuse-package';
 
-const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest, r.manifest_key, r.metadata_manifest_digest,
+export const LISTED_COLUMNS = `r.id as release_id, d.id as distribution_id, d.track_id, r.revision, r.manifest_digest, r.manifest_key, r.metadata_manifest_digest,
   r.bemuse_prefix, r.catalog_charts_json, t.title, t.artist, p.id as publisher_id, p.kind as publisher_kind,
   p.display_name as publisher_name`;
 
@@ -194,7 +194,7 @@ const selectedChartIds = (row: ListedRow) =>
   row.selected_chart_ids_json == null ? undefined : (JSON.parse(row.selected_chart_ids_json) as string[]);
 
 /** Fills summaries for older releases without changing the manifests or their digests. */
-async function fillLegacyChartSummaries(ctx: CatalogContext, rows: readonly ListedRow[]): Promise<void> {
+export async function fillLegacyChartSummaries(ctx: CatalogContext, rows: readonly ListedRow[]): Promise<void> {
   const bucket = ctx.env.ARTIFACTS;
   if (bucket === undefined) return;
   await runWithConcurrency(
@@ -215,6 +215,30 @@ async function fillLegacyChartSummaries(ctx: CatalogContext, rows: readonly List
   );
 }
 
+/** A listed Release as a native catalog lists it (section 3.6), with the charts a Package entry selects. */
+export function catalogEntryOf(env: Env, row: ListedRow): CatalogEntry {
+  const base = registryBase(env);
+  const chartIds = selectedChartIds(row);
+  const summaries =
+    row.catalog_charts_json === null
+      ? undefined
+      : (JSON.parse(row.catalog_charts_json) as NonNullable<CatalogEntry['charts']>);
+  const charts = chartIds === undefined ? summaries : summaries?.filter((chart) => chartIds.includes(chart.chartId));
+  return {
+    trackId: row.track_id,
+    distributionId: row.distribution_id,
+    releaseId: row.release_id,
+    manifestURL: `${base}${releaseManifestPath(row.distribution_id, row.revision, row.metadata_manifest_digest)}`,
+    manifestDigest: row.metadata_manifest_digest ?? row.manifest_digest,
+    title: row.title,
+    artist: row.artist,
+    publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
+    ...(chartIds === undefined ? {} : { chartIds }),
+    ...(charts === undefined ? {} : { charts }),
+    ...(row.position === undefined ? {} : { position: row.position }),
+  };
+}
+
 /**
  * A native catalog snapshot (section 3.6). A Package's carries its Edition, whose number is the revision, and
  * each entry's place and selected charts; another's revision is the catalog generation.
@@ -227,7 +251,6 @@ function nativeSnapshot(
   rows: ListedRow[],
   editionId?: string,
 ): NativeSnapshot {
-  const base = registryBase(ctx.env);
   return {
     schemaVersion: CATALOG_SCHEMA_VERSION,
     issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
@@ -235,28 +258,7 @@ function nativeSnapshot(
     revision,
     ...(editionId === undefined ? {} : { editionId }),
     updatedAt: new Date(ctx.now()).toISOString(),
-    entries: rows.map((row) => {
-      const chartIds = selectedChartIds(row);
-      const summaries =
-        row.catalog_charts_json === null
-          ? undefined
-          : (JSON.parse(row.catalog_charts_json) as NonNullable<CatalogEntry['charts']>);
-      const charts =
-        chartIds === undefined ? summaries : summaries?.filter((chart) => chartIds.includes(chart.chartId));
-      return {
-        trackId: row.track_id,
-        distributionId: row.distribution_id,
-        releaseId: row.release_id,
-        manifestURL: `${base}${releaseManifestPath(row.distribution_id, row.revision, row.metadata_manifest_digest)}`,
-        manifestDigest: row.metadata_manifest_digest ?? row.manifest_digest,
-        title: row.title,
-        artist: row.artist,
-        publisher: { id: row.publisher_id, kind: row.publisher_kind, name: row.publisher_name },
-        ...(chartIds === undefined ? {} : { chartIds }),
-        ...(charts === undefined ? {} : { charts }),
-        ...(row.position === undefined ? {} : { position: row.position }),
-      };
-    }),
+    entries: rows.map((row) => catalogEntryOf(ctx.env, row)),
   };
 }
 

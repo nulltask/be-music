@@ -19,6 +19,7 @@ import {
 } from '../releases/read.ts';
 import { fileReport, reportSchema } from '../releases/reports.ts';
 import { privateJSON, uuidParam } from './v0.ts';
+import { newestReleases, starterPackages } from '../discover/discover.ts';
 
 /** Delivers the outbox after the response, so catalogs follow a publication change at once; the Cron retries. */
 export function deliverOutbox(c: AppContext): void {
@@ -100,6 +101,20 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     c.header('access-control-allow-origin', '*');
     return c.json(await searchTracks(c, c.req.query()));
+  });
+
+  // Be-Music Play's "Discover the Registry" folder (src/discover/discover.ts).
+  v0.get('/discover/new', async (c) => {
+    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    c.header('access-control-allow-origin', '*');
+    return c.json(await newestReleases({ env: c.env, now: c.get('deps').now }, c.req.query()));
+  });
+
+  v0.get('/discover/starter', async (c) => {
+    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    c.header('access-control-allow-origin', '*');
+    const origin = c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
+    return c.json({ packages: await starterPackages({ env: c.env, now: c.get('deps').now }, origin) });
   });
 
   v0.get('/tracks/:id', async (c) => {

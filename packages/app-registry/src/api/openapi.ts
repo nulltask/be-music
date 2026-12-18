@@ -170,6 +170,42 @@ export function registryOpenAPI(origin: string) {
           },
         },
       },
+      '/v0/discover/new': {
+        get: {
+          summary: 'List the newest public releases as catalog entries, newest first',
+          parameters: [query('cursor'), query('limit', { type: 'integer', minimum: 1, maximum: 50 })],
+          responses: {
+            '200': success('Newest releases page', {
+              type: 'object',
+              required: ['issuer', 'entries', 'nextCursor'],
+              properties: {
+                issuer: text,
+                entries: array({ $ref: `${origin}${CATALOG_JSON_SCHEMA_PATH}#/properties/entries/items` }),
+                nextCursor: { type: ['string', 'null'] },
+              },
+            }),
+            '400': problem('Invalid query'),
+          },
+        },
+      },
+      '/v0/discover/starter': {
+        get: {
+          summary: 'List the Packages offered as a starter set, in order',
+          responses: {
+            '200': success('Starter Packages', {
+              type: 'object',
+              required: ['packages'],
+              properties: {
+                packages: array({
+                  type: 'object',
+                  required: ['id', 'name', 'catalogURL'],
+                  properties: { id: uuid, name: text, catalogURL: text },
+                }),
+              },
+            }),
+          },
+        },
+      },
       '/v0/releases/{id}': {
         get: {
           summary: 'Read the release’s manifest pointer and available original ZIP',
