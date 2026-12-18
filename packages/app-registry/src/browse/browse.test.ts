@@ -1,28 +1,27 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { manifestTarget } from './browse.ts';
+import type { AppContext } from '../context.ts';
+import { playChartURL } from './browse.ts';
 
-const REGISTRY = 'https://registry.be-music.app';
 const ID = '0d1f6a1e-1f3c-4b5a-9d2e-7c8b9a0f1e2d';
+const CHART = '5b0c2f1e-8a3d-4e6f-9a1b-2c3d4e5f6a7b';
+const on = (url: string) => ({ req: { url } }) as unknown as AppContext;
 
-describe('manifestTarget', () => {
-  test('reads the Distribution of a canonical manifest URL, with or without its digest', () => {
-    expect(manifestTarget(`${REGISTRY}/v0/distributions/${ID}/releases/3/manifest`, REGISTRY)).toEqual({
-      distributionId: ID,
-    });
-    expect(manifestTarget(`${REGISTRY}/v0/distributions/${ID}/releases/3/manifest?d=abc`, REGISTRY)).toEqual({
-      distributionId: ID,
-    });
-    expect(manifestTarget(`/v0/distributions/${ID}/releases/3/manifest`, REGISTRY)).toEqual({ distributionId: ID });
+describe('playChartURL', () => {
+  test("opens the Release on Be-Music Play of the Registry's environment", () => {
+    expect(playChartURL(on('https://registry.be-music.app/tracks'), { releaseId: ID })).toBe(
+      `https://play.be-music.app/?release=${ID}`,
+    );
+    expect(playChartURL(on('https://registry.preview.be-music.app/tracks'), { releaseId: ID })).toBe(
+      `https://play.preview.be-music.app/?release=${ID}`,
+    );
   });
 
-  test('reads the Release of a short manifest URL', () => {
-    expect(manifestTarget(`${REGISTRY}/v0/releases/${ID}/manifest`, REGISTRY)).toEqual({ releaseId: ID });
-  });
-
-  test('names nothing on another site or at another path', () => {
-    expect(manifestTarget(`https://elsewhere.example/v0/releases/${ID}/manifest`, REGISTRY)).toBeUndefined();
-    expect(manifestTarget(`${REGISTRY}/v0/releases/${ID}`, REGISTRY)).toBeUndefined();
-    expect(manifestTarget(`${REGISTRY}/v0/distributions/${ID}/releases/0/manifest`, REGISTRY)).toBeUndefined();
-    expect(manifestTarget(`${REGISTRY}/v0/releases/not-an-id/manifest`, REGISTRY)).toBeUndefined();
+  test('names the chart and the page the link came from', () => {
+    const url = new URL(
+      playChartURL(on('https://registry.be-music.app/'), { releaseId: ID, chartId: CHART, from: 'table:t1:★3' }),
+    );
+    expect(url.searchParams.get('release')).toBe(ID);
+    expect(url.searchParams.get('chart')).toBe(CHART);
+    expect(url.searchParams.get('from')).toBe('table:t1:★3');
   });
 });

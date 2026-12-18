@@ -211,7 +211,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
 - **`select.outroMs`:** 曲決定後のアウトロの長さ。終わるまで `frame.launchAt` を設定したまま描画が続き、その間の入力は無視されます。
 - **`select.draw(surface, frame)`** は `BeMusicSelectFrame` を受け取ります。
   - `entries`、`selectedIndex`、`firstVisibleIndex`、`visibleRows`、`focusedChart`（カーソル位置の譜面のバー）、`focusedCourse`
-  - `entries` の各要素は `LibraryEntry` です（`@be-music/player-scene-model` の型で、SDK が `LibraryChart`・`LibraryFolder`・`LibraryCourse`・`LibraryCourseStage`・`ChartSourceKind` とともに再 export します）。`{ kind: 'folder', folder }`（譜面フォルダは `folder.charts`、コースフォルダは `folder.courses` を並べます）、`{ kind: 'chart', chart }`、`{ kind: 'course', course }`（`course.stages` の各ステージは、見つかった譜面を `chart` に持ちます）のいずれかです。行の文言は `browseEntryTitle`・`browseEntryCount`・`browseEntryBadge` で、フォーカス中のコースのカードは `describeCourseCard` で得られます。
+  - `entries` の各要素は `LibraryEntry` です（`@be-music/player-scene-model` の型で、SDK が `LibraryChart`・`LibraryFolder`・`LibraryCourse`・`LibraryCourseStage`・`ChartSourceKind` とともに再 export します）。`{ kind: 'folder', folder }`（譜面フォルダは `folder.charts`、コースフォルダは `folder.courses` を並べます）、`{ kind: 'chart', chart }`、`{ kind: 'course', course }`（`course.stages` の各ステージは、見つかった譜面を `chart` に持ちます）のいずれかです。行の文言は `browseEntryTitle`・`browseEntryCount`・`browseEntryBadge` で、フォーカス中のコースのカードは `describeCourseCard` で得られます。`browseEntryCount` と `describeCourseCard` に `frame.lang` を渡すと、件数をプレイヤーの言語で返します。
   - 以前の SDK からの移行: 譜面のバーの種類は `'song'` から `'chart'` になりました。`entry.song` は `entry.chart`、`folder.songs` は `folder.charts`、`stage.song` は `stage.chart` で読みます。`Browser*` の型の別名は削除しました。`BrowserSongEntry` は `LibraryChart`、`BrowserFolderNode` は `LibraryFolder`、`BrowserCourseEntry` は `LibraryCourse`、`BrowserCourseStage` は `LibraryCourseStage`、`BrowserBrowseEntry` は `LibraryEntry`、`BrowserSongSourceKind` は `ChartSourceKind` です。
   - `listScroll`: リストが後ろのエントリ側へ引かれている量（デザインピクセル、1 行未満）。指でドラッグしている間、スワイプ後に慣性で流れている間、トラックパッドでスクロールしている途中は 0 以外になり、静止時とリストの端では 0 です。行を `selectListRows(frame, rowHeight)` で並べると、リストが指に追随します。各行の小数の `slot`（上端は `listTop + slot * rowHeight`）と、表示範囲の端にかかった行を薄くする `alpha` が得られます。無視したスキンは 1 行ずつスクロールします。
   - `folderLabel`、`searchQuery`、`searchEditing`（検索ボックスの上のホストの入力欄でプレイヤーが入力中。ボックスは描き、文字は描かない）、`totalCharts`、`hasReadme`（カーソルの譜面に `toggleReadme` で開く README がある。README ボタンはこのときだけ有効にする。README はホストが自分のダイアログで表示する）
@@ -225,6 +225,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
   - `revision`: 選曲の状態（カーソル、フォルダ、検索、リスト内容、プレイオプション、readme の開閉）が変わるたびに増えます。保持型のシーングラフは、これが変わったときだけ作り直せば済みます。
   - 登場やフォーカス移動のトランジション用の `sceneStartedAt`、`cursorChangedAt`
   - `nowMs`、`effects`、`launchAt`、`audio`
+  - `lang`（`'en'` か `'ja'`）: 画面の文言を描く言語。これより古いホストにはないので、そのときは英語で描きます。
   - `hit(x, y, w, h, action, cursor?)`: 矩形をそのフレームの間だけクリック可能にし、ポインタが矩形の上にあるかを返します（ホバー表示用）。クリック領域は描画のたびに宣言してください。
 
 ### リザルト
@@ -236,6 +237,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
 - `elapsedMs`: シーン開始からの経過。登場演出をスキップした後は `Infinity`。
 - `shownMs`: シーン開始からの経過。登場演出の後も進みます。リザルトを表示している間ずっと動くものに使います。
 - `nowMs`、`effects`。
+- `lang`（`'en'` か `'ja'`）: 画面の文言を描く言語。ないときは英語です。
 - `settings` と `chartImage`: [スキン設定](#スキン設定)と[譜面の画像](#譜面の画像)を参照。
 
 `resolveResultCourseCard` はコースの実行のカード（コースとすべてのステージの譜面）を返します。ステージを通常の高さで並べるとカードからはみ出すときは、`resolveResultCourseScroll(overflowPx, frame.shownMs)` がリストを上へスクロールした量（`offsetPx`）と不透明度（`alpha`）を返します。先頭で止まり、最後のステージがいちばん下に来るまでスクロールし、止まってからフェードアウトし、先頭でフェードインして最初に戻ります。組み込みスキンもこのとおりに動きます。

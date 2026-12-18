@@ -260,7 +260,7 @@ describe('public pages', () => {
     expect(tracks).toContain('Other Gamma');
     // Newest first, each with the link that opens its release in the player.
     expect(tracks.indexOf('Other Gamma')).toBeLessThan(tracks.indexOf('Browse Alpha'));
-    expect(tracks).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
+    expect(tracks).toContain(`href="https://play.be-music.app/?release=${alpha.release.id}"`);
     const searched = await text('/tracks?q=ｂｒｏｗｓｅ%20BETA');
     expect(searched).toContain('Browse Beta');
     expect(searched).not.toContain('Browse Alpha');
@@ -286,7 +286,8 @@ describe('public pages', () => {
     expect(artist).toContain('data-user-page');
     expect(artist).toContain(`library/add?type=artist&amp;id=${alpha.publisherId}`);
     expect(artist).toContain(`href="${alphaPath}"`);
-    expect(artist).toContain(`release=${manifestOf(beta.release)}`);
+    // Its tracks play in the player inside the creator's folder.
+    expect(artist).toContain(`?release=${beta.release.id}&amp;from=creator%3A${alpha.publisherId}"`);
     expect(artist).not.toContain('Other Gamma');
     expect(artist).not.toContain('In your library');
     // A link by ID, as the catalogs name the Artist, and the list of its tracks both lead to its page.
@@ -303,9 +304,15 @@ describe('public pages', () => {
     expect(track).toContain('href="/artists/browse-ann"');
     expect(track).toContain('song/a.bms');
     expect(track).toMatch(/MD5 [0-9a-f]{32}/);
-    // One Play link, which asks a signed-in Account whether to add the track (the play dialog below).
-    expect(track).not.toContain(`library/add?type=track`);
-    expect(track).toContain(`href="https://play.be-music.app/?release=${manifestOf(alpha.release)}"`);
+    // Play opens the release on Be-Music Play's select screen, and each chart has its own play link; adding the track
+    // to the library is a separate button.
+    expect(track).toContain(`href="https://play.be-music.app/?release=${alpha.release.id}"`);
+    expect(track).toMatch(
+      new RegExp(`href="https://play\\.be-music\\.app/\\?release=${alpha.release.id}&amp;chart=[0-9a-f-]{36}"`),
+    );
+    expect(track).toMatch(
+      new RegExp(`href="[^"]*library/add\\?type=track&amp;id=${alpha.trackId}"\\s+data-library="add"`),
+    );
     // The newest Release plays in Be-Music Play's embed on the page, and the page offers the code that embeds it.
     const embed = `https://play.be-music.app/embed/?release=${manifestOf(alpha.release)}`;
     expect(track).toMatch(new RegExp(`<iframe[^>]*src="${embed.replace(/[.?]/g, '\\$&')}"`));
@@ -316,7 +323,7 @@ describe('public pages', () => {
     expect(trackPage.headers.get('content-security-policy')).toMatch(/frame-src [^;]*https:\/\/play\.be-music\.app/);
     expect((await registry.request(`/tracks/${other.release.id}`)).status).toBe(404);
 
-    // Once the Account follows them, the pages say so; nobody else sees that.
+    // Once the Account adds them to its library, the pages say so and why; nobody else sees that.
     for (const [type, id] of [
       ['artist', alpha.publisherId],
       ['track', alpha.trackId],
@@ -328,13 +335,21 @@ describe('public pages', () => {
       expect(followed.status).toBe(201);
     }
     await registry.artistOf('browse-fan');
-    // An Artist's page says so on its Follow button, under the avatar.
+    // An Artist's page says so on its button, under the avatar.
     expect(await text('/artists/browse-ann', 'browse-fan')).toMatch(
-      /data-variant="secondary"[^>]*data-follow[^>]*>[^]*?Following/,
+      /data-library="in"[^>]*>[^]*?In your library \(Artist “[^”]+”\)/,
     );
-    expect(await text('/artists/browse-ann', 'browse-ben')).toMatch(/data-follow[^>]*>[^]*?Follow\s*</);
-    expect(await text(alphaPath, 'browse-fan')).toContain('In your library');
+    expect(await text('/artists/browse-ann', 'browse-ben')).toMatch(/data-library="add"[^>]*>[^]*?Add to library\s*</);
+    // The track is there twice over: through its Artist and on its own.
+    expect(await text(alphaPath, 'browse-fan')).toMatch(/In your library \(Artist “[^”]+”, Track “Browse Alpha”\)/);
     expect(await text(alphaPath, 'browse-ben')).not.toContain('In your library');
+    // A track of the same Artist is in it through the Artist alone.
+    const betaPath = `/artists/browse-ann/tracks/${beta.trackId}`;
+    expect(await text(betaPath, 'browse-fan')).toMatch(/In your library \(Artist “[^”]+”\)/);
+    // In Japanese, the reason reads as the spec words it.
+    expect(
+      await (await registry.request(betaPath, { as: 'browse-fan', headers: { 'accept-language': 'ja' } })).text(),
+    ).toMatch(/ライブラリにあります（Artist『[^』]+』）/);
   });
 
   test('show only releases anyone may find', async () => {
@@ -548,54 +563,5 @@ describe('the search page', () => {
     const empty = await text('/search');
     expect(empty).toContain('data-home-search');
     expect(empty).not.toContain('data-home-list');
-  });
-});
-
-describe('the play dialog', () => {
-  const post = (fields: Record<string, string>, as?: string) =>
-    registry.request('/play', {
-      method: 'POST',
-      ...(as === undefined ? {} : { as }),
-      body: new URLSearchParams(fields),
-      redirect: 'manual',
-    });
-  const following = async (as: string, trackId: string) => {
-    const response = await registry.request('/v0/me/subscriptions', { as });
-    const body = (await response.json()) as { items: { type: string; id: string }[] };
-    return body.items.some((item) => item.type === 'track' && item.id === trackId);
-  };
-
-  test('asks a signed-in Account whether to add the track, and plays it either way', async () => {
-    const shown = await published('browse-dj', 'Play Zeta');
-    const manifest = new URL(shown.release.manifestURL, 'http://localhost').href;
-    const playURL = `https://play.be-music.app/?release=${manifestOf(shown.release)}`;
-    const path = trackPath({ kind: 'artist', slug: 'browse-dj' }, shown.trackId);
-
-    // Only a signed-in Account's pages carry the dialog; the play link stays a link either way.
-    await registry.artistOf('browse-gig');
-    const page = await text(path, 'browse-gig');
-    expect(page).toMatch(/<dialog[^>]*id="play-dialog"/);
-    expect(page).toMatch(/<form[^>]*action="\/play"[\s\S]*?name="add"/);
-    expect(page).toMatch(new RegExp(`href="${playURL.replace(/[.?]/g, '\\$&')}"\\s+data-play="Play Zeta"`));
-    expect(await text(path)).not.toContain('id="play-dialog"');
-    expect(await text('/tracks', 'browse-gig')).toContain('data-play="Play Zeta"');
-
-    // Unchecked, it is a test play: Be-Music Play opens on the release, and the library stays as it was.
-    const tried = await post({ release: manifest }, 'browse-gig');
-    expect([tried.status, tried.headers.get('location')]).toEqual([303, playURL]);
-    expect(await following('browse-gig', shown.trackId)).toBe(false);
-
-    // Checked, the Registry follows the track first.
-    const added = await post({ release: manifest, add: '1' }, 'browse-gig');
-    expect([added.status, added.headers.get('location')]).toEqual([303, playURL]);
-    expect(await following('browse-gig', shown.trackId)).toBe(true);
-    expect(await text(path, 'browse-gig')).toMatch(/data-play="Play Zeta"\s+data-play-following/);
-
-    // Adding asks a visitor to sign in, and takes only this Registry's releases.
-    expect(await (await post({ release: manifest, add: '1' })).text()).toContain('Sign in');
-    expect((await post({ release: 'https://elsewhere.example/manifest.json', add: '1' }, 'browse-gig')).status).toBe(
-      404,
-    );
-    expect((await post({}, 'browse-gig')).status).toBe(400);
   });
 });

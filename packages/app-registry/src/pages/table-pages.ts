@@ -291,7 +291,7 @@ export function tablePublicBody(
     levelOrder: readonly string[];
     entries: readonly Omit<StoredTableEntry, 'releaseId'>[];
     /** `https://play…/library/add?type=table&id=…` (section 3.7). */
-    followURL: string;
+    addURL: string;
     /** The charts the Registry hosts, for the readers' page: their tracks' pages and a way to try them. */
     chartLinks?: ChartLinks;
   },
@@ -324,8 +324,8 @@ export function tablePublicBody(
       <p class="text-sm">${t.tableURL}: <code class="break-all">${table.tableURL}</code></p>
       <p class="text-muted-foreground text-sm">${t.addLead}</p>
       <p>
-        <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}
-          >${packageText(locale).follow}</a
+        <a class="btn" data-variant="outline" href=${input.addURL} data-library="add"
+          >${actionIcon('Plus')} ${browseText(locale).addTable}</a
         >
       </p>
     </div>
@@ -336,7 +336,7 @@ export function tablePublicBody(
         ${compactList(
           `${table.symbol}${level}`,
           charts.map((entry) => {
-            const link = input.chartLinks?.of(entry);
+            const link = input.chartLinks?.of(entry, `table:${table.id}:${level}`);
             const title = entry.title ?? link?.trackTitle ?? entry.md5;
             return compactRow({
               title: link === undefined ? title : entityLabel('track', title),
@@ -349,7 +349,7 @@ export function tablePublicBody(
                   : html`<div class="flex max-w-28 flex-wrap justify-end gap-x-2 gap-y-1 sm:max-w-none">
                       ${entry.url === undefined ? nothing : html`<a href=${entry.url} rel="nofollow ugc">${t.source}</a>`}
                       ${entry.url_diff === undefined ? nothing : html`<a href=${entry.url_diff} rel="nofollow ugc">${t.addOn}</a>`}
-                      ${link === undefined ? nothing : html`<a href=${link.tryURL} data-try data-play=${title}>${browseText(locale).try}</a>`}
+                      ${link === undefined ? nothing : html`<a href=${link.tryURL} data-try>${browseText(locale).try}</a>`}
                     </div>`,
             });
           }),

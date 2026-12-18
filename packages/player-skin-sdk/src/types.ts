@@ -206,6 +206,9 @@ export interface BeMusicStage {
  */
 export type BeMusicEffectLevel = 'full' | 'reduced' | 'off';
 
+/** The language the player shows its text in: English or Japanese. A skin draws its own words in it. */
+export type BeMusicLang = 'en' | 'ja';
+
 /** A judgement grade, best first (`JudgmentKind` of `@be-music/player-scene-model`). */
 export type BeMusicJudgmentKind = JudgmentKind;
 
@@ -992,6 +995,8 @@ export interface BeMusicSelectFrame {
   hasReadme?: boolean;
   actions: BeMusicSelectActions;
   effects: BeMusicEffectLevel;
+  /** The language to draw the screen's words in; English when absent (hosts that predate it). */
+  lang?: BeMusicLang;
   /** `performance.now()` when a chart was launched and the skin's outro is playing, otherwise `undefined`. */
   launchAt: number | undefined;
   /** What is playing right now: the BGM or the chart preview (see {@link BeMusicAudioFrame}). */
@@ -1060,6 +1065,8 @@ export interface BeMusicResultFrame {
   shownMs: number;
   nowMs: number;
   effects: BeMusicEffectLevel;
+  /** The language to draw the screen's words in; English when absent (hosts that predate it). */
+  lang?: BeMusicLang;
   chartImage: BeMusicChartImageLookup;
   /** The player's values for the skin's {@link BeMusicSkin.settings}. */
   settings: BeMusicSkinSettingValues;
