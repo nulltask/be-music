@@ -82,6 +82,20 @@ export class BeMusicChartListElement extends BeMusicElement {
         height: 1.25em;
         margin-left: auto;
       }
+      /* The loading bar's icon turns while more of the folder is read. */
+      .folder-icon[data-folder-kind='loading'] {
+        animation: be-music-loading-turn 1s linear infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .folder-icon[data-folder-kind='loading'] {
+          animation: none;
+        }
+      }
+      @keyframes be-music-loading-turn {
+        to {
+          transform: rotate(360deg);
+        }
+      }
       .empty-list {
         padding: var(--be-music-gap, 8px);
       }
