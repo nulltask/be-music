@@ -69,7 +69,14 @@ export interface SelectRouteDeps {
   /** The library the screen lists. */
   readonly library: Pick<
     LibraryService,
-    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart' | 'explore' | 'kept' | 'tableCharts'
+    | 'collection'
+    | 'reloadCharts'
+    | 'titleMissingCourseStages'
+    | 'noteRecentChart'
+    | 'explore'
+    | 'kept'
+    | 'tableCharts'
+    | 'registrySearch'
   >;
   /** The best records the screen shows on its bars. */
   readonly records: Pick<
@@ -349,6 +356,8 @@ export class SelectRoute {
         },
         // A difficulty table's folder is opened: its song list. The cursor nears the end of the Registry's newest
         // releases: their next page.
+        // The built-in screen's search also lists what the Registry finds for the text.
+        searched: (text) => this.library.registrySearch.search(text),
         more: (id) => {
           if (!this.library.tableCharts.more(id)) this.library.explore.more(id);
         },

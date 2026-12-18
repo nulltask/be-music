@@ -253,7 +253,13 @@ for (const setup of FAMILIES) {
         let state = await search(player, 'dense');
         expect(state.cursor?.folderPath.at(-1)).toBe(SONGS);
         expect(state.cursor?.bar?.title).toBe('Fixture D dense');
-        expect(await walkList(player)).toEqual(['Fixture D dense']);
+        const found = await walkList(player);
+        if (setup.name === 'built-in') {
+          // The built-in screen goes on past the library's results with the Registry's, under their own heading.
+          expect(found.slice(0, 2)).toEqual(['Fixture D dense', 'Be-Music Registry']);
+        } else {
+          expect(found).toEqual(['Fixture D dense']);
+        }
         await search(player, '');
         await player.toRoot();
         // At the root, the search lists the matching charts of every folder.

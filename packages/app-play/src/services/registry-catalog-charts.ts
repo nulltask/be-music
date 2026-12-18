@@ -52,6 +52,9 @@ export class RegistryCatalogCharts {
   private keptOrder: string[] = [];
   /** The entries of the Registry charts difficulty tables list, to try (`TableCharts`). */
   private tableEntries: readonly OfferedEntry[] = [];
+  /** The entries the select screen's Registry search found (`RegistrySearch`), and their rows' order. */
+  private searchEntries: readonly OfferedEntry[] = [];
+  private searchOrder: string[] = [];
 
   /** The rows the library lists: the subscribed catalogs', not those only offered. */
   public get charts(): LibraryChart[] {
@@ -112,6 +115,16 @@ export class RegistryCatalogCharts {
     return this.relist();
   }
 
+  /**
+   * Lists the charts the select screen's Registry search found, each by its own entry, after the others, whose entries
+   * win, and returns their rows in the search's order: a chart the library lists is the library's row.
+   */
+  public listSearchCharts(entries: readonly OfferedEntry[]): LibraryChart[] {
+    this.searchEntries = entries;
+    this.relist();
+    return this.searchOrder.flatMap((id) => this.listed.get(id)?.row ?? []);
+  }
+
   /** Lists the Registry's offer beside the library. Returns whether a row was added, removed or updated. */
   public offer(offer: RegistryOffer): boolean {
     this.offered = offer;
@@ -120,13 +133,20 @@ export class RegistryCatalogCharts {
 
   private relist(): boolean {
     const listed = new Map<string, CatalogChartLoad>();
-    const order = { starter: [] as string[], newest: [] as string[], kept: [] as string[], tables: [] as string[] };
+    const order = {
+      starter: [] as string[],
+      newest: [] as string[],
+      kept: [] as string[],
+      tables: [] as string[],
+      search: [] as string[],
+    };
     const sections = [
       { entries: this.subscribed },
       { entries: this.offered.starter, order: order.starter },
       { entries: this.offered.newest, order: order.newest },
       { entries: this.kept, order: order.kept },
       { entries: this.tableEntries, order: order.tables },
+      { entries: this.searchEntries, order: order.search },
     ];
     const subscribedIds = new Set<string>();
     let changed = false;
@@ -196,6 +216,7 @@ export class RegistryCatalogCharts {
     this.offeredOnly = offeredOnly;
     this.offerOrder = { starter: order.starter, newest: order.newest };
     this.keptOrder = order.kept;
+    this.searchOrder = order.search;
     return changed;
   }
 

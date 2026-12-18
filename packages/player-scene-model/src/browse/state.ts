@@ -1,4 +1,11 @@
-import type { Library, LibraryChart, LibraryCourse, LibraryEntry, LibraryFolder } from '../library/entries.ts';
+import type {
+  Library,
+  LibraryChart,
+  LibraryCourse,
+  LibraryEntry,
+  LibraryFolder,
+  LibrarySearchSections,
+} from '../library/entries.ts';
 import { libraryEntryKey } from '../library/entries.ts';
 import { libraryRootFolders } from '../library/folders.ts';
 import { entryMatchesListFilters } from './filter.ts';
@@ -80,6 +87,7 @@ interface EntriesMemo {
   courseFolders: Library['courseFolders'];
   rootFolders: Library['rootFolders'];
   chartFilterRecord: Library['chartFilterRecord'];
+  searchSections: Library['searchSections'];
   query: string;
   list: BrowseListOptions;
   entries: readonly LibraryEntry[];
@@ -101,6 +109,7 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     memo.courseFolders === library.courseFolders &&
     memo.rootFolders === library.rootFolders &&
     memo.chartFilterRecord === library.chartFilterRecord &&
+    memo.searchSections === library.searchSections &&
     memo.query === query &&
     (memo.list === state.list || sameBrowseListOptions(memo.list, state.list))
   ) {
@@ -112,6 +121,7 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     courseFolders: library.courseFolders,
     rootFolders: library.rootFolders,
     chartFilterRecord: library.chartFilterRecord,
+    searchSections: library.searchSections,
     query,
     list: state.list,
     entries,
@@ -133,6 +143,9 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
  *   expression filters nothing.
  * - A folder that keeps its own order ({@link LibraryFolder.ordered}) is not sorted, and one still being read
  *   ({@link LibraryFolder.loading}) lists its loading bar last.
+ * - With `library.searchSections`, a text search lists the library's charts, then under a bar of kind `section` the
+ *   charts outside the library played lately, newest first, then the Registry's results in its order, or a disabled bar
+ *   saying its search runs, failed or found nothing ({@link searchSectionEntries}).
  */
 export function listEntriesAt(
   library: Library,
@@ -143,6 +156,7 @@ export function listEntriesAt(
   const search = parseBrowseSearch(query);
   const searching = search.kind === 'text' || search.kind === 'filter';
   const top = searching && library.searchWholeLibrary ? undefined : path[path.length - 1];
+  const sections = search.kind === 'text' && top === undefined ? library.searchSections : undefined;
   const base: LibraryEntry[] = top
     ? top.folders !== undefined
       ? top.folders.map((folder): LibraryEntry => ({ kind: 'folder', folder }))
@@ -150,7 +164,9 @@ export function listEntriesAt(
         ? top.courses.map((course): LibraryEntry => ({ kind: 'course', course }))
         : top.charts.map((chart): LibraryEntry => ({ kind: 'chart', chart }))
     : searching
-      ? library.charts.map((chart): LibraryEntry => ({ kind: 'chart', chart }))
+      ? library.charts.flatMap((chart): LibraryEntry[] =>
+          sections?.outside.has(chart.id) === true ? [] : [{ kind: 'chart', chart }],
+        )
       : libraryRootFolders(library).map((folder): LibraryEntry => ({ kind: 'folder', folder }));
   let entries = base;
   if (list.keysFilter !== 'ALL' || list.difficultyFilter !== 'ALL') {
@@ -165,7 +181,52 @@ export function listEntriesAt(
   // The categories keep their own order, and so does a folder read in parts.
   const fixed = top === undefined ? !searching && library.rootFolders !== undefined : top.ordered === true;
   const sorted = list.sort === 'OFF' || fixed ? entries : sortLibraryEntries(entries, list.sort);
+  if (sections !== undefined && search.kind === 'text') {
+    return [...sorted, ...searchSectionEntries(sections, sorted, query, search.query, list)];
+  }
   return top?.loading === undefined ? sorted : [...sorted, loadingEntryOf(top, top.loading.label)];
+}
+
+/**
+ * The bar heading a part of the search results, or saying what the Registry's search came to: a loading bar while it
+ * runs, a bar of kind `section` once it failed or found nothing.
+ */
+function sectionBar(label: string, kind: 'section' | 'loading'): LibraryEntry {
+  return { kind: 'folder', folder: { label, kind, disabled: true, charts: [] } };
+}
+
+/**
+ * The parts of a text search's results after the library's: the charts outside the library played lately that match,
+ * then the Registry's results for the same query (the Registry matched them itself), each chart listed once. The
+ * Registry's part is listed while its search runs, or failed, too, with a bar saying so.
+ */
+function searchSectionEntries(
+  sections: LibrarySearchSections,
+  library: readonly LibraryEntry[],
+  query: string,
+  textQuery: string,
+  list: BrowseListOptions,
+): LibraryEntry[] {
+  const seen = new Set(library.flatMap((entry) => (entry.kind === 'chart' ? [entry.chart.id] : [])));
+  const take = (charts: readonly LibraryChart[], match: boolean): LibraryEntry[] =>
+    charts.flatMap((chart): LibraryEntry[] => {
+      if (seen.has(chart.id)) return [];
+      const entry: LibraryEntry = { kind: 'chart', chart };
+      if (!entryMatchesListFilters(entry, list) || (match && !matchesSearchQuery(entry, textQuery))) return [];
+      seen.add(chart.id);
+      return [entry];
+    });
+  const out: LibraryEntry[] = [];
+  const recent = take(sections.recent, true);
+  if (recent.length > 0) out.push(sectionBar(sections.labels.recent, 'section'), ...recent);
+  const registry = sections.registry;
+  if (registry === undefined || normalizeSearchQuery(registry.query) !== query) return out;
+  const found = registry.state === 'failed' ? [] : take(registry.charts, false);
+  out.push(sectionBar(sections.labels.registry, 'section'), ...found);
+  if (registry.state === 'searching') out.push(sectionBar(sections.labels.registrySearching, 'loading'));
+  else if (registry.state === 'failed') out.push(sectionBar(sections.labels.registryFailed, 'section'));
+  else if (found.length === 0) out.push(sectionBar(sections.labels.registryNone, 'section'));
+  return out;
 }
 
 /** The loading bar of each folder, kept so that its key and the list around it stay the same while it is read. */
@@ -376,8 +437,13 @@ function search(library: Library, state: BrowseState, text: string): BrowseTrans
   const queryChanged = normalizeSearchQuery(text) !== normalizeSearchQuery(state.searchText);
   const next: BrowseState = { ...state, searchText: text };
   if (!queryChanged) return { state: next, event: UNCHANGED };
-  // The bar under the cursor may no longer be listed, and the one at its index is unrelated: start from the top.
-  return { state: browseCursor(next) === 0 ? next : withCursor(next, 0), event: { kind: 'list-changed' } };
+  // The bar under the cursor may no longer be listed, and the one at its index is unrelated: start from the top, past a
+  // heading of the search results.
+  const top = Math.max(
+    0,
+    browseEntries(library, next).findIndex((entry) => entry.kind !== 'folder' || entry.folder.kind !== 'section'),
+  );
+  return { state: browseCursor(next) === top ? next : withCursor(next, top), event: { kind: 'list-changed' } };
 }
 
 function changeList(library: Library, state: BrowseState, options: Partial<BrowseListOptions>): BrowseTransition {

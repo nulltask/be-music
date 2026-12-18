@@ -4,6 +4,7 @@ import { captureBrowse, locateLibraryEntry, locateLibraryFolder, restoreBrowse }
 import { makeChart, makeCourse, makeCourseFolder } from '../test-support/library.ts';
 import {
   buildLibraryCategories,
+  buildLibrarySearchSections,
   DEFAULT_LIBRARY_CATEGORY_LABELS as LABELS,
   levelFolders,
   recordFolders,
@@ -286,5 +287,27 @@ describe('the categories as a library root', () => {
     const linked = restoreBrowse(library, { ...position, locate: true }).state;
     expect(linked.path.map((folder) => folder.label)).toEqual([LABELS.library]);
     expect(captureBrowse(library, linked).focusKey).toBe('chart:a');
+  });
+});
+
+describe('buildLibrarySearchSections', () => {
+  test('lists the charts outside the library played lately, newest first, with the Registry search', () => {
+    const inLibrary = makeChart('lib', 'Pack');
+    const tried = makeChart('tried', 'Reg');
+    const kept = makeChart('kept', 'Reg');
+    const registry = { query: 'x', state: 'searching' as const, charts: [] };
+    const sections = buildLibrarySearchSections({
+      charts: [inLibrary, tried],
+      trialChartIds: new Set(['tried']),
+      recentChartIds: ['lib', 'kept', 'gone', 'tried'],
+      kept: [kept],
+      registrySearch: registry,
+    });
+    expect([...sections.outside]).toEqual(['tried']);
+    // A chart of the library is found by the library's part, and a chart no longer listed is left out.
+    expect(sections.recent.map((chart) => chart.id)).toEqual(['kept', 'tried']);
+    expect(sections.registry).toBe(registry);
+    expect(sections.labels).toMatchObject({ recent: 'Recently played', registry: 'Be-Music Registry' });
+    expect(buildLibrarySearchSections({ charts: [] })).not.toHaveProperty('registry');
   });
 });
