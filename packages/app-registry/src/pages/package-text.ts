@@ -5,7 +5,7 @@ const TEXT = {
   en: {
     packages: 'Packages',
     packagesLead:
-      'Create a Package that players can follow. Include your own releases or those you have permission to distribute. Each time you publish, you create an Edition that cannot be edited.',
+      'Create a Package that players can add to their library. Include your own releases or those you have permission to distribute. Each time you publish, you create an Edition that cannot be edited.',
     newPackage: 'New Package',
     slug: 'Slug (in its URL)',
     slugHint: 'Use 3–40 lowercase letters, digits or hyphens. Avoid consecutive hyphens. Leave blank to use the ID.',
@@ -81,9 +81,8 @@ const TEXT = {
     publicPage: 'Public page',
     saved: 'Saved.',
     stale: 'The Package changed since you opened it. Check it and try again.',
-    follow: 'Add to Be-Music Play',
-    followLead:
-      'Following adds new releases to your library in Be-Music Play. Sign in there to keep it on every device.',
+    libraryLead:
+      'Adding it to your library brings its new releases into Be-Music Play. Sign in there to keep your library on every device.',
     chartStats: 'Chart statistics',
     catalog: 'Catalog (JSON)',
     bemuse: 'Bemuse music server',
@@ -103,7 +102,7 @@ const TEXT = {
   ja: {
     packages: 'パッケージ',
     packagesLead:
-      '公開済みのリリースを集めて、プレイヤーがフォローできる一覧を作ります。載せられるのは自分のリリースと、配布者が許可したリリースです。公開するたびに新しい Edition ができ、公開後はその内容を変更できません。',
+      '公開済みのリリースを集めて、プレイヤーがライブラリに追加できる一覧を作ります。載せられるのは自分のリリースと、配布者が許可したリリースです。公開するたびに新しい Edition ができ、公開後はその内容を変更できません。',
     newPackage: '新しいパッケージ',
     slug: 'スラッグ（URL に使います）',
     slugHint: '任意です。英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。空欄なら ID を使います。',
@@ -179,9 +178,8 @@ const TEXT = {
     publicPage: '公開ページ',
     saved: '保存しました。',
     stale: '開いたあとでパッケージが変わりました。確かめてから、もう一度試してください。',
-    follow: 'Be-Music Play に追加',
-    followLead:
-      'フォローすると、新しいリリースが Be-Music Play のライブラリーに加わります。Be-Music Play でログインすると、どの端末でも同じ一覧を使えます。',
+    libraryLead:
+      'ライブラリに追加すると、新しいリリースが Be-Music Play に届きます。Be-Music Play でログインすると、どの端末でも同じライブラリを使えます。',
     chartStats: '譜面統計',
     catalog: 'カタログ（JSON）',
     bemuse: 'Bemuse music server',

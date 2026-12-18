@@ -555,7 +555,7 @@ const ja: typeof en = {
     },
   },
   selectCategories: {
-    library: 'ライブラリー',
+    library: 'ライブラリ',
     favorites: 'お気に入り',
     favoriteCharts: '譜面',
     favoriteMusic: '楽曲',

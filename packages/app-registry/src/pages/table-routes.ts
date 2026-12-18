@@ -25,7 +25,7 @@ import {
   changeTableVisibility,
 } from '../tables/tables.ts';
 import { tableListBody } from './browse-pages.ts';
-import { followURL, listState, parseList, visitor } from './browse-routes.ts';
+import { libraryAddURL, listState, parseList, visitor } from './browse-routes.ts';
 import { browseText } from './browse-text.ts';
 import { STUDIO_PATH } from './layout.ts';
 import { tableEditBody, tablePublicBody, tablesBody, type TableEditInput } from './table-pages.ts';
@@ -114,7 +114,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       tablePublicBody(frame.locale, {
         issuer: c.env.AUTH_ISSUER,
         ...served,
-        followURL: followURL(c, 'table', served.table.id),
+        addURL: libraryAddURL(c, 'table', served.table.id),
         chartLinks: await listedChartLinks(c, served.entries),
       }),
     );
