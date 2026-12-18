@@ -52,6 +52,11 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
         api.validateBMSLibraryCatalog(JSON.parse(catalog) as unknown);
       },
     });
+    define('registry-schema.validateCatalogEntries', {
+      run: () => {
+        api.validateCatalogEntries((JSON.parse(catalog) as { entries: unknown }).entries);
+      },
+    });
     define('registry-schema.canonicalizeJSON', {
       run: () => {
         api.canonicalizeJSON(manifest);

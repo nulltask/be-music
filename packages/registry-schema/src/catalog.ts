@@ -138,10 +138,34 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
   if (!pkg && catalog.editionId !== undefined) {
     issues.push(issue('SCHEMA_VIOLATION', '/editionId', 'only a package catalog has an editionId'));
   }
+  issues.push(...entryIssues(catalog.entries, pkg, ['entries']));
+  return issues.length === 0 ? { ok: true, catalog } : { ok: false, issues };
+}
+
+/** What {@link validateCatalogEntries} answers. */
+export type CatalogEntriesValidationResult =
+  | { ok: true; entries: CatalogEntry[] }
+  | { ok: false; issues: RegistryIssue[] };
+
+/**
+ * Validates a list of catalog entries outside a catalog page, as a list a Registry serves beside its catalogs (the
+ * newest releases) carries them: the entry schema, and the checks {@link validateBMSLibraryCatalog} makes of a page's
+ * entries. Such a list is no Package's, so its entries carry no `position`.
+ */
+export function validateCatalogEntries(value: unknown): CatalogEntriesValidationResult {
+  const parsed = v.safeParse(v.pipe(v.array(catalogEntrySchema), v.maxLength(REGISTRY_LIMITS.catalogEntries)), value);
+  if (!parsed.success) return { ok: false, issues: schemaIssues(parsed.issues) };
+  const issues = entryIssues(parsed.output, false, []);
+  return issues.length === 0 ? { ok: true, entries: parsed.output } : { ok: false, issues };
+}
+
+/** The issues of a page's entries beyond the schema: unique releases and charts, valid paths, a Package's order. */
+function entryIssues(entries: readonly CatalogEntry[], pkg: boolean, at: readonly string[]): RegistryIssue[] {
+  const issues: RegistryIssue[] = [];
   const releases = new Set<string>();
-  catalog.entries.forEach((entry, index) => {
+  entries.forEach((entry, index) => {
     if (releases.has(entry.releaseId)) {
-      issues.push(issue('DUPLICATE_ID', jsonPointer(['entries', index, 'releaseId']), 'duplicate releaseId'));
+      issues.push(issue('DUPLICATE_ID', jsonPointer([...at, index, 'releaseId']), 'duplicate releaseId'));
     }
     releases.add(entry.releaseId);
     const chartIds = new Set<string>();
@@ -149,14 +173,10 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
     entry.charts?.forEach(({ chartId, sourcePath }, chartIndex) => {
       if (checkDistributionPath(sourcePath) !== undefined) {
         issues.push(
-          issue(
-            'INVALID_PATH',
-            jsonPointer(['entries', index, 'charts', chartIndex, 'sourcePath']),
-            'invalid chart path',
-          ),
+          issue('INVALID_PATH', jsonPointer([...at, index, 'charts', chartIndex, 'sourcePath']), 'invalid chart path'),
         );
       }
-      const path = jsonPointer(['entries', index, 'charts', chartIndex, 'chartId']);
+      const path = jsonPointer([...at, index, 'charts', chartIndex, 'chartId']);
       if (chartIds.has(chartId)) issues.push(issue('DUPLICATE_ID', path, 'duplicate chartId'));
       if (selected !== undefined && !selected.has(chartId)) {
         issues.push(issue('UNKNOWN_REFERENCE', path, 'chart is outside the catalog entry selection'));
@@ -164,10 +184,8 @@ export function validateBMSLibraryCatalog(value: unknown): CatalogValidationResu
       chartIds.add(chartId);
     });
     if (!pkg && entry.position !== undefined) {
-      issues.push(
-        issue('SCHEMA_VIOLATION', jsonPointer(['entries', index, 'position']), 'only a package orders entries'),
-      );
+      issues.push(issue('SCHEMA_VIOLATION', jsonPointer([...at, index, 'position']), 'only a package orders entries'));
     }
   });
-  return issues.length === 0 ? { ok: true, catalog } : { ok: false, issues };
+  return issues;
 }
