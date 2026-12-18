@@ -337,7 +337,7 @@ describe('public pages', () => {
     await registry.artistOf('browse-fan');
     // An Artist's page says so on its button, under the avatar.
     expect(await text('/artists/browse-ann', 'browse-fan')).toMatch(
-      /data-library="in"[^>]*>[^]*?In your library \(Artist “[^”]+”\)/,
+      /data-library="in"[^>]*>[^]*?In your library<\/span[^]*?data-library-reasons>Artist “[^”]+”</,
     );
     expect(await text('/artists/browse-ann', 'browse-ben')).toMatch(/data-library="add"[^>]*>[^]*?Add to library\s*</);
     // The track is there twice over: through its Artist and on its own.

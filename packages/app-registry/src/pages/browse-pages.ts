@@ -479,21 +479,32 @@ export interface LibraryStatus {
 /**
  * The "Add to library" button of a subject's page: it opens Be-Music Play's confirmation, which adds it so its new
  * releases arrive there. Once the subject is in the library, it says so and why ("In your library (Artist “…”)"), and
- * leads to the same page, where it can be removed.
+ * leads to the same page, where it can be removed. A `wide` button fills a narrow column, such as the one under an
+ * avatar, so it puts the reasons on a line of their own instead of running out of the button.
  */
 export function libraryButton(locale: Locale, status: LibraryStatus, options: { wide?: boolean } = {}) {
   const t = browseText(locale);
   const inLibrary = status.reasons.length > 0;
-  const reasons = status.reasons.map((reason) => t.libraryReason(reason.kind, reason.name));
+  const reasons = status.reasons
+    .map((reason) => t.libraryReason(reason.kind, reason.name))
+    .join(t.libraryReasonSeparator);
+  const wide = options.wide === true;
+  const label = !inLibrary
+    ? t.addToLibrary
+    : wide
+      ? html`<span class="grid gap-0.5 text-left"
+          ><span>${t.inLibrary('')}</span
+          ><span class="text-muted-foreground text-xs font-normal" data-library-reasons>${reasons}</span></span
+        >`
+      : t.inLibrary(reasons);
   return html`<a
-    class=${options.wide === true ? 'btn w-full' : 'btn'}
+    class=${wide ? 'btn h-auto w-full justify-start py-2 whitespace-normal' : 'btn'}
     data-variant=${inLibrary ? 'secondary' : 'outline'}
     href=${status.addURL}
     data-library=${inLibrary ? 'in' : 'add'}
     data-tooltip=${t.libraryHint}
     data-side="bottom"
-    >${actionIcon(inLibrary ? 'Check' : 'Plus')}
-    ${inLibrary ? t.inLibrary(reasons.join(t.libraryReasonSeparator)) : t.addToLibrary}</a
+    >${actionIcon(inLibrary ? 'Check' : 'Plus')} ${label}</a
   >`;
 }
 
