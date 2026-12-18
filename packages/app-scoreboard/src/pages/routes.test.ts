@@ -652,7 +652,7 @@ test('renders deployment metadata in the shared page footer', async () => {
   expect(footer).not.toContain('>Accounts</a>');
   expect(footer).toContain('href="https://play.be-music.app/">Play</a>');
   expect(footer).toContain('href="/about"');
-  expect(footer).toContain('© 2026 nulltask · MIT License');
+  expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
   expect(footer).toContain('<p lang="en">Public Beta. Data may be deleted without notice.</p>');
   expect(footer.indexOf('Public Beta. Data may be deleted without notice.')).toBeLessThan(footer.indexOf('<nav'));
 });
