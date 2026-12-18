@@ -94,7 +94,7 @@ describe('formatSelectBreadcrumb', () => {
   it('supports older hosts that only provide the current folder', () => {
     expect(formatSelectBreadcrumb(undefined, 'fixtures', '')).toBe('Library › fixtures');
     expect(formatSelectBreadcrumb(['譜面'], '譜面', 'abc', synesthesiaText('ja'))).toBe(
-      'ライブラリー › 譜面 › 検索: abc',
+      'ライブラリ › 譜面 › 検索: abc',
     );
   });
 });
