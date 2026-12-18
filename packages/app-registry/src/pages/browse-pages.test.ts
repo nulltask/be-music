@@ -390,7 +390,11 @@ describe('public pages', () => {
   test('badge the releases a licensed distributor uploaded on the rights holder’s behalf', async () => {
     const proxy = await published('browse-dist', 'Proxy Zeta', 'public', undefined, 'licensed-distributor');
     await published('browse-dist', 'Own Eta');
-    const badges = (page: string) => page.match(/data-proxy-upload/g)?.length ?? 0;
+    // A list row carries the badge twice: before its actions on a wide screen, leading its details on a narrow one.
+    const badges = (page: string) => page.match(/data-proxy-upload="end"/g)?.length ?? 0;
+    const narrow = (page: string) => page.match(/data-proxy-upload="details"/g)?.length ?? 0;
+    expect(narrow(await text('/tracks?q=proxy%20zeta'))).toBe(1);
+    expect(narrow(await text('/tracks?q=own%20eta'))).toBe(0);
     expect(badges(await text('/tracks?q=proxy%20zeta'))).toBe(1);
     expect(badges(await text('/tracks?q=own%20eta'))).toBe(0);
     expect(badges(await text('/artists/browse-dist'))).toBe(1);
