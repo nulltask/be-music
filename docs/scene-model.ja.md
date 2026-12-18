@@ -40,13 +40,13 @@ flowchart TD
   ソースのラベル）、フォルダを日本語を考慮したラベル順に、各フォルダの譜面をソースの順に並べます。
   `libraryRootFolders` はそのフォルダ、続いてコースフォルダを並べ、譜面の一覧ごとに結果を保持します。
   `rootFolders` を持つライブラリでは、代わりにそれをソートにかかわらずその順で並べます。
-- **分類**。Built-in の選曲画面はライブラリーを分類で並べます（`buildLibraryCategories`）。LR2 と beatoraja の画面は
-  それぞれ本来のフォルダを保ちます。ライブラリーは、試遊しただけの譜面（リンクで開いた Registry のリリース）を除く
+- **分類**。Built-in の選曲画面はライブラリを分類で並べます（`buildLibraryCategories`）。LR2 と beatoraja の画面は
+  それぞれ本来のフォルダを保ちます。ライブラリは、試遊しただけの譜面（リンクで開いた Registry のリリース）を除く
   すべての譜面です。お気に入りは印を付けた譜面と、印を付けた楽曲のすべての譜面です（`chartMusicKey`。カタログの
   track、なければ譜面のディレクトリで、タイトルでは決めません）。最近は最近プレイした譜面と開いた譜面、レベルは
-  ライブラリーを `#PLAYLEVEL` の表記どおりに（`levelFolders`）、記録はベストのクリアランプで（`recordFolders`）
+  ライブラリを `#PLAYLEVEL` の表記どおりに（`levelFolders`）、記録はベストのクリアランプで（`recordFolders`）
   分けます。難易度表・パッケージ・クリエイター・ソース・コースは、ホストが渡したフォルダをそのまま並べます
-  （`LibraryCategorySources`）。分類はこの順に、中身があるときだけ並び、ライブラリーは常に並びます。
+  （`LibraryCategorySources`）。分類はこの順に、中身があるときだけ並び、ライブラリは常に並びます。
 - **キーモード**。`resolveLibraryChartPlayVariant` は譜面のプレイバリアントです（`@be-music/chart-model` のレーンモードの
   規則を譜面ごとにキャッシュ。ライブラリの読み込み側は `seedLibraryChartPlayVariant` で値を先に入れます）。
   `resolveLibraryChartKeyMode` はキーモードフィルターが譜面を並べるキーモードで、bmson の `mode_hint` が示すもの、
