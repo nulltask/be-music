@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
-import type { Library, LibraryEntry } from '../library/entries.ts';
+import type { Library, LibraryEntry, LibraryFolder } from '../library/entries.ts';
 import { makeChart, makeChartWith, makeCourse, makeCourseFolder } from '../test-support/library.ts';
+import { captureBrowse, restoreBrowse } from './snapshot.ts';
 import {
   browseCursor,
   browseEntries,
   browseFolder,
+  browseWantsMore,
   createBrowseState,
   focusedChart,
   focusedCourse,
@@ -422,6 +424,63 @@ describe('createBrowseState', () => {
     run(library, state, { type: 'move', delta: 1 }, { type: 'open' }, { type: 'search', text: 'a' });
     reduceBrowse(library, state, { type: 'open' });
     expect(JSON.stringify(state)).toBe(frozen);
+  });
+});
+
+describe('a folder read in parts', () => {
+  const charts = Array.from({ length: 15 }, (_, index) =>
+    makeChart(`n${index}`, `Reg/n${index}`, { title: `${15 - index}` }),
+  );
+  /** A root of one folder, the newest releases, with `count` of them read so far. */
+  const libraryOf = (count: number, folder: Partial<LibraryFolder> = {}): Library => ({
+    charts: [],
+    rootFolders: [{ label: 'New', charts: charts.slice(0, count), ordered: true, moreId: 'newest', ...folder }],
+    searchWholeLibrary: true,
+  });
+  const opened = (library: Library) => run(library, createBrowseState({ list: { sort: 'TITLE' } }), { type: 'open' });
+
+  test('keeps its own order, and lists a loading bar last while it is read', () => {
+    const reading = libraryOf(3, { loading: { label: 'Loading…' } });
+    const entries = browseEntries(reading, opened(reading));
+    expect(labels(entries)).toEqual(['n0', 'n1', 'n2', 'Loading…']);
+    expect(entries.at(-1)).toMatchObject({ kind: 'folder', folder: { kind: 'loading', disabled: true } });
+    // The bar stays the same entry while the folder is listed, so the list does not change under the cursor.
+    expect(browseEntries(reading, opened(reading)).at(-1)).toBe(entries.at(-1));
+  });
+
+  test('asks for the next part as the cursor nears the end, or wraps to it', () => {
+    const library = libraryOf(15);
+    const top = opened(library);
+    expect(browseWantsMore(library, top)).toBeUndefined();
+    expect(browseWantsMore(library, run(library, top, { type: 'jump', index: 5 }))).toBe('newest');
+    // From the first bar up to the last: the next part is read at once.
+    expect(browseWantsMore(library, run(library, top, { type: 'move', delta: -1 }))).toBe('newest');
+    // A short list asks as soon as it is open; a nearer threshold waits.
+    expect(browseWantsMore(libraryOf(2), opened(libraryOf(2)))).toBe('newest');
+    expect(browseWantsMore(library, run(library, top, { type: 'jump', index: 5 }), 3)).toBeUndefined();
+  });
+
+  test('asks for nothing while a part is read, when there is no more, or while searching the whole library', () => {
+    const reading = libraryOf(2, { loading: { label: 'Loading…' } });
+    expect(browseWantsMore(reading, opened(reading))).toBeUndefined();
+    const done = libraryOf(2, { moreId: undefined });
+    expect(browseWantsMore(done, opened(done))).toBeUndefined();
+    const library = libraryOf(2);
+    expect(browseWantsMore(library, run(library, opened(library), { type: 'search', text: 'n' }))).toBeUndefined();
+    expect(browseWantsMore(library, createBrowseState())).toBeUndefined();
+  });
+
+  test('leaves the cursor on its chart as a part arrives, and on the first new chart from the loading bar', () => {
+    const reading = libraryOf(3, { loading: { label: 'Loading…' } });
+    const onChart = run(reading, opened(reading), { type: 'jump', index: 1 });
+    const onBar = run(reading, opened(reading), { type: 'jump', index: 3 });
+    const arrived = libraryOf(6);
+    expect(focusedEntry(arrived, restoreBrowse(arrived, captureBrowse(reading, onChart)).state)).toMatchObject({
+      chart: { id: 'n1' },
+    });
+    expect(focusedEntry(arrived, restoreBrowse(arrived, captureBrowse(reading, onBar)).state)).toMatchObject({
+      chart: { id: 'n3' },
+    });
   });
 });
 

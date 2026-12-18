@@ -131,6 +131,8 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
  *   filter expression (`?…`, {@link parseBrowseSearch}) the charts it selects, read through
  *   `library.chartFilterRecord`, and with an `ORDER BY` of its own it keeps its order instead of the sort. An invalid
  *   expression filters nothing.
+ * - A folder that keeps its own order ({@link LibraryFolder.ordered}) is not sorted, and one still being read
+ *   ({@link LibraryFolder.loading}) lists its loading bar last.
  */
 export function listEntriesAt(
   library: Library,
@@ -160,9 +162,43 @@ export function listEntriesAt(
     entries = filterEntriesByChartQuery(entries, search.query, library.chartFilterRecord ?? libraryChartFilterRecord);
     if (search.query.orderBy.length > 0) return entries;
   }
-  // The categories keep their own order.
-  const fixed = top === undefined && !searching && library.rootFolders !== undefined;
-  return list.sort === 'OFF' || fixed ? entries : sortLibraryEntries(entries, list.sort);
+  // The categories keep their own order, and so does a folder read in parts.
+  const fixed = top === undefined ? !searching && library.rootFolders !== undefined : top.ordered === true;
+  const sorted = list.sort === 'OFF' || fixed ? entries : sortLibraryEntries(entries, list.sort);
+  return top?.loading === undefined ? sorted : [...sorted, loadingEntryOf(top, top.loading.label)];
+}
+
+/** The loading bar of each folder, kept so that its key and the list around it stay the same while it is read. */
+const LOADING_ENTRIES = new WeakMap<LibraryFolder, LibraryEntry>();
+
+function loadingEntryOf(folder: LibraryFolder, label: string): LibraryEntry {
+  let entry = LOADING_ENTRIES.get(folder);
+  if (entry === undefined) {
+    entry = { kind: 'folder', folder: { label, kind: 'loading', disabled: true, charts: [] } };
+    LOADING_ENTRIES.set(folder, entry);
+  }
+  return entry;
+}
+
+/** How near the end of a folder read in parts the cursor asks for the next part: about a screen of bars. */
+export const BROWSE_MORE_THRESHOLD = 10;
+
+/**
+ * The key of the next part to read ({@link LibraryFolder.moreId}) when the cursor is within `threshold` bars of the end
+ * of the open folder's list, as an auto-pager reads on: also when the cursor wraps from the first bar to the last. Not
+ * while that folder is being read, nor while a search lists the whole library instead.
+ */
+export function browseWantsMore(
+  library: Library,
+  state: BrowseState,
+  threshold = BROWSE_MORE_THRESHOLD,
+): string | undefined {
+  const folder = browseFolder(state);
+  if (folder?.moreId === undefined || folder.loading !== undefined) return undefined;
+  const search = parseBrowseSearch(normalizeSearchQuery(state.searchText)).kind;
+  if (library.searchWholeLibrary && (search === 'text' || search === 'filter')) return undefined;
+  const count = browseEntries(library, state).length;
+  return count - 1 - browseCursor(state) < threshold ? folder.moreId : undefined;
 }
 
 /** The bar under the cursor, or `undefined` when the list is empty. */
