@@ -12,7 +12,7 @@ import {
 } from '@be-music/player-browser/collection';
 import { seedLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
 import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
-import { pageRegistryOrigin, readRegistryOffer, type OfferedEntry, type RegistryOffer } from './registry-offer.ts';
+import type { OfferedEntry, RegistryOffer } from './registry-offer.ts';
 import { readRegistryReleaseFiles, registryReleaseFolder, verifyReleaseFileBytes } from './registry-releases.ts';
 
 interface LoadedCatalogChart {
@@ -45,7 +45,6 @@ export class RegistryCatalogCharts {
   /** The rows only the Registry's offer lists: they are tried, never part of the library ({@link charts}). */
   private offeredOnly = new Set<string>();
   private offerOrder: { starter: string[]; newest: string[] } = { starter: [], newest: [] };
-  private offerRead = false;
 
   /** The rows the library lists: the subscribed catalogs', not those only offered. */
   public get charts(): LibraryChart[] {
@@ -77,22 +76,6 @@ export class RegistryCatalogCharts {
   public offer(offer: RegistryOffer): boolean {
     this.offered = offer;
     return this.relist();
-  }
-
-  /**
-   * Reads the offer of the page's Registry once a session and lists it ({@link offer}); a read cut short
-   * is tried again next time, and without a Registry (outside a page) nothing is read. Returns whether a row was
-   * added, removed or updated.
-   */
-  public async readOffer(
-    signal: AbortSignal,
-    registryOrigin = pageRegistryOrigin(),
-    read = readRegistryOffer,
-  ): Promise<boolean> {
-    if (this.offerRead || registryOrigin === undefined) return false;
-    const offer = await read(registryOrigin, { signal, warn: (message, error) => console.warn(message, error) });
-    this.offerRead = true;
-    return this.offer(offer);
   }
 
   private relist(): boolean {

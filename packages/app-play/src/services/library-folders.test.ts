@@ -27,6 +27,7 @@ const copy = {
   explore: 'Discover the Registry',
   exploreStarter: 'Starter',
   exploreNewest: 'New',
+  loading: 'Loading…',
   localSources: 'Local',
   bemuseSources: 'Bemuse',
 };

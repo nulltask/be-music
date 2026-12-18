@@ -81,7 +81,8 @@ const ENTRY_COUNT_TEXT = {
 /**
  * The count a row shows in place of a chart's facts, in `lang` (English by default): a folder's charts (or courses, for
  * a course folder, or folders, for a folder of folders), or a course's stages with how many are missing from the
- * collection (`random` for a random course, whose stages are drawn on start). `undefined` for a chart row.
+ * collection (`random` for a random course, whose stages are drawn on start). A folder still being read shows its
+ * loading text instead, and its loading bar nothing. `undefined` for a chart row.
  */
 export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'): string | undefined {
   const text = ENTRY_COUNT_TEXT[lang];
@@ -94,6 +95,9 @@ export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'):
     const missing = entry.course.stages.filter((stage) => stage.chart === undefined).length;
     return missing > 0 ? `${stages} · ${text.missing(missing)}` : stages;
   }
+  // A folder still being read says so (in the host's words), and its loading bar counts nothing.
+  if (entry.folder.kind === 'loading') return '';
+  if (entry.folder.loading !== undefined) return entry.folder.loading.label;
   const folders = entry.folder.folders?.length;
   if (folders !== undefined) return text.folders(folders);
   // Neither a NEW COURSE nor a RANDOM MIX bar is a course.
@@ -107,7 +111,7 @@ export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'):
  * another course, and the level (or `-`) for a chart.
  */
 export function browseEntryBadge(entry: LibraryEntry): string {
-  if (entry.kind === 'folder') return 'DIR';
+  if (entry.kind === 'folder') return entry.folder.kind === 'loading' ? '' : 'DIR';
   if (entry.kind === 'course') {
     if (entry.course.newCourse === true) return 'NEW';
     if (entry.course.randomMix === true) return 'RND';

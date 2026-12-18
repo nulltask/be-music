@@ -72,6 +72,13 @@ export function drawSelectEntryIcon(
       .moveTo(x - 3, y - 5)
       .lineTo(x + 3, y - 2)
       .stroke(style);
+  } else if (entry.folder.kind === 'loading') {
+    // The bar listed while more of a folder is read: an open ring, as the Registry draws a loader (Lucide's
+    // loader-circle).
+    row
+      .moveTo(x + 6, y)
+      .arc(x, y, 6, 0, Math.PI * 1.6)
+      .stroke(style);
   } else if (entry.folder.kind === 'difficulty-table') {
     row.roundRect(x - 6, y - 5, 12, 10, 1).stroke(style);
     row

@@ -13,7 +13,8 @@
  * - **The cursor cue on a folder.** LR2's list slides as a folder opens or closes, and its scratch cue plays with every
  *   slide, the folder's cue with it; beatoraja plays the folder's cue alone.
  * - **The tree.** The LR2 and beatoraja screens keep their own folders (`libraryRootFolders`); the built-in screen lists
- *   the library by category (`buildLibraryCategories`), searching the whole library from any folder.
+ *   the library by category (`buildLibraryCategories`), searching the whole library from any folder. With nothing in
+ *   the library yet, it opens on the Registry's offer, its starter set under the cursor.
  */
 
 import {
@@ -99,6 +100,7 @@ export function openLibrary(
   } = {},
 ): BrowseState {
   const state = createBrowseState(init);
+  if (policy.layout === 'categories') return openOffer(library, state);
   if (!policy.openSingleFolder) return state;
   const roots = libraryRootFolders(library);
   const chartFolders = roots.filter((folder) => folder.courses === undefined);
@@ -106,6 +108,20 @@ export function openLibrary(
   const folder = chartFolders[0]!;
   if (folder.disabled) return state;
   return { ...state, path: [folder], cursors: [roots.indexOf(folder), 0] };
+}
+
+/**
+ * The categories' browse state over a library with nothing to play (no chart, and no Bemuse server whose charts are
+ * on their way; difficulty tables list only charts the library has): inside the Registry's offer (`explore`), on its
+ * first part, the starter set when there is one, so a new player has something to play. Listed while it is read, it is
+ * there from the first screen, and the cursor does not jump when it arrives.
+ */
+function openOffer(library: Library, state: BrowseState): BrowseState {
+  if (library.charts.length > 0 || (library.bemuseServerFolders?.length ?? 0) > 0) return state;
+  const roots = libraryRootFolders(library);
+  const offer = roots.findIndex((folder) => folder.kind === 'explore');
+  if (offer < 0) return state;
+  return { ...state, path: [roots[offer]!], cursors: [offer, 0] };
 }
 
 /**
