@@ -35,6 +35,13 @@ export interface RegistryRoute {
   position?: number;
 }
 
+/** A chart of a Registry: the issuer, the Release that delivers it, and the logical chart. */
+export interface RegistryChartRef {
+  issuer: string;
+  releaseId: string;
+  chartId: string;
+}
+
 /** The catalog a route comes from: a followed target, or an external catalog of the same shape. */
 export interface RouteSource {
   type: 'artist' | 'team' | 'package' | 'track' | 'chart';
@@ -216,6 +223,8 @@ export class RegistryReleaseRoutes {
   private readonly linked = new Map<string, RegistryRoute>();
   /** The releases only tried (opened by a link, a course's missing stage), not added to the library, by release ID. */
   private readonly tried = new Set<string>();
+  /** The Registry chart each chart file of a release only tried is, by its library path. */
+  private readonly triedCharts = new Map<string, RegistryChartRef>();
   /** Where the subscriptions and the external catalogs list each release, by release ID. */
   private subscribed: ReadonlyMap<string, readonly RegistryRoute[]> = new Map();
   /** The routes by library folder, as last composed. */
@@ -242,18 +251,39 @@ export class RegistryReleaseRoutes {
   public addLinked(
     release: {
       folder: string;
-      manifest: { releaseId: string; publisher: { kind: string; name: string }; track: { artist: string } };
+      manifest: {
+        issuer: string;
+        releaseId: string;
+        publisher: { kind: string; name: string };
+        track: { artist: string };
+        charts: readonly { chartId?: string; sourcePath: string }[];
+      };
     },
     options: { readonly tried?: boolean } = {},
   ): void {
-    const { releaseId, publisher, track } = release.manifest;
+    const { issuer, releaseId, publisher, track, charts } = release.manifest;
     this.setFolder(releaseId, release.folder);
     const kind = publisher.kind === 'team' && publisher.name === track.artist ? 'team' : 'artist';
     this.linked.set(releaseId, { kind, name: track.artist });
     // A release the library also adds (an external manifest) is not a try, whichever way it came first.
-    if (options.tried === true) this.tried.add(releaseId);
+    const tried = options.tried === true;
+    if (tried) this.tried.add(releaseId);
     else this.tried.delete(releaseId);
+    for (const { chartId, sourcePath } of charts) {
+      const chartPath = `${release.folder}/${sourcePath}`;
+      if (tried && chartId !== undefined) this.triedCharts.set(chartPath, { issuer, releaseId, chartId });
+      else this.triedCharts.delete(chartPath);
+    }
     this.compose();
+  }
+
+  /**
+   * The Registry chart a chart file of a release only tried is, by its library path; `undefined` for any other, and
+   * once a subscription lists the release.
+   */
+  public triedChartOf(chartPath: string): RegistryChartRef | undefined {
+    const ref = this.triedCharts.get(chartPath);
+    return ref !== undefined && !this.subscribed.has(ref.releaseId) ? ref : undefined;
   }
 
   /** Gathers the routes by library folder again. Returns whether that changed. */
