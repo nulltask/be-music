@@ -89,7 +89,17 @@ export class RegistryCourseStages {
     }
     // A table on the Registry's origin is one the Registry serves, as a release it issued is.
     if (!isRegistryIssuer(url, origin)) return;
+    this.addCourses(courses);
+  }
+
+  /** Notes `courses` as a Registry table's, whose missing stages the Registry is asked for. */
+  public addCourses(courses: Iterable<CourseDefinition>): void {
     for (const course of courses) this.tableCourses.add(course);
+  }
+
+  /** Whether `course` is a Registry table's. */
+  public has(course: CourseDefinition): boolean {
+    return this.tableCourses.has(course);
   }
 
   /** `course` with the Registry releases that deliver its missing stages, for a course of a table on the Registry. */

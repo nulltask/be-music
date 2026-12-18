@@ -1,5 +1,6 @@
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import { FetchNetworkError, FetchStatusError } from './bemuse-fetch.ts';
 import { FAVORITES_STORAGE_KEY } from './favorites-storage.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { RecentPlay, RecentPlayStore } from './recent-plays.ts';
@@ -69,19 +70,26 @@ function kept(
   storage = memoryStorage(),
   resolve = vi.fn(async (_id: string) => undefined as OfferedEntry | undefined),
   recent = memoryRecentStore(),
+  probe = vi.fn(async (_url: string): Promise<unknown> => undefined),
 ) {
   const charts = new RegistryCatalogCharts();
   const relist = vi.fn();
   let clock = 1000;
+  let timer: (() => void) | undefined;
   const keeper = new RegistryKeptCharts(charts, relist, {
     storage,
     origin: () => origin,
     resolve,
+    probe,
+    setTimeout: (run) => (timer = run),
+    clearTimeout: () => (timer = undefined),
     recentStore: recent.store,
     now: () => (clock += 1),
     warn: () => undefined,
   });
-  return { charts, relist, keeper, storage, resolve, recent };
+  /** The cursor rests on the chart checked last. */
+  const rest = () => timer?.();
+  return { charts, relist, keeper, storage, resolve, recent, probe, rest };
 }
 
 describe('row ids', () => {
@@ -152,6 +160,89 @@ describe('RegistryKeptCharts', () => {
     expect(row).toMatchObject({ id: 'gone', title: 'Gone Song', availability: 'unavailable', playLevel: 7 });
     // The same row stands for it each time, so the list does not change under the cursor.
     expect(keeper.sources().recentPlays[1]).toBe(row);
+  });
+
+  test('says a chart is looked up until the Registry answers, then that it is out of reach', async () => {
+    let answer = (_entry: OfferedEntry | undefined): void => undefined;
+    const resolve = vi.fn((_id: string) => new Promise<OfferedEntry | undefined>((done) => (answer = done)));
+    const earlier = memoryRecentStore([
+      { id: rowId(1), playedAt: 5, title: 'Linked' },
+      { id: 'local', playedAt: 4, title: 'Local' },
+    ]);
+    const { keeper, relist } = kept(memoryStorage(), resolve, earlier);
+    await keeper.loaded;
+    const states = () => keeper.sources().recentPlays.map(({ availability }) => availability);
+    // A chart of a folder is asked for nowhere.
+    expect(states()).toEqual(['looking', 'unavailable']);
+    keeper.start();
+    expect(states()).toEqual(['looking', 'unavailable']);
+    relist.mockClear();
+    answer(undefined);
+    await vi.waitFor(() => expect(relist).toHaveBeenCalled());
+    expect(states()).toEqual(['unavailable', 'unavailable']);
+  });
+
+  describe('a kept chart the cursor rests on', () => {
+    const withKept = (probe: (url: string) => Promise<unknown>, storage = memoryStorage()) => {
+      const h = kept(storage, undefined, undefined, vi.fn(probe));
+      h.charts.offer({ starter: [offered(1)], newest: [] });
+      h.keeper.noteFavorites({ music: [], charts: [rowId(1)] });
+      h.charts.offer({ starter: [], newest: [] });
+      const row = () => h.charts.rowOf(rowId(1))!;
+      const focus = () => {
+        h.keeper.check(row());
+        h.rest();
+      };
+      return { ...h, row, focus };
+    };
+
+    test('becomes unavailable when its release is taken down, across visits, until it is delivered again', async () => {
+      const h = withKept(() => Promise.reject(new FetchStatusError('gone', 410)));
+      expect(h.row().availability).toBe('trial');
+      // Moving on before the cursor rests asks nothing.
+      h.keeper.check(h.row());
+      h.keeper.check(undefined);
+      h.rest();
+      expect(h.probe).not.toHaveBeenCalled();
+      h.focus();
+      await vi.waitFor(() => expect(h.row().availability).toBe('unavailable'));
+      expect(h.probe).toHaveBeenCalledWith(`${origin}/v0/releases/${uuid(1)}/manifest`);
+      h.focus();
+      expect(h.probe).toHaveBeenCalledTimes(1);
+
+      const charts = new RegistryCatalogCharts();
+      let run = (): void => undefined;
+      const next = new RegistryKeptCharts(charts, vi.fn(), {
+        storage: h.storage,
+        origin: () => origin,
+        recentStore: memoryRecentStore().store,
+        probe: async () => undefined,
+        setTimeout: (action) => (run = action),
+        clearTimeout: () => undefined,
+      });
+      expect(charts.rowOf(rowId(1))?.availability).toBe('unavailable');
+      next.check(charts.rowOf(rowId(1)));
+      run();
+      await vi.waitFor(() => expect(charts.rowOf(rowId(1))?.availability).toBe('trial'));
+    });
+
+    test('stays a trial while the Registry is out of reach, and is asked again', async () => {
+      const h = withKept(() => Promise.reject(new FetchNetworkError('offline')));
+      h.focus();
+      await vi.waitFor(() => {
+        h.focus();
+        expect(h.probe).toHaveBeenCalledTimes(2);
+      });
+      expect(h.row().availability).toBe('trial');
+    });
+
+    test('becomes unavailable when playing it finds its release gone', () => {
+      const h = withKept(async () => undefined);
+      h.keeper.noteLoadFailure(h.row(), new FetchNetworkError('offline'));
+      expect(h.row().availability).toBe('trial');
+      h.keeper.noteLoadFailure(h.row(), new FetchStatusError('missing', 404));
+      expect(h.row().availability).toBe('unavailable');
+    });
   });
 
   test("notes a linked release's chart as the Registry chart it was loaded from", () => {

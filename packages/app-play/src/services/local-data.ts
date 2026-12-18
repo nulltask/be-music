@@ -24,6 +24,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.play-in-silent-mode': 'Play sound with the device in silent mode',
   'be-music.silent-mode-hint-seen': 'The silent-mode hint was shown',
   'be-music.worker-count': 'Background worker count',
+  'be-music.withdrawn-registry-charts': 'Kept Registry charts whose release is no longer delivered',
   'be-music.start-account-state': 'The account state the start card last showed, to shape its loading placeholder',
 };
 
@@ -35,8 +36,11 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
     stores: { courses: 'Each Course’s kept revision, by its Registry and Course ID' },
   },
   'be-music-recent-plays': {
-    description: 'Charts you played or opened lately',
-    stores: { plays: 'The newest 200, with the title, artist, key mode and level each row showed' },
+    description: 'Charts and courses you played or opened lately',
+    stores: {
+      plays: 'The newest 200 charts, with the title, artist, key mode and level each row showed',
+      courses: 'The newest 200 courses, with their stages and rules',
+    },
   },
   'be-music-replays': {
     description: 'Replay history and slots',
