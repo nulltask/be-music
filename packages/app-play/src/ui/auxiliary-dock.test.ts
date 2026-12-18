@@ -8,7 +8,13 @@ import {
 
 describe('auxiliary dock rules', () => {
   it('orders warnings, then replay slots, then the course being made, then settings', () => {
-    expect(auxiliaryPanelOrder()).toEqual(['chart-diagnostics', 'replay-slots', 'course-maker', 'skin-config']);
+    expect(auxiliaryPanelOrder()).toEqual([
+      'chart-diagnostics',
+      'library-add',
+      'replay-slots',
+      'course-maker',
+      'skin-config',
+    ]);
   });
 
   it('gives every panel its own place in the row', () => {
