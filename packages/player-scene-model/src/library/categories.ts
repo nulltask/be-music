@@ -222,8 +222,9 @@ function offerFolder(
 function hasEntries(folder: LibraryFolder): boolean {
   return (
     folder.charts.length > 0 ||
-    // A folder still being read is listed before its first entries arrive.
+    // A folder still being read is listed before its first entries arrive, and one read when it is opened before then.
     folder.loading !== undefined ||
+    folder.moreId !== undefined ||
     (folder.courses?.length ?? 0) > 0 ||
     (folder.folders?.some(hasEntries) ?? false) ||
     // A Bemuse server's bar is listed before its charts arrive, greyed out.

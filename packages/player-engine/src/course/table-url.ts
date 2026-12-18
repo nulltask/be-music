@@ -1,5 +1,5 @@
 import type { CourseDefinition } from './definition.ts';
-import { parseTableHeaderCourses } from './table.ts';
+import { parseTableHeaderCourses, resolveTableModeKeys } from './table.ts';
 
 /** Fetches a URL's body as text; injected so this layer stays runtime-neutral (no global `fetch`). */
 export type TableFetchText = (url: string) => Promise<string>;
@@ -18,6 +18,8 @@ export interface TableHeaderCourses {
   symbol?: string;
   /** The header's `level_order`: the table's levels in the order it lists them, when it gives one. */
   levelOrder?: string[];
+  /** The key count the header's `mode` names (`beat-7k` → 7), when it names a known one. */
+  keyMode?: number;
 }
 
 const META_TAG_PATTERN = /<meta\b([^>]*)>/giu;
@@ -112,6 +114,7 @@ export async function fetchTableHeaderCourses(url: string, fetchText: TableFetch
         typeof level === 'string' || typeof level === 'number' ? [String(level)] : [],
       )
     : [];
+  const keyMode = resolveTableModeKeys(header.mode);
   return {
     label: nonEmptyString(header.name) ?? symbol ?? hostOf(url),
     courses: parseTableHeaderCourses(header).flat(),
@@ -119,6 +122,7 @@ export async function fetchTableHeaderCourses(url: string, fetchText: TableFetch
     ...(dataURL !== undefined ? { dataURL } : {}),
     ...(symbol !== undefined ? { symbol } : {}),
     ...(levelOrder.length > 0 ? { levelOrder } : {}),
+    ...(keyMode !== undefined ? { keyMode } : {}),
   };
 }
 
