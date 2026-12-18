@@ -1,10 +1,11 @@
 import { actionIcon } from './action-icon.ts';
 import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
-import { compactList, compactRow } from './compact-list.ts';
+import { compactList, compactRow, numberedTitle } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
 import type { LibraryReason } from '../library/contains.ts';
-import { termsNote, uploadControls } from './draft-pages.ts';
+import { keysLabel, termsNote, uploadControls } from './draft-pages.ts';
+import type { ChartSummary } from '../browse/chart-summary.ts';
 import { pageText } from './text.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import type { ScoreboardChartSummary, ScoreboardChartset } from '@be-music/registry-schema';
@@ -24,7 +25,7 @@ import {
 import type { PackageView } from '../packages/packages.ts';
 import type { CourseView } from '../courses/courses.ts';
 import type { TableView } from '../tables/tables.ts';
-import { formatBytes } from './format.ts';
+import { formatBytes, formatRecent } from './format.ts';
 import { browseText, type BrowseText } from './browse-text.ts';
 import { entityLabel, type EntityKind } from './entity-icon.ts';
 import type { PageContent } from './layout.ts';
@@ -49,6 +50,31 @@ export function proxyUploadBadge(t: BrowseText): TemplateResult {
   return html`<span class="badge" data-variant="outline" data-proxy-upload data-tooltip=${t.proxyUploadHint}
     >${t.proxyUpload}</span
   >`;
+}
+
+/**
+ * The same badge in a list row. A wide screen shows it before the row's actions (`end`); a narrow one leads the
+ * details with its short form (`details`), so the actions leave the title its room and the details their first
+ * items. The details line clips a tooltip, so that one names the badge and its hint as its title.
+ */
+function proxyUploadRowBadge(t: BrowseText, placement: 'end' | 'details'): TemplateResult {
+  // The narrow badge leads the first detail instead of being one, so a wide screen shows no separator before it.
+  return placement === 'end'
+    ? html`<span
+        class="badge hidden sm:inline-flex"
+        data-variant="outline"
+        data-proxy-upload="end"
+        data-tooltip=${t.proxyUploadHint}
+        data-align="end"
+        >${t.proxyUpload}</span
+      >`
+    : html`<span
+        class="badge me-1.5 px-1.5 py-0 align-middle sm:hidden"
+        data-variant="outline"
+        data-proxy-upload="details"
+        title=${`${t.proxyUpload}: ${t.proxyUploadHint}`}
+        >${t.proxyUploadShort}</span
+      >`;
 }
 
 /** A file a list row offers in its download menu. */
@@ -123,7 +149,7 @@ function trackRowActions(
       : track.archives?.originalArchive === archive
         ? t.downloadOriginals(formatBytes(archive.size))
         : t.downloadCompact(formatBytes(archive.size));
-  return html`${track.proxyUpload === true ? proxyUploadBadge(t) : nothing}${
+  return html`${track.proxyUpload === true ? proxyUploadRowBadge(t, 'end') : nothing}${
       archive === undefined
         ? nothing
         : html`<a
@@ -241,7 +267,7 @@ function memberAvatars(t: BrowseText, members: readonly ArtistLink[]): TemplateR
   </span>`;
 }
 
-/** An Artist's or Team's row in a list: its handle, a Team's members and how many tracks it lists. */
+/** An Artist's or Team's row in a list: its handle, a Team's members and how many tracks it lists, if any. */
 export function artistRow(locale: Locale, artist: PublisherListing, issuer?: string): TemplateResult {
   const t = browseText(locale);
   return compactRow({
@@ -254,8 +280,8 @@ export function artistRow(locale: Locale, artist: PublisherListing, issuer?: str
         : `@${artist.slug}`,
     ],
     end: html`${
-        artist.members === undefined || artist.members.length === 0 ? nothing : memberAvatars(t, artist.members)
-      }<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`,
+      artist.members === undefined || artist.members.length === 0 ? nothing : memberAvatars(t, artist.members)
+    }${artist.tracks === 0 ? nothing : html`<span class="text-muted-foreground">${t.count.tracks(artist.tracks)}</span>`}`,
   });
 }
 
@@ -278,7 +304,21 @@ export function artistsBody(locale: Locale, input: ListState & { items: Publishe
   });
 }
 
-/** A track's row in a list: its artist, genre and Publisher, then its download and Play buttons. */
+/** What a track's charts offer, as its row says it: the key modes (`7KEY / 14KEY`) and the level span (`Level 3–12`). */
+export function chartSummaryDetails(t: BrowseText, charts: ChartSummary | undefined): (string | null)[] {
+  if (charts === undefined) return [];
+  const { level } = charts;
+  return [
+    charts.modes.length === 0 ? null : charts.modes.map(keysLabel).join(' / '),
+    level === null ? null : `${t.level} ${level.min === level.max ? level.min : `${level.min}–${level.max}`}`,
+  ];
+}
+
+/**
+ * A track's row in a list: its artist, key modes, level span, genre, Publisher and when it was published, then its
+ * download and Play buttons. A narrow screen cuts the details from the end, so what a player picks a chart by comes
+ * first.
+ */
 export type TrackRowItem = TrackListing & {
   addURL: string;
   tryURL: string;
@@ -291,7 +331,15 @@ export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): 
     title: entityLabel('track', track.title),
     href: trackPath(track.publisher, track.id),
     titleHint: track.title,
-    details: [track.artist, track.genre, publisherAnchor(track.publisher, issuer)],
+    details: [
+      track.proxyUpload === true
+        ? html`${proxyUploadRowBadge(browseText(locale), 'details')}${track.artist}`
+        : track.artist,
+      ...chartSummaryDetails(browseText(locale), track.charts),
+      track.genre,
+      publisherAnchor(track.publisher, issuer),
+      formatRecent(track.publishedAt, locale),
+    ],
     end: trackRowActions(browseText(locale), track),
   });
 }
@@ -322,10 +370,24 @@ export interface PackageRowActions {
   downloads: DownloadChoice[];
   /** Be-Music Play's confirmation that adds the Package to the library. */
   addURL: string;
+  /** How many of its tracks anyone can see. */
+  tracks: number;
 }
 
-/** A Package's row in a list: its owner and Edition, then its downloads and the button that adds it. */
-export function packageRow(locale: Locale, pkg: PackageView & PackageRowActions, issuer?: string): TemplateResult {
+/** The owner a row names, unless the page is the owner's own (`publisherId`). */
+const ownerAnchor = (owner: PublisherLink, issuer: string | undefined, publisherId: string | undefined) =>
+  owner.id === publisherId ? null : publisherAnchor(owner, issuer);
+
+/**
+ * A Package's row in a list: its owner, Edition and when that was published, then how many tracks it lists, its
+ * downloads and the button that adds it. On its owner's page (`publisherId`) the owner is left out.
+ */
+export function packageRow(
+  locale: Locale,
+  pkg: PackageView & PackageRowActions,
+  issuer?: string,
+  publisherId?: string,
+): TemplateResult {
   const t = browseText(locale);
   const shared = packageText(locale);
   return compactRow({
@@ -333,12 +395,13 @@ export function packageRow(locale: Locale, pkg: PackageView & PackageRowActions,
     href: `/packages/${pkg.slug}`,
     titleHint: pkg.title,
     details: [
-      publisherAnchor(pkg.owner, issuer),
+      ownerAnchor(pkg.owner, issuer, publisherId),
       pkg.currentEdition === null ? null : shared.edition(pkg.currentEdition.revision),
+      pkg.currentEdition === null ? null : formatRecent(pkg.currentEdition.publishedAt, locale),
     ],
-    end: html`${
-      pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads)
-    }${addButton(t.addToLibrary, pkg.addURL)}`,
+    end: html`<span class="text-muted-foreground">${t.count.tracks(pkg.tracks)}</span>${
+        pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads)
+      }${addButton(t.addToLibrary, pkg.addURL)}`,
   });
 }
 
@@ -374,14 +437,26 @@ function courseRowEnd(t: BrowseText, course: CourseView & { addURL: string }): T
     >${exports.length === 0 ? nothing : downloadMenu(t, `download-course-${course.id}`, exports)}${addButton(t.addCourse, course.addURL)}`;
 }
 
-/** A Course's row in a list: its kind and owner, then its stages, exports and the button that adds it. */
-export function courseRow(locale: Locale, course: CourseView & { addURL: string }, issuer?: string): TemplateResult {
+/**
+ * A Course's row in a list: its kind, owner and when it was last published, then its stages, exports and the button that adds it.
+ * On its owner's page (`publisherId`) the owner is left out.
+ */
+export function courseRow(
+  locale: Locale,
+  course: CourseView & { addURL: string },
+  issuer?: string,
+  publisherId?: string,
+): TemplateResult {
   const text = courseText(locale);
   return compactRow({
     title: entityLabel('course', course.name),
     href: `/courses/${course.slug}`,
     titleHint: course.name,
-    details: [text.kinds[course.kind], publisherAnchor(course.owner, issuer)],
+    details: [
+      text.kinds[course.kind],
+      ownerAnchor(course.owner, issuer, publisherId),
+      course.currentRevision === null ? null : formatRecent(course.currentRevision.publishedAt, locale),
+    ],
     end: course.currentRevision === null ? nothing : courseRowEnd(browseText(locale), course),
   });
 }
@@ -431,14 +506,20 @@ export function copyButton(t: BrowseText, value: string): TemplateResult {
     <span class="sr-only" role="status" data-copy-status></span>`;
 }
 
-/** A difficulty table's row in a list: its owner, how many charts it holds and the button that copies its URL. */
-export function tableRow(locale: Locale, table: TableView, issuer?: string): TemplateResult {
+/**
+ * A difficulty table's row in a list: its owner and when it was last published, how many charts it holds and the
+ * button that copies its URL. On its owner's page (`publisherId`) the owner is left out.
+ */
+export function tableRow(locale: Locale, table: TableView, issuer?: string, publisherId?: string): TemplateResult {
   const text = tableText(locale);
   return compactRow({
     title: entityLabel('table', `${table.symbol} ${table.name}`),
     href: `/difficulty-tables/${table.slug}`,
     titleHint: `${table.symbol} ${table.name}`,
-    details: [publisherAnchor(table.owner, issuer)],
+    details: [
+      ownerAnchor(table.owner, issuer, publisherId),
+      table.currentRevision === null ? null : formatRecent(table.currentRevision.publishedAt, locale),
+    ],
     end: html`${
       table.currentRevision === null
         ? nothing
@@ -523,6 +604,8 @@ export interface PublicEntry {
   archives?: TrackRowArchives;
   /** Whether a licensed distributor uploaded the Release on the rights holder's behalf. */
   proxyUpload?: boolean;
+  /** The key modes and level span of the charts the entry lists. */
+  charts?: ChartSummary;
 }
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
@@ -531,7 +614,12 @@ export interface PublicPageInput {
   /** The Scoreboard's origin with its trailing slash (`scoreboardOrigin`), for the chart statistics link. */
   scoreboardOrigin: string;
   slug?: string;
-  publications?: { kind: 'package' | 'course' | 'table'; slug: string; name: string }[];
+  /** What a Publisher publishes besides its tracks. */
+  publications?: {
+    packages: (PackageView & PackageRowActions)[];
+    courses: (CourseView & { addURL: string })[];
+    tables: TableView[];
+  };
   kind: 'artist' | 'team' | 'package';
   id: string;
   name: string;
@@ -562,15 +650,28 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
   const t = packageText(locale);
   const browse = browseText(locale);
   const pkg = input.kind === 'package';
+  const publications = input.publications;
   const groups = (
-    [
-      { kind: 'package', heading: browse.nav.packages, path: '/packages/' },
-      { kind: 'course', heading: browse.nav.courses, path: '/courses/' },
-      { kind: 'table', heading: browse.nav.tables, path: '/difficulty-tables/' },
-    ] as const
-  )
-    .map((group) => ({ ...group, rows: input.publications?.filter((row) => row.kind === group.kind) ?? [] }))
-    .filter((group) => group.rows.length);
+    publications === undefined
+      ? []
+      : [
+          {
+            kind: 'package',
+            heading: browse.nav.packages,
+            rows: publications.packages.map((row) => packageRow(locale, row, input.issuer, input.id)),
+          },
+          {
+            kind: 'course',
+            heading: browse.nav.courses,
+            rows: publications.courses.map((row) => courseRow(locale, row, input.issuer, input.id)),
+          },
+          {
+            kind: 'table',
+            heading: browse.nav.tables,
+            rows: publications.tables.map((row) => tableRow(locale, row, input.issuer, input.id)),
+          },
+        ]
+  ).filter((group) => group.rows.length);
   const crumbs: PageContent['crumbs'] = [
     input.kind === 'team'
       ? { label: browse.nav.artists, href: '/artists', kind: 'artist' }
@@ -673,14 +774,18 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
       ? html`<p class="text-muted-foreground">${t.nothingListed}</p>`
       : compactList(
           browse.tracks,
-          input.entries.map((entry) =>
+          input.entries.map((entry, index) =>
             compactRow({
-              title: entityLabel('track', entry.title),
+              title: pkg
+                ? numberedTitle(index + 1, entityLabel('track', entry.title))
+                : entityLabel('track', entry.title),
               href: entry.href,
               titleHint: entry.title,
               details: [
-                pkg ? String(entry.position ?? 0) : null,
-                entry.artist,
+                entry.proxyUpload === true
+                  ? html`${proxyUploadRowBadge(browse, 'details')}${entry.artist}`
+                  : entry.artist,
+                ...chartSummaryDetails(browse, entry.charts),
                 entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
               ],
               end: trackRowActions(browse, entry),
@@ -690,14 +795,11 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
         )
   }
   ${profile && input.entries.length ? html`<p class="text-muted-foreground text-sm">${browse.tryLead}</p>` : nothing}`;
-  const sections = groups.map(({ kind, heading, path, rows }) => ({
+  const sections = groups.map(({ kind, heading, rows }) => ({
     link: html`<a href=${'#' + kind}>${heading} (${rows.length})</a>`,
     content: html`<section id=${kind} class="grid gap-2">
       <h2 class="font-semibold">${heading} · ${rows.length}</h2>
-      ${compactList(
-        heading,
-        rows.map((row) => compactRow({ title: entityLabel(kind, row.name), href: path + row.slug })),
-      )}
+      ${compactList(heading, rows)}
     </section>`,
   }));
   if (input.entries.length) {
@@ -975,7 +1077,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 titleHint: chart.title ?? track.title,
                 details: [
                   chart.subtitle,
-                  chart.mode,
+                  chart.mode === null ? null : keysLabel(chart.mode),
                   chart.level === null ? null : `${t.level} ${chart.level}`,
                   chart.bpm === null ? null : `${chart.bpm} ${t.bpm}`,
                 ],

@@ -22,6 +22,11 @@ export function compactList(
   </ol>`;
 }
 
+/** A row title led by its place in an ordered list (`3. Title`), as every numbered list shows it. */
+export function numberedTitle(position: number, title: RowContent): TemplateResult {
+  return html`<span class="me-1 tabular-nums">${position}.</span>${title}`;
+}
+
 /**
  * Interactive elements in a linked row sit above the row's link, so a button, a form or another link keeps its own
  * action while the rest of the row opens the detail.
@@ -59,11 +64,11 @@ export function compactRow(input: {
       ${
         details.length === 0
           ? nothing
-          : html`<div class="text-muted-foreground flex min-w-0 items-center gap-x-1.5 text-xs leading-5">
+          : // One line cut at its end, so the details first in a row stay whole on a narrow screen.
+            html`<div class="text-muted-foreground truncate text-xs leading-5" data-row-details>
               ${details.map(
                 (detail, index) =>
-                  html`${index === 0 ? nothing : html`<span class="shrink-0" aria-hidden="true">·</span>`}<span
-                      class="min-w-0 truncate"
+                  html`${index === 0 ? nothing : html`<span class="mx-1.5" aria-hidden="true">·</span>`}<span
                       title=${typeof detail === 'string' ? detail : nothing}
                       >${detail}</span
                     >`,

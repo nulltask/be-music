@@ -1,4 +1,5 @@
 import { serviceOrigins } from '@be-music/service-web-theme';
+import { summarizeCharts, type ChartSummary } from './chart-summary.ts';
 import { searchTextCondition } from './search-text.ts';
 import * as v from 'valibot';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
@@ -201,6 +202,8 @@ export interface TrackListing {
   publisher: PublisherLink;
   /** The track's current Release. */
   releaseId: string;
+  /** The key modes and level span of the current Release's charts. */
+  charts: ChartSummary;
   manifestURL: string;
   publishedAt: string;
 }
@@ -268,6 +271,10 @@ export async function browseTracks(
     .all<TrackRow>();
   const items = rows.results.slice(0, limit);
   const last = items.at(-1);
+  const charts = await releaseChartSummaries(
+    c,
+    items.map((row) => row.release_id),
+  );
   return {
     items: items.map((row) => ({
       id: row.id,
@@ -276,11 +283,39 @@ export async function browseTracks(
       genre: row.genre,
       publisher: publisherOf(row),
       releaseId: row.release_id,
+      charts: charts.get(row.release_id) ?? summarizeCharts([]),
       manifestURL: releaseManifestURL(c, row.distribution_id, row.revision),
       publishedAt: new Date(row.published_at).toISOString(),
     })),
     nextCursor: rows.results.length > limit && last !== undefined ? `${last.created_at}.${last.id}` : null,
   };
+}
+
+/**
+ * The key modes and level span of each Release's charts. One row per Release and mode carries that mode's lowest and
+ * highest level, so a page of tracks reads a few rows, not every chart.
+ */
+async function releaseChartSummaries(c: AppContext, releaseIds: readonly string[]): Promise<Map<string, ChartSummary>> {
+  const summaries = new Map<string, ChartSummary>();
+  if (releaseIds.length === 0) return summaries;
+  const level = `case when json_type(cr.metadata_json, '$.level') in ('integer', 'real')
+      then json_extract(cr.metadata_json, '$.level') end`;
+  const rows = await c.env.DB.prepare(
+    `select rc.release_id, json_extract(cr.metadata_json, '$.mode') as mode, min(${level}) as min_level,
+       max(${level}) as max_level
+     from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
+     where rc.release_id in (select value from json_each(?)) group by rc.release_id, mode`,
+  )
+    .bind(JSON.stringify(releaseIds))
+    .all<{ release_id: string; mode: unknown; min_level: unknown; max_level: unknown }>();
+  const charts = new Map<string, { mode?: unknown; level?: unknown }[]>();
+  for (const row of rows.results) {
+    const list = charts.get(row.release_id) ?? [];
+    list.push({ mode: row.mode, level: row.min_level }, { mode: row.mode, level: row.max_level });
+    charts.set(row.release_id, list);
+  }
+  for (const [releaseId, list] of charts) summaries.set(releaseId, summarizeCharts(list));
+  return summaries;
 }
 
 /** A chart of a track's page, with what the Release's manifest says of it. */

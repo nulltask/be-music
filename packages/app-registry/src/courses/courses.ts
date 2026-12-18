@@ -217,7 +217,10 @@ export async function loadPublishedCourse(c: AppContext, courseId: string) {
  * A page of public, published Courses whose slug or name contains `q`, newest first (IDs are UUID v7); `fingerprint` finds the Courses
  * whose latest revision has that course fingerprint, as the Scoreboard ranks them.
  */
-export async function searchCourses(c: AppContext, query: SearchQuery & { fingerprint?: string }) {
+export async function searchCourses(
+  c: AppContext,
+  query: SearchQuery & { fingerprint?: string; ownerPublisherId?: string },
+) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`c.state = 'published'`, `c.visibility = 'public'`, `p.status = 'active'`];
   const params: string[] = [];
@@ -230,6 +233,10 @@ export async function searchCourses(c: AppContext, query: SearchQuery & { finger
   if (query.fingerprint !== undefined) {
     conditions.push('r.course_fingerprint = ?');
     params.push(query.fingerprint);
+  }
+  if (query.ownerPublisherId !== undefined) {
+    conditions.push('c.owner_publisher_id = ?');
+    params.push(query.ownerPublisherId);
   }
   if (query.cursor !== undefined) {
     conditions.push('c.id < ?');

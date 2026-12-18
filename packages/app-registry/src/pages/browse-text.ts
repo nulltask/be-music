@@ -76,6 +76,8 @@ const TEXT = {
     copyTableURL: 'Copy the table URL',
     copied: 'Copied',
     proxyUpload: 'Proxy upload',
+    /** The badge's short form, where a narrow row leads its details with it. */
+    proxyUploadShort: 'Proxy',
     proxyUploadHint: 'A distributor uploaded this release with the rights holder’s permission.',
     mine: {
       tracks: 'Manage tracks',
@@ -188,6 +190,7 @@ const TEXT = {
     copyTableURL: '難易度表の URL をコピー',
     copied: 'コピーしました',
     proxyUpload: '代理アップロード',
+    proxyUploadShort: '代理',
     proxyUploadHint: '権利者の許諾を得た配布者が、このリリースをアップロードしました。',
     mine: { tracks: '楽曲の管理', packages: 'パッケージの管理', courses: 'コースの管理', tables: '難易度表の管理' },
     track: '楽曲',

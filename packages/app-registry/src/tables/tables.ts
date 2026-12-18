@@ -221,7 +221,7 @@ export async function loadTable(c: AppContext, actor: Actor | null, tableId: str
 }
 
 /** A page of public, published tables whose slug or name contains `q`, newest first (IDs are UUID v7). */
-export async function searchTables(c: AppContext, query: SearchQuery) {
+export async function searchTables(c: AppContext, query: SearchQuery & { ownerPublisherId?: string }) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`t.state = 'published'`, `t.visibility = 'public'`, `p.status = 'active'`];
   const params: string[] = [];
@@ -230,6 +230,10 @@ export async function searchTables(c: AppContext, query: SearchQuery) {
     const search = searchTextCondition('t', 'difficulty_tables_search', normalized);
     conditions.push(search.sql);
     params.push(search.param);
+  }
+  if (query.ownerPublisherId !== undefined) {
+    conditions.push('t.owner_publisher_id = ?');
+    params.push(query.ownerPublisherId);
   }
   if (query.cursor !== undefined) {
     conditions.push('t.id < ?');

@@ -1,7 +1,8 @@
 import { artistAvatarURL } from '../browse/browse.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
-import { compactList, compactRow } from './compact-list.ts';
+import { ownWorkDetails, ownWorkState } from './studio-row.ts';
+import { compactList, compactRow, numberedTitle } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -89,7 +90,7 @@ export function packagesBody(
         ? html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
             browseText(locale).mine.packages,
-            input.packages.map((pkg) => myPackageRow(locale, pkg, input.issuer)),
+            input.packages.map((pkg) => myPackageRow(locale, pkg, input.issuer, input.context?.current.id)),
           )
     }`;
 }
@@ -175,18 +176,17 @@ function entriesSection(t: PackageText, input: PackageEditInput) {
                 const available = release !== undefined && release.state === 'published' && !release.held;
                 const title = releaseLabel(release, entry.releaseId);
                 return compactRow({
-                  title:
-                    release === undefined
-                      ? title
-                      : `${index + 1}. ${release.title} — ${release.artist} (r${release.revision})`,
+                  title: numberedTitle(index + 1, release === undefined ? title : release.title),
                   titleHint: title,
                   details: [
+                    release?.artist,
                     release
                       ? publisherLabel(
                           { kind: release.publisherKind, slug: release.publisherSlug, name: release.publisherName },
                           input.issuer,
                         )
                       : null,
+                    release === undefined ? null : `r${release.revision}`,
                     t.charts(entry.chartIds === null ? null : entry.chartIds.length),
                   ],
                   end: available
@@ -475,14 +475,21 @@ export function grantControl(locale: Locale, input: { draftId: string; releaseId
   </form>`;
 }
 
-/** A Package's row in the author's own list: its owner and visibility, then its state; it opens the edit page. */
-export function myPackageRow(locale: Locale, pkg: PackageView, issuer: string | undefined): TemplateResult {
-  const t = packageText(locale);
+/**
+ * A Package's row in the author's own list: its owner (left out in `publisherId`'s own list), visibility and last
+ * change, then its state unless published; it opens the edit page.
+ */
+export function myPackageRow(
+  locale: Locale,
+  pkg: PackageView,
+  issuer: string | undefined,
+  publisherId?: string,
+): TemplateResult {
   return compactRow({
     title: entityLabel('package', pkg.title),
     href: `/packages/${pkg.id}/edit`,
     titleHint: pkg.title,
-    details: [publisherLabel(pkg.owner, issuer), t.visibilities[pkg.visibility]],
-    end: html`<span class="badge" data-variant="secondary">${t.states[pkg.state]}</span>`,
+    details: ownWorkDetails(locale, pkg, issuer, publisherId),
+    end: ownWorkState(locale, pkg),
   });
 }
