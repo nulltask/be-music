@@ -3,6 +3,7 @@ import { publisherLabel, artistAvatar, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
+import type { LibraryReason } from '../library/contains.ts';
 import { termsNote, uploadControls } from './draft-pages.ts';
 import { pageText } from './text.ts';
 import type { Locale } from '@be-music/service-web-theme';
@@ -85,27 +86,35 @@ function downloadMenu(t: BrowseText, id: string, choices: readonly DownloadChoic
 }
 
 /** The Play button at the end of a list row: it opens the subject in Be-Music Play. */
-function playButton(t: BrowseText, href: string): TemplateResult {
+/** A row's icon-only button that adds its subject to the library in Be-Music Play, named `label`. */
+function addButton(label: string, href: string): TemplateResult {
   return html`<a
     class="btn"
     data-size="icon"
+    data-variant="outline"
     href=${href}
-    aria-label=${t.tryInPlay}
-    data-tooltip=${t.tryInPlay}
+    aria-label=${label}
+    data-tooltip=${label}
     data-align="end"
-    data-row-play
-    >${actionIcon('Play')}</a
+    data-library="add"
+    >${actionIcon('Plus')}</a
   >`;
 }
 
 /**
  * The icon-only buttons at the end of a track's row: when the rights allow, download its ZIP (the original files
- * where offered, otherwise the compact version), then play it in Be-Music Play. Every list row orders its actions
- * the same way. The label names each action.
+ * where offered, otherwise the compact version), then add the track to the library, then play it in Be-Music Play.
+ * Every list row orders its actions the same way. The label names each action.
  */
 function trackRowActions(
   t: BrowseText,
-  track: { title: string; tryURL: string; archives?: TrackRowArchives | undefined; proxyUpload?: boolean | undefined },
+  track: {
+    title: string;
+    addURL: string;
+    tryURL: string;
+    archives?: TrackRowArchives | undefined;
+    proxyUpload?: boolean | undefined;
+  },
 ): TemplateResult {
   const archive = track.archives?.originalArchive ?? track.archives?.compactArchive;
   const downloadLabel =
@@ -129,11 +138,11 @@ function trackRowActions(
             data-align="end"
             >${actionIcon('Download')}</a
           >`
-    }<a
+    }${addButton(t.addTrack, track.addURL)}<a
       class="btn"
       data-size="icon"
       href=${track.tryURL}
-      data-play=${track.title}
+      data-play
       aria-label=${t.tryInPlay}
       data-tooltip=${t.tryInPlay}
       data-align="end"
@@ -270,7 +279,12 @@ export function artistsBody(locale: Locale, input: ListState & { items: Publishe
 }
 
 /** A track's row in a list: its artist, genre and Publisher, then its download and Play buttons. */
-export type TrackRowItem = TrackListing & { tryURL: string; archives?: TrackRowArchives; proxyUpload?: boolean };
+export type TrackRowItem = TrackListing & {
+  addURL: string;
+  tryURL: string;
+  archives?: TrackRowArchives;
+  proxyUpload?: boolean;
+};
 
 export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): TemplateResult {
   return compactRow({
@@ -307,10 +321,10 @@ export interface PackageRowActions {
   /** Each listed Release's ZIP, where its rights allow a download. */
   downloads: DownloadChoice[];
   /** Be-Music Play's confirmation that adds the Package to the library. */
-  playURL: string;
+  addURL: string;
 }
 
-/** A Package's row in a list: its owner and Edition, then its downloads and Play button. */
+/** A Package's row in a list: its owner and Edition, then its downloads and the button that adds it. */
 export function packageRow(locale: Locale, pkg: PackageView & PackageRowActions, issuer?: string): TemplateResult {
   const t = browseText(locale);
   const shared = packageText(locale);
@@ -324,7 +338,7 @@ export function packageRow(locale: Locale, pkg: PackageView & PackageRowActions,
     ],
     end: html`${
       pkg.downloads.length === 0 ? nothing : downloadMenu(t, `download-package-${pkg.id}`, pkg.downloads)
-    }${playButton(t, pkg.playURL)}`,
+    }${addButton(t.addToLibrary, pkg.addURL)}`,
   });
 }
 
@@ -352,19 +366,16 @@ export function packageListBody(
   });
 }
 
-/** A published Course's row end: its stage count, its exports in a menu, and the button that plays it. */
-function courseRowEnd(t: BrowseText, course: CourseView & { playURL: string }): TemplateResult {
+/** A published Course's row end: its stage count, its exports in a menu, and the button that adds it. */
+function courseRowEnd(t: BrowseText, course: CourseView & { addURL: string }): TemplateResult {
   const exports = courseExports(course);
   return html`<span class="text-muted-foreground"
       >${t.count.stages(course.currentRevision!.definition.stages.length)}</span
-    >${exports.length === 0 ? nothing : downloadMenu(t, `download-course-${course.id}`, exports)}${playButton(
-      t,
-      course.playURL,
-    )}`;
+    >${exports.length === 0 ? nothing : downloadMenu(t, `download-course-${course.id}`, exports)}${addButton(t.addCourse, course.addURL)}`;
 }
 
-/** A Course's row in a list: its kind and owner, then its stages, exports and Play button. */
-export function courseRow(locale: Locale, course: CourseView & { playURL: string }, issuer?: string): TemplateResult {
+/** A Course's row in a list: its kind and owner, then its stages, exports and the button that adds it. */
+export function courseRow(locale: Locale, course: CourseView & { addURL: string }, issuer?: string): TemplateResult {
   const text = courseText(locale);
   return compactRow({
     title: entityLabel('course', course.name),
@@ -378,7 +389,7 @@ export function courseRow(locale: Locale, course: CourseView & { playURL: string
 /** `/courses`: the public Courses and dan certifications, with a search; an author's own follow below. */
 export function courseListBody(
   locale: Locale,
-  input: ListState & { items: (CourseView & { playURL: string })[] },
+  input: ListState & { items: (CourseView & { addURL: string })[] },
 ): TemplateResult {
   const t = browseText(locale);
   const text = courseText(locale);
@@ -457,25 +468,34 @@ export function tableListBody(locale: Locale, input: ListState & { items: TableV
   });
 }
 
-/**
- * The Follow button under an Artist's or Team's avatar: it opens Be-Music Play's confirmation, which adds the
- * Publisher to the library so its new releases arrive there. Once followed, it says so.
- */
-const followButton = (t: BrowseText, followURL: string, following: boolean) =>
-  html`<a
-    class="btn w-full"
-    data-variant=${following ? 'secondary' : nothing}
-    href=${followURL}
-    data-follow
-    data-tooltip=${t.followHint}
-    data-side="bottom"
-    >${actionIcon(following ? 'Check' : 'UserRoundPlus')} ${following ? t.followingPublisher : t.follow}</a
-  >`;
+/** Where a subject is added to the library in Be-Music Play, and why the signed-in Account has it there already. */
+export interface LibraryStatus {
+  /** `https://play…/library/add?type=…&id=…` (section 3.5). */
+  addURL: string;
+  /** Why it is in the library (`libraryReasons`); empty when it is not, and always for a visitor. */
+  reasons: readonly LibraryReason[];
+}
 
-/** The link that adds a subject to Be-Music Play, and whether the signed-in Account follows it already. */
-const followControl = (locale: Locale, followURL: string, following: boolean) =>
-  html`<a class="text-sm font-medium underline underline-offset-4" href=${followURL}>${packageText(locale).follow}</a>
-    ${following ? html`<span class="badge" data-variant="secondary">${browseText(locale).following}</span>` : nothing}`;
+/**
+ * The "Add to library" button of a subject's page: it opens Be-Music Play's confirmation, which adds it so its new
+ * releases arrive there. Once the subject is in the library, it says so and why ("In your library (Artist “…”)"), and
+ * leads to the same page, where it can be removed.
+ */
+export function libraryButton(locale: Locale, status: LibraryStatus, options: { wide?: boolean } = {}) {
+  const t = browseText(locale);
+  const inLibrary = status.reasons.length > 0;
+  const reasons = status.reasons.map((reason) => t.libraryReason(reason.kind, reason.name));
+  return html`<a
+    class=${options.wide === true ? 'btn w-full' : 'btn'}
+    data-variant=${inLibrary ? 'secondary' : 'outline'}
+    href=${status.addURL}
+    data-library=${inLibrary ? 'in' : 'add'}
+    data-tooltip=${t.libraryHint}
+    data-side="bottom"
+    >${actionIcon(inLibrary ? 'Check' : 'Plus')}
+    ${inLibrary ? t.inLibrary(reasons.join(t.libraryReasonSeparator)) : t.addToLibrary}</a
+  >`;
+}
 
 /** A track as a public page lists it: where its page is and the link that tries it. */
 export interface PublicEntry {
@@ -486,6 +506,8 @@ export interface PublicEntry {
   publisher?: PublisherLink;
   position?: number;
   href: string;
+  /** Be-Music Play's confirmation that adds the track to the library. */
+  addURL: string;
   tryURL: string;
   archives?: TrackRowArchives;
   /** Whether a licensed distributor uploaded the Release on the rights holder's behalf. */
@@ -512,10 +534,7 @@ export interface PublicPageInput {
   owner?: PublisherLink;
   /** The Package's latest Edition, shown beside its name. */
   edition?: number;
-  /** `https://play…/library/add?type=…&id=…` (section 3.5). */
-  followURL: string;
-  /** Whether the signed-in Account follows it already. */
-  following: boolean;
+  library: LibraryStatus;
   catalogURL: string;
   bemuseURL?: string;
   /** A Package's Be-Music Play embed listing every entry, shown on the page and offered as embed code. */
@@ -585,7 +604,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
           </div>`
         : html`<h1 class="text-2xl font-semibold tracking-tight">${entityLabel(input.kind, input.name)}</h1>`
     }
-    ${profile ? followButton(browse, input.followURL, input.following) : nothing}
+    ${profile ? libraryButton(locale, input.library, { wide: true }) : nothing}
     ${input.owner ? publisherAnchor(input.owner, input.issuer) : nothing}
     ${input.description ? html`<p class="whitespace-pre-wrap">${input.description}</p>` : nothing}
     ${
@@ -629,12 +648,12 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
           </section>`
     }
     <p class="flex flex-wrap items-center gap-3">
-      ${profile ? nothing : followControl(locale, input.followURL, input.following)}
+      ${profile ? nothing : libraryButton(locale, input.library)}
       ${pkg ? nothing : html`<a class="text-sm" href=${scoreboardCreatorURL(input.scoreboardOrigin, input.kind as 'artist' | 'team', input.id)}>${t.chartStats}</a>`}
       <a class="text-sm" href=${input.catalogURL}>${t.catalog}</a>
       ${input.bemuseURL === undefined ? nothing : html`<a class="text-sm" href=${input.bemuseURL}>${t.bemuse}</a>`}
     </p>
-    <p class="text-muted-foreground text-sm">${t.followLead} ${profile ? nothing : browse.tryLead}</p>
+    <p class="text-muted-foreground text-sm">${t.libraryLead} ${profile ? nothing : browse.tryLead}</p>
   </div>`;
   const tracks = html` ${input.slug && input.entries.length ? html`<h2 class="font-semibold">${browse.tracks} · ${input.entries.length}</h2>` : nothing}
   ${input.embedURL === undefined ? nothing : embedPreview(browse, input.name, input.embedURL)}
@@ -710,13 +729,13 @@ export interface TrackPageInput {
     publisherId: string | undefined;
     pending: { id: string; generation: number; title: string; author: string }[];
   };
-  /** Whether the signed-in Account has the track in its library already. */
-  following: boolean;
+  /** Adding the track to the library, and why it is there already. */
+  library: LibraryStatus;
   /** The Releases a licensed distributor uploaded on the rights holder's behalf. */
   proxyUploads?: ReadonlySet<string>;
   catalogURL: string;
-  /** The link that plays each Release in Be-Music Play, which asks whether to add the track to the library. */
-  tryURLs: ReadonlyMap<string, string>;
+  /** Be-Music Play's play link on a Release, on its chart `chartId` when given (`playChartURL`). */
+  playURL: (releaseId: string, chartId?: string) => string;
   /** The Be-Music Play embed previewing the newest Release, shown on the page and offered as embed code. */
   embedURL?: string;
 }
@@ -854,13 +873,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
         ${
           main === undefined
             ? nothing
-            : html`<a
-                class="btn"
-                href=${input.tryURLs.get(main.id) ?? ''}
-                data-play=${track.title}
-                ?data-play-following=${input.following}
-                >${actionIcon('Play')} ${t.tryInPlay}</a
-              >`
+            : html`<a class="btn" href=${input.playURL(main.id)} data-play>${actionIcon('Play')} ${t.tryInPlay}</a>`
         }
         ${
           main?.originalArchive === undefined
@@ -876,7 +889,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 >${actionIcon('Download')} ${t.downloadCompact(formatBytes(main.compactArchive.size))}</a
               >`
         }
-        ${input.following ? html`<span class="badge" data-variant="secondary">${t.following}</span>` : nothing}
+        ${libraryButton(locale, input.library)}
       </p>
       <p class="flex flex-wrap items-center gap-3">
         <a class="text-sm" href=${scoreboardCreatorURL(input.scoreboardOrigin, 'track', track.id)}
@@ -914,13 +927,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
             ${
               index === 0
                 ? nothing
-                : html`<a
-                    class="text-sm font-normal"
-                    href=${input.tryURLs.get(release.id) ?? ''}
-                    data-play=${track.title}
-                    ?data-play-following=${input.following}
-                    >${t.try}</a
-                  >`
+                : html`<a class="text-sm font-normal" href=${input.playURL(release.id)} data-play>${t.try}</a>`
             }
             ${
               index === 0 || release.originalArchive === undefined
@@ -961,7 +968,16 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                   chart.level === null ? null : `${t.level} ${chart.level}`,
                   chart.bpm === null ? null : `${chart.bpm} ${t.bpm}`,
                 ],
-                end: rankingLink(t, input, chart, chart.title ?? track.title),
+                end: html`${rankingLink(t, input, chart, chart.title ?? track.title)}<a
+                    class="btn"
+                    data-size="icon"
+                    href=${input.playURL(release.id, chart.chartId)}
+                    data-play
+                    aria-label=${t.playChart(chart.title ?? track.title)}
+                    data-tooltip=${t.playChart(chart.title ?? track.title)}
+                    data-align="end"
+                    >${actionIcon('Play')}</a
+                  >`,
                 extra: html`<details>
                   <summary class="text-muted-foreground cursor-pointer">${t.file}</summary>
                   <div><code class="break-all">${chart.sourcePath}</code></div>

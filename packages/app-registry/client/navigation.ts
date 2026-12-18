@@ -1,6 +1,5 @@
 import htmx from 'htmx.org';
-import { followsInPlace } from './play-dialog.ts';
-import { isPage, languageOf, navigationPath, sameHeadAssets } from './navigation-path.ts';
+import { followsInPlace, isPage, languageOf, navigationPath, sameHeadAssets } from './navigation-path.ts';
 
 /**
  * Partial navigation between the Registry's pages. A link or a search form of the Registry fetches the page the

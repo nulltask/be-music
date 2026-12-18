@@ -280,7 +280,7 @@ export function coursePublicBody(
   input: {
     issuer?: string | undefined;
     course: CourseView;
-    followURL: string;
+    addURL: string;
     chartLinks?: ChartLinks;
     /** The Scoreboard's origin with its trailing slash (`scoreboardOrigin`), for the course's ranking. */
     scoreboardOrigin: string;
@@ -290,7 +290,6 @@ export function coursePublicBody(
 ): PageContent {
   const browse = browseText(locale);
   const t = courseText(locale);
-  const shared = packageText(locale);
   const { course } = input;
   const revision = course.currentRevision!;
   const exports = courseExports(course);
@@ -309,7 +308,9 @@ export function coursePublicBody(
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
       <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner, input.issuer)}</p>
       <p class="flex flex-wrap items-center gap-3">
-        <a class="text-sm font-medium underline underline-offset-4" href=${input.followURL}>${shared.follow}</a>
+        <a class="btn" data-variant="outline" href=${input.addURL} data-library="add"
+          >${actionIcon('Plus')} ${browse.addCourse}</a
+        >
         <a class="text-sm" href=${scoreboardCourseURL(input.scoreboardOrigin, revision.courseFingerprint)} data-ranking
           >${t.ranking}</a
         >
@@ -352,11 +353,7 @@ export function coursePublicBody(
           end:
             link === undefined
               ? nothing
-              : html`<a
-                  class="text-sm font-medium underline underline-offset-4"
-                  href=${link.tryURL}
-                  data-try
-                  data-play=${title}
+              : html`<a class="text-sm font-medium underline underline-offset-4" href=${link.tryURL} data-try
                   >${browse.try}</a
                 >`,
           extra: html`<details>

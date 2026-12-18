@@ -26,7 +26,6 @@ import { browseText } from './browse-text.ts';
 import { entityIcon, entityLabel, type EntityKind } from './entity-icon.ts';
 import { publisherText, type PublisherText } from './publisher-text.ts';
 import { pageText } from './text.ts';
-import { playDialog } from './play-dialog.ts';
 
 /** The header's sign-in link, which returns to the page it was followed from. */
 export function signInHref(requestURL: string): string {
@@ -505,7 +504,6 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             ${authorSection === undefined ? nothing : authorNavigation(frame, authorSection, pathname, requestPath)}
             ${body}
           </main>
-          ${frame.account?.anonymous === false ? playDialog(frame.locale) : nothing}
           ${
             frame.clientScript === undefined
               ? nothing

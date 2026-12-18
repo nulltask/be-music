@@ -109,8 +109,8 @@ describe('Course pages', () => {
     expect(publicPage).toContain('bmcourse0:');
     expect(publicPage).toContain(`/v0/courses/${id}/export?format=lr2crs`);
     expect(publicPage).toContain(`<code data-course-id>${id}</code>`);
-    expect(publicPage).toContain(`/library/add?type=course&amp;id=${id}`);
-    // The Course list offers its exports in a Download menu, then the button that plays it.
+    expect(publicPage).toMatch(new RegExp(`/library/add\\?type=course&amp;id=${id}"[^>]*>[\\s\\S]*?Add the course`));
+    // The Course list offers its exports in a Download menu, then the button that adds it.
     const courseList = await (await registry.request('/courses?q=page%20dan')).text();
     const menu = courseList.indexOf(`popovertarget="download-course-${id}"`);
     expect(menu).toBeGreaterThan(-1);
