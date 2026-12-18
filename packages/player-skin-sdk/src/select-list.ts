@@ -95,8 +95,9 @@ export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'):
     const missing = entry.course.stages.filter((stage) => stage.chart === undefined).length;
     return missing > 0 ? `${stages} · ${text.missing(missing)}` : stages;
   }
-  // A folder still being read says so (in the host's words), and its loading bar counts nothing.
-  if (entry.folder.kind === 'loading') return '';
+  // A folder still being read says so (in the host's words); its loading bar and the search results' headings count
+  // nothing.
+  if (entry.folder.kind === 'loading' || entry.folder.kind === 'section') return '';
   if (entry.folder.loading !== undefined) return entry.folder.loading.label;
   const folders = entry.folder.folders?.length;
   if (folders !== undefined) return text.folders(folders);
@@ -111,7 +112,7 @@ export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'):
  * another course, and the level (or `-`) for a chart.
  */
 export function browseEntryBadge(entry: LibraryEntry): string {
-  if (entry.kind === 'folder') return entry.folder.kind === 'loading' ? '' : 'DIR';
+  if (entry.kind === 'folder') return entry.folder.kind === 'loading' || entry.folder.kind === 'section' ? '' : 'DIR';
   if (entry.kind === 'course') {
     if (entry.course.newCourse === true) return 'NEW';
     if (entry.course.randomMix === true) return 'RND';
