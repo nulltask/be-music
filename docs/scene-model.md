@@ -97,7 +97,11 @@ flowchart LR
 - while searching at the root, every chart of the library that matches, flattened out of the folders; with
   `searchWholeLibrary` (the built-in screen), at every depth;
 - inside a chart folder its charts, inside a course folder its courses;
-- then the filters, the search at every depth, and the sort.
+- then the filters, the search at every depth, and the sort;
+- with `searchSections` (the built-in screen), a text search's results continue past the library's: under a disabled
+  bar of kind `section`, the charts outside the library played lately, newest first, then the Be-Music Registry's
+  results for the same text in its order, or a bar saying its search runs, failed or found nothing. A chart is listed
+  once, in the first part that has it (`buildLibrarySearchSections`).
 
 The search matches a chart's title, subtitle, artist, genre or file label, a folder's label and a course's name, by the
 search text trimmed and lower-cased. The difficulty filter lists the charts that name that `#DIFFICULTY` (a chart that

@@ -92,6 +92,7 @@ import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import { indexedDBRegistryCourseStore } from './registry-course-store.ts';
 import { RegistryCourses } from './registry-courses.ts';
+import { RegistrySearch } from './registry-search.ts';
 import {
   fetchRegistryCourse,
   fetchSubscriptions,
@@ -237,6 +238,13 @@ export class LibraryService {
     listEntries: (entries) => this.catalogCharts.listTableCharts(entries),
     rowOf: (id) => this.catalogCharts.rowOf(id),
     relist: () => this.relistCourseFolders(),
+    warn: (message, error) => dropLog.warn(message, error),
+  });
+  /** The select screen's search of the Registry, listed after a search's library results (select-library spec §4.7). */
+  public readonly registrySearch = new RegistrySearch({
+    origin: pageRegistryOrigin,
+    list: (entries) => this.catalogCharts.listSearchCharts(entries),
+    relist: () => this.relistCourseFolders().catch((error) => dropLog.warn('relist failed', error)),
     warn: (message, error) => dropLog.warn(message, error),
   });
   /** The Registry Courses the player added, kept by issuer, Course ID and revision (select-library spec §7). */
@@ -923,6 +931,7 @@ export class LibraryService {
       routes: this.registryRoutes,
       ...this.kept.sources(),
       explore: this.explore.sources(),
+      ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
       tableFolders: this.tableCharts.folders(
         lookup,
         new Map(listed.map((folder) => [folder.label, folder])),

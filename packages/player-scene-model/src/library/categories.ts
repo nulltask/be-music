@@ -1,6 +1,12 @@
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type { BrowseFavorites } from '../browse/state.ts';
-import { chartMusicKey, type LibraryChart, type LibraryFolder } from './entries.ts';
+import {
+  chartMusicKey,
+  type LibraryChart,
+  type LibraryFolder,
+  type LibraryRegistrySearch,
+  type LibrarySearchSections,
+} from './entries.ts';
 
 /*
  * The built-in select screen's library, by category: the folders it lists at the root in place of the chart folders the
@@ -48,6 +54,11 @@ export interface LibraryCategoryLabels {
   readonly exploreNewest: string;
   /** The bar a folder lists after its entries while more of them are read. */
   readonly loading: string;
+  /** The search results' part of the Registry's charts, and the bar saying its search runs, failed or found nothing. */
+  readonly searchRegistry: string;
+  readonly searchRegistrySearching: string;
+  readonly searchRegistryFailed: string;
+  readonly searchRegistryNone: string;
 }
 
 export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
@@ -69,6 +80,10 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   exploreStarter: 'Starter',
   exploreNewest: 'New',
   loading: 'Loading…',
+  searchRegistry: 'Be-Music Registry',
+  searchRegistrySearching: 'Searching the Registry…',
+  searchRegistryFailed: 'The Registry could not be searched',
+  searchRegistryNone: 'Nothing found on the Registry',
 };
 
 /** The clear lamps the Records category lists a folder of, worst first, as the lamps rank. */
@@ -144,6 +159,8 @@ export interface LibraryCategorySources {
    * search.
    */
   readonly kept?: readonly LibraryChart[];
+  /** The Be-Music Registry's results for the text searched for, listed after the library's (`searchSections`). */
+  readonly registrySearch?: LibraryRegistrySearch;
   readonly labels?: LibraryCategoryLabels;
 }
 
@@ -323,4 +340,34 @@ export function recordFolders(
     const listed = byLamp.get(lamp);
     return listed === undefined ? [] : [{ label: LAMP_FOLDER_LABELS[lamp], charts: listed }];
   });
+}
+
+/**
+ * The parts of a search's results beyond the library on the built-in screen ({@link LibrarySearchSections}): the charts
+ * tried ({@link LibraryCategorySources.trialChartIds}) and kept outside the library that were played lately, newest
+ * first, and the Registry's results.
+ */
+export function buildLibrarySearchSections(
+  input: Pick<
+    LibraryCategoryInput,
+    'charts' | 'trialChartIds' | 'recentChartIds' | 'kept' | 'registrySearch' | 'labels'
+  >,
+): LibrarySearchSections {
+  const labels = input.labels ?? DEFAULT_LIBRARY_CATEGORY_LABELS;
+  const outside = input.trialChartIds ?? new Set<string>();
+  const byId = new Map<string, LibraryChart>();
+  for (const chart of input.kept ?? []) byId.set(chart.id, chart);
+  for (const chart of input.charts) if (outside.has(chart.id)) byId.set(chart.id, chart);
+  return {
+    outside,
+    recent: (input.recentChartIds ?? []).flatMap((id) => byId.get(id) ?? []),
+    ...(input.registrySearch !== undefined ? { registry: input.registrySearch } : {}),
+    labels: {
+      recent: labels.recentPlays,
+      registry: labels.searchRegistry,
+      registrySearching: labels.searchRegistrySearching,
+      registryFailed: labels.searchRegistryFailed,
+      registryNone: labels.searchRegistryNone,
+    },
+  };
 }

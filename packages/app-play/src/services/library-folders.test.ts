@@ -28,6 +28,10 @@ const copy = {
   exploreStarter: 'Starter',
   exploreNewest: 'New',
   loading: 'Loading…',
+  searchRegistry: 'Be-Music Registry',
+  searchRegistrySearching: 'Searching the Registry…',
+  searchRegistryFailed: 'The Registry could not be searched',
+  searchRegistryNone: 'Nothing found on the Registry',
   localSources: 'Local',
   bemuseSources: 'Bemuse',
 };

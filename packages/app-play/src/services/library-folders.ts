@@ -88,6 +88,8 @@ export interface LibraryFoldersInput {
   readonly kept?: LibraryCategorySources['kept'];
   /** What the Registry offers to try, listed apart from the library (`RegistryCatalogCharts.offeredCharts`). */
   readonly explore?: LibraryCategorySources['explore'];
+  /** The select screen's Registry search, listed after a search's library results (`RegistrySearch`). */
+  readonly registrySearch?: LibraryCategorySources['registrySearch'];
   /**
    * The built-in screen's difficulty tables, each a folder of its levels and courses (`TableCharts.folders`); without
    * them, a table lists its courses, as on the LR2 and beatoraja screens.
@@ -130,6 +132,7 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       recentChartIds: input.recentChartIds,
       ...(input.kept === undefined ? {} : { kept: input.kept }),
       ...(input.explore === undefined ? {} : { explore: input.explore }),
+      ...(input.registrySearch === undefined ? {} : { registrySearch: input.registrySearch }),
       labels: input.copy,
     },
   };

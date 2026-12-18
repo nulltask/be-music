@@ -99,6 +99,16 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       });
     },
   });
+  define('player-scene-model.buildLibrarySearchSections', {
+    run: () => {
+      sceneModelAPI.buildLibrarySearchSections({
+        charts: BENCH_CHARTS,
+        trialChartIds: new Set([BENCH_CHARTS[0]!.id]),
+        recentChartIds: [BENCH_CHARTS[0]!.id, BENCH_CHARTS[2]!.id],
+        registrySearch: { query: 'bench', state: 'done', charts: [BENCH_CHARTS[1]!] },
+      });
+    },
+  });
   define('player-scene-model.levelFolders', {
     run: () => {
       sceneModelAPI.levelFolders(BENCH_CHARTS);
