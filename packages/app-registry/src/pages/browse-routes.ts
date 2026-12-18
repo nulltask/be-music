@@ -17,8 +17,10 @@ import {
 import { readNativeCatalog, type CatalogTarget } from '../catalogs/build.ts';
 import { proxyUploadedReleases, releaseArchives } from '../releases/read.ts';
 import { loadPackageBySlug, loadPublisherBySlug, packageListedReleases } from '../packages/listing.ts';
-import type { PackageView } from '../packages/packages.ts';
-import type { CourseView } from '../courses/courses.ts';
+import { searchPackages, type PackageView } from '../packages/packages.ts';
+import { searchCourses, type CourseView } from '../courses/courses.ts';
+import { searchTables } from '../tables/tables.ts';
+import { MAX_PAGE_SIZE } from '../publishers/publishers.ts';
 import type { TrackListing } from '../browse/browse.ts';
 import { formatBytes } from './format.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
@@ -95,6 +97,7 @@ export async function packageRowItems(
   return packages.map((pkg) => ({
     ...pkg,
     playURL: followURL(c, 'package', pkg.id),
+    tracks: listed.get(pkg.id)?.length ?? 0,
     downloads: (listed.get(pkg.id) ?? []).flatMap((release) => {
       const { originalArchive, compactArchive } = archives.get(release.releaseId) ?? {};
       const archive = originalArchive ?? compactArchive;
@@ -108,6 +111,24 @@ export async function packageRowItems(
 /** Courses with the link that follows each one. */
 export const courseRowItems = (c: AppContext, courses: readonly CourseView[]) =>
   courses.map((course) => ({ ...course, playURL: followURL(c, 'course', course.id) }));
+
+/** What a Publisher's page lists besides its tracks: its public Packages, Courses and difficulty tables. */
+async function publicationsOf(
+  c: AppContext,
+  ownerPublisherId: string,
+): Promise<NonNullable<PublicPageInput['publications']>> {
+  const query = { ownerPublisherId, limit: MAX_PAGE_SIZE };
+  const [packages, courses, tables] = await Promise.all([
+    searchPackages(c, query),
+    searchCourses(c, query),
+    searchTables(c, query),
+  ]);
+  return {
+    packages: await packageRowItems(c, packages.items),
+    courses: courseRowItems(c, courses.items),
+    tables: tables.items,
+  };
+}
 
 const origin = (c: AppContext) => c.env.PUBLIC_ORIGIN ?? new URL(c.req.url).origin;
 
@@ -326,13 +347,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
               .all<{ slug: string; name: string }>()
           : undefined,
         isSubscribed(c, actor, kind, publisher.id),
-        c.env.DB.prepare(`select kind, slug, name from (
-          select 'package' as kind, slug, title as name from packages where owner_publisher_id=?1 and state='published' and visibility='public'
-          union all select 'course', slug, name from courses where owner_publisher_id=?1 and state='published' and visibility='public'
-          union all select 'table', slug, symbol || ' ' || name from difficulty_tables where owner_publisher_id=?1 and state='published' and visibility='public'
-        ) order by name collate nocase, slug`)
-          .bind(publisher.id)
-          .all<{ kind: 'package' | 'course' | 'table'; slug: string; name: string }>(),
+        publicationsOf(c, publisher.id),
       ]);
       const releaseIds = entries.map((entry) => entry.releaseId);
       const [archives, proxies] = await Promise.all([
@@ -344,7 +359,7 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
         id: publisher.id,
         name: publisher.name,
         slug,
-        publications: publications.results,
+        publications,
         ...(teams === undefined ? {} : { teams: teams.results }),
         ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
         ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),

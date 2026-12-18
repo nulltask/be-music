@@ -215,9 +215,9 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
   const latest = <T extends { updatedAt: string }>(items: readonly T[]) =>
     byUpdate(items).slice(0, STUDIO_RECENT_OTHERS);
   const others = [
-    ['packages', 'package', latest(input.packages).map((pkg) => myPackageRow(locale, pkg, input.issuer))],
-    ['courses', 'course', latest(input.courses).map((course) => myCourseRow(locale, course, input.issuer))],
-    ['tables', 'table', latest(input.tables).map((table) => myTableRow(locale, table, input.issuer))],
+    ['packages', 'package', latest(input.packages).map((pkg) => myPackageRow(locale, pkg, input.issuer, current.id))],
+    ['courses', 'course', latest(input.courses).map((course) => myCourseRow(locale, course, input.issuer, current.id))],
+    ['tables', 'table', latest(input.tables).map((table) => myTableRow(locale, table, input.issuer, current.id))],
   ] as const;
   return html`<div class="flex flex-wrap items-center gap-4" data-studio>
       <span class="shrink-0"
@@ -251,7 +251,7 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
             <section>
               ${compactList(
                 t.attention,
-                attention.map((draft) => draftRow(locale, draft, input.issuer)),
+                attention.map((draft) => draftRow(locale, draft, input.issuer, undefined, current.id)),
               )}
             </section>
           </section>`
@@ -263,7 +263,7 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
         heading: t.recentTracks,
         href: STUDIO_TRACKS_PATH,
         seeAll: t.seeAll,
-        rows: recentTracks.map((draft) => draftRow(locale, draft, input.issuer)),
+        rows: recentTracks.map((draft) => draftRow(locale, draft, input.issuer, undefined, current.id)),
         empty: t.noTracks,
       })}
       <div class="grid min-w-0 content-start gap-8">

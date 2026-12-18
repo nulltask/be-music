@@ -22,6 +22,11 @@ export function compactList(
   </ol>`;
 }
 
+/** A row title led by its place in an ordered list (`3. Title`), as every numbered list shows it. */
+export function numberedTitle(position: number, title: RowContent): TemplateResult {
+  return html`<span class="me-1 tabular-nums">${position}.</span>${title}`;
+}
+
 /**
  * Interactive elements in a linked row sit above the row's link, so a button, a form or another link keeps its own
  * action while the rest of the row opens the detail.
