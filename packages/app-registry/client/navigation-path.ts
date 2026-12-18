@@ -61,3 +61,9 @@ export function headAssetsOf(page: string): string[] {
 /** Whether a page swapped in loads the same stylesheets and scripts as the page in view. */
 export const sameHeadAssets = (page: string, current: string) =>
   headAssetsOf(page).join('\n') === headAssetsOf(current).join('\n');
+
+type Click = Pick<MouseEvent, 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>;
+
+/** Whether a click follows a link in this tab: not another button, nor one a modifier key sends elsewhere. */
+export const followsInPlace = (click: Click) =>
+  click.button === 0 && !click.metaKey && !click.ctrlKey && !click.shiftKey && !click.altKey;

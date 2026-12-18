@@ -84,7 +84,7 @@ type Text = (typeof TEXT)[Locale];
 export interface HomeLists {
   tracks: TrackRowItem[];
   packages: (PackageView & PackageRowActions)[];
-  courses: (CourseView & { playURL: string })[];
+  courses: (CourseView & { addURL: string })[];
   tables: TableView[];
   artists: PublisherListing[];
 }
