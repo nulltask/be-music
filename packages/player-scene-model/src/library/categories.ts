@@ -3,6 +3,7 @@ import type { BrowseFavorites } from '../browse/state.ts';
 import {
   chartMusicKey,
   type LibraryChart,
+  type LibraryCourse,
   type LibraryFolder,
   type LibraryRegistrySearch,
   type LibrarySearchSections,
@@ -39,6 +40,7 @@ export interface LibraryCategoryLabels {
   readonly favoriteMusic: string;
   readonly recent: string;
   readonly recentPlays: string;
+  readonly recentCourses: string;
   readonly level: string;
   /** The level folder of the charts without a level. */
   readonly noLevel: string;
@@ -68,6 +70,7 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   favoriteMusic: 'Music',
   recent: 'Recent',
   recentPlays: 'Recently played',
+  recentCourses: 'Recent courses',
   level: 'Level',
   noLevel: 'Other',
   tables: 'Difficulty tables',
@@ -155,9 +158,11 @@ export interface LibraryCategorySources {
   readonly recentChartIds?: readonly string[];
   /**
    * The rows standing for the charts played lately, by chart id: what Recent lists for a chart the player can no longer
-   * reach otherwise (its folder is gone, or its release no longer delivered), usually `unavailable`.
+   * reach otherwise (its folder is gone, or its release no longer delivered), `unavailable`, or `looking` while it is looked up.
    */
   readonly recentPlays?: readonly LibraryChart[];
+  /** The courses played lately, newest first: listed in Recent, in a folder of their own. */
+  readonly recentCourses?: readonly LibraryCourse[];
   /**
    * The charts outside the library the player keeps because they favourited or played them (a Registry release tried
    * from the offer or a link): listed in Favorites and Recent, never in the library, its levels, its records or a
@@ -284,13 +289,16 @@ function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLab
 
 /**
  * Recent: the charts played or opened lately, newest first, in the library or not; one the player can no longer reach
- * is listed by the row standing for it ({@link LibraryCategorySources.recentPlays}), else left out.
+ * is listed by the row standing for it ({@link LibraryCategorySources.recentPlays}), else left out. The courses played lately follow in a folder of their own.
  */
 function recentFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
   const byId = reachableCharts(input);
   const played = new Map((input.recentPlays ?? []).map((chart) => [chart.id, chart]));
   const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? played.get(id) ?? []);
-  return groupFolder(labels.recent, 'recent', [{ label: labels.recentPlays, charts }]);
+  return groupFolder(labels.recent, 'recent', [
+    { label: labels.recentPlays, charts },
+    { label: labels.recentCourses, charts: [], courses: input.recentCourses ?? [], ordered: true },
+  ]);
 }
 
 /**
