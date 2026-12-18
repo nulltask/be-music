@@ -590,6 +590,15 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(h.deps.library.explore.more).toHaveBeenCalledWith('registry-newest');
   });
 
+  test('a chart played lately that can no longer be reached says so and does not start', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const gone = { ...chartEntry('gone'), title: 'Gone Song', availability: 'unavailable' as const };
+    expect(lastMade(h).options.on.start({ kind: 'chart', chart: gone }, { autoPlay: false })).toBe(false);
+    expect(h.deps.setStatus).toHaveBeenLastCalledWith('Gone Song: can no longer be reached');
+    expect(h.deps.library.noteRecentChart).not.toHaveBeenCalled();
+  });
+
   test('a focused course asks the library to title the stages it is missing; a chart does not', async () => {
     const h = harness();
     await h.route.showSelect();

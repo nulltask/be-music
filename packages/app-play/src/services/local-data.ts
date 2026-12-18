@@ -34,6 +34,10 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
     description: 'Courses you added from the Be-Music Registry',
     stores: { courses: 'Each Course’s kept revision, by its Registry and Course ID' },
   },
+  'be-music-recent-plays': {
+    description: 'Charts you played or opened lately',
+    stores: { plays: 'The newest 200, with the title, artist, key mode and level each row showed' },
+  },
   'be-music-replays': {
     description: 'Replay history and slots',
     stores: {

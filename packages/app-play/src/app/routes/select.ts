@@ -496,6 +496,10 @@ export class SelectRoute {
   }
 
   private startFromSelect(entry: SelectStartEntry, autoPlay: boolean): boolean {
+    if (entry.kind === 'chart' && entry.chart.availability === 'unavailable') {
+      this.setStatus(`${entry.chart.title}: can no longer be reached`);
+      return false;
+    }
     if (entry.kind === 'chart' && !canStartChart(entry.chart)) {
       // A difficulty table's chart to pick a release for, or found nowhere: the candidates, else the table's pages.
       const { tableCharts } = this.library;

@@ -1,8 +1,15 @@
 import { validateCatalogEntries } from '@be-music/registry-schema';
-import type { BrowseFavorites, LibraryCategorySources } from '@be-music/player-scene-model';
+import type { BrowseFavorites, LibraryCategorySources, LibraryChart } from '@be-music/player-scene-model';
 import { isRegistryIssuer } from '../service-links.ts';
 import { readStoredFavorites } from './favorites-storage.ts';
-import { readRecentChartIds, storeRecentChartIds, withRecentChart } from './recent-charts.ts';
+import {
+  indexedDBRecentPlayStore,
+  recentPlayOf,
+  recentPlayRow,
+  withRecentPlay,
+  type RecentPlay,
+  type RecentPlayStore,
+} from './recent-plays.ts';
 import { parseRegistryChartRowId, registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { catalogURLOf, readCatalog } from './registry-library.ts';
 import { pageRegistryOrigin, type OfferedEntry } from './registry-offer.ts';
@@ -70,11 +77,41 @@ export async function resolveRegistryChart(
   return { issuer: catalog.issuer, entry: { ...entry, charts: [summary] } };
 }
 
+/**
+ * The Registry chart each chart of a release opened by its link was loaded from, by the loaded chart's id: what Recent
+ * notes it as, so a later visit finds the chart on the Registry again once the release's files are gone.
+ */
+export function releaseChartRowIds(
+  release: {
+    readonly folder: string;
+    readonly manifest: {
+      readonly issuer: string;
+      readonly releaseId: string;
+      readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[];
+    };
+  },
+  charts: readonly Pick<LibraryChart, 'id' | 'chartPath'>[],
+): Map<string, string> {
+  const { issuer, releaseId } = release.manifest;
+  const byPath = new Map(charts.map((chart) => [chart.chartPath, chart.id]));
+  const ids = new Map<string, string>();
+  for (const { chartId, sourcePath } of release.manifest.charts) {
+    const id = byPath.get(`${release.folder}/${sourcePath}`);
+    if (id !== undefined && chartId !== undefined && parseRegistryChartRowId(id) === undefined) {
+      ids.set(id, registryChartRowId(issuer, releaseId, chartId));
+    }
+  }
+  return ids;
+}
+
 interface KeptDeps {
   readonly storage: Store | undefined;
   /** The Registry a favourite from elsewhere is looked up on; others are not asked. */
   readonly origin: () => string | undefined;
   readonly resolve: (id: string) => Promise<OfferedEntry | undefined>;
+  /** Where the charts played lately are kept. */
+  readonly recentStore: RecentPlayStore;
+  readonly now: () => number;
   readonly warn: (message: string, error: unknown) => void;
 }
 
@@ -94,7 +131,11 @@ export class RegistryKeptCharts {
   private readonly charts: RegistryCatalogCharts;
   private readonly relist: () => unknown;
   private readonly deps: KeptDeps;
-  private recent: string[];
+  private recent: RecentPlay[] = [];
+  /** The charts noted this session, by the id they were noted as: Recent lists them while they are loaded. */
+  private readonly noted = new Map<string, LibraryChart>();
+  /** The rows standing for the charts played lately, made once per chart. */
+  private readonly rows = new Map<string, { play: RecentPlay; row: LibraryChart }>();
   private favorites: BrowseFavorites;
   private entries: Map<string, OfferedEntry>;
   /** The charts looked up on the Registry this session, found or not: each is asked once. */
@@ -108,11 +149,12 @@ export class RegistryKeptCharts {
       storage: defaultStorage(),
       origin: pageRegistryOrigin,
       resolve: (id) => resolveRegistryChart(id),
+      recentStore: indexedDBRecentPlayStore,
+      now: () => Date.now(),
       warn: (message, error) => console.warn(message, error),
       ...deps,
     };
     const { storage } = this.deps;
-    this.recent = readRecentChartIds(storage);
     this.favorites = readStoredFavorites(storage);
     let stored: OfferedEntry[] = [];
     try {
@@ -122,11 +164,37 @@ export class RegistryKeptCharts {
     }
     this.entries = new Map(stored.map((entry) => [rowIdOf(entry), entry]));
     this.charts.keep([...this.entries.values()]);
+    this.loaded = this.deps.recentStore.readAll().then(
+      (plays) => {
+        if (plays.length === 0) return;
+        // A chart noted while the plays were read stays first.
+        const noted = new Set(this.recent.map(({ id }) => id));
+        this.recent = [...this.recent, ...plays.filter(({ id }) => !noted.has(id))];
+        this.retain();
+        this.relist();
+      },
+      (error: unknown) => this.deps.warn('Recent plays: could not read them', error),
+    );
   }
 
+  /** Settles once the plays kept from earlier visits are read. */
+  public readonly loaded: Promise<void>;
+
   /** What the built-in screen lists in Recent and Favorites beside the library. */
-  public sources(): { recentChartIds: readonly string[]; kept: NonNullable<LibraryCategorySources['kept']> } {
-    return { recentChartIds: this.recent, kept: this.charts.keptCharts() };
+  public sources(): Required<Pick<LibraryCategorySources, 'recentChartIds' | 'recentPlays' | 'kept'>> {
+    return {
+      recentChartIds: this.recent.map(({ id }) => id),
+      recentPlays: this.recent.map((play) => this.noted.get(play.id) ?? this.rowOf(play)),
+      kept: this.charts.keptCharts(),
+    };
+  }
+
+  private rowOf(play: RecentPlay): LibraryChart {
+    const made = this.rows.get(play.id);
+    if (made !== undefined && made.play.title === play.title) return made.row;
+    const row = recentPlayRow(play);
+    this.rows.set(play.id, { play, row });
+    return row;
   }
 
   /**
@@ -139,10 +207,22 @@ export class RegistryKeptCharts {
     this.retain();
   }
 
-  /** Notes the chart `id` as played or opened now. */
-  public noteRecent(id: string): void {
-    this.recent = withRecentChart(this.recent, id);
-    storeRecentChartIds(this.recent, this.deps.storage);
+  /**
+   * Notes `chart` as played or opened now, as `id`: its own id, or the Registry chart it was loaded from (a release
+   * opened by its link), which a later visit finds again.
+   */
+  public noteRecent(chart: LibraryChart, id: string = chart.id): void {
+    const play = recentPlayOf(id, chart, this.deps.now());
+    const { plays, dropped } = withRecentPlay(this.recent, play);
+    this.recent = plays;
+    this.noted.set(id, chart);
+    for (const gone of dropped) {
+      this.noted.delete(gone);
+      this.rows.delete(gone);
+    }
+    this.deps.recentStore
+      .save(play, dropped)
+      .catch((error: unknown) => this.deps.warn('Recent plays: could not keep them', error));
     this.retain();
   }
 
@@ -154,7 +234,7 @@ export class RegistryKeptCharts {
 
   /** The Registry charts to keep: the favourites, then the charts played lately. */
   private wanted(): string[] {
-    const ids = [...this.favorites.charts, ...this.favorites.music, ...this.recent];
+    const ids = [...this.favorites.charts, ...this.favorites.music, ...this.recent.map(({ id }) => id)];
     return [...new Set(ids)].filter((id) => parseRegistryChartRowId(id) !== undefined);
   }
 
