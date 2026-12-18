@@ -1171,6 +1171,42 @@ describe('the built-in screen’s categories', () => {
     expect(session.focused()).toMatchObject({ kind: 'chart', chart: { id: 'a' } });
   });
 
+  it("reports the search text for the Registry's search, and lists what it found after the library", () => {
+    const searched = vi.fn();
+    const { session, advance } = createSession({
+      policy,
+      library: {
+        ...makeLibrary(),
+        categories: { registrySearch: { query: 'zz', state: 'done', charts: [makeChart('found', 'reg')] } },
+      },
+      on: { searched },
+    });
+    session.setSearch('zz');
+    expect(searched).toHaveBeenLastCalledWith('zz');
+    expect(titles(advance(10))).toEqual(['Be-Music Registry', 'found']);
+    session.setSearch('zz');
+    expect(searched).toHaveBeenCalledTimes(1);
+    // Results that arrive after the search take the cursor off the heading the search left it on.
+    const withSearch = (state: 'searching' | 'done') => ({
+      ...makeLibrary(),
+      categories: {
+        registrySearch: { query: 'yy', state, charts: state === 'done' ? [makeChart('later', 'reg')] : [] },
+      },
+    });
+    const { session: arriving } = createSession({ policy, library: withSearch('searching') });
+    arriving.setSearch('yy');
+    const place = arriving.snapshot();
+    arriving.setLibrary(withSearch('done'));
+    expect(arriving.focused()).toMatchObject({ kind: 'chart', chart: { id: 'later' } });
+    // As the web player relists: the place taken before the results came is put back, past the heading.
+    arriving.restore(place);
+    expect(arriving.focused()).toMatchObject({ kind: 'chart', chart: { id: 'later' } });
+    // The LR2 and beatoraja screens search the library alone.
+    const lr2 = vi.fn();
+    createSession({ on: { searched: lr2 } }).session.setSearch('zz');
+    expect(lr2).not.toHaveBeenCalled();
+  });
+
   it('keeps the favourites for the host and lists them at once', () => {
     const favorites = vi.fn();
     const { session, intent } = createSession({

@@ -406,7 +406,7 @@ function drawRow(
 ): void {
   const dim = nowMs !== undefined ? TEXT : MUTED;
   if (entry.kind === 'folder') {
-    text(ctx, `${entry.folder.kind === 'loading' ? '…' : '▸'} ${entry.folder.label}`, x + 12, midY, {
+    text(ctx, `${folderMark(entry.folder)} ${entry.folder.label}`, x + 12, midY, {
       size: 12,
       weight: 700,
       maxWidth: w - 120,
@@ -448,7 +448,7 @@ function drawPortraitRow(
   const dim = nowMs !== undefined ? TEXT : MUTED;
   const textW = w - 56;
   if (entry.kind === 'folder') {
-    text(ctx, `${entry.folder.kind === 'loading' ? '…' : '▸'} ${entry.folder.label}`, x + 12, midY - 8, {
+    text(ctx, `${folderMark(entry.folder)} ${entry.folder.label}`, x + 12, midY - 8, {
       size: 13,
       weight: 700,
       maxWidth: w - 24,
@@ -504,10 +504,15 @@ function entryLamp(frame: BeMusicSelectFrame, entry: LibraryEntry): BestRecordSu
   return undefined;
 }
 
+/** The mark before a folder bar's label: an ellipsis while read, a rule on a heading, else an arrow. */
+function folderMark(folder: LibraryFolder): string {
+  return folder.kind === 'loading' ? '…' : folder.kind === 'section' ? '—' : '▸';
+}
+
 /** A folder bar's size: its charts, its courses for a course folder, or its folders for a folder of folders. */
 function describeFolderSize(folder: LibraryFolder): string {
-  // A folder still being read says so, and its loading bar counts nothing.
-  if (folder.kind === 'loading') return '';
+  // A folder still being read says so, and its loading bar and the search results' headings count nothing.
+  if (folder.kind === 'loading' || folder.kind === 'section') return '';
   if (folder.loading !== undefined) return folder.loading.label;
   if (folder.folders !== undefined) return `${folder.folders.length} folders`;
   return folder.courses !== undefined ? `${folder.courses.length} courses` : `${folder.charts.length} charts`;

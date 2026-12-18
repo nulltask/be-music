@@ -29,6 +29,7 @@ import {
   browseSearchError,
   browseSystemSound,
   buildLibraryCategories,
+  buildLibrarySearchSections,
   captureBrowse,
   chartFolderLabel,
   clampHiSpeed,
@@ -130,6 +131,12 @@ export interface SelectSessionEvents {
   playOptions?(options: PlayOptions): void;
   /** The player asked to type a search: the host lays its text field over the skin's search box. */
   search?(): void;
+  /**
+   * The text searched for changed on the built-in screen, whose search lists results beyond the library: the host
+   * searches the Be-Music Registry for it and gives the screen the library again with what it found
+   * (`LibraryCategorySources.registrySearch`). `''` when the search was cleared.
+   */
+  searched?(text: string): void;
   /**
    * Shows a chart's text file in the host's own way. Without it, the view shows its README dialog over the screen.
    */
@@ -371,13 +378,29 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.browse = empty
       ? openLibrary(this.browseLibrary, this.policy, { searchText: this.browse.searchText, list: this.browse.list })
       : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
+    this.browse = this.pastSearchHeading(this.browse);
     this.readText = undefined;
     this.changed();
   }
 
+  /**
+   * `state` with the cursor moved off a heading of the search results onto the first bar after it, when there is one:
+   * the Registry's results arrive after the search put the cursor on the top of the list.
+   */
+  private pastSearchHeading(state: BrowseState): BrowseState {
+    const entries = browseEntries(this.browseLibrary, state);
+    const at = browseCursor(state);
+    const isHeading = (entry: LibraryEntry | undefined) => entry?.kind === 'folder' && entry.folder.kind === 'section';
+    if (!isHeading(entries[at])) return state;
+    const next = entries.findIndex((entry, index) => index > at && !isHeading(entry) && entry.kind !== 'folder');
+    return next < 0 ? state : reduceBrowse(this.browseLibrary, state, { type: 'jump', index: next }).state;
+  }
+
   /** Puts the player back where a snapshot says, over the library as it is now (`restoreSelectBrowse`). */
   public restore(snapshot: BrowseSnapshot): void {
-    this.browse = restoreSelectBrowse(this.browseLibrary, snapshot, this.browse, this.policy).state;
+    this.browse = this.pastSearchHeading(
+      restoreSelectBrowse(this.browseLibrary, snapshot, this.browse, this.policy).state,
+    );
     this.changed();
   }
 
@@ -401,7 +424,11 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       ...(bemuseServerFolders !== undefined ? { bemuseServerFolders } : {}),
       ...(courseFolders !== undefined ? { courseFolders } : {}),
       ...(this.policy.layout === 'categories'
-        ? { rootFolders: this.categoryFolders(), searchWholeLibrary: true as const }
+        ? {
+            rootFolders: this.categoryFolders(),
+            searchWholeLibrary: true as const,
+            searchSections: buildLibrarySearchSections({ ...this.library.categories, charts }),
+          }
         : {}),
       chartFilterRecord: (chart) => {
         let record = this.filterRecords.get(chart);
@@ -760,7 +787,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       return event;
     }
     if (event.kind === 'none' && state === this.browse) return event;
+    const searched = state.searchText !== this.browse.searchText;
     this.browse = state;
+    if (searched && this.policy.layout === 'categories') this.options.on.searched?.(state.searchText);
     this.changed();
     if (event.kind === 'none') return event;
     if (event.kind === 'favorite') this.favoritesChanged();
