@@ -74,7 +74,7 @@ export const bmsLibraryCatalogSchema = v.object({
   ),
   issuer: httpsOriginSchema,
   target: v.object({
-    type: v.picklist(['artist', 'team', 'package', 'track']),
+    type: v.picklist(['artist', 'team', 'package', 'track', 'chart']),
     id: uuidSchema,
     name: textSchema,
   }),
