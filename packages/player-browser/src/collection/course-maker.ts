@@ -391,25 +391,6 @@ export class CourseMaker {
     return this.replace(course, withCourseConstraints(course, constraints));
   }
 
-  /**
-   * Keeps a course from elsewhere (a Be-Music Registry Course) as the newest saved course. It is kept as a course of
-   * this format keeps it, so every stage needs an MD5; a course without one is not added (`undefined`). A course already
-   * saved with the same name, kind and stages is returned as it is.
-   */
-  addCourse(course: CourseDefinition): CourseDefinition | undefined {
-    if (course.stages.length === 0 || course.stages.some((stage) => stage.md5 === undefined)) return undefined;
-    const sameStages = (saved: CourseDefinition) =>
-      saved.stages.length === course.stages.length &&
-      saved.stages.every((stage, index) => stage.md5 === course.stages[index]!.md5);
-    const known = this.savedCourses.find(
-      (saved) => saved.name === course.name && saved.kind === course.kind && sameStages(saved),
-    );
-    if (known !== undefined) return known;
-    this.savedCourses = [course, ...this.savedCourses];
-    this.emit('courses');
-    return course;
-  }
-
   /** Deletes a saved course. */
   deleteCourse(course: CourseDefinition): void {
     if (!this.owns(course)) return;
@@ -469,14 +450,8 @@ export function createRandomMixEntry(kind: 'expert' | 'nonstop'): LibraryCourse 
 }
 
 /**
- * Whether a saved course was kept from elsewhere (`CourseMaker.addCourse`, a Be-Music Registry Course) rather than made
- * here: such a course is kept as beatoraja JSON, the courses made here as LR2 `.lr2crs`.
- */
-export const isAddedCourse = (course: CourseDefinition): boolean => course.source.format === 'beatoraja-json';
-
-/**
  * The course folders of the player's own courses, one per course kind (EXPERT, NONSTOP, GRADE): each lists the saved
- * courses made here ({@link isAddedCourse} lists the others apart), newest first and matched to local charts, then a NEW
+ * courses, newest first and matched to local charts, then a NEW
  * COURSE bar, then (EXPERT and NONSTOP only) a RANDOM MIX bar, as LR2's course folders do. A drawn RANDOM MIX is one of
  * the saved courses.
  */
@@ -489,7 +464,7 @@ export function resolveCourseMakerFolders(
     charts: [],
     courses: [
       ...courses
-        .filter((course) => course.kind === kind && !isAddedCourse(course))
+        .filter((course) => course.kind === kind)
         .map((course, index) => ({
           ...resolveCourseEntry(`maker:${kind}#${index}`, course, lookup),
           editable: true as const,
@@ -498,32 +473,6 @@ export function resolveCourseMakerFolders(
       ...(kind === 'grade' ? [] : [createRandomMixEntry(kind)]),
     ],
   }));
-}
-
-/**
- * The course folders of the saved courses kept from elsewhere ({@link isAddedCourse}), one per course kind in `labels`'
- * order, each labelled by it and listing its courses newest first, matched to local charts. A course can be deleted, not
- * edited (it keeps the definition it was added with). A kind with no course gives no folder.
- */
-export function resolveAddedCourseFolders(
-  courses: readonly CourseDefinition[],
-  lookup: CourseChartLookup<LibraryChart>,
-  labels: Readonly<Partial<Record<CourseKind, string>>>,
-): LibraryFolder[] {
-  return (Object.entries(labels) as [CourseKind, string][]).flatMap(([kind, label]) => {
-    const added = courses.filter((course) => course.kind === kind && isAddedCourse(course));
-    if (added.length === 0) return [];
-    return [
-      {
-        label,
-        charts: [],
-        courses: added.map((course, index) => ({
-          ...resolveCourseEntry(`added:${kind}#${index}`, course, lookup),
-          editable: true as const,
-        })),
-      },
-    ];
-  });
 }
 
 /**

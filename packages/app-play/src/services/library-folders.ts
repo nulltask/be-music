@@ -18,7 +18,7 @@ import {
   type RegistryReleaseRoutes,
 } from './registry-folders.ts';
 
-/** The folders the Registry Courses added are listed in, by kind (`resolveAddedCourseFolders`). */
+/** The folders the Registry Courses added are listed in, by kind (`RegistryCourses.folders`). */
 export const REGISTRY_COURSE_LABELS = {
   expert: REGISTRY_FOLDER_LABELS.expert,
   grade: REGISTRY_FOLDER_LABELS.grade,
@@ -77,7 +77,7 @@ export interface LibraryFoldersInput {
   readonly bemuseServerFolders?: readonly string[];
   /** The course folders of the dropped course files and the difficulty tables (`resolveCourseFolders`). */
   readonly listed: readonly LibraryFolder[];
-  /** The Registry Courses added, by kind (`resolveAddedCourseFolders`). */
+  /** The Registry Courses added, by kind (`RegistryCourses.folders`). */
   readonly registryCourses: readonly LibraryFolder[];
   /** The player's own courses (`resolveCourseMakerFolders`). */
   readonly madeCourses: readonly LibraryFolder[];

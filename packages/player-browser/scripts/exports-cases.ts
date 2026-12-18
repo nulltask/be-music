@@ -632,7 +632,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.createCourseChartRecord', {
     run: () => {
       const record = playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
-      void record.level;
+      record.level;
     },
   });
   define('player-browser.drawBrowserRandomCourse', {
@@ -686,16 +686,6 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.resolveCourseMakerFolders', {
     run: () => {
       playerBrowserAPI.resolveCourseMakerFolders([BENCH_COURSE_DEFINITION], BENCH_COURSE_LOOKUP);
-    },
-  });
-  define('player-browser.resolveAddedCourseFolders', {
-    run: () => {
-      playerBrowserAPI.resolveAddedCourseFolders([BENCH_COURSE_DEFINITION], BENCH_COURSE_LOOKUP, { grade: 'Dan' });
-    },
-  });
-  define('player-browser.isAddedCourse', {
-    run: () => {
-      playerBrowserAPI.isAddedCourse(BENCH_COURSE_DEFINITION);
     },
   });
   define('player-browser.findBeatorajaThemeBGM', {
@@ -1112,7 +1102,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.PlayOptionMismatchError', {
     run: () => {
-      void new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined).options;
+      new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined).options;
     },
   });
   define('player-browser.dropEntries', {
