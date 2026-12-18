@@ -152,6 +152,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       titleMissingCourseStages: vi.fn(async () => {}),
       noteRecentChart: vi.fn(),
       explore: { more: vi.fn() } as unknown as SelectRouteDeps['library']['explore'],
+      registrySearch: { search: vi.fn() } as unknown as SelectRouteDeps['library']['registrySearch'],
       tableCharts: {
         more: vi.fn(() => false),
         lookUp: vi.fn(),
@@ -545,6 +546,13 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(chart);
     focus?.(undefined);
     expect(h.deps.offerLibraryAdd).toHaveBeenLastCalledWith(undefined);
+  });
+
+  test("the built-in screen's search is sent to the Registry search", async () => {
+    const h = harness();
+    await h.route.showSelect();
+    lastMade(h).options.on.searched?.('freedom');
+    expect(h.deps.library.registrySearch.search).toHaveBeenLastCalledWith('freedom');
   });
 
   test('the Registry course panel follows the course under the cursor', async () => {

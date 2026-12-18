@@ -218,3 +218,18 @@ test("marks a row outside the library as tried, and lists a table's chart by its
   expect(store.charts[0]).toBe(store.rowOf(id));
   expect(store.rowOf('registry:none')).toBeUndefined();
 });
+
+test("lists the Registry search's charts in its order, as trials unless the library lists them", () => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
+  const found = store.listSearchCharts([{ issuer, entry }]);
+  expect(found.map((row) => row.id)).toEqual([id]);
+  expect(found[0]).toMatchObject({ availability: 'trial' });
+  expect(store.charts).toEqual([]);
+  // A chart the library lists is the library's row.
+  store.replace([{ issuer, entry }]);
+  const again = store.listSearchCharts([{ issuer, entry }]);
+  expect(again[0]).toBe(store.charts[0]);
+  expect(again[0]?.availability).toBeUndefined();
+  expect(store.listSearchCharts([])).toEqual([]);
+});
