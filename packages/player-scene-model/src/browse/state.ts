@@ -191,7 +191,7 @@ export const BROWSE_MORE_THRESHOLD = 10;
 export function browseWantsMore(
   library: Library,
   state: BrowseState,
-  threshold = BROWSE_MORE_THRESHOLD,
+  threshold: number = BROWSE_MORE_THRESHOLD,
 ): string | undefined {
   const folder = browseFolder(state);
   if (folder?.moreId === undefined || folder.loading !== undefined) return undefined;
