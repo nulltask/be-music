@@ -1,5 +1,5 @@
 import type { CourseDefinition } from './definition.ts';
-import { parseTableHeaderCourses } from './table.ts';
+import { parseTableHeaderCourses, resolveTableModeKeys } from './table.ts';
 
 /** Fetches a URL's body as text; injected so this layer stays runtime-neutral (no global `fetch`). */
 export type TableFetchText = (url: string) => Promise<string>;
@@ -14,6 +14,12 @@ export interface TableHeaderCourses {
   headerURL: string;
   /** The header's `data_url` (the table's song list) resolved against {@link headerURL}, when it names a valid one. */
   dataURL?: string;
+  /** The header's `symbol`, which a level is shown with (`★12`), when it names one. */
+  symbol?: string;
+  /** The header's `level_order`: the table's levels in the order it lists them, when it gives one. */
+  levelOrder?: string[];
+  /** The key count the header's `mode` names (`beat-7k` → 7), when it names a known one. */
+  keyMode?: number;
 }
 
 const META_TAG_PATTERN = /<meta\b([^>]*)>/giu;
@@ -102,11 +108,21 @@ export async function fetchTableHeaderCourses(url: string, fetchText: TableFetch
     if (header === undefined) throw new Error(`The difficulty-table header at ${resolved} is not a JSON object`);
   }
   const dataURL = resolveDataURL(header.data_url, headerURL);
+  const symbol = nonEmptyString(header.symbol);
+  const levelOrder = Array.isArray(header.level_order)
+    ? header.level_order.flatMap((level) =>
+        typeof level === 'string' || typeof level === 'number' ? [String(level)] : [],
+      )
+    : [];
+  const keyMode = resolveTableModeKeys(header.mode);
   return {
-    label: nonEmptyString(header.name) ?? nonEmptyString(header.symbol) ?? hostOf(url),
+    label: nonEmptyString(header.name) ?? symbol ?? hostOf(url),
     courses: parseTableHeaderCourses(header).flat(),
     headerURL,
     ...(dataURL !== undefined ? { dataURL } : {}),
+    ...(symbol !== undefined ? { symbol } : {}),
+    ...(levelOrder.length > 0 ? { levelOrder } : {}),
+    ...(keyMode !== undefined ? { keyMode } : {}),
   };
 }
 

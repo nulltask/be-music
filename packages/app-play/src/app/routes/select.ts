@@ -24,6 +24,7 @@ import {
   type ControlSettings,
 } from '@be-music/player-browser/host';
 import {
+  canStartChart,
   canStartCourse,
   resolveLibraryChartPlayVariant,
   type BrowseSnapshot,
@@ -32,6 +33,8 @@ import {
 } from '@be-music/player-scene-model';
 import { lookupCourseBestRecord } from '../../course-result.ts';
 import { readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
+import type { OfferedEntry } from '../../services/registry-offer.ts';
+import type { TableChartChoice } from '../../services/table-charts.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { InlineSearch } from '../../inline-search.ts';
 import type { CourseMakerService } from '../../services/course-maker.ts';
@@ -65,7 +68,7 @@ export interface SelectRouteDeps {
   /** The library the screen lists. */
   readonly library: Pick<
     LibraryService,
-    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart' | 'explore' | 'kept'
+    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart' | 'explore' | 'kept' | 'tableCharts'
   >;
   /** The best records the screen shows on its bars. */
   readonly records: Pick<
@@ -106,6 +109,8 @@ export interface SelectRouteDeps {
   readonly showChartDiagnostics: (chart?: BeMusicJSON, chartPath?: string) => void;
   /** Offers to add the chart under the cursor to the library, when it is a Registry chart outside it; none to hide. */
   readonly offerLibraryAdd: (chart?: LibraryChart) => void;
+  /** Opens what a difficulty table's chart the library does not hold offers: its candidates, else its pages. */
+  readonly openTableChart: (choice: TableChartChoice, pick: (entry: OfferedEntry) => void) => void;
   /** Re-enables the options a play latched. */
   readonly unlockReplayOptions: () => void;
   /** Remembers a hi-speed set on the screen for the next play, and mirrors it onto the Options dialog. */
@@ -169,6 +174,7 @@ export class SelectRoute {
   private readonly setStatus: SelectRouteDeps['setStatus'];
   private readonly showChartDiagnostics: SelectRouteDeps['showChartDiagnostics'];
   private readonly offerLibraryAdd: SelectRouteDeps['offerLibraryAdd'];
+  private readonly openTableChart: SelectRouteDeps['openTableChart'];
   private readonly unlockReplayOptions: SelectRouteDeps['unlockReplayOptions'];
   /** The record consequence last read from the options, so the status line says it only when it changes. */
   private recordConsequenceShown: string | undefined;
@@ -208,6 +214,7 @@ export class SelectRoute {
     this.setStatus = deps.setStatus;
     this.showChartDiagnostics = deps.showChartDiagnostics;
     this.offerLibraryAdd = deps.offerLibraryAdd;
+    this.openTableChart = deps.openTableChart;
     this.unlockReplayOptions = deps.unlockReplayOptions;
     this.rememberHiSpeed = deps.rememberHiSpeed;
     this.showDecide = deps.showDecide;
@@ -333,13 +340,20 @@ export class SelectRoute {
           if (this.playOptions.current.practice && this.pickPracticeBars !== undefined) return;
           this.preloadOnLaunch?.(entry.chart, autoPlay ? { autoPlay: true } : {});
         },
-        // The cursor nears the end of the Registry's newest releases: their next page.
-        more: (id) => this.library.explore.more(id),
+        // A difficulty table's folder is opened: its song list. The cursor nears the end of the Registry's newest
+        // releases: their next page.
+        more: (id) => {
+          if (!this.library.tableCharts.more(id)) this.library.explore.more(id);
+        },
         // Every skin can open history. Beatoraja draws its own slot controls.
         focus: (entry) => {
           showReplaySlots(entry);
           // A difficulty table's course that cannot start: its song list titles the stages it is missing.
           if (entry?.kind === 'course') void this.library.titleMissingCourseStages(entry.course);
+          // A difficulty table's chart the library does not hold: the Registry is asked for its level's charts.
+          if (entry?.kind === 'chart' && entry.chart.availability === 'looking') {
+            void this.library.tableCharts.lookUp(entry.chart);
+          }
           // "Ghost status" says whether a play of the bar would show the picked ghost.
           const chart = entry?.kind === 'chart' ? entry : undefined;
           this.showChartDiagnostics(chart?.chart.chart, chart?.chart.chartPath);
@@ -466,6 +480,15 @@ export class SelectRoute {
   }
 
   private startFromSelect(entry: SelectStartEntry, autoPlay: boolean): boolean {
+    if (entry.kind === 'chart' && !canStartChart(entry.chart)) {
+      // A difficulty table's chart to pick a release for, or found nowhere: the candidates, else the table's pages.
+      const { tableCharts } = this.library;
+      const choice = tableCharts.choiceOf(entry.chart);
+      if (choice !== undefined && entry.chart.availability !== 'looking') {
+        this.openTableChart(choice, (picked) => void tableCharts.choose(choice.song, picked));
+      }
+      return false;
+    }
     if (entry.kind === 'chart') {
       if (this.courseMaker.addChartToCourseBeingMade(entry.chart)) return false;
       this.library.noteRecentChart(entry.chart);

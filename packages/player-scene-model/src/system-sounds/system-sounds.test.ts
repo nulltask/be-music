@@ -100,6 +100,9 @@ describe('select cues', () => {
 
   test('play the decide cue for a chart or a playable course and the cancel cue for a course with a stage missing', () => {
     expect(startSystemSound({ kind: 'chart', chart: makeChart('a', 'P') })).toBe('decide');
+    const tableChart = (availability: 'candidates' | 'unresolved') => ({ ...makeChart('t', 'P'), availability });
+    expect(startSystemSound({ kind: 'chart', chart: tableChart('unresolved') })).toBe('cancel');
+    expect(startSystemSound({ kind: 'chart', chart: tableChart('candidates') })).toBeUndefined();
     expect(startSystemSound({ kind: 'course', course: makeCourse('ok') })).toBe('decide');
     expect(startSystemSound({ kind: 'course', course: makeCourse('missing', { playable: false }) })).toBe('cancel');
     const onRegistry = makeCourse('registry', { playable: false, registryReleases: ['https://registry.test/r/1'] });
