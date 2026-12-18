@@ -83,6 +83,12 @@ export function drawSelectEntryIcon(
       .moveTo(x - 3, y - 5)
       .lineTo(x + 3, y - 2)
       .stroke(style);
+  } else if (entry.folder.kind === 'section') {
+    // A heading of the search results: a rule.
+    row
+      .moveTo(x - 6, y)
+      .lineTo(x + 6, y)
+      .stroke(style);
   } else if (entry.folder.kind === 'loading') {
     // The bar listed while more of a folder is read: an open ring, as the Registry draws a loader (Lucide's
     // loader-circle).
