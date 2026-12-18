@@ -109,6 +109,7 @@ import {
   catalogEntryRoute,
   type RegistryRoute,
 } from './registry-folders.ts';
+import { RegistryExplore } from './registry-offer.ts';
 import { pageRemoteCacheStore } from './remote-cache.ts';
 import type { TableFetchText } from '@be-music/player-engine/course';
 import { BemuseSongExtrasRegistry } from '../bemuse-song-extras.ts';
@@ -204,6 +205,7 @@ export class LibraryService {
   /** The Registry releases the Library loaded, so a refresh only adds the new ones. */
   private readonly registryLibraryReleases = new Set<string>();
   private readonly catalogCharts = new RegistryCatalogCharts();
+  public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
   private registrySubscriptions: LibrarySubscription[] = [];
   private readonly registryCatalogs = new Map<string, LibraryCatalog>();
@@ -358,6 +360,7 @@ export class LibraryService {
     const storedCourseTables = readStoredCourseTableURLs();
     const bemuseServers = readStoredBemuseServerURLs();
     return ready.then(async () => {
+      this.explore.start();
       if (mediaParams.musicURL || mediaParams.skinURL) await this.loadFromURL(mediaParams);
       const startedAt = Date.now();
       await Promise.all([
@@ -922,7 +925,7 @@ export class LibraryService {
       madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
       routes: this.registryRoutes,
       recentChartIds: this.recentChartIds,
-      explore: this.catalogCharts.offeredCharts(),
+      explore: this.explore.sources(),
       copy: playerText().selectCategories,
     });
     this.collection = { ...this.collection, courseFolders, categories };
@@ -952,6 +955,7 @@ export class LibraryService {
 
   /** Relists the course folders, keeping the select screen where it was. */
   private async relistCourseFolders(): Promise<void> {
+    this.collection = this.catalogCharts.withCollection(this.collection);
     await this.refreshCourseFolders();
     const view = this.selectView();
     if (view === undefined) return;
@@ -1167,8 +1171,7 @@ export class LibraryService {
       }
     }
     this.registryRoutes.setSubscribed(routes);
-    const offered = await this.catalogCharts.readOffer(signal);
-    const changed = this.catalogCharts.replace(remote) || offered;
+    const changed = this.catalogCharts.replace(remote);
     this.collection = this.catalogCharts.withCollection(this.collection);
     for (const source of external.filter((item) => item.kind === 'manifest')) {
       if (this.registryLibraryReleases.has(source.url)) continue;

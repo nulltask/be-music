@@ -205,21 +205,3 @@ test("lists the Registry's offer apart from the library, and a subscribed chart 
   expect(store.offeredCharts().starter[0]).toBe(store.charts[0]);
   expect(store.replace([{ issuer, entry }])).toBe(false);
 });
-
-test('reads the offer once a session, and again after a read cut short', async () => {
-  const store = new RegistryCatalogCharts(vi.fn());
-  const signal = new AbortController().signal;
-  const offer = vi
-    .fn<typeof import('./registry-offer.ts').readRegistryOffer>()
-    .mockRejectedValueOnce(new DOMException('aborted', 'AbortError'))
-    .mockResolvedValue({ starter: [], newest: [{ issuer, entry }] });
-  await expect(store.readOffer(signal, issuer, offer)).rejects.toThrow('aborted');
-  expect(await store.readOffer(signal, issuer, offer)).toBe(true);
-  expect(await store.readOffer(signal, issuer, offer)).toBe(false);
-  expect(offer).toHaveBeenCalledTimes(2);
-  expect(offer).toHaveBeenLastCalledWith(issuer, expect.objectContaining({ signal }));
-  expect(store.offeredCharts().newest).toHaveLength(1);
-  // Outside a page there is no Registry to read.
-  expect(await new RegistryCatalogCharts(vi.fn()).readOffer(signal, undefined, offer)).toBe(false);
-  expect(offer).toHaveBeenCalledTimes(2);
-});

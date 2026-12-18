@@ -65,7 +65,7 @@ export interface SelectRouteDeps {
   /** The library the screen lists. */
   readonly library: Pick<
     LibraryService,
-    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart'
+    'collection' | 'reloadCharts' | 'titleMissingCourseStages' | 'noteRecentChart' | 'explore'
   >;
   /** The best records the screen shows on its bars. */
   readonly records: Pick<
@@ -321,6 +321,8 @@ export class SelectRoute {
           if (this.playOptions.current.practice && this.pickPracticeBars !== undefined) return;
           this.preloadOnLaunch?.(entry.chart, autoPlay ? { autoPlay: true } : {});
         },
+        // The cursor nears the end of the Registry's newest releases: their next page.
+        more: (id) => this.library.explore.more(id),
         // Every skin can open history. Beatoraja draws its own slot controls.
         focus: (entry) => {
           showReplaySlots(entry);
