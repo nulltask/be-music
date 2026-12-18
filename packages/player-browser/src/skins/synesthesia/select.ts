@@ -97,6 +97,7 @@ import {
   STAR_COUNT,
   WARP_STAR_COUNT,
 } from './warp-field.ts';
+import { synesthesiaText } from './copy.ts';
 
 const LAYOUT: BeMusicSelectLayout = {
   listX: 322,
@@ -650,6 +651,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   }
 
   private renderChrome(frame: PixiSelectFrame): boolean {
+    const copy = synesthesiaText(frame.lang);
     const { layer, designWidth, designHeight, entries, focusedChart: chartEntry } = frame;
     const chrome = new Graphics();
     if (this.frosted) bindGlassSurface(chrome, this.glass);
@@ -666,9 +668,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // A focused course takes the song's place: its name, then its kind and stage count.
     const course =
       chartEntry === undefined && frame.focusedCourse !== undefined
-        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse))
+        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse), frame.lang)
         : undefined;
-    const chartTitle = chartEntry?.title ?? course?.title ?? 'No chart selected';
+    const chartTitle = chartEntry?.title ?? course?.title ?? copy.noChartSelected;
     const chartArtist = chartEntry?.artist || chartEntry?.subtitle || course?.detail || '';
     const playLevel = chartEntry?.playLevel !== undefined ? String(chartEntry.playLevel) : '-';
     const chartBPM =
@@ -678,7 +680,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
           ? String(Math.round(chartEntry.bpm))
           : '-';
     const modeLabel = chartEntry ? formatPlayVariantLabel(chartEntry) : '- KEYS';
-    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery);
+    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery, copy);
     const position =
       entries.length > 0 ? `${Math.min(frame.selectedIndex + 1, entries.length)} / ${entries.length}` : '0 / 0';
 
@@ -707,7 +709,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     });
 
     const scope = listScope(frame.searchQuery, frame.folderLabel, entries);
-    addText(`${scope} · ${entries.length} shown / ${frame.totalCharts} charts`, designWidth - 18, 22, {
+    addText(`${copy.scope[scope]} · ${copy.shown(entries.length, frame.totalCharts)}`, designWidth - 18, 22, {
       ...labelStyle(),
       anchorX: 1,
       maxWidth: designWidth - 300,
@@ -831,7 +833,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     addText('SEARCH', 334, 69, { ...labelStyle(accent), anchorY: 0.5 });
     // While the player types in the host's field laid over the box, the field shows the text.
     if (!frame.searchEditing) {
-      addText(frame.searchQuery || 'Title / artist / genre', 418, 69, {
+      addText(frame.searchQuery || copy.searchPlaceholder, 418, 69, {
         size: 10,
         anchorY: 0.5,
         weight: '300',
@@ -854,6 +856,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
    * full width between them. Nothing is set smaller than 10 design px.
    */
   private renderPortraitChrome(frame: PixiSelectFrame): boolean {
+    const copy = synesthesiaText(frame.lang);
     const { layer, designWidth, designHeight, entries, focusedChart: chartEntry } = frame;
     const chrome = new Graphics();
     if (this.frosted) bindGlassSurface(chrome, this.glass);
@@ -869,11 +872,11 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
 
     const course =
       chartEntry === undefined && frame.focusedCourse !== undefined
-        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse))
+        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse), frame.lang)
         : undefined;
     const chartArtist = chartEntry?.artist || chartEntry?.subtitle || course?.detail || '';
     const playLevel = chartEntry?.playLevel !== undefined ? String(chartEntry.playLevel) : '-';
-    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery);
+    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery, copy);
     const position =
       entries.length > 0 ? `${Math.min(frame.selectedIndex + 1, entries.length)} / ${entries.length}` : '0 / 0';
 
@@ -922,7 +925,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
     // README at the card's top right, on the genre line; the title starts under it.
     if (chartEntry) drawReadmeChip(chrome, addText, frame, left + innerW - README_CHIP_W, card.y + 10);
-    addText(chartEntry?.title ?? course?.title ?? 'No chart selected', left + slide * 24, card.y + 30, {
+    addText(chartEntry?.title ?? course?.title ?? copy.noChartSelected, left + slide * 24, card.y + 30, {
       size: 18,
       weight: '500',
       fill: SYN_WHITE,
@@ -1043,7 +1046,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     addText('SEARCH', left, searchY + 16, { ...label(accent), anchorY: 0.5 });
     // While the player types in the host's field laid over the box, the field shows the text.
     if (!frame.searchEditing) {
-      addText(frame.searchQuery || 'Title / artist / genre', left + 84, searchY + 16, {
+      addText(frame.searchQuery || copy.searchPlaceholder, left + 84, searchY + 16, {
         size: 11,
         anchorY: 0.5,
         weight: '300',
@@ -1063,13 +1066,13 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     footer.label = 'synesthesia-select/footer';
     layer.addChild(footer);
     footer.rect(0, designHeight - 32, designWidth, 1).fill({ color: accent, alpha: 0.3 });
-    addText(`${entries.length} shown / ${frame.totalCharts} charts`, 16, footY, {
+    addText(copy.shown(entries.length, frame.totalCharts), 16, footY, {
       size: 11,
       fill: SYN_MIST,
       fontFamily: SYN_DISPLAY_FONT,
       anchorY: 0.5,
     });
-    addText(listScope(frame.searchQuery, frame.folderLabel, entries), designWidth - 16, footY, {
+    addText(copy.scope[listScope(frame.searchQuery, frame.folderLabel, entries)], designWidth - 16, footY, {
       ...label(),
       anchorX: 1,
       anchorY: 0.5,
@@ -1182,7 +1185,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       );
     } else {
       // A folder or course count takes what it needs (`4 stages · 1 missing`), up to ROW_COUNT_MAX_W.
-      const count = browseEntryCount(entry) ?? '';
+      const count = browseEntryCount(entry, frame.lang) ?? '';
       const countNode = addSynesthesiaText(frame.layer, count, factsRight, midY, factStyle(SYN_MIST, ROW_COUNT_MAX_W));
       factsW = count ? Math.max(factsW, Math.min(ROW_COUNT_MAX_W, countNode.width)) : factsW;
     }
@@ -1294,7 +1297,11 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // fixed columns so they line up down the list. Folders show their size instead.
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
     const meta =
-      facts === undefined ? (browseEntryCount(entry) ?? '') : facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`;
+      facts === undefined
+        ? (browseEntryCount(entry, frame.lang) ?? '')
+        : facts.bpm === '—'
+          ? facts.bpm
+          : `${facts.bpm} BPM`;
     if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 13, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 27 : 14);
     const metaNode = addSynesthesiaText(frame.layer, meta, factsRight, midY, {
