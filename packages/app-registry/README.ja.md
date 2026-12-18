@@ -68,7 +68,7 @@ scan は Worker または Workflow の中で動き、まだ Container は使い�
 
 カタログ、モデレーション、後片付けです（仕様の §3.6、§6.2、§8、§10）。
 
-- `GET /v0/catalogs/:type/:id?cursor=` は、アーティスト、チーム、曲の native カタログ（BMS Library Catalog v0）を返します。各 Distribution の最新の公開リリースを、1 ページ 200 件で返します。`GET /bemuse/index.json`、`/bemuse/artists/:id/index.json`、`/bemuse/teams/:id/index.json` は、Bemuse 向けの書き出しがあるリリースの Bemuse music server 用の index を返します。各曲の `path` はリリースの書き出しを指します。限定公開、非公開、停止中、取り下げ済みのリリースは、どのカタログにも載せません。
+- `GET /v0/catalogs/:type/:id?cursor=` は、アーティスト、チーム、曲の native カタログ（BMS Library Catalog v0）を返します。各 Distribution の最新の公開リリースを、1 ページ 200 件で返します。譜面のカタログ（`chart`）は、その譜面の Distribution の最新の公開リリースを、その譜面に絞って返します。`GET /bemuse/index.json`、`/bemuse/artists/:id/index.json`、`/bemuse/teams/:id/index.json` は、Bemuse 向けの書き出しがあるリリースの Bemuse music server 用の index を返します。各曲の `path` はリリースの書き出しを指します。限定公開、非公開、停止中、取り下げ済みのリリースは、どのカタログにも載せません。
 - カタログごとに、D1 に generation を、R2 にそのスナップショットを持ちます。リリースの公開、取り下げ、停止、再開は outbox にイベントを書きます。outbox はレスポンスの直後と Cron の実行ごとに処理し、影響するカタログの generation を進めてスナップショットを作ります。カーソルは generation を含みます。始めたときのスナップショットで最後までたどれ、そのスナップショットが回収されたあとは 409 `catalog-changed` を返します。失敗したイベントは待ち時間を倍にしながら再試行し、8 回失敗したら脇に置きます。
 - `MODERATOR_SUBS` に並べたアカウントがモデレーターです。`GET /v0/admin/reports`、`POST /v0/admin/reports/:id/decision`（`takedown`、または停止を解く `dismiss`）、`POST /v0/admin/releases/:id/takedown` と `/admin` ページを使えます。それ以外のアカウントには 404 を返します。モデレーターの操作は、そのアカウントで監査ログに残します。
 - Cron は 1 時間ごとに、どこからも参照されない R2 のオブジェクトを猶予期間のあとで回収します。対象は、競合に負けた公開の manifest（1 日）、古い generation のカタログのスナップショット（1 時間）、draft の最新でもリリースの Bemuse 向け書き出しでもない準備（7 日）です。blob は draft とリリースで共有するため、まだ回収しません。
@@ -82,7 +82,7 @@ Package と購読です（仕様の §3.4、§3.5、§7）。
 - Package に載せられるのは、所有者自身の公開リリース（限定公開の Package なら限定公開のリリースも）と、配布者が許可したほかの Publisher の公開リリースです。許可は `PUT`/`DELETE /v0/releases/:id/package-grants/:packageId` で Package ごとに、`…/public` ですべての公開 Package に出し、`GET /v0/releases/:id/package-grants` で確かめます。管理できるのは、そのリリースの owner、admin、アーティストだけです。非公開のリリースはどの Package にも載りません。
 - `POST /v0/packages/:id/publish`（`If-Match` 付き。owner、admin、アーティスト）は、draft を次の Edition として公開します。draft の generation、revision、各エントリーの許可を 1 つの D1 batch で確かめます。Edition は変わりません。`GET /v0/packages/:id/editions/:revision` は、リリースが取り下げられたか許可が取り消されたエントリーを利用不可として返し、ETag もそれに合わせて変わります。`POST /v0/packages/:id/yank` は Package を取り下げます。載っていたリリースの公開はそのままです。
 - `GET /v0/catalogs/package/:id` と `/bemuse/packages/:id/index.json` は、最新の Edition のうち利用できるエントリーを順に返します。native カタログは Edition を `editionId`、その番号を `revision` に載せ、Bemuse 向けは選んだ譜面だけを残します。Edition の公開、Package の取り下げ、許可の付与と取り消し、載っているリリースの変更があると、outbox で作り直します。`GET /v0/packages?q=&cursor=` は公開 Package をスラッグとタイトルで検索し、`GET /v0/packages/:id` は 1 件を返します。
-- `GET /v0/me/subscriptions`、`PUT`/`DELETE /v0/me/subscriptions/:type/:id` は、アーティスト、チーム、曲、公開 Package の購読をアカウントごとに保存します。各購読にはカタログの URL が付きます。同じ対象をもう一度購読すると同じ購読を返します（初回は 201、2 回目以降は 200）。ゲストは購読できません。
+- `GET /v0/me/subscriptions`、`PUT`/`DELETE /v0/me/subscriptions/:type/:id` は、アーティスト、チーム、曲、公開 Package、譜面の購読をアカウントごとに保存します。各購読にはカタログの URL が付きます。同じ対象をもう一度購読すると同じ購読を返します（初回は 201、2 回目以降は 200）。ゲストは購読できません。`GET /v0/me/library/contains?type=&id=` は、対象をアカウントのライブラリに入れている購読を返します。
 - `GET /v0/me/summary` は、Dashboard の Registry カード向けに、サインイン中のアカウントの作業中と修正が必要なドラフト、失敗したジョブ、公開中のリリース、Package、コース、難易度表、未対応の報告、購読と直近 7 日に更新された購読を数えます。ブラウザーから資格情報付きで読めるのは Dashboard（Accounts の issuer のオリジン）だけです（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
 
 ページです（仕様の §3.4、§3.5）。

@@ -331,6 +331,61 @@ describe('subscriptions', () => {
   });
 });
 
+describe('chart subscriptions', () => {
+  test('list one chart, follow its Distribution and say why it is in the library', async () => {
+    const second = TEST_CHART.replace('#TITLE Song', '#TITLE Song [Another]');
+    const release = await published('chsub-ann', 'Chart Pick', {
+      files: { 'song/a.bms': TEST_CHART, 'song/b.bms': second, 'song/kick.wav': 'RIFF' },
+    });
+    const manifest = await json(await registry.request(new URL(release.manifestURL).pathname));
+    const chartOf = (name: string) =>
+      manifest.charts.find((entry: { sourcePath: string }) => entry.sourcePath.endsWith(name)).chartId as string;
+    const [a, b] = [chartOf('a.bms'), chartOf('b.bms')];
+    const contains = async (id: string) =>
+      (await json(await registry.request(`/v0/me/library/contains?type=chart&id=${id}`, { as: 'chsub-ben' }))).reasons;
+    expect(await contains(b)).toEqual([]);
+
+    const put = await registry.request(`/v0/me/subscriptions/chart/${b}`, { method: 'PUT', as: 'chsub-ben' });
+    expect(put.status).toBe(201);
+    expect(await json(put)).toMatchObject({ type: 'chart', id: b, name: 'Chart Pick' });
+    const catalog = await json(await registry.request(`/v0/catalogs/chart/${b}`));
+    expect(validateBMSLibraryCatalog(catalog).ok).toBe(true);
+    expect(catalog.target).toEqual({ type: 'chart', id: b, name: 'Chart Pick' });
+    expect(catalog.entries).toEqual([expect.objectContaining({ releaseId: release.id, chartIds: [b] })]);
+    expect(catalog.entries[0].charts.map((chart: { chartId: string }) => chart.chartId)).toEqual([b]);
+
+    const artistId = await registry.artistOf('chsub-ann');
+    await registry.request(`/v0/me/subscriptions/artist/${artistId}`, { method: 'PUT', as: 'chsub-ben' });
+    const pkg = await createPackage('chsub-ann', 'chsub-pick');
+    await editDraft('chsub-ann', pkg.id, 1, { entries: [{ releaseId: release.id, chartIds: [a] }] });
+    expect((await publishEdition('chsub-ann', pkg.id, 2)).status).toBe(201);
+    await registry.request(`/v0/me/subscriptions/package/${pkg.id}`, { method: 'PUT', as: 'chsub-ben' });
+    expect(await contains(b)).toEqual([
+      { kind: 'chart', id: b, name: 'Chart Pick' },
+      { kind: 'artist', id: artistId, name: 'CHSUB-ANN' },
+    ]);
+    expect((await contains(a)).map((reason: { kind: string }) => reason.kind)).toEqual(['artist', 'package']);
+    expect((await registry.request(`/v0/me/library/contains?type=chart&id=nope`, { as: 'chsub-ben' })).status).toBe(
+      400,
+    );
+    expect((await registry.request(`/v0/me/library/contains?type=chart&id=${b}`)).status).toBe(401);
+
+    // An update that drops the chart empties its catalog; the subscription stays and lists nothing.
+    await published('chsub-ann', 'Chart Pick', {
+      distributionId: release.distributionId,
+      files: { 'song/a.bms': TEST_CHART, 'song/kick.wav': 'RIFF' },
+    });
+    expect((await json(await registry.request(`/v0/catalogs/chart/${b}`))).entries).toEqual([]);
+    expect((await registry.request(`/v0/me/subscriptions/chart/${a}`, { method: 'PUT', as: 'chsub-ben' })).status).toBe(
+      201,
+    );
+    // A chart no listed Release delivers any more cannot be subscribed to anew.
+    expect((await registry.request(`/v0/me/subscriptions/chart/${b}`, { method: 'PUT', as: 'chsub-cat' })).status).toBe(
+      404,
+    );
+  });
+});
+
 describe('URLs from before Packages were renamed from Compilations', () => {
   test('redirect to their Package URLs with the method and query, and readable across origins', async () => {
     const id = '0190f3a4-5b6c-7d8e-9f01-23456789abcd';

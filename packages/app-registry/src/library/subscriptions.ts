@@ -1,4 +1,4 @@
-import { catalogTargetName, type CatalogContext } from '../catalogs/build.ts';
+import { catalogTargetName, chartRelease, type CatalogContext } from '../catalogs/build.ts';
 import { SUBSCRIPTION_KINDS, type SubscriptionKind } from '../db/schema.ts';
 import { notFound } from '../http/problem.ts';
 
@@ -36,11 +36,14 @@ const catalogURL = (ctx: LibraryContext, kind: SubscriptionKind, id: string) =>
 
 /**
  * The name of a target one may subscribe to now (docs/registry-spec.md section 8): an active Artist or Team,
- * a Track, or a published public Package. `undefined` for anything else.
+ * a Track, a published public Package, or a chart the latest listed Release of its Distribution delivers.
+ * `undefined` for anything else.
  */
 async function subscribableName(ctx: LibraryContext, kind: SubscriptionKind, id: string): Promise<string | undefined> {
   const name = await catalogTargetName(ctx, { kind, id });
-  if (name === undefined || kind !== 'package') return name;
+  if (name === undefined) return undefined;
+  if (kind === 'chart') return (await chartRelease(ctx, id)).length === 0 ? undefined : name;
+  if (kind !== 'package') return name;
   const row = await ctx.env.DB.prepare(`select 1 from packages where id = ? and visibility = 'public'`)
     .bind(id)
     .first();
