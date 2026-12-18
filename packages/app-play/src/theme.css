@@ -12,6 +12,7 @@
 /* Only the Basecoat components the page uses: scripts/build-basecoat.ts writes this file. */
 @import './basecoat.generated.css';
 @import '../../service-web-theme/src/skeleton.css';
+@import '../../service-web-theme/src/tooltip.css';
 
 /* The system faces: Basecoat names Geist, which the player does not load. */
 @theme {

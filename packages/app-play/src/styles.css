@@ -462,7 +462,7 @@ textarea {
   padding: 2px;
 }
 /*
- * The help a "?" button shows (ui/options/help.ts): the header's tooltip (#player-service-header [data-tooltip]),
+ * The help a "?" button shows (ui/options/help.ts): the buttons' tooltip ([data-tooltip], tooltip.css),
  * a black bubble whose point aims at the button, wrapped over several lines for a longer description. It opens below
  * the button (`data-side="bottom"`) or above it, and `--options-help-tip-arrow-x` puts the point under the button.
  */
@@ -3071,7 +3071,7 @@ html.touch-first .search-input.search-inline:focus {
 }
 
 /*
- * Icon-only buttons name themselves in a black tooltip; the header's opens just below the button and points at it. The
+ * Icon-only buttons name themselves in a black tooltip that points at the button. The
  * Options dialog's help (`.options-help-tip`) draws the same bubble from these colours.
  */
 :root {
@@ -3084,32 +3084,18 @@ html.touch-first .search-input.search-inline:focus {
   background: var(--player-tooltip-background);
   color: var(--player-tooltip-foreground);
 }
-#player-service-header [data-tooltip]::before {
-  margin-top: 10px;
+/* The point the shared tooltip styles draw between the bubble and its button, in the bubble's colours: it keeps the
+   bubble's border on the two sides that face out. */
+[data-tooltip]:is(:not([data-side]), [data-side='top'], [data-side='bottom'])::after {
+  background: var(--player-tooltip-background);
 }
-/* The point on top of the bubble, aimed at the button. */
-#player-service-header [data-tooltip]::after {
-  content: '';
-  position: absolute;
-  z-index: 61;
-  top: 100%;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  margin-top: 5px;
+[data-tooltip]:is(:not([data-side]), [data-side='top'])::after {
+  border-right: 1px solid var(--player-tooltip-border);
+  border-bottom: 1px solid var(--player-tooltip-border);
+}
+[data-tooltip][data-side='bottom']::after {
   border-top: 1px solid var(--player-tooltip-border);
   border-left: 1px solid var(--player-tooltip-border);
-  background: var(--player-tooltip-background);
-  translate: -50% 0;
-  rotate: 45deg;
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 150ms ease-out;
-}
-#player-service-header [data-tooltip]:hover::after {
-  visibility: visible;
-  opacity: 1;
 }
 
 /* The page footer is the start screen only, so it stays off the skin's playfield. */

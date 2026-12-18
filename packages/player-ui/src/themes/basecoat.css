@@ -11,3 +11,41 @@
     ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
+
+/* Basecoat's tooltip has no point. Draw one between the label and its control, as the services' shared tooltip styles
+   do (packages/service-web-theme/src/tooltip.css): below the label for a tooltip on top, above it for one at the
+   bottom. */
+[data-tooltip]:is(:not([data-side]), [data-side='top'])::before {
+  margin-bottom: 10px;
+}
+[data-tooltip][data-side='bottom']::before {
+  margin-top: 10px;
+}
+[data-tooltip]:is(:not([data-side]), [data-side='top'], [data-side='bottom'])::after {
+  content: '';
+  position: absolute;
+  z-index: 61;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  translate: -50% 0;
+  rotate: 45deg;
+  background: var(--foreground);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+[data-tooltip]:is(:not([data-side]), [data-side='top'])::after {
+  bottom: calc(100% + 5px);
+}
+[data-tooltip][data-side='bottom']::after {
+  top: calc(100% + 5px);
+}
+[data-tooltip]:is(:not([data-side]), [data-side='top'], [data-side='bottom']):hover::after {
+  visibility: visible;
+  opacity: 1;
+}
+[data-tooltip]:focus-visible:not(:hover)::after {
+  display: none;
+}
