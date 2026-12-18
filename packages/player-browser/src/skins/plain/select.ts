@@ -474,11 +474,19 @@ function drawPortraitRow(
   });
 }
 
-/** Whether a bar is drawn faint: a folder being read, a course with a stage missing, a table's chart not found. */
+/**
+ * Whether a bar is drawn faint: a folder being read, a course with a stage missing, a table's chart not found, a chart
+ * played lately that can no longer be reached.
+ */
 function isFaintEntry(entry: LibraryEntry): boolean | undefined {
   if (entry.kind === 'folder') return entry.folder.disabled;
   if (entry.kind === 'course') return !canStartCourse(entry.course);
-  return entry.chart.availability === 'unresolved' || entry.chart.availability === 'looking';
+  return isFaintChart(entry.chart);
+}
+
+/** Whether a chart bar is drawn faint: one being looked up, or one the player cannot reach. */
+function isFaintChart({ availability }: LibraryChart): boolean {
+  return availability === 'unresolved' || availability === 'looking' || availability === 'unavailable';
 }
 
 /** How a chart outside the library is played, in words (the select list spec, §8.1). */
@@ -487,6 +495,7 @@ const AVAILABILITY_LABELS = {
   candidates: 'PICK A RELEASE',
   looking: 'LOOKING…',
   unresolved: 'NOT FOUND',
+  unavailable: 'UNAVAILABLE',
 } as const;
 
 /** A chart bar's facts: its notes, length and BPM, after how it is played when it is not the library's. */

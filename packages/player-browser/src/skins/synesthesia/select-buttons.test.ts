@@ -4,6 +4,8 @@ import { canStartFocusedEntry } from './select-buttons.ts';
 describe('canStartFocusedEntry', () => {
   it('lets PLAY and AUTO start a chart or a course', () => {
     expect(canStartFocusedEntry({ chart: {} })).toBe(true);
+    expect(canStartFocusedEntry({ chart: { availability: 'unresolved' } })).toBe(true);
+    expect(canStartFocusedEntry({ chart: { availability: 'unavailable' } })).toBe(false);
     expect(canStartFocusedEntry({ course: {} })).toBe(true);
   });
 
