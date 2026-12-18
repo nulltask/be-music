@@ -1,12 +1,15 @@
-/* Basecoat draws the label on ::before. Leave room for the point between it and the header button. */
+/* Basecoat draws the label on ::before. Leave room for the point between it and what it names, which ::after draws:
+   below the label for a tooltip on top (the default), above it for one at the bottom (the header buttons). */
+[data-tooltip]:is(:not([data-side]), [data-side='top'])::before {
+  margin-bottom: 10px;
+}
 [data-tooltip][data-side='bottom']::before {
   margin-top: 10px;
 }
-[data-tooltip][data-side='bottom']::after {
+[data-tooltip]:is(:not([data-side]), [data-side='top'], [data-side='bottom'])::after {
   content: '';
   position: absolute;
   z-index: 61;
-  top: calc(100% + 5px);
   left: 50%;
   width: 10px;
   height: 10px;
@@ -18,9 +21,19 @@
   opacity: 0;
   transition: opacity 150ms ease-out;
 }
-[data-tooltip][data-side='bottom']:hover::after {
+[data-tooltip]:is(:not([data-side]), [data-side='top'])::after {
+  bottom: calc(100% + 5px);
+}
+[data-tooltip][data-side='bottom']::after {
+  top: calc(100% + 5px);
+}
+[data-tooltip]:is(:not([data-side]), [data-side='top'], [data-side='bottom']):hover::after {
   visibility: visible;
   opacity: 1;
+}
+/* Basecoat hides the label while a key focuses the control without a pointer over it; the point goes with it. */
+[data-tooltip]:focus-visible:not(:hover)::after {
+  display: none;
 }
 
 /* Basecoat clips a badge's overflow, which hides the badge's tooltip whole, and keeps a tooltip on one line, which cuts

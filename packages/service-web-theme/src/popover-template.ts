@@ -11,8 +11,8 @@ const CHECK_ICON =
 const MENU_CLASS =
   'bg-popover text-popover-foreground max-w-[calc(100vw-2rem)] rounded-lg border p-1 text-sm whitespace-normal [word-break:auto-phrase] shadow-md';
 
-/** The tooltip would show from behind the open menu, so it hides meanwhile. */
-const TOOLTIP_BUTTON_CLASS = 'btn has-[+:popover-open]:before:hidden';
+/** The tooltip and its point would show from behind the open menu, so they hide meanwhile. */
+const TOOLTIP_BUTTON_CLASS = 'btn has-[+:popover-open]:before:hidden has-[+:popover-open]:after:hidden';
 
 export interface PopoverInput {
   /** Unique HTML id and CSS identifier; the anchor name is derived from it. */
