@@ -35,7 +35,7 @@ describe('buildLibraryCategories', () => {
       creators: [folder('nulltask')],
       sources: [folder('Local')],
       courses: [makeCourseFolder('MY DAN', [makeCourse('dan')])],
-      explore: { newest: [makeChart('new', 'Be-Music Registry/N')] },
+      explore: { newest: { charts: [makeChart('new', 'Be-Music Registry/N')] } },
       lampOf: () => 'HARD',
     });
     expect(labels(root)).toEqual([
@@ -90,7 +90,7 @@ describe('buildLibraryCategories', () => {
     const root = buildLibraryCategories({
       charts: [kept],
       favorites: NO_FAVORITES,
-      explore: { starter: [starter], newest },
+      explore: { starter: { charts: [starter] }, newest: { charts: newest } },
       recentChartIds: ['new-2'],
       lampOf: () => undefined,
     });
@@ -103,8 +103,26 @@ describe('buildLibraryCategories', () => {
     expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
     expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['new-2']);
     // Without a starter set, only the newest releases are listed.
-    const withoutStarter = buildLibraryCategories({ charts: [], favorites: NO_FAVORITES, explore: { newest } });
+    const withoutStarter = buildLibraryCategories({
+      charts: [],
+      favorites: NO_FAVORITES,
+      explore: { starter: { charts: [] }, newest: { charts: newest } },
+    });
     expect(labels(withoutStarter.find((folder) => folder.kind === 'explore')?.folders)).toEqual([LABELS.exploreNewest]);
+  });
+
+  test("lists the offer's parts while they are read, in their own order, and the part read further", () => {
+    const newest = [makeChart('b', 'Be-Music Registry/B'), makeChart('a', 'Be-Music Registry/A')];
+    const root = buildLibraryCategories({
+      charts: [],
+      favorites: NO_FAVORITES,
+      explore: { starter: { charts: [], loading: true }, newest: { charts: newest, moreId: 'newest' } },
+    });
+    const [starter, newer] = root.find((folder) => folder.kind === 'explore')?.folders ?? [];
+    // Read but not arrived yet, the starter set is listed, saying so.
+    expect(starter).toMatchObject({ label: LABELS.exploreStarter, charts: [], loading: { label: LABELS.loading } });
+    expect(newer).toMatchObject({ label: LABELS.exploreNewest, ordered: true, moreId: 'newest' });
+    expect(newer?.loading).toBeUndefined();
   });
 
   test('lists favourite charts as marked and every chart of a favourite piece of music', () => {

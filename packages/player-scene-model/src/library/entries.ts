@@ -73,8 +73,22 @@ export interface LibraryFolder {
     | 'sources'
     | 'records'
     | 'courses'
-    | 'explore';
+    | 'explore'
+    // The bar listed after a folder's entries while more of them are read (`LibraryFolder.loading`).
+    | 'loading';
   disabled?: true;
+  /**
+   * While set, the folder's entries are still being read: its bar says so, and the list inside shows a disabled bar of
+   * kind `loading`, labelled `label`, after what it lists so far.
+   */
+  loading?: { readonly label: string };
+  /**
+   * More of the folder can be read: the host's key for reading the next part, asked for as the cursor nears the end of
+   * its list (`browseWantsMore`).
+   */
+  moreId?: string;
+  /** The folder lists its entries in their own order whatever the sort, as a list read in parts (the newest first). */
+  ordered?: true;
   charts: readonly LibraryChart[];
   /** A course folder lists courses instead of charts. */
   courses?: readonly LibraryCourse[];

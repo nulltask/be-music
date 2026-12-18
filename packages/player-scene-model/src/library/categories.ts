@@ -46,6 +46,8 @@ export interface LibraryCategoryLabels {
   readonly explore: string;
   readonly exploreStarter: string;
   readonly exploreNewest: string;
+  /** The bar a folder lists after its entries while more of them are read. */
+  readonly loading: string;
 }
 
 export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
@@ -66,6 +68,7 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   explore: 'Discover the Registry',
   exploreStarter: 'Starter',
   exploreNewest: 'New',
+  loading: 'Loading…',
 };
 
 /** The clear lamps the Records category lists a folder of, worst first, as the lamps rank. */
@@ -98,6 +101,15 @@ const LAMP_FOLDER_LABELS: Readonly<Record<ClearLamp, string>> = {
   MAX: 'MAX',
 };
 
+/** A part of the Registry's offer (`LibraryCategorySources.explore`): its charts so far, and how it is read. */
+export interface LibraryCategoryOffer {
+  readonly charts: readonly LibraryChart[];
+  /** Still being read: the folder is listed, saying so, before its charts arrive, and while more of them are read. */
+  readonly loading?: boolean;
+  /** More can be read: the host's key for the next part ({@link LibraryFolder.moreId}). */
+  readonly moreId?: string;
+}
+
 /**
  * What the host lists in the categories it knows the content of: the folders the Be-Music Registry and the player's
  * settings add, and the sources the charts came from. Every folder is listed as given.
@@ -118,7 +130,7 @@ export interface LibraryCategorySources {
    * order. They are listed here (and in Recent once played), never in the library, its levels, its records or a
    * search, and playing them adds nothing to the library.
    */
-  readonly explore?: { readonly starter?: readonly LibraryChart[]; readonly newest?: readonly LibraryChart[] };
+  readonly explore?: { readonly starter?: LibraryCategoryOffer; readonly newest?: LibraryCategoryOffer };
   /**
    * The charts tried without being added to the library (a Registry release opened by its own link): listed only where
    * the player reached them (Recent) and by a search, never in the library, its levels or its records.
@@ -163,8 +175,8 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     records: groupFolder(labels.records, 'records', recordFolders(library, input.lampOf)),
     courses: groupFolder(labels.courses, 'courses', input.courses ?? []),
     explore: groupFolder(labels.explore, 'explore', [
-      { label: labels.exploreStarter, charts: input.explore?.starter ?? [] },
-      { label: labels.exploreNewest, charts: input.explore?.newest ?? [] },
+      offerFolder(labels.exploreStarter, input.explore?.starter, labels),
+      offerFolder(labels.exploreNewest, input.explore?.newest, labels),
     ]),
   };
   return LIBRARY_CATEGORIES.flatMap((category) => {
@@ -183,9 +195,29 @@ function groupFolder(
   return listed.length === 0 ? undefined : { label, kind, charts: [], folders: listed };
 }
 
+/**
+ * A part of the Registry's offer, in its own order: listed while it is read, with its loading bar, and read further as
+ * the cursor nears its end when there is more.
+ */
+function offerFolder(
+  label: string,
+  offer: LibraryCategoryOffer | undefined,
+  labels: LibraryCategoryLabels,
+): LibraryFolder {
+  return {
+    label,
+    charts: offer?.charts ?? [],
+    ordered: true,
+    ...(offer?.loading === true ? { loading: { label: labels.loading } } : {}),
+    ...(offer?.moreId !== undefined ? { moreId: offer.moreId } : {}),
+  };
+}
+
 function hasEntries(folder: LibraryFolder): boolean {
   return (
     folder.charts.length > 0 ||
+    // A folder still being read is listed before its first entries arrive.
+    folder.loading !== undefined ||
     (folder.courses?.length ?? 0) > 0 ||
     (folder.folders?.some(hasEntries) ?? false) ||
     // A Bemuse server's bar is listed before its charts arrive, greyed out.
@@ -213,7 +245,7 @@ function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLab
  * offer left out.
  */
 function recentFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
-  const offered = [...(input.explore?.starter ?? []), ...(input.explore?.newest ?? [])];
+  const offered = [...(input.explore?.starter?.charts ?? []), ...(input.explore?.newest?.charts ?? [])];
   const byId = new Map([...offered, ...input.charts].map((chart) => [chart.id, chart]));
   const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? []);
   return groupFolder(labels.recent, 'recent', [{ label: labels.recentPlays, charts }]);
