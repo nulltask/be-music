@@ -155,12 +155,14 @@ describe('publish', () => {
     // The track list offers the same ZIP as an icon button beside the play button.
     const list = await (await registry.request('/tracks')).text();
     expect(list).toMatch(new RegExp(`href="[^"]*${archive.url}"[^>]*download[^>]*data-row-archive`));
-    // Download comes first, then Play, as in every list row.
+    // Download comes first, then adding the track to the library, then Play, as in every list row.
     const row = list.slice(
       list.lastIndexOf('<li', list.indexOf(archive.url)),
       list.indexOf('</li>', list.indexOf(archive.url)),
     );
-    expect(row.indexOf('data-row-archive')).toBeLessThan(row.indexOf('data-play'));
+    expect(row.indexOf('data-row-archive')).toBeLessThan(row.indexOf('data-library="add"'));
+    expect(row.indexOf('data-library="add"')).toBeLessThan(row.indexOf('data-play'));
+    expect(row).toMatch(/href="https:\/\/play\.be-music\.app\/library\/add\?type=track&amp;id=[0-9a-f-]{36}"/);
 
     const { release: closed } = await published('pub-nozip');
     const closedManifest = await json(await registry.request(pathOf(closed.manifestURL)));
