@@ -87,7 +87,7 @@ import {
 } from './library-folders.ts';
 import type { PlayLink } from '../play-link.ts';
 import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
-import { RegistryKeptCharts } from './registry-kept-charts.ts';
+import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import { indexedDBRegistryCourseStore } from './registry-course-store.ts';
@@ -205,6 +205,8 @@ export class LibraryService {
   private readonly catalogCharts = new RegistryCatalogCharts();
   public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
   public readonly kept = new RegistryKeptCharts(this.catalogCharts, () => this.relistCourseFolders());
+  /** The Registry chart a chart of a release opened by its link was loaded from, by its id (`releaseChartRowIds`). */
+  private readonly recentIds = new Map<string, string>();
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
   private registrySubscriptions: LibrarySubscription[] = [];
   private readonly registryCatalogs = new Map<string, LibraryCatalog>();
@@ -1087,9 +1089,9 @@ export class LibraryService {
     this.registryRoutes.addLinked(release, { tried: true });
     await this.loadCharts(release.files);
     const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
-    const loaded = this.collection.charts
-      .filter((chart) => sourceIds.has(chart.sourceId))
-      .map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
+    const own = this.collection.charts.filter((chart) => sourceIds.has(chart.sourceId));
+    for (const [id, rowId] of releaseChartRowIds(release, own)) this.recentIds.set(id, rowId);
+    const loaded = own.map((chart) => ({ chartPath: chart.chartPath, fingerprint: libraryChartFingerprint(chart) }));
     for (const mismatch of releaseFingerprintMismatches(release.chartFingerprints, loaded)) {
       dropLog.warn(
         `Registry release: ${mismatch.chartPath} reads as ${mismatch.actual ?? 'no fingerprint'}, the manifest says ${mismatch.expected}`,
@@ -1100,7 +1102,7 @@ export class LibraryService {
 
   /** Notes `chart` as played or opened now, for the built-in screen's Recent category. */
   public noteRecentChart(chart: LibraryChart): void {
-    this.kept.noteRecent(chart.id);
+    this.kept.noteRecent(chart, this.recentIds.get(chart.id));
     const categories = this.collection.categories;
     if (categories === undefined) return;
     this.collection = { ...this.collection, categories: { ...categories, ...this.kept.sources() } };

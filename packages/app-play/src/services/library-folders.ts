@@ -84,6 +84,8 @@ export interface LibraryFoldersInput {
   readonly routes: Pick<RegistryReleaseRoutes, 'byFolder' | 'memberByFolder' | 'triedFolders'>;
   /** The charts played or opened lately, newest first. */
   readonly recentChartIds: readonly string[];
+  /** The rows standing for the charts played lately, for those no longer reached otherwise (`RegistryKeptCharts`). */
+  readonly recentPlays?: LibraryCategorySources['recentPlays'];
   /** The Registry charts kept outside the library for the favourites and Recent (`RegistryKeptCharts`). */
   readonly kept?: LibraryCategorySources['kept'];
   /** What the Registry offers to try, listed apart from the library (`RegistryCatalogCharts.offeredCharts`). */
@@ -130,6 +132,7 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       courses: [...input.registryCourses, ...courseFiles, ...input.madeCourses],
       trialChartIds: triedChartIds(input.charts, input.routes.triedFolders),
       recentChartIds: input.recentChartIds,
+      ...(input.recentPlays === undefined ? {} : { recentPlays: input.recentPlays }),
       ...(input.kept === undefined ? {} : { kept: input.kept }),
       ...(input.explore === undefined ? {} : { explore: input.explore }),
       ...(input.registrySearch === undefined ? {} : { registrySearch: input.registrySearch }),
