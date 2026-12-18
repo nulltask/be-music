@@ -512,3 +512,72 @@ describe('wrappedCursorDelta', () => {
     expect(wrappedCursorDelta(2, 3)).toBe(-1);
   });
 });
+
+describe('the built-in search results beyond the library', () => {
+  const free = (id: string) => makeChart(id, 'Lib', { title: `Freedom ${id}` });
+  const other = makeChart('other', 'Lib', { title: 'Something else' });
+  const tried = free('tried');
+  const kept = free('kept');
+  const sectionLabels = {
+    recent: 'Recently played',
+    registry: 'Be-Music Registry',
+    registrySearching: 'Searching…',
+    registryFailed: 'Failed',
+    registryNone: 'None',
+  };
+  const libraryWith = (registry?: NonNullable<Library['searchSections']>['registry']): Library => ({
+    charts: [free('b'), free('a'), other, tried],
+    rootFolders: [{ label: 'Library', charts: [] }],
+    searchWholeLibrary: true,
+    searchSections: {
+      outside: new Set(['tried']),
+      recent: [kept, tried, free('a')],
+      ...(registry === undefined ? {} : { registry }),
+      labels: sectionLabels,
+    },
+  });
+  const searched = (library: Library, text: string) =>
+    browseEntries(library, run(library, createBrowseState({ list: { sort: 'TITLE' } }), { type: 'search', text }));
+
+  test('lists the library first, then the charts outside it played lately, then the Registry', () => {
+    const registry = { query: 'freedom', state: 'done' as const, charts: [free('r1'), free('a'), free('kept')] };
+    const entries = searched(libraryWith(registry), 'freedom');
+    // A chart is listed once, in the first part with it; the Registry matched its own results.
+    expect(labels(entries)).toEqual(['a', 'b', 'Recently played', 'kept', 'tried', 'Be-Music Registry', 'r1']);
+    expect(entries[2]).toMatchObject({ kind: 'folder', folder: { kind: 'section', disabled: true } });
+    expect(
+      focusedEntry(
+        libraryWith(registry),
+        run(libraryWith(registry), createBrowseState(), { type: 'search', text: 'freedom' }),
+      ),
+    ).toMatchObject({
+      kind: 'chart',
+    });
+  });
+
+  test('puts the cursor on the first chart past a heading', () => {
+    const library: Library = {
+      ...libraryWith({ query: 'zz', state: 'done', charts: [free('r1')] }),
+      charts: [],
+    };
+    const state = run(library, createBrowseState(), { type: 'search', text: 'zz' });
+    expect(focusedEntry(library, state)).toMatchObject({ kind: 'chart', chart: { id: 'r1' } });
+  });
+
+  test("says while the Registry's search runs, when it failed or found nothing", () => {
+    const tail = (state: 'searching' | 'failed' | 'done') =>
+      labels(searched(libraryWith({ query: 'freedom', state, charts: [] }), 'freedom')).slice(-2);
+    expect(tail('searching')).toEqual(['Be-Music Registry', 'Searching…']);
+    expect(tail('failed')).toEqual(['Be-Music Registry', 'Failed']);
+    expect(tail('done')).toEqual(['Be-Music Registry', 'None']);
+  });
+
+  test('leaves out a Registry search for another text, and every part from a chart filter expression', () => {
+    const stale = libraryWith({ query: 'free', state: 'done', charts: [free('r1')] });
+    expect(labels(searched(stale, 'freedom'))).toEqual(['a', 'b', 'Recently played', 'kept', 'tried']);
+    // A chart filter expression searches the library alone, as before.
+    expect(labels(searched(libraryWith(), '?title LIKE "%Freedom%"'))).not.toContain('Recently played');
+    // Without a search, the root lists its folders.
+    expect(labels(browseEntries(libraryWith(), createBrowseState()))).toEqual(['Library']);
+  });
+});
