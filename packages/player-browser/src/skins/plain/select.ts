@@ -11,6 +11,7 @@ import {
   resolveClearLampLight,
   type BeMusicSelectLayout,
   type BestRecordSummary,
+  type LibraryChart,
   type LibraryEntry,
   type LibraryCourse,
   type LibraryFolder,
@@ -384,8 +385,9 @@ function drawList(
       ctx.fillRect(listX, y, 4, rowHeight - 2);
       ctx.globalAlpha /= light.alpha || 1;
     }
-    // A course that cannot start (a stage missing) is drawn faint, as a disabled control is.
-    if (entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !canStartCourse(entry.course)) {
+    // A course that cannot start (a stage missing) and a table's chart not found are drawn faint, as a disabled control
+    // is.
+    if (isFaintEntry(entry)) {
       ctx.globalAlpha *= DISABLED_ALPHA;
     }
     drawEntry(ctx, entry, listX, y + (rowHeight - 2) / 2, rowW, selected ? frame.nowMs : undefined);
@@ -422,19 +424,13 @@ function drawRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 12, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY, { size: 12, weight: 700, maxWidth: w - 300, nowMs });
-  text(
-    ctx,
-    `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`,
-    x + w - 12,
-    midY,
-    {
-      size: 11,
-      color: dim,
-      align: 'right',
-      maxWidth: 236,
-      nowMs,
-    },
-  );
+  text(ctx, chartFactsLine(chartEntry, facts), x + w - 12, midY, {
+    size: 11,
+    color: dim,
+    align: 'right',
+    maxWidth: 236,
+    nowMs,
+  });
 }
 
 /**
@@ -470,18 +466,35 @@ function drawPortraitRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 13, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY - 8, { size: 13, weight: 700, maxWidth: textW, nowMs });
-  text(
-    ctx,
-    `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`,
-    x + 44,
-    midY + 9,
-    {
-      size: 10,
-      color: dim,
-      maxWidth: textW,
-      nowMs,
-    },
-  );
+  text(ctx, chartFactsLine(chartEntry, facts), x + 44, midY + 9, {
+    size: 10,
+    color: dim,
+    maxWidth: textW,
+    nowMs,
+  });
+}
+
+/** Whether a bar is drawn faint: a folder being read, a course with a stage missing, a table's chart not found. */
+function isFaintEntry(entry: LibraryEntry): boolean | undefined {
+  if (entry.kind === 'folder') return entry.folder.disabled;
+  if (entry.kind === 'course') return !canStartCourse(entry.course);
+  return entry.chart.availability === 'unresolved' || entry.chart.availability === 'looking';
+}
+
+/** How a chart outside the library is played, in words (the select list spec, §8.1). */
+const AVAILABILITY_LABELS = {
+  trial: 'TRIAL',
+  candidates: 'PICK A RELEASE',
+  looking: 'LOOKING…',
+  unresolved: 'NOT FOUND',
+} as const;
+
+/** A chart bar's facts: its notes, length and BPM, after how it is played when it is not the library's. */
+function chartFactsLine(chartEntry: LibraryChart, facts: ReturnType<typeof resolveChartRowFacts>): string {
+  const line = `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`;
+  const { availability } = chartEntry;
+  if (availability === undefined) return line;
+  return availability === 'trial' ? `${AVAILABILITY_LABELS.trial}   ${line}` : AVAILABILITY_LABELS[availability];
 }
 
 /** The player's best lamp on a bar's chart or course, when the host keeps one. */

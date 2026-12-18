@@ -1,6 +1,11 @@
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
-import { describeMissingCourseStages, parseTableSongIndex, withTableSongTitles } from './course-table-songs.ts';
+import {
+  describeMissingCourseStages,
+  parseTableSongIndex,
+  parseTableSongs,
+  withTableSongTitles,
+} from './course-table-songs.ts';
 
 const MD5_A = '0123456789abcdef0123456789abcdef';
 const MD5_B = 'fedcba9876543210fedcba9876543210';
@@ -45,6 +50,25 @@ describe('parseTableSongIndex', () => {
   test('reads anything but a JSON array as no songs', () => {
     expect(parseTableSongIndex('{"md5":"x"}').size).toBe(0);
     expect(parseTableSongIndex('<html>').size).toBe(0);
+  });
+});
+
+describe('parseTableSongs', () => {
+  test('lists the songs in order with their levels and hashes', () => {
+    const songs = parseTableSongs(
+      JSON.stringify([
+        { md5: MD5_A, level: 12, title: 'A', url: 'https://venue.example/a' },
+        { sha256: SHA_C, level: ' ? ', title: 'C' },
+        { md5: SHA_C.toUpperCase(), title: 'C by its SHA-256' },
+        { md5: 'short', level: '1' },
+      ]),
+    );
+    expect(songs).toEqual([
+      { level: '12', md5: MD5_A, title: 'A', url: 'https://venue.example/a' },
+      { level: '?', sha256: SHA_C, title: 'C' },
+      { level: '', sha256: SHA_C, title: 'C by its SHA-256' },
+    ]);
+    expect(parseTableSongs('{}')).toEqual([]);
   });
 });
 

@@ -24,6 +24,7 @@ import type { CourseChartRecord } from '@be-music/player-engine/course';
 import {
   browseCursor,
   browseWantsMore,
+  canStartChart,
   browseEntries,
   browseSearchError,
   browseSystemSound,
@@ -895,7 +896,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    */
   private launchEntry(entry: SelectStartEntry, autoPlay: boolean, atMs: number, replaySlot?: number): void {
     if (this.launch !== undefined) return;
-    const outroMs = entry.kind === 'chart' ? (this.options.launchOutroMs?.() ?? 0) : 0;
+    // Only a chart that starts a play has an outro: a difficulty table's chart to pick or not found goes to the host.
+    const outroMs = entry.kind === 'chart' && canStartChart(entry.chart) ? (this.options.launchOutroMs?.() ?? 0) : 0;
     if (outroMs <= 0) {
       this.handOn(entry, autoPlay, replaySlot);
       return;

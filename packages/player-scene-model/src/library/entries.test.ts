@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { canStartCourse } from './entries.ts';
+import { canStartChart, canStartCourse } from './entries.ts';
 import { makeCourse } from '../test-support/library.ts';
+
+describe('canStartChart', () => {
+  test("starts a chart of the library or a Registry chart tried, not a table's chart to pick or find", () => {
+    expect(canStartChart({})).toBe(true);
+    expect(canStartChart({ availability: 'trial' })).toBe(true);
+    expect(canStartChart({ availability: 'candidates' })).toBe(false);
+    expect(canStartChart({ availability: 'looking' })).toBe(false);
+    expect(canStartChart({ availability: 'unresolved' })).toBe(false);
+  });
+});
 
 describe('canStartCourse', () => {
   test('a course with every stage in the collection can start', () => {

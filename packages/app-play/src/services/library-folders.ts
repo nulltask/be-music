@@ -88,6 +88,11 @@ export interface LibraryFoldersInput {
   readonly kept?: LibraryCategorySources['kept'];
   /** What the Registry offers to try, listed apart from the library (`RegistryCatalogCharts.offeredCharts`). */
   readonly explore?: LibraryCategorySources['explore'];
+  /**
+   * The built-in screen's difficulty tables, each a folder of its levels and courses (`TableCharts.folders`); without
+   * them, a table lists its courses, as on the LR2 and beatoraja screens.
+   */
+  readonly tableFolders?: readonly LibraryFolder[];
   readonly copy: PlayerCopy['selectCategories'];
 }
 
@@ -116,7 +121,7 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       ...input.madeCourses,
     ],
     categories: {
-      tables,
+      tables: input.tableFolders ?? tables,
       packages: registryRouteFolders(input.charts, members, 'package'),
       creators: registryRouteFolders(input.charts, members, 'artist'),
       sources: sourceFolders(input.charts, input.bemuseServerFolders ?? [], input.copy),

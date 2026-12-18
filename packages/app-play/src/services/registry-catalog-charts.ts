@@ -50,6 +50,8 @@ export class RegistryCatalogCharts {
   /** The entries of the charts the player keeps outside the library: favourited or played lately. */
   private kept: readonly OfferedEntry[] = [];
   private keptOrder: string[] = [];
+  /** The entries of the Registry charts difficulty tables list, to try (`TableCharts`). */
+  private tableEntries: readonly OfferedEntry[] = [];
 
   /** The rows the library lists: the subscribed catalogs', not those only offered. */
   public get charts(): LibraryChart[] {
@@ -68,6 +70,11 @@ export class RegistryCatalogCharts {
   /** The rows of the charts the player keeps ({@link keep}): a chart the library lists too is the library's row. */
   public keptCharts(): LibraryChart[] {
     return this.keptOrder.flatMap((id) => this.listed.get(id)?.row ?? []);
+  }
+
+  /** The listed row `id`, or `undefined` when nothing lists it now. */
+  public rowOf(id: string): LibraryChart | undefined {
+    return this.listed.get(id)?.row;
   }
 
   /** The entry the row `id` is listed from, narrowed to its chart, or `undefined` when no catalog lists it now. */
@@ -96,6 +103,15 @@ export class RegistryCatalogCharts {
     return this.relist();
   }
 
+  /**
+   * Lists the Registry charts difficulty tables show, each by its own entry, after the others, whose entries win.
+   * Returns whether a row was added, removed or updated.
+   */
+  public listTableCharts(entries: readonly OfferedEntry[]): boolean {
+    this.tableEntries = entries;
+    return this.relist();
+  }
+
   /** Lists the Registry's offer beside the library. Returns whether a row was added, removed or updated. */
   public offer(offer: RegistryOffer): boolean {
     this.offered = offer;
@@ -104,12 +120,13 @@ export class RegistryCatalogCharts {
 
   private relist(): boolean {
     const listed = new Map<string, CatalogChartLoad>();
-    const order = { starter: [] as string[], newest: [] as string[], kept: [] as string[] };
+    const order = { starter: [] as string[], newest: [] as string[], kept: [] as string[], tables: [] as string[] };
     const sections = [
       { entries: this.subscribed },
       { entries: this.offered.starter, order: order.starter },
       { entries: this.offered.newest, order: order.newest },
       { entries: this.kept, order: order.kept },
+      { entries: this.tableEntries, order: order.tables },
     ];
     const subscribedIds = new Set<string>();
     let changed = false;
@@ -162,6 +179,13 @@ export class RegistryCatalogCharts {
     changed ||= this.listed.size !== listed.size;
     this.listed = listed;
     const offeredOnly = new Set([...listed.keys()].filter((id) => !subscribedIds.has(id)));
+    // A chart outside the library is tried: its row says so, and stops saying so once the library lists it.
+    for (const [id, { row }] of listed) {
+      if (offeredOnly.has(id) === (row.availability === 'trial')) continue;
+      if (offeredOnly.has(id)) row.availability = 'trial';
+      else delete row.availability;
+      changed = true;
+    }
     // A row that moves between the library and the offer lists in other folders.
     changed ||=
       offeredOnly.size !== this.offeredOnly.size ||
