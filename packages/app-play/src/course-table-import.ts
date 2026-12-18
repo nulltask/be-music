@@ -20,7 +20,7 @@ export const REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY = `${PLAYER_STORAGE_P
 /**
  * Well-known difficulty tables whose headers list courses, imported until the player stores a list of their own. Each
  * is the page URL players share; its `bmstable` meta names the header. Tables whose header lists no course (Overjoy,
- * DP Stella) are left out, since an import of one only reports that it has none.
+ * DP Stella) are not among them: the player adds those for their charts by level.
  */
 export const DEFAULT_COURSE_TABLE_URLS: readonly string[] = [
   // NEW GENERATION 通常難易度表 (▽) and 発狂難易度表 (▼)
@@ -41,8 +41,12 @@ export const DEFAULT_COURSE_TABLE_URLS: readonly string[] = [
 export interface ImportedCourseTable {
   group: CourseDefinitionGroup;
   headerURL: string;
-  /** The table's song list (`data_url`), where the download pages of its courses' stages are looked up. */
+  /** The table's song list (`data_url`): its charts by level, and the download pages of its courses' stages. */
   dataURL?: string;
+  /** The table's symbol, which its levels are shown with (`★12`). */
+  symbol?: string;
+  /** The table's levels in its own order (`level_order`). */
+  levelOrder?: string[];
 }
 
 /** The trimmed URL when it is an absolute http(s) URL, else `undefined`. */
@@ -211,17 +215,22 @@ export function createCachedCourseTableFetchText(options: {
   };
 }
 
-/** Reads a difficulty table's courses from its page or header URL. Throws when the table has no course. */
+/**
+ * Reads a difficulty table's courses and where its song list is from its page or header URL. Throws when the table has
+ * neither a course nor a song list.
+ */
 export async function importCourseTable(
   url: string,
   fetchText: TableFetchText = fetchCourseTableText,
 ): Promise<ImportedCourseTable> {
   const table = await fetchTableHeaderCourses(url, fetchText);
-  if (table.courses.length === 0) throw new Error(`${table.label} lists no course`);
+  if (table.courses.length === 0 && table.dataURL === undefined) throw new Error(`${table.label} lists no chart`);
   return {
     group: { label: table.label, kind: 'difficulty-table', courses: table.courses },
     headerURL: table.headerURL,
     ...(table.dataURL !== undefined ? { dataURL: table.dataURL } : {}),
+    ...(table.symbol !== undefined ? { symbol: table.symbol } : {}),
+    ...(table.levelOrder !== undefined ? { levelOrder: table.levelOrder } : {}),
   };
 }
 

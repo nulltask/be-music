@@ -9,6 +9,17 @@ const COURSE_MARKS = {
   grade: { label: 'DAN', color: 0xe2b4fa, width: 39 },
 };
 
+/**
+ * How a chart outside the library is played, in words as well as colour (the select list spec, §8.1): a Registry chart
+ * tried, a difficulty table's chart to pick a release for, one being looked up, and one found nowhere.
+ */
+const AVAILABILITY_MARKS = {
+  trial: { label: 'TRIAL', color: 0x9be2cb, width: 46 },
+  candidates: { label: 'PICK', color: 0xffbc80, width: 40 },
+  looking: { label: 'LOOKING', color: 0xb9c3d6, width: 58 },
+  unresolved: { label: 'NOT FOUND', color: 0xff9b9b, width: 71 },
+};
+
 export function drawSelectEntryIcon(
   row: Graphics,
   entry: Exclude<LibraryEntry, { kind: 'chart' }>,
@@ -107,7 +118,9 @@ export function drawSelectEntryMark(
       ? COURSE_MARKS[entry.course.definition.kind]
       : entry.kind === 'folder' && entry.folder.kind === 'difficulty-table'
         ? { label: 'DIFFICULTY TABLE', color: 0x9be2cb, width: 104 }
-        : undefined;
+        : entry.kind === 'chart' && entry.chart.availability !== undefined
+          ? AVAILABILITY_MARKS[entry.chart.availability]
+          : undefined;
   if (!mark) return x;
   row.roundRect(x, y - 7, mark.width, 14, 4).fill({ color: mark.color, alpha: 0.15 });
   addSynesthesiaText(layer, mark.label, x + mark.width / 2, y, {

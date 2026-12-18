@@ -1,0 +1,183 @@
+import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import { describe, expect, test, vi } from 'vite-plus/test';
+import { RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
+import type { OfferedEntry } from './registry-offer.ts';
+import {
+  findTableChartEntries,
+  TABLE_SONGS_MORE_PREFIX,
+  TableCharts,
+  tableLevels,
+  tableSongKey,
+  type TableChartsDeps,
+} from './table-charts.ts';
+
+const origin = 'https://registry.example';
+const uuid = (n: number) => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;
+const md5 = (n: number) => String(n).padStart(32, '0');
+const summary = (n: number): CatalogChart => ({
+  chartId: uuid(100 + n),
+  format: 'bms',
+  title: `Chart ${n}`,
+  sourcePath: `song${n}/a.bms`,
+  sha256: 'a'.repeat(64),
+  md5: md5(n),
+  chartFingerprint: `bmfp0:${'c'.repeat(64)}`,
+  mode: '7',
+  requiredCapabilities: ['bms'],
+});
+const entryOf = (n: number): CatalogEntry => ({
+  releaseId: uuid(n),
+  distributionId: uuid(200 + n),
+  trackId: uuid(300 + n),
+  publisher: { id: uuid(400), name: `Publisher ${n}`, kind: 'artist' },
+  title: `Song ${n}`,
+  artist: 'Artist',
+  manifestURL: `${origin}/v0/releases/${uuid(n)}/manifest`,
+  manifestDigest: 'a'.repeat(64),
+  charts: [summary(n)],
+});
+const offered = (n: number): OfferedEntry => ({ issuer: origin, entry: entryOf(n) });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const HEADER_URL = 'https://table.example/header.json';
+const DATA_URL = 'https://table.example/data.json';
+const LABELS = { courses: 'Courses', loading: 'Loading…', noLevel: 'No level' };
+const NO_CHARTS = { bySHA256: () => undefined, byMD5: () => undefined };
+
+describe('tableSongKey and tableLevels', () => {
+  test('know a chart by its SHA-256, else its MD5', () => {
+    expect(tableSongKey({ md5: md5(1), sha256: 'f'.repeat(64) })).toBe('f'.repeat(64));
+    expect(tableSongKey({ md5: md5(1) })).toBe(md5(1));
+  });
+
+  test("group the songs by level, in the table's order, then as the song list names the others", () => {
+    const songs = [
+      { level: '2', md5: md5(1) },
+      { level: '?', md5: md5(2) },
+      { level: '1', md5: md5(3) },
+      { level: '2', md5: md5(4) },
+    ];
+    expect(tableLevels(songs, ['1', '2', '3']).map(({ level, songs: listed }) => [level, listed.length])).toEqual([
+      ['1', 1],
+      ['2', 2],
+      ['?', 1],
+    ]);
+  });
+});
+
+describe('findTableChartEntries', () => {
+  test("asks by SHA-256, then MD5, and resolves each Distribution's newest release", async () => {
+    const urls: string[] = [];
+    const items = [
+      { chartId: uuid(101), release: { id: uuid(1), distributionId: uuid(201) } },
+      { chartId: uuid(101), release: { id: uuid(9), distributionId: uuid(201) } },
+      { chartId: uuid(102), release: { id: uuid(2), distributionId: uuid(202) } },
+    ];
+    const resolve = vi.fn(async (id: string) => (id.includes(uuid(2)) ? undefined : offered(1)));
+    const found = await findTableChartEntries({ md5: md5(1), sha256: 'f'.repeat(64) }, origin, {
+      fetch: (async (url: string) => {
+        urls.push(url);
+        return json({ items: url.includes('sha256') ? [] : items });
+      }) as typeof fetch,
+      resolve,
+    });
+    expect(urls.map((url) => new URL(url).search)).toEqual([`?sha256=${'f'.repeat(64)}`, `?md5=${md5(1)}`]);
+    expect(resolve.mock.calls.map(([id]) => id)).toEqual([
+      registryChartRowId(origin, uuid(1), uuid(101)),
+      registryChartRowId(origin, uuid(2), uuid(102)),
+    ]);
+    expect(found).toEqual([offered(1)]);
+  });
+
+  test('says so when the Registry does not answer', async () => {
+    await expect(
+      findTableChartEntries({ md5: md5(1) }, origin, { fetch: (async () => json({}, 503)) as typeof fetch }),
+    ).rejects.toThrow('HTTP 503');
+  });
+});
+
+function tables(find: TableChartsDeps['find'], songs: unknown[]) {
+  const catalog = new RegistryCatalogCharts();
+  const relist = vi.fn(async () => undefined);
+  const charts = new TableCharts({
+    fetchText: () => async (url) => {
+      if (url !== DATA_URL) throw new Error(`404 ${url}`);
+      return JSON.stringify(songs);
+    },
+    origin: () => origin,
+    find,
+    listEntries: (entries) => catalog.listTableCharts(entries),
+    rowOf: (id) => catalog.rowOf(id),
+    relist,
+    warn: () => undefined,
+  });
+  charts.install(HEADER_URL, { label: 'Table', dataURL: DATA_URL, symbol: '★', levelOrder: ['1'] });
+  return { charts, catalog, relist };
+}
+
+const levelCharts = (folders: LibraryFolder[], level = 0): readonly LibraryChart[] =>
+  folders[0]!.folders![level]!.charts;
+
+describe('TableCharts', () => {
+  test("reads a table's song list when its folder is opened, then lists its levels and courses", async () => {
+    const { charts, relist } = tables(vi.fn(), [{ level: 1, md5: md5(1), title: 'One' }]);
+    const course = { label: 'Table', kind: 'difficulty-table' as const, charts: [], courses: [{} as never] };
+    const unread = charts.folders(NO_CHARTS, new Map([['Table', course]]), LABELS);
+    expect(unread[0]).toMatchObject({ label: 'Table', moreId: `${TABLE_SONGS_MORE_PREFIX}${HEADER_URL}` });
+    expect(unread[0]!.folders!.map((folder) => folder.label)).toEqual(['Courses']);
+    expect(charts.more('registry-newest')).toBe(false);
+    expect(charts.more(`${TABLE_SONGS_MORE_PREFIX}${HEADER_URL}`)).toBe(true);
+    expect(charts.folders(NO_CHARTS, new Map(), LABELS)[0]!.loading).toEqual({ label: 'Loading…' });
+    await vi.waitFor(() => expect(charts.loadedSongIndex(DATA_URL)).toBeDefined());
+    expect(relist).toHaveBeenCalled();
+    const read = charts.folders(NO_CHARTS, new Map([['Table', course]]), LABELS);
+    expect(read[0]!.moreId).toBeUndefined();
+    expect(read[0]!.folders!.map((folder) => folder.label)).toEqual(['★1', 'Courses']);
+  });
+
+  test("lists the library's chart, the Registry's one to try, one to pick, and one found nowhere", async () => {
+    const songs = [1, 2, 3, 4].map((n) => ({ level: 1, md5: md5(n), title: `Song ${n}` }));
+    const find = vi.fn(async (song: { md5?: string }) =>
+      song.md5 === md5(2) ? [offered(2)] : song.md5 === md5(3) ? [offered(3), offered(5)] : [],
+    );
+    const { charts, relist } = tables(find, songs);
+    await charts.songIndex(DATA_URL);
+    const own = { id: 'local' } as LibraryChart;
+    const lookup = { bySHA256: () => undefined, byMD5: (hash: string) => (hash === md5(1) ? own : undefined) };
+    const before = levelCharts(charts.folders(lookup, new Map(), LABELS));
+    expect(before[0]).toBe(own);
+    expect(before.slice(1).map((chart) => chart.availability)).toEqual(['looking', 'looking', 'looking']);
+    relist.mockClear();
+    await charts.lookUp(before[1]!);
+    expect(find).toHaveBeenCalledTimes(3);
+    expect(relist).toHaveBeenCalledTimes(1);
+    const after = levelCharts(charts.folders(lookup, new Map(), LABELS));
+    expect(after[1]).toMatchObject({ id: registryChartRowId(origin, uuid(2), uuid(102)), availability: 'trial' });
+    expect(after[2]).toMatchObject({ id: `table:${md5(3)}`, availability: 'candidates' });
+    expect(after[3]).toMatchObject({ id: `table:${md5(4)}`, availability: 'unresolved', title: 'Song 4' });
+    expect(charts.choiceOf(after[2]!)?.entries).toEqual([offered(3), offered(5)]);
+    expect(charts.choiceOf(after[3]!)).toEqual({ song: { level: '1', md5: md5(4), title: 'Song 4' }, entries: [] });
+    // Each chart is asked once a session.
+    await charts.lookUp(after[3]!);
+    expect(find).toHaveBeenCalledTimes(3);
+    // The release picked stands for the chart from then on.
+    await charts.choose(charts.choiceOf(after[2]!)!.song, offered(5));
+    const picked = levelCharts(charts.folders(lookup, new Map(), LABELS));
+    expect(picked[2]).toMatchObject({ id: registryChartRowId(origin, uuid(5), uuid(105)), availability: 'trial' });
+  });
+
+  test('asks again for a chart the Registry did not answer for', async () => {
+    const find = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const { charts } = tables(find, [{ level: 1, md5: md5(1) }]);
+    await charts.songIndex(DATA_URL);
+    const [row] = levelCharts(charts.folders(NO_CHARTS, new Map(), LABELS));
+    await charts.lookUp(row!);
+    expect(levelCharts(charts.folders(NO_CHARTS, new Map(), LABELS))[0]!.availability).toBe('looking');
+    await charts.lookUp(row!);
+    expect(find).toHaveBeenCalledTimes(2);
+  });
+});

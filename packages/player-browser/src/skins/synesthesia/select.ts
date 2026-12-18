@@ -355,8 +355,13 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         (portrait
           ? this.renderPortraitRow(frame, entry, entryIndex, slot, listWidth)
           : this.renderRow(frame, entry, entryIndex, slot, listWidth)) || needsFrame;
+      // A folder being read, a course with a stage missing and a table's chart not found are drawn faint.
       const disabled =
-        entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !canStartCourse(entry.course);
+        entry.kind === 'folder'
+          ? entry.folder.disabled
+          : entry.kind === 'course'
+            ? !canStartCourse(entry.course)
+            : entry.chart.availability === 'unresolved' || entry.chart.availability === 'looking';
       fadeChildrenFrom(frame.layer, from, disabled ? alpha * DISABLED_ROW_ALPHA : alpha);
     }
     const visible = this.activeCard !== undefined;

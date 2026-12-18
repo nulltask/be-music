@@ -17,6 +17,14 @@ export interface TableSongLinks {
   namePack?: string;
 }
 
+/** One song of a table's song list: its level, the hashes of its chart file (lower-case hex), and its links. */
+export interface TableSong extends TableSongLinks {
+  /** The level as the table writes it (`12`, `?`), without the table's symbol. */
+  level: string;
+  md5?: string;
+  sha256?: string;
+}
+
 /** A table's songs by chart-file hash: lower-case MD5 and SHA-256 hex. */
 export type TableSongIndex = ReadonlyMap<string, TableSongLinks>;
 
@@ -61,26 +69,31 @@ function hashKey(value: unknown): string | undefined {
 }
 
 /**
- * Reads a difficulty table's song list (the JSON array behind `data_url`) into its songs' links by MD5 and SHA-256.
- * Entries without a valid hash are skipped, as are links that are not absolute http(s) URLs. A text that is not a JSON
- * array gives an empty index.
+ * Reads a difficulty table's song list (the JSON array behind `data_url`), in its order. Entries without a valid hash
+ * are skipped, as are links that are not absolute http(s) URLs. A text that is not a JSON array gives no songs.
  */
-export function parseTableSongIndex(text: string): Map<string, TableSongLinks> {
-  const index = new Map<string, TableSongLinks>();
+export function parseTableSongs(text: string): TableSong[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text.replace(/^﻿/u, ''));
+    parsed = JSON.parse(text.replace(/^\uFEFF/u, ''));
   } catch {
-    return index;
+    return [];
   }
-  if (!Array.isArray(parsed)) return index;
+  if (!Array.isArray(parsed)) return [];
+  const songs: TableSong[] = [];
   for (const entry of parsed) {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue;
     const record = entry as Record<string, unknown>;
-    const keys = [hashKey(record.md5), hashKey(record.sha256)].filter((key) => key !== undefined);
-    if (keys.length === 0) continue;
-    const links: TableSongLinks = {};
-    const fields: [keyof TableSongLinks, string | undefined][] = [
+    // A hash is an MD5 or a SHA-256 by its length, whichever field a table writes it in.
+    const hashes = [hashKey(record.md5), hashKey(record.sha256)];
+    const md5 = hashes.find((hash) => hash?.length === 32);
+    const sha256 = hashes.find((hash) => hash?.length === 64);
+    if (md5 === undefined && sha256 === undefined) continue;
+    const level = typeof record.level === 'number' ? String(record.level) : (nonEmpty(record.level) ?? '');
+    const song: TableSong = { level };
+    const fields: [keyof TableSong, string | undefined][] = [
+      ['md5', md5],
+      ['sha256', sha256],
       ['title', nonEmpty(record.title)],
       ['artist', nonEmpty(record.artist)],
       ['url', webURL(record.url)],
@@ -89,14 +102,29 @@ export function parseTableSongIndex(text: string): Map<string, TableSongLinks> {
       ['urlPack', webURL(record.url_pack)],
       ['namePack', nonEmpty(record.name_pack)],
     ];
-    for (const [field, value] of fields) if (value !== undefined) links[field] = value;
-    // The first entry for a hash wins, as a table lists each chart once.
-    for (const key of keys) if (!index.has(key)) index.set(key, links);
+    for (const [field, value] of fields) if (value !== undefined) song[field] = value;
+    songs.push(song);
+  }
+  return songs;
+}
+
+/** A table's songs by their MD5 and SHA-256: the first song listed for a hash wins, as a table lists each chart once. */
+export function tableSongIndexOf(songs: readonly TableSong[]): Map<string, TableSongLinks> {
+  const index = new Map<string, TableSongLinks>();
+  for (const song of songs) {
+    const { level: _level, md5, sha256, ...links } = song;
+    for (const key of [md5, sha256]) if (key !== undefined && !index.has(key)) index.set(key, links);
   }
   return index;
 }
 
-function linksOf(song: TableSongLinks | undefined): MissingStageLink[] {
+/** Reads a difficulty table's song list into its songs' links by MD5 and SHA-256 ({@link parseTableSongs}). */
+export function parseTableSongIndex(text: string): Map<string, TableSongLinks> {
+  return tableSongIndexOf(parseTableSongs(text));
+}
+
+/** The pages a table names for one of its songs: its download page, its chart's page and its pack, once each. */
+export function tableSongLinks(song: TableSongLinks | undefined): MissingStageLink[] {
   if (song === undefined) return [];
   const links: MissingStageLink[] = [];
   const add = (kind: MissingStageLink['kind'], href: string | undefined, name?: string): void => {
@@ -125,7 +153,7 @@ export function describeMissingCourseStages(course: LibraryCourse, songs?: Table
       stage: index + 1,
       title,
       ...(song?.artist !== undefined ? { artist: song.artist } : {}),
-      links: linksOf(song),
+      links: tableSongLinks(song),
     });
   });
   return missing;

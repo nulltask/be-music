@@ -51,13 +51,7 @@ import {
   readTableHeaderFile,
   rememberCourseTableURL,
 } from '../course-table-import.ts';
-import {
-  describeMissingCourseStages,
-  parseTableSongIndex,
-  withTableSongTitles,
-  type MissingCourseStage,
-  type TableSongIndex,
-} from '../course-table-songs.ts';
+import { describeMissingCourseStages, withTableSongTitles, type MissingCourseStage } from '../course-table-songs.ts';
 import type { CourseDefinition } from '@be-music/player-engine/course';
 import { navigationAfterDrop } from '../drop-navigation.ts';
 import {
@@ -109,7 +103,8 @@ import {
   catalogEntryRoute,
   type RegistryRoute,
 } from './registry-folders.ts';
-import { RegistryExplore } from './registry-offer.ts';
+import { pageRegistryOrigin, RegistryExplore } from './registry-offer.ts';
+import { findTableChartEntries, TableCharts } from './table-charts.ts';
 import { pageRemoteCacheStore } from './remote-cache.ts';
 import type { TableFetchText } from '@be-music/player-engine/course';
 import { BemuseSongExtrasRegistry } from '../bemuse-song-extras.ts';
@@ -232,10 +227,16 @@ export class LibraryService {
   private readonly courseTableListeners = new Set<() => void>();
   /** The song list (`data_url`) of the difficulty table each imported course came from. */
   private readonly courseTableDataURLs = new WeakMap<CourseDefinition, string>();
-  /** Table song lists being fetched or fetched this session, by URL: fetched once, when a course of the table needs it. */
-  private readonly tableSongIndexes = new Map<string, Promise<TableSongIndex>>();
-  /** The table song lists that arrived, by URL, whose titles the course folders show. */
-  private readonly loadedSongIndexes = new Map<string, TableSongIndex>();
+  /** The difficulty tables' levels and charts, and their song lists (`data_url`), read once a session. */
+  public readonly tableCharts: TableCharts = new TableCharts({
+    fetchText: () => this.tableFetchText(),
+    origin: pageRegistryOrigin,
+    find: (song, origin) => findTableChartEntries(song, origin),
+    listEntries: (entries) => this.catalogCharts.listTableCharts(entries),
+    rowOf: (id) => this.catalogCharts.rowOf(id),
+    relist: () => this.relistCourseFolders(),
+    warn: (message, error) => dropLog.warn(message, error),
+  });
   /** The Registry releases that deliver the stages the courses of tables on the Registry miss. */
   private readonly registryStages = new RegistryCourseStages();
   /**
@@ -785,15 +786,22 @@ export class LibraryService {
     return imported;
   }
 
-  private installCourseTable(url: string, { group, dataURL }: ImportedCourseTable): void {
+  private installCourseTable(url: string, { group, dataURL, symbol, levelOrder }: ImportedCourseTable): void {
     const previous = this.courseTableLabels.get(url);
     if (previous !== undefined && previous !== group.label) {
       this.courseGroups = this.courseGroups.filter(({ label }) => label !== previous);
     }
     if (dataURL !== undefined) for (const course of group.courses) this.courseTableDataURLs.set(course, dataURL);
     this.registryStages.addTable(url, group.courses);
-    this.courseGroups = mergeCourseGroup(this.courseGroups, group);
+    // A table that only lists charts has no courses for the LR2 and beatoraja screens to list.
+    if (group.courses.length > 0) this.courseGroups = mergeCourseGroup(this.courseGroups, group);
     this.courseTableLabels.set(url, group.label);
+    this.tableCharts.install(url, {
+      label: group.label,
+      ...(dataURL === undefined ? {} : { dataURL }),
+      ...(symbol === undefined ? {} : { symbol }),
+      ...(levelOrder === undefined ? {} : { levelOrder }),
+    });
   }
 
   /** Calls `listener` whenever a difficulty table imports or is removed; returns the unsubscribe. */
@@ -819,6 +827,7 @@ export class LibraryService {
     const label = this.courseTableLabels.get(url);
     if (label === undefined) return;
     this.courseTableLabels.delete(url);
+    this.tableCharts.remove(url);
     this.notifyCourseTableListeners();
     if ([...this.courseTableLabels.values()].includes(label)) return;
     this.courseGroups = this.courseGroups.filter((group) => group.label !== label);
@@ -844,7 +853,7 @@ export class LibraryService {
    */
   public async findMissingCourseStages(course: LibraryCourse): Promise<MissingCourseStage[]> {
     const dataURL = this.courseTableDataURLs.get(course.definition);
-    const songs = dataURL !== undefined ? await this.tableSongIndex(dataURL) : undefined;
+    const songs = dataURL !== undefined ? await this.tableCharts.songIndex(dataURL) : undefined;
     return describeMissingCourseStages(course, songs);
   }
 
@@ -856,36 +865,8 @@ export class LibraryService {
   public async titleMissingCourseStages(course: LibraryCourse): Promise<void> {
     if (course.playable || course.random !== undefined) return;
     const dataURL = this.courseTableDataURLs.get(course.definition);
-    if (dataURL === undefined || this.loadedSongIndexes.has(dataURL)) return;
-    await this.tableSongIndex(dataURL);
-  }
-
-  /**
-   * A difficulty table's song list, fetched through the proxy once and kept for the session; `undefined` when it cannot
-   * be fetched, which is asked again next time. The first time a list arrives, the course folders are listed again with
-   * its titles.
-   */
-  private async tableSongIndex(dataURL: string): Promise<TableSongIndex | undefined> {
-    const loaded = this.loadedSongIndexes.get(dataURL);
-    if (loaded !== undefined) return loaded;
-    let pending = this.tableSongIndexes.get(dataURL);
-    if (pending === undefined) {
-      pending = this.tableFetchText()(dataURL).then(parseTableSongIndex);
-      this.tableSongIndexes.set(dataURL, pending);
-    }
-    let songs: TableSongIndex;
-    try {
-      songs = await pending;
-    } catch (error) {
-      this.tableSongIndexes.delete(dataURL);
-      dropLog.warn(`course table song list failed: ${dataURL}`, error);
-      return undefined;
-    }
-    if (!this.loadedSongIndexes.has(dataURL)) {
-      this.loadedSongIndexes.set(dataURL, songs);
-      await this.relistCourseFolders();
-    }
-    return songs;
+    if (dataURL === undefined || this.tableCharts.loadedSongIndex(dataURL) !== undefined) return;
+    await this.tableCharts.songIndex(dataURL);
   }
 
   /**
@@ -897,7 +878,9 @@ export class LibraryService {
     // Only a course with fixed stages finds its charts by hash. Without one, hashing every chart (reading each file
     // again) would only slow the drop down; a chart is still hashed when its record or replay needs it.
     const needsHashes =
-      this.courseGroups.some((group) => group.courses.length > 0) || this.courseMaker.courses.length > 0;
+      this.courseGroups.some((group) => group.courses.length > 0) ||
+      this.courseMaker.courses.length > 0 ||
+      this.tableCharts.hasSongs;
     const hashed = needsHashes
       ? await Promise.all(
           this.collection.charts.map(async (chartEntry) => ({
@@ -927,6 +910,11 @@ export class LibraryService {
       routes: this.registryRoutes,
       ...this.kept.sources(),
       explore: this.explore.sources(),
+      tableFolders: this.tableCharts.folders(
+        lookup,
+        new Map(listed.map((folder) => [folder.label, folder])),
+        playerText().selectCategories,
+      ),
       copy: playerText().selectCategories,
     });
     this.collection = { ...this.collection, courseFolders, categories };
@@ -945,7 +933,7 @@ export class LibraryService {
   /** A course with its missing stages titled by its table's song list, once the list has arrived. */
   private withSongTitles(course: LibraryCourse): LibraryCourse {
     const dataURL = this.courseTableDataURLs.get(course.definition);
-    const songs = dataURL !== undefined ? this.loadedSongIndexes.get(dataURL) : undefined;
+    const songs = dataURL !== undefined ? this.tableCharts.loadedSongIndex(dataURL) : undefined;
     return songs !== undefined ? withTableSongTitles(course, songs) : course;
   }
 
@@ -1310,31 +1298,12 @@ export class LibraryService {
       ...[...servers].map((url) => this.loadBemuseServer(url, this.remoteRefreshedSince, signal)),
       ...(tables.length > 0 ? [this.importCourseTables(tables, false, { relist: false, signal })] : []),
     ]);
-    await this.readTableSongIndexesAgain(signal);
+    if (await this.tableCharts.readAgain(this.tableFetchText(undefined, signal), signal)) {
+      await this.refreshCourseFolders(signal);
+    }
     signal.throwIfAborted();
     await this.showStartupLibrary();
     this.setStatus(describeChartCollection(this.collection));
-  }
-
-  /** Reads the song lists of this visit again (after a reload), keeping each list in use until its new one is in. */
-  private async readTableSongIndexesAgain(signal: AbortSignal): Promise<void> {
-    const dataURLs = [...this.loadedSongIndexes.keys()];
-    this.tableSongIndexes.clear();
-    const fetchText = this.tableFetchText(undefined, signal);
-    const read = await Promise.all(
-      dataURLs.map(async (dataURL) => {
-        try {
-          return [dataURL, parseTableSongIndex(await fetchText(dataURL))] as const;
-        } catch (error) {
-          signal.throwIfAborted();
-          dropLog.warn(`course table song list failed: ${dataURL}`, error);
-          return undefined;
-        }
-      }),
-    );
-    signal.throwIfAborted();
-    for (const entry of read) if (entry !== undefined) this.loadedSongIndexes.set(entry[0], entry[1]);
-    if (read.some((entry) => entry !== undefined)) await this.refreshCourseFolders(signal);
   }
 
   /**

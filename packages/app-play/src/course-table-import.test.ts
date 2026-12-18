@@ -167,9 +167,20 @@ describe('importCourseTable', () => {
     expect(imported.group.courses.map((course) => course.name)).toEqual(['ex0']);
   });
 
-  test('rejects a table without courses', async () => {
+  test('reads a table that only lists charts, with its symbol and levels', async () => {
+    const header = '{"name":"Songs","symbol":"★","data_url":"data.json","level_order":[1,2]}';
+    const imported = await importCourseTable('https://example.com/h.json', async () => header);
+    expect(imported).toMatchObject({
+      dataURL: 'https://example.com/data.json',
+      symbol: '★',
+      levelOrder: ['1', '2'],
+      group: { label: 'Songs', courses: [] },
+    });
+  });
+
+  test('rejects a table with neither courses nor a song list', async () => {
     await expect(importCourseTable('https://example.com/h.json', async () => '{"name":"Empty"}')).rejects.toThrow(
-      /no course/u,
+      /no chart/u,
     );
   });
 

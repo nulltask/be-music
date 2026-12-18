@@ -48,6 +48,11 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   opened lately; Level groups the library by `#PLAYLEVEL` as written (`levelFolders`) and Records by best clear lamp
   (`recordFolders`). Difficulty tables, Packages, Creators, Sources and Courses list the host's folders as given
   (`LibraryCategorySources`). The categories come in that order, each only when it lists something, Library always.
+- **Charts outside the library.** A chart's `availability` says how one that is not the library's is played: `trial`, a
+  Registry chart tried; `candidates`, a difficulty table's chart several Registry releases deliver; `looking`, one the
+  Registry is being asked for; `unresolved`, one found nowhere. `canStartChart` is `true` for a chart of the library
+  and for a `trial`; deciding any other chart has no outro, and `startSystemSound` plays the cancel cue for it, or none
+  for `candidates`, whose releases the host shows.
 - **Key mode.** `resolveLibraryChartPlayVariant` is the chart's play variant (the lane-mode rule of `@be-music/chart-model`,
   cached per chart; a library loader seeds it with `seedLibraryChartPlayVariant`). `resolveLibraryChartKeyMode` is the
   key mode a key-mode filter lists it under: the one a bmson `mode_hint` names, else the play variant.

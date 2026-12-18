@@ -205,3 +205,16 @@ test("lists the Registry's offer apart from the library, and a subscribed chart 
   expect(store.offeredCharts().starter[0]).toBe(store.charts[0]);
   expect(store.replace([{ issuer, entry }])).toBe(false);
 });
+
+test("marks a row outside the library as tried, and lists a table's chart by its id", () => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
+  expect(store.listTableCharts([{ issuer, entry }])).toBe(true);
+  expect(store.charts).toEqual([]);
+  expect(store.rowOf(id)).toMatchObject({ id, availability: 'trial' });
+  // Once the library lists it, the same row is no longer a trial.
+  expect(store.replace([{ issuer, entry }])).toBe(true);
+  expect(store.rowOf(id)?.availability).toBeUndefined();
+  expect(store.charts[0]).toBe(store.rowOf(id));
+  expect(store.rowOf('registry:none')).toBeUndefined();
+});
