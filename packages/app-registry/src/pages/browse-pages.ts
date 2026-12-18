@@ -4,7 +4,8 @@ import { compactList, compactRow, numberedTitle } from './compact-list.ts';
 import { accountSignInPath } from '@be-music/service-auth-client/social-sign-in';
 import { type AddOnPolicy } from '../db/schema.ts';
 import type { LibraryReason } from '../library/contains.ts';
-import { termsNote, uploadControls } from './draft-pages.ts';
+import { keysLabel, termsNote, uploadControls } from './draft-pages.ts';
+import type { ChartSummary } from '../browse/chart-summary.ts';
 import { pageText } from './text.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import type { ScoreboardChartSummary, ScoreboardChartset } from '@be-music/registry-schema';
@@ -278,7 +279,20 @@ export function artistsBody(locale: Locale, input: ListState & { items: Publishe
   });
 }
 
-/** A track's row in a list: its artist, genre, Publisher and when it was published, then its download and Play buttons. */
+/** What a track's charts offer, as its row says it: the key modes (`7KEY / 14KEY`) and the level span (`Level 3–12`). */
+export function chartSummaryDetails(t: BrowseText, charts: ChartSummary | undefined): (string | null)[] {
+  if (charts === undefined) return [];
+  const { level } = charts;
+  return [
+    charts.modes.length === 0 ? null : charts.modes.map(keysLabel).join(' / '),
+    level === null ? null : `${t.level} ${level.min === level.max ? level.min : `${level.min}–${level.max}`}`,
+  ];
+}
+
+/**
+ * A track's row in a list: its artist, genre, Publisher, key modes, level span and when it was published, then its
+ * download and Play buttons.
+ */
 export type TrackRowItem = TrackListing & {
   addURL: string;
   tryURL: string;
@@ -295,6 +309,7 @@ export function trackRow(locale: Locale, track: TrackRowItem, issuer?: string): 
       track.artist,
       track.genre,
       publisherAnchor(track.publisher, issuer),
+      ...chartSummaryDetails(browseText(locale), track.charts),
       formatRecent(track.publishedAt, locale),
     ],
     end: trackRowActions(browseText(locale), track),
@@ -550,6 +565,8 @@ export interface PublicEntry {
   archives?: TrackRowArchives;
   /** Whether a licensed distributor uploaded the Release on the rights holder's behalf. */
   proxyUpload?: boolean;
+  /** The key modes and level span of the charts the entry lists. */
+  charts?: ChartSummary;
 }
 
 /** The subject of a public page: what it is, its name, and where players follow it. */
@@ -728,6 +745,7 @@ export function publicBody(locale: Locale, input: PublicPageInput): PageContent 
               details: [
                 entry.artist,
                 entry.publisher ? publisherAnchor(entry.publisher, input.issuer) : pkg ? entry.publisherName : null,
+                ...chartSummaryDetails(browse, entry.charts),
               ],
               end: trackRowActions(browse, entry),
             }),
@@ -1018,7 +1036,7 @@ export function trackBody(locale: Locale, input: TrackPageInput): PageContent {
                 titleHint: chart.title ?? track.title,
                 details: [
                   chart.subtitle,
-                  chart.mode,
+                  chart.mode === null ? null : keysLabel(chart.mode),
                   chart.level === null ? null : `${t.level} ${chart.level}`,
                   chart.bpm === null ? null : `${chart.bpm} ${t.bpm}`,
                 ],

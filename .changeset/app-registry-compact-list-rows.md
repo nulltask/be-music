@@ -5,6 +5,8 @@
 Make the rows of every Registry list carry the same information in the same places: details read who, then what, then when; the end of a row reads a count, then a state, then the actions.
 
 - Tracks, Packages, Courses and difficulty tables show when they were last published, and Studio's lists when each work last changed: relative within a week, a date after that.
+- A track's row names its charts' key modes and level span (`7KEY / 14KEY`, `Level 3–12`), in the lists of tracks and on Artist, Team and Package pages.
+- A track page's charts name their key mode the same way (`7KEY`).
 - A Package's row counts its tracks.
 - An Artist or Team with no listed track no longer reads "0 tracks".
 - An Artist's or Team's page lists its Packages, Courses and difficulty tables in the rows their own lists use, without repeating the owner.

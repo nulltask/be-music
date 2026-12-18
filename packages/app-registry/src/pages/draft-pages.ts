@@ -1,4 +1,5 @@
 import { publisherLabel } from './publisher-label.ts';
+import { modeKeys } from '../browse/chart-summary.ts';
 import { actionIcon } from './action-icon.ts';
 import { ARCHIVED_REGISTRATIONS_PATH, archiveButton, restoreButton } from './archive-controls.ts';
 import { compactList, compactRow } from './compact-list.ts';
@@ -520,9 +521,9 @@ function scanStatus(t: PageText, locale: Locale, input: DraftPageInput) {
   }
 }
 
-/** A play mode as its key count (`7` → `7KEY`, `9-pms` → `9KEY`); a mode without one stays as it is. */
+/** A play mode as its key count (`7` → `7KEY`, `9-pms` → `9KEY`, `generic-6` → `6KEY`); a mode without one stays. */
 export function keysLabel(mode: string): string {
-  const keys = /^\d+/.exec(mode)?.[0];
+  const keys = modeKeys(mode);
   return keys === undefined ? mode : `${keys}KEY`;
 }
 
