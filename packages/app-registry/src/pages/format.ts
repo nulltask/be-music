@@ -29,6 +29,23 @@ export function formatDate(iso: string, locale: Locale, dateOnly = false): Templ
   });
 }
 
+/**
+ * When something in a list happened: the browser reads a time within a week as relative (`3 days ago`) and an older
+ * one as a date in the page's language. Without script the UTC date shows.
+ */
+export function formatRecent(iso: string, locale: Locale): TemplateResult {
+  const fallback = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date(iso),
+  );
+  return localTimeTemplate({
+    at: iso,
+    fallback: `${fallback} UTC`,
+    text: fallback,
+    precision: 'recent',
+    locale: intlLocale(locale),
+  });
+}
+
 /** Puts `value` where a message's text would take a string, as `message` words it around it. */
 export function withValue(message: (value: string) => string, value: TemplateResult): TemplateResult {
   const marker = '\u0000';

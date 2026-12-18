@@ -563,6 +563,7 @@ export function createPages() {
     const drafts = await listMyDrafts(c, author.actor, { publisherId: frame.context?.current.id, archived: true });
     const body = archivedDraftsBody(frame.locale, {
       issuer: c.env.AUTH_ISSUER,
+      publisherId: frame.context?.current.id,
       drafts,
       ...(c.req.query('notice') === 'restored' ? { notice: 'restored' } : {}),
     });

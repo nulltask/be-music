@@ -1,5 +1,6 @@
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
+import { ownWorkDetails, ownWorkState } from './studio-row.ts';
 import { compactList, compactRow } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
@@ -79,7 +80,7 @@ export function tablesBody(
         ? html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
             browseText(locale).mine.tables,
-            input.tables.map((table) => myTableRow(locale, table, input.issuer)),
+            input.tables.map((table) => myTableRow(locale, table, input.issuer, input.context?.current.id)),
           )
     }`;
 }
@@ -358,14 +359,21 @@ export function tablePublicBody(
   return { crumbs, body };
 }
 
-/** A difficulty table's row in the author's own list: its owner, then its state; it opens the edit page. */
-export function myTableRow(locale: Locale, table: TableView, issuer: string | undefined): TemplateResult {
-  const shared = packageText(locale);
+/**
+ * A difficulty table's row in the author's own list: its owner (left out in `publisherId`'s own list), visibility and
+ * last change, then its state unless published; it opens the edit page.
+ */
+export function myTableRow(
+  locale: Locale,
+  table: TableView,
+  issuer: string | undefined,
+  publisherId?: string,
+): TemplateResult {
   return compactRow({
     title: entityLabel('table', `${table.symbol} ${table.name}`),
     href: `/tables/${table.id}/edit`,
     titleHint: `${table.symbol} ${table.name}`,
-    details: [publisherLabel(table.owner, issuer)],
-    end: html`<span class="badge" data-variant="secondary">${shared.states[table.state]}</span>`,
+    details: ownWorkDetails(locale, table, issuer, publisherId),
+    end: ownWorkState(locale, table),
   });
 }

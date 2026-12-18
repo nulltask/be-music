@@ -235,7 +235,7 @@ export async function loadPackage(c: AppContext, actor: Actor | null, packageId:
 }
 
 /** A page of public, published Packages whose slug or title contains `q`, newest first (IDs are UUID v7). */
-export async function searchPackages(c: AppContext, query: SearchQuery) {
+export async function searchPackages(c: AppContext, query: SearchQuery & { ownerPublisherId?: string }) {
   const limit = query.limit ?? DEFAULT_PAGE_SIZE;
   const conditions = [`c.state = 'published'`, `c.visibility = 'public'`, `p.status = 'active'`];
   const params: string[] = [];
@@ -244,6 +244,10 @@ export async function searchPackages(c: AppContext, query: SearchQuery) {
     const search = searchTextCondition('c', 'packages_search', normalized);
     conditions.push(search.sql);
     params.push(search.param);
+  }
+  if (query.ownerPublisherId !== undefined) {
+    conditions.push('c.owner_publisher_id = ?');
+    params.push(query.ownerPublisherId);
   }
   if (query.cursor !== undefined) {
     conditions.push('c.id < ?');

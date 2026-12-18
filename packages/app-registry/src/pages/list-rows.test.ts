@@ -1,0 +1,117 @@
+import { renderHTML } from '@be-music/service-web-theme/server';
+import { describe, expect, test } from 'vite-plus/test';
+import type { CourseView } from '../courses/courses.ts';
+import type { PackageView } from '../packages/packages.ts';
+import type { TableView } from '../tables/tables.ts';
+import { artistRow, courseRow, packageRow, tableRow } from './browse-pages.ts';
+import { myCourseRow } from './course-pages.ts';
+import { draftRow } from './draft-pages.ts';
+import { myPackageRow } from './package-pages.ts';
+import { myTableRow } from './table-pages.ts';
+
+const owner = { id: 'p-1', kind: 'artist', slug: 'ann', name: 'Ann' } as const;
+const at = '2026-10-13T20:00:00.000Z';
+
+const pkg: PackageView & { downloads: []; playURL: string; tracks: number } = {
+  id: 'k-1',
+  slug: 'mix',
+  title: 'Mix',
+  description: '',
+  visibility: 'unlisted',
+  state: 'published',
+  owner,
+  currentEdition: { id: 'e-1', revision: 2, digest: 'd', publishedAt: at },
+  catalogURL: null,
+  bemuseURL: null,
+  createdAt: at,
+  updatedAt: at,
+  downloads: [],
+  playURL: 'https://play.example/add',
+  tracks: 3,
+};
+
+const table: TableView = {
+  id: 't-1',
+  slug: 'insane',
+  name: 'Insane',
+  symbol: '★',
+  visibility: 'public',
+  state: 'draft',
+  owner,
+  currentRevision: { id: 'r-1', revision: 1, digest: 'd', entries: 5, publishedAt: at },
+  tableURL: null,
+  createdAt: at,
+  updatedAt: at,
+};
+
+const course = {
+  id: 'c-1',
+  slug: 'dan',
+  name: 'Dan',
+  kind: 'dan',
+  visibility: 'private',
+  state: 'yanked',
+  owner,
+  currentRevision: null,
+  createdAt: at,
+  updatedAt: at,
+} as unknown as CourseView;
+
+const dates = (row: string) => row.match(/precision="recent"/g)?.length ?? 0;
+
+describe('public list rows', () => {
+  test('a Package names its owner, Edition and its date, and counts its tracks', () => {
+    const row = renderHTML(packageRow('en', pkg));
+    expect(row).toContain('href="/artists/ann"');
+    expect(row).toContain('3 tracks');
+    expect(dates(row)).toBe(1);
+  });
+
+  test('a row on its owner’s page leaves the owner out', () => {
+    expect(renderHTML(packageRow('en', pkg, undefined, owner.id))).not.toContain('href="/artists/ann"');
+    expect(renderHTML(tableRow('en', table, undefined, owner.id))).not.toContain('href="/artists/ann"');
+    expect(renderHTML(courseRow('en', { ...course, playURL: '' }, undefined, owner.id))).not.toContain(
+      'href="/artists/ann"',
+    );
+  });
+
+  test('a difficulty table shows when its revision was published', () => {
+    expect(dates(renderHTML(tableRow('en', table)))).toBe(1);
+  });
+
+  test('an Artist with no listed track does not say 0 tracks', () => {
+    expect(renderHTML(artistRow('en', { ...owner, tracks: 0 }))).not.toContain('0 tracks');
+    expect(renderHTML(artistRow('en', { ...owner, tracks: 2 }))).toContain('2 tracks');
+  });
+});
+
+describe('Studio list rows', () => {
+  test('a published work shows its visibility and last change, and no state badge', () => {
+    const row = renderHTML(myPackageRow('en', pkg, undefined));
+    expect(row).toContain('Unlisted');
+    expect(row).not.toContain('Published');
+    expect(row).not.toContain('class="badge"');
+    expect(dates(row)).toBe(1);
+  });
+
+  test('a draft or taken-down work keeps its badge', () => {
+    expect(renderHTML(myTableRow('en', table, undefined))).toMatch(/class="badge"[^>]*>Draft</);
+    expect(renderHTML(myCourseRow('en', course, undefined))).toMatch(/class="badge"[^>]*>Taken down</);
+    expect(renderHTML(myCourseRow('en', course, undefined))).toContain('Private');
+  });
+
+  test('the current Publisher’s own lists leave the owner out', () => {
+    expect(renderHTML(myPackageRow('en', pkg, undefined))).toContain('Ann');
+    expect(renderHTML(myPackageRow('en', pkg, undefined, owner.id))).not.toContain('Ann');
+    const draft = {
+      id: 'd-1',
+      publisher: { id: owner.id, kind: 'artist', slug: 'ann', displayName: 'Ann' },
+      state: 'READY',
+      generation: 1,
+      title: 'Song',
+      updatedAt: at,
+    } as const;
+    expect(renderHTML(draftRow('en', draft, undefined))).toContain('Ann');
+    expect(renderHTML(draftRow('en', draft, undefined, undefined, owner.id))).not.toContain('Ann');
+  });
+});

@@ -2,7 +2,8 @@ import { scoreboardChartURL, scoreboardCourseURL } from '../http/scoreboard-orig
 import { courseExports } from './course-exports.ts';
 import { publisherLabel } from './publisher-label.ts';
 import { actionIcon } from './action-icon.ts';
-import { compactList, compactRow } from './compact-list.ts';
+import { ownWorkDetails, ownWorkState } from './studio-row.ts';
+import { compactList, compactRow, numberedTitle } from './compact-list.ts';
 import { createRegistrationDialog } from './create-registration-dialog.ts';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
@@ -90,7 +91,7 @@ export function coursesBody(
         ? html`<p class="text-muted-foreground">${t.none}</p>`
         : compactList(
             browseText(locale).mine.courses,
-            input.courses.map((course) => myCourseRow(locale, course, input.issuer)),
+            input.courses.map((course) => myCourseRow(locale, course, input.issuer, input.context?.current.id)),
           )
     }`;
 }
@@ -344,8 +345,7 @@ export function coursePublicBody(
         const link = input.chartLinks?.of(stage);
         const title = stage.title ?? link?.trackTitle ?? '';
         return compactRow({
-          title: html`<span class="me-1 tabular-nums">${index + 1}.</span
-            >${link === undefined ? title : entityLabel('track', title)}`,
+          title: numberedTitle(index + 1, link === undefined ? title : entityLabel('track', title)),
           href: link?.href,
           titleHint: title,
           details: [stage.artist],
@@ -382,15 +382,21 @@ export function coursePublicBody(
   return { crumbs, body };
 }
 
-/** A Course's row in the author's own list: its kind and owner, then its state; it opens the edit page. */
-export function myCourseRow(locale: Locale, course: CourseView, issuer: string | undefined): TemplateResult {
-  const t = courseText(locale);
-  const shared = packageText(locale);
+/**
+ * A Course's row in the author's own list: its kind, owner (left out in `publisherId`'s own list), visibility and last
+ * change, then its state unless published; it opens the edit page.
+ */
+export function myCourseRow(
+  locale: Locale,
+  course: CourseView,
+  issuer: string | undefined,
+  publisherId?: string,
+): TemplateResult {
   return compactRow({
     title: entityLabel('course', course.name),
     href: `/courses/${course.id}/edit`,
     titleHint: course.name,
-    details: [t.kinds[course.kind], publisherLabel(course.owner, issuer)],
-    end: html`<span class="badge" data-variant="secondary">${shared.states[course.state]}</span>`,
+    details: [courseText(locale).kinds[course.kind], ...ownWorkDetails(locale, course, issuer, publisherId)],
+    end: ownWorkState(locale, course),
   });
 }
