@@ -66,7 +66,7 @@ type RecordChart = Pick<LibraryChart, 'chartPath'> & Partial<Pick<LibraryChart, 
 const recordProfiles = new WeakMap<LibraryChart['chart'], { path: string; prefix: string }>();
 
 // Legacy records contain no layout or timing evidence. Leave them intact under the original key.
-function scoreProfile({ chart, chartPath }: RecordChart): string {
+export function scoreProfile({ chart, chartPath }: RecordChart): string {
   if (!chart?.events || !chart.bms) return '';
   const cached = recordProfiles.get(chart);
   if (cached?.path === chartPath) return cached.prefix;
