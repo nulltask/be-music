@@ -6,7 +6,7 @@ import {
   type LoadingOverlayElements,
 } from '../loading-overlay.ts';
 import { FetchStatusError } from './bemuse-fetch.ts';
-import { readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
+import { loadStartedChart, readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
 import type { RegistryReleaseFiles } from './registry-releases.ts';
 
 vi.mock('../loading-overlay.ts', () => ({
@@ -95,5 +95,32 @@ describe('readRegistryReleases', () => {
     progress.mockClear();
     await readRegistryReleases(['a'], { signal, progress }, read);
     expect(progress.mock.calls).toEqual([[1, 4]]);
+  });
+});
+
+describe('loadStartedChart', () => {
+  const run = <T>(work: (load: RegistryLoad) => Promise<T>) =>
+    runRegistryLoad({ what: 'Chart', elements, setStatus: () => {} }, work);
+
+  test('tells a chart read from one that failed and one the player cancelled', async () => {
+    expect(await loadStartedChart(async () => {}, run)).toBeUndefined();
+    expect(await loadStartedChart(() => Promise.reject(new FetchStatusError('HTTP 404', 404)), run)).toEqual({
+      kind: 'not-found',
+      detail: 'HTTP 404',
+    });
+    let signal: AbortSignal | undefined;
+    const cancelled = loadStartedChart((given) => {
+      signal = given;
+      return new Promise(() => {});
+    }, run);
+    offered()!();
+    expect(await cancelled).toBe('cancelled');
+    expect(signal!.aborted).toBe(true);
+  });
+
+  test('shows nothing for a chart read ahead', async () => {
+    expect(await loadStartedChart(async () => {})).toBeUndefined();
+    expect(await loadStartedChart(() => Promise.reject(new Error('x')))).toEqual({ kind: 'other', detail: 'x' });
+    expect(showLoadingOverlay).not.toHaveBeenCalled();
   });
 });

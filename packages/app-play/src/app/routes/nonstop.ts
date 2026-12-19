@@ -165,6 +165,7 @@ export class NonstopRoute {
       if (stage.chart === undefined) continue;
       if (this.library.needsRegistryChart(stage.chart)) {
         const failure = await this.library.loadRegistryChart(stage.chart);
+        if (failure === 'cancelled') return;
         if (failure !== undefined) {
           this.showChartLoadFailure(failure, () => void this.startNonstopCourse(course, options));
           return;
