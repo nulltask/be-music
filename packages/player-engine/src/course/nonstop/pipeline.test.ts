@@ -178,8 +178,9 @@ describe('buildNonstopCourseReplay', () => {
       chartFingerprint: computeChartFingerprint(STAGES[0]!.chart, { chartPath: 'a/a.bms' }),
     });
     expect(second!.played && second!.replay.chart).toMatchObject({ title: 'B', subtitle: '[ANOTHER]' });
-    expect(log.results?.native).toMatchObject({ noteCount: 6, stagesPlayed: 2 });
-    expect(simulateCourseReplay(log, { ruleset: 'lr2' })).toMatchObject({ noteCount: 6, missCount: 0 });
+    // The second stage's charge note counts twice.
+    expect(log.results?.native).toMatchObject({ noteCount: 7, stagesPlayed: 2 });
+    expect(simulateCourseReplay(log, { ruleset: 'lr2' })).toMatchObject({ noteCount: 7, missCount: 0 });
   });
 
   test('lists a stage the run never reached with its facts, hashes and chart fingerprint', async () => {

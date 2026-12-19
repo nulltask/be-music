@@ -1,7 +1,7 @@
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
+import { RULESET_IDS, resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
 import {
   createAutoJudgeState,
   isAutoJudgeSettled,
@@ -14,9 +14,10 @@ import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts
 import type { JudgeCoreEffect } from './judge-core.ts';
 import { createScoreTracker } from './scoring.ts';
 
-/** BPM 240 → one measure per second. A tap on `11` at 1 s, a CN-capable long note on `12` from 1.5 s to 2.5 s. */
-const CHART: BeMusicJSON = (() => {
+/** BPM 240 → one measure per second. A tap on `11` at 1 s, a long note of `lnMode` on `12` from 1.5 s to 2.5 s. */
+function longNoteChart(lnMode?: 1 | 2 | 3 | 4): BeMusicJSON {
   const json = createEmptyJSON('bms');
+  if (lnMode !== undefined) json.bms.lnMode = lnMode;
   json.metadata.bpm = 240;
   json.bms.lnObjs = ['AA'];
   json.events = [
@@ -26,7 +27,9 @@ const CHART: BeMusicJSON = (() => {
     { measure: 3, channel: 'D1', position: [0, 1], value: '01' },
   ];
   return json;
-})();
+}
+
+const CHART = longNoteChart();
 
 function createAuto(ruleset: RulesetId, chart: BeMusicJSON = CHART, omitTraceEffects = false): AutoJudgeState {
   const source = structuredClone(chart);
@@ -58,8 +61,9 @@ function run(
   ruleset: RulesetId,
   ticks: readonly number[],
   omitTraceEffects = false,
+  chart: BeMusicJSON = CHART,
 ): { state: AutoJudgeState; effects: JudgeCoreEffect[] } {
-  const state = createAuto(ruleset, CHART, omitTraceEffects);
+  const state = createAuto(ruleset, chart, omitTraceEffects);
   const effects: JudgeCoreEffect[] = [];
   for (const tick of ticks) {
     runAutoJudgeStep(state, { kind: 'advance', nowSec: tick }, (effect) => effects.push(effect));
@@ -99,30 +103,32 @@ describe('auto judge core', () => {
     });
   });
 
-  test('a long note scores once under an LN style, twice (head and tail) under a charge style', () => {
-    const lr2 = run('lr2', [1.6, 2.4, 2.6]).state;
-    const ____ = run('____', [1.6, 2.4, 2.6]).state;
-    expect(lr2.summary.perfect).toBe(2);
-    expect(____.summary.perfect).toBe(3);
-    expect(isAutoJudgeSettled(lr2)).toBe(true);
+  test.each(RULESET_IDS)('%s: an LN and an HLN score once, a CN and an HCN at the head and the tail', (ruleset) => {
+    const perfects = ([1, 2, 3, 4] as const).map((lnMode) => {
+      const { state } = run(ruleset, [1.6, 2.4, 2.6], false, longNoteChart(lnMode));
+      expect(isAutoJudgeSettled(state)).toBe(true);
+      return state.summary.perfect;
+    });
+    expect(perfects).toEqual([2, 3, 3, 2]);
   });
 
   test("an LN's one judgment lands at the tail; a charge note's head at the head and its tail at the tail", () => {
-    // LR2 plays the long note as an LN, That-Which-Must-Not-Be-Named as a CN.
-    const perfectsAfter = (ruleset: RulesetId, ticks: readonly number[]): number[] => {
-      const state = createAuto(ruleset);
+    const perfectsAfter = (ruleset: RulesetId, lnMode: 1 | 2, ticks: readonly number[]): number[] => {
+      const state = createAuto(ruleset, longNoteChart(lnMode));
       return ticks.map((nowSec) => {
         stepAutoJudge(state, { kind: 'advance', nowSec });
         return state.summary.perfect;
       });
     };
     // The tap at 1 s, the head at 1.5 s, the tail at 2.5 s.
-    expect(perfectsAfter('lr2', [1, 1.5, 2.4, 2.5])).toEqual([1, 1, 1, 2]);
-    expect(perfectsAfter('____', [1, 1.5, 2.4, 2.5])).toEqual([1, 2, 2, 3]);
+    for (const ruleset of RULESET_IDS) {
+      expect(perfectsAfter(ruleset, 1, [1, 1.5, 2.4, 2.5]), ruleset).toEqual([1, 1, 1, 2]);
+      expect(perfectsAfter(ruleset, 2, [1, 1.5, 2.4, 2.5]), ruleset).toEqual([1, 2, 2, 3]);
+    }
   });
 
   test("a charge note's head takes its combo at the head time and its tail at the tail time", () => {
-    const { effects } = run('____', [1, 1.5, 2.5]);
+    const { effects } = run('____', [1, 1.5, 2.5], false, longNoteChart(2));
     const combos = effects.flatMap((effect) =>
       effect.kind === 'combo' ? [[effect.seconds, effect.value, effect.channel]] : [],
     );

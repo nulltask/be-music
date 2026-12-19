@@ -36,7 +36,6 @@ export function reportResolvedRuleset(options: PlayerOptions, ruleset: RulesetCo
   options.onRulesetResolved?.({
     id: ruleset.id,
     rulesetId: ruleset.rulesetId,
-    longNoteStyle: ruleset.longNoteStyle,
     windows: ruleset.windows,
   });
 }

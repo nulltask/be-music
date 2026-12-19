@@ -98,6 +98,8 @@ export function playbackChartPreparationOptions(
     extraNoteDepth: options.extraNoteDepth,
     extraNoteScratch: options.extraNoteScratch,
     longNoteModifierPlacements: options.longNoteModifierPlacements,
+    longNoteOverride: options.longNoteOverride,
+    legacyLongNotes: options.legacyLongNotes,
     mineModifier: options.mineModifier,
     mineModifierPlacements: options.mineModifierPlacements,
     scrollModifier: options.scrollModifier,
@@ -232,7 +234,7 @@ export function assertPreparedChartModifiers(
   playbackChart: PreparedPlaybackChartData,
   options: Pick<
     PlayerOptions,
-    'extraNoteDepth' | 'extraNoteScratch' | 'scrollModifier' | 'longNoteModifier' | 'mineModifier'
+    'extraNoteDepth' | 'extraNoteScratch' | 'scrollModifier' | 'longNoteModifier' | 'longNoteOverride' | 'mineModifier'
   >,
 ): void {
   const extraDepth = clampExtraNoteDepth(options.extraNoteDepth ?? playbackChart.extraNoteDepth ?? 0);
@@ -246,8 +248,8 @@ export function assertPreparedChartModifiers(
     playbackChart.longNoteModifierApplied !== options.longNoteModifier
   )
     throw new RangeError('The shared prepared chart must include the selected long-note modifier.');
-  // Long-note addition builds a chart and is offered under every judge ruleset (#774): the added long notes are judged
-  // as the ruleset's long notes, so ADD CN / ADD HCN keep their CN / HCN distinction only under beatoraja rules.
+  if ((options.longNoteOverride ?? 'AUTO') !== (playbackChart.longNoteOverrideApplied ?? 'AUTO'))
+    throw new RangeError('The shared prepared chart must include the selected Long Note Override.');
   if (options.mineModifier?.startsWith('ADD_') && playbackChart.mineModifierApplied !== options.mineModifier)
     throw new RangeError('The shared prepared chart must include the selected mine modifier.');
 }

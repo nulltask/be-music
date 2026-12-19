@@ -1,3 +1,4 @@
+import { RULESET_IDS } from '../ruleset/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { basicChart, longNoteChart } from './characterization/charts.ts';
 import { command, observePlay, type CharacterizationPlay } from './characterization/harness.ts';
@@ -36,11 +37,14 @@ describe('HCN UI frame facts from the existing judge', () => {
     expect(at(1.2)).toBe(true);
     expect(at(1.6)).toBeUndefined();
   });
-  test('AUTO reports HCNs as gaining; LR2 plain LNs never report HCN state', async () => {
+  test('AUTO and every ruleset report HCNs', async () => {
     const auto = await states({ driver: 'auto', script: [] });
     expect(auto.find((sample) => sample.seconds >= 0.6)?.gaining).toBe(true);
-    const lr2 = await states({ options: { judgeRuleset: 'lr2' } });
-    expect(lr2.every((sample) => sample.gaining === undefined)).toBe(true);
+    for (const judgeRuleset of RULESET_IDS) {
+      const samples = await states({ options: { judgeRuleset } });
+      expect(samples.find((sample) => sample.seconds >= 0.6)?.gaining, judgeRuleset).toBe(true);
+      expect(samples.find((sample) => sample.seconds >= 0.9)?.gaining, judgeRuleset).toBe(false);
+    }
   });
   test('a missed HCN head begins damage only once judged, and a later hold gains again', async () => {
     const samples = await states({ script: [{ atMs: 1000, down: ['11'] }] });

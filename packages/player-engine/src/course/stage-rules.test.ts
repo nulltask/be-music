@@ -6,6 +6,7 @@ import {
   parseBeatorajaCourseData,
   parseLR2CourseFile,
   resolveCourseLaneOptions,
+  resolveCourseLongNoteOverride,
   resolveCourseStagePlaySettings,
   resolveCourseStageSettings,
   resolveLR2GradeCoursePlaySettings,
@@ -241,4 +242,10 @@ test('grade_random keeps RANDOM or a source-qualified S-RANDOM and drops a quali
   expect(
     resolveCourseLaneOptions(['grade_random'], { random1P: 'beatoraja:CONVERGE', random2P: 'OFF', dpFlip: false }),
   ).toEqual({ random1P: 'OFF', random2P: 'OFF', dpFlip: false });
+});
+
+test('a course that sets its long notes plays them without the Long Note Override', () => {
+  expect(resolveCourseLongNoteOverride(['gauge_lr2', 'no_speed'], 'FORCE_HCN')).toBe('FORCE_HCN');
+  for (const constraint of ['ln', 'cn', 'hcn'] as const)
+    expect(resolveCourseLongNoteOverride([constraint], 'FORCE_HCN')).toBe('AUTO');
 });

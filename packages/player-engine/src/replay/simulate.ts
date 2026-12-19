@@ -32,7 +32,6 @@ import {
   judgeWindowLateReachUs,
   longNoteOwesTailMiss,
   preferJudgeCandidate,
-  resolveEffectiveLongNoteMode,
   HCNTickCounter,
   resolveLNEarlyRelease,
   RULESET_JUDGE_NONE,
@@ -53,6 +52,8 @@ import {
   type RulesetConfig,
   type RulesetWindowTables,
 } from './rulesets.ts';
+
+import { withJudgedLongNotes } from './legacy-long-notes.ts';
 
 export type { RulesetId, BeatorajaJudgeAlgorithm, ResolveRulesetOptions } from './rulesets.ts';
 export {
@@ -135,7 +136,7 @@ function simulateReplayWithRuleset(
   ruleset: RulesetId,
   options: Omit<SimulateReplayOptions, 'ruleset'>,
 ): ReplayRulesetResult {
-  replay = replayForPlayer(replay, options.player);
+  replay = withJudgedLongNotes(replayForPlayer(replay, options.player), ruleset);
   const config = resolveRulesetConfig(replay, ruleset, options);
   const endOnFailure =
     options.endOnFailure ??
@@ -191,7 +192,10 @@ export function simulateReplayGaugeSamples(
   }));
   const first = configs[0];
   if (first !== undefined) {
-    new ReplaySimulation(played, first, false, undefined, undefined, { tracks, untilUs }).run();
+    new ReplaySimulation(withJudgedLongNotes(played, ruleset), first, false, undefined, undefined, {
+      tracks,
+      untilUs,
+    }).run();
   }
   return gauges.map((gauge, index) => {
     // The initial marker has always used the full chart, even when the samples are for player 1.
@@ -274,7 +278,7 @@ interface SimNote {
   endTimeUs?: number;
   scratch: boolean;
   isLong: boolean;
-  /** Resolved long-note style for this ruleset (1 LN / 2 CN / 3 HCN). */
+  /** How the note is judged, from its mode: 1 once (LN, HLN), 2 / 3 head and tail (CN, HCN). */
   longStyle?: SimLongStyle;
   /** The gauge ticks while the note passes: an HCN, and a KaleidBeat HLN (which is judged as style 1). */
   hellTicks?: true;
@@ -551,7 +555,7 @@ class ReplaySimulation {
       }
       const isLong =
         note.type === 'long' && typeof note.endTimeUs === 'number' && note.endTimeUs > note.timeUs ? true : false;
-      const playedMode = isLong ? this.resolveLongStyle(note.lnMode ?? this.replay.chart.lnMode) : undefined;
+      const playedMode = isLong ? (note.lnMode ?? this.replay.chart.lnMode) : undefined;
       // An HLN is judged as an LN; only its gauge ticks set it apart.
       const longStyle: SimLongStyle | undefined = playedMode === 4 ? 1 : playedMode;
       const windows = this.config.windowsAt(note.timeUs);
@@ -603,10 +607,6 @@ class ReplaySimulation {
       this.laneList.push(lane);
     }
     return lane;
-  }
-
-  private resolveLongStyle(chartMode: RulesetLongNoteMode): RulesetLongNoteMode {
-    return resolveEffectiveLongNoteMode(this.config.longNoteStyle, chartMode);
   }
 
   // ---- time advancement --------------------------------------------------------------------------------------

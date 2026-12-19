@@ -2,7 +2,7 @@ import { createBeatAtSecondsResolverFromTimingResolver, type ResolvedChart } fro
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { BeatorajaGaugeCategory } from '../ruleset/definitions.ts';
 import type { PracticeGaugePick } from '../ruleset/practice-gauge.ts';
-import { countedLongNoteMode, type RulesetNoteCounts } from '../ruleset/facts.ts';
+import { countRulesetNotesOf, type RulesetNoteCounts } from '../ruleset/facts.ts';
 import { moveNotesToBackground } from './background-notes.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
@@ -211,14 +211,7 @@ export function applyPracticeRange(
   /** Where the earliest long note kept from before the range starts (`carriedLongNotes`), in chart milliseconds. */
   carriedFromMs?: number;
 } {
-  const long = { 1: 0, 2: 0, 3: 0 };
-  let normal = 0;
-  for (const note of notes) {
-    if (note.endSeconds !== undefined && note.endSeconds > note.seconds)
-      long[countedLongNoteMode(note.longNoteMode ?? source.lnMode)] += 1;
-    else normal += 1;
-  }
-  const sourceNotes: RulesetNoteCounts = { normal, long };
+  const sourceNotes: RulesetNoteCounts = countRulesetNotesOf(notes, source.lnMode);
   const before = notes.length + mines.length;
   // TimeLine times are whole milliseconds.
   const msOf = (seconds: number): number => Math.floor(seconds * 1000 + 1e-6);

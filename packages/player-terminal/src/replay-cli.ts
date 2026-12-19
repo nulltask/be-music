@@ -18,7 +18,7 @@ import { isRulesetId, RULESET_IDS } from '@be-music/player-engine/ruleset';
  *
  * The replay is an input replay: the resolved chart, every raw key press / release, and the play settings. Each
  * ruleset simulator replays the same input stream through its own judge windows, note-selection algorithm,
- * long-note semantics, and gauge tables — so one play yields the score it would have earned in each player.
+ * long-note windows and ticks, and gauge tables — so one play yields the score it would have earned in each player.
  */
 
 export interface ReplayCLIArgs {

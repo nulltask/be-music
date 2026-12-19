@@ -11,7 +11,6 @@ import {
   resolveManualJudgmentKind,
   resolveManualTimedJudge,
   resolvePlayableLongNoteMode,
-  resolveRulesetLongNoteMode,
   toUILongNoteMode,
   type PendingAutoLongNoteState,
 } from './judge-rules.ts';
@@ -76,17 +75,12 @@ describe('judge rules', () => {
     expect(resolveLoggedLongNoteMode(longNote)).toBe(3);
   });
 
-  test('the ruleset style decides the played mode and whether the tail scores', () => {
-    const hcn = note(1, { endSeconds: 2, longNoteMode: 3 });
-    const ln = note(1, { endSeconds: 2, longNoteMode: 1 });
-    expect(resolveRulesetLongNoteMode('ln', hcn)).toBe(1);
-    expect(resolveRulesetLongNoteMode('per-note', hcn)).toBe(3);
-    expect(resolveRulesetLongNoteMode('charge', ln)).toBe(2);
-    expect(resolveRulesetLongNoteMode('charge', note(1))).toBeUndefined();
-    expect(longNoteScoresTail('ln', hcn)).toBe(false);
-    expect(longNoteScoresTail('per-note', hcn)).toBe(true);
-    expect(longNoteScoresTail('per-note', ln)).toBe(false);
-    expect(longNoteScoresTail('charge', note(1))).toBe(false);
+  test("the note's own mode decides whether the tail scores", () => {
+    const scores = ([1, 2, 3, 4] as const).map((longNoteMode) =>
+      longNoteScoresTail(note(1, { endSeconds: 2, longNoteMode })),
+    );
+    expect(scores).toEqual([false, true, true, false]);
+    expect(longNoteScoresTail(note(1))).toBe(false);
   });
 
   test('toUILongNoteMode spells the modes for the UI commands', () => {

@@ -100,6 +100,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "HARD",
+        "longNoteSemantics": 1,
         "judgeRuleset": "lr2",
         "endOnFailure": true
       },
@@ -218,7 +219,7 @@
       "last": "1208.333 seconds=1.208333 beat=2.416667"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -295,6 +296,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "HARD",
+        "longNoteSemantics": 1,
         "judgeRuleset": "lr2",
         "endOnFailure": true
       },
@@ -353,7 +355,7 @@
       "last": "1216.667 seconds=1.216667 beat=2.433333"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -400,7 +402,15 @@
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
-      "play": {"inputSources":[],"mode":"auto","autoScratch":false,"gauge":"HARD","judgeRuleset":"lr2","endOnFailure":true},
+      "play": {
+        "inputSources": [],
+        "mode": "auto",
+        "autoScratch": false,
+        "gauge": "HARD",
+        "longNoteSemantics": 1,
+        "judgeRuleset": "lr2",
+        "endOnFailure": true
+      },
       "results": {
         "native": {
           "ruleset": "be-music/native",
@@ -610,7 +620,7 @@
       "last": "5583.333 seconds=5.566667 beat=11.133333"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

@@ -81,7 +81,7 @@
       "generations": ["0.000 generation=1 seconds=2.2 output=0 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -117,8 +117,8 @@
     "outcome": "completed",
     "endedAtMs": 3116.667,
     "summary": {
-      "total": 6,
-      "perfect": 6,
+      "total": 10,
+      "perfect": 10,
       "fast": 0,
       "slow": 0,
       "great": 0,
@@ -126,16 +126,16 @@
       "bad": 0,
       "poor": 0,
       "emptyPoor": 0,
-      "exScore": 12,
+      "exScore": 20,
       "score": 200000,
-      "combo": 6,
-      "maxCombo": 6,
+      "combo": 10,
+      "maxCombo": 10,
       "gauge": {
         "current": 100,
         "max": 100,
         "clearThreshold": 80,
         "initial": 20,
-        "effectiveTotal": 160,
+        "effectiveTotal": 161,
         "cleared": true,
         "type": "GROOVE",
         "survival": false,
@@ -157,24 +157,26 @@
     ],
     "judges": [
       "0.000 READY combo=0 gauge=20",
-      "400.000 PERFECT combo=3 ch=12 gauge=99.999998",
-      "900.000 PERFECT combo=4 ch=16 gauge=100",
-      "1900.000 PERFECT combo=5 ch=15 gauge=100",
-      "1900.000 PERFECT combo=6 ch=14 gauge=100"
+      "400.000 PERFECT combo=5 ch=16 gauge=100",
+      "400.000 PERFECT combo=6 ch=12 gauge=100",
+      "900.000 PERFECT combo=7 ch=14 gauge=100",
+      "900.000 PERFECT combo=8 ch=16 gauge=100",
+      "1900.000 PERFECT combo=9 ch=15 gauge=100",
+      "1900.000 PERFECT combo=10 ch=14 gauge=100"
     ],
     "ui": [
-      "0.000 seek generation=1 seconds=1.6 combo=2 maxCombo=2 exScore=4 gauge=73.333332 judgments=2 last=PERFECT@1.5#2",
+      "0.000 seek generation=1 seconds=1.6 combo=4 maxCombo=4 exScore=8 gauge=84.400002 judgments=4 last=PERFECT@1.5#4",
       "0.000 hold-lane-until-beat 12 beat=4",
-      "0.000 long-note-start 12 beat=2 mode=ln",
+      "0.000 long-note-start 12 beat=2 mode=cn",
       "0.000 clear-poor-bga",
       "400.000 flash-lane 16",
       "400.000 hold-lane-until-beat 16 beat=5",
-      "400.000 long-note-start 16 beat=4 mode=ln",
+      "400.000 long-note-start 16 beat=4 mode=cn",
       "400.000 long-note-end 12 outcome=complete",
       "400.000 release-lane 12",
       "900.000 flash-lane 14",
       "900.000 hold-lane-until-beat 14 beat=7",
-      "900.000 long-note-start 14 beat=5 mode=ln",
+      "900.000 long-note-start 14 beat=5 mode=cn",
       "900.000 long-note-end 16 outcome=complete",
       "900.000 release-lane 16",
       "1900.000 flash-lane 15",
@@ -195,7 +197,7 @@
       "generations": ["0.000 generation=1 seconds=1.6 output=0 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -208,9 +210,9 @@
     "output": [
       "Audio backend: characterization",
       "--- Result ---",
-      "TOTAL  : 6",
-      "GAUGE  : 100.00 / 100.00 CLEAR (TOTAL 160)",
-      "PGREAT : 6",
+      "TOTAL  : 10",
+      "GAUGE  : 100.00 / 100.00 CLEAR (TOTAL 161)",
+      "PGREAT : 10",
       "GREAT  : 0",
       "GOOD   : 0",
       "BAD    : 0",
@@ -218,7 +220,7 @@
       "EMPTY  : 0",
       "FAST   : 0",
       "SLOW   : 0",
-      "EX-SCORE: 12 / 12 (100.00%)",
+      "EX-SCORE: 20 / 20 (100.00%)",
       "SCORE   : 200000 / 200000 (100.00%)"
     ]
   },
@@ -304,7 +306,7 @@
       "generations": ["0.000 generation=1 seconds=2.2 output=0 tempo=1.5"]
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
@@ -398,7 +400,7 @@
       "generations": ["500.000 generation=1 seconds=2.2 output=0 tempo=1"]
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

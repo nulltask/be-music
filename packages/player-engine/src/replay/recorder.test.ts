@@ -345,6 +345,7 @@ describe('replay recorder', () => {
 
     expect(replay.play).toEqual({
       inputSources: [],
+      longNoteSemantics: 1,
       mode: 'manual',
       autoScratch: true,
       gauge: 'HARD',
@@ -391,7 +392,13 @@ describe('replay recorder', () => {
     const recorder = createReplayRecorder(makeRecorderOptions());
     const replay = recorder.finalize({ summary: makeSummary() });
 
-    expect(replay.play).toEqual({ inputSources: [], mode: 'manual', autoScratch: false, gauge: 'GROOVE' });
+    expect(replay.play).toEqual({
+      inputSources: [],
+      longNoteSemantics: 1,
+      mode: 'manual',
+      autoScratch: false,
+      gauge: 'GROOVE',
+    });
     expect(replay.play.aborted).toBeUndefined();
     expect(replay.results?.native).toMatchObject({
       maxCombo: 0,

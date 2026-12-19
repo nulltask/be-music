@@ -99,7 +99,7 @@ test('the live summary follows the effective gauge and restores the original par
       laneMode: '7K',
       lnMode: 1,
       judgeRank: { percent: 75 },
-      notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0 } },
+      notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
     },
     'beatoraja',
     { selectedGauge: 'DEATH', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' },
@@ -136,7 +136,7 @@ function bankConfig(bottom: 'ASSIST-EASY' | 'EASY' | 'GROOVE' = 'ASSIST-EASY') {
       lnMode: 1,
       judgeRank: { percent: 75 },
       total: 300,
-      notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0 } },
+      notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
     },
     'beatoraja',
     { selectedGauge: 'GROOVE', gaugeAutoShift: 'BEST_CLEAR', bottomShiftableGauge: bottom },
@@ -194,7 +194,7 @@ test('dead class gauges do not revive while the remaining family continues acros
       laneMode: '7K',
       lnMode: 1,
       judgeRank: { percent: 75 },
-      notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0 } },
+      notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
     },
     'beatoraja',
     {
@@ -224,7 +224,7 @@ function underConfig(selectedGauge: string, course?: NonNullable<Parameters<type
       lnMode: 1,
       judgeRank: { percent: 75 },
       total: 300,
-      notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0 } },
+      notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
     },
     'beatoraja',
     { selectedGauge, gaugeAutoShift: 'SELECT_TO_UNDER', bottomShiftableGauge: 'GROOVE', ...(course ? { course } : {}) },
@@ -278,7 +278,7 @@ test('LR2 HAZARD needs HP 80 at the end of a single chart; the corrected HAZARD 
     laneMode: '7K',
     lnMode: 1 as const,
     judgeRank: { percent: 75 },
-    notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0 } },
+    notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
   };
   const hazard = (selectedGauge: 'DEATH' | 'DEATH-CORRECTED') => {
     const gauge = new RulesetGauge(resolveRuleset(chart, 'lr2', { selectedGauge }).gauge);

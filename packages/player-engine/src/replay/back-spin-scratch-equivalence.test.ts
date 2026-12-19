@@ -249,16 +249,16 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     expect(judges).toEqual([2, 0, 0, 0, 1]);
   });
 
-  test('lr2: a scratch long note is an LN, settled by its release', async () => {
-    const { judges } = await judge('lr2', 2, [
+  test('lr2: a scratch LN is settled by its release', async () => {
+    const { judges } = await judge('lr2', 1, [
       [1_000_000, 'down', 'shift'],
       [2_000_000, 'up', 'shift'],
     ]);
     expect(judges).toEqual([1, 0, 0, 0, 1]);
   });
 
-  test('lr2: another key’s release lets a scratch LN go, as before', async () => {
-    const { judges } = await judge('lr2', 2, [
+  test('lr2: another key’s release lets a scratch LN go', async () => {
+    const { judges } = await judge('lr2', 1, [
       [1_000_000, 'down', 'shift'],
       [1_100_000, 'down', 'ctrl'],
       [1_200_000, 'up', 'ctrl'],

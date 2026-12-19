@@ -65,6 +65,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
         "aborted": true,
         "abortedAtUs": 0,
         "endOnFailure": true
@@ -137,7 +138,7 @@
     "ui": [],
     "frames": {"count":1,"judged":[],"last":"0.000 seconds=0 beat=0"},
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -208,6 +209,7 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
         "aborted": true,
         "abortedAtUs": 0,
         "endOnFailure": true
@@ -220,7 +222,7 @@
     "ui": [],
     "frames": {"count":1,"judged":[],"last":"0.000 seconds=0 beat=0"},
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",
