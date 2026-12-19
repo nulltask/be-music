@@ -393,6 +393,12 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (options.play.randomDraws !== undefined && options.play.randomDraws.length > 0) {
         play.randomDraws = options.play.randomDraws.map((draw) => ({ ...draw }));
       }
+      // A branch can change both the A6 cues and their effective times during play.
+      if (
+        options.chartOptions &&
+        (Object.keys(options.chartOptions.initial).length || options.chartOptions.cues.length)
+      )
+        chart.chartOptions = structuredClone(options.chartOptions);
       if (options.conditional?.reversal) {
         const point = options.conditional.reversal.point;
         if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
@@ -757,11 +763,6 @@ function buildReplayChart(
   if (resolved.total.value !== undefined) {
     result.total = resolved.total.value;
   }
-  if (
-    options.chartOptions &&
-    (Object.keys(options.chartOptions.initial).length > 0 || options.chartOptions.cues.length > 0)
-  )
-    result.chartOptions = structuredClone(options.chartOptions);
   if (hasChartPlayOptions(options.chartPlayOptions))
     result.chartPlayOptions = structuredClone(options.chartPlayOptions);
   return result;

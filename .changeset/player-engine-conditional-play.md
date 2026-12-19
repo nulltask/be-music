@@ -19,3 +19,5 @@ Rebuild overlapping BPM and STOP changes on the selected path. In practice, keep
 Check replay reversals against the branch choices and timing in the play fingerprint.
 
 Recalculate practice loops when a branch adds or removes a negative BPM. Keep BGM after the reversal silent when seeking.
+
+Apply branch-specific CHANGEOPTION cues on the selected tempo map and save their effective times in replays.
