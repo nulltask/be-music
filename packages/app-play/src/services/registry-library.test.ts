@@ -16,6 +16,8 @@ import {
   readLibraryCatalogs,
   registryCourseDefinition,
   registryCourseOf,
+  subscriptionsToList,
+  type LibrarySubscription,
 } from './registry-library.ts';
 
 const ID = '018bcfe5-6800-7000-8000-000000000010';
@@ -166,6 +168,24 @@ describe('subscription calls', () => {
       answer: { ok: false, failure: 'sign-in-required' },
       paths: [list, session],
     });
+  });
+
+  test('keep what the library lists until the player has signed out', async () => {
+    const listed = [{ type: 'artist', id: ID }] as unknown as LibrarySubscription[];
+    const refused = (session: () => Response) => async (url: string) =>
+      new URL(url, 'http://localhost').pathname === '/api/auth/get-session' ? session() : json({}, 401);
+    const ended = () => new Response('null', { headers: { 'be-music-sign-in': 'available' } });
+    expect(await subscriptionsToList(listed, async () => json({ items: [] }))).toEqual([]);
+    expect(await subscriptionsToList(listed, async () => json({}, 503))).toBe(listed);
+    expect(await subscriptionsToList(listed, async () => json({}, 403))).toEqual([]);
+    expect(
+      await subscriptionsToList(
+        listed,
+        refused(() => json(null)),
+      ),
+    ).toEqual([]);
+    // Still signed in to Accounts, but the renewal brought no session (this test has no document to run it in).
+    expect(await subscriptionsToList(listed, refused(ended))).toBe(listed);
   });
 });
 

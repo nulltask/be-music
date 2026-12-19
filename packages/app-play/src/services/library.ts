@@ -100,7 +100,7 @@ import { RegistryCourses } from './registry-courses.ts';
 import { RegistrySearch } from './registry-search.ts';
 import {
   fetchRegistryCourse,
-  fetchSubscriptions,
+  subscriptionsToList,
   readLibraryCatalogs,
   type LibraryCatalog,
   type LibrarySubscription,
@@ -1001,7 +1001,8 @@ export class LibraryService {
       if (chart !== undefined) {
         this.noteRecentChart(chart);
         const context = linkContextPath(link.from, this.linkContextNames, playerText().selectCategories);
-        this.browseTo(linkedReleaseNavigation(loaded.release.manifest.track.artist, chart, context));
+        const { artist } = loaded.release.manifest.track;
+        this.browseTo(linkedReleaseNavigation(artist, chart, context, this.recentIds.get(chart.id)));
       }
       await this.showSelect();
       return undefined;
@@ -1143,9 +1144,7 @@ export class LibraryService {
    * added.
    */
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
-    const subscriptions = await fetchSubscriptions();
-    if (subscriptions.ok) this.registrySubscriptions = subscriptions.value;
-    else if (subscriptions.failure !== 'unavailable') this.registrySubscriptions = [];
+    this.registrySubscriptions = await subscriptionsToList(this.registrySubscriptions);
     const external = readStoredExternalSources();
     const catalogs = await readLibraryCatalogs({
       subscriptions: this.registrySubscriptions,

@@ -10,7 +10,7 @@ import {
   type BMSLibraryCatalogV0,
   type CatalogEntry,
 } from '@be-music/registry-schema';
-import { ensureSession, renewSession } from '../session-renewal.ts';
+import { ensureSession, readSession, renewSession } from '../session-renewal.ts';
 import type { Fetch } from './bemuse-fetch.ts';
 
 export const SUBSCRIPTION_TYPES = ['artist', 'team', 'package', 'track', 'chart'] as const;
@@ -109,6 +109,22 @@ export function fetchSubscriptions(doFetch: Fetch = fetch): Promise<LibraryAnswe
     const body = (await response.json()) as { items?: LibrarySubscription[] };
     return Array.isArray(body.items) ? body.items : [];
   });
+}
+
+/**
+ * The subscriptions the library lists from now on: the Account's, or `listed` while they cannot be read. Signed out,
+ * there are none; someone still signed in to Accounts whose session could not be renewed keeps `listed`.
+ */
+export async function subscriptionsToList(
+  listed: LibrarySubscription[],
+  doFetch: Fetch = fetch,
+): Promise<LibrarySubscription[]> {
+  const answer = await fetchSubscriptions(doFetch);
+  if (answer.ok) return answer.value;
+  if (answer.failure === 'unavailable') return listed;
+  if (answer.failure !== 'sign-in-required') return [];
+  const session = await readSession(doFetch as typeof fetch).catch(() => undefined);
+  return session === undefined || session.renewable ? listed : [];
 }
 
 /** A subscription that brings a target into the library, with its target's current name. */

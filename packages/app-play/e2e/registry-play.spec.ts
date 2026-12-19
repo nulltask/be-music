@@ -52,6 +52,17 @@ test(
   },
 );
 
+test(
+  "a play link to one of the Registry's newest releases puts the cursor on its chart",
+  SMOKE,
+  async ({ player, page }) => {
+    await mockRegistry(page, { newest: true });
+    await player.open({}, { release: RELEASE_ID });
+    const opened = await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'the linked chart');
+    expect(opened.cursor?.folderPath).toEqual(['Recent', 'Recently played']);
+  },
+);
+
 for (const { locale, notFound, down, close, retry } of [
   { locale: 'en-US', notFound: 'does not exist', down: 'Try again later', close: 'Close', retry: 'Try again' },
   { locale: 'ja-JP', notFound: '存在しない', down: 'あとでもう一度', close: '閉じる', retry: '再試行' },
@@ -89,6 +100,20 @@ test('an add link asks first and plays nothing', SMOKE, async ({ player, page })
   await expect(dialog.getByRole('button', { name: 'Add to library' })).toBeEnabled();
   expect((await player.state()).scene.kind).toBe('select');
   expect(registry.fileReads()).toBe(0);
+});
+
+test('what another tab added to the library shows on coming back to the page', SMOKE, async ({ player, page }) => {
+  const registry = await mockRegistry(page);
+  await player.open();
+  // The page reads the library again only once its first read is over.
+  await page.waitForLoadState('networkidle');
+  expect((await player.state()).library.charts).toBe(0);
+
+  registry.subscribe();
+  // A headless page is never hidden, so the event stands in for the return.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const returned = await player.waitFor((state) => state.library.charts === CHARTS.length, "the Package's charts");
+  expect(returned.scene.kind).toBe('select');
 });
 
 test("an added Course stays in the Registry's course folder after a reload", SMOKE, async ({ player, page }) => {
