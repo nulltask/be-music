@@ -1,5 +1,7 @@
 import {
+  CLEAR_LAMP_COLORS,
   browseEntryCount,
+  folderLampRows,
   canStartCourse,
   CLEAR_LAMP_SHORT_LABELS,
   describeBestRecord,
@@ -109,7 +111,7 @@ function drawFocusedSong(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFram
       drawCardButtons(ctx, frame, x, y);
       return;
     }
-    text(ctx, 'Pick a folder', x + 16, y + 28, { size: 14, color: MUTED });
+    drawFolder(ctx, frame, x + 16, y, PANEL_W - 32);
     // PLAY and AUTO start nothing from a folder: drawn faint, with no hit area.
     drawCardButtons(ctx, frame, x, y, false);
     return;
@@ -248,7 +250,7 @@ function drawPortraitCard(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFra
       button(ctx, frame, 'AUTO', auto.x, auto.y, auto.w, frame.actions.autoPlay, false, auto.h);
       return;
     }
-    text(ctx, 'Pick a folder', left, card.y + 28, { size: 14, color: MUTED });
+    drawFolder(ctx, frame, left, card.y, card.w - 32);
     // PLAY and AUTO start nothing from a folder: drawn faint, with no hit area.
     button(ctx, frame, 'PLAY', play.x, play.y, play.w, undefined, true, play.h);
     button(ctx, frame, 'AUTO', auto.x, auto.y, auto.w, undefined, false, auto.h);
@@ -295,6 +297,35 @@ function drawPortraitCard(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFra
 
   button(ctx, frame, 'PLAY', play.x, play.y, play.w, frame.actions.play, true, play.h);
   button(ctx, frame, 'AUTO', auto.x, auto.y, auto.w, frame.actions.autoPlay, false, auto.h);
+}
+
+/** A focused folder in place of a song: its name, its size, and how many of its charts the player holds each lamp on. */
+function drawFolder(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFrame, x: number, y: number, width: number) {
+  const { nowMs } = frame;
+  const entry = frame.entries[frame.selectedIndex];
+  if (entry?.kind !== 'folder' || entry.folder.kind === 'loading' || entry.folder.kind === 'section') {
+    text(ctx, 'Pick a folder', x, y + 28, { size: 14, color: MUTED });
+    return;
+  }
+  text(ctx, entry.folder.label, x, y + 28, { size: 18, weight: 800, maxWidth: width, nowMs });
+  text(ctx, describeFolderSize(entry.folder), x, y + 52, { size: 11, color: MUTED, maxWidth: width, nowMs });
+  const lamps = frame.folderLamps?.(entry.folder);
+  if (lamps === undefined) return;
+  // Two columns of a lamp's name, in its colour, and its count.
+  const rows = folderLampRows(lamps);
+  const perColumn = Math.ceil(rows.length / 2);
+  const columnW = (width - 16) / 2;
+  rows.forEach(({ lamp, label, count }, index) => {
+    const left = x + (index < perColumn ? 0 : columnW + 16);
+    const rowY = y + 86 + (index % perColumn) * 22;
+    const color = lamp === undefined || lamp === 'NO_PLAY' || count === 0 ? MUTED : css(CLEAR_LAMP_COLORS[lamp]);
+    text(ctx, label, left, rowY, { size: 11, color, maxWidth: columnW - 40 });
+    text(ctx, String(count), left + columnW, rowY, {
+      size: 12,
+      align: 'right',
+      ...(count === 0 ? { color: MUTED } : {}),
+    });
+  });
 }
 
 /** A focused course in place of a song: its name, its kind and stage count, and its stages (as many as fit). */
