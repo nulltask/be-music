@@ -79,6 +79,14 @@ export function chartMusicKey(chart: Pick<LibraryChart, 'trackId' | 'sourceId' |
  * charts inside their source (falling back to the source label) and lists them in `charts`; a course folder (a course
  * file, or one group of a difficulty table's courses) lists courses instead; a folder of folders lists `folders`.
  */
+/** How many charts a folder lists and how many of them can be played ({@link LibraryFolder.count}). */
+export interface LibraryFolderCount {
+  readonly total: number;
+  readonly playable: number;
+  /** Whether more of them may turn out to be playable: the host has not looked every one up yet. */
+  readonly partial?: true;
+}
+
 export interface LibraryFolder {
   label: string;
   /** What the folder lists, when it is more than a folder of charts: the select screen marks these kinds. */
@@ -115,6 +123,11 @@ export interface LibraryFolder {
   moreId?: string;
   /** The folder lists its entries in their own order whatever the sort, as a list read in parts (the newest first). */
   ordered?: true;
+  /**
+   * The charts in the folder and the folders inside it, told apart from those that can be played, for a folder that also
+   * lists charts the library lacks, as a difficulty table does. Its bar shows it in place of its size.
+   */
+  count?: LibraryFolderCount;
   charts: readonly LibraryChart[];
   /** A course folder lists courses instead of charts. */
   courses?: readonly LibraryCourse[];

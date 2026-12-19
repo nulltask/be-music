@@ -15,6 +15,7 @@ export type {
   LibraryCourseStage,
   LibraryEntry,
   LibraryFolder,
+  LibraryFolderCount,
 } from '@be-music/player-scene-model';
 
 /** Chart artwork a host can hand a skin: loading, banner, background, or pre-play title image. */

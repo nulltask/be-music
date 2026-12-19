@@ -115,6 +115,15 @@ describe('browse entry row text', () => {
     );
   });
 
+  test('tells the charts of a difficulty table from those that can be played', () => {
+    const count = (value: { total: number; playable: number; partial?: true }, lang: 'en' | 'ja' = 'en') =>
+      browseEntryCount({ kind: 'folder', folder: { label: '★1', charts: [], folders: [], count: value } }, lang);
+    expect(count({ total: 40, playable: 12 })).toBe('40 charts · 12 playable');
+    expect(count({ total: 40, playable: 12, partial: true })).toBe('40 charts · 12+ playable');
+    expect(count({ total: 40, playable: 0, partial: true }, 'ja')).toBe('40 譜面 · 遊べる 0+');
+    expect(count({ total: 1, playable: 1 })).toBe('1 chart');
+  });
+
   test('titles, counts and badges for charts, folders, course folders and courses', () => {
     expect(browseEntryTitle({ kind: 'chart', chart })).toBe('Song');
     expect(browseEntryCount({ kind: 'chart', chart })).toBeUndefined();
