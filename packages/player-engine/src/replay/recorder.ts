@@ -393,6 +393,11 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (options.play.randomDraws !== undefined && options.play.randomDraws.length > 0) {
         play.randomDraws = options.play.randomDraws.map((draw) => ({ ...draw }));
       }
+      if (options.conditional?.reversal) {
+        const point = options.conditional.reversal.point;
+        if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
+        else delete chart.reversalTimeUs;
+      }
       if (
         reversalActivationSeconds !== undefined &&
         Number.isFinite(reversalActivationSeconds) &&

@@ -1,3 +1,4 @@
+import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
 import { linkJudgedZones } from './judged-zones.ts';
 import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
@@ -5,7 +6,7 @@ import {
   buildChartOptionTimeline,
   compileChartOptions,
   compileChartPlayOptions,
-  createTimingResolver,
+  resolveChart,
   createBeatResolver,
   createBeatAtSecondsResolverFromTimingResolver,
   isInvisibleNoteChannel,
@@ -291,19 +292,16 @@ function isFinalReversalEvent(chart: ResolvedChart, reversal: TempoReversalPoint
   return foundReversal;
 }
 
-async function reversalSongEnd(
+function reversalSongEnd(
   chart: ResolvedChart,
   playback: PreparedPlaybackChartData,
   auto: boolean,
-  options: PlayerOptions,
-): Promise<number> {
+  durations?: ReadonlyMap<string, number>,
+): number {
   if (isFinalReversalEvent(chart, chart.reversal!)) return -Infinity;
   let end = 0;
   for (const note of playback.notes) end = Math.max(end, (note.endSeconds ?? note.seconds) + 2);
   for (const mine of playback.landmineNotes) end = Math.max(end, mine.seconds + 2);
-  const durations = auto
-    ? await options.loadAudioSampleDurations?.(chart, { baseDir: options.audioBaseDir, signal: options.signal })
-    : undefined;
   for (const trigger of chart.sampleTriggers) {
     if (trigger.channel === '01' || (auto && !isInvisibleNoteChannel(trigger.channel))) {
       end = Math.max(end, trigger.seconds + (durations?.get(trigger.sampleKey) ?? 0));
@@ -331,7 +329,19 @@ export async function resolveSessionReversal(
   const reversal = resolvedChart.reversal;
   if (reversal === undefined) return {};
   const reversalEndSeconds =
-    !replay && !options.practice ? await reversalSongEnd(resolvedChart, playbackChart, auto, options) : undefined;
+    !replay && !options.practice
+      ? reversalSongEnd(
+          resolvedChart,
+          playbackChart,
+          auto,
+          auto
+            ? await options.loadAudioSampleDurations?.(resolvedChart, {
+                baseDir: options.audioBaseDir,
+                signal: options.signal,
+              })
+            : undefined,
+        )
+      : undefined;
   const activationSeconds = replay
     ? options.replayReversalActivationUs === undefined
       ? reversal.seconds
@@ -429,7 +439,20 @@ export async function prepareSessionChart(
     preparesChartPlayOptions,
   );
   const { startAtSeconds, practiceLoopStartSeconds } = resolveSessionStart(options, playbackChart);
-  const backgroundTriggers = collectBackgroundTriggers(playbackChart.resolvedChart, mode);
+  const dynamicReversal =
+    !options.practice &&
+    !playbackChart.scrollModifierChanged &&
+    playbackChart.conditionalTimeline?.events.some(
+      (event) =>
+        event.channel === '08' && Math.trunc(playbackChart.conditionalTimeline!.resources.bpm[event.value] ?? 0) < 0,
+    );
+  // An alternative may remove the default reversal. Gate these sounds at dispatch instead.
+  const backgroundTriggers = collectBackgroundTriggers(
+    dynamicReversal
+      ? withChartOverrides(playbackChart.resolvedChart, { reversal: undefined })
+      : playbackChart.resolvedChart,
+    mode,
+  );
   assertPreparedBattleOptions(playbackChart, options);
   applySessionSevenToNine(playbackChart, options);
   assertPreparedChartModifiers(playbackChart, options);
@@ -446,7 +469,16 @@ export async function prepareSessionChart(
   ])
     emitPlayerLog(options, 'warn', 'chart.option', { ...diagnostic });
   const defaultBeat = createBeatAtSecondsResolverFromTimingResolver(resolvedChart.timing);
-  const reversal = await resolveSessionReversal(playbackChart, options, mode === 'auto', replay, defaultBeat);
+  const reversal = dynamicReversal
+    ? conditionalReversal(options, replay, defaultBeat)
+    : await resolveSessionReversal(playbackChart, options, mode === 'auto', replay, defaultBeat);
+  const durations =
+    dynamicReversal && mode === 'auto' && !replay
+      ? await options.loadAudioSampleDurations?.(resolvedChart, {
+          baseDir: options.audioBaseDir,
+          signal: options.signal,
+        })
+      : undefined;
   removeSessionMines(playbackChart, options);
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   if (resolvedJSON.sourceFormat !== 'bmson')
@@ -491,24 +523,7 @@ export async function prepareSessionChart(
   if (conditional && all && !options.practice && !playbackChart.scrollModifierChanged) {
     const blocks = all.bms.conditionalBlocks!;
     const resize = blocks.some((block) => block.measureLengths);
-    const tails = new Map(playbackChart.notes.map((note) => [note, note.endBeat]));
-    const base = resolvedChart.beatResolver;
-    // LN tails carry a beat rather than a source event. Recover their original measure fraction once.
-    const positions = new Map<number, [number, number]>();
-    if (resize)
-      for (const beat of tails.values()) {
-        if (beat === undefined || positions.has(beat)) continue;
-        let lo = 0,
-          hi = 1;
-        while (base.measureToBeat(hi) <= beat && hi < Number.MAX_SAFE_INTEGER) hi *= 2;
-        while (hi - lo > 1) {
-          const mid = Math.floor((hi + lo) / 2);
-          if (base.measureToBeat(mid) <= beat) lo = mid;
-          else hi = mid;
-        }
-        const start = base.measureToBeat(lo);
-        positions.set(beat, [lo, (beat - start) / (base.measureToBeat(hi) - start)]);
-      }
+    const { base, tails, positions } = conditionalTailPositions(playbackChart, resize);
     let currentBeat = defaultBeat;
     beatAtSeconds = (seconds) => currentBeat(seconds);
     conditional.rebuildTiming = (index) => {
@@ -518,10 +533,10 @@ export async function prepareSessionChart(
       const beats = blocks.map(({ measure }) =>
         resolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
       );
-      const timing =
+      const active =
         index === undefined
-          ? resolvedChart.timing
-          : createTimingResolver({
+          ? resolvedChart
+          : resolveChart({
               ...all,
               measures,
               events: all.events.filter((event) => {
@@ -532,6 +547,7 @@ export async function prepareSessionChart(
                 );
               }),
             });
+      const timing = active.timing;
       currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing);
       for (const [i, block] of conditional.blocks.entries()) block.seconds = timing.beatToSeconds(beats[i]!);
       let end = 0;
@@ -562,6 +578,13 @@ export async function prepareSessionChart(
         trigger.seconds = timing.eventToSeconds(trigger.event);
         end = Math.max(end, trigger.seconds);
       }
+      if (dynamicReversal) {
+        conditional.reversal = { point: timing.reversal };
+        if (timing.reversal && !replay)
+          conditional.reversal.deadline = reversalSongEnd(active, playbackChart, mode === 'auto', durations);
+        if (replay && reversal.reversalAnchor && Number.isFinite(reversal.reversalAnchor.seconds))
+          reversal.reversalAnchor.beat = currentBeat(reversal.reversalAnchor.seconds);
+      }
       conditional.endSeconds = index === undefined ? undefined : end;
     };
   }
@@ -580,4 +603,37 @@ export async function prepareSessionChart(
     practiceLoopStartSeconds,
     ...reversal,
   };
+}
+
+function conditionalTailPositions(playbackChart: PreparedPlaybackChartData, resize: boolean) {
+  const resolvedChart = playbackChart.resolvedChart;
+  const tails = new Map(resize ? playbackChart.notes.map((note) => [note, note.endBeat] as const) : []);
+  const base = resolvedChart.beatResolver;
+  // LN tails carry a beat rather than a source event. Recover their original measure fraction once.
+  const positions = new Map<number, [number, number]>();
+  if (resize)
+    for (const beat of tails.values()) {
+      if (beat === undefined || positions.has(beat)) continue;
+      let lo = 0,
+        hi = 1;
+      while (base.measureToBeat(hi) <= beat && hi < Number.MAX_SAFE_INTEGER) hi *= 2;
+      while (hi - lo > 1) {
+        const mid = Math.floor((hi + lo) / 2);
+        if (base.measureToBeat(mid) <= beat) lo = mid;
+        else hi = mid;
+      }
+      const start = base.measureToBeat(lo);
+      positions.set(beat, [lo, (beat - start) / (base.measureToBeat(hi) - start)]);
+    }
+  return { base, tails, positions };
+}
+
+function conditionalReversal(
+  options: PlayerOptions,
+  replay: boolean,
+  beatAtSeconds: (seconds: number) => number,
+): SessionReversal {
+  const seconds =
+    replay && options.replayReversalActivationUs !== undefined ? options.replayReversalActivationUs / 1e6 : Infinity;
+  return { reversalAnchor: { seconds, beat: Number.isFinite(seconds) ? beatAtSeconds(seconds) : 0 } };
 }
