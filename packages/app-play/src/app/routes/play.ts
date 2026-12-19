@@ -52,6 +52,7 @@ import { startAutomaticRecording, type RecordingDeps } from '../../recording-con
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
+import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import {
   createGhostSource,
   ghostModeDrawsOnPlayfield,
@@ -187,6 +188,8 @@ export interface PlayRouteDeps {
   readonly lockReplayOptionsForPlay: (liveTempo?: boolean, chartEntry?: LibraryChart) => void;
   /** Re-enables the options a play latched. */
   readonly unlockReplayOptions: () => void;
+  /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
+  readonly showChartLoadFailure: (failure: ReleaseLoadFailure, retry?: () => void) => void;
   readonly showSelect: () => Promise<void>;
   /** The bars a PRACTICE play of the chart loops, as picked on its score (`PracticeBarsMemory`); none loops it whole. */
   readonly practiceRange?: (chartEntry: LibraryChart) => PracticeRange | undefined;
@@ -256,6 +259,7 @@ export class PlayRoute {
   private readonly setPlayStatus: PlayRouteDeps['setPlayStatus'];
   private readonly lockReplayOptionsForPlay: PlayRouteDeps['lockReplayOptionsForPlay'];
   private readonly unlockReplayOptions: PlayRouteDeps['unlockReplayOptions'];
+  private readonly showChartLoadFailure: PlayRouteDeps['showChartLoadFailure'];
   private readonly showSelect: PlayRouteDeps['showSelect'];
   private readonly practiceRange: PlayRouteDeps['practiceRange'];
   private readonly practiceSkipped: PlayRouteDeps['practiceSkipped'];
@@ -294,6 +298,7 @@ export class PlayRoute {
     this.setPlayStatus = deps.setPlayStatus;
     this.lockReplayOptionsForPlay = deps.lockReplayOptionsForPlay;
     this.unlockReplayOptions = deps.unlockReplayOptions;
+    this.showChartLoadFailure = deps.showChartLoadFailure;
     this.showSelect = deps.showSelect;
     this.practiceRange = deps.practiceRange;
     this.practiceSkipped = deps.practiceSkipped;
@@ -794,12 +799,17 @@ export class PlayRoute {
     // a live one would keep taking its keys and clicks — and so does a play being restarted (F5).
     if (!(await this.router.leave({ token }))) return;
     if (this.library.needsRegistryChart(chartEntry)) {
-      const loaded = await this.library.loadRegistryChart(chartEntry);
+      const failure = await this.library.loadRegistryChart(chartEntry);
       if (!this.router.isCurrent(token)) return;
-      if (!loaded) {
+      if (failure !== undefined) {
         this.courses.abandonRun();
         this.selectRoute.endAutoPlaylist();
         await this.showSelect();
+        // A stage's course run is over: it is started anew from its own bar.
+        this.showChartLoadFailure(
+          failure,
+          overrides.courseStage === undefined ? () => void this.playChart(chartEntry, overrides) : undefined,
+        );
         return;
       }
     }

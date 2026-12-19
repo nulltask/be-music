@@ -117,7 +117,11 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
   };
   const deps = {
     courses,
-    library: { collection, needsRegistryChart: () => false, loadRegistryChart: async () => true },
+    library: {
+      collection,
+      needsRegistryChart: vi.fn<NonstopRouteDeps['library']['needsRegistryChart']>(() => false),
+      loadRegistryChart: vi.fn<NonstopRouteDeps['library']['loadRegistryChart']>(async () => undefined),
+    },
     records: {
       resolveChartHashes: vi.fn<NonstopRouteDeps['records']['resolveChartHashes']>(async (chart) => ({
         sha256: `${chart.id}-sha256`,
@@ -133,6 +137,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
     testHook: { recordReplay: vi.fn<(replay: BeMusicReplay | undefined) => void>() },
     setStatus: vi.fn<NonstopRouteDeps['setStatus']>(),
     showSelect: vi.fn<NonstopRouteDeps['showSelect']>(async () => {}),
+    showChartLoadFailure: vi.fn<NonstopRouteDeps['showChartLoadFailure']>(),
     showDecide: vi.fn<NonstopRouteDeps['showDecide']>(async () => {}),
     playChart: vi.fn<NonstopRouteDeps['playChart']>(async () => {}),
     showResult: vi.fn<NonstopRouteDeps['showResult']>(async () => {}),
@@ -184,6 +189,18 @@ describe('NonstopRoute: starting and restitching', () => {
     expect(h.deps.playChart).toHaveBeenCalledTimes(2);
     expect(h.deps.playChart.mock.calls.every(([, play]) => play.autoPlay === true)).toBe(true);
     expect(h.deps.library.collection.sources.map((source) => source.id)).toEqual(['drop1', 'nonstop:ns#0']);
+  });
+
+  test('a stage the Registry does not deliver says why, and Try again starts the course', async () => {
+    const h = harness();
+    h.deps.library.needsRegistryChart.mockReturnValue(true);
+    h.deps.library.loadRegistryChart.mockResolvedValueOnce({ kind: 'network' });
+    await h.route.startNonstopCourse(nonstopCourse(), { decide: true });
+    expect(h.deps.showDecide).not.toHaveBeenCalled();
+    const [failure, retry] = h.deps.showChartLoadFailure.mock.calls[0]!;
+    expect(failure).toEqual({ kind: 'network' });
+    retry!();
+    await vi.waitFor(() => expect(h.deps.showDecide).toHaveBeenCalledOnce());
   });
 
   test('a NONSTOP course started with PLAY follows the Options dialog’s auto play', async () => {
