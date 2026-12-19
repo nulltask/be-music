@@ -67,6 +67,7 @@ test('lists chart summaries without downloading and loads only the activated cha
   expect(read).toHaveBeenCalledExactlyOnceWith(entry.manifestURL, {
     chartIds: [summary.chartId],
     expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
+    signal: expect.any(AbortSignal),
   });
   expect(store.withCollection({ charts: [], sources: [], errors: [] }).sources[0]?.id).toBe(chart.sourceId);
   expect(store.needsLoading(chart)).toBe(false);
@@ -77,6 +78,35 @@ test('lists chart summaries without downloading and loads only the activated cha
   store.replace([]);
   expect(store.charts).toEqual([]);
   await expect(store.load(chart)).rejects.toThrow('no longer listed');
+});
+
+test('a cancelled load stops for every caller, leaves the row unread, and is read anew at once', async () => {
+  const signals: AbortSignal[] = [];
+  const store = new RegistryCatalogCharts((_url, options) => {
+    signals.push(options!.signal!);
+    return new Promise((_, reject) => {
+      // As a fetch that tells an abort as a network failure.
+      options!.signal!.addEventListener('abort', () => reject(new Error('network')), { once: true });
+    });
+  });
+  store.replace([{ issuer, entry }]);
+  const chart = store.charts[0]!;
+  const ahead = store.load(chart);
+  const cancel = new AbortController();
+  const started = store.load(chart, cancel.signal);
+  expect(signals).toHaveLength(1);
+  cancel.abort();
+  const again = store.load(chart);
+  expect(signals).toHaveLength(2);
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, false]);
+  await expect(ahead).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(started).rejects.toMatchObject({ name: 'AbortError' });
+  expect(store.needsLoading(chart)).toBe(true);
+  // The new load still stands for whoever waits for it.
+  const joined = store.load(chart);
+  expect(signals).toHaveLength(2);
+  store.replace([]);
+  void Promise.allSettled([again, joined]);
 });
 
 test('shows what the chart file says once it is read, and logs where the catalog differs', async () => {

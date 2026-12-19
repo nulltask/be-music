@@ -1,4 +1,5 @@
-// Runs a load from the Registry that the player waits for (a play link's release or Course, a Course's missing stages)
+// Runs a load from the Registry that the player waits for (a play link's release or Course, a Course's missing stages, a
+// chart started from a list)
 // behind the loading overlay, with its progress and a way to cancel it (docs/player-browser.md, "Be-Music Registry releases").
 import { logger } from '@be-music/player-browser';
 import {
@@ -9,7 +10,7 @@ import {
   type LoadingOverlayElements,
 } from '../loading-overlay.ts';
 import { readRegistryReleaseFiles, type RegistryReleaseFiles } from './registry-releases.ts';
-import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
+import { releaseLoadFailure, type RegistryChartMiss, type ReleaseLoadFailure } from './release-load-failure.ts';
 
 const dropLog = logger('drop');
 
@@ -27,7 +28,7 @@ export interface RegistryLoad {
 }
 
 export interface RegistryLoadDeps {
-  /** What is loaded, as the status line names it: `Release`, `Course`. */
+  /** What is loaded, as the status line names it: `Release`, `Course`, `Chart`. */
   readonly what: string;
   readonly elements: LoadingOverlayElements;
   readonly setStatus: (text: string) => void;
@@ -88,4 +89,20 @@ export async function readRegistryReleases(
     releases.push(await read(manifestURL, { signal, ...(several ? {} : { onChartRead: progress }) }));
   }
   return releases;
+}
+
+/**
+ * Reads a listed chart as it starts: with `run` ({@link runRegistryLoad}) where the player waits for it and can cancel
+ * it, or with nothing shown. Returns why it was not read, if so.
+ */
+export async function loadStartedChart(
+  read: (signal?: AbortSignal) => Promise<void>,
+  run?: (work: (load: RegistryLoad) => Promise<true>) => Promise<true | ReleaseLoadFailure | undefined>,
+): Promise<RegistryChartMiss | undefined> {
+  if (run === undefined) return read().then(() => undefined, releaseLoadFailure);
+  const loaded = await run(async ({ signal }) => {
+    await read(signal);
+    return true;
+  });
+  return loaded === true ? undefined : (loaded ?? 'cancelled');
 }

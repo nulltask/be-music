@@ -24,6 +24,9 @@ export interface ReleaseLoadFailure {
   readonly detail?: string;
 }
 
+/** Why a Registry chart was not loaded as it started: it failed, or the player cancelled it. */
+export type RegistryChartMiss = ReleaseLoadFailure | 'cancelled';
+
 /** Whether a failure may pass when the player tries again. */
 export function isRetryableFailure(failure: ReleaseLoadFailure): boolean {
   return failure.kind === 'network' || failure.kind === 'server' || failure.kind === 'other';
