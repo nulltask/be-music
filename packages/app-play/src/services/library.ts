@@ -1131,7 +1131,7 @@ export class LibraryService {
 
   /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */
   public refreshRegistryLibrary(): Promise<void> {
-    return this.runBackgroundRefresh(async (signal) => {
+    return this.backgroundRefresh.runInTurn(async (signal) => {
       if (await this.loadRegistryLibrary(signal)) await this.showStartupLibrary();
     });
   }
@@ -1302,11 +1302,12 @@ export class LibraryService {
    * Reads the library's charts again, as LR2's and beatoraja's folder reload does: a dropped folder is walked again, so
    * charts added, changed or removed on disk since show up; picked files and archives are read again as they were. The
    * Bemuse servers' indexes and the difficulty tables are asked for again too, whatever their kept copies' age, and the
-   * tables' song lists already read are read again. The select screen then shows the new library. Without a load or a
-   * table to read again it only says so.
+   * tables' song lists already read are read again, and so is the Registry's library. The select screen then shows the
+   * new library. Without anything to read again it only says so.
    */
-  public reloadCharts(): Promise<void> {
-    return this.runBackgroundRefresh((signal) => this.reloadChartsWhenIdle(signal));
+  public async reloadCharts(): Promise<void> {
+    const reload = this.runBackgroundRefresh((signal) => this.reloadChartsWhenIdle(signal));
+    await Promise.all([reload, this.refreshRegistryLibrary()]);
   }
 
   private async reloadChartsWhenIdle(signal: AbortSignal): Promise<void> {
@@ -1315,7 +1316,7 @@ export class LibraryService {
       ...this.startupBemuseServerURLs,
       ...this.chartLoads.flatMap(({ bemuseURL }) => (bemuseURL === undefined ? [] : [bemuseURL])),
     ]);
-    if (this.chartLoads.length === 0 && tables.length === 0 && servers.size === 0) {
+    if (this.chartLoads.length === 0 && tables.length === 0 && servers.size + this.registryCatalogs.size === 0) {
       this.setStatus('No folders to reload');
       return;
     }
