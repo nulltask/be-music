@@ -129,3 +129,47 @@ describe('bmson conditional_blocks', () => {
     expect(readBmsonConditionalBlocks(null)).toEqual([]);
   });
 });
+
+test('branches share timing resources without merging their events at equal pulses', () => {
+  const chart = parseBmson(
+    JSON.stringify({
+      ...DOCUMENT,
+      bpm_events: [{ y: 0, bpm: 160 }],
+      conditional_blocks: [
+        {
+          y: 960,
+          branches: [
+            {
+              when: 'AUTO==1',
+              bpm_events: [
+                { y: 960, bpm: 80 },
+                { y: 960, bpm: 120 },
+              ],
+              stop_events: [
+                { y: 1200, duration: 120 },
+                { y: 1200, duration: 240 },
+              ],
+              scroll_events: [{ y: 960, rate: 2 }],
+            },
+            {
+              default: true,
+              bpm_events: [{ y: 960, bpm: 180 }],
+              stop_events: [{ y: 1200, duration: 60 }],
+              scroll_events: [{ y: 960, rate: 3 }],
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const all = resolveBMSControlFlowWithDraws(chart, [], { conditionalBranches: true });
+  const values = (channel: string, table: Record<string, number>, branch?: number) =>
+    all.events.filter((e) => e.channel === channel && e.conditional?.branch === branch).map((e) => table[e.value]);
+  expect(values('08', all.resources.bpm)).toEqual([160]);
+  expect(values('08', all.resources.bpm, 0)).toEqual([120]);
+  expect(values('08', all.resources.bpm, 1)).toEqual([180]);
+  expect(values('09', all.resources.stop, 0)).toEqual([24, 48]);
+  expect(values('09', all.resources.stop, 1)).toEqual([12]);
+  expect(values('SC', all.bms.scroll, 0)).toEqual([2]);
+  expect(values('SC', all.bms.scroll, 1)).toEqual([3]);
+});
