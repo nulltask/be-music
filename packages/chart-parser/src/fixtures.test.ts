@@ -152,9 +152,9 @@ describe('test/fixtures corpus', () => {
     expect(json.bms.changeOption['01']).toBe('MIRROR');
     const cueChannels = json.events.filter((event) => event.channel === 'A0' || event.channel === 'A6');
     expect(cueChannels.map((event) => event.value).sort()).toEqual(['01', '01', '02', '02']);
-    // A0 is excluded from the audio path; A6 is not, because its runtime reflection is still unimplemented and it
-    // therefore falls through to the default "an object with a value is a keysound" rule.
+    // Rank and option cues never trigger the WAV slot with the same ID.
     expect(isSampleTriggerChannel('A0')).toBe(false);
+    expect(isSampleTriggerChannel('A6')).toBe(false);
 
     expect(json.bms.stp).toEqual(['001.500', '002.250']);
   });

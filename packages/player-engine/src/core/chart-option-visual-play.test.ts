@@ -148,3 +148,37 @@ test('branch-local A6 and shared changes use the selected clock in frames and th
     { timeUs: 5000000, state: {} },
   ]);
 });
+
+test('layered A6 preserves simultaneous STEALTH and OFF through parsing and replay without triggering WAV slots', async () => {
+  const chart = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#WAV02 b.wav',
+      '#CHANGEOPTION01 774:HIDDEN_STEALTH',
+      '#CHANGEOPTION02 774:HIDDEN_OFF',
+      '#001A6:01',
+      '#001A6:02',
+      '#002A6:02',
+      '#00311:01',
+    ].join('\n'),
+  );
+  const played = await observePlay({ driver: 'auto', chart, audio: { writeAheadMs: 250, schedulesAhead: true } });
+  const replay = parseReplay(serializeReplay(played.replay!));
+  expect(replay.chart.chartOptions?.cues).toEqual([
+    { timeUs: 1000000, state: { hidden: 'STEALTH' } },
+    { timeUs: 2000000, state: {} },
+  ]);
+  expect(played.audio.filter((line) => line.includes(' schedule ')).map((line) => line.split(' ')[2])).toEqual([
+    '11:01@3+0/1',
+  ]);
+  const states: { seconds: number; hidden?: string }[] = [];
+  await observePlay({
+    driver: 'manual',
+    chart,
+    options: { replayInputs: [], chartOptionProgram: replay.chart.chartOptions },
+    onFrame: (frame) => states.push({ seconds: frame.currentSeconds, hidden: frame.chartOptions?.hidden }),
+  });
+  expect(states.find((frame) => frame.seconds >= 1.1)?.hidden).toBe('STEALTH');
+  expect(states.find((frame) => frame.seconds >= 2.1)?.hidden).toBeUndefined();
+});
