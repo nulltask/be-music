@@ -259,8 +259,11 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    * chart through. Made again when the library or the records change, so a search lists by the records as they are.
    */
   private browseLibrary: Library;
-  /** Each chart's filter record, resolved once: only its `score` row is read again, from the records in force. */
-  private readonly filterRecords = new WeakMap<LibraryChart, CourseChartRecord>();
+  /** Each chart's filter record, resolved once for its parsed chart: only its `score` row is read again, from the records in force. */
+  private readonly filterRecords = new WeakMap<
+    LibraryChart,
+    { parsed: LibraryChart['chart']; record: CourseChartRecord }
+  >();
   private browse: BrowseState;
   private playOptions: PlayOptions;
   private records: SelectRecords;
@@ -431,10 +434,11 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
           }
         : {}),
       chartFilterRecord: (chart) => {
-        let record = this.filterRecords.get(chart);
+        const kept = this.filterRecords.get(chart);
+        let record = kept?.parsed === chart.chart ? kept.record : undefined;
         if (record === undefined) {
           record = createCourseChartRecord(chart, {}, () => this.records.chart(chart));
-          this.filterRecords.set(chart, record);
+          this.filterRecords.set(chart, { parsed: chart.chart, record });
         }
         return record;
       },

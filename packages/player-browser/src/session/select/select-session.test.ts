@@ -301,6 +301,18 @@ describe('SelectSession chart filter search', () => {
     expect(titles(advance(10))).toEqual(['a', 'c']);
   });
 
+  it('reads a chart again once its entry takes another parsed chart', () => {
+    const library = makeLibrary();
+    const { session, advance } = createSession({ library });
+    session.setSearch('?song.level = 42');
+    expect(titles(advance(10))).toEqual([]);
+    const chart = library.charts.find(({ id }) => id === 'a')!;
+    chart.chart = { ...chart.chart, metadata: { ...chart.chart.metadata, playLevel: 42 } };
+    chart.playLevel = 42;
+    session.refreshRecords();
+    expect(titles(advance(10))).toEqual(['a']);
+  });
+
   it('reports an invalid expression and lists as if nothing were searched until it parses', () => {
     const { session, advance } = createSession();
     session.setSearch('?mode = 7');

@@ -1,4 +1,5 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
+import { logger } from '@be-music/player-browser';
 import { libraryChartFingerprint, seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
@@ -10,7 +11,11 @@ import {
   type BrowserAssetSource,
   type BrowserChartCollection,
 } from '@be-music/player-browser/collection';
-import { seedLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
+import {
+  resolveLibraryChartPlayVariant,
+  seedLibraryChartPlayVariant,
+  type LibraryChart,
+} from '@be-music/player-scene-model';
 import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import type { OfferedEntry, RegistryOffer } from './registry-offer.ts';
 import {
@@ -19,6 +24,8 @@ import {
   registryReleaseFolder,
   verifyReleaseFileBytes,
 } from './registry-releases.ts';
+
+const registryLog = logger('registry');
 
 /** Why a listed chart cannot be played: its row's `unavailableReason`, or this player does not support it. */
 export type RegistryChartObstacle = NonNullable<LibraryChart['unavailableReason']> | 'unsupported';
@@ -201,18 +208,21 @@ export class RegistryCatalogCharts {
         if (listed.has(id)) continue;
         const found = this.listed.get(id);
         if (found !== undefined && found.manifestDigest === entry.manifestDigest) {
+          // A chart that was read shows its own facts ({@link takeLoadedChart}), not the catalog's.
+          const unread = found.source === undefined;
           const previous = found.row.catalogStats;
           const stats = catalogStatsOf(summary);
           if (
-            previous?.noteCount !== stats.noteCount ||
-            previous?.durationMs !== stats.durationMs ||
-            previous?.bpm?.initial !== stats.bpm?.initial ||
-            previous?.bpm?.min !== stats.bpm?.min ||
-            previous?.bpm?.max !== stats.bpm?.max
+            unread &&
+            (previous?.noteCount !== stats.noteCount ||
+              previous?.durationMs !== stats.durationMs ||
+              previous?.bpm?.initial !== stats.bpm?.initial ||
+              previous?.bpm?.min !== stats.bpm?.min ||
+              previous?.bpm?.max !== stats.bpm?.max)
           ) {
             found.row.catalogStats = stats;
             found.row.bpm = stats.bpm?.initial;
-            if (found.source === undefined) found.row.totalNotes = stats.noteCount ?? 0;
+            found.row.totalNotes = stats.noteCount ?? 0;
             changed = true;
           }
           found.entry = narrowedEntry(issuer, entry, summary);
@@ -272,7 +282,15 @@ export class RegistryCatalogCharts {
     try {
       const { chart: loaded, source } = await entry.pending;
       if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
-      Object.assign(chart, { chart: loaded.chart, chartPath: loaded.chartPath, totalNotes: loaded.totalNotes });
+      const { issuer, entry: listed } = entry.entry;
+      const differences = takeLoadedChart(chart, loaded, listed.charts![0]!);
+      if (differences.length > 0) {
+        registryLog.warn(
+          `${issuer} lists ${listed.releaseId}/${chart.fileLabel} unlike its chart file: ${differences
+            .map(({ field, catalog, chart: read }) => `${field} ${catalog}, read ${read}`)
+            .join('; ')}`,
+        );
+      }
       entry.source = source;
       if (this.failed.has(chart.id)) this.fail(chart.id, undefined);
     } finally {
@@ -416,6 +434,47 @@ export class RegistryCatalogCharts {
     seedChartFileHashes(parsed.chart, { sha256: chart.sha256, md5: chart.md5 });
     return { chart: parsed, source: { ...source, id: row.sourceId } };
   }
+}
+
+/** One value a catalog lists a chart with that its chart file does not have. */
+export interface CatalogDifference {
+  field: 'title' | 'playLevel' | 'bpm' | 'noteCount' | 'mode';
+  catalog: string;
+  chart: string;
+}
+
+/**
+ * Puts the chart `loaded` from its file in `row`, with what the file says of it in place of what the catalog's
+ * `summary` did: its title, artist, genre, level, BPM, notes and length, and its key mode, which comes with the chart. A
+ * text the file leaves out stays the catalog's. Returns where the two differ, among the values the catalog gives.
+ */
+export function takeLoadedChart(row: LibraryChart, loaded: LibraryChart, summary: CatalogChart): CatalogDifference[] {
+  const metadata = loaded.chart.metadata;
+  const level = loaded.playLevel === undefined || loaded.playLevel === '' ? undefined : loaded.playLevel;
+  const listedMode = resolveLibraryChartPlayVariant(row);
+  row.chart = loaded.chart;
+  row.chartPath = loaded.chartPath;
+  row.totalNotes = loaded.totalNotes;
+  row.bpm = loaded.bpm;
+  // The select screens work the notes, length and BPM range out of the chart once the catalog's are gone.
+  delete row.catalogStats;
+  if (metadata.title) row.title = loaded.title;
+  if (metadata.subtitle) row.subtitle = loaded.subtitle;
+  if (metadata.artist) row.artist = loaded.artist;
+  if (metadata.genre) row.genre = loaded.genre;
+  if (level !== undefined) row.playLevel = level;
+  const pairs: [CatalogDifference['field'], string | number | undefined, string | number | undefined][] = [
+    ['title', summary.title, metadata.title ? loaded.title : undefined],
+    ['playLevel', summary.level, level],
+    ['bpm', summary.bpm?.initial, loaded.bpm],
+    ['noteCount', summary.noteCount?.value, loaded.totalNotes],
+    ['mode', listedMode, resolveLibraryChartPlayVariant(row)],
+  ];
+  return pairs.flatMap(([field, catalog, chart]) =>
+    catalog === undefined || chart === undefined || String(catalog) === String(chart)
+      ? []
+      : [{ field, catalog: String(catalog), chart: String(chart) }],
+  );
 }
 
 /** Marks `row` with how it is played, or why it is not. Returns whether that changed. */
