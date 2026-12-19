@@ -96,6 +96,11 @@ describe('browse entry row text', () => {
     // A folder still being read says so in the host's words; its loading bar shows no count or badge.
     const reading = { label: 'New', charts: [chart], loading: { label: '読み込み中…' } };
     expect(browseEntryCount({ kind: 'folder', folder: reading }, 'ja')).toBe('読み込み中…');
+    // One read once it is opened shows no size until then, and its size while more of it can be read.
+    const unread = { label: 'Pack', charts: [], moreId: 'pack' };
+    expect(browseEntryCount({ kind: 'folder', folder: unread }, 'ja')).toBe('');
+    expect(browseEntryCount({ kind: 'folder', folder: { ...unread, folders: [] } }, 'ja')).toBe('');
+    expect(browseEntryCount({ kind: 'folder', folder: { ...unread, charts: [chart] } }, 'ja')).toBe('1 譜面');
     const bar = {
       kind: 'folder',
       folder: { label: '読み込み中…', kind: 'loading', disabled: true, charts: [] },
