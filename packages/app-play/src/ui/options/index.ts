@@ -315,6 +315,7 @@ export class OptionsDialog {
   public gaugeAutoShiftController: OptionBinding<PlayOptions['gaugeAutoShift']> | undefined;
   public longNoteModifierController: OptionBinding<PlayOptions['longNoteModifier']> | undefined;
   public longNoteRateController: PaneBinding | undefined;
+  public longNoteOverrideController: OptionBinding<PlayOptions['longNoteOverride']> | undefined;
   public sevenToNinePatternController: OptionBinding<PlayOptions['sevenToNinePattern']> | undefined;
   public sevenToNineTypeController: OptionBinding<PlayOptions['sevenToNineType']> | undefined;
   public battleModeController: OptionBinding<PlayOptions['battleMode']> | undefined;
@@ -766,8 +767,6 @@ export class OptionsDialog {
     if (this.anyKeyController) this.anyKeyController.hidden = this.guiState.judgeRuleset !== '____';
     const ruleset = this.guiState.judgeRuleset;
     const beatoraja = ruleset === 'beatoraja';
-    // Long-note addition is offered under every ruleset (#774): the added long notes are judged as the ruleset's long
-    // notes, so ADD CN / ADD HCN differ from ADD LN only under beatoraja rules.
     // BATTLE names LR2's two-player play and the beatoraja / ???? one-player copy, so each carries its source
     // (ADR 0019); the choices are grouped by source, the judge ruleset's own first.
     const battleChoices = battleModeItems(ruleset);
@@ -790,11 +789,6 @@ export class OptionsDialog {
     if (this.lr2ExtraLevelController) this.lr2ExtraLevelController.unavailable = !this.guiState.lr2ExtraMode;
     // nanasigroove's ADDMINE replaces the beatoraja mine option while it is on.
     if (this.mineModifierController) this.mineModifierController.unavailable = this.guiState.crazyAddMine;
-    if (!beatoraja && this.guiState.longNoteMode !== 'LN') {
-      this.guiState.longNoteMode = 'LN';
-      this.setPlayOptions({ longNoteMode: 'LN' });
-    }
-    if (this.longNoteModeController) this.longNoteModeController.hidden = !beatoraja;
     // PRACTICE is offered under every ruleset (#933): its gauge list is the judge ruleset's own gauges, then the other
     // sources' (ADR 0019), GAUGE CATEGORY is beatoraja's alone, and AC reads neither JUDGERANK nor TOTAL.
     const practice = this.guiState.practice;

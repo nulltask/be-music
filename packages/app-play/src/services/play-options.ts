@@ -84,6 +84,7 @@ export type GUIPlayOptions = Pick<
   | 'bottomShiftableGauge'
   | 'longNoteModifier'
   | 'longNoteRate'
+  | 'longNoteOverride'
   | 'sevenToNinePattern'
   | 'sevenToNineType'
   | 'battleMode'
@@ -195,6 +196,7 @@ export function playOptionsFromGUI(state: Readonly<GUIPlayOptions>): Partial<Pla
     judgeAlgorithm: state.judgeAlgorithm,
     longNoteModifier: state.longNoteModifier,
     longNoteRate: state.longNoteRate,
+    longNoteOverride: state.longNoteOverride,
     sevenToNinePattern: state.sevenToNinePattern,
     sevenToNineType: state.sevenToNineType,
     battleMode: state.battleMode,
@@ -329,6 +331,7 @@ export function copyPlayOptionsToGUI(options: Readonly<PlayOptions>, state: GUIP
   state.judgeAlgorithm = options.judgeAlgorithm;
   state.longNoteModifier = options.longNoteModifier;
   state.longNoteRate = options.longNoteRate;
+  state.longNoteOverride = options.longNoteOverride;
   state.sevenToNinePattern = options.sevenToNinePattern;
   state.sevenToNineType = options.sevenToNineType;
   state.battleMode = options.battleMode;
@@ -407,6 +410,7 @@ export class PlayOptionsService {
       dpFlip: play.dpFlip ?? play.options?.dpFlip,
       longNoteModifier: play.longNoteModifier ?? play.options?.longNoteModifier,
       longNoteRate: play.longNoteRate ?? play.options?.longNoteRate,
+      longNoteOverride: play.longNoteOverride ?? play.options?.longNoteOverride,
       sevenToNinePattern: play.sevenToNinePattern ?? 0,
       sevenToNineType: play.sevenToNineType ?? 0,
       hRandomThresholdBPM: play.sevenToNineThresholdBPM ?? play.options?.hRandomThresholdBPM,
@@ -480,6 +484,7 @@ const ARRANGEMENT_OPTIONS = [
   'hRandomThresholdBPM',
   'longNoteModifier',
   'longNoteRate',
+  'longNoteOverride',
   'sevenToNinePattern',
   'sevenToNineType',
   'battleMode',

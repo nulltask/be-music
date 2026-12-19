@@ -73,6 +73,7 @@
                     { "option": "scrollRate", "kind": "slider", "default": 0.5 },
                     { "option": "mineModifier", "kind": "select", "default": "OFF" },
                     { "option": "longNoteModifier", "kind": "select", "default": "OFF" },
+                    { "option": "longNoteOverride", "kind": "select", "default": "AUTO" },
                     { "option": "lr2ExtraMode", "kind": "toggle", "default": false },
                     { "option": "lr2ExtraLevel", "kind": "select", "default": 0 },
                     { "option": "extraNoteDepth", "kind": "slider", "default": 0 },

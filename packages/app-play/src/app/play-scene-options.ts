@@ -4,7 +4,11 @@
 
 import type { ChartFileHashes } from '@be-music/player-browser/collection';
 import type { PlaySceneCourse, PlaySceneSettings } from '@be-music/player-browser/host';
-import { resolveCourseStagePlaySettings, resolveCourseStageSettings } from '@be-music/player-engine/course';
+import {
+  resolveCourseLongNoteOverride,
+  resolveCourseStagePlaySettings,
+  resolveCourseStageSettings,
+} from '@be-music/player-engine/course';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
 import { resolvePlayOptions, resolveCourseView, type PlayOptions } from '@be-music/player-scene-model';
 import type { ActiveCourse, CourseStagePlay } from '../course-flow.ts';
@@ -141,6 +145,8 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
         ? resolveCourseStagePlaySettings(nonstop.course.definition, picked)
         : picked;
   const tempo = lanes.tempo;
+  const courseDefinition =
+    nonstop?.course.definition ?? (courseStage !== undefined ? input.activeCourse?.run.definition : undefined);
   const sharedOptions = {
     ...(input.fixedArrangement !== undefined ? { fixedArrangement: input.fixedArrangement } : {}),
     // The replay-relevant options (auto play / random / DP flip / auto scratch / gauge / judge) read from
@@ -179,6 +185,10 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     lr2RandomScratch2P: lanes.lr2RandomScratch2P,
     judgeAlgorithm: replay?.play.judgeAlgorithm ?? playOptions.judgeAlgorithm,
     longNoteModifier: playOptions.longNoteModifier,
+    longNoteOverride:
+      courseDefinition === undefined
+        ? playOptions.longNoteOverride
+        : resolveCourseLongNoteOverride(courseDefinition.constraints, playOptions.longNoteOverride),
     mineModifier: playOptions.mineModifier,
     crazyJudge: playOptions.crazyJudge,
     crazyHellJudge: playOptions.crazyHellJudge,

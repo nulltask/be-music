@@ -242,7 +242,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   scoreboardSubmitRule: ScoreboardSubmitRule;
   /**
    * The compat ruleset the shared engine judges under (`PlayerOptions.judgeRuleset`): LR2 (default) / beatoraja / That-Which-Must-Not-Be-Named.
-   * It owns every judge rule: the windows, note selection, empty POOR, the long-note style, the gauge and the score.
+   * It owns every judge rule: the windows, note selection, empty POOR, how a long note is judged (never which kind it is), the gauge and the score.
    * Latched at song start (the Play options folder is disabled during a play) and recorded into the replay.
    */
   judgeRuleset: RulesetId;
@@ -329,6 +329,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   judgeAlgorithm: PlayOptions['judgeAlgorithm'];
   longNoteModifier: PlayOptions['longNoteModifier'];
   longNoteRate: number;
+  longNoteOverride: PlayOptions['longNoteOverride'];
   extraNoteDepth: number;
   extraNoteScratch: boolean;
   sevenToNinePattern: PlayOptions['sevenToNinePattern'];
