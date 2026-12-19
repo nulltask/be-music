@@ -1,6 +1,5 @@
 import { retireDummyNotes } from './dummy-notes.ts';
 import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
-import { CONDITIONAL_LOOKAHEAD_SECONDS } from './conditional-play.ts';
 import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
@@ -1077,7 +1076,7 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
   }
   // The next `#CONDITIONAL` block is evaluated there, before the notes it switches come into reach.
   const nextBlock = config.conditional?.blocks[state.conditionalCursor];
-  if (nextBlock !== undefined) consider(toJudgeUs(nextBlock.seconds - CONDITIONAL_LOOKAHEAD_SECONDS));
+  if (nextBlock !== undefined) consider(toJudgeUs(nextBlock.seconds) - 1);
   for (const pending of state.pendingAutoScratchLongNotes) {
     if (toJudgeUs(pending.endSeconds) < reversalUs) consider(toJudgeUs(pending.endSeconds));
   }
