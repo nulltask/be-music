@@ -23,3 +23,5 @@ Recalculate practice loops when a branch adds or removes a negative BPM. Keep BG
 Apply branch-specific CHANGEOPTION cues on the selected tempo map and save their effective times in replays.
 
 Keep conditional timing, playback and replay in sync with scroll REMOVE, ADD and SOFTLANDING. Record whether REMOVE changed the selected path.
+
+Wake the play loop at conditional decisions between frames to reduce late branch sounds without evaluating conditions early.

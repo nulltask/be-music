@@ -581,3 +581,29 @@ test('REMOVE records no assist when a selected branch drops the only tempo chang
   expect(result.replay?.play.scrollModifierChanged).toBe(false);
   expect(result.replay?.chart.notes).toContainEqual(expect.objectContaining({ timeUs: 2000000, endTimeUs: 3000000 }));
 });
+
+test.each([1, 1.5])('an off-frame decision wakes at its audible deadline at tempo %s', async (speed) => {
+  const source = parseBMS(
+    [
+      '#BPM 239',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 1',
+      '#WHEN AUTO==1',
+      '#00101:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00211:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'auto',
+    chart,
+    options: { conditionalChart, speed },
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+  });
+  const line = played.audio.find((line) => line.includes(' schedule 01:01@1'));
+  const dueMs = 240000 / 239 / speed;
+  expect(Number.parseFloat(line ?? '')).toBeCloseTo(dueMs, 2);
+  expect(Number(line?.split('@').at(-1))).toBeCloseTo(dueMs / 1000, 5);
+});

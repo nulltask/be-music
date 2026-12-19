@@ -274,8 +274,16 @@ async function playChart(
     if (!waitsForExit() && endsWithChart && judge.isSettled() && safeNowSeconds >= session.totalSeconds) {
       break;
     }
-    // Race the 60 Hz tick against the next input arrival.
-    await waitPreciseOrInput(TUI_FRAME_INTERVAL_MS, wakeUp);
+    // A branch sound cannot be queued ahead of its decision. Wake at the audible
+    // boundary even between frames, accounting for time spent judging and publishing.
+    const choice = session.conditional;
+    const next = choice?.blocks[choice.selections.indexOf(undefined)];
+    let delay = TUI_FRAME_INTERVAL_MS;
+    if (next && next.seconds > tick.nowSec && next.seconds <= (reversal()?.seconds ?? Infinity)) {
+      const remaining = tempoClock.clockMsAt(next.seconds) - clock.nowMs();
+      delay = Math.min(delay, Math.max(1, remaining));
+    }
+    await waitPreciseOrInput(delay, wakeUp);
   }
 
   if (waitsForExit() && end === 'complete' && hold?.signal.aborted) {
