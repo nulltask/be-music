@@ -83,3 +83,25 @@ test('the dedicated pedal layout keeps its keys separate from DP and honors swap
   expect(prepared.inputTokenToChannels.get('b')).toEqual(['11']);
   expect(prepared.inputTokenToChannels.has('a')).toBe(false);
 });
+
+test.each(['17', '26'])(
+  'pedal %s stays on its own lane under mirror, scratch shuffle and DP options',
+  async (channel) => {
+    const { arrangeChartLanes } = await import('../lane-arrangement.ts');
+    for (const random1P of ['MIRROR', 'RANDOM', 'S-RANDOM'] as const) {
+      const prepared = prepare('FP.bms', '#00111:01', '#00216:01', '#003' + channel + ':01');
+      arrangeChartLanes(prepared, {
+        selection: { random1P, random2P: 'RANDOM', lr2RandomScratch2P: true },
+        dpFlip: true,
+        randomSeed1P: '1234',
+        randomSeed2P: '4321',
+        random: () => 0,
+      });
+      expect(prepared.notes.at(-1)?.channel).toBe(channel);
+      expect(prepared.notes.every((note) => prepared.laneBindings.some((lane) => lane.channel === note.channel))).toBe(
+        true,
+      );
+      if (random1P === 'MIRROR') expect(prepared.notes[0]?.channel).toBe('19');
+    }
+  },
+);
