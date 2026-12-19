@@ -216,7 +216,7 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 - An inner note is always credited to the zone it was resolved into, whichever zone a press falls in. **[I]**
 - A silent press plays the lane's keysound, as an empty press does elsewhere. **[I]**
 - In a lane mode without a FREE ZONE column (9 KEY, 24 / 48 KEY), the objects place nothing. **[I]**
-- NONSTOP stitches a course without its zones: the inner notes play as plain notes. **[I]**
+- NONSTOP stitching rule 5 maps resolved zone endpoints to course time as `SG` / `SI` pairs. BM98 merging happens first. The stitched chart loses the original directive. Overlapping intervals on one side return `overlapping-free-zones` because consecutive endpoints would pair incorrectly. **[I]**
 - bmson `free_zone_channels`: zones on one side that overlap or touch are merged into one, since a zone is a start and an end object in a row. An entry whose `x` is not a scratch lane places nothing. The `name` sound is played as a BGM object at each zone's start, whether or not the zone is played. **[I]**
 
 `17` / `27` are judged zones too. They are merged by BM98's rule instead and judged as above ([Player specification, FREE ZONE](../player-spec.md#free-zone)).
