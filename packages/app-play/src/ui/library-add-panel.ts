@@ -10,12 +10,14 @@ const TEXT = {
     lead: (title: string) =>
       `${title} is not in your library: you tried it, or the Registry offers it. Add it to keep it on every device.`,
     add: 'Add to library',
+    otherRelease: 'Pick another release',
   },
   ja: {
     heading: 'ライブラリに追加',
     lead: (title: string) =>
       `${title} はライブラリに入っていません（試遊した譜面か、Registry が紹介している譜面です）。追加すると、どの端末でも選曲画面に並びます。`,
     add: 'ライブラリに追加',
+    otherRelease: '別のリリースを選ぶ',
   },
 };
 
@@ -23,6 +25,8 @@ const TEXT = {
 export interface LibraryAddOffer {
   readonly ref: RegistryChartRef;
   readonly title: string;
+  /** Picks another of the releases that deliver the chart, for a difficulty table's chart several do. */
+  readonly pickRelease?: () => void;
 }
 
 /**
@@ -56,6 +60,13 @@ export function createLibraryAddPanel(add: (ref: RegistryChartRef) => void, fall
           >
             <p>${t.lead(shown.title)}</p>
             <button type="button" class="btn" @click=${() => add(shown.ref)}>${t.add}</button>
+            ${
+              shown.pickRelease === undefined
+                ? nothing
+                : html`<button type="button" class="btn" data-variant="outline" @click=${shown.pickRelease}>
+                    ${t.otherRelease}
+                  </button>`
+            }
           </be-music-collapsible-panel>`,
       card,
     );
@@ -64,8 +75,12 @@ export function createLibraryAddPanel(add: (ref: RegistryChartRef) => void, fall
   return {
     /** Offers `next`, or takes the panel down with `undefined`. */
     show(next?: LibraryAddOffer): void {
-      if (next?.ref.chartId === offer?.ref.chartId && next?.title === offer?.title) return;
+      const shown =
+        next?.ref.chartId === offer?.ref.chartId &&
+        next?.title === offer?.title &&
+        (next?.pickRelease === undefined) === (offer?.pickRelease === undefined);
       offer = next;
+      if (shown) return;
       update();
     },
   };

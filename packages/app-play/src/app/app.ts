@@ -592,8 +592,10 @@ export class PlayApp {
       replaySlots: this.replaySlots,
       replaySlotsPanel: this.replaySlotsPanel,
       openTableChart: (choice, pick) => openTableChartDialog(choice, pick),
-      offerLibraryAdd: (chart) =>
-        this.libraryAddPanel.show(chart && libraryAddOffer(chart, this.library, pageRegistryOrigin())),
+      offerLibraryAdd: (chart) => {
+        const offer = chart && libraryAddOffer(chart, this.library, pageRegistryOrigin());
+        this.libraryAddPanel.show(offer && { ...offer, ...this.releasePickOf(chart) });
+      },
       offerRegistryCourse: (course) =>
         this.registryCoursePanel.show(course && this.library.registryCourses.offerOf(course)),
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
@@ -984,6 +986,14 @@ export class PlayApp {
       text: () => (course ? playerText().courseLink : playerText().releaseLink),
     });
     dialog.show({ kind: 'failed', failure });
+  }
+
+  /** Picking another release for a difficulty table's chart several releases deliver, when `chart` is one picked. */
+  private releasePickOf(chart: LibraryChart): { pickRelease?: () => void } {
+    const { tableCharts } = this.library;
+    const choice = tableCharts.choiceOf(chart);
+    if (choice === undefined) return {};
+    return { pickRelease: () => openTableChartDialog(choice, (entry) => void tableCharts.choose(choice.song, entry)) };
   }
 
   /** Tells why a course's stage did not load from the Registry, and starts the course again on Try again. */
