@@ -442,8 +442,8 @@ export async function prepareSessionChart(
     ...(options.chartOptionDiagnostics ?? []),
   ])
     emitPlayerLog(options, 'warn', 'chart.option', { ...diagnostic });
-  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolvedChart.timing);
-  const reversal = await resolveSessionReversal(playbackChart, options, mode === 'auto', replay, beatAtSeconds);
+  const defaultBeat = createBeatAtSecondsResolverFromTimingResolver(resolvedChart.timing);
+  const reversal = await resolveSessionReversal(playbackChart, options, mode === 'auto', replay, defaultBeat);
   removeSessionMines(playbackChart, options);
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   if (resolvedJSON.sourceFormat !== 'bmson')
@@ -458,6 +458,16 @@ export async function prepareSessionChart(
       ...(options.conditionalSelections !== undefined ? { forcedSelections: options.conditionalSelections } : {}),
     },
   );
+  const branchBeats = new Map<number, (seconds: number) => number>();
+  for (const [branch, timing] of playbackChart.conditionalTimings ?? [])
+    branchBeats.set(branch, createBeatAtSecondsResolverFromTimingResolver(timing));
+  const beatAtSeconds =
+    branchBeats.size === 0
+      ? defaultBeat
+      : (seconds: number) => {
+          const selected = conditional?.selections[conditional.blocks.length - 1];
+          return (selected === undefined ? defaultBeat : (branchBeats.get(selected) ?? defaultBeat))(seconds);
+        };
   return {
     ...(conditional !== undefined ? { conditional } : {}),
     resolvedJSON,

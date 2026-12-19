@@ -33,6 +33,37 @@ export function selectConditionalDefaultChart(all: BeMusicJSON): BeMusicJSON {
   return { ...all, events: all.events.filter((event) => !isConditionalAlternative(event, blocks)) };
 }
 
+// A single timing block can own the shared suffix without enumerating combinations of choices.
+// Give each version of that suffix a normal branch tag so audio, judgment and replay agree.
+function timingSuffix(all: BeMusicJSON, blocks: readonly BMSConditionalBlock[]): number | undefined {
+  const last = blocks.length - 1;
+  if (findConditionalDefaultBranch(blocks[last]!) === undefined) return undefined;
+  if (
+    Object.values(all.resources.bpm).some((value) => value < 0) ||
+    Object.values(all.resources.stop).some((value) => value < 0)
+  )
+    return undefined;
+  let first = Infinity;
+  for (const event of all.events) {
+    if (!event.conditional) continue;
+    const at = event.measure + event.position[0] / event.position[1];
+    if (event.conditional.block !== last) {
+      if (at >= blocks[last]!.measure || ['03', '08', '09'].includes(event.channel)) return undefined;
+      continue;
+    }
+    if (!['03', '08', '09'].includes(event.channel)) continue;
+    if (at < blocks[last]!.measure) return undefined;
+    first = Math.min(first, at);
+  }
+  return Number.isFinite(first) ? first : undefined;
+}
+
+function tagSuffix<T extends { event: BeMusicEvent }>(item: T, after: number, conditional: BeMusicConditionalTag): T {
+  const { event } = item;
+  if (event.conditional || event.measure + event.position[0] / event.position[1] <= after) return item;
+  return { ...item, event: { ...event, conditional } };
+}
+
 /**
  * Adds the notes, mines, invisible objects and BGM of `all`'s alternative branches to `resolved` (the chart of its
  * default content). Each alternative is resolved on the chart its branch makes in place of its block's default, with
@@ -42,16 +73,24 @@ export function addConditionalAlternatives(
   resolved: ResolvedChart,
   all: BeMusicJSON,
   options: ResolveChartOptions,
-): ResolvedChart {
+): { chart: ResolvedChart; timings?: ReadonlyMap<number, ResolvedChart['timing']> } {
   const blocks = all.bms.conditionalBlocks;
-  if (blocks === undefined || blocks.length === 0) return resolved;
-  const notes: ResolvedNote[] = [...resolved.notes];
-  const mines: ResolvedNote[] = [...resolved.mines];
-  const potions: ResolvedNote[] = [...resolved.potions];
-  const invisibleNotes: ResolvedNote[] = [...resolved.invisibleNotes];
-  const dummyNotes: ResolvedNote[] = [...resolved.dummyNotes];
-  const shadowedNotes: ResolvedNote[] = [...resolved.shadowedNotes];
-  const sampleTriggers: TimedSampleTrigger[] = [...resolved.sampleTriggers];
+  if (blocks === undefined || blocks.length === 0) return { chart: resolved };
+  const after = timingSuffix(all, blocks);
+  const timings = new Map<number, ResolvedChart['timing']>();
+  const defaultTag = {
+    block: blocks.length - 1,
+    branch: findConditionalDefaultBranch(blocks[blocks.length - 1]!) ?? 0,
+  };
+  const defaults = <T extends { event: BeMusicEvent }>(items: readonly T[]): T[] =>
+    after === undefined ? [...items] : items.map((item) => tagSuffix(item, after, defaultTag));
+  const notes: ResolvedNote[] = defaults(resolved.notes);
+  const mines: ResolvedNote[] = defaults(resolved.mines);
+  const potions: ResolvedNote[] = defaults(resolved.potions);
+  const invisibleNotes: ResolvedNote[] = defaults(resolved.invisibleNotes);
+  const dummyNotes: ResolvedNote[] = defaults(resolved.dummyNotes);
+  const shadowedNotes: ResolvedNote[] = defaults(resolved.shadowedNotes);
+  const sampleTriggers: TimedSampleTrigger[] = defaults(resolved.sampleTriggers);
   let added = false;
   for (let block = 0; block < blocks.length; block += 1) {
     const defaultBranch = findConditionalDefaultBranch(blocks[block]!);
@@ -64,10 +103,15 @@ export function addConditionalAlternatives(
         (event) =>
           isAlternative(event) || (!isConditionalAlternative(event, blocks) && event.conditional?.block !== tag.block),
       );
-      if (!events.some(isAlternative)) continue;
+      const retime = after !== undefined && block === defaultTag.block;
+      if (!retime && !events.some(isAlternative)) continue;
       const alternative = resolveChart({ ...all, events }, options);
+      if (retime) timings.set(branch, alternative.timing);
       const pick = <Item extends { event: BeMusicEvent }>(items: ReadonlyArray<Item>, into: Item[]): void => {
-        for (const item of items) if (isAlternative(item.event)) into.push(item);
+        for (const item of items) {
+          const candidate = !retime ? item : tagSuffix(item, after, tag);
+          if (isAlternative(candidate.event)) into.push(candidate);
+        }
       };
       pick(alternative.notes, notes);
       pick(alternative.mines, mines);
@@ -79,16 +123,21 @@ export function addConditionalAlternatives(
       added = true;
     }
   }
-  if (!added) return resolved;
-  const byTime = (left: { beat: number; channel: string }, right: { beat: number; channel: string }): number =>
-    left.beat - right.beat || (left.channel < right.channel ? -1 : left.channel > right.channel ? 1 : 0);
-  return withChartOverrides(resolved, {
-    notes: notes.sort(byTime),
-    mines: mines.sort(byTime),
-    potions: potions.sort(byTime),
-    invisibleNotes: invisibleNotes.sort(byTime),
-    dummyNotes: dummyNotes.sort(byTime),
-    shadowedNotes: shadowedNotes.sort(byTime),
-    sampleTriggers: sampleTriggers.sort((left, right) => left.seconds - right.seconds),
-  });
+  if (!added) return { chart: resolved };
+  const byTime = (left: ResolvedNote, right: ResolvedNote): number =>
+    (after === undefined ? 0 : left.seconds - right.seconds) ||
+    left.beat - right.beat ||
+    (left.channel < right.channel ? -1 : left.channel > right.channel ? 1 : 0);
+  return {
+    timings: timings.size ? timings : undefined,
+    chart: withChartOverrides(resolved, {
+      notes: notes.sort(byTime),
+      mines: mines.sort(byTime),
+      potions: potions.sort(byTime),
+      invisibleNotes: invisibleNotes.sort(byTime),
+      dummyNotes: dummyNotes.sort(byTime),
+      shadowedNotes: shadowedNotes.sort(byTime),
+      sampleTriggers: sampleTriggers.sort((left, right) => left.seconds - right.seconds),
+    }),
+  };
 }

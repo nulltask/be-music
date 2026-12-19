@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
-import { parseBMS } from '@be-music/chart-parser';
-import { observePlay } from './characterization/harness.ts';
+import { parseBMS, parseBmson } from '@be-music/chart-parser';
+import { observePlay, tap } from './characterization/harness.ts';
 import { resolvePlayChart } from './play-chart.ts';
 
 test.each([0, 50, 250])('AUTO schedules only selected sounds with a %i ms write head', async (writeAheadMs) => {
@@ -36,4 +36,159 @@ test.each([0, 50, 250])('AUTO schedules only selected sounds with a %i ms write 
     expect(now).toBeGreaterThanOrEqual(2000 - 1e-6);
     expect(now).toBeLessThanOrEqual(2000 + 1000 / 60 + 1e-6);
   }
+});
+
+test.each([
+  ['#00203:78', '', 4],
+  ['#00209:01', '', 4],
+  ['', '#00209:01', 3],
+  ['', '#00203:78', 3],
+] as const)('moves shared notes and BGM for selected %s and default %s', async (chosen, fallback, seconds) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#STOP01 192',
+      '#WAV01 a.wav',
+      '#00111:01',
+      '#CONDITIONAL 2',
+      '#WHEN AUTO==1',
+      chosen,
+      '#00212:01',
+      '#DEFAULT',
+      fallback,
+      '#00213:01',
+      '#ENDCONDITIONAL',
+      '#00311:01',
+      '#00301:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'auto',
+    chart,
+    options: { conditionalChart },
+    audio: { writeAheadMs: 50, schedulesAhead: true },
+  });
+  expect(played.summary).toMatchObject({ perfect: 3, poor: 0 });
+  const shared = played.audio.filter((line) => line.includes(' schedule ') && line.includes('@3+0/1'));
+  expect(shared.map((line) => line.split(' ').at(-1))).toEqual(['@' + seconds, '@' + seconds]);
+});
+
+test.each(['bms', 'bmson'])(
+  '%s timing changes move the manual judgment, UI beat and replay together',
+  async (format) => {
+    const source =
+      format === 'bms'
+        ? parseBMS(
+            [
+              '#BPM 240',
+              '#BPM01 120',
+              '#WAV01 tap.wav',
+              '#CONDITIONAL 1',
+              '#WHEN COMBO>=0',
+              '#00111:01',
+              '#DEFAULT',
+              '#00111:01',
+              '#ENDCONDITIONAL',
+              '#CONDITIONAL 2',
+              '#WHEN COMBO>=1',
+              '#00208:01',
+              '#DEFAULT',
+              '#ENDCONDITIONAL',
+              '#00311:01',
+            ].join('\n'),
+          )
+        : parseBmson(
+            JSON.stringify({
+              version: '1.0.0',
+              info: { init_bpm: 240, resolution: 240, mode_hint: 'beat-7k' },
+              sound_channels: [{ name: 'tap.wav', notes: [960, 2880].map((y) => ({ x: 1, y, l: 0, c: false })) }],
+              conditional_blocks: [
+                { y: 1920, branches: [{ when: 'COMBO>=1', bpm_events: [{ y: 1920, bpm: 120 }] }, { default: true }] },
+              ],
+            }),
+          );
+    const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+    const beats: number[] = [];
+    const played = await observePlay({
+      driver: 'manual',
+      chart,
+      options: { conditionalChart },
+      script: [...tap(1000, '11'), ...tap(4000, '11')],
+      onFrame: (frame) => {
+        if (frame.currentSeconds >= 3 && frame.currentSeconds < 3.2) beats.push(frame.currentBeat);
+      },
+    });
+    expect(played.summary).toMatchObject({ perfect: 2, poor: 0 });
+    expect(beats[0]).toBeCloseTo(10, 1);
+    const { parseReplay, serializeReplay, simulateReplay } = await import('../replay/index.ts');
+    const replay = parseReplay(serializeReplay(played.replay!));
+    expect(replay.chart.noteCount).toBe(2);
+    expect(replay.chart.conditionalBlocks?.at(-1)?.branch).toBe(0);
+    for (const ruleset of ['lr2', 'beatoraja'] as const)
+      expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
+  },
+);
+
+test.each([false, true])('an early hit consumes the same slot across a branch switch (long=%s)', async (long) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#WAV02 b.wav',
+      '#CONDITIONAL 2',
+      long ? '#WHEN COMBO>=0' : '#WHEN COMBO>=1',
+      '#00211:02',
+      '#DEFAULT',
+      long ? '#00251:0101' : '#00211:01',
+      '#ENDCONDITIONAL',
+      '#00312:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { conditionalChart },
+    script: [...tap(1990, '11', long ? 510 : 60), ...tap(3000, '12')],
+  });
+  expect(played.replay?.chart.conditionalBlocks?.[0]?.branch).toBe(0);
+  expect(played.summary).toMatchObject({ perfect: 2, poor: 0 });
+  const { parseReplay, serializeReplay, simulateReplay } = await import('../replay/index.ts');
+  const replay = parseReplay(serializeReplay(played.replay!));
+  expect(replay.chart.notes).toHaveLength(2);
+  if (long) expect(replay.chart.notes[0]?.endTimeUs).toBe(2500000);
+  for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
+});
+
+test('overlapping timing blocks keep shared notes on the default timeline', async () => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 1',
+      '#WHEN AUTO',
+      '#00103:78',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN AUTO',
+      '#00203:78',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00311:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'auto',
+    chart,
+    options: { conditionalChart, conditionalSelections: [0, 0] },
+    audio: { writeAheadMs: 50, schedulesAhead: true },
+  });
+  expect(
+    played.audio
+      .filter((line) => line.includes(' schedule ') && line.includes('@3+0/1'))
+      .map((line) => line.split(' ').at(-1)),
+  ).toEqual(['@3']);
 });

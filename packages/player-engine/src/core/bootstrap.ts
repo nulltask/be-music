@@ -183,6 +183,7 @@ export interface PreparedPlaybackChartData {
   shadowedNotes?: TimedPlayableNote[];
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
+  conditionalTimings?: ReadonlyMap<number, ResolvedChart['timing']>;
 }
 
 export interface InitializedPlayerUIRuntime {
@@ -352,13 +353,16 @@ export function preparePlaybackChart(
 ): PreparedPlaybackChartData {
   // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
   // dormant until their block takes them (`conditional-play.ts`).
+  let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
   if (options.conditionalChart !== undefined) {
-    resolved = addConditionalAlternatives(resolved, options.conditionalChart, {
+    const alternatives = addConditionalAlternatives(resolved, options.conditionalChart, {
       randomDraws: resolved.randomDraws,
       chartPath: options.laneModeExtension,
       playVariant: resolved.playVariant,
       inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
     });
+    resolved = alternatives.chart;
+    conditionalTimings = alternatives.timings;
   }
   const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
   const lr2Extra = lr2ExtraMode
@@ -659,6 +663,7 @@ export function preparePlaybackChart(
     inputTokenToChannels,
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
     resolvedChart: resolved,
+    ...(conditionalTimings ? { conditionalTimings } : {}),
     ...(scrollAddition
       ? {
           scrollSection: scrollAddition.section,

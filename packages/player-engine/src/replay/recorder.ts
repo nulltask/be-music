@@ -271,7 +271,8 @@ export interface ReplayRecorder {
 export const UNKNOWN_INPUT_SOURCE: InputSource = { kind: 'button', device: 'controller', label: 'unknown' };
 
 export function createReplayRecorder(options: ReplayRecorderOptions): ReplayRecorder {
-  const chart = buildReplayChart(options);
+  const branchHeads = options.conditional ? new Map<TimedPlayableNote, ReplayNote>() : undefined;
+  const chart = buildReplayChart(options, branchHeads);
   const inputs: ReplayInputEvent[] = [];
   const inputSources = createInputSourceTable({ deviceNames: options.includeDeviceNames === true });
   let discarded = false;
@@ -404,6 +405,20 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
         const branch = options.conditional?.selections[index];
         if (branch !== undefined) block.branch = branch;
       });
+      // Encode early hits as unconditional heads and remove the displaced alternatives.
+      if (branchHeads && options.conditional?.earlyHeads?.size) {
+        const omitted = new Set<ReplayNote>();
+        for (const [note, action] of options.conditional.earlyHeads) {
+          const entry = branchHeads.get(note);
+          if (!entry) continue;
+          if (action === 'keep') delete entry.conditional;
+          else omitted.add(entry);
+        }
+        chart.notes = chart.notes.filter((note) => !omitted.has(note));
+        chart.notes.forEach((note, index) => {
+          note.id = index;
+        });
+      }
       if (completedAtReversal) play.completedAtReversal = true;
       if (aborted === true) {
         play.aborted = true;
@@ -521,7 +536,10 @@ function withConditionalTag(entry: ReplayNote, note: { event: BeMusicEvent }): R
   return entry;
 }
 
-function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
+function buildReplayChart(
+  options: ReplayRecorderOptions,
+  branchHeads?: Map<TimedPlayableNote, ReplayNote>,
+): ReplayChart {
   const { json, chart } = options;
   const idBase = resolveBMSBase(json);
   const resolved = chart.resolvedChart ?? resolveChart(json);
@@ -561,6 +579,7 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
       if (note.zoneRule !== undefined) entry.zoneRule = note.zoneRule;
     }
     if (zoneInnerNotes.has(note)) entry.zoneInner = true;
+    if (note.event.conditional) branchHeads?.set(note, entry);
     notes.push(withConditionalTag(entry, note));
   }
   for (const mine of chart.landmineNotes) {
