@@ -811,3 +811,34 @@ test.each([false, true])('TARGETHASH locates one original chart for missing patc
     expect(resolveChartAsset(source, path, 'bg.png') !== undefined).toBe(!duplicate);
   }
 });
+
+test.each([false, true])(
+  'BMC and BMD preserve source identity and SoundFont slots across local loads (ZIP %s)',
+  async (zip) => {
+    const body = [
+      '#TITLE Synth',
+      '#BPM 150',
+      '#SOUNDFONT Fonts/Piano.sf2',
+      '#WAV01 P0 N60 V100 G48',
+      '#WAV02 P0 N60 V100 G96 A32',
+      '#WAV03 D N38 V127',
+      '#WAV0a kick.wav',
+      '#WAV0A snare.wav',
+      '#00111:010a0A00',
+    ].join('\n');
+    const files = { 'song/a.bmc': '#TITLE Extended\n#BPM 150\n#WAV01 kick.wav\n#00111:01', 'song/b.BMD': body };
+    const { charts, errors } = await loadChartCollectionFromFiles(
+      zip ? [makeZipFile('charts.zip', files)] : Object.entries(files).map(([path, text]) => makeFile(path, text)),
+    );
+    expect(errors).toEqual([]);
+    expect(charts.map((c) => [c.title, c.totalNotes])).toEqual([
+      ['Extended', 1],
+      ['Synth', 3],
+    ]);
+    const chart = charts[1]!.chart;
+    expect(chart.bms).toMatchObject({ bmd: true, base: 62, soundFont: 'Fonts/Piano.sf2' });
+    expect(chart.resources.wav).toMatchObject({ '01': 'P0 N60 V100 G48', '0a': 'kick.wav', '0A': 'snare.wav' });
+    expect(resolveChart(chart).notes.map((note) => note.sampleKey)).toEqual(['01', '0a', '0A']);
+    expect(charts[0]!.chart.bms.bmd).toBeUndefined();
+  },
+);
