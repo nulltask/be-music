@@ -73,3 +73,13 @@ test('a moved chart follows the recorded mode and custom pedal token', () => {
     computePlayFingerprint(chart, { chartPath: 'FP/chart.bms' }),
   );
 });
+
+test('the dedicated pedal layout keeps its keys separate from DP and honors swaps', () => {
+  const source = resolveChart(parseBMS('#BPM 240\n#00111:01\n#00226:01'));
+  const prepared = preparePlaybackChart(source, {
+    laneKeys: { beat: { '11': ['a'] }, footPedal: { '11': ['b'], fp: ['z'] } },
+  });
+  expect(prepared.inputTokenToChannels.get('z')).toEqual(['26']);
+  expect(prepared.inputTokenToChannels.get('b')).toEqual(['11']);
+  expect(prepared.inputTokenToChannels.has('a')).toBe(false);
+});

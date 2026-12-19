@@ -8,6 +8,14 @@ export type HelpLang = 'en' | 'ja';
 
 /** What a lane's row says it sets: the lane it plays, in its key config group. */
 function laneKeyHelpText(group: LaneKeyGroup, lane: LaneKeyConfigLane, lang: HelpLang): string {
+  if (group === 'footPedal') {
+    if (lane.id === 'fp') return lang === 'ja' ? 'FOOTPEDAL でペダルを踏むキー。' : 'The pedal key in FOOTPEDAL.';
+    if (lane.scratch) return lang === 'ja' ? 'FOOTPEDAL でスクラッチを回すキー。' : 'The scratch key in FOOTPEDAL.';
+    const number = laneKeyConfigLabel(group, lane).split(' ').at(-1);
+    return lang === 'ja'
+      ? `FOOTPEDAL で ${number} 番の鍵盤を押すキー。`
+      : `The key that plays lane ${number} in FOOTPEDAL.`;
+  }
   if (group === 'popn') {
     return lang === 'ja'
       ? `9 KEY で ${lane.id} 番のボタンを押すキー。`
@@ -26,7 +34,7 @@ function laneKeyHelpText(group: LaneKeyGroup, lane: LaneKeyConfigLane, lang: Hel
 
 /** An entry per lane of the key config, each naming the lane it sets. */
 export function laneKeyHelp(lang: HelpLang): TemplateResult[] {
-  return (['beat', 'popn'] as const).flatMap((group) =>
+  return (['beat', 'popn', 'footPedal'] as const).flatMap((group) =>
     LANE_KEY_CONFIG[group].map(
       (lane) =>
         html`<dt>${laneKeyConfigLabel(group, lane)}</dt>
