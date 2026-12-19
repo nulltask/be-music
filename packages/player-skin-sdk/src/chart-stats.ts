@@ -5,7 +5,7 @@ import type { LibraryChart } from './chart.ts';
 
 /**
  * What a player wants to know about a chart before starting it, beyond its title and level: how long it runs, the
- * tempo range it travels (soflan), and the gimmicks it carries (long notes, mines, stops).
+ * tempo range it travels, and the gimmicks it carries (long notes, mines, stops).
  */
 export interface ChartStats {
   /** Seconds from the chart's start to the last playable note's end. */
@@ -112,11 +112,10 @@ export function formatBPMRange(minBPM: number, maxBPM: number): string {
   return low === high ? String(high) : `${low}-${high}`;
 }
 
-/** Short gimmick tags for a row: `LN`, `MINE`, `STOP`, and `SOFLAN` when the tempo moves. */
+/** Short gimmick tags for a row: `LN`, `STOP` and `MINE`. A tempo change has none: the BPM range already shows it. */
 export function resolveChartTags(stats: ChartStats): string[] {
   const tags: string[] = [];
   if (stats.longNotes > 0) tags.push('LN');
-  if (Math.round(stats.minBPM) !== Math.round(stats.maxBPM)) tags.push('SOFLAN');
   if (stats.stops) tags.push('STOP');
   if (stats.mines > 0) tags.push('MINE');
   return tags;
@@ -141,7 +140,7 @@ export function resolveChartRowFacts(
       notes: noteCount === undefined ? '—' : String(noteCount),
       length: durationMs === undefined ? '—' : formatChartLength(durationMs / 1000),
       bpm: bpm === undefined ? '—' : formatBPMRange(bpm.min, bpm.max),
-      tags: resolveChartTags({ ...stats, minBPM: bpm?.min ?? 0, maxBPM: bpm?.max ?? 0 }),
+      tags: resolveChartTags(stats),
     };
   }
   return {
