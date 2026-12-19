@@ -1,5 +1,5 @@
 import type { BattleMode, LR2ExtraLevel } from '@be-music/player-engine/lanes';
-import type { MineModifier, LongNoteModifier, ScrollModifier } from '@be-music/player-engine/lanes';
+import type { MineModifier, LongNoteModifier, LongNoteOverride, ScrollModifier } from '@be-music/player-engine/lanes';
 
 /** The player's nanasigroove GOOD2BAD / GREAT2BAD choice. */
 export type CrazyJudgeOption = 'OFF' | 'GOOD2BAD' | 'GREAT2BAD';
@@ -219,6 +219,8 @@ export interface PlayOptions {
   longNoteModifier: LongNoteModifier;
   /** beatoraja ADD probability, 0..1, default 1. */
   longNoteRate: number;
+  /** Plays every long note as one kind, under every ruleset; `AUTO` keeps the kinds the chart gives them. */
+  longNoteOverride: LongNoteOverride;
   /** beatoraja EXTRA; source type selector is unimplemented upstream. */
   extraNoteDepth: number;
   extraNoteScratch: boolean;
@@ -237,7 +239,7 @@ export interface PlayOptions {
   mRan1P: boolean;
   mRan2P: boolean;
   /** beatoraja CUSTOM JUDGE (`PlayerConfig.customJudge`) and its window / long-note margin rates in percent. */
-  /** beatoraja LN MODE (`PlayerConfig.lnmode`): the mode of a chart whose long-note mode is undefined. */
+  /** beatoraja LN MODE (`PlayerConfig.lnmode`): the mode of a chart whose long-note mode is undefined, under every ruleset. */
   longNoteMode: 'LN' | 'CN' | 'HCN';
   customJudge: boolean;
   /**

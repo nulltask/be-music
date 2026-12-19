@@ -10,7 +10,7 @@ const facts: RulesetChartFacts = {
   laneMode: '7keys',
   lnMode: 1,
   judgeRank: { percent: 75 },
-  notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 1000, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
   total: 300,
 };
 

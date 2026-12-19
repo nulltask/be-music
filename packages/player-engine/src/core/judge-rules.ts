@@ -1,10 +1,8 @@
 import type { LongNoteMode } from '@be-music/chart-model';
-import type { LongNoteStyle } from '../ruleset/definitions.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE } from '../ruleset/judge.ts';
 import type { JudgeWindowSetUs } from '../ruleset/definitions.ts';
 import {
   isChargeLongNoteMode,
-  resolveEffectiveLongNoteMode,
   resolveLNEarlyRelease,
   type LNJudgeIndex,
   type LNTimedJudge,
@@ -15,8 +13,8 @@ import type { JudgmentKind } from './scoring.ts';
 import type { PlayerUILongNoteMode } from './ui-signal-bus.ts';
 
 /**
- * Pure judgment rules of the live engine: timing classification, long-note judgment merging and the long-note mode a
- * ruleset plays. Shared by the judge core (`judge-core.ts`) and the auto-play driver; nothing here reads a clock.
+ * Pure judgment rules of the live engine: timing classification, long-note judgment merging and a long
+ * note's mode. Shared by the judge core (`judge-core.ts`) and the auto-play driver; nothing here reads a clock.
  */
 
 /**
@@ -128,7 +126,10 @@ export function resolveLongNoteEndSeconds(note: TimedPlayableNote): number | und
   return note.endSeconds;
 }
 
-/** The chart's long-note mode of a note (2 when the chart names none), or `undefined` for a single hit. */
+/**
+ * The long-note mode a note is played in, or `undefined` for a single hit. Preparing a chart names every long note's mode (the
+ * format's default where the chart names none); a note a host built without one plays as a CN.
+ */
 export function resolvePlayableLongNoteMode(note: TimedPlayableNote): LongNoteMode | undefined {
   if (resolveLongNoteEndSeconds(note) === undefined) {
     return undefined;
@@ -136,18 +137,9 @@ export function resolvePlayableLongNoteMode(note: TimedPlayableNote): LongNoteMo
   return note.longNoteMode ?? 2;
 }
 
-/** The long-note mode the ruleset plays this note as, or `undefined` for a note without one. */
-export function resolveRulesetLongNoteMode(style: LongNoteStyle, note: TimedPlayableNote): LongNoteMode | undefined {
-  const chartMode = resolvePlayableLongNoteMode(note);
-  return chartMode === undefined ? undefined : resolveEffectiveLongNoteMode(style, chartMode);
-}
-
-/** True when the ruleset scores this long note's tail as a judgment of its own (charge modes). */
-export function longNoteScoresTail(style: LongNoteStyle, note: TimedPlayableNote): boolean {
-  if (!isLongPlayableNote(note)) {
-    return false;
-  }
-  const mode = resolveRulesetLongNoteMode(style, note);
+/** True when this long note's tail is a judgment of its own (CN and HCN). */
+export function longNoteScoresTail(note: TimedPlayableNote): boolean {
+  const mode = resolvePlayableLongNoteMode(note);
   return mode !== undefined && isChargeLongNoteMode(mode);
 }
 
@@ -157,7 +149,7 @@ export function resolveLoggedLongNoteMode(note: TimedPlayableNote): 1 | 2 | 3 {
   return mode === 2 || mode === 3 ? mode : 1;
 }
 
-/** The UI-command spelling of an effective long-note mode. */
+/** The UI-command spelling of a long-note mode. */
 export function toUILongNoteMode(mode: LongNoteMode): PlayerUILongNoteMode {
   // An HLN is drawn as the HCN it ticks like; the skin APIs have no mode of their own for it.
   return mode === 3 || mode === 4 ? 'hcn' : mode === 2 ? 'cn' : 'ln';

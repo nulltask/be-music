@@ -76,6 +76,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
         "judgeRuleset": "lr2",
         "endOnFailure": true
       },
@@ -120,26 +121,26 @@
       },
       "____": {
         "ruleset": "____/0",
-        "judge": {"pgreat":5,"great":1,"good":0,"bad":0,"poor":3,"emptyPoor":0},
+        "judge": {"pgreat":3,"great":1,"good":0,"bad":1,"poor":1,"emptyPoor":0},
         "fast": 1,
         "slow": 0,
-        "exScore": 11,
-        "noteCount": 10,
-        "maxCombo": 4,
-        "djLevel": "C",
+        "exScore": 7,
+        "noteCount": 6,
+        "maxCombo": 2,
+        "djLevel": "B",
         "gauge": {"type":"NORMAL","final":100,"cleared":true}
       },
       "plugout": {
         "ruleset": "plugout/0",
-        "judge": {"pgreat":6,"great":1,"good":0,"bad":1,"poor":1,"emptyPoor":0},
+        "judge": {"pgreat":3,"great":1,"good":0,"bad":1,"poor":1,"emptyPoor":0},
         "fast": 1,
         "slow": 0,
-        "exScore": 13,
-        "noteCount": 10,
-        "maxCombo": 4,
+        "exScore": 7,
+        "noteCount": 6,
+        "maxCombo": 2,
         "djLevel": "B",
         "gauge": {"type":"NORMAL","final":100,"cleared":true},
-        "score": 65000
+        "score": 58333
       }
     },
     "audio": [
@@ -216,7 +217,7 @@
       "last": "4706.667 seconds=4.69 beat=9.38"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -294,6 +295,7 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
         "judgeRuleset": "lr2",
         "endOnFailure": true
       },
@@ -374,7 +376,7 @@
       "last": "4716.667 seconds=4.7 beat=9.4"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -421,7 +423,15 @@
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manual)",
       "inputs": [],
-      "play": {"inputSources":[],"mode":"auto","autoScratch":false,"gauge":"GROOVE","judgeRuleset":"lr2","endOnFailure":true},
+      "play": {
+        "inputSources": [],
+        "mode": "auto",
+        "autoScratch": false,
+        "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "judgeRuleset": "lr2",
+        "endOnFailure": true
+      },
       "results": {
         "native": {
           "ruleset": "be-music/native",
@@ -463,23 +473,23 @@
       },
       "____": {
         "ruleset": "____/0",
-        "judge": {"pgreat":10,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
+        "judge": {"pgreat":6,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,
-        "exScore": 20,
-        "noteCount": 10,
-        "maxCombo": 10,
+        "exScore": 12,
+        "noteCount": 6,
+        "maxCombo": 6,
         "djLevel": "AAA",
         "gauge": {"type":"NORMAL","final":100,"cleared":true}
       },
       "plugout": {
         "ruleset": "plugout/0",
-        "judge": {"pgreat":10,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
+        "judge": {"pgreat":6,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,
-        "exScore": 20,
-        "noteCount": 10,
-        "maxCombo": 10,
+        "exScore": 12,
+        "noteCount": 6,
+        "maxCombo": 6,
         "djLevel": "AAA",
         "gauge": {"type":"NORMAL","final":100,"cleared":true},
         "score": 100000
@@ -543,7 +553,7 @@
       "last": "4716.667 seconds=4.7 beat=9.4"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

@@ -161,8 +161,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Long notes</dt>
           <dd>
             LEGACY NOTE turns charge notes into normal notes, LN REMOVE turns every long note into its head, and ADD LN
-            / CN / HCN / ALL (beatoraja) make long notes under every ruleset. The added notes are judged as the rules'
-            long notes, so CN and HCN differ from LN only under beatoraja rules.
+            / CN / HCN / ALL (beatoraja) make long notes of that kind.
+          </dd>
+          <dt>Long Note Override</dt>
+          <dd>
+            Plays every long note as one kind: LN, CN or HCN. AUTO keeps the kinds the chart gives them. It works the
+            same under every ruleset, and a play it changes keeps no record.
           </dd>
           <dt>Battle</dt>
           <dd>
@@ -205,8 +209,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>LN MODE (beatoraja)</dt>
           <dd>
-            <em class="help-menu-when">Shown with beatoraja rules.</em> How a chart that leaves its long-note type open
-            plays: LN, CN or HCN.
+            How a chart that leaves its long-note type open plays: LN, CN or HCN. A chart that names the type keeps it;
+            Long Note Override changes those too.
           </dd>
           <dt>GAMBOL (LR2)</dt>
           <dd>

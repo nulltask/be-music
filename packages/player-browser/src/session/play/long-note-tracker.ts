@@ -1,4 +1,3 @@
-import type { LongNoteStyle } from '@be-music/player-engine/ruleset';
 import type {
   PlayerUIHellChargeState,
   PlayerUILongNoteMode,
@@ -8,36 +7,24 @@ import type { BeMusicLongNoteMode, BeMusicLongNoteState } from '@be-music/player
 import type { PlayfieldLongNoteLook } from '../../view/types.ts';
 
 /**
- * How a ruleset plays a chart long note, mirroring the engine: LR2 plays every one as an LN, That-Which-Must-Not-Be-Named as a charge note
- * (hell charge where the chart says 3), beatoraja follows the chart. A chart note without a mode is a CN, as in the
- * engine.
+ * The mode a long note is drawn in: the note's own, as the engine plays it under every ruleset. A KaleidBeat HLN (4) is
+ * drawn as the HCN it ticks like, and a note without a mode is a CN, as in the engine.
  */
-export function resolveBeMusicLongNoteMode(
-  style: LongNoteStyle,
-  chartMode: 1 | 2 | 3 | 4 | undefined,
-): BeMusicLongNoteMode {
-  const mode = chartMode ?? 2;
-  switch (style) {
-    case 'ln':
-      return 'ln';
-    case 'charge':
-      return mode === 3 || mode === 4 ? 'hcn' : 'cn';
-    default:
-      // A KaleidBeat HLN (4) is drawn as the HCN it ticks like.
-      return mode === 3 || mode === 4 ? 'hcn' : mode === 2 ? 'cn' : 'ln';
-  }
+export function resolveBeMusicLongNoteMode(mode: 1 | 2 | 3 | 4 | undefined): BeMusicLongNoteMode {
+  if (mode === 1) return 'ln';
+  return mode === 3 || mode === 4 ? 'hcn' : 'cn';
 }
 
 /**
- * Which long-note images a long note takes ({@link PlayfieldLongNoteLook.family}): the mode it plays in, a chart HLN
- * (4) played as a hell charge note apart. A note whose mode is not known yet takes the LN images.
+ * Which long-note images a long note takes ({@link PlayfieldLongNoteLook.family}): the mode it is drawn in, an HLN
+ * (4) apart from the HCNs.
  */
 export function resolveLongNoteImageFamily(
-  mode: BeMusicLongNoteMode | undefined,
-  chartMode: 1 | 2 | 3 | 4 | undefined,
+  mode: BeMusicLongNoteMode,
+  noteMode: 1 | 2 | 3 | 4 | undefined,
 ): PlayfieldLongNoteLook['family'] {
-  if (mode === 'hcn') return chartMode === 4 ? 'hln' : 'hcn';
-  return mode ?? 'ln';
+  if (mode === 'hcn') return noteMode === 4 ? 'hln' : 'hcn';
+  return mode;
 }
 
 interface LaneLongNotes {

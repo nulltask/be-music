@@ -10,6 +10,7 @@ import {
   type BeMusicReplay,
   type CourseReplayUnrankedReason,
   type ReplayCourseResult,
+  hasLegacyCourseLongNoteStructure,
 } from '@be-music/player-engine/replay';
 import { normalizeCourseConstraints } from '@be-music/player-engine/course';
 import type { Database } from '../db/client.ts';
@@ -22,6 +23,7 @@ import {
   RULESET_IDS,
   type PlayedRulesetId,
   type RulesetId,
+  type ResultOutcome,
 } from '../rulesets.ts';
 import {
   checkPlayedChart,
@@ -34,7 +36,13 @@ import {
   type PlayVerification,
 } from '../scores/played-chart.ts';
 import { checkChartPlayOptions } from '../scores/chart-play-options.ts';
-import { identifyPlay, type NotSimulatedOutcome, type SubmissionDeps } from '../scores/submit.ts';
+import {
+  identifyPlay,
+  type NotSimulatedOutcome,
+  type SubmissionDeps,
+  outcomeOf,
+  resultOutcome,
+} from '../scores/submit.ts';
 import { mergeBestScores } from '../scoring/best.ts';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import { loadCourseBestScores, toCourseBestScoreRow } from './bests.ts';
@@ -75,8 +83,8 @@ export interface CourseRulesetOutcome {
   rank: number;
   players: number;
   improved: { exScore: boolean; lamp: boolean; missCount: boolean; trophy: boolean };
-  /** `truncated` when the run stopped at a failed stage this ruleset's gauge would have survived (ADR 0019). */
-  outcome?: 'truncated';
+  /** Why the figures are stored unranked ({@link ResultOutcome}). */
+  outcome?: ResultOutcome;
 }
 
 export type CourseSubmissionOutcome =
@@ -182,12 +190,16 @@ export async function submitCourseScore(
   if (!charts.ok) return { status: 'rejected', httpStatus: 422, reason: charts.reason, ...stageOf(charts.stage) };
   // Each ruleset re-judges the run by ADR 0019's rules, as a single play's: a ruleset that cannot read it stores nothing,
   // and a truncated run stores its figures unranked.
-  const simulated = new Map<RulesetId, { result: ReplayCourseResult; truncated: boolean }>();
+  const simulated = new Map<RulesetId, { result: ReplayCourseResult; outcome: ResultOutcome | undefined }>();
   const notSimulated: NotSimulatedOutcome[] = [];
   for (const ruleset of RULESET_IDS) {
     const outcome = rejudgeCourseReplay(courseLog, { ruleset });
     if (outcome.status === 'not-simulated') notSimulated.push({ ruleset, reason: outcome.reason });
-    else simulated.set(ruleset, { result: outcome.result, truncated: outcome.status === 'truncated' });
+    else
+      simulated.set(ruleset, {
+        result: outcome.result,
+        outcome: resultOutcome(outcome.status === 'truncated', hasLegacyCourseLongNoteStructure(courseLog, ruleset)),
+      });
   }
   // The run is checked under the ruleset it was played with, which the Scoreboard need not rank.
   const playedRun =
@@ -210,7 +222,7 @@ export async function submitCourseScore(
     ...uniqueRegistrations(playedCharts).map((played) => putChartDocument(blobs, played)),
   ]);
 
-  const figures = [...simulated].map(([ruleset, { result, truncated }]) => {
+  const figures = [...simulated].map(([ruleset, { result, outcome }]) => {
     const lamp = clearLampRank(result.lamp);
     const current = currentBests.get(ruleset);
     const update = mergeBestScores(current, {
@@ -227,10 +239,10 @@ export async function submitCourseScore(
       rank: trophyRank,
     });
     const playedHere = (current?.playedHere ?? false) || playedRuleset === ruleset;
-    return { ruleset, result, truncated, lamp, update, trophyRank, trophy, playedHere };
+    return { ruleset, result, outcome, lamp, update, trophyRank, trophy, playedHere };
   });
-  // A truncated run moves no course best and takes no place in a ranking.
-  const ranked = figures.filter(({ truncated }) => !truncated);
+  // A result with an outcome moves no course best and takes no place in a ranking.
+  const ranked = figures.filter(({ outcome }) => outcome === undefined);
 
   // A NONSTOP run's gauge is its stitched play's.
   const lastPlayed = courseLog.nonstop?.replay ?? playedLogs.at(-1)!;
@@ -281,7 +293,7 @@ export async function submitCourseScore(
       createdAt: new Date(now),
       updatedAt: new Date(now),
     }),
-    ...figures.map(({ ruleset, result, truncated, lamp, trophyRank }) =>
+    ...figures.map(({ ruleset, result, outcome, lamp, trophyRank }) =>
       db.insert(courseScoreResult).values({
         courseScoreId,
         ruleset,
@@ -298,7 +310,7 @@ export async function submitCourseScore(
         gaugeType: result.gauge.type,
         gaugeFinal: result.gauge.final,
         judges: { ...result.judge, fast: result.fast, slow: result.slow },
-        outcome: truncated ? 'truncated' : null,
+        outcome: outcome ?? null,
       }),
     ),
     // An unranked run moves no course best.
@@ -327,11 +339,11 @@ export async function submitCourseScore(
   await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 
   const results = await Promise.all(
-    figures.map(async ({ ruleset, result, truncated, lamp, update, trophy }): Promise<CourseRulesetOutcome> => {
-      if (unranked !== undefined || truncated) {
+    figures.map(async ({ ruleset, result, outcome, lamp, update, trophy }): Promise<CourseRulesetOutcome> => {
+      if (unranked !== undefined || outcome !== undefined) {
         return {
           ...unrankedCourseOutcome({ ...result, ruleset, rulesetRevision: result.ruleset, clearLamp: lamp }),
-          ...(truncated ? { outcome: 'truncated' as const } : {}),
+          ...outcomeOf(outcome),
         };
       }
       const filter = { courseFingerprint, ruleset, assisted, includeAnonymous: true, playedHereOnly: false };
@@ -445,7 +457,7 @@ async function loadCourseOutcomes(
   const outcomes = await Promise.all(
     rankedResults(rows).map(async (row): Promise<CourseRulesetOutcome> => {
       if (unranked !== null || row.outcome !== null) {
-        return { ...unrankedCourseOutcome(row), ...(row.outcome === 'truncated' ? { outcome: row.outcome } : {}) };
+        return { ...unrankedCourseOutcome(row), ...outcomeOf(row.outcome) };
       }
       const filter = {
         courseFingerprint,

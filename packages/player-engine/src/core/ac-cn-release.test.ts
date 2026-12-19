@@ -5,7 +5,7 @@ import { simulateReplay } from '../replay/simulate.ts';
 import { observePlay } from './characterization/harness.ts';
 
 // One charge note held from 2 s to 3 s (120 BPM, a measure is 2 s).
-const chart = () => parseBMS(['#BPM 120', '#LNTYPE 1', '#WAV01 note.wav', '#00151:0101', ''].join('\n'));
+const chart = () => parseBMS(['#BPM 120', '#LNTYPE 1', '#LNMODE 2', '#WAV01 note.wav', '#00151:0101', ''].join('\n'));
 
 test.each([
   // Released 150 ms early: inside the borrowed GOOD bound, so a PGREAT, where beatoraja's own windows give a GREAT.

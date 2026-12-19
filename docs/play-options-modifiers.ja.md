@@ -36,6 +36,7 @@
 - [LR2 の EXTRA MODE](#lr2-の-extra-mode)
 - [LR2 マニアの譜面オプション](#lr2-マニアの譜面オプション)
 - [LN MODE](#ln-mode)
+- [Long Note Override](#long-note-override)
 - [SP TO DP・DP-TO-SP・9-TO-7](#sp-to-dpdp-to-sp9-to-7)
 - [7 TO 9](#7-to-9)
 - [BATTLE・BATTLE AS・D-BATTLE](#battlebattle-asd-battle)
@@ -308,11 +309,32 @@ LR2 スキンのゲージボタンは 6 セルを巡回し、P.ATTACK と G.ATTA
 
 ## LN MODE
 
-beatoraja ルールでは、Options ダイアログ の **LN MODE (beatoraja)** で **LONG NOTE**（既定）、**CHARGE NOTE**、**HELL CHARGE NOTE** を選びます。beatoraja 0.8.9 の `lnmode` と同様に、ロングノートのモードを指定していない譜面（`#LNMODE` がない、または bmson の `ln_type` がないか 0）だけに適用し、譜面自身のモードとコースの `ln` / `cn` / `hcn` 制約を優先します。ロングノートの追加や除去はしません。LR2 と AC のルールではこうした譜面を LN として遊ぶため、項目を隠し、切り替えると LONG NOTE に戻し、CHARGE NOTE や HELL CHARGE NOTE を直接指定した場合はエラーにします。
+どのルールでも、Options ダイアログ の **LN MODE (beatoraja)** で **LONG NOTE**（既定）、**CHARGE NOTE**、**HELL CHARGE NOTE** を選びます。beatoraja 0.8.9 の `lnmode` と同様に、ロングノートのモードを指定していない譜面（`#LNMODE` がない、または bmson の `ln_type` がないか 0）だけに適用し、譜面自身のモードとコースの `ln` / `cn` / `hcn` 制約を優先します。ロングノートの追加や除去はしません。選択の意味はどのルールでも同じです（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。
 
 リプレイには実効的なモードを `chart.lnMode` に記録し、リプレイを開く際は現在の選択ではなくそのモードを適用します。beatoraja スキンの LN MODE ボタン（308）は 3 つの選択肢を巡回します。LNMODE の画像は、選曲画面と決定画面ではプレイヤーの選択を、プレイ画面とリザルト画面では遊んだ譜面が自身のモードを指定していればそのモードを表示します。これは通常のプレイ設定で、LN REMOVE や ADD の変換とは別です。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：beatoraja 0.8.9 の [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/PlayerConfig.java#L123)。対応 Issue は [#604](https://github.com/nulltask/be-music/issues/604) です。
+
+## Long Note Override
+
+Options ダイアログの **Long Note Override** は、判定するすべてのロングノートを 1 つの種別で演奏します。どのルールでも使えます。Be-Music 独自のオプションです。
+
+| 選択肢           | 動作                                                   |
+| ---------------- | ------------------------------------------------------ |
+| **AUTO**（既定） | 各ノートの種別（LN、CN、HCN、HLN）を譜面のとおりに保つ |
+| **FORCE LN**     | LN。判定は 1 回で、ゲージの刻みはない                  |
+| **FORCE CN**     | CN。始点と終点を判定する                               |
+| **FORCE HCN**    | HCN。始点と終点を判定し、通過中はゲージが刻む          |
+
+- LN MODE と**ロングノーツ**の変換のあと、最後に適用します。ADD が作ったノートも、`#CONDITIONAL` のすべての枝にあるノートも対象です。
+- 始点、終点、レーン、音は変わりません。FREE ZONE、ダミーのロングノート、地雷、ポーションは対象外です。
+- ノート数、TOTAL の既定値、EX-SCORE の満点は、演奏する種別から数え直します。譜面ファイル、MD5 と SHA-256、Fingerprint は変わりません。
+- 判定ルールを変えても、このオプションの値と結果は変わりません。
+- `ln`、`cn`、`hcn` の制約があるコースと PRACTICE では、AUTO になります。
+- ノートを変えたプレイは記録を残さず、Scoreboard ではランキング対象外です（[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)）。はじめからその種別だけの譜面では何も変わらないため、通常どおり記録します。
+- プレイの前に選び、プレイ中は変更できません。
+
+リプレイには `play.longNoteOverride`、変えたノートの数、変えたノートの元の種別を記録します。リプレイを開くと、現在の選択ではなく記録した値で再生します。
 
 ## SP TO DP・DP-TO-SP・9-TO-7
 

@@ -1,4 +1,5 @@
 import type { LongNoteMode } from '@be-music/chart-model';
+import { longNoteJudgmentUnits } from './long-note.ts';
 
 /**
  * The chart-side inputs a ruleset needs, in a form both the live engine and the replay simulator can produce.
@@ -52,35 +53,54 @@ export interface RulesetStageRank {
 }
 
 /**
- * Scorable-note tallies split the way the note-count rules need them: a long note counts once under LN styles and
- * twice under charge styles, so the long notes are grouped by the mode the CHART declared and each ruleset decides
- * what to do with them. Mines, invisibles, and free-zone notes are excluded — they are never scorable.
+ * Scorable-note tallies by note kind, the long notes by mode: 1 LN, 2 CN, 3 HCN, 4 HLN. The kinds decide how many
+ * judgments the notes yield ({@link countJudgmentUnits}) and no ruleset reads them another way. Mines, invisibles, dummies
+ * and free-zone notes are excluded — they are never scorable.
  */
 export interface RulesetNoteCounts {
   /** Scorable notes with no tail. */
   normal: number;
-  /**
-   * Long notes keyed by their chart-declared mode (1 LN / 2 CN / 3 HCN). A KaleidBeat HLN (mode 4) is tallied as an
-   * LN: it has one judgment where an LN has one, and two where the ruleset plays every long note as a charge note.
-   */
-  long: Readonly<Record<CountedLongNoteMode, number>>;
+  /** Long notes by mode. */
+  long: Readonly<Record<LongNoteMode, number>>;
 }
 
-/** The long-note modes {@link RulesetNoteCounts} tallies. */
-export type CountedLongNoteMode = 1 | 2 | 3;
-
-/** The tally a long note of `mode` goes to: an HLN (4) counts with the LNs. */
-export function countedLongNoteMode(mode: LongNoteMode): CountedLongNoteMode {
-  return mode === 4 ? 1 : mode;
+/** {@link RulesetNoteCounts} while its notes are being counted. */
+export interface RulesetNoteTally {
+  normal: number;
+  long: Record<LongNoteMode, number>;
 }
 
-export function createEmptyRulesetNoteCounts(): RulesetNoteCounts {
-  return { normal: 0, long: { 1: 0, 2: 0, 3: 0 } };
+const LONG_NOTE_MODES: readonly LongNoteMode[] = [1, 2, 3, 4];
+
+export function createEmptyRulesetNoteCounts(): RulesetNoteTally {
+  return { normal: 0, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
 }
 
-/** Total scorable note OBJECTS — every long note counts once. LR2 uses this count for TOTAL; beatoraja counts charge tails too. */
+/** Total scorable note OBJECTS — every long note counts once, whatever its mode. */
 export function countBaseNotes(notes: RulesetNoteCounts): number {
-  return notes.normal + notes.long[1] + notes.long[2] + notes.long[3];
+  return notes.normal + notes.long[1] + notes.long[2] + notes.long[3] + notes.long[4];
+}
+
+/**
+ * How many judgments the notes yield: one for a tap, an LN or an HLN, two (head and tail) for a CN or HCN. It follows from
+ * the notes alone, so it is the same under every ruleset; twice it is the theoretical EX-SCORE. Not the number of note
+ * objects ({@link countBaseNotes}).
+ */
+export function countJudgmentUnits(notes: RulesetNoteCounts): number {
+  let count = notes.normal;
+  for (const mode of LONG_NOTE_MODES) count += notes.long[mode] * longNoteJudgmentUnits(mode);
+  return count;
+}
+
+/** `notes` with each long note counted under the mode `modeOf` gives its own. */
+export function mapLongNoteCounts(
+  notes: RulesetNoteCounts,
+  modeOf: (mode: LongNoteMode) => LongNoteMode,
+): RulesetNoteTally {
+  const mapped = createEmptyRulesetNoteCounts();
+  mapped.normal = notes.normal;
+  for (const mode of LONG_NOTE_MODES) mapped.long[modeOf(mode)] += notes.long[mode];
+  return mapped;
 }
 
 /** `chart` without the notes `removed` counts (none below zero): the notes a play leaves out of judging. */
@@ -89,32 +109,23 @@ export function withoutRulesetNotes(
   removed: RulesetNoteCounts | undefined,
 ): RulesetChartFacts {
   if (removed === undefined) return chart;
-  const long = chart.notes.long;
-  return {
-    ...chart,
-    notes: {
-      normal: Math.max(0, chart.notes.normal - removed.normal),
-      long: {
-        1: Math.max(0, long[1] - removed.long[1]),
-        2: Math.max(0, long[2] - removed.long[2]),
-        3: Math.max(0, long[3] - removed.long[3]),
-      },
-    },
-  };
+  const notes = createEmptyRulesetNoteCounts();
+  notes.normal = Math.max(0, chart.notes.normal - removed.normal);
+  for (const mode of LONG_NOTE_MODES) notes.long[mode] = Math.max(0, chart.notes.long[mode] - removed.long[mode]);
+  return { ...chart, notes };
 }
 
 /** Counts `notes` (scorable play notes) as the ruleset facts do: a note with a tail is a long note of its mode. */
 export function countRulesetNotesOf(
   notes: Iterable<{ seconds: number; endSeconds?: number; longNoteMode?: LongNoteMode }>,
   chartLNMode: LongNoteMode,
-): RulesetNoteCounts {
-  const long: Record<CountedLongNoteMode, number> = { 1: 0, 2: 0, 3: 0 };
-  let normal = 0;
+): RulesetNoteTally {
+  const counts = createEmptyRulesetNoteCounts();
   for (const note of notes) {
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
-    if (hasTail) long[countedLongNoteMode(note.longNoteMode ?? chartLNMode)] += 1;
-    else normal += 1;
+    if (hasTail) counts.long[note.longNoteMode ?? chartLNMode] += 1;
+    else counts.normal += 1;
   }
-  return { normal, long };
+  return counts;
 }

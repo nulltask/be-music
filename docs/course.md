@@ -344,6 +344,7 @@ The course's constraints decide how each stage plays. These rules are in `@be-mu
 - `resolveCourseLaneOptions` limits the lane options as beatoraja's `MusicSelector` does: `grade` turns both sides and DP FLIP off, `grade_mirror` keeps a 1P MIRROR and then plays 2P on MIRROR with FLIP on (any other pick turns them all off), and `grade_random` keeps the random family on each side;
 - `isCourseHiSpeedLocked` reads `no_speed`;
 - `applyCourseLongNoteConstraint` gives a stage chart that leaves its long-note mode undefined the course's `ln` / `cn` / `hcn`;
+- `resolveCourseLongNoteOverride` holds the [Long Note Override](./play-options-modifiers.md#long-note-override) at AUTO in a course with one of those three constraints, so the course's kinds stand;
 - an LR2 GRADE course also plays with LR2's resets (`resolveLR2GradeCoursePlaySettings`, see [LR2 `.lr2crs`](#lr2-lr2crs)).
 
 ```mermaid

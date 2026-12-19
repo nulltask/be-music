@@ -8,7 +8,7 @@ export interface PlugoutRulesetParts {
   practice: PracticeRules | undefined;
   gaugeId: string;
   gaugeSource: RulesetId;
-  /** The judgments issued: a long note counts twice. */
+  /** The judgments issued: a CN or HCN counts twice. */
   noteCount: number;
   effectiveTotal: number;
   overrideBadMs: number | undefined;
@@ -29,8 +29,8 @@ export interface PlugoutRulesetParts {
 }
 
 /**
- * plugout (docs/player-spec.md "plugout"): rank-indexed windows, every long note a CN whose tail is a release, a failed
- * head using up the tail, its own gauges and score. It has no PRACTICE, mines or auto-shift of its own: PRACTICE's gauge
+ * plugout (docs/player-spec.md "plugout"): rank-indexed windows, a CN's tail is a release, a failed head using up
+ * the tail, its own gauges and score. It has no PRACTICE, mines or auto-shift of its own: PRACTICE's gauge
  * and TOTAL apply as they do under AC, and mines and auto-shift follow the shared policies (LR2's, ADR 0019).
  */
 export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig {
@@ -51,7 +51,7 @@ export function resolvePlugoutRuleset(parts: PlugoutRulesetParts): RulesetConfig
     multiBad: true,
     multiBadAheadUs: 3000,
     ignoreLateBadOnLNHead: false,
-    longNoteStyle: 'charge',
+    // plugout has no LN: one is judged once, by beatoraja's rule on plugout's own windows. Supplied, not plugout's behaviour.
     lnEarlyRelease: 'worse-of-head-and-tail',
     pressDuringLongNote: 'ignore',
     longNoteReleaseMarginUs: { note: 0, scratch: 0 },

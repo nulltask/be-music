@@ -9,6 +9,7 @@ import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
 import { CalculatedScoreNote, courseHref, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
+import { LegacyLongNotesNote } from './components/legacy-long-notes.ts';
 import { ResultCards } from './components/lists.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
 import { ShareCard } from './components/share-card.ts';
@@ -154,7 +155,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
                     </section>
                   </div>`
                 : null
-          }${CalculatedScoreNote(messages)}${ResultCards(
+          }${CalculatedScoreNote(messages)}${LegacyLongNotesNote(found.results, t.courseRun)}${ResultCards(
             {
               results: found.results,
               stageCount: course.stages.length,

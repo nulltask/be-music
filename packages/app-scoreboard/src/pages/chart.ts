@@ -1,4 +1,5 @@
 import type { PageContent } from './template.ts';
+import { isLongNoteMode } from '@be-music/chart-model';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
@@ -328,7 +329,7 @@ ${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Score
                           messages,
                         )}</span
                       >`,
-                      found.lnMode === 1 || found.lnMode === 2 || found.lnMode === 3 ? t.lnModes[found.lnMode] : '-',
+                      isLongNoteMode(found.lnMode) ? t.lnModes[found.lnMode] : '-',
                     ] satisfies [PageContent, PageContent],
                   ]),
               [t.chart.rows.format, found.sourceFormat === null ? '-' : found.sourceFormat.toUpperCase()],

@@ -419,6 +419,22 @@ function buildBattleRows(this: OptionsDialog): void {
       this.refreshRulesetChoices();
     }),
   );
+  // Any ruleset plays the same notes with it: it changes the chart's long notes, not how a ruleset reads them.
+  this.longNoteOverrideController = selectBinding(
+    this.place('longNoteOverride'),
+    this.guiState,
+    'longNoteOverride',
+    'Long Note Override',
+    {
+      AUTO: 'AUTO',
+      'FORCE LN': 'FORCE_LN',
+      'FORCE CN': 'FORCE_CN',
+      'FORCE HCN': 'FORCE_HCN',
+    },
+  );
+  trackPlayOption(
+    this.longNoteOverrideController.on('change', ({ value }) => this.setPlayOptions({ longNoteOverride: value })),
+  );
   this.battleModeController = selectBinding(this.place('battleMode'), this.guiState, 'battleMode', 'Battle', {
     OFF: 'OFF',
     'SP TO DP': 'SP-TO-DP',

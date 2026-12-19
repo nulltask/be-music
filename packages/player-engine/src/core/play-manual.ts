@@ -1,7 +1,7 @@
 import { resolveLandmineDamageBase } from '@be-music/chart-model';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
-import { insertPendingAutoLongNote, resolveRulesetLongNoteMode } from './judge-rules.ts';
+import { insertPendingAutoLongNote, resolvePlayableLongNoteMode } from './judge-rules.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import { formatSeconds, resolveAltModifierLabel } from '../utils.ts';
 import {
@@ -104,11 +104,7 @@ export function judgeCoreJudge(
       }
     }
     for (const { note, endSeconds } of judgeCore.pendingAutoScratchLongNotes) {
-      if (
-        seconds >= note.seconds &&
-        seconds < endSeconds &&
-        hasHellChargeTicks(resolveRulesetLongNoteMode(session.ruleset.longNoteStyle, note))
-      ) {
+      if (seconds >= note.seconds && seconds < endSeconds && hasHellChargeTicks(resolvePlayableLongNoteMode(note))) {
         lanes.push({ channel: note.channel, gaining: true });
       }
     }

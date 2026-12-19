@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { PLAYED_RULESET_IDS } from '../rulesets.ts';
+import { PLAYED_RULESET_IDS, RESULT_OUTCOMES } from '../rulesets.ts';
 import type { CourseStageFigures } from '../courses/figures.ts';
 import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -205,7 +205,7 @@ export const chart = sqliteTable(
     laneMode: text('lane_mode'),
     /** Raw `#TOTAL` / bmson `info.total`, when the chart wrote one. */
     total: real('total'),
-    /** Long-note mode: 1 LN, 2 CN, 3 HCN. */
+    /** Long-note mode: 1 LN, 2 CN, 3 HCN, 4 HLN. */
     lnMode: integer('ln_mode'),
     /**
      * Whether a play of the chart had long notes (FREE ZONE notes aside). Null for charts registered before this was
@@ -384,10 +384,11 @@ export const scoreResult = sqliteTable(
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
     /**
      * `truncated` when the play stopped where its played gauge emptied and this ruleset's gauge would have carried on: its
-     * figures go only up to that point, and it moves no personal best (ADR 0019). Null for a play simulated in full. A
-     * ruleset the play cannot be judged under ("not simulated") has no row.
+     * figures go only up to that point, and it moves no personal best (ADR 0019). `legacy-long-notes` when an
+     * old replay's long notes are judged by the conversion its ruleset made then (ADR 0063). Null for a play judged in
+     * full by today's rules. A ruleset the play cannot be judged under ("not simulated") has no row.
      */
-    outcome: text('outcome', { enum: ['truncated'] }),
+    outcome: text('outcome', { enum: RESULT_OUTCOMES }),
   },
   (table) => [primaryKey({ columns: [table.scoreId, table.ruleset] })],
 );
@@ -529,8 +530,8 @@ export const courseScoreResult = sqliteTable(
     gaugeType: text('gauge_type').notNull(),
     gaugeFinal: real('gauge_final').notNull(),
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
-    /** `truncated` when the run stopped at a failed stage this ruleset's gauge would have survived, as for a play. */
-    outcome: text('outcome', { enum: ['truncated'] }),
+    /** `truncated` when the run stopped at a failed stage this ruleset's gauge would have survived; see `score_result`. */
+    outcome: text('outcome', { enum: RESULT_OUTCOMES }),
   },
   (table) => [primaryKey({ columns: [table.courseScoreId, table.ruleset] })],
 );

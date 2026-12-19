@@ -13,6 +13,7 @@ import {
   type RulesetId,
   type ReplayRulesetResult,
   type ReplayUnrankedReason,
+  hasLegacyLongNoteStructure,
 } from '@be-music/player-engine/replay';
 import { refreshChartListing } from '../charts.ts';
 import type { Database } from '../db/client.ts';
@@ -32,7 +33,7 @@ import {
   playedChartStatements,
   putChartDocument,
 } from './played-chart.ts';
-import { byRulesetOrder, rankedResults, RULESET_IDS } from '../rulesets.ts';
+import { byRulesetOrder, rankedResults, RULESET_IDS, type ResultOutcome } from '../rulesets.ts';
 import { loadBestScores, toBestScoreRow } from './bests.ts';
 
 export interface SubmissionInput {
@@ -65,10 +66,9 @@ export interface RulesetOutcome {
   players: number;
   improved: { exScore: boolean; lamp: boolean; missCount: boolean };
   /**
-   * `truncated` when the play stopped where its played gauge emptied and this ruleset's would have carried on: its
-   * figures go only up to that point, unranked (ADR 0019). Absent for a play simulated in full.
+   * Why the figures are stored unranked ({@link ResultOutcome}). Absent for a play judged in full by today's rules.
    */
-  outcome?: 'truncated';
+  outcome?: ResultOutcome;
 }
 
 /** A ruleset a play cannot be judged under, with the reason (ADR 0019): it has no figures. */
@@ -173,7 +173,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     return [
       {
         ruleset,
-        truncated: outcome.status === 'truncated',
+        outcome: resultOutcome(outcome.status === 'truncated', hasLegacyLongNoteStructure(input.replay, ruleset)),
         result: givenUp ? { ...result, gauge: { ...result.gauge, cleared: false } } : result,
       },
     ];
@@ -194,7 +194,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     putChartDocument(blobs, played),
   ]);
   const playedRuleset = input.replay.play.judgeRuleset ?? 'lr2';
-  const figures = simulated.map(({ ruleset, truncated, result }) => {
+  const figures = simulated.map(({ ruleset, outcome, result }) => {
     // The lamp each ruleset gives the play, limited by its assisted options under that ruleset's rules (#602).
     const lamp = clearLampRank(
       applyRecordPolicyLamp(
@@ -206,10 +206,10 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     const current = currentBests.get(ruleset);
     const update = mergeBestScores(current, { scoreId, playedAt: now, exScore: result.exScore, lamp, missCount });
     const playedHere = (current?.playedHere ?? false) || playedRuleset === ruleset;
-    return { ruleset, truncated, result, lamp, missCount, update, playedHere };
+    return { ruleset, outcome, result, lamp, missCount, update, playedHere };
   });
-  // A truncated result moves no personal best and takes no place in a ranking.
-  const ranked = figures.filter(({ truncated }) => !truncated);
+  // A result with an outcome moves no personal best and takes no place in a ranking.
+  const ranked = figures.filter(({ outcome }) => outcome === undefined);
 
   const statements: BatchItem<'sqlite'>[] = [
     ...playedChartStatements(db, input.replay, played, now),
@@ -235,9 +235,9 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       createdAt: new Date(now),
       updatedAt: new Date(now),
     }),
-    ...figures.map(({ ruleset, truncated, result, lamp, missCount }) =>
+    ...figures.map(({ ruleset, outcome, result, lamp, missCount }) =>
       db.insert(scoreResult).values({
-        ...toScoreResultRow(scoreId, ruleset, result, lamp, missCount, truncated),
+        ...toScoreResultRow(scoreId, ruleset, result, lamp, missCount, outcome),
         failureSegment: failures.get(ruleset) ?? null,
       }),
     ),
@@ -259,10 +259,10 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     }),
   ];
   await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
-  // The results that take no place in a ranking: every one of an unranked play, and the truncated ones.
-  const unrankedOutcomes = figures.flatMap(({ ruleset, truncated, result, lamp, missCount }) =>
-    truncated || unranked !== undefined
-      ? [{ ...unrankedOutcome(ruleset, result.ruleset, result, lamp, missCount), ...outcomeOf(truncated) }]
+  // The results that take no place in a ranking: every one of an unranked play, and those with an outcome.
+  const unrankedOutcomes = figures.flatMap(({ ruleset, outcome, result, lamp, missCount }) =>
+    outcome !== undefined || unranked !== undefined
+      ? [{ ...unrankedOutcome(ruleset, result.ruleset, result, lamp, missCount), ...outcomeOf(outcome) }]
       : [],
   );
   if (unranked !== undefined) {
@@ -309,9 +309,15 @@ function notSimulatedOf(notSimulated: NotSimulatedOutcome[]): { notSimulated?: N
   return notSimulated.length > 0 ? { notSimulated } : {};
 }
 
-/** The `outcome` field of a result: absent for a play simulated in full. */
-function outcomeOf(truncated: boolean): { outcome?: 'truncated' } {
-  return truncated ? { outcome: 'truncated' } : {};
+/** Why a result is stored unranked, if it is: `truncated` first, as its figures also stop short. */
+export function resultOutcome(truncated: boolean, legacyLongNotes: boolean): ResultOutcome | undefined {
+  if (truncated) return 'truncated';
+  return legacyLongNotes ? 'legacy-long-notes' : undefined;
+}
+
+/** The `outcome` field of a result: absent when there is none. */
+export function outcomeOf(outcome: ResultOutcome | null | undefined): { outcome?: ResultOutcome } {
+  return outcome === undefined || outcome === null ? {} : { outcome };
 }
 
 /** The outcome of an unranked play under one ruleset: its figures, with no rank, players or best moved. */
@@ -352,7 +358,7 @@ function toScoreResultRow(
   result: ReplayRulesetResult,
   lamp: number,
   missCount: number,
-  truncated: boolean,
+  outcome: ResultOutcome | undefined,
 ): typeof scoreResult.$inferInsert {
   return {
     scoreId,
@@ -366,7 +372,7 @@ function toScoreResultRow(
     gaugeType: result.gauge.type,
     gaugeFinal: result.gauge.final,
     judges: { ...result.judge, fast: result.fast, slow: result.slow },
-    outcome: truncated ? 'truncated' : null,
+    outcome: outcome ?? null,
   };
 }
 
@@ -384,7 +390,7 @@ async function loadOutcomes(
       if (unranked !== null || row.outcome !== null) {
         return {
           ...unrankedOutcome(row.ruleset, row.rulesetRevision, row, row.clearLamp, row.missCount),
-          ...outcomeOf(row.outcome === 'truncated'),
+          ...outcomeOf(row.outcome),
         };
       }
       const filter = {

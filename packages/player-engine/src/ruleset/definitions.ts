@@ -41,8 +41,14 @@ import {
   resolveCourseGaugeId,
   type RulesetCourseOptions,
 } from './course.ts';
-import { countBaseNotes, withoutRulesetNotes, type RulesetChartFacts, type RulesetNoteCounts } from './facts.ts';
-import { isChargeLongNoteMode, resolveEffectiveLongNoteMode } from './long-note.ts';
+import {
+  countBaseNotes,
+  countJudgmentUnits,
+  withoutRulesetNotes,
+  type RulesetChartFacts,
+  type RulesetNoteCounts,
+} from './facts.ts';
+import { DEFAULT_LONG_NOTE_TICK, type LongNoteTickRule } from './long-note.ts';
 import { resolvePlugoutDefaultTotal, resolvePlugoutGauge, resolvePlugoutGaugeId } from './plugout.ts';
 import { resolvePlugoutRuleset } from './plugout-ruleset.ts';
 
@@ -103,15 +109,6 @@ export function isRulesetId(value: unknown): value is RulesetId {
 
 export type BeatorajaJudgeAlgorithm = 'combo' | 'duration' | 'lowest' | 'score';
 
-/** How a ruleset plays the chart's long notes. */
-export type LongNoteStyle =
-  /** LR2: every long note is an LN — one deferred judgment (see {@link LNEarlyReleaseRule} for a release before the tail). */
-  | 'ln'
-  /** beatoraja: per-note lnMode decides LN (1) vs CN (2) vs HCN (3). */
-  | 'per-note'
-  /** That-Which-Must-Not-Be-Named: every long note is a CN (HCN when the chart says mode 3) — head and tail judged separately. */
-  | 'charge';
-
 /**
  * When a mine detonates.
  *
@@ -166,7 +163,6 @@ export interface RulesetConfig {
   multiBadAheadUs?: number;
   /** LR2: a long-note head is never judged as a LATE bad — the press is ignored instead. */
   ignoreLateBadOnLNHead: boolean;
-  longNoteStyle: LongNoteStyle;
   /** How an LN released before its tail is judged (see {@link LNEarlyReleaseRule}). */
   lnEarlyRelease: LNEarlyReleaseRule;
   /** What a press on a lane whose long note is held does (see {@link PressDuringLongNoteRule}). */
@@ -195,8 +191,11 @@ export interface RulesetConfig {
    * potions too. Whether a detonation counts a POOR stays with {@link mineTrigger}.
    */
   strictMine?: true;
-  /** HCN tick deltas as `[heldJudgeIndex, heldRate, releasedJudgeIndex, releasedRate]` (beatoraja model). */
-  hcnTick: { heldJudge: number; heldRate: number; releasedJudge: number; releasedRate: number };
+  /**
+   * The gauge tick of a passing HCN or HLN: the source's own value where it defines one, else the shared
+   * {@link DEFAULT_LONG_NOTE_TICK}. Never absent, so the kinds keep their ticks under every ruleset.
+   */
+  hcnTick: LongNoteTickRule;
   /**
    * The source whose gauges the play runs on: the judge ruleset itself, or another one when the gauge pick names it
    * (`lr2:HARD` under beatoraja judging, #1171). The gauge table, its TOTAL reading, the auto-shift ladder and
@@ -208,7 +207,7 @@ export interface RulesetConfig {
   gaugeFallback?: GaugeSpec;
   /** Source-ordered parallel gauges and minimum eligible index (CLASS family starts at zero). */
   gaugeBank?: { specs: readonly GaugeSpec[]; bottomIndex: number; upperExclusive?: number };
-  /** EX-SCORE denominator note count (longs count 1 for LN styles, 2 for charge styles). */
+  /** The judgments the play yields ({@link countJudgmentUnits}), EX-SCORE's denominator: not the number of note objects. */
   noteCount: number;
   /**
    * The TOTAL the gauge runs on: BMS `#TOTAL` as is, bmson `info.total` as a percentage of this ruleset's default, or
@@ -475,19 +474,6 @@ function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): string 
 }
 
 /**
- * Judgment-note count under one long-note style: a long note yields one judgment when it plays as an LN and two
- * (head + tail) when it plays as a charge note. This is the EX-SCORE denominator, not the note-object count.
- */
-function countRulesetNotes(chart: RulesetChartFacts, style: LongNoteStyle): number {
-  const { normal, long } = chart.notes;
-  let count = normal;
-  for (const mode of [1, 2, 3] as const) {
-    count += long[mode] * (isChargeLongNoteMode(resolveEffectiveLongNoteMode(style, mode)) ? 2 : 1);
-  }
-  return count;
-}
-
-/**
  * One source's single-play gauges for a play another ruleset judges: its TOTAL reading and its gauge table, both over
  * `noteCount` judgments. `baseNoteCount` is the note-object count That-Which-Must-Not-Be-Named's reported TOTAL follows.
  */
@@ -531,7 +517,7 @@ function resolveSourcePracticeGauges(
   if (source === 'lr2') {
     const effectiveTotal =
       practice.total ??
-      resolveEffectiveTotal('lr2', { ...chart, notes: practice.sourceNotes }, countBaseNotes(practice.sourceNotes));
+      resolveEffectiveTotal('lr2', { ...chart, notes: practice.sourceNotes }, countJudgmentUnits(practice.sourceNotes));
     const gaugeOf = (id: string): GaugeSpec => resolveLR2Gauge(id, effectiveTotal, noteCount);
     return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
   }
@@ -582,7 +568,7 @@ function beatorajaPracticeGaugeIndex(practice: PracticeRules): number {
  */
 function resolvePracticeTotal(chart: RulesetChartFacts, noteCount: number, practice: PracticeRules): number {
   const source = { ...chart, notes: practice.sourceNotes };
-  const sourceCount = countRulesetNotes(source, 'per-note');
+  const sourceCount = countJudgmentUnits(source.notes);
   const total = practice.total ?? resolveEffectiveTotal('beatoraja', source, sourceCount);
   return beatorajaPracticeGaugeIndex(practice) < 3 && sourceCount > 0 ? (total * noteCount) / sourceCount : total;
 }
@@ -848,12 +834,18 @@ function resolveRulesetTables(
   };
 
   if (rulesetId === 'lr2') {
-    const noteCount = countRulesetNotes(chart, 'ln');
+    // LR2 judges every note once, so its TOTAL, gauge recovery and HARD damage scale by the judgments: a CN or HCN, which
+    // LR2 itself does not have, counts as the two judgments it yields.
+    const noteCount = countJudgmentUnits(chart.notes);
     // PRACTICE's TOTAL is used as is; without one, the whole chart's (its notes before the range was cut).
     const effectiveTotal = practice
       ? (practice.total ??
-        resolveEffectiveTotal('lr2', { ...chart, notes: practice.sourceNotes }, countBaseNotes(practice.sourceNotes)))
-      : resolveEffectiveTotal('lr2', chart, baseNotes);
+        resolveEffectiveTotal(
+          'lr2',
+          { ...chart, notes: practice.sourceNotes },
+          countJudgmentUnits(practice.sourceNotes),
+        ))
+      : resolveEffectiveTotal('lr2', chart, noteCount);
     // PRACTICE's JUDGERANK replaces the chart's rank for the whole play, `#EXRANKxx` changes included.
     const practiceRank = practice?.judgeRank;
     const timeline = practiceRank !== undefined ? [] : (chart.judgeRank.timeline ?? []);
@@ -906,8 +898,8 @@ function resolveRulesetTables(
       })),
     ].sort((left, right) => left.timeUs - right.timeUs);
     const initialGauge = practice
-      ? startPracticeGauge(resolveLR2Gauge(practice.gauge, effectiveTotal, baseNotes), practice)
-      : (courseGauge(effectiveTotal) ?? resolveLR2Gauge(gaugeId, effectiveTotal, baseNotes));
+      ? startPracticeGauge(resolveLR2Gauge(practice.gauge, effectiveTotal, noteCount), practice)
+      : (courseGauge(effectiveTotal, noteCount) ?? resolveLR2Gauge(gaugeId, effectiveTotal, noteCount));
     return {
       id: 'lr2/0',
       rulesetId: 'lr2',
@@ -926,7 +918,6 @@ function resolveRulesetTables(
       selection: 'lowest',
       multiBad: true,
       ignoreLateBadOnLNHead: true,
-      longNoteStyle: 'ln',
       lnEarlyRelease: 'head-unless-beyond-good',
       pressDuringLongNote: 'rejudge-head-or-empty-poor',
       longNoteReleaseMarginUs: { note: 0, scratch: 0 },
@@ -934,10 +925,10 @@ function resolveRulesetTables(
       scratchHoldsBySource: false,
       comboBreaksOnEmptyPoor: false,
       mineTrigger: 'press-ahead-or-hold',
-      hcnTick: { heldJudge: 1, heldRate: 0.5, releasedJudge: 3, releasedRate: 0.5 },
+      hcnTick: DEFAULT_LONG_NOTE_TICK,
       gaugeSource,
       gauge: initialGauge,
-      ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, baseNotes)),
+      ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, noteCount), noteCount),
       noteCount,
       effectiveTotal,
       ...borrowedGauges(noteCount),
@@ -947,7 +938,7 @@ function resolveRulesetTables(
   }
 
   if (rulesetId === 'beatoraja') {
-    const noteCount = countRulesetNotes(chart, 'per-note');
+    const noteCount = countJudgmentUnits(chart.notes);
     const effectiveTotal = practice
       ? resolvePracticeTotal(chart, noteCount, practice)
       : resolveEffectiveTotal('beatoraja', chart, noteCount);
@@ -1001,7 +992,6 @@ function resolveRulesetTables(
       selection: options.judgeAlgorithm ?? 'combo',
       multiBad: false,
       ignoreLateBadOnLNHead: false,
-      longNoteStyle: 'per-note',
       lnEarlyRelease: 'worse-of-head-and-tail',
       pressDuringLongNote: 'ignore',
       // JudgeManager: only the key margin takes the CUSTOM JUDGE rate (`nreleasemargin`).
@@ -1015,7 +1005,7 @@ function resolveRulesetTables(
       scratchHoldsBySource: true,
       comboBreaksOnEmptyPoor,
       mineTrigger: 'hold',
-      hcnTick: { heldJudge: 1, heldRate: 0.5, releasedJudge: 3, releasedRate: 0.5 },
+      hcnTick: DEFAULT_LONG_NOTE_TICK,
       gaugeSource,
       gauge: initialGauge,
       ...shiftGauges(initialGauge, effectiveTotal, (id) =>
@@ -1032,7 +1022,7 @@ function resolveRulesetTables(
   if (rulesetId === 'plugout') {
     // Long notes count twice: the tail is a judgment of its own (0x43c050), and TOTAL's default counts it too.
     const played = withoutRulesetNotes(withoutRulesetNotes(chart, options.autoScratchNotes), options.uncountedNotes);
-    const noteCount = countRulesetNotes(played, 'charge');
+    const noteCount = countJudgmentUnits(played.notes);
     const effectiveTotal = practice?.total ?? resolveEffectiveTotal('plugout', played, noteCount);
     return resolvePlugoutRuleset({
       chart: played,
@@ -1050,7 +1040,7 @@ function resolveRulesetTables(
     });
   }
 
-  const noteCount = countRulesetNotes(chart, 'charge');
+  const noteCount = countJudgmentUnits(chart.notes);
   const effectiveTotal = resolveEffectiveTotal('____', chart, baseNotes);
   const ____Tables = constrain(_____WINDOWS);
   // PRACTICE sets only the gauge here: the windows are fixed and the gauges do not use TOTAL.
@@ -1065,8 +1055,7 @@ function resolveRulesetTables(
     selection: 'lowest',
     multiBad: false,
     ignoreLateBadOnLNHead: false,
-    longNoteStyle: 'charge',
-    // That-Which-Must-Not-Be-Named plays no LN (every long note is a charge note), so this never applies.
+    // AC has no LN: one is judged once, by beatoraja's rule on AC's own windows. Supplied, not AC's behaviour.
     lnEarlyRelease: 'worse-of-head-and-tail',
     pressDuringLongNote: 'ignore',
     longNoteReleaseMarginUs: { note: 0, scratch: 0 },

@@ -353,8 +353,7 @@ export async function observePlay(
     onLoadComplete: () => hostEntry('load-complete'),
     onTempoChange: (change) => hostEntry(`tempo x${change.tempo} at ${formatNumber(change.seconds)}`),
     onHighSpeedChange: (highSpeed) => hostEntry(`high-speed ${formatNumber(highSpeed)}`),
-    onRulesetResolved: (info) =>
-      hostEntry(`ruleset ${info.id} ${info.longNoteStyle} note=${JSON.stringify(info.windows.note)}`),
+    onRulesetResolved: (info) => hostEntry(`ruleset ${info.id} note=${JSON.stringify(info.windows.note)}`),
     recordReplay: {},
     onReplayRecorded: (recorded) => {
       replay = recorded;

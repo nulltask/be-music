@@ -149,7 +149,7 @@ export function formatJudgeRank(
 
 /**
  * How the chart's long notes are judged (`#LNMODE`, or the default LN when the chart names none): 1 LN, 2 CN (charge
- * note), 3 HCN (hell charge note), each with what it means. The mode applies only if the chart has long notes.
+ * note), 3 HCN (hell charge note), 4 HLN (KaleidBeat's), each with what it means. The mode applies only if the chart has long notes.
  */
 export function formatLNMode(lnMode: number | null): string {
   return lnMode === 1
@@ -158,7 +158,9 @@ export function formatLNMode(lnMode: number | null): string {
       ? 'CN — the release is judged too'
       : lnMode === 3
         ? 'HCN — the release is judged, and holding gains or drains the gauge'
-        : '-';
+        : lnMode === 4
+          ? 'HLN — the start is judged, and holding gains or drains the gauge'
+          : '-';
 }
 
 /** A 0–1 rate as `77.88%`, or `-`. */

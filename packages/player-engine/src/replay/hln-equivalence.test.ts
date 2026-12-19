@@ -27,7 +27,7 @@ function input(seq: number, timeUs: number, action: 'down' | 'up', channel: stri
 const HELD = [input(0, 1_000_000, 'down', '11'), input(1, 3_000_000, 'up', '11'), input(2, 4_000_000, 'down', '12')];
 const LET_GO = [input(0, 1_000_000, 'down', '11'), input(1, 1_500_000, 'up', '11'), input(2, 4_000_000, 'down', '12')];
 
-async function play(endHeader: Parameters<typeof chart>[0], inputs: ReplayInputEvent[], ruleset: 'beatoraja' | 'lr2') {
+async function play(endHeader: Parameters<typeof chart>[0], inputs: ReplayInputEvent[], ruleset: 'beatoraja') {
   const run = await runRecordedPlay(chart(endHeader), inputs, ruleset, { gauge: 'GROOVE' });
   const replay = parseReplay(serializeReplay(run.replay));
   const simulated = simulateReplay(replay, { ruleset });
@@ -58,20 +58,6 @@ describe('HLN (#HLNOBJ, long-note mode 4)', () => {
     expect(hln.judge).toEqual(held.judge);
     expect(hln.judge).not.toEqual(ln.judge);
     expect(hln.gauge).toBeLessThan(held.gauge);
-  });
-
-  test('LR2 rules: let go early, it is the BAD an LN gets', async () => {
-    const ln = await play('lnObjs', LET_GO, 'lr2');
-    const hln = await play('hlnObjs', LET_GO, 'lr2');
-    expect(hln.judge).toEqual(ln.judge);
-    expect(hln.gauge).toBe(ln.gauge);
-  });
-
-  test('LR2 rules play it as the LN every long note is there', async () => {
-    const ln = await play('lnObjs', HELD, 'lr2');
-    const hln = await play('hlnObjs', HELD, 'lr2');
-    expect(hln.judge).toEqual(ln.judge);
-    expect(hln.gauge).toBe(ln.gauge);
   });
 
   test('#CNOBJ ends a CN and #HCNOBJ an HCN whatever #LNMODE says', async () => {

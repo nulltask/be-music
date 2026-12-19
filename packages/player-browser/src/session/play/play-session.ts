@@ -769,7 +769,6 @@ export class PlaySession extends PlaySessionState {
     this.lanePressedAt.clear();
     this.laneReleasedAt.clear();
     this.longNotes.clear();
-    this.longNoteStyle = undefined;
     this.judgeWindows = undefined;
     this.keyBeamStartedAt.clear();
     this.bombStartedAt.clear();
@@ -1165,8 +1164,7 @@ export class PlaySession extends PlaySessionState {
   }
 
   /**
-   * The mode a long note plays in: the one the engine announced while it is held, otherwise worked out from the
-   * ruleset's long-note style (unknown until the engine reports its ruleset).
+   * The images a long note takes, from its mode and where its hold stands.
    */
   resolveLongNoteLook(note: RuntimeNote): PlayfieldLongNoteLook {
     return {
@@ -1175,11 +1173,8 @@ export class PlaySession extends PlaySessionState {
     };
   }
 
-  resolveLongNoteMode(note: RuntimeNote): BeMusicLongNote['mode'] {
-    const held = this.longNotes.heldMode(note.channel, note.beat);
-    if (held !== undefined) return held;
-    return this.longNoteStyle === undefined
-      ? undefined
-      : resolveBeMusicLongNoteMode(this.longNoteStyle, note.longNoteMode);
+  /** The mode a long note plays in: the one the engine announced while it is held, otherwise the note's own. */
+  resolveLongNoteMode(note: RuntimeNote): NonNullable<BeMusicLongNote['mode']> {
+    return this.longNotes.heldMode(note.channel, note.beat) ?? resolveBeMusicLongNoteMode(note.longNoteMode);
   }
 }

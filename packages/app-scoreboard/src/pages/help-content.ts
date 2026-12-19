@@ -183,7 +183,7 @@ function DjLevels(props: { below: string }) {
 
 /** The long-note modes as name / meaning rows, from the catalog's "LN — meaning" lines. */
 function lnModeRows(t: Messages): Array<[PageContent, PageContent]> {
-  return ([1, 2, 3] as const).map((mode) => {
+  return ([1, 2, 3, 4] as const).map((mode) => {
     const [name, meaning] = t.lnModes[mode].split(' — ');
     return [
       name,

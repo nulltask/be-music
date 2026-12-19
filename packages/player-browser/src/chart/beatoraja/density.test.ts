@@ -9,7 +9,7 @@ import {
 /** BPM 240: one measure is one second, so `measure` reads as the second a note lands in. */
 function chart(
   events: BeMusicEvent[],
-  options: { total?: number; lnObj?: string; lnMode?: 1 | 2 | 3 } = {},
+  options: { total?: number; lnObj?: string; lnMode?: 1 | 2 | 3 | 4 } = {},
 ): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
@@ -50,6 +50,22 @@ describe('computeBeatorajaChartDensityValues (beatoraja SongInformation)', () =>
     const without = computeBeatorajaChartDensityValues(chart([...taps(1, 3), zone[1]!, ...taps(2, 1)]));
     expect(withZone).toEqual(without);
     expect(withZone.peak).toBe(4);
+  });
+
+  it('counts an HLN once, as an LN: it has no judged end', () => {
+    const held = (lnMode: 1 | 2 | 4) =>
+      computeBeatorajaChartDensityValues(
+        chart(
+          [
+            ...taps(1, 8),
+            { measure: 2, channel: '12', position: [0, 1], value: '01' },
+            { measure: 3, channel: '12', position: [0, 1], value: 'ZZ' },
+            ...taps(4, 8),
+          ],
+          { lnMode, lnObj: 'ZZ', total: 110 },
+        ),
+      );
+    expect(held(4)).toEqual(held(1));
   });
 
   it('averages only the seconds that hold at least a quarter of the mean', () => {

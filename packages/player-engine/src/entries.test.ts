@@ -53,6 +53,7 @@ describe('designed entries', () => {
   it('@be-music/player-engine/lanes exports the lane layout and the key bindings', () => {
     expect(exportedValues(lanes)).toEqual([
       'LANE_KEY_CONFIG',
+      'LONG_NOTE_OVERRIDES',
       'addLongNotes',
       'appendFreeZoneInputChannels',
       'applyBattleRandomMode',
@@ -75,6 +76,7 @@ describe('designed entries', () => {
       'flipDPChannel',
       'hasScratchCounterpart',
       'inputSourceKey',
+      'isLongNoteOverride',
       'isOnePlayerBattleMode',
       'isPlayableInputChannel',
       'isSPToDPBattleMode',
@@ -104,7 +106,9 @@ describe('designed entries', () => {
       'resolveLaneChannels',
       'resolveLaneDisplayMode',
       'resolveLaneOptionChannels',
+      'resolveOverriddenLongNoteMode',
       'resolvePlayVariantLaneChannels',
+      'resolvePlayedLongNoteOverride',
       'resolveScratchSpin',
       'resolveSideKeySlot',
       'resolveSideRelativeLaneIndex',

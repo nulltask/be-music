@@ -915,6 +915,7 @@ function resolvePracticeSessionOptions(
     practiceRange: resolvePracticeSelection(playOptions, ruleset ?? 'lr2', range),
     battleMode: 'OFF',
     longNoteModifier: 'OFF',
+    longNoteOverride: 'AUTO',
     mineModifier: 'OFF',
     crazyJudge: 'OFF',
     crazyHellJudge: false,

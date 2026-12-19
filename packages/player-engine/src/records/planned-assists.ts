@@ -17,7 +17,8 @@ import {
 
 /**
  * The options a play is about to start with, in the fields a replay records them in (`BeMusicReplay.play`). The
- * counts a prepared chart gives (`mineModifierChangeCount`, `longNoteModifierChangeCount`, `scrollModifierChanged`,
+ * counts a prepared chart gives (`mineModifierChangeCount`, `longNoteModifierChangeCount`,
+ * `longNoteOverrideChangeCount`, `scrollModifierChanged`,
  * `extraNoteChangeCount`, `sevenToNineApplied`) are not read: the plan says whether the option is on instead.
  * `playerChartPlayOptions` holds the player's picks; a NOTES COPY counts only on a chart it copies.
  */
@@ -40,6 +41,7 @@ export interface PlannedPlay extends Partial<
     | 'mineModifier'
     | 'scrollModifier'
     | 'longNoteModifier'
+    | 'longNoteOverride'
   >
 > {
   /** An option that adds notes to the chart is on (beatoraja's extra note depth). */
@@ -91,6 +93,7 @@ function planAsReplay(plan: PlannedPlay, everyCase: boolean): AssistReplay {
         : {}),
       mineModifierChangeCount: count,
       longNoteModifierChangeCount: count,
+      longNoteOverrideChangeCount: count,
       scrollModifierChanged: everyCase,
       extraNoteChangeCount: extraNotes === true ? count : 0,
       sevenToNineApplied: sevenToNine === true && everyCase,

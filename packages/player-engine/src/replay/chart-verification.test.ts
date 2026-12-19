@@ -451,6 +451,33 @@ describe('verifyReplayChart', () => {
   });
 });
 
+describe('verifyReplayChart with the Long Note Override', () => {
+  const source = bms(['#LNTYPE 1', '#LNMODE 2', '#WAV01 a.wav', '#00151:0101', '#00152:0101', '#00213:01']);
+
+  test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
+    'a forced play under %s matches its chart',
+    async (ruleset) => {
+      const { replay, playDocument } = await record(source, undefined, { longNoteOverride: 'FORCE_LN' }, ruleset);
+      expect(replay.play).toMatchObject({ longNoteOverride: 'FORCE_LN', longNoteOverrideChangeCount: 2 });
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    },
+  );
+
+  test('a replay that hides or misstates the override does not match', async () => {
+    const { replay, playDocument } = await record(source, undefined, { longNoteOverride: 'FORCE_LN' });
+    const edited = (edit: (copy: BeMusicReplay) => void) => {
+      const copy = structuredClone(replay);
+      edit(copy);
+      return verifyReplayChart(copy, playDocument).status;
+    };
+    expect(edited((copy) => delete copy.play.longNoteOverride)).toBe('mismatch');
+    expect(edited((copy) => delete copy.play.longNoteOverrideChangeCount)).toBe('mismatch');
+    expect(edited((copy) => (copy.play.longNoteOverride = 'FORCE_HCN'))).toBe('mismatch');
+    // Dropping the recorded source kinds leaves LNs the chart does not have.
+    expect(edited((copy) => copy.chart.notes.forEach((note) => delete note.sourceLNMode))).toBe('mismatch');
+  });
+});
+
 describe('verifyReplayChart with #CONDITIONAL', () => {
   test('a play of every branch matches the play document of its #DEFAULT branches', async () => {
     const source = bms([

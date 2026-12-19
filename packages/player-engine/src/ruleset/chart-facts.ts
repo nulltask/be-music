@@ -3,12 +3,7 @@ import { type BeMusicJSON } from '@be-music/chart-source';
 import { isConditionalAlternative } from '../core/conditional-branches.ts';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import {
-  countedLongNoteMode,
-  createEmptyRulesetNoteCounts,
-  type CountedLongNoteMode,
-  type RulesetChartFacts,
-} from './facts.ts';
+import { createEmptyRulesetNoteCounts, type RulesetChartFacts } from './facts.ts';
 
 /**
  * Chart-side inputs the engine already has when it builds a play: the resolved JSON plus the prepared note arrays.
@@ -64,17 +59,15 @@ export function rulesetChartFactsFromChart(
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes = createEmptyRulesetNoteCounts();
-  const long: Record<CountedLongNoteMode, number> = { 1: 0, 2: 0, 3: 0 };
-  let normal = 0;
   for (const note of chart.scorableNotes) {
     // A `#CONDITIONAL` block's alternatives are not counted: the chart is counted with its `#DEFAULT` branches.
     if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
     if (hasTail) {
-      long[countedLongNoteMode(note.longNoteMode ?? chartLNMode)] += 1;
+      notes.long[note.longNoteMode ?? chartLNMode] += 1;
     } else {
-      normal += 1;
+      notes.normal += 1;
     }
   }
 
@@ -98,7 +91,7 @@ export function rulesetChartFactsFromChart(
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
-    notes: { ...notes, normal, long },
+    notes,
   };
   if (json.bmson.info.totalUnit !== undefined) facts.totalUnit = json.bmson.info.totalUnit;
   if (resolved.total.value !== undefined) {

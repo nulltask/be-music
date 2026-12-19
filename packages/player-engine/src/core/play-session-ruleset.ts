@@ -125,7 +125,7 @@ function practiceRulesetOption(
   if (practice === undefined) return {};
   return {
     practice: {
-      sourceNotes: playbackChart.practiceSourceNotes ?? { normal: 0, long: { 1: 0, 2: 0, 3: 0 } },
+      sourceNotes: playbackChart.practiceSourceNotes ?? { normal: 0, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
       gauge: practice.gauge,
       startGauge: practice.startGauge,
       ...(practice.gaugeCategory !== undefined ? { gaugeCategory: practice.gaugeCategory } : {}),

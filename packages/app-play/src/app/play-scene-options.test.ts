@@ -169,6 +169,7 @@ describe('resolvePlaySceneOptions: a single play', () => {
       classicHiSpeed: false,
       judgeAlgorithm: 'combo',
       longNoteModifier: 'OFF',
+      longNoteOverride: 'AUTO',
       // The play options added by later options, at their defaults.
       battleMode: 'OFF',
       bmsonTotalMode: 'beatoraja',
@@ -358,6 +359,19 @@ describe('resolvePlaySceneOptions: a course', () => {
       // A GRADE course with no lane constraint keeps the player's lane options.
       random1P: 'RANDOM',
     });
+  });
+
+  test('a course that names a long-note kind turns the Long Note Override off, and no other does', () => {
+    const playOptions = { ...PLAY_OPTIONS, longNoteOverride: 'FORCE_HCN' as const };
+    const overrideIn = (constraints: CourseConstraint[]) => {
+      const active = startCourseRun(course('grade', constraints));
+      const courseStage = nextCourseStagePlay(active)!;
+      return resolvePlaySceneOptions(input({ playOptions, courseStage, activeCourse: active })).settings
+        .longNoteOverride;
+    };
+    expect(resolvePlaySceneOptions(input({ playOptions })).settings.longNoteOverride).toBe('FORCE_HCN');
+    expect(overrideIn(['grade'])).toBe('FORCE_HCN');
+    for (const constraint of ['ln', 'cn', 'hcn'] as const) expect(overrideIn(['grade', constraint])).toBe('AUTO');
   });
 
   test('a stage with no course running keeps the player’s picks', () => {

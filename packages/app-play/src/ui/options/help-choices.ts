@@ -107,7 +107,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
   'Play options': {
     'Judgment windows': [
       ['LR2', "LR2's windows, gauges and lamps; a long note is judged at its head only (default)."],
-      ['beatoraja', "beatoraja's windows and gauges, with LN MODE, CUSTOM JUDGE and the judge algorithm choices."],
+      ['beatoraja', "beatoraja's windows and gauges, with the CUSTOM JUDGE and judge algorithm choices."],
       ['????', "AC's fixed windows and its gauges; every long note is a charge note, and ANY KEY (PC) is offered."],
       [
         'plugout',
@@ -244,9 +244,15 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ],
       ['LN REMOVE (beatoraja)', 'Turns every long note into its head note, scratch lanes included.'],
       ['ADD LN (beatoraja)', 'Holds notes to the next row as LN, as often as Long-note add rate says.'],
-      ['ADD CN (beatoraja)', 'As ADD LN, adding CN; it differs from LN only under beatoraja rules.'],
-      ['ADD HCN (beatoraja)', 'As ADD LN, adding HCN; it differs from LN only under beatoraja rules.'],
+      ['ADD CN (beatoraja)', 'As ADD LN, adding CN: the tail is judged too.'],
+      ['ADD HCN (beatoraja)', 'As ADD LN, adding HCN: the tail is judged, and the gauge drains while it is not held.'],
       ['ADD ALL (beatoraja)', 'As ADD LN, drawing LN, CN or HCN for each added note.'],
+    ],
+    'Long Note Override': [
+      ['AUTO', 'Each long note keeps the kind the chart gives it: LN, CN, HCN or HLN (default).'],
+      ['FORCE LN', 'Every long note plays as LN: one judgment, and the tail is not judged.'],
+      ['FORCE CN', 'Every long note plays as CN: the tail is judged too.'],
+      ['FORCE HCN', 'Every long note plays as HCN: the tail is judged, and the gauge drains while it is not held.'],
     ],
     'EXTRA minimum level (LR2)': [
       ['LEVEL 1', 'The widest gap kept around existing notes, so the fewest added notes (default).'],
