@@ -62,6 +62,7 @@ const GUIDE_LINE_KINDS: ReadonlySet<BPMGuideKind> = new Set(['scroll', 'speed'])
 
 /** What the chart gives every skin the play is drawn with: its lanes, scroll, markers. */
 export interface BeatorajaPlayChartLayout {
+  readonly activeLayout?: () => BeatorajaPlayChartLayout;
   readonly variant: ChartPlayVariant;
   readonly footPedalChannel?: '17' | '26';
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
@@ -295,10 +296,11 @@ export class BeatorajaPlayStage {
     if (clock === undefined) return;
     const activeOps = context.activeOps;
     const displaySeconds = resolveNoteDisplaySeconds(clock.currentSeconds, playback.judgeTimingMs ?? 0);
+    const layout = this.layout.activeLayout?.() ?? this.layout;
     const noteClock = {
       ...clock,
       currentSeconds: displaySeconds,
-      currentBeat: this.layout.beatAtSeconds?.(displaySeconds) ?? clock.currentBeat,
+      currentBeat: layout.beatAtSeconds?.(displaySeconds) ?? clock.currentBeat,
     };
     this.noteLayer.update(
       noteClock,
@@ -309,6 +311,7 @@ export class BeatorajaPlayStage {
       playback.constant,
       playback.hiddenNoteChannels,
       playback.markProcessedNotes === true,
+      layout,
     );
     // The markers scroll with the notes' per-beat distance (`rxhs / 4 * hispeed`, `LaneRenderer.java:271-276`) on the
     // lane the active dst block resolves; skin-canvas defaults when no lane matched.
@@ -322,7 +325,7 @@ export class BeatorajaPlayStage {
     // Past an LR2 negative-BPM reversal both layers scroll from the mirrored display beat.
     const currentBeat = beatorajaDisplayScrollBeat(noteClock);
     const pixelsPerBeat = beatorajaPixelsPerBeat(laneHeight, hiSpeed);
-    const layout = this.layout;
+
     // On a chart that scrolls, bar lines follow the notes' `LaneRenderer` window as well as their distance.
     const placement = resolveBeatorajaScrollPlacement({
       currentBeat,
