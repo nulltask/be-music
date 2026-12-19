@@ -483,6 +483,16 @@ export const PLAYER_APP_TEMPLATE = html`
           <div class="loading-label" id="loading-label"></div>
           <div class="progress loading-bar"><span class="loading-bar-fill" id="loading-bar-fill"></span></div>
           <div class="loading-counter" id="loading-counter"></div>
+          <button
+            class="btn self-center"
+            data-size="sm"
+            data-variant="outline"
+            id="loading-cancel"
+            type="button"
+            hidden
+          >
+            ${localized(() => playerText().shell.cancel)}
+          </button>
         </div>
       </div>
       <!--

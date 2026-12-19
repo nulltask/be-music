@@ -87,7 +87,8 @@ import {
   REGISTRY_COURSE_LABELS,
 } from './library-folders.ts';
 import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
-import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
+import type { ReleaseLoadFailure } from './release-load-failure.ts';
+import { readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
 import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { DrawnCourses } from './drawn-courses.ts';
@@ -992,8 +993,8 @@ export class LibraryService {
     manifestURL: string,
     link: Omit<ReleasePlayLink, 'manifestURL'> = {},
   ): Promise<ReleaseLoadFailure | undefined> {
-    return this.openLinked('Release', async () => {
-      const loaded = await this.appendRegistryRelease(manifestURL);
+    return this.openLinked('Release', async (load) => {
+      const [loaded] = await this.appendRegistryReleases([manifestURL], load);
       if (loaded === undefined) return { kind: 'unsupported' };
       // The screen opens on the link's chart, which a catalog may list, in the folder of the page it came from.
       const chart = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts, link.chartId);
@@ -1009,12 +1010,13 @@ export class LibraryService {
 
   /**
    * Opens a play link on the select screen: a release's chart (`?release=`) or a Registry Course (`?course=`), whose
-   * missing stages load when it starts. Returns why it did not open, if it did not.
+   * missing stages load when it starts. Returns why it did not open, if it failed to; a cancelled one gives no reason.
    */
   public openPlayLink(link: PlayLink): Promise<ReleaseLoadFailure | undefined> {
     if (!('courseId' in link)) return this.loadRegistryRelease(link.manifestURL, link);
-    return this.openLinked('Course', async () => {
-      const navigation = await openLinkedCourse(link, { added: this.registryCourses, recent: this.recentCourses });
+    return this.openLinked('Course', async ({ signal, commit }) => {
+      const lists = { added: this.registryCourses, recent: this.recentCourses };
+      const navigation = await openLinkedCourse(link, lists, (url, init) => fetch(url, { ...init, signal }), commit);
       await this.refreshCourseFolders();
       this.browseTo(navigation);
       await this.showSelect();
@@ -1025,54 +1027,52 @@ export class LibraryService {
   /** Runs `open` for a play link behind the loading overlay, with the select screen off the stage. */
   private async openLinked(
     what: 'Release' | 'Course',
-    open: () => Promise<ReleaseLoadFailure | undefined>,
+    open: (load: RegistryLoad) => Promise<ReleaseLoadFailure | undefined>,
   ): Promise<ReleaseLoadFailure | undefined> {
     showLoadingOverlay(this.elements);
     const leftSelect = await this.leaveSelect();
     try {
-      return await open();
-    } catch (error) {
-      const failure = releaseLoadFailure(error);
-      dropLog.error(`Registry ${what.toLowerCase()} load failed`, error);
-      this.setStatus(`${what} load failed: ${failure.detail}`);
-      return failure;
+      return await this.runRegistryLoad(what, open);
     } finally {
-      hideLoadingOverlay(this.elements);
       if (leftSelect && this.showing() === undefined) await this.showSelect();
     }
   }
 
+  private runRegistryLoad<T>(what: string, work: (load: RegistryLoad) => Promise<T>) {
+    return runRegistryLoad({ what, elements: this.elements, setStatus: (text) => this.setStatus(text) }, work);
+  }
+
   /**
    * Loads the Registry releases that deliver the stages `course` misses (`registryReleases`), each listed under its
-   * artist as a linked release is, and returns the course as it is listed now, or why a release failed to load.
+   * artist as a linked release is, and returns the course as it is listed now, or why a release failed to load;
+   * `undefined` when the player cancelled it, with none of them loaded.
    */
   public async loadCourseReleases(course: LibraryCourse): Promise<LibraryCourse | ReleaseLoadFailure | undefined> {
-    showLoadingOverlay(this.elements);
-    try {
-      for (const manifestURL of course.registryReleases ?? []) await this.appendRegistryRelease(manifestURL);
+    return this.runRegistryLoad('Release', async (load) => {
+      await this.appendRegistryReleases(course.registryReleases ?? [], load);
       return (
         findListedCourse(this.collection.courseFolders, course.id) ??
         this.recentCourses.list().find(({ id }) => id === course.id)
       );
-    } catch (error) {
-      const failure = releaseLoadFailure(error);
-      dropLog.error('Registry release load failed', error);
-      this.setStatus(`Release load failed: ${failure.detail}`);
-      return failure;
-    } finally {
-      hideLoadingOverlay(this.elements);
-    }
+    });
+  }
+
+  /** Reads the releases at `manifestURLs`, then adds them all: nothing is added when one fails or the player cancels. */
+  private async appendRegistryReleases(manifestURLs: readonly string[], load: RegistryLoad) {
+    this.setStatus('Fetching release…');
+    const releases = await readRegistryReleases(manifestURLs, load);
+    load.commit();
+    const loaded = [];
+    for (const release of releases) loaded.push(await this.appendRegistryRelease(release));
+    return loaded;
   }
 
   /**
-   * Reads a Registry release's files and adds its charts to the collection, listed under its artist: the profile this
-   * player supports, with every file checked against the manifest's hashes. `undefined` when it has no chart to play.
+   * Adds a Registry release's charts to the collection, under its artist. `undefined` when it has none to play.
    */
   private async appendRegistryRelease(
-    manifestURL: string,
+    release: RegistryReleaseFiles,
   ): Promise<{ release: RegistryReleaseFiles; sourceIds: ReadonlySet<string> } | undefined> {
-    this.setStatus('Fetching release…');
-    const release = await readRegistryReleaseFiles(manifestURL);
     for (const { path, reason } of release.skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
     for (const warning of release.warnings) dropLog.info(`Registry release: ${warning}`);
     if (release.files.length === 0) {

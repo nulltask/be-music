@@ -1736,8 +1736,8 @@ textarea {
    */
   width: min(80vw, 480px);
   /*
-   * Card has its own pointer-events so a future "Cancel" button
-   * inside it would be clickable; the parent overlay stays
+   * Card has its own pointer-events so the Cancel button
+   * inside it is clickable; the parent overlay stays
    * pointer-event-none so the user can still interact with the
    * background canvas in case loading runs in the background.
    */
