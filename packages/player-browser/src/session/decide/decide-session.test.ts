@@ -315,6 +315,22 @@ describe('DecideSession', () => {
     expect(random).not.toHaveBeenCalled();
   });
 
+  it('keeps dynamic alternatives when the decide scene draws the chart itself', () => {
+    const chart = parseChart(
+      ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00111:01', '#DEFAULT', '#00112:01', '#ENDCONDITIONAL'].join('\n'),
+      'bms',
+    );
+    const session = new DecideSession({
+      chart: { ...CHART, chart },
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      on: { continue: () => undefined, cancel: () => undefined },
+    });
+    expect(session.resolved.chart.events.map((event) => event.channel)).toEqual(['12']);
+    expect(session.resolved.conditionalChart?.events.map((event) => event.channel)).toEqual(['11', '12']);
+  });
+
   it("draws the chart's #RANDOM branches once, for the screen and the play alike", () => {
     const chart = parseChart(
       ['#RANDOM 2', '#IF 1', '#00111:01', '#ENDIF', '#IF 2', '#00112:01', '#ENDIF', '#ENDRANDOM'].join('\n'),
