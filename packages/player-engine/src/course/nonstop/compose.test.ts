@@ -528,7 +528,7 @@ test('NONSTOP version 2 retains the last declared TOTAL, while version 1 preserv
   };
   const current = build(2),
     legacy = build(1);
-  expect(NONSTOP_STITCH_VERSION).toBe(4);
+  expect(NONSTOP_STITCH_VERSION).toBe(5);
   expect(current.chart.metadata.total).toBe(80);
   expect(legacy.chart.metadata.total).toBeUndefined();
   expect(resolveChart(current.chart).notes.map((note) => [note.seconds, note.endSeconds])).toEqual(
@@ -714,4 +714,35 @@ test('NONSTOP carries a stage EXWAV r rate and drops an EXWAV a later #WAV redef
   expect(result.chart.bms.exWAV[rated!]).toBe('fr 22050 1.5 rated.wav');
   expect(result.chart.bms.exWAV[plain!]).toBeUndefined();
   expect(result.chart.resources.wav[plain!]).toBe('plain.wav');
+});
+
+test.each(['17', 'SF', 'SG'])('NONSTOP keeps %s boundaries in seconds and one scoring unit', (channel) => {
+  const first = bms(
+    '#BPM 120',
+    '#00111:01',
+    '#002' + channel + ':' + (channel === 'SG' ? '01010000' : '01'),
+    '#00216:0101010000000000',
+    '#00311:01',
+  );
+  const stages = [{ chart: first }, { chart: bms('#BPM 150', '#00111:01') }];
+  const build = (stitch: number) => {
+    const result = stitchNonstopCourse(stages, { connections: ['cut'], stitch });
+    if (!result.ok) throw new Error(result.reason);
+    return resolveChart(result.chart).notes;
+  };
+  const notes = build(5);
+  const zone = notes.find((note) => note.judgedZone);
+  expect(zone?.channel).toBe('17');
+  expect(zone!.endSeconds! - zone!.seconds).toBeCloseTo(0.5, 5);
+  expect(notes.filter((note) => note.zoneInner)).toHaveLength(3);
+  expect(build(4).filter((note) => note.zoneInner || note.judgedZone)).toHaveLength(0);
+});
+
+test('NONSTOP reports overlapping independent zones before their endpoints can be re-paired', () => {
+  const chart = bms('#BPM 120', '#00111:01', '#00217:01', '#002SF:0001000000000000', '#00311:01');
+  expect(stitchNonstopCourse([{ chart }], { connections: [] })).toMatchObject({
+    ok: false,
+    reason: 'overlapping-free-zones',
+    stage: 0,
+  });
 });
