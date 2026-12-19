@@ -61,7 +61,7 @@ describe('resolveChartStats', () => {
     expect(stats.longNotes).toBe(1);
     expect(stats.mines).toBe(1);
     expect(stats.stops).toBe(true);
-    expect(resolveChartTags(stats)).toEqual(['LN', 'SOFLAN', 'STOP', 'MINE']);
+    expect(resolveChartTags(stats)).toEqual(['LN', 'STOP', 'MINE']);
   });
 
   it('caches per chart', () => {
@@ -117,7 +117,7 @@ describe('resolveChartRowFacts', () => {
       totalNotes: 0,
       catalogStats: { noteCount: 444, durationMs: 98_913, bpm: { initial: 138, min: 120, max: 160 } },
     });
-    expect(facts).toEqual({ notes: '444', length: '1:39', bpm: '120-160', tags: ['SOFLAN'] });
+    expect(facts).toEqual({ notes: '444', length: '1:39', bpm: '120-160', tags: [] });
   });
 
   it('prints a dash for each missing value and keeps an explicit zero', () => {
