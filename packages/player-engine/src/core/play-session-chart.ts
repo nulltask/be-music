@@ -511,6 +511,8 @@ export async function prepareSessionChart(
         };
   if (conditional && all && !playbackChart.scrollModifierChanged) {
     const blocks = all.bms.conditionalBlocks!;
+    const rebuildOptions =
+      options.chartOptionProgram === undefined && !replay && all.events.some((event) => event.channel === 'A6');
     const resize = blocks.some((block) => block.measureLengths);
     const practiceEndBeat = options.practice ? defaultBeat(playbackChart.totalSeconds) : undefined;
     const { base, tails, positions } = conditionalTailPositions(playbackChart, resize, practiceEndBeat);
@@ -538,6 +540,10 @@ export async function prepareSessionChart(
               }),
             });
       const timing = active.timing;
+      if (rebuildOptions) {
+        const program = compileChartOptions(buildChartOptionTimeline(active.source, timing)).program;
+        compiledOptions.program.cues = program.cues;
+      }
       currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing);
       for (const [i, block] of conditional.blocks.entries()) block.seconds = timing.beatToSeconds(beats[i]!);
       let end = 0;
@@ -585,6 +591,11 @@ export async function prepareSessionChart(
           shift.seconds = end - practiceLoopStartSeconds;
           shift.beats = lastBeat - currentBeat(practiceLoopStartSeconds);
         }
+      }
+      if (rebuildOptions && !options.practice && !playbackChart.fixedEnd) {
+        const stop = timing.reversal?.seconds ?? Infinity;
+        for (const cue of compiledOptions.program.cues)
+          if (cue.timeUs / 1e6 <= stop) end = Math.max(end, cue.timeUs / 1e6);
       }
       conditional.endSeconds = index === undefined ? undefined : end;
     };

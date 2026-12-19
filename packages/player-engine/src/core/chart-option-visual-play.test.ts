@@ -110,3 +110,41 @@ test('NONSTOP places a visual-only stage program and releases it at the next sta
   expect(states.find((state) => state.seconds >= 0.1)?.hidden).toBe('HIDDEN');
   expect(states.find((state) => state.seconds >= next + 0.1)?.hidden).toBeUndefined();
 });
+
+test('branch-local A6 and shared changes use the selected clock in frames and the replay', async () => {
+  const { resolvePlayChart } = await import('./play-chart.ts');
+  const { chart, conditionalChart } = resolvePlayChart(
+    parseBMS(
+      [
+        '#BPM 240',
+        '#WAV01 note.wav',
+        '#CHANGEOPTION01 774:HIDDEN_STEALTH',
+        '#CHANGEOPTION02 774:HIDDEN_OFF',
+        '#CONDITIONAL 1',
+        '#WHEN COMBO>=0',
+        '#00103:78',
+        '#002A6:01',
+        '#DEFAULT',
+        '#ENDCONDITIONAL',
+        '#003A6:02',
+        '#00411:01',
+      ].join('\n'),
+    ),
+    { conditionalBranches: true },
+  );
+  const frames: { seconds: number; hidden?: string }[] = [];
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { conditionalChart },
+    script: tap(7000, '11'),
+    onFrame: (frame) => frames.push({ seconds: frame.currentSeconds, hidden: frame.chartOptions?.hidden }),
+  });
+  expect(frames.find((f) => f.seconds >= 2.5)?.hidden).toBeUndefined();
+  expect(frames.find((f) => f.seconds >= 3.1)?.hidden).toBe('STEALTH');
+  expect(frames.find((f) => f.seconds >= 5.1)?.hidden).toBeUndefined();
+  expect(parseReplay(serializeReplay(played.replay!)).chart.chartOptions?.cues).toEqual([
+    { timeUs: 3000000, state: { hidden: 'STEALTH' } },
+    { timeUs: 5000000, state: {} },
+  ]);
+});

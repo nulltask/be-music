@@ -482,7 +482,10 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
   const { current, options, resolvedChart, playbackChart, summary, chartOptions, audioSession } = input;
   const { keyBoundBGA, bmsonBGA, chartText } = input.presentation;
   const { activeAudioEstimator, tempoClock, clockSource } = input;
-  const freezeSeconds = resolvedChart.reversal?.seconds ?? Infinity;
+  const optionStop = () => {
+    const selected = current()?.conditional?.reversal;
+    return (selected ? selected.point : resolvedChart.reversal)?.seconds ?? Infinity;
+  };
   const publish = createUIFramePublisher({
     uiEnabled: input.uiEnabled,
     uiSignals: input.uiSignals,
@@ -496,10 +499,12 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     audioBackend: input.audioBackendLabel,
     ...(input.secondPlayer !== undefined ? { summary2P: input.secondPlayer.summary } : {}),
     ...(bmsonBGA ? { resolveBmsonBGA: (seconds: number) => bmsonBGA.read(seconds) } : {}),
-    ...(Object.keys(chartOptions.initial).length > 0 || chartOptions.cues.length > 0
+    ...(Object.keys(chartOptions.initial).length > 0 ||
+    chartOptions.cues.length > 0 ||
+    playbackChart.conditionalTimeline?.events.some((event) => event.channel === 'A6')
       ? {
           resolveChartOptions: (seconds: number) =>
-            resolveChartOptionsAt(chartOptions, Math.round(Math.min(seconds, freezeSeconds) * 1_000_000)),
+            resolveChartOptionsAt(chartOptions, Math.round(Math.min(seconds, optionStop()) * 1_000_000)),
         }
       : {}),
     ...(chartText ? { resolveChartText: (seconds: number) => chartText.read(seconds) } : {}),
