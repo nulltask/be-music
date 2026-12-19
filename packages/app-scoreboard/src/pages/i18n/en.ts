@@ -245,6 +245,9 @@ export const en = {
     hiddenLead:
       'Only you can see it. It is out of the course rankings, your personal bests and every list until you show it again.',
     unrankedTitle: 'This run is not ranked',
+    legacyLongNotesTitle: 'Some rulesets do not rank this play',
+    legacyLongNotes: (r: string) =>
+      `This play was recorded when its ruleset changed the chart’s long notes. Its score under ${r} counts other judgments than a play of the same chart today, so it stays saved but does not count toward those rankings or personal bests.`,
     unrankedReasons: {
       'bmson-total':
         'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',
@@ -306,6 +309,7 @@ export const en = {
     1: 'LN — the start is judged; hold to the end',
     2: 'CN — the release is judged too',
     3: 'HCN — the release is judged, and holding gains or drains the gauge',
+    4: 'HLN — the start is judged, and holding gains or drains the gauge',
   },
   cards: {
     lampsHelp: 'Clear lamps appear from lowest to highest. The highest possible lamp depends on the ruleset.',
@@ -530,6 +534,9 @@ export const en = {
     hiddenLead:
       'Only you can see it. It is out of the rankings, your personal bests, your figures and every list until you show it again.',
     unrankedTitle: 'This play is not ranked',
+    legacyLongNotesTitle: 'Some rulesets do not rank this play',
+    legacyLongNotes: (r: string) =>
+      `This play was recorded when its ruleset changed the chart’s long notes. Its score under ${r} counts other judgments than a play of the same chart today, so it stays saved but does not count toward those rankings or personal bests.`,
     unrankedReasons: {
       'bmson-total':
         'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',

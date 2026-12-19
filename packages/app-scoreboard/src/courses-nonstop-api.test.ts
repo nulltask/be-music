@@ -234,9 +234,10 @@ test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', a
     const response = await submit(cookie, log, sources);
     expect(response.status, await response.clone().text()).toBe(201);
     const body = (await response.json()) as Outcome;
+    // The bmson chart's CN keeps its tail judgment under LR2 (ADR 0063): six notes, seven judgments.
     expect(body.results.find((result) => result.ruleset === 'lr2')).toMatchObject({
-      noteCount: 6,
-      exScore: 12,
+      noteCount: 7,
+      exScore: 14,
       stagesPlayed: 2,
     });
     const db = openDatabase(env.DB);

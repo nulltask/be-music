@@ -112,7 +112,7 @@ describe('chart metadata', () => {
   });
 
   test('formatLNMode and formatPercent', () => {
-    expect([1, 2, 3, null].map((mode) => formatLNMode(mode).split(' ')[0])).toEqual(['LN', 'CN', 'HCN', '-']);
+    expect([1, 2, 3, 4, null].map((mode) => formatLNMode(mode).split(' ')[0])).toEqual(['LN', 'CN', 'HCN', 'HLN', '-']);
     expect(formatPercent(0.77884)).toBe('77.88%');
     expect(formatPercent(null)).toBe('-');
   });
