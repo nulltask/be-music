@@ -226,6 +226,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     offerRegistryCourse: vi.fn(),
     openTableChart: vi.fn(),
     setStatus: vi.fn<SelectRouteDeps['setStatus']>(),
+    showChartLoadFailure: vi.fn<SelectRouteDeps['showChartLoadFailure']>(),
     unlockReplayOptions: vi.fn<SelectRouteDeps['unlockReplayOptions']>(),
     rememberHiSpeed: vi.fn<SelectRouteDeps['rememberHiSpeed']>(),
     showDecide: vi.fn<SelectRouteDeps['showDecide']>(async () => {}),
@@ -612,7 +613,16 @@ describe('SelectRoute: what the screen tells the app', () => {
     const gone = { ...chartEntry('gone'), title: 'Gone Song', availability: 'unavailable' as const };
     expect(lastMade(h).options.on.start({ kind: 'chart', chart: gone }, { autoPlay: false })).toBe(false);
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Gone Song: The folder it was played from is not open');
+    expect(h.deps.showChartLoadFailure).not.toHaveBeenCalled();
     expect(h.deps.library.noteRecentChart).not.toHaveBeenCalled();
+  });
+
+  test('a Registry chart that turned out gone as it was picked says why in the dialog', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const chart: LibraryChart = { ...chartEntry('gone'), availability: 'unavailable', unavailableReason: 'not-found' };
+    expect(lastMade(h).options.on.start({ kind: 'chart', chart }, { autoPlay: false })).toBe(false);
+    expect(h.deps.showChartLoadFailure).toHaveBeenCalledWith({ kind: 'not-found' });
   });
 
   test('a chart out of reach is tried again: it starts once it can be read, not while it is looked up', async () => {
