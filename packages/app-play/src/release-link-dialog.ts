@@ -2,11 +2,6 @@ import { html, nothing, render } from 'lit';
 import type { PlayerCopy } from './player-copy.ts';
 import { isRetryableFailure, type ReleaseLoadFailure } from './services/release-load-failure.ts';
 
-/** What the release link dialog shows: the release opening again, or why it did not open. */
-export type ReleaseLinkDialogState =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly failure: ReleaseLoadFailure };
-
 export interface ReleaseLinkDialogActions {
   /** Opens the release again. */
   retry(): void;
@@ -17,9 +12,9 @@ export interface ReleaseLinkDialogActions {
 }
 
 export interface ReleaseLinkDialog {
-  /** Draws `state`, opening the dialog when it is not open. */
-  show(state: ReleaseLinkDialogState): void;
-  /** Closes the dialog without telling `closed` (the release opened). */
+  /** Tells why it did not open, opening the dialog when it is not open. */
+  show(failure: ReleaseLoadFailure): void;
+  /** Closes the dialog without telling `closed` (the release is opened again). */
   hide(): void;
 }
 
@@ -32,7 +27,7 @@ export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): Rele
   dialog.className = 'dialog library-add-dialog';
   dialog.id = 'release-link';
   dialog.setAttribute('aria-labelledby', 'release-link-heading');
-  let state: ReleaseLinkDialogState = { kind: 'loading' };
+  let failure: ReleaseLoadFailure = { kind: 'other' };
 
   const hide = () => {
     if (dialog.open) dialog.close();
@@ -43,14 +38,12 @@ export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): Rele
     actions.closed();
   };
   const retry = () => {
-    if (state.kind !== 'failed' || !isRetryableFailure(state.failure)) return;
-    actions.retry();
+    if (isRetryableFailure(failure)) actions.retry();
   };
 
   function body() {
     const t = actions.text();
-    if (state.kind === 'loading') return html`<p role="status">${t.loading}</p>`;
-    const { kind, detail } = state.failure;
+    const { kind, detail } = failure;
     return html`<p role="alert">${t.failures[kind]}</p>
       ${
         detail === undefined
@@ -64,7 +57,7 @@ export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): Rele
 
   function draw() {
     const t = actions.text();
-    const canRetry = state.kind === 'failed' && isRetryableFailure(state.failure);
+    const canRetry = isRetryableFailure(failure);
     render(
       html`<div>
         <header><h2 id="release-link-heading">${t.heading}</h2></header>
@@ -87,7 +80,7 @@ export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): Rele
 
   return {
     show(next) {
-      state = next;
+      failure = next;
       draw();
       if (!dialog.isConnected) document.body.append(dialog);
       if (!dialog.open) dialog.showModal();

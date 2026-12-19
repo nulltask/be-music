@@ -14,7 +14,6 @@ const en = {
   /** The built-in select screen's categories (`buildLibraryCategories`) and the folders of some of them. */
   releaseLink: {
     heading: 'Could not open this release',
-    loading: 'Opening the release…',
     retry: 'Try again',
     close: 'Close',
     details: 'Details',
@@ -31,7 +30,6 @@ const en = {
   },
   courseLink: {
     heading: 'Could not open this course',
-    loading: 'Opening the course…',
     retry: 'Try again',
     close: 'Close',
     details: 'Details',
@@ -48,7 +46,6 @@ const en = {
   },
   courseStageLoad: {
     heading: 'Could not start this course',
-    loading: 'Loading the course’s stages…',
     retry: 'Try again',
     close: 'Close',
     details: 'Details',
@@ -584,7 +581,6 @@ const en = {
 const ja: typeof en = {
   releaseLink: {
     heading: 'このリリースを開けませんでした',
-    loading: 'リリースを開いています…',
     retry: '再試行',
     close: '閉じる',
     details: '詳細',
@@ -601,7 +597,6 @@ const ja: typeof en = {
   },
   courseLink: {
     heading: 'このコースを開けませんでした',
-    loading: 'コースを開いています…',
     retry: '再試行',
     close: '閉じる',
     details: '詳細',
@@ -618,7 +613,6 @@ const ja: typeof en = {
   },
   courseStageLoad: {
     heading: 'このコースを始められませんでした',
-    loading: 'コースのステージを読み込んでいます…',
     retry: '再試行',
     close: '閉じる',
     details: '詳細',

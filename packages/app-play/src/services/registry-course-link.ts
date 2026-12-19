@@ -29,7 +29,7 @@ export async function readLinkedCourse(
 
 /**
  * Where the Course `link` names opens, wherever the select screen lists it: on its own row when the player added that
- * revision, else on the one Recent lists it on from now.
+ * revision, else on the one Recent lists it on from now. `commit` runs once it is read, before Recent notes it.
  */
 export async function openLinkedCourse(
   link: CoursePlayLink,
@@ -38,9 +38,11 @@ export async function openLinkedCourse(
     readonly recent: Pick<RecentCourses, 'loaded' | 'noteLinked'>;
   },
   doFetch?: Fetch,
+  commit: () => void = () => undefined,
 ): Promise<BrowseSnapshot> {
   const { course, courseFingerprint } = await readLinkedCourse(link, doFetch);
   await Promise.all([lists.added.loaded(), lists.recent.loaded]);
+  commit();
   const added = lists.added
     .list()
     .some((saved) => saved.issuer === link.issuer && saved.courseFingerprint === courseFingerprint);

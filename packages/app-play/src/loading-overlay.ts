@@ -12,6 +12,8 @@ export interface LoadingOverlayElements {
   loadingLabel: HTMLDivElement;
   loadingBarFill: HTMLElement;
   loadingCounter: HTMLDivElement;
+  /** The button that cancels the load, shown only while one offers to ({@link offerLoadingCancel}). */
+  loadingCancel?: HTMLButtonElement;
 }
 
 /**
@@ -32,6 +34,34 @@ export function showLoadingOverlay(elements: LoadingOverlayElements): void {
 export function hideLoadingOverlay(elements: LoadingOverlayElements): void {
   elements.loadingOverlay.classList.remove('visible');
   elements.loadingOverlay.setAttribute('aria-hidden', 'true');
+}
+
+let withdrawCancel: (() => void) | undefined;
+
+/**
+ * Offers to cancel the load the overlay shows, by its button or Escape, or withdraws the offer with `undefined`. While
+ * it stands, keys go to the button and not to the screen behind the overlay, unless a dialog is open over it.
+ */
+export function offerLoadingCancel({ loadingCancel }: LoadingOverlayElements, cancel: (() => void) | undefined): void {
+  withdrawCancel?.();
+  withdrawCancel = undefined;
+  if (loadingCancel === undefined || cancel === undefined) return;
+  const keydown = (event: KeyboardEvent): void => {
+    if (document.querySelector('dialog[open]') !== null) return;
+    event.stopImmediatePropagation();
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    cancel();
+  };
+  loadingCancel.hidden = false;
+  loadingCancel.addEventListener('click', cancel);
+  window.addEventListener('keydown', keydown, { capture: true });
+  loadingCancel.focus();
+  withdrawCancel = () => {
+    loadingCancel.hidden = true;
+    loadingCancel.removeEventListener('click', cancel);
+    window.removeEventListener('keydown', keydown, { capture: true });
+  };
 }
 
 /**

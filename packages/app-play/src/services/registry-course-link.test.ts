@@ -57,6 +57,19 @@ describe('openLinkedCourse', () => {
     expect(noteLinked).toHaveBeenCalledWith(expect.objectContaining({ name: 'Dan' }));
   });
 
+  test('notes nothing when the load was cancelled', async () => {
+    const noteLinked = vi.fn(() => 'recent-course:dan');
+    const lists = {
+      added: { loaded: async () => {}, list: () => [] },
+      recent: { loaded: Promise.resolve(), noteLinked },
+    };
+    const cancelled = () => {
+      throw new Error('cancelled');
+    };
+    await expect(openLinkedCourse(link, lists, answer(published), cancelled)).rejects.toThrow('cancelled');
+    expect(noteLinked).not.toHaveBeenCalled();
+  });
+
   test('opens the revision the player added on its own row, and a newer one in Recent', async () => {
     const same = open([{ issuer: link.issuer, courseId: link.courseId, courseFingerprint: 'bmcourse0:b' }]);
     expect((await same.navigation).focusKey).toBe(`course:registry-course:${link.issuer} ${link.courseId}`);
