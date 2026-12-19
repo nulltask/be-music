@@ -43,6 +43,7 @@ import type { InlineSearch } from '../../inline-search.ts';
 import type { CourseMakerService } from '../../services/course-maker.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
+import { chartLoadFailureOf, type ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import { copyPlayOptionsToGUI, type GUIPlayOptions, type PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ReplaySlotService } from '../../services/replay-slot-service.ts';
@@ -117,6 +118,8 @@ export interface SelectRouteDeps {
   /** Whether the status line describes a play or result, which the select screen replaces with the library's. */
   readonly playStatusShown: () => boolean;
   readonly setStatus: (text: string) => void;
+  /** Tells why a Registry chart cannot be played. */
+  readonly showChartLoadFailure: (failure: ReleaseLoadFailure) => void;
   readonly showChartDiagnostics: (chart?: BeMusicJSON, chartPath?: string) => void;
   /** Offers to add the chart under the cursor to the library, when it is a Registry chart outside it; none to hide. */
   readonly offerLibraryAdd: (chart?: LibraryChart) => void;
@@ -185,6 +188,7 @@ export class SelectRoute {
   private readonly beatorajaSkinOptions: SelectRouteDeps['beatorajaSkinOptions'];
   private readonly playStatusShown: SelectRouteDeps['playStatusShown'];
   private readonly setStatus: SelectRouteDeps['setStatus'];
+  private readonly showChartLoadFailure: SelectRouteDeps['showChartLoadFailure'];
   private readonly showChartDiagnostics: SelectRouteDeps['showChartDiagnostics'];
   private readonly offerLibraryAdd: SelectRouteDeps['offerLibraryAdd'];
   private readonly offerRegistryCourse: SelectRouteDeps['offerRegistryCourse'];
@@ -226,6 +230,7 @@ export class SelectRoute {
     this.beatorajaSkinOptions = deps.beatorajaSkinOptions;
     this.playStatusShown = deps.playStatusShown;
     this.setStatus = deps.setStatus;
+    this.showChartLoadFailure = deps.showChartLoadFailure;
     this.showChartDiagnostics = deps.showChartDiagnostics;
     this.offerLibraryAdd = deps.offerLibraryAdd;
     this.offerRegistryCourse = deps.offerRegistryCourse;
@@ -508,6 +513,9 @@ export class SelectRoute {
     const obstacle = entry.kind === 'chart' ? describeChartUnavailability(entry.chart, playerLang()) : undefined;
     if (entry.kind === 'chart' && obstacle !== undefined) {
       this.setStatus(`${entry.chart.title}: ${obstacle}`);
+      // The load begun as the chart was picked may have failed by now, which leaves the row like this.
+      const failure = chartLoadFailureOf(entry.chart);
+      if (failure !== undefined) this.showChartLoadFailure(failure);
       return false;
     }
     if (entry.kind === 'chart' && !canStartChart(entry.chart)) {

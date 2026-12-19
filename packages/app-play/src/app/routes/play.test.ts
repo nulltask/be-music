@@ -173,8 +173,8 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     selectRoute: { lastSelectNavigation: undefined as BrowseSnapshot | undefined, endAutoPlaylist: vi.fn() },
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: {
-      needsRegistryChart: () => false,
-      loadRegistryChart: async () => true,
+      needsRegistryChart: vi.fn<PlayRouteDeps['library']['needsRegistryChart']>(() => false),
+      loadRegistryChart: vi.fn<PlayRouteDeps['library']['loadRegistryChart']>(async () => undefined),
       collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection,
     },
     records: {
@@ -264,6 +264,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
     lockReplayOptionsForPlay: vi.fn<PlayRouteDeps['lockReplayOptionsForPlay']>(),
     unlockReplayOptions: vi.fn<PlayRouteDeps['unlockReplayOptions']>(),
     showSelect: vi.fn<PlayRouteDeps['showSelect']>(async () => {}),
+    showChartLoadFailure: vi.fn<PlayRouteDeps['showChartLoadFailure']>(),
     showPlayOptionMismatch: vi.fn<PlayRouteDeps['showPlayOptionMismatch']>(),
     setPlayOptions: vi.fn<PlayRouteDeps['setPlayOptions']>(),
   };
@@ -598,6 +599,21 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     await playing(h, nonstop.prepared.chart, { nonstop });
     expect(h.onInterrupt).not.toHaveBeenCalled();
     expect(h.deps.records.resolveChartHashes).not.toHaveBeenCalled();
+  });
+
+  test('a Registry chart that does not load says why over the select screen, and Try again plays it', async () => {
+    const h = await harness();
+    const chart = chartEntry('a');
+    h.deps.library.needsRegistryChart.mockReturnValue(true);
+    h.deps.library.loadRegistryChart.mockResolvedValueOnce({ kind: 'invalid', detail: 'digest' });
+    await h.route.playChart(chart);
+    expect(createPlayScene).not.toHaveBeenCalled();
+    expect(h.deps.showChartLoadFailure).toHaveBeenCalledAfter(h.deps.showSelect);
+    const [failure, retry] = h.deps.showChartLoadFailure.mock.calls[0]!;
+    expect(failure).toEqual({ kind: 'invalid', detail: 'digest' });
+    retry!();
+    await vi.waitFor(() => expect(createPlayScene).toHaveBeenCalledOnce());
+    expect(h.deps.library.loadRegistryChart).toHaveBeenCalledTimes(2);
   });
 
   test('a chart with no play kit goes back to the select screen', async () => {
