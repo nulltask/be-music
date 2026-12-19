@@ -478,6 +478,8 @@ export interface BMSExtensions {
   songSoundMode?: string;
   /** `#BGAOVERFLOW` as written: `0`, `1` or `Y`. */
   bgaOverflow?: string;
+  /** `#DISPLAYBPM` as written. Only the selection screen uses this value. */
+  displayBPM?: string;
   /** `#TARGETHASH`: SHA-256 of the chart this one is a difference of. */
   targetHash?: string;
   /** `#SOUNDFONT`: the SoundFont a `.bmd` chart asks for. */

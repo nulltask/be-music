@@ -194,6 +194,18 @@ describe('resolveLR2SelectState numbers', () => {
     expect(resolveLR2SelectState({ options: DEFAULT_PLAY_OPTIONS }).number(LR2_NUM.YEAR)).toBeUndefined();
   });
 
+  it('shows the declared BPM without changing the catalog tempo', () => {
+    const chart = makeChartWith({}, { bpm: 120 });
+    chart.chart.bms.displayBPM = '150';
+    const state = resolveLR2SelectState({
+      focused: { kind: 'chart', chart },
+      options: DEFAULT_PLAY_OPTIONS,
+      bpmRange: { min: 90, max: 180 },
+    });
+    for (const id of [LR2_NUM.BPM, LR2_NUM.MIN_BPM, LR2_NUM.MAX_BPM]) expect(state.number(id)).toBe(150);
+    expect(chart.bpm).toBe(120);
+  });
+
   it('reads the focused chart: its notes, BPM range, level under its difficulty and start BPM', () => {
     const state = resolveLR2SelectState({
       focused: {
