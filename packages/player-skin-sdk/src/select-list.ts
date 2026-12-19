@@ -85,7 +85,8 @@ const ENTRY_COUNT_TEXT = {
  * a course folder, or folders, for a folder of folders), or a course's stages with how many are missing from the
  * collection (`random` for a random course, whose stages are drawn on start). A folder with a `count`
  * (a difficulty table or one of its levels) shows its charts and how many can be played (`40 charts · 12 playable`, or
- * `12+` while more may turn out to be). A folder still being read shows its loading text instead, and its loading bar nothing. `undefined` for a chart row.
+ * `12+` while more may turn out to be). A folder still being read shows its loading text instead; its loading bar, and a folder read only once it is
+ * opened, show nothing. `undefined` for a chart row.
  */
 export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'): string | undefined {
   const text = ENTRY_COUNT_TEXT[lang];
@@ -109,6 +110,9 @@ export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'):
     return `${charts} · ${text.playable(`${count.playable}${count.partial === true ? '+' : ''}`)}`;
   }
   const folders = entry.folder.folders?.length;
+  // A folder read once it is opened (a Registry Package, a difficulty table) has no size to show yet.
+  const listed = entry.folder.charts.length + (entry.folder.courses?.length ?? 0) + (folders ?? 0);
+  if (entry.folder.moreId !== undefined && listed === 0) return '';
   if (folders !== undefined) return text.folders(folders);
   // Neither a NEW COURSE nor a RANDOM MIX bar is a course.
   const courses = entry.folder.courses?.filter((course) => course.newCourse !== true && course.randomMix !== true);
