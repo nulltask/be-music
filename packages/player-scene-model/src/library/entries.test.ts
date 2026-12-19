@@ -6,6 +6,9 @@ describe('canStartChart', () => {
   test("starts a chart of the library or a Registry chart tried, not a table's chart to pick or find", () => {
     expect(canStartChart({})).toBe(true);
     expect(canStartChart({ availability: 'trial' })).toBe(true);
+    expect(canStartChart({ availability: 'online' })).toBe(true);
+    expect(canStartChart({ availability: 'unavailable' })).toBe(false);
+    expect(canStartChart({ availability: 'unsupported' })).toBe(false);
     expect(canStartChart({ availability: 'candidates' })).toBe(false);
     expect(canStartChart({ availability: 'looking' })).toBe(false);
     expect(canStartChart({ availability: 'unresolved' })).toBe(false);
