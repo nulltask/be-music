@@ -115,7 +115,7 @@ export function loadLR2SkinFromSourceFiles(
   const variant = kind === 'play' ? options.playVariant : undefined;
   const entryPath =
     candidates
-      .slice()
+      .filter((path) => variant === undefined || (skinTypeByPath.get(path) === 19) === (variant === 'fp'))
       .sort(
         (left, right) =>
           scoreSkinPath(left, kind, { variant, type: skinTypeByPath.get(left) }) -
@@ -235,6 +235,7 @@ export function loadLR2SkinFromSourceFiles(
   }
 
   return {
+    informationType: skinTypeByPath.get(entryPath),
     name: context.name,
     resources: { images: [...context.imagePaths], fonts: [...context.lr2FontPaths] },
     width: context.width,
@@ -357,7 +358,7 @@ function defaultParseOps(variant: LR2PlayVariant = '7'): Set<number> {
     LR2_OP.LOADED,
     LR2_OP.REPLAY_OFF,
     // Includes can be gated by the skin's key mode (WMIX has distinct SP and DP layouts).
-    LR2_OP[`KEYS_${variant === '7-battle' ? '7' : variant === '5-battle' ? '5' : variant}`],
+    LR2_OP[`KEYS_${variant === 'fp' ? '9' : variant === '7-battle' ? '7' : variant === '5-battle' ? '5' : variant}`],
     LR2_OP.NO_BGA,
     LR2_OP.NO_LN,
     LR2_OP.NO_TEXT,

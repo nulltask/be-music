@@ -404,3 +404,15 @@ it.each([8, 36, 70])(
     layer.dispose();
   },
 );
+
+it.each(['17', '26'])('maps pedal %s separately from the scratch', (channel) => {
+  for (const type of [19, 4]) {
+    expect(
+      ['11', '12', '13', '14', '15', '18', '19', channel, '16'].map((id) =>
+        resolveBeatorajaNoteLane(id, '7', { channel, type }),
+      ),
+    ).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  }
+  expect(resolveBeatorajaNoteLane(channel, '7', { channel, type: 2 })).toBe(15);
+  expect(resolveBeatorajaNoteLane(channel, '7', { channel, type: 3 })).toBe(11);
+});

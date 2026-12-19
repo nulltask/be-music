@@ -358,6 +358,6 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 
 ## Open questions
 
-- FOOTPEDAL skin type 19 remains unsupported.
+- FOOTPEDAL uses skin type 19. Be-Music tries 9KEYS, 14KEYS and 10KEYS in that order if type 19 is missing. The manual lists these layouts but does not specify their priority. **[I]**
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
 - The practice bar previews do not play synthesized sounds.

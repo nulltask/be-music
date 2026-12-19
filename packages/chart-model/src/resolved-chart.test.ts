@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
 import {
   countScoredNotes,
+  detectFootPedal,
   isCountedNote,
   isFreeZoneChannel,
   isHeldLongNote,
@@ -259,4 +260,15 @@ describe('isHeldLongNote / isFreeZoneChannel', () => {
     expect(isFreeZoneChannel('17', '9')).toBe(false);
     expect(isFreeZoneChannel('16', '7')).toBe(false);
   });
+});
+
+test('identifies pedal lanes without reinterpreting PMS or double play', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '57', '01')]);
+  expect(detectFootPedal(chart, '7', 'FP.bms')).toBe('17');
+  expect(detectFootPedal(chart, '7', 'FP.pms')).toBeUndefined();
+  expect(detectFootPedal(chart, '7')).toBeUndefined();
+  const second = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(detectFootPedal(second, '14')).toBe('26');
+  second.events.push(event(2, '21', '01'));
+  expect(detectFootPedal(second, '14')).toBeUndefined();
 });

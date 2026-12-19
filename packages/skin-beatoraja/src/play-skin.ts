@@ -214,6 +214,7 @@ function buildTheme(entries: ReadonlyArray<BeatorajaSkinEntry>): BeatorajaTheme 
  * playfield.
  */
 const PLAY_SKIN_FALLBACKS: Readonly<Record<BeatorajaPlayVariant, ReadonlyArray<BeatorajaPlayVariant>>> = {
+  fp: ['fp', '9', '14', '10'],
   '7': ['7', '14', '5', '10', '9', '24', '24d'],
   '5': ['5', '7', '14', '10', '9', '24', '24d'],
   '14': ['14', '7', '10', '5', '9', '24d', '24'],
