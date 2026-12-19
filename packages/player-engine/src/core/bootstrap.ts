@@ -127,6 +127,7 @@ export interface PreparedPlaybackChartData {
   practicePlayStartSeconds?: number;
   /** Where a looping PRACTICE play goes back to: the head of the rest bars before the range, or the range itself. */
   practiceLoopStartSeconds?: number;
+  practicePreviewShift?: { seconds: number; beats: number };
   practiceEndSeconds?: number;
   practiceSourceNotes?: import('../ruleset/facts.ts').RulesetNoteCounts;
   practiceChangedObjectCount?: number;
@@ -359,12 +360,17 @@ export function preparePlaybackChart(
   let conditionalTimeline: BeMusicJSON | undefined;
   let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
   if (options.conditionalChart !== undefined) {
-    const alternatives = addConditionalAlternatives(resolved, options.conditionalChart, {
-      randomDraws: resolved.randomDraws,
-      chartPath: options.laneModeExtension,
-      playVariant: resolved.playVariant,
-      inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
-    });
+    const alternatives = addConditionalAlternatives(
+      resolved,
+      options.conditionalChart,
+      {
+        randomDraws: resolved.randomDraws,
+        chartPath: options.laneModeExtension,
+        playVariant: resolved.playVariant,
+        inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
+      },
+      options.practice !== undefined,
+    );
     resolved = alternatives.chart;
     conditionalTimeline = alternatives.carry;
     conditionalTimings = alternatives.timings;
@@ -632,6 +638,7 @@ export function preparePlaybackChart(
       ? {
           practicePlayStartSeconds: practiceWindow?.firstStartSeconds ?? 0,
           practiceLoopStartSeconds: practiceWindow?.startSeconds ?? 0,
+          practicePreviewShift: loopShift,
           practiceStartSeconds: practiceRange.startMs / 1000,
           practiceEndSeconds: practiceRange.endMs / 1000,
           practiceSourceNotes: practice.sourceNotes,

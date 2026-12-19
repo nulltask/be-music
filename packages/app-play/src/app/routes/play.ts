@@ -810,7 +810,7 @@ export class PlayRoute {
     // default) gives the chart, a replay and a NONSTOP run included (`playsOnBeatoraja`). `preloadGameplay` asks the
     // same.
     if (this.playOptions.current.battleMode === 'AUTO' && !overrides.replay && !overrides.preResolved)
-      overrides = { ...overrides, preResolved: resolvePlayChart(chartEntry.chart) };
+      overrides = { ...overrides, preResolved: resolvePlayChart(chartEntry.chart, { conditionalBranches: true }) };
     const kit = await this.familyKits.resolvePlayKit(chartEntry, overrides);
     if (kit === undefined) {
       void this.showSelect();
