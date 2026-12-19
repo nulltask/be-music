@@ -313,6 +313,7 @@ A `?release=` link loads its release for that visit only. A Registry page's Play
 
 The Library loads, on every start, the releases of the catalogs the account added to its library on the Registry and of the external sources in Options → Library & records → Catalogs (spec §3.5, `services/external-sources.ts`):
 
+- They are read again on coming back to the page, after adding or removing a target, and when the folders are reloaded, each catalog with its ETag (`services/registry-revalidation.ts`). One read runs at a time, and none during a play: it waits for the select screen. A page open for longer than its ten-minute session renews it when a subscription call is refused, so the library does not empty (`session-renewal.ts`).
 - The Catalogs field reads a URL once to tell what it is: a BMS Library Catalog or a BMS Release Manifest is kept as a source, a Bemuse server joins the Bemuse servers, and a Registry Track page, catalog, Course or table URL opens the "Add to library" dialog instead. Anything else is reported as an unknown format.
 - Only public HTTPS URLs are kept: no user name or password, no host on this computer or a private network, and no query parameter that carries a token or key, since the list syncs to every browser the account signs in to.
 - External documents are fetched without credentials, at most 4 MiB and 15 seconds each, directly or through the player's proxy when CORS blocks it. The Registry never fetches them.
