@@ -317,3 +317,90 @@ test('the selected branch drives text and shifts the next text cue with its BPM'
   });
   expect([...texts]).toEqual(['alternate', 'next']);
 });
+
+test.each([
+  [1, '02'],
+  [0, '04'],
+] as const)('nested branches schedule only the child of parent AUTO==%i', async (auto, key) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#WAV02 b.wav',
+      '#WAV03 c.wav',
+      '#WAV04 d.wav',
+      '#00111:01',
+      '#CONDITIONAL 2',
+      '#WHEN AUTO==' + auto,
+      '#CONDITIONAL 3',
+      '#WHEN AUTO==1',
+      '#00311:02',
+      '#00301:02',
+      '#DEFAULT',
+      '#00311:03',
+      '#ENDCONDITIONAL',
+      '#DEFAULT',
+      '#CONDITIONAL 3',
+      '#WHEN AUTO==1',
+      '#00311:04',
+      '#00301:04',
+      '#DEFAULT',
+      '#00311:01',
+      '#ENDCONDITIONAL',
+      '#ENDCONDITIONAL',
+      '#00411:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  expect(chart.events.filter((e) => e.measure === 3).map((e) => e.value)).toEqual(['01']);
+  const played = await observePlay({
+    driver: 'auto',
+    chart,
+    options: { conditionalChart },
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+  });
+  expect(
+    played.audio
+      .filter((line) => line.includes(' schedule ') && line.endsWith('@3'))
+      .map((line) => line.split(' ')[2])
+      .sort(),
+  ).toEqual(['01:' + key + '@3+0/1', '11:' + key + '@3+0/1']);
+});
+
+test('nested choices at the same beat retain the default fingerprint and replay layout', async () => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00112:01',
+      '#DEFAULT',
+      '#00113:01',
+      '#ENDCONDITIONAL',
+      '#DEFAULT',
+      '#00111:01',
+      '#ENDCONDITIONAL',
+      '#00211:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { conditionalChart },
+    script: [...tap(1000, '12'), ...tap(2000, '11')],
+  });
+  expect(played.summary).toMatchObject({ perfect: 2, poor: 0 });
+  const { parseReplay, serializeReplay, simulateReplay } = await import('../replay/index.ts');
+  const replay = parseReplay(serializeReplay(played.replay!));
+  expect(replay.chart.conditionalBlocks?.map((block) => block.branch)).toEqual([0, 0]);
+  const { verifyReplayChart } = await import('../replay/chart-verification.ts');
+  const { createPlayFingerprintDocument } = await import('@be-music/chart-model');
+  expect(verifyReplayChart(replay, createPlayFingerprintDocument(chart, { chartPath: 'chart.bmc' }))).toEqual({
+    status: 'verified',
+  });
+  for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
+});

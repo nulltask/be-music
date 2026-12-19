@@ -102,7 +102,7 @@ describe('#CONDITIONAL', () => {
     expect(reparsed.events).toEqual(resolved.events);
   });
 
-  test('a block is reached only where the frames around it are active; an inner block only in a default branch', () => {
+  test('a block is reached only where the frames around it are active; nested blocks retain the parent branch', () => {
     const chart = [
       '#RANDOM 2',
       '#IF 2',
@@ -130,11 +130,16 @@ describe('#CONDITIONAL', () => {
       resolveBMSControlFlowWithDraws(parseBMS(chart), draw(value), { conditionalBranches: true });
     expect(blocks(1).bms.conditionalBlocks).toEqual([
       { measure: 2, branches: [{ when: 'COMBO>0' }, { default: true }] },
-      { measure: 0, branches: [{ when: 'AUTO==1' }] },
+      { measure: 2, parent: { block: 0, branch: 1 }, branches: [{ when: 'AUTO==1' }] },
+      { measure: 2.5, parent: { block: 0, branch: 0 }, branches: [{ default: true }] },
     ]);
     expect(blocks(1).events.map((event) => [event.value, event.conditional])).toEqual([
+      ['02', { block: 2, branch: 0 }],
       ['03', { block: 1, branch: 0 }],
     ]);
-    expect(blocks(2).bms.conditionalBlocks?.map((block) => block.measure)).toEqual([1, 2, 0]);
+    expect(blocks(2).bms.conditionalBlocks?.map((block) => block.measure)).toEqual([1, 2, 2, 2.5]);
+    expect(parseChart(JSON.stringify(blocks(2)), 'json').bms.conditionalBlocks).toEqual(
+      blocks(2).bms.conditionalBlocks,
+    );
   });
 });

@@ -143,8 +143,10 @@ export interface BmsonConditionalBranches {
   wavKeys: string[];
 }
 
-/** A KaleidBeat `#CONDITIONAL` block of a resolved chart, in file order. */
+/** A KaleidBeat `#CONDITIONAL` block of a resolved chart. */
 export interface BMSConditionalBlock {
+  /** Only evaluate this block when the enclosing block chose this branch. */
+  parent?: BeMusicConditionalTag;
   /** Where the block is evaluated, in measures: the integer part is the measure, the fraction the position in it. */
   measure: number;
   /** `#WHEN` / `#ELSEWHEN` branches carry their condition as written; the `#DEFAULT` branch carries `default`. */

@@ -1,11 +1,11 @@
 import {
-  findConditionalDefaultBranch,
   selectConditionalBranch,
   type ConditionalBranch,
   type ConditionalPlayState,
   type ResolvedChart,
 } from '@be-music/chart-model';
 import type { BMSConditionalBlock, BeMusicConditionalTag } from '@be-music/chart-source';
+import { baselineBranch } from './conditional-branches.ts';
 import { resolveMissCount } from '../ruleset/clear-lamp.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
@@ -13,6 +13,7 @@ import { toJudgeUs } from './judge-core-score.ts';
 
 /** A `#CONDITIONAL` block of a play: when it takes effect and its branches. */
 export interface ConditionalPlayBlock {
+  readonly parent?: BeMusicConditionalTag;
   /** Chart second the branch taken replaces the default from. */
   seconds: number;
   readonly branches: readonly ConditionalBranch[];
@@ -56,13 +57,14 @@ export function resolveConditionalPlayBlocks(
   blocks: ReadonlyArray<BMSConditionalBlock>,
   resolved: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
 ): ConditionalPlayBlock[] {
-  return blocks.map((block) => {
+  return blocks.map((block, index) => {
     const measure = Math.floor(block.measure);
     const beat = resolved.beatResolver.measureToBeat(measure, block.measure - measure);
     return {
       seconds: resolved.timing.beatToSeconds(beat),
       branches: block.branches,
-      defaultBranch: findConditionalDefaultBranch(block) ?? 0,
+      ...(block.parent ? { parent: block.parent } : {}),
+      defaultBranch: baselineBranch(blocks, index) ?? 0,
     };
   });
 }
@@ -184,7 +186,11 @@ export function advanceConditionalPlay(
     if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
     const forced = conditional.forcedSelections?.[next];
     const branch =
-      forced ?? selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ?? block.defaultBranch;
+      block.parent && conditional.selections[block.parent.block] !== block.parent.branch
+        ? block.branches.length
+        : (forced ??
+          selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ??
+          block.defaultBranch);
     conditional.selections[next] = branch;
     switchConditionalBlock(conditional, notes, next, branch, hooks);
     if (branch !== block.defaultBranch) {

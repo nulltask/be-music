@@ -126,8 +126,8 @@ export interface ConditionalBranchLines {
  * branch, `#WHEN` / `#ELSEWHEN` ones included. {@link evaluateControlFlow} lists only the `#DEFAULT` lines among its
  * active lines; this lists them again here, with their branch.
  *
- * A block is reached where every `#IF` / `#SWITCH` frame around it is active. A block inside another block's branch is
- * reached only in that block's `#DEFAULT` branch, and an object line belongs to the innermost block around it. Lines
+ * A block is reached where every `#IF` / `#SWITCH` frame around it is active. Nested blocks name their enclosing branch.
+ * An object line belongs to its innermost block. Lines
  * before a block's first branch belong to no branch. A block whose measure cannot be read is evaluated at measure 0.
  *
  * @throws RangeError when `draws` was not drawn for this control flow, as {@link evaluateControlFlow} does.
@@ -141,11 +141,8 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
   let drawIndex = 0;
   const entries = source.bms.controlFlow;
   const innermostConditional = (): ConditionalControlFrame | undefined => getCurrentFrame(stack, 'conditional');
-  // Active apart from the innermost `#CONDITIONAL` frame, which picks the branch instead.
-  const reachable = (): boolean => {
-    const innermost = innermostConditional();
-    return stack.every((frame) => frame.type === 'random' || frame === innermost || frame.active);
-  };
+  const reachable = () =>
+    stack.every((frame) => frame.type === 'random' || frame.type === 'conditional' || frame.active);
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!;
     if (entry.kind === 'directive') {
@@ -157,13 +154,20 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
         continue;
       }
       if (entry.command === 'CONDITIONAL') {
-        // Reached when every frame around it is active, the enclosing block's in its default branch.
-        const reached = stack.every((frame) => frame.type === 'random' || frame.active);
+        const outer = innermostConditional();
+        const owner = outer && blockOfFrame.get(outer);
+        const parent = owner === undefined ? undefined : { block: owner, branch: blocks[owner]!.branches.length - 1 };
+        const reached = reachable() && (!outer || (parent !== undefined && parent.branch >= 0));
         applyBranchCommand(stack, entry.command, entry.value, index);
         if (reached) {
           const measure = Number(entry.value?.trim());
           blockOfFrame.set(stack[stack.length - 1]!, blocks.length);
-          blocks.push({ measure: Number.isFinite(measure) && measure >= 0 ? measure : 0, branches: [] });
+          const start = Number.isFinite(measure) && measure >= 0 ? measure : 0;
+          blocks.push({
+            measure: parent ? Math.max(start, blocks[parent.block]!.measure) : start,
+            branches: [],
+            ...(parent ? { parent } : {}),
+          });
         }
         continue;
       }
@@ -190,6 +194,17 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
     throw new RangeError(
       `RandomDraws do not match the control flow: the chart has ${drawIndex} #RANDOM / #SWITCH lines, the draws ${draws.length}.`,
     );
+  }
+  if (blocks.some((block) => block.parent)) {
+    // Siblings in separate branches can appear in either time order. Stable ties keep parents first.
+    const order = blocks.map((_, i) => i).sort((a, b) => blocks[a]!.measure - blocks[b]!.measure);
+    const index: number[] = [];
+    order.forEach((old, i) => {
+      index[old] = i;
+    });
+    for (const { parent } of blocks) if (parent) parent.block = index[parent.block]!;
+    for (const line of lines) line.block = index[line.block]!;
+    return { blocks: order.map((i) => blocks[i]!), lines };
   }
   return { blocks, lines };
 }

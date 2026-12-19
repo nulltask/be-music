@@ -15,6 +15,24 @@ import { withChartOverrides } from './resolved-chart-overrides.ts';
  * count, and the notes of the other branches are added to it as alternatives that wait until their block picks them.
  */
 
+// The extra empty branch keeps an inactive subtree out of the default count and replay layout.
+export function baselineBranch(blocks: readonly BMSConditionalBlock[], index: number): number | undefined {
+  const block = blocks[index];
+  if (!block) return undefined;
+  let parent = block.parent;
+  while (parent) {
+    if (
+      parent.block >= index ||
+      !blocks[parent.block] ||
+      findConditionalDefaultBranch(blocks[parent.block]!) !== parent.branch
+    )
+      return block.branches.length;
+    index = parent.block;
+    parent = blocks[index]!.parent;
+  }
+  return findConditionalDefaultBranch(block);
+}
+
 /** Whether `event` belongs to a branch of a `#CONDITIONAL` block other than its default: an alternative. */
 export function isConditionalAlternative(
   event: Pick<BeMusicEvent, 'conditional'>,
@@ -23,7 +41,7 @@ export function isConditionalAlternative(
   const tag = event.conditional;
   if (tag === undefined || blocks === undefined) return false;
   const block = blocks[tag.block];
-  return block === undefined || findConditionalDefaultBranch(block) !== tag.branch;
+  return block === undefined || baselineBranch(blocks, tag.block) !== tag.branch;
 }
 
 /** The chart of `all`'s untagged content and its `#DEFAULT` branches: the chart a play is counted and started on. */
@@ -56,6 +74,8 @@ function timingIntervals(
     Object.values(all.resources.stop).some((value) => value < 0)
   )
     return [];
+  if (blocks.some((block) => block.parent))
+    return all.events.some((event) => event.conditional && ['03', '08', '09'].includes(event.channel)) ? undefined : [];
   const starts = new Map<number, number>();
   for (const event of all.events) {
     if (!event.conditional) continue;
@@ -117,11 +137,23 @@ export function addConditionalAlternatives(
     const key = block + '/' + branch;
     const cached = cache.get(key);
     if (cached) return cached;
-    const events = all.events.filter((event) =>
-      event.conditional?.block === block
-        ? event.conditional.branch === branch
-        : !isConditionalAlternative(event, blocks),
-    );
+    // Resolve on the path to this branch, so a sibling's default cannot shadow the same lane.
+    const path = new Map([[block, branch]]);
+    let parent = blocks[block]!.parent;
+    while (parent && !path.has(parent.block)) {
+      path.set(parent.block, parent.branch);
+      parent = blocks[parent.block]?.parent;
+    }
+    const choices: (number | undefined)[] = [];
+    for (const [index, current] of blocks.entries()) {
+      const owner = current.parent;
+      choices.push(
+        owner && choices[owner.block] !== owner.branch
+          ? undefined
+          : (path.get(index) ?? findConditionalDefaultBranch(current)),
+      );
+    }
+    const events = all.events.filter(({ conditional: tag }) => !tag || choices[tag.block] === tag.branch);
     const chart = resolveChart({ ...all, events }, options);
     cache.set(key, chart);
     return chart;
@@ -146,7 +178,7 @@ export function addConditionalAlternatives(
   const sampleTriggers: TimedSampleTrigger[] = defaults(resolved.sampleTriggers);
   let added = false;
   for (let block = 0; block < blocks.length; block += 1) {
-    const defaultBranch = findConditionalDefaultBranch(blocks[block]!);
+    const defaultBranch = baselineBranch(blocks, block);
     for (let branch = 0; branch < blocks[block]!.branches.length; branch += 1) {
       if (branch === defaultBranch) continue;
 
