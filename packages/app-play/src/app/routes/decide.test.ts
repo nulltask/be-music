@@ -139,7 +139,7 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
   const playFamily = options.playFamily ?? 'built-in';
   const { classes, shell } = fakeShell();
   const recording = {} as RecordingDeps;
-  const selectRoute: { lastSelectNavigation: BrowseSnapshot | undefined } = { lastSelectNavigation: undefined };
+  const selectRoute = { lastSelectNavigation: undefined as BrowseSnapshot | undefined, endAutoPlaylist: vi.fn() };
   const state: FamilyDispatchState = {
     beatorajaTheme: undefined,
     selectSkin: undefined,
@@ -154,8 +154,8 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
     selectRoute,
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: {
-      needsRegistryChart: () => false,
-      loadRegistryChart: async () => true,
+      needsRegistryChart: vi.fn<DecideRouteDeps['library']['needsRegistryChart']>(() => false),
+      loadRegistryChart: vi.fn<DecideRouteDeps['library']['loadRegistryChart']>(async () => undefined),
       collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection,
     },
     records: { resolveChartHashes: vi.fn<DecideRouteDeps['records']['resolveChartHashes']>(async () => HASHES) },
@@ -184,6 +184,7 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
     setPlayStatus: vi.fn<DecideRouteDeps['setPlayStatus']>(),
     lockReplayOptionsForPlay: vi.fn<DecideRouteDeps['lockReplayOptionsForPlay']>(),
     showSelect: vi.fn<DecideRouteDeps['showSelect']>(async () => {}),
+    showChartLoadFailure: vi.fn<DecideRouteDeps['showChartLoadFailure']>(),
     playChart: vi.fn<DecideRouteDeps['playChart']>(async () => {}),
     buildPlayScene: vi.fn<DecideRouteDeps['buildPlayScene']>((_song, { kit }) => {
       const play = fakePlay(kit.family);
@@ -322,6 +323,34 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
     decide.options.on.cancel();
     await vi.waitFor(() => expect(play.start).toHaveBeenCalledOnce());
     expect(h.deps.showSelect).not.toHaveBeenCalled();
+  });
+
+  test('a Registry chart that does not load goes back to the select screen and says why, and Try again starts it', async () => {
+    const h = await harness();
+    const chart = chartEntry('a');
+    h.deps.library.needsRegistryChart.mockReturnValue(true);
+    h.deps.library.loadRegistryChart.mockResolvedValueOnce({ kind: 'network', detail: 'offline' });
+    await h.route.showDecide(chart, { autoPlay: true });
+    expect(h.decides).toHaveLength(0);
+    expect(h.deps.selectRoute.endAutoPlaylist).toHaveBeenCalledOnce();
+    expect(h.deps.showChartLoadFailure).toHaveBeenCalledAfter(h.deps.showSelect);
+    const [failure, retry] = h.deps.showChartLoadFailure.mock.calls[0]!;
+    expect(failure).toEqual({ kind: 'network', detail: 'offline' });
+
+    retry!();
+    await decided(h);
+    expect(h.decides.at(-1)!.options).toMatchObject({ chart });
+    expect(h.deps.showChartLoadFailure).toHaveBeenCalledOnce();
+  });
+
+  test('a course whose decide chart does not load undoes its start, with no Try again', async () => {
+    const h = await harness();
+    h.deps.library.needsRegistryChart.mockReturnValue(true);
+    h.deps.library.loadRegistryChart.mockResolvedValueOnce({ kind: 'network' });
+    const cancel = vi.fn();
+    await h.route.showDecide(chartEntry('a'), {}, { start: async () => {}, cancel });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(h.deps.showChartLoadFailure).toHaveBeenCalledWith({ kind: 'network' }, undefined);
   });
 
   test('backing out of the screen goes back to the select screen', async () => {

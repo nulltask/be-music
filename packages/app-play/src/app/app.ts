@@ -7,7 +7,7 @@ import { openLibraryAddDialog } from '../library-add-dialog.ts';
 import { createReplayLinkDialog } from '../replay-link-dialog.ts';
 import { registryOrigin } from '../service-links.ts';
 import { hasPlayLink, parsePlayLink, withoutPlayLink, type PlayLink } from '../play-link.ts';
-import { createReleaseLinkDialog } from '../release-link-dialog.ts';
+import { createReleaseLinkDialog, showLoadFailure } from '../release-link-dialog.ts';
 import type { ReleaseLoadFailure } from '../services/release-load-failure.ts';
 import {
   fetchScoreReplay,
@@ -488,6 +488,7 @@ export class PlayApp {
       replayRecorder: REPLAY_RECORDER,
       testHook: this.testHook,
       setStatus: (text) => this.status.set(text),
+      showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: () => this.showSelect(),
       showDecide: (chartEntry, overrides, then) => this.decideRoute.showDecide(chartEntry, overrides, then),
       playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
@@ -550,14 +551,14 @@ export class PlayApp {
       beatorajaSkinOptions: this.beatorajaSkinOptions,
       playStatusShown: () => this.status.playShown,
       setStatus: (text) => this.status.set(text),
+      showChartLoadFailure: (failure) => this.showChartLoadFailure(failure),
       showChartDiagnostics: (chart, path) => this.chartDiagnostics.show(chart, path),
       unlockReplayOptions: () => this.unlockReplayOptions(),
       rememberHiSpeed: (value, source) => this.playRoute.rememberHiSpeed(value, source),
       showDecide: (chartEntry, overrides) => this.decideRoute.showDecide(chartEntry, overrides),
       preloadOnLaunch: (chartEntry, overrides) => this.decideRoute.preloadOnLaunch(chartEntry, overrides),
       pickPracticeBars: async (chartEntry) => {
-        if (this.library.needsRegistryChart(chartEntry) && !(await this.library.loadRegistryChart(chartEntry)))
-          return false;
+        if (!(await this.loadChartOrTell(chartEntry))) return false;
         this.practiceBarsDialog ??= new PracticeBarsDialog({
           audio: this.audio,
           memory: this.practiceBars,
@@ -620,6 +621,7 @@ export class PlayApp {
       showChartDiagnostics: (chart, path) => this.chartDiagnostics.show(chart, path),
       setPlayStatus: (text) => this.status.setPlay(text),
       lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
+      showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: () => this.showSelect(),
       playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
       buildPlayScene: (chartEntry, kit, overrides) => this.playRoute.buildPlayScene(chartEntry, kit, overrides),
@@ -701,6 +703,7 @@ export class PlayApp {
       setPlayStatus: (text) => this.status.setPlay(text),
       lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
       unlockReplayOptions: () => this.unlockReplayOptions(),
+      showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: () => this.showSelect(),
       practiceRange: (chartEntry) => this.practiceBars.rangeFor(chartEntry.id),
       practiceSkipped: (chartEntry) => this.practiceBars.skipsPractice(chartEntry.id),
@@ -998,15 +1001,28 @@ export class PlayApp {
 
   /** Tells why a course's stage did not load from the Registry, and starts the course again on Try again. */
   private showCourseLoadFailure(failure: ReleaseLoadFailure, retry: () => void): void {
-    const dialog = createReleaseLinkDialog({
-      retry: () => {
-        dialog.hide();
-        retry();
-      },
-      closed: () => undefined,
-      text: () => playerText().courseStageLoad,
-    });
-    dialog.show(failure);
+    showLoadFailure(failure, { retry, text: () => playerText().courseStageLoad });
+  }
+
+  /** Tells why a Registry chart started on a screen did not load. */
+  private showChartLoadFailure(
+    failure: ReleaseLoadFailure,
+    actions: { retry?: (() => void) | undefined; closed?: () => void } = {},
+  ): void {
+    showLoadFailure(failure, { ...actions, text: () => playerText().chartLoad });
+  }
+
+  /** Loads a Registry chart not read yet, as often as the player tries again. Returns whether it is there to play. */
+  private async loadChartOrTell(chart: LibraryChart): Promise<boolean> {
+    while (this.library.needsRegistryChart(chart)) {
+      const failure = await this.library.loadRegistryChart(chart);
+      if (failure === undefined) return true;
+      const again = await new Promise<boolean>((resolve) => {
+        this.showChartLoadFailure(failure, { retry: () => resolve(true), closed: () => resolve(false) });
+      });
+      if (!again) return false;
+    }
+    return true;
   }
 
   /** Offers the replay of a Scoreboard play, on its chart from the library or the Registry. */

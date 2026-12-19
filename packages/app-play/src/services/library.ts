@@ -87,7 +87,7 @@ import {
   REGISTRY_COURSE_LABELS,
 } from './library-folders.ts';
 import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
-import type { ReleaseLoadFailure } from './release-load-failure.ts';
+import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
 import { readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
 import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
@@ -1117,15 +1117,16 @@ export class LibraryService {
     return this.catalogCharts.needsLoading(chart);
   }
 
-  public async loadRegistryChart(chart: LibraryChart): Promise<boolean> {
+  public async loadRegistryChart(chart: LibraryChart): Promise<ReleaseLoadFailure | undefined> {
     try {
       await this.catalogCharts.load(chart);
       this.collection = this.catalogCharts.withCollection(this.collection);
-      return true;
+      return undefined;
     } catch (error) {
       this.kept.noteLoadFailure(chart, error);
-      this.setStatus(`Could not load ${chart.title}. ${error instanceof Error ? error.message : String(error)}`);
-      return false;
+      const failure = releaseLoadFailure(error);
+      this.setStatus(`Could not load ${chart.title}. ${failure.detail}`);
+      return failure;
     }
   }
 

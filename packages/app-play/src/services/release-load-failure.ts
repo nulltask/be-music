@@ -1,4 +1,5 @@
 // Why a release a play link names could not be opened, as the player tells it (docs/player-browser.md, "Be-Music Registry releases").
+import type { LibraryChart } from '@be-music/player-scene-model';
 import { FetchNetworkError, FetchStatusError } from './bemuse-fetch.ts';
 import { RegistryReleaseError } from './registry-releases.ts';
 
@@ -39,4 +40,17 @@ export function releaseLoadFailure(error: unknown): ReleaseLoadFailure {
   if (error instanceof FetchNetworkError) return { kind: 'network', detail };
   if (error instanceof RegistryReleaseError) return { kind: error.kind, detail };
   return { kind: 'other', detail };
+}
+
+/**
+ * What keeps a listed Registry chart from being played, as a failure; `undefined` for one that can be tried, and for a
+ * chart of a folder that is not open.
+ */
+export function chartLoadFailureOf(
+  chart: Pick<LibraryChart, 'availability' | 'unavailableReason'>,
+): ReleaseLoadFailure | undefined {
+  if (chart.availability === 'unsupported') return { kind: 'unsupported' };
+  if (chart.availability !== 'unavailable') return undefined;
+  const reason = chart.unavailableReason;
+  return reason === 'not-found' || reason === 'taken-down' ? { kind: reason } : undefined;
 }
