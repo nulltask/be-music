@@ -454,7 +454,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
                   )
           }
           ${frame.bmstable === undefined ? nothing : html`<meta name="bmstable" content=${frame.bmstable} />`}
-          <title>${title} · ${t.service}</title>
+          <title>${title === t.service ? title : `${title} · ${t.service}`}</title>
           <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
           ${frame.clientScript === undefined ? nothing : html`<script src=${frame.clientScript} defer></script>`}
         </head>
