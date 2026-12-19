@@ -32,6 +32,7 @@ import {
   normalizeBeatorajaValues,
   OFFSET_HIDDEN_COVER,
   OFFSET_LIFT,
+  OFFSET_LANECOVER,
   type BeatorajaBPMGraphElement,
   type BeatorajaCustomEvent,
   type BeatorajaCustomEventState,
@@ -149,6 +150,7 @@ export class BeatorajaPlaySkinView {
    * anchor entirely.
    */
   readonly noteLayerInsertIndex: number;
+  readonly laneCoverLayers: Container[] = [];
   /**
    * Index inside `container.children` where the host should splice in its BGA layer (the
    * play scene's chart-time-driven background animation). Beatoraja's play skins author a
@@ -662,7 +664,10 @@ export class BeatorajaPlaySkinView {
         const sliderElement = sliderById.get(group.id);
         if (sliderElement !== undefined) {
           const sliderEntry = this.graphs.buildSliderEntry(group, sliderElement, options.textures);
-          if (sliderEntry !== undefined) this.entries.push(sliderEntry);
+          if (sliderEntry !== undefined) {
+            this.entries.push(sliderEntry);
+            if (sliderElement.type === 4 || sliderElement.type === 5) this.laneCoverLayers.push(sliderEntry.sprite);
+          }
           continue;
         }
         const graphElement = graphById.get(group.id);
@@ -752,6 +757,8 @@ export class BeatorajaPlaySkinView {
       }
       const sprite = new Sprite({ texture: initialTexture, alpha: 0 });
       this.container.addChild(sprite);
+      if (hiddenCoverIds.has(group.id) || liftCoverIds.has(group.id) || group.offsets.includes(OFFSET_LANECOVER))
+        this.laneCoverLayers.push(sprite);
       applyTextureFilterMode(baseTexture, group.filter);
       // Skin-authored interactive button — `image.act` carries beatoraja's `button_type` action
       // code (15=play, 16=autoplay, 315=practice, 19/316/317/318=replay slots, etc.). When set,
