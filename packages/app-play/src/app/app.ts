@@ -1,6 +1,7 @@
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
+import { revalidateOnReturn } from '../services/registry-revalidation.ts';
 import { pageRegistryOrigin } from '../services/registry-offer.ts';
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
@@ -930,6 +931,13 @@ export class PlayApp {
       window.location.href,
       initialSelectReady,
       this.readPlayLink(initialSelectReady),
+    );
+    void libraryLoaded.then(() =>
+      revalidateOnReturn(
+        document,
+        () => this.library.refreshRegistryLibrary(),
+        (error) => console.warn('Library refresh failed', error),
+      ),
     );
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);

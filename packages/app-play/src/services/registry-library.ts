@@ -10,6 +10,7 @@ import {
   type BMSLibraryCatalogV0,
   type CatalogEntry,
 } from '@be-music/registry-schema';
+import { ensureSession, renewSession } from '../session-renewal.ts';
 import type { Fetch } from './bemuse-fetch.ts';
 
 export const SUBSCRIPTION_TYPES = ['artist', 'team', 'package', 'track', 'chart'] as const;
@@ -77,6 +78,10 @@ function failureOf(status: number): LibraryFailure {
   return 'unavailable';
 }
 
+/**
+ * Calls the Scoreboard's library API. A session lasts ten minutes, so a page left open longer renews it when the call is
+ * refused (`session-renewal.ts`) and calls again: an ended session is not a player who signed out.
+ */
 async function call<T>(
   doFetch: Fetch,
   path: string,
@@ -86,7 +91,11 @@ async function call<T>(
   try {
     // Absolute, so a fetch that is not the browser's (a test's, a worker's) reads it the same way.
     const url = new URL(path, globalThis.location?.href ?? 'http://localhost/').href;
-    const response = await doFetch(url, { method, credentials: 'same-origin' });
+    const request = () => doFetch(url, { method, credentials: 'same-origin' });
+    let response = await request();
+    if (response.status === 401 && (await ensureSession(doFetch as typeof fetch, renewSession))) {
+      response = await request();
+    }
     if (!response.ok) return { ok: false, failure: failureOf(response.status) };
     return { ok: true, value: await read(response) };
   } catch {
