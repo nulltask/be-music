@@ -38,36 +38,36 @@ export function safeResolveChartVariant(chartEntry: LibraryChart): ChartPlayVari
  * chart never changes once loaded) keeps per-frame resolves O(1).
  */
 function resolveChartLengthSeconds(chartEntry: LibraryChart): number {
-  const cached = SONG_LENGTH_CACHE.get(chartEntry);
+  const cached = SONG_LENGTH_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
   const seconds = computeBeatorajaChartTotalSeconds(chartEntry.chart);
-  SONG_LENGTH_CACHE.set(chartEntry, seconds);
+  SONG_LENGTH_CACHE.set(chartEntry.chart, seconds);
   return seconds;
 }
-const SONG_LENGTH_CACHE = new WeakMap<LibraryChart, number>();
+const SONG_LENGTH_CACHE = new WeakMap<LibraryChart['chart'], number>();
 
 /**
  * Cached note breakdown for the focused song. Same caching pattern as the duration helper —
  * the events scan happens once per song, then per-frame resolves are O(1) lookups.
  */
 function resolveNoteBreakdown(chartEntry: LibraryChart): NoteBreakdown {
-  const cached = NOTE_BREAKDOWN_CACHE.get(chartEntry);
+  const cached = NOTE_BREAKDOWN_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
   const breakdown = computeBeatorajaNoteBreakdown(chartEntry.chart);
-  NOTE_BREAKDOWN_CACHE.set(chartEntry, breakdown);
+  NOTE_BREAKDOWN_CACHE.set(chartEntry.chart, breakdown);
   return breakdown;
 }
-const NOTE_BREAKDOWN_CACHE = new WeakMap<LibraryChart, NoteBreakdown>();
+const NOTE_BREAKDOWN_CACHE = new WeakMap<LibraryChart['chart'], NoteBreakdown>();
 
 /** Cached note density (peak / end / avg NPS) for the focused song. */
 function resolveDensity(chartEntry: LibraryChart): ChartDensity {
-  const cached = NOTE_DENSITY_CACHE.get(chartEntry);
+  const cached = NOTE_DENSITY_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
   const density = computeBeatorajaChartDensity(chartEntry.chart);
-  NOTE_DENSITY_CACHE.set(chartEntry, density);
+  NOTE_DENSITY_CACHE.set(chartEntry.chart, density);
   return density;
 }
-const NOTE_DENSITY_CACHE = new WeakMap<LibraryChart, ChartDensity>();
+const NOTE_DENSITY_CACHE = new WeakMap<LibraryChart['chart'], ChartDensity>();
 
 /**
  * Walk the chart's BPM-change events (channels `03` / `08`) and return the integer min / max
@@ -78,7 +78,7 @@ const NOTE_DENSITY_CACHE = new WeakMap<LibraryChart, ChartDensity>();
  * Cached per song via WeakMap — the events array is iterated once and reused across frames.
  */
 function resolveBPMRange(chartEntry: LibraryChart): { min: number; max: number } | undefined {
-  const cached = BPM_RANGE_CACHE.get(chartEntry);
+  const cached = BPM_RANGE_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached === null ? undefined : cached;
   let min = Number.POSITIVE_INFINITY;
   let max = 0;
@@ -101,22 +101,24 @@ function resolveBPMRange(chartEntry: LibraryChart): { min: number; max: number }
     }
   }
   if (!Number.isFinite(min) || max <= 0) {
-    BPM_RANGE_CACHE.set(chartEntry, null);
+    BPM_RANGE_CACHE.set(chartEntry.chart, null);
     return undefined;
   }
   const result = { min: Math.round(min), max: Math.round(max) };
-  BPM_RANGE_CACHE.set(chartEntry, result);
+  BPM_RANGE_CACHE.set(chartEntry.chart, result);
   return result;
 }
-const BPM_RANGE_CACHE = new WeakMap<LibraryChart, { min: number; max: number } | null>();
+const BPM_RANGE_CACHE = new WeakMap<LibraryChart['chart'], { min: number; max: number } | null>();
 
 /**
- * What the skin reads of a chart bar beyond its library entry (`BeatorajaSelectChartFacts`), kept per chart. The facts
+ * What the skin reads of a chart bar beyond its library entry (`BeatorajaSelectChartFacts`), kept per chart until
+ * its entry takes another parsed chart, as a Registry chart's does once its file is read. The facts
  * that walk the chart (traits, note kinds, densities, length, BPM range, main BPM) are read the first time a skin asks
  * for them.
  */
 export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChartFacts {
-  let facts = SELECT_CHART_FACTS.get(chartEntry);
+  const kept = SELECT_CHART_FACTS.get(chartEntry);
+  let facts = kept?.chart === chartEntry.chart ? kept.facts : undefined;
   if (facts === undefined) {
     const meta = chartEntry.chart.metadata;
     const difficulty = resolveLibraryChartDifficultyValue(chartEntry);
@@ -163,11 +165,14 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
         return resolveShownChartMainBPM(chartEntry.chart, chartEntry.chartPath);
       },
     };
-    SELECT_CHART_FACTS.set(chartEntry, facts);
+    SELECT_CHART_FACTS.set(chartEntry, { chart: chartEntry.chart, facts });
   }
   return facts;
 }
-const SELECT_CHART_FACTS = new WeakMap<LibraryChart, BeatorajaSelectChartFacts>();
+const SELECT_CHART_FACTS = new WeakMap<
+  LibraryChart,
+  { chart: LibraryChart['chart']; facts: BeatorajaSelectChartFacts }
+>();
 
 /**
  * `true` when the chart authored at least one stop event (channel `09` in BMS, scaled stop in
@@ -176,10 +181,10 @@ const SELECT_CHART_FACTS = new WeakMap<LibraryChart, BeatorajaSelectChartFacts>(
  * it amortises any worst-case cost across the same select-scene tick.
  */
 function chartHasStop(chartEntry: LibraryChart): boolean {
-  const cached = STOP_PRESENCE_CACHE.get(chartEntry);
+  const cached = STOP_PRESENCE_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
   const has = (chartEntry.chart.events ?? []).some((event) => event.channel === '09');
-  STOP_PRESENCE_CACHE.set(chartEntry, has);
+  STOP_PRESENCE_CACHE.set(chartEntry.chart, has);
   return has;
 }
-const STOP_PRESENCE_CACHE = new WeakMap<LibraryChart, boolean>();
+const STOP_PRESENCE_CACHE = new WeakMap<LibraryChart['chart'], boolean>();
