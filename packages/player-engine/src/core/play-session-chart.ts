@@ -142,7 +142,7 @@ export function resolveSessionPlaybackChart(
     arrangeChartPlayLanes(
       [playbackChart.notes, playbackChart.landmineNotes, playbackChart.invisibleNotes],
       chartPlayOptions.options.random,
-      playbackChart.resolvedChart.playVariant,
+      playbackChart.laneDisplayMode === 'FOOTPEDAL' ? '7' : playbackChart.resolvedChart.playVariant,
       Math.random,
     );
   // The lanes are final here, whoever arranged them.
