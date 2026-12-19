@@ -33,7 +33,7 @@ describe('OPTION_LABELS_JA', () => {
 
 describe('key config labels', () => {
   test('names every lane of each group, in Japanese too', () => {
-    for (const group of ['beat', 'popn'] as const) {
+    for (const group of ['beat', 'popn', 'footPedal'] as const) {
       for (const lane of LANE_KEY_CONFIG[group]) {
         const label = laneKeyConfigLabel(group, lane);
         expect(OPTION_LABELS_JA, label).toHaveProperty([label]);

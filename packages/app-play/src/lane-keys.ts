@@ -4,7 +4,7 @@
 import { LANE_KEY_CONFIG, type LaneKeyGroup, type LaneKeyOverrides } from '@be-music/player-engine/lanes';
 
 /** Every key config group. */
-export const LANE_KEY_GROUPS: readonly LaneKeyGroup[] = ['beat', 'popn'];
+export const LANE_KEY_GROUPS: readonly LaneKeyGroup[] = ['beat', 'popn', 'footPedal'];
 
 /** Stored lane keys, keeping only known groups and lanes with a non-empty token list. */
 export function parseLaneKeys(raw: unknown): LaneKeyOverrides {

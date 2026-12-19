@@ -253,7 +253,7 @@ A block is evaluated when the play reaches its measure (`#CONDITIONAL 65.5`: the
 - **Play and conversion.** The layout uses `generic-Nkeys`, including empty columns. Play ignores unmapped lane objects. The bmson writer rejects charts containing them. 4K and 6K move from Level 2 to 3 and 8K from Level 0 to 3. `generic-bmson-play.test.ts` compares manual and AUTO play. Reference players, touch, controllers and dedicated skins remain unverified.
 - Dedicated skin types 22 and 23 remain unsupported.
 - **DSC and FPP.** PMS takes precedence. BMS charts with a 1P key and a 2P scratch but no 2P keys or FREE ZONE use 26 as the pedal. The binding order is keys 1–7, pedal, scratch. **[I]**
-- **nanasi.** With an empty second side and `FP` or `pedal` in the path, 17 and 57 play as pedal notes. Without a path, 17 keeps its FREE ZONE meaning. The default pedal key is B. Hosts can override it through `laneKeys.beat.fp`. **[I]**
+- **nanasi.** With an empty second side and `FP` or `pedal` in the path, 17 and 57 play as pedal notes. Without a path, 17 keeps its FREE ZONE meaning. The default pedal key is B. Options → Keys → FOOTPEDAL configures all nine inputs independently. Hosts can use `laneKeys.footPedal.fp`. **[I]**
 
 ## `#OPTION` words
 

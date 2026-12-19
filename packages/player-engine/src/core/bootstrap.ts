@@ -588,14 +588,17 @@ export function preparePlaybackChart(
     playSide: options.playSide,
   };
   const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
+  const pedalKeys = options.laneKeys?.footPedal;
   const laneBindings = pedal
     ? createLaneBindings(['16', ...channels.filter((channel) => channel !== pedal)], {
         ...laneModeOptions,
         playVariant: '7',
+        playSide: '1P',
+        laneKeys: { beat: pedalKeys },
       })
     : createLaneBindings(channels, laneModeOptions);
   if (pedal) {
-    const assigned = options.laneKeys?.beat?.fp?.filter(Boolean);
+    const assigned = (pedalKeys?.fp ?? options.laneKeys?.beat?.fp)?.filter(Boolean);
     const used = new Set(laneBindings.flatMap((binding) => binding.inputTokens));
     const fallback = ['b', 'a', 'g', 'p', 'u', 'i', 'o'].find((token) => !used.has(token)) ?? 'b';
     const tokens = assigned?.length ? [...assigned] : [fallback];
