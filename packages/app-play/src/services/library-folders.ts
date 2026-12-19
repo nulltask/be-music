@@ -63,12 +63,12 @@ export function linkedReleaseChart(
 export function linkContextPath(
   from: PlayLinkContext | undefined,
   names: ReadonlyMap<string, string>,
-  copy: Pick<PlayerCopy['selectCategories'], 'packages' | 'creators'>,
+  copy: Pick<PlayerCopy['selectCategories'], 'origins' | 'packages' | 'creators'>,
 ): string[] | undefined {
   if (from === undefined || from.kind === 'table') return undefined;
   const name = names.get(`${from.kind}:${from.id}`);
   if (name === undefined) return undefined;
-  return [from.kind === 'package' ? copy.packages : copy.creators, name];
+  return [copy.origins, from.kind === 'package' ? copy.packages : copy.creators, name];
 }
 
 /** What {@link composeLibraryFolders} lists. */
@@ -171,7 +171,7 @@ function isRegistryChart(chart: LibraryChart): boolean {
 }
 
 /**
- * The Sources category: the local folders and the Bemuse servers, each a folder of their chart folders as the LR2 and
+ * The Folders and servers folder of Added from: the local folders and the Bemuse servers, each a folder of their chart folders as the LR2 and
  * beatoraja screens list them. The Registry's releases are listed by Package and creator instead.
  */
 export function sourceFolders(

@@ -105,8 +105,26 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
         charts: BENCH_CHARTS,
         favorites: { music: [BENCH_CHARTS[0]!.id], charts: [BENCH_CHARTS[1]!.id] },
         recentChartIds: [BENCH_CHARTS[2]!.id],
-        lampOf: () => 'HARD',
+        recordOf: () => ({ lamp: 'HARD' }),
       });
+    },
+  });
+  define('player-scene-model.nearGoalFolders', {
+    run: () => {
+      sceneModelAPI.nearGoalFolders(BENCH_CHARTS, () => ({ lamp: 'HARD', exScore: 100, missCount: 2 }), {
+        nearRank: 'Next rank',
+        nearFullCombo: 'Full combo',
+      });
+    },
+  });
+  define('player-scene-model.nearRankGap', {
+    run: () => {
+      sceneModelAPI.nearRankGap({ lamp: 'HARD', exScore: 1760 }, 1000);
+    },
+  });
+  define('player-scene-model.nearFullComboGap', {
+    run: () => {
+      sceneModelAPI.nearFullComboGap({ lamp: 'HARD', missCount: 2 });
     },
   });
   define('player-scene-model.buildLibrarySearchSections', {

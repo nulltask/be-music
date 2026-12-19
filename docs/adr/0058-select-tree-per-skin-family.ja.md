@@ -12,7 +12,7 @@ LR2 と beatoraja はそれぞれ独自の選曲リストを定め、スキン�
 
 スキン系統ごとの選曲方針（`SelectPolicy.layout`、`packages/player-browser/src/session/select/select-policy.ts`）が木を選びます。
 
-- **Built-in**（`layout: 'categories'`）: ルートに固定の分類フォルダを次の順に並べ、中身があるときだけ出します（ライブラリは常に出します）。ライブラリ、お気に入り、最近、レベル、難易度表、パッケージ、クリエイター、ソース、記録、コースです。`buildLibraryCategories`（`@be-music/player-scene-model`）が、ライブラリ、お気に入り、記録と、ホストが渡すもの（`LibraryCategorySources`）から組みます。Be-Music Registry フォルダは置かず、そのリリースはパッケージとクリエイターに入ります。
+- **Built-in**（`layout: 'categories'`）: ルートに固定の分類フォルダを次の順に並べ、中身があるときだけ出します（ライブラリは常に出します）。ライブラリ、お気に入り、最近、挑戦、レベル、難易度表、コース、記録、追加元（パッケージ、クリエイター、フォルダとサーバー）、Registry を探す、です。`buildLibraryCategories`（`@be-music/player-scene-model`）が、ライブラリ、お気に入り、記録と、ホストが渡すもの（`LibraryCategorySources`）から組みます。Be-Music Registry フォルダは置かず、そのリリースは追加元のパッケージとクリエイターに入ります。
 - **LR2 と beatoraja**（`layout: 'folders'`）: これまでの木のままです。Registry フォルダも、それぞれのバー種別と検索の範囲も変えません。
 
 どちらの木も同じ行から作るので、譜面はどちらでも同じ行 ID を持ちます（[ADR 0059](./0059-registry-chart-row-id.ja.md)）。一方の木から他方へ持ち越した位置は、保存したフォルダがなければ、フォーカスしていた行のキーで探します（`locateLibraryEntry`）。

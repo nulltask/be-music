@@ -18,12 +18,17 @@ const copy = {
   recent: 'Recent',
   recentPlays: 'Recently played',
   recentCourses: 'Recent courses',
+  challenge: 'Challenge',
+  almostThere: 'Almost there',
+  nearRank: 'Next rank',
+  nearFullCombo: 'Full combo',
   level: 'Level',
   noLevel: 'Other',
   tables: 'Difficulty tables',
   packages: 'Packages',
   creators: 'Creators',
-  sources: 'Sources',
+  origins: 'Added from',
+  sources: 'Folders and servers',
   records: 'Records',
   courses: 'Courses',
   explore: 'Discover the Registry',
@@ -171,8 +176,12 @@ describe('linkContextPath', () => {
   ]);
 
   test("opens a Package's or a creator's folder the library lists", () => {
-    expect(linkContextPath({ kind: 'package', id: 'p1' }, names, copy)).toEqual(['Packages', 'Starter Pack']);
-    expect(linkContextPath({ kind: 'creator', id: 'u1' }, names, copy)).toEqual(['Creators', 'nulltask']);
+    expect(linkContextPath({ kind: 'package', id: 'p1' }, names, copy)).toEqual([
+      'Added from',
+      'Packages',
+      'Starter Pack',
+    ]);
+    expect(linkContextPath({ kind: 'creator', id: 'u1' }, names, copy)).toEqual(['Added from', 'Creators', 'nulltask']);
   });
 
   test('leaves the folder to the library for a page it cannot place', () => {
