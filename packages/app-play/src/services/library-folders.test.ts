@@ -27,7 +27,7 @@ const copy = {
   records: 'Records',
   courses: 'Courses',
   explore: 'Discover the Registry',
-  exploreStarter: 'Starter',
+  explorePackages: 'Packages',
   exploreNewest: 'New',
   loading: 'Loading…',
   searchRegistry: 'Be-Music Registry',

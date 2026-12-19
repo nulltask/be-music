@@ -50,9 +50,9 @@ export interface LibraryCategoryLabels {
   readonly sources: string;
   readonly records: string;
   readonly courses: string;
-  /** Discover the Registry, and its starter set and newest releases. */
+  /** Discover the Registry, and its public Packages and newest releases. */
   readonly explore: string;
-  readonly exploreStarter: string;
+  readonly explorePackages: string;
   readonly exploreNewest: string;
   /** The bar a folder lists after its entries while more of them are read. */
   readonly loading: string;
@@ -80,7 +80,7 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   records: 'Records',
   courses: 'Courses',
   explore: 'Discover the Registry',
-  exploreStarter: 'Starter',
+  explorePackages: 'Packages',
   exploreNewest: 'New',
   loading: 'Loading…',
   searchRegistry: 'Be-Music Registry',
@@ -128,6 +128,12 @@ export interface LibraryCategoryOffer {
   readonly moreId?: string;
 }
 
+/** The Registry's public Packages (`LibraryCategorySources.explore`): those read so far, and how the list is read. */
+export interface LibraryPackagesOffer extends Omit<LibraryCategoryOffer, 'charts'> {
+  /** Each a folder of its own, by a label no other has; its charts are read once it is opened (`moreId`). */
+  readonly packages: readonly (LibraryCategoryOffer & { readonly label: string })[];
+}
+
 /**
  * What the host lists in the categories it knows the content of: the folders the Be-Music Registry and the player's
  * settings add, and the sources the charts came from. Every folder is listed as given.
@@ -144,11 +150,11 @@ export interface LibraryCategorySources {
   /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
   readonly courses?: readonly LibraryFolder[];
   /**
-   * What the Be-Music Registry offers to try: the charts of its starter set and of its newest releases, in their
-   * order. They are listed here (and in Recent once played), never in the library, its levels, its records or a
+   * What the Be-Music Registry offers to try: its public Packages, a folder each, and the charts of its newest
+   * releases, in their order. They are listed here (and in Recent once played), never in the library, its levels, its records or a
    * search, and playing them adds nothing to the library.
    */
-  readonly explore?: { readonly starter?: LibraryCategoryOffer; readonly newest?: LibraryCategoryOffer };
+  readonly explore?: { readonly packages?: LibraryPackagesOffer; readonly newest?: LibraryCategoryOffer };
   /**
    * The charts tried without being added to the library (a Registry release opened by its own link): listed only where
    * the player reached them (Recent) and by a search, never in the library, its levels or its records.
@@ -208,7 +214,7 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     records: groupFolder(labels.records, 'records', recordFolders(library, input.lampOf)),
     courses: groupFolder(labels.courses, 'courses', input.courses ?? []),
     explore: groupFolder(labels.explore, 'explore', [
-      offerFolder(labels.exploreStarter, input.explore?.starter, labels),
+      packagesOfferFolder(input.explore?.packages, labels),
       offerFolder(labels.exploreNewest, input.explore?.newest, labels),
     ]),
   };
@@ -246,6 +252,16 @@ function offerFolder(
   };
 }
 
+/** The Registry's public Packages: a folder of Packages, each read as it is opened. */
+function packagesOfferFolder(offer: LibraryPackagesOffer | undefined, labels: LibraryCategoryLabels): LibraryFolder {
+  const folder = offerFolder(labels.explorePackages, offer && { ...offer, charts: [] }, labels);
+  const packages = (offer?.packages ?? []).map((item): LibraryFolder => ({
+    ...offerFolder(item.label, item, labels),
+    kind: 'package',
+  }));
+  return { ...folder, folders: packages };
+}
+
 function hasEntries(folder: LibraryFolder): boolean {
   return (
     folder.charts.length > 0 ||
@@ -265,7 +281,10 @@ function hasEntries(folder: LibraryFolder): boolean {
  */
 function reachableCharts(input: LibraryCategoryInput): Map<string, LibraryChart> {
   const byId = new Map<string, LibraryChart>();
-  const others = [...(input.explore?.starter?.charts ?? []), ...(input.explore?.newest?.charts ?? [])];
+  const others = [
+    ...(input.explore?.packages?.packages.flatMap(({ charts }) => charts) ?? []),
+    ...(input.explore?.newest?.charts ?? []),
+  ];
   for (const chart of [...input.charts, ...others, ...(input.kept ?? [])])
     if (!byId.has(chart.id)) byId.set(chart.id, chart);
   return byId;

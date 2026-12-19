@@ -362,10 +362,10 @@ export class SelectRoute {
           if (this.playOptions.current.practice && this.pickPracticeBars !== undefined) return;
           this.preloadOnLaunch?.(entry.chart, autoPlay ? { autoPlay: true } : {});
         },
-        // A difficulty table's folder is opened: its song list. The cursor nears the end of the Registry's newest
-        // releases: their next page.
         // The built-in screen's search also lists what the Registry finds for the text.
         searched: (text) => this.library.registrySearch.search(text),
+        // A difficulty table's folder is opened: its song list; a Registry Package's: its charts. The cursor nears the
+        // end of the Registry's Packages or newest releases: their next page.
         more: (id) => {
           if (!this.library.tableCharts.more(id)) this.library.explore.more(id);
         },

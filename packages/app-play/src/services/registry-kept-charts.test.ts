@@ -114,9 +114,9 @@ describe('parseKeptRegistryCharts', () => {
 describe('RegistryKeptCharts', () => {
   test('keeps a favourite of the offer listed once the offer moves on, and across visits', () => {
     const { charts, keeper, storage, relist } = kept();
-    charts.offer({ starter: [], newest: [offered(1), offered(2)] });
+    charts.offer({ packages: new Map(), newest: [offered(1), offered(2)] });
     keeper.noteFavorites({ music: [], charts: [rowId(2)] });
-    charts.offer({ starter: [], newest: [offered(3)] });
+    charts.offer({ packages: new Map(), newest: [offered(3)] });
     expect(keeper.sources().kept.map(({ id }) => id)).toEqual([rowId(2)]);
     // Kept, the chart is still not the library's.
     expect(charts.charts).toEqual([]);
@@ -136,7 +136,7 @@ describe('RegistryKeptCharts', () => {
   test('notes the charts played, newest first, with what their rows showed, and keeps the Registry ones', async () => {
     const { charts, keeper, recent } = kept();
     await keeper.loaded;
-    charts.offer({ starter: [offered(1)], newest: [] });
+    charts.offer({ packages: new Map([['p1', [offered(1)]]]), newest: [] });
     const local = localChart('local-a', 'Local A');
     keeper.noteRecent(local);
     keeper.noteRecent(charts.rowOf(rowId(1))!);
@@ -225,9 +225,9 @@ describe('RegistryKeptCharts', () => {
   describe('a kept chart the cursor rests on', () => {
     const withKept = (probe: (url: string) => Promise<unknown>, storage = memoryStorage()) => {
       const h = kept(storage, undefined, undefined, vi.fn(probe));
-      h.charts.offer({ starter: [offered(1)], newest: [] });
+      h.charts.offer({ packages: new Map([['p1', [offered(1)]]]), newest: [] });
       h.keeper.noteFavorites({ music: [], charts: [rowId(1)] });
-      h.charts.offer({ starter: [], newest: [] });
+      h.charts.offer({ packages: new Map(), newest: [] });
       const row = () => h.charts.rowOf(rowId(1))!;
       const focus = () => {
         h.keeper.check(row());

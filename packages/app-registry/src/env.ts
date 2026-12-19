@@ -34,11 +34,6 @@ export interface Env {
   BLOB_RELAY?: import('./storage/relay.ts').BlobRelayNamespace;
   /** The Workflow that runs jobs (`src/jobs/workflow.ts`); without it a job runs in the Worker that queued it. */
   JOB_WORKFLOW?: Workflow<import('./jobs/workflow.ts').JobWorkflowParams>;
-  /**
-   * The Packages Be-Music Play offers as a starter set (`GET /v0/discover/starter`): their slugs or IDs, comma-separated,
-   * in the order listed. Unset, there is none.
-   */
-  STARTER_PACKAGES?: string;
   /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */
   MODERATOR_SUBS?: string;
   /**

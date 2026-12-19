@@ -127,6 +127,13 @@ const catalogOf = (type: 'package' | 'track', targetId: string, name: string) =>
   entries: [catalogEntry],
 });
 
+const offeredPackage = {
+  id: PACKAGE_ID,
+  title: PACKAGE_NAME,
+  owner: { name: PUBLISHER.name },
+  catalogURL: `/v0/catalogs/package/${PACKAGE_ID}`,
+};
+
 const course = {
   id: COURSE_ID,
   name: COURSE_NAME,
@@ -162,11 +169,11 @@ export interface MockRegistry {
 /**
  * Answers the Registry the player reads in `page`, anything but the fixtures above with 404, and the signed-in
  * Account's subscriptions on the player's own origin: the mock Package's when `subscribed`, else none. With `newest`,
- * the Registry lists the release among its newest.
+ * the Registry lists the release among its newest; with `offersPackage`, the mock Package among its public ones.
  */
 export async function mockRegistry(
   page: Page,
-  options: { subscribed?: boolean; newest?: boolean } = {},
+  options: { subscribed?: boolean; newest?: boolean; offersPackage?: boolean } = {},
 ): Promise<MockRegistry> {
   let subscribed = options.subscribed ?? false;
   let reads = 0;
@@ -182,10 +189,11 @@ export async function mockRegistry(
     if (pathname === MANIFEST_PATH && failure !== undefined) {
       return route.fulfill({ status: failure, json: {}, headers });
     }
-    const answer =
-      options.newest === true && pathname === '/v0/discover/new'
-        ? { issuer: REGISTRY, entries: [catalogEntry] }
-        : JSON_ANSWERS[pathname];
+    const offers: Record<string, unknown> = {
+      ...(options.newest === true ? { '/v0/discover/new': { issuer: REGISTRY, entries: [catalogEntry] } } : {}),
+      ...(options.offersPackage === true ? { '/v0/discover/packages': { items: [offeredPackage] } } : {}),
+    };
+    const answer = offers[pathname] ?? JSON_ANSWERS[pathname];
     return answer === undefined
       ? route.fulfill({ status: 404, json: {}, headers })
       : route.fulfill({ json: answer, headers });
