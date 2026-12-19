@@ -38,6 +38,10 @@ const BENCH_COURSE_ENTRY = {
     playable: false,
   },
 } satisfies skinSdkAPI.LibraryEntry;
+const BENCH_FOLDER_LAMPS = {
+  ...Object.fromEntries(Object.keys(skinSdkAPI.CLEAR_LAMP_LABELS).map((lamp) => [lamp, 0])),
+  HARD: 9,
+} as skinSdkAPI.BeMusicFolderLamps['lamps'];
 const BENCH_BROWSE_ENTRIES: readonly skinSdkAPI.LibraryEntry[] = [
   { kind: 'chart', chart: BENCH_SONG },
   { kind: 'folder', folder: { label: 'Bench', charts: [BENCH_SONG] } },
@@ -176,6 +180,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
         { keyMode: 14, rank: 'dan-1', label: '初段' },
         { keyMode: 7, rank: 'dan-7', label: '七段' },
       ]);
+    },
+  });
+  define('player-skin-sdk.folderLampRows', {
+    run: () => {
+      skinSdkAPI.folderLampRows({ total: 12, playable: 9, lamps: BENCH_FOLDER_LAMPS });
     },
   });
   define('player-skin-sdk.describeBestRecord', {

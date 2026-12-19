@@ -6,9 +6,29 @@ import {
   CLEAR_LAMP_SHORT_LABELS,
   CLEAR_LAMP_FLICKER_MS,
   describeBestRecord,
+  folderLampRows,
   FULL_COMBO_LAMP_CYCLE_MS,
   resolveClearLampLight,
 } from './select-record.ts';
+
+describe('folderLampRows', () => {
+  const none = Object.fromEntries(CLEAR_LAMPS.map((lamp) => [lamp, 0])) as Record<(typeof CLEAR_LAMPS)[number], number>;
+
+  it('lists every lamp, worst first, the ones at 0 included', () => {
+    const rows = folderLampRows({ total: 3, playable: 3, lamps: { ...none, NO_PLAY: 1, HARD: 2 } });
+    expect(rows.map(({ lamp }) => lamp)).toEqual([...CLEAR_LAMPS]);
+    expect(rows.filter(({ count }) => count > 0).map(({ label, count }) => [label, count])).toEqual([
+      ['NO PLAY', 1],
+      ['HARD', 2],
+    ]);
+  });
+
+  it('counts the charts that cannot be played apart, so the rows add up to the total', () => {
+    const rows = folderLampRows({ total: 5, playable: 2, lamps: { ...none, EASY: 2 } });
+    expect(rows[0]).toEqual({ lamp: undefined, label: 'NOT PLAYABLE', count: 3 });
+    expect(rows.reduce((sum, { count }) => sum + count, 0)).toBe(5);
+  });
+});
 
 describe('describeBestRecord', () => {
   it('is undefined without a record', () => {
