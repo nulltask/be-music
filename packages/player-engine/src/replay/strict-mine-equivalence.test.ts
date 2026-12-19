@@ -126,3 +126,18 @@ describe('KaleidBeat #OPTION STRICTMINE', () => {
     expect(strictAsBeatoraja.gauge.final).toBeLessThan(plainAsBeatoraja.gauge.final);
   });
 });
+
+test.each(['beatoraja', 'lr2'] as const)(
+  'STRICTMINE accepts a late GREAT once for mines and potions under %s',
+  async (ruleset) => {
+    const after = (delay: number) =>
+      PRESSED_AHEAD.map((e) => (e.channels.includes('12') ? { ...e, timeUs: e.timeUs + 10000 + delay } : e));
+    for (const item of [MINE, POTION]) {
+      const plain = await play(item, [], ruleset, after(10000));
+      const late = await play(item, ['STRICTMINE'], ruleset, after(10000));
+      const outside = await play(item, ['STRICTMINE'], ruleset, after(200000));
+      expect(late.gauge).toBeCloseTo(plain.gauge + (item === MINE ? -10 : 10), 6);
+      expect(outside.gauge).toBeCloseTo(plain.gauge, 6);
+    }
+  },
+);

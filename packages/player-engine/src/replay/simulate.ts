@@ -676,8 +676,11 @@ class ReplaySimulation {
         // Each point is visited once: in the advance whose span [lastAdvanceUs, untilUs) holds it.
         if (mine.timeUs >= this.lastAdvanceUs) {
           events.push({ timeUs: mine.timeUs, kind: 'mine', lane, mine });
-          events.push({ timeUs: mine.timeUs, kind: 'mine-settle', lane, mine });
         }
+        const deadline =
+          mine.timeUs - (this.config.strictMine ? this.config.windowsAt(mine.timeUs).note.judges[1][0] : 0);
+        if (deadline >= this.lastAdvanceUs && deadline < untilUs)
+          events.push({ timeUs: deadline, kind: 'mine-settle', lane, mine });
       }
     }
     for (const lane of this.laneList) {
@@ -809,7 +812,7 @@ class ReplaySimulation {
 
   /**
    * LR2beta3's strict ahead-only GREAT reach, which That-Which-Must-Not-Be-Named imports on its own GREAT window. Under KaleidBeat's `STRICTMINE`
-   * the first mine or potion ahead of a lane takes its press instead, as the engine's `absorbPressOnStrictItems` does;
+   * the first mine or potion in reach on a lane takes its press instead, as the engine's `absorbPressOnStrictItems` does;
    * returns those lanes.
    */
   private detonateMinesOnPress(lanes: readonly SimLane[], timeUs: number): SimLane[] | undefined {
@@ -825,7 +828,12 @@ class ReplaySimulation {
         if (reversalUs !== undefined && mine.timeUs >= reversalUs) break;
         // Mines further ahead than any GREAT reach cannot be hit.
         if (mine.timeUs - timeUs > 1_000_000) break;
-        if (mine.applied || mine.timeUs < timeUs) continue;
+        if (mine.applied) continue;
+        if (
+          mine.timeUs < timeUs &&
+          (!strictMine || mine.timeUs - timeUs <= this.config.windowsAt(mine.timeUs).note.judges[1][0])
+        )
+          continue;
         if (!strictMine) {
           // Read the window at the press, including a dynamic LR2 rank.
           if (mine.potion !== true && mine.timeUs - timeUs < greatUs) this.detonateMine(mine);

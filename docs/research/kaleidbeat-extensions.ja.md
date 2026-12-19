@@ -6,7 +6,7 @@
 
 ## 資料
 
-- KaleidBeat に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/skin-definition.html`（スキン定義）、`documents/launcher.html`（SoundFont の設定）を読みました。
+- [KaleidBeat 1.0.4](https://github.com/curecoma/KaleidBeat-releases/releases/tag/v1.0.4) に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/skin-definition.html`（スキン定義）、`documents/launcher.html`（SoundFont の設定）を読みました。
 - マニュアルに書いてあることは、[互換性の根拠ラベル](../format-compat.ja.md#13-根拠のラベル)でいえば **[C]**（作者による文書）です。マニュアルが省いている細部（優先順位、範囲の広さ、押下の扱い）は、KaleidBeat の実際の挙動を書いています。Be-Music が独自に選んだ挙動には **[I]** を付けます。
 - LR2 と beatoraja は、これらの命令を定義していません。KaleidBeat の機能が両者の定義するルール（地雷、ロングノート、レーンモードの判定）に触れるところでは、LR2 や beatoraja のルールをそのまま残し、KaleidBeat の挙動を別に加えています。
 
@@ -275,19 +275,19 @@ KaleidBeat の地雷は既定で beatoraja 式で、地雷が通過するとき�
 
 ```mermaid
 flowchart TD
-  press[キーを押す] --> front{レーンの 1 秒先までに地雷かポーションがあるか}
+  press[キーを押す] --> front{1 秒先まで、または通過後の GREAT の範囲に地雷かポーションがあるか}
   front -- いいえ --> notes[押下は通常どおりノートを判定する]
   front -- はい --> waiting{それ以前に未判定のノートがあるか}
   waiting -- はい --> notes
   waiting -- いいえ --> taken["押下を受け止める。ノートは判定せず、空 POOR も出ない"]
-  taken --> window{early 側の GREAT の範囲内か}
+  taken --> window{GREAT の範囲内か}
   window -- はい --> fire[発動する]
   window -- いいえ --> none[ほかには何も起きない]
   held[通過するときにキーを押している] --> fire
 ```
 
 - 地雷の先にあるノートは、地雷が通過するまで叩けません。地雷と同時か、それより前にあるノートは通常どおり判定し、その押下では地雷は起爆しません。
-- 範囲は、選択中の ruleset の GREAT の early 側だけです。オブジェクトがその範囲の内側にあるときに発動します。
+- KaleidBeat 1.0.4 では通過直後の押下も対象です（`format-header.html` の STRICTMINE）。Be-Music は選択中の ruleset の GREAT の範囲を使い、両端を除きます。早押し側は押下時、遅押し側は通過時の判定ランクで決めます。**[I]**
 - 見るのは、レーンの先頭の地雷かポーションだけです。ロングノートを押している最中のレーンでは、押下を受け止めません。
 - 押したまま地雷やポーションを通過したときの扱いは、この語がないときと同じです。地雷で POOR を数えるかどうかは ruleset のままです。
 - 譜面のゲームプレイオプションです。リプレイでは `chartPlayOptions.options.strictMine`、Fingerprint では `playOptions.strictMine` に入ります。
