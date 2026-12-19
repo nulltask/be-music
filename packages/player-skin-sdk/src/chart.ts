@@ -16,6 +16,7 @@ export type {
   LibraryEntry,
   LibraryFolder,
   LibraryFolderCount,
+  FolderLampCounts as BeMusicFolderLamps,
 } from '@be-music/player-scene-model';
 
 /** Chart artwork a host can hand a skin: loading, banner, background, or pre-play title image. */

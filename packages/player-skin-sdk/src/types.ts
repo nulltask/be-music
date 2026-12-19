@@ -14,10 +14,12 @@ import type { BeMusicSkinSetting, BeMusicSkinSettingValues } from './settings.ts
 import type {
   BeMusicCourseBestRecord,
   BeMusicDanRank,
+  BeMusicFolderLamps,
   BeMusicChartImageKind,
   BeMusicChartBestRecord,
   LibraryChart,
   LibraryCourse,
+  LibraryFolder,
   LibraryEntry,
 } from './chart.ts';
 
@@ -1014,6 +1016,12 @@ export interface BeMusicSelectFrame {
    * played, or it is a random course or a NEW COURSE bar. Absent from hosts that predate it.
    */
   courseBestRecord?(course: LibraryCourse): BeMusicCourseBestRecord | undefined;
+  /**
+   * How many of `folder`'s charts (and of the folders' inside it) the player holds each clear lamp on, or `undefined`
+   * for a folder without charts; {@link folderLampRows} gives the rows a card lists them in. Counted once per
+   * `revision`. Absent from hosts that predate it.
+   */
+  folderLamps?(folder: LibraryFolder): BeMusicFolderLamps | undefined;
   /**
    * The player's dan rank in each key mode they hold one in, fewest keys first, under the judge ruleset whose records
    * the screen shows. Empty before any GRADE course is cleared; absent from hosts that keep none.

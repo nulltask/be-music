@@ -69,6 +69,16 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.canStartChart(BENCH_CHARTS[3]!);
     },
   });
+  define('player-scene-model.isPlayableListing', {
+    run: () => {
+      sceneModelAPI.isPlayableListing(BENCH_CHARTS[3]!);
+    },
+  });
+  define('player-scene-model.countFolderLamps', {
+    run: () => {
+      sceneModelAPI.countFolderLamps({ charts: BENCH_CHARTS }, () => 'HARD');
+    },
+  });
   define('player-scene-model.canStartCourse', {
     run: () => {
       sceneModelAPI.canStartCourse(BENCH_COURSE);
