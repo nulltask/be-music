@@ -94,3 +94,5 @@
 - [0061: 譜面 1 つを購読し、ライブラリにある理由を問い合わせる](./0061-registry-chart-subscriptions.ja.md)
 - [0062: Registry のコースは ID と版で、自作コースとは別に保存する](./0062-registry-course-storage.ja.md)
 - [0063: 判定ルールセットはロングノートの種別を変えない](./0063-long-note-kinds.ja.md)
+- [0064: お気に入りをライブラリと切り離す](./0064-favorites-not-library-membership.ja.md)
+- [0065: 「フォロー」を設けず、「ライブラリに追加」にそろえる](./0065-add-to-library-without-follow.ja.md)
