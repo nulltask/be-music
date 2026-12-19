@@ -117,6 +117,7 @@ void waitForDefaultUIFonts()
         loadingLabel: document.querySelector<HTMLDivElement>('#loading-label')!,
         loadingBarFill: document.querySelector<HTMLElement>('#loading-bar-fill')!,
         loadingCounter: document.querySelector<HTMLDivElement>('#loading-counter')!,
+        loadingCancel: document.querySelector<HTMLButtonElement>('#loading-cancel')!,
       },
       deviceProfile,
       testHook,

@@ -976,16 +976,16 @@ export class PlayApp {
     const dialog = createReleaseLinkDialog({
       retry: () => {
         if (link === undefined) return;
-        dialog.show({ kind: 'loading' });
+        // Out of the way of the loading overlay, which shows the progress and can cancel the load.
+        dialog.hide();
         void this.library.openPlayLink(link).then((again) => {
-          if (again === undefined) dialog.hide();
-          else dialog.show({ kind: 'failed', failure: again });
+          if (again !== undefined) dialog.show(again);
         });
       },
       closed: () => undefined,
       text: () => (course ? playerText().courseLink : playerText().releaseLink),
     });
-    dialog.show({ kind: 'failed', failure });
+    dialog.show(failure);
   }
 
   /** Picking another release for a difficulty table's chart several releases deliver, when `chart` is one picked. */
@@ -1006,7 +1006,7 @@ export class PlayApp {
       closed: () => undefined,
       text: () => playerText().courseStageLoad,
     });
-    dialog.show({ kind: 'failed', failure });
+    dialog.show(failure);
   }
 
   /** Offers the replay of a Scoreboard play, on its chart from the library or the Registry. */
