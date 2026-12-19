@@ -7,3 +7,5 @@ Add the `conditionalBranches` option to `resolveBMSControlFlowWithDraws`: it kee
 Preserve nested BMS conditional branches and their parent tags in Be-Music JSON.
 
 Keep BMS channel 02 declarations with their branch when collecting all choices.
+
+Retain conditional reversal paths when resolving the default chart and reading chart JSON.

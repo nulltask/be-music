@@ -1,3 +1,4 @@
+export { readConditionalReversalPaths, conditionalReversalPaths } from './conditional-reversals.ts';
 export { MAX_GENERIC_BMSON_KEYS, resolveGenericBmsonKeyCount, type GenericBmsonPlayVariant } from './generic-bmson.ts';
 
 export {

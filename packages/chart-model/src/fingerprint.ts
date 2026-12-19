@@ -1,3 +1,4 @@
+import { conditionalReversalPaths } from './conditional-reversals.ts';
 import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 /**
  * Be-Music Fingerprint (`bmfp0`) — identifies a chart by what the player plays and sees in the lanes rather than by its
@@ -64,7 +65,10 @@ export function createPlayFingerprintDocument(
   return withEventTimes(() => {
     const played = normalizeQwilightKeyboard(json);
     const items = flattenItems(computeChartItems(played, bucketEvents(played.events)));
-    return assemblePlayDocument(items, resolveLaneModeExtension(options.chartPath, json));
+    const document = assemblePlayDocument(items, resolveLaneModeExtension(options.chartPath, json));
+    const paths = conditionalReversalPaths(json);
+    if (paths) document.conditionalReversals = paths;
+    return document;
   });
 }
 
@@ -77,7 +81,12 @@ export function createChartFingerprintDocument(
   json: BeMusicJSON,
   options: BeMusicFingerprintOptions,
 ): BeMusicFingerprintDocument {
-  return withEventTimes(() => buildChartModel(json, resolveLaneModeExtension(options.chartPath, json)).document);
+  return withEventTimes(() => {
+    const document = buildChartModel(json, resolveLaneModeExtension(options.chartPath, json)).document;
+    const paths = conditionalReversalPaths(json);
+    if (paths && !('random' in document)) document.conditionalReversals = paths;
+    return document;
+  });
 }
 
 /**

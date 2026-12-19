@@ -157,3 +157,25 @@ test('keeps conditional measure lengths separate in Be-Music JSON', () => {
   expect(parseChart(JSON.stringify(all), 'json').bms.conditionalBlocks).toEqual(all.bms.conditionalBlocks);
   expect(resolveBMSControlFlowWithDraws(source, []).measures).toEqual([{ index: 1, length: 2 }]);
 });
+
+test('binds reversal times to each path, preserves the table through JSON and omits incomplete tables', async () => {
+  const { conditionalReversalPaths, readConditionalReversalPaths, computeChartFingerprint, computePlayFingerprint } =
+    await import('@be-music/chart-model');
+  const block = ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00103:78', '#00208:01', '#DEFAULT', '#ENDCONDITIONAL'].join('\n');
+  const source = parseBMS('#BPM 240\n#BPM01 -120\n' + block);
+  const chart = resolveBMSControlFlowWithDraws(source, []);
+  const paths = conditionalReversalPaths(source);
+  expect(paths?.map((row) => row.reversalTimeUs)).toEqual([3000000, null]);
+  expect(readConditionalReversalPaths(paths)).toEqual(paths);
+  expect(readConditionalReversalPaths([{ blocks: [], reversalTimeUs: 0 }])).toBeUndefined();
+  expect(
+    readConditionalReversalPaths([{ blocks: [{ branch: 0, defaultBranch: 1, timeUs: -1 }], reversalTimeUs: 90 }]),
+  ).toBeUndefined();
+  const json = parseChart(JSON.stringify(chart), 'json');
+  expect(json.bms.conditionalReversals).toEqual(paths);
+  const options = { chartPath: 'chart.bmc' };
+  expect(computePlayFingerprint(json, options)).toEqual(computeChartFingerprint(source, options));
+  expect(
+    conditionalReversalPaths(parseBMS('#BPM 240\n#BPM01 -120\n' + Array(9).fill(block).join('\n'))),
+  ).toBeUndefined();
+});

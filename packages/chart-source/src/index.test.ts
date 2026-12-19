@@ -254,10 +254,25 @@ test('cloneJSON owns ordered option declarations and does not add optional metad
 
 test('cloneJSON copies #CONDITIONAL blocks and the branch tags of events', () => {
   const json = createEmptyJSON('bms');
-  json.bms.conditionalBlocks = [{ measure: 2.5, branches: [{ when: 'MISS>=1' }, { default: true }] }];
+  json.bms.conditionalReversals = [
+    { blocks: [{ branch: 0, defaultBranch: 1, timeUs: 5000000 }], reversalTimeUs: 6000000 },
+  ];
+  json.bms.conditionalBlocks = [
+    { measure: 1, branches: [{ default: true }] },
+    {
+      parent: { block: 0, branch: 0 },
+      measureLengths: [{ branch: 0, index: 3, length: 2 }],
+      measure: 2.5,
+      branches: [{ when: 'MISS>=1' }, { default: true }],
+    },
+  ];
   json.events = [{ measure: 3, channel: '11', position: [0, 1], value: '01', conditional: { block: 0, branch: 1 } }];
   const copy = cloneJSON(json);
   expect(copy.bms.conditionalBlocks).toEqual(json.bms.conditionalBlocks);
+  expect(copy.bms.conditionalReversals).toEqual(json.bms.conditionalReversals);
+  expect(copy.bms.conditionalReversals![0]!.blocks).not.toBe(json.bms.conditionalReversals[0]!.blocks);
+  expect(copy.bms.conditionalBlocks![1]!.parent).not.toBe(json.bms.conditionalBlocks[1]!.parent);
+  expect(copy.bms.conditionalBlocks![1]!.measureLengths).not.toBe(json.bms.conditionalBlocks[1]!.measureLengths);
   expect(copy.bms.conditionalBlocks).not.toBe(json.bms.conditionalBlocks);
   expect(copy.bms.conditionalBlocks![0]!.branches).not.toBe(json.bms.conditionalBlocks[0]!.branches);
   expect(copy.events[0]!.conditional).toEqual({ block: 0, branch: 1 });

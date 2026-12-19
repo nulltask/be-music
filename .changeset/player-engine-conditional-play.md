@@ -15,3 +15,5 @@ Recalculate subsequent decisions, notes and sounds after a branch changes measur
 Apply LR2 negative-BPM reversals on the selected path, including when the choice removes a reversal. Record the effective reversal and activation time for replay.
 
 Rebuild overlapping BPM and STOP changes on the selected path. In practice, keep the selected notes and move the end of the range and loop preview with the music.
+
+Check replay reversals against the branch choices and timing in the play fingerprint.

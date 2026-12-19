@@ -143,6 +143,11 @@ export interface BmsonConditionalBranches {
   wavKeys: string[];
 }
 
+export interface ConditionalReversalPath {
+  blocks: Array<{ branch: number; defaultBranch: number; timeUs: number }>;
+  reversalTimeUs: number | null;
+}
+
 /** A KaleidBeat `#CONDITIONAL` block of a resolved chart. */
 export interface BMSConditionalBlock {
   /** Only evaluate this block when the enclosing block chose this branch. */
@@ -388,6 +393,7 @@ export interface BMSExtensions {
   controlFlow: BMSControlFlowEntry[];
   /** The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which its objects' `conditional` index. */
   conditionalBlocks?: BMSConditionalBlock[];
+  conditionalReversals?: ConditionalReversalPath[];
   preview?: string;
   lnType?: number;
   lnMode?: number;
@@ -681,6 +687,14 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
     events,
     bms: {
       ...json.bms,
+      ...(json.bms.conditionalReversals
+        ? {
+            conditionalReversals: json.bms.conditionalReversals.map((row) => ({
+              ...row,
+              blocks: row.blocks.map((block) => ({ ...block })),
+            })),
+          }
+        : {}),
       controlFlow,
       ...(json.bms.conditionalBlocks !== undefined
         ? {
@@ -1004,7 +1018,12 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
 }
 
 function cloneConditionalBlocks(blocks: readonly BMSConditionalBlock[]): BMSConditionalBlock[] {
-  return blocks.map((block) => ({ measure: block.measure, branches: block.branches.map((branch) => ({ ...branch })) }));
+  return blocks.map((block) => ({
+    measure: block.measure,
+    ...(block.parent ? { parent: { ...block.parent } } : {}),
+    ...(block.measureLengths ? { measureLengths: block.measureLengths.map((entry) => ({ ...entry })) } : {}),
+    branches: block.branches.map((branch) => ({ ...branch })),
+  }));
 }
 
 function cloneControlFlowEntry(entry: BMSControlFlowEntry): BMSControlFlowEntry {
