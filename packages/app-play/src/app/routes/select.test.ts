@@ -160,7 +160,11 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
         choiceOf: vi.fn(),
         choose: vi.fn(),
       } as unknown as SelectRouteDeps['library']['tableCharts'],
-      kept: { noteFavorites: vi.fn(), check: vi.fn() } as unknown as SelectRouteDeps['library']['kept'],
+      kept: {
+        noteFavorites: vi.fn(),
+        check: vi.fn(),
+        retry: vi.fn(() => false),
+      } as unknown as SelectRouteDeps['library']['kept'],
     },
     records: {
       lookupChartBestRecord: vi.fn<SelectRouteDeps['records']['lookupChartBestRecord']>(() => undefined),
@@ -607,8 +611,25 @@ describe('SelectRoute: what the screen tells the app', () => {
     await h.route.showSelect();
     const gone = { ...chartEntry('gone'), title: 'Gone Song', availability: 'unavailable' as const };
     expect(lastMade(h).options.on.start({ kind: 'chart', chart: gone }, { autoPlay: false })).toBe(false);
-    expect(h.deps.setStatus).toHaveBeenLastCalledWith('Gone Song: can no longer be reached');
+    expect(h.deps.setStatus).toHaveBeenLastCalledWith('Gone Song: The folder it was played from is not open');
     expect(h.deps.library.noteRecentChart).not.toHaveBeenCalled();
+  });
+
+  test('a chart out of reach is tried again: it starts once it can be read, not while it is looked up', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { on } = lastMade(h).options;
+    const chart: LibraryChart = { ...chartEntry('far'), availability: 'unavailable', unavailableReason: 'unreachable' };
+    expect(on.start({ kind: 'chart', chart }, { autoPlay: false })).toBe(false);
+    expect(h.deps.library.kept.retry).toHaveBeenCalledWith(chart);
+    expect(h.deps.library.noteRecentChart).not.toHaveBeenCalled();
+    vi.mocked(h.deps.library.kept.retry).mockImplementation((row) => {
+      row.availability = 'online';
+      delete row.unavailableReason;
+      return true;
+    });
+    expect(on.start({ kind: 'chart', chart }, { autoPlay: false })).toBe(true);
+    expect(h.deps.library.noteRecentChart).toHaveBeenCalledWith(chart);
   });
 
   test('a focused course asks the library to title the stages it is missing; a chart does not', async () => {

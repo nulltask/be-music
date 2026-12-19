@@ -1,6 +1,7 @@
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { FetchNetworkError, FetchStatusError } from './bemuse-fetch.ts';
+import { RegistryReleaseError } from './registry-releases.ts';
 import { FAVORITES_STORAGE_KEY } from './favorites-storage.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { RecentPlay, RecentPlayStore } from './recent-plays.ts';
@@ -180,6 +181,25 @@ describe('RegistryKeptCharts', () => {
     answer(undefined);
     await vi.waitFor(() => expect(relist).toHaveBeenCalled());
     expect(states()).toEqual(['unavailable', 'unavailable']);
+    expect(keeper.sources().recentPlays.map((row) => row.unavailableReason)).toEqual(['not-found', 'not-loaded']);
+  });
+
+  test('looks a chart up again when it is started after the Registry was out of reach', async () => {
+    const resolve = vi.fn(async (_id: string): Promise<OfferedEntry | undefined> => {
+      throw new FetchNetworkError('offline');
+    });
+    const earlier = memoryRecentStore([{ id: rowId(1), playedAt: 5, title: 'Linked' }]);
+    const { keeper, charts } = kept(memoryStorage(), resolve, earlier);
+    await keeper.loaded;
+    keeper.start();
+    const row = () => keeper.sources().recentPlays[0]!;
+    await vi.waitFor(() =>
+      expect(row()).toMatchObject({ availability: 'unavailable', unavailableReason: 'unreachable' }),
+    );
+    resolve.mockResolvedValue(offered(1));
+    expect(keeper.retry(row())).toBe(false);
+    expect(row().availability).toBe('looking');
+    await vi.waitFor(() => expect(charts.rowOf(rowId(1))?.availability).toBe('trial'));
   });
 
   describe('a kept chart the cursor rests on', () => {
@@ -206,6 +226,7 @@ describe('RegistryKeptCharts', () => {
       expect(h.probe).not.toHaveBeenCalled();
       h.focus();
       await vi.waitFor(() => expect(h.row().availability).toBe('unavailable'));
+      expect(h.row().unavailableReason).toBe('taken-down');
       expect(h.probe).toHaveBeenCalledWith(`${origin}/v0/releases/${uuid(1)}/manifest`);
       h.focus();
       expect(h.probe).toHaveBeenCalledTimes(1);
@@ -236,10 +257,16 @@ describe('RegistryKeptCharts', () => {
       expect(h.row().availability).toBe('trial');
     });
 
-    test('becomes unavailable when playing it finds its release gone', () => {
+    test('says why playing it failed, and can be tried again when only the server was out of reach', () => {
       const h = withKept(async () => undefined);
-      h.keeper.noteLoadFailure(h.row(), new FetchNetworkError('offline'));
+      h.keeper.noteLoadFailure(h.row(), new Error('odd'));
       expect(h.row().availability).toBe('trial');
+      h.keeper.noteLoadFailure(h.row(), new FetchNetworkError('offline'));
+      expect(h.row()).toMatchObject({ availability: 'unavailable', unavailableReason: 'unreachable' });
+      expect(h.keeper.retry(h.row())).toBe(true);
+      expect(h.row().availability).toBe('trial');
+      h.keeper.noteLoadFailure(h.row(), new RegistryReleaseError('unsupported', 'needs audio-opus'));
+      expect(h.row().availability).toBe('unsupported');
       h.keeper.noteLoadFailure(h.row(), new FetchStatusError('missing', 404));
       expect(h.row().availability).toBe('unavailable');
     });

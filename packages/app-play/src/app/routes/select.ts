@@ -32,8 +32,10 @@ import {
   type LibraryCourse,
   type LibraryEntry,
 } from '@be-music/player-scene-model';
+import { describeChartUnavailability } from '@be-music/player-skin-sdk';
 import { lookupCourseBestRecord } from '../../course-result.ts';
 import { readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
+import { playerLang } from '../../player-copy.ts';
 import type { OfferedEntry } from '../../services/registry-offer.ts';
 import type { TableChartChoice } from '../../services/table-charts.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
@@ -499,8 +501,13 @@ export class SelectRoute {
   }
 
   private startFromSelect(entry: SelectStartEntry, autoPlay: boolean): boolean {
-    if (entry.kind === 'chart' && entry.chart.availability === 'unavailable') {
-      this.setStatus(`${entry.chart.title}: can no longer be reached`);
+    if (entry.kind === 'chart' && entry.chart.unavailableReason === 'unreachable') {
+      // Out of reach the last time: it is tried again, and fails with its reason if the server still does not answer.
+      if (!this.library.kept.retry(entry.chart)) return false;
+    }
+    const obstacle = entry.kind === 'chart' ? describeChartUnavailability(entry.chart, playerLang()) : undefined;
+    if (entry.kind === 'chart' && obstacle !== undefined) {
+      this.setStatus(`${entry.chart.title}: ${obstacle}`);
       return false;
     }
     if (entry.kind === 'chart' && !canStartChart(entry.chart)) {

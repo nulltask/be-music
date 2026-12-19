@@ -6,6 +6,11 @@ describe('canStartFocusedEntry', () => {
     expect(canStartFocusedEntry({ chart: {} })).toBe(true);
     expect(canStartFocusedEntry({ chart: { availability: 'unresolved' } })).toBe(true);
     expect(canStartFocusedEntry({ chart: { availability: 'unavailable' } })).toBe(false);
+    expect(canStartFocusedEntry({ chart: { availability: 'unsupported' } })).toBe(false);
+    // A server out of reach may answer the next time.
+    expect(canStartFocusedEntry({ chart: { availability: 'unavailable', unavailableReason: 'unreachable' } })).toBe(
+      true,
+    );
     expect(canStartFocusedEntry({ course: {} })).toBe(true);
   });
 
