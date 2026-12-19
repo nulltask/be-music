@@ -57,7 +57,7 @@ test('Synesthesia shows distinct marks for library entry types', async ({ player
     await page.waitForTimeout(850);
     await page.screenshot({ path: join(output, `select-types-${name}.png`) });
   };
-  // The built-in screen lists the servers under Sources › Bemuse.
+  // The built-in screen lists the servers under Added from › Folders and servers › Bemuse.
   let state = await player.openPath(['Added from', 'Folders and servers', 'Bemuse']);
   await player.cursorTo((bar) => bar.kind === 'folder' && bar.title.startsWith('Bemuse '), 'Bemuse server');
   await capture('folders');
