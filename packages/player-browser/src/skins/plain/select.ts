@@ -1,4 +1,5 @@
 import {
+  browseEntryCount,
   canStartCourse,
   CLEAR_LAMP_SHORT_LABELS,
   describeBestRecord,
@@ -537,6 +538,7 @@ function describeFolderSize(folder: LibraryFolder): string {
   // A folder still being read says so, and its loading bar and the search results' headings count nothing.
   if (folder.kind === 'loading' || folder.kind === 'section') return '';
   if (folder.loading !== undefined) return folder.loading.label;
+  if (folder.count !== undefined) return browseEntryCount({ kind: 'folder', folder }) ?? '';
   if (folder.folders !== undefined) return `${folder.folders.length} folders`;
   return folder.courses !== undefined ? `${folder.courses.length} courses` : `${folder.charts.length} charts`;
 }
