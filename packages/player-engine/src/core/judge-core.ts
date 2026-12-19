@@ -1,3 +1,4 @@
+import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
 import { createJudgedZoneStates } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
@@ -143,6 +144,7 @@ export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, e
       advanceJudgeState(state, input.nowSec, input.nowMs, emit);
       return;
     case 'press':
+      advanceJudgeConditionalBlocks(state, input.nowSec);
       if (input.spin !== undefined)
         emit({ kind: 'ui', command: { kind: 'scratch-spin', channels: [...input.channels], spin: input.spin } });
       if (state.config.anyKey === true) {

@@ -598,15 +598,18 @@ function createSessionRealtimeAudio(
     }
     queueAudioEvent(change.event, change.seconds);
   });
-  const backgroundAudio = createRealtimeAudioCursor(queuesAudio ? input.backgroundTriggers : [], (trigger) => {
-    // A `#CONDITIONAL` branch sounds only where it is played. The judge has taken a block's branch by the time the
-    // write head reaches it (`CONDITIONAL_LOOKAHEAD_SECONDS`).
-    if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
-    if (!uiEnabled) {
-      writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
-    }
-    queueAudioEvent(trigger.event, trigger.seconds);
-  });
+  const backgroundAudio = createRealtimeAudioCursor(
+    queuesAudio ? input.backgroundTriggers : [],
+    (trigger) => {
+      if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
+      if (!uiEnabled) {
+        writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
+      }
+      queueAudioEvent(trigger.event, trigger.seconds);
+    },
+    undefined,
+    input.conditional,
+  );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
 }
 

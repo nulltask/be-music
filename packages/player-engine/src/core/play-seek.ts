@@ -1,5 +1,5 @@
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
-import { resetConditionalPlay } from './conditional-play.ts';
+import { isConditionalSoundPlayed, resetConditionalPlay } from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
@@ -117,9 +117,6 @@ export function applySeek(
   // Up to `from` the sounds still ringing start partway; those from it on fire as the next tick reaches them.
   const soundsFrom = from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
   session.volumeChanges.seek(soundsFrom);
-  session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) =>
-    audioSession?.triggerEventAt?.(sound.event, offsetSeconds),
-  );
   // Chain notes queued before the seek are dropped. A replay's rebuild queues its presses' chain notes again, starting
   // the ones already due partway; a live play has no presses before the seek to sound.
   session.chainSounds.clear();
@@ -129,6 +126,11 @@ export function applySeek(
   // The rebuilt judge takes the `#CONDITIONAL` blocks again as it passes them.
   if (session.conditional !== undefined) resetConditionalPlay(session.conditional, session.playbackChart);
   const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
+  // Resume only sounds belonging to the rebuilt choices.
+  session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
+    if (isConditionalSoundPlayed(session.conditional, sound.event.conditional, sound.seconds))
+      audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
+  });
   session.bmsonBGA?.reset(rebuilt.bmsonBGAInputs);
   session.chartText?.reset(rebuilt.chartTextInputs);
 

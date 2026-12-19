@@ -9,17 +9,7 @@ import type { BMSConditionalBlock, BeMusicConditionalTag } from '@be-music/chart
 import { resolveMissCount } from '../ruleset/clear-lamp.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
-
-/*
- * KaleidBeat's `#CONDITIONAL` blocks during play. A block is evaluated from the play's values when the judge reaches
- * {@link CONDITIONAL_LOOKAHEAD_SECONDS} before its time, so the notes and sounds of the branch taken are in place before
- * they come into reach. From the block's time on, the notes of the branch taken replace those of its `#DEFAULT`
- * branch; before it, the `#DEFAULT` branch's notes play and the others never do. The other branches' notes start
- * dormant: judged already, hidden, and not counted.
- */
-
-/** How long before a block's time the judge evaluates it: longer than any early window and the audio lead. */
-export const CONDITIONAL_LOOKAHEAD_SECONDS = 0.5;
+import { toJudgeUs } from './judge-core-score.ts';
 
 /** A `#CONDITIONAL` block of a play: when it takes effect and its branches. */
 export interface ConditionalPlayBlock {
@@ -183,7 +173,7 @@ export function advanceConditionalPlay(
   let next = cursor;
   while (next < conditional.blocks.length) {
     const block = conditional.blocks[next]!;
-    if (nowSec < block.seconds - CONDITIONAL_LOOKAHEAD_SECONDS) break;
+    if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
     const forced = conditional.forcedSelections?.[next];
     const branch =
       forced ?? selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ?? block.defaultBranch;

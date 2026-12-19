@@ -1,3 +1,4 @@
+import { toJudgeUs } from './judge-core-score.ts';
 import { retireDummyNotes } from './dummy-notes.ts';
 import {
   advanceConditionalPlay,
@@ -110,14 +111,24 @@ export function createAutoJudgeState(
 
 /** Applies one input, delivering the effects to `emit` in the order they happen. */
 export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, emit: JudgeCoreEffectSink): void {
+  // A coarse frame can cross multiple blocks. Settle only earlier judgments before each choice.
+  if (input.kind !== 'finish' && state.config.conditional) {
+    const { blocks } = state.config.conditional;
+    let block = blocks[state.conditionalCursor];
+    while (block && toJudgeUs(block.seconds) <= toJudgeUs(input.nowSec)) {
+      const at = clampToReversal(state.config, block.seconds);
+      applyDueJudgements(state, at, emit);
+      if (input.kind === 'advance') drainPendingLongNotes(state, at, emit);
+      advanceAutoConditionalBlocks(state, block.seconds);
+      block = blocks[state.conditionalCursor];
+    }
+  }
   switch (input.kind) {
     // Judging is clamped below an LR2 negative-BPM reversal: AUTO play freezes with the pump there too (#134).
     case 'reach':
-      advanceAutoConditionalBlocks(state, input.nowSec);
       applyDueJudgements(state, clampToReversal(state.config, input.nowSec), emit);
       return;
     case 'advance':
-      advanceAutoConditionalBlocks(state, input.nowSec);
       applyDueJudgements(state, clampToReversal(state.config, input.nowSec), emit);
       drainPendingLongNotes(state, clampToReversal(state.config, input.nowSec), emit);
       markExpiredLandmines(state, clampToReversal(state.config, input.nowSec));
@@ -259,11 +270,12 @@ function applyAutoPerfect(
 }
 
 function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emit: JudgeCoreEffectSink): void {
-  const { scorableNotes, ruleset } = state.config;
+  const { scorableNotes } = state.config;
+  const block = state.config.conditional?.blocks[state.conditionalCursor];
   const safeReferenceSeconds = Math.max(0, referenceSeconds) + JUDGE_TIME_EPSILON_SECONDS;
   while (state.judgeCursor < scorableNotes.length) {
     const note = scorableNotes[state.judgeCursor]!;
-    if (note.seconds > safeReferenceSeconds) {
+    if (note.seconds > safeReferenceSeconds || (block && toJudgeUs(note.seconds) >= toJudgeUs(block.seconds))) {
       break;
     }
     state.judgeCursor += 1;
@@ -313,11 +325,15 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
 }
 
 function drainPendingLongNotes(state: AutoJudgeState, referenceSeconds: number, emit: JudgeCoreEffectSink): void {
+  const block = state.config.conditional?.blocks[state.conditionalCursor];
   const safeReferenceSeconds = Math.max(0, referenceSeconds) + JUDGE_TIME_EPSILON_SECONDS;
   const pendingNotes = state.pendingLongNotes;
   while (pendingNotes.length > 0) {
     const pending = pendingNotes[0]!;
-    if (pending.endSeconds > safeReferenceSeconds) {
+    if (
+      pending.endSeconds > safeReferenceSeconds ||
+      (block && toJudgeUs(pending.endSeconds) >= toJudgeUs(block.seconds))
+    ) {
       break;
     }
     pendingNotes.shift();

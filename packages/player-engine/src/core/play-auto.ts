@@ -103,18 +103,19 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   };
   // Note keysounds freeze with the judge pump at an LR2 negative-BPM reversal (#134).
   // The tail sounds of long notes: copies of their notes, which do not follow the notes' `judged` mark.
-  const tailSounds = new Set<object>();
+  const tailSounds = new Map<object, (typeof scorableNotes)[number]>();
   const noteKeysounds = createRealtimeAudioCursor(
     // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
     [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]
       .flatMap((note) => {
         if (!note.endSoundEvent || note.endSeconds === undefined) return [note];
         const tail = { ...note, seconds: note.endSeconds, event: note.endSoundEvent, soundEvents: undefined };
-        tailSounds.add(tail);
+        tailSounds.set(tail, note);
         return [note, tail];
       })
       .sort((left, right) => left.seconds - right.seconds),
     (note) => {
+      if ((tailSounds.get(note) ?? note).conditionalHidden) return;
       if (takeover !== undefined && !tailSounds.has(note)) {
         // A note the player hit early, before AUTO took the lanes, has sounded.
         if (note.judged) return;
@@ -136,6 +137,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       }
     },
     (seconds) => clampToReversal(autoJudge.config, seconds),
+    session.conditional,
   );
   let judgedThroughSeconds = 0;
   if (takeover !== undefined) {
@@ -144,7 +146,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       insertPendingAutoLongNote(autoJudge.pendingLongNotes, held.note, held.endSeconds);
     // The notes just past that the player had not hit yet sound now, partway; AUTO judges them on its first tick.
     noteKeysounds.seek(takeover.fromSeconds, (note, offsetSeconds) => {
-      if (note.judged || tailSounds.has(note)) return;
+      if (note.judged || tailSounds.has(note) || note.conditionalHidden) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = takeover.fromSeconds;
@@ -158,6 +160,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       runAutoJudgeStep(autoJudge, { kind: 'advance', nowSec: at }, rebuild.emit);
     }
     noteKeysounds.seek(seconds, (note, offsetSeconds) => {
+      if ((tailSounds.get(note) ?? note).conditionalHidden) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = seconds;
@@ -178,6 +181,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     judge: (tick) => {
       noteKeysounds.triggerUntil(tick.scheduledSec);
       step({ kind: 'advance', nowSec: tick.nowSec });
+      if (session.conditional) noteKeysounds.triggerUntil(tick.scheduledSec);
       judgedThroughSeconds = tick.nowSec;
     },
     seek,

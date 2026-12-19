@@ -1,3 +1,4 @@
+import { createRealtimeAudioCursor } from './play-audio-cursor.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import {
@@ -107,9 +108,8 @@ describe('conditional play', () => {
       wake: (target: TimedPlayableNote) => woken.push(target),
       retire: (target: TimedPlayableNote) => retired.push(target),
     };
-    // Not yet: the block is evaluated half a second before its time.
-    expect(advanceConditionalPlay(conditional, notes, 0, 1.4, () => values(1), hooks as never)).toBe(0);
-    expect(advanceConditionalPlay(conditional, notes, 0, 1.5, () => values(1), hooks as never)).toBe(1);
+    expect(advanceConditionalPlay(conditional, notes, 0, 1.999999, () => values(1), hooks as never)).toBe(0);
+    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1), hooks as never)).toBe(1);
     expect(conditional.selections).toEqual([0]);
     expect(woken).toEqual([alternative]);
     expect(retired).toEqual([defaultNote]);
@@ -148,4 +148,24 @@ describe('conditional play', () => {
     expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 0 }, 3)).toBe(true);
     expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 1 }, 3)).toBe(false);
   });
+});
+
+test('the audio write head waits at a block and resumes once, even at time zero', () => {
+  for (const seconds of [0, 2]) {
+    const conditional = play();
+    const at = { ...conditional, blocks: [{ ...conditional.blocks[0]!, seconds }] };
+    const fired: number[] = [];
+    const cursor = createRealtimeAudioCursor(
+      [{ seconds }, { seconds: seconds + 0.1 }],
+      (item) => fired.push(item.seconds),
+      undefined,
+      at,
+    );
+    cursor.triggerUntil(seconds + 1);
+    expect(fired).toEqual([]);
+    at.selections[0] = 0;
+    cursor.triggerUntil(seconds + 1);
+    cursor.triggerUntil(seconds + 1);
+    expect(fired).toEqual([seconds, seconds + 0.1]);
+  }
 });

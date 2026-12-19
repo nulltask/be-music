@@ -1,3 +1,5 @@
+import type { ConditionalPlay } from './conditional-play.ts';
+import { toJudgeUs } from './judge-core-score.ts';
 import { REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS } from './engine-clock.ts';
 
 /**
@@ -27,14 +29,18 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
   items: readonly T[],
   fire: (item: T) => void,
   clamp?: (seconds: number) => number,
+  conditional?: ConditionalPlay,
 ): RealtimeAudioCursor<T> {
   let index = 0;
   const walk = (referenceSeconds: number, visit: (item: T, reference: number) => void): void => {
     const reference = Math.max(0, clamp === undefined ? referenceSeconds : clamp(referenceSeconds));
     const safeReferenceSeconds = reference + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
+    // Keep the first undecided sound in the queue, even within the audio clock's epsilon.
+    const pending = conditional?.selections.indexOf(undefined);
+    const boundary = pending === undefined ? undefined : conditional?.blocks[pending];
     while (index < items.length) {
       const item = items[index]!;
-      if (item.seconds > safeReferenceSeconds) {
+      if (item.seconds > safeReferenceSeconds || (boundary && toJudgeUs(item.seconds) >= toJudgeUs(boundary.seconds))) {
         break;
       }
       visit(item, reference);

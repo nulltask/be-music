@@ -54,6 +54,12 @@ describe('#CONDITIONAL in play', () => {
     expect(summary.poor).toBe(0);
   });
 
+  test('AUTO counts a tap 250 ms before the block and excludes taps at the block', async () => {
+    const source = conditionalChart('COMBO==4').replace('#00111', '#00211');
+    const { chart, conditionalChart: all } = resolvePlayChart(parseChart(source), { conditionalBranches: true });
+    expect((await autoPlay(chart, { ...base, auto: true, conditionalChart: all })).perfect).toBe(7);
+  });
+
   test('a bmson chart plays its conditional_blocks branches', async () => {
     // At 240 BPM and resolution 240, a measure is 960 pulses: four taps in measure 1, the block at measure 3.
     const tap = (x: number, y: number) => ({ x, y, l: 0, c: false });

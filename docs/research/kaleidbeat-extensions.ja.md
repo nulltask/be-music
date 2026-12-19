@@ -230,7 +230,8 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。別のブロックの分岐の中にあるブロックは、そのブロックの `#DEFAULT` の分岐の中でだけ有効で、オブジェクトはいちばん内側のブロックに属します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
-- Be-Music はブロックを、その時刻の 0.5 秒前に、その時点の値で評価します。採った分岐のノーツとキー音を、判定や発音が始まる前に用意するためです。ブロックの時刻以降は、採った分岐のノーツが `#DEFAULT` のノーツに置き換わります。それより前は `#DEFAULT` をプレイし、ほかの分岐はプレイしません。**[I]**
+- Be-Music は譜面の指定位置で分岐を選びます。同時刻の押鍵は選択後に処理します。BGM と AUTO のキー音は、分岐が決まるまでその位置以降の予約を保留します。処理順は [bmz-player 568875e](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/docs/kaleid.md) を参考にしました。**[I]**
+- 評価時刻は Level 3 → 3（演奏対応）です。`conditional-play.test.ts`、`player-conditional.test.ts`、`long-note-kinds.test.ts` で境界、直前のコンボ、リプレイを検証します。KaleidBeat 実機との比較、発音遅延の測定、早押し済みのノーツと分岐内の BPM・STOP の検証は未完了です。
 - `RATE` は EX スコアを、`#DEFAULT` の分岐を採った譜面のノーツ数の 2 倍で割った値です。`POOR` は空 POOR も数え、`MISS` は Be-Music の数える BP（BAD、POOR、空 POOR）、`GAUGE` はゲージの値です。`LAMP` はクリアランプを beatoraja の順に 0（NO PLAY）から 10（MAX）で数え、ホストがプレイ開始時の自己ベストから渡します（`PlayerOptions.conditionalLamp`）。**[I]**
 - リプレイには各ブロックが採った分岐と、プレイ開始時の `LAMP` を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`）。
 - Be-Music Play とターミナル版は分岐をプレイします。プレイ画面にはプレイ中の分岐のノーツだけを描き、リプレイのゴーストにはそのリプレイが採った分岐のノーツを描きます。Be-Music Play は、選んでいる判定ルールセットでの譜面のベスト記録から `LAMP` を渡します。ターミナル版は記録を持たないので、`LAMP` は 0 です。**[I]**
