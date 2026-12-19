@@ -86,6 +86,7 @@ export class PlayLayers {
    * `playOptions.shutter`.
    */
   readonly shutterLayer: Graphics = new Graphics();
+  readonly overflowCoverMask = new Graphics();
   readonly bombLayer: Container = new Container();
   /**
    * Sits above `noteLayer` / `bombLayer` and below `textLayer`. Holds the chrome that should visually punch through the
