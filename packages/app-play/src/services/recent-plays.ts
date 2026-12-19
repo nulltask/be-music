@@ -126,6 +126,7 @@ export function recentPlayRow(play: RecentPlay): LibraryChart {
     totalNotes: 0,
     catalogStats: {},
     availability: 'unavailable',
+    unavailableReason: 'not-loaded',
     chart,
   };
   if (play.variant !== undefined) seedLibraryChartPlayVariant(row, play.variant);

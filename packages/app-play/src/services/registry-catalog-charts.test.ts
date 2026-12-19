@@ -214,7 +214,7 @@ test("marks a row outside the library as tried, and lists a table's chart by its
   expect(store.rowOf(id)).toMatchObject({ id, availability: 'trial' });
   // Once the library lists it, the same row is no longer a trial.
   expect(store.replace([{ issuer, entry }])).toBe(true);
-  expect(store.rowOf(id)?.availability).toBeUndefined();
+  expect(store.rowOf(id)?.availability).toBe('online');
   expect(store.charts[0]).toBe(store.rowOf(id));
   expect(store.rowOf('registry:none')).toBeUndefined();
 });
@@ -230,6 +230,29 @@ test("lists the Registry search's charts in its order, as trials unless the libr
   store.replace([{ issuer, entry }]);
   const again = store.listSearchCharts([{ issuer, entry }]);
   expect(again[0]).toBe(store.charts[0]);
-  expect(again[0]?.availability).toBeUndefined();
+  expect(again[0]?.availability).toBe('online');
   expect(store.listSearchCharts([])).toEqual([]);
+});
+
+test('says why a chart could not be loaded, in the library or not, until it loads or its release is updated', () => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
+  store.replace([{ issuer, entry }]);
+  expect(store.fail(id, 'unreachable')).toBe(true);
+  expect(store.rowOf(id)).toMatchObject({ availability: 'unavailable', unavailableReason: 'unreachable' });
+  expect(store.fail(id, 'unreachable')).toBe(false);
+  expect(store.fail(id, undefined)).toBe(true);
+  expect(store.rowOf(id)?.availability).toBe('online');
+  expect(store.rowOf(id)).not.toHaveProperty('unavailableReason');
+  store.fail(id, 'unsupported');
+  expect(store.rowOf(id)?.availability).toBe('unsupported');
+  store.replace([{ issuer, entry: { ...entry, manifestDigest: 'f'.repeat(64) } }]);
+  expect(store.rowOf(id)?.availability).toBe('online');
+});
+
+test('marks a chart that needs what this player lacks as not supported', () => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  const charts = [{ ...summary, requiredCapabilities: ['bms', 'holography'] }];
+  store.replace([{ issuer, entry: { ...entry, charts } }]);
+  expect(store.charts[0]?.availability).toBe('unsupported');
 });
