@@ -76,7 +76,7 @@ flowchart LR
   q -->|"S-RANDOM"| rules["判定ルール自身のもの"]
 ```
 
-それ以外はルールに従います。判定ルール（判定幅・ゲージ・判定対象ノートの選び方・ロングノートの種類・地雷の発動・スコア）はルールそのものです。LN MODE、CUSTOM JUDGE、LR2 の [GAMBOL](#gambol)、判定アルゴリズムもルールに従います。参照元のないゲージ（`HARD`）も、そのルール自身のゲージです。参照元を付けたゲージ（`lr2:HARD`）は、どの判定ルールでもその参照元のゲージ・オートシフトのラダー・コースゲージを使います（[ADR 0019](./adr/0019-source-qualified-option-values.ja.md)、[#1171](https://github.com/nulltask/be-music/issues/1171)）。[ほかの参照元のゲージ](#ほかの参照元のゲージ)で説明します。[PRACTICE](#practice) と[ゲージオートシフト](./play-options-modifiers.ja.md#ゲージオートシフト)はどのルールでも使え、そのルールで読みます。PRACTICE はそのルールのゲージを並べ、自動切り替えはそのルールのゲージの並びに沿って切り替えます（[#933](https://github.com/nulltask/be-music/issues/933)）。参照元が混ざったプレイを記録でどう扱うかは[アシストと記録の方針](#アシストと記録の方針)で説明します。[#774](https://github.com/nulltask/be-music/issues/774) で管理しています。
+それ以外はルールに従います。判定ルール（判定幅・ゲージ・判定対象ノートの選び方・ロングノートの終点の判定幅・地雷の発動・スコア）はルールそのものです。ロングノートの種別はこれに含まれず、どのルールでも譜面、[LN MODE](./play-options-modifiers.ja.md#ln-mode)、[Long Note Override](./play-options-modifiers.ja.md#long-note-override) が同じように決めます。CUSTOM JUDGE、LR2 の [GAMBOL](#gambol)、判定アルゴリズムもルールに従います。参照元のないゲージ（`HARD`）も、そのルール自身のゲージです。参照元を付けたゲージ（`lr2:HARD`）は、どの判定ルールでもその参照元のゲージ・オートシフトのラダー・コースゲージを使います（[ADR 0019](./adr/0019-source-qualified-option-values.ja.md)、[#1171](https://github.com/nulltask/be-music/issues/1171)）。[ほかの参照元のゲージ](#ほかの参照元のゲージ)で説明します。[PRACTICE](#practice) と[ゲージオートシフト](./play-options-modifiers.ja.md#ゲージオートシフト)はどのルールでも使え、そのルールで読みます。PRACTICE はそのルールのゲージを並べ、自動切り替えはそのルールのゲージの並びに沿って切り替えます（[#933](https://github.com/nulltask/be-music/issues/933)）。参照元が混ざったプレイを記録でどう扱うかは[アシストと記録の方針](#アシストと記録の方針)で説明します。[#774](https://github.com/nulltask/be-music/issues/774) で管理しています。
 
 ## アシストと記録の方針
 
@@ -117,6 +117,7 @@ flowchart LR
 | ANY KEY                                                                                      | PC        | `no-save` | すべてのルール                                                       | PC 版：ANY KEY のプレイは NO PLAY                         |
 | ADD NOTES、LOUDNESS（LR2）                                                                   | LR2       | `no-save` | 確率が 0 より大きい。どのルールでも同じ                              | OpenLR2 L27073-L27080（`isNosave`）                       |
 | プレイヤーが選んだ NOTES COPY、DBLCOPY                                                       | Be-Music  | `no-save` | 譜面を写した（5 / 7 KEY、コースの外）                                | Be-Music: 記録は譜面のキーモードのもの（#1243）           |
+| Long Note Override                                                                           | Be-Music  | `no-save` | FORCE LN、FORCE CN、FORCE HCN がノートを変えた                       | Be-Music: 記録は譜面自身のロングノートのもの              |
 
 アシストにならないもの: MIRROR、RANDOM、S-RANDOM、R-RANDOM、SYNCHRONIZE / SYMMETRY RANDOM、M-RAN、DP FLIP、カバーと LIFT、ハイスピードのオプション、表示の CONSTANT（beatoraja の `enableConstant` は描画の設定）、地雷の ADD、スクロールの ADD、ADD LN、判定アルゴリズム、ゲージ（ASSIST EASY と ASSISTED EASY はゲージのランプで、アシストではありません）、ゲージの自動切り替え。PC 版の NO PLAY になるオプション（KEY ASSIST、ANY KEY、PC 版自身の H-RANDOM と BATTLE）は PC 版の規則で、ほかの参照元には当てはめません。ここでの H-RANDOM は beatoraja のアルゴリズムなので、beatoraja のものとして区分します。PC 版を参照元とするオプションは `____` のルールで `no-save` になります。Be-Music が提供するのは ANY KEY です（[ANY KEY](#any-key)）。
 

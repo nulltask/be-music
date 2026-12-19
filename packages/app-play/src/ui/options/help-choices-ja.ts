@@ -91,7 +91,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
   'Play options': {
     'Judgment windows': [
       ['LR2', 'LR2 の判定幅、ゲージ、ランプ。ロングノートは始点だけを判定します (既定)。'],
-      ['beatoraja', 'beatoraja の判定幅とゲージ。LN MODE、CUSTOM JUDGE、Judge algorithm を選べます。'],
+      ['beatoraja', 'beatoraja の判定幅とゲージ。CUSTOM JUDGE と Judge algorithm を選べます。'],
       ['????', 'AC の固定の判定幅とゲージ。ロングノートはすべてチャージノートで、ANY KEY (PC) を選べます。'],
       [
         'plugout',
@@ -219,9 +219,15 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ],
       ['LN REMOVE (beatoraja)', 'スクラッチのレーンも含め、すべてのロングノートを始点のノーツにします。'],
       ['ADD LN (beatoraja)', 'ノーツを次の行まで伸ばして LN にします。割合は Long-note add rate で決まります。'],
-      ['ADD CN (beatoraja)', 'ADD LN と同じく CN を作ります。LN と違うのは beatoraja のルールのときだけです。'],
-      ['ADD HCN (beatoraja)', 'ADD LN と同じく HCN を作ります。LN と違うのは beatoraja のルールのときだけです。'],
+      ['ADD CN (beatoraja)', 'ADD LN と同じく CN を作ります。終点も判定します。'],
+      ['ADD HCN (beatoraja)', 'ADD LN と同じく HCN を作ります。終点も判定し、押していない間はゲージが減ります。'],
       ['ADD ALL (beatoraja)', 'ADD LN と同じく作り、足すノーツごとに LN、CN、HCN のどれかを選びます。'],
+    ],
+    'Long Note Override': [
+      ['AUTO', '譜面が指定した種類 (LN、CN、HCN、HLN) のまま遊びます (既定)。'],
+      ['FORCE LN', 'すべてのロングノートを LN で遊びます。判定は 1 回で、終点は判定しません。'],
+      ['FORCE CN', 'すべてのロングノートを CN で遊びます。終点も判定します。'],
+      ['FORCE HCN', 'すべてのロングノートを HCN で遊びます。終点も判定し、押していない間はゲージが減ります。'],
     ],
     'EXTRA minimum level (LR2)': [
       ['LEVEL 1', '元のノーツとの間隔を最も広く取ります。足すノーツは最も少なくなります (既定)。'],

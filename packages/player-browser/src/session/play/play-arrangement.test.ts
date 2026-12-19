@@ -789,3 +789,24 @@ test('DP FLIP follows LR2: SP TO DP never flips, DP-TO-SP flips onto 2P unless c
   expect(doubled(false)).toEqual(channels);
   expect(doubled(true)).toEqual(channels);
 });
+
+test('the Long Note Override and LN MODE read the same under every judge ruleset', () => {
+  const entry = {
+    ...chart,
+    chart: parseChart('#BPM 120\n#LNTYPE 1\n#LNMODE 4\n#00051:01\n#00151:01', 'bms'),
+  };
+  const plain = { ...chart, chart: parseChart('#BPM 120\n#LNTYPE 1\n#00051:01\n#00151:01', 'bms') };
+  for (const judgeRuleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    const mode = (longNoteOverride?: 'AUTO' | 'FORCE_LN' | 'FORCE_CN' | 'FORCE_HCN') =>
+      prepare({ judgeRuleset, ...(longNoteOverride !== undefined ? { longNoteOverride } : {}) }, entry).notes[0]
+        ?.longNoteMode;
+    expect([mode(), mode('AUTO'), mode('FORCE_LN'), mode('FORCE_CN'), mode('FORCE_HCN')]).toEqual([4, 4, 1, 2, 3]);
+    // LN MODE fills in only what the chart leaves out, and the override comes after it.
+    expect(prepare({ judgeRuleset }, plain).notes[0]?.longNoteMode).toBe(1);
+    expect(prepare({ judgeRuleset, longNoteMode: 'HCN' }, plain).notes[0]?.longNoteMode).toBe(3);
+    expect(prepare({ judgeRuleset, longNoteMode: 'HCN' }, entry).notes[0]?.longNoteMode).toBe(4);
+    expect(
+      prepare({ judgeRuleset, longNoteMode: 'HCN', longNoteOverride: 'FORCE_LN' }, plain).notes[0]?.longNoteMode,
+    ).toBe(1);
+  }
+});

@@ -96,6 +96,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Mines (beatoraja)': '地雷 (beatoraja)',
   'ANY KEY (PC)': 'ANY KEY (PC)',
   'Long notes': 'ロングノーツ',
+  'Long Note Override': 'ロングノーツの種類を固定',
   'EXTRA MODE (LR2)': 'EXTRA MODE (LR2)',
   'EXTRA minimum level (LR2)': 'EXTRA の最低レベル (LR2)',
   'EXTRA depth (beatoraja)': 'EXTRA の深さ (beatoraja)',

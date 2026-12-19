@@ -1532,11 +1532,61 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
           laneMode: '7keys',
           lnMode: 1,
           judgeRank: { percent: 75 },
-          notes: { normal: 64, long: { 1: 0, 2: 0, 3: 0 } },
+          notes: { normal: 64, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
         },
         chartFingerprint: 'bmfp0:bench-stage-2',
       },
     ],
+  });
+  define('player-engine.course.resolveCourseLongNoteOverride', {
+    run: () => {
+      courseAPI.resolveCourseLongNoteOverride(['grade_mirror', 'ln'], 'FORCE_CN');
+    },
+  });
+  define('player-engine.lanes.isLongNoteOverride', {
+    run: () => {
+      lanesAPI.isLongNoteOverride('FORCE_HCN');
+    },
+  });
+  define('player-engine.lanes.resolveOverriddenLongNoteMode', {
+    run: () => {
+      lanesAPI.resolveOverriddenLongNoteMode('FORCE_CN', 4);
+    },
+  });
+  define('player-engine.lanes.resolvePlayedLongNoteOverride', {
+    run: () => {
+      lanesAPI.resolvePlayedLongNoteOverride({ longNoteOverride: 'FORCE_CN', replay: BENCH_REPLAY });
+    },
+  });
+  define('player-engine.replay.hasLegacyCourseLongNoteStructure', {
+    run: () => {
+      replayAPI.hasLegacyCourseLongNoteStructure(benchCourseLog, 'lr2');
+    },
+  });
+  define('player-engine.replay.hasLegacyLongNoteStructure', {
+    run: () => {
+      replayAPI.hasLegacyLongNoteStructure(BENCH_REPLAY, 'lr2');
+    },
+  });
+  define('player-engine.replay.hasNativeLongNotes', {
+    run: () => {
+      replayAPI.hasNativeLongNotes(BENCH_REPLAY);
+    },
+  });
+  define('player-engine.replay.legacyLongNoteMode', {
+    run: () => {
+      replayAPI.legacyLongNoteMode('____', 4);
+    },
+  });
+  define('player-engine.replay.resolveReplayNoteStatistics', {
+    run: () => {
+      replayAPI.resolveReplayNoteStatistics(BENCH_REPLAY);
+    },
+  });
+  define('player-engine.replay.withJudgedLongNotes', {
+    run: () => {
+      replayAPI.withJudgedLongNotes(BENCH_REPLAY, '____');
+    },
   });
   define('player-engine.replay.createCourseFingerprintDocument', {
     run: () => {

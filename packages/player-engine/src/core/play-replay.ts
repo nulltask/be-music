@@ -3,7 +3,7 @@ import type { PlaySession } from './play-session.ts';
 import type { JudgeStrategy, PlayJudge } from './play-strategy.ts';
 import { createPlayJudgeCore, judgeCoreJudge, writeManualIntro } from './play-manual.ts';
 import { createSeekRebuildSink } from './play-seek.ts';
-import { resolveRulesetLongNoteMode, toUILongNoteMode } from './judge-rules.ts';
+import { resolvePlayableLongNoteMode, toUILongNoteMode } from './judge-rules.ts';
 
 /**
  * The replay judge strategy: the manual judge core re-driven by a recorded replay input stream
@@ -70,7 +70,7 @@ function createReplayJudge(session: PlaySession): PlayJudge {
             channel: note.channel,
             beat: note.beat,
             endBeat: note.endBeat,
-            mode: toUILongNoteMode(resolveRulesetLongNoteMode(session.ruleset.longNoteStyle, note) ?? 2),
+            mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
           })),
         ],
         hellChargeNotes: [...judgeCore.hcnPassing.values()].flatMap((first) => {

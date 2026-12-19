@@ -50,6 +50,7 @@ export type RecordConsequenceState = Pick<
   | 'crazyNotes'
   | 'scrollModifier'
   | 'longNoteModifier'
+  | 'longNoteOverride'
   | 'extraNoteDepth'
   | 'sevenToNinePattern'
 >;
@@ -97,6 +98,7 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
     mineModifier: state.crazyAddMine ? 'NANASI_ADD' : state.mineModifier,
     scrollModifier: state.scrollModifier,
     longNoteModifier: state.longNoteModifier,
+    longNoteOverride: state.longNoteOverride,
     extraNotes: state.extraNoteDepth > 0,
     sevenToNine: state.sevenToNinePattern !== 0,
   };
@@ -125,6 +127,9 @@ const FINDING_NAMES: Readonly<Record<string, string>> = {
   'long-note:ADD_CN': 'ADD CN',
   'long-note:ADD_HCN': 'ADD HCN',
   'long-note:ADD_ALL': 'ADD ALL',
+  'long-note-override:FORCE_LN': 'FORCE LN',
+  'long-note-override:FORCE_CN': 'FORCE CN',
+  'long-note-override:FORCE_HCN': 'FORCE HCN',
   'nanasi-notes:COPY': 'NOTES COPY',
   'nanasi-notes:DBLCOPY': 'NOTES DBLCOPY',
 };

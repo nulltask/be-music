@@ -4,7 +4,7 @@ import { judgeWindowEarlyReachUs, judgeWindowLateReachUs, selectJudgeWindowSet }
 import { longNoteOwesTailMiss, noteLateReachUs } from '../ruleset/long-note.ts';
 import type { GaugeJudgeIndex } from '../ruleset/gauge.ts';
 import type { GrooveGaugeJudgmentKind } from './groove-gauge.ts';
-import { isLongPlayableNote, resolveRulesetLongNoteMode, type TimedManualJudge } from './judge-rules.ts';
+import { isLongPlayableNote, resolvePlayableLongNoteMode, type TimedManualJudge } from './judge-rules.ts';
 import { applyJudgeToSummary, type JudgmentKind } from './scoring.ts';
 import {
   JUDGE_TIME_EPSILON_SECONDS,
@@ -117,7 +117,7 @@ function resolveNoteLateReachUs(config: JudgeCoreConfig, note: TimedPlayableNote
   return noteLateReachUs(
     ruleset,
     judgeWindowsFor(config, note.channel, note.seconds),
-    resolveRulesetLongNoteMode(ruleset.longNoteStyle, note),
+    resolvePlayableLongNoteMode(note),
   );
 }
 
@@ -268,10 +268,7 @@ export function markInvisibleJudged(state: JudgeCoreState, note: TimedPlayableNo
  * tail outright (`headBadSkipsTail`).
  */
 export function noteOwesTailMiss(ruleset: RulesetConfig, note: TimedPlayableNote): boolean {
-  return longNoteOwesTailMiss(
-    ruleset,
-    isLongPlayableNote(note) ? resolveRulesetLongNoteMode(ruleset.longNoteStyle, note) : undefined,
-  );
+  return longNoteOwesTailMiss(ruleset, isLongPlayableNote(note) ? resolvePlayableLongNoteMode(note) : undefined);
 }
 
 /**

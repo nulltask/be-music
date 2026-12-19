@@ -147,9 +147,12 @@ export const OPTIONS_HELP_JA = html`
         <dt>Long notes</dt>
         <dd>
           LEGACY NOTE はチャージノートを通常ノーツに、LN REMOVE はすべてのロングノートを始点だけにし、ADD LN / CN / HCN
-          / ALL (beatoraja)
-          はどのルールでもロングノートを作ります。足したノーツはルールのロングノートとして判定するので、CN と HCN が LN
-          と違うのは beatoraja のルールのときだけです。
+          / ALL (beatoraja) はその種類のロングノートを作ります。
+        </dd>
+        <dt>Long Note Override</dt>
+        <dd>
+          すべてのロングノートを LN、CN、HCN のどれか 1 種類で遊びます。AUTO
+          は譜面が指定した種類のままです。どのルールでも同じように働き、種類を変えたプレイは記録を残しません。
         </dd>
         <dt>Battle</dt>
         <dd>
@@ -186,8 +189,8 @@ export const OPTIONS_HELP_JA = html`
         </dd>
         <dt>LN MODE (beatoraja)</dt>
         <dd>
-          <em class="help-menu-when">beatoraja のルールのときに表示。</em> ロングノートの種類を決めていない譜面を
-          LN、CN、HCN のどれで遊ぶか。
+          ロングノートの種類を決めていない譜面を LN、CN、HCN
+          のどれで遊ぶか。種類を決めている譜面は変わりません。それも変えるには Long Note Override を使います。
         </dd>
         <dt>GAMBOL (LR2)</dt>
         <dd>

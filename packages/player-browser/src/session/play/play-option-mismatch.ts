@@ -50,7 +50,15 @@ function foreignGaugeLabel(pick: GaugePick | undefined, ruleset: RulesetId): str
  */
 export type PlayOptionMismatchSource = Pick<
   PlaySessionOptions,
-  'random1P' | 'random2P' | 'battleMode' | 'lr2ExtraMode' | 'longNoteModifier' | 'gauge' | 'gauge2P' | 'judgeRuleset'
+  | 'random1P'
+  | 'random2P'
+  | 'battleMode'
+  | 'lr2ExtraMode'
+  | 'longNoteModifier'
+  | 'longNoteOverride'
+  | 'gauge'
+  | 'gauge2P'
+  | 'judgeRuleset'
 >;
 
 /** The chart could not be prepared with the selected play options. */
@@ -80,6 +88,8 @@ export function describeChartConvertingOptions(options: PlayOptionMismatchSource
   if (options.lr2ExtraMode === true) labels.push('EXTRA MODE (LR2)');
   if (options.longNoteModifier !== undefined && options.longNoteModifier !== 'OFF')
     labels.push(`Long notes: ${options.longNoteModifier}`);
+  if (options.longNoteOverride !== undefined && options.longNoteOverride !== 'AUTO')
+    labels.push(`Long Note Override: ${optionLabel(options.longNoteOverride)}`);
   const ruleset = options.judgeRuleset ?? 'lr2';
   const gauge = foreignGaugeLabel(options.gauge, ruleset);
   if (gauge !== undefined) labels.push(`Gauge: ${gauge}`);

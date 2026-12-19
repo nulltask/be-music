@@ -21,7 +21,7 @@ import {
   longNoteScoresTail,
   resolveLoggedLongNoteMode,
   resolveLongNoteEndSeconds,
-  resolveRulesetLongNoteMode,
+  resolvePlayableLongNoteMode,
   toUILongNoteMode,
   type PendingAutoLongNoteState,
 } from './judge-rules.ts';
@@ -288,7 +288,7 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
         endSeconds,
       });
       insertPendingAutoLongNote(state.pendingLongNotes, note, endSeconds);
-      if (longNoteScoresTail(ruleset.longNoteStyle, note)) {
+      if (longNoteScoresTail(note)) {
         // Charge modes judge the head and the tail separately: AUTO clears the head now and the tail at the tail, as
         // AUTO SCRATCH and beatoraja's autoplay do. The frame below publishes it.
         applyAutoPerfect(state, note, note.seconds, emit, false);
@@ -299,7 +299,7 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
           kind: 'long-note-start',
           channel: note.channel,
           beat: note.beat,
-          mode: toUILongNoteMode(resolveRulesetLongNoteMode(ruleset.longNoteStyle, note) ?? 2),
+          mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
         },
       });
       emit({ kind: 'frame', seconds: note.seconds, beat: note.beat });

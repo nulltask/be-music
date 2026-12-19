@@ -11,6 +11,8 @@ import type { LR2ExtraLevel } from '../core/lr2-extra-lanes.ts';
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import { isSoftLanding, type ScrollModifier } from '../core/scroll-modifier.ts';
 import type { LongNoteModifier } from '../core/long-note-modifier.ts';
+import { isLongNoteOverride, LONG_NOTE_OVERRIDES, type LongNoteOverride } from '../core/long-note-override.ts';
+import { LONG_NOTE_SEMANTICS } from './legacy-long-notes.ts';
 import type { MineModifier } from '../core/mine-modifier.ts';
 import {
   parseReplayOptionState,
@@ -99,8 +101,10 @@ export interface ReplayNote {
   timeUs: number;
   /** Long-note / freezone tail. Present only when `type` is `'long'` or `'freezone'`. */
   endTimeUs?: number;
-  /** `#LNMODE`-resolved mode for `type: 'long'` notes (1: LN / 2: CN / 3: HCN). */
+  /** The mode a `type: 'long'` note was played in (1: LN / 2: CN / 3: HCN / 4: HLN), after the Long Note Override. */
   lnMode?: LongNoteMode;
+  /** The mode the note had before the Long Note Override changed it ({@link ReplayPlay.longNoteOverride}). */
+  sourceLNMode?: LongNoteMode;
   /** Gauge damage percentage for `type: 'mine'` notes (base-36 value / bmson `damage`, already resolved). */
   damage?: number;
   /** Gauge recovery percentage for `type: 'potion'` notes (the object value in base 36, already resolved). */
@@ -298,10 +302,13 @@ export interface ReplayChart {
    * replay (bmson `total` is a percentage of the ruleset's default). Omitted when the chart did not specify one.
    */
   total?: number;
-  /** Chart-level long-note mode (1: LN / 2: CN / 3: HCN) after `#LNMODE` / `info.ln_type` resolution. */
+  /** Chart-level long-note mode (1: LN / 2: CN / 3: HCN / 4: HLN) after `#LNMODE` / `info.ln_type` resolution. */
   lnMode: LongNoteMode;
   judgeRank: ReplayJudgeRank;
-  /** Number of scorable notes (TOTAL / EX-SCORE denominator — mines / invisibles / freezones excluded). */
+  /**
+   * Number of scorable note objects (mines / invisibles / freezones excluded): a long note counts once whatever its mode.
+   * The judgments they yield, EX-SCORE's denominator, are `resolveRulesetConfig`'s `noteCount`.
+   */
   noteCount: number;
   /**
    * LR2 negative-BPM reversal in chart µs (#134). Judging and realtime audio froze here during the recorded run,
@@ -336,6 +343,11 @@ export interface ReplayPlay {
   /** Every later selected-option change, on the same chart clock as inputs and view changes. */
   optionChanges?: ReplayOptionChange[];
   mode: 'manual' | 'auto';
+  /**
+   * How the long notes were judged: `1` when each was judged by its recorded mode under every ruleset (ADR 0063). Absent
+   * from an older replay, whose ruleset converted them; it is still judged as it was played (`withJudgedLongNotes`).
+   */
+  longNoteSemantics?: typeof LONG_NOTE_SEMANTICS;
   autoScratch: boolean;
   /** Effective manual assist per side; older replays fall back to autoScratch for both. */
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
@@ -370,6 +382,10 @@ export interface ReplayPlay {
   /** Actual source conversions, including overwritten additions; independent of record policy. */
   extraNoteChangeCount?: number;
   longNoteModifierChangeCount?: number;
+  /** The Long Note Override the play was set to; absent at `'AUTO'`, which keeps the chart's kinds. */
+  longNoteOverride?: LongNoteOverride;
+  /** How many notes the override changed; each keeps its own mode in {@link ReplayNote.sourceLNMode}. */
+  longNoteOverrideChangeCount?: number;
   mineModifier?: MineModifier;
   scrollModifier?: ScrollModifier;
   scrollSection?: number;
@@ -838,6 +854,11 @@ function parseNote(value: unknown, index: number): ReplayNote {
     }
     note.lnMode = record.lnMode;
   }
+  if (record.sourceLNMode !== undefined) {
+    if (!isLongNoteMode(record.sourceLNMode) || type !== 'long' || note.lnMode === undefined)
+      throw new ReplayParseError(`chart.notes[${index}].sourceLNMode: expected 1 | 2 | 3 | 4 on a long note`);
+    note.sourceLNMode = record.sourceLNMode;
+  }
   const damage = optionalFiniteNumber(record.damage, `chart.notes[${index}].damage`);
   if (damage !== undefined) note.damage = damage;
   const recovery = optionalFiniteNumber(record.recovery, `chart.notes[${index}].recovery`);
@@ -1281,6 +1302,21 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
     }
     parsed.longNoteModifier = play.longNoteModifier as LongNoteModifier;
   }
+  if (play.longNoteSemantics !== undefined) {
+    if (play.longNoteSemantics !== LONG_NOTE_SEMANTICS)
+      throw new ReplayParseError(`play.longNoteSemantics: expected ${LONG_NOTE_SEMANTICS}`);
+    parsed.longNoteSemantics = LONG_NOTE_SEMANTICS;
+  }
+  if (play.longNoteOverride !== undefined) {
+    if (!isLongNoteOverride(play.longNoteOverride))
+      throw new ReplayParseError(`play.longNoteOverride: expected one of ${LONG_NOTE_OVERRIDES.join(' | ')}`);
+    parsed.longNoteOverride = play.longNoteOverride;
+  }
+  if (play.longNoteOverrideChangeCount !== undefined)
+    parsed.longNoteOverrideChangeCount = expectNonNegativeInteger(
+      play.longNoteOverrideChangeCount,
+      'play.longNoteOverrideChangeCount',
+    );
   for (const key of ['autoScratch1P', 'autoScratch2P', 'anyKey'] as const) {
     if (play[key] !== undefined) {
       if (typeof play[key] !== 'boolean') throw new ReplayParseError(`play.${key}: expected a boolean`);

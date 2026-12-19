@@ -8,7 +8,7 @@ const facts: RulesetChartFacts = {
   laneMode: '7K',
   lnMode: 1,
   judgeRank: { percent: 75, sourceRank: 2 },
-  notes: { normal: 500, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 500, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
 describe('resolveGaugeShiftLadder', () => {

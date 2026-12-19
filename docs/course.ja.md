@@ -344,6 +344,7 @@ flowchart TD
 - `resolveCourseLaneOptions` は beatoraja の `MusicSelector` と同じくレーンオプションを制限します。`grade` は両サイドと DP の FLIP をオフにし、`grade_mirror` は 1P の MIRROR を残してそのとき 2P も MIRROR、FLIP をオンにします（ほかの選択ではすべてオフ）。`grade_random` は各サイドのランダム系を残します。
 - `isCourseHiSpeedLocked` は `no_speed` を読みます。
 - `applyCourseLongNoteConstraint` は、ロングノートのモードを決めていないステージの譜面にコースの `ln` / `cn` / `hcn` を与えます。
+- `resolveCourseLongNoteOverride` は、この 3 つの制約のどれかがあるコースで [Long Note Override](./play-options-modifiers.ja.md#long-note-override) を AUTO にし、コースの種別を保ちます。
 - LR2 の GRADE コースでは LR2 のリセットも加わります（`resolveLR2GradeCoursePlaySettings`。[LR2 の `.lr2crs`](#lr2-の-lr2crs) を参照）。
 
 ```mermaid

@@ -1,7 +1,9 @@
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import { resolve____RankLabel } from '../ruleset/score.ts';
-import type { RulesetChartFacts } from '../ruleset/facts.ts';
-import { isLongNoteMode } from '@be-music/chart-model';
+import { countJudgmentUnits, mapLongNoteCounts, type RulesetChartFacts } from '../ruleset/facts.ts';
+import { isLongNoteMode, type LongNoteMode } from '@be-music/chart-model';
+import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
+import { hasLegacyLongNoteStructure, hasNativeLongNotes, legacyLongNoteMode } from './legacy-long-notes.ts';
 import { resolveRuleset, type RulesetId } from '../ruleset/index.ts';
 import {
   CLEAR_LAMPS,
@@ -317,11 +319,36 @@ function stageEndsRun(result: ReplayRulesetResult, givenUp: boolean): boolean {
   return isCourseStageFailed(result.ruleset, result.gauge);
 }
 
-/** The judgment notes one stage counts under a ruleset, from a stage log or from an unreached stage's facts. */
-function stageNoteCount(entry: ReplayCourseStageEntry, rulesetId: RulesetId): number {
-  return entry.played
-    ? resolveRulesetConfig(entry.replay, rulesetId).noteCount
-    : resolveRuleset(entry.facts, rulesetId).noteCount;
+/**
+ * The judgments one stage counts under a ruleset, from a stage log or from an unreached stage's facts. The facts hold the
+ * chart's own long notes: the run would have played them as its stages were (`run`, a stage it played), with the Long
+ * Note Override, or with the ruleset's conversion in a run recorded before long notes kept their kind.
+ */
+function stageNoteCount(entry: ReplayCourseStageEntry, rulesetId: RulesetId, run: BeMusicReplay | undefined): number {
+  if (entry.played) return resolveRulesetConfig(entry.replay, rulesetId).noteCount;
+  const { facts } = entry;
+  const modeOf = (mode: LongNoteMode): LongNoteMode =>
+    run === undefined || hasNativeLongNotes(run)
+      ? resolveOverriddenLongNoteMode(run?.play.longNoteOverride ?? 'AUTO', mode)
+      : legacyLongNoteMode(rulesetId, mode);
+  return resolveRuleset({ ...facts, notes: mapLongNoteCounts(facts.notes, modeOf) }, rulesetId).noteCount;
+}
+
+/**
+ * Whether a course run from before long notes kept their kind is judged under `ruleset` with another scoring structure
+ * than a run recorded today ({@link hasLegacyLongNoteStructure}), in a stage it played or in one it never reached.
+ */
+export function hasLegacyCourseLongNoteStructure(courseLog: BeMusicCourseReplay, ruleset: RulesetId): boolean {
+  if (courseLog.nonstop !== undefined) return hasLegacyLongNoteStructure(courseLog.nonstop.replay, ruleset);
+  const run = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
+  if (run.some((replay) => hasLegacyLongNoteStructure(replay, ruleset))) return true;
+  if (run[0] === undefined || hasNativeLongNotes(run[0])) return false;
+  return courseLog.stages.some((entry) => {
+    if (entry.played) return false;
+    const { notes } = entry.facts;
+    const played = mapLongNoteCounts(notes, (mode) => legacyLongNoteMode(ruleset, mode));
+    return countJudgmentUnits(played) !== countJudgmentUnits(notes);
+  });
 }
 
 /**
@@ -364,8 +391,9 @@ export function simulateCourseReplay(
     previousGivenUp = stageLog.play.aborted === true;
     stageResults.push(previous);
   }
+  const run = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : [])).at(0);
   const stageNoteCounts = courseLog.stages.map((entry, index) =>
-    index < stageResults.length ? stageResults[index]!.noteCount : stageNoteCount(entry, options.ruleset),
+    index < stageResults.length ? stageResults[index]!.noteCount : stageNoteCount(entry, options.ruleset, run),
   );
   return aggregateCourseResult(
     stageResults[0]?.ruleset ?? options.ruleset,
@@ -481,7 +509,7 @@ export function createCourseReplay(options: {
   if (played.length > 0 && native.every((result) => result !== undefined)) {
     const ruleset = played[0]!.replay.play.judgeRuleset ?? 'lr2';
     const noteCounts = options.stages.map((entry, index) =>
-      index < native.length ? native[index]!.noteCount : stageNoteCount(entry, ruleset),
+      index < native.length ? native[index]!.noteCount : stageNoteCount(entry, ruleset, played[0]!.replay),
     );
     const pick = played.at(-1)!.replay.play.gauge;
     // A live stage's result is labelled `be-music/native`: sum it under the judge ruleset so its course rules apply (an
@@ -569,6 +597,8 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
         1: expectFiniteNumber(long[1], `${path}.notes.long.1`),
         2: expectFiniteNumber(long[2], `${path}.notes.long.2`),
         3: expectFiniteNumber(long[3], `${path}.notes.long.3`),
+        // Older course replays count their HLNs among the LNs.
+        4: long[4] === undefined ? 0 : expectFiniteNumber(long[4], `${path}.notes.long.4`),
       },
     },
   };

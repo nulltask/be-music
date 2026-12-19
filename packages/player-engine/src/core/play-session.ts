@@ -704,6 +704,7 @@ function assertPracticeOptions(options: Readonly<PlayerOptions>): void {
     (options.battleMode ?? 'OFF') !== 'OFF' ||
     (options.scrollModifier ?? 'OFF') !== 'OFF' ||
     (options.longNoteModifier ?? 'OFF') !== 'OFF' ||
+    (options.longNoteOverride ?? 'AUTO') !== 'AUTO' ||
     (options.mineModifier ?? 'OFF') !== 'OFF' ||
     (options.extraNoteDepth ?? 0) > 0 ||
     options.lr2ExtraMode === true

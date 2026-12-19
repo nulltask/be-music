@@ -1,6 +1,17 @@
 import { RULESET_IDS as ENGINE_RULESET_IDS } from '@be-music/player-engine/ruleset';
 
 /**
+ * Why a stored result is kept but takes no place in a ranking and moves no personal best:
+ *
+ * - `truncated`: the play stopped where its played gauge emptied and this ruleset's would have carried on (ADR 0019);
+ * - `legacy-long-notes`: the play is from before a ruleset stopped changing a chart's long notes, so its score counts
+ *   other judgments than a play of the same chart today (ADR 0063).
+ */
+export const RESULT_OUTCOMES = ['truncated', 'legacy-long-notes'] as const;
+
+export type ResultOutcome = (typeof RESULT_OUTCOMES)[number];
+
+/**
  * The rulesets the Scoreboard scores and ranks every play under, in display order: the one list the API schemas and
  * pages read. A play can be played under any ruleset of the engine ({@link PLAYED_RULESET_IDS}).
  */

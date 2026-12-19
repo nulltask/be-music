@@ -25,6 +25,8 @@ export interface TimedPlayableNote {
   endBeat?: number;
   endSeconds?: number;
   longNoteMode?: LongNoteMode;
+  /** The mode the note had before the Long Note Override changed it to {@link longNoteMode}; absent when it did not. */
+  sourceLongNoteMode?: LongNoteMode;
   /** Added by the source long-note modifier; its effective endpoint is recorded for replay. */
   generatedLongNote?: true;
   visibleUntilBeat?: number;
@@ -169,6 +171,7 @@ function createTimedPlayableNote(
     endBeat,
     endSeconds,
     longNoteMode,
+    sourceLongNoteMode: undefined,
     generatedLongNote: undefined,
     visibleUntilBeat: undefined,
     seconds: note.seconds,

@@ -44,7 +44,8 @@ import {
   type ChartPlaySelection,
   type PreparedPlaybackChartData,
 } from '@be-music/player-engine';
-import { resolveChartPlayProgram } from '@be-music/player-engine/replay';
+import { hasNativeLongNotes, resolveChartPlayProgram } from '@be-music/player-engine/replay';
+import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
   applySevenToNine,
   arrangeChartLanes,
@@ -151,6 +152,7 @@ export interface PlayChartContext {
       | 'judgeRuleset'
       | 'longNoteModifier'
       | 'longNoteRate'
+      | 'longNoteOverride'
       | 'sevenToNinePattern'
       | 'sevenToNineType'
       | 'battleMode'
@@ -563,6 +565,11 @@ function resolvePlaybackPreparation(
     playSide: options.playSide,
     longNoteModifier: play?.longNoteModifier ?? options.longNoteModifier,
     longNoteRate: play?.longNoteRate ?? options.longNoteRate,
+    longNoteOverride: resolvePlayedLongNoteOverride(options),
+    // A replay whose ruleset converted its long notes plays them as it did; a retry is a new play and has none.
+    ...(options.replay !== undefined && !hasNativeLongNotes(options.replay)
+      ? { legacyLongNotes: options.replay.play.judgeRuleset ?? 'lr2' }
+      : {}),
     judgeRuleset: play?.judgeRuleset ?? options.judgeRuleset,
     course: options.course,
     mineModifier: play?.mineModifier ?? lanes.mineModifier,
@@ -613,7 +620,8 @@ function resolvePlaybackPreparation(
               sourceChannel: note.sourceChannel ?? note.channel,
               timeUs: note.timeUs,
               endTimeUs: note.endTimeUs!,
-              lnMode: note.lnMode!,
+              // The mode the addition gave the note, before the Long Note Override.
+              lnMode: note.sourceLNMode ?? note.lnMode!,
             })),
         }
       : {}),
@@ -913,8 +921,8 @@ export function extractChartExtension(chartPath: string | undefined): string | u
 const LONG_NOTE_MODE_VALUES = { LN: 1, CN: 2, HCN: 3 } as const;
 
 /**
- * beatoraja's LN MODE (`PlayerConfig.lnmode`) for a chart whose long-note mode is undefined; a chart (or course)
- * mode takes precedence. A replay applies the effective chart mode it recorded.
+ * beatoraja's LN MODE (`PlayerConfig.lnmode`) for a chart whose long-note mode is undefined, under every ruleset; a
+ * chart (or course) mode takes precedence. A replay applies the effective chart mode it recorded.
  */
 function resolvePlayerLongNoteChart(
   ctx: Pick<PlayChartContext, 'options'>,
@@ -928,6 +936,5 @@ function resolvePlayerLongNoteChart(
       : { ...chart, bmson: { ...chart.bmson, info: { ...chart.bmson.info, lnType: recordedMode } } };
   const mode = ctx.options.longNoteMode ?? 'LN';
   if (mode === 'LN') return chart;
-  if (ctx.options.judgeRuleset !== 'beatoraja') throw new RangeError('LN MODE is available only for beatoraja.');
   return applyUndefinedLongNoteMode(chart, LONG_NOTE_MODE_VALUES[mode]);
 }

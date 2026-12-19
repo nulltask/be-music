@@ -36,6 +36,7 @@ Lane arrangements and chart modifiers follow the implementation named by the sel
 - [LR2 EXTRA MODE](#lr2-extra-mode)
 - [LR2 mania chart options](#lr2-mania-chart-options)
 - [LN MODE](#ln-mode)
+- [Long Note Override](#long-note-override)
 - [SP TO DP, DP-TO-SP and 9-TO-7](#sp-to-dp-dp-to-sp-and-9-to-7)
 - [7 TO 9](#7-to-9)
 - [BATTLE, BATTLE AS and D-BATTLE](#battle-battle-as-and-d-battle)
@@ -308,11 +309,32 @@ Source: OpenLR2 [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555
 
 ## LN MODE
 
-With beatoraja rules, choose **LN MODE (beatoraja)** in the Options dialog: **LONG NOTE** (default), **CHARGE NOTE** or **HELL CHARGE NOTE**. As beatoraja 0.8.9's `lnmode` does, it applies only to charts that leave their long-note mode undefined (no `#LNMODE`, or bmson `ln_type` absent or 0); a chart's own mode and a course's `ln` / `cn` / `hcn` constraint take precedence. It neither adds nor removes long notes. LR2 and AC rules play such charts as LN: they hide the selector, changing to one restores LONG NOTE, and a direct CHARGE NOTE or HELL CHARGE NOTE request fails.
+Under any ruleset, choose **LN MODE (beatoraja)** in the Options dialog: **LONG NOTE** (default), **CHARGE NOTE** or **HELL CHARGE NOTE**. As beatoraja 0.8.9's `lnmode` does, it applies only to charts that leave their long-note mode undefined (no `#LNMODE`, or bmson `ln_type` absent or 0); a chart's own mode and a course's `ln` / `cn` / `hcn` constraint take precedence. It neither adds nor removes long notes. The choice means the same under every ruleset ([ADR 0063](./adr/0063-long-note-kinds.md)).
 
 Replays record the effective mode in `chart.lnMode`, and reopening a replay applies that mode rather than the current selection. beatoraja skins' LN MODE button (308) cycles the three choices. Their LNMODE image shows the player's choice on the select and decide screens, and on the play and result screens the played chart's own mode when it names one. This is a normal play setting, separate from the LN REMOVE and ADD modifiers; its record policy is in [Assist and record policy](./play-options.md#assist-and-record-policy).
 
 Source: beatoraja 0.8.9 [`PlayerConfig`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/PlayerConfig.java#L123). Tracked in [#604](https://github.com/nulltask/be-music/issues/604).
+
+## Long Note Override
+
+Under any ruleset, the Options dialog's **Long Note Override** plays every judged long note as one kind. This is Be-Music's own option.
+
+| Choice             | What it does                                                      |
+| ------------------ | ----------------------------------------------------------------- |
+| **AUTO** (default) | Keeps each note's kind: LN, CN, HCN or HLN as the chart has it    |
+| **FORCE LN**       | LN: one judgment, no gauge ticks                                  |
+| **FORCE CN**       | CN: head and tail judged                                          |
+| **FORCE HCN**      | HCN: head and tail judged, with gauge ticks while the note passes |
+
+- It comes last, after LN MODE and the **Long notes** modifiers, so notes that ADD made follow it too. Notes in every `#CONDITIONAL` branch do as well.
+- Heads, ends, lanes and sounds stay. FREE ZONE, dummy long notes, mines and potions are not touched.
+- The note count, TOTAL's default and the EX-SCORE total are counted again from the kinds played. The chart file, its MD5 and SHA-256 and its fingerprints do not change.
+- The judge ruleset changes neither the option nor its result.
+- A course with an `ln`, `cn` or `hcn` constraint plays at AUTO, and so does PRACTICE.
+- A play in which it changed a note keeps no record and is unranked on the Scoreboard ([Assist and record policy](./play-options.md#assist-and-record-policy)). On a chart that already has only that kind it changes nothing, and the play counts.
+- It is set before a play and cannot be changed during one.
+
+Replays record `play.longNoteOverride`, the number of notes changed, and each changed note's own kind. Opening a replay plays it with its recorded override, whatever is selected.
 
 ## SP TO DP, DP-TO-SP and 9-TO-7
 

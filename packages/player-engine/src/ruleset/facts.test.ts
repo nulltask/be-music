@@ -6,12 +6,17 @@ import { resolvePlugoutDefaultTotal } from './plugout.ts';
 import { GAUGE_JUDGE_BAD, GAUGE_JUDGE_EMPTY_POOR, RulesetGauge } from './gauge.ts';
 import {
   countBaseNotes,
+  countJudgmentUnits,
+  DEFAULT_LONG_NOTE_TICK,
+  mapLongNoteCounts,
+  RULESET_IDS,
   createEmptyRulesetNoteCounts,
   resolveBeatorajaDefaultTotal,
   resolveLR2DefaultTotal,
   resolveRuleset,
   rulesetChartFactsFromChart,
   type RulesetChartFacts,
+  type RulesetId,
 } from './index.ts';
 
 function facts(overrides: Partial<RulesetChartFacts> = {}): RulesetChartFacts {
@@ -27,18 +32,37 @@ function facts(overrides: Partial<RulesetChartFacts> = {}): RulesetChartFacts {
 
 describe('ruleset/facts', () => {
   test('countBaseNotes counts every long note once', () => {
-    expect(countBaseNotes({ normal: 10, long: { 1: 2, 2: 3, 3: 4 } })).toBe(19);
+    expect(countBaseNotes({ normal: 10, long: { 1: 2, 2: 3, 3: 4, 4: 0 } })).toBe(19);
     expect(countBaseNotes(createEmptyRulesetNoteCounts())).toBe(0);
   });
 
-  test('judgment-note count follows each ruleset long-note style', () => {
-    const chart = facts({ notes: { normal: 10, long: { 1: 1, 2: 1, 3: 1 } } });
-    // LR2 plays every long as an LN → one judgment each.
-    expect(resolveRuleset(chart, 'lr2').noteCount).toBe(13);
-    // beatoraja honours the chart mode → LN 1, CN 2, HCN 2.
-    expect(resolveRuleset(chart, 'beatoraja').noteCount).toBe(15);
-    // That-Which-Must-Not-Be-Named plays every long as a charge note → head + tail each.
-    expect(resolveRuleset(chart, '____').noteCount).toBe(16);
+  // ADR 0063: the kinds decide the judgments. It was 13 under LR2, 15 under beatoraja and 16 under AC for one chart.
+  test('the judgment count follows the long-note kinds, the same under every ruleset', () => {
+    const notes = { normal: 10, long: { 1: 1, 2: 1, 3: 1, 4: 1 } };
+    expect(countJudgmentUnits(notes)).toBe(16);
+    expect(countBaseNotes(notes)).toBe(14);
+    for (const ruleset of RULESET_IDS) expect(resolveRuleset(facts({ notes }), ruleset).noteCount, ruleset).toBe(16);
+  });
+
+  test('mapLongNoteCounts moves each long note to the mode it is given', () => {
+    const notes = { normal: 10, long: { 1: 1, 2: 2, 3: 3, 4: 4 } };
+    expect(mapLongNoteCounts(notes, () => 2)).toEqual({ normal: 10, long: { 1: 0, 2: 10, 3: 0, 4: 0 } });
+    expect(mapLongNoteCounts(notes, (mode) => mode)).toEqual(notes);
+  });
+
+  test("LR2's default TOTAL and gauge recovery scale by the judgments a charge note yields", () => {
+    const charge = resolveRuleset(facts({ notes: { normal: 100, long: { 1: 0, 2: 100, 3: 0, 4: 0 } } }), 'lr2');
+    const taps = resolveRuleset(facts({ notes: { normal: 300, long: { 1: 0, 2: 0, 3: 0, 4: 0 } } }), 'lr2');
+    expect(charge.effectiveTotal).toBe(taps.effectiveTotal);
+    expect(charge.gauge).toEqual(taps.gauge);
+  });
+
+  test('every ruleset ticks a passing HCN or HLN: its own values, or the shared ones', () => {
+    const tickOf = (ruleset: RulesetId) => resolveRuleset(facts(), ruleset).hcnTick;
+    expect(tickOf('lr2')).toEqual(DEFAULT_LONG_NOTE_TICK);
+    expect(tickOf('beatoraja')).toEqual(DEFAULT_LONG_NOTE_TICK);
+    expect(tickOf('____')).toEqual({ heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 });
+    expect(tickOf('plugout')).toEqual({ heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 });
   });
 
   test('selectedGauge maps the LR2-family pick onto each ruleset line-up', () => {
@@ -293,13 +317,13 @@ describe('ruleset chart-facts adapters agree', () => {
   });
 });
 
-describe('beatoraja TOTAL counts charge tails', () => {
+describe('LR2 and beatoraja TOTAL counts charge tails', () => {
   test.each([
-    [{ normal: 100, long: { 1: 0, 2: 0, 3: 0 } }, 100],
-    [{ normal: 0, long: { 1: 100, 2: 0, 3: 0 } }, 100],
-    [{ normal: 0, long: { 1: 0, 2: 100, 3: 0 } }, 200],
-    [{ normal: 0, long: { 1: 0, 2: 0, 3: 100 } }, 200],
-    [{ normal: 100, long: { 1: 100, 2: 200, 3: 100 } }, 800],
+    [{ normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } }, 100],
+    [{ normal: 0, long: { 1: 100, 2: 0, 3: 0, 4: 0 } }, 100],
+    [{ normal: 0, long: { 1: 0, 2: 100, 3: 0, 4: 0 } }, 200],
+    [{ normal: 0, long: { 1: 0, 2: 0, 3: 100, 4: 0 } }, 200],
+    [{ normal: 100, long: { 1: 100, 2: 200, 3: 100, 4: 0 } }, 800],
   ] as const)('uses every judgment note for recovery: %j', (notes, count) => {
     const chart = facts({ notes, total: 165 });
     const rule = resolveRuleset(chart, 'beatoraja');
@@ -311,17 +335,17 @@ describe('beatoraja TOTAL counts charge tails', () => {
       6,
     );
     const lr2 = resolveRuleset(chart, 'lr2');
-    expect(lr2.noteCount).toBe(countBaseNotes(notes));
-    expect(lr2.gauge.values[0]).toBe(Math.fround(165 / countBaseNotes(notes)));
+    expect(lr2.noteCount).toBe(count);
+    expect(lr2.gauge.values[0]).toBe(Math.fround(165 / count));
   });
 
   test('uses judgment notes for default TOTAL and bmson percentage TOTAL', () => {
-    const notes = { normal: 0, long: { 1: 0, 2: 500, 3: 0 } };
+    const notes = { normal: 0, long: { 1: 0, 2: 500, 3: 0, 4: 0 } };
     expect(resolveRuleset(facts({ notes }), 'beatoraja').effectiveTotal).toBe(resolveBeatorajaDefaultTotal(1000));
     expect(resolveRuleset(facts({ notes, sourceFormat: 'bmson', total: 150 }), 'beatoraja').effectiveTotal).toBe(
       resolveBeatorajaDefaultTotal(1000) * 1.5,
     );
-    expect(resolveRuleset(facts({ notes }), 'lr2').effectiveTotal).toBe(Math.trunc(resolveLR2DefaultTotal(500)));
+    expect(resolveRuleset(facts({ notes }), 'lr2').effectiveTotal).toBe(Math.trunc(resolveLR2DefaultTotal(1000)));
   });
 });
 

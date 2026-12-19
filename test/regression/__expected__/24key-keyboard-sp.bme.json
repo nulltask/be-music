@@ -566,7 +566,7 @@
             "fast": 0,
             "slow": 0,
             "exScore": 0,
-            "noteCount": 104,
+            "noteCount": 100,
             "maxCombo": 0,
             "djLevel": "F",
             "gauge": {
@@ -588,7 +588,7 @@
             "fast": 0,
             "slow": 0,
             "exScore": 0,
-            "noteCount": 104,
+            "noteCount": 100,
             "maxCombo": 0,
             "djLevel": "F",
             "gauge": {
@@ -652,7 +652,7 @@
               }
             },
             "____": {
-              "total": 104,
+              "total": 100,
               "perfect": 0,
               "fast": 0,
               "slow": 0,
@@ -729,7 +729,7 @@
           "____": {
             "ruleset": "____/0",
             "judge": {
-              "pgreat": 104,
+              "pgreat": 100,
               "great": 0,
               "good": 0,
               "bad": 0,
@@ -738,9 +738,9 @@
             },
             "fast": 0,
             "slow": 0,
-            "exScore": 208,
-            "noteCount": 104,
-            "maxCombo": 104,
+            "exScore": 200,
+            "noteCount": 100,
+            "maxCombo": 100,
             "djLevel": "AAA",
             "gauge": {
               "type": "NORMAL",
@@ -751,7 +751,7 @@
           "plugout": {
             "ruleset": "plugout/0",
             "judge": {
-              "pgreat": 104,
+              "pgreat": 100,
               "great": 0,
               "good": 0,
               "bad": 0,
@@ -760,9 +760,9 @@
             },
             "fast": 0,
             "slow": 0,
-            "exScore": 208,
-            "noteCount": 104,
-            "maxCombo": 104,
+            "exScore": 200,
+            "noteCount": 100,
+            "maxCombo": 100,
             "djLevel": "AAA",
             "gauge": {
               "type": "NORMAL",
@@ -825,8 +825,8 @@
               }
             },
             "____": {
-              "total": 104,
-              "perfect": 104,
+              "total": 100,
+              "perfect": 100,
               "fast": 0,
               "slow": 0,
               "great": 0,
@@ -834,10 +834,10 @@
               "bad": 0,
               "poor": 0,
               "emptyPoor": 0,
-              "exScore": 208,
-              "score": 208,
-              "combo": 104,
-              "maxCombo": 104,
+              "exScore": 200,
+              "score": 200,
+              "combo": 100,
+              "maxCombo": 100,
               "gauge": {
                 "current": 100,
                 "max": 100,
@@ -902,7 +902,7 @@
           "____": {
             "ruleset": "____/0",
             "judge": {
-              "pgreat": 36,
+              "pgreat": 33,
               "great": 21,
               "good": 21,
               "bad": 11,
@@ -911,10 +911,10 @@
             },
             "fast": 20,
             "slow": 22,
-            "exScore": 93,
-            "noteCount": 104,
+            "exScore": 87,
+            "noteCount": 100,
             "maxCombo": 22,
-            "djLevel": "C",
+            "djLevel": "D",
             "gauge": {
               "type": "NORMAL",
               "final": 70,
@@ -924,7 +924,7 @@
           "plugout": {
             "ruleset": "plugout/0",
             "judge": {
-              "pgreat": 36,
+              "pgreat": 33,
               "great": 21,
               "good": 21,
               "bad": 11,
@@ -933,16 +933,16 @@
             },
             "fast": 20,
             "slow": 22,
-            "exScore": 93,
-            "noteCount": 104,
+            "exScore": 87,
+            "noteCount": 100,
             "maxCombo": 22,
-            "djLevel": "C",
+            "djLevel": "D",
             "gauge": {
               "type": "NORMAL",
               "final": 59,
               "cleared": false
             },
-            "score": 49759
+            "score": 48750
           },
           "engine": {
             "lr2": {
@@ -998,8 +998,8 @@
               }
             },
             "____": {
-              "total": 104,
-              "perfect": 36,
+              "total": 100,
+              "perfect": 33,
               "fast": 20,
               "slow": 22,
               "great": 21,
@@ -1007,8 +1007,8 @@
               "bad": 11,
               "poor": 14,
               "emptyPoor": 0,
-              "exScore": 93,
-              "score": 93,
+              "exScore": 87,
+              "score": 87,
               "combo": 0,
               "maxCombo": 22,
               "gauge": {

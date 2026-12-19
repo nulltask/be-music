@@ -9,7 +9,7 @@ const facts: RulesetChartFacts = {
   lnMode: 1,
   judgeRank: { percent: 75, sourceRank: 2 },
   total: 300,
-  notes: { normal: 500, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 500, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
 describe('gauge picks', () => {
@@ -70,16 +70,20 @@ describe('resolveRuleset with a source-qualified gauge', () => {
     expect(crossed.id).toBe(native.id);
     expect(crossed.windows).toEqual(native.windows);
     expect(crossed.mineTrigger).toBe(native.mineTrigger);
-    expect(crossed.longNoteStyle).toBe(native.longNoteStyle);
+    expect(crossed.hcnTick).toEqual(native.hcnTick);
     expect(crossed.noteCount).toBe(native.noteCount);
   });
 
   test('the gauge scales over the judgments the judge ruleset issues, so PGREATs still recover the source’s TOTAL', () => {
-    // 100 taps and 100 charge notes: 200 judgments under LR2, 300 under That-Which-Must-Not-Be-Named.
-    const charge: RulesetChartFacts = { ...facts, lnMode: 2, notes: { normal: 100, long: { 1: 0, 2: 100, 3: 0 } } };
+    // 100 taps and 100 charge notes: 300 judgments under every ruleset, LR2 included.
+    const charge: RulesetChartFacts = {
+      ...facts,
+      lnMode: 2,
+      notes: { normal: 100, long: { 1: 0, 2: 100, 3: 0, 4: 0 } },
+    };
     const own = resolveRuleset(charge, 'lr2', { selectedGauge: 'GROOVE' });
     const crossed = resolveRuleset(charge, '____', { selectedGauge: 'lr2:GROOVE' });
-    expect(own.noteCount).toBe(200);
+    expect(own.noteCount).toBe(300);
     expect(crossed.noteCount).toBe(300);
     expect(own.gauge.values[0] * own.noteCount).toBeCloseTo(300);
     expect(crossed.gauge.values[0] * crossed.noteCount).toBeCloseTo(300);

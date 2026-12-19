@@ -56,7 +56,7 @@ const CHART: RulesetChartFacts = {
   laneMode: '7',
   lnMode: 1,
   judgeRank: { percent: 100, sourceRank: 3 },
-  notes: { normal: 10, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 10, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
 test('beatoraja applies key rates to notes and both LN ends, scratch rates to scratch heads', () => {

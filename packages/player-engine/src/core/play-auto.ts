@@ -13,7 +13,7 @@ import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import {
   insertPendingAutoLongNote,
   resolveLongNoteEndSeconds,
-  resolveRulesetLongNoteMode,
+  resolvePlayableLongNoteMode,
   toUILongNoteMode,
 } from './judge-rules.ts';
 import { printLaneMap, writePlayableSampleTriggerEventLog } from './engine-trace.ts';
@@ -92,11 +92,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     if (autoJudge.pendingLongNotes.length === 0) return empty;
     const lanes: PlayerHCNLaneState[] = [];
     for (const { note, endSeconds } of autoJudge.pendingLongNotes) {
-      if (
-        seconds >= note.seconds &&
-        seconds < endSeconds &&
-        hasHellChargeTicks(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note))
-      ) {
+      if (seconds >= note.seconds && seconds < endSeconds && hasHellChargeTicks(resolvePlayableLongNoteMode(note))) {
         lanes.push({ channel: note.channel, gaining: true });
       }
     }
@@ -173,7 +169,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
         channel: note.channel,
         beat: note.beat,
         endBeat: typeof note.endBeat === 'number' && note.endBeat > note.beat ? note.endBeat : undefined,
-        mode: toUILongNoteMode(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) ?? 2),
+        mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
       })),
     };
   };

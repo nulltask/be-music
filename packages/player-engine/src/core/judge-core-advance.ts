@@ -15,7 +15,7 @@ import {
   resolveLongNoteEndSeconds,
   resolveLongNoteEarlyReleaseJudge,
   resolveManualTimedJudge,
-  resolveRulesetLongNoteMode,
+  resolvePlayableLongNoteMode,
   toUILongNoteMode,
   type PendingAutoLongNoteState,
   type TimedManualJudge,
@@ -494,7 +494,7 @@ function startAutoScratchNote(
       endSeconds,
     });
     insertPendingAutoLongNote(state.pendingAutoScratchLongNotes, note, endSeconds);
-    if (longNoteScoresTail(config.ruleset.longNoteStyle, note)) {
+    if (longNoteScoresTail(note)) {
       // Charge modes judge the head and the tail separately: auto scratch clears the head now, the tail at the tail
       // (beatoraja's autoplay).
       applyAutoPerfect(state, note.channel, referenceSeconds, emit);
@@ -505,7 +505,7 @@ function startAutoScratchNote(
         kind: 'long-note-start',
         channel: note.channel,
         beat: note.beat,
-        mode: toUILongNoteMode(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) ?? 2),
+        mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
       },
     });
     return;
@@ -741,7 +741,7 @@ export function startHCNPassing(
 ): void {
   const { config } = state;
   const endSeconds = resolveLongNoteEndSeconds(note);
-  if (endSeconds === undefined || !hasHellChargeTicks(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note))) {
+  if (endSeconds === undefined || !hasHellChargeTicks(resolvePlayableLongNoteMode(note))) {
     return;
   }
   if (config.autoScratch && (config.autoScratchChannels ?? config.scratchChannels).has(note.channel)) {

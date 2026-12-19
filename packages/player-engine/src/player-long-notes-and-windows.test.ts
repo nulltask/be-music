@@ -59,10 +59,9 @@ describe('player', () => {
       ]),
     });
 
-    expect(summary.total).toBe(1);
-    expect(summary.perfect).toBe(0);
-    expect(summary.great).toBe(0);
-    expect(summary.good).toBe(0);
+    // The CN's head is judged on the press; its tail, never reached, is a miss. (LR2 used to play it as an LN.)
+    expect(summary.total).toBe(2);
+    expect(summary.perfect + summary.great).toBe(1);
     expect(summary.bad + summary.poor).toBe(1);
   });
 
@@ -179,9 +178,8 @@ describe('player', () => {
     expect(hcn.summary.gauge?.current).toBeCloseTo(91);
   });
 
-  test('player: LR2 plays every long note as an LN, whatever #LNMODE says', async () => {
-    // `longNoteStyle: 'ln'` — LR2 has neither CN nor HCN, so a `#LNMODE 3` chart is one deferred judgment with no
-    // hold-drain, exactly like a `#LNMODE 1` chart.
+  // ADR 0063: LR2 used to play this HCN as an LN, one judgment; a ruleset no longer changes a chart's long notes.
+  test('player: an HCN is judged at its head and its tail under LR2 too', async () => {
     const summary = await manualPlay(createLNOBJLongNoteChart(3), {
       speed: 1,
       leadInMs: 0,
@@ -193,8 +191,8 @@ describe('player', () => {
       ]),
     });
 
-    expect(summary.total).toBe(1);
-    expect(summary.perfect + summary.great + summary.good + summary.bad + summary.poor).toBe(1);
+    expect(summary.total).toBe(2);
+    expect(summary.perfect + summary.great + summary.good + summary.bad + summary.poor).toBe(2);
   });
 
   test('player: no-TUI logs long-note, gauge, combo, sample-stop, and result events', async () => {
@@ -205,7 +203,7 @@ describe('player', () => {
       leadInMs: 0,
       audio: false,
       tui: false,
-      // The hold-drain ticks this asserts on are an HCN mechanic, which only beatoraja runs.
+      // The hold-drain ticks this asserts on are beatoraja's.
       judgeRuleset: 'beatoraja',
       writeOutput: (text) => {
         output.push(text);

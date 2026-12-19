@@ -85,13 +85,24 @@ Of several `text_events`, `judge_rank_events` or `speed_events` on one pulse, th
 
 An HLN is a long note with one judgment and no tail: letting go before the end costs nothing, and the note keeps the judgment of its head. Like an HCN, it moves the gauge while it passes the judgment line, up while its lane is held and down while it is not, and after it has been let go only a key that is down makes it gain. `#LNMODE 4` makes every long note of the chart one; `#HLNOBJ` makes one of the long note it ends.
 
-| Ruleset                      | How an HLN plays                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| LR2                          | As an LN, early release included: LR2 rules have no gauge ticks to give it. **[I]**    |
-| beatoraja                    | As above: the head judgment alone, kept on an early release, with the HCN gauge ticks. |
-| That-Which-Must-Not-Be-Named | As an HCN. **[I]**                                                                     |
+An HLN plays this way under every Be-Music ruleset ([ADR 0063](../adr/0063-long-note-kinds.md)). Only the judgment windows and the size of a tick are the ruleset's:
+
+| Ruleset                               | Gauge tick                                                                                |
+| ------------------------------------- | ----------------------------------------------------------------------------------------- |
+| LR2                                   | Supplied: half a GREAT up and half a BAD down on LR2's gauge, as LR2 has no tick. **[I]** |
+| beatoraja                             | The HCN tick: half a GREAT up and half a BAD down.                                        |
+| That-Which-Must-Not-Be-Named, plugout | Supplied from the ruleset's HCN: a PGREAT up and an empty POOR down. **[I]**              |
 
 KaleidBeat plays an HLN the same way in each of its judge modes. It is counted as one note, like an LN, and drawn as an HCN. A replay records the mode as `lnMode: 4`.
+
+[bmz-player](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/docs/kaleid.md#hlnの状態遷移), which follows the KaleidBeat extensions of ED-rian (a build of LR2oraja Endless Dream), agrees on the single judgment, the ticks to the end point, a press again that scores nothing more, and a scratch HLN that is no back-spin scratch. It differs in one point:
+
+| Let go early                 | KaleidBeat, Be-Music       | bmz-player                                                                         |
+| ---------------------------- | -------------------------- | ---------------------------------------------------------------------------------- |
+| The note's judgment          | The head's, whatever comes | The head and the release combined by the LN rule, so an early release can be a BAD |
+| A press again before the end | Only the gauge gains again | Within the release margin it also takes the release back                           |
+
+Be-Music follows KaleidBeat. ED-rian itself was not read; its behaviour here is as bmz-player describes it.
 
 ## Potion notes
 
@@ -133,7 +144,7 @@ KaleidBeat's skins can give each long-note mode its own images and draw a potion
 - These commands have no DST of their own: they are drawn in the lane `#DST_NOTE` places, as the LN images are. Be-Music reads `#DST_POTION` and draws a potion in that lane too. **[I]**
 - Each part falls back on its own: CN and HCN to LN, HLN to HCN and then LN. A skin that defines only `#SRC_CN_BODY` draws a CN's start and end with the LN images. A skin with none of them draws every long note with the LN images, as before.
 - Under auto scratch the `#SRC_AUTO_LN_*` images come first.
-- The family is the mode the note plays in under the selected ruleset: an LR2 play draws every long note with the LN images, and an HLN played as a hell charge note takes the HLN images.
+- The family is the kind the note plays in, after the Long Note Override. It is the same under every ruleset.
 - Where the state image of a body is missing, Be-Music draws that family's plain body before falling back to the next family: a re-pressed body falls back to the held image and a draining one to the image of a body not held. **[I]**
 - A potion takes `#SRC_POTION`, or in a beatoraja skin the note set's `potion` image. Without one it is drawn with the mine image in inverted colours, which keep their alpha.
 - The built-in skins have no potion image: they draw a potion as their mine in inverted colours, a cyan bar where the mine is red.

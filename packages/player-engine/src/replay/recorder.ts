@@ -14,6 +14,8 @@ import type { LR2ExtraLevel } from '../core/lr2-extra-lanes.ts';
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { ScrollModifier } from '../core/scroll-modifier.ts';
 import type { LongNoteModifier } from '../core/long-note-modifier.ts';
+import type { LongNoteOverride } from '../core/long-note-override.ts';
+import { LONG_NOTE_SEMANTICS } from './legacy-long-notes.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
 import type { MineModifier } from '../core/mine-modifier.ts';
 import type { ScratchSpin } from '../core/scratch-spin.ts';
@@ -109,6 +111,9 @@ export interface ReplayRecorderPlaySettings {
   /** Actual source conversions, including overwritten additions; independent of record policy. */
   extraNoteChangeCount?: number;
   longNoteModifierChangeCount?: number;
+  /** See `ReplayPlay.longNoteOverride`. */
+  longNoteOverride?: LongNoteOverride;
+  longNoteOverrideChangeCount?: number;
   mineModifier?: MineModifier;
   scrollModifier?: ScrollModifier;
   scrollSection?: number;
@@ -370,6 +375,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
         mode: options.play.mode,
         autoScratch: options.play.autoScratch,
         gauge: options.play.gauge ?? 'GROOVE',
+        longNoteSemantics: LONG_NOTE_SEMANTICS,
       };
       if (secondPlayer !== undefined) play.gauge2P = secondPlayer.gauge;
       if (options.play.randomLane !== undefined) play.randomLane = options.play.randomLane;
@@ -459,6 +465,9 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (options.play.longNoteModifierChangeCount !== undefined)
         play.longNoteModifierChangeCount = options.play.longNoteModifierChangeCount;
       if (options.play.longNoteModifier !== undefined) play.longNoteModifier = options.play.longNoteModifier;
+      if (options.play.longNoteOverride !== undefined) play.longNoteOverride = options.play.longNoteOverride;
+      if (options.play.longNoteOverrideChangeCount !== undefined)
+        play.longNoteOverrideChangeCount = options.play.longNoteOverrideChangeCount;
       if (options.play.autoScratch1P !== undefined) play.autoScratch1P = options.play.autoScratch1P;
       if (options.play.autoScratch2P !== undefined) play.autoScratch2P = options.play.autoScratch2P;
       if (options.play.anyKey === true) play.anyKey = true;
@@ -542,6 +551,7 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
       entry.endTimeUs = secondsToMicroseconds(note.endSeconds!);
       if (!isFreeZone) {
         entry.lnMode = note.longNoteMode ?? chartLNMode;
+        if (note.sourceLongNoteMode !== undefined) entry.sourceLNMode = note.sourceLongNoteMode;
         if (note.generatedLongNote) entry.generatedLongNote = true;
       }
     }

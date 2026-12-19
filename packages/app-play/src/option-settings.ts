@@ -177,6 +177,7 @@ export interface OptionSettings {
   judgeAlgorithm: PlayerGUIState['judgeAlgorithm'];
   longNoteModifier: PlayerGUIState['longNoteModifier'];
   longNoteRate: number;
+  longNoteOverride: PlayerGUIState['longNoteOverride'];
   extraNoteDepth: number;
   extraNoteScratch: boolean;
   sevenToNinePattern: PlayerGUIState['sevenToNinePattern'];
@@ -553,6 +554,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'extraNoteScratch', resolvePlayOptionValue('extraNoteScratch', raw.extraNoteScratch));
   assign(settings, 'longNoteRate', resolvePlayOptionValue('longNoteRate', raw.longNoteRate));
   assign(settings, 'longNoteModifier', resolvePlayOptionValue('longNoteModifier', raw.longNoteModifier));
+  assign(settings, 'longNoteOverride', resolvePlayOptionValue('longNoteOverride', raw.longNoteOverride));
   assign(settings, 'autoScratch1P', booleanOf(raw.autoScratch1P));
   assign(settings, 'autoScratch2P', booleanOf(raw.autoScratch2P));
   assign(settings, 'anyKey', booleanOf(raw.anyKey));
@@ -865,6 +867,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('judgeAlgorithm');
   assignState('longNoteModifier');
   assignState('longNoteRate');
+  assignState('longNoteOverride');
   assignState('sevenToNinePattern');
   assignState('sevenToNineType');
   assignState('battleMode');
@@ -1060,6 +1063,7 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
     judgeAlgorithm: state.judgeAlgorithm,
     longNoteModifier: state.longNoteModifier,
     longNoteRate: state.longNoteRate,
+    longNoteOverride: state.longNoteOverride,
     sevenToNinePattern: state.sevenToNinePattern,
     sevenToNineType: state.sevenToNineType,
     battleMode: state.battleMode,

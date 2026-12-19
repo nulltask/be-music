@@ -844,9 +844,9 @@ describe('player', () => {
       audio: false,
       createUIRuntime: createLongNoteCommandRecorder(lr2Commands),
     });
-    // LR2 plays every long note as an LN, whatever `#LNMODE` says.
+    // LR2 plays the CN `#LNMODE 2` asks for.
     expect(lr2Commands).toEqual([
-      { kind: 'long-note-start', channel: '11', beat: 4, mode: 'ln' },
+      { kind: 'long-note-start', channel: '11', beat: 4, mode: 'cn' },
       { kind: 'long-note-end', channel: '11', outcome: 'complete' },
     ]);
 
@@ -947,7 +947,7 @@ describe('player', () => {
       if (!(error instanceof PlayerInterruptedError)) throw error;
     });
     expect(manualInfos).toHaveLength(1);
-    expect(manualInfos[0]).toMatchObject({ id: 'beatoraja/0', rulesetId: 'beatoraja', longNoteStyle: 'per-note' });
+    expect(manualInfos[0]).toMatchObject({ id: 'beatoraja/0', rulesetId: 'beatoraja' });
     const [lateBoundUs, earlyBoundUs] = manualInfos[0]!.windows.note.judges[0];
     expect(lateBoundUs).toBeLessThan(0);
     expect(earlyBoundUs).toBeGreaterThan(0);
@@ -964,7 +964,7 @@ describe('player', () => {
       onRulesetResolved: (info) => autoInfos.push(info),
     });
     expect(autoInfos).toHaveLength(1);
-    expect(autoInfos[0]).toMatchObject({ id: 'lr2/0', rulesetId: 'lr2', longNoteStyle: 'ln' });
+    expect(autoInfos[0]).toMatchObject({ id: 'lr2/0', rulesetId: 'lr2' });
     expect(autoInfos[0]!.windows.note.judges[3][1]).toBe(300_000);
   });
 

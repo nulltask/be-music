@@ -42,6 +42,7 @@ describe('play note shapes', () => {
       'endBeat',
       'endSeconds',
       'longNoteMode',
+      'sourceLongNoteMode',
       'generatedLongNote',
       'visibleUntilBeat',
       'seconds',

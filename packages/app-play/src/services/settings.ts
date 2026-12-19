@@ -355,6 +355,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     judgeAlgorithm: optionDefault('judgeAlgorithm'),
     longNoteModifier: optionDefault('longNoteModifier'),
     longNoteRate: optionDefault('longNoteRate'),
+    longNoteOverride: optionDefault('longNoteOverride'),
     sevenToNinePattern: optionDefault('sevenToNinePattern'),
     sevenToNineType: optionDefault('sevenToNineType'),
     battleMode: optionDefault('battleMode'),

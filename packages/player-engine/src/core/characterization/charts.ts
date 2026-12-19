@@ -52,7 +52,7 @@ export function basicChart(): BeMusicJSON {
  * Long notes (`#LNTYPE 1`) under `#LNMODE lnMode` (none: the chart leaves it to the ruleset): 11 from 0.5 to 1.5,
  * 12 from 1.0 to 2.0, a tap on 13 @ 1.25, scratch 16 from 2.0 to 2.5, 14 from 2.5 to 3.5 and a tap on 15 @ 3.5.
  */
-export function longNoteChart(lnMode?: 1 | 2 | 3): BeMusicJSON {
+export function longNoteChart(lnMode?: 1 | 2 | 3 | 4): BeMusicJSON {
   return bms(
     ...header(`long notes${lnMode === undefined ? '' : ` LNMODE ${lnMode}`}`, '#LNTYPE 1'),
     ...(lnMode === undefined ? [] : [`#LNMODE ${lnMode}`]),

@@ -1118,3 +1118,24 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   ).toThrow(/defaultBranch/);
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
 });
+
+test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {
+  const replay = makeReplay();
+  replay.play.longNoteSemantics = 1;
+  replay.play.longNoteOverride = 'FORCE_CN';
+  replay.play.longNoteOverrideChangeCount = 1;
+  replay.chart.notes = [
+    { id: 0, channel: '11', timeUs: 1_000_000, type: 'long', endTimeUs: 1_500_000, lnMode: 2, sourceLNMode: 4 },
+  ];
+  const parsed = parseReplay(serializeReplay(replay));
+  expect(parsed.play).toMatchObject({
+    longNoteSemantics: 1,
+    longNoteOverride: 'FORCE_CN',
+    longNoteOverrideChangeCount: 1,
+  });
+  expect(parsed.chart.notes).toEqual(replay.chart.notes);
+  for (const bad of [{ longNoteSemantics: 2 }, { longNoteOverride: 'FORCE_HLN' }, { longNoteOverrideChangeCount: -1 }])
+    expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, ...bad } }))).toThrow(
+      ReplayParseError,
+    );
+});
