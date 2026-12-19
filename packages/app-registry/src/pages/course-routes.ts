@@ -18,6 +18,7 @@ import {
   changeCourseVisibility,
 } from '../courses/courses.ts';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
+import { playCourseURL } from '../browse/browse.ts';
 import { listedChartLinks } from '../browse/chart-links.ts';
 import { constraintsForKind } from '../courses/definition.ts';
 import { parseStageLines, parseTrophyLines } from '../courses/form.ts';
@@ -247,6 +248,7 @@ export function mountCoursePages(pages: Hono<AppEnv>): void {
         issuer: c.env.AUTH_ISSUER,
         course,
         addURL: libraryAddURL(c, 'course', course.id),
+        playURL: playCourseURL(c, course.id),
         chartLinks,
         scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
         rankedCharts: new Set(summaries.keys()),
