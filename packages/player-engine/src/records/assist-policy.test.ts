@@ -42,6 +42,16 @@ describe('classifyReplayAssists', () => {
     expect(classOf({ randomLane: { p1: 'SYNCHRONIZE-RANDOM' } })).toBe('none');
   });
 
+  test('the Long Note Override keeps no record once it changed a note, and only then', () => {
+    expect(classifyReplayAssists(replay({ longNoteOverride: 'FORCE_HCN', longNoteOverrideChangeCount: 3 }))).toEqual([
+      { option: 'long-note-override:FORCE_HCN', source: 'be-music', assistClass: 'no-save' },
+    ]);
+    expect(classOf({ longNoteOverride: 'FORCE_HCN' })).toBe('none');
+    // An added CN is an assist by the kind the modifier gave it, whatever the override made of it.
+    const added = { notes: [note('11', { type: 'long', generatedLongNote: true, lnMode: 1, sourceLNMode: 2 })] };
+    expect(classOf({ longNoteModifier: 'ADD_CN', longNoteModifierChangeCount: 1 }, added)).toBe('assist');
+  });
+
   test('a 2P lane option counts only on a chart with a 2P side, except LR2 own (#1080)', () => {
     // beatoraja builds its 2P modifier only for a two-player mode; an SP chart arranges nothing on 2P.
     for (const p2 of ['SPIRAL', 'H-RANDOM', 'ALL-SCR', 'RANDOM-EX', 'beatoraja:CONVERGE'])

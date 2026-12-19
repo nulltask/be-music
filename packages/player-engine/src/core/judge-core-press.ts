@@ -20,7 +20,7 @@ import {
   RULESET_JUDGE_KINDS,
   resolveLongNoteEarlyReleaseJudge,
   resolveManualTimedJudge,
-  resolveRulesetLongNoteMode,
+  resolvePlayableLongNoteMode,
   toUILongNoteMode,
 } from './judge-rules.ts';
 import {
@@ -114,11 +114,11 @@ function forEachReachableNote(
     }
     const playedMode =
       typeof note.endSeconds === 'number' && note.endSeconds > note.seconds
-        ? resolveRulesetLongNoteMode(ruleset.longNoteStyle, note)
+        ? resolvePlayableLongNoteMode(note)
         : undefined;
     if (ignoresLateLongNoteHeadBad(ruleset, judge, note.seconds < nowSec, playedMode)) {
-      // LR2: a long-note head has no LATE bad — the press falls through to whatever else is in reach. The mode is the
-      // one the ruleset plays, not the chart's `#LNMODE`: LR2 plays a `#LNMODE 2` note as a plain LN too.
+      // LR2: a long-note head has no LATE bad — the press falls through to whatever else is in reach. That
+      // covers the notes with an LN's single judgment; a CN or HCN head keeps its late BAD.
       continue;
     }
     visit(note, {
@@ -461,7 +461,7 @@ export function handleLanePress(
   notePlugoutLaneJudged(state, channel, candidate);
   const endSeconds = candidate.endSeconds;
   if (typeof endSeconds === 'number' && Number.isFinite(endSeconds) && endSeconds > candidate.seconds) {
-    const longNoteMode = resolveRulesetLongNoteMode(ruleset.longNoteStyle, candidate);
+    const longNoteMode = resolvePlayableLongNoteMode(candidate);
     emit({
       kind: 'long-note',
       seconds: nowSec,

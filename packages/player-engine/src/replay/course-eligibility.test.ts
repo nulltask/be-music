@@ -10,7 +10,7 @@ const FACTS: RulesetChartFacts = {
   laneMode: '7keys',
   lnMode: 1,
   judgeRank: { percent: 75 },
-  notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
 function stage(fingerprint: string, play: Partial<BeMusicReplay['play']> = {}): ReplayCourseStageEntry {

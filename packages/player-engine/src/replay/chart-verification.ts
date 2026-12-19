@@ -1,6 +1,7 @@
 import { getPlayModeLayouts, type ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
+import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
 import { isReplayDefaultNote, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
 
@@ -610,6 +611,9 @@ function checkNotes(
   );
   // What the long-note modifier changed: tails removed, or long notes generated on charted taps.
   let changed = 0;
+  // What the Long Note Override changed: each changed note keeps the mode it had, which is what the document is held to.
+  let overridden = 0;
+  const override = play.longNoteOverride ?? 'AUTO';
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const charted = (expected.get(lane) ?? [])
       .map((note) => ({ note, timeUs: timing.timeUs(note) }))
@@ -624,7 +628,13 @@ function checkNotes(
       // An older replay's FREE ZONE note is not scored, so a judged note must not pass for one.
       if (note.type === 'freezone' && !source.freeZone) return mismatch('notes', `lane ${lane} note ${index}: type`);
       if (source.freeZone) continue;
-      const mode = note.lnMode ?? chart.lnMode;
+      const mode = note.sourceLNMode ?? note.lnMode ?? chart.lnMode;
+      if (note.type === 'long') {
+        const played = note.lnMode ?? chart.lnMode;
+        if (played !== resolveOverriddenLongNoteMode(override, mode) || note.sourceLNMode === played)
+          return mismatch('notes', `lane ${lane} note ${index}: long-note override`);
+        if (note.sourceLNMode !== undefined) overridden += 1;
+      }
       if (source.end === undefined) {
         if (note.type === 'normal' && note.generatedLongNote !== true) continue;
         // A generated long note: only under a modifier that generates them, flagged as one, in the modifier's mode and
@@ -672,6 +682,10 @@ function checkNotes(
   if (modifier !== 'OFF' && changed !== reported)
     return mismatch('notes', `long-note modifier changed ${changed} notes, replay reports ${reported}`);
   if (modifier === 'OFF' && changed !== 0) return mismatch('notes', 'long notes changed without a modifier');
+  // This count decides the play's record policy, as the modifier's does.
+  const reportedOverride = play.longNoteOverrideChangeCount ?? 0;
+  if (overridden !== reportedOverride)
+    return mismatch('notes', `Long Note Override changed ${overridden} notes, replay reports ${reportedOverride}`);
   return undefined;
 }
 

@@ -30,7 +30,7 @@ test('PracticeModifier moves every object outside the range to the background', 
     practiceStartSeconds: 3,
     practiceEndSeconds: 6,
     practiceChangedObjectCount: 4,
-    practiceSourceNotes: { normal: 4, long: { 1: 1, 2: 0, 3: 0 } },
+    practiceSourceNotes: { normal: 4, long: { 1: 1, 2: 0, 3: 0, 4: 0 } },
     // 3 s lies in bar 1 and 6 s in bar 3: the play runs from the head of bar 0 to the head of bar 4 (#954).
     practicePlayStartSeconds: 0,
     totalSeconds: 8,
@@ -79,12 +79,12 @@ const FACTS: RulesetChartFacts = {
   laneMode: '7',
   lnMode: 1,
   judgeRank: { percent: 75, sourceRank: 2 },
-  notes: { normal: 50, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 50, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
   total: 300,
 };
 
 test('PRACTICE scales TOTAL by the remaining notes up to NORMAL and sets the gauge and judgerank', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   const normal = resolveRuleset(FACTS, 'beatoraja', {
     practice: { sourceNotes, gauge: 'NORMAL', startGauge: 50 },
   });
@@ -111,7 +111,7 @@ test('PRACTICE scales TOTAL by the remaining notes up to NORMAL and sets the gau
 });
 
 test('PRACTICE under LR2 rules plays LR2’s gauges, reads JUDGERANK on LR2’s #RANK table and TOTAL as is (#933)', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   const groove = resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'GROOVE', startGauge: 1 } });
   // No note-count scaling: the chart's #TOTAL as is, and the gauge starts at GAUGE VALUE clamped to its floor.
   expect(groove.effectiveTotal).toBe(300);
@@ -136,7 +136,7 @@ test('PRACTICE under LR2 rules plays LR2’s gauges, reads JUDGERANK on LR2’s 
 });
 
 test('PRACTICE under AC rules sets only the gauge: its windows are fixed and its gauges do not use TOTAL (#933)', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   const plain = resolveRuleset(FACTS, '____');
   const practised = resolveRuleset(FACTS, '____', {
     practice: { sourceNotes, gauge: 'EX-HARD', startGauge: 50, total: 1000, judgeRank: 25 },
@@ -153,7 +153,7 @@ test('PRACTICE under AC rules sets only the gauge: its windows are fixed and its
 });
 
 test('PRACTICE plays on its own gauge whatever the play’s gauge pick is', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   // A pick of another source's gauge, one the judge ruleset lacks, used to stop the practice play with a RangeError.
   for (const [ruleset, selectedGauge, gauge] of [
     ['lr2', 'beatoraja:ASSIST-EASY', 'GROOVE'],
@@ -169,7 +169,7 @@ test('PRACTICE plays on its own gauge whatever the play’s gauge pick is', () =
 });
 
 test('PRACTICE plays on another source’s gauge when its GAUGE TYPE names one (ADR 0019)', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   // beatoraja's ASSIST EASY under LR2 judging: beatoraja's gauge and TOTAL reading, LR2's windows.
   const lr2 = resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'GROOVE', startGauge: 20 } });
   const borrowed = resolveRuleset(FACTS, 'lr2', {
@@ -207,7 +207,7 @@ test('PRACTICE plays on another source’s gauge when its GAUGE TYPE names one (
 });
 
 test('PRACTICE plays a single chart under every ruleset', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   for (const [ruleset, gauge] of [
     ['lr2', 'GROOVE'],
     ['beatoraja', 'NORMAL'],

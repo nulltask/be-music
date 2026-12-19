@@ -46,6 +46,8 @@ import {
   removeScrollChanges,
   type ScrollModifier,
 } from './scroll-modifier.ts';
+import { legacyLongNoteMode } from '../replay/legacy-long-notes.ts';
+import { applyLongNoteOverride, type LongNoteOverride } from './long-note-override.ts';
 import { addLongNotes, clampLongNoteRate, removeLongNoteTails, type LongNoteModifier } from './long-note-modifier.ts';
 import { throwIfAborted } from '@be-music/shared-utils/core';
 import {
@@ -150,6 +152,9 @@ export interface PreparedPlaybackChartData {
   longNoteModifierApplied?: LongNoteModifier;
   longNoteModifierRate?: number;
   longNoteModifierChangeCount?: number;
+  /** The Long Note Override the notes were prepared with, and how many notes changed kind. */
+  longNoteOverrideApplied?: LongNoteOverride;
+  longNoteOverrideChangeCount?: number;
   /** Number of mines actually changed; selection alone does not imply a source assist. */
   mineModifierChangeCount?: number;
   mineModifierApplied?: MineModifier;
@@ -314,6 +319,8 @@ export function preparePlaybackChart(
     | 'extraNoteScratch'
     | 'longNoteRate'
     | 'longNoteModifierPlacements'
+    | 'longNoteOverride'
+    | 'legacyLongNotes'
     | 'mineModifier'
     | 'mineModifierPlacements'
     | 'scrollModifier'
@@ -513,6 +520,15 @@ export function preparePlaybackChart(
     : undefined;
   resolved = duplicateBattle?.chart ?? resolved;
   playVariant = resolved.playVariant;
+  // Last of the note options, over every long note the play judges, whatever added or copied it, and over the notes of
+  // every `#CONDITIONAL` branch. The resolved chart keeps its own kinds.
+  const longNoteOverrideChanges = applyLongNoteOverride(notes, options.longNoteOverride ?? 'AUTO', resolved.lnMode);
+  if (options.legacyLongNotes !== undefined) {
+    for (const note of notes) {
+      if (note.endSeconds !== undefined && note.judgedZone !== true)
+        note.longNoteMode = legacyLongNoteMode(options.legacyLongNotes, note.longNoteMode ?? resolved.lnMode);
+    }
+  }
   // Leave one chart second to present the final selection, even after the last playable note.
   const lastTextCue = buildChartTextTimeline(resolved.source, resolved.timing)
     .cues.filter((cue) => cue.seconds <= (resolved.reversal?.seconds ?? Infinity))
@@ -618,6 +634,12 @@ export function preparePlaybackChart(
           longNoteModifierApplied: longMode,
           longNoteModifierChangeCount: longChanges,
           longNoteModifierRate: clampLongNoteRate(options.longNoteRate ?? 1),
+        }
+      : {}),
+    ...(options.longNoteOverride !== undefined
+      ? {
+          longNoteOverrideApplied: options.longNoteOverride,
+          longNoteOverrideChangeCount: longNoteOverrideChanges,
         }
       : {}),
     laneSoundNotes,

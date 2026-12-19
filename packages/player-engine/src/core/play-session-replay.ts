@@ -189,6 +189,12 @@ export function replayPlaySettings(
     ...(options.longNoteModifier !== undefined && options.longNoteModifier !== 'OFF'
       ? { longNoteModifierChangeCount: playbackChart.longNoteModifierChangeCount ?? 0 }
       : {}),
+    ...((options.longNoteOverride ?? 'AUTO') !== 'AUTO'
+      ? {
+          longNoteOverride: options.longNoteOverride,
+          longNoteOverrideChangeCount: playbackChart.longNoteOverrideChangeCount ?? 0,
+        }
+      : {}),
     gaugeAutoShift: options.gaugeAutoShift,
     ...(options.bottomShiftableGauge !== undefined ? { bottomShiftableGauge: options.bottomShiftableGauge } : {}),
     endOnFailure: input.endOnFailure ? true : undefined,

@@ -1,5 +1,6 @@
 import { qualifyGaugePick, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import type { ReplayCourseStage } from '../replay/format.ts';
+import type { LongNoteOverride } from '../core/long-note-override.ts';
 import type { CourseConstraint, CourseDefinition } from './definition.ts';
 import { optionValueName, type QualifiedOptionValue } from '../ruleset/option-source.ts';
 
@@ -86,6 +87,17 @@ export function resolveCourseLaneOptions(
     };
   }
   return { ...picked };
+}
+
+/**
+ * The Long Note Override a course allows: the player's, or `AUTO` in a course that sets its long notes itself (`ln` /
+ * `cn` / `hcn`), whose stages play the course's kinds. Be-Music's rule: neither LR2 nor beatoraja has the option.
+ */
+export function resolveCourseLongNoteOverride(
+  constraints: readonly CourseConstraint[],
+  picked: LongNoteOverride,
+): LongNoteOverride {
+  return constraints.includes('ln') || constraints.includes('cn') || constraints.includes('hcn') ? 'AUTO' : picked;
 }
 
 /**

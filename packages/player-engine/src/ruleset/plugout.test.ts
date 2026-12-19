@@ -215,21 +215,20 @@ describe("resolveRuleset('plugout')", () => {
     laneMode: '7keys',
     lnMode: 1,
     judgeRank: { percent: 75, sourceRank: 1 },
-    notes: { ...createEmptyRulesetNoteCounts(), normal: 90, long: { 1: 5, 2: 0, 3: 0 } },
+    notes: { ...createEmptyRulesetNoteCounts(), normal: 90, long: { 1: 0, 2: 5, 3: 0, 4: 0 } },
   };
 
-  test('plays every long note as a charge note with a held-tail rule, re-judging only notes the press has reached', () => {
+  test('judges a charge note with a held-tail rule, re-judging only notes the press has reached', () => {
     const config = resolveRuleset(chart, 'plugout');
     expect(config).toMatchObject({
       selection: 'lowest',
       multiBad: true,
       multiBadAheadUs: 3000,
-      longNoteStyle: 'charge',
       headBadSkipsTail: true,
       plugoutScore: true,
       heldChargeTail: { note: 'BAD', scratch: 'PGREAT', earlyRelease: 'BAD' },
     });
-    // 90 taps and 5 long notes judged at the head and the tail.
+    // 90 taps and 5 charge notes judged at the head and the tail.
     expect(config.noteCount).toBe(100);
     expect(config.effectiveTotal).toBe(220);
     expect(config.gauge.id).toBe('NORMAL');

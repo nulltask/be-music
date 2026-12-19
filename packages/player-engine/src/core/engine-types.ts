@@ -9,6 +9,7 @@ export type { ChartTextStage } from './chart-text.ts';
 import type { BattleMode } from './battle-mode.ts';
 import type { LR2ExtraLevel } from './lr2-extra-lanes.ts';
 import type { LongNoteModifier, LongNotePlacement } from './long-note-modifier.ts';
+import type { LongNoteOverride } from './long-note-override.ts';
 import type { MineModifier, MinePlacement } from './mine-modifier.ts';
 import {
   type KeyBoundBGACue,
@@ -27,7 +28,7 @@ import { type AudioSinkClockState } from '../audio-clock.ts';
 import { type PlayerGaugeSummary, type PlayerUISignalBus } from './ui-signal-bus.ts';
 import { type PlayerInputSignalBus } from './input-signal-bus.ts';
 import type { GaugePick, GaugeAutoShift } from '../ruleset/gauge-type.ts';
-import { type LongNoteStyle, type RulesetId, type RulesetWindowTables } from '../ruleset/index.ts';
+import type { RulesetId, RulesetWindowTables } from '../ruleset/index.ts';
 import { type ReplayRecordingOptions } from '../replay/recorder.ts';
 import type { BeMusicReplay, ReplayCourseStage, ReplayInputEvent, ReplayInputSource } from '../replay/format.ts';
 import type { ReplayTempoChange } from '../replay/view.ts';
@@ -129,6 +130,8 @@ export interface PlayerPlaySettings {
   longNoteModifier?: LongNoteModifier;
   /** Probability for source long-note additions, default 1. */
   longNoteRate?: number;
+  /** Plays every long note as one kind; `'AUTO'` (default) keeps the kinds the chart gives them, under every ruleset. */
+  longNoteOverride?: LongNoteOverride;
   /** beatoraja EXTRA: source depth 0..100 (0 disables it), with optional scratch participation. */
   extraNoteDepth?: number;
   extraNoteScratch?: boolean;
@@ -170,7 +173,7 @@ export interface PlayerPlaySettings {
   /**
    * The compat ruleset the play is judged under: `'lr2'` (default), `'beatoraja'` or `'____'`. It owns every judge
    * rule — the windows (beatoraja's SEVENKEYS windows scaled by its judgerank, That-Which-Must-Not-Be-Named's fixed ±16.67 / ±33.33 /
-   * ±116.67 / ±250 ms), which note a press resolves against, the long-note style, the empty-POOR rule, mines, the gauge
+   * ±116.67 / ±250 ms), which note a press resolves against, a long note's end, the empty-POOR rule, mines, the gauge
    * line-up and its curve, and the score — and the replay simulator plays by the same tables. Dynamic `#EXRANKxx`
    * changes are an LR2 concept and only apply under `'lr2'`. Recorded into the replay (`play.judgeRuleset`) so
    * replays and re-simulations judge under the same ruleset.
@@ -329,6 +332,11 @@ export interface PlayerPlayRuntime {
   /** Recorded mine population for deterministic playback of a generated mine option. */
   mineModifierPlacements?: readonly MinePlacement[];
   longNoteModifierPlacements?: readonly LongNotePlacement[];
+  /**
+   * Re-driving a replay recorded before long notes kept their kind under every ruleset (`hasNativeLongNotes`): the
+   * ruleset it was played under, whose conversion the notes take (`legacyLongNoteMode`). Never set for a live play.
+   */
+  legacyLongNotes?: RulesetId;
   createUIRuntime?: (context: CreatePlayerUIRuntimeContext) => Promise<PlayerUIRuntime | undefined>;
   createInputRuntime?: (context: CreatePlayerInputRuntimeContext) => PlayerInputRuntime | undefined;
   /** The host's audio backend. Omitted or returning undefined means playback without audio. */
@@ -509,8 +517,6 @@ export interface PlayerRulesetInfo {
   /** Versioned ruleset id (`'lr2/0'`, `'beatoraja/0'`, `'____/0'`). */
   id: string;
   rulesetId: RulesetId;
-  /** How the ruleset plays the chart's long notes (LN / per-note / charge). */
-  longNoteStyle: LongNoteStyle;
   /**
    * Judgment windows (µs) at the start of the chart, in the ruleset convention `delta = noteTime - inputTime`: each pair
    * is `[lateBound <= 0, earlyBound >= 0]`, so a positive delta is an EARLY press.
@@ -520,8 +526,7 @@ export interface PlayerRulesetInfo {
 
 export interface PlayerSummary {
   /**
-   * The active ruleset's judgment count — its EX-SCORE denominator. Charge-note styles count a long note's head
-   * and tail separately, so this is NOT always the number of notes on screen.
+   * How many judgments the play yields — its EX-SCORE denominator. A CN or HCN counts its head and tail separately, so this is NOT always the number of notes on screen.
    */
   total: number;
   perfect: number;

@@ -94,9 +94,8 @@ describe('hell-charge UI commands', () => {
     ]);
   });
 
-  test('CN, LR2 and AUTO play send none', async () => {
+  test('a CN and AUTO play send none', async () => {
     expect(await hellChargeCommands({ chart: longNoteChart(2) })).toEqual([]);
-    expect(await hellChargeCommands({ options: { judgeRuleset: 'lr2' } })).toEqual([]);
     expect(await hellChargeCommands({ driver: 'auto', script: [] })).toEqual([]);
   });
 });

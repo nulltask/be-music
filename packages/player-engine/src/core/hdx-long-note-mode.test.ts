@@ -25,6 +25,8 @@ test.each([0, 1])('HDX LONGMODE %s uses the existing CN/HCN judge and replay sim
   expect(authored.replay?.chart.notes).toEqual(explicit.replay?.chart.notes);
   expect(authored.replay?.chart.lnMode).toBe(argument === 0 ? 2 : 3);
   const lr2 = await run(`#OPTION charatbeatHDX:LONGMODE ${argument}`, 'lr2');
-  const ln = await run('#LNMODE 1', 'lr2');
-  expect(lr2.summary).toEqual(ln.summary);
+  // ADR 0063: LR2 plays the CN or HCN the option names; it used to play an LN.
+  const lr2Explicit = await run(`#LNMODE ${argument === 0 ? 2 : 3}`, 'lr2');
+  expect(lr2.summary?.total).toBe(2);
+  expect(lr2.summary).toEqual(lr2Explicit.summary);
 });

@@ -7,7 +7,7 @@ import {
   isChargeLongNoteMode,
   isMultiBadCollectorTarget,
   longNoteOwesTailMiss,
-  resolveEffectiveLongNoteMode,
+  longNoteJudgmentUnits,
   HCN_TICK_US,
   HCNTickCounter,
   resolveLNEarlyRelease,
@@ -25,10 +25,8 @@ const END_WINDOWS: JudgeWindowSetUs = {
 };
 
 describe('ruleset long-note rules', () => {
-  test('resolveEffectiveLongNoteMode maps the chart mode through the ruleset style', () => {
-    expect([1, 2, 3].map((mode) => resolveEffectiveLongNoteMode('ln', mode as 1 | 2 | 3))).toEqual([1, 1, 1]);
-    expect([1, 2, 3].map((mode) => resolveEffectiveLongNoteMode('per-note', mode as 1 | 2 | 3))).toEqual([1, 2, 3]);
-    expect([1, 2, 3].map((mode) => resolveEffectiveLongNoteMode('charge', mode as 1 | 2 | 3))).toEqual([2, 2, 3]);
+  test('longNoteJudgmentUnits: an LN and an HLN yield one judgment, a CN and an HCN two', () => {
+    expect(([1, 2, 3, 4] as const).map(longNoteJudgmentUnits)).toEqual([1, 2, 2, 1]);
   });
 
   test('isChargeLongNoteMode is true for CN and HCN only', () => {
@@ -190,9 +188,7 @@ describe('isBackSpinScratch', () => {
     expect(isBackSpinScratch(undefined, true)).toBe(false);
   });
 
-  test('the played mode decides it: LR2 plays every long note as an LN', () => {
-    expect(isBackSpinScratch(resolveEffectiveLongNoteMode('ln', 2), true)).toBe(false);
-    expect(isBackSpinScratch(resolveEffectiveLongNoteMode('charge', 1), true)).toBe(true);
-    expect(isBackSpinScratch(resolveEffectiveLongNoteMode('per-note', 3), true)).toBe(true);
+  test('an HLN has no tail to judge, so it ends as an LN does', () => {
+    expect(isBackSpinScratch(4, true)).toBe(false);
   });
 });

@@ -39,6 +39,8 @@ describe('classifyPlannedAssists', () => {
     expect(conditional({ longNoteModifier: 'LEGACY' as never })).toEqual(['long-note:LEGACY']);
     expect(conditional({ longNoteModifier: 'REMOVE' as never })).toEqual(['long-note:REMOVE']);
     expect(conditional({ longNoteModifier: 'ADD_CN' as never })).toEqual(['long-note:ADD_CN']);
+    expect(conditional({ longNoteOverride: 'FORCE_LN' })).toEqual(['long-note-override:FORCE_LN']);
+    expect(conditional({ longNoteOverride: 'AUTO' })).toEqual([]);
     // ADD LN is never an assist.
     expect(conditional({ longNoteModifier: 'ADD_LN' as never })).toEqual([]);
     expect(conditional({ extraNotes: true })).toEqual(['extra-notes']);

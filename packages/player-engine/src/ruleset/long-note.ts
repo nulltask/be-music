@@ -1,4 +1,4 @@
-import type { JudgeWindowSetUs, LongNoteStyle, RulesetConfig } from './definitions.ts';
+import type { JudgeWindowSetUs, RulesetConfig } from './definitions.ts';
 import { classifyRulesetJudge, judgeWindowLateReachUs, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from './judge.ts';
 
 /**
@@ -9,32 +9,12 @@ import { classifyRulesetJudge, judgeWindowLateReachUs, RULESET_JUDGE_NONE, type 
 
 /**
  * A long note's mode: 1 LN (one deferred judgment), 2 CN, 3 HCN (charge modes judge head and tail separately), 4 HLN
- * (KaleidBeat: judged as an LN, with the gauge ticks of an HCN while it passes).
+ * (KaleidBeat: one judgment as an LN, with the gauge ticks of an HCN while it passes).
+ *
+ * The mode is the chart's, or what the player's Long Note Override made of it. A ruleset judges a note by its mode and
+ * never changes the mode (ADR 0063).
  */
 export type RulesetLongNoteMode = 1 | 2 | 3 | 4;
-
-/**
- * How the active ruleset plays a long note, which is not always what the chart's `#LNMODE` asks for:
- *
- * - LR2 (`'ln'`) plays every long note as an LN — one deferred judgment (an early release follows `lnEarlyRelease`).
- * - beatoraja (`'per-note'`) honours the chart: 1 = LN, 2 = CN, 3 = HCN, and KaleidBeat's 4 = HLN, which beatoraja
- *   itself does not have.
- * - That-Which-Must-Not-Be-Named (`'charge'`) has no LN at all — every long note is a charge note, HCN where the chart says 3 or 4 (an
- *   HLN keeps its gauge ticks; Be-Music's choice, as no reference defines HLN under these rules).
- */
-export function resolveEffectiveLongNoteMode(
-  style: LongNoteStyle,
-  chartMode: RulesetLongNoteMode,
-): RulesetLongNoteMode {
-  switch (style) {
-    case 'ln':
-      return 1;
-    case 'charge':
-      return chartMode === 3 || chartMode === 4 ? 3 : 2;
-    default:
-      return chartMode;
-  }
-}
 
 /** True for the modes with one deferred judgment and no tail judgment: LN and HLN. */
 export function isSingleJudgmentLongNoteMode(mode: RulesetLongNoteMode | undefined): boolean {
@@ -51,41 +31,48 @@ export function isChargeLongNoteMode(mode: RulesetLongNoteMode): boolean {
   return mode === 2 || mode === 3;
 }
 
+/** How many judgments a long note of `mode` yields: one for LN and HLN, two (head and tail) for CN and HCN. */
+export function longNoteJudgmentUnits(mode: RulesetLongNoteMode): 1 | 2 {
+  return isChargeLongNoteMode(mode) ? 2 : 1;
+}
+
 /**
- * True when a long note is a back-spin scratch (BSS, #940): a charge note (CN / HCN, as the ruleset plays it) on a
+ * True when a long note is a back-spin scratch (BSS, #940): a charge note (CN / HCN) on a
  * scratch lane. Its tail is judged on a spin the other way (`core/scratch-spin.ts`) instead of on the release, and a
  * release alone settles nothing: the tail waits for the reverse spin or is missed once its late window closes, as in
- * beatoraja (`JudgeManager`, "BSS終端処理"). Only the rulesets that judge a long note's tail have one — beatoraja's CN /
- * HCN and every That-Which-Must-Not-Be-Named long note; LR2 plays every long note as an LN, released without a tail judgment.
+ * beatoraja (`JudgeManager`, "BSS終端処理"). It follows from the note's mode under every ruleset; LR2, which has no
+ * charge notes of its own, takes beatoraja's rule for them. plugout ends a scratch charge note its own way
+ * (`RulesetConfig.heldChargeTail`).
  */
-export function isBackSpinScratch(playedMode: RulesetLongNoteMode | undefined, scratch: boolean): boolean {
-  return scratch && playedMode !== undefined && isChargeLongNoteMode(playedMode);
+export function isBackSpinScratch(mode: RulesetLongNoteMode | undefined, scratch: boolean): boolean {
+  return scratch && mode !== undefined && isChargeLongNoteMode(mode);
 }
 
 /**
  * True when a long note the player never held owes a SECOND miss for its tail. Charge modes score head and tail
  * separately, so a note missed at the head owes two POORs — except under That-Which-Must-Not-Be-Named, where a broken head cancels the tail
- * outright (`headBadSkipsTail`). `playedMode` is the mode the ruleset plays the note as, `undefined` for a tap.
+ * outright (`headBadSkipsTail`). `mode` is the note's long-note mode, `undefined` for a tap.
  */
 export function longNoteOwesTailMiss(
   ruleset: Pick<RulesetConfig, 'headBadSkipsTail'>,
-  playedMode: RulesetLongNoteMode | undefined,
+  mode: RulesetLongNoteMode | undefined,
 ): boolean {
-  return !ruleset.headBadSkipsTail && playedMode !== undefined && isChargeLongNoteMode(playedMode);
+  return !ruleset.headBadSkipsTail && mode !== undefined && isChargeLongNoteMode(mode);
 }
 
 /**
  * LR2: a long-note head has no LATE BAD — a press that would judge an LN head as a late BAD falls through to whatever
  * else is in reach instead. `judge` is a best-to-worst judge index (3 = BAD), `late` is true when the note lies
- * before the press, and `playedMode` is as above.
+ * before the press, and `mode` is as above. LR2 itself knows only LNs, so the rule covers the modes with an LN's single
+ * judgment (LN and HLN); a CN or HCN head is judged on its own and keeps its late BAD, as beatoraja's does.
  */
 export function ignoresLateLongNoteHeadBad(
   ruleset: Pick<RulesetConfig, 'ignoreLateBadOnLNHead'>,
   judge: number,
   late: boolean,
-  playedMode: RulesetLongNoteMode | undefined,
+  mode: RulesetLongNoteMode | undefined,
 ): boolean {
-  return ruleset.ignoreLateBadOnLNHead && judge === 3 && late && isSingleJudgmentLongNoteMode(playedMode);
+  return ruleset.ignoreLateBadOnLNHead && judge === 3 && late && isSingleJudgmentLongNoteMode(mode);
 }
 
 /**
@@ -96,9 +83,9 @@ export function ignoresLateLongNoteHeadBad(
 export function noteLateReachUs(
   ruleset: Pick<RulesetConfig, 'ignoreLateBadOnLNHead'>,
   set: JudgeWindowSetUs,
-  playedMode: RulesetLongNoteMode | undefined,
+  mode: RulesetLongNoteMode | undefined,
 ): number {
-  if (!ruleset.ignoreLateBadOnLNHead || !isSingleJudgmentLongNoteMode(playedMode)) {
+  if (!ruleset.ignoreLateBadOnLNHead || !isSingleJudgmentLongNoteMode(mode)) {
     return judgeWindowLateReachUs(set);
   }
   let reach = 0;
@@ -138,8 +125,31 @@ export function resolveLNEarlyRelease(
   return { judge: judge >= 3 && dmUs > 0 ? 3 : judge, dmUs };
 }
 
-/** beatoraja's Hell Charge tick period (`JudgeManager.hcnmduration`, 200 ms). */
+/** beatoraja's Hell Charge tick period (`JudgeManager.hcnmduration`, 200 ms). Every ruleset ticks HCNs and HLNs at it. */
 export const HCN_TICK_US = 200_000;
+
+/**
+ * What one gauge tick of a passing HCN or HLN is worth: a fraction of one of the gauge's own judgment deltas, gained while
+ * the note is held and lost while it is not. Judgment indices run best to worst (0 PGREAT … 5 empty POOR).
+ */
+export interface LongNoteTickRule {
+  heldJudge: number;
+  heldRate: number;
+  releasedJudge: number;
+  releasedRate: number;
+}
+
+/**
+ * The shared gauge tick (beatoraja `JudgeManager` L289-L340): half a GREAT while held, half a BAD while not. A ruleset
+ * whose source defines no gauge change during a long note (LR2) takes it, so an HCN or HLN keeps its ticks there: a
+ * supplied value, not the source's behaviour. A ruleset with values of its own names them in `RulesetConfig.hcnTick`.
+ */
+export const DEFAULT_LONG_NOTE_TICK: LongNoteTickRule = {
+  heldJudge: 1,
+  heldRate: 0.5,
+  releasedJudge: 3,
+  releasedRate: 0.5,
+};
 
 /**
  * beatoraja's Hell Charge gauge ticks (`JudgeManager` L289-L340), shared by the engine and the replay simulator.

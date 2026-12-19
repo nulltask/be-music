@@ -164,10 +164,9 @@ describe.concurrent('engine / simulator equivalence', () => {
       simulated.judge.poor,
     ]);
     expect(summary.exScore).toBe(simulated.exScore);
-    // The ruleset decides how many judgments one long note is worth: LR2 plays it as an LN (one), beatoraja
-    // honours `#LNMODE 2` as a CN and That-Which-Must-Not-Be-Named charges everything (head and tail, so two).
+    // `#LNMODE 2` is a CN under every ruleset: its head and its tail, and the tap.
     expect(summary.total).toBe(simulated.noteCount);
-    expect(summary.total).toBe(ruleset === 'lr2' ? 2 : 3);
+    expect(summary.total).toBe(3);
   });
 
   test.each(RULESETS)('%s: releasing a long note early agrees on both sides', async (ruleset) => {

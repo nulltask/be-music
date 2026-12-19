@@ -94,7 +94,7 @@ function hasSecondPlayerSide(notes: AssistReplay['chart']['notes']): boolean {
 /** Whether a long-note modifier generated a CN or HCN (beatoraja `LongNoteModifier` marks only those ASSIST). */
 function generatedChargeNote(replay: AssistReplay): boolean {
   return replay.chart.notes.some(
-    (note) => note.generatedLongNote === true && note.lnMode !== undefined && note.lnMode !== 1,
+    (note) => note.generatedLongNote === true && note.lnMode !== undefined && (note.sourceLNMode ?? note.lnMode) !== 1,
   );
 }
 
@@ -234,6 +234,15 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
     generatedChargeNote(replay)
   )
     add({ option: `long-note:${longNotes}`, source: 'beatoraja', assistClass: 'assist' });
+  // A play whose notes the Long Note Override changed yields other judgments than the chart's, so its figures compare
+  // with no play of the chart: it keeps no record. Be-Music's rule, as no reference has the option; a chart whose long
+  // notes are of the forced kind already keeps its record.
+  if (
+    play.longNoteOverride !== undefined &&
+    play.longNoteOverride !== 'AUTO' &&
+    (play.longNoteOverrideChangeCount ?? 0) > 0
+  )
+    add({ option: `long-note-override:${play.longNoteOverride}`, source: 'be-music', assistClass: 'no-save' });
   return findings;
 }
 
