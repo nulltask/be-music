@@ -383,6 +383,7 @@ export class BeatorajaNoteLayer {
     hiddenChannels?: ReadonlySet<string>,
     /** beatoraja's mark processed note: a judged tap note takes the skin's processed image, or is dimmed (#1130). */
     markProcessedNotes = false,
+    timeline?: Pick<BeatorajaNoteLayerOptions, 'scrollMapper' | 'timelineBeats'>,
   ): void {
     this.markProcessedNotes = markProcessedNotes;
     this.invisibleLayer.clear();
@@ -424,9 +425,9 @@ export class BeatorajaNoteLayer {
       currentBeat: beatorajaDisplayScrollBeat(frame),
       nowSeconds: frame.currentSeconds,
       reversal: frame.reversalActivation,
-      mapper: this.scrollMapper,
+      mapper: timeline ? timeline.scrollMapper : this.scrollMapper,
       laneBeats: pixelsPerBeat > 0 ? (judgementY - laneTopY) / pixelsPerBeat : 0,
-      timelineBeats: this.timelineBeats,
+      timelineBeats: timeline ? timeline.timelineBeats : this.timelineBeats,
       stageBottomY: this.canvasHeight,
     });
     const scrolling = drawWindow.rules === 'beatoraja';
