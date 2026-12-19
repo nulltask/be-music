@@ -155,6 +155,8 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 **実際に効いたプレイオプション。** 選択時のスナップショット（`play.options`、[プレイヤーが見ていたもの](./replay-browser.ja.md#プレイヤーが見ていたもの) を参照）とは別に、`play` は判定と譜面を決める型付きフィールドを持ち、オプションが OFF の間はそれぞれ省略されます。`judgeAlgorithm` と `customJudge`（beatoraja の判定アルゴリズムと CUSTOM JUDGE の倍率）、`gaugeAutoShift` と `bottomShiftableGauge`、`autoScratch1P` / `autoScratch2P`、`anyKey`（ANY KEY。`inputs` は各キー自身のレーンを残し、リプレイで割り当て直します）、変更内容を伴う譜面変更オプション — `longNoteModifier`・`longNoteRate`・`longNoteModifierChangeCount`、`mineModifier`・`mineModifierChangeCount`、`scrollModifier`・`scrollSection`・`scrollRate`・`scrollModifierTimeline`・`scrollModifierChanged`、`extraNoteDepth`・`extraNoteScratch`・`extraNoteChangeCount`、LR2 EXTRA MODE の `lr2ExtraMode`・`lr2ExtraLevel`・`lr2ExtraEffectiveLevel`・`lr2ExtraConvertedObjectCount`・`lr2ExtraTempo`、7 TO 9 の `sevenToNinePattern`・`sevenToNineType`・`sevenToNineThresholdBPM`・`sevenToNineApplied` — そしてバトル・変換モードの `battleMode`、元譜面の `battleSourceVariant`、`battleTempo`、`battleAssist1P` / `battleAssist2P`、`battleChangedObjectCount`、`battleDroppedObjectCount`、LR2 D-BATTLE の `dBattleScratch` です。`chart.notes` はこれらすべてを適用した後の譜面なので、リプレイやシミュレーションが再抽選することはありません。生成された LN の始点は `generatedLongNote: true`、生成された地雷は `silent: true` と解決済みの `damage`、移動したノートは `sourceChannel` を持ちます。`chart.headerBPM` と `chart.bpmRange` は、テンポで譜面を分類するオプションが読むヘッダ BPM と BPM の最小・最大を保持します。
 
+**ロングノート。** `play.longNoteOverride` は [Long Note Override](./play-options-modifiers.ja.md#long-note-override) で、AUTO のときは省きます。`play.longNoteOverrideChangeCount` は変更したノートの数です。ノートの `lnMode` は演奏した種別で、Override が変えたノートには、譜面が指定した種別を `sourceLNMode` に残します。`resolveReplayNoteStatistics`（`@be-music/player-engine/replay`）は、種別ごとのノート数と判定数を、譜面のとおり、演奏したとおり、実際に通った `#CONDITIONAL` の枝だけ、の 3 通りで数えます。`chart.noteCount` は引き続きノートの数、結果の `noteCount` は判定の数です。
+
 **2 人プレイ。** 2 人プレイ（`play.battleMode: "TWO-PLAYER"`：LR2 の BATTLE、または名前を言ってはいけないあのゲームの 2 人プレイ）は、両プレイヤーの押下を 1 本の `inputs` に記録し、それぞれ自分の側のチャンネル（`1x` / `2x`）に載せます。`results.native` は 1P、`results.secondPlayer` は 2P の結果で、形は同じです。`play.gauge2P` は 2P のゲージです。ログの再シミュレーションは、ライブのプレイと同じく各サイドを個別に判定します。
 
 時刻は譜面ゼロ基準の整数マイクロ秒です（エンジンのノート時刻と同じ t = 0）。記録した入力が実際にどこまで細かいかは、入力イベントの時刻の精度で決まります。ブラウザーはこの時刻を粗くしますが、デプロイ版の player のような cross-origin isolated なページでは粗くする度合いが小さくなります（Chromium では 5 µs、それ以外では 100 µs）。ただし多くの場合は、入力デバイスのポーリング（125 Hz で 8 ms、1000 Hz で 1 ms）が先に精度の上限になります。
@@ -244,8 +246,8 @@ kitty キーボードプロトコルのない端末は、キーを 1 回の押�
 
 - 判定幅（符号付き・文脈別: 鍵盤 / スクラッチ、通常ノート / ロングノート終端）。LR2 の `#EXRANKxx` タイムラインを含む
 - 押下がどのノートを取るか（`lowest` / `combo` / `duration` / `score`）と LR2 のタップを前方へ再判定する連鎖
-- ロングノートの扱い: LR2 はすべて LN、beatoraja は譜面の `#LNMODE` に従う、名前を言ってはいけないあのゲームはすべて CN。
-  チャージ系は始点と終点を別々に判定します
+- ロングノートの始点・終点・ゲージの刻みの判定方法。種別（LN、CN、HCN、HLN）自体は、どのルールセットでも譜面が決めます
+  （[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。
 - 空 POOR の窓と、コンボが切れるかどうか
 - ゲージの種類とカーブ、TOTAL のデフォルト、guts 緩和、クリア判定
 - スコア計算式と EX-SCORE の分母
@@ -452,6 +454,8 @@ beatoraja/0    1174   82.68%   AA   ...
 ないため、数値が変わることがあります。キャッシュは正ではないので、そうしたエントリは単に古いものとして扱います。
 
 - **`lr2/0`、`beatoraja/0`、`____/0`** 開発用のリビジョン（上記）。`/1` から、地雷がルールセットの規則に従うようになりました。LR2beta3 は早い側の GREAT 境界の手前の押下・押したままの通過・地雷ごとの POOR/BP 1回加算を使います。地雷のない `____` は LR2 の方針を自身の GREAT 窓で取り入れ（暫定だった左右対称 PGREAT・ゲージのみのモデルを置き換え、その結果は残しません）、`beatoraja` では地雷の通過時にキーが押されている場合だけ爆発します（エンジン）。負の BPM の譜面は LR2 の逆スクロールに従い、反転より後の入力は鏡映したクロックで判定し、そこにある地雷は止まったままで、ノートを未判定のまま残したプレイは FAILED になります。`lr2` の DEATH ゲージは LR2 に従い、回復せず、空 POOR では減りません。 `lr2` では、BMS 譜面の `#DEFEXRANK`（`chart.judgeRank.sourceExRank`）と `#EXRANKxx` は、LR2 のランクの間を補間するのではなく `#RANK 2` の判定幅を伸縮します。これらの譜面の判定には `chart.judgeRank.percent` を使わなくなりました。
+- **ロングノートの種別**（すべての `/0`）。プレイは `play.longNoteSemantics: 1` を記録します。各ノートの `lnMode` は、どのルールセットでもそのとおりに判定した種別です。この欄がないリプレイは、`lr2` がすべてのロングノートを LN に、`____` と `plugout` がすべてを CN か HCN にしていた頃のものです。その変換を通して読むため、結果は当時のままです（`withJudgedLongNotes`、[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。結果の判定数が現在のプレイと違うかどうかは `hasLegacyLongNoteStructure` で分かります。これより古いリーダーはこの欄を無視し、ノートを変換して読みます。
+- **`#CONDITIONAL` のノート数**（すべての `/0`）。再判定のノート数と TOTAL は、実際のプレイと同じく `#DEFAULT` の枝だけを数えます。以前はすべての枝を数えていたため、こうしたリプレイではゲージの回復が少なくなっていました。
 - **`plugout/0`** 最初のリビジョン。plugout4 -ARCADE EDITION- の判定幅、チャージノーツ、ゲージ、コースゲージ、スコア、ランプ（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）。
 
 ## 譜面の実効表示オプション

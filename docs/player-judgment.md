@@ -36,7 +36,7 @@
   - [Increase/Decrease](#increasedecrease)
 - [Long Note](#long-note)
   - [How to count NOTES](#how-to-count-notes)
-  - [Long-note style](#long-note-style)
+  - [Long-note kinds](#long-note-kinds)
   - [Manual Play](#manual-play)
   - [Auto Play](#auto-play)
   - [AUTO SCRATCH](#auto-scratch)
@@ -395,31 +395,42 @@ The `HARD` / `EASY` variants follow the LR2 values (beatoraja `GaugeProperty`'s 
 
 ### How to count NOTES
 
-How many judgments a long note is worth is the ruleset's call. LR2 plays every long note as an LN and counts one;
-charge-note styles judge the head and the tail separately and count two.
+A long note's kind decides how many judgments it is worth, under every ruleset: an LN and an HLN one, a CN and an HCN
+two (head and tail). The note count, TOTAL's default and the EX-SCORE total follow the kinds the play uses, after the
+[Long Note Override](./play-options-modifiers.md#long-note-override).
 
 The terminal object of `#LNOBJ` itself is never counted.
 Long notes derived from `#mmm51-69` are counted the same way as `#LNOBJ` ones.
 
-### Long-note style
+### Long-note kinds
 
-The chart's `#LNMODE` is a request, not a decision — the ruleset maps it to what it actually plays:
+The chart says which kind each long note is, and no ruleset changes it ([ADR 0063](./adr/0063-long-note-kinds.md)):
 
-- `lr2` (`ln`): every long note is an LN, whatever `#LNMODE` says. One deferred judgment; a release more than the `GOOD` window before the tail is a `BAD`.
-- `beatoraja` (`per-note`): honours the chart — `1` is an LN, `2` a CN, `3` an HCN.
-- `____` (`charge`): every long note is a charge note, an HCN where the chart says `3`. A `BAD` or `POOR` on the
-  head cancels the tail judgment entirely.
+| Mode | Kind | Judgments | Tail judged | Gauge ticks while it passes |
+| ---- | ---- | --------- | ----------- | --------------------------- |
+| `1`  | LN   | 1         | No          | No                          |
+| `2`  | CN   | 2         | Yes         | No                          |
+| `3`  | HCN  | 2         | Yes         | Yes                         |
+| `4`  | HLN  | 1         | No          | Yes                         |
 
-If `#LNMODE` of BMS is not specified, it is treated as `1`.
-bmson resolves the mode via the beatoraja extensions `info.ln_type` and the per-note `t` (1: LN / 2: CN / 3: HCN, `t` takes precedence over `ln_type`); when neither is specified the LR2-aligned default `1` (LN) is used.
+- In BMS the end object decides first (`#CNOBJ`, `#HCNOBJ`, `#HLNOBJ`), then `#LNMODE`. In bmson the per-note `t` takes precedence over `info.ln_type`.
+- A chart that names no kind takes the player's [LN MODE](./play-options-modifiers.md#ln-mode), and LN, the format's default, without one.
+- The Long Note Override may then play every judged long note as one kind, whichever ruleset judges.
+
+Each ruleset judges the kinds its source does not have with values supplied for them:
+
+- `lr2` judges a CN's or HCN's head and tail each on LR2's windows, the head with a late `BAD`, and gives an HCN and an
+  HLN the shared tick (below). A charge note on a scratch lane is a back-spin scratch, as under `beatoraja`.
+- `beatoraja` plays an HLN as one judgment with the HCN's ticks.
+- `____` and `plugout` settle an LN once, as `beatoraja` does, with the worse of the head and the release. A `BAD` or
+  `POOR` on a charge note's head cancels its tail judgment, as before.
+
 FREE ZONE is not subject to `#LNMODE` and is treated as a note with a terminal.
 
 ### Manual Play
 
 In manual performance, the start point side judgment is calculated when inputting the long note start point.
-However, the final decision timing depends on the effective long-note mode.
-
-The modes below are the EFFECTIVE modes the ruleset resolved to, not the chart's raw `#LNMODE`.
+However, the final decision timing depends on the note's mode, after the play options.
 
 - Mode `1` (LN): the head judgment is held and confirmed once, at the end point. Releasing before the end point
   stops the lane sound and settles the LN at once, by the ruleset (`lnEarlyRelease`): `lr2` makes a release more than
@@ -440,6 +451,11 @@ The modes below are the EFFECTIVE modes the ruleset resolved to, not the chart's
   keep running after an early release, so pressing the lane again before the end point gains once more. Only the note
   crossing the judge line ticks (`JudgeManager` L235-L242): one judged early waits until the one ahead of it on the
   lane has passed, and a head missed only after its end point passed has no ticks. AUTO SCRATCH lanes have none.
+- Mode `4` (HLN): the head's judgment is held and confirmed once, at the end point, as an LN's. Letting go before it
+  costs nothing under any ruleset: the note keeps its head judgment. The gauge ticks as for mode `3`, and after a
+  release only a key that is down makes the lane gain, as there is no tail to have let go well.
+- The tick is the ruleset's where it has one (`RulesetConfig.hcnTick`): `____` and `plugout` gain a `PGREAT` and lose an
+  empty `POOR`. `lr2` has none and takes beatoraja's, read off its own gauge (`DEFAULT_LONG_NOTE_TICK`).
 - Back-spin scratch (BSS): a mode `2` / `3` long note on a scratch lane (`isBackSpinScratch`) has its tail judged on a
   press from another input source instead of the release, as beatoraja does ("BSS終端処理", `JudgeManager` L351-L370).
   The press that hits the head records its [input source](#input-sources) (beatoraja's `sckey`); a later press on the
@@ -449,7 +465,8 @@ The modes below are the EFFECTIVE modes the ruleset resolved to, not the chart's
   beatoraja (`scratchHoldsBySource`, `JudgeManager` L494-L511): a release of the head's source that would judge `POOR`
   against the long-scratch-end windows (too early for any of them) ends the note there as a `POOR`. That-Which-Must-Not-Be-Named ignores
   every release. The gauge ticks of a hell-charge BSS still follow whether the lane is down. A tail never ended this way
-  is a missed `POOR` once its late window closes, held or not. LR2 plays every long note as an LN, so it has no BSS.
+  is a missed `POOR` once its late window closes, held or not. `lr2` takes the same rule without
+  beatoraja's exception.
 - Scratch LN under beatoraja: an LN (mode `1`) on a scratch lane remembers its head's source too, and only that source's
   release lets it go; a release from another source is ignored and the lane stays held (`JudgeManager` L522-L531).
   LR2 releases a scratch LN on any of the lane's keys, as before.
@@ -466,7 +483,8 @@ A press on a lane whose long note is held (a second key bound to the lane, such 
 never judges another note on that lane: the lane's current note is the long note. A press from another source on a
 back-spin scratch judges its tail (above). What any other press does is the ruleset's (`pressDuringLongNote`): `lr2` judges the LN's head
 again when the press falls within its `BAD` window and charges an empty `POOR` otherwise (OpenLR2 `ProcLongnote`);
-`beatoraja` ignores it as a re-press (`JudgeManager` L355-377), and `____` does the same.
+`beatoraja` ignores it as a re-press (`JudgeManager` L355-377), and `____` does the same. Under `lr2` a press on a held
+CN or HCN is an empty `POOR`, as its head is already judged.
 
 #### Input sources
 
@@ -528,10 +546,10 @@ input's `spin`), for display only: the turntable's animation, live and in a repl
 sends the direction it turned; a keyboard uses odd-even, its scratch lane's keys alternating as the two directions
 (`LaneBinding.inputKeys`, `createScratchSpinByToken`); a touch lane sends `spin: null`. Judging does not read it.
 
-A long note the player never touched owes one `POOR` for the head, plus a second for the tail under charge modes —
+A long note the player never touched owes one `POOR` for the head, plus a second for the tail of a CN or HCN —
 except under That-Which-Must-Not-Be-Named, where the cancelled tail owes nothing.
 
-The life of a long note in manual play, by the effective mode:
+The life of a long note in manual play, by its mode:
 
 ```mermaid
 stateDiagram-v2
@@ -548,7 +566,7 @@ stateDiagram-v2
   Margin --> Held: pressed again
   Margin --> Done: margin elapses
   Held --> Done: LN let go early
-  Held --> Done: LN reaches its tail
+  Held --> Done: LN / HLN reaches its tail
   Held --> Done: CN / HCN released
   Held --> Done: BSS spun back
   Held --> Done: CN / HCN tail window closes
@@ -558,11 +576,11 @@ stateDiagram-v2
 
 ### Auto Play
 
-A long note starts keysound playback and lane holding display at the start point. Under LN styles it scores its one
-`PGREAT` at the end point; under charge styles it scores the head's `PGREAT` at the start point and the tail's at the
+A long note starts keysound playback and lane holding display at the start point. An LN or HLN scores its one
+`PGREAT` at the end point; a CN or HCN scores the head's `PGREAT` at the start point and the tail's at the
 end point, as beatoraja's autoplay does. `AUTO` and `AUTO SCRATCH` score them alike.
 
 ### AUTO SCRATCH
 
 `AUTO SCRATCH` is a mode that automatically processes only the scratch lane (`16` / `26`) with the manual judge strategy.
-An LN-style long note scores its one `PGREAT` at the end point; a charge note scores its head's `PGREAT` at the start point and its tail's at the end point, as beatoraja's autoplay does. The scratch lanes are the play mode's (`scratch` lanes of the play-mode table), so channel `16` / `26` is an ordinary key in the 9 KEY BME-type layout and the keyboard modes.
+An LN or HLN scores its one `PGREAT` at the end point; a charge note scores its head's `PGREAT` at the start point and its tail's at the end point, as beatoraja's autoplay does. The scratch lanes are the play mode's (`scratch` lanes of the play-mode table), so channel `16` / `26` is an ordinary key in the 9 KEY BME-type layout and the keyboard modes.
