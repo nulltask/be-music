@@ -246,9 +246,14 @@ export class RegistryKeptCharts {
 
   /** What the built-in screen lists in Recent and Favorites beside the library. */
   public sources(): Required<Pick<LibraryCategorySources, 'recentChartIds' | 'recentPlays' | 'kept'>> {
+    const recentPlays = this.recent.map((play) => this.noted.get(play.id) ?? this.rowOf(play));
     return {
-      recentChartIds: this.recent.map(({ id }) => id),
-      recentPlays: this.recent.map((play) => this.noted.get(play.id) ?? this.rowOf(play)),
+      // A chart opened by its link is noted as the Registry's row of it. Until that row is listed, or when the Registry
+      // gives none, the chart as loaded stands in, by its own id.
+      recentChartIds: this.recent.map(({ id }, index) =>
+        this.charts.rowOf(id) === undefined ? recentPlays[index]!.id : id,
+      ),
+      recentPlays,
       kept: this.charts.keptCharts(),
     };
   }
