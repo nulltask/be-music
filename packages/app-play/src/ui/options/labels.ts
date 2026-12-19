@@ -248,6 +248,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Master (%)': '全体 (%)',
   'Key sound (%)': 'キー音 (%)',
   'BGM (%)': 'BGM (%)',
+  'Play in silent mode': '消音モードでも再生',
   'Silent switch': '消音スイッチ',
   'Loudness normalization (next play)': '音量の正規化 (次のプレイから)',
   'Loudness offset (dB)': '正規化の音量補正 (dB)',

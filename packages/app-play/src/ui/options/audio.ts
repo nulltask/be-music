@@ -3,11 +3,8 @@
 import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
 import { selectBinding } from '../../pane-controls.ts';
 import { storeVolumes } from '../../services/settings.ts';
-import {
-  SILENT_MODE_STRINGS,
-  mountStartSilentModeOption,
-  resolveSilentModeLanguage,
-} from '../../silent-mode-playback.ts';
+import { onPlayerLangChange, playerLang } from '../../player-copy.ts';
+import { SILENT_MODE_STRINGS, mountStartSilentModeOption } from '../../silent-mode-playback.ts';
 import type { OptionsDialog } from './index.ts';
 /**
  * Volumes (master over every sound, then the keysound / BGM balance; all three apply live and are remembered for the
@@ -47,11 +44,12 @@ export function buildAudioFolder(this: OptionsDialog): void {
   // Safari / iOS only (`navigator.audioSession`): elsewhere web audio has no silent switch to get past, so the row is
   // left out rather than shown disabled.
   if (supportsSystemAudioSession()) {
-    const strings = SILENT_MODE_STRINGS[resolveSilentModeLanguage(navigator.language)];
+    const strings = SILENT_MODE_STRINGS[playerLang()];
     this.silentMode.controller = this.place('playInSilentMode')
-      .addBinding(this.guiState, 'playInSilentMode', { label: strings.label })
+      .addBinding(this.guiState, 'playInSilentMode', { label: SILENT_MODE_STRINGS.en.label })
       .on('change', ({ value }) => this.silentMode.set(value));
-    this.place('silentModeNote').addBinding({ note: strings.note }, 'note', {
+    const silentNote = { note: strings.note };
+    const noteBinding = this.place('silentModeNote').addBinding(silentNote, 'note', {
       label: 'Silent switch',
       readonly: true,
       multiline: true,
@@ -67,6 +65,12 @@ export function buildAudioFolder(this: OptionsDialog): void {
         onChange: (value) => this.silentMode.set(value),
       });
     }
+    onPlayerLangChange(() => {
+      const next = SILENT_MODE_STRINGS[playerLang()];
+      silentNote.note = next.note;
+      noteBinding.refresh();
+      this.silentMode.startOption?.setStrings(next);
+    });
   }
   this.place('loudnessNormalization').addBinding(this.guiState, 'loudnessNormalization', {
     label: 'Loudness normalization (next play)',
