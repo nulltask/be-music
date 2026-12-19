@@ -231,7 +231,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
 - Be-Music は譜面の指定位置で分岐を選びます。同時刻の押鍵は選択後に処理します。BGM と AUTO のキー音は、分岐が決まるまでその位置以降の予約を保留します。処理順は [bmz-player 568875e](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/docs/kaleid.md) を参考にしました。**[I]**
-- 最終ブロックに既定分岐があり、BPM・STOP の分岐がそのブロックの開始位置以降に限られる場合、変更位置より後の共通ノートと発音、画面の拍位置に選択結果を反映します。先行ブロックのイベントが最終ブロックに重なる場合や負の BPM・STOP の定義がある場合は、共通部分に既定の時間軸を使います。bmson の分岐内のスクロールは読み込みまで対応しています。**[I]**
+- 分岐内の BPM・STOP を後続の共通ノート、発音、画面の拍位置に反映します。時間を変更するブロックには既定分岐が必要です。各ブロックの範囲内で時間を変更し、次の分岐に同じ時刻・BPM で到達する場合に対応します。ブロックが重なる場合や負の BPM・STOP の定義がある場合は共通部分に既定の時間軸を使います。bmson の分岐内のスクロールは読み込みまで対応しています。**[I]**
 - 評価時刻は Level 3（演奏対応）です。`conditional-audio.test.ts` で早押し、保持中のロングノート、発音予約、リプレイ再判定を検証しました。KaleidBeat 実機との比較と発音遅延の測定は未実施です。
 - `RATE` は EX スコアを、`#DEFAULT` の分岐を採った譜面のノーツ数の 2 倍で割った値です。`POOR` は空 POOR も数え、`MISS` は Be-Music の数える BP（BAD、POOR、空 POOR）、`GAUGE` はゲージの値です。`LAMP` はクリアランプを beatoraja の順に 0（NO PLAY）から 10（MAX）で数え、ホストがプレイ開始時の自己ベストから渡します（`PlayerOptions.conditionalLamp`）。**[I]**
 - リプレイには各ブロックが採った分岐と、プレイ開始時の `LAMP` を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`）。

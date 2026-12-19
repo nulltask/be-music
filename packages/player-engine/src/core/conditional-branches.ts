@@ -6,7 +6,7 @@ import {
   type ResolvedNote,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
-import type { BMSConditionalBlock, BeMusicConditionalTag, BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
+import type { BMSConditionalBlock, BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
 /*
@@ -33,35 +33,67 @@ export function selectConditionalDefaultChart(all: BeMusicJSON): BeMusicJSON {
   return { ...all, events: all.events.filter((event) => !isConditionalAlternative(event, blocks)) };
 }
 
-// A single timing block can own the shared suffix without enumerating combinations of choices.
-// Give each version of that suffix a normal branch tag so audio, judgment and replay agree.
-function timingSuffix(all: BeMusicJSON, blocks: readonly BMSConditionalBlock[]): number | undefined {
-  const last = blocks.length - 1;
-  if (findConditionalDefaultBranch(blocks[last]!) === undefined) return undefined;
+interface TimingInterval {
+  block: number;
+  after: number;
+  until: number;
+}
+
+function position(event: BeMusicEvent): number {
+  return event.measure + event.position[0] / event.position[1];
+}
+
+// A shared note needs only one branch tag if every previous choice has rejoined
+// the default clock before the next block. Otherwise keep the default shared timeline.
+function timingIntervals(
+  all: BeMusicJSON,
+  blocks: readonly BMSConditionalBlock[],
+  resolved: ResolvedChart,
+  alternative: (block: number, branch: number) => ResolvedChart,
+): TimingInterval[] {
   if (
     Object.values(all.resources.bpm).some((value) => value < 0) ||
     Object.values(all.resources.stop).some((value) => value < 0)
   )
-    return undefined;
-  let first = Infinity;
+    return [];
+  const starts = new Map<number, number>();
   for (const event of all.events) {
     if (!event.conditional) continue;
-    const at = event.measure + event.position[0] / event.position[1];
-    if (event.conditional.block !== last) {
-      if (at >= blocks[last]!.measure || ['03', '08', '09'].includes(event.channel)) return undefined;
-      continue;
-    }
+    const block = event.conditional.block;
+    const at = position(event);
+    if (at >= (blocks[block + 1]?.measure ?? Infinity)) return [];
     if (!['03', '08', '09'].includes(event.channel)) continue;
-    if (at < blocks[last]!.measure) return undefined;
-    first = Math.min(first, at);
+    if (at < blocks[block]!.measure) return [];
+    starts.set(block, Math.min(at, starts.get(block) ?? Infinity));
   }
-  return Number.isFinite(first) ? first : undefined;
+  const intervals: TimingInterval[] = [];
+  for (const [block, after] of starts) {
+    const current = blocks[block]!;
+    const fallback = findConditionalDefaultBranch(current);
+    if (fallback === undefined) return [];
+    const until = blocks[block + 1]?.measure ?? Infinity;
+    if (Number.isFinite(until)) {
+      const measure = Math.floor(until);
+      const beat = resolved.beatResolver.measureToBeat(measure, until - measure);
+      for (let branch = 0; branch < current.branches.length; branch++) {
+        if (branch === fallback) continue;
+        const timing = alternative(block, branch).timing;
+        if (
+          Math.abs(timing.beatToSeconds(beat) - resolved.timing.beatToSeconds(beat)) > 1e-9 ||
+          timing.bpmAtBeat(beat) !== resolved.timing.bpmAtBeat(beat)
+        )
+          return [];
+      }
+    }
+    intervals.push({ block, after, until });
+  }
+  return intervals;
 }
 
-function tagSuffix<T extends { event: BeMusicEvent }>(item: T, after: number, conditional: BeMusicConditionalTag): T {
+function tagInterval<T extends { event: BeMusicEvent }>(item: T, interval: TimingInterval, branch: number): T {
   const { event } = item;
-  if (event.conditional || event.measure + event.position[0] / event.position[1] <= after) return item;
-  return { ...item, event: { ...event, conditional } };
+  if (event.conditional || position(event) <= interval.after || position(event) >= interval.until) return item;
+  return { ...item, event: { ...event, conditional: { block: interval.block, branch } } };
 }
 
 /**
@@ -73,17 +105,32 @@ export function addConditionalAlternatives(
   resolved: ResolvedChart,
   all: BeMusicJSON,
   options: ResolveChartOptions,
-): { chart: ResolvedChart; timings?: ReadonlyMap<number, ResolvedChart['timing']> } {
+): { chart: ResolvedChart; timings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>> } {
   const blocks = all.bms.conditionalBlocks;
   if (blocks === undefined || blocks.length === 0) return { chart: resolved };
-  const after = timingSuffix(all, blocks);
-  const timings = new Map<number, ResolvedChart['timing']>();
-  const defaultTag = {
-    block: blocks.length - 1,
-    branch: findConditionalDefaultBranch(blocks[blocks.length - 1]!) ?? 0,
+  const cache = new Map<string, ResolvedChart>();
+  const resolveAlternative = (block: number, branch: number) => {
+    const key = block + '/' + branch;
+    const cached = cache.get(key);
+    if (cached) return cached;
+    const events = all.events.filter((event) =>
+      event.conditional?.block === block
+        ? event.conditional.branch === branch
+        : !isConditionalAlternative(event, blocks),
+    );
+    const chart = resolveChart({ ...all, events }, options);
+    cache.set(key, chart);
+    return chart;
   };
+  const intervals = timingIntervals(all, blocks, resolved, resolveAlternative);
+  const timings = new Map<number, Map<number, ResolvedChart['timing']>>();
   const defaults = <T extends { event: BeMusicEvent }>(items: readonly T[]): T[] =>
-    after === undefined ? [...items] : items.map((item) => tagSuffix(item, after, defaultTag));
+    items.map((item) => {
+      const interval = intervals.find(
+        (range) => position(item.event) > range.after && position(item.event) < range.until,
+      );
+      return interval ? tagInterval(item, interval, findConditionalDefaultBranch(blocks[interval.block]!)!) : item;
+    });
   const notes: ResolvedNote[] = defaults(resolved.notes);
   const mines: ResolvedNote[] = defaults(resolved.mines);
   const potions: ResolvedNote[] = defaults(resolved.potions);
@@ -96,20 +143,21 @@ export function addConditionalAlternatives(
     const defaultBranch = findConditionalDefaultBranch(blocks[block]!);
     for (let branch = 0; branch < blocks[block]!.branches.length; branch += 1) {
       if (branch === defaultBranch) continue;
-      const tag: BeMusicConditionalTag = { block, branch };
+
       const isAlternative = (event: BeMusicEvent): boolean =>
         event.conditional?.block === block && event.conditional.branch === branch;
-      const events = all.events.filter(
-        (event) =>
-          isAlternative(event) || (!isConditionalAlternative(event, blocks) && event.conditional?.block !== tag.block),
-      );
-      const retime = after !== undefined && block === defaultTag.block;
-      if (!retime && !events.some(isAlternative)) continue;
-      const alternative = resolveChart({ ...all, events }, options);
-      if (retime) timings.set(branch, alternative.timing);
+      const interval = intervals.find((range) => range.block === block);
+      if (!interval && !all.events.some(isAlternative)) continue;
+      const alternative = resolveAlternative(block, branch);
+      cache.delete(block + '/' + branch);
+      if (interval) {
+        const choices = timings.get(block) ?? new Map<number, ResolvedChart['timing']>();
+        choices.set(branch, alternative.timing);
+        timings.set(block, choices);
+      }
       const pick = <Item extends { event: BeMusicEvent }>(items: ReadonlyArray<Item>, into: Item[]): void => {
         for (const item of items) {
-          const candidate = !retime ? item : tagSuffix(item, after, tag);
+          const candidate = !interval ? item : tagInterval(item, interval, branch);
           if (isAlternative(candidate.event)) into.push(candidate);
         }
       };
@@ -125,7 +173,7 @@ export function addConditionalAlternatives(
   }
   if (!added) return { chart: resolved };
   const byTime = (left: ResolvedNote, right: ResolvedNote): number =>
-    (after === undefined ? 0 : left.seconds - right.seconds) ||
+    (!intervals.length ? 0 : left.seconds - right.seconds) ||
     left.beat - right.beat ||
     (left.channel < right.channel ? -1 : left.channel > right.channel ? 1 : 0);
   return {
