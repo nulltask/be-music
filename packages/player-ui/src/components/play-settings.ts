@@ -84,6 +84,7 @@ export class BeMusicPlaySettingsElement extends DataElement<BeMusicSettingsData>
           ],
           ['Gauge 1P / 2P', `${gaugeLabel(o.gauge1P)} / ${gaugeLabel(o.gauge2P)}`],
           ['Long notes', o.longNoteModifier === 'LEGACY' ? 'LEGACY NOTE' : o.longNoteModifier.replaceAll('_', ' ')],
+          ['LN override', o.longNoteOverride.replaceAll('_', ' ')],
           ['LN add rate', o.longNoteModifier.startsWith('ADD_') ? `${Math.round(o.longNoteRate * 1000) / 10}%` : '—'],
           ['Auto scratch', `1P ${o.autoScratch1P ? 'ON' : 'OFF'} / 2P ${o.autoScratch2P ? 'ON' : 'OFF'}`],
           ['Judge timing', `${o.judgeTimingMs} ms${JUDGE_TIMING_AUTO_ADJUST_LABELS[o.judgeTimingAutoAdjust] ?? ''}`],
