@@ -38,6 +38,8 @@ const DIFFICULTY_NAMES: Readonly<Record<string, number>> = {
  */
 export function applyBmsonHeaderFields(json: BeMusicJSON, info: unknown, bga: unknown): void {
   if (isRecord(info)) {
+    if (typeof info.display_bpm === 'number' && Number.isFinite(info.display_bpm) && info.display_bpm > 0)
+      json.bms.displayBPM = String(info.display_bpm);
     const difficulty = parseBmsonDifficulty(info.difficulty);
     if (difficulty !== undefined) json.metadata.difficulty = difficulty;
     if (typeof info.comment === 'string' && info.comment.length > 0) json.metadata.comment = info.comment;

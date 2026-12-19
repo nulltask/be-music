@@ -528,6 +528,8 @@ function createBmsonInfoForOutput(
     resolution,
   };
 
+  const displayBPM = Number(json.bms.displayBPM);
+  if (Number.isFinite(displayBPM) && displayBPM > 0) output.display_bpm = displayBPM;
   const subartists = normalizeBmsonSubartistsForOutput(info.subartists);
   if (subartists !== undefined) {
     output.subartists = subartists;

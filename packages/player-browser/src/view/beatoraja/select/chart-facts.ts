@@ -119,6 +119,8 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
   let facts = SELECT_CHART_FACTS.get(chartEntry);
   if (facts === undefined) {
     const meta = chartEntry.chart.metadata;
+    const declared = Number(chartEntry.chart.bms.displayBPM);
+    const displayBPM = Number.isFinite(declared) && declared > 0 ? declared : undefined;
     const difficulty = resolveLibraryChartDifficultyValue(chartEntry);
     let traits: BeatorajaChartTraits | undefined;
     const playVariant = safeResolveChartVariant(chartEntry);
@@ -157,10 +159,10 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
         return resolveChartLengthSeconds(chartEntry);
       },
       get bpmRange(): { min: number; max: number } | undefined {
-        return resolveBPMRange(chartEntry);
+        return displayBPM === undefined ? resolveBPMRange(chartEntry) : { min: displayBPM, max: displayBPM };
       },
       get mainBPM(): number | undefined {
-        return resolveShownChartMainBPM(chartEntry.chart, chartEntry.chartPath);
+        return displayBPM ?? resolveShownChartMainBPM(chartEntry.chart, chartEntry.chartPath);
       },
     };
     SELECT_CHART_FACTS.set(chartEntry, facts);
