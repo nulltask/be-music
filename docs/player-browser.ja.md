@@ -307,6 +307,8 @@ flowchart TD
 
 `?release=` のリンクで読み込んだリリースは、その訪問のあいだだけ使います。Registry のページの「プレイ」もこのリンクで、リリースの ID と譜面、リンク元のページを指定します。選曲画面を開くだけで、ライブラリには何も追加しません。追加は Registry のページにある別の「ライブラリに追加」ボタンで行い、プレイヤーの確認画面（`/library/add`、仕様 §3.5）を開きます。試遊しただけの譜面は「最近」に残ります。この Player の Registry の譜面のうちライブラリにないもの（試遊した譜面や、最近・お気に入り・Registry を探すに並ぶ譜面）にカーソルがあるあいだ、選曲画面の dock に「ライブラリに追加」パネルを出します（`ui/library-add-panel.ts`、`services/registry-chart-add.ts`）。パネルのボタンは、その譜面 1 つについて同じ確認画面（`type=chart`、[ADR 0061](./adr/0061-registry-chart-subscriptions.ja.md)）を開くので、試遊した譜面もあとから追加できます。
 
+`?course=<コース ID | コースの URL>` は、Registry のコースを同じように開きます（`services/registry-course-link.ts`）。URL は、Registry がそのコースを返す URL（`/v0/courses/<ID>`）です。`release` もあるリンクでは、リリースを開きます。選曲画面は、プレイヤーがそのリビジョンを追加済みならコース自身の行で、そうでなければ「最近」で開きます。「最近」のない LR2 と beatoraja の画面では、ページを閉じるまで Registry フォルダの種類別のフォルダに並べます。ライブラリには何も追加せず、プレイも始めません。ライブラリにないステージは Registry に問い合わせ、コースを始めるときにそのリリースを試遊として読み込みます。足りないステージのうち Registry が配信していないものがあれば、コースは灰色のままで、決定すると足りないステージを示します。コースを開けなかったときや、開始時にステージを読み込めなかったときも、同じダイアログで理由を示します。
+
 Library は起動のたびに、アカウントが Registry でフォローしているカタログと、Options → Library & records → カタログ にある外部ソースのリリースを読み込みます（仕様 §3.5、`services/external-sources.ts`）。
 
 - カタログの入力欄は、URL を一度読んで種類を判別します。BMS Library Catalog と BMS Release Manifest はソースとして保存し、Bemuse サーバーは Bemuse サーバーの一覧に加えます。Registry の曲ページ、カタログ、コース、難易度表の URL では、代わりにフォローのダイアログが開きます。それ以外は不明な形式として知らせます。

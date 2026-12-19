@@ -85,15 +85,16 @@ import {
   linkContextPath,
   linkedReleaseChart,
   REGISTRY_COURSE_LABELS,
-  withKeptCourses,
 } from './library-folders.ts';
-import type { PlayLink } from '../play-link.ts';
+import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
 import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
 import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
+import { DrawnCourses } from './drawn-courses.ts';
 import { RecentCourses } from './recent-courses.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import { indexedDBRegistryCourseStore } from './registry-course-store.ts';
+import { openLinkedCourse } from './registry-course-link.ts';
 import { RegistryCourses } from './registry-courses.ts';
 import { RegistrySearch } from './registry-search.ts';
 import {
@@ -252,17 +253,18 @@ export class LibraryService {
     relist: () => this.relistCourseFolders().catch((error) => dropLog.warn('relist failed', error)),
     warn: (message, error) => dropLog.warn(message, error),
   });
+  /** The Registry releases that deliver the stages the Registry's courses and its tables' courses miss. */
+  private readonly registryStages = new RegistryCourseStages();
   /** The Registry Courses the player added, kept by issuer, Course ID and revision (select-library spec §7). */
   public readonly registryCourses = new RegistryCourses({
     store: indexedDBRegistryCourseStore,
+    stages: this.registryStages,
     origin: pageRegistryOrigin,
     fetchCourse: (origin, courseId) => fetchRegistryCourse(origin, courseId),
     relist: () => this.relistCourseFolders(),
     now: () => Date.now(),
     warn: (message, error) => dropLog.warn(message, error),
   });
-  /** The Registry releases that deliver the stages the courses of tables on the Registry miss. */
-  private readonly registryStages = new RegistryCourseStages();
   private readonly recentCourses = new RecentCourses({
     stages: this.registryStages,
     relist: () => this.relistCourseFolders(),
@@ -273,8 +275,7 @@ export class LibraryService {
    */
   private remoteRefreshedSince: number | undefined;
   /** Session-only draws, oldest first across every source folder. */
-  private keptRandomCourses: Array<{ folderLabel: string; course: LibraryCourse }> = [];
-  private nextDrawId = 0;
+  private readonly drawnCourses = new DrawnCourses();
   private readonly elements: LibraryServiceOptions['elements'];
   private readonly resolveChartHashes: LibraryServiceOptions['resolveChartHashes'];
   private readonly courseMaker: LibraryServiceOptions['courseMaker'];
@@ -324,42 +325,18 @@ export class LibraryService {
     navigation: BrowseSnapshot | undefined,
     at: Date = new Date(),
   ): { course: LibraryCourse; remember: () => void } {
-    const folderLabel =
-      navigation?.folderPath.at(-1) ??
-      this.collection.courseFolders?.find((folder) => folder.courses?.some((course) => course.id === drawn.id))?.label;
-    const pad = (value: number): string => String(value).padStart(2, '0');
-    const suffix = `${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}_${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}`;
-    const { random: _random, ...fixed } = drawn;
-    let id: string;
-    do {
-      id = `be-music:drawn-random:${++this.nextDrawId}`;
-    } while (this.collection.courseFolders?.some((folder) => folder.courses?.some((entry) => entry.id === id)));
-    const course: LibraryCourse = {
-      ...fixed,
-      id,
-      definition: { ...drawn.definition, name: `${drawn.definition.name} ${suffix}`, release: false },
-    };
-    let remembered = false;
-    return {
-      course,
-      remember: () => {
-        if (remembered || folderLabel === undefined) return;
-        remembered = true;
-        const replacedIds = new Set(this.keptRandomCourses.map((entry) => entry.course.id));
-        this.keptRandomCourses.push({ folderLabel, course });
-        if (this.keptRandomCourses.length > 100) this.keptRandomCourses.shift();
-        this.appendKeptRandomCourses(replacedIds);
-      },
-    };
+    return this.drawnCourses.prepare(drawn, {
+      folders: this.collection.courseFolders,
+      navigation,
+      at,
+      list: (replacedIds) => this.listDrawnCourses(replacedIds),
+    });
   }
 
-  /** Reprojects the history after imports, maker edits and each draw; fixed bars retain their authored order. */
-  private appendKeptRandomCourses(
-    replacedIds: ReadonlySet<string> = new Set(this.keptRandomCourses.map((entry) => entry.course.id)),
-  ): void {
-    // A table's folder may sit in the Registry folder: its courses are found wherever it is.
-    const withKept = (folder: LibraryFolder) => withKeptCourses(folder, this.keptRandomCourses, replacedIds);
-    this.collection = { ...this.collection, courseFolders: this.collection.courseFolders?.map(withKept) };
+  /** Lists the draws again after imports, maker edits and each draw. */
+  private listDrawnCourses(replacedIds?: ReadonlySet<string>): void {
+    const courseFolders = this.drawnCourses.listIn(this.collection.courseFolders, replacedIds);
+    this.collection = { ...this.collection, courseFolders };
   }
 
   /**
@@ -385,7 +362,7 @@ export class LibraryService {
         this.refreshRegistryLibrary().then(async () => {
           this.kept.start();
           if (link === undefined) return;
-          link.read(await this.loadRegistryRelease(link.link.manifestURL, link.link));
+          link.read(await this.openPlayLink(link.link));
         }),
         ...bemuseServers.map((url) =>
           this.runBackgroundRefresh(async (signal) => {
@@ -897,6 +874,7 @@ export class LibraryService {
     const needsHashes =
       this.courseGroups.some((group) => group.courses.length > 0) ||
       this.courseMaker.courses.length > 0 ||
+      this.registryCourses.list().length > 0 ||
       this.recentCourses.hasCourses ||
       this.tableCharts.hasSongs;
     const hashed = needsHashes ? await hashCharts(this.collection.charts, this.resolveChartHashes) : [];
@@ -912,12 +890,18 @@ export class LibraryService {
           },
     );
     const recentCourses = this.recentCourses.resolve(lookup);
-    void this.lookUpRegistryStages([...listed, { label: '', charts: [], courses: recentCourses }]);
+    const registryCourses = this.registryCourses.folders(lookup, REGISTRY_COURSE_LABELS);
+    // The stages the Registry's courses miss are looked up there, and the courses listed again once one is found.
+    void this.registryStages
+      .lookUp([...listed, ...registryCourses, { label: '', charts: [], courses: recentCourses }])
+      .then((found) => (found ? this.relistCourseFolders() : undefined))
+      .catch((error) => dropLog.warn('Registry course stage lookup failed', error));
     const { courseFolders, categories } = composeLibraryFolders({
       charts: this.collection.charts,
       ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
       listed,
-      registryCourses: this.registryCourses.folders(lookup, REGISTRY_COURSE_LABELS),
+      registryCourses,
+      linkedCourses: this.recentCourses.linked(),
       madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
       routes: this.registryRoutes,
       ...this.kept.sources(),
@@ -932,16 +916,7 @@ export class LibraryService {
       copy: playerText().selectCategories,
     });
     this.collection = { ...this.collection, courseFolders, categories };
-    this.appendKeptRandomCourses();
-  }
-
-  /** Asks the Registry for the stages the listed courses miss, and lists the courses again once one is found there. */
-  private async lookUpRegistryStages(folders: readonly LibraryFolder[]): Promise<void> {
-    try {
-      if (await this.registryStages.lookUp(folders)) await this.relistCourseFolders();
-    } catch (error) {
-      dropLog.warn('course table: Registry stage lookup failed', error);
-    }
+    this.listDrawnCourses();
   }
 
   /** A course with its missing stages titled by its table's song list, once the list has arrived. */
@@ -1015,11 +990,9 @@ export class LibraryService {
    */
   public async loadRegistryRelease(
     manifestURL: string,
-    link: Omit<PlayLink, 'manifestURL'> = {},
+    link: Omit<ReleasePlayLink, 'manifestURL'> = {},
   ): Promise<ReleaseLoadFailure | undefined> {
-    showLoadingOverlay(this.elements);
-    const leftSelect = await this.leaveSelect();
-    try {
+    return this.openLinked('Release', async () => {
       const loaded = await this.appendRegistryRelease(manifestURL);
       if (loaded === undefined) return { kind: 'unsupported' };
       // The screen opens on the link's chart, which a catalog may list, in the folder of the page it came from.
@@ -1031,10 +1004,37 @@ export class LibraryService {
       }
       await this.showSelect();
       return undefined;
+    });
+  }
+
+  /**
+   * Opens a play link on the select screen: a release's chart (`?release=`) or a Registry Course (`?course=`), whose
+   * missing stages load when it starts. Returns why it did not open, if it did not.
+   */
+  public openPlayLink(link: PlayLink): Promise<ReleaseLoadFailure | undefined> {
+    if (!('courseId' in link)) return this.loadRegistryRelease(link.manifestURL, link);
+    return this.openLinked('Course', async () => {
+      const navigation = await openLinkedCourse(link, { added: this.registryCourses, recent: this.recentCourses });
+      await this.refreshCourseFolders();
+      this.browseTo(navigation);
+      await this.showSelect();
+      return undefined;
+    });
+  }
+
+  /** Runs `open` for a play link behind the loading overlay, with the select screen off the stage. */
+  private async openLinked(
+    what: 'Release' | 'Course',
+    open: () => Promise<ReleaseLoadFailure | undefined>,
+  ): Promise<ReleaseLoadFailure | undefined> {
+    showLoadingOverlay(this.elements);
+    const leftSelect = await this.leaveSelect();
+    try {
+      return await open();
     } catch (error) {
       const failure = releaseLoadFailure(error);
-      dropLog.error('Registry release load failed', error);
-      this.setStatus(`Release load failed: ${failure.detail}`);
+      dropLog.error(`Registry ${what.toLowerCase()} load failed`, error);
+      this.setStatus(`${what} load failed: ${failure.detail}`);
       return failure;
     } finally {
       hideLoadingOverlay(this.elements);
@@ -1044,9 +1044,9 @@ export class LibraryService {
 
   /**
    * Loads the Registry releases that deliver the stages `course` misses (`registryReleases`), each listed under its
-   * artist as a linked release is, and returns the course as it is listed now; `undefined` when a release fails to load.
+   * artist as a linked release is, and returns the course as it is listed now, or why a release failed to load.
    */
-  public async loadCourseReleases(course: LibraryCourse): Promise<LibraryCourse | undefined> {
+  public async loadCourseReleases(course: LibraryCourse): Promise<LibraryCourse | ReleaseLoadFailure | undefined> {
     showLoadingOverlay(this.elements);
     try {
       for (const manifestURL of course.registryReleases ?? []) await this.appendRegistryRelease(manifestURL);
@@ -1055,9 +1055,10 @@ export class LibraryService {
         this.recentCourses.list().find(({ id }) => id === course.id)
       );
     } catch (error) {
+      const failure = releaseLoadFailure(error);
       dropLog.error('Registry release load failed', error);
-      this.setStatus(`Release load failed: ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
+      this.setStatus(`Release load failed: ${failure.detail}`);
+      return failure;
     } finally {
       hideLoadingOverlay(this.elements);
     }

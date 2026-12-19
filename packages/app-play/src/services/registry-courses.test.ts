@@ -1,6 +1,7 @@
 import { createChartHashLookup } from '@be-music/player-browser';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import { RegistryCourseStages } from './registry-course-stages.ts';
 import type { RegistryCourseStore, SavedRegistryCourse } from './registry-course-store.ts';
 import { registryCourseOf, type LibraryAnswer, type RegistryCourse } from './registry-library.ts';
 import { RegistryCourses, registryCourseRowId } from './registry-courses.ts';
@@ -46,6 +47,10 @@ function setUp(
     origin: () => origin ?? undefined,
     fetchCourse,
     relist,
+    stages: new RegistryCourseStages(
+      () => ISSUER,
+      () => Promise.resolve(undefined),
+    ),
     now: () => now++,
     warn: () => {},
   });

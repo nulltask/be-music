@@ -1,9 +1,10 @@
-import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import type { LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   composeLibraryFolders,
   linkContextPath,
   linkedReleaseChart,
+  REGISTRY_COURSE_LABELS,
   sourceFolders,
   triedChartIds,
 } from './library-folders.ts';
@@ -101,6 +102,26 @@ describe('composeLibraryFolders', () => {
     expect([...(categories.trialChartIds ?? [])]).toEqual(['b']);
     expect(labels(categories.courses)).toEqual(['dan.lr2crs', 'MY DAN']);
     expect(categories.recentChartIds).toEqual(['b']);
+  });
+});
+
+describe('a Registry Course opened by its link', () => {
+  test('is in the Registry folder of the LR2 and beatoraja screens by its kind, and not among the courses added', () => {
+    const entry = (id: string) =>
+      ({ id, definition: { name: id, kind: 'grade' }, stages: [], playable: false }) as unknown as LibraryCourse;
+    const { courseFolders, categories } = composeLibraryFolders({
+      charts: [],
+      listed: [],
+      registryCourses: [{ label: REGISTRY_COURSE_LABELS.grade, charts: [], courses: [entry('added')] }],
+      linkedCourses: [entry('linked')],
+      madeCourses: [],
+      routes: { byFolder: new Map(), memberByFolder: new Map(), triedFolders: new Set() },
+      recentChartIds: [],
+      copy,
+    });
+    const grade = courseFolders[0]!.folders!.find((folder) => folder.label === REGISTRY_COURSE_LABELS.grade);
+    expect(grade!.courses!.map(({ id }) => id)).toEqual(['added', 'linked']);
+    expect(categories.courses![0]!.courses!.map(({ id }) => id)).toEqual(['added']);
   });
 });
 

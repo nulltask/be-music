@@ -86,6 +86,18 @@ describe('recent courses', () => {
     expect([...later.registry].map(({ name }) => name)).toEqual(['table']);
   });
 
+  test('lists a Registry Course opened by its link, and tells it apart for the screens without Recent', () => {
+    const { recent, save, registry } = setUp();
+    recent.note(course('played'));
+    const id = recent.noteLinked(definition('linked'));
+    expect(id).toBe(`recent-course:${recentCourseKey(definition('linked'))}`);
+    expect(recent.list().map((each) => each.definition.name)).toEqual(['linked', 'played']);
+    expect([...registry].every(({ name }) => name === 'linked')).toBe(true);
+    expect(save.mock.calls.at(-1)![0].registry).toBe(true);
+    recent.resolve(lookup);
+    expect(recent.linked()).toMatchObject([{ id, stages: [{ chart }, { title: 'Named' }] }]);
+  });
+
   test('keeps no bar that makes or draws a course', () => {
     const { recent, save } = setUp();
     recent.note(course('new', { newCourse: true }));
