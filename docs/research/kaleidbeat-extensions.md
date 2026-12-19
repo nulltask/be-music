@@ -263,7 +263,7 @@ The words are read in any case, separated by whitespace or commas, several to a 
 | `CONSTANT`         | Draws the chart with the player's CONSTANT option on. The visible time is the white number at the start of the chart, held to 1–10000 ms: a hi-speed or cover change during play does not move it. When the player's own CONSTANT is on, its duration applies. **[I]** |
 | `FORECAST`         | Shows the BPM-change warning.                                                                                                                                                                                                                                          |
 | `DISPLAYINVISIBLE` | Draws invisible objects.                                                                                                                                                                                                                                               |
-| `STRICTMINE`       | The first mine or potion ahead of a lane takes a key press, under every ruleset; see below.                                                                                                                                                                            |
+| `STRICTMINE`       | The first mine or potion in reach on a lane takes a key press, under every ruleset; see below.                                                                                                                                                                         |
 
 A display word turns the aid on when the chart or the player asks for it. It does not change the player's stored option, and none of the three is an assist option in Be-Music.
 
@@ -271,23 +271,23 @@ A display word turns the aid on when the chart or the player asks for it. It doe
 
 KaleidBeat sets a mine off the beatoraja way by default: only when the key is held as the mine crosses. Be-Music already follows the selected ruleset there, and LR2 rules also set a mine off on a press ahead of it, inside the early GREAT window, without taking the press away from the notes.
 
-`STRICTMINE` replaces the press rule under every ruleset: the first mine or potion ahead of a lane takes the press.
+`STRICTMINE` replaces the press rule under every ruleset: the first mine or potion in reach on a lane takes the press.
 
 ```mermaid
 flowchart TD
-  press[Key press] --> front{Mine or potion within 1 s ahead on the lane?}
+  press[Key press] --> front{Mine or potion up to 1 s ahead or still in late GREAT?}
   front -- no --> notes[The press judges notes as usual]
   front -- yes --> waiting{Unjudged note at or before it?}
   waiting -- yes --> notes
   waiting -- no --> taken["It takes the press. No note is judged, no empty POOR"]
-  taken --> window{Inside the early GREAT window?}
+  taken --> window{Inside the GREAT window?}
   window -- yes --> fire[It goes off]
   window -- no --> none[Nothing else happens]
   held[Key held as the object crosses] --> fire
 ```
 
 - A note behind a mine cannot be hit until the mine has passed. A note at the same time as the mine, or before it, is judged as usual and the press does not set the mine off.
-- The window is the selected ruleset's own GREAT window, early side only, and the object must be strictly inside it.
+- KaleidBeat 1.0.4 includes presses just after the crossing (`format-header.html`, STRICTMINE). Be-Music uses the selected ruleset’s GREAT window, excluding both endpoints. The early bound uses the rank at the press and the late bound uses the rank at the crossing. **[I]**
 - Only the first mine or potion of the lane is looked at. A lane whose long note is being held keeps its press.
 - Holding through a mine or a potion works as without the word. Whether a mine counts a POOR stays with the ruleset.
 - It is a gameplay option of the chart: `chartPlayOptions.options.strictMine` in a replay and `playOptions.strictMine` in the fingerprint.
