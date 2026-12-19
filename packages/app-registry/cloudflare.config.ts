@@ -102,9 +102,6 @@ export default defineConfig(({ mode }) => {
         // The preview answers with `X-Robots-Tag: noindex` (src/app.ts): parts of it are open to anyone.
         REGISTRY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),
         PUBLIC_ORIGIN: bindings.text(publicOrigin),
-        // The starter set Be-Music Play's "Discover the Registry" folder lists (src/discover/discover.ts). The preview
-        // offers the BMS SP 2021 Package published there; production names none until its starter set is chosen.
-        ...(preview ? { STARTER_PACKAGES: bindings.text('bmssp-2021') } : {}),
         ...(contentHost === undefined ? {} : { USER_CONTENT_ORIGIN: bindings.text(`https://${contentHost}`) }),
         OIDC_CLIENT_ID: bindings.text('registry'),
         // The site whose cookie carries the shared sign-in state (docs/adr/0050-shared-sign-in-state.md). workers.dev

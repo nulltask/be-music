@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import type { Env } from '../env.ts';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
-import { parseStarterPackages } from './discover.ts';
 
 let dispose: () => Promise<void>;
 let registry: ReturnType<typeof createTestRegistry>;
@@ -12,9 +10,8 @@ const key = () => `discover-${(keys += 1)}`;
 
 beforeAll(async () => {
   const bindings = await startTestBindings();
-  const env: Env = { ...bindings.env, STARTER_PACKAGES: 'disc-missing, disc-starter' };
   dispose = bindings.dispose;
-  registry = createTestRegistry(env);
+  registry = createTestRegistry(bindings.env);
   steps = draftSteps(registry);
 }, 60_000);
 
@@ -37,13 +34,6 @@ async function published(as: string, title: string, visibility = 'public') {
   await registry.runBackground();
   return json(response);
 }
-
-describe('parseStarterPackages', () => {
-  test('reads slugs and IDs separated by commas or spaces', () => {
-    expect(parseStarterPackages(undefined)).toEqual([]);
-    expect(parseStarterPackages(' a, b  c,,')).toEqual(['a', 'b', 'c']);
-  });
-});
 
 describe('discover', () => {
   test('lists the newest public releases as catalog entries, page by page', async () => {
@@ -72,39 +62,58 @@ describe('discover', () => {
     expect((await registry.request('/v0/discover/new?cursor=nope')).status).toBe(400);
   });
 
-  test('lists the starter Packages the configuration names, once published', async () => {
-    const release = await published('disc-org', 'Disc Starter Song');
-    const created = await registry.request('/v0/packages', {
-      method: 'POST',
-      as: 'disc-org',
-      key: key(),
-      json: { ownerPublisherId: await registry.artistOf('disc-org'), slug: 'disc-starter', title: 'Disc Starter' },
-    });
-    const pkg = await json(created);
-    // A draft Package is not offered yet; a name that matches nothing is left out.
-    expect(await json(await registry.request('/v0/discover/starter'))).toEqual({ packages: [] });
+  test('lists the public Packages with their catalogs once published, page by page', async () => {
+    const release = await published('disc-org', 'Disc Pack Song');
+    const ownerPublisherId = await registry.artistOf('disc-org');
+    const publishPackage = async (slug: string, visibility: 'public' | 'unlisted') => {
+      const pkg = await json(
+        await registry.request('/v0/packages', {
+          method: 'POST',
+          as: 'disc-org',
+          key: key(),
+          json: { ownerPublisherId, slug, title: slug, visibility },
+        }),
+      );
+      const edited = await registry.request(`/v0/packages/${pkg.id}/draft`, {
+        method: 'PATCH',
+        as: 'disc-org',
+        headers: { 'if-match': '"1"' },
+        json: { entries: [{ releaseId: release.id }] },
+      });
+      expect(edited.status).toBe(200);
+      const list = await json(await registry.request('/v0/discover/packages'));
+      // A draft Package is not offered yet.
+      expect(list.items.map((item: { id: string }) => item.id)).not.toContain(pkg.id);
+      const publish = await registry.request(`/v0/packages/${pkg.id}/publish`, {
+        method: 'POST',
+        as: 'disc-org',
+        key: key(),
+        headers: { 'if-match': '"2"' },
+      });
+      expect(publish.status).toBe(201);
+      await registry.runBackground();
+      return pkg.id as string;
+    };
+    const first = await publishPackage('disc-first', 'public');
+    await publishPackage('disc-unlisted', 'unlisted');
+    const second = await publishPackage('disc-second', 'public');
 
-    const edited = await registry.request(`/v0/packages/${pkg.id}/draft`, {
-      method: 'PATCH',
-      as: 'disc-org',
-      headers: { 'if-match': '"1"' },
-      json: { entries: [{ releaseId: release.id }] },
-    });
-    expect(edited.status).toBe(200);
-    const publish = await registry.request(`/v0/packages/${pkg.id}/publish`, {
-      method: 'POST',
-      as: 'disc-org',
-      key: key(),
-      headers: { 'if-match': '"2"' },
-    });
-    expect(publish.status).toBe(201);
-    await registry.runBackground();
-
-    const starter = await json(await registry.request('/v0/discover/starter'));
-    expect(starter.packages).toEqual([
-      { id: pkg.id, name: 'Disc Starter', catalogURL: expect.stringMatching(`/v0/catalogs/package/${pkg.id}$`) },
+    const response = await registry.request('/v0/discover/packages?limit=1');
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    const page = await json(response);
+    expect(page.items).toEqual([
+      {
+        id: second,
+        title: 'disc-second',
+        owner: { name: expect.any(String) },
+        catalogURL: expect.stringMatching(`/v0/catalogs/package/${second}$`),
+      },
     ]);
-    const catalog = await registry.request(new URL(starter.packages[0].catalogURL).pathname);
+    const rest = await json(await registry.request(`/v0/discover/packages?cursor=${page.nextCursor}`));
+    expect(rest.items.map((item: { id: string }) => item.id)).toEqual([first]);
+    expect(rest.nextCursor).toBeNull();
+    const catalog = await registry.request(new URL(page.items[0].catalogURL).pathname);
     expect((await json(catalog)).entries[0].releaseId).toBe(release.id);
+    expect((await registry.request('/v0/discover/packages?cursor=nope')).status).toBe(400);
   });
 });
