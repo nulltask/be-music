@@ -438,7 +438,7 @@ export async function prepareSessionChart(
   const reverses = all?.events.some(
     (event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0,
   );
-  const dynamicReversal = !options.practice && !playbackChart.scrollModifierChanged && reverses;
+  const dynamicReversal = !playbackChart.scrollModifierChanged && reverses;
   // An alternative may remove the default reversal. Gate these sounds at dispatch instead.
   const backgroundTriggers = collectBackgroundTriggers(
     dynamicReversal
@@ -466,7 +466,9 @@ export async function prepareSessionChart(
     ? conditionalReversal(options, replay, defaultBeat)
     : await resolveSessionReversal(playbackChart, options, mode === 'auto', replay, defaultBeat);
   const durations =
-    dynamicReversal && mode === 'auto' && !replay ? await loadReversalDurations(resolvedChart, options) : undefined;
+    dynamicReversal && !options.practice && mode === 'auto' && !replay
+      ? await loadReversalDurations(resolvedChart, options)
+      : undefined;
   removeSessionMines(playbackChart, options);
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   if (resolvedJSON.sourceFormat !== 'bmson')
@@ -507,7 +509,7 @@ export async function prepareSessionChart(
             }
           return defaultBeat(seconds);
         };
-  if (conditional && all && !playbackChart.scrollModifierChanged && (!options.practice || !reverses)) {
+  if (conditional && all && !playbackChart.scrollModifierChanged) {
     const blocks = all.bms.conditionalBlocks!;
     const resize = blocks.some((block) => block.measureLengths);
     const practiceEndBeat = options.practice ? defaultBeat(playbackChart.totalSeconds) : undefined;
@@ -568,7 +570,7 @@ export async function prepareSessionChart(
       }
       if (dynamicReversal) {
         conditional.reversal = { point: timing.reversal };
-        if (timing.reversal && !replay)
+        if (timing.reversal && !replay && !options.practice)
           conditional.reversal.deadline = reversalSongEnd(active, playbackChart, mode === 'auto', durations);
         if (replay && reversal.reversalAnchor && Number.isFinite(reversal.reversalAnchor.seconds))
           reversal.reversalAnchor.beat = currentBeat(reversal.reversalAnchor.seconds);

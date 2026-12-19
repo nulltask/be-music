@@ -194,7 +194,6 @@ async function playChart(
       controls.seekReplayTempoChanges(clampSeekSeconds(session, seekSeconds), nowMs);
       const sought = applySeek(session, judge, seekSeconds, nowMs);
       if (sought !== undefined) {
-        if (!session.replay && session.reversalAnchor) session.reversalAnchor.seconds = Infinity;
         lastFrameSeconds = sought;
         // A play sought back out of its hold after the chart settles again; the host's outro is its to cancel.
         if (sought < session.totalSeconds) settled = false;
