@@ -74,7 +74,10 @@ export function createPlayJudgeCore(
       // LR2 negative-BPM reversal (#134): timing stays monotonic (the resolver integrates |BPM|), but from this chart
       // time on LR2's event pump freezes and presses are judged on the mirrored clock. The realtime audio streams are
       // already cut there (`collectRealtimeAudioTriggers` / `collectRealtimeAudioVolumeEvents`).
-      reversalSeconds: session.resolvedChart.reversal?.seconds,
+      get reversalSeconds() {
+        const active = session.conditional?.reversal;
+        return (active ? active.point : session.resolvedChart.reversal)?.seconds;
+      },
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
       ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),

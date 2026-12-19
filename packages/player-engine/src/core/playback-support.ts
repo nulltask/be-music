@@ -104,7 +104,6 @@ export function createUIFramePublisher(params: {
     invisibleNotes,
     audioBackend,
     resolveDebugActiveAudioState,
-    reversal,
     resolveClock,
     resolveHCNLanes,
     resolveKeyBoundBGA,
@@ -118,6 +117,7 @@ export function createUIFramePublisher(params: {
       return;
     }
     const debugState = resolveDebugActiveAudioState(seconds);
+    const reversal = params.reversal;
     const anchor = params.reversalAnchor ?? reversal;
     const displayBeat =
       anchor !== undefined && seconds > anchor.seconds ? mirrorBeatAtTempoReversal(anchor, seconds, beat) : undefined;

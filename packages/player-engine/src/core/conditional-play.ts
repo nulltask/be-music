@@ -23,6 +23,7 @@ export interface ConditionalPlayBlock {
 
 /** The `#CONDITIONAL` blocks of a play and what their conditions read besides the judge's own values. */
 export interface ConditionalPlay {
+  reversal?: { point: ResolvedChart['reversal']; deadline?: number };
   revision?: number;
   rebuildTiming?: (block?: number) => void;
   endSeconds?: number;
@@ -183,6 +184,8 @@ export function advanceConditionalPlay(
   let next = cursor;
   while (next < conditional.blocks.length) {
     const block = conditional.blocks[next]!;
+    if (conditional.reversal?.point && block.seconds > conditional.reversal.point.seconds)
+      return conditional.blocks.length;
     if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
     const forced = conditional.forcedSelections?.[next];
     const branch =

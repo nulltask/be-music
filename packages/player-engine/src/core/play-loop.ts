@@ -142,17 +142,28 @@ async function playChart(
     session.replay && options.replayCompletedAtReversal && replayStopSeconds === undefined
       ? session.reversalAnchor?.seconds
       : undefined;
-  const reversedStage = session.resolvedChart.reversal !== undefined;
+  const reversal = () =>
+    session.conditional?.reversal ? session.conditional.reversal.point : session.resolvedChart.reversal;
+  const activateReversal = (seconds: number): boolean => {
+    const anchor = session.reversalAnchor;
+    if (session.replay || !anchor || Number.isFinite(anchor.seconds)) return false;
+    const clockMs = Math.floor(seconds * 1000);
+    if (clockMs <= (reversal()?.seconds ?? Infinity) * 1000) return false;
+    // LR2 checks exhaustion once, on the first tick strictly past the reversing event.
+    anchor.seconds = Math.round(seconds * 1e6) / 1e6;
+    anchor.beat = beatAtSeconds(anchor.seconds);
+    return session.reversalEndSeconds !== undefined && clockMs > session.reversalEndSeconds * 1000;
+  };
   // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded
   // play has its own end: legacy completed recordings still finish at their original horizon.
-  const waitsForExit =
-    reversedStage &&
+  const waitsForExit = () =>
+    reversal() !== undefined &&
     (!session.replay || replayStopSeconds !== undefined || recordedCompletion !== undefined) &&
     !options.practice;
   const stopAt = replayStopSeconds ?? recordedCompletion;
   let settled = false;
   const pastHorizon = (): boolean => {
-    if (waitsForExit) return hold?.signal.aborted === true && judge.isSettled();
+    if (waitsForExit()) return hold?.signal.aborted === true && judge.isSettled();
     // A host that lets go of its hold before the horizon (ESC once every note is judged) ends the play as soon as
     // nothing is left to judge, the way the chart's end does.
     if (hold?.signal.aborted === true && judge.isSettled()) return true;
@@ -206,20 +217,13 @@ async function playChart(
         ? { nowMs, nowSec: stopAt, scheduledSec: stopAt }
         : { nowMs, nowSec, scheduledSec: tempoClock.chartSecondsAt(clock.scheduledMs()) };
     const anchor = session.reversalAnchor;
-    let completesAtReversal = false;
-    const clockMs = Math.floor(tick.nowSec * 1000);
-    if (
-      !session.replay &&
-      anchor &&
-      clockMs > session.resolvedChart.reversal!.seconds * 1000 &&
-      !Number.isFinite(anchor.seconds)
-    ) {
-      // The pump fires on the first tick strictly past the event. Store its observed clock in replay precision.
-      anchor.seconds = Math.round(tick.nowSec * 1e6) / 1e6;
-      anchor.beat = beatAtSeconds(anchor.seconds);
-      // LR2 checks for exhaustion and song_runtime here, before subsequent ticks freeze the pump.
-      completesAtReversal = session.reversalEndSeconds !== undefined && clockMs > session.reversalEndSeconds * 1000;
-    }
+    // Only defer activation if a choice on this tick can replace the reversal.
+    const pending =
+      session.conditional?.reversal && anchor && !Number.isFinite(anchor.seconds)
+        ? session.conditional.selections.indexOf(undefined)
+        : -1;
+    const deferred = pending >= 0 && session.conditional!.blocks[pending]!.seconds <= tick.nowSec;
+    let completesAtReversal = !deferred && activateReversal(tick.nowSec);
     judge.beforeAudio?.(tick);
     tracer.flushUntil(tick.nowSec);
     // Queue audio against the write head, then judge and render against what is actually audible.
@@ -229,6 +233,7 @@ async function playChart(
     // follows its note in the chart.
     session.chainSounds.triggerUntil(tick.nowSec);
     judge.judge(tick);
+    if (deferred) completesAtReversal = activateReversal(tick.nowSec);
     if (session.conditional) session.backgroundAudio.triggerUntil(tick.scheduledSec);
     publishUIFrame(tick.nowSec, beatAtSeconds(tick.nowSec));
     lastFrameSeconds = tick.nowSec;
@@ -267,14 +272,14 @@ async function playChart(
       break;
     }
     const safeNowSeconds = Math.max(0, judge.judgedThroughSeconds(tick)) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
-    if (!waitsForExit && endsWithChart && judge.isSettled() && safeNowSeconds >= session.totalSeconds) {
+    if (!waitsForExit() && endsWithChart && judge.isSettled() && safeNowSeconds >= session.totalSeconds) {
       break;
     }
     // Race the 60 Hz tick against the next input arrival.
     await waitPreciseOrInput(TUI_FRAME_INTERVAL_MS, wakeUp);
   }
 
-  if (waitsForExit && end === 'complete' && hold?.signal.aborted) {
+  if (waitsForExit() && end === 'complete' && hold?.signal.aborted) {
     // The browser releases its hold when the player leaves a stage with every note judged.
     controls.interrupt('escape', judge.settledThroughSeconds());
     return 'complete';

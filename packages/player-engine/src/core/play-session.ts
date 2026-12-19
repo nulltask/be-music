@@ -8,6 +8,7 @@ import { buildAutoKeyBoundBGAInputs, KeyBoundBGAController } from './key-bound-b
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import {
   resolveChart,
+  firesBeforeTempoReversal,
   buildKeyBoundBGATimeline,
   buildBmsonBGAEventTimeline,
   buildChartTextTimeline,
@@ -365,7 +366,9 @@ export async function createPlaySession(
     ...audio,
     clockSource,
     clock: undefined,
-    reversalEndSeconds,
+    get reversalEndSeconds() {
+      return chart.conditional?.reversal ? chart.conditional.reversal.deadline : reversalEndSeconds;
+    },
     seekGeneration: 0,
     autoTakeovers: 0,
     resetScore,
@@ -517,7 +520,10 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
         activeAudioVoiceCount: estimated?.activeAudioVoiceCount ?? 0,
       };
     },
-    reversal: resolvedChart.reversal,
+    get reversal() {
+      const active = current()?.conditional?.reversal;
+      return active ? active.point : resolvedChart.reversal;
+    },
     reversalAnchor: input.reversalAnchor,
     resolveClock: (seconds) => {
       const clock = current()?.clock;
@@ -636,6 +642,7 @@ function createSessionRealtimeAudio(
   const backgroundAudio = createRealtimeAudioCursor(
     queuesAudio ? input.backgroundTriggers : [],
     (trigger) => {
+      if (!firesBeforeTempoReversal(input.conditional?.reversal?.point, trigger.seconds, trigger.channel)) return;
       if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
       if (!uiEnabled) {
         writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');

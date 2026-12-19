@@ -83,7 +83,10 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     omitTraceEffects: uiEnabled,
     // LR2 negative-BPM reversal (#134): AUTO play freezes there like manual play — no judging and no audio past it
     // (the realtime streams are cut in `collectRealtimeAudioTriggers`), and a mirrored display clock.
-    reversalSeconds: session.resolvedChart.reversal?.seconds,
+    get reversalSeconds() {
+      const active = session.conditional?.reversal;
+      return (active ? active.point : session.resolvedChart.reversal)?.seconds;
+    },
     ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
   };
   let autoJudge = createAutoJudgeState(config, session.score);
