@@ -9,3 +9,5 @@ Apply BPM and STOP changes across conditional blocks to later decisions, notes, 
 Refresh channel 99 text and the displayed play duration when a conditional choice changes the timeline.
 
 Evaluate nested BMS choices only on the selected path. Keep sibling notes and sounds out of play and preserve the default layout for replay verification.
+
+Recalculate subsequent decisions, notes and sounds after a branch changes measure lengths. Apply the LR2 unset-slot duration to negative STOP declarations.

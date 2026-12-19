@@ -44,11 +44,32 @@ export function isConditionalAlternative(
   return block === undefined || baselineBranch(blocks, tag.block) !== tag.branch;
 }
 
+export function conditionalMeasures(
+  all: BeMusicJSON,
+  selections: readonly (number | undefined)[] = [],
+): BeMusicJSON['measures'] {
+  const blocks = all.bms.conditionalBlocks;
+  if (!blocks?.some((block) => block.measureLengths)) return all.measures;
+  const measures = new Map(all.measures.map((entry) => [entry.index, entry]));
+  for (const [i, block] of blocks.entries()) {
+    const choice = selections[i] ?? baselineBranch(blocks, i);
+    for (const { branch, index, length } of block.measureLengths ?? []) {
+      // A decision cannot resize the elapsed part of a measure.
+      if (branch === choice && index >= block.measure) measures.set(index, { index, length });
+    }
+  }
+  return [...measures.values()].sort((a, b) => a.index - b.index);
+}
+
 /** The chart of `all`'s untagged content and its `#DEFAULT` branches: the chart a play is counted and started on. */
 export function selectConditionalDefaultChart(all: BeMusicJSON): BeMusicJSON {
   const blocks = all.bms.conditionalBlocks;
   if (blocks === undefined || blocks.length === 0) return all;
-  return { ...all, events: all.events.filter((event) => !isConditionalAlternative(event, blocks)) };
+  return {
+    ...all,
+    measures: conditionalMeasures(all),
+    events: all.events.filter((event) => !isConditionalAlternative(event, blocks)),
+  };
 }
 
 interface TimingInterval {
@@ -69,11 +90,10 @@ function timingIntervals(
   resolved: ResolvedChart,
   alternative: (block: number, branch: number) => ResolvedChart,
 ): TimingInterval[] | undefined {
-  if (
-    Object.values(all.resources.bpm).some((value) => value < 0) ||
-    Object.values(all.resources.stop).some((value) => value < 0)
-  )
+  // Only a referenced reversal freezes the LR2 event pump. A negative STOP changes the clock.
+  if (all.events.some((event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0))
     return [];
+  if (blocks.some((block) => block.measureLengths)) return undefined;
   if (blocks.some((block) => block.parent))
     return all.events.some((event) => event.conditional && ['03', '08', '09'].includes(event.channel)) ? undefined : [];
   const starts = new Map<number, number>();
@@ -154,7 +174,7 @@ export function addConditionalAlternatives(
       );
     }
     const events = all.events.filter(({ conditional: tag }) => !tag || choices[tag.block] === tag.branch);
-    const chart = resolveChart({ ...all, events }, options);
+    const chart = resolveChart({ ...all, measures: resolved.source.measures, events }, options);
     cache.set(key, chart);
     return chart;
   };

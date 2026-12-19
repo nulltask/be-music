@@ -143,3 +143,17 @@ describe('#CONDITIONAL', () => {
     );
   });
 });
+
+test('keeps conditional measure lengths separate in Be-Music JSON', () => {
+  const source = parseBMS(
+    ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00102:0.5', '#DEFAULT', '#00102:2', '#ENDCONDITIONAL'].join('\n'),
+  );
+  const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
+  expect(all.measures).toEqual([]);
+  expect(all.bms.conditionalBlocks?.[0]?.measureLengths).toEqual([
+    { index: 1, branch: 0, length: 0.5 },
+    { index: 1, branch: 1, length: 2 },
+  ]);
+  expect(parseChart(JSON.stringify(all), 'json').bms.conditionalBlocks).toEqual(all.bms.conditionalBlocks);
+  expect(resolveBMSControlFlowWithDraws(source, []).measures).toEqual([{ index: 1, length: 2 }]);
+});

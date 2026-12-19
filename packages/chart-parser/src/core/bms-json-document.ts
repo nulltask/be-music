@@ -772,13 +772,30 @@ function normalizeConditionalBlocks(raw: unknown): BeMusicJSON['bms']['condition
   const blocks: NonNullable<BeMusicJSON['bms']['conditionalBlocks']> = [];
   for (const block of raw) {
     if (typeof block !== 'object' || block === null) continue;
-    const { measure, branches } = block as Record<string, unknown>;
+    const { measure, branches, measureLengths } = block as Record<string, unknown>;
     if (typeof measure !== 'number' || !Number.isFinite(measure) || measure < 0 || !Array.isArray(branches)) continue;
     const parent = (block as { parent?: { block: number; branch: number } }).parent;
     const owner = parent && Number.isInteger(parent.block) ? blocks[parent.block] : undefined;
     const nested =
       owner && parent && Number.isInteger(parent.branch) && owner.branches[parent.branch] && owner.measure <= measure;
+    const lengths = Array.isArray(measureLengths)
+      ? measureLengths.flatMap((entry) => {
+          if (!entry || typeof entry !== 'object') return [];
+          const { branch, index, length } = entry;
+          return Number.isInteger(branch) &&
+            branch >= 0 &&
+            branch < branches.length &&
+            Number.isInteger(index) &&
+            index >= 0 &&
+            index <= 999 &&
+            Number.isFinite(length) &&
+            length > 0
+            ? [{ branch, index, length }]
+            : [];
+        })
+      : [];
     blocks.push({
+      ...(lengths.length ? { measureLengths: lengths } : {}),
       ...(nested ? { parent: { block: parent.block, branch: parent.branch } } : {}),
       measure,
       branches: branches.flatMap((branch): Array<{ when?: string; default?: true }> => {

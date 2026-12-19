@@ -41,6 +41,8 @@ test.each([0, 50, 250])('AUTO schedules only selected sounds with a %i ms write 
 test.each([
   ['#00203:78', '', 4],
   ['#00209:01', '', 4],
+  ['#00209:02', '', 2.994792],
+  ['', '#00209:02', 3],
   ['', '#00209:01', 3],
   ['', '#00203:78', 3],
 ] as const)('moves shared notes and BGM for selected %s and default %s', async (chosen, fallback, seconds) => {
@@ -48,6 +50,8 @@ test.each([
     [
       '#BPM 240',
       '#STOP01 192',
+      '#STOP02 -96',
+      '#BPM03 -120',
       '#WAV01 a.wav',
       '#00111:01',
       '#CONDITIONAL 2',
@@ -403,4 +407,45 @@ test('nested choices at the same beat retain the default fingerprint and replay 
     status: 'verified',
   });
   for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
+});
+
+test.each([
+  [0.5, 1.5],
+  [2, 3],
+])('branch length %s shifts the next choice, shared notes and BGM', async (length, at) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#WAV02 b.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00102:' + length,
+      '#DEFAULT',
+      '#00102:1',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#00201:02',
+      '#DEFAULT',
+      '#00201:01',
+      '#ENDCONDITIONAL',
+      '#00211:01',
+      '#00311:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { conditionalChart },
+    script: [...tap(at * 1000, '11'), ...tap((at + 1) * 1000, '11')],
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+  });
+  expect(played.replay?.chart.conditionalBlocks?.[1]?.timeUs).toBe(at * 1e6);
+  expect(played.summary).toMatchObject({ perfect: 2, poor: 0 });
+  expect(played.audio.some((line) => line.includes(' schedule 01:02') && line.endsWith('@' + at))).toBe(true);
+  const { simulateReplay } = await import('../replay/index.ts');
+  for (const ruleset of ['lr2', 'beatoraja'] as const)
+    expect(simulateReplay(played.replay!, { ruleset }).judge.pgreat).toBe(2);
 });

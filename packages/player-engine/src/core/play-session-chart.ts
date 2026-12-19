@@ -1,3 +1,4 @@
+import { conditionalMeasures } from './conditional-branches.ts';
 import { linkJudgedZones } from './judged-zones.ts';
 import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
 import {
@@ -5,6 +6,7 @@ import {
   compileChartOptions,
   compileChartPlayOptions,
   createTimingResolver,
+  createBeatResolver,
   createBeatAtSecondsResolverFromTimingResolver,
   isInvisibleNoteChannel,
   isLegacyChartPlayOptionProgram,
@@ -488,17 +490,40 @@ export async function prepareSessionChart(
   const all = playbackChart.conditionalTimeline;
   if (conditional && all && !options.practice && !playbackChart.scrollModifierChanged) {
     const blocks = all.bms.conditionalBlocks!;
-    const beats = blocks.map(({ measure }) =>
-      resolvedChart.beatResolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
-    );
+    const resize = blocks.some((block) => block.measureLengths);
+    const tails = new Map(playbackChart.notes.map((note) => [note, note.endBeat]));
+    const base = resolvedChart.beatResolver;
+    // LN tails carry a beat rather than a source event. Recover their original measure fraction once.
+    const positions = new Map<number, [number, number]>();
+    if (resize)
+      for (const beat of tails.values()) {
+        if (beat === undefined || positions.has(beat)) continue;
+        let lo = 0,
+          hi = 1;
+        while (base.measureToBeat(hi) <= beat && hi < Number.MAX_SAFE_INTEGER) hi *= 2;
+        while (hi - lo > 1) {
+          const mid = Math.floor((hi + lo) / 2);
+          if (base.measureToBeat(mid) <= beat) lo = mid;
+          else hi = mid;
+        }
+        const start = base.measureToBeat(lo);
+        positions.set(beat, [lo, (beat - start) / (base.measureToBeat(hi) - start)]);
+      }
     let currentBeat = defaultBeat;
     beatAtSeconds = (seconds) => currentBeat(seconds);
     conditional.rebuildTiming = (index) => {
+      const measures =
+        index === undefined ? resolvedChart.source.measures : conditionalMeasures(all, conditional.selections);
+      const resolver = resize ? createBeatResolver({ ...all, measures }) : base;
+      const beats = blocks.map(({ measure }) =>
+        resolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
+      );
       const timing =
         index === undefined
           ? resolvedChart.timing
           : createTimingResolver({
               ...all,
+              measures,
               events: all.events.filter((event) => {
                 const tag = event.conditional;
                 return (
@@ -518,7 +543,14 @@ export async function prepareSessionChart(
         playbackChart.dummyNotes ?? [],
       ]) {
         for (const note of notes) {
-          if (note.beat >= from && (index === undefined || 'mine' in note || !conditional.earlyHeads?.has(note))) {
+          const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
+          if (beat >= from && (index === undefined || 'mine' in note || !conditional.earlyHeads?.has(note))) {
+            note.beat = beat;
+            if (resize && 'endBeat' in note && note.endBeat !== undefined) {
+              const original = tails.get(note);
+              const pos = original !== undefined ? positions.get(original) : undefined;
+              if (pos) note.endBeat = resolver.measureToBeat(...pos);
+            }
             note.seconds = timing.beatToSeconds(note.beat);
             if ('endBeat' in note && note.endBeat !== undefined) note.endSeconds = timing.beatToSeconds(note.endBeat);
           }
@@ -526,6 +558,7 @@ export async function prepareSessionChart(
         }
       }
       for (const trigger of backgroundTriggers) {
+        if (resize) trigger.beat = resolver.eventToBeat(trigger.event);
         trigger.seconds = timing.eventToSeconds(trigger.event);
         end = Math.max(end, trigger.seconds);
       }
