@@ -730,6 +730,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   private reportMore(entries: readonly LibraryEntry[]): void {
     const id = browseWantsMore(this.browseLibrary, this.browse);
     const cursor = browseCursor(this.browse);
+    // Away from such a folder the report is forgotten: opening one again asks again for a part that could not be read.
+    if (id === undefined) this.reportedMore = undefined;
     const reported = this.reportedMore;
     if (id === undefined || (reported?.id === id && reported.entries === entries && reported.cursor === cursor)) return;
     this.reportedMore = { id, entries, cursor };
