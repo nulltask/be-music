@@ -7,3 +7,5 @@ The play scene plays KaleidBeat `#CONDITIONAL` branches: it draws the notes of t
 Preload conditional BGA assets and refresh the beat, scroll, speed and BGA timelines on branch changes and seeks.
 
 Keep notes, bar lines and BPM and STOP guides in sync when a branch changes the tempo or scroll rate on a beatoraja skin.
+
+Keep conditional choices available when the decide scene prepares the chart itself, so AUTO plays and records the selected sounds.
