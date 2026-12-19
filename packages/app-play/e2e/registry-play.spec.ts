@@ -61,6 +61,8 @@ for (const { locale, notFound, down, close, retry } of [
 
     test('a play link that does not open says why', SMOKE, async ({ player, page }) => {
       const registry = await mockRegistry(page);
+      // The player logs the failures this test causes.
+      player.expectedErrors.push(/Registry release load failed FetchStatusError: .* HTTP (?:404|503)/u);
       await player.open({}, { release: UNKNOWN_RELEASE_ID });
       const dialog = page.locator('#release-link');
       await expect(dialog.getByRole('alert')).toContainText(notFound);

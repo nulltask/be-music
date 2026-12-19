@@ -65,6 +65,8 @@ function describeState(state: TestHookState | undefined): string {
 
 export class Player {
   readonly page: Page;
+  /** The console errors a spec causes on purpose; any other fails it (the `player` fixture). */
+  readonly expectedErrors: RegExp[] = [];
 
   constructor(page: Page) {
     this.page = page;
@@ -659,7 +661,8 @@ export const test = base.extend<{ player: Player }>({
     const player = new Player(page);
     await use(player);
     // Checklist item 11: nothing in the flow throws or logs an error.
-    if (errors.length > 0) throw new Error(`errors in the page:\n${errors.join('\n')}`);
+    const unexpected = errors.filter((error) => !player.expectedErrors.some((expected) => expected.test(error)));
+    if (unexpected.length > 0) throw new Error(`errors in the page:\n${unexpected.join('\n')}`);
   },
 });
 
