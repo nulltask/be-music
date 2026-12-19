@@ -99,6 +99,8 @@ export interface RegistryReleaseReadOptions {
   chartIds?: readonly string[];
   expectedRelease?: Pick<BMSReleaseManifestV0, 'issuer' | 'releaseId'> & { manifestDigest: string };
   signal?: AbortSignal;
+  /** Told how many of the release's chart files are read, of how many, as each one is. */
+  onChartRead?: (read: number, total: number) => void;
 }
 
 /** A file read when the library opens it, keeping nothing (as `bemuse-servers.ts`'s remote files). */
@@ -311,6 +313,7 @@ export async function readRegistryReleaseFiles(
   const fingerprintBySource = new Map(manifest.charts.map((chart) => [chart.sourcePath, chart.chartFingerprint]));
   const added = new Set<string>();
   const charts = resolved.filter((file) => file.role === 'chart');
+  let read = 0;
   const chartBytes = await Promise.all(
     charts.map(async (file) => {
       try {
@@ -319,6 +322,8 @@ export async function readRegistryReleaseFiles(
         signal?.throwIfAborted();
         skipped.push({ path: file.path, reason: error instanceof Error ? error.message : String(error) });
         return undefined;
+      } finally {
+        options.onChartRead?.(++read, charts.length);
       }
     }),
   );
