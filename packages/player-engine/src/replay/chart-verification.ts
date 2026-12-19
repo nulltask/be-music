@@ -85,7 +85,7 @@ export function verifyReplayChart(
   )
     return { status: 'unchecked', reason: 'timing' };
 
-  const laneLabels = laneModeLabels(document.laneMode);
+  const laneLabels = document.footPedalChannel ? ['FOOTPEDAL'] : laneModeLabels(document.laneMode);
   if (laneLabels !== undefined && !laneLabels.includes(chart.laneMode))
     return mismatch('lane-mode', `replay ${chart.laneMode}, document ${document.laneMode}`);
 
@@ -156,6 +156,7 @@ interface DocumentValue extends DocumentPosition {
 
 interface PlayDocument {
   laneMode: string;
+  footPedalChannel?: '17' | '26';
   bpm: number;
   judge: { kind: 'rank' | 'exRank'; value: number };
   total: { kind: 'bms' | 'bmson'; value: number } | undefined;
@@ -184,6 +185,8 @@ function readPlayDocument(input: unknown): PlayDocument {
   const ofType = (type: string): DocumentValue[] => timeline.filter((event) => event.type === type);
   return {
     laneMode: text(document.laneMode, 'laneMode'),
+    footPedalChannel:
+      document.footPedalChannel === '17' || document.footPedalChannel === '26' ? document.footPedalChannel : undefined,
     bpm: rational(document.bpm, 'bpm'),
     judge:
       judge.exRank !== undefined

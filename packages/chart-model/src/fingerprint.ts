@@ -64,7 +64,7 @@ export function createPlayFingerprintDocument(
   return withEventTimes(() => {
     const played = normalizeQwilightKeyboard(json);
     const items = flattenItems(computeChartItems(played, bucketEvents(played.events)));
-    return assemblePlayDocument(items, resolveLaneModeExtension(options.chartPath));
+    return assemblePlayDocument(items, resolveLaneModeExtension(options.chartPath, json));
   });
 }
 
@@ -77,7 +77,7 @@ export function createChartFingerprintDocument(
   json: BeMusicJSON,
   options: BeMusicFingerprintOptions,
 ): BeMusicFingerprintDocument {
-  return withEventTimes(() => buildChartModel(json, resolveLaneModeExtension(options.chartPath)).document);
+  return withEventTimes(() => buildChartModel(json, resolveLaneModeExtension(options.chartPath, json)).document);
 }
 
 /**

@@ -252,8 +252,8 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - **`#4K` / `#6K` / `#8K`**。[Qwilight 6d3887f](https://github.com/thenist/Qwilight/blob/6d3887f6688a1f97c1fbe2bffd28feaedc9920b6/Qwilight/Compiler/BMSCompiler.cs#L1060-L1156) の `GetBMSInput` に従い、4K は `11 12 14 15`、6K は `11 12 13 15 18 19` を左から順に割り当てます。両方の宣言があれば `GetInputMode` と同じく 4K を優先します。8K はこの版の Qwilight にないため、[bmz-player 568875e](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/crates/bmz-chart/src/import/bms_rs_adapter/tests.rs#L310-L415) の UE 形式のテストに従い、`16 11 12 13 14 15 18 19` を使います。8K とほかの宣言が競合するときは後の宣言を採ります。**[I]**
 - **演奏と変換**。空の列を含む `generic-Nkeys` の配置を使います。割り当てのないレーンのオブジェクトは演奏せず、そうした譜面の bmson 出力はエラーにします。4K・6K は Level 2 → 3、8K は Level 0 → 3 です。`generic-bmson-play.test.ts` で手動と AUTO を比較しました。実機、タッチ、コントローラー、専用スキンは未検証です。
 - 専用スキンの種別 22・23 は読み込めません。
-- **チャンネル `26` のフットペダル**（DSC・FPP の譜面）: ペダルを 2P 皿のチャンネルに置き、2P の鍵盤は空です。Be-Music は、この譜面をレーンから 10 KEY か 14 KEY として読み、ペダルを 2P 皿のレーンでプレイします。KaleidBeat で 14KEYS・10KEYS 用のスキンを選んだときと同じです。**[C]** KaleidBeat の FOOTPEDAL 配置（鍵盤 1〜7、ペダル、皿）、スキン種別 19、キー設定は実装していません。
-- **チャンネル `17` のフットペダル**（nanasi の譜面。LN は `57`）: KaleidBeat は、ファイル名かフォルダ名に `FP` か `pedal` があり、`17` にオブジェがあり、2P 側が空の譜面だけ、`17` をペダルとして読みます。Be-Music は LR2 の読み方を保ちます。5 KEY と 7 KEY では、`17` のオブジェは FREE ZONE のノートです（[FREE ZONE](#free-zone)）。どのノートを判定できるかはどのルールセットでも LR2 に従い、ファイル名では変えません。**[I]**
+- **DSC・FPP**。PMS を優先します。BMS の 1P 鍵盤と 2P 皿があり、2P の鍵盤と FREE ZONE が空の場合は 26 をペダルとします。鍵盤 1〜7、ペダル、皿の順に並べます。**[I]**
+- **nanasi**。2P 側が空で、パスに `FP` または `pedal` があれば 17・57 をペダルとして判定します。パスが不明な場合、17 は従来の FREE ZONE として扱います。既定キーは B で、`laneKeys.beat.fp` で変更できます。**[I]**
 
 ## `#OPTION` の語
 
@@ -358,6 +358,6 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 
 ## 未解決の点
 
-- FOOTPEDAL のレーン配置とスキン種別 19 は未対応です。
+- FOOTPEDAL の専用スキン種別 19 は未対応です。
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - 練習用の小節のプレビューは合成の音を鳴らしません。

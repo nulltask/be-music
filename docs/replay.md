@@ -27,6 +27,8 @@ A Be-Music replay stores the chart as played, the player’s inputs and the sett
 
 ## Related pages
 
+The play fingerprint includes `footPedalChannel` (`17` or `26`) for pedal charts. It excludes the path itself. The replay records `FOOTPEDAL` in `chart.laneMode`. Earlier fingerprints for these charts can differ.
+
 - [Browser replay playback, history, and ghosts](./replay-browser.md)
   - <a name="replay-playback"></a>[Replay playback](./replay-browser.md#replay-playback)
   - <a name="replay-slots"></a>[Replay slots](./replay-browser.md#replay-slots)

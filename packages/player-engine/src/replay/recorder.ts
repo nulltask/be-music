@@ -744,7 +744,9 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
   playFingerprint?: string;
 } {
   const chartPath =
-    options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined);
+    options.chart.laneDisplayMode === 'FOOTPEDAL'
+      ? 'pedal.bms'
+      : (options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined));
   const draws = options.play.randomDraws ?? [];
   const source = options.sourceChart;
   const played = source !== undefined ? tryResolveSource(source, draws) : undefined;

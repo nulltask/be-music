@@ -582,10 +582,25 @@ export function preparePlaybackChart(
     laneKeys: options.laneKeys,
     playSide: options.playSide,
   };
-  const laneBindings = createLaneBindings(channels, laneModeOptions);
+  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
+  const laneBindings = pedal
+    ? createLaneBindings(['16', ...channels.filter((channel) => channel !== pedal)], {
+        ...laneModeOptions,
+        playVariant: '7',
+      })
+    : createLaneBindings(channels, laneModeOptions);
+  if (pedal) {
+    const assigned = options.laneKeys?.beat?.fp?.filter(Boolean);
+    const used = new Set(laneBindings.flatMap((binding) => binding.inputTokens));
+    const fallback = ['b', 'a', 'g', 'p', 'u', 'i', 'o'].find((token) => !used.has(token)) ?? 'b';
+    const tokens = assigned?.length ? [...assigned] : [fallback];
+    laneBindings.push({ channel: pedal, keyLabel: tokens[0]!, inputTokens: tokens, side: '1P', isScratch: false });
+    const scratch = laneBindings.findIndex((binding) => binding.channel === '16');
+    if (scratch >= 0) laneBindings.push(...laneBindings.splice(scratch, 1));
+  }
   const inputTokenToChannels = createInputTokenToChannelsMap(laneBindings);
   appendFreeZoneInputChannels(inputTokenToChannels, laneBindings, channels);
-  const laneDisplayMode = resolveLaneDisplayMode(channels, laneModeOptions);
+  const laneDisplayMode = pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneModeOptions);
   const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
   // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.

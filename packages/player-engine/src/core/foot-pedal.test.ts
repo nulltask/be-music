@@ -1,0 +1,75 @@
+import { test, expect } from 'vite-plus/test';
+import { parseBMS } from '@be-music/chart-parser';
+import { verifyReplayChart } from '../replay/chart-verification.ts';
+import { createPlayFingerprintDocument, computePlayFingerprint, resolveChart } from '@be-music/chart-model';
+import { preparePlaybackChart } from './bootstrap.ts';
+import { observePlay, tap } from './characterization/harness.ts';
+import { simulateReplay, parseReplay, serializeReplay } from '../replay/index.ts';
+
+function prepare(path: string, ...events: string[]) {
+  return preparePlaybackChart(
+    resolveChart(parseBMS(['#BPM 240', '#WAV01 a.wav', ...events].join('\n')), { chartPath: path }),
+  );
+}
+test.each([
+  ['song.bme', '26'],
+  ['FP/song.bms', '17'],
+  ['dir/pedal.bms', '17'],
+])('binds %s channel %s separately from scratch', async (path, channel) => {
+  const prepared = prepare(path, '#00111:01', '#00116:01', '#002' + channel + ':01');
+  expect(prepared.laneDisplayMode).toBe('FOOTPEDAL');
+  expect(prepared.laneBindings.map((lane) => lane.channel)).toEqual([
+    '11',
+    '12',
+    '13',
+    '14',
+    '15',
+    '18',
+    '19',
+    channel,
+    '16',
+  ]);
+  expect(prepared.laneBindings.at(-2)).toMatchObject({ channel, side: '1P', isScratch: false });
+  expect(prepared.inputTokenToChannels.get('b')).toEqual([channel]);
+  for (const token of prepared.laneBindings.find((lane) => lane.channel === '16')!.inputTokens)
+    expect(prepared.inputTokenToChannels.get(token)).not.toContain(channel);
+  expect(prepared.scorableNotes).toHaveLength(3);
+  expect(prepared.scorableNotes.at(-1)?.endSeconds).toBeUndefined();
+  const played = await observePlay({
+    driver: 'manual',
+    chart: prepared.resolvedChart.source,
+    options: { preparedChart: prepared },
+    script: [...tap(1000, ['11', '16']), ...tap(2000, channel)],
+  });
+  expect(played.summary).toMatchObject({ perfect: 3, poor: 0 });
+  const replay = parseReplay(serializeReplay(played.replay!));
+  expect(replay.chart.laneMode).toBe('FOOTPEDAL');
+  const source = prepared.resolvedChart.source;
+  const document = createPlayFingerprintDocument(source, { chartPath: path });
+  expect(document.footPedalChannel).toBe(channel);
+  expect(replay.chart.playFingerprint).toBe(computePlayFingerprint(source, { chartPath: path }));
+  expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+  for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(3);
+});
+test('57 keeps its long-note tail', () => {
+  const prepared = prepare('FP.bms', '#00111:01', '#00257:0101');
+  expect(prepared.scorableNotes.at(-1)).toMatchObject({ channel: '17', endSeconds: 2.5 });
+});
+test('PMS, ordinary FREE ZONE, DP and a lone second scratch stay distinct', () => {
+  expect(prepare('fp.pms', '#00117:01').laneDisplayMode).toContain('9 KEY');
+  expect(prepare('song.bms', '#00117:01').activeFreeZoneChannels.has('17')).toBe(true);
+  for (const events of [['#00111:01', '#00126:01', '#00121:01'], ['#00126:01'], ['#00117:01', '#00121:01']])
+    expect(prepare('pedal.bms', ...events).laneDisplayMode).not.toBe('FOOTPEDAL');
+});
+
+test('a moved chart follows the recorded mode and custom pedal token', () => {
+  const chart = parseBMS('#BPM 240\n#00111:01\n#00217:01');
+  const legacy = resolveChart(chart, { chartPath: 'FP/chart.bms', recordedLaneMode: '5 KEY SP' });
+  expect(legacy.footPedalChannel).toBeUndefined();
+  const moved = resolveChart(chart, { chartPath: 'chart.bms', recordedLaneMode: 'FOOTPEDAL' });
+  const prepared = preparePlaybackChart(moved, { laneKeys: { beat: { fp: ['p'] } } });
+  expect(prepared.inputTokenToChannels.get('p')).toEqual(['17']);
+  expect(computePlayFingerprint(chart, { chartPath: 'chart.bms' })).not.toBe(
+    computePlayFingerprint(chart, { chartPath: 'FP/chart.bms' }),
+  );
+});
