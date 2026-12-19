@@ -40,7 +40,7 @@ flowchart LR
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | Recorded  | The recorded effect is replayed as is; nothing is drawn again.                                                                       | Lane arrangements (the effective chart is recorded), chart modifiers, view options, tempo |
 | Carried   | The option is applied again under the target ruleset. A qualified value keeps its source; a bare value resolves to the target's own. | Gauge, gauge auto-shift, CUSTOM JUDGE (once defined per ruleset), two-player play         |
-| Ruleset's | The target ruleset's own rule applies, whatever was selected.                                                                        | Judge windows, judge algorithm, long-note style, mine trigger, score                      |
+| Ruleset's | The target ruleset's own rule applies, whatever was selected.                                                                        | Judge windows, judge algorithm, long-note end windows, mine trigger, score                |
 
 - A **bare value the target does not define** (for example a legacy `P-ATTACK` under beatoraja) makes that target's result _not simulated_, with the reason. It no longer throws, and it is never mapped to a lookalike.
 - **Inputs are never synthesized.** A run that stopped at the played ruleset's failure point is re-judged only up to that point. A target under which it would have survived reports the result as _truncated_, which is not ranked.
@@ -128,3 +128,7 @@ The #1171 amendment kept PRACTICE on the judge ruleset's own gauge list, which l
 - **Lists.** A qualified PRACTICE pick names a gauge on its own source's PRACTICE list (`splitPracticeGaugePick`); `lr2:ASSIST-EASY` is refused. The Options dialog and the bar picker list the judge ruleset's own PRACTICE gauges as bare values, then the other sources' as qualified picks named with their source (`ASSIST EASY (beatoraja)`). A ruleset change keeps a qualified pick and resets a bare one the new ruleset lacks to its default (`keepPracticeGauge`).
 - **The play's own gauge pick does not apply to PRACTICE**, which plays on its GAUGE TYPE: a pick the judge ruleset lacks (`beatoraja:ASSIST-EASY` under LR2) used to stop a practice play with a RangeError.
 - A practice play saves nothing and is never re-judged, so nothing changes for replays or results.
+
+## Amendment: a long note's kind is not a ruleset's rule
+
+This decision listed the long-note style among the ruleset's own rules. [ADR 0063](./0063-long-note-kinds.md) takes the kind (LN, CN, HCN, HLN) out of it: the chart and the play options decide it, under every ruleset. How a kind is judged, its windows and its tick, stays with the judge ruleset. Where the text above counts a charge note twice because a ruleset judges it so, the kind is now the reason, and the count is the same under every ruleset.
