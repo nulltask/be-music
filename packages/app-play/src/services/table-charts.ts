@@ -2,7 +2,7 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import type { CourseChartLookup, TableFetchText } from '@be-music/player-engine/course';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import {
-  canStartChart,
+  isPlayableListing,
   seedLibraryChartPlayVariant,
   type LibraryCategoryLabels,
   type LibraryChart,
@@ -45,7 +45,7 @@ type Lookup = { state: 'looking' } | { state: 'none' } | { state: 'found'; entri
  * one still to pick included. `partial` while the Registry has not been asked for every one.
  */
 export function countTableCharts(charts: readonly Pick<LibraryChart, 'availability'>[]): LibraryFolderCount {
-  const playable = charts.filter((chart) => canStartChart(chart) || chart.availability === 'candidates').length;
+  const playable = charts.filter(isPlayableListing).length;
   const partial = charts.some((chart) => chart.availability === 'looking');
   return { total: charts.length, playable, ...(partial ? { partial } : {}) };
 }
