@@ -30,6 +30,10 @@ This review starts at `7d7fbc5d7` (after native long-note kinds). Each row rates
 
 NONSTOP stitching rule 5 preserves zone scoring and declared keyboards. Earlier rules remain selectable by recorded version. Branch choices are already recorded. A change to the choice time or the late GREAT reach can change scores. Unreleased STRICTMINE recordings from before the fix can produce different results on re-judgment. No new score partition or migration was added. Keyboard declarations affect the [play fingerprint](../fingerprint-spec.md). Original file hashes stay unchanged. No external IR submission was made or enabled. Eligibility and old-score equivalence still need a dedicated audit.
 
+The same BMC or BMD bytes yield different fingerprints when the path identifies 17 as a pedal instead of a FREE ZONE. Registry scanning and single-file identification agree and preserve the file SHA-256. In `scoreboard.test.ts`, submission preparation stops when rebuilding the fingerprint changes that interpretation. Dedicated skins, lane modifiers and migration of existing scores remain unverified.
+
+Changing bmson resolution also rescales branch positions, BPM, STOP, scroll and both endpoints of long notes. `bmson-conditional.test.ts` checks that conversion fails when rounding would erase a positive duration.
+
 ## Reproduction
 
 Use `pnpm test` for the workspace and `pnpm run check` for static checks. Run `REGISTRY_PERF=1 pnpm test pipeline-perf.test.ts` separately for simulated storage. The short `pnpm run bench --packages chart-model --time 5 --warmup-time 2` run checks export coverage. It cannot establish a performance delta or Web Audio latency.
