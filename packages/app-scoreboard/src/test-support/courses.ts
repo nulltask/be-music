@@ -135,5 +135,6 @@ export interface CourseOutcome {
     rank: number;
     players: number;
     improved: { exScore: boolean; lamp: boolean; missCount: boolean; trophy: boolean };
+    outcome?: string;
   }>;
 }
