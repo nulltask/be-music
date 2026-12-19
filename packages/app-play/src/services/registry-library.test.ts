@@ -141,9 +141,31 @@ describe('subscription calls', () => {
     expect(calls.map((call) => call.replace('http://localhost', ''))).toEqual([
       'GET /api/v0/library/subscriptions',
       `PUT /api/v0/library/subscriptions/artist/${ID}`,
+      // Refused, it asks whether the session can be renewed before it says to sign in.
+      'undefined /api/auth/get-session',
       `PUT /api/v0/library/subscriptions/artist/${ID}`,
       `DELETE /api/v0/library/subscriptions/artist/${ID}`,
     ]);
+  });
+
+  test('call again once when the session had ended and is renewed, and not when the player signed out', async () => {
+    const run = async (signedIn: boolean) => {
+      const paths: string[] = [];
+      const answer = await fetchSubscriptions(async (url) => {
+        const { pathname } = new URL(url, 'http://localhost');
+        paths.push(pathname);
+        if (pathname === '/api/auth/get-session') return json(signedIn ? { user: { id: ID } } : null);
+        return paths.length === 1 ? json({}, 401) : json({ items: [] });
+      });
+      return { answer, paths };
+    };
+    const list = '/api/v0/library/subscriptions';
+    const session = '/api/auth/get-session';
+    expect(await run(true)).toEqual({ answer: { ok: true, value: [] }, paths: [list, session, list] });
+    expect(await run(false)).toEqual({
+      answer: { ok: false, failure: 'sign-in-required' },
+      paths: [list, session],
+    });
   });
 });
 

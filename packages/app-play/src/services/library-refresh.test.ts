@@ -38,3 +38,27 @@ test('keeps new refreshes queued and lets unrelated work fail normally', async (
   await expect(pending).rejects.toThrow('source unavailable');
   expect(work).toHaveBeenCalledTimes(1);
 });
+
+test('runs reads in turn, the next one even after a failure', async () => {
+  const refresh = new LibraryRefresh();
+  const order: string[] = [];
+  let finish!: () => void;
+  const first = refresh.runInTurn(async () => {
+    order.push('first starts');
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    order.push('first ends');
+    throw new Error('source unavailable');
+  });
+  const second = refresh.runInTurn(async () => {
+    order.push('second');
+    return 'listed';
+  });
+  const failed = expect(first).rejects.toThrow('source unavailable');
+  await new Promise((resolve) => setTimeout(resolve));
+  finish();
+  await failed;
+  await expect(second).resolves.toBe('listed');
+  expect(order).toEqual(['first starts', 'first ends', 'second']);
+});

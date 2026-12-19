@@ -91,11 +91,14 @@ function stubFetch(pages: Record<string, string>): ReturnType<typeof vi.fn> {
   return fetch;
 }
 
-/** The URLs `fetch` was asked for, leaving out the Library's subscriptions, which a signed-out test never has. */
+/** The URLs `fetch` was asked for, leaving out the Library's subscriptions and session, which a signed-out test lacks. */
 function requestedURLs(fetch: ReturnType<typeof vi.fn>): string[] {
   return fetch.mock.calls
     .map(([url]) => url as string)
-    .filter((url) => new URL(url).pathname !== LIBRARY_SUBSCRIPTIONS_PATH);
+    .filter((url) => {
+      const { pathname } = new URL(url, 'http://localhost');
+      return pathname !== LIBRARY_SUBSCRIPTIONS_PATH && pathname !== '/api/auth/get-session';
+    });
 }
 
 /** The URL a `/__url-load-proxy?url=` request carries, else the URL itself. */
@@ -182,9 +185,14 @@ describe('LibraryService difficulty tables', () => {
     const { library, statuses, shown, folders } = harness();
     await library.reloadCharts();
     expect(statuses).not.toContain('No folders to reload');
-    expect(fetch.mock.calls.map(([url]) => proxiedURL(url as string))).toEqual([TABLE_PAGE, TABLE_HEADER]);
+    expect(requestedURLs(fetch).map(proxiedURL)).toEqual([TABLE_PAGE, TABLE_HEADER]);
     // Asked as revalidations, so an unchanged table comes back as a 304.
-    expect(fetch.mock.calls.every(([, init]) => (init as RequestInit | undefined)?.cache === 'no-cache')).toBe(true);
+    const tables = fetch.mock.calls.filter(([url]) => [TABLE_PAGE, TABLE_HEADER].includes(proxiedURL(url as string)));
+    expect(tables.map(([, init]) => (init as RequestInit | undefined)?.cache)).toEqual(['no-cache', 'no-cache']);
+    // The Registry's library is read again with them.
+    expect(fetch.mock.calls.map(([url]) => url as string)).toContainEqual(
+      expect.stringContaining(LIBRARY_SUBSCRIPTIONS_PATH),
+    );
     expect(folders()).toContain('Insane');
     expect(shown).toHaveLength(1);
   });
