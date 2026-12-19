@@ -39,6 +39,23 @@ describe('courseBestRecordKey', () => {
     expect(a).toBe(`course:grade:gauge_lr2+grade_mirror:${MD5.join(',')}`);
   });
 
+  test('separates revised stage layouts without moving legacy course records', () => {
+    const original = course();
+    const revised = course();
+    revised.stages[1]!.chart!.chart.bms.keyMode = 4;
+    const other = course();
+    other.stages[0]!.chart!.chart.bms.keyMode = 4;
+    const legacy = courseBestRecordKey(original);
+    const key = courseBestRecordKey(revised);
+    expect(key).not.toBe(legacy);
+    expect(key).not.toBe(courseBestRecordKey(other));
+    const records = new Map<string, BeMusicChartBestRecord>([[legacy, { lamp: 'HARD' }]]);
+    expect(lookupCourseBestRecord(revised, records)).toBeUndefined();
+    records.set(key, { lamp: 'NORMAL' });
+    expect(lookupCourseBestRecord(revised, records)?.lamp).toBe('NORMAL');
+    expect(lookupCourseBestRecord(original, records)?.lamp).toBe('HARD');
+  });
+
   test('courseBestRecordKey keys a NONSTOP course by its connections and placement', () => {
     const base = course([]);
     const nonstop = (connections: NonstopConnection[]): LibraryCourse => ({

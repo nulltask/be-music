@@ -7,3 +7,5 @@ Be-Music Play plays KaleidBeat `#CONDITIONAL` branches, with `LAMP` taken from t
 Keep separate local best records for charts with conditional branches, declared keyboards, STRICTMINE, judged zones or foot pedals. Preserve earlier records under their original keys.
 
 Keep live choices when loading a chart through the decide screen or automatic battle selection.
+
+Keep course best records separate when a stage uses a revised scoring or lane interpretation. Preserve existing records under their original keys.
