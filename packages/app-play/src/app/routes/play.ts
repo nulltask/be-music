@@ -805,6 +805,7 @@ export class PlayRoute {
         this.courses.abandonRun();
         this.selectRoute.endAutoPlaylist();
         await this.showSelect();
+        if (failure === 'cancelled') return;
         // A stage's course run is over: it is started anew from its own bar.
         this.showChartLoadFailure(
           failure,
