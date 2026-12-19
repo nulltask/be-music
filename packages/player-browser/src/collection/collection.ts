@@ -668,24 +668,30 @@ export async function loadChartCollectionFromFiles(
     onProgress?.({ phase: 'parsing', current: chartCount, total: chartCount });
   }
 
-  if (charts.some((entry) => entry.chart.bms.targetHash)) {
-    const groups = new Map<BrowserAssetSource, LibraryChart[]>();
-    for (const [index, entry] of loadedCharts.entries()) {
-      if (!entry) continue;
-      const source = items[index]!.source;
-      const group = groups.get(source);
-      if (group) group.push(entry);
-      else groups.set(source, [entry]);
-    }
-    for (const [source, group] of groups) await linkPatchTargets(source, group, signal);
-    signal?.throwIfAborted();
-  }
+  if (charts.some((entry) => entry.chart.bms.targetHash)) await linkCollectionPatches(loadedCharts, items, signal);
   return { sources, charts, errors };
 }
 
 // The local equivalent of installing a difficulty patch beside its target. A lookup never leaves
 // the dropped source or changes the paths used for file hashes, replays and chart identity.
 const patchTargets = new WeakMap<BrowserAssetSource, Map<string, string>>();
+
+async function linkCollectionPatches(
+  loadedCharts: readonly (LibraryChart | undefined)[],
+  items: readonly { source: BrowserAssetSource }[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const groups = new Map<BrowserAssetSource, LibraryChart[]>();
+  for (const [index, entry] of loadedCharts.entries()) {
+    if (!entry) continue;
+    const source = items[index]!.source;
+    const group = groups.get(source);
+    if (group) group.push(entry);
+    else groups.set(source, [entry]);
+  }
+  for (const [source, group] of groups) await linkPatchTargets(source, group, signal);
+  signal?.throwIfAborted();
+}
 
 async function linkPatchTargets(
   source: BrowserAssetSource,
