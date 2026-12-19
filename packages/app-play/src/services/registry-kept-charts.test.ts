@@ -147,6 +147,26 @@ describe('RegistryKeptCharts', () => {
     expect(keeper.sources().recentPlays[1]).toBe(local);
   });
 
+  test('lists a chart opened by its link as loaded until the Registry gives its row', async () => {
+    let answer = (_entry: OfferedEntry | undefined): void => undefined;
+    const resolve = vi.fn((_id: string) => new Promise<OfferedEntry | undefined>((done) => (answer = done)));
+    const { keeper, relist } = kept(memoryStorage(), resolve);
+    await keeper.loaded;
+    keeper.start();
+    const loaded = localChart('loaded', 'Linked');
+    keeper.noteRecent(loaded, rowId(1));
+    // The ids name the rows, so the select screen finds the chart it is opened on.
+    expect(keeper.sources()).toMatchObject({ recentChartIds: ['loaded'], recentPlays: [{ id: 'loaded' }] });
+    answer(offered(1));
+    await vi.waitFor(() => expect(relist).toHaveBeenCalled());
+    expect(keeper.sources().recentChartIds).toEqual([rowId(1)]);
+
+    // Another Registry's chart is not looked up: it stays as loaded.
+    const elsewhere = rowId(2).replace(origin, 'https://elsewhere.example');
+    keeper.noteRecent(localChart('other'), elsewhere);
+    expect(keeper.sources().recentChartIds).toEqual(['other', rowId(1)]);
+  });
+
   test('lists a chart played on an earlier visit by what was kept of it, until it is played again', async () => {
     const earlier = memoryRecentStore([
       { id: 'gone', playedAt: 5, title: 'Gone Song', artist: 'Someone', playLevel: 7, directoryLabel: 'Pack' },
