@@ -2,4 +2,4 @@
 '@be-music/player-scene-model': minor
 ---
 
-Add `LibraryChart.availability` and `canStartChart`: a chart outside the library says how it is played (`trial`, `candidates`, `looking` or `unresolved`), and only a chart of the library or a `trial` starts a play. `startSystemSound` plays the cancel cue for a chart that cannot start, and none for one whose releases the host shows.
+Add `LibraryChart.availability` and `canStartChart`: a chart that is not a file at hand says whether it can be played (`online`, `trial`, `candidates`, `looking`, `unresolved`, `unavailable` or `unsupported`), and only a chart at hand, an `online` one or a `trial` starts a play. `LibraryChart.unavailableReason` says why an `unavailable` chart is. `startSystemSound` plays the cancel cue for a chart that cannot start, and none for one whose releases the host shows.

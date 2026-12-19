@@ -52,6 +52,7 @@ export * from './moments.ts';
 export * from './loading.ts';
 export * from './audio-drive.ts';
 export * from './chart-stats.ts';
+export * from './chart-availability.ts';
 export * from './result-track.ts';
 export * from './select-list.ts';
 export * from './select-record.ts';
