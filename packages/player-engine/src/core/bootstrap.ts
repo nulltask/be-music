@@ -183,7 +183,7 @@ export interface PreparedPlaybackChartData {
   shadowedNotes?: TimedPlayableNote[];
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
-  conditionalTimings?: ReadonlyMap<number, ResolvedChart['timing']>;
+  conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
 }
 
 export interface InitializedPlayerUIRuntime {

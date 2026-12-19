@@ -458,15 +458,31 @@ export async function prepareSessionChart(
       ...(options.conditionalSelections !== undefined ? { forcedSelections: options.conditionalSelections } : {}),
     },
   );
-  const branchBeats = new Map<number, (seconds: number) => number>();
-  for (const [branch, timing] of playbackChart.conditionalTimings ?? [])
-    branchBeats.set(branch, createBeatAtSecondsResolverFromTimingResolver(timing));
+  const branchBeats = Array.from(playbackChart.conditionalTimings ?? [], ([block, choices]) => ({
+    block,
+    choices: new Map(
+      Array.from(
+        choices,
+        ([branch, timing]) => [branch, createBeatAtSecondsResolverFromTimingResolver(timing)] as const,
+      ),
+    ),
+  }));
   const beatAtSeconds =
-    branchBeats.size === 0
+    branchBeats.length === 0
       ? defaultBeat
       : (seconds: number) => {
-          const selected = conditional?.selections[conditional.blocks.length - 1];
-          return (selected === undefined ? defaultBeat : (branchBeats.get(selected) ?? defaultBeat))(seconds);
+          if (conditional)
+            for (const { block, choices } of branchBeats) {
+              const selected = conditional.selections[block];
+              if (
+                selected === undefined ||
+                seconds < conditional.blocks[block]!.seconds ||
+                seconds >= (conditional.blocks[block + 1]?.seconds ?? Infinity)
+              )
+                continue;
+              return (choices.get(selected) ?? defaultBeat)(seconds);
+            }
+          return defaultBeat(seconds);
         };
   return {
     ...(conditional !== undefined ? { conditional } : {}),

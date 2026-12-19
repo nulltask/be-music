@@ -192,3 +192,42 @@ test('overlapping timing blocks keep shared notes on the default timeline', asyn
       .map((line) => line.split(' ').at(-1)),
   ).toEqual(['@3']);
 });
+
+test.each([
+  [0, 0, 2.5, 6],
+  [0, 1, 2.5, 5],
+  [1, 0, 2, 6],
+  [1, 1, 2, 5],
+])('independent timing blocks %i and %i retime their own intervals', async (first, second, a, b) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#STOP01 96',
+      '#CONDITIONAL 1',
+      '#WHEN AUTO',
+      '#00109:01',
+      '#DEFAULT',
+      '#00209:01',
+      '#ENDCONDITIONAL',
+      '#00211:01',
+      '#CONDITIONAL 4',
+      '#WHEN AUTO',
+      '#00403:78',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00511:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'auto',
+    chart,
+    options: { conditionalChart, conditionalSelections: [first, second] },
+    audio: { writeAheadMs: 50, schedulesAhead: true },
+  });
+  expect(played.audio.filter((line) => line.includes(' schedule ')).map((line) => line.split(' ').at(-1))).toEqual([
+    '@' + a,
+    '@' + (b + 0.5),
+  ]);
+});
