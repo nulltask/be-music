@@ -7,9 +7,11 @@ import {
   resolveStageOrientation,
   wideStage,
 } from '@be-music/player-skin-sdk';
+import { countFolderLamps, type LibraryFolder } from '@be-music/player-scene-model';
 import { logger } from '../../logger.ts';
 import { PIXI_HOST_TARGET, rendersOnPixiHost, type PixiHostTarget } from '../../skins/pixi-kit/host-render.ts';
 import { resolveHoldTops } from './hold-top.ts';
+import type { BeMusicFolderLamps } from '@be-music/player-skin-sdk';
 import type {
   BeMusicBGAFrame,
   BeMusicBomb,
@@ -455,6 +457,7 @@ export type BeMusicSelectSceneFrame = Omit<
   | 'pointer'
   | 'chartBestRecord'
   | 'courseBestRecord'
+  | 'folderLamps'
   | 'danRanks'
   | 'chartImage'
   | 'settings'
@@ -479,6 +482,9 @@ export class BeMusicSelectBinding {
   private readonly courseBestRecord: NonNullable<BeMusicSelectFrame['courseBestRecord']>;
   private readonly danRanks: () => readonly BeMusicDanRank[];
   private readonly chartImage: BeMusicChartImageLookup;
+  /** `frame.folderLamps` of this revision, by folder. */
+  private lampCounts = new WeakMap<LibraryFolder, BeMusicFolderLamps | undefined>();
+  private lampCountsRevision = 0;
   /** `frame.listScroll`: how far the list is pulled past its resting place, in design pixels (see `setListScroll`). */
   private listScroll = 0;
   /** The pointer in design pixels, replaced (not mutated) when it moves so a skin may keep last frame's. */
@@ -561,6 +567,20 @@ export class BeMusicSelectBinding {
     this.listScroll = value;
   }
 
+  private readonly folderLamps = (folder: LibraryFolder): BeMusicFolderLamps | undefined => {
+    if (this.lampCountsRevision !== this.revision) {
+      this.lampCounts = new WeakMap();
+      this.lampCountsRevision = this.revision;
+    }
+    if (!this.lampCounts.has(folder)) {
+      this.lampCounts.set(
+        folder,
+        countFolderLamps(folder, (chart) => this.chartBestRecord(chart)?.lamp),
+      );
+    }
+    return this.lampCounts.get(folder);
+  };
+
   /** Draws the skin with the latest state, the current time, and what is playing. */
   tick(
     nowMs: number,
@@ -585,6 +605,7 @@ export class BeMusicSelectBinding {
       pointer,
       chartBestRecord: this.chartBestRecord,
       courseBestRecord: this.courseBestRecord,
+      folderLamps: this.folderLamps,
       danRanks: this.danRanks(),
       chartImage: this.chartImage,
       settings: this.settings,
