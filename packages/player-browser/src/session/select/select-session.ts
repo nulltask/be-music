@@ -468,7 +468,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       ...this.library.categories,
       charts: this.library.charts,
       favorites: browse?.favorites ?? this.options.favorites ?? { music: [], charts: [] },
-      lampOf: (chart) => this.records.chart(chart)?.lamp,
+      recordOf: (chart) => this.records.chart(chart),
     });
   }
 
