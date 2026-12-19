@@ -71,7 +71,7 @@ describe('public list rows', () => {
   test('a row on its owner’s page leaves the owner out', () => {
     expect(renderHTML(packageRow('en', pkg, undefined, owner.id))).not.toContain('href="/artists/ann"');
     expect(renderHTML(tableRow('en', table, undefined, owner.id))).not.toContain('href="/artists/ann"');
-    expect(renderHTML(courseRow('en', { ...course, addURL: '' }, undefined, owner.id))).not.toContain(
+    expect(renderHTML(courseRow('en', { ...course, addURL: '', playURL: '' }, undefined, owner.id))).not.toContain(
       'href="/artists/ann"',
     );
   });

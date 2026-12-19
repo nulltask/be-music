@@ -45,6 +45,13 @@ export function playChartURL(c: AppContext, link: { releaseId: string; chartId?:
   return url.href;
 }
 
+/** Be-Music Play's link to the Course `courseId`: the select screen on it, without adding it or starting it. */
+export function playCourseURL(c: AppContext, courseId: string): string {
+  const url = new URL(serviceOrigins(new URL(c.req.url).hostname).play);
+  url.searchParams.set('course', courseId);
+  return url.href;
+}
+
 /**
  * The Be-Music Play embed (`/embed/?release=`) that previews the Release whose manifest is at `manifestURL`, for an
  * iframe. It names the manifest in full, so the embed reads this Registry whichever environment Play derives.

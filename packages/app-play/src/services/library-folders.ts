@@ -80,6 +80,11 @@ export interface LibraryFoldersInput {
   readonly listed: readonly LibraryFolder[];
   /** The Registry Courses added, by kind (`RegistryCourses.folders`). */
   readonly registryCourses: readonly LibraryFolder[];
+  /**
+   * The Registry Courses a link opened without adding them: only the LR2 and beatoraja screens list them here, as the
+   * built-in screen lists them in Recent.
+   */
+  readonly linkedCourses?: readonly LibraryCourse[];
   /** The player's own courses (`resolveCourseMakerFolders`). */
   readonly madeCourses: readonly LibraryFolder[];
   readonly routes: Pick<RegistryReleaseRoutes, 'byFolder' | 'memberByFolder' | 'triedFolders'>;
@@ -117,7 +122,7 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
     charts: input.charts,
     routes: input.routes.byFolder,
     tables,
-    courses: input.registryCourses,
+    courses: withLinkedCourses(input.registryCourses, input.linkedCourses ?? []),
   });
   const members = input.routes.memberByFolder;
   return {
@@ -143,6 +148,21 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       labels: input.copy,
     },
   };
+}
+
+/** `folders`, the Registry Courses added by kind, with the courses a link opened after those of their kind. */
+function withLinkedCourses(
+  folders: readonly LibraryFolder[],
+  linked: readonly LibraryCourse[],
+): readonly LibraryFolder[] {
+  if (linked.length === 0) return folders;
+  return Object.entries(REGISTRY_COURSE_LABELS).flatMap(([kind, label]) => {
+    const courses = [
+      ...(folders.find((folder) => folder.label === label)?.courses ?? []),
+      ...linked.filter(({ definition }) => definition.kind === kind),
+    ];
+    return courses.length === 0 ? [] : [{ label, charts: [], courses }];
+  });
 }
 
 /** Whether `chart` came from the Be-Music Registry: a catalog's row, or a release loaded in full. */

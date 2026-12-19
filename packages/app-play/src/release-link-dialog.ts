@@ -1,5 +1,5 @@
 import { html, nothing, render } from 'lit';
-import { playerText } from './player-copy.ts';
+import type { PlayerCopy } from './player-copy.ts';
 import { isRetryableFailure, type ReleaseLoadFailure } from './services/release-load-failure.ts';
 
 /** What the release link dialog shows: the release opening again, or why it did not open. */
@@ -12,6 +12,8 @@ export interface ReleaseLinkDialogActions {
   retry(): void;
   /** The player closed the dialog; the select screen stays on the library. */
   closed(): void;
+  /** The dialog's words: a release's or a course's. */
+  text(): PlayerCopy['releaseLink'];
 }
 
 export interface ReleaseLinkDialog {
@@ -22,8 +24,8 @@ export interface ReleaseLinkDialog {
 }
 
 /**
- * The dialog a play link (`?release=`) opens over the select screen when its release does not open: why, in the
- * player's language, with Try again (for a failure that may pass) and Close.
+ * The dialog a play link (`?release=`, `?course=`) opens over the select screen when its release or course does not open: why, in the
+ * player's language, with Try again (for a failure that may pass) and Close. A course whose stage does not load shows it too.
  */
 export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): ReleaseLinkDialog {
   const dialog = document.createElement('dialog');
@@ -46,7 +48,7 @@ export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): Rele
   };
 
   function body() {
-    const t = playerText().releaseLink;
+    const t = actions.text();
     if (state.kind === 'loading') return html`<p role="status">${t.loading}</p>`;
     const { kind, detail } = state.failure;
     return html`<p role="alert">${t.failures[kind]}</p>
@@ -61,7 +63,7 @@ export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): Rele
   }
 
   function draw() {
-    const t = playerText().releaseLink;
+    const t = actions.text();
     const canRetry = state.kind === 'failed' && isRetryableFailure(state.failure);
     render(
       html`<div>

@@ -101,7 +101,7 @@ Package と購読です（仕様の §3.4、§3.5、§7）。
 - `POST /v0/courses/:id/publish` は、各ステージの譜面 fingerprint をハッシュで探します。まず公開済みで非公開でないリリースの chart revision と、コースや表のために特定した譜面ファイルを、次に `SCOREBOARD` binding（`ScoreboardCharts` エントリポイント）を通じて Scoreboard のファイルハッシュの別名を探します。譜面が見つからないステージや、ハッシュが別々の譜面を指すステージがあると、コースは draft のままです（409 `chart-not-found`）。レーンオプションの制約がない段位認定も同様です（409 `invalid-course`）。公開のたびに、Scoreboard と同じコース fingerprint（`bmcourse0:…`）を持つ変わらないリビジョンができます。ノンストップのコースは、LR2 の配置での fingerprint も返します。
 - `GET /v0/courses?q=&fingerprint=&cursor=` は、公開コースをスラッグと名前、またはコース fingerprint で検索し、`GET /v0/courses/:id` は 1 件を返します。`GET /v0/courses/:id/export?format=lr2crs|beatoraja` は、最新のリビジョンを Be-Music Play が読み戻せる形で書き出します。LR2 には全ステージの MD5 が必要で、beatoraja にはノンストップのコースがありません。`POST /v0/courses/:id/yank` はコースを取り下げます。
 - `POST /v0/chart-identities` は、Registry にない譜面ファイル（multipart の `files`、32 個まで）を受け取り、それぞれの SHA-256、MD5、譜面 fingerprint、タイトル、アーティストを返して記録します。ファイルそのものやほかの内容は残しません。譜面として読めないファイルがあれば、リクエスト全体を断ります（422）。
-- `/courses` は公開コースの一覧で、アカウント自身のコースと作成フォームも表示します。`/courses/:id/edit` は編集と公開で、譜面ファイルからステージを追加でき、draft のままになった理由も表示します。`/courses/:slug` は公開ページで、ステージ、fingerprint、エクスポート、「Be-Music Play に追加」リンクを表示します。
+- `/courses` は公開コースの一覧で、アカウント自身のコースと作成フォームも表示します。`/courses/:id/edit` は編集と公開で、譜面ファイルからステージを追加でき、draft のままになった理由も表示します。`/courses/:slug` は公開ページで、ステージ、fingerprint、エクスポートのほか、ライブラリに追加せずに選曲画面でコースを開く「Be-Music Play でプレイ」リンク（`https://play…/?course=<コース ID>`）と、「コースを追加」リンクを表示します。一覧のコースの行にも、この 2 つのリンクがあります。
 
 難易度表です（仕様の §3.7、§7）。
 

@@ -6,7 +6,7 @@ import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
 import { createReplayLinkDialog } from '../replay-link-dialog.ts';
 import { registryOrigin } from '../service-links.ts';
-import { parsePlayLink, withoutPlayLink, type PlayLink } from '../play-link.ts';
+import { hasPlayLink, parsePlayLink, withoutPlayLink, type PlayLink } from '../play-link.ts';
 import { createReleaseLinkDialog } from '../release-link-dialog.ts';
 import type { ReleaseLoadFailure } from '../services/release-load-failure.ts';
 import {
@@ -513,6 +513,7 @@ export class PlayApp {
       setStatus: (text) => this.status.set(text),
       showMissingCourseStages: (course) =>
         showMissingCourseStages(course, (missing) => this.library.findMissingCourseStages(missing)),
+      showCourseLoadFailure: (failure, retry) => this.showCourseLoadFailure(failure, retry),
       startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
       showSelect: () => this.showSelect(),
       showDecide: (chartEntry, overrides, then) => this.decideRoute.showDecide(chartEntry, overrides, then),
@@ -939,17 +940,19 @@ export class PlayApp {
   }
 
   /**
-   * The play link (`?release=<release ID | manifest URL>&chart=…&from=…`) the library opens once it is listed. It leaves
-   * the address once read, so a reload does not load it again; a release that did not open says why. A chart it opens
-   * outside the library stays in Recent, where the select screen offers to add it (`ui/library-add-panel.ts`).
+   * The play link (`?release=<release ID | manifest URL>&chart=…&from=…`, `?course=<course ID | course URL>`) the
+   * library opens once it is listed. It leaves the address once read, so a reload does not load it again; a release or
+   * course that did not open says why. What it opens outside the library stays in Recent, where the select screen offers
+   * to add a chart (`ui/library-add-panel.ts`).
    */
   private readPlayLink(ready: Promise<void>): Parameters<LibraryService['autoLoad']>[2] {
     const leaveLink = () => history.replaceState(history.state, '', withoutPlayLink(window.location.href));
     const link = parsePlayLink(window.location.href, registryOrigin(window.location.hostname));
     if (link === undefined) {
-      if (new URL(window.location.href).searchParams.has('release')) {
+      if (hasPlayLink(window.location.href)) {
+        const course = !new URL(window.location.href).searchParams.has('release');
         leaveLink();
-        void ready.then(() => this.showReleaseLinkFailure({ kind: 'invalid-link' }));
+        void ready.then(() => this.showReleaseLinkFailure({ kind: 'invalid-link' }, undefined, course));
       }
       return undefined;
     }
@@ -962,18 +965,36 @@ export class PlayApp {
     };
   }
 
-  /** Tells why a play link's release did not open, and opens it again on Try again. */
-  private showReleaseLinkFailure(failure: ReleaseLoadFailure, link?: PlayLink): void {
+  /** Tells why a play link's release or course did not open, and opens it again on Try again. */
+  private showReleaseLinkFailure(
+    failure: ReleaseLoadFailure,
+    link?: PlayLink,
+    course = link !== undefined && 'courseId' in link,
+  ): void {
     const dialog = createReleaseLinkDialog({
       retry: () => {
         if (link === undefined) return;
         dialog.show({ kind: 'loading' });
-        void this.library.loadRegistryRelease(link.manifestURL, link).then((again) => {
+        void this.library.openPlayLink(link).then((again) => {
           if (again === undefined) dialog.hide();
           else dialog.show({ kind: 'failed', failure: again });
         });
       },
       closed: () => undefined,
+      text: () => (course ? playerText().courseLink : playerText().releaseLink),
+    });
+    dialog.show({ kind: 'failed', failure });
+  }
+
+  /** Tells why a course's stage did not load from the Registry, and starts the course again on Try again. */
+  private showCourseLoadFailure(failure: ReleaseLoadFailure, retry: () => void): void {
+    const dialog = createReleaseLinkDialog({
+      retry: () => {
+        dialog.hide();
+        retry();
+      },
+      closed: () => undefined,
+      text: () => playerText().courseStageLoad,
     });
     dialog.show({ kind: 'failed', failure });
   }

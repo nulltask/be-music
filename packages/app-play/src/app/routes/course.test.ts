@@ -179,6 +179,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
     selectNavigation: () => AT_COURSE_BAR,
     setStatus: vi.fn<CourseRouteDeps['setStatus']>(),
     showMissingCourseStages: vi.fn<CourseRouteDeps['showMissingCourseStages']>(),
+    showCourseLoadFailure: vi.fn<CourseRouteDeps['showCourseLoadFailure']>(),
     startNonstopCourse: vi.fn<CourseRouteDeps['startNonstopCourse']>(async () => {}),
     showSelect: vi.fn<CourseRouteDeps['showSelect']>(async () => {}),
     showDecide: vi.fn<CourseRouteDeps['showDecide']>(async () => {}),
@@ -284,6 +285,23 @@ describe('CourseRoute: starting a course', () => {
     expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
     expect(h.courses.active).toBeUndefined();
     expect(h.deps.showDecide).not.toHaveBeenCalled();
+  });
+
+  test('a Registry course whose stage fails to load says why, and starts on a retry that loads it', async () => {
+    const h = harness();
+    const onRegistry = grade(['a'], {
+      playable: false,
+      stages: [{ title: 'a' }],
+      registryReleases: ['https://registry.test/m.json'],
+    });
+    h.deps.library.loadCourseReleases.mockResolvedValueOnce({ kind: 'network' });
+    await h.route.startCourse(onRegistry);
+    expect(h.courses.active).toBeUndefined();
+    const [failure, retry] = h.deps.showCourseLoadFailure.mock.calls[0]!;
+    expect(failure).toEqual({ kind: 'network' });
+    h.deps.library.loadCourseReleases.mockResolvedValueOnce(grade());
+    retry();
+    await vi.waitFor(() => expect(h.courses.active?.course.id).toBe('dan#0'));
   });
 
   test('a RANDOM MIX bar asks for its conditions first; cancelling starts nothing but keeps the edits', async () => {
