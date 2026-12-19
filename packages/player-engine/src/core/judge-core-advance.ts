@@ -1,6 +1,5 @@
 import { retireDummyNotes } from './dummy-notes.ts';
 import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
-import { CONDITIONAL_LOOKAHEAD_SECONDS } from './conditional-play.ts';
 import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
@@ -194,10 +193,12 @@ function detonateLandmine(
 /** Upper bound (µs) on the scanned mine reach, so a mine scan can stop at mines too far ahead to matter. */
 const LANDMINE_SCAN_AHEAD_US = 1_000_000;
 
-/**
- * Held mines detonate at crossing, then retire: no ruleset has a late window. The same timed events run in the
- * simulator.
- */
+// Keep a STRICTMINE item available after crossing through the late GREAT window at its chart position.
+function itemDeadlineUs(config: JudgeCoreState['config'], seconds: number): number {
+  return toJudgeUs(seconds) - (config.ruleset.strictMine ? windowTablesAt(config, seconds).note.judges[1][0] : 0);
+}
+
+/** Check held inputs once at crossing, even if a later press can still trigger the item. */
 export function processLandminePassage(
   state: JudgeCoreState,
   nowSec: number,
@@ -223,12 +224,13 @@ export function processLandminePassage(
     if (landmine.judged) {
       continue;
     }
-    // The crossing check (2) runs before the mine retires (3), both at the crossing.
+    // Crossing (2) precedes retirement (3) when they coincide.
     if (mineUs < nowUs) {
       if ((state.landminePhases.get(landmine) ?? 0) < 2) {
         (due ??= []).push({ atUs: mineUs, landmine, phase: 2 });
       }
-      (due ??= []).push({ atUs: mineUs, landmine, phase: 3 });
+      const deadline = itemDeadlineUs(config, landmine.seconds);
+      if (deadline < nowUs) (due ??= []).push({ atUs: deadline, landmine, phase: 3 });
     }
   }
   if (due !== undefined) {
@@ -312,8 +314,8 @@ export function detonateLandminesOnPress(
 const STRICT_ITEM_REACH_US = 1_000_000;
 
 /**
- * KaleidBeat's `STRICTMINE` press: on each pressed lane the first mine or potion still ahead, within one second, takes
- * the press unless a note of the lane is waiting at or before it. It goes off when it is strictly inside the early
+ * KaleidBeat's `STRICTMINE` press: on each pressed lane the first mine or potion in reach, up to one second ahead, takes
+ * the press unless a note of the lane is waiting at or before it. It goes off when it is strictly inside the
  * GREAT window and is left alone otherwise; either way the press judges no note of that lane and charges no empty
  * POOR. A lane whose long note is being held keeps its press.
  */
@@ -336,7 +338,7 @@ function absorbPressOnStrictItems(
     if (
       landmine.judged ||
       landmine.dummy === true ||
-      mineUs < nowUs ||
+      (mineUs < nowUs && itemDeadlineUs(config, landmine.seconds) <= nowUs) ||
       !channels.has(landmine.channel) ||
       state.activeLongNotes.has(landmine.channel) ||
       fronts?.has(landmine.channel) === true
@@ -1077,7 +1079,7 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
   }
   // The next `#CONDITIONAL` block is evaluated there, before the notes it switches come into reach.
   const nextBlock = config.conditional?.blocks[state.conditionalCursor];
-  if (nextBlock !== undefined) consider(toJudgeUs(nextBlock.seconds - CONDITIONAL_LOOKAHEAD_SECONDS));
+  if (nextBlock !== undefined) consider(toJudgeUs(nextBlock.seconds) - 1);
   for (const pending of state.pendingAutoScratchLongNotes) {
     if (toJudgeUs(pending.endSeconds) < reversalUs) consider(toJudgeUs(pending.endSeconds));
   }
@@ -1113,6 +1115,7 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
       continue;
     }
     consider(mineUs);
+    if (config.ruleset.strictMine) consider(itemDeadlineUs(config, landmine.seconds));
   }
   return next;
 }

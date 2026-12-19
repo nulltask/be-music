@@ -56,6 +56,8 @@ export type FingerprintPlayOptions = ChartPlayOptions;
 export interface BeMusicPlayFingerprintDocument {
   v: typeof FINGERPRINT_VERSION;
   laneMode: ChartPlayVariant;
+  conditionalReversals?: import('@be-music/chart-source').ConditionalReversalPath[];
+  footPedalChannel?: '17' | '26';
   bpm: string;
   baseBPM: string | null;
   judge: FingerprintJudge;
@@ -248,6 +250,11 @@ export function assemblePlayDocument(items: FlatItems, extension: LaneModeExtens
   return {
     v: FINGERPRINT_VERSION,
     laneMode: lists.laneMode,
+    ...(extension === 'fp17'
+      ? { footPedalChannel: '17' as const }
+      : extension === 'fp26'
+        ? { footPedalChannel: '26' as const }
+        : {}),
     bpm: formatRational(header.bpm),
     baseBPM:
       header.baseBPM === null || isRationalEqual(header.baseBPM, header.bpm) ? null : formatRational(header.baseBPM),

@@ -35,7 +35,7 @@ import { compileChartPlayOptions, type ChartPlayOptions } from './chart-play-opt
 import { isLRXLaneType, isPMSChartPath } from './play-variant.ts';
 import { resolveGenericBmsonKeyCount } from './generic-bmson.ts';
 import { resolveKeyboardModeHint, type KeyboardModeHint } from './keyboard-mode-hint.ts';
-import { collectExRankChanges, resolveJudgeRankFacts, resolveTotalFacts } from './resolved-chart.ts';
+import { detectFootPedal, collectExRankChanges, resolveJudgeRankFacts, resolveTotalFacts } from './resolved-chart.ts';
 import {
   resolveBmsonLongNoteMode,
   resolveJudgedNoteEntries,
@@ -893,7 +893,7 @@ function optionalSnapped(value: number | undefined): Rational | undefined {
 /** Header values, from the same chart facts the Resolved layer exposes (`judgeRank`, `total`, `barLinesSuppressed`). */
 function computeHeader(json: BeMusicJSON): HeaderItems {
   const bpm = optionalSnapped(json.metadata.bpm);
-  const genericKeys = resolveGenericBmsonKeyCount(json.bmson?.info?.modeHint);
+  const genericKeys = json.bms.keyMode ?? resolveGenericBmsonKeyCount(json.bmson?.info?.modeHint);
   return {
     bpm: bpm !== undefined && bpm.n > 0n ? bpm : createRational(BigInt(DEFAULT_BPM)),
     baseBPM:
@@ -1173,14 +1173,18 @@ export function flattenItems(items: ChartItems): FlatItems {
 }
 
 /** The chart-file extension the lane mode reads (spec 3.5, `.n2s` reads as `.pms`); any other counts as none. */
-export type LaneModeExtension = '.pms' | null;
+export type LaneModeExtension = '.pms' | 'fp17' | 'fp26' | null;
 
 /**
  * The lane-mode extension of a chart path or bare extension: only the last path segment counts, as in
  * `resolveChartPlayVariant`. A Nanasi Groove 2 `.n2s` chart holds a `.pms` file and reads as `.pms`.
  */
-export function resolveLaneModeExtension(chartPath: string | undefined): LaneModeExtension {
-  return isPMSChartPath(chartPath) ? '.pms' : null;
+export function resolveLaneModeExtension(chartPath: string | undefined, json?: BeMusicJSON): LaneModeExtension {
+  if (isPMSChartPath(chartPath)) return '.pms';
+  if (json?.sourceFormat !== 'bms' || !json.events.some((event) => ['17', '57', '26', '66'].includes(event.channel)))
+    return null;
+  const pedal = detectFootPedal(json, resolveChartPlayVariant({ ...json, chartPath }), chartPath);
+  return pedal === '17' ? 'fp17' : pedal === '26' ? 'fp26' : null;
 }
 
 /**
@@ -1288,7 +1292,7 @@ export function canonicalizeItems(items: FlatItems, extension: LaneModeExtension
     items.header.modeHint,
     items.header.lrxLaneType,
   );
-  const freeZone = variantUsesFreeZone(laneMode) ? 'apply' : 'drop';
+  const freeZone = extension !== 'fp17' && variantUsesFreeZone(laneMode) ? 'apply' : 'drop';
   const notes = [...items.notes].sort(compareNoteItems);
   const mines = [...items.mines].sort(compareMineItems);
   const byType = new Map<FingerprintTimelineType, TimelineItem[]>();

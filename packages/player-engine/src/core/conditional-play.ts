@@ -1,30 +1,21 @@
 import {
-  findConditionalDefaultBranch,
   selectConditionalBranch,
   type ConditionalBranch,
   type ConditionalPlayState,
   type ResolvedChart,
 } from '@be-music/chart-model';
 import type { BMSConditionalBlock, BeMusicConditionalTag } from '@be-music/chart-source';
+import { baselineBranch } from './conditional-branches.ts';
 import { resolveMissCount } from '../ruleset/clear-lamp.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
-
-/*
- * KaleidBeat's `#CONDITIONAL` blocks during play. A block is evaluated from the play's values when the judge reaches
- * {@link CONDITIONAL_LOOKAHEAD_SECONDS} before its time, so the notes and sounds of the branch taken are in place before
- * they come into reach. From the block's time on, the notes of the branch taken replace those of its `#DEFAULT`
- * branch; before it, the `#DEFAULT` branch's notes play and the others never do. The other branches' notes start
- * dormant: judged already, hidden, and not counted.
- */
-
-/** How long before a block's time the judge evaluates it: longer than any early window and the audio lead. */
-export const CONDITIONAL_LOOKAHEAD_SECONDS = 0.5;
+import { toJudgeUs } from './judge-core-score.ts';
 
 /** A `#CONDITIONAL` block of a play: when it takes effect and its branches. */
 export interface ConditionalPlayBlock {
+  readonly parent?: BeMusicConditionalTag;
   /** Chart second the branch taken replaces the default from. */
-  readonly seconds: number;
+  seconds: number;
   readonly branches: readonly ConditionalBranch[];
   /** The `#DEFAULT` branch's index. */
   readonly defaultBranch: number;
@@ -32,6 +23,10 @@ export interface ConditionalPlayBlock {
 
 /** The `#CONDITIONAL` blocks of a play and what their conditions read besides the judge's own values. */
 export interface ConditionalPlay {
+  reversal?: { point: ResolvedChart['reversal']; deadline?: number };
+  revision?: number;
+  rebuildTiming?: (block?: number) => void;
+  endSeconds?: number;
   readonly blocks: readonly ConditionalPlayBlock[];
   /** `LAMP`: the clear lamp of the player's best on the chart when play started (`PlayerOptions.conditionalLamp`). */
   readonly lamp: number;
@@ -39,6 +34,8 @@ export interface ConditionalPlay {
   readonly auto: boolean;
   /** The note count `RATE` is measured against: the chart's notes with its `#DEFAULT` branches. */
   readonly noteCount: number;
+  /** Effective layout for heads judged before their block switched. */
+  earlyHeads?: Map<TimedPlayableNote, 'keep' | 'omit'>;
   /**
    * The branch each block took, by block, filled in as the play evaluates them. A replay gives them instead
    * ({@link forcedSelections}).
@@ -61,13 +58,14 @@ export function resolveConditionalPlayBlocks(
   blocks: ReadonlyArray<BMSConditionalBlock>,
   resolved: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
 ): ConditionalPlayBlock[] {
-  return blocks.map((block) => {
+  return blocks.map((block, index) => {
     const measure = Math.floor(block.measure);
     const beat = resolved.beatResolver.measureToBeat(measure, block.measure - measure);
     return {
       seconds: resolved.timing.beatToSeconds(beat),
       branches: block.branches,
-      defaultBranch: findConditionalDefaultBranch(block) ?? 0,
+      ...(block.parent ? { parent: block.parent } : {}),
+      defaultBranch: baselineBranch(blocks, index) ?? 0,
     };
   });
 }
@@ -133,6 +131,9 @@ export function conditionalPlayValues(
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
   conditional.selections.fill(undefined);
+  conditional.revision = (conditional.revision ?? 0) + 1;
+  conditional.rebuildTiming?.();
+  conditional.earlyHeads?.clear();
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.event.conditional === undefined) return;
     if (isDormantConditionalTag(note.event.conditional, conditional.blocks)) {
@@ -183,12 +184,22 @@ export function advanceConditionalPlay(
   let next = cursor;
   while (next < conditional.blocks.length) {
     const block = conditional.blocks[next]!;
-    if (nowSec < block.seconds - CONDITIONAL_LOOKAHEAD_SECONDS) break;
+    if (conditional.reversal?.point && block.seconds > conditional.reversal.point.seconds)
+      return conditional.blocks.length;
+    if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
     const forced = conditional.forcedSelections?.[next];
     const branch =
-      forced ?? selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ?? block.defaultBranch;
+      block.parent && conditional.selections[block.parent.block] !== block.parent.branch
+        ? block.branches.length
+        : (forced ??
+          selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ??
+          block.defaultBranch);
     conditional.selections[next] = branch;
     switchConditionalBlock(conditional, notes, next, branch, hooks);
+    if (branch !== block.defaultBranch) {
+      conditional.revision = (conditional.revision ?? 0) + 1;
+      conditional.rebuildTiming?.(next);
+    }
     next += 1;
   }
   return next;
@@ -217,7 +228,31 @@ function switchConditionalBlock(
       if (list !== undefined) hooks.retire(note, list);
     }
   };
-  for (const note of notes.scorableNotes) visit(note, 'scorable');
+  // A press inside the early window can precede the switch. Keep its original tail too.
+  const occupied = new Set<string>();
+  const slot = (note: TimedPlayableNote) => note.channel + '/' + note.beat;
+  for (const note of notes.scorableNotes) {
+    const tag = note.event.conditional;
+    if (
+      tag?.block !== blockIndex ||
+      tag.branch !== block.defaultBranch ||
+      note.seconds < block.seconds ||
+      !note.judged ||
+      note.conditionalHidden
+    )
+      continue;
+    occupied.add(slot(note));
+    (conditional.earlyHeads ??= new Map()).set(note, 'keep');
+  }
+  for (const note of notes.scorableNotes) {
+    if (conditional.earlyHeads?.has(note)) continue;
+    const tag = note.event.conditional;
+    if (tag?.block === blockIndex && tag.branch === branch && occupied.has(slot(note))) {
+      conditional.earlyHeads!.set(note, 'omit');
+      continue;
+    }
+    visit(note, 'scorable');
+  }
   for (const note of notes.landmineNotes) visit(note, 'landmine');
   for (const note of notes.invisibleNotes) visit(note, 'invisible');
   for (const note of notes.dummyNotes ?? []) visit(note, undefined);

@@ -594,3 +594,17 @@ describe('describeScoreboardResult board', () => {
     );
   });
 });
+
+test('Scoreboard preparation keeps pedal and FREE ZONE scores separate for the same bytes', () => {
+  const source = parseBMS('#BPM 120\n#00111:01\n#00217:01');
+  const path = 'FP/song.bmc';
+  const replay = recordedReplay({ randomDraws: [] });
+  replay.chart.laneMode = 'FOOTPEDAL';
+  replay.chart.chartFingerprint = computeChartFingerprint(source, { chartPath: path });
+  replay.chart.playFingerprint = computePlayFingerprint(source, { chartPath: path });
+  expect(prepareScoreboardSubmission(replay, source, path).ok).toBe(true);
+  expect(prepareScoreboardSubmission(replay, source, 'normal/song.bmc')).toEqual({
+    ok: false,
+    reason: 'fingerprint-mismatch',
+  });
+});

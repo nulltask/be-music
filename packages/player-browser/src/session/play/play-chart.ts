@@ -334,7 +334,13 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // instances the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
   const prepared = preparePlaybackChart(
-    resolveChart(resolved, { randomDraws, playVariant: sourceVariant, inferBmsLNTypeWhenMissing: false }),
+    resolveChart(resolved, {
+      chartPath: ctx.chart?.chartPath,
+      recordedLaneMode: arrangement?.chart.laneMode,
+      randomDraws,
+      playVariant: sourceVariant,
+      inferBmsLNTypeWhenMissing: false,
+    }),
     {
       ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
       ...(conditionalChart !== undefined ? { conditionalChart } : {}),
@@ -401,6 +407,25 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.scrollHiSpeed.jump(ctx.playState.view.hiSpeed.drawn);
   resetPlayProgress(ctx);
   adoptChartBGA(ctx, resolved, resolvedPlay);
+  if (conditionalChart) {
+    if (
+      !isSilentJudgeTimingPlay(ctx.options) &&
+      conditionalChart.events.some((event) => ['04', '06', '07', '0A'].includes(event.channel))
+    )
+      ctx.hasBGA = true;
+    prepared.onConditionalTimeline = (active) => {
+      ctx.timingResolver = active.timing;
+      ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing);
+      ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);
+      ctx.scrollMapper = resolveScrollMapper(ctx.options, active);
+      ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(active);
+      // The beatoraja layer retains the cue object it received when mounted.
+      const mounted = ctx.bgaTimeline;
+      adoptChartBGA(ctx, active.source, active);
+      delete mounted.opacity;
+      ctx.bgaTimeline = Object.assign(mounted, ctx.bgaTimeline);
+    };
+  }
 }
 
 /**
@@ -666,7 +691,7 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
   // Keep the source PMS layout even when an arrangement empties its distinguishing channels.
   // Original LR2 SCATTER may place an object outside it; that object must not create a tenth input/display lane.
   ctx.laneChannels =
-    ctx.chartPlayVariant === '9'
+    ctx.chartPlayVariant === '9' || prepared.laneDisplayMode === 'FOOTPEDAL'
       ? prepared.laneBindings.map((binding) => binding.channel)
       : resolvePlayVariantLaneChannels(ctx.notes, ctx.chartPlayVariant);
   // The engine's scorable count (Free-Zone channels excluded), so the view's `score.total` matches the engine's and the

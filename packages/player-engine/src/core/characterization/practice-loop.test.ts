@@ -157,3 +157,53 @@ describe('PRACTICE loop (#949)', () => {
     expect(play.endedAtMs).toBeLessThan(6100);
   });
 });
+
+test.each([
+  [120, 7500],
+  [480, 4500],
+])('overlapping choices reset on a practice loop after a change to %i BPM', async (bpm, end) => {
+  const { resolvePlayChart } = await import('../play-chart.ts');
+  const source = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 ' + bpm,
+      '#STOP01 96',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00308:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#00209:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00411:01',
+      '#00401:01',
+      '#00712:01',
+    ].join('\n'),
+    'bms',
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const at = bpm === 120 ? 5500 : 4000;
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+    options: {
+      conditionalChart,
+      judgeRuleset: 'beatoraja',
+      practice: { ...range, startMs: 0, endMs: 5000, restBarsAfter: 0, loop: true },
+    },
+    script: [
+      ...tap(at, '11'),
+      ...tap(end + at, '11'),
+      command(end + at + 200, { kind: 'interrupt', reason: 'escape' }),
+    ],
+  });
+  expect(played.frames.generations?.at(-1)).toContain('generation=1');
+  expect(Number.parseFloat(played.frames.generations?.at(-1) ?? '')).toBeCloseTo(end, -2);
+  expect(played.summary?.perfect).toBe(1);
+  expect(played.audio.filter((line) => line.includes(' schedule 01:01@4'))).toHaveLength(2);
+});

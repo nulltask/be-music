@@ -37,7 +37,12 @@ import {
   type ParsedChartCache,
 } from './parsed-chart-cache.ts';
 import { hasChartSiblings, loadChartSiblings } from './chart-siblings.ts';
-import { chartFileHashesOfCacheKey, seedChartFileHashes } from './chart-hash.ts';
+import {
+  chartFileHashesOfCacheKey,
+  seedChartFileHashes,
+  seededChartFileHashes,
+  computeChartFileSHA256,
+} from './chart-hash.ts';
 import type { ParseChartTaskResult } from '../compute/tasks.ts';
 
 export { loadAssetBytes, loadAssetFile, asLoadedBytes } from './file-lookup.ts';
@@ -663,7 +668,57 @@ export async function loadChartCollectionFromFiles(
     onProgress?.({ phase: 'parsing', current: chartCount, total: chartCount });
   }
 
+  if (charts.some((entry) => entry.chart.bms.targetHash)) await linkCollectionPatches(loadedCharts, items, signal);
   return { sources, charts, errors };
+}
+
+// The local equivalent of installing a difficulty patch beside its target. A lookup never leaves
+// the dropped source or changes the paths used for file hashes, replays and chart identity.
+const patchTargets = new WeakMap<BrowserAssetSource, Map<string, string>>();
+
+async function linkCollectionPatches(
+  loadedCharts: readonly (LibraryChart | undefined)[],
+  items: readonly { source: BrowserAssetSource }[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const groups = new Map<BrowserAssetSource, LibraryChart[]>();
+  for (const [index, entry] of loadedCharts.entries()) {
+    if (!entry) continue;
+    const source = items[index]!.source;
+    const group = groups.get(source);
+    if (group) group.push(entry);
+    else groups.set(source, [entry]);
+  }
+  for (const [source, group] of groups) await linkPatchTargets(source, group, signal);
+  signal?.throwIfAborted();
+}
+
+async function linkPatchTargets(
+  source: BrowserAssetSource,
+  charts: LibraryChart[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const patches = charts.filter((entry) => /^[a-f0-9]{64}$/iu.test(entry.chart.bms.targetHash ?? ''));
+  if (!patches.length) return;
+  const byHash = new Map<string, string | null>();
+  for (const { chart, chartPath } of charts) {
+    signal?.throwIfAborted();
+    const hash =
+      seededChartFileHashes(chart)?.sha256 ?? (await computeChartFileSHA256(source, chartPath).catch(() => undefined));
+    if (!hash) continue;
+    byHash.set(hash, byHash.has(hash) ? null : chartPath);
+  }
+  const targets = new Map<string, string>();
+  for (const patch of patches) {
+    const target = byHash.get(patch.chart.bms.targetHash!.toLowerCase());
+    if (target && target !== patch.chartPath) targets.set(patch.chartPath, target);
+  }
+  patchTargets.set(source, targets);
+}
+
+function assetOrigins(source: BrowserAssetSource, chartPath: string): string[] {
+  const target = patchTargets.get(source)?.get(chartPath);
+  return target ? [chartPath, target] : [chartPath];
 }
 
 /** Reads and parses the chart file at `path` (through `cache`); `onKey` receives the cache key it worked out. */
@@ -765,8 +820,11 @@ export function resolveChartAsset(
   chartPath: string,
   assetPath: string,
 ): BrowserAssetEntry | undefined {
-  const key = resolveChartAssetKey(chartPath, assetPath, sourceLookup(source));
-  return key === undefined ? undefined : source.files.get(key);
+  for (const path of assetOrigins(source, chartPath)) {
+    const key = resolveChartAssetKey(path, assetPath, sourceLookup(source));
+    if (key !== undefined) return source.files.get(key);
+  }
+  return undefined;
 }
 
 export interface ResolveChartAudioAssetOptions {
@@ -791,13 +849,16 @@ export function resolveChartAudioAsset(
   const compositeCandidates = source.audioFallbacks?.get(normalizePath(assetPath));
   if (compositeCandidates !== undefined)
     return compositeCandidates.find((entry) => !options.excludedEntries?.has(entry));
-  const key = resolveChartAudioKey(
-    chartPath,
-    assetPath,
-    sourceLookup(source, options.excludedEntries),
-    options.pathPrefix === undefined ? {} : { pathPrefix: options.pathPrefix },
-  );
-  return key === undefined ? undefined : source.files.get(key);
+  for (const path of assetOrigins(source, chartPath)) {
+    const key = resolveChartAudioKey(
+      path,
+      assetPath,
+      sourceLookup(source, options.excludedEntries),
+      options.pathPrefix === undefined ? {} : { pathPrefix: options.pathPrefix },
+    );
+    if (key !== undefined) return source.files.get(key);
+  }
+  return undefined;
 }
 
 /**
@@ -824,7 +885,7 @@ export function resolveChartAudioAssetCandidates(
   const lookup = sourceLookup(source);
   // The order of resolveChartAudioKey: every codec in the chart's folder before any in its parent, each with the
   // `#PATH_WAV` prefix before the bare name.
-  for (const folderChartPath of chartAssetLookupFolders(chartPath)) {
+  for (const folderChartPath of assetOrigins(source, chartPath).flatMap(chartAssetLookupFolders)) {
     for (const path of chartAudioPathsInFolder(assetPath, options.pathPrefix)) {
       for (const candidate of chartAssetCandidatesInFolder(folderChartPath, path)) {
         if (tried.has(candidate)) continue;
@@ -868,9 +929,13 @@ export function resolveChartBGAAsset(
   chartPath: string,
   assetPath: string,
 ): { entry: BrowserAssetEntry; path: string; key: string } | undefined {
-  const found = resolveChartBGAKey(chartPath, assetPath, sourceLookup(source));
-  const entry = found === undefined ? undefined : source.files.get(found.key);
-  return found === undefined || entry === undefined ? undefined : { entry, path: found.path, key: found.key };
+  for (const path of assetOrigins(source, chartPath)) {
+    const found = resolveChartBGAKey(path, assetPath, sourceLookup(source));
+    if (!found) continue;
+    const entry = source.files.get(found.key);
+    if (entry !== undefined) return { entry, path: found.path, key: found.key };
+  }
+  return undefined;
 }
 
 function basenameWithoutExtension(path: string): string {

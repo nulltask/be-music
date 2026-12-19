@@ -1,3 +1,4 @@
+import { followConditionalTimeline, type ConditionalTimeline } from './play/conditional-layout.ts';
 import { resolveConstantDurationMs, type ChartConstantLatch } from '../../chart/chart-constant.ts';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
@@ -143,7 +144,8 @@ function resolveSkinConfigOps(
 }
 
 /** What the beatoraja play view reads of the running play: the play session's members of these names. */
-export interface BeatorajaPlayRuntime {
+export interface BeatorajaPlayRuntime extends ConditionalTimeline {
+  readonly conditionalChart?: BeMusicJSON;
   /** The scratch lanes AUTO SCRATCH plays; empty when it is off. */
   readonly autoScratchChannels: ReadonlySet<string>;
   readonly chart: LibraryChart | undefined;
@@ -151,6 +153,7 @@ export interface BeatorajaPlayRuntime {
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly resolvedPlayChart:
     | {
+        readonly footPedalChannel?: '17' | '26';
         readonly timing?: import('@be-music/chart-model').TimingResolver;
         readonly reversal?: BeatorajaPlayChartLayout['reversal'];
         readonly scroll?: readonly import('@be-music/chart-model').ScrollTimelinePoint[];
@@ -372,6 +375,7 @@ export class BeatorajaPlayView implements PlayView {
       bpmCurve: computeBeatorajaBPMCurve(chart),
       layout: {
         variant: play.chartPlayVariant,
+        footPedalChannel: resolvedPlay?.footPedalChannel,
         scrollMapper,
         timelineBeats: laneTimelines?.beats,
         beatToSeconds: laneTimelines?.beatToSeconds ?? play.resolvedPlayChart?.timing?.beatToSeconds,
@@ -392,6 +396,13 @@ export class BeatorajaPlayView implements PlayView {
         autoPlay: this.options.autoPlay === true,
       },
     };
+    if (play.conditionalChart) {
+      const layout = this.prepared.layout;
+      this.prepared = {
+        ...this.prepared,
+        layout: { ...layout, activeLayout: followConditionalTimeline(layout, play) },
+      };
+    }
     this.bridge = this.createBridge(chart);
     this.buildStage();
     log.info('beatoraja play prepared', {

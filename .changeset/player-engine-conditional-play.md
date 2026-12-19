@@ -2,4 +2,18 @@
 '@be-music/player-engine': minor
 ---
 
-Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, and a play given it (`PlayerOptions.conditionalChart`) evaluates each block half a second before its time from the play's values (`conditionalLamp` supplies `LAMP`), plays the notes and sounds of the branch taken, and counts the chart with its `#DEFAULT` branches. The replay records each block and the branch it took (`chart.conditionalBlocks`, note `conditional` tags); re-judging, chart verification and replay playback (`conditionalSelections`) follow them, and `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played.
+Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, and a play given it (`PlayerOptions.conditionalChart`) evaluates each block at its chart position from the play's values (`conditionalLamp` supplies `LAMP`), plays the notes and sounds of the branch taken, and counts the chart with its `#DEFAULT` branches. The replay records each block and the branch it took (`chart.conditionalBlocks`, note `conditional` tags); re-judging, chart verification and replay playback (`conditionalSelections`) follow them, and `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played.
+
+Apply BPM and STOP changes across conditional blocks to later decisions, notes, sounds and beat position. Keep early hits and their long-note tails across branch switches so the same lane and beat cannot score twice.
+
+Refresh channel 99 text and the displayed play duration when a conditional choice changes the timeline.
+
+Evaluate nested BMS choices only on the selected path. Keep sibling notes and sounds out of play and preserve the default layout for replay verification.
+
+Recalculate subsequent decisions, notes and sounds after a branch changes measure lengths. Apply the LR2 unset-slot duration to negative STOP declarations.
+
+Apply LR2 negative-BPM reversals on the selected path, including when the choice removes a reversal. Record the effective reversal and activation time for replay.
+
+Rebuild overlapping BPM and STOP changes on the selected path. In practice, keep the selected notes and move the end of the range and loop preview with the music.
+
+Check replay reversals against the branch choices and timing in the play fingerprint.

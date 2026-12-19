@@ -6,7 +6,7 @@
 
 ## 資料
 
-- KaleidBeat に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/skin-definition.html`（スキン定義）、`documents/launcher.html`（SoundFont の設定）を読みました。
+- [KaleidBeat 1.0.4](https://github.com/curecoma/KaleidBeat-releases/releases/tag/v1.0.4) に同梱のマニュアル。`documents/format-header.html`（ヘッダー）、`documents/format-channel.html`（チャンネル）、`documents/format-bmd.html`（`.bmd` の書式）、`documents/skin-definition.html`（スキン定義）、`documents/launcher.html`（SoundFont の設定）を読みました。
 - マニュアルに書いてあることは、[互換性の根拠ラベル](../format-compat.ja.md#13-根拠のラベル)でいえば **[C]**（作者による文書）です。マニュアルが省いている細部（優先順位、範囲の広さ、押下の扱い）は、KaleidBeat の実際の挙動を書いています。Be-Music が独自に選んだ挙動には **[I]** を付けます。
 - LR2 と beatoraja は、これらの命令を定義していません。KaleidBeat の機能が両者の定義するルール（地雷、ロングノート、レーンモードの判定）に触れるところでは、LR2 や beatoraja のルールをそのまま残し、KaleidBeat の挙動を別に加えています。
 
@@ -31,8 +31,8 @@ Registry のスキャナーとマニフェストは、まだ `.bmc` と `.bmd` �
 | `#DECIDEFILE`、`#PLAYSTOPFILE`、`#RESULTFILE`、`#RESULTCLEARFILE`、`#RESULTFAILFILE`、`#RESULTFIRSTFILE` | 譜面が用意するシステム音。                                                   | 保持する（`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`）。再生する。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                 |
 | `#SONGSOUNDMODE`                                                                                         | `EXCLUSIVE` か `MIX`。上の音をプレイヤー側の音の代わりに鳴らすか、重ねるか。 | 対応。[譜面のシステム音](#譜面のシステム音)を参照。                                                                                                                                                                                                                                                                     |
 | `#BGAOVERFLOW`                                                                                           | BGA を枠の外まで描く。                                                       | 対応。[BGA のはみ出し](#bga-のはみ出し)を参照。`bgaOverflow` に保持する。                                                                                                                                                                                                                                               |
-| `#TARGETHASH`                                                                                            | 差分の対象になる譜面の SHA-256。                                             | 保持する（`targetHash`）。使わない。                                                                                                                                                                                                                                                                                    |
-| `#4K`、`#6K`                                                                                             | 皿なしの 4 鍵・6 鍵の譜面（Qwilight）。                                      | 保持して（`keyMode`）書き戻す。レーンモードは、使っているレーンで決まる。[キーモードとフットペダル](#キーモードとフットペダル)を参照。                                                                                                                                                                                  |
+| `#TARGETHASH`                                                                                            | 差分の対象になる譜面の SHA-256。                                             | ブラウザでは同じ読み込み元に対象が 1 件だけあるとき、その譜面の素材も探す。                                                                                                                                                                                                                                             |
+| `#4K`, `#6K`, `#8K`                                                                                      | スクラッチのない鍵盤譜面。                                                   | 指定された鍵数で演奏し、BMS に書き戻す。                                                                                                                                                                                                                                                                                |
 | `#SOUNDFONT`、合成の定義を書いた `#WAVxx`（`.bmd`）                                                      | SoundFont と、合成する音の定義。                                             | 対応。[`.bmd` の合成](#bmd-の合成)を参照。ヘッダーは `soundFont` に、`#WAVxx` の文字列はサンプルのパスとして保持する。                                                                                                                                                                                                  |
 | `#MAKER`                                                                                                 | アーティスト以外の関係者。`#SUBARTIST` と同じように読む。                    | `metadata.extras` に保持し、`#SUBARTIST` が無い譜面ではサブアーティストとして表示する。**[I]**                                                                                                                                                                                                                          |
 
@@ -67,9 +67,9 @@ KaleidBeat は、BMS の機能を bmson では独自のフィールドで書き�
 | `info.decide_music`、`info.playstop_music`、`info.result_music`、`info.result_clear_music`、`info.result_fail_music`、`info.result_first_music` | `#DECIDEFILE` 〜 `#RESULTFIRSTFILE` | ヘッダーと同じく再生する。                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `info.song_sound_mode`                                                                                                                          | `#SONGSOUNDMODE`                    | 大文字小文字を問わない `exclusive` か `mix`。ヘッダーと同じく読む。                                                                                                                                                                                                                                                                                                                                                                 |
 | `info.options`、`info.enable_constant`、`info.enable_forecast`、`info.display_invisible`                                                        | `#OPTION`                           | 対応。`options` のうち 1 つの [`#OPTION` の語](#option-の語)だけを書いた文字列と、`true` の真偽値フィールドで 1 つの宣言にする。`774:` など、ほかのものを含む文字列は無視する。**[I]**                                                                                                                                                                                                                                              |
-| `info.target_hash`                                                                                                                              | `#TARGETHASH`                       | ヘッダーと同じく保持する。使わない。                                                                                                                                                                                                                                                                                                                                                                                                |
+| `info.target_hash`                                                                                                                              | `#TARGETHASH`                       | ブラウザでは同じ読み込み元に対象が 1 件だけあるとき、その譜面の素材も探す。                                                                                                                                                                                                                                                                                                                                                         |
 | `bga.poor_mode`                                                                                                                                 | `#POORBGA`                          | `0`、`1`、`2` を `#POORBGA` として読む。                                                                                                                                                                                                                                                                                                                                                                                            |
-| `info.display_bpm`                                                                                                                              | `#DISPLAYBPM`                       | 文書に保持するだけ。Be-Music は `#DISPLAYBPM` も読まない。                                                                                                                                                                                                                                                                                                                                                                          |
+| `info.display_bpm`                                                                                                                              | `#DISPLAYBPM`                       | 選曲時の BPM 表示だけを上書き。LR2・beatoraja スキンの数値に反映。                                                                                                                                                                                                                                                                                                                                                                  |
 | `bga.overflow`                                                                                                                                  | `#BGAOVERFLOW`                      | 基準サイズと `center` も含めて `#BGAOVERFLOW` として読む。[BGA のはみ出し](#bga-のはみ出し)を参照。                                                                                                                                                                                                                                                                                                                                 |
 | `text_events`                                                                                                                                   | `99`、`#TEXTxx`                     | 対応。`y` から[譜面のテキスト](../bms-spec.ja.md#譜面テキストのモデル)を出す。`text` が空なら消す。                                                                                                                                                                                                                                                                                                                                 |
 | `judge_rank_events`                                                                                                                             | `A0`、`#EXRANKxx`                   | 対応。`y` で判定ランクを変える。値は `info.judge_rank` と同じ尺度（NORMAL = 100）。正でない `judge_rank` は無視する。                                                                                                                                                                                                                                                                                                               |
@@ -216,7 +216,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - 内側のノートは、押下がどのゾーンに入るかにかかわらず、解決時に入ったゾーンの達成に数えます。**[I]**
 - 判定しない押下でも、ほかの場所の空押しと同じく、レーンのキー音は鳴らします。**[I]**
 - FREE ZONE の列がないレーンモード（9 KEY、24 / 48 KEY）では、これらのオブジェクトは何も置きません。**[I]**
-- NONSTOP は、ゾーンを除いてコースを結合します。内側のノートはふつうのノートになります。**[I]**
+- NONSTOP の連結規則 5 では、各譜面で確定したゾーンの両端をコースの時刻に変換し、`SG` / `SI` の組として配置します。BM98 の結合規則は変換前に適用します。連結後は元の命令を区別できません。同じ側で区間が重なると端点の対応が崩れるため、`overlapping-free-zones` を返します。**[I]**
 - bmson の `free_zone_channels`: ゾーンは開始と終了のオブジェクトが続いたものなので、同じ側で重なるゾーンや接するゾーンは 1 つにまとめます。`x` が皿レーンでないエントリは何も置きません。`name` の音は、ゾーンを演奏するかどうかにかかわらず、各ゾーンの開始で BGM オブジェクトとして鳴らします。**[I]**
 
 `17` / `27` も判定されるゾーンです。ゾーンのまとめ方は BM98 のルールに従い、判定は上と同じです（[プレイヤー仕様の FREE ZONE](../player-spec.ja.md#free-zone)）。
@@ -227,10 +227,12 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 
 - 条件は、変数、演算子（`>`、`>=`、`<`、`<=`、`==`、`!=`）、数値でできています。変数は `SCORE`（EX スコア）、`RATE`（スコアレートの %）、`COMBO`、`MAXCOMBO`、判定数、`MISS`（BP）、`GAUGE`（%）、`LAMP`（自己ベストのクリアランプ）、`AUTO`（オートなら 1）です。**[C]** Be-Music は判定数を `PGREAT`、`GREAT`、`GOOD`、`BAD`、`POOR` として読み、変数の大文字と小文字は区別しません。**[I]**
 - TOTAL、ゲージ、スコアの理論値、ノーツ数は、`#DEFAULT` の分岐を採った譜面から求めます。全分岐のキー音を事前に読み込みます。リプレイには採った分岐を記録します。**[C]**
-- `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。別のブロックの分岐の中にあるブロックは、そのブロックの `#DEFAULT` の分岐の中でだけ有効で、オブジェクトはいちばん内側のブロックに属します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
+- `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。マニュアルに入れ子の規定はありません。Be-Music は親が選んだ枝の子だけを評価します。子の指定時刻が親と同じかそれ以前なら、親の確定直後に評価します。リプレイでは、無効な子の分岐番号に枝の総数を記録し、空の枝として扱います。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
-- Be-Music はブロックを、その時刻の 0.5 秒前に、その時点の値で評価します。採った分岐のノーツとキー音を、判定や発音が始まる前に用意するためです。ブロックの時刻以降は、採った分岐のノーツが `#DEFAULT` のノーツに置き換わります。それより前は `#DEFAULT` をプレイし、ほかの分岐はプレイしません。**[I]**
+- Be-Music は譜面の指定位置で分岐を選びます。同時刻の押鍵は選択後に処理します。BGM と AUTO のキー音は、分岐が決まるまでその位置以降の予約を保留します。処理順は [bmz-player 568875e](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/docs/kaleid.md) を参考にしました。**[I]**
+- 分岐内の BPM・STOP を後続の共通ノート、発音、画面の拍位置に反映します。時間を変更するブロックには既定分岐が必要です。次の分岐に到達する時刻や BPM が変わる場合は、選択のたびに後続の分岐時刻、ノート、発音を再計算します。時間変更が重なる場合、選択済みのイベントをまとめて再計算します。練習では既定の譜面で選んだノートを保ち、終了時刻と次の周のプレビューを分岐に合わせます。反転を含む譜面の練習と、時間軸を置き換えるスクロールオプションは再計算の対象外です。選択した分岐に応じて LR2 の反転を追加または解除し、反転位置と発動時刻をリプレイに記録します。プレイの指紋の `conditionalReversals` で、別の分岐にだけある反転も照合できます。負の STOP は LR2 の未定義スロットとして扱います。チャンネル 02 は分岐時刻以降に始まる小節だけに適用します。チャンネル 99 のテキストとブラウザのスクロール、速度、BGA を選択した時間軸に合わせます。分岐候補の BGA 素材は選択前に読み込みます。**[I]**
+- 評価時刻は Level 3（演奏対応）です。`conditional-audio.test.ts` で早押し、保持中のロングノート、発音予約、リプレイ再判定を検証しました。KaleidBeat 実機との比較と発音遅延の測定は未実施です。
 - `RATE` は EX スコアを、`#DEFAULT` の分岐を採った譜面のノーツ数の 2 倍で割った値です。`POOR` は空 POOR も数え、`MISS` は Be-Music の数える BP（BAD、POOR、空 POOR）、`GAUGE` はゲージの値です。`LAMP` はクリアランプを beatoraja の順に 0（NO PLAY）から 10（MAX）で数え、ホストがプレイ開始時の自己ベストから渡します（`PlayerOptions.conditionalLamp`）。**[I]**
 - リプレイには各ブロックが採った分岐と、プレイ開始時の `LAMP` を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`）。
 - Be-Music Play とターミナル版は分岐をプレイします。プレイ画面にはプレイ中の分岐のノーツだけを描き、リプレイのゴーストにはそのリプレイが採った分岐のノーツを描きます。Be-Music Play は、選んでいる判定ルールセットでの譜面のベスト記録から `LAMP` を渡します。ターミナル版は記録を持たないので、`LAMP` は 0 です。**[I]**
@@ -242,15 +244,16 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - **宣言**: `0` で無効、`1` で有効、`Y` で有効にして枠の上へのはみ出しも許します。それ以外の値は何も宣言しません。bmson の `bga.overflow` は `true`、`false`、`{ enabled, base_width, base_height, center }` のどれかです。`center` で枠の上へのはみ出しを許し、基準サイズが 256 x 256 のキャンバスに代わります。宣言は推定より優先します。**[C]**
 - **推定**: 宣言がないときは、`#BMP` がすべて `.bmp` ファイルで、256 x 256 の画像とそれより大きい画像の両方があり、曲フォルダ直下で最も古いファイルが 2010 年以前のものなら、BGA をはみ出させます。**[C]** Be-Music がファイルの日時を知るのは、ファイルが日時付き（`File`）で渡されたときだけです。メモリーに読み込み済みのバイト列には日時がありません。日時のわかるファイルがないフォルダは条件を満たさず、日時の欠けたファイルがあっても推定が外れる方向にしか働きません。年の境目は UTC で判定します。**[I]**
 - **配置**: 基準のキャンバスより大きい画像は、BGA の枠が表すキャンバスに対する縮尺を保ちます。左右は枠の中央にそろえ、上端は枠の上端にそろえます。上へのはみ出しを許すときは、枠の中央に上下左右をそろえます。画像を切り取るのは画面の端だけです。キャンバスに収まる画像、`#BGAxx` の部分領域、動画の配置は変わりません。**[I]**
-- **重なり順**: はみ出した BGA は、スキンの装飾より手前、ノーツより奥に描きます。beatoraja のスキンでは、スキンのノーツの位置に入れ、小節線とノーツより奥に置きます。スキンがそれより後に描くもの（レーンカバー、判定、コンボ）は手前に残ります。LR2 と内蔵のスキンでは、スキンのレイヤーより手前、レーン、ノーツ、カバー、オーバーレイより奥に置きます。そのため、スキンのレイヤーに属する LR2 スキンの判定とコンボの画像は BGA の奥になります。**[I]**
-- KaleidBeat は SUD+、HID+、LIFT のカバーを BGA の奥に置き、カバーのあった範囲にはノーツを描きません。Be-Music はカバーを BGA より手前に置いたままにします。
+- **重なり順**: はみ出した BGA は、スキンの装飾より手前、ノーツより奥に描きます。beatoraja のスキンでは、スキンのノーツの位置に入れ、小節線とノーツより奥に置きます。それより後に描く判定とコンボは手前に残ります。LR2 と内蔵のスキンでは、スキンのレイヤーより手前、レーン、ノーツ、オーバーレイより奥に置きます。そのため、スキンのレイヤーに属する LR2 スキンの判定とコンボの画像は BGA の奥になります。**[I]**
+- Be-Music は SUD+、HID+、LIFT のカバーを BGA の奥に置きます。同じ範囲をノートの描画から除外します。beatoraja では種別 4・5 のスライダー、レーンカバーのオフセットを持つ画像、HIDDEN・LIFT 用に定義したカバーが対象です。独自の装飾が BGA に重なる場合があります。**[I]**
 
 ## キーモードとフットペダル
 
-- **`#4K` / `#6K`**: Qwilight の 4 鍵・6 鍵の譜面は、7 鍵のチャンネルから中央の鍵盤を抜いた形で書かれています。4K は 1、2、4、5 鍵、6K は 1、2、3、5、6、7 鍵です。Be-Music はヘッダーを `bms.keyMode` に保持し、書き戻します。レーンモードは、これまでどおり使っているレーンで決まります。4K の譜面は 5 KEY、6K の譜面は 7 KEY として、中央のレーンを空けたままプレイします。KaleidBeat も、7KEYS 用のスキン（4K では 5KEYS 用も）を選んだときや、スキンを設定していないときは、同じ配置でプレイします。**[C]**
-- **4KEYS・6KEYS 用のスキン（種別 22・23）**: 実装していません。このスキンは鍵盤 1〜N を左から詰めて描きます。Be-Music には 4 鍵・6 鍵のレーン配置がなく、この種別のプレイスキンは読み込みません。
-- **チャンネル `26` のフットペダル**（DSC・FPP の譜面）: ペダルを 2P 皿のチャンネルに置き、2P の鍵盤は空です。Be-Music は、この譜面をレーンから 10 KEY か 14 KEY として読み、ペダルを 2P 皿のレーンでプレイします。KaleidBeat で 14KEYS・10KEYS 用のスキンを選んだときと同じです。**[C]** KaleidBeat の FOOTPEDAL 配置（鍵盤 1〜7、ペダル、皿）、スキン種別 19、キー設定は実装していません。
-- **チャンネル `17` のフットペダル**（nanasi の譜面。LN は `57`）: KaleidBeat は、ファイル名かフォルダ名に `FP` か `pedal` があり、`17` にオブジェがあり、2P 側が空の譜面だけ、`17` をペダルとして読みます。Be-Music は LR2 の読み方を保ちます。5 KEY と 7 KEY では、`17` のオブジェは FREE ZONE のノートです（[FREE ZONE](#free-zone)）。どのノートを判定できるかはどのルールセットでも LR2 に従い、ファイル名では変えません。**[I]**
+- **`#4K` / `#6K` / `#8K`**。[Qwilight 6d3887f](https://github.com/thenist/Qwilight/blob/6d3887f6688a1f97c1fbe2bffd28feaedc9920b6/Qwilight/Compiler/BMSCompiler.cs#L1060-L1156) の `GetBMSInput` に従い、4K は `11 12 14 15`、6K は `11 12 13 15 18 19` を左から順に割り当てます。両方の宣言があれば `GetInputMode` と同じく 4K を優先します。8K はこの版の Qwilight にないため、[bmz-player 568875e](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/crates/bmz-chart/src/import/bms_rs_adapter/tests.rs#L310-L415) の UE 形式のテストに従い、`16 11 12 13 14 15 18 19` を使います。8K とほかの宣言が競合するときは後の宣言を採ります。**[I]**
+- **演奏と変換**。空の列を含む `generic-Nkeys` の配置を使います。割り当てのないレーンのオブジェクトは演奏せず、そうした譜面の bmson 出力はエラーにします。4K・6K は Level 2 → 3、8K は Level 0 → 3 です。`generic-bmson-play.test.ts` で手動と AUTO を比較しました。実機、タッチ、コントローラー、専用スキンは未検証です。
+- 専用スキンの種別 22・23 は読み込めません。
+- **DSC・FPP**。PMS を優先します。BMS の 1P 鍵盤と 2P 皿があり、2P の鍵盤と FREE ZONE が空の場合は 26 をペダルとします。鍵盤 1〜7、ペダル、皿の順に並べます。**[I]**
+- **nanasi**。2P 側が空で、パスに `FP` または `pedal` があれば 17・57 をペダルとして判定します。パスが不明な場合、17 は従来の FREE ZONE として扱います。既定キーは B で、オプションのキー設定にある FOOTPEDAL で、鍵盤と皿を含む 9 入力を個別に設定できます。ホスト側では `laneKeys.footPedal.fp` を使います。**[I]**
 
 ## `#OPTION` の語
 
@@ -273,19 +276,19 @@ KaleidBeat の地雷は既定で beatoraja 式で、地雷が通過するとき�
 
 ```mermaid
 flowchart TD
-  press[キーを押す] --> front{レーンの 1 秒先までに地雷かポーションがあるか}
+  press[キーを押す] --> front{1 秒先まで、または通過後の GREAT の範囲に地雷かポーションがあるか}
   front -- いいえ --> notes[押下は通常どおりノートを判定する]
   front -- はい --> waiting{それ以前に未判定のノートがあるか}
   waiting -- はい --> notes
   waiting -- いいえ --> taken["押下を受け止める。ノートは判定せず、空 POOR も出ない"]
-  taken --> window{early 側の GREAT の範囲内か}
+  taken --> window{GREAT の範囲内か}
   window -- はい --> fire[発動する]
   window -- いいえ --> none[ほかには何も起きない]
   held[通過するときにキーを押している] --> fire
 ```
 
 - 地雷の先にあるノートは、地雷が通過するまで叩けません。地雷と同時か、それより前にあるノートは通常どおり判定し、その押下では地雷は起爆しません。
-- 範囲は、選択中の ruleset の GREAT の early 側だけです。オブジェクトがその範囲の内側にあるときに発動します。
+- KaleidBeat 1.0.4 では通過直後の押下も対象です（`format-header.html` の STRICTMINE）。Be-Music は選択中の ruleset の GREAT の範囲を使い、両端を除きます。早押し側は押下時、遅押し側は通過時の判定ランクで決めます。**[I]**
 - 見るのは、レーンの先頭の地雷かポーションだけです。ロングノートを押している最中のレーンでは、押下を受け止めません。
 - 押したまま地雷やポーションを通過したときの扱いは、この語がないときと同じです。地雷で POOR を数えるかどうかは ruleset のままです。
 - 譜面のゲームプレイオプションです。リプレイでは `chartPlayOptions.options.strictMine`、Fingerprint では `playOptions.strictMine` に入ります。
@@ -355,6 +358,6 @@ Be-Music にはランチャーもシステムフォルダもないので、次�
 
 ## 未解決の点
 
-- 4KEYS・6KEYS・FOOTPEDAL のプレイモードと、そのスキン種別（22、23、19）には、Be-Music にないレーン配置が要ります。
+- FOOTPEDAL は種別 19 を使います。専用スキンがない場合、Be-Music は 9KEYS、14KEYS、10KEYS の順に探します。マニュアルに各配置の説明はありますが、優先順の指定はありません。**[I]**
 - 合成した音を KaleidBeat の音と聴き比べても、測定して比べてもいません。シンセサイザー、圧縮した SoundFont、出力レベルが違います。
 - 練習用の小節のプレビューは合成の音を鳴らしません。

@@ -433,6 +433,14 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
 
   /** The LR2 lane index of `channel` (`#SRC_NOTE` / `#DST_NOTE` index: 1P 0-9, 2P 10-19). */
   private laneIndex(channel: string): number {
+    const pedal = this.play.resolvedPlayChart?.footPedalChannel;
+    if (pedal) {
+      if (this.skin.informationType === 19 || this.skin.informationType === 4) {
+        const index = this.play.laneChannels.indexOf(channel);
+        return index < 0 ? -1 : index + 1;
+      }
+      if (channel === pedal) return 10;
+    }
     return resolveLR2LaneIndex(channel, this.play.chartPlayVariant);
   }
 

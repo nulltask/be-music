@@ -55,3 +55,10 @@ describe('assignLaneKey', () => {
 test('resetLaneKeys puts one group back on its defaults', () => {
   expect(resetLaneKeys({ beat: { '11': ['a'] }, popn: { '1': ['q'] } }, 'beat')).toEqual({ popn: { '1': ['q'] } });
 });
+
+test('the FOOTPEDAL page stores and resets assignments independently of DP', () => {
+  const keys = parseLaneKeys(assignLaneKey({ beat: { '21': ['a'] } }, 'footPedal', 'fp', 'z'));
+  expect(effectiveLaneKey(keys, 'footPedal', 'fp')).toBe('z');
+  expect(effectiveLaneKey(keys, 'footPedal', '11')).toBe('b');
+  expect(resetLaneKeys(keys, 'footPedal')).toEqual({ beat: { '21': ['a'] } });
+});

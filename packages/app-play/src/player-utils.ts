@@ -27,6 +27,8 @@ export function sanitizeFilenameStem(input: string): string {
 /** Map a playable variant to the matching `BEATORAJA_SKIN_TYPE` code. */
 export function playSkinTypeForVariant(variant: BeatorajaPlayableVariant): number {
   switch (variant) {
+    case 'fp':
+      return BEATORAJA_SKIN_TYPE.PLAY_FOOTPEDAL;
     case '7':
       return BEATORAJA_SKIN_TYPE.PLAY_7KEYS;
     case '5':

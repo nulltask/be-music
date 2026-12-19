@@ -1084,11 +1084,16 @@ test('CHART HEADER resolves once before picking a kit and hands the same branch 
   const h = await harness();
   const options = { ...h.deps.playOptions.current, battleMode: 'AUTO' as const };
   vi.spyOn(h.deps.playOptions, 'current', 'get').mockReturnValue(options);
-  const entry = chartEntry('header');
+  const { parseBMS } = await import('@be-music/chart-parser');
+  const entry = {
+    ...chartEntry('header'),
+    chart: parseBMS('#BPM 120\n#CONDITIONAL 1\n#WHEN AUTO==1\n#00112:01\n#DEFAULT\n#00111:01\n#ENDCONDITIONAL'),
+  };
   const play = await playing(h, entry);
   const passed = h.deps.familyKits.resolvePlayKit.mock.calls[0]![1].preResolved;
   expect(passed).toBeDefined();
   expect(play.options.preResolved).toBe(passed);
+  expect(passed?.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
 });
 
 test('Escape from a zero-total spec play keeps no local best but still submits its replay', async () => {

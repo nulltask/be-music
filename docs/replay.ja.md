@@ -27,6 +27,8 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 ## 関連ページ
 
+ペダル譜面のプレイの指紋には `footPedalChannel`（`17` または `26`）を含めます。パス自体は含めません。リプレイの `chart.laneMode` は `FOOTPEDAL` です。旧版と指紋が異なる場合があります。
+
 - [ブラウザーのリプレイ再生・履歴・ゴースト](./replay-browser.ja.md)
   - <a name="リプレイ再生"></a>[リプレイ再生](./replay-browser.ja.md#リプレイ再生)
   - <a name="リプレイスロット"></a>[リプレイスロット](./replay-browser.ja.md#リプレイスロット)
@@ -388,6 +390,8 @@ flowchart TD
 
 `checkCourseReplayEligibility` は、NONSTOP のプレイをつないだプレイで確かめます。つないだプレイは単曲と同じ確認を通り（オートプレイは拒否し、ESC で投げたプレイは落ちたプレイとします）、`play.course.kind: 'nonstop'` を持ち、`nonstop.stages` がコースの全ステージを覆っている必要があります。各ステージは譜面を記録している必要があります。結果は、つないだプレイのフィンガープリントを `nonstop` に持ち、`stages` は空です。ステージは単体で遊んだものではないので、検証する側はステージの譜面から作り直します（記録した抽選結果、コースの制約、記録したつなぎ方・配置・結合規則で `prepareNonstopCourse` し、`resolveNonstopRun` を求めます。[コースと段位認定](./course.ja.md#nonstop-コース) と [スコアボードの設計](./scoreboard.ja.md#61-コースのランキング) を参照）。
 
+NONSTOP の `nonstop.stitch` が 5 の場合、FREE ZONE を 1 つの採点単位として再構築します。1〜4 では従来どおり内側のノートを個別に採点するため、同じ譜面でも満点が異なる場合があります。
+
 bmson を含む NONSTOP の `chart.judgeRank.stageRanks` は、`table: "bmson"`（生の `judge_rank`）と `table: "bms-exrank"`（生の `#DEFEXRANK`）も受け付け、時刻0の初期エントリーを持ちます。LR2 と beatoraja はこのステージ別の判定幅を適用します。結合規則バージョン 4 以降の NONSTOP のリプレイは `table: "bms-exrank-change"`（ステージ自身の `#EXRANKxx` の変更、チャンネル `A0`、`#DEFEXRANK` と同じ単位）も持ち、単体の譜面と同じく LR2 だけが適用します。省略可能な `chart.totalUnit` は TOTAL の単位を `absolute` または `percent` で指定します。通常のリプレイでは従来どおり `sourceFormat` から単位を決めます。`chart.sourceFormat` は `bms`、`bmson`、`lrx` のどれかで、LRX 譜面のランクと TOTAL は BMS 譜面と同じく読みます。`uncounted: true` の付いたノーツは、レーンの先頭にある LRX のチェインノーツです。どの ruleset も判定し、plugout と同じく `plugout` だけがノーツ数から除きます。
 
 ### コースのリプレイを再生する
@@ -466,7 +470,11 @@ beatoraja/0    1174   82.68%   AA   ...
 
 判定される FREE ZONE（BM98 の `17` / `27` のオブジェクト、または KaleidBeat の `SF`〜`SI` のオブジェクト）は、`chart.notes` に、列（`17` / `27`）の `freezone` ノーツとして `zone: true` を付けて記録します。範囲は `timeUs` から `endTimeUs` までです。内側のノーツは、`zoneInner: true` を付けた `normal` ノーツとして記録します。どのシミュレーションも、ゾーンを列の隣のスクラッチレーン（`16` / `26`）の 1 ノーツとして判定し、そのレーンでゾーンの時間内に記録された内側のノーツをゾーンに入れます。2 つのゾーンに入るノーツは、先に始まるゾーンのものです。`chart.noteCount` と各ルールセットのノーツ数は、ゾーンを 1 つと数え、内側のノーツを数えません。`zone` は、終点を持つ `17` / `27` の `freezone` ノーツ以外では拒否し、`zoneInner` は `normal` ノーツ以外では拒否します。どのゾーンにも入らない `zoneInner` のノーツは、ふつうのノーツとして判定します。BM98 の `17` / `27` のオブジェクトが置いたゾーンには `zoneRule: 'bm98'` も付けます。譜面の検証は、これを使ってゾーンをそのオブジェクトと照らし合わせます。判定はほかのゾーンと同じです（[プレイヤー仕様の FREE ZONE](./player-spec.ja.md#free-zone)）。`zoneRule` は `zone` のノーツ以外では拒否します。`zone` のない `freezone` ノーツ（古いリプレイは `17` / `27` のオブジェクトをそれぞれこう記録します）は判定しません。ルールは [KaleidBeat の拡張の FREE ZONE](./research/kaleidbeat-extensions.ja.md#free-zone) にあります。リプレイのバージョンは `0` のままです。これらのフィールドがないリプレイの読み方は変わりません。
 
-KaleidBeat の `#CONDITIONAL` ブロックを持つ譜面を全分岐付きでプレイしたときは、ブロックをファイル順に `chart.conditionalBlocks` に記録します。各ブロックは `timeUs`（ブロックの時刻）、`defaultBranch`（`#DEFAULT` の分岐の番号）、`branch`（プレイが採った分岐。ブロックを評価する前にプレイが終わったときは省きます）を持ちます。分岐のノーツには `conditional: { block, branch }` を付けます。どのシミュレーションも、印のないノーツ、ブロックの時刻より前の `#DEFAULT` のノーツ、その時刻以降はブロックが採った分岐（記録がなければ `#DEFAULT`）のノーツを判定し、ほかは判定しません。`chart.noteCount` は `#DEFAULT` の分岐を採った譜面で数え、譜面の検証はそのノーツをプレイドキュメントと照らし合わせます。`chart.conditionalLamp` は条件が読む `LAMP`、つまりプレイ開始時のプレイヤーのベスト記録のクリアランプです（`CLEAR_LAMPS` での番号）。別のルールセットで判定し直すときも、記録した分岐を使います。ルールは [KaleidBeat の拡張の `#CONDITIONAL`](./research/kaleidbeat-extensions.ja.md#conditional) にあります。リプレイのバージョンは `0` のままです。
+KaleidBeat の `#CONDITIONAL` ブロックを持つ譜面を全分岐付きでプレイしたときは、親ブロックを子より先に `chart.conditionalBlocks` に記録します。各ブロックは `timeUs`（ブロックの時刻）、`defaultBranch`（`#DEFAULT` の分岐の番号）、`branch`（プレイが採った分岐。ブロックを評価する前にプレイが終わったときは省きます）を持ちます。分岐のノーツには `conditional: { block, branch }` を付けます。どのシミュレーションも、印のないノーツ、ブロックの時刻より前の `#DEFAULT` のノーツ、その時刻以降はブロックが採った分岐（記録がなければ `#DEFAULT`）のノーツを判定し、ほかは判定しません。`chart.noteCount` は `#DEFAULT` の分岐を採った譜面で数え、譜面の検証はそのノーツをプレイドキュメントと照らし合わせます。`chart.conditionalLamp` は条件が読む `LAMP`、つまりプレイ開始時のプレイヤーのベスト記録のクリアランプです（`CLEAR_LAMPS` での番号）。別のルールセットで判定し直すときも、記録した分岐を使います。ルールは [KaleidBeat の拡張の `#CONDITIONAL`](./research/kaleidbeat-extensions.ja.md#conditional) にあります。リプレイのバージョンは `0` のままです。
+
+分岐によって負の BPM に到達する譜面では、プレイの指紋に `conditionalReversals` を追加します。各経路の分岐番号、判定時刻、反転時刻（反転なしは `null`）を記録し、リプレイと照合します。最大64ブロック、256経路で、全経路を計算できない場合は表を省きます。対象譜面の指紋は変わります。旧形式の指紋では別の分岐にだけある反転を確認できません。
+
+分岐前に判定したノートはタグを外して記録し、選択先の同じレーン・同じ拍のノートは省きます。保持中のロングノートは元の終端を使います。分岐で時刻が変わる共通ノートは分岐ごとの時刻とタグを記録します。後続の分岐時刻が変わる場合は実際の時刻を記録します。共通ノートの変更前後の時刻は、最初に既定以外を選んだブロックの分岐として記録します。既存の形式で表現できるため、版は変わりません。
 
 省略可能な `play.playerChartPlayOptions` は、それらのオプションのうち、譜面の `#OPTION` ではなくプレイヤーが選んだものを示します。形は `{ judge?, hellJudge?, notes? }` で、`judge` は `GOOD2BAD` か `GREAT2BAD`、`hellJudge` は `true`、`notes` は `DOUBLE`・`COPY`・`DBLCOPY` です。どれも `chart.chartPlayOptions` の値と同じでなければなりません。ここにプレイヤーの COPY か DBLCOPY があると、そのプレイは `no-save` になります（[play-options.ja.md](./play-options.ja.md)、[#1243](https://github.com/nulltask/be-music/issues/1243)）。
 

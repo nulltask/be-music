@@ -1006,6 +1006,23 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       resolved.sampleTriggers;
     },
   });
+  define('chart-model.readConditionalReversalPaths', {
+    run: () => {
+      chartAPI.readConditionalReversalPaths([
+        { blocks: [{ branch: 0, defaultBranch: 1, timeUs: 100 }], reversalTimeUs: 200 },
+      ]);
+    },
+  });
+  define('chart-model.conditionalReversalPaths', {
+    run: (fixtures) => {
+      chartAPI.conditionalReversalPaths(fixtures.controlFlowJSON);
+    },
+  });
+  define('chart-model.detectFootPedal', {
+    run: (fixtures) => {
+      chartAPI.detectFootPedal(fixtures.sampleBmsJSON, '7', 'song.bms');
+    },
+  });
   define('chart-model.countScoredNotes', {
     run: (fixtures) => {
       chartAPI.countScoredNotes(fixtures.sampleBmsJSON, { chartPath: 'sample.bms', inferBmsLNTypeWhenMissing: true });

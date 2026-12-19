@@ -4,13 +4,19 @@ import {
   type BeatorajaPlayableVariant,
   type BeatorajaThemeBundle,
 } from '@be-music/player-browser/skin';
+import { detectFootPedal } from '@be-music/chart-model';
 import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
 
 /**
  * Maps a song's parsed chart variant onto the `{ keys, isDouble, isPMS }` shape `pickBeatorajaPlayableVariant`
  * expects. Pure derivation — no state, no side effects.
  */
-export function chartShapeFor(chartEntry: LibraryChart): { keys: number; isDouble: boolean; isPMS: boolean } {
+export function chartShapeFor(chartEntry: LibraryChart): {
+  keys: number;
+  isDouble: boolean;
+  isPMS: boolean;
+  footPedal?: boolean;
+} {
   const variant = resolveLibraryChartPlayVariant(chartEntry);
   // `'48'` is the DP form of the 24-key keyboard mode, so it reports 24 keys per side plus `isDouble` — the same
   // per-side convention the That-Which-Must-Not-Be-Named `'14'` / `'10'` variants use.
@@ -27,6 +33,7 @@ export function chartShapeFor(chartEntry: LibraryChart): { keys: number; isDoubl
               ? 5
               : 9;
   return {
+    ...(detectFootPedal(chartEntry.chart, variant, chartEntry.chartPath) ? { footPedal: true } : {}),
     keys,
     isDouble: variant === '14' || variant === '10' || variant === '48',
     isPMS: variant === '9',

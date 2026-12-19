@@ -1,4 +1,4 @@
-import { getPlayModeLayouts, type ChartPlayVariant } from '@be-music/chart-model';
+import { readConditionalReversalPaths, getPlayModeLayouts, type ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
@@ -78,6 +78,10 @@ export function verifyReplayChart(
     if (error instanceof DocumentError) return mismatch('document', error.message);
     throw error;
   }
+  if (document.conditionalReversals) {
+    const error = checkConditionalReversal(replay, document.conditionalReversals);
+    if (error) return error;
+  }
   if (
     document.bpm <= 0 ||
     document.tempo.some((change) => change.value <= 0) ||
@@ -85,7 +89,7 @@ export function verifyReplayChart(
   )
     return { status: 'unchecked', reason: 'timing' };
 
-  const laneLabels = laneModeLabels(document.laneMode);
+  const laneLabels = document.footPedalChannel ? ['FOOTPEDAL'] : laneModeLabels(document.laneMode);
   if (laneLabels !== undefined && !laneLabels.includes(chart.laneMode))
     return mismatch('lane-mode', `replay ${chart.laneMode}, document ${document.laneMode}`);
 
@@ -101,7 +105,7 @@ export function verifyReplayChart(
   return (
     checkJudgeRank(chart, document, timing) ??
     checkTotal(chart, document) ??
-    checkReversal(replay) ??
+    (document.conditionalReversals ? undefined : checkReversal(replay)) ??
     checkNotes(defaultReplay, document, timing) ??
     checkMines(defaultReplay, document, timing) ?? { status: 'verified' }
   );
@@ -155,7 +159,9 @@ interface DocumentValue extends DocumentPosition {
 }
 
 interface PlayDocument {
+  conditionalReversals?: import('@be-music/chart-source').ConditionalReversalPath[];
   laneMode: string;
+  footPedalChannel?: '17' | '26';
   bpm: number;
   judge: { kind: 'rank' | 'exRank'; value: number };
   total: { kind: 'bms' | 'bmson'; value: number } | undefined;
@@ -183,7 +189,11 @@ function readPlayDocument(input: unknown): PlayDocument {
   });
   const ofType = (type: string): DocumentValue[] => timeline.filter((event) => event.type === type);
   return {
+    conditionalReversals:
+      document.conditionalReversals === undefined ? undefined : readReversals(document.conditionalReversals),
     laneMode: text(document.laneMode, 'laneMode'),
+    footPedalChannel:
+      document.footPedalChannel === '17' || document.footPedalChannel === '26' ? document.footPedalChannel : undefined,
     bpm: rational(document.bpm, 'bpm'),
     judge:
       judge.exRank !== undefined
@@ -220,6 +230,12 @@ function readPlayDocument(input: unknown): PlayDocument {
     stps: ofType('stp'),
     exRanks: ofType('exrank'),
   };
+}
+
+function readReversals(input: unknown) {
+  const paths = readConditionalReversalPaths(input);
+  if (!paths) throw new DocumentError('invalid conditionalReversals');
+  return paths;
 }
 
 function record(value: unknown, path: string): Record<string, unknown> {
@@ -476,6 +492,35 @@ function checkTotal(chart: ReplayChart, document: PlayDocument): ReplayChartVeri
       ? recorded === document.total
       : recorded.kind === document.total.kind && sameValue(recorded.value, document.total.value);
   return equal ? undefined : mismatch('total', `replay ${chart.total}, document ${document.total?.value ?? 'none'}`);
+}
+
+function checkConditionalReversal(
+  { chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
+  paths: NonNullable<PlayDocument['conditionalReversals']>,
+): ReplayChartVerification | undefined {
+  const choices = chart.conditionalBlocks;
+  const matching = paths.filter(
+    (path) =>
+      (!choices || choices.length === path.blocks.length) &&
+      path.blocks.every((block, i) => {
+        const choice = choices?.[i];
+        if (!choice) return block.branch === block.defaultBranch;
+        return (
+          block.timeUs === choice.timeUs &&
+          block.defaultBranch === choice.defaultBranch &&
+          block.branch === (choice.branch ?? choice.defaultBranch)
+        );
+      }),
+  );
+  if (matching.length !== 1) return mismatch('reversal', 'no unique timing path for the recorded branches');
+  const expected = matching[0]!.reversalTimeUs;
+  if (expected === null) return checkReversal({ chart, play });
+  if (chart.reversalTimeUs !== expected) return mismatch('reversal', 'the selected path has a different reversal');
+  if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < expected)
+    return mismatch('reversal', 'activation precedes the selected reversal');
+  if (chart.reversalActivationUs === undefined && (play.exitedReversal || play.completedAtReversal))
+    return mismatch('reversal', 'missing reversal activation');
+  return undefined;
 }
 
 /** A chart without a negative BPM has no LR2 reversal, which would stop the judging where it stands. */

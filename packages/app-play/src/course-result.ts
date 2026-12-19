@@ -1,3 +1,4 @@
+import { scoreProfile } from './chart-best-records.ts';
 import { resolveCourseTrophy } from '@be-music/player-engine/replay';
 import type { LibraryCourse } from '@be-music/player-scene-model';
 import type { BeMusicCourseBestRecord, BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
@@ -36,7 +37,13 @@ export function skipsCourseStageResult(options: {
  */
 export function courseBestRecordKey(course: LibraryCourse, placement: 'intended' | 'lr2' = 'intended'): string {
   const { definition } = course;
-  const stages = definition.stages.map((stage) => stage.sha256 ?? stage.md5 ?? '').join(',');
+  const stages = definition.stages
+    .map((stage, index) => {
+      const chart = course.stages[index]?.chart;
+      const hash = stage.sha256 ?? stage.md5 ?? '';
+      return chart ? scoreProfile(chart) + hash : hash;
+    })
+    .join(',');
   const key = `course:${definition.kind}:${[...definition.constraints].sort().join('+')}:${stages}`;
   if (definition.kind !== 'nonstop') return key;
   // A NONSTOP course's connections and placement decide the chart that is played, as in its course fingerprint.

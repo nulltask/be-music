@@ -1,4 +1,5 @@
 import { BmsonBGAController } from './bmson-bga.ts';
+import { conditionalMeasures } from './conditional-branches.ts';
 import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { ChartTextController } from './chart-text.ts';
@@ -6,6 +7,8 @@ import type { SecondPlayer } from './two-player.ts';
 import { buildAutoKeyBoundBGAInputs, KeyBoundBGAController } from './key-bound-bga.ts';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import {
+  resolveChart,
+  firesBeforeTempoReversal,
   buildKeyBoundBGATimeline,
   buildBmsonBGAEventTimeline,
   buildChartTextTimeline,
@@ -324,7 +327,10 @@ export async function createPlaySession(
     ruleset,
     score,
     summary,
-    totalSeconds,
+    get totalSeconds() {
+      if (options.practice) return chart.conditional?.endSeconds ?? totalSeconds;
+      return Math.max(totalSeconds, chart.conditional?.endSeconds ?? 0);
+    },
     speed,
     chartBaseSpeed,
     highSpeed,
@@ -361,7 +367,9 @@ export async function createPlaySession(
     ...audio,
     clockSource,
     clock: undefined,
-    reversalEndSeconds,
+    get reversalEndSeconds() {
+      return chart.conditional?.reversal ? chart.conditional.reversal.deadline : reversalEndSeconds;
+    },
     seekGeneration: 0,
     autoTakeovers: 0,
     resetScore,
@@ -475,10 +483,12 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
   const { keyBoundBGA, bmsonBGA, chartText } = input.presentation;
   const { activeAudioEstimator, tempoClock, clockSource } = input;
   const freezeSeconds = resolvedChart.reversal?.seconds ?? Infinity;
-  return createUIFramePublisher({
+  const publish = createUIFramePublisher({
     uiEnabled: input.uiEnabled,
     uiSignals: input.uiSignals,
-    totalSeconds: input.totalSeconds,
+    get totalSeconds() {
+      return current()?.totalSeconds ?? input.totalSeconds;
+    },
     summary,
     notes: playbackChart.renderNotes,
     landmineNotes: playbackChart.landmineNotes,
@@ -511,7 +521,10 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
         activeAudioVoiceCount: estimated?.activeAudioVoiceCount ?? 0,
       };
     },
-    reversal: resolvedChart.reversal,
+    get reversal() {
+      const active = current()?.conditional?.reversal;
+      return active ? active.point : resolvedChart.reversal;
+    },
     reversalAnchor: input.reversalAnchor,
     resolveClock: (seconds) => {
       const clock = current()?.clock;
@@ -526,6 +539,36 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
       };
     },
   });
+  const all = options.conditionalChart;
+  if (!all || (!chartText && !playbackChart.onConditionalTimeline)) return publish;
+  let revision = 0;
+  return (seconds, beat) => {
+    const conditional = current()?.conditional;
+    if (conditional && revision !== (conditional.revision ?? 0)) {
+      revision = conditional.revision ?? 0;
+      const events = all.events.filter(
+        ({ conditional: tag }) =>
+          !tag || tag.branch === (conditional.selections[tag.block] ?? conditional.blocks[tag.block]!.defaultBranch),
+      );
+      const active = resolveChart(
+        { ...all, measures: conditionalMeasures(all, conditional.selections), events },
+        {
+          playVariant: resolvedChart.playVariant,
+          chartPath: options.laneModeExtension,
+          randomDraws: resolvedChart.randomDraws,
+        },
+      );
+      if (chartText) {
+        const timeline = buildChartTextTimeline(active.source, active.timing);
+        chartText.replaceTimeline(timeline);
+        const last = timeline.cues.at(-1)?.seconds;
+        if (!options.practice && last !== undefined)
+          conditional.endSeconds = Math.max(conditional.endSeconds ?? 0, last);
+      }
+      playbackChart.onConditionalTimeline?.(active);
+    }
+    publish(seconds, beat);
+  };
 }
 
 /** LR2's automatic judge timing (`judgeTimingAutoAdjust`): what it adjusts, and when it runs. */
@@ -598,15 +641,19 @@ function createSessionRealtimeAudio(
     }
     queueAudioEvent(change.event, change.seconds);
   });
-  const backgroundAudio = createRealtimeAudioCursor(queuesAudio ? input.backgroundTriggers : [], (trigger) => {
-    // A `#CONDITIONAL` branch sounds only where it is played. The judge has taken a block's branch by the time the
-    // write head reaches it (`CONDITIONAL_LOOKAHEAD_SECONDS`).
-    if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
-    if (!uiEnabled) {
-      writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
-    }
-    queueAudioEvent(trigger.event, trigger.seconds);
-  });
+  const backgroundAudio = createRealtimeAudioCursor(
+    queuesAudio ? input.backgroundTriggers : [],
+    (trigger) => {
+      if (!firesBeforeTempoReversal(input.conditional?.reversal?.point, trigger.seconds, trigger.channel)) return;
+      if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
+      if (!uiEnabled) {
+        writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
+      }
+      queueAudioEvent(trigger.event, trigger.seconds);
+    },
+    undefined,
+    input.conditional,
+  );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
 }
 
@@ -684,7 +731,10 @@ function createChartPresentation(
   const bmsonBGA = bmsonCues.length > 0 ? new BmsonBGAController(bmsonCues, freezeSeconds) : undefined;
   const textTimeline = buildChartTextTimeline(resolvedChart.source, resolvedChart.timing);
   const chartText =
-    options.chartTextStages !== undefined || textTimeline.cues.length || textTimeline.missText !== undefined
+    options.conditionalChart?.events.some((event) => event.channel === '99') ||
+    options.chartTextStages !== undefined ||
+    textTimeline.cues.length ||
+    textTimeline.missText !== undefined
       ? new ChartTextController(textTimeline, freezeSeconds, options.chartTextStages)
       : undefined;
   return {

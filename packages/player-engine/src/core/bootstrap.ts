@@ -127,6 +127,7 @@ export interface PreparedPlaybackChartData {
   practicePlayStartSeconds?: number;
   /** Where a looping PRACTICE play goes back to: the head of the rest bars before the range, or the range itself. */
   practiceLoopStartSeconds?: number;
+  practicePreviewShift?: { seconds: number; beats: number };
   practiceEndSeconds?: number;
   practiceSourceNotes?: import('../ruleset/facts.ts').RulesetNoteCounts;
   practiceChangedObjectCount?: number;
@@ -183,6 +184,10 @@ export interface PreparedPlaybackChartData {
   shadowedNotes?: TimedPlayableNote[];
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
+  /** Refresh host timelines after a branch switch or seek. */
+  onConditionalTimeline?: (active: ResolvedChart) => void;
+  conditionalTimeline?: BeMusicJSON;
+  conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
 }
 
 export interface InitializedPlayerUIRuntime {
@@ -352,13 +357,23 @@ export function preparePlaybackChart(
 ): PreparedPlaybackChartData {
   // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
   // dormant until their block takes them (`conditional-play.ts`).
+  let conditionalTimeline: BeMusicJSON | undefined;
+  let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
   if (options.conditionalChart !== undefined) {
-    resolved = addConditionalAlternatives(resolved, options.conditionalChart, {
-      randomDraws: resolved.randomDraws,
-      chartPath: options.laneModeExtension,
-      playVariant: resolved.playVariant,
-      inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
-    });
+    const alternatives = addConditionalAlternatives(
+      resolved,
+      options.conditionalChart,
+      {
+        randomDraws: resolved.randomDraws,
+        chartPath: options.laneModeExtension,
+        playVariant: resolved.playVariant,
+        inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
+      },
+      options.practice !== undefined,
+    );
+    resolved = alternatives.chart;
+    conditionalTimeline = alternatives.carry;
+    conditionalTimings = alternatives.timings;
   }
   const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
   const lr2Extra = lr2ExtraMode
@@ -578,10 +593,28 @@ export function preparePlaybackChart(
     laneKeys: options.laneKeys,
     playSide: options.playSide,
   };
-  const laneBindings = createLaneBindings(channels, laneModeOptions);
+  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
+  const pedalKeys = options.laneKeys?.footPedal;
+  const laneBindings = pedal
+    ? createLaneBindings(['16', ...channels.filter((channel) => channel !== pedal)], {
+        ...laneModeOptions,
+        playVariant: '7',
+        playSide: '1P',
+        laneKeys: { beat: pedalKeys },
+      })
+    : createLaneBindings(channels, laneModeOptions);
+  if (pedal) {
+    const assigned = (pedalKeys?.fp ?? options.laneKeys?.beat?.fp)?.filter(Boolean);
+    const used = new Set(laneBindings.flatMap((binding) => binding.inputTokens));
+    const fallback = ['b', 'a', 'g', 'p', 'u', 'i', 'o'].find((token) => !used.has(token)) ?? 'b';
+    const tokens = assigned?.length ? [...assigned] : [fallback];
+    laneBindings.push({ channel: pedal, keyLabel: tokens[0]!, inputTokens: tokens, side: '1P', isScratch: false });
+    const scratch = laneBindings.findIndex((binding) => binding.channel === '16');
+    if (scratch >= 0) laneBindings.push(...laneBindings.splice(scratch, 1));
+  }
   const inputTokenToChannels = createInputTokenToChannelsMap(laneBindings);
   appendFreeZoneInputChannels(inputTokenToChannels, laneBindings, channels);
-  const laneDisplayMode = resolveLaneDisplayMode(channels, laneModeOptions);
+  const laneDisplayMode = pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneModeOptions);
   const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
   // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
@@ -605,6 +638,7 @@ export function preparePlaybackChart(
       ? {
           practicePlayStartSeconds: practiceWindow?.firstStartSeconds ?? 0,
           practiceLoopStartSeconds: practiceWindow?.startSeconds ?? 0,
+          practicePreviewShift: loopShift,
           practiceStartSeconds: practiceRange.startMs / 1000,
           practiceEndSeconds: practiceRange.endMs / 1000,
           practiceSourceNotes: practice.sourceNotes,
@@ -659,6 +693,8 @@ export function preparePlaybackChart(
     inputTokenToChannels,
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
     resolvedChart: resolved,
+    ...(conditionalTimeline ? { conditionalTimeline } : {}),
+    ...(conditionalTimings ? { conditionalTimings } : {}),
     ...(scrollAddition
       ? {
           scrollSection: scrollAddition.section,

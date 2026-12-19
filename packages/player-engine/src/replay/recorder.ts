@@ -1,4 +1,4 @@
-import type { TimedPlayableNote } from '../playable-notes.ts';
+import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import type { ConditionalPlay } from '../core/conditional-play.ts';
 import {
   hasChartPlayOptions,
@@ -36,7 +36,7 @@ import {
   type RandomDraws,
 } from '@be-music/chart-model';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
-import { resolveBMSBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts } from '../ruleset/index.ts';
@@ -271,7 +271,8 @@ export interface ReplayRecorder {
 export const UNKNOWN_INPUT_SOURCE: InputSource = { kind: 'button', device: 'controller', label: 'unknown' };
 
 export function createReplayRecorder(options: ReplayRecorderOptions): ReplayRecorder {
-  const chart = buildReplayChart(options);
+  const branchHeads = options.conditional ? new Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>() : undefined;
+  const chart = buildReplayChart(options, branchHeads);
   const inputs: ReplayInputEvent[] = [];
   const inputSources = createInputSourceTable({ deviceNames: options.includeDeviceNames === true });
   let discarded = false;
@@ -392,6 +393,11 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (options.play.randomDraws !== undefined && options.play.randomDraws.length > 0) {
         play.randomDraws = options.play.randomDraws.map((draw) => ({ ...draw }));
       }
+      if (options.conditional?.reversal) {
+        const point = options.conditional.reversal.point;
+        if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
+        else delete chart.reversalTimeUs;
+      }
       if (
         reversalActivationSeconds !== undefined &&
         Number.isFinite(reversalActivationSeconds) &&
@@ -403,7 +409,56 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       chart.conditionalBlocks?.forEach((block, index) => {
         const branch = options.conditional?.selections[index];
         if (branch !== undefined) block.branch = branch;
+        if (options.conditional?.rebuildTiming)
+          block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
       });
+      // Encode early hits as unconditional heads and remove the displaced alternatives.
+      if (branchHeads && options.conditional?.earlyHeads?.size) {
+        const omitted = new Set<ReplayNote>();
+        for (const [note, action] of options.conditional.earlyHeads) {
+          const entry = branchHeads.get(note);
+          if (!entry) continue;
+          if (action === 'keep') delete entry.conditional;
+          else omitted.add(entry);
+        }
+        chart.notes = chart.notes.filter((note) => !omitted.has(note));
+        chart.notes.forEach((note, index) => {
+          note.id = index;
+        });
+      }
+      if (options.conditional?.rebuildTiming && branchHeads && chart.conditionalBlocks) {
+        const blocks = chart.conditionalBlocks;
+        const first = blocks.findIndex((block) => block.branch !== undefined && block.branch !== block.defaultBranch);
+        if (first >= 0) {
+          const anchor = blocks[first]!;
+          for (const [note, entry] of branchHeads) {
+            const timeUs = secondsToMicroseconds(note.seconds);
+            const endTimeUs =
+              'endSeconds' in note && note.endSeconds !== undefined && entry.endTimeUs !== undefined
+                ? secondsToMicroseconds(note.endSeconds)
+                : entry.endTimeUs;
+            if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) continue;
+            const tag = entry.conditional;
+            const owner = tag ? blocks[tag.block] : undefined;
+            // The default layout remains available to the fingerprint verifier. A
+            // changed shared head belongs to the first choice that left that path.
+            if (!tag || tag.branch === owner?.defaultBranch) {
+              if (owner && owner.branch !== undefined && owner.branch !== owner.defaultBranch) {
+                entry.conditional = { block: first, branch: anchor.defaultBranch };
+                continue;
+              }
+              chart.notes.push({ ...entry, conditional: { block: first, branch: anchor.defaultBranch } });
+              entry.conditional = { block: first, branch: anchor.branch! };
+            }
+            entry.timeUs = timeUs;
+            if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;
+          }
+          chart.notes.sort(compareReplayNotes);
+          chart.notes.forEach((note, id) => {
+            note.id = id;
+          });
+        }
+      }
       if (completedAtReversal) play.completedAtReversal = true;
       if (aborted === true) {
         play.aborted = true;
@@ -514,19 +569,21 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
   };
 }
 
-/** `entry` with the `#CONDITIONAL` branch `note` belongs to, if any. */
-function withConditionalTag(entry: ReplayNote, note: { event: BeMusicEvent }): ReplayNote {
-  const tag = note.event.conditional;
-  if (tag !== undefined) entry.conditional = { block: tag.block, branch: tag.branch };
-  return entry;
-}
-
-function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
+function buildReplayChart(
+  options: ReplayRecorderOptions,
+  branchHeads?: Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+): ReplayChart {
   const { json, chart } = options;
   const idBase = resolveBMSBase(json);
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
+  function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
+    const tag = note.event.conditional;
+    if (tag) entry.conditional = { block: tag.block, branch: tag.branch };
+    if (tag || options.conditional?.rebuildTiming) branchHeads?.set(note, entry);
+    return entry;
+  }
   // The judged FREE ZONEs as the play links them: the notes they are drawn as, and their inner notes.
   const zoneColumns = new Set<TimedPlayableNote>();
   const zoneInnerNotes = new Set<TimedPlayableNote>();
@@ -561,6 +618,7 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
       if (note.zoneRule !== undefined) entry.zoneRule = note.zoneRule;
     }
     if (zoneInnerNotes.has(note)) entry.zoneInner = true;
+
     notes.push(withConditionalTag(entry, note));
   }
   for (const mine of chart.landmineNotes) {
@@ -725,7 +783,9 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
   playFingerprint?: string;
 } {
   const chartPath =
-    options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined);
+    options.chart.laneDisplayMode === 'FOOTPEDAL'
+      ? 'pedal.bms'
+      : (options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined));
   const draws = options.play.randomDraws ?? [];
   const source = options.sourceChart;
   const played = source !== undefined ? tryResolveSource(source, draws) : undefined;
