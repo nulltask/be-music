@@ -324,7 +324,9 @@ export async function createPlaySession(
     ruleset,
     score,
     summary,
-    totalSeconds,
+    get totalSeconds() {
+      return Math.max(totalSeconds, chart.conditional?.endSeconds ?? 0);
+    },
     speed,
     chartBaseSpeed,
     highSpeed,

@@ -119,7 +119,7 @@ async function playChart(
   controls: PlayControls,
   wakeUp: InputWakeUp,
 ): Promise<ChartEnding> {
-  const { options, tempoClock, totalSeconds, tracer, publishUIFrame, beatAtSeconds } = session;
+  const { options, tempoClock, tracer, publishUIFrame, beatAtSeconds } = session;
   const clock = startChart(session);
   controls.chartStarted();
 
@@ -128,7 +128,7 @@ async function playChart(
   // The chart's end, the widest BAD reach (its last notes can still be judged until then) and a second of grace for the
   // audio to play out. On the play clock, which starts after the lead-in, so a tempo change during the play moves it.
   const widestReachMs = 1000 * widestJudgeReachSeconds(session);
-  const horizonMs = (): number => tempoClock.clockMsAt(totalSeconds) + widestReachMs + 1000;
+  const horizonMs = (): number => tempoClock.clockMsAt(session.totalSeconds) + widestReachMs + 1000;
   // Without audio to play out a play ends as soon as its chart is over and judged — unless the host holds it open.
   const endsWithChart = session.audioSession === undefined && hold === undefined;
   // A looping PRACTICE play (`PlayPractice.loop`) never reaches its horizon: it goes back to its start before it.
@@ -186,7 +186,7 @@ async function playChart(
         if (!session.replay && session.reversalAnchor) session.reversalAnchor.seconds = Infinity;
         lastFrameSeconds = sought;
         // A play sought back out of its hold after the chart settles again; the host's outro is its to cancel.
-        if (sought < totalSeconds) settled = false;
+        if (sought < session.totalSeconds) settled = false;
       }
     }
     if (clock.isPaused()) {
@@ -238,14 +238,14 @@ async function playChart(
       loopsPractice &&
       isPracticeLoopDue({
         nowSec: tick.nowSec,
-        totalSeconds,
+        totalSeconds: session.totalSeconds,
         settled: judge.isSettled(),
         closed: judge.isClosed(),
         pastHorizon: clock.nowMs() >= horizonMs(),
         seamless: seamlessPractice,
       })
     ) {
-      const overshoot = seamlessPractice && !judge.isClosed() ? tick.nowSec - totalSeconds : 0;
+      const overshoot = seamlessPractice && !judge.isClosed() ? tick.nowSec - session.totalSeconds : 0;
       const restarted = restartPractice(session, judge, tick.nowMs, overshoot);
       if (restarted !== undefined) lastFrameSeconds = restarted;
       await waitPreciseOrInput(TUI_FRAME_INTERVAL_MS, wakeUp);
@@ -267,7 +267,7 @@ async function playChart(
       break;
     }
     const safeNowSeconds = Math.max(0, judge.judgedThroughSeconds(tick)) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
-    if (!waitsForExit && endsWithChart && judge.isSettled() && safeNowSeconds >= totalSeconds) {
+    if (!waitsForExit && endsWithChart && judge.isSettled() && safeNowSeconds >= session.totalSeconds) {
       break;
     }
     // Race the 60 Hz tick against the next input arrival.
@@ -280,11 +280,11 @@ async function playChart(
     return 'complete';
   }
   judge.beforeFinish?.();
-  tracer.flushUntil(end === 'reversal' ? lastFrameSeconds! : totalSeconds);
+  tracer.flushUntil(end === 'reversal' ? lastFrameSeconds! : session.totalSeconds);
   judge.finish();
   // A closing frame shows the state `finish` left, at the time of the loop's last frame — past the chart's end, or
   // where the play failed — so the time a host is shown never steps back.
-  const endSeconds = lastFrameSeconds ?? totalSeconds;
+  const endSeconds = lastFrameSeconds ?? session.totalSeconds;
   publishUIFrame(endSeconds, beatAtSeconds(endSeconds));
   return end;
 }

@@ -14,7 +14,7 @@ import { toJudgeUs } from './judge-core-score.ts';
 /** A `#CONDITIONAL` block of a play: when it takes effect and its branches. */
 export interface ConditionalPlayBlock {
   /** Chart second the branch taken replaces the default from. */
-  readonly seconds: number;
+  seconds: number;
   readonly branches: readonly ConditionalBranch[];
   /** The `#DEFAULT` branch's index. */
   readonly defaultBranch: number;
@@ -22,6 +22,8 @@ export interface ConditionalPlayBlock {
 
 /** The `#CONDITIONAL` blocks of a play and what their conditions read besides the judge's own values. */
 export interface ConditionalPlay {
+  rebuildTiming?: (block?: number) => void;
+  endSeconds?: number;
   readonly blocks: readonly ConditionalPlayBlock[];
   /** `LAMP`: the clear lamp of the player's best on the chart when play started (`PlayerOptions.conditionalLamp`). */
   readonly lamp: number;
@@ -125,6 +127,7 @@ export function conditionalPlayValues(
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
   conditional.selections.fill(undefined);
+  conditional.rebuildTiming?.();
   conditional.earlyHeads?.clear();
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.event.conditional === undefined) return;
@@ -182,6 +185,7 @@ export function advanceConditionalPlay(
       forced ?? selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ?? block.defaultBranch;
     conditional.selections[next] = branch;
     switchConditionalBlock(conditional, notes, next, branch, hooks);
+    if (branch !== block.defaultBranch) conditional.rebuildTiming?.(next);
     next += 1;
   }
   return next;
