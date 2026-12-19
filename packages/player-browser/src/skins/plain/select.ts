@@ -2,6 +2,7 @@ import {
   canStartCourse,
   CLEAR_LAMP_SHORT_LABELS,
   describeBestRecord,
+  describeChartUnavailability,
   describeCourseCard,
   describeDanRanks,
   formatPlayVariantLabel,
@@ -123,7 +124,12 @@ function drawFocusedSong(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFram
     text(ctx, chartEntry.genre, x + 16, y + 22, { size: 10, color: MUTED, maxWidth: textW - chipW, nowMs });
   const titleW = chartEntry.genre ? textW : textW - chipW;
   text(ctx, chartEntry.title, x + 16, y + 28 + lift, { size: 18, weight: 800, maxWidth: titleW, nowMs });
-  text(ctx, chartEntry.artist ?? '', x + 16, y + 52 + lift, { size: 11, color: MUTED, maxWidth: textW, nowMs });
+  text(ctx, describeChartUnavailability(chartEntry) ?? chartEntry.artist ?? '', x + 16, y + 52 + lift, {
+    size: 11,
+    color: MUTED,
+    maxWidth: textW,
+    nowMs,
+  });
 
   // Three columns of facts; each value keeps to its column (a wide BPM range or gimmick list scrolls).
   const facts = resolveChartRowFacts(chartEntry);
@@ -265,7 +271,7 @@ function drawPortraitCard(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFra
   const judgeWidth = ctx.measureText(judgeRank).width;
   text(ctx, 'JUDGE', right - judgeWidth - 6, artistY, { size: 10, color: MUTED, align: 'right' });
   const judgeLeft = right - judgeWidth - 6 - ctx.measureText('JUDGE').width;
-  text(ctx, chartEntry.artist ?? '', left, artistY, {
+  text(ctx, describeChartUnavailability(chartEntry) ?? chartEntry.artist ?? '', left, artistY, {
     size: 12,
     color: MUTED,
     maxWidth: Math.max(40, judgeLeft - left - 12),
@@ -476,7 +482,7 @@ function drawPortraitRow(
 
 /**
  * Whether a bar is drawn faint: a folder being read, a course with a stage missing, a table's chart not found, a chart
- * played lately that can no longer be reached.
+ * out of reach or not supported.
  */
 function isFaintEntry(entry: LibraryEntry): boolean | undefined {
   if (entry.kind === 'folder') return entry.folder.disabled;
@@ -486,24 +492,32 @@ function isFaintEntry(entry: LibraryEntry): boolean | undefined {
 
 /** Whether a chart bar is drawn faint: one being looked up, or one the player cannot reach. */
 function isFaintChart({ availability }: LibraryChart): boolean {
-  return availability === 'unresolved' || availability === 'looking' || availability === 'unavailable';
+  return (
+    availability === 'unresolved' ||
+    availability === 'looking' ||
+    availability === 'unavailable' ||
+    availability === 'unsupported'
+  );
 }
 
-/** How a chart outside the library is played, in words (the select list spec, §8.1). */
+/** Whether a chart that is not a file at hand can be played, in words (the select list spec, §8.1). */
 const AVAILABILITY_LABELS = {
+  online: 'ONLINE',
   trial: 'TRIAL',
   candidates: 'PICK A RELEASE',
   looking: 'LOOKING…',
   unresolved: 'NOT FOUND',
   unavailable: 'UNAVAILABLE',
+  unsupported: 'NOT SUPPORTED',
 } as const;
 
-/** A chart bar's facts: its notes, length and BPM, after how it is played when it is not the library's. */
+/** A chart bar's facts: its notes, length and BPM, after whether it can be played when it is not at hand. */
 function chartFactsLine(chartEntry: LibraryChart, facts: ReturnType<typeof resolveChartRowFacts>): string {
   const line = `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`;
   const { availability } = chartEntry;
   if (availability === undefined) return line;
-  return availability === 'trial' ? `${AVAILABILITY_LABELS.trial}   ${line}` : AVAILABILITY_LABELS[availability];
+  const label = AVAILABILITY_LABELS[availability];
+  return availability === 'online' || availability === 'trial' ? `${label}   ${line}` : label;
 }
 
 /** The player's best lamp on a bar's chart or course, when the host keeps one. */
