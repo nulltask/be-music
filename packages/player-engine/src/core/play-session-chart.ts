@@ -483,32 +483,7 @@ export async function prepareSessionChart(
       ...(options.conditionalSelections !== undefined ? { forcedSelections: options.conditionalSelections } : {}),
     },
   );
-  const branchBeats = Array.from(playbackChart.conditionalTimings ?? [], ([block, choices]) => ({
-    block,
-    choices: new Map(
-      Array.from(
-        choices,
-        ([branch, timing]) => [branch, createBeatAtSecondsResolverFromTimingResolver(timing)] as const,
-      ),
-    ),
-  }));
-  let beatAtSeconds =
-    branchBeats.length === 0
-      ? defaultBeat
-      : (seconds: number) => {
-          if (conditional)
-            for (const { block, choices } of branchBeats) {
-              const selected = conditional.selections[block];
-              if (
-                selected === undefined ||
-                seconds < conditional.blocks[block]!.seconds ||
-                seconds >= (conditional.blocks[block + 1]?.seconds ?? Infinity)
-              )
-                continue;
-              return (choices.get(selected) ?? defaultBeat)(seconds);
-            }
-          return defaultBeat(seconds);
-        };
+  let beatAtSeconds = resolveBranchBeatClock(playbackChart, conditional, defaultBeat);
   if (conditional && all && !playbackChart.scrollModifierChanged) {
     const blocks = all.bms.conditionalBlocks!;
     const rebuildOptions =
@@ -652,4 +627,36 @@ function conditionalReversal(
 
 function loadReversalDurations(chart: ResolvedChart, options: PlayerOptions) {
   return options.loadAudioSampleDurations?.(chart, { baseDir: options.audioBaseDir, signal: options.signal });
+}
+
+function resolveBranchBeatClock(
+  playbackChart: PreparedPlaybackChartData,
+  conditional: ConditionalPlay | undefined,
+  defaultBeat: SessionChart['beatAtSeconds'],
+): SessionChart['beatAtSeconds'] {
+  const branchBeats = Array.from(playbackChart.conditionalTimings ?? [], ([block, choices]) => ({
+    block,
+    choices: new Map(
+      Array.from(
+        choices,
+        ([branch, timing]) => [branch, createBeatAtSecondsResolverFromTimingResolver(timing)] as const,
+      ),
+    ),
+  }));
+  return branchBeats.length === 0
+    ? defaultBeat
+    : (seconds: number) => {
+        if (conditional)
+          for (const { block, choices } of branchBeats) {
+            const selected = conditional.selections[block];
+            if (
+              selected === undefined ||
+              seconds < conditional.blocks[block]!.seconds ||
+              seconds >= (conditional.blocks[block + 1]?.seconds ?? Infinity)
+            )
+              continue;
+            return (choices.get(selected) ?? defaultBeat)(seconds);
+          }
+        return defaultBeat(seconds);
+      };
 }
