@@ -1,3 +1,4 @@
+import { readConditionalReversalPaths } from '@be-music/chart-model';
 import {
   type BMSControlFlowEntry,
   type BMSObjectLineEntry,
@@ -453,6 +454,11 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     else delete normalized.option;
   }
   if (raw.optionHeadersInControlFlow === true) normalized.optionHeadersInControlFlow = true;
+  if (raw.conditionalReversals !== undefined) {
+    const paths = readConditionalReversalPaths(raw.conditionalReversals);
+    if (!paths) throw new TypeError('invalid bms.conditionalReversals');
+    normalized.conditionalReversals = paths;
+  }
   const conditionalBlocks = normalizeConditionalBlocks(raw.conditionalBlocks);
   if (conditionalBlocks !== undefined) normalized.conditionalBlocks = conditionalBlocks;
 

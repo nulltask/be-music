@@ -56,6 +56,7 @@ export type FingerprintPlayOptions = ChartPlayOptions;
 export interface BeMusicPlayFingerprintDocument {
   v: typeof FINGERPRINT_VERSION;
   laneMode: ChartPlayVariant;
+  conditionalReversals?: import('@be-music/chart-source').ConditionalReversalPath[];
   footPedalChannel?: '17' | '26';
   bpm: string;
   baseBPM: string | null;

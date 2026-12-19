@@ -147,6 +147,30 @@ test.each([true, false])('selected branch determines whether the LR2 reversal fi
     reverse ? ['@3'] : ['@3', '@4'],
   );
   expect(live.summary?.perfect).toBe(reverse ? 1 : 2);
+  const {
+    createPlayFingerprintDocument,
+    createChartFingerprintDocument,
+    matchChartDocumentOutcome,
+    conditionalReversalPaths,
+  } = await import('@be-music/chart-model');
+  const { verifyReplayChart } = await import('../../replay/chart-verification.ts');
+  const options = { chartPath: 'chart.bms' };
+  const document = createPlayFingerprintDocument(chart, options);
+  expect(conditionalReversalPaths(source)?.map((row) => row.reversalTimeUs)).toEqual(
+    reverse ? [3000000, null] : [null, 3000000],
+  );
+  expect(matchChartDocumentOutcome(createChartFingerprintDocument(source, options), document)).toBe('outcome');
+  expect(verifyReplayChart(replay, document)).toEqual(
+    reverse ? { status: 'verified' } : { status: 'unchecked', reason: 'timing' },
+  );
+  const forged = structuredClone(replay);
+  forged.chart.reversalTimeUs = 100000;
+  expect(verifyReplayChart(forged, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
+  if (reverse) {
+    const early = structuredClone(replay);
+    early.chart.reversalActivationUs = 2999999;
+    expect(verifyReplayChart(early, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
+  }
   const playback = await observePlay({
     driver: 'manual',
     chart,

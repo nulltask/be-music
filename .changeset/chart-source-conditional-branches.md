@@ -7,3 +7,5 @@ Add `BeMusicEvent.conditional` and `bms.conditionalBlocks` (`BMSConditionalBlock
 Represent an enclosing branch with the optional `BMSConditionalBlock.parent` tag.
 
 Store branch-specific measure lengths in `BMSConditionalBlock.measureLengths`.
+
+Preserve nested branch references, measure lengths and conditional reversal paths when cloning charts.

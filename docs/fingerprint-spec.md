@@ -16,6 +16,8 @@ Anything that changes judging, the gauge, timing, or how the notes look on their
 
 The play fingerprint includes `footPedalChannel` (`17` or `26`) for pedal charts. It excludes the path itself. The replay records `FOOTPEDAL` in `chart.laneMode`. Earlier fingerprints for these charts can differ.
 
+For charts that can reach negative BPM through a branch, the play fingerprint adds `conditionalReversals`. Each path lists branch indices, decision times and the reversal time (or `null`) for replay verification. The table covers up to 64 blocks and 256 paths. If enumeration cannot finish, the entire table is omitted. Affected fingerprints change. Older fingerprints cannot establish a reversal unique to an alternative branch.
+
 | Name                  | Input                                                         | Use                                                                      |
 | --------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | **Chart fingerprint** | The chart with its `#RANDOM` / `#SWITCH` structure unresolved | Identifying a chart file (song lists, tables, score databases)           |
