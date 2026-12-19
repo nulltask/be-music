@@ -47,9 +47,11 @@ flowchart TD
   ライブラリを `#PLAYLEVEL` の表記どおりに（`levelFolders`）、記録はベストのクリアランプで（`recordFolders`）
   分けます。難易度表・パッケージ・クリエイター・ソース・コースは、ホストが渡したフォルダをそのまま並べます
   （`LibraryCategorySources`）。分類はこの順に、中身があるときだけ並び、ライブラリは常に並びます。
-- **ライブラリにない譜面**。譜面の `availability` は、ライブラリにない譜面をどう遊ぶかを示します。`trial` は試遊する
-  Registry の譜面、`candidates` は複数の Registry のリリースにある難易度表の譜面、`looking` は Registry に問い合わせ中の
-  譜面、`unresolved` はどこにも見つからない譜面です。`canStartChart` はライブラリの譜面と `trial` で `true` です。
+- **可用性**。譜面の `availability` は、ファイルが手元にない譜面を遊べるかどうかを示します。`online` はプレイするときに
+  サーバーから読むライブラリの譜面、`trial` は試遊する Registry の譜面、`candidates` は複数の Registry のリリースにある
+  難易度表の譜面、`looking` は Registry に問い合わせ中の譜面、`unresolved` はどこにも見つからない譜面です。
+  `unavailable` は取得できない譜面で、理由を `unavailableReason` に持ちます。`unsupported` は、プレイヤーにない機能が
+  必要な譜面です。手元にある譜面には付きません。`canStartChart` は手元の譜面、`online`、`trial` で `true` です。
   それ以外の譜面は決定しても開始の演出がなく、`startSystemSound` はキャンセルの効果音を返します。`candidates` は
   ホストがリリースを示すので効果音を返しません。
 - **キーモード**。`resolveLibraryChartPlayVariant` は譜面のプレイバリアントです（`@be-music/chart-model` のレーンモードの
