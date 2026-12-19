@@ -2,33 +2,21 @@ import { describe, expect, it } from 'vite-plus/test';
 import { LongNoteTracker, resolveBeMusicLongNoteMode, resolveLongNoteImageFamily } from './long-note-tracker.ts';
 
 describe('resolveBeMusicLongNoteMode', () => {
-  it('plays every long note as an LN under LR2', () => {
-    expect(resolveBeMusicLongNoteMode('ln', 1)).toBe('ln');
-    expect(resolveBeMusicLongNoteMode('ln', 2)).toBe('ln');
-    expect(resolveBeMusicLongNoteMode('ln', 3)).toBe('ln');
-  });
-
-  it('follows the chart under beatoraja, defaulting to a charge note', () => {
-    expect(resolveBeMusicLongNoteMode('per-note', 1)).toBe('ln');
-    expect(resolveBeMusicLongNoteMode('per-note', 2)).toBe('cn');
-    expect(resolveBeMusicLongNoteMode('per-note', 3)).toBe('hcn');
-    expect(resolveBeMusicLongNoteMode('per-note', undefined)).toBe('cn');
-  });
-
-  it('plays charge notes under That-Which-Must-Not-Be-Named, hell charge where the chart asks', () => {
-    expect(resolveBeMusicLongNoteMode('charge', 1)).toBe('cn');
-    expect(resolveBeMusicLongNoteMode('charge', 2)).toBe('cn');
-    expect(resolveBeMusicLongNoteMode('charge', 3)).toBe('hcn');
+  it('draws each note in its own mode, an HLN as the HCN it ticks like, defaulting to a charge note', () => {
+    expect(resolveBeMusicLongNoteMode(1)).toBe('ln');
+    expect(resolveBeMusicLongNoteMode(2)).toBe('cn');
+    expect(resolveBeMusicLongNoteMode(3)).toBe('hcn');
+    expect(resolveBeMusicLongNoteMode(4)).toBe('hcn');
+    expect(resolveBeMusicLongNoteMode(undefined)).toBe('cn');
   });
 });
 
 describe('resolveLongNoteImageFamily', () => {
   it('takes the images of the mode the note plays in, an HLN played as a hell charge note apart', () => {
-    expect(resolveLongNoteImageFamily('ln', 4)).toBe('ln');
+    expect(resolveLongNoteImageFamily('ln', 1)).toBe('ln');
     expect(resolveLongNoteImageFamily('cn', 2)).toBe('cn');
     expect(resolveLongNoteImageFamily('hcn', 3)).toBe('hcn');
     expect(resolveLongNoteImageFamily('hcn', 4)).toBe('hln');
-    expect(resolveLongNoteImageFamily(undefined, 3)).toBe('ln');
   });
 });
 

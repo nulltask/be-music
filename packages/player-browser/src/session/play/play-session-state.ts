@@ -12,7 +12,7 @@ import type { BGACameraFeed } from '../../media/bga-camera.ts';
 import type { LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { Texture } from 'pixi.js';
 import type { PreparedPlaybackChartData, PlayerSummary } from '@be-music/player-engine';
-import { createEmptyScore, type LongNoteStyle, type ScoreSummary } from '@be-music/player-engine/ruleset';
+import { createEmptyScore, type ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { SecondPlayerState } from './play-state.ts';
 import type {
   PlayerInputSignalBus,
@@ -381,11 +381,10 @@ export class PlaySessionState extends PlayPresentation {
   /** Callers of {@link waitForReplay} waiting for the engine to record the play. */
   readonly replayWaiters: Array<(replay: BeMusicReplay) => void> = [];
   /**
-   * How the engine's ruleset plays long notes and its judge windows (ms), from `onRulesetResolved` at engine launch.
-   * The windows are the ones in force when the chart starts: an LR2 mid-chart `#EXRANKxx` change narrows or widens
-   * the engine's windows from then on, but is not reflected here.
+   * The ruleset's judge windows (ms), from `onRulesetResolved` at engine launch. The windows are the ones in force when
+   * the chart starts: an LR2 mid-chart `#EXRANKxx` change narrows or widens the engine's windows from then on, but is not
+   * reflected here.
    */
-  longNoteStyle: LongNoteStyle | undefined;
   judgeWindows: BeMusicJudgeWindows | undefined;
   /** The chart's BPM range, worked out once per {@link prepareChart}. */
   chartBPMRange: PlayTempoRange | undefined;

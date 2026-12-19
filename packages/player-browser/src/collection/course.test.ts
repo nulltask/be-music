@@ -114,6 +114,20 @@ describe('random courses', () => {
     expect(createRandomCourseEntry('x', { ...random, stages: [] }).playable).toBe(false);
   });
 
+  test('createCourseChartRecord counts the end of a CN or HCN, and not of an LN or HLN', () => {
+    const count = (lnMode: number) => {
+      const chart = parseChart(`#BPM 120\n#LNTYPE 1\n#LNMODE ${lnMode}\n#00151:0101\n#00211:01`, 'bms');
+      const { information } = createCourseChartRecord({ ...chartEntry('c', 'Chart C'), chart }, {});
+      return [information!.n, information!.ln];
+    };
+    expect([1, 2, 3, 4].map(count)).toEqual([
+      [1, 1],
+      [1, 2],
+      [1, 2],
+      [1, 1],
+    ]);
+  });
+
   test('createCourseChartRecord maps a song and its chart onto the filter columns', () => {
     const chart = parseChart(
       [
