@@ -1,5 +1,6 @@
 /** The lane covers of the shared playfield: each side's SUDDEN / HIDDEN masks over its lanes. */
 
+import type { Graphics } from 'pixi.js';
 import { isChannelOnSide } from '../../../chart/lane-sides.ts';
 import type { BeMusicLaneCoverStyle } from '@be-music/player-skin-sdk';
 import { resolveCoverStripes, type CoverRect } from './cover-pattern.ts';
@@ -12,10 +13,11 @@ import type { PlayfieldContext } from './context.ts';
  * over the union of that side's lanes' top/bottom from `laneX`, so the mask exactly covers the lane area however the
  * theme laid the lanes out (single-side, DP, etc.).
  */
-export function renderShutter(ctx: PlayfieldContext): void {
+export function renderShutter(ctx: PlayfieldContext, mask?: Graphics): void {
+  mask?.clear();
   ctx.shutterLayer.clear();
   // A Be-Music Skin that draws its own covers reads them from `runtime.laneCovers` instead.
-  if (ctx.skinBinding?.drawsLaneCover) return;
+  if (ctx.skinBinding?.drawsLaneCover && !mask) return;
   if (ctx.play.laneX.size === 0) return;
   for (const cover of ctx.play.resolveLaneCovers()) {
     paintSideShutter(
@@ -24,6 +26,7 @@ export function renderShutter(ctx: PlayfieldContext): void {
       cover.sudden,
       cover.hidden,
       ctx.drawsLift ? cover.lift : 0,
+      mask,
     );
   }
 }
@@ -64,11 +67,18 @@ function paintSideShutter(
   sudden: number,
   hidden: number,
   lift: number,
+  mask?: Graphics,
 ): void {
   if (!bounds) return;
   const style = ctx.skinBinding?.laneCoverStyle ?? DEFAULT_LANE_COVER_STYLE;
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
+  if (mask) {
+    if (sudden > 0) mask.rect(bounds.left, bounds.top, width, height * sudden).fill(0xffffff);
+    const bottom = height * (lift + hidden);
+    if (bottom > 0) mask.rect(bounds.left, bounds.bottom - bottom, width, bottom).fill(0xffffff);
+  }
+  if (ctx.skinBinding?.drawsLaneCover) return;
   // SUDDEN+ at the top of the lanes, its inner edge at its bottom; notes emerge below it.
   if (sudden > 0) paintCover(ctx, style, { x: bounds.left, y: bounds.top, w: width, h: height * sudden }, 'bottom');
   // LIFT at the bottom, its inner edge at its top: the raised judgement line.
