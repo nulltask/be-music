@@ -177,6 +177,25 @@ describe('linkedReleaseNavigation', () => {
     expect(focused?.kind === 'chart' ? focused.chart.id : undefined).toBe('registry:b2');
   });
 
+  test("finds the chart as loaded first, else as the Registry's row of it", () => {
+    const loaded = chart('loaded:a', 'Be-Music Registry/Ann - New [00000002]');
+    const row = chart('registry:i:r:a', 'Ann - New');
+    const other = chart('registry:i:r:b', 'Ann - New');
+    const recent = (charts: LibraryChart[]): LibraryFolder => ({
+      label: 'Recent',
+      charts: [],
+      folders: [{ label: 'Recently played', charts }],
+    });
+    const focusedId = (charts: LibraryChart[]) => {
+      const library = { charts: [loaded], rootFolders: [{ label: 'Library', charts: [other] }, recent(charts)] };
+      const { state } = restoreBrowse(library, linkedReleaseNavigation('Ann', loaded, undefined, row.id));
+      const focused = browseEntries(library, state)[browseCursor(state)];
+      return focused?.kind === 'chart' ? focused.chart.id : focused?.kind;
+    };
+    expect(focusedId([other, loaded])).toBe('loaded:a');
+    expect(focusedId([other, row])).toBe('registry:i:r:a');
+  });
+
   test("opens the folder the link's page picks, else wherever the library lists the chart", () => {
     const row = chart('registry:i:r:c', 'Be-Music Registry/Ann - New [00000002]');
     const pack: LibraryFolder = { label: 'Pack', charts: [row] };

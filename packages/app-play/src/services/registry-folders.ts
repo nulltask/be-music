@@ -199,13 +199,23 @@ export function registryFolder(input: RegistryFolderInput): LibraryFolder | unde
 /**
  * Where the select screen opens on a release loaded by its own link (`?release=`): the Registry folder's Artist folder
  * of `artist`, where the release is listed, or the `folderPath` the link's page picks, with the cursor on its `chart`;
- * wherever the library lists the chart when that path is not there. The parent cursors follow the folders opened.
+ * wherever the library lists the chart when that path is not there. The parent cursors follow the folders opened. `rowId`
+ * is the Registry's row of the chart, which the built-in screen's Recent lists in its place while the Registry's offer
+ * or the kept charts have it.
  */
-export function linkedReleaseNavigation(artist: string, chart: LibraryChart, folderPath?: string[]): BrowseSnapshot {
+export function linkedReleaseNavigation(
+  artist: string,
+  chart: LibraryChart,
+  folderPath?: string[],
+  rowId?: string,
+): BrowseSnapshot {
   return {
     folderPath: folderPath ?? [REGISTRY_RELEASES_FOLDER, REGISTRY_FOLDER_LABELS.artist, artist],
     cursors: [0, 0, 0, 0],
     focusKey: libraryEntryKey({ kind: 'chart', chart }),
+    ...(rowId === undefined
+      ? {}
+      : { otherFocusKey: libraryEntryKey({ kind: 'chart', chart: { ...chart, id: rowId } }) }),
     // A catalog may list it elsewhere (by its publisher, as a Package's), and the built-in screen by category.
     locate: true,
   };
