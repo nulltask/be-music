@@ -1,7 +1,7 @@
 // A play link (docs/player-browser.md, "Be-Music Registry releases"): `?release=<release ID | manifest URL>&chart=<chart ID>&from=<context>`
-// opens a Registry release's chart on the select screen, without adding it to the library or starting a play. Be-Music
-// Play and its embed read `release` and `chart` the same way.
-import { resolveEmbedReleaseURL } from './embed/track-url.ts';
+// opens a Registry release's chart on the select screen, and `?course=<course ID | course URL>` a Registry Course, without
+// adding it to the library or starting a play. Be-Music Play and its embed read `release` and `chart` the same way.
+import { fetchableURL, resolveEmbedReleaseURL } from './embed/track-url.ts';
 
 /** Where a link came from, which picks the folder the built-in select screen opens it in. */
 export type PlayLinkContext =
@@ -9,7 +9,8 @@ export type PlayLinkContext =
   | { readonly kind: 'creator'; readonly id: string }
   | { readonly kind: 'table'; readonly id: string; readonly level?: string };
 
-export interface PlayLink {
+/** A link to a release's chart (`?release=`). */
+export interface ReleasePlayLink {
   /** The release's manifest URL: a release ID's on the player's Registry, or the URL as given. */
   readonly manifestURL: string;
   /** `?chart=`: a chart of the manifest (`charts[].chartId`); the release's first chart without one. */
@@ -17,6 +18,15 @@ export interface PlayLink {
   /** `?from=`: the page the link came from. */
   readonly from?: PlayLinkContext;
 }
+
+/** A link to a Registry Course (`?course=`). */
+export interface CoursePlayLink {
+  /** The origin of the Registry that publishes it. */
+  readonly issuer: string;
+  readonly courseId: string;
+}
+
+export type PlayLink = ReleasePlayLink | CoursePlayLink;
 
 /** The parameters a play link adds, which the player takes out of the address once it has read the link. */
 export const PLAY_LINK_PARAMS = ['release', 'chart', 'course', 'from'] as const;
@@ -40,14 +50,34 @@ export function parsePlayLinkContext(value: string | null | undefined): PlayLink
   return undefined;
 }
 
+/** Reads `?course=`: a Course ID on `registry`, or the URL a Registry answers the Course at (`/v0/courses/<id>`). */
+function parseCourseLink(value: string, href: string, registry: string): CoursePlayLink | undefined {
+  const given = value.trim();
+  if (UUID.test(given)) return { issuer: new URL(registry).origin, courseId: given.toLowerCase() };
+  const fetchable = fetchableURL(given, href);
+  if (fetchable === undefined) return undefined;
+  const { origin, pathname } = new URL(fetchable);
+  const id = /^\/v0\/courses\/([^/]+)$/u.exec(pathname)?.[1];
+  return id !== undefined && UUID.test(id) ? { issuer: origin, courseId: id.toLowerCase() } : undefined;
+}
+
+/** Whether `href` carries a play link, readable or not. */
+export function hasPlayLink(href: string): boolean {
+  const params = new URL(href).searchParams;
+  return params.has('release') || params.has('course');
+}
+
 /**
- * Reads a play link out of `href`; `undefined` without `?release=`, or when its value is neither a release ID nor a
- * URL the player may read. `registry` is the origin a release ID resolves against.
+ * Reads a play link out of `href`; `undefined` without `?release=` or `?course=` (a release wins), or when its value is
+ * neither an ID nor a URL the player may read. `registry` is the origin an ID resolves against.
  */
 export function parsePlayLink(href: string, registry: string): PlayLink | undefined {
   const params = new URL(href).searchParams;
   const release = params.get('release');
-  if (!release) return undefined;
+  if (!release) {
+    const course = params.get('course');
+    return course ? parseCourseLink(course, href, registry) : undefined;
+  }
   const manifestURL = resolveEmbedReleaseURL(release, href, registry);
   if (manifestURL === undefined) return undefined;
   const chartId = params.get('chart')?.trim().toLowerCase();

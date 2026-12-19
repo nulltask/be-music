@@ -79,7 +79,7 @@ export type EmbedTrack = EmbedArchive | EmbedRelease | EmbedCatalog;
 const RELEASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /** `value` resolved against the page when it is HTTPS or on the page's own origin; `undefined` otherwise. */
-function fetchableURL(value: string, href: string): string | undefined {
+export function fetchableURL(value: string, href: string): string | undefined {
   let url: URL;
   try {
     url = new URL(value.trim(), href);
