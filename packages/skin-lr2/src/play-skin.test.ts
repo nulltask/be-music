@@ -71,6 +71,15 @@ describe('LR2 play-skin helpers', () => {
     expect(pickLR2PlaySkin({}, chartWithChannels(['11']))).toBeUndefined();
   });
 
+  test('reserves type 19 for pedal charts and falls back to nine keys before DP', () => {
+    const entry = chartWithChannels(['11', '26']);
+    const pedal = { ...entry, chart: { ...entry.chart, sourceFormat: 'bms' } };
+    const skins = { '9': skin('9'), '14': skin('14') };
+    expect(pickLR2PlaySkinVariant({ ...skins, fp: skin('fp') }, pedal)).toBe('fp');
+    expect(pickLR2PlaySkinVariant(skins, pedal)).toBe('9');
+    expect(pickLR2PlaySkinVariant({ fp: skin('fp') }, chartWithChannels(['11']))).toBeUndefined();
+  });
+
   test('pickLR2PlaySkinVariant names the variant pickLR2PlaySkin plays on', () => {
     const skins: LR2PlaySkinMap = { '7': skin('7K'), '10': skin('10K') };
     expect(pickLR2PlaySkinVariant(skins, chartWithChannels(['18']))).toBe('7');

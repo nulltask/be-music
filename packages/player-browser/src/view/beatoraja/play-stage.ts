@@ -62,6 +62,7 @@ const GUIDE_LINE_KINDS: ReadonlySet<BPMGuideKind> = new Set(['scroll', 'speed'])
 /** What the chart gives every skin the play is drawn with: its lanes, scroll, markers. */
 export interface BeatorajaPlayChartLayout {
   readonly variant: ChartPlayVariant;
+  readonly footPedalChannel?: '17' | '26';
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
   readonly timelineBeats: ArrayLike<number> | undefined;
   readonly beatToSeconds: ((beat: number) => number) | undefined;
@@ -137,6 +138,9 @@ export class BeatorajaPlayStage {
     this.noteLayer = new BeatorajaNoteLayer({
       noteSection,
       variant: layout.variant,
+      footPedal: layout.footPedalChannel
+        ? { channel: layout.footPedalChannel, type: Number(kit.skin.type) }
+        : undefined,
       images,
       textures: kit.textures,
       canvasHeight: view.height,

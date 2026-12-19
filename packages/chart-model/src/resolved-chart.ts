@@ -220,7 +220,7 @@ const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
 
 // KaleidBeat format manual: PMS wins. A bare extension cannot distinguish a nanasi pedal from BM98 FREE ZONE.
 export function detectFootPedal(
-  chart: Pick<BeMusicJSON, 'sourceFormat' | 'events'>,
+  chart: { sourceFormat?: string; events: readonly { channel: string }[] },
   variant: ChartPlayVariant,
   path?: string,
 ): '17' | '26' | undefined {

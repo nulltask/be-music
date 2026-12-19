@@ -197,14 +197,16 @@ describe('pickBeatorajaPlaySkinVariant', () => {
     ['10', ['10', '14', '7', '5', '9', '24d', '24']],
     ['9', ['9', '7', '14', '5', '10', '24', '24d']],
     ['24', ['24', '24d', '9', '7', '14', '5', '10']],
+    ['fp', ['fp', '9', '14', '10']],
     ['24d', ['24d', '24', '9', '14', '7', '10', '5']],
   ] as const)('falls back for %s through %j', (desired, list) => {
     expect(fallbackList(desired)).toEqual(list);
   });
 
-  it('reaches every variant from every chart, so any theme with a play skin plays any chart', () => {
-    for (const desired of BEATORAJA_PLAY_VARIANTS) {
-      expect([...fallbackList(desired)].sort()).toEqual([...BEATORAJA_PLAY_VARIANTS].sort());
+  it('keeps all ordinary fallbacks available without borrowing pedal skins', () => {
+    const ordinary = BEATORAJA_PLAY_VARIANTS.filter((key) => key !== 'fp');
+    for (const desired of ordinary) {
+      expect([...fallbackList(desired)].sort()).toEqual([...ordinary].sort());
     }
   });
 

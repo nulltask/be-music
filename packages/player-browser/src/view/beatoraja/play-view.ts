@@ -151,6 +151,7 @@ export interface BeatorajaPlayRuntime {
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly resolvedPlayChart:
     | {
+        readonly footPedalChannel?: '17' | '26';
         readonly timing?: import('@be-music/chart-model').TimingResolver;
         readonly reversal?: BeatorajaPlayChartLayout['reversal'];
         readonly scroll?: readonly import('@be-music/chart-model').ScrollTimelinePoint[];
@@ -372,6 +373,7 @@ export class BeatorajaPlayView implements PlayView {
       bpmCurve: computeBeatorajaBPMCurve(chart),
       layout: {
         variant: play.chartPlayVariant,
+        footPedalChannel: resolvedPlay?.footPedalChannel,
         scrollMapper,
         timelineBeats: laneTimelines?.beats,
         beatToSeconds: laneTimelines?.beatToSeconds ?? play.resolvedPlayChart?.timing?.beatToSeconds,
