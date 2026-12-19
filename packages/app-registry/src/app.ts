@@ -1,4 +1,10 @@
-import { SERVICE_CSS, SERVICE_STYLESHEET_HEADERS, SERVICE_STYLESHEET_PATH } from '@be-music/service-web-theme';
+import {
+  isLocale,
+  localeSetCookie,
+  SERVICE_CSS,
+  SERVICE_STYLESHEET_HEADERS,
+  SERVICE_STYLESHEET_PATH,
+} from '@be-music/service-web-theme';
 import { Hono } from 'hono';
 import { mountPublicReadDocs, publicReadCORS } from './api/public-read.ts';
 import { createV0API } from './api/v0.ts';
@@ -65,6 +71,17 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   app.use('*', async (c, next) => {
     await next();
     if (c.env.REGISTRY_ENVIRONMENT === 'preview') c.header('x-robots-tag', 'noindex');
+  });
+
+  // `?lang=` on a page picks its language for the next ones too, as on the Dashboard. Only a page of the viewer's own
+  // carries the cookie: a public, cached answer (a difficulty table) is the same for everyone.
+  app.use('*', async (c, next) => {
+    await next();
+    const chosen = c.req.query('lang');
+    if (c.req.method !== 'GET' || !isLocale(chosen) || !isPagePath(c.req.path)) return;
+    if (!c.res.headers.get('content-type')?.startsWith('text/html')) return;
+    if (!c.res.headers.get('cache-control')?.includes('private')) return;
+    c.header('set-cookie', localeSetCookie(chosen, new URL(c.req.url).protocol === 'https:'), { append: true });
   });
 
   app.use('*', async (c, next) => {

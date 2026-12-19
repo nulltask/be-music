@@ -8,7 +8,6 @@ import {
   parseStoredPlayInSilentMode,
   readPlayInSilentMode,
   readSilentModeHintSeen,
-  resolveSilentModeLanguage,
   serializePlayInSilentMode,
   shouldShowSilentModeHint,
   storePlayInSilentMode,
@@ -97,14 +96,7 @@ describe('shouldShowSilentModeHint', () => {
   });
 });
 
-describe('resolveSilentModeLanguage', () => {
-  it('picks Japanese for ja locales, English otherwise', () => {
-    expect(resolveSilentModeLanguage('ja')).toBe('ja');
-    expect(resolveSilentModeLanguage('ja-JP')).toBe('ja');
-    expect(resolveSilentModeLanguage('en-US')).toBe('en');
-    expect(resolveSilentModeLanguage(undefined)).toBe('en');
-  });
-
+describe('SILENT_MODE_STRINGS', () => {
   it('mentions that other apps pause in both languages', () => {
     expect(SILENT_MODE_STRINGS.en.note).toMatch(/other apps/);
     expect(SILENT_MODE_STRINGS.ja.note).toMatch(/他のアプリ/);
