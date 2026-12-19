@@ -2,7 +2,7 @@ import { renderAccountPage } from '../../app-dashboard/src/accounts/page.ts';
 import { renderDashboard } from '../../app-dashboard/src/page.ts';
 import { CLIENT_JS as ACCOUNTS_CLIENT_JS } from '../../app-dashboard/src/accounts/client.generated.ts';
 import { CLIENT_JS } from '../../app-scoreboard/src/pages/client.generated.ts';
-import { expect, test } from './support.ts';
+import { expect, SMOKE, test } from './support.ts';
 
 test('Lit status messages survive htmx partial navigation without exposing markup', async ({ page }) => {
   let partialRequests = 0;
@@ -212,6 +212,27 @@ test('Play uses the shared auth panel, and leaves the handle and name of a new a
   await expect(page.getByRole('heading', { name: 'Accounts route reached' })).toBeVisible();
   await expect(page).toHaveURL(/\/api\/auth\/sign-in\?.*method=google/);
 });
+
+test(
+  'the language picked in the header stays after a reload, and ?lang= picks one too',
+  SMOKE,
+  async ({ player, page }) => {
+    const html = page.locator('html');
+    await player.open();
+    await expect(html).toHaveAttribute('lang', 'en');
+    await page.locator('[popovertarget="language-menu"]').click();
+    await page.locator('#language-menu a[lang="ja"]').click();
+    await expect(html).toHaveAttribute('lang', 'ja');
+    await page.reload();
+    await player.waitFor((state) => state.scene.kind === 'select', 'the select screen');
+    await expect(html).toHaveAttribute('lang', 'ja');
+
+    await player.open({}, { lang: 'en' });
+    await expect(html).toHaveAttribute('lang', 'en');
+    expect(new URL(page.url()).searchParams.has('lang')).toBe(false);
+    expect(new URL(page.url()).searchParams.get('e2e')).toBe('1');
+  },
+);
 
 for (const method of ['google', 'discord'] as const) {
   test(`Accounts auto-starts the shared ${method} action once when requested by another site`, async ({ page }) => {

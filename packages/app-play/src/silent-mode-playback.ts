@@ -6,6 +6,7 @@ import { html, nothing, render } from 'lit';
 // browser's own `'auto'`. Offered on the start card and in the Options dialog. Also the one-time hint pointing iPhone /
 // iPad users at the setting when sound starts with it off.
 
+import type { PlayerLang } from './player-copy.ts';
 import { applySilentModePlayback, type SystemAudioSessionHost } from '@be-music/player-browser/audio';
 
 export const PLAY_IN_SILENT_MODE_STORAGE_KEY = 'be-music.play-in-silent-mode';
@@ -82,13 +83,6 @@ export function shouldShowSilentModeHint(input: SilentModeHintInput): boolean {
   return input.supported && input.touchFirst && !input.enabled && !input.seen;
 }
 
-export type SilentModeLanguage = 'en' | 'ja';
-
-/** The UI language for the setting and hint: Japanese when the browser prefers it, else English. */
-export function resolveSilentModeLanguage(language: string | undefined): SilentModeLanguage {
-  return language?.toLowerCase().startsWith('ja') ? 'ja' : 'en';
-}
-
 export interface SilentModeStrings {
   readonly label: string;
   readonly note: string;
@@ -97,7 +91,7 @@ export interface SilentModeStrings {
   readonly hintDismiss: string;
 }
 
-export const SILENT_MODE_STRINGS: Readonly<Record<SilentModeLanguage, SilentModeStrings>> = {
+export const SILENT_MODE_STRINGS: Readonly<Record<PlayerLang, SilentModeStrings>> = {
   en: {
     label: 'Play in silent mode',
     note: 'Plays sound even when the iPhone / iPad is in silent mode. Pauses music playing in other apps.',
@@ -180,6 +174,8 @@ export interface StartSilentModeOptionOptions {
 /** The start card's "Play in silent mode" checkbox, kept in step with the Options dialog's. */
 export interface StartSilentModeOption {
   setChecked(checked: boolean): void;
+  /** Writes the label and the note again, in another language. */
+  setStrings(strings: SilentModeStrings): void;
 }
 
 /**
@@ -187,13 +183,16 @@ export interface StartSilentModeOption {
  * it only where the browser has an audio session; elsewhere the section stays hidden.
  */
 export function mountStartSilentModeOption(options: StartSilentModeOptionOptions): StartSilentModeOption | undefined {
-  const { section, strings } = options;
+  const { section } = options;
   const input = section.querySelector<HTMLInputElement>('input[type="checkbox"]');
   if (input === null) return undefined;
   const label = section.querySelector<HTMLElement>('[data-silent-mode-label]');
   const note = section.querySelector<HTMLElement>('[data-silent-mode-note]');
-  if (label !== null) render(strings.label, label);
-  if (note !== null) render(strings.note, note);
+  const setStrings = (strings: SilentModeStrings): void => {
+    if (label !== null) render(strings.label, label);
+    if (note !== null) render(strings.note, note);
+  };
+  setStrings(options.strings);
   input.checked = options.checked;
   input.addEventListener('change', () => options.onChange(input.checked));
   section.hidden = false;
@@ -201,6 +200,7 @@ export function mountStartSilentModeOption(options: StartSilentModeOptionOptions
     setChecked: (checked) => {
       input.checked = checked;
     },
+    setStrings,
   };
 }
 
