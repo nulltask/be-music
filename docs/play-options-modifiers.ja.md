@@ -199,6 +199,8 @@ AC 34 では、オプション画面で、ダブルプレー時にテンキー 7
 
 リプレイには `play.scrollModifier` と、譜面が実際に変化したかを示す `play.scrollModifierChanged` を記録します。beatoraja は除去する変化があった場合だけ REMOVE をアシスト扱いにし、ADD ではアシストのフラグを立てません。ADD では `play.scrollSection`、`play.scrollRate` と実効的な `play.scrollModifierTimeline` も記録し、リプレイを開く際は再抽選せずにこれを使います。beatoraja スキンのスクロールモードボタン（352）は OFF・REMOVE・ADD を巡回します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
+KaleidBeat の動的分岐では、選択した経路の発音・判定時刻を保ちます。REMOVE はその時刻を初期 BPM の拍に換算し、LR2 の反転時刻を維持します。リプレイの REMOVE の変更フラグは選択した経路で実際に除去した変化を示します。ADD と SOFTLANDING は記録した速度を小節内の同じ位置に適用し、小節長が変わっても再抽選しません。これは Be-Music の組み合わせ規則です。練習では譜面オプションを適用しません。
+
 参照元：beatoraja 0.8.9 の [`ScrollSpeedModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/ScrollSpeedModifier.java)。対応 Issue は [#739](https://github.com/nulltask/be-music/issues/739)、[#740](https://github.com/nulltask/be-music/issues/740) です。
 
 ## SOFTLANDING

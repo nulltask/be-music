@@ -24,6 +24,7 @@ export interface ConditionalPlayBlock {
 /** The `#CONDITIONAL` blocks of a play and what their conditions read besides the judge's own values. */
 export interface ConditionalPlay {
   reversal?: { point: ResolvedChart['reversal']; deadline?: number };
+  scrollModifierChanged?: boolean;
   revision?: number;
   rebuildTiming?: (block?: number) => void;
   endSeconds?: number;

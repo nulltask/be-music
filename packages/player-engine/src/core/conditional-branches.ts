@@ -145,7 +145,7 @@ export function addConditionalAlternatives(
   resolved: ResolvedChart,
   all: BeMusicJSON,
   options: ResolveChartOptions,
-  practice = false,
+  useLiveClock = false,
 ): {
   chart: ResolvedChart;
   carry?: BeMusicJSON;
@@ -183,7 +183,9 @@ export function addConditionalAlternatives(
   const dynamicOptions = all.events.some(
     (event) => event.channel === 'A6' && (event.conditional || intervalsForChart?.length),
   );
-  const plan = dynamicOptions || (practice && intervalsForChart?.length) ? undefined : intervalsForChart;
+  const liveScroll = useLiveClock && all.events.some((event) => event.conditional && event.channel === 'SC');
+  const plan =
+    dynamicOptions || liveScroll || (useLiveClock && intervalsForChart?.length) ? undefined : intervalsForChart;
   const carry = plan === undefined ? all : undefined;
   const intervals = plan ?? [];
   const timings = new Map<number, Map<number, ResolvedChart['timing']>>();

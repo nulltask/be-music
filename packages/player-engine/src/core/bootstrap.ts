@@ -369,7 +369,7 @@ export function preparePlaybackChart(
         playVariant: resolved.playVariant,
         inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
       },
-      options.practice !== undefined,
+      options.practice !== undefined || options.scrollModifier === 'REMOVE',
     );
     resolved = alternatives.chart;
     conditionalTimeline = alternatives.carry;
@@ -429,7 +429,9 @@ export function preparePlaybackChart(
       })
     : undefined;
   const scrollResult =
-    scrollAddition ?? softLanding ?? (options.scrollModifier === 'REMOVE' ? removeScrollChanges(resolved) : undefined);
+    scrollAddition ??
+    softLanding ??
+    (options.scrollModifier === 'REMOVE' ? removeScrollChanges(resolved, !!conditionalTimeline) : undefined);
   resolved = scrollResult?.chart ?? resolved;
   let playVariant = resolved.playVariant;
   const notes = resolved.notes.map(toTimedPlayableNote);

@@ -1,4 +1,5 @@
 import { withChartOverrides } from './resolved-chart-overrides.ts';
+import { measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
 import { linkJudgedZones } from './judged-zones.ts';
 import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
@@ -8,6 +9,7 @@ import {
   compileChartPlayOptions,
   resolveChart,
   createBeatResolver,
+  createTimingResolver,
   createBeatAtSecondsResolverFromTimingResolver,
   isInvisibleNoteChannel,
   isLegacyChartPlayOptionProgram,
@@ -438,7 +440,7 @@ export async function prepareSessionChart(
   const reverses = all?.events.some(
     (event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0,
   );
-  const dynamicReversal = !playbackChart.scrollModifierChanged && reverses;
+  const dynamicReversal = reverses;
   // An alternative may remove the default reversal. Gate these sounds at dispatch instead.
   const backgroundTriggers = collectBackgroundTriggers(
     dynamicReversal
@@ -484,23 +486,20 @@ export async function prepareSessionChart(
     },
   );
   let beatAtSeconds = resolveBranchBeatClock(playbackChart, conditional, defaultBeat);
-  if (conditional && all && !playbackChart.scrollModifierChanged) {
+  if (conditional && all) {
     const blocks = all.bms.conditionalBlocks!;
     const rebuildOptions =
       options.chartOptionProgram === undefined && !replay && all.events.some((event) => event.channel === 'A6');
-    const resize = blocks.some((block) => block.measureLengths);
+    const remove = playbackChart.scrollModifierApplied === 'REMOVE';
+    const resize = remove || blocks.some((block) => block.measureLengths);
     const practiceEndBeat = options.practice ? defaultBeat(playbackChart.totalSeconds) : undefined;
-    const { base, tails, positions } = conditionalTailPositions(playbackChart, resize, practiceEndBeat);
+    const { tails, positions } = conditionalTailPositions(playbackChart, resize, practiceEndBeat);
     let currentBeat = defaultBeat;
     beatAtSeconds = (seconds) => currentBeat(seconds);
     conditional.rebuildTiming = (index) => {
       const measures =
         index === undefined ? resolvedChart.source.measures : conditionalMeasures(all, conditional.selections);
-      const resolver = resize ? createBeatResolver({ ...all, measures }) : base;
-      const beats = blocks.map(({ measure }) =>
-        resolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
-      );
-      const active =
+      const selected =
         index === undefined
           ? resolvedChart
           : resolveChart({
@@ -514,6 +513,13 @@ export async function prepareSessionChart(
                 );
               }),
             });
+      const removed = remove && index !== undefined ? removeScrollChanges(selected, true) : undefined;
+      const active = removed?.chart ?? selected;
+      conditional.scrollModifierChanged = removed?.changed;
+      const resolver = active.beatResolver;
+      const beats = blocks.map(({ measure }) =>
+        resolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
+      );
       const timing = active.timing;
       if (rebuildOptions) {
         const program = compileChartOptions(buildChartOptionTimeline(active.source, timing)).program;
@@ -595,24 +601,21 @@ export async function prepareSessionChart(
 function conditionalTailPositions(playbackChart: PreparedPlaybackChartData, resize: boolean, practiceEndBeat?: number) {
   const resolvedChart = playbackChart.resolvedChart;
   const tails = new Map(resize ? playbackChart.notes.map((note) => [note, note.endBeat] as const) : []);
-  const base = resolvedChart.beatResolver;
+  // REMOVE stores display beats. Recover the original LN endpoint before changing clocks.
+  const remove = playbackChart.scrollModifierApplied === 'REMOVE';
+  const base = remove ? createBeatResolver(resolvedChart.source) : resolvedChart.beatResolver;
+  const originalBeat = remove
+    ? createBeatAtSecondsResolverFromTimingResolver(createTimingResolver(resolvedChart.source))
+    : undefined;
   // LN tails carry a beat rather than a source event. Recover their original measure fraction once.
   const positions = new Map<number, [number, number]>();
   if (resize)
-    for (const beat of [...tails.values(), practiceEndBeat]) {
-      if (beat === undefined || positions.has(beat)) continue;
-      let lo = 0,
-        hi = 1;
-      while (base.measureToBeat(hi) <= beat && hi < Number.MAX_SAFE_INTEGER) hi *= 2;
-      while (hi - lo > 1) {
-        const mid = Math.floor((hi + lo) / 2);
-        if (base.measureToBeat(mid) <= beat) lo = mid;
-        else hi = mid;
-      }
-      const start = base.measureToBeat(lo);
-      positions.set(beat, [lo, (beat - start) / (base.measureToBeat(hi) - start)]);
+    for (const key of [...tails.values(), practiceEndBeat]) {
+      if (key === undefined || positions.has(key)) continue;
+      const beat = originalBeat ? originalBeat(resolvedChart.timing.beatToSeconds(key)) : key;
+      positions.set(key, measurePosition(base, beat));
     }
-  return { base, tails, positions };
+  return { tails, positions };
 }
 
 function conditionalReversal(

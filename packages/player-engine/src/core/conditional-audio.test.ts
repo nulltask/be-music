@@ -493,3 +493,91 @@ test.each([false, true])('overlapping BPM and STOP choices carry into shared aud
     expect(played.endedAtMs).toBeLessThan(11000);
   }
 });
+
+test.each(['REMOVE', 'ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const)(
+  '%s keeps the selected STOP and tempo in audio, frames and replay',
+  async (scrollModifier) => {
+    const source = parseBMS(
+      [
+        '#BPM 240',
+        '#BPM01 120',
+        '#STOP01 96',
+        '#WAV01 a.wav',
+        '#CONDITIONAL 1',
+        '#WHEN COMBO>=0',
+        '#00308:01',
+        '#DEFAULT',
+        '#ENDCONDITIONAL',
+        '#CONDITIONAL 2',
+        '#WHEN COMBO>=0',
+        '#00209:01',
+        '#DEFAULT',
+        '#ENDCONDITIONAL',
+        '#00411:01',
+        '#00401:01',
+        '#00512:01',
+      ].join('\n'),
+    );
+    const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+    const { preparePlaybackChart } = await import('./bootstrap.ts');
+    const { resolveChart } = await import('@be-music/chart-model');
+    const preparedChart = preparePlaybackChart(
+      resolveChart(chart),
+      { conditionalChart, scrollModifier, scrollSection: 1 },
+      0,
+      () => 0.75,
+    );
+    const selected: number[] = [];
+    preparedChart.onConditionalTimeline = (active) => {
+      selected.push(active.beatResolver.measureToBeat(4));
+      expect(active.scroll).toEqual(preparedChart.resolvedChart.scroll);
+    };
+    const beats: number[] = [];
+    const played = await observePlay({
+      driver: 'manual',
+      chart,
+      options: { conditionalChart, scrollModifier, scrollSection: 1, preparedChart },
+      script: [...tap(5500, '11'), ...tap(7500, '12')],
+      audio: { writeAheadMs: 250, schedulesAhead: true },
+      onFrame: (frame) => {
+        if (frame.currentSeconds >= 4.5 && frame.currentSeconds < 5) {
+          const expected =
+            scrollModifier === 'REMOVE' ? frame.currentSeconds * 4 : 12 + (frame.currentSeconds - 3.5) * 2;
+          beats.push(frame.currentBeat - expected);
+        }
+      },
+    });
+    expect(played.summary?.perfect).toBe(2);
+    expect(played.audio.some((line) => line.includes(' schedule 01:01@4') && line.endsWith('@5.5'))).toBe(true);
+    expect(selected.at(-1)).toBe(scrollModifier === 'REMOVE' ? 22 : 16);
+    expect(beats.length).toBeGreaterThan(0);
+    for (const delta of beats) expect(delta).toBeCloseTo(0, 6);
+    const { parseReplay, serializeReplay, simulateReplay } = await import('../replay/index.ts');
+    const replay = parseReplay(serializeReplay(played.replay!));
+    expect(replay.play.scrollModifierChanged).toBe(true);
+    for (const ruleset of ['lr2', 'beatoraja'] as const)
+      expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
+  },
+);
+
+test('REMOVE records no assist when a selected branch drops the only tempo change', async () => {
+  const { chart, conditionalChart } = resolvePlayChart(
+    parseBMS(
+      [
+        '#BPM 240',
+        '#WAV01 a.wav',
+        '#CONDITIONAL 1',
+        '#WHEN COMBO>=0',
+        '#DEFAULT',
+        '#00103:78',
+        '#ENDCONDITIONAL',
+        '#00251:01',
+        '#00351:01',
+      ].join('\n'),
+    ),
+    { conditionalBranches: true },
+  );
+  const result = await observePlay({ driver: 'auto', chart, options: { conditionalChart, scrollModifier: 'REMOVE' } });
+  expect(result.replay?.play.scrollModifierChanged).toBe(false);
+  expect(result.replay?.chart.notes).toContainEqual(expect.objectContaining({ timeUs: 2000000, endTimeUs: 3000000 }));
+});
