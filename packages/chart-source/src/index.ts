@@ -147,6 +147,7 @@ export interface BmsonConditionalBranches {
 export interface BMSConditionalBlock {
   /** Only evaluate this block when the enclosing block chose this branch. */
   parent?: BeMusicConditionalTag;
+  measureLengths?: Array<BeMusicMeasure & { branch: number }>;
   /** Where the block is evaluated, in measures: the integer part is the measure, the fraction the position in it. */
   measure: number;
   /** `#WHEN` / `#ELSEWHEN` branches carry their condition as written; the `#DEFAULT` branch carries `default`. */

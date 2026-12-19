@@ -1,4 +1,5 @@
 import { BmsonBGAController } from './bmson-bga.ts';
+import { conditionalMeasures } from './conditional-branches.ts';
 import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { ChartTextController } from './chart-text.ts';
@@ -543,7 +544,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
           !tag || tag.branch === (conditional.selections[tag.block] ?? conditional.blocks[tag.block]!.defaultBranch),
       );
       const active = resolveChart(
-        { ...all, events },
+        { ...all, measures: conditionalMeasures(all, conditional.selections), events },
         {
           playVariant: resolvedChart.playVariant,
           chartPath: options.laneModeExtension,
