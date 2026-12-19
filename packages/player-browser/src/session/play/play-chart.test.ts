@@ -215,3 +215,53 @@ test('a #CONDITIONAL chart plays its #DEFAULT content and prepares the other bra
   const branchNotes = play.preparedChart!.notes.filter((note) => note.beat >= 8);
   expect(branchNotes.map((note) => note.channel)).toEqual(['11', '12']);
 });
+
+test('conditional presentation switches BPM, scroll and BGA and restores the default on seek', () => {
+  const json = parseChart(
+    [
+      '#BPM 240',
+      '#WAV01 tap.wav',
+      '#SCROLL01 2',
+      '#BMP01 alt.bmp',
+      '#CONDITIONAL 1',
+      '#WHEN AUTO==1',
+      '#00103:78',
+      '#001SC:01',
+      '#00204:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00311:01',
+    ].join('\n'),
+    'bms',
+  );
+  const entry: LibraryChart = {
+    id: 'visual',
+    sourceId: 'visual',
+    sourceLabel: 'Visual',
+    sourceKind: 'directory',
+    chartPath: 'visual.bmc',
+    directoryLabel: '',
+    fileLabel: 'visual.bmc',
+    title: 'Visual',
+    totalNotes: 1,
+    chart: json,
+  };
+  const play = new PlaySession({ judgeRuleset: 'lr2' });
+  play.chart = entry;
+  prepareChart(play, entry);
+  expect(play.hasBGA).toBe(true);
+  expect(play.bgaTimeline.base).toEqual([]);
+  const all = play.conditionalChart!;
+  const selected = resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) });
+  const mounted = play.bgaTimeline;
+  const refresh = play.preparedChart!.onConditionalTimeline!;
+  refresh(selected);
+  expect(play.bgaTimeline).toBe(mounted);
+  expect(play.beatAtSeconds!(2)).toBeCloseTo(6);
+  expect(play.scrollMapper).toBeDefined();
+  expect(play.bgaTimeline.base).toMatchObject([{ bmpKey: '01', seconds: 3 }]);
+  refresh(resolveChart(play.resolvedChart!));
+  expect(play.beatAtSeconds!(2)).toBeCloseTo(8);
+  expect(play.scrollMapper).toBeUndefined();
+  expect(play.bgaTimeline.base).toEqual([]);
+});

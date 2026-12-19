@@ -407,6 +407,25 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.scrollHiSpeed.jump(ctx.playState.view.hiSpeed.drawn);
   resetPlayProgress(ctx);
   adoptChartBGA(ctx, resolved, resolvedPlay);
+  if (conditionalChart) {
+    if (
+      !isSilentJudgeTimingPlay(ctx.options) &&
+      conditionalChart.events.some((event) => ['04', '06', '07', '0A'].includes(event.channel))
+    )
+      ctx.hasBGA = true;
+    prepared.onConditionalTimeline = (active) => {
+      ctx.timingResolver = active.timing;
+      ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing);
+      ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);
+      ctx.scrollMapper = resolveScrollMapper(ctx.options, active);
+      ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(active);
+      // The beatoraja layer retains the cue object it received when mounted.
+      const mounted = ctx.bgaTimeline;
+      adoptChartBGA(ctx, active.source, active);
+      delete mounted.opacity;
+      ctx.bgaTimeline = Object.assign(mounted, ctx.bgaTimeline);
+    };
+  }
 }
 
 /**

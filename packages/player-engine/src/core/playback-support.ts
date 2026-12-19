@@ -96,7 +96,6 @@ export function createUIFramePublisher(params: {
   const {
     uiEnabled,
     uiSignals,
-    totalSeconds,
     summary,
     summary2P,
     notes,
@@ -128,7 +127,7 @@ export function createUIFramePublisher(params: {
       displayBeat,
       reversalSeconds: reversal?.seconds,
       reversalActivation: Number.isFinite(anchor?.seconds) ? anchor : undefined,
-      totalSeconds,
+      totalSeconds: params.totalSeconds,
       summary,
       ...(summary2P !== undefined ? { summary2P } : {}),
       notes,

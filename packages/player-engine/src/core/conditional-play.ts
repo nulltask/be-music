@@ -22,6 +22,7 @@ export interface ConditionalPlayBlock {
 
 /** The `#CONDITIONAL` blocks of a play and what their conditions read besides the judge's own values. */
 export interface ConditionalPlay {
+  revision?: number;
   rebuildTiming?: (block?: number) => void;
   endSeconds?: number;
   readonly blocks: readonly ConditionalPlayBlock[];
@@ -127,6 +128,7 @@ export function conditionalPlayValues(
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
   conditional.selections.fill(undefined);
+  conditional.revision = (conditional.revision ?? 0) + 1;
   conditional.rebuildTiming?.();
   conditional.earlyHeads?.clear();
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
@@ -185,7 +187,10 @@ export function advanceConditionalPlay(
       forced ?? selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ?? block.defaultBranch;
     conditional.selections[next] = branch;
     switchConditionalBlock(conditional, notes, next, branch, hooks);
-    if (branch !== block.defaultBranch) conditional.rebuildTiming?.(next);
+    if (branch !== block.defaultBranch) {
+      conditional.revision = (conditional.revision ?? 0) + 1;
+      conditional.rebuildTiming?.(next);
+    }
     next += 1;
   }
   return next;
