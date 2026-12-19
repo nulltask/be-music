@@ -165,6 +165,8 @@ describe('Accounts OIDC across unrelated domains', () => {
     const rejectedURL = new URL(anonymousAuthorization.headers.get('location')!);
     expect(rejectedURL.origin).toBe(app.PUBLIC_ORIGIN);
     expect(rejectedURL.searchParams.get('error')).toBe('login_required');
+    // The isolated player's hidden frame is blocked on a redirect without it.
+    expect(anonymousAuthorization.headers.get('cross-origin-resource-policy')).toBe('same-site');
     const fallback = (await handleAuth(new Request(rejectedURL, { headers: { cookie: cookies(start) } }), app))!;
     expect(fallback.status).toBe(302);
     expect(fallback.headers.get('location')).toBe('/scores?mode=lr2');

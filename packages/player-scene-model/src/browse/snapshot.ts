@@ -27,6 +27,11 @@ export interface BrowseSnapshot {
    * listed, wherever the list moved it, before falling back to the saved cursor.
    */
   readonly focusKey?: string;
+  /**
+   * The key the same bar may be listed by instead, tried when no bar has {@link focusKey}: a linked Registry chart is
+   * listed as loaded on one screen and as the Registry's row on another. {@link captureBrowse} does not keep it.
+   */
+  readonly otherFocusKey?: string;
   readonly searchText?: string;
   /**
    * Look for the bar ({@link focusKey}) wherever the library lists it when it is not where {@link folderPath} leads, as
@@ -68,6 +73,16 @@ export interface BrowseRestore {
  * is found, the cursor is the one saved for the depth the walk stopped at, clamped: near where the player was.
  */
 export function restoreBrowse(library: Library, snapshot: BrowseSnapshot): BrowseRestore {
+  const { otherFocusKey, ...first } = snapshot;
+  if (otherFocusKey === undefined) return restoreBrowseBy(library, first);
+  const restored = restoreBrowseBy(library, first);
+  const focused = focusedEntry(library, restored.state);
+  if (focused !== undefined && libraryEntryKey(focused) === first.focusKey) return restored;
+  return restoreBrowseBy(library, { ...first, focusKey: otherFocusKey });
+}
+
+/** {@link restoreBrowse} by {@link BrowseSnapshot.focusKey} alone. */
+function restoreBrowseBy(library: Library, snapshot: BrowseSnapshot): BrowseRestore {
   const result = (found: BrowseRestore): BrowseRestore => ({ state: found.state, restoredDepth: found.restoredDepth });
   let restored = restoreBrowseAt(library, snapshot);
   if (restored.focused) return result(restored);
