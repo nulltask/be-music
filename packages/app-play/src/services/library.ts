@@ -87,8 +87,8 @@ import {
   REGISTRY_COURSE_LABELS,
 } from './library-folders.ts';
 import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
-import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
-import { readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
+import type { RegistryChartMiss, ReleaseLoadFailure } from './release-load-failure.ts';
+import { loadStartedChart, readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
 import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
 import { DrawnCourses } from './drawn-courses.ts';
@@ -1117,17 +1117,16 @@ export class LibraryService {
     return this.catalogCharts.needsLoading(chart);
   }
 
-  public async loadRegistryChart(chart: LibraryChart): Promise<ReleaseLoadFailure | undefined> {
-    try {
-      await this.catalogCharts.load(chart);
+  /** Reads a listed chart behind the loading overlay, or with nothing shown. Returns why it did not load, if so. */
+  public async loadRegistryChart(chart: LibraryChart, background = false): Promise<RegistryChartMiss | undefined> {
+    const read = async (signal?: AbortSignal) => {
+      await this.catalogCharts.load(chart, signal).catch((error) => {
+        this.kept.noteLoadFailure(chart, error);
+        throw error;
+      });
       this.collection = this.catalogCharts.withCollection(this.collection);
-      return undefined;
-    } catch (error) {
-      this.kept.noteLoadFailure(chart, error);
-      const failure = releaseLoadFailure(error);
-      this.setStatus(`Could not load ${chart.title}. ${failure.detail}`);
-      return failure;
-    }
+    };
+    return loadStartedChart(read, background ? undefined : (work) => this.runRegistryLoad('Chart', work));
   }
 
   /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */

@@ -616,6 +616,16 @@ describe('PlayRoute.playChart: a chart played at once', () => {
     expect(h.deps.library.loadRegistryChart).toHaveBeenCalledTimes(2);
   });
 
+  test('a Registry chart whose load is cancelled goes back to the select screen and says nothing', async () => {
+    const h = await harness();
+    h.deps.library.needsRegistryChart.mockReturnValue(true);
+    h.deps.library.loadRegistryChart.mockResolvedValueOnce('cancelled');
+    await h.route.playChart(chartEntry('a'));
+    expect(h.deps.selectRoute.endAutoPlaylist).toHaveBeenCalledOnce();
+    expect(h.deps.showSelect).toHaveBeenCalledOnce();
+    expect(h.deps.showChartLoadFailure).not.toHaveBeenCalled();
+  });
+
   test('a chart with no play kit goes back to the select screen', async () => {
     const h = await harness();
     h.deps.familyKits.resolvePlayKit.mockResolvedValueOnce(undefined);

@@ -45,8 +45,8 @@ interface CatalogChartLoad {
   pathKey: string;
   source?: BrowserAssetSource;
   previewSource?: BrowserAssetSource;
-  pending?: Promise<LoadedCatalogChart>;
-  load: () => Promise<LoadedCatalogChart>;
+  pending?: { readonly loaded: Promise<LoadedCatalogChart>; readonly controller: AbortController } | undefined;
+  load: (signal: AbortSignal) => Promise<LoadedCatalogChart>;
 }
 
 function catalogStatsOf(summary: CatalogChart): NonNullable<LibraryChart['catalogStats']> {
@@ -238,7 +238,7 @@ export class RegistryCatalogCharts {
           manifestDigest: entry.manifestDigest,
           pathKey: registryChartPathKey(entry.releaseId, summary.sourcePath),
           previewSource: this.previewSource(row, summary),
-          load: () => this.open(row, summary, issuer, entry),
+          load: (signal: AbortSignal) => this.open(row, summary, issuer, entry, signal),
         };
         listed.set(id, load);
         changed = true;
@@ -273,14 +273,32 @@ export class RegistryCatalogCharts {
     return entry !== undefined && (entry.source === undefined || this.listed.get(chart.id) !== entry);
   }
 
-  public async load(chart: LibraryChart): Promise<void> {
+  /**
+   * Reads the listed `chart`, once for every call waiting for it. `signal` gives it up for all of them, which then fail
+   * with its reason and leave the row as it was listed.
+   */
+  public async load(chart: LibraryChart, signal?: AbortSignal): Promise<void> {
     const entry = this.pending.get(chart);
     if (entry === undefined) return;
     if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
     if (entry.source !== undefined) return;
-    entry.pending ??= entry.load();
+    if (entry.pending === undefined) {
+      const controller = new AbortController();
+      entry.pending = { loaded: entry.load(controller.signal), controller };
+    }
+    const pending = entry.pending;
+    const finish = () => {
+      if (entry.pending === pending) entry.pending = undefined;
+    };
+    const abort = () => {
+      // Started again at once, the chart is read anew.
+      finish();
+      pending.controller.abort(signal?.reason);
+    };
+    signal?.addEventListener('abort', abort, { once: true });
     try {
-      const { chart: loaded, source } = await entry.pending;
+      const { chart: loaded, source } = await pending.loaded;
+      pending.controller.signal.throwIfAborted();
       if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
       const { issuer, entry: listed } = entry.entry;
       const differences = takeLoadedChart(chart, loaded, listed.charts![0]!);
@@ -293,8 +311,12 @@ export class RegistryCatalogCharts {
       }
       entry.source = source;
       if (this.failed.has(chart.id)) this.fail(chart.id, undefined);
+    } catch (error) {
+      pending.controller.signal.throwIfAborted();
+      throw error;
     } finally {
-      entry.pending = undefined;
+      signal?.removeEventListener('abort', abort);
+      finish();
     }
   }
 
@@ -406,8 +428,10 @@ export class RegistryCatalogCharts {
     summary: CatalogChart,
     issuer: string,
     entry: CatalogEntry,
+    signal: AbortSignal,
   ): Promise<LoadedCatalogChart> {
     const release = await this.read(entry.manifestURL, {
+      signal,
       chartIds: [summary.chartId],
       expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
     });

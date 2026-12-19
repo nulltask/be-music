@@ -203,7 +203,7 @@ export class DecideRoute {
     const generation = ++this.launchGeneration;
     this.launchPreload = undefined;
     if (this.library.needsRegistryChart(chartEntry)) {
-      void this.library.loadRegistryChart(chartEntry);
+      void this.library.loadRegistryChart(chartEntry, true);
       return;
     }
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
@@ -259,9 +259,10 @@ export class DecideRoute {
       const failure = await this.library.loadRegistryChart(chartEntry);
       if (failure !== undefined) {
         then?.cancel?.();
-        // The run of AUTO plays ends, so nothing starts behind the dialog.
+        // The run of AUTO plays ends, so nothing starts behind the dialog or after a cancel.
         this.selectRoute.endAutoPlaylist();
         await this.showSelect();
+        if (failure === 'cancelled') return;
         // A course is started anew from its own bar.
         this.showChartLoadFailure(
           failure,

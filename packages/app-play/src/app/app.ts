@@ -1017,6 +1017,7 @@ export class PlayApp {
     while (this.library.needsRegistryChart(chart)) {
       const failure = await this.library.loadRegistryChart(chart);
       if (failure === undefined) return true;
+      if (failure === 'cancelled') return false;
       const again = await new Promise<boolean>((resolve) => {
         this.showChartLoadFailure(failure, { retry: () => resolve(true), closed: () => resolve(false) });
       });

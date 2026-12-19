@@ -343,6 +343,16 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
     expect(h.deps.showChartLoadFailure).toHaveBeenCalledOnce();
   });
 
+  test('a Registry chart whose load is cancelled goes back to the select screen and says nothing', async () => {
+    const h = await harness();
+    h.deps.library.needsRegistryChart.mockReturnValue(true);
+    h.deps.library.loadRegistryChart.mockResolvedValueOnce('cancelled');
+    await h.route.showDecide(chartEntry('a'), { autoPlay: true });
+    expect(h.deps.selectRoute.endAutoPlaylist).toHaveBeenCalledOnce();
+    expect(h.deps.showSelect).toHaveBeenCalledOnce();
+    expect(h.deps.showChartLoadFailure).not.toHaveBeenCalled();
+  });
+
   test('a course whose decide chart does not load undoes its start, with no Try again', async () => {
     const h = await harness();
     h.deps.library.needsRegistryChart.mockReturnValue(true);
