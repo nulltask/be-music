@@ -139,3 +139,22 @@ describe('chartCopiesItself', () => {
     expect(chartCopiesItself(entry('#OPTION 774:NOTES_COPY', 'song/chart.pms'))).toBe(false);
   });
 });
+
+it('isolates pedal records by interpretation and keeps legacy scores readable', () => {
+  const chart = parseBMS('#BPM 120\n#00111:01\n#00217:01');
+  const pedal = chartBestRecordKey({ chart, chartPath: 'FP/song.bms' }, 'abc');
+  expect(pedal).toBe('v1:fp17:sha256:abc');
+  expect(chartBestRecordKey({ chart, chartPath: 'song.bms' }, 'abc')).toBe('sha256:abc');
+  const records = new Map([
+    ['lr2:sha256:abc', { lamp: 'HARD' as const }],
+    ['lr2:' + pedal, { lamp: 'EASY' as const }],
+  ]);
+  expect(parseChartBestRecords(serializeChartBestRecords(records))).toEqual(records);
+});
+it.each(['#4K', '#OPTION STRICTMINE', '#CONDITIONAL 1\n#DEFAULT\n#00111:01\n#ENDCONDITIONAL', '#001SF:01'])(
+  'separates affected records for %s',
+  (declaration) => {
+    const entry = { chartPath: 'song.bms', chart: parseBMS('#BPM 120\n' + declaration) };
+    expect(chartBestRecordKey(entry, undefined)).toMatch(/^v1:.*:path:song.bms$/);
+  },
+);
