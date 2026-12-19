@@ -75,12 +75,12 @@ export class Player {
    * player remembers) before it starts; the built-in skin's effects are off and the render resolution is 1× unless a spec
    * asks otherwise. `query` adds URL parameters (e.g. `{ renderer: 'webgl' }`). The initial Drop card is closed, since
    * only a dropped folder with content closes it and it covers the screen the pixel checks read; `keepDropCard` leaves
-   * it open for the specs that test it.
+   * it open for the specs that test it. `path` opens another address of the player, such as `/library/add`.
    */
   async open(
     storage: Readonly<Record<string, string>> = {},
     query: Readonly<Record<string, string>> = {},
-    { keepDropCard = false }: { keepDropCard?: boolean } = {},
+    { keepDropCard = false, path = '/' }: { keepDropCard?: boolean; path?: string } = {},
   ): Promise<TestHookState> {
     await this.page.route(`**${FILE_ROUTE}**`, async (route) => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname.slice(FILE_ROUTE.length));
@@ -93,7 +93,7 @@ export class Player {
       // A stored render resolution keeps the first-run resolution benchmark from resizing the canvas mid-spec.
       { 'be-music.skin-effects': 'off', 'be-music.render-resolution': '1', ...storage },
     );
-    await this.page.goto(`/?${new URLSearchParams({ e2e: '1', ...query })}`);
+    await this.page.goto(`${path}?${new URLSearchParams({ e2e: '1', ...query })}`);
     const state = await this.waitFor((state) => state.scene.kind === 'select', 'the select screen');
     const close = this.page.locator('.drop-card-close');
     if (!keepDropCard && (await close.isVisible())) await close.click();
