@@ -13,7 +13,15 @@ import {
 import { seedLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
 import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import type { OfferedEntry, RegistryOffer } from './registry-offer.ts';
-import { readRegistryReleaseFiles, registryReleaseFolder, verifyReleaseFileBytes } from './registry-releases.ts';
+import {
+  PLAYER_RELEASE_CAPABILITIES,
+  readRegistryReleaseFiles,
+  registryReleaseFolder,
+  verifyReleaseFileBytes,
+} from './registry-releases.ts';
+
+/** Why a listed chart cannot be played: its row's `unavailableReason`, or this player does not support it. */
+export type RegistryChartObstacle = NonNullable<LibraryChart['unavailableReason']> | 'unsupported';
 
 interface LoadedCatalogChart {
   chart: LibraryChart;
@@ -85,7 +93,9 @@ export class RegistryCatalogCharts {
     return this.listed.get(id)?.entry;
   }
 
-  private withdrawn: ReadonlySet<string> = new Set();
+  private withdrawn: ReadonlyMap<string, RegistryChartObstacle> = new Map();
+  /** Why the charts that could not be loaded this session were not ({@link fail}). */
+  private readonly failed = new Map<string, RegistryChartObstacle>();
   private readonly read: typeof readRegistryReleaseFiles;
 
   public constructor(read = readRegistryReleaseFiles) {
@@ -133,12 +143,29 @@ export class RegistryCatalogCharts {
   }
 
   /**
-   * Notes the charts whose release the Registry no longer delivers: a row outside the library says `unavailable` in
-   * place of `trial`. Returns whether a row changed.
+   * Notes the charts whose release the Registry no longer delivers, and why: a row outside the library says
+   * `unavailable` in place of `trial`. Returns whether a row changed.
    */
-  public withdraw(ids: ReadonlySet<string>): boolean {
-    this.withdrawn = ids;
+  public withdraw(charts: ReadonlyMap<string, RegistryChartObstacle>): boolean {
+    this.withdrawn = charts;
     return this.relist();
+  }
+
+  /**
+   * Notes why the chart `id` could not be loaded, in the library or not, until it loads, its release is updated, or it
+   * is cleared with `undefined`. Returns whether a row changed.
+   */
+  public fail(id: string, obstacle: RegistryChartObstacle | undefined): boolean {
+    if (obstacle === undefined) this.failed.delete(id);
+    else this.failed.set(id, obstacle);
+    return this.relist();
+  }
+
+  /** What keeps the listed chart `id` from being played, or `undefined` when nothing known does. */
+  private obstacleOf(id: string, entry: OfferedEntry, outside: boolean): RegistryChartObstacle | undefined {
+    const required = entry.entry.charts?.[0]?.requiredCapabilities ?? [];
+    if (required.some((capability) => !PLAYER_RELEASE_CAPABILITIES.has(capability))) return 'unsupported';
+    return this.failed.get(id) ?? (outside ? this.withdrawn.get(id) : undefined);
   }
 
   private relist(): boolean {
@@ -192,6 +219,8 @@ export class RegistryCatalogCharts {
           listed.set(id, found);
           continue;
         }
+        // A new release of the chart may load where the one before did not.
+        if (found !== undefined) this.failed.delete(id);
         const row = this.toRow(id, entry, summary);
         const load = {
           row,
@@ -210,12 +239,10 @@ export class RegistryCatalogCharts {
     this.listed = listed;
     const offeredOnly = new Set([...listed.keys()].filter((id) => !subscribedIds.has(id)));
     // A chart outside the library is tried: its row says so, and stops saying so once the library lists it.
-    for (const [id, { row }] of listed) {
-      const availability = !offeredOnly.has(id) ? undefined : this.withdrawn.has(id) ? 'unavailable' : 'trial';
-      if (row.availability === availability) continue;
-      if (availability === undefined) delete row.availability;
-      else row.availability = availability;
-      changed = true;
+    for (const [id, { row, entry }] of listed) {
+      const outside = offeredOnly.has(id);
+      const obstacle = this.obstacleOf(id, entry, outside);
+      changed = markAvailability(row, obstacle ?? (outside ? 'trial' : 'online')) || changed;
     }
     // A row that moves between the library and the offer lists in other folders.
     changed ||=
@@ -247,6 +274,7 @@ export class RegistryCatalogCharts {
       if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
       Object.assign(chart, { chart: loaded.chart, chartPath: loaded.chartPath, totalNotes: loaded.totalNotes });
       entry.source = source;
+      if (this.failed.has(chart.id)) this.fail(chart.id, undefined);
     } finally {
       entry.pending = undefined;
     }
@@ -388,6 +416,18 @@ export class RegistryCatalogCharts {
     seedChartFileHashes(parsed.chart, { sha256: chart.sha256, md5: chart.md5 });
     return { chart: parsed, source: { ...source, id: row.sourceId } };
   }
+}
+
+/** Marks `row` with how it is played, or why it is not. Returns whether that changed. */
+function markAvailability(row: LibraryChart, state: 'online' | 'trial' | RegistryChartObstacle): boolean {
+  const plain = state === 'online' || state === 'trial' || state === 'unsupported';
+  const availability = plain ? state : 'unavailable';
+  const reason = plain ? undefined : state;
+  if (row.availability === availability && row.unavailableReason === reason) return false;
+  row.availability = availability;
+  if (reason === undefined) delete row.unavailableReason;
+  else row.unavailableReason = reason;
+  return true;
 }
 
 /**
