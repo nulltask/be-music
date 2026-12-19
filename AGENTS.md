@@ -1,3 +1,14 @@
+# Working in This Repository
+
+- Install with `pnpm install --frozen-lockfile`; a fresh worktree needs its own install.
+- Before finishing, run `pnpm run check` and the tests for what you changed (`pnpm exec vp test run <path>`); run `pnpm test` for cross-package changes.
+- Leave E2E runs to CI. Adding or editing specs is fine.
+- Do not run `vp check --fix` over the whole repository: it rewrites unrelated files. The pre-commit hook fixes staged files.
+- Start from `docs/README.md` for specifications and `docs/architecture.md` for the package layers.
+- Open pull requests against `devel` and leave merging to the owner unless told to merge that PR.
+- Write repository artifacts in English: code comments, commit messages, pull requests, reviews and changesets. Only `*.ja.md` files and Japanese UI strings are in Japanese.
+- Reply to the user in the language they are using, including progress notes and questions, whatever language the artifacts are in.
+
 # Naming Rules
 
 - Spell abbreviations in code identifiers and Be-Music's own JSON keys in uppercase (`BeMusicJSON`, `parseBMS`, `backBMP`, `poorBGA`). Keep the first segment of lowerCamelCase lowercase (`bpm`, `bgaMode`, `jsonPath`).
@@ -19,14 +30,9 @@
 
 ## Writing guidelines
 
-- For English prose, apply `writing-clearly-and-concisely`.
-- For Japanese prose, apply `natural-japanese`.
+- For English prose, apply `writing-clearly-and-concisely` when available.
+- For Japanese prose, apply `natural-japanese` when available.
 - Do not translate technical terms unnecessarily.
-- Preserve factual accuracy, nuance, and uncertainty.
-- Avoid literal translations and unnatural phrasing.
-- Follow language-specific punctuation and typography.
-- Keep code, identifiers, URLs, and API names unchanged.
-- Adapt tone to the intended audience and document type.
 
 # Reference Compatibility Rules
 
@@ -41,27 +47,14 @@
 
 # Commit Rules
 
-- Write commit messages in English.
-- Follow Conventional Commits format: `<type>(optional-scope): <subject>`.
-- Use clear and concise subjects in the imperative mood.
-- Use the package directory name as the scope (`player-browser`, `app-play`, `skin-lr2`), not a former package name such as `player-web` or `player-web-demo`.
-- Use `feat:` for new features, `fix:` for bug fixes, `docs:` for documentation-only changes, `refactor:` for non-functional code changes, `perf:` for performance improvements, `test:` for tests, `style:` for formatting-only changes, `ci:` for CI configuration, and `chore:` for maintenance tasks.
+- Follow Conventional Commits, with the package directory name as the scope (`player-browser`, `app-play`, `skin-lr2`).
 - Keep one logical change per commit when possible.
-- For documentation-only updates, append `[ci skip]` at the end of the commit message.
+- Append `[ci skip]` to a commit message only when the whole pull request is documentation-only. GitHub reads the last commit, so on a pull request that also changes code it skips CI for the code too.
 - Author and commit as `nulltask <nulltask@gmail.com>`, and add no `Co-Authored-By` trailer.
 
 # Branch Naming Rules
 
-- Follow the Conventional Branch format (https://conventional-branch.github.io/): `<type>/<description>`.
-- Use one of these types:
-  - `feature/` (or `feat/`) for new features.
-  - `bugfix/` (or `fix/`) for bug fixes.
-  - `hotfix/` for urgent fixes.
-  - `release/` for release preparation (e.g. `release/v1.2.0`).
-  - `chore/` for non-code tasks such as dependency, docs, or tooling updates.
-- Write the description in lowercase alphanumerics and hyphens (e.g. `feature/default-skin-redesign`). Dots are allowed only for version numbers in `release/` branches.
-- Do not use consecutive, leading, or trailing hyphens or dots, and no spaces or other special characters.
-- Include an issue number when one exists (e.g. `fix/issue-123-gauge-flicker`).
+- Follow Conventional Branch (https://conventional-branch.github.io/): `<type>/<description>`, e.g. `feature/default-skin-redesign`, `fix/issue-123-gauge-flicker`. Include an issue number when one exists.
 - Long-lived branches `main` and `devel` are exempt.
 
 # Pull Request Rules
@@ -73,7 +66,6 @@
 # Changeset Rules
 
 - Add the changeset in the same pull request as the change it describes: a PR with a `feat` / `fix` / `perf` change to a package, or a bump of a public runtime dependency, carries its `.changeset/*.md`. Follow the rules below for which changes need one and how to write it.
-- Base the unreleased set on the diff from the last release: list candidates with `git log --oneline origin/main..origin/devel`. Skip commits already covered by an existing `.changeset/*.md` and only add entries for the uncovered ones.
 - One changeset per package. Putting several packages in a single markdown makes Changesets duplicate the same note into every package's CHANGELOG. For a commit that spans multiple packages, split it into one changeset per package and write each note from that package's own perspective.
 - Only write entries that are worth landing in a CHANGELOG:
   - Include: `fix` / `feat` / `perf`, and bumps of public (runtime `dependencies`) packages (e.g. `fflate`, `node-web-audio-api`).
@@ -83,34 +75,19 @@
   - Keep each body paragraph on a single unwrapped line.
   - Put each list item on its own line.
   - State what changed and why, concisely; lead with the symptom when the change fixes an observable one.
-- Before releasing, tidy the unreleased changesets in a PR to `devel`, so the CHANGELOG states what changed since the last release:
-  - Find the last release with `git log origin/main -i --grep='version packages' -1`. A feature whose commit is not an ancestor of that commit is unreleased.
-  - Fold a fix of an unreleased feature into the entry that introduces the feature, and state the final behaviour there. Drop an entry that only fixes behaviour that never shipped, and reword an entry that compares with unreleased behaviour ("before", "no longer").
-  - Keep a merged entry in the file that introduced the feature: the CHANGELOG cites the commit that added the file.
-  - Remove changesets for packages no longer in the workspace; `changeset version` fails on them.
-  - Check that `pnpm run release:status` succeeds. To preview the CHANGELOG, run `pnpm run release:version`, read `packages/*/CHANGELOG.md`, and discard the output.
-- Releasing: run `pnpm run release:version` on `devel`, commit the generated `packages/*/package.json` and `CHANGELOG.md` together as `chore: version packages`, then merge the `devel -> main` PR to publish. See README "Package Releases".
+- Before tidying changesets or releasing, read `.changeset/README.md`.
 
 # Markdown Localization Rules
 
 - Keep English as the canonical `.md` document and Japanese as the `.ja.md` counterpart, except for `AGENTS.md` and `.changeset/README.md`, which remain English only.
-- When a Japanese markdown document is translated, move the Japanese source content to the matching `.ja.md` file and keep the translated English content in the original `.md` path.
-- Add mutual links at the top of each pair: English files must link to the Japanese file, and Japanese files must link to the English file.
-- Keep links within Japanese markdown files pointing to other Japanese markdown files when those counterparts exist.
+- Update both files of a pair in the same change, and link each to the other at the top. `pnpm run check` verifies the pairs, their links and their matching structure.
 - Do not add non-changeset Markdown files under `.changeset/` other than `README.md`, because Changesets parses `.md` files in that directory as release entries.
-- `pnpm run check` (and the pre-commit hook for staged `.md` files) runs `scripts/lint/markdown-pairs.ts`: it checks the counterparts, the mutual links, the Japanese-to-Japanese links, and that each pair has the same headings, fenced code blocks and tables.
 
 # Documentation Diagram Rules
 
 - Draw diagrams in documentation with Mermaid (` ```mermaid ` fenced blocks). Do not draw ASCII-art or ` ```text ` diagrams; convert an existing one when you edit the section around it.
-- Use a diagram wherever it explains something better than prose: data flow and package layering, state machines, the order of events (sequences, timelines), and decision rules. Keep the prose next to it for the details.
-- Make the rendered diagram easy to read:
-  - Pick the diagram type that matches the content (`flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, `timeline`, ...).
-  - Choose the direction that keeps it compact (`flowchart TD` for pipelines, `LR` for short chains), and avoid very wide or very tall layouts.
-  - Keep node and edge labels short; put explanations in the text, not in the boxes.
-  - Group related nodes with `subgraph`, and order nodes so edges do not cross where it can be avoided.
-  - Keep one diagram to what fits on one screen; split a large one into several focused diagrams.
-  - Do not hard-code colours or a theme, and do not carry meaning by colour alone, so it reads in GitHub's light and dark modes.
+- Use a diagram where it explains something better than prose.
+- Do not hard-code colours or a theme, and do not carry meaning by colour alone, so it reads in GitHub's light and dark modes.
 - Check that a diagram renders (e.g. in the GitHub preview or the Mermaid Live Editor) before committing it.
 - Keep the diagrams of an English `.md` and its Japanese `.ja.md` in sync: the same structure, with labels translated.
 
@@ -129,17 +106,18 @@
 - Tests are mandatory for: parser additions (e.g. new `#SRC_*` directive), pure helpers / utilities, format / op-table mappings (e.g. clear lamp / rank op resolvers), loader path-resolution rules, and any "given input → expected output" function.
 - Tests are optional for: family views and other Pixi code that bind a WebGL context (`packages/player-browser/src/view/`), player-side wiring (`packages/app-play/src/main.ts` and the composition root `app/app.ts`), and integration glue whose only effect is calling already-tested helpers. A scene session uses Pixi only for types, so test it in Node against a fake view. When refactoring a previously-untested view, prefer extracting the logic-heavy parts into pure functions and testing those rather than mocking the renderer.
 - When you change a tested helper's behavior, update or add the case that covers the new behavior — never delete an assertion just because it would otherwise fail.
+- After a change to what a screen draws, check a screenshot for layout, not only that it runs: baselines of labels and values line up, variable-length text does not overlap its neighbours, frames and grids are closed on every side, and padding is symmetric.
 
 # Benchmark Rules
 
 - When exported functions are added or removed, update benchmarks accordingly (add or delete benchmark cases).
-- A package's cases are registered through `scripts/bench/packages/`, usually from `packages/<package>/scripts/exports-cases.ts`, keyed `<package>.<export>`. The benchmark (and the CI job `Benchmark (PR)`) fails when an exported function has no case or a case names a removed export, so check coverage locally with `pnpm run bench --packages <package> --time 5 --warmup-time 2`.
+- A package's cases are registered through `scripts/bench/packages/`, usually from `packages/<package>/scripts/exports-cases.ts`, keyed `<package>.<export>`. The benchmark fails when an exported function has no case or a case names a removed export. CI runs it only on pushes to `devel` and `main`, not on pull requests, so check coverage locally before opening one: `pnpm run bench --packages <package> --time 5 --warmup-time 2`.
 
 # Layering and File-Size Rules
 
-- `@be-music/chart-model`, `@be-music/chart-source`, `@be-music/chart-parser`, `@be-music/player-scene-model`, `@be-music/skin-lr2`'s `state/`, `@be-music/skin-beatoraja`'s `scene/` and `@be-music/player-engine`'s `core/`, `course/`, `replay/`, `records/` and `ruleset/`, with its entry barrels `src/signals.ts`, `src/lanes.ts` and `src/display.ts` and the root modules they gather (`state-signals.ts`, `playable-notes.ts`, `judging.ts`, `image-resize-algorithm.ts`, `utils.ts`), must stay runtime-neutral: no Node built-in imports and no DOM / Node-only globals. Put runtime-specific code behind an adapter (`PlayerOptions.createAudioSession` and friends, `packages/chart-parser/src/node-file.ts`). `pnpm run check` enforces this through the Oxlint overrides in `vite.config.ts` (`runtimeNeutralSources`); a new file a runtime-neutral barrel gathers goes on that list too.
-- The judge core (`packages/player-engine/src/core/judge-*.ts`, `auto-judge-core.ts`), `ruleset/`, `replay/simulate.ts`, `@be-music/player-scene-model` and the LR2 and beatoraja state resolvers (`packages/skin-lr2/src/state/`, `packages/skin-beatoraja/src/scene/`) must stay deterministic: take time and randomness as inputs, never read `Date` / `performance`, set timers or call `Math.random`.
-- In `@be-music/player-browser`, the host API (`host/`, `index.ts`), the scene sessions (`session/`) and the family views (`view/`) sit above every other directory, and the same Oxlint overrides hold the layers apart: a lower layer imports no host, session or view module; a session and a view reach each other and the host only for types; only a session and `runtime/engine-driver.ts` run the engine (the root of `@be-music/player-engine`); and only `runtime/` creates an `AudioContext`, the web player playing through the audio service too. See `docs/player-browser.md` ("Layering").
-- Keep package source files at or under 1,500 lines. `pnpm run check` runs `scripts/lint/file-size-budget.ts` (also `pnpm run check:file-size`): a file over the budget fails unless it is on the allowlist there, which only warns and is empty now (keep it that way), and a file you bring under the budget must be removed from the allowlist in the same change.
+- The chart packages, the scene models, the skin state resolvers and the engine's rules stay runtime-neutral: no Node built-in imports and no DOM / Node-only globals. Put runtime-specific code behind an adapter (`PlayerOptions.createAudioSession` and friends, `packages/chart-parser/src/node-file.ts`). `runtimeNeutralSources` in `vite.config.ts` is the authoritative list, and `pnpm run check` enforces it; add a new file that a runtime-neutral barrel gathers to it.
+- The judge core, the rulesets, lane arrangement, replay re-judging, the scene models and the skin state resolvers stay deterministic: take time and randomness as inputs, never read `Date` / `performance`, set timers or call `Math.random`. `deterministicJudgeSources` in `vite.config.ts` is the authoritative list.
+- In `@be-music/player-browser`, the host API (`host/`, `index.ts`), the scene sessions (`session/`) and the family views (`view/`) sit above every other directory, and the same Oxlint overrides hold the layers apart: a lower layer imports no host, session or view module; a session and a view reach each other and the host only for types; only a session and `runtime/engine-driver.ts` run the engine (the root of `@be-music/player-engine`); and only `runtime/` creates an `AudioContext`, the web player playing through the audio service too. See [Layering](docs/player-browser-scenes.md#layering).
+- Keep package source files at or under 1,500 lines; `pnpm run check` enforces it. Split a file that outgrows the budget instead of adding it to the allowlist.
 - See `docs/architecture.md` for the engine's judge core and the one play loop around it, and the reasons behind these rules.
 - New and moved code follows the target architecture in `docs/architecture.md` ("Target architecture") and the decisions in `docs/adr/`. Record a new decision there when it is hard to reverse, surprising without context, and the result of a real trade-off.
