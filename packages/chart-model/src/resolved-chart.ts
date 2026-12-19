@@ -56,6 +56,8 @@ export interface ResolveChartOptions {
   randomDraws?: RandomDraws;
   /** The chart's path or extension (`.pms` names 9 KEY). Only consulted when `playVariant` is omitted. */
   chartPath?: string;
+  /** A replay retains the original lane interpretation even if the file moved. */
+  recordedLaneMode?: string;
   /** The play variant, when the host already decided it. Defaults to `resolveChartPlayVariant` over the chart. */
   playVariant?: ChartPlayVariant;
   /**
@@ -117,6 +119,8 @@ export interface ResolvedChart {
   readonly hasUnresolvedControlFlow: boolean;
   /** The object-ID base (`#BASE 62` or 36) keysound and resource keys are normalized under. */
   readonly idBase: 36 | 62;
+  /** KaleidBeat pedal input, distinct from scratch and BM98 FREE ZONE. */
+  readonly footPedalChannel?: '17' | '26';
   readonly playVariant: ChartPlayVariant;
   /** The play-mode table layouts of `playVariant` (two for 9 KEY: PMS-STD and BME-type). */
   readonly layouts: ReadonlyArray<PlayModeLayout>;
@@ -214,6 +218,31 @@ export interface ScoredNoteCount {
 /** Notes carry their time in seconds; counting them needs none, so this stands in for a BPM / STOP timing resolver. */
 const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
 
+// KaleidBeat format manual: PMS wins. A bare extension cannot distinguish a nanasi pedal from BM98 FREE ZONE.
+export function detectFootPedal(
+  chart: Pick<BeMusicJSON, 'sourceFormat' | 'events'>,
+  variant: ChartPlayVariant,
+  path?: string,
+): '17' | '26' | undefined {
+  if (chart.sourceFormat !== 'bms' || !['5', '7', '10', '14'].includes(variant) || /\.pms$/i.test(path ?? ''))
+    return undefined;
+  let key = false,
+    secondKey = false,
+    secondScratch = false,
+    secondZone = false,
+    zone = false;
+  for (const { channel } of chart.events) {
+    if (/^[15][1-589]$/.test(channel)) key = true;
+    if (/^[26][1-589]$/.test(channel)) secondKey = true;
+    if (channel === '26' || channel === '66') secondScratch = true;
+    if (channel === '27' || channel === '67') secondZone = true;
+    if (channel === '17' || channel === '57') zone = true;
+  }
+  if (secondKey || secondZone) return undefined;
+  if (secondScratch) return key ? '26' : undefined;
+  return zone && /fp|pedal/i.test(path ?? '') ? '17' : undefined;
+}
+
 /**
  * How many notes a chart scores, as `resolveChart(chart, options).notes` counts them without its FREE ZONE notes, and
  * the play variant that decided FREE ZONE. A song list needs only the count, so this resolves the same judged notes
@@ -241,6 +270,11 @@ export function countScoredNotes(
     sortedEvents: context.sortedEvents,
     idBase: resolveBMSBase(chart),
     resolvePlayVariant: () => playVariant,
+    freeZone:
+      (options.recordedLaneMode === undefined || options.recordedLaneMode === 'FOOTPEDAL') &&
+      detectFootPedal(chart, playVariant, options.recordedLaneMode === 'FOOTPEDAL' ? 'FP' : options.chartPath) === '17'
+        ? false
+        : undefined,
     inferBmsLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true,
   });
   let count = 0;
@@ -264,6 +298,7 @@ class LazyResolvedChart implements ResolvedChart {
   readonly timing: TimingResolver;
   readonly reversal: TempoReversalPoint | undefined;
   private readonly playVariantInput: ChartPlayVariant | undefined;
+  private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
   private judgedCache: ResolvedNoteLists | undefined;
@@ -289,6 +324,7 @@ class LazyResolvedChart implements ResolvedChart {
     this.idBase = resolveBMSBase(chart);
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
+    this.recordedLaneMode = options.recordedLaneMode;
     this.inferBmsLNTypeWhenMissing = options.inferBmsLNTypeWhenMissing === true;
     const context = createTimingBuildContext(chart);
     this.beatResolver = context.beatResolver;
@@ -316,6 +352,15 @@ class LazyResolvedChart implements ResolvedChart {
         lrx: this.source.lrx,
       });
     return this.playVariantCache;
+  }
+
+  get footPedalChannel() {
+    if (this.recordedLaneMode !== undefined && this.recordedLaneMode !== 'FOOTPEDAL') return undefined;
+    return detectFootPedal(
+      this.source,
+      this.playVariant,
+      this.recordedLaneMode === 'FOOTPEDAL' ? 'FP' : this.chartPath,
+    );
   }
 
   get layouts(): ReadonlyArray<PlayModeLayout> {
@@ -429,6 +474,7 @@ class LazyResolvedChart implements ResolvedChart {
       sortedEvents: this.sortedEvents,
       idBase: this.idBase,
       resolvePlayVariant: () => this.playVariant,
+      freeZone: this.footPedalChannel === '17' ? false : undefined,
       inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing,
     };
   }

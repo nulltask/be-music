@@ -14,6 +14,8 @@ Anything that changes judging, the gauge, timing, or how the notes look on their
 
 ## 1. Two fingerprints
 
+The play fingerprint includes `footPedalChannel` (`17` or `26`) for pedal charts. It excludes the path itself. The replay records `FOOTPEDAL` in `chart.laneMode`. Earlier fingerprints for these charts can differ.
+
 | Name                  | Input                                                         | Use                                                                      |
 | --------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | **Chart fingerprint** | The chart with its `#RANDOM` / `#SWITCH` structure unresolved | Identifying a chart file (song lists, tables, score databases)           |

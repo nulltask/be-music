@@ -334,7 +334,13 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // instances the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
   const prepared = preparePlaybackChart(
-    resolveChart(resolved, { randomDraws, playVariant: sourceVariant, inferBmsLNTypeWhenMissing: false }),
+    resolveChart(resolved, {
+      chartPath: ctx.chart?.chartPath,
+      recordedLaneMode: arrangement?.chart.laneMode,
+      randomDraws,
+      playVariant: sourceVariant,
+      inferBmsLNTypeWhenMissing: false,
+    }),
     {
       ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
       ...(conditionalChart !== undefined ? { conditionalChart } : {}),
@@ -666,7 +672,7 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
   // Keep the source PMS layout even when an arrangement empties its distinguishing channels.
   // Original LR2 SCATTER may place an object outside it; that object must not create a tenth input/display lane.
   ctx.laneChannels =
-    ctx.chartPlayVariant === '9'
+    ctx.chartPlayVariant === '9' || prepared.laneDisplayMode === 'FOOTPEDAL'
       ? prepared.laneBindings.map((binding) => binding.channel)
       : resolvePlayVariantLaneChannels(ctx.notes, ctx.chartPlayVariant);
   // The engine's scorable count (Free-Zone channels excluded), so the view's `score.total` matches the engine's and the

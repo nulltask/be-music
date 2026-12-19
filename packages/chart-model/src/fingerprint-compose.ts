@@ -43,7 +43,7 @@ export function createOutcomeComposer(
   json: BeMusicJSON,
   options: BeMusicFingerprintOptions,
 ): (draws: RandomDraws) => BeMusicPlayFingerprintDocument {
-  const model = buildChartModel(json, resolveLaneModeExtension(options.chartPath));
+  const model = buildChartModel(json, resolveLaneModeExtension(options.chartPath, json));
   return (draws) => {
     if (!model.topFlat || !model.analysis) {
       return model.document as BeMusicPlayFingerprintDocument;

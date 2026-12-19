@@ -27,6 +27,8 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 ## 関連ページ
 
+ペダル譜面のプレイの指紋には `footPedalChannel`（`17` または `26`）を含めます。パス自体は含めません。リプレイの `chart.laneMode` は `FOOTPEDAL` です。旧版と指紋が異なる場合があります。
+
 - [ブラウザーのリプレイ再生・履歴・ゴースト](./replay-browser.ja.md)
   - <a name="リプレイ再生"></a>[リプレイ再生](./replay-browser.ja.md#リプレイ再生)
   - <a name="リプレイスロット"></a>[リプレイスロット](./replay-browser.ja.md#リプレイスロット)

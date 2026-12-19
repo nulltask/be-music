@@ -252,8 +252,8 @@ A block is evaluated when the play reaches its measure (`#CONDITIONAL 65.5`: the
 - **`#4K` / `#6K` / `#8K`.** Following `GetBMSInput` in [Qwilight 6d3887f](https://github.com/thenist/Qwilight/blob/6d3887f6688a1f97c1fbe2bffd28feaedc9920b6/Qwilight/Compiler/BMSCompiler.cs#L1060-L1156), 4K uses `11 12 14 15` and 6K uses `11 12 13 15 18 19` from left to right. When both occur, 4K wins as in `GetInputMode`. That revision has no 8K header. For 8K we follow the UE-style fixture in [bmz-player 568875e](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/crates/bmz-chart/src/import/bms_rs_adapter/tests.rs#L310-L415), using `16 11 12 13 14 15 18 19`. When 8K conflicts with another declaration the later one wins. **[I]**
 - **Play and conversion.** The layout uses `generic-Nkeys`, including empty columns. Play ignores unmapped lane objects. The bmson writer rejects charts containing them. 4K and 6K move from Level 2 to 3 and 8K from Level 0 to 3. `generic-bmson-play.test.ts` compares manual and AUTO play. Reference players, touch, controllers and dedicated skins remain unverified.
 - Dedicated skin types 22 and 23 remain unsupported.
-- **Foot pedal on channel `26`** (the DSC and FPP charts). The pedal is on the 2P scratch channel, and the 2P keys are empty. Be-Music reads such a chart as 10 or 14 KEY by its lanes and plays the pedal on the 2P scratch lane, as KaleidBeat does with a 14KEYS or 10KEYS skin. **[C]** KaleidBeat's FOOTPEDAL layout (keys 1 to 7, the pedal, the scratch), its skin type 19 and its key config are not implemented.
-- **Foot pedal on channel `17`** (the nanasi charts; `57` for a long note). KaleidBeat reads `17` as the pedal only when the file or folder name contains `FP` or `pedal`, `17` has objects and the 2P side is empty. Be-Music keeps the LR2 reading: an object on `17` is a FREE ZONE note in 5 and 7 KEY ([FREE ZONE](#free-zone)). Which notes can be judged follows LR2 in every ruleset, and a file name does not change it. **[I]**
+- **DSC and FPP.** PMS takes precedence. BMS charts with a 1P key and a 2P scratch but no 2P keys or FREE ZONE use 26 as the pedal. The binding order is keys 1–7, pedal, scratch. **[I]**
+- **nanasi.** With an empty second side and `FP` or `pedal` in the path, 17 and 57 play as pedal notes. Without a path, 17 keeps its FREE ZONE meaning. The default pedal key is B. Hosts can override it through `laneKeys.beat.fp`. **[I]**
 
 ## `#OPTION` words
 
@@ -358,6 +358,6 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 
 ## Open questions
 
-- The FOOTPEDAL layout and skin type 19 remain unsupported.
+- FOOTPEDAL skin type 19 remains unsupported.
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
 - The practice bar previews do not play synthesized sounds.
