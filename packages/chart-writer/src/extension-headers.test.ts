@@ -111,3 +111,10 @@ describe('stringifyBMS with KaleidBeat extensions', () => {
     expect(headers(rebuilt)).toEqual(headers(json));
   });
 });
+
+test('keeps the original bundled chart hash on bmson export', async () => {
+  const { stringifyBmson } = await import('./bmson.ts');
+  const hash = 'ab'.repeat(32);
+  const chart = parseBMS('#TARGETHASH ' + hash + '\n#BPM 120\n#00111:01');
+  expect(JSON.parse(stringifyBmson(chart)).info.target_hash).toBe(hash);
+});

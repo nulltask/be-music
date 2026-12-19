@@ -528,6 +528,7 @@ function createBmsonInfoForOutput(
     resolution,
   };
 
+  if (json.bms.targetHash !== undefined) output.target_hash = json.bms.targetHash;
   const displayBPM = Number(json.bms.displayBPM);
   if (Number.isFinite(displayBPM) && displayBPM > 0) output.display_bpm = displayBPM;
   const subartists = normalizeBmsonSubartistsForOutput(info.subartists);
