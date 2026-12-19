@@ -8,12 +8,16 @@ import {
   type CatalogContext,
   type ListedRow,
 } from '../catalogs/build.ts';
+import type { AppContext } from '../context.ts';
 import { Problem } from '../http/problem.ts';
+import { searchPackages } from '../packages/packages.ts';
 import { issuerOf } from '../prepare/run.ts';
+import { parseSearchQuery } from '../publishers/publishers.ts';
 
 /*
- * What Be-Music Play's "Discover the Registry" folder lists (docs/registry-spec.md section 3.5): the newest public
- * releases, and the Packages the operator picked as a starter set. Playing from either adds nothing to a library.
+ * What Be-Music Play's "Discover the Registry" folder lists (docs/registry-spec.md section 3.5): the public Packages and
+ * the newest public releases. Playing from either adds nothing to a library. The player reads both each time it is
+ * opened, so neither counts against the search rate limit (src/http/rate-limit.ts).
  */
 
 /** Releases per page of the newest list, unless the request asks for fewer. */
@@ -74,42 +78,25 @@ export async function newestReleases(
   };
 }
 
-/** A Package of the starter set: its name and the catalog Be-Music Play reads its charts from. */
-export interface StarterPackage {
-  id: string;
-  name: string;
-  catalogURL: string;
+/** A page of the public Packages: what the player lists a folder of, and the cursor of the next page. */
+export interface PackagesPage {
+  items: { id: string; title: string; owner: { name: string }; catalogURL: string }[];
+  nextCursor: string | null;
 }
 
 /**
- * The starter set (`GET /v0/discover/starter`): the Packages `STARTER_PACKAGES` names, by slug or ID and in that
- * order, that are published, not private and owned by an active Publisher. Empty when it names none.
+ * The public, published Packages, newest first (`GET /v0/discover/packages`): those the Package search lists
+ * (`GET /v0/packages`), in the same order, each with the catalog its charts are read from.
  */
-export async function starterPackages(ctx: CatalogContext, origin: string): Promise<StarterPackage[]> {
-  const names = parseStarterPackages(ctx.env.STARTER_PACKAGES);
-  if (names.length === 0) return [];
-  const rows = await ctx.env.DB.prepare(
-    `select c.id, c.slug, c.title from packages c join publishers p on p.id = c.owner_publisher_id
-     where (c.id in (select value from json_each(?1)) or c.slug in (select value from json_each(?1)))
-       and c.state = 'published' and c.visibility <> 'private' and c.current_edition_id is not null
-       and p.status = 'active'`,
-  )
-    .bind(JSON.stringify(names))
-    .all<{ id: string; slug: string; title: string }>();
-  const byName = new Map(rows.results.flatMap((row) => [[row.id, row] as const, [row.slug, row] as const]));
-  const seen = new Set<string>();
-  return names.flatMap((name) => {
-    const row = byName.get(name);
-    if (row === undefined || seen.has(row.id)) return [];
-    seen.add(row.id);
-    return [{ id: row.id, name: row.title, catalogURL: new URL(`/v0/catalogs/package/${row.id}`, origin).href }];
-  });
-}
-
-/** The slugs or IDs `STARTER_PACKAGES` lists, comma- or space-separated, blanks left out. */
-export function parseStarterPackages(value: string | undefined): string[] {
-  return (value ?? '')
-    .split(/[\s,]+/u)
-    .map((name) => name.trim())
-    .filter((name) => name !== '');
+export async function offeredPackages(
+  c: AppContext,
+  query: Readonly<Record<string, string | undefined>>,
+): Promise<PackagesPage> {
+  const page = await searchPackages(c, parseSearchQuery({ cursor: query.cursor, limit: query.limit }));
+  return {
+    items: page.items.flatMap(({ id, title, owner, catalogURL }) =>
+      catalogURL === null ? [] : [{ id, title, owner: { name: owner.name }, catalogURL }],
+    ),
+    nextCursor: page.nextCursor,
+  };
 }
