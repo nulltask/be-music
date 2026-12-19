@@ -42,3 +42,33 @@ test('LR2 type 19 draws the pedal and scratch in separate lanes', async ({ playe
   expect(counts.pedal).toBeGreaterThan(30);
   expect(counts.scratch).toBeGreaterThan(30);
 });
+
+for (const [name, pedal] of [
+  ['lanes.bme', '26'],
+  ['pedal.bms', '17'],
+] as const) {
+  test('pedal ' + pedal + ' and scratch stay independent through browser input and replay', async ({ player }) => {
+    await player.open();
+    await player.drop('pedal-skin');
+    await player.dropText(
+      name,
+      ['#TITLE Pedal input', '#BPM 240', '#00111:01', '#002' + pedal + ':01', '#00316:01', '#00411:01'].join('\n'),
+    );
+    await player.cursorTo((bar) => bar.title === 'Pedal input', 'pedal chart');
+    await player.key('Enter');
+    await player.keyWhen((state) => (state.play?.seconds ?? 0) >= 1.98, undefined, 'KeyB', 'pedal press');
+    await player.keyWhen((state) => (state.play?.seconds ?? 0) >= 2.98, undefined, 'ShiftLeft', 'scratch press');
+    const live = await player.waitForResult(0);
+    const replay = await player.lastReplay();
+    expect(replay?.chart.laneMode).toBe('FOOTPEDAL');
+    expect(replay?.inputs.filter((input) => input.action === 'down').map((input) => input.channels)).toEqual([
+      [pedal],
+      ['16'],
+    ]);
+    await player.leaveResult();
+    await player.waitFor((state) => state.scene.kind === 'select', 'return to select');
+    await player.dropText('pedal.bmplay.json', JSON.stringify(replay));
+    const playback = await player.waitForResult(1);
+    expect(playback.results[1]?.judged).toEqual(live.results[0]?.judged);
+  });
+}
