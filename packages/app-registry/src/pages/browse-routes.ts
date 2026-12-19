@@ -8,6 +8,7 @@ import {
   embedCatalogURL,
   embedReleaseURL,
   playChartURL,
+  playCourseURL,
   publisherPath,
   teamMemberArtists,
   trackPath,
@@ -122,7 +123,11 @@ export async function packageRowItems(
 
 /** Courses with the link that follows each one. */
 export const courseRowItems = (c: AppContext, courses: readonly CourseView[]) =>
-  courses.map((course) => ({ ...course, addURL: libraryAddURL(c, 'course', course.id) }));
+  courses.map((course) => ({
+    ...course,
+    addURL: libraryAddURL(c, 'course', course.id),
+    playURL: playCourseURL(c, course.id),
+  }));
 
 /** What a Publisher's page lists besides its tracks: its public Packages, Courses and difficulty tables. */
 async function publicationsOf(

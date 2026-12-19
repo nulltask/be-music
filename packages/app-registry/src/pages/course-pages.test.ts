@@ -110,7 +110,8 @@ describe('Course pages', () => {
     expect(publicPage).toContain(`/v0/courses/${id}/export?format=lr2crs`);
     expect(publicPage).toContain(`<code data-course-id>${id}</code>`);
     expect(publicPage).toMatch(new RegExp(`/library/add\\?type=course&amp;id=${id}"[^>]*>[\\s\\S]*?Add the course`));
-    // The Course list offers its exports in a Download menu, then the button that adds it.
+    expect(publicPage).toMatch(new RegExp(`href="https://play[^"]*\\?course=${id}"\\s+data-play`));
+    // The Course list offers its exports in a Download menu, then the buttons that add and play it.
     const courseList = await (await registry.request('/courses?q=page%20dan')).text();
     const menu = courseList.indexOf(`popovertarget="download-course-${id}"`);
     expect(menu).toBeGreaterThan(-1);
@@ -118,7 +119,9 @@ describe('Course pages', () => {
       new RegExp(`href="/v0/courses/${id}/export\\?format=lr2crs"\\s+download\\s*>Lunatic Rave 2 \\(LR2\\)<`),
     );
     expect(courseList).toContain(`href="/v0/courses/${id}/export?format=beatoraja"`);
-    expect(courseList.indexOf(`/library/add?type=course&amp;id=${id}`)).toBeGreaterThan(menu);
+    const add = courseList.indexOf(`/library/add?type=course&amp;id=${id}`);
+    expect(add).toBeGreaterThan(menu);
+    expect(courseList.indexOf(`?course=${id}"`)).toBeGreaterThan(add);
     // A stage the Registry hosts links to its track and can be tried; one it does not host is only named.
     expect(publicPage).toMatch(
       /data-row-link\s+href="\/tracks\/[0-9a-f-]+"\s*>(?:(?!<\/a>)[\s\S])*?data-entity="track"(?:(?!<\/a>)[\s\S])*?Song/,
