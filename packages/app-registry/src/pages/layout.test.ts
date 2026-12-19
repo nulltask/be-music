@@ -29,3 +29,13 @@ test.each([
     }
   }
 });
+
+test("names the service once in a page's title", () => {
+  const titleOf = (title: string) =>
+    renderPage({ locale: 'ja', requestURL: 'https://registry.be-music.app/' }, title, html``)
+      .split('<title>')[1]!
+      .split('</title>')[0]!
+      .replaceAll(/<!--.*?-->/g, '');
+  expect(titleOf('楽曲')).toBe('楽曲 · Be-Music Registry');
+  expect(titleOf('Be-Music Registry')).toBe('Be-Music Registry');
+});

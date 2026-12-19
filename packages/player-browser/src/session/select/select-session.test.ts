@@ -1264,6 +1264,21 @@ describe('the built-in screen’s categories', () => {
     expect(filled.snapshot().folderPath).toEqual([]);
   });
 
+  it('opens the first library on the root, unless the player has moved meanwhile', () => {
+    const empty = offered(3, 5);
+    const filled = { ...makeLibrary(), categories: empty.categories };
+    const { session: unmoved } = createSession({ policy, library: empty });
+    unmoved.setLibrary(filled);
+    expect(unmoved.snapshot().folderPath).toEqual([]);
+
+    const { session: moved } = createSession({ policy, library: empty });
+    const place = { folderPath: ['Discover the Registry', 'New'], focusKey: 'chart:n2' };
+    moved.restore({ ...place, cursors: [0, 1, 2] });
+    expect(moved.snapshot()).toMatchObject(place);
+    moved.setLibrary(filled);
+    expect(moved.snapshot()).toMatchObject(place);
+  });
+
   it('asks the host for the next part as the cursor nears the end, once per place', () => {
     const more = vi.fn();
     const library = offered(0, 30);

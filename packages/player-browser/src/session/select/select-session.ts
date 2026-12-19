@@ -362,7 +362,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
 
   /**
    * Takes a library. The same one again only redraws (the course being made, the records). A new one keeps the
-   * player's place over it, restored by folder label and bar key; a first library with one chart folder opens it.
+   * player's place over it, restored by folder label and bar key. The first library with something to play opens as a
+   * screen's first does (one chart folder opens it), unless the player has moved meanwhile.
    */
   public setLibrary(library: BrowserChartCollection): void {
     if (library === this.library) {
@@ -371,19 +372,33 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     }
     const previous = this.library;
     const place = captureBrowse(this.browseLibrary, this.browse);
+    const unmoved = this.atOpeningPlace();
     this.library = library;
     this.browseLibrary = this.createBrowseLibrary();
     // A library with nothing to play yet (difficulty tables list only charts it has) keeps the player's place while it
     // stays so: the tables and the Registry's offer arriving in parts relist it.
     const isEmpty = (collection: BrowserChartCollection) =>
       collection.charts.length === 0 && (collection.bemuseServerFolders?.length ?? 0) === 0;
-    const empty = isEmpty(previous) && !isEmpty(library);
-    this.browse = empty
-      ? openLibrary(this.browseLibrary, this.policy, { searchText: this.browse.searchText, list: this.browse.list })
-      : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
+    const first = isEmpty(previous) && !isEmpty(library);
+    this.browse =
+      first && unmoved
+        ? openLibrary(this.browseLibrary, this.policy, { searchText: this.browse.searchText, list: this.browse.list })
+        : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
     this.browse = this.pastSearchHeading(this.browse);
     this.readText = undefined;
     this.changed();
+  }
+
+  /** Whether the cursor is where the library opens, or on the root's first bar: the player has not moved it. */
+  private atOpeningPlace(): boolean {
+    const { path, cursors } = this.browse;
+    if (path.length === 0) return (cursors[0] ?? 0) === 0;
+    const opening = openLibrary(this.browseLibrary, this.policy, { list: this.browse.list });
+    return (
+      path.length === opening.path.length &&
+      path.every((folder, index) => folder.label === opening.path[index]?.label) &&
+      browseCursor(this.browse) === browseCursor(opening)
+    );
   }
 
   /**

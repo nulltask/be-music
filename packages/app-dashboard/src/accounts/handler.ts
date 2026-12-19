@@ -2,7 +2,7 @@ import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } fr
 import { eq } from 'drizzle-orm';
 import { createAuth, provisionClients, type Env } from './auth.ts';
 import { withHostOnlyCookies } from './cookies.ts';
-import { withGuestSession } from './guest-requests.ts';
+import { AUTHORIZE_PATH, withGuestSession } from './guest-requests.ts';
 import { isLocale, localeFromCookie, localeSetCookie, resolveLocale } from '@be-music/service-web-theme';
 import { accountNotice, renderAccountPage, renderWelcomePage } from './page.ts';
 import { CLIENT_JS } from './client.generated.ts';
@@ -15,6 +15,18 @@ import { account, passkey, profile } from './schema.ts';
 /** A redirect that is never cached. */
 function redirect(location: string, status: 301 | 302 = 302): Response {
   return new Response(null, { status, headers: { location, 'cache-control': 'no-store' } });
+}
+
+/**
+ * The authorization response, for a service's hidden frame to follow. Be-Music Play is cross-origin isolated, and a
+ * browser applies the page's embedder policy to every redirect a frame in it follows: without this header Chromium
+ * blocks the silent sign-in, and a player open for longer than its session cannot renew it. `same-site` lets the
+ * services' hosts through and no other site.
+ */
+function withFrameableRedirect(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set('cross-origin-resource-policy', 'same-site');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** Accounts routes on the Dashboard host: Better Auth, OIDC metadata, profiles, avatars and the account pages. */
@@ -34,9 +46,10 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
   if (url.pathname === '/.well-known/oauth-authorization-server/api/auth')
     return oauthProviderAuthServerMetadata(auth)(request);
   if (url.pathname.startsWith('/api/auth/')) {
-    return withHostOnlyCookies(
+    const response = withHostOnlyCookies(
       await withGuestSession(request, auth, openDatabase(env.DB), (request) => auth.handler(request)),
     );
+    return url.pathname === AUTHORIZE_PATH ? withFrameableRedirect(response) : response;
   }
   if (url.pathname === '/assets/client.js' && request.method === 'GET')
     return new Response(CLIENT_JS, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } });

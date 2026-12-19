@@ -153,15 +153,22 @@ const JSON_ANSWERS: Readonly<Record<string, unknown>> = {
 export interface MockRegistry {
   /** How many chart files were fetched: both of the release's each time the player loads it. */
   fileReads(): number;
+  /** Adds the mock Package to the Account's library, as another tab would. */
+  subscribe(): void;
   /** Answers the release's manifest with this HTTP status until it is called with `undefined`. */
   failManifest(status: number | undefined): void;
 }
 
 /**
  * Answers the Registry the player reads in `page`, anything but the fixtures above with 404, and the signed-in
- * Account's subscriptions on the player's own origin: the mock Package's when `subscribed`, else none.
+ * Account's subscriptions on the player's own origin: the mock Package's when `subscribed`, else none. With `newest`,
+ * the Registry lists the release among its newest.
  */
-export async function mockRegistry(page: Page, { subscribed = false } = {}): Promise<MockRegistry> {
+export async function mockRegistry(
+  page: Page,
+  options: { subscribed?: boolean; newest?: boolean } = {},
+): Promise<MockRegistry> {
+  let subscribed = options.subscribed ?? false;
   let reads = 0;
   let failure: number | undefined;
   const headers = { 'access-control-allow-origin': '*' };
@@ -175,7 +182,10 @@ export async function mockRegistry(page: Page, { subscribed = false } = {}): Pro
     if (pathname === MANIFEST_PATH && failure !== undefined) {
       return route.fulfill({ status: failure, json: {}, headers });
     }
-    const answer = JSON_ANSWERS[pathname];
+    const answer =
+      options.newest === true && pathname === '/v0/discover/new'
+        ? { issuer: REGISTRY, entries: [catalogEntry] }
+        : JSON_ANSWERS[pathname];
     return answer === undefined
       ? route.fulfill({ status: 404, json: {}, headers })
       : route.fulfill({ json: answer, headers });
@@ -200,6 +210,9 @@ export async function mockRegistry(page: Page, { subscribed = false } = {}): Pro
   await page.route('**/api/v0/library/contains?**', (route) => route.fulfill({ json: { reasons: [] } }));
   return {
     fileReads: () => reads,
+    subscribe() {
+      subscribed = true;
+    },
     failManifest(status) {
       failure = status;
     },
