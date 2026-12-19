@@ -15,7 +15,7 @@ Investigated on 2026-10-30. This note separates native documentation, observed n
 
 The nanasigroove format manual defines one string ID per `#OPTION` declaration, namespaced as `774:category_option`. CRAZY effects can coexist, with conflicts inside a subfamily. `#CHANGEOPTIONxx` assigns a declaration to `01`–`ZZ`; channel `A6` executes it. It permits HI-SPEED, CHANGE-HS, HIDDEN and CRAZY, excluding judgment modifiers and ADDMINE. Thus lane randomization is initial-only: dynamic remapping of held long notes is not required by this dialect. No native rule was found for case folding, whitespace-separated multiple IDs, course precedence, or seeking.
 
-The observation memo says repeated initial declarations retain different families and later source lines win within an exclusive family. Preserve each complete declaration and source order; splitting on whitespace corrupts HDX parameters. Native A6 conflicts do **not** establish a simple last-line rule: the 2018 test places STEALTH then OFF at the same position yet observes STEALTH. Be-Music must document its own stable order if it cannot reproduce the native ordering.
+The observation memo says repeated initial declarations retain different families and later source lines win within an exclusive family. Preserve each complete declaration and source order; splitting on whitespace corrupts HDX parameters. Native A6 conflicts do **not** establish a simple last-line rule: the 2018 test places STEALTH then OFF at the same position yet observes STEALTH. Be-Music keeps STEALTH when OFF follows at the same time with no intervening HIDDEN change. Other conflicts use normalized event order. A later OFF clears STEALTH. Existing replays retain their compiled states.
 
 ## ID inventory
 

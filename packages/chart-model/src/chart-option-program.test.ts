@@ -182,3 +182,21 @@ test('HDX BGAMODE accepts 0, 1 and 2 in initial declarations and ignores A6', ()
     expect(result.diagnostics.map(({ code }) => code)).toEqual(['invalid-parameter', 'initial-only-option']);
   }
 });
+
+test('simultaneous STEALTH and OFF retain STEALTH without suppressing other families or later OFF', () => {
+  const { program } = compileChartOptions({
+    initial: [],
+    cues: [
+      { seconds: 1, key: '01', declaration: '774:HIDDEN_STEALTH' },
+      { seconds: 1, key: '02', declaration: '774:CRAZY_BIG' },
+      { seconds: 1, key: '03', declaration: '774:HIDDEN_OFF' },
+      { seconds: 2, key: '03', declaration: '774:HIDDEN_OFF' },
+      { seconds: 3, key: '01', declaration: '774:HIDDEN_STEALTH' },
+      { seconds: 3, key: '04', declaration: '774:HIDDEN_BLINK' },
+      { seconds: 3, key: '03', declaration: '774:HIDDEN_OFF' },
+    ],
+  });
+  expect(resolveChartOptionsAt(program, 1000000)).toEqual({ hidden: 'STEALTH', crazySize: 'BIG' });
+  expect(resolveChartOptionsAt(program, 2000000)).toEqual({ crazySize: 'BIG' });
+  expect(resolveChartOptionsAt(program, 3000000)).toEqual({ crazySize: 'BIG' });
+});
