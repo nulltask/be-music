@@ -393,31 +393,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (options.play.randomDraws !== undefined && options.play.randomDraws.length > 0) {
         play.randomDraws = options.play.randomDraws.map((draw) => ({ ...draw }));
       }
-      // A branch can change both the A6 cues and their effective times during play.
-      if (
-        options.chartOptions &&
-        (Object.keys(options.chartOptions.initial).length || options.chartOptions.cues.length)
-      )
-        chart.chartOptions = structuredClone(options.chartOptions);
-      if (options.conditional?.reversal) {
-        const point = options.conditional.reversal.point;
-        if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
-        else delete chart.reversalTimeUs;
-      }
-      if (
-        reversalActivationSeconds !== undefined &&
-        Number.isFinite(reversalActivationSeconds) &&
-        chart.reversalTimeUs !== undefined
-      ) {
-        chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
-      }
-      // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
-      chart.conditionalBlocks?.forEach((block, index) => {
-        const branch = options.conditional?.selections[index];
-        if (branch !== undefined) block.branch = branch;
-        if (options.conditional?.rebuildTiming)
-          block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
-      });
+      recordSelectedTimeline(chart, options, reversalActivationSeconds);
       // Encode early hits as unconditional heads and remove the displaced alternatives.
       if (branchHeads && options.conditional?.earlyHeads?.size) {
         const omitted = new Set<ReplayNote>();
@@ -888,4 +864,33 @@ function compareReplayNotes(left: ReplayNote, right: ReplayNote): number {
 
 function secondsToMicroseconds(seconds: number): number {
   return Math.round(seconds * 1_000_000);
+}
+
+function recordSelectedTimeline(
+  chart: ReplayChart,
+  options: ReplayRecorderOptions,
+  reversalActivationSeconds?: number,
+): void {
+  // A branch can change both the A6 cues and their effective times during play.
+  if (options.chartOptions && (Object.keys(options.chartOptions.initial).length || options.chartOptions.cues.length))
+    chart.chartOptions = structuredClone(options.chartOptions);
+  if (options.conditional?.reversal) {
+    const point = options.conditional.reversal.point;
+    if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
+    else delete chart.reversalTimeUs;
+  }
+  if (
+    reversalActivationSeconds !== undefined &&
+    Number.isFinite(reversalActivationSeconds) &&
+    chart.reversalTimeUs !== undefined
+  ) {
+    chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
+  }
+  // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
+  chart.conditionalBlocks?.forEach((block, index) => {
+    const branch = options.conditional?.selections[index];
+    if (branch !== undefined) block.branch = branch;
+    if (options.conditional?.rebuildTiming)
+      block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+  });
 }
