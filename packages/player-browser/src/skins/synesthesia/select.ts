@@ -53,6 +53,7 @@ import {
   type LibraryEntry,
   type LibraryChart,
   describeBestRecord,
+  describeChartUnavailability,
   describeCourseCard,
   formatPlayVariantLabel,
   resolveChartStats,
@@ -355,8 +356,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         (portrait
           ? this.renderPortraitRow(frame, entry, entryIndex, slot, listWidth)
           : this.renderRow(frame, entry, entryIndex, slot, listWidth)) || needsFrame;
-      // A folder being read, a course with a stage missing, a table's chart not found and a chart played lately that
-      // can no longer be reached are drawn faint.
+      // A folder being read, a course with a stage missing, a table's chart not found and a chart out of reach or
+      // not supported are drawn faint.
       const disabled =
         entry.kind === 'folder'
           ? entry.folder.disabled
@@ -364,7 +365,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
             ? !canStartCourse(entry.course)
             : entry.chart.availability === 'unresolved' ||
               entry.chart.availability === 'looking' ||
-              entry.chart.availability === 'unavailable';
+              entry.chart.availability === 'unavailable' ||
+              entry.chart.availability === 'unsupported';
       fadeChildrenFrom(frame.layer, from, disabled ? alpha * DISABLED_ROW_ALPHA : alpha);
     }
     const visible = this.activeCard !== undefined;
@@ -679,7 +681,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse), frame.lang)
         : undefined;
     const chartTitle = chartEntry?.title ?? course?.title ?? copy.noChartSelected;
-    const chartArtist = chartEntry?.artist || chartEntry?.subtitle || course?.detail || '';
+    // Why the chart cannot be played takes the place of its artist.
+    const obstacle = chartEntry && describeChartUnavailability(chartEntry, frame.lang);
+    const chartArtist = obstacle ?? (chartEntry?.artist || chartEntry?.subtitle || course?.detail || '');
     const playLevel = chartEntry?.playLevel !== undefined ? String(chartEntry.playLevel) : '-';
     const chartBPM =
       chartEntry?.catalogStats !== undefined
@@ -763,8 +767,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     if (chartArtist) {
       addText(chartArtist, 30 + slide * 40, 114, {
         size: 10,
-        weight: '300',
-        fill: SYN_MIST,
+        weight: obstacle === undefined ? '300' : '500',
+        fill: obstacle === undefined ? SYN_MIST : 0xff9b9b,
         fontFamily: SYN_TEXT_FONT,
         maxWidth: 258,
         alpha: 1 - slide,
@@ -882,7 +886,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       chartEntry === undefined && frame.focusedCourse !== undefined
         ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse), frame.lang)
         : undefined;
-    const chartArtist = chartEntry?.artist || chartEntry?.subtitle || course?.detail || '';
+    // Why the chart cannot be played takes the place of its artist.
+    const obstacle = chartEntry && describeChartUnavailability(chartEntry, frame.lang);
+    const chartArtist = obstacle ?? (chartEntry?.artist || chartEntry?.subtitle || course?.detail || '');
     const playLevel = chartEntry?.playLevel !== undefined ? String(chartEntry.playLevel) : '-';
     const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery, copy);
     const position =
@@ -945,8 +951,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     if (chartArtist) {
       addText(chartArtist, left + slide * 40, card.y + 56, {
         size: 11,
-        weight: '300',
-        fill: SYN_MIST,
+        weight: obstacle === undefined ? '300' : '500',
+        fill: obstacle === undefined ? SYN_MIST : 0xff9b9b,
         fontFamily: SYN_TEXT_FONT,
         maxWidth: innerW,
         alpha: 1 - slide,

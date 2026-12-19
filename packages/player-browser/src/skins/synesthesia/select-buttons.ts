@@ -8,15 +8,17 @@ type AddText = (text: string, x: number, y: number, options?: SkinTextOptions) =
 /**
  * Whether PLAY and AUTO can start something from the bar under the cursor: a chart or a course. A folder, or no bar at
  * all, starts nothing, so the buttons are drawn faint and take no click, as PRACTICE is without a chart; so does a
- * chart played lately that can no longer be reached. A course whose stages are missing stays enabled: starting it says
+ * chart that is gone or not supported. One the server could not be reached for stays enabled, to try again. A course whose stages are missing stays enabled: starting it says
  * why it cannot run.
  */
 export function canStartFocusedEntry(focused: {
-  readonly chart?: { readonly availability?: string };
+  readonly chart?: { readonly availability?: string; readonly unavailableReason?: string };
   readonly course?: unknown;
 }): boolean {
-  if (focused.chart !== undefined) return focused.chart.availability !== 'unavailable';
-  return focused.course !== undefined;
+  const { chart, course } = focused;
+  if (chart === undefined) return course !== undefined;
+  if (chart.availability === 'unavailable') return chart.unavailableReason === 'unreachable';
+  return chart.availability !== 'unsupported';
 }
 
 /**
