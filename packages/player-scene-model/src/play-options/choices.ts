@@ -2,7 +2,12 @@ import { clampScoreTargetRate, DEFAULT_SCORE_TARGET_RATE, SCORE_TARGET_IDS } fro
 import { clampExtraNoteDepth, isOnePlayerBattleMode } from '@be-music/player-engine/lanes';
 import { clampScrollSection, clampScrollRate } from '@be-music/player-engine/lanes';
 import { clampFloatingHiSpeed } from './floating-hi-speed.ts';
-import { clampLongNoteRate, clampHRandomThresholdBPM, parseLaneRandomSeed } from '@be-music/player-engine/lanes';
+import {
+  clampLongNoteRate,
+  LONG_NOTE_OVERRIDES,
+  clampHRandomThresholdBPM,
+  parseLaneRandomSeed,
+} from '@be-music/player-engine/lanes';
 import { resolveConstantVisibility } from './constant-visibility.ts';
 import { clampJudgeTimingMs } from './judge-timing.ts';
 import { JUDGE_TIMING_AUTO_ADJUST_MODES } from '@be-music/player-engine/display';
@@ -245,6 +250,7 @@ export const DEFAULT_PLAY_OPTIONS: Readonly<PlayOptions> = {
   judgeAlgorithm: 'combo',
   longNoteModifier: 'OFF',
   longNoteRate: 1,
+  longNoteOverride: 'AUTO',
   extraNoteDepth: 0,
   extraNoteScratch: false,
   sevenToNinePattern: 0,
@@ -327,6 +333,7 @@ export const PLAY_OPTION_CHOICES: PlayOptionChoices = {
   liftOn2P: BOOLEAN_CYCLE,
   judgeAlgorithm: ['combo', 'duration', 'lowest'],
   longNoteModifier: ['OFF', 'LEGACY', 'REMOVE', 'ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL'],
+  longNoteOverride: LONG_NOTE_OVERRIDES,
   mineModifier: ['OFF', 'REMOVE', 'ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'],
   crazyJudge: ['OFF', 'GOOD2BAD', 'GREAT2BAD'],
   crazyHellJudge: BOOLEAN_CYCLE,
