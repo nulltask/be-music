@@ -893,7 +893,7 @@ function optionalSnapped(value: number | undefined): Rational | undefined {
 /** Header values, from the same chart facts the Resolved layer exposes (`judgeRank`, `total`, `barLinesSuppressed`). */
 function computeHeader(json: BeMusicJSON): HeaderItems {
   const bpm = optionalSnapped(json.metadata.bpm);
-  const genericKeys = resolveGenericBmsonKeyCount(json.bmson?.info?.modeHint);
+  const genericKeys = json.bms.keyMode ?? resolveGenericBmsonKeyCount(json.bmson?.info?.modeHint);
   return {
     bpm: bpm !== undefined && bpm.n > 0n ? bpm : createRational(BigInt(DEFAULT_BPM)),
     baseBPM:

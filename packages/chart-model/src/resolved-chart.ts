@@ -163,6 +163,33 @@ export interface ResolvedChart {
   readonly lastNoteSeconds: number;
 }
 
+// Qwilight BMSCompiler.GetBMSInput packs sparse lanes into an ordinary scratchless keyboard.
+// Keep the input document intact so writing BMS still uses the authored channel numbers.
+export function normalizeQwilightKeyboard(chart: BeMusicJSON): BeMusicJSON {
+  const count = chart.bms.keyMode;
+  if (chart.sourceFormat !== 'bms' || !count) return chart;
+  const lanes = count === 4 ? '1245' : count === 6 ? '123589' : '61234589';
+  const events: BeMusicEvent[] = [];
+  for (const event of chart.events) {
+    const channel = normalizeChannel(event.channel);
+    if (!/^[1-6D-O][1-9]$/.test(channel)) {
+      events.push(event);
+      continue;
+    }
+    const slot = lanes.indexOf(channel[1]!);
+    if (slot < 0 || !'135DFHJLN'.includes(channel[0]!)) continue;
+    events.push({ ...event, channel: channel[0]! + String(slot + 1) });
+  }
+  const bms = { ...chart.bms };
+  delete bms.keyMode;
+  return {
+    ...chart,
+    bms,
+    events,
+    bmson: { ...chart.bmson, info: { ...chart.bmson.info, modeHint: `generic-${count}keys` } },
+  };
+}
+
 /**
  * The single Source → Resolved step: resolves `chart` for play and returns its {@link ResolvedChart}.
  *
@@ -171,7 +198,7 @@ export interface ResolvedChart {
  * only, as a song list sees it.
  */
 export function resolveChart(chart: BeMusicJSON, options: ResolveChartOptions = {}): ResolvedChart {
-  return new LazyResolvedChart(chart, options);
+  return new LazyResolvedChart(normalizeQwilightKeyboard(chart), options);
 }
 
 /** What {@link countScoredNotes} reports: the scored notes and the play variant they were resolved under. */
@@ -196,6 +223,7 @@ export function countScoredNotes(
   chart: BeMusicJSON,
   options: Omit<ResolveChartOptions, 'randomDraws'> = {},
 ): ScoredNoteCount {
+  chart = normalizeQwilightKeyboard(chart);
   const playVariant =
     options.playVariant ??
     resolveChartPlayVariant({

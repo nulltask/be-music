@@ -140,7 +140,10 @@ describe('Be-Music JSON with KaleidBeat headers', () => {
   });
 });
 
-describe('#4K / #6K', () => {
+describe('#4K / #6K / #8K', () => {
+  test('reads the UE-style header', () => {
+    expect(parseBMS('#6K\n#8k').bms.keyMode).toBe(8);
+  });
   test('reads the key mode, in either case and with or without a value', () => {
     expect(parseBMS('#4K\n#00111:01').bms.keyMode).toBe(4);
     expect(parseBMS('#6k\n#00111:01').bms.keyMode).toBe(6);
@@ -148,9 +151,12 @@ describe('#4K / #6K', () => {
     expect(parseBMS('#00111:01').bms.keyMode).toBeUndefined();
   });
 
-  test('a later line replaces an earlier one, and the object lines still parse', () => {
-    const json = parseBMS(['#4K', '#6K', '#WAV01 a.wav', '#00111:01'].join('\n'));
-    expect(json.bms.keyMode).toBe(6);
+  test.each([
+    ['#4K', '#6K'],
+    ['#6K', '#4K'],
+  ])('4K takes priority for %s then %s', (first, second) => {
+    const json = parseBMS([first, second, '#WAV01 a.wav', '#00111:01'].join('\n'));
+    expect(json.bms.keyMode).toBe(4);
     expect(json.events).toMatchObject([{ measure: 1, channel: '11', value: '01' }]);
     expect(json.metadata.extras).toEqual({});
   });

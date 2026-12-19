@@ -1,3 +1,4 @@
+import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 /**
  * Be-Music Fingerprint (`bmfp0`) — identifies a chart by what the player plays and sees in the lanes rather than by its
  * bytes. The normative definition is `docs/fingerprint-spec.md`; this module is its public API and the modules
@@ -61,7 +62,8 @@ export function createPlayFingerprintDocument(
   options: BeMusicFingerprintOptions,
 ): BeMusicPlayFingerprintDocument {
   return withEventTimes(() => {
-    const items = flattenItems(computeChartItems(json, bucketEvents(json.events)));
+    const played = normalizeQwilightKeyboard(json);
+    const items = flattenItems(computeChartItems(played, bucketEvents(played.events)));
     return assemblePlayDocument(items, resolveLaneModeExtension(options.chartPath));
   });
 }
