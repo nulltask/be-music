@@ -1235,14 +1235,14 @@ describe('the built-in screen’s categories', () => {
     expect(session.focused()).toMatchObject({ kind: 'chart', chart: { id: 'b' } });
   });
 
-  /** An empty library with the Registry's offer: `starter` and `newest` charts, the newest read further. */
-  const offered = (starter: number, newest: number, reading: { starter?: boolean; newest?: boolean } = {}) => ({
+  /** An empty library with the Registry's offer: `packages` Packages and `newest` charts, the newest read further. */
+  const offered = (packages: number, newest: number, reading: { packages?: boolean; newest?: boolean } = {}) => ({
     ...makeCollection([]),
     categories: {
       explore: {
-        starter: {
-          charts: Array.from({ length: starter }, (_, i) => makeChart(`s${i}`, 'reg')),
-          loading: reading.starter,
+        packages: {
+          packages: Array.from({ length: packages }, (_, i) => ({ label: `Pack ${i}`, charts: [], moreId: `p${i}` })),
+          loading: reading.packages,
         },
         newest: {
           charts: Array.from({ length: newest }, (_, i) => makeChart(`n${i}`, 'reg')),
@@ -1253,12 +1253,12 @@ describe('the built-in screen’s categories', () => {
     },
   });
 
-  it('opens an empty library on the starter set, listed while it is read, and keeps the place as it arrives', () => {
-    const { session, advance } = createSession({ policy, library: offered(0, 0, { starter: true, newest: true }) });
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Starter' });
-    expect(focusedTitle(advance(16))).toBe('Starter');
+  it('opens an empty library on the Packages, listed while it is read, and keeps the place as it arrives', () => {
+    const { session, advance } = createSession({ policy, library: offered(0, 0, { packages: true, newest: true }) });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Packages' });
+    expect(focusedTitle(advance(16))).toBe('Packages');
     session.setLibrary(offered(3, 0, { newest: true }));
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Starter' });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Packages' });
     // A library with charts in it opens on the root, as before.
     const { session: filled } = createSession({ policy });
     expect(filled.snapshot().folderPath).toEqual([]);
@@ -1304,6 +1304,25 @@ describe('the built-in screen’s categories', () => {
     advance(16);
     expect(more).toHaveBeenCalledTimes(2);
     expect(session.frame(48).entries.at(-1)).toMatchObject({ folder: { kind: 'loading' } });
+  });
+
+  it('asks for the charts of a Package once its folder is opened, and again when it is opened again', () => {
+    const more = vi.fn();
+    const { session, advance } = createSession({ policy, library: offered(2, 0), on: { more } });
+    advance(16);
+    expect(more).not.toHaveBeenCalled();
+    const open = () => {
+      session.restore({ folderPath: ['Discover the Registry', 'Packages', 'Pack 1'], cursors: [0, 0, 1, 0] });
+      advance(16);
+    };
+    open();
+    advance(16);
+    expect(more).toHaveBeenCalledExactlyOnceWith('p1');
+    // Its charts could not be read: opening it again asks again.
+    session.restore({ folderPath: ['Discover the Registry', 'Packages'], cursors: [0, 0, 1] });
+    advance(16);
+    open();
+    expect(more).toHaveBeenCalledTimes(2);
   });
 
   it('carries a chart over from another family’s tree', () => {

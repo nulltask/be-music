@@ -277,7 +277,7 @@ test("lists the Registry's offer apart from the library, and a subscribed chart 
   const rowId = (releaseId: string) => registryChartRowId(issuer, releaseId, summary.chartId);
   expect(
     store.offer({
-      starter: [{ issuer, entry }],
+      packages: new Map([['p1', [{ issuer, entry }]]]),
       newest: [
         { issuer, entry: other },
         { issuer, entry },
@@ -287,9 +287,9 @@ test("lists the Registry's offer apart from the library, and a subscribed chart 
   // Offered rows are not the library's, but are listed, in order, and played as any catalog row.
   expect(store.charts).toEqual([]);
   const offered = store.offeredCharts();
-  expect(offered.starter.map(({ id }) => id)).toEqual([rowId(entry.releaseId)]);
+  expect(offered.packages.get('p1')?.map(({ id }) => id)).toEqual([rowId(entry.releaseId)]);
   expect(offered.newest.map(({ id }) => id)).toEqual([rowId(other.releaseId), rowId(entry.releaseId)]);
-  expect(offered.newest[1]).toBe(offered.starter[0]);
+  expect(offered.newest[1]).toBe(offered.packages.get('p1')?.[0]);
   expect(store.needsLoading(offered.newest[0]!)).toBe(true);
   // A chart only offered does not stand in for one a release loaded in full.
   const folder = registryReleaseFolder({ releaseId: other.releaseId, track: other });
@@ -298,7 +298,7 @@ test("lists the Registry's offer apart from the library, and a subscribed chart 
   // Subscribing lists it in the library, as the same row; the offer still lists it.
   expect(store.replace([{ issuer, entry }])).toBe(true);
   expect(store.charts.map(({ id }) => id)).toEqual([rowId(entry.releaseId)]);
-  expect(store.offeredCharts().starter[0]).toBe(store.charts[0]);
+  expect(store.offeredCharts().packages.get('p1')?.[0]).toBe(store.charts[0]);
   expect(store.replace([{ issuer, entry }])).toBe(false);
 });
 

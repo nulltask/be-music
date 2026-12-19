@@ -113,25 +113,40 @@ describe('buildLibraryCategories', () => {
     const root = buildLibraryCategories({
       charts: [kept],
       favorites: NO_FAVORITES,
-      explore: { starter: { charts: [starter] }, newest: { charts: newest } },
+      explore: {
+        packages: {
+          packages: [
+            { label: 'Pack', charts: [starter] },
+            { label: 'Unread', charts: [], moreId: 'package:unread' },
+          ],
+        },
+        newest: { charts: newest },
+      },
       recentChartIds: ['new-2'],
       lampOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     const explore = byKind.get('explore');
-    expect(labels(explore?.folders)).toEqual([LABELS.exploreStarter, LABELS.exploreNewest]);
+    expect(labels(explore?.folders)).toEqual([LABELS.explorePackages, LABELS.exploreNewest]);
+    // A folder per Package, one not read yet too: it is read once opened.
+    expect(explore?.folders?.[0]?.folders).toEqual([
+      { label: 'Pack', kind: 'package', ordered: true, charts: [starter] },
+      { label: 'Unread', kind: 'package', ordered: true, charts: [], moreId: 'package:unread' },
+    ]);
     expect(explore?.folders?.[1]?.charts.map((chart) => chart.id)).toEqual(['new-1', 'new-2']);
     // The offer is not the library: neither the library nor its levels and records list it.
     expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['kept']);
     expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
     expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['new-2']);
-    // Without a starter set, only the newest releases are listed.
-    const withoutStarter = buildLibraryCategories({
+    // Without a Package, only the newest releases are listed.
+    const withoutPackages = buildLibraryCategories({
       charts: [],
       favorites: NO_FAVORITES,
-      explore: { starter: { charts: [] }, newest: { charts: newest } },
+      explore: { packages: { packages: [] }, newest: { charts: newest } },
     });
-    expect(labels(withoutStarter.find((folder) => folder.kind === 'explore')?.folders)).toEqual([LABELS.exploreNewest]);
+    expect(labels(withoutPackages.find((folder) => folder.kind === 'explore')?.folders)).toEqual([
+      LABELS.exploreNewest,
+    ]);
   });
 
   test("lists the offer's parts while they are read, in their own order, and the part read further", () => {
@@ -139,11 +154,11 @@ describe('buildLibraryCategories', () => {
     const root = buildLibraryCategories({
       charts: [],
       favorites: NO_FAVORITES,
-      explore: { starter: { charts: [], loading: true }, newest: { charts: newest, moreId: 'newest' } },
+      explore: { packages: { packages: [], loading: true }, newest: { charts: newest, moreId: 'newest' } },
     });
-    const [starter, newer] = root.find((folder) => folder.kind === 'explore')?.folders ?? [];
-    // Read but not arrived yet, the starter set is listed, saying so.
-    expect(starter).toMatchObject({ label: LABELS.exploreStarter, charts: [], loading: { label: LABELS.loading } });
+    const [packages, newer] = root.find((folder) => folder.kind === 'explore')?.folders ?? [];
+    // Read but not arrived yet, the Packages are listed, saying so.
+    expect(packages).toMatchObject({ label: LABELS.explorePackages, charts: [], loading: { label: LABELS.loading } });
     expect(newer).toMatchObject({ label: LABELS.exploreNewest, ordered: true, moreId: 'newest' });
     expect(newer?.loading).toBeUndefined();
   });

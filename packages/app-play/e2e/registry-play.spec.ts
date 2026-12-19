@@ -63,6 +63,27 @@ test(
   },
 );
 
+test(
+  "an empty library opens on the Registry's Packages, whose charts are listed to try",
+  SMOKE,
+  async ({ player, page }) => {
+    const registry = await mockRegistry(page, { offersPackage: true });
+    // Without the Bemuse server listed by default, there is nothing to play.
+    await player.open({ 'be-music.bemuse-server-urls': '[]' });
+    await player.waitFor((state) => state.cursor?.bar?.title === 'Packages', 'the Packages folder');
+    await player.key('Enter');
+    await player.waitFor((state) => state.cursor?.bar?.title === PACKAGE_NAME, 'the Package');
+    await player.key('Enter');
+    const opened = await player.waitFor(
+      (state) => state.cursor?.bar?.title === FIRST.title,
+      "the Package's first chart",
+    );
+    expect(opened.cursor?.folderPath).toEqual(['Discover the Registry', 'Packages', PACKAGE_NAME]);
+    // Listing a Package reads its catalog, not its charts.
+    expect(registry.fileReads()).toBe(0);
+  },
+);
+
 for (const { locale, notFound, down, close, retry } of [
   { locale: 'en-US', notFound: 'does not exist', down: 'Try again later', close: 'Close', retry: 'Try again' },
   { locale: 'ja-JP', notFound: '存在しない', down: 'あとでもう一度', close: '閉じる', retry: '再試行' },

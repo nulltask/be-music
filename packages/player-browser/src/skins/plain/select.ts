@@ -570,6 +570,8 @@ function describeFolderSize(folder: LibraryFolder): string {
   if (folder.kind === 'loading' || folder.kind === 'section') return '';
   if (folder.loading !== undefined) return folder.loading.label;
   if (folder.count !== undefined) return browseEntryCount({ kind: 'folder', folder }) ?? '';
+  // A folder read once it is opened has no size to show yet.
+  if (folder.moreId !== undefined && browseEntryCount({ kind: 'folder', folder }) === '') return '';
   if (folder.folders !== undefined) return `${folder.folders.length} folders`;
   return folder.courses !== undefined ? `${folder.courses.length} courses` : `${folder.charts.length} charts`;
 }

@@ -14,7 +14,7 @@
  *   slide, the folder's cue with it; beatoraja plays the folder's cue alone.
  * - **The tree.** The LR2 and beatoraja screens keep their own folders (`libraryRootFolders`); the built-in screen lists
  *   the library by category (`buildLibraryCategories`), searching the whole library from any folder. With nothing in
- *   the library yet, it opens on the Registry's offer, its starter set under the cursor.
+ *   the library yet, it opens on the Registry's offer, its Packages under the cursor.
  */
 
 import {
@@ -113,7 +113,7 @@ export function openLibrary(
 /**
  * The categories' browse state over a library with nothing to play (no chart, and no Bemuse server whose charts are
  * on their way; difficulty tables list only charts the library has): inside the Registry's offer (`explore`), on its
- * first part, the starter set when there is one, so a new player has something to play. Listed while it is read, it is
+ * first part, its Packages when there are any, so a new player has something to play. Listed while it is read, it is
  * there from the first screen, and the cursor does not jump when it arrives.
  */
 function openOffer(library: Library, state: BrowseState): BrowseState {

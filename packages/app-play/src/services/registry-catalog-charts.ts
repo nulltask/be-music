@@ -58,10 +58,10 @@ export class RegistryCatalogCharts {
   private listed = new Map<string, CatalogChartLoad>();
   private readonly pending = new WeakMap<LibraryChart, CatalogChartLoad>();
   private subscribed: readonly OfferedEntry[] = [];
-  private offered: RegistryOffer = { starter: [], newest: [] };
+  private offered: RegistryOffer = { packages: new Map(), newest: [] };
   /** The rows only the Registry's offer lists: they are tried, never part of the library ({@link charts}). */
   private offeredOnly = new Set<string>();
-  private offerOrder: { starter: string[]; newest: string[] } = { starter: [], newest: [] };
+  private offerOrder: { packages: Map<string, string[]>; newest: string[] } = { packages: new Map(), newest: [] };
   /** The entries of the charts the player keeps outside the library: favourited or played lately. */
   private kept: readonly OfferedEntry[] = [];
   private keptOrder: string[] = [];
@@ -77,12 +77,13 @@ export class RegistryCatalogCharts {
   }
 
   /**
-   * The rows of the Registry's offer, in its order: a chart the library lists too is the library's row. They are
+   * The rows of the Registry's offer, those of each Package by its ID, in their order: a chart the library lists too is the library's row. They are
    * listed apart from the library (`LibraryCategorySources.explore`).
    */
-  public offeredCharts(): { starter: LibraryChart[]; newest: LibraryChart[] } {
+  public offeredCharts(): { packages: Map<string, LibraryChart[]>; newest: LibraryChart[] } {
     const rows = (ids: readonly string[]) => ids.flatMap((id) => this.listed.get(id)?.row ?? []);
-    return { starter: rows(this.offerOrder.starter), newest: rows(this.offerOrder.newest) };
+    const { packages, newest } = this.offerOrder;
+    return { packages: new Map([...packages].map(([id, order]) => [id, rows(order)])), newest: rows(newest) };
   }
 
   /** The rows of the charts the player keeps ({@link keep}): a chart the library lists too is the library's row. */
@@ -178,15 +179,15 @@ export class RegistryCatalogCharts {
   private relist(): boolean {
     const listed = new Map<string, CatalogChartLoad>();
     const order = {
-      starter: [] as string[],
+      packages: new Map([...this.offered.packages.keys()].map((id) => [id, [] as string[]])),
       newest: [] as string[],
       kept: [] as string[],
       tables: [] as string[],
       search: [] as string[],
     };
-    const sections = [
+    const sections: { entries: readonly OfferedEntry[]; order?: string[] }[] = [
       { entries: this.subscribed },
-      { entries: this.offered.starter, order: order.starter },
+      ...[...this.offered.packages].map(([id, entries]) => ({ entries, order: order.packages.get(id)! })),
       { entries: this.offered.newest, order: order.newest },
       { entries: this.kept, order: order.kept },
       { entries: this.tableEntries, order: order.tables },
@@ -258,11 +259,11 @@ export class RegistryCatalogCharts {
     changed ||=
       offeredOnly.size !== this.offeredOnly.size ||
       [...offeredOnly].some((id) => !this.offeredOnly.has(id)) ||
-      order.starter.join() !== this.offerOrder.starter.join() ||
+      [...order.packages].join() !== [...this.offerOrder.packages].join() ||
       order.newest.join() !== this.offerOrder.newest.join();
     changed ||= order.kept.join() !== this.keptOrder.join();
     this.offeredOnly = offeredOnly;
-    this.offerOrder = { starter: order.starter, newest: order.newest };
+    this.offerOrder = { packages: order.packages, newest: order.newest };
     this.keptOrder = order.kept;
     this.searchOrder = order.search;
     return changed;
