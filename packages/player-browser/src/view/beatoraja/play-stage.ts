@@ -1,3 +1,4 @@
+import { mountOverflow } from './play/overflow.ts';
 import { isScratch } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../shared/judge-area.ts';
 import type { KeyBoundBGAFrame, BmsonBGAFrame } from '@be-music/player-engine/display';
@@ -112,6 +113,7 @@ export type BeatorajaPlayLayerClock = BeatorajaNoteClock & {
 export class BeatorajaPlayStage {
   private readonly stage: BeatorajaSkinStage;
   private readonly noteLayer: BeatorajaNoteLayer;
+  private overflow?: ReturnType<typeof mountOverflow>;
   private readonly markerLayer: BeatorajaMarkerLayer;
   private readonly guideLayer = new Container({ label: 'bpm-guide', eventMode: 'none' });
   private readonly guidePool = new ChildPool(this.guideLayer);
@@ -212,13 +214,15 @@ export class BeatorajaPlayStage {
       chartOptionProgram: bga.chartOptionProgram,
       skinConfigOps: this.skinConfigOps,
     });
-    // An overflowing BGA covers the skin's decorations; the notes and what the skin draws after them stay on top.
-    view.container.addChildAt(
-      this.bgaLayer.container,
-      bga.overflow !== undefined
-        ? Math.max(view.bgaLayerInsertIndex, view.noteLayerInsertIndex)
-        : view.bgaLayerInsertIndex,
-    );
+    if (bga.overflow !== undefined) {
+      this.overflow = mountOverflow(
+        view.container,
+        this.markerLayer.container,
+        this.noteLayer.container,
+        this.bgaLayer.container,
+        view.laneCoverLayers,
+      );
+    } else view.container.addChildAt(this.bgaLayer.container, view.bgaLayerInsertIndex);
   }
 
   /** Plays the BGA's current video again after a pause (the play paused every video). */
@@ -280,7 +284,9 @@ export class BeatorajaPlayStage {
     const guideKinds = resolveShownGuideKinds(playback.bpmGuide, playback.bpmGuideKinds);
     const authored = this.noteLayer.getLaneBounds(context.activeOps, false);
     if (authored) lanes.setLaneHeight?.(authored.bottomY - authored.topY);
-    this.noteLayer.setLift(lanes.laneCover ? resolveLaneCover(lanes.laneCover).lift : 0);
+    const cover = lanes.laneCover ? resolveLaneCover(lanes.laneCover) : undefined;
+    this.noteLayer.setLift(cover?.lift ?? 0);
+    this.overflow?.update(view.width, authored, cover);
     view.update(context);
     this.guideLayer.visible =
       clock !== undefined &&
@@ -431,6 +437,8 @@ export class BeatorajaPlayStage {
   }
 
   public dispose(): void {
+    this.overflow?.dispose();
+    this.overflow = undefined;
     this.bgaLayer?.dispose();
     this.bgaLayer = undefined;
     this.noteLayer.dispose();
