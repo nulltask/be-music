@@ -275,13 +275,15 @@ export function courseEditBody(locale: Locale, input: CourseEditInput): PageCont
   return { crumbs, body };
 }
 
-/** A Course's public page: its stages, fingerprints, exports and the link that adds it to Be-Music Play. */
+/** A Course's public page: its stages, fingerprints, exports and the links that play it in Be-Music Play and add it there. */
 export function coursePublicBody(
   locale: Locale,
   input: {
     issuer?: string | undefined;
     course: CourseView;
     addURL: string;
+    /** Be-Music Play's link to the Course (`playCourseURL`). */
+    playURL: string;
     chartLinks?: ChartLinks;
     /** The Scoreboard's origin with its trailing slash (`scoreboardOrigin`), for the course's ranking. */
     scoreboardOrigin: string;
@@ -309,6 +311,7 @@ export function coursePublicBody(
       <p class="text-muted-foreground text-sm">${t.kinds[course.kind]} · ${t.revision(revision.revision)}</p>
       <p class="text-muted-foreground text-sm">${publisherAnchor(course.owner, input.issuer)}</p>
       <p class="flex flex-wrap items-center gap-3">
+        <a class="btn" href=${input.playURL} data-play>${actionIcon('Play')} ${browse.tryInPlay}</a>
         <a class="btn" data-variant="outline" href=${input.addURL} data-library="add"
           >${actionIcon('Plus')} ${browse.addCourse}</a
         >

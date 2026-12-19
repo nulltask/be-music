@@ -150,30 +150,35 @@ function trackRowActions(
         ? t.downloadOriginals(formatBytes(archive.size))
         : t.downloadCompact(formatBytes(archive.size));
   return html`${track.proxyUpload === true ? proxyUploadRowBadge(t, 'end') : nothing}${
-      archive === undefined
-        ? nothing
-        : html`<a
-            class="btn"
-            data-size="icon"
-            data-variant="outline"
-            href=${archive.url}
-            download
-            data-row-archive
-            aria-label=${downloadLabel}
-            data-tooltip=${downloadLabel}
-            data-align="end"
-            >${actionIcon('Download')}</a
-          >`
-    }${addButton(t.addTrack, track.addURL)}<a
-      class="btn"
-      data-size="icon"
-      href=${track.tryURL}
-      data-play
-      aria-label=${t.tryInPlay}
-      data-tooltip=${t.tryInPlay}
-      data-align="end"
-      >${actionIcon('Play')}</a
-    >`;
+    archive === undefined
+      ? nothing
+      : html`<a
+          class="btn"
+          data-size="icon"
+          data-variant="outline"
+          href=${archive.url}
+          download
+          data-row-archive
+          aria-label=${downloadLabel}
+          data-tooltip=${downloadLabel}
+          data-align="end"
+          >${actionIcon('Download')}</a
+        >`
+  }${addButton(t.addTrack, track.addURL)}${playButton(t.tryInPlay, track.tryURL)}`;
+}
+
+/** A row's button that opens what it lists in Be-Music Play. */
+function playButton(label: string, href: string): TemplateResult {
+  return html`<a
+    class="btn"
+    data-size="icon"
+    href=${href}
+    data-play
+    aria-label=${label}
+    data-tooltip=${label}
+    data-align="end"
+    >${actionIcon('Play')}</a
+  >`;
 }
 
 /** A list page's URL with its search and cursor; an empty search and the first page add nothing. */
@@ -429,21 +434,21 @@ export function packageListBody(
   });
 }
 
-/** A published Course's row end: its stage count, its exports in a menu, and the button that adds it. */
-function courseRowEnd(t: BrowseText, course: CourseView & { addURL: string }): TemplateResult {
+/** A published Course's row end: its stage count, its exports in a menu, and the buttons that add and play it. */
+function courseRowEnd(t: BrowseText, course: CourseView & { addURL: string; playURL: string }): TemplateResult {
   const exports = courseExports(course);
   return html`<span class="text-muted-foreground"
       >${t.count.stages(course.currentRevision!.definition.stages.length)}</span
-    >${exports.length === 0 ? nothing : downloadMenu(t, `download-course-${course.id}`, exports)}${addButton(t.addCourse, course.addURL)}`;
+    >${exports.length === 0 ? nothing : downloadMenu(t, `download-course-${course.id}`, exports)}${addButton(t.addCourse, course.addURL)}${playButton(t.tryInPlay, course.playURL)}`;
 }
 
 /**
- * A Course's row in a list: its kind, owner and when it was last published, then its stages, exports and the button that adds it.
+ * A Course's row in a list: its kind, owner and when it was last published, then its stages, exports and the buttons that add and play it.
  * On its owner's page (`publisherId`) the owner is left out.
  */
 export function courseRow(
   locale: Locale,
-  course: CourseView & { addURL: string },
+  course: CourseView & { addURL: string; playURL: string },
   issuer?: string,
   publisherId?: string,
 ): TemplateResult {
@@ -464,7 +469,7 @@ export function courseRow(
 /** `/courses`: the public Courses and dan certifications, with a search; an author's own follow below. */
 export function courseListBody(
   locale: Locale,
-  input: ListState & { items: (CourseView & { addURL: string })[] },
+  input: ListState & { items: (CourseView & { addURL: string; playURL: string })[] },
 ): TemplateResult {
   const t = browseText(locale);
   const text = courseText(locale);
@@ -617,7 +622,7 @@ export interface PublicPageInput {
   /** What a Publisher publishes besides its tracks. */
   publications?: {
     packages: (PackageView & PackageRowActions)[];
-    courses: (CourseView & { addURL: string })[];
+    courses: (CourseView & { addURL: string; playURL: string })[];
     tables: TableView[];
   };
   kind: 'artist' | 'team' | 'package';
