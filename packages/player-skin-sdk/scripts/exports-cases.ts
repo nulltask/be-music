@@ -561,6 +561,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveChartStats(BENCH_SONG);
     },
   });
+  define('player-skin-sdk.describeChartUnavailability', {
+    run: () => {
+      skinSdkAPI.describeChartUnavailability({ availability: 'unavailable', unavailableReason: 'taken-down' }, 'ja');
+    },
+  });
   define('player-skin-sdk.resolveChartTags', {
     run: () => {
       skinSdkAPI.resolveChartTags(BENCH_STATS);
