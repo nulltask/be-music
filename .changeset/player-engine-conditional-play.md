@@ -17,3 +17,5 @@ Apply LR2 negative-BPM reversals on the selected path, including when the choice
 Rebuild overlapping BPM and STOP changes on the selected path. In practice, keep the selected notes and move the end of the range and loop preview with the music.
 
 Check replay reversals against the branch choices and timing in the play fingerprint.
+
+Recalculate practice loops when a branch adds or removes a negative BPM. Keep BGM after the reversal silent when seeking.

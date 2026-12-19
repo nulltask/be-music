@@ -1,3 +1,4 @@
+import { firesBeforeTempoReversal } from '@be-music/chart-model';
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
 import { isConditionalSoundPlayed, resetConditionalPlay } from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
@@ -120,7 +121,10 @@ export function applySeek(
   // Resume only sounds belonging to the rebuilt choices.
   const resumeBackground = () =>
     session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
-      if (isConditionalSoundPlayed(session.conditional, sound.event.conditional, sound.seconds))
+      if (
+        firesBeforeTempoReversal(session.conditional?.reversal?.point, sound.seconds, sound.event.channel) &&
+        isConditionalSoundPlayed(session.conditional, sound.event.conditional, sound.seconds)
+      )
         audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
     });
   if (!session.conditional) resumeBackground();
@@ -128,6 +132,7 @@ export function applySeek(
   // the ones already due partway; a live play has no presses before the seek to sound.
   session.chainSounds.clear();
   session.tempoClock.rebase(nowMs, target);
+  if (!session.replay && session.reversalAnchor) session.reversalAnchor.seconds = Infinity;
   session.resetScore();
   resetPlayNotes(session.playbackChart);
   // The rebuilt judge takes the `#CONDITIONAL` blocks again as it passes them.
