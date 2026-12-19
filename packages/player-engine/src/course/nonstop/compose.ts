@@ -284,6 +284,11 @@ function stitchNonstopCourseAs(
   const assetPath = options.assetPath ?? ((_stage, _kind, path) => path);
   let resolved = stages.map((stage) => {
     let source = stage.chart;
+    if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 5 && source.bms.keyMode) {
+      const bms = { ...source.bms };
+      delete bms.keyMode;
+      source = { ...source, bms };
+    }
     // Historical stitching predates HDX LONGMODE, including BMS stages in mixed bmson courses.
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.sourceFormat === 'bms') {
       const mode = source.bms.lnMode;
@@ -312,12 +317,15 @@ function stitchNonstopCourseAs(
   // BMS has one global LNMODE. Version 3 uses per-note bmson types when a BMS stage needs CN/HCN.
   const asBmson =
     !lrxOutput &&
-    (bmsonOutput ||
+    (resolved[0]?.playVariant.startsWith('generic-') ||
+      bmsonOutput ||
       bmsonStage >= 0 ||
       ((options.stitch ?? NONSTOP_STITCH_VERSION) >= 3 &&
         resolved.some((stage) => stage.notes.some((note) => isHeldLongNote(note) && note.lnMode !== 1))));
   if (asBmson && bmsonStage < 0)
-    resolved = stages.map((stage) => resolveChart(stage.chart, stage.pms === true ? { chartPath: '.pms' } : {}));
+    resolved = resolved.map((stage, index) =>
+      resolveChart(stage.source, stages[index]!.pms === true ? { chartPath: '.pms' } : {}),
+    );
   const wavKeys = new NonstopKeyAllocator(asBmson);
   const bmpKeys = new NonstopKeyAllocator(asBmson);
   const keyBoundBGA: KeyBoundBGACue[] = [];

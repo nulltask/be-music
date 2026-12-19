@@ -482,11 +482,8 @@ export interface BMSExtensions {
   targetHash?: string;
   /** `#SOUNDFONT`: the SoundFont a `.bmd` chart asks for. */
   soundFont?: string;
-  /**
-   * `#4K` / `#6K` (Qwilight): the chart is a 4-key or 6-key chart without a scratch, written on the 7-key channels with
-   * the middle keys left out. The lanes in use still decide the lane mode.
-   */
-  keyMode?: 4 | 6;
+  /** Scratchless keyboard declared by Qwilight (`#4K` / `#6K`) or UE-style BMS (`#8K`). */
+  keyMode?: 4 | 6 | 8;
 }
 
 export interface BMSPreservation {

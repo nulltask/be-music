@@ -1,3 +1,4 @@
+import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 import { parseHDXLongNoteMode } from './hdx-long-note-mode.ts';
 import { isChartPlayOptionDeclaration } from './chart-play-options.ts';
 /**
@@ -123,6 +124,7 @@ interface ChartModel {
 
 export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension): ChartModel {
   const entries = json.bms.controlFlow;
+  if (!entries.length) json = normalizeQwilightKeyboard(json);
   const topBuckets = bucketEvents(json.events);
   const topItems = computeChartItems(json, topBuckets);
   if (entries.length === 0) {

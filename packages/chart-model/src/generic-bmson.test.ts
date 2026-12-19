@@ -118,3 +118,22 @@ test('rejects unsupported generic host variants explicitly', () => {
   for (const variant of ['generic-0', 'generic-71', 'generic-1.5'] as const)
     expect(() => getPlayModeLayouts(variant)).toThrow();
 });
+
+test.each([
+  [4, '15'],
+  [6, '19'],
+  [8, '19'],
+] as const)('preserves the empty columns of a sparse %iK BMS in bmson', (count, channel) => {
+  const body = '#BPM 120\n#WAV01 a.wav\n#001' + channel + ':01';
+  const source = parseChart('#' + count + 'K\n' + body, 'bms');
+  const converted = parseBmson(stringifyBmson(source));
+  const options = { chartPath: undefined };
+  expect(computePlayFingerprint(source, options)).toBe(computePlayFingerprint(resolveChart(source).source, options));
+  expect(computeChartFingerprint(source, options)).toBe(computePlayFingerprint(source, options));
+  expect(converted.bmson.info.modeHint).toBe('generic-' + count + 'keys');
+  expect(resolveChart(converted).notes.map((n) => n.channel)).toEqual(['1' + count]);
+  expect(computePlayFingerprint(source, { chartPath: undefined })).not.toBe(
+    computePlayFingerprint(parseChart(body, 'bms'), { chartPath: undefined }),
+  );
+  expect(() => stringifyBmson(parseChart('#' + count + 'K\n' + body + '\n#00221:01', 'bms'))).toThrow(/outside/);
+});

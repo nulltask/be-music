@@ -90,8 +90,8 @@ describe('stringifyBMS with KaleidBeat extensions', () => {
     expect(areBMSChartsEquivalent(withoutPreservation('#CNOBJ ZY'), withoutPreservation('#TITLE'))).toBe(false);
   });
 
-  test('writes #4K / #6K back from the kept lines and from the field', () => {
-    for (const mode of [4, 6] as const) {
+  test('writes #4K / #6K / #8K back from the kept lines and from the field', () => {
+    for (const mode of [4, 6, 8] as const) {
       const source = [`#${mode}K`, '#WAV01 a.wav', '#00111:01'].join('\n');
       expect(stringifyBMS(parseBMS(source)).trim().split('\n')).toEqual(source.split('\n'));
       expect(parseBMS(stringifyBMS(withoutPreservation(source))).bms.keyMode).toBe(mode);

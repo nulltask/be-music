@@ -210,7 +210,7 @@ function pushBMSExtensionLines(lines: string[], json: BeMusicJSON): void {
   if (typeof json.bms.player === 'number') {
     lines.push(`#PLAYER ${formatNumber(json.bms.player)}`);
   }
-  if (json.bms.keyMode === 4 || json.bms.keyMode === 6) {
+  if (json.bms.keyMode === 4 || json.bms.keyMode === 6 || json.bms.keyMode === 8) {
     lines.push(`#${json.bms.keyMode}K`);
   }
   if (typeof json.bms.pathWAV === 'string' && json.bms.pathWAV.length > 0) {
@@ -682,6 +682,7 @@ function isDedicatedBMSExtensionCommand(command: string): boolean {
     upper === 'VOLWAV' ||
     upper === 'DEFEXRANK' ||
     upper === 'PLAYER' ||
+    upper === '8K' ||
     upper === '4K' ||
     upper === '6K' ||
     upper === 'PATH_WAV' ||

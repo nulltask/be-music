@@ -18,6 +18,7 @@ export interface ChartPlayVariantInput {
   events: ReadonlyArray<{ channel: string }>;
   bms?: {
     player?: number;
+    keyMode?: 4 | 6 | 8;
   };
   /**
    * The bmson `mode_hint` (`json.bmson.info.modeHint`). The Keyboardmania and generic hints are authoritative — see
@@ -96,6 +97,7 @@ const _____SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filt
  *      `5` / `10` like beatoraja reads it (Be-Music decision, see docs/format-compat.md §5).
  */
 export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlayVariant {
+  if (chart.bms?.keyMode) return `generic-${chart.bms.keyMode}`;
   const genericKeys = resolveGenericBmsonKeyCount(chart.bmson?.info?.modeHint);
   if (genericKeys !== undefined) return `generic-${genericKeys}`;
   const keyboardHint = resolveKeyboardModeHint(chart.bmson?.info?.modeHint);

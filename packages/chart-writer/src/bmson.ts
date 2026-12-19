@@ -1,4 +1,4 @@
-import { resolveLandmineDamage, resolveLandmineDamageBase } from '@be-music/chart-model';
+import { resolveChart, resolveLandmineDamage, resolveLandmineDamageBase } from '@be-music/chart-model';
 import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source';
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
@@ -37,6 +37,14 @@ import { intrinsicWAVGains } from './wav-gain.ts';
 import { DEFAULT_BMSON_RESOLUTION, resolveExactBmsonResolution } from './bmson-output-resolution.ts';
 
 export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions = {}): string {
+  if (json.sourceFormat === 'bms' && json.bms.keyMode) {
+    const packed = resolveChart(json).source;
+    if (packed.events.length !== json.events.length)
+      throw new RangeError(
+        'The chart contains objects outside its declared keyboard. Export Be-Music JSON to keep them.',
+      );
+    json = packed;
+  }
   if (intrinsicWAVGains(json).length)
     throw new RangeError('Intrinsic WAV gain cannot be represented by bmson; export Be-Music JSON.');
   const resolution = resolveBmsonResolutionForOutput(json, options);

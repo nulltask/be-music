@@ -106,3 +106,42 @@ test('empty generic charts retain the declared binding count and display label',
     expect(resolveLaneDisplayMode([], { playVariant: `generic-${count}` })).toBe(`${count} KEY GENERIC`);
   }
 });
+
+test.each(['1245', '123589', '61234589'])('Qwilight packs %s without scratch or unused lanes', async (lanes) => {
+  const { parseBMS } = await import('@be-music/chart-parser');
+  const chart = parseBMS(
+    [
+      '#BPM 240',
+      '#' + lanes.length + 'K',
+      '#WAV01 a.wav',
+      ...Array.from('123456789', (lane, i) => '#00' + (i + 1) + '1' + lane + ':01'),
+    ].join('\n'),
+  );
+  const resolved = resolveChart(chart);
+  expect(resolved.playVariant).toBe('generic-' + lanes.length);
+  expect(resolved.notes.map((n) => [n.channel, n.seconds])).toEqual(
+    Array.from(lanes, (lane, i) => ['1' + (i + 1), Number(lane)] as const).sort((a, b) => a[1] - b[1]),
+  );
+  expect(chart.events).toHaveLength(9);
+  const script = resolved.notes.flatMap((note) => tap(note.seconds * 1000, note.channel));
+  const manual = await observePlay({ driver: 'manual', chart, script, options: { autoScratch: true } });
+  expect(manual.summary).toMatchObject({ perfect: lanes.length, poor: 0, total: lanes.length });
+  expect((await observePlay({ driver: 'auto', chart })).summary).toEqual(manual.summary);
+  expect(manual.replay?.chart.laneMode).toBe(lanes.length + ' KEY GENERIC');
+});
+
+test('NONSTOP keeps sparse 4K BMS lanes and reconstructs older rules without the declaration', async () => {
+  const { stitchNonstopCourse } = await import('../course/nonstop/compose.ts');
+  const { parseBMS } = await import('@be-music/chart-parser');
+  const chart = parseBMS('#BPM 120\n#4K\n#WAV01 a.wav\n#00115:01');
+  for (const [stitch, variant, channel] of [
+    [4, '5', '15'],
+    [5, 'generic-4', '14'],
+  ] as const) {
+    const result = stitchNonstopCourse([{ chart }], { connections: [], stitch });
+    if (!result.ok) throw new Error(result.reason);
+    const resolved = resolveChart(result.chart);
+    expect(resolved.playVariant).toBe(variant);
+    expect(resolved.notes[0]?.channel).toBe(channel);
+  }
+});
