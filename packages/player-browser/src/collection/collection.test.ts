@@ -781,3 +781,33 @@ describe('resolveChartAudioAsset', () => {
     expect(resolveChartAudioAsset(source, 'Song/main.bms', 'voice')).toBe(M4A_BYTES);
   });
 });
+
+test.each([false, true])('TARGETHASH locates one original chart for missing patch assets (ZIP %s)', async (zip) => {
+  const original = '#BPM 120\n#00111:01';
+  const hash = await computeSHA256Hex(new TextEncoder().encode(original));
+  const files: Record<string, string> = {
+    'Pack/Base/song.bms': original,
+    'Pack/Base/kick.ogg': 'audio',
+    'Pack/Base/bg.png': 'bg',
+    'Pack/Base/own.wav': 'other',
+    'Pack/Patch/own.wav': 'own',
+    'Pack/Patch/hard.bmc': '#TARGETHASH ' + hash.toUpperCase() + '\n#00112:01',
+  };
+  const load = () =>
+    loadChartCollectionFromFiles(
+      zip ? [makeZipFile('pack.zip', files)] : Object.entries(files).map(([path, value]) => makeFile(path, value)),
+    );
+  for (const duplicate of [false, true]) {
+    if (duplicate) files['Pack/Copy/copy.bms'] = original;
+    const { charts, sources } = await load();
+    const patch = charts.find((c) => c.chartPath.endsWith('hard.bmc'))!;
+    const source = sources.find((s) => s.id === patch.sourceId)!;
+    const path = patch.chartPath;
+    expect(resolveChartAudioAsset(source, path, 'own.wav')).toBe(source.files.get('Pack/Patch/own.wav'));
+    const sound = resolveChartAudioAsset(source, path, 'kick.wav');
+    expect(sound !== undefined).toBe(!duplicate);
+    expect(resolveChartAudioAssetCandidates(source, path, 'kick.wav')[0]?.entry).toBe(sound);
+    expect(resolveChartBGAAsset(source, path, 'bg.png')?.key).toBe(duplicate ? undefined : 'Pack/Base/bg.png');
+    expect(resolveChartAsset(source, path, 'bg.png') !== undefined).toBe(!duplicate);
+  }
+});
