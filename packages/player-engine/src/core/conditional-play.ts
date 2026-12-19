@@ -29,6 +29,8 @@ export interface ConditionalPlay {
   readonly auto: boolean;
   /** The note count `RATE` is measured against: the chart's notes with its `#DEFAULT` branches. */
   readonly noteCount: number;
+  /** Effective layout for heads judged before their block switched. */
+  earlyHeads?: Map<TimedPlayableNote, 'keep' | 'omit'>;
   /**
    * The branch each block took, by block, filled in as the play evaluates them. A replay gives them instead
    * ({@link forcedSelections}).
@@ -123,6 +125,7 @@ export function conditionalPlayValues(
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
   conditional.selections.fill(undefined);
+  conditional.earlyHeads?.clear();
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.event.conditional === undefined) return;
     if (isDormantConditionalTag(note.event.conditional, conditional.blocks)) {
@@ -207,7 +210,31 @@ function switchConditionalBlock(
       if (list !== undefined) hooks.retire(note, list);
     }
   };
-  for (const note of notes.scorableNotes) visit(note, 'scorable');
+  // A press inside the early window can precede the switch. Keep its original tail too.
+  const occupied = new Set<string>();
+  const slot = (note: TimedPlayableNote) => note.channel + '/' + note.beat;
+  for (const note of notes.scorableNotes) {
+    const tag = note.event.conditional;
+    if (
+      tag?.block !== blockIndex ||
+      tag.branch !== block.defaultBranch ||
+      note.seconds < block.seconds ||
+      !note.judged ||
+      note.conditionalHidden
+    )
+      continue;
+    occupied.add(slot(note));
+    (conditional.earlyHeads ??= new Map()).set(note, 'keep');
+  }
+  for (const note of notes.scorableNotes) {
+    if (conditional.earlyHeads?.has(note)) continue;
+    const tag = note.event.conditional;
+    if (tag?.block === blockIndex && tag.branch === branch && occupied.has(slot(note))) {
+      conditional.earlyHeads!.set(note, 'omit');
+      continue;
+    }
+    visit(note, 'scorable');
+  }
   for (const note of notes.landmineNotes) visit(note, 'landmine');
   for (const note of notes.invisibleNotes) visit(note, 'invisible');
   for (const note of notes.dummyNotes ?? []) visit(note, undefined);
