@@ -16,6 +16,7 @@ import {
   submitCourseToScoreboard,
   submitToScoreboard,
   type CourseScoreboardSubmission,
+  type ScoreboardRulesetResult,
   type ScoreboardSubmission,
 } from './scoreboard.ts';
 
@@ -338,6 +339,23 @@ describe('describeScoreboardResult', () => {
       'Scoreboard lr2: #4 / 20 · EX 1234 · new best EX / lamp · judged only up to the failure under beatoraja · not simulated under ____',
     );
   });
+  test('names the rulesets that keep an old replay out of their ranking (ADR 0063)', () => {
+    const legacy = {
+      ...result,
+      ruleset: '____' as const,
+      rank: 0,
+      players: 0,
+      outcome: 'legacy-long-notes' as const,
+    };
+    const describeUnder = (results: ScoreboardRulesetResult[], played: 'lr2' | '____') =>
+      describeScoreboardResult({ status: 'accepted', scoreId: 's', results }, played);
+    expect(describeUnder([result, legacy], 'lr2')).toBe(
+      'Scoreboard lr2: #4 / 20 · EX 1234 · new best EX / lamp · not ranked under ____: long notes judged by older rules',
+    );
+    // Played under the ruleset that does not rank it: the line gives a place it has, not the missing one.
+    expect(describeUnder([result, legacy], '____')).toContain('Scoreboard lr2: #4 / 20');
+    expect(describeUnder([legacy], '____')).toBe('Scoreboard: stored, not ranked (long notes judged by older rules)');
+  });
 });
 
 describe('describeSkippedSubmission', () => {
@@ -371,7 +389,7 @@ describe('course submissions', () => {
             laneMode: '7keys',
             lnMode: 1,
             judgeRank: { percent: 75 },
-            notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0 } },
+            notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
           ...(withUnreachedFingerprint && unreachedFingerprint !== undefined
             ? { chartFingerprint: unreachedFingerprint }

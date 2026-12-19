@@ -328,9 +328,11 @@ const en = {
     newBest: (parts: string) => ` · new best ${parts}`,
     notSimulated: (rulesets: string) => ` · not simulated under ${rulesets}`,
     truncated: (rulesets: string) => ` · judged only up to the failure under ${rulesets}`,
+    legacyLongNotes: (rulesets: string) => ` · not ranked under ${rulesets}: long notes judged by older rules`,
     lamp: 'lamp',
     unranked: {
       'bmson-total': 'bmson TOTAL 0 used no recovery',
+      'legacy-long-notes': 'long notes judged by older rules',
       tempo: 'a play at another tempo is practice',
       'course-stage': 'a course stage ranks with its course',
       'no-save': 'an option that saves no record was on',
@@ -857,9 +859,11 @@ const ja: typeof en = {
     newBest: (parts) => ` · 自己ベスト更新 ${parts}`,
     notSimulated: (rulesets) => ` · ${rulesets} では判定できません`,
     truncated: (rulesets) => ` · ${rulesets} では失敗した所までを判定`,
+    legacyLongNotes: (rulesets) => ` · ${rulesets} ではロングノートが旧ルールの判定のため順位なし`,
     lamp: 'ランプ',
     unranked: {
       'bmson-total': 'bmson の TOTAL 0 で回復なし',
+      'legacy-long-notes': 'ロングノートが旧ルールの判定です',
       tempo: '別のテンポでのプレイは練習です',
       'course-stage': 'コースの 1 ステージはコースといっしょに順位が付きます',
       'no-save': '記録を保存しないオプションを使いました',
