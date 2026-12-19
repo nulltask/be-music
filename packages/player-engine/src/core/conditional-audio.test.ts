@@ -161,7 +161,7 @@ test.each([false, true])('an early hit consumes the same slot across a branch sw
   for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
 });
 
-test('overlapping timing blocks keep shared notes on the default timeline', async () => {
+test('a persistent BPM change shifts the next block and shared notes', async () => {
   const source = parseBMS(
     [
       '#BPM 240',
@@ -190,7 +190,7 @@ test('overlapping timing blocks keep shared notes on the default timeline', asyn
     played.audio
       .filter((line) => line.includes(' schedule ') && line.includes('@3+0/1'))
       .map((line) => line.split(' ').at(-1)),
-  ).toEqual(['@3']);
+  ).toEqual(['@5']);
 });
 
 test.each([
@@ -230,4 +230,57 @@ test.each([
     '@' + a,
     '@' + (b + 0.5),
   ]);
+});
+
+test.each([
+  [120, 3, 6],
+  [480, 1.5, 2.25],
+])('a %i BPM choice moves the next decision, its STOP, audio and replay', async (bpm, boundary, end) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#BPM01 ' + bpm,
+      '#STOP01 96',
+      '#WAV01 a.wav',
+      '#WAV02 b.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00108:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=1',
+      '#00209:01',
+      '#00201:02',
+      '#DEFAULT',
+      '#00201:01',
+      '#ENDCONDITIONAL',
+      '#00111:0001',
+      '#00311:01',
+      '#00301:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { conditionalChart },
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+    script: [...tap((1 + boundary) * 500, '11'), ...tap(end * 1000, '11')],
+  });
+  expect(played.replay?.chart.conditionalBlocks?.[1]).toMatchObject({ branch: 0, timeUs: boundary * 1e6 });
+  expect(played.summary).toMatchObject({ perfect: 2, poor: 0 });
+  expect(
+    played.audio
+      .filter((line) => line.includes(' schedule ') && line.includes(' 01:'))
+      .map((line) => line.split(' ').at(-1)),
+  ).toEqual(['@' + boundary, '@' + end]);
+  const { parseReplay, serializeReplay, simulateReplay } = await import('../replay/index.ts');
+  const replay = parseReplay(serializeReplay(played.replay!));
+  const { verifyReplayChart } = await import('../replay/chart-verification.ts');
+  const { createPlayFingerprintDocument } = await import('@be-music/chart-model');
+  expect(verifyReplayChart(replay, createPlayFingerprintDocument(chart, { chartPath: 'chart.bmc' }))).toEqual({
+    status: 'verified',
+  });
+  for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
 });

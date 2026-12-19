@@ -44,13 +44,13 @@ function position(event: BeMusicEvent): number {
 }
 
 // A shared note needs only one branch tag if every previous choice has rejoined
-// the default clock before the next block. Otherwise keep the default shared timeline.
+// the default clock before the next block. Return undefined when subsequent decisions need a live clock.
 function timingIntervals(
   all: BeMusicJSON,
   blocks: readonly BMSConditionalBlock[],
   resolved: ResolvedChart,
   alternative: (block: number, branch: number) => ResolvedChart,
-): TimingInterval[] {
+): TimingInterval[] | undefined {
   if (
     Object.values(all.resources.bpm).some((value) => value < 0) ||
     Object.values(all.resources.stop).some((value) => value < 0)
@@ -82,7 +82,7 @@ function timingIntervals(
           Math.abs(timing.beatToSeconds(beat) - resolved.timing.beatToSeconds(beat)) > 1e-9 ||
           timing.bpmAtBeat(beat) !== resolved.timing.bpmAtBeat(beat)
         )
-          return [];
+          return undefined;
       }
     }
     intervals.push({ block, after, until });
@@ -105,7 +105,11 @@ export function addConditionalAlternatives(
   resolved: ResolvedChart,
   all: BeMusicJSON,
   options: ResolveChartOptions,
-): { chart: ResolvedChart; timings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>> } {
+): {
+  chart: ResolvedChart;
+  carry?: BeMusicJSON;
+  timings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
+} {
   const blocks = all.bms.conditionalBlocks;
   if (blocks === undefined || blocks.length === 0) return { chart: resolved };
   const cache = new Map<string, ResolvedChart>();
@@ -122,7 +126,9 @@ export function addConditionalAlternatives(
     cache.set(key, chart);
     return chart;
   };
-  const intervals = timingIntervals(all, blocks, resolved, resolveAlternative);
+  const plan = timingIntervals(all, blocks, resolved, resolveAlternative);
+  const carry = plan === undefined ? all : undefined;
+  const intervals = plan ?? [];
   const timings = new Map<number, Map<number, ResolvedChart['timing']>>();
   const defaults = <T extends { event: BeMusicEvent }>(items: readonly T[]): T[] =>
     items.map((item) => {
@@ -158,7 +164,18 @@ export function addConditionalAlternatives(
       const pick = <Item extends { event: BeMusicEvent }>(items: ReadonlyArray<Item>, into: Item[]): void => {
         for (const item of items) {
           const candidate = !interval ? item : tagInterval(item, interval, branch);
-          if (isAlternative(candidate.event)) into.push(candidate);
+          if (!isAlternative(candidate.event)) continue;
+          if (!carry) {
+            into.push(candidate);
+            continue;
+          }
+          // Keep all candidates in beat order on one clock until the first choice.
+          const endBeat = 'endBeat' in candidate ? candidate.endBeat : undefined;
+          into.push({
+            ...candidate,
+            seconds: resolved.timing.eventToSeconds(candidate.event),
+            ...(typeof endBeat === 'number' ? { endSeconds: resolved.timing.beatToSeconds(endBeat) } : {}),
+          });
         }
       };
       pick(alternative.notes, notes);
@@ -171,12 +188,13 @@ export function addConditionalAlternatives(
       added = true;
     }
   }
-  if (!added) return { chart: resolved };
+  if (!added) return { chart: resolved, carry };
   const byTime = (left: ResolvedNote, right: ResolvedNote): number =>
     (!intervals.length ? 0 : left.seconds - right.seconds) ||
     left.beat - right.beat ||
     (left.channel < right.channel ? -1 : left.channel > right.channel ? 1 : 0);
   return {
+    carry,
     timings: timings.size ? timings : undefined,
     chart: withChartOverrides(resolved, {
       notes: notes.sort(byTime),

@@ -472,7 +472,7 @@ beatoraja/0    1174   82.68%   AA   ...
 
 KaleidBeat の `#CONDITIONAL` ブロックを持つ譜面を全分岐付きでプレイしたときは、ブロックをファイル順に `chart.conditionalBlocks` に記録します。各ブロックは `timeUs`（ブロックの時刻）、`defaultBranch`（`#DEFAULT` の分岐の番号）、`branch`（プレイが採った分岐。ブロックを評価する前にプレイが終わったときは省きます）を持ちます。分岐のノーツには `conditional: { block, branch }` を付けます。どのシミュレーションも、印のないノーツ、ブロックの時刻より前の `#DEFAULT` のノーツ、その時刻以降はブロックが採った分岐（記録がなければ `#DEFAULT`）のノーツを判定し、ほかは判定しません。`chart.noteCount` は `#DEFAULT` の分岐を採った譜面で数え、譜面の検証はそのノーツをプレイドキュメントと照らし合わせます。`chart.conditionalLamp` は条件が読む `LAMP`、つまりプレイ開始時のプレイヤーのベスト記録のクリアランプです（`CLEAR_LAMPS` での番号）。別のルールセットで判定し直すときも、記録した分岐を使います。ルールは [KaleidBeat の拡張の `#CONDITIONAL`](./research/kaleidbeat-extensions.ja.md#conditional) にあります。リプレイのバージョンは `0` のままです。
 
-分岐前に判定したノートはタグを外して記録し、選択先の同じレーン・同じ拍のノートは省きます。保持中のロングノートは元の終端を使います。分岐で時刻が変わる共通ノートは分岐ごとの時刻とタグを記録します。既存の形式で表現できるため、版は変わりません。
+分岐前に判定したノートはタグを外して記録し、選択先の同じレーン・同じ拍のノートは省きます。保持中のロングノートは元の終端を使います。分岐で時刻が変わる共通ノートは分岐ごとの時刻とタグを記録します。後続の分岐時刻が変わる場合は実際の時刻を記録します。共通ノートの変更前後の時刻は、最初に既定以外を選んだブロックの分岐として記録します。既存の形式で表現できるため、版は変わりません。
 
 省略可能な `play.playerChartPlayOptions` は、それらのオプションのうち、譜面の `#OPTION` ではなくプレイヤーが選んだものを示します。形は `{ judge?, hellJudge?, notes? }` で、`judge` は `GOOD2BAD` か `GREAT2BAD`、`hellJudge` は `true`、`notes` は `DOUBLE`・`COPY`・`DBLCOPY` です。どれも `chart.chartPlayOptions` の値と同じでなければなりません。ここにプレイヤーの COPY か DBLCOPY があると、そのプレイは `no-save` になります（[play-options.ja.md](./play-options.ja.md)、[#1243](https://github.com/nulltask/be-music/issues/1243)）。
 

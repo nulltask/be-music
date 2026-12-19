@@ -4,6 +4,7 @@ import {
   buildChartOptionTimeline,
   compileChartOptions,
   compileChartPlayOptions,
+  createTimingResolver,
   createBeatAtSecondsResolverFromTimingResolver,
   isInvisibleNoteChannel,
   isLegacyChartPlayOptionProgram,
@@ -467,7 +468,7 @@ export async function prepareSessionChart(
       ),
     ),
   }));
-  const beatAtSeconds =
+  let beatAtSeconds =
     branchBeats.length === 0
       ? defaultBeat
       : (seconds: number) => {
@@ -484,6 +485,53 @@ export async function prepareSessionChart(
             }
           return defaultBeat(seconds);
         };
+  const all = playbackChart.conditionalTimeline;
+  if (conditional && all && !options.practice && !playbackChart.scrollModifierChanged) {
+    const blocks = all.bms.conditionalBlocks!;
+    const beats = blocks.map(({ measure }) =>
+      resolvedChart.beatResolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
+    );
+    let currentBeat = defaultBeat;
+    beatAtSeconds = (seconds) => currentBeat(seconds);
+    conditional.rebuildTiming = (index) => {
+      const timing =
+        index === undefined
+          ? resolvedChart.timing
+          : createTimingResolver({
+              ...all,
+              events: all.events.filter((event) => {
+                const tag = event.conditional;
+                return (
+                  !tag ||
+                  tag.branch === (conditional.selections[tag.block] ?? conditional.blocks[tag.block]!.defaultBranch)
+                );
+              }),
+            });
+      currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing);
+      for (const [i, block] of conditional.blocks.entries()) block.seconds = timing.beatToSeconds(beats[i]!);
+      let end = 0;
+      const from = index === undefined ? -Infinity : beats[index]!;
+      for (const notes of [
+        playbackChart.notes,
+        playbackChart.landmineNotes,
+        playbackChart.invisibleNotes,
+        playbackChart.dummyNotes ?? [],
+      ]) {
+        for (const note of notes) {
+          if (note.beat >= from && (index === undefined || 'mine' in note || !conditional.earlyHeads?.has(note))) {
+            note.seconds = timing.beatToSeconds(note.beat);
+            if ('endBeat' in note && note.endBeat !== undefined) note.endSeconds = timing.beatToSeconds(note.endBeat);
+          }
+          end = Math.max(end, ('endSeconds' in note ? note.endSeconds : undefined) ?? note.seconds);
+        }
+      }
+      for (const trigger of backgroundTriggers) {
+        trigger.seconds = timing.eventToSeconds(trigger.event);
+        end = Math.max(end, trigger.seconds);
+      }
+      conditional.endSeconds = index === undefined ? undefined : end;
+    };
+  }
   return {
     ...(conditional !== undefined ? { conditional } : {}),
     resolvedJSON,

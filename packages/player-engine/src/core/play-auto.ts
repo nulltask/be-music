@@ -70,7 +70,7 @@ export interface AutoPlayJudge extends PlayJudge {
  * them after each note here.
  */
 export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): AutoPlayJudge {
-  const { playbackChart, uiEnabled, writeOutput, wavResources, idBase, audioSession, totalSeconds } = session;
+  const { playbackChart, uiEnabled, writeOutput, wavResources, idBase, audioSession } = session;
   const { scorableNotes } = playbackChart;
   const config: AutoJudgeConfig = {
     ruleset: session.ruleset,
@@ -109,7 +109,14 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]
       .flatMap((note) => {
         if (!note.endSoundEvent || note.endSeconds === undefined) return [note];
-        const tail = { ...note, seconds: note.endSeconds, event: note.endSoundEvent, soundEvents: undefined };
+        const tail = {
+          ...note,
+          get seconds() {
+            return note.endSeconds!;
+          },
+          event: note.endSoundEvent,
+          soundEvents: undefined,
+        };
         tailSounds.set(tail, note);
         return [note, tail];
       })
@@ -188,7 +195,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     judgedThroughSeconds: (tick) => tick.nowSec,
     isSettled: () => noteKeysounds.done && isAutoJudgeSettled(autoJudge),
     isClosed: () => false,
-    finish: () => step({ kind: 'finish', totalSeconds }),
+    finish: () => step({ kind: 'finish', totalSeconds: session.totalSeconds }),
     settledThroughSeconds: () => judgedThroughSeconds,
     handOver: (nowSec) => ({
       fromSeconds: nowSec,

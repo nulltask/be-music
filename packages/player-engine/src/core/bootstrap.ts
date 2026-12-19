@@ -183,6 +183,7 @@ export interface PreparedPlaybackChartData {
   shadowedNotes?: TimedPlayableNote[];
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
+  conditionalTimeline?: BeMusicJSON;
   conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
 }
 
@@ -353,6 +354,7 @@ export function preparePlaybackChart(
 ): PreparedPlaybackChartData {
   // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
   // dormant until their block takes them (`conditional-play.ts`).
+  let conditionalTimeline: BeMusicJSON | undefined;
   let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
   if (options.conditionalChart !== undefined) {
     const alternatives = addConditionalAlternatives(resolved, options.conditionalChart, {
@@ -362,6 +364,7 @@ export function preparePlaybackChart(
       inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
     });
     resolved = alternatives.chart;
+    conditionalTimeline = alternatives.carry;
     conditionalTimings = alternatives.timings;
   }
   const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
@@ -678,6 +681,7 @@ export function preparePlaybackChart(
     inputTokenToChannels,
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
     resolvedChart: resolved,
+    ...(conditionalTimeline ? { conditionalTimeline } : {}),
     ...(conditionalTimings ? { conditionalTimings } : {}),
     ...(scrollAddition
       ? {
