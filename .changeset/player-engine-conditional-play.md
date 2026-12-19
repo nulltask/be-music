@@ -5,3 +5,5 @@
 Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, and a play given it (`PlayerOptions.conditionalChart`) evaluates each block at its chart position from the play's values (`conditionalLamp` supplies `LAMP`), plays the notes and sounds of the branch taken, and counts the chart with its `#DEFAULT` branches. The replay records each block and the branch it took (`chart.conditionalBlocks`, note `conditional` tags); re-judging, chart verification and replay playback (`conditionalSelections`) follow them, and `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played.
 
 Apply BPM and STOP changes across conditional blocks to later decisions, notes, sounds and beat position. Keep early hits and their long-note tails across branch switches so the same lane and beat cannot score twice.
+
+Refresh channel 99 text and the displayed play duration when a conditional choice changes the timeline.

@@ -284,3 +284,36 @@ test.each([
   });
   for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
 });
+
+test('the selected branch drives text and shifts the next text cue with its BPM', async () => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 tap.wav',
+      '#TEXT01 "base"',
+      '#TEXT02 "alternate"',
+      '#TEXT03 "next"',
+      '#CONDITIONAL 1',
+      '#WHEN AUTO==1',
+      '#00103:78',
+      '#00199:02',
+      '#DEFAULT',
+      '#00199:01',
+      '#ENDCONDITIONAL',
+      '#00299:03',
+      '#00311:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const texts = new Set<string>();
+  await observePlay({
+    driver: 'auto',
+    chart,
+    options: { conditionalChart },
+    onFrame: (frame) => {
+      if (frame.currentSeconds >= 1.1 && frame.currentSeconds < 2.9) texts.add(frame.chartText ?? '');
+      if (frame.currentSeconds >= 3.1) texts.add(frame.chartText ?? '');
+    },
+  });
+  expect([...texts]).toEqual(['alternate', 'next']);
+});

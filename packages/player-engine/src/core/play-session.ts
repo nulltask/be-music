@@ -6,6 +6,7 @@ import type { SecondPlayer } from './two-player.ts';
 import { buildAutoKeyBoundBGAInputs, KeyBoundBGAController } from './key-bound-bga.ts';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import {
+  resolveChart,
   buildKeyBoundBGATimeline,
   buildBmsonBGAEventTimeline,
   buildChartTextTimeline,
@@ -477,10 +478,12 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
   const { keyBoundBGA, bmsonBGA, chartText } = input.presentation;
   const { activeAudioEstimator, tempoClock, clockSource } = input;
   const freezeSeconds = resolvedChart.reversal?.seconds ?? Infinity;
-  return createUIFramePublisher({
+  const publish = createUIFramePublisher({
     uiEnabled: input.uiEnabled,
     uiSignals: input.uiSignals,
-    totalSeconds: input.totalSeconds,
+    get totalSeconds() {
+      return current()?.totalSeconds ?? input.totalSeconds;
+    },
     summary,
     notes: playbackChart.renderNotes,
     landmineNotes: playbackChart.landmineNotes,
@@ -528,6 +531,35 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
       };
     },
   });
+  const all = options.conditionalChart;
+  if (!all || (!chartText && !playbackChart.onConditionalTimeline)) return publish;
+  let revision = 0;
+  return (seconds, beat) => {
+    const conditional = current()?.conditional;
+    if (conditional && revision !== (conditional.revision ?? 0)) {
+      revision = conditional.revision ?? 0;
+      const events = all.events.filter(
+        ({ conditional: tag }) =>
+          !tag || tag.branch === (conditional.selections[tag.block] ?? conditional.blocks[tag.block]!.defaultBranch),
+      );
+      const active = resolveChart(
+        { ...all, events },
+        {
+          playVariant: resolvedChart.playVariant,
+          chartPath: options.laneModeExtension,
+          randomDraws: resolvedChart.randomDraws,
+        },
+      );
+      if (chartText) {
+        const timeline = buildChartTextTimeline(active.source, active.timing);
+        chartText.replaceTimeline(timeline);
+        const last = timeline.cues.at(-1)?.seconds;
+        if (last !== undefined) conditional.endSeconds = Math.max(conditional.endSeconds ?? 0, last);
+      }
+      playbackChart.onConditionalTimeline?.(active);
+    }
+    publish(seconds, beat);
+  };
 }
 
 /** LR2's automatic judge timing (`judgeTimingAutoAdjust`): what it adjusts, and when it runs. */
@@ -689,7 +721,10 @@ function createChartPresentation(
   const bmsonBGA = bmsonCues.length > 0 ? new BmsonBGAController(bmsonCues, freezeSeconds) : undefined;
   const textTimeline = buildChartTextTimeline(resolvedChart.source, resolvedChart.timing);
   const chartText =
-    options.chartTextStages !== undefined || textTimeline.cues.length || textTimeline.missText !== undefined
+    options.conditionalChart?.events.some((event) => event.channel === '99') ||
+    options.chartTextStages !== undefined ||
+    textTimeline.cues.length ||
+    textTimeline.missText !== undefined
       ? new ChartTextController(textTimeline, freezeSeconds, options.chartTextStages)
       : undefined;
   return {
