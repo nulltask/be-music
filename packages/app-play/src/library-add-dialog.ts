@@ -123,7 +123,7 @@ export interface LibraryAddActions {
   /** Imports a difficulty table and remembers its URL; whether it imported. */
   addTable(tableURL: string): Promise<boolean>;
   hasTable(tableURL: string): boolean;
-  /** After the dialog closes; `inLibrary` when its target was followed or added, before or in the dialog. */
+  /** After the dialog closes; `inLibrary` when its target was in it or added to it, before or in the dialog. */
   closed(inLibrary: boolean): void;
 }
 
@@ -223,7 +223,7 @@ async function listTarget(
 
 /**
  * The confirmation an add link opens (`/library/add?type=…&id=…`, docs/registry-spec.md §3.5 and §3.7): it shows the
- * target, and only its button changes anything. An Artist, Team, Package or Track is followed through the
+ * target, and only its button changes anything. An Artist, Team, Package or Track is added through the
  * Account (signed out, the dialog sends the player through sign-in and back); a Course joins the library's Courses, and a
  * difficulty table the tables in Options.
  */
