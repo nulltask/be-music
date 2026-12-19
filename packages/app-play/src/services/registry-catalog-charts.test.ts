@@ -5,7 +5,12 @@ import type { BMSReleaseManifestV0, CatalogChart, CatalogEntry } from '@be-music
 import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { expect, test, vi } from 'vite-plus/test';
 import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
-import { RegistryCatalogCharts, registryChartPathKeyOf, registryChartRowId } from './registry-catalog-charts.ts';
+import {
+  RegistryCatalogCharts,
+  registryChartPathKeyOf,
+  registryChartRowId,
+  takeLoadedChart,
+} from './registry-catalog-charts.ts';
 import { libraryChartReplaySlotTarget } from './replay-slots.ts';
 import { registryReleaseFolder, type RegistryReleaseFiles } from './registry-releases.ts';
 
@@ -72,6 +77,67 @@ test('lists chart summaries without downloading and loads only the activated cha
   store.replace([]);
   expect(store.charts).toEqual([]);
   await expect(store.load(chart)).rejects.toThrow('no longer listed');
+});
+
+test('shows what the chart file says once it is read, and logs where the catalog differs', async () => {
+  const song = new TextEncoder().encode(
+    '#TITLE Real\n#GENRE Trance\n#PLAYLEVEL 7\n#BPM 150\n#WAV01 a.wav\n#00111:01010101',
+  );
+  const listed: CatalogChart = {
+    ...summary,
+    title: 'Listed',
+    artist: 'Catalog Artist',
+    level: 5,
+    durationMs: 1000,
+    noteCount: { value: 9, algorithm: 'test' },
+    bpm: { initial: 120, min: 120, max: 120 },
+    sha256: sha256HexOfBytes(song),
+    md5: md5HexOfBytes(song),
+    chartFingerprint: computeChartFingerprint(parseBMSBytes(song), { chartPath: 'song/a.bms' }),
+  };
+  const songEntry = { ...entry, charts: [listed] };
+  const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
+  const file = new File([song], 'a.bms');
+  Object.defineProperty(file, 'webkitRelativePath', { value: `${folder}/${listed.sourcePath}` });
+  const store = new RegistryCatalogCharts(async () => ({
+    manifest: { charts: [listed] } as BMSReleaseManifestV0,
+    manifestDigest: entry.manifestDigest,
+    folder,
+    files: [file],
+    profileId: 'web',
+    chartFingerprints: new Map<string, string>(),
+    skipped: [],
+    warnings: [],
+  }));
+  store.replace([{ issuer, entry: songEntry }]);
+  const row = store.charts[0]!;
+  const id = row.id;
+  expect(row).toMatchObject({ title: 'Listed', playLevel: 5, bpm: 120, totalNotes: 9 });
+
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await store.load(row);
+    expect(JSON.stringify(warn.mock.calls)).toContain('noteCount 9, read 4');
+  } finally {
+    warn.mockRestore();
+  }
+  const read = { id, title: 'Real', artist: 'Catalog Artist', genre: 'Trance', bpm: 150, totalNotes: 4 };
+  expect(row).toMatchObject(read);
+  expect(String(row.playLevel)).toBe('7');
+  expect(row.catalogStats).toBeUndefined();
+
+  // Reading the catalog again does not put its values back.
+  expect(store.replace([{ issuer, entry: songEntry }])).toBe(false);
+  expect(row).toMatchObject(read);
+  expect(row.catalogStats).toBeUndefined();
+});
+
+test('finds no difference where the catalog gives no value or the same one', () => {
+  const chart = parseBMSBytes(new TextEncoder().encode('#TITLE One\n#BPM 150\n#WAV01 a.wav\n#00111:01'));
+  const row = new RegistryCatalogCharts(vi.fn());
+  row.replace([{ issuer, entry: { ...entry, charts: [{ ...summary, mode: '5' }] } }]);
+  const loaded = { ...row.charts[0]!, chart, title: 'One', bpm: 150, totalNotes: 1, playLevel: undefined };
+  expect(takeLoadedChart(row.charts[0]!, loaded, summary)).toEqual([]);
 });
 
 test('keeps optional selection metadata and refreshes it without downloading the chart', () => {
