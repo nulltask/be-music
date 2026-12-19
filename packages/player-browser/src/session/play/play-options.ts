@@ -1,4 +1,4 @@
-import type { BattleMode, LaneKeyOverrides, LR2ExtraLevel } from '@be-music/player-engine/lanes';
+import type { BattleMode, LaneKeyOverrides, LongNoteOverride, LR2ExtraLevel } from '@be-music/player-engine/lanes';
 /**
  * The options of a play session (`PlaySession`) and of its disposal: everything a host sets for a play, whichever family
  * draws it. `createPlayScene` takes them as its `settings`, `course`, `replay`, `preResolved`, `audio` and `on`.
@@ -224,13 +224,15 @@ export interface PlaySessionOptions {
   customJudge?: import('@be-music/player-engine/ruleset').BeatorajaCustomJudge;
   longNoteModifier?: import('@be-music/player-scene-model').PlayOptions['longNoteModifier'];
   longNoteRate?: number;
+  /** Long Note Override: every long note as one kind, under every ruleset; `'AUTO'` (default) keeps the chart's. */
+  longNoteOverride?: LongNoteOverride;
   sevenToNinePattern?: import('@be-music/player-engine/lanes').SevenToNinePattern;
   sevenToNineType?: import('@be-music/player-engine/lanes').SevenToNineType;
   battleMode?: BattleMode;
   dBattleScratch?: boolean;
   /** PRACTICE range and rules (`PlayerOptions.practice`), under every ruleset; set with `practice` so nothing is saved. */
   practiceRange?: import('@be-music/player-engine').PlayerOptions['practice'];
-  /** beatoraja LN MODE for charts whose long-note mode is undefined. */
+  /** beatoraja LN MODE for charts whose long-note mode is undefined, under every ruleset. */
   longNoteMode?: 'LN' | 'CN' | 'HCN';
   lr2ExtraMode?: boolean;
   lr2ExtraLevel?: LR2ExtraLevel;

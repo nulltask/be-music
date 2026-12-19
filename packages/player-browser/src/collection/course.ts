@@ -337,7 +337,8 @@ function songInformation(chartEntry: LibraryChart, resolved: ResolvedChart): Cou
     if (note.judgedZone === true) continue;
     const scratch = isScratchLaneForVariant(note.channel, variant);
     if (note.kind === 'ln') {
-      const count = (note.lnMode ?? resolved.lnMode) === 1 ? 1 : 2;
+      const mode = note.lnMode ?? resolved.lnMode;
+      const count = mode === 2 || mode === 3 ? 2 : 1;
       if (scratch) ls += count;
       else ln += count;
     } else if (scratch) s += 1;

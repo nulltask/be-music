@@ -81,7 +81,8 @@ export function computeBeatorajaChartDensityValues(chart: BeMusicJSON | Resolved
   if (!hasTimeline || lastTime < 0 || lastTime > MAX_ANALYSIS_DURATION_MS) return zero;
 
   // `SongInformation` walks a long note's end only outside LN mode (`#LNMODE` 1, or none with the LN type the song
-  // database reads with); `BMSModel.getTotalNotes` counts the end of a CN / HCN note.
+  // database reads with); `BMSModel.getTotalNotes` counts the end of a CN / HCN note. KaleidBeat's HLN, which beatoraja does not know, has no
+  // end to count, as an LN.
   const chartLNMode = resolved.lnMode;
   const objects: CountedObject[] = [];
   let totalNotes = 0;
@@ -93,8 +94,9 @@ export function computeBeatorajaChartDensityValues(chart: BeMusicJSON | Resolved
     if (note.kind === 'ln' && note.endSeconds !== undefined) {
       const endMs = toTimelineMs(note.endSeconds);
       objects.push({ ms, notes: 0, heldUntilMs: endMs });
-      totalNotes += (note.lnMode ?? chartLNMode) === 1 ? 1 : 2;
-      if (chartLNMode !== 1) objects.push({ ms: endMs, notes: 0 });
+      const mode = note.lnMode ?? chartLNMode;
+      totalNotes += mode === 2 || mode === 3 ? 2 : 1;
+      if (chartLNMode === 2 || chartLNMode === 3) objects.push({ ms: endMs, notes: 0 });
     } else {
       objects.push({ ms, notes: 1 });
       totalNotes += 1;

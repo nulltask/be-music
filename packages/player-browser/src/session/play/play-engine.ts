@@ -33,11 +33,11 @@ import type {
   ReplayViewState,
   ReplayOptionState,
 } from '@be-music/player-engine/replay';
+import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
   resolveDisplayedPoor,
   type GaugePick,
   type JudgmentKind,
-  type LongNoteStyle,
   type ScoreSummary,
 } from '@be-music/player-engine/ruleset';
 import {
@@ -97,6 +97,7 @@ export interface PlayEngineContext
       | 'lr2Gambol'
       | 'longNoteModifier'
       | 'longNoteRate'
+      | 'longNoteOverride'
       | 'sevenToNinePattern'
       | 'sevenToNineType'
       | 'battleMode'
@@ -216,7 +217,6 @@ export interface PlayEngineContext
   fastCount: number;
   slowCount: number;
   judgeWindows: BeMusicJudgeWindows | undefined;
-  longNoteStyle: LongNoteStyle | undefined;
   readonly longNotes: LongNoteTracker;
   readonly playMoments: PlayPresentation['playMoments'];
   pauseAllBGAVideos(): void;
@@ -502,6 +502,7 @@ export function resolveReplayRecording(
     | 'customJudge'
     | 'longNoteModifier'
     | 'longNoteRate'
+    | 'longNoteOverride'
     | 'sevenToNinePattern'
     | 'sevenToNineType'
     | 'battleMode'
@@ -579,6 +580,7 @@ export function resolveReplayRecording(
     customJudgeLongNoteMargin: options.customJudge?.longNoteMargin,
     longNoteModifier: options.longNoteModifier,
     longNoteRate: options.longNoteRate,
+    longNoteOverride: options.longNoteOverride,
     sevenToNinePattern: options.sevenToNinePattern,
     sevenToNineType: options.sevenToNineType,
     battleMode: options.battleMode,
@@ -784,6 +786,7 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
         ctx.options.replay?.play.longNoteModifier ??
         ctx.options.fixedArrangement?.play.longNoteModifier ??
         ctx.options.longNoteModifier,
+      longNoteOverride: resolvePlayedLongNoteOverride(ctx.options),
       scrollSection:
         ctx.options.replay?.play.scrollSection ??
         ctx.options.fixedArrangement?.play.scrollSection ??
@@ -1250,9 +1253,8 @@ function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUIComman
   }
 }
 
-/** Keeps the engine's long-note style and its judge windows (converted to ms) for the skin runtime. */
+/** Keeps the engine's judge windows (converted to ms) for the skin runtime. */
 function applyResolvedRuleset(ctx: PlayEngineContext, info: PlayerRulesetInfo): void {
-  ctx.longNoteStyle = info.longNoteStyle;
   ctx.judgeWindows = toBeMusicJudgeWindows(info.windows);
 }
 
