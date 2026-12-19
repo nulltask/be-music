@@ -10,7 +10,7 @@ import {
   type RecordPlayKind,
   type RecordSlot,
 } from '@be-music/player-engine/records';
-import { compileChartPlayOptions } from '@be-music/chart-model';
+import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
 import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
 import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
 
@@ -62,13 +62,38 @@ export function rulesetRecords<T>(
   return { get: (key) => records.get(rulesetRecordKey(ruleset, key)) };
 }
 
+type RecordChart = Pick<LibraryChart, 'chartPath'> & Partial<Pick<LibraryChart, 'chart'>>;
+const recordProfiles = new WeakMap<LibraryChart['chart'], { path: string; prefix: string }>();
+
+// Legacy records contain no layout or timing evidence. Leave them intact under the original key.
+function scoreProfile({ chart, chartPath }: RecordChart): string {
+  if (!chart?.events || !chart.bms) return '';
+  const cached = recordProfiles.get(chart);
+  if (cached?.path === chartPath) return cached.prefix;
+  const variant = resolveLibraryChartPlayVariant({ chart, chartPath });
+  const pedal = detectFootPedal(chart, variant, chartPath);
+  const conditional =
+    chart.bms.conditionalBlocks?.length ||
+    chart.bmson?.conditional?.blocks.length ||
+    chart.bms.controlFlow?.some((entry) => entry.kind === 'directive' && entry.command === 'CONDITIONAL');
+  const changed =
+    pedal ||
+    conditional ||
+    chart.bms.keyMode ||
+    resolveOptionWordFlags(chart).strictMine ||
+    chart.events.some(({ channel }) => ['SF', 'SG', 'SH', 'SI'].includes(channel));
+  const prefix = changed ? 'v1:' + (pedal ? 'fp' + pedal : variant) + ':' : '';
+  recordProfiles.set(chart, { path: chartPath, prefix });
+  return prefix;
+}
+
 /**
  * The key a play's result is recorded under — its chart's, under the judge ruleset the play ran under — or `undefined`
  * when the play leaves the records alone (`playKeepsRecord`): an auto play, a replay, a course stage (NONSTOP included —
  * the course keeps the record) and a play at another tempo (practice).
  */
 export function playRecordKey(
-  chartEntry: Pick<LibraryChart, 'chartPath'>,
+  chartEntry: RecordChart,
   chartSHA256: string | undefined,
   play: RecordedPlayKind & { course: boolean },
 ): string | undefined {
@@ -83,7 +108,7 @@ export function playRecordKey(
  * play at another tempo.
  */
 export function courseStageRecordKey(
-  chartEntry: Pick<LibraryChart, 'chartPath'>,
+  chartEntry: RecordChart,
   chartSHA256: string | undefined,
   play: RecordedPlayKind,
 ): string | undefined {
@@ -110,11 +135,10 @@ export function chartCopiesItself(chartEntry: LibraryChart): boolean {
  * when known (stable across sessions, machines, and file moves — the same hash the replays record), else its chart
  * path inside the dropped library.
  */
-export function chartBestRecordKey(
-  chartEntry: Pick<LibraryChart, 'chartPath'>,
-  chartSHA256: string | undefined,
-): string {
-  return chartSHA256 !== undefined && chartSHA256.length > 0 ? `sha256:${chartSHA256}` : `path:${chartEntry.chartPath}`;
+export function chartBestRecordKey(chartEntry: RecordChart, chartSHA256: string | undefined): string {
+  const sourceKey =
+    chartSHA256 !== undefined && chartSHA256.length > 0 ? `sha256:${chartSHA256}` : `path:${chartEntry.chartPath}`;
+  return scoreProfile(chartEntry) + sourceKey;
 }
 
 /**
