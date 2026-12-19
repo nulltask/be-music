@@ -465,7 +465,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (options.play.scrollModifierTimeline !== undefined)
         play.scrollModifierTimeline = options.play.scrollModifierTimeline.map((point) => ({ ...point }));
       if (options.play.scrollModifierChanged !== undefined)
-        play.scrollModifierChanged = options.play.scrollModifierChanged;
+        play.scrollModifierChanged = options.conditional?.scrollModifierChanged ?? options.play.scrollModifierChanged;
       if (options.play.mineModifier !== undefined) play.mineModifier = options.play.mineModifier;
       if (options.play.mineModifierChangeCount !== undefined)
         play.mineModifierChangeCount = options.play.mineModifierChangeCount;

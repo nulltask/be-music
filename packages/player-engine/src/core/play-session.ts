@@ -1,3 +1,4 @@
+import { applyBranchScroll } from './scroll-modifier.ts';
 import { BmsonBGAController } from './bmson-bga.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
 import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
@@ -570,7 +571,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
         if (!options.practice && last !== undefined)
           conditional.endSeconds = Math.max(conditional.endSeconds ?? 0, last);
       }
-      playbackChart.onConditionalTimeline?.(active);
+      playbackChart.onConditionalTimeline?.(applyBranchScroll(active, playbackChart));
     }
     publish(seconds, beat);
   };

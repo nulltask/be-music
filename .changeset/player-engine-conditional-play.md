@@ -21,3 +21,5 @@ Check replay reversals against the branch choices and timing in the play fingerp
 Recalculate practice loops when a branch adds or removes a negative BPM. Keep BGM after the reversal silent when seeking.
 
 Apply branch-specific CHANGEOPTION cues on the selected tempo map and save their effective times in replays.
+
+Keep conditional timing, playback and replay in sync with scroll REMOVE, ADD and SOFTLANDING. Record whether REMOVE changed the selected path.

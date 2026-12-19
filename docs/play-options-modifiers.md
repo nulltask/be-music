@@ -199,6 +199,8 @@ Under any ruleset, choose **Scroll** in the Options dialog: **OFF** (default), *
 
 Replays record `play.scrollModifier` and `play.scrollModifierChanged`, whether the chart actually changed: beatoraja assists REMOVE only when there was something to remove, and ADD sets no assist flag. ADD also records `play.scrollSection`, `play.scrollRate` and the effective `play.scrollModifierTimeline`, which a reopened replay uses instead of drawing again. beatoraja skins' scroll mode button (352) cycles OFF, REMOVE and ADD. Its record policy is in [Assist and record policy](./play-options.md#assist-and-record-policy).
 
+For dynamic KaleidBeat branches, Be-Music keeps the selected path’s audio and judgment times. REMOVE maps those times to beats at the initial BPM and preserves the LR2 reversal time. Its replay flag reflects changes removed on the selected path. ADD and SOFTLANDING reuse the recorded speeds at the same positions within measures, even when measure lengths change. This combination is a Be-Music policy. Practice excludes chart modifiers.
+
 Source: beatoraja 0.8.9 [`ScrollSpeedModifier`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/pattern/ScrollSpeedModifier.java). Tracked in [#739](https://github.com/nulltask/be-music/issues/739) and [#740](https://github.com/nulltask/be-music/issues/740).
 
 ## SOFTLANDING

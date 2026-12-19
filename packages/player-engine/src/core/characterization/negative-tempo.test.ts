@@ -113,7 +113,12 @@ test('the clock equaling the song deadline on activation leaves the stage open',
   expect(play.replay!.play.completedAtReversal).toBeUndefined();
 });
 
-test.each([true, false])('selected branch determines whether the LR2 reversal fires (%s)', async (reverse) => {
+test.each([
+  [true, 'OFF'],
+  [false, 'OFF'],
+  [true, 'REMOVE'],
+  [false, 'REMOVE'],
+] as const)('selected branch determines whether the LR2 reversal fires (%s, %s)', async (reverse, scrollModifier) => {
   const { resolvePlayChart } = await import('../play-chart.ts');
   const source = parseChart(
     [
@@ -137,7 +142,7 @@ test.each([true, false])('selected branch determines whether the LR2 reversal fi
   const live = await observePlay({
     driver: 'manual',
     chart,
-    options: { conditionalChart },
+    options: { conditionalChart, scrollModifier },
     audio: { writeAheadMs: 250, schedulesAhead: true },
     script: [...tap(1000, '11'), ...tap(4000, '12'), command(8000, { kind: 'interrupt', reason: 'escape' })],
   });
@@ -176,6 +181,7 @@ test.each([true, false])('selected branch determines whether the LR2 reversal fi
     chart,
     options: {
       conditionalChart,
+      scrollModifier,
       conditionalSelections: replay.chart.conditionalBlocks?.map((block) => block.branch),
       replayInputs: replay.inputs,
       replayInputSources: replay.play.inputSources,
