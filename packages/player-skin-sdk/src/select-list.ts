@@ -65,6 +65,7 @@ const ENTRY_COUNT_TEXT = {
     folders: (count: number) => `${count} folder${count === 1 ? '' : 's'}`,
     courses: (count: number) => `${count} course${count === 1 ? '' : 's'}`,
     charts: (count: number) => `${count} chart${count === 1 ? '' : 's'}`,
+    playable: (count: string) => `${count} playable`,
   },
   ja: {
     newCourse: 'コースを作る',
@@ -75,14 +76,16 @@ const ENTRY_COUNT_TEXT = {
     folders: (count: number) => `${count} フォルダ`,
     courses: (count: number) => `${count} コース`,
     charts: (count: number) => `${count} 譜面`,
+    playable: (count: string) => `遊べる ${count}`,
   },
 } as const satisfies Record<BeMusicLang, unknown>;
 
 /**
  * The count a row shows in place of a chart's facts, in `lang` (English by default): a folder's charts (or courses, for
  * a course folder, or folders, for a folder of folders), or a course's stages with how many are missing from the
- * collection (`random` for a random course, whose stages are drawn on start). A folder still being read shows its
- * loading text instead, and its loading bar nothing. `undefined` for a chart row.
+ * collection (`random` for a random course, whose stages are drawn on start). A folder with a `count`
+ * (a difficulty table or one of its levels) shows its charts and how many can be played (`40 charts · 12 playable`, or
+ * `12+` while more may turn out to be). A folder still being read shows its loading text instead, and its loading bar nothing. `undefined` for a chart row.
  */
 export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'): string | undefined {
   const text = ENTRY_COUNT_TEXT[lang];
@@ -99,6 +102,12 @@ export function browseEntryCount(entry: LibraryEntry, lang: BeMusicLang = 'en'):
   // nothing.
   if (entry.folder.kind === 'loading' || entry.folder.kind === 'section') return '';
   if (entry.folder.loading !== undefined) return entry.folder.loading.label;
+  const { count } = entry.folder;
+  if (count !== undefined) {
+    const charts = text.charts(count.total);
+    if (count.playable >= count.total) return charts;
+    return `${charts} · ${text.playable(`${count.playable}${count.partial === true ? '+' : ''}`)}`;
+  }
   const folders = entry.folder.folders?.length;
   if (folders !== undefined) return text.folders(folders);
   // Neither a NEW COURSE nor a RANDOM MIX bar is a course.
