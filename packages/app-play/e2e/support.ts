@@ -510,7 +510,7 @@ export class Player {
 
   /**
    * Goes up to the root of the select screen, then into the folder `label`: at the root on the LR2 and beatoraja
-   * screens, under its category on the built-in one (Sources › Local, Sources › Bemuse, or Courses).
+   * screens, under its category on the built-in one ({@link BUILT_IN_FOLDER_PARENTS}).
    */
   async openFolder(label: string): Promise<TestHookState> {
     const state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
@@ -585,7 +585,11 @@ export class Player {
 }
 
 /** Where the built-in select screen lists a folder the LR2 and beatoraja screens list at their root. */
-export const BUILT_IN_FOLDER_PARENTS = [['Sources', 'Local'], ['Sources', 'Bemuse'], ['Courses']] as const;
+export const BUILT_IN_FOLDER_PARENTS = [
+  ['Added from', 'Folders and servers', 'Local'],
+  ['Added from', 'Folders and servers', 'Bemuse'],
+  ['Courses'],
+] as const;
 
 /** The first bar at the root of the built-in select screen's list. */
 export const BUILT_IN_ROOT_TOP = 'Library';

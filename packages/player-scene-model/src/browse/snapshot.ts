@@ -115,7 +115,7 @@ function restoreBrowseBy(library: Library, snapshot: BrowseSnapshot): BrowseRest
 /**
  * Where the library's tree lists the folder `folderPath` leads to, as labels from the root: the first folder, in list
  * order, with the same label whose path and `folderPath` end alike (one is the other with folders before it), as the
- * built-in screen's `Sources › Local › Pack` for the LR2 screen's `Pack` and back. `undefined` when there is none.
+ * built-in screen's `Added from › Folders and servers › Local › Pack` for the LR2 screen's `Pack` and back. `undefined` when there is none.
  */
 export function locateLibraryFolder(library: Library, folderPath: readonly string[]): readonly string[] | undefined {
   const target = folderPath.at(-1);
