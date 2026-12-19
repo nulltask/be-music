@@ -14,6 +14,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.render-resolution': 'Render resolution',
   'be-music.compressor-tuning': 'Audio compressor tuning',
   'be-music.volumes': 'Volumes',
+  'be-music.lang': 'The language picked in the header or Help',
   'be-music.built-in-skin': 'The built-in skin',
   'be-music.skin-settings': 'Skin settings',
   'be-music.skin-effects': 'Skin effects',

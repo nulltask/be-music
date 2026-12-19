@@ -389,6 +389,18 @@ describe('author pages', () => {
     expect(editorHTML.match(/data-breadcrumbs/g)).toHaveLength(1);
   });
 
+  test('keeps the language picked with ?lang= for the next pages, and sets no cookie without a pick', async () => {
+    const picked = await registry.request('/terms?lang=ja');
+    const cookie = picked.headers.get('set-cookie');
+    expect(cookie).toContain('be-music-lang=ja; Path=/');
+    const next = await registry.request('/terms', { headers: { cookie: cookie!.split(';')[0]! } });
+    expect(await next.text()).toContain('<html lang="ja"');
+    expect(next.headers.get('set-cookie')).toBeNull();
+    for (const path of ['/terms', '/terms?lang=fr', '/v0/tracks?lang=ja']) {
+      expect((await registry.request(path)).headers.get('set-cookie')).toBeNull();
+    }
+  });
+
   test('accepts uploads started with the registration API under the displayed terms', async () => {
     const publisherId = await registry.artistOf('page-up');
     const terms = await registry.request('/terms', { headers: { 'accept-language': 'ja' } });

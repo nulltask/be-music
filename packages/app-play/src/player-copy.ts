@@ -1,14 +1,10 @@
 /**
  * User-facing copy for the web player. English is the reference. Japanese has the same shape.
- * The language follows the browser, and the Help language switch, the same way the Help panes do.
+ * Which language it starts in, and keeping a pick, are `player-language.ts`.
  * Product names (Scoreboard, LR2, beatoraja, Google, Discord) and ruleset tokens stay as they are.
  */
 
 export type PlayerLang = 'en' | 'ja';
-
-export function resolvePlayerLang(language: string | undefined): PlayerLang {
-  return language?.toLowerCase().startsWith('ja') ? 'ja' : 'en';
-}
 
 const en = {
   /** The built-in select screen's categories (`buildLibraryCategories`) and the folders of some of them. */
@@ -1191,11 +1187,6 @@ export function playerLang(): PlayerLang {
 
 export function playerText(): PlayerCopy {
   return CATALOGS[lang];
-}
-
-/** The language a browser reports, English when there is none (tests, workers). */
-export function detectPlayerLang(): PlayerLang {
-  return typeof navigator === 'undefined' ? 'en' : resolvePlayerLang(navigator.language);
 }
 
 /** Selects the document language and notifies the bindings that own localized content. */

@@ -2,14 +2,8 @@ import { html, nothing, render, type TemplateResult } from 'lit';
 // Virtual module produced by the `be-music:acknowledgements` Vite plugin (see `vite.config.ts`).
 import loadAcknowledgements, { type Acknowledgement } from 'virtual:acknowledgements';
 import { bindPlayerHeader } from './player-header.ts';
-import {
-  detectPlayerLang,
-  onPlayerLangChange,
-  playerLang,
-  playerText,
-  setPlayerLang,
-  type PlayerLang,
-} from './player-copy.ts';
+import { onPlayerLangChange, playerLang, playerText, setPlayerLang, type PlayerLang } from './player-copy.ts';
+import { startPlayerLanguage, storePlayerLanguage } from './player-language.ts';
 import { HelpKeyboard, type HelpKeyboardSource } from './ui/keyboard/help-keyboard.ts';
 import { releaseFocusOnClose } from './ui/dialog-focus.ts';
 
@@ -119,7 +113,7 @@ export function wireHelpModal(): void {
 function wireUsageLanguageSwitch(): void {
   const toggles = Array.from(document.querySelectorAll<HTMLButtonElement>('.help-lang-toggle'));
   const blocks = Array.from(document.querySelectorAll<HTMLElement>('.help-lang'));
-  const initial = detectPlayerLang();
+  const initial = startPlayerLanguage();
   if (toggles.length === 0 || blocks.length === 0) {
     setPlayerLang(initial);
     syncPublicBetaNotice(initial);
@@ -129,13 +123,17 @@ function wireUsageLanguageSwitch(): void {
   for (const toggle of toggles) {
     toggle.addEventListener('click', () => {
       const next = toggle.dataset.lang;
-      if (next === 'ja' || next === 'en') activate(next);
+      if (next === 'ja' || next === 'en') applyPlayerLanguage(next);
     });
   }
 }
 
-/** Switches Help, the Public Beta line and the shell copy together. The header's language menu uses this too. */
+/**
+ * Switches Help, the Public Beta line and the shell copy to the language the viewer picked, and keeps it for the next
+ * visit. The header's language menu uses this too.
+ */
 export function applyPlayerLanguage(lang: PlayerLang): void {
+  storePlayerLanguage(lang);
   activate(lang);
 }
 
