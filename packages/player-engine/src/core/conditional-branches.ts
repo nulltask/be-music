@@ -101,7 +101,7 @@ function timingIntervals(
     if (!event.conditional) continue;
     const block = event.conditional.block;
     const at = position(event);
-    if (at >= (blocks[block + 1]?.measure ?? Infinity)) return [];
+    if (at >= (blocks[block + 1]?.measure ?? Infinity)) return undefined;
     if (!['03', '08', '09'].includes(event.channel)) continue;
     if (at < blocks[block]!.measure) return [];
     starts.set(block, Math.min(at, starts.get(block) ?? Infinity));
@@ -145,6 +145,7 @@ export function addConditionalAlternatives(
   resolved: ResolvedChart,
   all: BeMusicJSON,
   options: ResolveChartOptions,
+  practice = false,
 ): {
   chart: ResolvedChart;
   carry?: BeMusicJSON;
@@ -178,7 +179,8 @@ export function addConditionalAlternatives(
     cache.set(key, chart);
     return chart;
   };
-  const plan = timingIntervals(all, blocks, resolved, resolveAlternative);
+  const intervalsForChart = timingIntervals(all, blocks, resolved, resolveAlternative);
+  const plan = practice && intervalsForChart?.length ? undefined : intervalsForChart;
   const carry = plan === undefined ? all : undefined;
   const intervals = plan ?? [];
   const timings = new Map<number, Map<number, ResolvedChart['timing']>>();

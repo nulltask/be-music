@@ -328,6 +328,7 @@ export async function createPlaySession(
     score,
     summary,
     get totalSeconds() {
+      if (options.practice) return chart.conditional?.endSeconds ?? totalSeconds;
       return Math.max(totalSeconds, chart.conditional?.endSeconds ?? 0);
     },
     speed,
@@ -561,7 +562,8 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
         const timeline = buildChartTextTimeline(active.source, active.timing);
         chartText.replaceTimeline(timeline);
         const last = timeline.cues.at(-1)?.seconds;
-        if (last !== undefined) conditional.endSeconds = Math.max(conditional.endSeconds ?? 0, last);
+        if (!options.practice && last !== undefined)
+          conditional.endSeconds = Math.max(conditional.endSeconds ?? 0, last);
       }
       playbackChart.onConditionalTimeline?.(active);
     }

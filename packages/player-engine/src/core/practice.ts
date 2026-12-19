@@ -179,11 +179,11 @@ export function createPracticeLoopPreviewNotes(
   return notes.map((note) => {
     const preview = Object.create(note) as TimedPlayableNote;
     Object.defineProperties(preview, {
-      beat: { value: note.beat + shift.beats, enumerable: true },
-      seconds: { value: note.seconds + shift.seconds, enumerable: true },
-      ...(note.endBeat !== undefined ? { endBeat: { value: note.endBeat + shift.beats, enumerable: true } } : {}),
+      beat: { get: () => note.beat + shift.beats, enumerable: true },
+      seconds: { get: () => note.seconds + shift.seconds, enumerable: true },
+      ...(note.endBeat !== undefined ? { endBeat: { get: () => note.endBeat! + shift.beats, enumerable: true } } : {}),
       ...(note.endSeconds !== undefined
-        ? { endSeconds: { value: note.endSeconds + shift.seconds, enumerable: true } }
+        ? { endSeconds: { get: () => note.endSeconds! + shift.seconds, enumerable: true } }
         : {}),
       judged: { value: false, writable: true, enumerable: true },
       visibleUntilBeat: { value: undefined, writable: true, enumerable: true },

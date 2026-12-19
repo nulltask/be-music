@@ -449,3 +449,47 @@ test.each([
   for (const ruleset of ['lr2', 'beatoraja'] as const)
     expect(simulateReplay(played.replay!, { ruleset }).judge.pgreat).toBe(2);
 });
+
+test.each([false, true])('overlapping BPM and STOP choices carry into shared audio (practice %s)', async (practice) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#STOP01 96',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00303:78',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#00209:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00411:01',
+      '#00401:01',
+      '#00712:01',
+    ].join('\n'),
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: {
+      judgeRuleset: 'beatoraja',
+      conditionalChart,
+      ...(practice
+        ? { practice: { startMs: 1000, endMs: 5000, startGauge: 20, gauge: 'NORMAL' as const, restBarsAfter: 0 } }
+        : {}),
+    },
+    script: [...tap(5500, '11')],
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+  });
+  expect(played.audio.some((line) => line.includes(' schedule 01:01@4') && line.endsWith('@5.5'))).toBe(true);
+  expect(played.summary?.perfect).toBe(1);
+  if (practice) {
+    expect(played.summary?.poor).toBe(0);
+    expect(played.endedAtMs).toBeGreaterThanOrEqual(7500);
+    expect(played.endedAtMs).toBeLessThan(11000);
+  }
+});
