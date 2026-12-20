@@ -6,13 +6,13 @@ import { openDatabase } from '../db/client.ts';
 import { isOn } from '../http/query.ts';
 import { countPlayers, loadRanking } from '../ranking.ts';
 import { loadChartFiles, loadPlayRanking, type ChartFile } from '../ranking-plays.ts';
-import { RankingList } from './components/lists.ts';
+import { RankingList, type RankingRivals } from './components/lists.ts';
 import { loadRivalHandles } from '../rivals.ts';
 import { Details, DistributionCard, Elsewhere, RegistryCard, Stats } from './components/cards.ts';
 import { registryChartTracks, registryOrigin, registryTrackURL } from '../registry.ts';
 import { EntityIcon } from './components/entity-icon.ts';
 import { chartsetHref, Filters, LocalTime, SectionHeading, Segmented, Toggle } from './components/basics.ts';
-import { loadChart, loadChartAliases, loadChartsetOf } from './data.ts';
+import { loadChart, loadChartAliases, loadChartsetOf, type PlayInfo } from './data.ts';
 import { externalLinks, type ChartAlias } from './external.ts';
 import { chartTitle, difficultyName, formatJudgeRank, formatLaneMode, RULESET_LABELS } from './format.ts';
 import { type Messages } from './i18n/index.ts';
@@ -36,6 +36,10 @@ import { DEVICE_CLASSES } from '../scores/device.ts';
 import { loadReplayStats } from '../replay-stats.ts';
 import { ReplayStatsCard } from './replay-stats.ts';
 import { loadChartStats } from './stats.ts';
+import type { Viewer } from './viewer.ts';
+
+/** The ranking a chart page lists: the kept personal bests, or the plays themselves. */
+type ChartRanking = Awaited<ReturnType<typeof loadPlayRanking>> | Awaited<ReturnType<typeof loadRanking>>;
 
 /** A chart's ranking, figures and details under the display ruleset. */
 export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
@@ -166,100 +170,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                 })
               : null
           }
-          <section class="space-y-3" aria-labelledby="ranking">
-            ${Segmented({ label: t.devices.title, options: [{ label: t.devices.all, href: withQuery(c, 'device', undefined), current: device === undefined }, ...DEVICE_CLASSES.map((value) => ({ label: t.devices[value], href: withQuery(c, 'device', value), current: device === value }))] })}
-            ${SectionHeading({
-              id: 'ranking',
-              note: !listed
-                ? undefined
-                : everyPlay
-                  ? t.count.plays('plays' in ranking ? Number(ranking.plays) : ranking.entries.length)
-                  : t.count.players(ranking.players),
-              children: html`${t.chart.ranking}`,
-            })}${Filters({
-              children: html`${Toggle(
-                {
-                  help: 'filters',
-                  label: t.filters.everyPlay,
-                  description: t.filters.everyPlayHelp,
-                  on: everyPlay,
-                  href: withQuery(c, 'every', everyPlay ? undefined : '1'),
-                },
-                messages,
-              )}${Toggle(
-                {
-                  help: 'filters',
-                  label: t.filters.assisted,
-                  description: t.filters.assistedHelp,
-                  on: assisted,
-                  href: withQuery(c, 'assisted', assisted ? undefined : '1'),
-                },
-                messages,
-              )}${Toggle(
-                {
-                  help: 'filters',
-                  label: t.filters.anonymous,
-                  description: t.filters.anonymousHelp,
-                  on: includeAnonymous,
-                  href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
-                },
-                messages,
-              )}${
-                viewer !== null && listed
-                  ? Toggle(
-                      {
-                        help: 'filters',
-                        label: t.filters.rivals,
-                        description: t.filters.rivalsHelp,
-                        on: rivalsOnly,
-                        href: withQuery(c, 'rivals', rivalsOnly ? undefined : '1'),
-                      },
-                      messages,
-                    )
-                  : null
-              }`,
-            })}${
-              files.length > 1
-                ? html`<div class="flex flex-wrap items-center gap-3">
-                    <span class="text-muted-foreground inline-flex items-center gap-0.5 text-xs"
-                      >${t.filters.file}${HelpTip(
-                        { topic: 'filters', label: t.filters.file, children: html`${t.filters.fileHelp}` },
-                        messages,
-                      )}</span
-                    >${Segmented({
-                      label: t.filters.chartFile,
-                      options: [
-                        {
-                          label: t.filters.allFiles,
-                          href: withQuery(c, 'file', undefined),
-                          current: fileSha256 === undefined,
-                        },
-                        ...files.map((file) => ({
-                          label: html`<span class="inline-flex items-baseline gap-1.5"
-                            ><span class="font-mono">${file.sha256.slice(0, 8)}</span
-                            ><span class="text-muted-foreground text-xs">${file.plays}</span></span
-                          >`,
-                          href: withQuery(c, 'file', file.sha256),
-                          current: file.sha256 === fileSha256,
-                          title: `SHA-256 ${file.sha256}${file.md5 !== null ? ` · MD5 ${file.md5}` : ''} · ${t.count.plays(file.plays)}`,
-                        })),
-                      ],
-                    })}
-                  </div>`
-                : null
-            }${RankingList(
-              {
-                entries: ranking.entries,
-                infos: infos,
-                noteCount: found.noteCount,
-                highlight: viewer?.handle,
-                everyPlay: everyPlay,
-                ...(rivals !== undefined ? { rivals } : {}),
-                ...(listed ? {} : { empty: viewer === null ? t.chart.notListedSignIn : t.chart.notListedEmpty }),
-              },
-              messages,
-            )}
-          </section>
+          ${ChartRankingSection({ c, device, listed, everyPlay, ranking, assisted, includeAnonymous, viewer, rivalsOnly, files, fileSha256, infos, noteCount: found.noteCount, rivals }, t, messages)}
           ${
             listed
               ? DistributionCard(
@@ -287,73 +198,215 @@ ${'<iframe src="' + embedURL.replaceAll('&', '&amp;') + '" title="Be-Music Score
                   >
                 </details>`
               : null
-          }${Details({
-            title: t.chart.details,
-            rows: known([
-              [
-                t.chart.rows.chartset,
-                filed === undefined
-                  ? '-'
-                  : html`<a
-                      class="inline-flex items-center gap-1 underline-offset-4 hover:underline"
-                      href=${chartsetHref(filed.id) ?? nothing}
-                      >${EntityIcon({ kind: 'chartset', size: 'sm' })}${filed.title}</a
-                    >`,
-              ],
-              [
-                t.chart.rows.package,
-                found.packType === 'included'
-                  ? t.chart.original
-                  : found.packType === 'additional'
-                    ? t.chart.addOn
-                    : '-',
-              ],
-              [t.chart.rows.genre, orDash(found.genre)],
-              [t.chart.rows.mode, formatLaneMode(found.laneMode)],
-              [t.chart.rows.notes, found.noteCount],
-              [t.chart.rows.total, orDash(found.total)],
-              [t.chart.rows.judgeRank, formatJudgeRank(found.judgeRank)],
-              // The LN mode means nothing on a chart without long notes. Charts registered before that was kept (null) still
-              // show it.
-              ...(found.hasLongNotes === false
-                ? []
-                : [
-                    [
-                      html`<span class="inline-flex items-center gap-0.5"
-                        >${t.chart.rows.lnMode}${HelpTip(
-                          {
-                            topic: 'long-notes',
-                            label: t.chart.rows.lnMode,
-                            children: html`${t.chart.rows.lnModeHelp}`,
-                          },
-                          messages,
-                        )}</span
-                      >`,
-                      isLongNoteMode(found.lnMode) ? t.lnModes[found.lnMode] : '-',
-                    ] satisfies [PageContent, PageContent],
-                  ]),
-              [t.chart.rows.format, found.sourceFormat === null ? '-' : found.sourceFormat.toUpperCase()],
-              [
-                t.chart.rows.randomOutcomes,
-                found.playFingerprints.length > 1
-                  ? t.chart.randomSeen(found.playFingerprints.length)
-                  : t.chart.noneSeen,
-              ],
-              [t.chart.rows.fingerprint, html`<span class="font-mono text-xs">${chartFingerprint}</span>`],
-              [
-                files.length > 1 ? t.chart.rows.files : t.chart.rows.file,
-                ChartFilesList({ files: files, aliases: aliases }, messages),
-              ],
-              [t.chart.rows.firstSeen, LocalTime({ at: found.createdAt.getTime() })],
-              [t.chart.rows.listed, found.status === 'listed' ? t.chart.listedYes : t.chart.listedNo],
-            ]),
-          })}${RegistryCard({ links: registryLinks, lead: messages.cards.registryChartLead }, messages)}${Elsewhere(
+          }${ChartDetails({ found, filed, chartFingerprint, files, aliases }, t, messages)}${RegistryCard({ links: registryLinks, lead: messages.cards.registryChartLead }, messages)}${Elsewhere(
             { links: elsewhere },
             messages,
           )}`,
       }),
     ),
   );
+}
+
+/** The ranking of a chart page: the device switch, its heading, the filters, the file switch and the list. */
+function ChartRankingSection(
+  props: {
+    c: PageContext<'/charts/:chartFingerprint'>;
+    device: (typeof DEVICE_CLASSES)[number] | undefined;
+    listed: boolean;
+    everyPlay: boolean;
+    ranking: ChartRanking;
+    assisted: boolean;
+    includeAnonymous: boolean;
+    viewer: Viewer | null;
+    rivalsOnly: boolean;
+    files: ChartFile[];
+    fileSha256: string | undefined;
+    infos: Map<string, PlayInfo>;
+    noteCount: number;
+    rivals: RankingRivals | undefined;
+  },
+  t: Messages,
+  messages: Messages,
+) {
+  const {
+    c,
+    device,
+    listed,
+    everyPlay,
+    ranking,
+    assisted,
+    includeAnonymous,
+    viewer,
+    rivalsOnly,
+    files,
+    fileSha256,
+    infos,
+    rivals,
+  } = props;
+  return html`<section class="space-y-3" aria-labelledby="ranking">
+    ${Segmented({ label: t.devices.title, options: [{ label: t.devices.all, href: withQuery(c, 'device', undefined), current: device === undefined }, ...DEVICE_CLASSES.map((value) => ({ label: t.devices[value], href: withQuery(c, 'device', value), current: device === value }))] })}
+    ${SectionHeading({
+      id: 'ranking',
+      note: !listed
+        ? undefined
+        : everyPlay
+          ? t.count.plays('plays' in ranking ? Number(ranking.plays) : ranking.entries.length)
+          : t.count.players(ranking.players),
+      children: html`${t.chart.ranking}`,
+    })}${Filters({
+      children: html`${Toggle(
+        {
+          help: 'filters',
+          label: t.filters.everyPlay,
+          description: t.filters.everyPlayHelp,
+          on: everyPlay,
+          href: withQuery(c, 'every', everyPlay ? undefined : '1'),
+        },
+        messages,
+      )}${Toggle(
+        {
+          help: 'filters',
+          label: t.filters.assisted,
+          description: t.filters.assistedHelp,
+          on: assisted,
+          href: withQuery(c, 'assisted', assisted ? undefined : '1'),
+        },
+        messages,
+      )}${Toggle(
+        {
+          help: 'filters',
+          label: t.filters.anonymous,
+          description: t.filters.anonymousHelp,
+          on: includeAnonymous,
+          href: withQuery(c, 'anonymous', includeAnonymous ? undefined : '1'),
+        },
+        messages,
+      )}${
+        viewer !== null && listed
+          ? Toggle(
+              {
+                help: 'filters',
+                label: t.filters.rivals,
+                description: t.filters.rivalsHelp,
+                on: rivalsOnly,
+                href: withQuery(c, 'rivals', rivalsOnly ? undefined : '1'),
+              },
+              messages,
+            )
+          : null
+      }`,
+    })}${
+      files.length > 1
+        ? html`<div class="flex flex-wrap items-center gap-3">
+            <span class="text-muted-foreground inline-flex items-center gap-0.5 text-xs"
+              >${t.filters.file}${HelpTip(
+                { topic: 'filters', label: t.filters.file, children: html`${t.filters.fileHelp}` },
+                messages,
+              )}</span
+            >${Segmented({
+              label: t.filters.chartFile,
+              options: [
+                {
+                  label: t.filters.allFiles,
+                  href: withQuery(c, 'file', undefined),
+                  current: fileSha256 === undefined,
+                },
+                ...files.map((file) => ({
+                  label: html`<span class="inline-flex items-baseline gap-1.5"
+                    ><span class="font-mono">${file.sha256.slice(0, 8)}</span
+                    ><span class="text-muted-foreground text-xs">${file.plays}</span></span
+                  >`,
+                  href: withQuery(c, 'file', file.sha256),
+                  current: file.sha256 === fileSha256,
+                  title: `SHA-256 ${file.sha256}${file.md5 !== null ? ` · MD5 ${file.md5}` : ''} · ${t.count.plays(file.plays)}`,
+                })),
+              ],
+            })}
+          </div>`
+        : null
+    }${RankingList(
+      {
+        entries: ranking.entries,
+        infos: infos,
+        noteCount: props.noteCount,
+        highlight: viewer?.handle,
+        everyPlay: everyPlay,
+        ...(rivals !== undefined ? { rivals } : {}),
+        ...(listed ? {} : { empty: viewer === null ? t.chart.notListedSignIn : t.chart.notListedEmpty }),
+      },
+      messages,
+    )}
+  </section>`;
+}
+
+/** The details card of a chart page: its chartset, package, header facts, fingerprint, files and dates. */
+function ChartDetails(
+  props: {
+    found: NonNullable<Awaited<ReturnType<typeof loadChart>>>;
+    filed: Awaited<ReturnType<typeof loadChartsetOf>>;
+    chartFingerprint: string;
+    files: ChartFile[];
+    aliases: ChartAlias[];
+  },
+  t: Messages,
+  messages: Messages,
+) {
+  const { found, filed, chartFingerprint, files, aliases } = props;
+  return Details({
+    title: t.chart.details,
+    rows: known([
+      [
+        t.chart.rows.chartset,
+        filed === undefined
+          ? '-'
+          : html`<a
+              class="inline-flex items-center gap-1 underline-offset-4 hover:underline"
+              href=${chartsetHref(filed.id) ?? nothing}
+              >${EntityIcon({ kind: 'chartset', size: 'sm' })}${filed.title}</a
+            >`,
+      ],
+      [
+        t.chart.rows.package,
+        found.packType === 'included' ? t.chart.original : found.packType === 'additional' ? t.chart.addOn : '-',
+      ],
+      [t.chart.rows.genre, orDash(found.genre)],
+      [t.chart.rows.mode, formatLaneMode(found.laneMode)],
+      [t.chart.rows.notes, found.noteCount],
+      [t.chart.rows.total, orDash(found.total)],
+      [t.chart.rows.judgeRank, formatJudgeRank(found.judgeRank)],
+      // The LN mode means nothing on a chart without long notes. Charts registered before that was kept (null) still
+      // show it.
+      ...(found.hasLongNotes === false
+        ? []
+        : [
+            [
+              html`<span class="inline-flex items-center gap-0.5"
+                >${t.chart.rows.lnMode}${HelpTip(
+                  {
+                    topic: 'long-notes',
+                    label: t.chart.rows.lnMode,
+                    children: html`${t.chart.rows.lnModeHelp}`,
+                  },
+                  messages,
+                )}</span
+              >`,
+              isLongNoteMode(found.lnMode) ? t.lnModes[found.lnMode] : '-',
+            ] satisfies [PageContent, PageContent],
+          ]),
+      [t.chart.rows.format, found.sourceFormat === null ? '-' : found.sourceFormat.toUpperCase()],
+      [
+        t.chart.rows.randomOutcomes,
+        found.playFingerprints.length > 1 ? t.chart.randomSeen(found.playFingerprints.length) : t.chart.noneSeen,
+      ],
+      [t.chart.rows.fingerprint, html`<span class="font-mono text-xs">${chartFingerprint}</span>`],
+      [
+        files.length > 1 ? t.chart.rows.files : t.chart.rows.file,
+        ChartFilesList({ files: files, aliases: aliases }, messages),
+      ],
+      [t.chart.rows.firstSeen, LocalTime({ at: found.createdAt.getTime() })],
+      [t.chart.rows.listed, found.status === 'listed' ? t.chart.listedYes : t.chart.listedNo],
+    ]),
+  });
 }
 
 /**

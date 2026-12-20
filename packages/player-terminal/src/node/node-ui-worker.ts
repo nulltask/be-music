@@ -38,6 +38,8 @@ void bootstrap().catch((error) => {
   throw error;
 });
 
+type WorkerBGARenderer = Awaited<ReturnType<typeof createBgaANSIRenderer>>;
+
 async function bootstrap(): Promise<void> {
   if (!port) {
     throw new Error('UI worker parent port is unavailable');
@@ -56,67 +58,7 @@ async function bootstrap(): Promise<void> {
   };
   port.on('message', handleAbortMessage);
 
-  const splitAfterIndex = resolveSplitAfterIndex(initData.laneBindings);
-  const lanes = initData.laneBindings.map((binding) => ({
-    channel: binding.channel,
-    key: binding.keyLabel,
-    isScratch: binding.isScratch,
-  }));
-  // The worker receives the chart over `postMessage`, so it resolves it again on its side.
-  const resolvedChart = resolveChart(initData.json);
-  const timingResolver = resolvedChart.timing;
-  const beatResolver = resolvedChart.beatResolver;
-  const measureLengths = new Map<number, number>();
-  for (const measure of initData.json.measures) {
-    const measureIndex = Math.max(0, Math.floor(measure.index));
-    if (typeof measure.length !== 'number' || !Number.isFinite(measure.length) || measure.length <= 0) {
-      continue;
-    }
-    measureLengths.set(measureIndex, measure.length);
-  }
-  const measureTimeline = createMeasureTimeline(initData.json, timingResolver, beatResolver);
-  const bpmTimeline = createBPMTimeline(initData.json, timingResolver);
-  const scrollTimeline = resolvedChart.scroll;
-  const speedTimeline = resolvedChart.speed;
-  const stopWindows = createStopBeatWindows(timingResolver).map((window) => ({
-    startSeconds: window.startSeconds,
-    endSeconds: window.endSeconds,
-  }));
-  // The resolved chart's bar lines: none when a bmson chart suppresses them with `lines: []`.
-  const measureBoundariesBeats = [...resolvedChart.barLines];
-
-  const tui = new PlayerTUI({
-    mode: initData.mode,
-    laneDisplayMode: initData.laneDisplayMode,
-    title: initData.json.metadata.title ?? 'Untitled',
-    artist: initData.json.metadata.artist,
-    genre: initData.json.metadata.genre,
-    player: initData.json.bms.player,
-    rank: resolveDisplayedJudgeRankValue(resolvedChart),
-    rankLabel: resolveDisplayedJudgeRankLabel(resolvedChart),
-    playLevel: resolveDisplayedPlayLevelValue(initData.json),
-    lanes,
-    speed: initData.speed,
-    highSpeed: initData.highSpeed,
-    visibleNotesLimit: initData.tuiVisibleNotesLimit,
-    noteHeight: initData.tuiNoteHeight,
-    judgeWindowMs: initData.judgeWindowMs,
-    showLaneChannels: initData.showLaneChannels,
-    randomPatternSummary: initData.randomPatternSummary,
-    bpmTimeline,
-    scrollTimeline,
-    speedTimeline,
-    stopWindows,
-    measureTimeline,
-    measureLengths,
-    measureBoundariesBeats,
-    splitAfterIndex,
-    stdinIsTTY: initData.stdinIsTTY,
-    stdoutIsTTY: initData.stdoutIsTTY,
-    useAlternateScreen: initData.useAlternateScreen,
-    terminalImageProtocol:
-      Boolean(initData.kittyGraphics) && supportsKittyGraphicsProtocol(process.env) ? 'kitty' : 'none',
-  });
+  const tui = createWorkerTUI();
 
   if (!tui.isSupported()) {
     postLog('warn', 'ui-worker.unsupported');
@@ -133,26 +75,7 @@ async function bootstrap(): Promise<void> {
     useKittyGraphicsForBGA,
   });
 
-  const initialBGASize = estimateBgaANSIDisplaySize(initData.laneBindings);
-  const bgaRenderer = await createBgaANSIRenderer(initData.json, {
-    baseDir: initData.baseDir,
-    width: initialBGASize.width,
-    height: initialBGASize.height,
-    imageResizeAlgorithm: initData.imageResizeAlgorithm,
-    videoBGAStreaming: initData.videoBGAStreaming,
-    keyBoundBGACues: initData.keyBoundBGACues,
-    bmsonBGACues: initData.bmsonBGACues,
-    signal: abortController.signal,
-    onLoadProgress: (progress) => {
-      postWorkerMessage({
-        kind: 'bga-load-progress',
-        progress: {
-          ratio: progress.ratio,
-          detail: progress.detail,
-        },
-      });
-    },
-  });
+  const bgaRenderer = await createWorkerBGARenderer(abortController.signal);
   postLog('info', 'ui-worker.ready', {
     hasBGARenderer: bgaRenderer !== undefined,
     bgaPlaybackEndSeconds: bgaRenderer?.playbackEndSeconds,
@@ -161,7 +84,6 @@ async function bootstrap(): Promise<void> {
 
   const queuedCommands: PlayerUICommand[] = [];
   let bridgePort: MessagePort | undefined;
-  let firstFrameRendered = false;
 
   const syncBGADisplaySize = (
     frame: PlayerUIFramePayload | undefined,
@@ -174,9 +96,6 @@ async function bootstrap(): Promise<void> {
 
   let renderThrottle: ReturnType<typeof createRenderThrottle> | undefined;
   let bgaStreamingScheduled = false;
-  let loggedFirstKittyImageReady = false;
-  let loggedFirstKittyImageMissing = false;
-  let loggedFirstANSIFrameReady = false;
   const frameState = createUIWorkerFrameState({
     initialPaused: initData.initialPaused,
     initialHighSpeed: initData.highSpeed,
@@ -208,31 +127,7 @@ async function bootstrap(): Promise<void> {
         if (!command) {
           continue;
         }
-        if (command.kind === 'flash-lane') {
-          tui.flashLane(command.channel);
-          continue;
-        }
-        if (command.kind === 'hold-lane-until-beat') {
-          tui.holdLaneUntilBeat(command.channel, command.beat);
-          continue;
-        }
-        if (command.kind === 'press-lane') {
-          tui.pressLane(command.channel);
-          continue;
-        }
-        if (command.kind === 'release-lane') {
-          tui.releaseLane(command.channel);
-          continue;
-        }
-        if (command.kind === 'trigger-poor-bga') {
-          bgaRenderer?.triggerPoor(command.seconds);
-          continue;
-        }
-        if (command.kind === 'clear-poor-bga') {
-          bgaRenderer?.clearPoor();
-        }
-        // Long-note start / end commands are for graphical skins; the TUI already lights the lane through
-        // `hold-lane-until-beat` / `release-lane`.
+        applyUICommand(tui, bgaRenderer, command);
       }
     }
 
@@ -242,65 +137,7 @@ async function bootstrap(): Promise<void> {
   });
 
   renderThrottle = createRenderThrottle(
-    () => {
-      const latestFrame = frameState.getFrame();
-      if (!latestFrame) {
-        return;
-      }
-      // The BGA renderer itself stops cue changes at an LR2 negative-BPM reversal (a playing movie keeps running), so
-      // it is driven by the true clock.
-      const bgaANSILines = useKittyGraphicsForBGA
-        ? undefined
-        : bgaRenderer?.getANSILines(
-            latestFrame.currentSeconds,
-            latestFrame.keyBoundBGA,
-            latestFrame.bmsonBGA,
-            latestFrame.chartOptions?.bgaMode,
-          );
-      const bgaKittyImage = useKittyGraphicsForBGA
-        ? bgaRenderer?.getKittyImage(
-            latestFrame.currentSeconds,
-            latestFrame.keyBoundBGA,
-            latestFrame.bmsonBGA,
-            latestFrame.chartOptions?.bgaMode,
-          )
-        : undefined;
-      if (useKittyGraphicsForBGA) {
-        if (bgaKittyImage && !loggedFirstKittyImageReady) {
-          loggedFirstKittyImageReady = true;
-          postLog('info', 'ui-worker.bga.kitty-image.ready', {
-            seconds: latestFrame.currentSeconds,
-            cellWidth: bgaKittyImage.cellWidth,
-            cellHeight: bgaKittyImage.cellHeight,
-            pixelWidth: bgaKittyImage.pixelWidth,
-            pixelHeight: bgaKittyImage.pixelHeight,
-          });
-        } else if (!bgaKittyImage && !loggedFirstKittyImageMissing) {
-          loggedFirstKittyImageMissing = true;
-          postLog('warn', 'ui-worker.bga.kitty-image.missing', {
-            seconds: latestFrame.currentSeconds,
-            hasBGARenderer: Boolean(bgaRenderer),
-          });
-        }
-      } else if (bgaANSILines && bgaANSILines.length > 0 && !loggedFirstANSIFrameReady) {
-        loggedFirstANSIFrameReady = true;
-        postLog('info', 'ui-worker.bga.ansi-frame.ready', {
-          seconds: latestFrame.currentSeconds,
-          lineCount: bgaANSILines.length,
-        });
-      }
-      tui.render({
-        ...latestFrame,
-        bgaANSILines,
-        bgaKittyImage,
-      });
-      if (!firstFrameRendered) {
-        firstFrameRendered = true;
-        postLog('info', 'ui-worker.first-frame.rendered', {
-          seconds: latestFrame.currentSeconds,
-        });
-      }
-    },
+    createLatestFrameRenderer(tui, bgaRenderer, frameState, useKittyGraphicsForBGA),
     {
       minIntervalMs: resolveTUIRenderMinIntervalMs(initData.uiFPS),
     },
@@ -390,6 +227,196 @@ async function bootstrap(): Promise<void> {
   port.on('message', handleControlMessage);
 
   postWorkerMessage({ kind: 'ready', bgaPlaybackEndSeconds: bgaRenderer?.playbackEndSeconds });
+}
+
+/** Resolves the chart's timelines again on the worker side and creates the play's TUI from them. */
+function createWorkerTUI(): PlayerTUI {
+  const splitAfterIndex = resolveSplitAfterIndex(initData.laneBindings);
+  const lanes = initData.laneBindings.map((binding) => ({
+    channel: binding.channel,
+    key: binding.keyLabel,
+    isScratch: binding.isScratch,
+  }));
+  // The worker receives the chart over `postMessage`, so it resolves it again on its side.
+  const resolvedChart = resolveChart(initData.json);
+  const timingResolver = resolvedChart.timing;
+  const beatResolver = resolvedChart.beatResolver;
+  const measureLengths = new Map<number, number>();
+  for (const measure of initData.json.measures) {
+    const measureIndex = Math.max(0, Math.floor(measure.index));
+    if (typeof measure.length !== 'number' || !Number.isFinite(measure.length) || measure.length <= 0) {
+      continue;
+    }
+    measureLengths.set(measureIndex, measure.length);
+  }
+  const measureTimeline = createMeasureTimeline(initData.json, timingResolver, beatResolver);
+  const bpmTimeline = createBPMTimeline(initData.json, timingResolver);
+  const scrollTimeline = resolvedChart.scroll;
+  const speedTimeline = resolvedChart.speed;
+  const stopWindows = createStopBeatWindows(timingResolver).map((window) => ({
+    startSeconds: window.startSeconds,
+    endSeconds: window.endSeconds,
+  }));
+  // The resolved chart's bar lines: none when a bmson chart suppresses them with `lines: []`.
+  const measureBoundariesBeats = [...resolvedChart.barLines];
+
+  return new PlayerTUI({
+    mode: initData.mode,
+    laneDisplayMode: initData.laneDisplayMode,
+    title: initData.json.metadata.title ?? 'Untitled',
+    artist: initData.json.metadata.artist,
+    genre: initData.json.metadata.genre,
+    player: initData.json.bms.player,
+    rank: resolveDisplayedJudgeRankValue(resolvedChart),
+    rankLabel: resolveDisplayedJudgeRankLabel(resolvedChart),
+    playLevel: resolveDisplayedPlayLevelValue(initData.json),
+    lanes,
+    speed: initData.speed,
+    highSpeed: initData.highSpeed,
+    visibleNotesLimit: initData.tuiVisibleNotesLimit,
+    noteHeight: initData.tuiNoteHeight,
+    judgeWindowMs: initData.judgeWindowMs,
+    showLaneChannels: initData.showLaneChannels,
+    randomPatternSummary: initData.randomPatternSummary,
+    bpmTimeline,
+    scrollTimeline,
+    speedTimeline,
+    stopWindows,
+    measureTimeline,
+    measureLengths,
+    measureBoundariesBeats,
+    splitAfterIndex,
+    stdinIsTTY: initData.stdinIsTTY,
+    stdoutIsTTY: initData.stdoutIsTTY,
+    useAlternateScreen: initData.useAlternateScreen,
+    terminalImageProtocol:
+      Boolean(initData.kittyGraphics) && supportsKittyGraphicsProtocol(process.env) ? 'kitty' : 'none',
+  });
+}
+
+/** Loads the chart's BGA for the terminal, reporting the load progress to the main thread. */
+function createWorkerBGARenderer(signal: AbortSignal): Promise<WorkerBGARenderer> {
+  const initialBGASize = estimateBgaANSIDisplaySize(initData.laneBindings);
+  return createBgaANSIRenderer(initData.json, {
+    baseDir: initData.baseDir,
+    width: initialBGASize.width,
+    height: initialBGASize.height,
+    imageResizeAlgorithm: initData.imageResizeAlgorithm,
+    videoBGAStreaming: initData.videoBGAStreaming,
+    keyBoundBGACues: initData.keyBoundBGACues,
+    bmsonBGACues: initData.bmsonBGACues,
+    signal,
+    onLoadProgress: (progress) => {
+      postWorkerMessage({
+        kind: 'bga-load-progress',
+        progress: {
+          ratio: progress.ratio,
+          detail: progress.detail,
+        },
+      });
+    },
+  });
+}
+
+/** Applies one queued engine UI command to the TUI's lanes or the BGA's POOR layer. */
+function applyUICommand(tui: PlayerTUI, bgaRenderer: WorkerBGARenderer, command: PlayerUICommand): void {
+  if (command.kind === 'flash-lane') {
+    tui.flashLane(command.channel);
+    return;
+  }
+  if (command.kind === 'hold-lane-until-beat') {
+    tui.holdLaneUntilBeat(command.channel, command.beat);
+    return;
+  }
+  if (command.kind === 'press-lane') {
+    tui.pressLane(command.channel);
+    return;
+  }
+  if (command.kind === 'release-lane') {
+    tui.releaseLane(command.channel);
+    return;
+  }
+  if (command.kind === 'trigger-poor-bga') {
+    bgaRenderer?.triggerPoor(command.seconds);
+    return;
+  }
+  if (command.kind === 'clear-poor-bga') {
+    bgaRenderer?.clearPoor();
+  }
+  // Long-note start / end commands are for graphical skins; the TUI already lights the lane through
+  // `hold-lane-until-beat` / `release-lane`.
+}
+
+/** Creates the throttled render step: draws the latest frame with its BGA and logs the first frames of each kind. */
+function createLatestFrameRenderer(
+  tui: PlayerTUI,
+  bgaRenderer: WorkerBGARenderer,
+  frameState: ReturnType<typeof createUIWorkerFrameState>,
+  useKittyGraphicsForBGA: boolean,
+): () => void {
+  let firstFrameRendered = false;
+  let loggedFirstKittyImageReady = false;
+  let loggedFirstKittyImageMissing = false;
+  let loggedFirstANSIFrameReady = false;
+  return () => {
+    const latestFrame = frameState.getFrame();
+    if (!latestFrame) {
+      return;
+    }
+    // The BGA renderer itself stops cue changes at an LR2 negative-BPM reversal (a playing movie keeps running), so
+    // it is driven by the true clock.
+    const bgaANSILines = useKittyGraphicsForBGA
+      ? undefined
+      : bgaRenderer?.getANSILines(
+          latestFrame.currentSeconds,
+          latestFrame.keyBoundBGA,
+          latestFrame.bmsonBGA,
+          latestFrame.chartOptions?.bgaMode,
+        );
+    const bgaKittyImage = useKittyGraphicsForBGA
+      ? bgaRenderer?.getKittyImage(
+          latestFrame.currentSeconds,
+          latestFrame.keyBoundBGA,
+          latestFrame.bmsonBGA,
+          latestFrame.chartOptions?.bgaMode,
+        )
+      : undefined;
+    if (useKittyGraphicsForBGA) {
+      if (bgaKittyImage && !loggedFirstKittyImageReady) {
+        loggedFirstKittyImageReady = true;
+        postLog('info', 'ui-worker.bga.kitty-image.ready', {
+          seconds: latestFrame.currentSeconds,
+          cellWidth: bgaKittyImage.cellWidth,
+          cellHeight: bgaKittyImage.cellHeight,
+          pixelWidth: bgaKittyImage.pixelWidth,
+          pixelHeight: bgaKittyImage.pixelHeight,
+        });
+      } else if (!bgaKittyImage && !loggedFirstKittyImageMissing) {
+        loggedFirstKittyImageMissing = true;
+        postLog('warn', 'ui-worker.bga.kitty-image.missing', {
+          seconds: latestFrame.currentSeconds,
+          hasBGARenderer: Boolean(bgaRenderer),
+        });
+      }
+    } else if (bgaANSILines && bgaANSILines.length > 0 && !loggedFirstANSIFrameReady) {
+      loggedFirstANSIFrameReady = true;
+      postLog('info', 'ui-worker.bga.ansi-frame.ready', {
+        seconds: latestFrame.currentSeconds,
+        lineCount: bgaANSILines.length,
+      });
+    }
+    tui.render({
+      ...latestFrame,
+      bgaANSILines,
+      bgaKittyImage,
+    });
+    if (!firstFrameRendered) {
+      firstFrameRendered = true;
+      postLog('info', 'ui-worker.first-frame.rendered', {
+        seconds: latestFrame.currentSeconds,
+      });
+    }
+  };
 }
 
 function resolveSplitAfterIndex(bindings: NodeUIWorkerInitData['laneBindings']): number {

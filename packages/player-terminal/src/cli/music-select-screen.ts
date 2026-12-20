@@ -426,6 +426,335 @@ function formatMusicSelectDifficultyFilterLabel(value: MusicSelectDifficultyFilt
   return typeof value === 'number' ? String(value) : 'ALL';
 }
 
+type SelectionColumnLayout = ReturnType<typeof createSelectionColumnLayout>;
+
+/** Memoized column layout, header and entry labels of the chart list, recomputed when the entries or width change. */
+interface SelectionLabelCache {
+  resolveLayout(entries: readonly ChartSelectionEntry[], itemLabelWidth: number): SelectionColumnLayout;
+  resolveHeader(layout: SelectionColumnLayout, itemLabelWidth: number): string;
+  resolveEntryLabel(entry: ChartSelectionEntry, layout: SelectionColumnLayout, itemLabelWidth: number): string;
+}
+
+/** The state one interactive music select shares between its render, preview and key handling steps. */
+interface MusicSelectSession {
+  rootDir: string;
+  options: SelectChartInteractivelyOptions;
+  musicSelectState: ReturnType<typeof createMusicSelectState>;
+  previewController: ReturnType<typeof createChartPreviewController> | undefined;
+  labels: SelectionLabelCache;
+  useKittyGraphicsForBanner: boolean;
+  bannerState: MusicSelectBannerState;
+  previewSpinnerFrame: number;
+  finished: boolean;
+  render: () => void;
+}
+
+/** The selection steps the key handler drives, bound to one music select session. */
+interface MusicSelectKeyControls {
+  syncPreview: () => void;
+  moveSelection: (delta: number) => void;
+  moveSelectionByPage: (direction: MusicSelectPageDirection) => void;
+  cleanup: (result: SelectChartInteractivelyResult) => void;
+}
+
+/** Creates the memoized column layout, header and entry label lookups of the chart list. */
+function createSelectionLabelCache(): SelectionLabelCache {
+  let cachedColumnLayoutEntries: readonly ChartSelectionEntry[] | undefined;
+  let cachedColumnLayoutWidth = -1;
+  let cachedColumnLayout: SelectionColumnLayout | undefined;
+  let cachedColumnHeaderLayout: SelectionColumnLayout | undefined;
+  let cachedColumnHeader = '';
+  let cachedEntryLabelsLayout: SelectionColumnLayout | undefined;
+  let cachedEntryLabels = new WeakMap<ChartSelectionEntry, string>();
+  return {
+    resolveLayout: (entries, itemLabelWidth) => {
+      if (cachedColumnLayout && cachedColumnLayoutEntries === entries && cachedColumnLayoutWidth === itemLabelWidth) {
+        return cachedColumnLayout;
+      }
+      cachedColumnLayout = createSelectionColumnLayout(itemLabelWidth, entries);
+      cachedColumnLayoutEntries = entries;
+      cachedColumnLayoutWidth = itemLabelWidth;
+      return cachedColumnLayout;
+    },
+    resolveHeader: (layout, itemLabelWidth) => {
+      if (cachedColumnHeaderLayout === layout) {
+        return cachedColumnHeader;
+      }
+      cachedColumnHeader = truncateForDisplay(formatSelectionColumnHeader(layout), itemLabelWidth);
+      cachedColumnHeaderLayout = layout;
+      return cachedColumnHeader;
+    },
+    resolveEntryLabel: (entry, layout, itemLabelWidth) => {
+      if (cachedEntryLabelsLayout !== layout) {
+        cachedEntryLabelsLayout = layout;
+        cachedEntryLabels = new WeakMap<ChartSelectionEntry, string>();
+      }
+      const cached = cachedEntryLabels.get(entry);
+      if (cached) {
+        return cached;
+      }
+      const label = truncateForDisplay(formatSelectionEntryLabel(entry, layout), itemLabelWidth);
+      cachedEntryLabels.set(entry, label);
+      return label;
+    },
+  };
+}
+
+function listMusicSelectRowsForViewport(): number {
+  const rows = process.stdout.rows ?? 24;
+  return Math.max(5, rows - MUSIC_SELECT_NON_ENTRY_ROWS);
+}
+
+/** Focuses the chart preview on the selected entry, or stops it when the selection is not a chart. */
+function syncMusicSelectPreview(session: MusicSelectSession): void {
+  const view = session.musicSelectState.view();
+  const entry = view.entries[session.musicSelectState.selectedIndex()];
+  if (entry?.kind === 'chart') {
+    session.previewController?.focus({
+      filePath: entry.filePath,
+      previewContinueKey: entry.previewContinueKey,
+    });
+    return;
+  }
+  session.previewController?.focus({});
+}
+
+/** Redraws the whole music select screen: metadata and banner, the chart list, controls and position. */
+function renderMusicSelectScreen(session: MusicSelectSession): void {
+  const { musicSelectState, previewController, labels, options, bannerState, useKittyGraphicsForBanner } = session;
+  const view = musicSelectState.view();
+  const columns = process.stdout.columns ?? 80;
+  const listRows = listMusicSelectRowsForViewport();
+  const numberWidth = String(Math.max(1, view.chartCount)).length;
+  const lineWidth = Math.max(16, columns - 2);
+  const itemLabelWidth = Math.max(8, lineWidth - numberWidth - 4);
+  const columnLayout = labels.resolveLayout(view.entries, itemLabelWidth);
+
+  const { start, end } = resolveVisibleEntryRange(musicSelectState.selectedIndex(), view.entries.length, listRows);
+
+  const lines: string[] = [];
+  const selectedEntry = view.entries[musicSelectState.selectedIndex()];
+  syncMusicSelectBanner({
+    state: bannerState,
+    entry: selectedEntry,
+    lineWidth,
+    useKittyGraphics: useKittyGraphicsForBanner,
+    imageResizeAlgorithm: options.imageResizeAlgorithm,
+    finished: session.finished,
+    onReady: session.render,
+  });
+  const bannerDisplayState = resolveMusicSelectBannerDisplayState(
+    selectedEntry,
+    lineWidth,
+    useKittyGraphicsForBanner,
+    bannerState,
+  );
+  lines.push(
+    ...createMusicSelectSelectedMetadataLines(selectedEntry, lineWidth, {
+      bannerLines:
+        useKittyGraphicsForBanner && bannerState.activeImage?.kittyImage !== undefined
+          ? undefined
+          : bannerState.activeImage?.lines,
+      bannerWidth: bannerDisplayState.reservedWidth,
+    }),
+  );
+  lines.push('');
+  const headerPrefix = `  ${' '.repeat(numberWidth)} `;
+  lines.push(`${headerPrefix}${labels.resolveHeader(columnLayout, itemLabelWidth)}`);
+
+  if (view.entries.length === 0) {
+    lines.push('');
+    lines.push(truncateForDisplay('No charts match the current DIFFICULTY filter.', lineWidth));
+  }
+
+  for (let index = start; index < end; index += 1) {
+    const entry = view.entries[index];
+    const marker = index === musicSelectState.selectedIndex() ? '>' : ' ';
+    const chartNumber = view.chartIndexByEntryIndex.get(index);
+    const number =
+      typeof chartNumber === 'number' ? String(chartNumber + 1).padStart(numberWidth, ' ') : ' '.repeat(numberWidth);
+    let displayEntry = entry;
+    if (
+      index === musicSelectState.selectedIndex() &&
+      entry.kind === 'chart' &&
+      previewController?.getRenderingFilePath() === entry.filePath
+    ) {
+      displayEntry = {
+        ...entry,
+        fileLabel: `${MUSIC_SELECT_PREVIEW_SPINNER_FRAMES[session.previewSpinnerFrame]} ${entry.fileLabel}`,
+      };
+    }
+    const label =
+      displayEntry === entry
+        ? labels.resolveEntryLabel(entry, columnLayout, itemLabelWidth)
+        : truncateForDisplay(formatSelectionEntryLabel(displayEntry, columnLayout), itemLabelWidth);
+    const line = `${marker} ${number} ${label}`;
+    if (index === musicSelectState.selectedIndex()) {
+      lines.push(`\u001b[7m${line.padEnd(lineWidth, ' ')}\u001b[0m`);
+    } else {
+      lines.push(line);
+    }
+  }
+
+  lines.push('');
+  lines.push(
+    ...createMusicSelectControlLines({
+      rootDir: session.rootDir,
+      lineWidth,
+      playModeLabel: formatPlayModeLabel(musicSelectState.playMode()),
+      highSpeedLabel: formatHighSpeedLabel(musicSelectState.highSpeed()),
+      difficultyFilterLabel: formatMusicSelectDifficultyFilterLabel(musicSelectState.difficultyFilter()),
+      audioBackendLabel: formatMusicSelectAudioBackendLabel(options.audio, previewController?.getActiveBackend()),
+    }),
+  );
+  lines.push('');
+  const selectedChartIndex = view.chartIndexByEntryIndex.get(musicSelectState.selectedIndex());
+  if (typeof selectedChartIndex === 'number') {
+    lines.push(`${selectedChartIndex + 1}/${view.chartCount}`);
+  } else if (view.chartCount > 0) {
+    const selectedEntry = view.entries[musicSelectState.selectedIndex()];
+    lines.push(selectedEntry?.kind === 'random' ? `RANDOM/${view.chartCount}` : `0/${view.chartCount}`);
+  } else {
+    lines.push('0/0');
+  }
+  const overlaySequence = resolveMusicSelectBannerOverlaySequence({
+    lineWidth,
+    reservedWidth: bannerDisplayState.reservedWidth,
+    useKittyGraphics: useKittyGraphicsForBanner,
+    state: bannerState,
+  });
+  process.stdout.write(`\u001b[2J\u001b[H${lines.join('\n')}\u001b[J${overlaySequence}`);
+}
+
+/** Builds the result reported when the music select closes without a chart. */
+function createMusicSelectExitResult(
+  session: MusicSelectSession,
+  reason: 'escape' | 'ctrl-c',
+): SelectChartInteractivelyResult {
+  const { musicSelectState } = session;
+  const view = musicSelectState.view();
+  return {
+    reason,
+    focusKey: getEntryFocusKey(view.entries[musicSelectState.selectedIndex()]),
+    playMode: musicSelectState.playMode(),
+    highSpeed: musicSelectState.highSpeed(),
+    difficultyFilter: musicSelectState.difficultyFilter(),
+  };
+}
+
+/** Jumps the selection to the first or last selectable entry. */
+function jumpMusicSelectSelection(
+  session: MusicSelectSession,
+  controls: MusicSelectKeyControls,
+  edge: 'first' | 'last',
+): void {
+  const view = session.musicSelectState.view();
+  if (view.selectableIndexes.length === 0) {
+    return;
+  }
+  session.musicSelectState.selectedIndex(
+    edge === 'first' ? view.selectableIndexes[0]! : view.selectableIndexes[view.selectableIndexes.length - 1]!,
+  );
+  controls.syncPreview();
+  session.render();
+}
+
+/** Closes the music select with the selected chart, or a random one of the filtered charts for the RANDOM entry. */
+function confirmMusicSelectSelection(session: MusicSelectSession, controls: MusicSelectKeyControls): void {
+  const { musicSelectState } = session;
+  const view = musicSelectState.view();
+  const selectedEntry = view.entries[musicSelectState.selectedIndex()];
+  if (selectedEntry?.kind === 'random') {
+    const randomIndex = Math.floor(Math.random() * view.chartFiles.length);
+    controls.cleanup({
+      reason: 'selected',
+      selectedPath: view.chartFiles[randomIndex],
+      focusKey: getEntryFocusKey(selectedEntry),
+      playMode: musicSelectState.playMode(),
+      highSpeed: musicSelectState.highSpeed(),
+      difficultyFilter: musicSelectState.difficultyFilter(),
+    });
+    return;
+  }
+  if (selectedEntry?.kind === 'chart') {
+    controls.cleanup({
+      reason: 'selected',
+      selectedPath: selectedEntry.filePath,
+      focusKey: getEntryFocusKey(selectedEntry),
+      playMode: musicSelectState.playMode(),
+      highSpeed: musicSelectState.highSpeed(),
+      difficultyFilter: musicSelectState.difficultyFilter(),
+    });
+  }
+}
+
+/** Dispatches one key press of the music select: filter, navigation, option or confirm/exit. */
+function handleMusicSelectKeyPress(
+  session: MusicSelectSession,
+  controls: MusicSelectKeyControls,
+  chunk: string | undefined,
+  key: readline.Key,
+): void {
+  const { musicSelectState } = session;
+  const nextDifficultyFilter = resolveMusicSelectDifficultyFilter(chunk);
+  if (nextDifficultyFilter !== undefined) {
+    const focusKey = getEntryFocusKey(musicSelectState.view().entries[musicSelectState.selectedIndex()]);
+    musicSelectState.difficultyFilter(nextDifficultyFilter ?? undefined);
+    musicSelectState.ensureSelectedIndex(focusKey);
+    controls.syncPreview();
+    session.render();
+    return;
+  }
+
+  const action = resolveMusicSelectNavigationAction(chunk, key);
+  if (action === 'ctrl-c') {
+    controls.cleanup(createMusicSelectExitResult(session, 'ctrl-c'));
+    return;
+  }
+  if (action === 'move-up') {
+    controls.moveSelection(-1);
+    return;
+  }
+  if (action === 'move-down') {
+    controls.moveSelection(1);
+    return;
+  }
+  if (action === 'page-up') {
+    controls.moveSelectionByPage('up');
+    return;
+  }
+  if (action === 'page-down') {
+    controls.moveSelectionByPage('down');
+    return;
+  }
+  if (action === 'first' || action === 'last') {
+    jumpMusicSelectSelection(session, controls, action);
+    return;
+  }
+  if (action === 'confirm') {
+    confirmMusicSelectSelection(session, controls);
+    return;
+  }
+  if (action === 'toggle-auto') {
+    musicSelectState.playMode(cyclePlayMode(musicSelectState.playMode()));
+    session.render();
+    return;
+  }
+  if (action === 'increase-high-speed') {
+    musicSelectState.highSpeed(increaseHighSpeed(musicSelectState.highSpeed()));
+    session.render();
+    return;
+  }
+  if (action === 'decrease-high-speed') {
+    musicSelectState.highSpeed(decreaseHighSpeed(musicSelectState.highSpeed()));
+    session.render();
+    return;
+  }
+  if (action === 'escape') {
+    controls.cleanup(createMusicSelectExitResult(session, 'escape'));
+  }
+}
+
 export async function selectChartInteractively(
   rootDir: string,
   files: string[],
@@ -440,20 +769,12 @@ export async function selectChartInteractively(
           playVolume: options.playVolume,
         })
       : undefined;
-  let previewSpinnerFrame = 0;
   let previewSpinnerTimer: NodeJS.Timeout | undefined;
   let wasSpinnerVisible = false;
-  let cachedColumnLayoutEntries: readonly ChartSelectionEntry[] | undefined;
-  let cachedColumnLayoutWidth = -1;
-  let cachedColumnLayout: ReturnType<typeof createSelectionColumnLayout> | undefined;
-  let cachedColumnHeaderLayout: ReturnType<typeof createSelectionColumnLayout> | undefined;
-  let cachedColumnHeader = '';
-  let cachedEntryLabelsLayout: ReturnType<typeof createSelectionColumnLayout> | undefined;
-  let cachedEntryLabels = new WeakMap<ChartSelectionEntry, string>();
+  const labels = createSelectionLabelCache();
   const useKittyGraphicsForBanner =
     Boolean(options.kittyGraphics) && Boolean(process.stdout.isTTY) && supportsKittyGraphicsProtocol(process.env);
   const bannerState = createMusicSelectBannerState();
-  let finished = false;
 
   const inputCapture = beginRawInputCapture();
   const musicSelectState = createMusicSelectState(allEntries, {
@@ -465,171 +786,20 @@ export async function selectChartInteractively(
 
   process.stdout.write('\u001b[?25l');
 
-  const syncPreview = (): void => {
-    const view = musicSelectState.view();
-    const entry = view.entries[musicSelectState.selectedIndex()];
-    if (entry?.kind === 'chart') {
-      previewController?.focus({
-        filePath: entry.filePath,
-        previewContinueKey: entry.previewContinueKey,
-      });
-      return;
-    }
-    previewController?.focus({});
+  const session: MusicSelectSession = {
+    rootDir,
+    options,
+    musicSelectState,
+    previewController,
+    labels,
+    useKittyGraphicsForBanner,
+    bannerState,
+    previewSpinnerFrame: 0,
+    finished: false,
+    render: () => renderMusicSelectScreen(session),
   };
-
-  const listRowsForViewport = (): number => {
-    const rows = process.stdout.rows ?? 24;
-    return Math.max(5, rows - MUSIC_SELECT_NON_ENTRY_ROWS);
-  };
-
-  const resolveSelectionColumnLayout = (
-    entries: readonly ChartSelectionEntry[],
-    itemLabelWidth: number,
-  ): ReturnType<typeof createSelectionColumnLayout> => {
-    if (cachedColumnLayout && cachedColumnLayoutEntries === entries && cachedColumnLayoutWidth === itemLabelWidth) {
-      return cachedColumnLayout;
-    }
-    cachedColumnLayout = createSelectionColumnLayout(itemLabelWidth, entries);
-    cachedColumnLayoutEntries = entries;
-    cachedColumnLayoutWidth = itemLabelWidth;
-    return cachedColumnLayout;
-  };
-
-  const resolveSelectionColumnHeader = (
-    layout: ReturnType<typeof createSelectionColumnLayout>,
-    itemLabelWidth: number,
-  ): string => {
-    if (cachedColumnHeaderLayout === layout) {
-      return cachedColumnHeader;
-    }
-    cachedColumnHeader = truncateForDisplay(formatSelectionColumnHeader(layout), itemLabelWidth);
-    cachedColumnHeaderLayout = layout;
-    return cachedColumnHeader;
-  };
-
-  const resolveSelectionEntryLabel = (
-    entry: ChartSelectionEntry,
-    layout: ReturnType<typeof createSelectionColumnLayout>,
-    itemLabelWidth: number,
-  ): string => {
-    if (cachedEntryLabelsLayout !== layout) {
-      cachedEntryLabelsLayout = layout;
-      cachedEntryLabels = new WeakMap<ChartSelectionEntry, string>();
-    }
-    const cached = cachedEntryLabels.get(entry);
-    if (cached) {
-      return cached;
-    }
-    const label = truncateForDisplay(formatSelectionEntryLabel(entry, layout), itemLabelWidth);
-    cachedEntryLabels.set(entry, label);
-    return label;
-  };
-
-  const render = (): void => {
-    const view = musicSelectState.view();
-    const columns = process.stdout.columns ?? 80;
-    const listRows = listRowsForViewport();
-    const numberWidth = String(Math.max(1, view.chartCount)).length;
-    const lineWidth = Math.max(16, columns - 2);
-    const itemLabelWidth = Math.max(8, lineWidth - numberWidth - 4);
-    const columnLayout = resolveSelectionColumnLayout(view.entries, itemLabelWidth);
-
-    const { start, end } = resolveVisibleEntryRange(musicSelectState.selectedIndex(), view.entries.length, listRows);
-
-    const lines: string[] = [];
-    const selectedEntry = view.entries[musicSelectState.selectedIndex()];
-    syncMusicSelectBanner({
-      state: bannerState,
-      entry: selectedEntry,
-      lineWidth,
-      useKittyGraphics: useKittyGraphicsForBanner,
-      imageResizeAlgorithm: options.imageResizeAlgorithm,
-      finished,
-      onReady: render,
-    });
-    const bannerDisplayState = resolveMusicSelectBannerDisplayState(
-      selectedEntry,
-      lineWidth,
-      useKittyGraphicsForBanner,
-      bannerState,
-    );
-    lines.push(
-      ...createMusicSelectSelectedMetadataLines(selectedEntry, lineWidth, {
-        bannerLines:
-          useKittyGraphicsForBanner && bannerState.activeImage?.kittyImage !== undefined
-            ? undefined
-            : bannerState.activeImage?.lines,
-        bannerWidth: bannerDisplayState.reservedWidth,
-      }),
-    );
-    lines.push('');
-    const headerPrefix = `  ${' '.repeat(numberWidth)} `;
-    lines.push(`${headerPrefix}${resolveSelectionColumnHeader(columnLayout, itemLabelWidth)}`);
-
-    if (view.entries.length === 0) {
-      lines.push('');
-      lines.push(truncateForDisplay('No charts match the current DIFFICULTY filter.', lineWidth));
-    }
-
-    for (let index = start; index < end; index += 1) {
-      const entry = view.entries[index];
-      const marker = index === musicSelectState.selectedIndex() ? '>' : ' ';
-      const chartNumber = view.chartIndexByEntryIndex.get(index);
-      const number =
-        typeof chartNumber === 'number' ? String(chartNumber + 1).padStart(numberWidth, ' ') : ' '.repeat(numberWidth);
-      let displayEntry = entry;
-      if (
-        index === musicSelectState.selectedIndex() &&
-        entry.kind === 'chart' &&
-        previewController?.getRenderingFilePath() === entry.filePath
-      ) {
-        displayEntry = {
-          ...entry,
-          fileLabel: `${MUSIC_SELECT_PREVIEW_SPINNER_FRAMES[previewSpinnerFrame]} ${entry.fileLabel}`,
-        };
-      }
-      const label =
-        displayEntry === entry
-          ? resolveSelectionEntryLabel(entry, columnLayout, itemLabelWidth)
-          : truncateForDisplay(formatSelectionEntryLabel(displayEntry, columnLayout), itemLabelWidth);
-      const line = `${marker} ${number} ${label}`;
-      if (index === musicSelectState.selectedIndex()) {
-        lines.push(`\u001b[7m${line.padEnd(lineWidth, ' ')}\u001b[0m`);
-      } else {
-        lines.push(line);
-      }
-    }
-
-    lines.push('');
-    lines.push(
-      ...createMusicSelectControlLines({
-        rootDir,
-        lineWidth,
-        playModeLabel: formatPlayModeLabel(musicSelectState.playMode()),
-        highSpeedLabel: formatHighSpeedLabel(musicSelectState.highSpeed()),
-        difficultyFilterLabel: formatMusicSelectDifficultyFilterLabel(musicSelectState.difficultyFilter()),
-        audioBackendLabel: formatMusicSelectAudioBackendLabel(options.audio, previewController?.getActiveBackend()),
-      }),
-    );
-    lines.push('');
-    const selectedChartIndex = view.chartIndexByEntryIndex.get(musicSelectState.selectedIndex());
-    if (typeof selectedChartIndex === 'number') {
-      lines.push(`${selectedChartIndex + 1}/${view.chartCount}`);
-    } else if (view.chartCount > 0) {
-      const selectedEntry = view.entries[musicSelectState.selectedIndex()];
-      lines.push(selectedEntry?.kind === 'random' ? `RANDOM/${view.chartCount}` : `0/${view.chartCount}`);
-    } else {
-      lines.push('0/0');
-    }
-    const overlaySequence = resolveMusicSelectBannerOverlaySequence({
-      lineWidth,
-      reservedWidth: bannerDisplayState.reservedWidth,
-      useKittyGraphics: useKittyGraphicsForBanner,
-      state: bannerState,
-    });
-    process.stdout.write(`\u001b[2J\u001b[H${lines.join('\n')}\u001b[J${overlaySequence}`);
-  };
+  const syncPreview = (): void => syncMusicSelectPreview(session);
+  const render = session.render;
 
   return new Promise<SelectChartInteractivelyResult>((resolvePromise) => {
     const isSelectedEntryPreviewRendering = (): boolean => {
@@ -648,22 +818,22 @@ export async function selectChartInteractively(
         if (!isSelectedEntryPreviewRendering()) {
           if (wasSpinnerVisible) {
             wasSpinnerVisible = false;
-            previewSpinnerFrame = 0;
+            session.previewSpinnerFrame = 0;
             render();
           }
           return;
         }
         wasSpinnerVisible = true;
-        previewSpinnerFrame = (previewSpinnerFrame + 1) % MUSIC_SELECT_PREVIEW_SPINNER_FRAMES.length;
+        session.previewSpinnerFrame = (session.previewSpinnerFrame + 1) % MUSIC_SELECT_PREVIEW_SPINNER_FRAMES.length;
         render();
       }, MUSIC_SELECT_PREVIEW_SPINNER_INTERVAL_MS);
     };
 
     const cleanup = (result: SelectChartInteractivelyResult): void => {
-      if (finished) {
+      if (session.finished) {
         return;
       }
-      finished = true;
+      session.finished = true;
       if (previewSpinnerTimer) {
         clearInterval(previewSpinnerTimer);
         previewSpinnerTimer = undefined;
@@ -700,7 +870,7 @@ export async function selectChartInteractively(
       if (view.selectableIndexes.length === 0) {
         return;
       }
-      const pageSize = listRowsForViewport();
+      const pageSize = listMusicSelectRowsForViewport();
       musicSelectState.selectedIndex(
         resolvePageSelectableIndex(
           view.selectableIndexes,
@@ -714,118 +884,9 @@ export async function selectChartInteractively(
       render();
     };
 
+    const controls: MusicSelectKeyControls = { syncPreview, moveSelection, moveSelectionByPage, cleanup };
     const onKeyPress = (chunk: string | undefined, key: readline.Key): void => {
-      const nextDifficultyFilter = resolveMusicSelectDifficultyFilter(chunk);
-      if (nextDifficultyFilter !== undefined) {
-        const focusKey = getEntryFocusKey(musicSelectState.view().entries[musicSelectState.selectedIndex()]);
-        musicSelectState.difficultyFilter(nextDifficultyFilter ?? undefined);
-        musicSelectState.ensureSelectedIndex(focusKey);
-        syncPreview();
-        render();
-        return;
-      }
-
-      const action = resolveMusicSelectNavigationAction(chunk, key);
-      if (action === 'ctrl-c') {
-        const view = musicSelectState.view();
-        cleanup({
-          reason: 'ctrl-c',
-          focusKey: getEntryFocusKey(view.entries[musicSelectState.selectedIndex()]),
-          playMode: musicSelectState.playMode(),
-          highSpeed: musicSelectState.highSpeed(),
-          difficultyFilter: musicSelectState.difficultyFilter(),
-        });
-        return;
-      }
-      if (action === 'move-up') {
-        moveSelection(-1);
-        return;
-      }
-      if (action === 'move-down') {
-        moveSelection(1);
-        return;
-      }
-      if (action === 'page-up') {
-        moveSelectionByPage('up');
-        return;
-      }
-      if (action === 'page-down') {
-        moveSelectionByPage('down');
-        return;
-      }
-      if (action === 'first') {
-        const view = musicSelectState.view();
-        if (view.selectableIndexes.length === 0) {
-          return;
-        }
-        musicSelectState.selectedIndex(view.selectableIndexes[0]!);
-        syncPreview();
-        render();
-        return;
-      }
-      if (action === 'last') {
-        const view = musicSelectState.view();
-        if (view.selectableIndexes.length === 0) {
-          return;
-        }
-        musicSelectState.selectedIndex(view.selectableIndexes[view.selectableIndexes.length - 1]!);
-        syncPreview();
-        render();
-        return;
-      }
-      if (action === 'confirm') {
-        const view = musicSelectState.view();
-        const selectedEntry = view.entries[musicSelectState.selectedIndex()];
-        if (selectedEntry?.kind === 'random') {
-          const randomIndex = Math.floor(Math.random() * view.chartFiles.length);
-          cleanup({
-            reason: 'selected',
-            selectedPath: view.chartFiles[randomIndex],
-            focusKey: getEntryFocusKey(selectedEntry),
-            playMode: musicSelectState.playMode(),
-            highSpeed: musicSelectState.highSpeed(),
-            difficultyFilter: musicSelectState.difficultyFilter(),
-          });
-          return;
-        }
-        if (selectedEntry?.kind === 'chart') {
-          cleanup({
-            reason: 'selected',
-            selectedPath: selectedEntry.filePath,
-            focusKey: getEntryFocusKey(selectedEntry),
-            playMode: musicSelectState.playMode(),
-            highSpeed: musicSelectState.highSpeed(),
-            difficultyFilter: musicSelectState.difficultyFilter(),
-          });
-          return;
-        }
-        return;
-      }
-      if (action === 'toggle-auto') {
-        musicSelectState.playMode(cyclePlayMode(musicSelectState.playMode()));
-        render();
-        return;
-      }
-      if (action === 'increase-high-speed') {
-        musicSelectState.highSpeed(increaseHighSpeed(musicSelectState.highSpeed()));
-        render();
-        return;
-      }
-      if (action === 'decrease-high-speed') {
-        musicSelectState.highSpeed(decreaseHighSpeed(musicSelectState.highSpeed()));
-        render();
-        return;
-      }
-      if (action === 'escape') {
-        const view = musicSelectState.view();
-        cleanup({
-          reason: 'escape',
-          focusKey: getEntryFocusKey(view.entries[musicSelectState.selectedIndex()]),
-          playMode: musicSelectState.playMode(),
-          highSpeed: musicSelectState.highSpeed(),
-          difficultyFilter: musicSelectState.difficultyFilter(),
-        });
-      }
+      handleMusicSelectKeyPress(session, controls, chunk, key);
     };
 
     inputCapture.stdin.on('keypress', onKeyPress);

@@ -302,461 +302,531 @@ function disconnectQuietly(node: AudioNode | undefined): void {
   }
 }
 
-/** Creates the player's audio service. See the module comment for what it routes where. */
-export function createAudioService(options: AudioServiceOptions = {}): AudioService {
-  const createContext = options.createContext ?? defaultCreateContext;
-  const createPlayGraph = options.createPlayGraph ?? createPlayAudioGraph;
-  const createPreviewEngine =
-    options.createPreviewEngine ??
-    ((context: AudioContext, output: AudioNode, engineOptions: ChartPreviewEngineOptions): ChartPreviewPlayer =>
-      new ChartPreviewEngine(context, output, engineOptions));
+type PreviewEngineFactory = (
+  context: AudioContext,
+  output: AudioNode,
+  engineOptions: ChartPreviewEngineOptions,
+) => ChartPreviewPlayer;
 
-  let disposed = false;
-  let system: SystemGraph | undefined;
-  let theme: AudioTheme = {};
+/** The audio service's state, shared by the steps below. */
+interface ServiceState {
+  readonly options: AudioServiceOptions;
+  readonly createContext: () => AudioContext | undefined;
+  readonly createPreviewEngine: PreviewEngineFactory;
+  disposed: boolean;
+  system: SystemGraph | undefined;
+  theme: AudioTheme;
   /** Decodes by bytes or theme file entry; held weakly so a dropped theme's sounds can go. */
-  const decoded = new WeakMap<object, Promise<AudioBuffer | undefined>>();
-  const voices = new Set<Voice>();
-  let bgm: Voice | undefined;
-  let previewEngine: ChartPreviewPlayer | undefined;
-  let previewOwner: AudioOwner | undefined;
-  let previewAudible = false;
-  const playGraphs = new Set<OpenPlayGraph>();
-  const chartSamples = createChartSampleCache();
+  readonly decoded: WeakMap<object, Promise<AudioBuffer | undefined>>;
+  readonly voices: Set<Voice>;
+  bgm: Voice | undefined;
+  previewEngine: ChartPreviewPlayer | undefined;
+  previewOwner: AudioOwner | undefined;
+  previewAudible: boolean;
+  readonly playGraphs: Set<OpenPlayGraph>;
+  readonly chartSamples: ChartSampleCache;
+}
 
-  function ensureSystem(): SystemGraph | undefined {
-    if (disposed) return undefined;
-    if (system !== undefined) return system;
-    let context: AudioContext | undefined;
+/** Creates the system context and its buses on first use; `undefined` after `dispose` or where Web Audio is missing. */
+function ensureSystem(s: ServiceState): SystemGraph | undefined {
+  if (s.disposed) return undefined;
+  if (s.system !== undefined) return s.system;
+  let context: AudioContext | undefined;
+  try {
+    const { createContext } = s;
+    context = createContext();
+  } catch (error) {
+    log.warn('system AudioContext unavailable', error);
+    return undefined;
+  }
+  if (context === undefined) return undefined;
+  const output = masterOutput(context);
+  const musicBus = context.createGain();
+  musicBus.connect(output);
+  const analyzer = new AudioAnalyzer(context);
+  musicBus.connect(analyzer.input);
+  const bgmDuck = context.createGain();
+  bgmDuck.connect(musicBus);
+  const previewBus = context.createGain();
+  previewBus.connect(musicBus);
+  const cueBus = context.createGain();
+  cueBus.connect(output);
+  s.system = { context, musicBus, bgmDuck, previewBus, cueBus, analyzer };
+  return s.system;
+}
+
+function resumeContext(context: AudioContext): void {
+  // Browsers start a context suspended until a user gesture; the gesture that triggered this play satisfies it, and a
+  // refusal now is retried by the next play.
+  void context.resume().catch(() => undefined);
+}
+
+function decodeWith(
+  s: ServiceState,
+  context: AudioContext,
+  key: object,
+  load: () => Promise<Uint8Array | undefined>,
+): Promise<AudioBuffer | undefined> {
+  const cached = s.decoded.get(key);
+  if (cached !== undefined) return cached;
+  const promise = (async (): Promise<AudioBuffer | undefined> => {
+    const bytes = await load();
+    if (bytes === undefined) return undefined;
     try {
-      context = createContext();
+      return await decodeAudioBytes(context, bytes);
     } catch (error) {
-      log.warn('system AudioContext unavailable', error);
+      log.debug('decode failed', error);
       return undefined;
     }
-    if (context === undefined) return undefined;
-    const output = masterOutput(context);
-    const musicBus = context.createGain();
-    musicBus.connect(output);
-    const analyzer = new AudioAnalyzer(context);
-    musicBus.connect(analyzer.input);
-    const bgmDuck = context.createGain();
-    bgmDuck.connect(musicBus);
-    const previewBus = context.createGain();
-    previewBus.connect(musicBus);
-    const cueBus = context.createGain();
-    cueBus.connect(output);
-    system = { context, musicBus, bgmDuck, previewBus, cueBus, analyzer };
-    return system;
-  }
+  })();
+  s.decoded.set(key, promise);
+  return promise;
+}
 
-  function resumeContext(context: AudioContext): void {
-    // Browsers start a context suspended until a user gesture; the gesture that triggered this play satisfies it, and a
-    // refusal now is retried by the next play.
-    void context.resume().catch(() => undefined);
-  }
+function decodeBytes(s: ServiceState, context: AudioContext, bytes: Uint8Array): Promise<AudioBuffer | undefined> {
+  return decodeWith(s, context, bytes, async () => bytes);
+}
 
-  function decodeWith(
-    context: AudioContext,
-    key: object,
-    load: () => Promise<Uint8Array | undefined>,
-  ): Promise<AudioBuffer | undefined> {
-    const cached = decoded.get(key);
-    if (cached !== undefined) return cached;
-    const promise = (async (): Promise<AudioBuffer | undefined> => {
-      const bytes = await load();
-      if (bytes === undefined) return undefined;
-      try {
-        return await decodeAudioBytes(context, bytes);
-      } catch (error) {
-        log.debug('decode failed', error);
-        return undefined;
-      }
-    })();
-    decoded.set(key, promise);
-    return promise;
-  }
+function decodeEntry(
+  s: ServiceState,
+  context: AudioContext,
+  entry: BeatorajaSkinFileEntry,
+): Promise<AudioBuffer | undefined> {
+  return decodeWith(s, context, entry, async () => asLoadedBytes(entry) ?? (await loadAssetBytes(entry)));
+}
 
-  function decodeBytes(context: AudioContext, bytes: Uint8Array): Promise<AudioBuffer | undefined> {
-    return decodeWith(context, bytes, async () => bytes);
-  }
+/** The theme file a path names, with its canonical path, or `undefined` when the theme has no such file. */
+function resolveThemeFile(s: ServiceState, path: string): { path: string; entry: BeatorajaSkinFileEntry } | undefined {
+  const files = s.theme.files;
+  if (files === undefined || typeof path !== 'string' || path.length === 0) return undefined;
+  const canonical = findCaseInsensitivePath(files, path);
+  if (canonical === undefined) return undefined;
+  const entry = files.get(canonical);
+  return entry === undefined ? undefined : { path: canonical, entry };
+}
 
-  function decodeEntry(context: AudioContext, entry: BeatorajaSkinFileEntry): Promise<AudioBuffer | undefined> {
-    return decodeWith(context, entry, async () => asLoadedBytes(entry) ?? (await loadAssetBytes(entry)));
+/** A sound's decode key and loader: its bytes, else its theme file. */
+function resolveSound(s: ServiceState, ref: AudioSoundRef | undefined): ResolvedSound | undefined {
+  const sound = typeof ref === 'string' ? s.theme.sounds?.[ref] : ref;
+  if (sound === undefined) return undefined;
+  if (sound.bytes !== undefined) {
+    const bytes = sound.bytes;
+    return { key: bytes, decode: (context) => decodeBytes(s, context, bytes) };
   }
+  const file = resolveThemeFile(s, sound.path);
+  if (file === undefined) return undefined;
+  return { key: file.entry, decode: (context) => decodeEntry(s, context, file.entry) };
+}
 
-  /** The theme file a path names, with its canonical path, or `undefined` when the theme has no such file. */
-  function resolveThemeFile(path: string): { path: string; entry: BeatorajaSkinFileEntry } | undefined {
-    const files = theme.files;
-    if (files === undefined || typeof path !== 'string' || path.length === 0) return undefined;
-    const canonical = findCaseInsensitivePath(files, path);
-    if (canonical === undefined) return undefined;
-    const entry = files.get(canonical);
-    return entry === undefined ? undefined : { path: canonical, entry };
+function release(s: ServiceState, voice: Voice): void {
+  voice.stopped = true;
+  s.voices.delete(voice);
+  if (s.bgm === voice) {
+    s.bgm = undefined;
+    applyDuck(s);
   }
+  disconnectQuietly(voice.source);
+  disconnectQuietly(voice.gain);
+}
 
-  /** A sound's decode key and loader: its bytes, else its theme file. */
-  function resolveSound(ref: AudioSoundRef | undefined): ResolvedSound | undefined {
-    const sound = typeof ref === 'string' ? theme.sounds?.[ref] : ref;
-    if (sound === undefined) return undefined;
-    if (sound.bytes !== undefined) {
-      const bytes = sound.bytes;
-      return { key: bytes, decode: (context) => decodeBytes(context, bytes) };
-    }
-    const file = resolveThemeFile(sound.path);
-    if (file === undefined) return undefined;
-    return { key: file.entry, decode: (context) => decodeEntry(context, file.entry) };
+function stopVoice(s: ServiceState, voice: Voice): void {
+  if (voice.stopped) return;
+  voice.stopped = true;
+  try {
+    voice.source?.stop();
+  } catch {
+    // Not started yet, or already ended.
   }
+  release(s, voice);
+}
 
-  function release(voice: Voice): void {
-    voice.stopped = true;
-    voices.delete(voice);
-    if (bgm === voice) {
-      bgm = undefined;
-      applyDuck();
-    }
-    disconnectQuietly(voice.source);
-    disconnectQuietly(voice.gain);
+function destinationOf(graph: SystemGraph, kind: VoiceKind): AudioNode {
+  switch (kind) {
+    case 'bgm':
+      return graph.bgmDuck;
+    case 'jingle':
+      return graph.musicBus;
+    case 'cue':
+    case 'skin':
+      return graph.cueBus;
   }
+}
 
-  function stopVoice(voice: Voice): void {
-    if (voice.stopped) return;
-    voice.stopped = true;
-    try {
-      voice.source?.stop();
-    } catch {
-      // Not started yet, or already ended.
-    }
-    release(voice);
+/** Decodes, then starts a voice unless it was stopped meanwhile. */
+async function startVoice(s: ServiceState, graph: SystemGraph, voice: Voice, sound: ResolvedSound): Promise<boolean> {
+  resumeContext(graph.context);
+  const buffer = await sound.decode(graph.context);
+  if (voice.stopped || s.disposed) return false;
+  if (buffer === undefined) {
+    release(s, voice);
+    return false;
   }
-
-  function destinationOf(graph: SystemGraph, kind: VoiceKind): AudioNode {
-    switch (kind) {
-      case 'bgm':
-        return graph.bgmDuck;
-      case 'jingle':
-        return graph.musicBus;
-      case 'cue':
-      case 'skin':
-        return graph.cueBus;
-    }
+  const { context } = graph;
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = voice.loop;
+  const gain = context.createGain();
+  gain.gain.value = voice.volume;
+  source.connect(gain);
+  gain.connect(destinationOf(graph, voice.kind));
+  voice.source = source;
+  voice.gain = gain;
+  source.onended = (): void => {
+    release(s, voice);
+  };
+  try {
+    source.start();
+  } catch (error) {
+    log.debug('source start failed', error);
+    release(s, voice);
+    return false;
   }
+  return true;
+}
 
-  /** Decodes, then starts a voice unless it was stopped meanwhile. */
-  async function startVoice(graph: SystemGraph, voice: Voice, sound: ResolvedSound): Promise<boolean> {
-    resumeContext(graph.context);
-    const buffer = await sound.decode(graph.context);
-    if (voice.stopped || disposed) return false;
-    if (buffer === undefined) {
-      release(voice);
-      return false;
-    }
-    const { context } = graph;
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.loop = voice.loop;
-    const gain = context.createGain();
-    gain.gain.value = voice.volume;
-    source.connect(gain);
-    gain.connect(destinationOf(graph, voice.kind));
-    voice.source = source;
-    voice.gain = gain;
-    source.onended = (): void => {
-      release(voice);
-    };
-    try {
-      source.start();
-    } catch (error) {
-      log.debug('source start failed', error);
-      release(voice);
-      return false;
-    }
-    return true;
+function play(
+  s: ServiceState,
+  kind: VoiceKind,
+  resolved: ResolvedSound | undefined,
+  playOptions: AudioPlayOptions & { loop?: boolean; duck?: boolean; path?: string },
+): Voice | undefined {
+  if (resolved === undefined) return undefined;
+  const graph = ensureSystem(s);
+  if (graph === undefined) return undefined;
+  const voice: Voice = {
+    owner: playOptions.owner,
+    kind,
+    key: resolved.key,
+    path: playOptions.path,
+    loop: playOptions.loop ?? false,
+    duck: playOptions.duck ?? false,
+    volume: sanitizeLevel(playOptions.volume),
+    stopped: false,
+    started: Promise.resolve(false),
+    source: undefined,
+    gain: undefined,
+  };
+  s.voices.add(voice);
+  voice.started = startVoice(s, graph, voice, resolved);
+  return voice;
+}
+
+function applyDuck(s: ServiceState): void {
+  if (s.system === undefined) return;
+  s.system.bgmDuck.gain.value = s.previewAudible && s.bgm !== undefined && s.bgm.duck ? 0 : 1;
+}
+
+function playSkinSound(
+  s: ServiceState,
+  path: string,
+  vol: number,
+  loop: boolean,
+  owner: AudioOwner | undefined,
+): boolean {
+  if (s.disposed) return false;
+  const file = resolveThemeFile(s, path);
+  if (file === undefined) return false;
+  const { entry } = file;
+  const sound: ResolvedSound = { key: entry, decode: (context) => decodeEntry(s, context, entry) };
+  return play(s, 'skin', sound, { owner, volume: vol, loop, path: file.path }) !== undefined;
+}
+
+function stopSkinLoops(s: ServiceState, path: string): boolean {
+  if (s.disposed) return false;
+  const file = resolveThemeFile(s, path);
+  if (file === undefined) return false;
+  let stopped = false;
+  for (const voice of Array.from(s.voices)) {
+    if (voice.kind !== 'skin' || !voice.loop || voice.path !== file.path) continue;
+    stopVoice(s, voice);
+    stopped = true;
   }
+  return stopped;
+}
 
-  function play(
-    kind: VoiceKind,
-    resolved: ResolvedSound | undefined,
-    playOptions: AudioPlayOptions & { loop?: boolean; duck?: boolean; path?: string },
-  ): Voice | undefined {
-    if (resolved === undefined) return undefined;
-    const graph = ensureSystem();
-    if (graph === undefined) return undefined;
-    const voice: Voice = {
-      owner: playOptions.owner,
-      kind,
-      key: resolved.key,
-      path: playOptions.path,
-      loop: playOptions.loop ?? false,
-      duck: playOptions.duck ?? false,
-      volume: sanitizeLevel(playOptions.volume),
-      stopped: false,
-      started: Promise.resolve(false),
-      source: undefined,
-      gain: undefined,
-    };
-    voices.add(voice);
-    voice.started = startVoice(graph, voice, resolved);
-    return voice;
+function skinSoundsFor(s: ServiceState, owner: AudioOwner | undefined): BeatorajaSkinAudio {
+  return {
+    play: (path, vol) => playSkinSound(s, path, vol, false, owner),
+    loop: (path, vol) => playSkinSound(s, path, vol, true, owner),
+    stop: (path) => stopSkinLoops(s, path),
+  };
+}
+
+function ensurePreview(s: ServiceState): ChartPreviewPlayer | undefined {
+  if (s.previewEngine !== undefined) return s.previewEngine;
+  const graph = ensureSystem(s);
+  if (graph === undefined) return undefined;
+  const { createPreviewEngine } = s;
+  s.previewEngine = createPreviewEngine(graph.context, graph.previewBus, {
+    ...s.options.preview,
+    // The bar auditions and a play of the chart decode each file once between them.
+    sampleCache: s.chartSamples,
+    onPlaybackStart: () => {
+      s.previewAudible = true;
+      applyDuck(s);
+    },
+    onPlaybackStop: () => {
+      s.previewAudible = false;
+      applyDuck(s);
+    },
+  });
+  return s.previewEngine;
+}
+
+function closePlayGraph(playGraphs: Set<OpenPlayGraph>, entry: OpenPlayGraph): void {
+  if (entry.closed) return;
+  entry.closed = true;
+  if (entry.timer !== undefined) {
+    clearTimeout(entry.timer);
+    entry.timer = undefined;
   }
-
-  function applyDuck(): void {
-    if (system === undefined) return;
-    system.bgmDuck.gain.value = previewAudible && bgm !== undefined && bgm.duck ? 0 : 1;
+  playGraphs.delete(entry);
+  const beforeClose = entry.beforeClose;
+  entry.beforeClose = undefined;
+  const finish = (): void => {
+    entry.analyzer.dispose();
+    entry.graph.audioBus.dispose();
+    void entry.graph.audioContext.close().catch(() => undefined);
+  };
+  if (beforeClose === undefined) {
+    finish();
+    return;
   }
+  // The play's audio session stops its sources before the bus and context go.
+  void Promise.resolve()
+    .then(beforeClose)
+    .catch((error: unknown) => log.warn('play audio cleanup failed', error))
+    .finally(finish);
+}
 
-  function playSkinSound(path: string, vol: number, loop: boolean, owner: AudioOwner | undefined): boolean {
-    if (disposed) return false;
-    const file = resolveThemeFile(path);
-    if (file === undefined) return false;
-    const { entry } = file;
-    const sound: ResolvedSound = { key: entry, decode: (context) => decodeEntry(context, entry) };
-    return play('skin', sound, { owner, volume: vol, loop, path: file.path }) !== undefined;
-  }
-
-  function stopSkinLoops(path: string): boolean {
-    if (disposed) return false;
-    const file = resolveThemeFile(path);
-    if (file === undefined) return false;
-    let stopped = false;
-    for (const voice of Array.from(voices)) {
-      if (voice.kind !== 'skin' || !voice.loop || voice.path !== file.path) continue;
-      stopVoice(voice);
-      stopped = true;
-    }
-    return stopped;
-  }
-
-  function skinSoundsFor(owner: AudioOwner | undefined): BeatorajaSkinAudio {
-    return {
-      play: (path, vol) => playSkinSound(path, vol, false, owner),
-      loop: (path, vol) => playSkinSound(path, vol, true, owner),
-      stop: (path) => stopSkinLoops(path),
-    };
-  }
-
-  function ensurePreview(): ChartPreviewPlayer | undefined {
-    if (previewEngine !== undefined) return previewEngine;
-    const graph = ensureSystem();
-    if (graph === undefined) return undefined;
-    previewEngine = createPreviewEngine(graph.context, graph.previewBus, {
-      ...options.preview,
-      // The bar auditions and a play of the chart decode each file once between them.
-      sampleCache: chartSamples,
-      onPlaybackStart: () => {
-        previewAudible = true;
-        applyDuck();
-      },
-      onPlaybackStop: () => {
-        previewAudible = false;
-        applyDuck();
-      },
-    });
-    return previewEngine;
-  }
-
-  function closePlayGraph(entry: OpenPlayGraph): void {
-    if (entry.closed) return;
-    entry.closed = true;
-    if (entry.timer !== undefined) {
-      clearTimeout(entry.timer);
-      entry.timer = undefined;
-    }
-    playGraphs.delete(entry);
-    const beforeClose = entry.beforeClose;
-    entry.beforeClose = undefined;
-    const finish = (): void => {
-      entry.analyzer.dispose();
-      entry.graph.audioBus.dispose();
-      void entry.graph.audioContext.close().catch(() => undefined);
-    };
-    if (beforeClose === undefined) {
-      finish();
-      return;
-    }
-    // The play's audio session stops its sources before the bus and context go.
-    void Promise.resolve()
-      .then(beforeClose)
-      .catch((error: unknown) => log.warn('play audio cleanup failed', error))
-      .finally(finish);
-  }
-
-  const preview: AudioServicePreview = {
+/** Builds the select screen's chart preview controls over the service state. */
+function createPreviewControls(s: ServiceState): AudioServicePreview {
+  return {
     focus(target, owner) {
-      if (disposed) return;
+      if (s.disposed) return;
       // The samples kept from the last play stay while the cursor is on a chart of its track, for a play of another
       // chart of it (`ChartSampleCache.keepTrackOf`).
-      chartSamples.keepTrackOf(target?.source, target?.chart.chartPath);
+      s.chartSamples.keepTrackOf(target?.source, target?.chart.chartPath);
       if (target === undefined) {
-        previewEngine?.focus(undefined);
-        previewOwner = undefined;
+        s.previewEngine?.focus(undefined);
+        s.previewOwner = undefined;
         return;
       }
-      const engine = ensurePreview();
+      const engine = ensurePreview(s);
       if (engine === undefined) return;
-      previewOwner = owner;
-      if (system !== undefined) resumeContext(system.context);
+      s.previewOwner = owner;
+      if (s.system !== undefined) resumeContext(s.system.context);
       engine.focus(target);
     },
     playWindow(target, window, owner) {
-      if (disposed) return;
-      const engine = ensurePreview();
+      if (s.disposed) return;
+      const engine = ensurePreview(s);
       if (engine === undefined) return;
-      previewOwner = owner;
-      if (system !== undefined) resumeContext(system.context);
+      s.previewOwner = owner;
+      if (s.system !== undefined) resumeContext(s.system.context);
       engine.playWindow?.(target, window);
     },
     prepareWindows(target, settings, bars, aroundSeconds) {
-      if (disposed) return;
+      if (s.disposed) return;
       // Nothing to stop before the engine exists.
-      if (settings === undefined && previewEngine === undefined) return;
-      ensurePreview()?.prepareWindows?.(target, settings, bars, aroundSeconds);
+      if (settings === undefined && s.previewEngine === undefined) return;
+      ensurePreview(s)?.prepareWindows?.(target, settings, bars, aroundSeconds);
     },
     stop() {
-      previewEngine?.focus(undefined);
-      previewOwner = undefined;
+      s.previewEngine?.focus(undefined);
+      s.previewOwner = undefined;
     },
     get playing() {
-      return previewAudible;
+      return s.previewAudible;
     },
   };
+}
+
+/** Starts the BGM, or keeps the same one playing with its new owner and level (`AudioService.playBGM`). */
+function playBGM(s: ServiceState, sound: AudioSoundRef | undefined, bgmOptions: AudioBGMOptions): Promise<boolean> {
+  if (s.disposed) return Promise.resolve(false);
+  const loop = bgmOptions.loop ?? true;
+  const duck = bgmOptions.duckUnderPreview ?? true;
+  const current = s.bgm;
+  const resolved = resolveSound(s, sound);
+  if (current !== undefined && resolved !== undefined && current.key === resolved.key && current.loop === loop) {
+    // Already the BGM: a scene entering twice must not stack a second copy.
+    current.owner = bgmOptions.owner;
+    current.volume = sanitizeLevel(bgmOptions.volume);
+    if (current.gain !== undefined) current.gain.gain.value = current.volume;
+    return current.started;
+  }
+  if (current !== undefined) stopVoice(s, current);
+  const voice = play(s, 'bgm', resolved, { owner: bgmOptions.owner, volume: bgmOptions.volume, loop, duck });
+  if (voice === undefined) return Promise.resolve(false);
+  s.bgm = voice;
+  applyDuck(s);
+  return voice.started;
+}
+
+/** Opens a play's graph and tracks it until it closes (`AudioService.openPlayGraph`). */
+function openTrackedPlayGraph(
+  playGraphs: Set<OpenPlayGraph>,
+  graph: PlayAudioGraph,
+  owner: AudioOwner | undefined,
+): PlayAudioHandle {
+  const analyzer = new AudioAnalyzer(graph.audioContext);
+  graph.audioBus.outputNode.connect(analyzer.input);
+  const entry: OpenPlayGraph = {
+    owner,
+    graph,
+    analyzer,
+    closing: false,
+    closed: false,
+    timer: undefined,
+    beforeClose: undefined,
+  };
+  playGraphs.add(entry);
+  return {
+    audioContext: graph.audioContext,
+    audioBus: graph.audioBus,
+    analyzer,
+    close(closeOptions = {}) {
+      if (entry.closing) return;
+      entry.closing = true;
+      entry.owner = undefined;
+      entry.beforeClose = closeOptions.beforeClose;
+      const delayMs = closeOptions.delayMs ?? 0;
+      if (!Number.isFinite(delayMs) || delayMs <= 0) {
+        closePlayGraph(playGraphs, entry);
+        return;
+      }
+      entry.timer = setTimeout(() => {
+        entry.timer = undefined;
+        closePlayGraph(playGraphs, entry);
+      }, delayMs);
+    },
+  };
+}
+
+/** Stops everything `owner` started (`AudioService.stopOwned`). */
+function stopOwned(s: ServiceState, preview: AudioServicePreview, owner: AudioOwner): void {
+  for (const voice of Array.from(s.voices)) {
+    if (voice.owner === owner) stopVoice(s, voice);
+  }
+  if (s.previewOwner === owner) preview.stop();
+  for (const entry of Array.from(s.playGraphs)) {
+    if (!entry.closing && entry.owner === owner) {
+      entry.closing = true;
+      closePlayGraph(s.playGraphs, entry);
+    }
+  }
+}
+
+/** Stops every sound, closes every play graph and the system context (`AudioService.dispose`). */
+function disposeService(s: ServiceState): void {
+  if (s.disposed) return;
+  for (const voice of Array.from(s.voices)) stopVoice(s, voice);
+  s.disposed = true;
+  s.previewEngine?.dispose();
+  s.previewEngine = undefined;
+  s.previewOwner = undefined;
+  s.previewAudible = false;
+  for (const entry of Array.from(s.playGraphs)) {
+    entry.closing = true;
+    closePlayGraph(s.playGraphs, entry);
+  }
+  s.theme = {};
+  s.chartSamples.release();
+  if (s.system !== undefined) {
+    const { context, musicBus, bgmDuck, previewBus, cueBus, analyzer } = s.system;
+    s.system = undefined;
+    analyzer.dispose();
+    for (const node of [bgmDuck, previewBus, cueBus, musicBus]) disconnectQuietly(node);
+    void context.close().catch(() => undefined);
+  }
+}
+
+/** Creates the player's audio service. See the module comment for what it routes where. */
+export function createAudioService(options: AudioServiceOptions = {}): AudioService {
+  const createPlayGraph = options.createPlayGraph ?? createPlayAudioGraph;
+  const s: ServiceState = {
+    options,
+    createContext: options.createContext ?? defaultCreateContext,
+    createPreviewEngine:
+      options.createPreviewEngine ??
+      ((context: AudioContext, output: AudioNode, engineOptions: ChartPreviewEngineOptions): ChartPreviewPlayer =>
+        new ChartPreviewEngine(context, output, engineOptions)),
+    disposed: false,
+    system: undefined,
+    theme: {},
+    decoded: new WeakMap<object, Promise<AudioBuffer | undefined>>(),
+    voices: new Set<Voice>(),
+    bgm: undefined,
+    previewEngine: undefined,
+    previewOwner: undefined,
+    previewAudible: false,
+    playGraphs: new Set<OpenPlayGraph>(),
+    chartSamples: createChartSampleCache(),
+  };
+
+  const preview = createPreviewControls(s);
 
   const skinSounds: AudioServiceSkinSounds = {
-    ...skinSoundsFor(undefined),
-    owned: (owner) => skinSoundsFor(owner),
+    ...skinSoundsFor(s, undefined),
+    owned: (owner) => skinSoundsFor(s, owner),
   };
 
   return {
     getContext() {
-      return ensureSystem()?.context;
+      return ensureSystem(s)?.context;
     },
     resume() {
-      const graph = ensureSystem();
+      const graph = ensureSystem(s);
       if (graph !== undefined) resumeContext(graph.context);
     },
     decode(bytes) {
-      const graph = ensureSystem();
-      return graph === undefined ? Promise.resolve(undefined) : decodeBytes(graph.context, bytes);
+      const graph = ensureSystem(s);
+      return graph === undefined ? Promise.resolve(undefined) : decodeBytes(s, graph.context, bytes);
     },
     decodeSound(sound) {
-      const graph = ensureSystem();
-      const resolved = resolveSound(sound);
+      const graph = ensureSystem(s);
+      const resolved = resolveSound(s, sound);
       return graph === undefined || resolved === undefined
         ? Promise.resolve(undefined)
         : resolved.decode(graph.context);
     },
     setTheme(next) {
-      theme = next ?? {};
+      s.theme = next ?? {};
     },
     playBGM(sound, bgmOptions = {}) {
-      if (disposed) return Promise.resolve(false);
-      const loop = bgmOptions.loop ?? true;
-      const duck = bgmOptions.duckUnderPreview ?? true;
-      const current = bgm;
-      const resolved = resolveSound(sound);
-      if (current !== undefined && resolved !== undefined && current.key === resolved.key && current.loop === loop) {
-        // Already the BGM: a scene entering twice must not stack a second copy.
-        current.owner = bgmOptions.owner;
-        current.volume = sanitizeLevel(bgmOptions.volume);
-        if (current.gain !== undefined) current.gain.gain.value = current.volume;
-        return current.started;
-      }
-      if (current !== undefined) stopVoice(current);
-      const voice = play('bgm', resolved, { owner: bgmOptions.owner, volume: bgmOptions.volume, loop, duck });
-      if (voice === undefined) return Promise.resolve(false);
-      bgm = voice;
-      applyDuck();
-      return voice.started;
+      return playBGM(s, sound, bgmOptions);
     },
     stopBGM(owner) {
-      if (bgm === undefined) return;
-      if (owner !== undefined && bgm.owner !== owner) return;
-      stopVoice(bgm);
+      if (s.bgm === undefined) return;
+      if (owner !== undefined && s.bgm.owner !== owner) return;
+      stopVoice(s, s.bgm);
     },
     playCue(sound, playOptions = {}) {
-      if (disposed) return Promise.resolve(false);
-      return play('cue', resolveSound(sound), playOptions)?.started ?? Promise.resolve(false);
+      if (s.disposed) return Promise.resolve(false);
+      return play(s, 'cue', resolveSound(s, sound), playOptions)?.started ?? Promise.resolve(false);
     },
     playJingle(sound, playOptions = {}) {
-      if (disposed) return Promise.resolve(false);
-      return play('jingle', resolveSound(sound), playOptions)?.started ?? Promise.resolve(false);
+      if (s.disposed) return Promise.resolve(false);
+      return play(s, 'jingle', resolveSound(s, sound), playOptions)?.started ?? Promise.resolve(false);
     },
     skinSounds,
     preview,
     analyzer: {
       sample(nowMs) {
-        return system === undefined ? SILENT_AUDIO : system.analyzer.sample(nowMs);
+        return s.system === undefined ? SILENT_AUDIO : s.system.analyzer.sample(nowMs);
       },
     },
     openPlayGraph(chart, compressorMode, busOptions, graphOptions = {}) {
       const graph = createPlayGraph(chart, compressorMode, busOptions, { outputBuffer: graphOptions.outputBuffer });
-      const analyzer = new AudioAnalyzer(graph.audioContext);
-      graph.audioBus.outputNode.connect(analyzer.input);
-      const entry: OpenPlayGraph = {
-        owner: graphOptions.owner,
-        graph,
-        analyzer,
-        closing: false,
-        closed: false,
-        timer: undefined,
-        beforeClose: undefined,
-      };
-      playGraphs.add(entry);
-      return {
-        audioContext: graph.audioContext,
-        audioBus: graph.audioBus,
-        analyzer,
-        close(closeOptions = {}) {
-          if (entry.closing) return;
-          entry.closing = true;
-          entry.owner = undefined;
-          entry.beforeClose = closeOptions.beforeClose;
-          const delayMs = closeOptions.delayMs ?? 0;
-          if (!Number.isFinite(delayMs) || delayMs <= 0) {
-            closePlayGraph(entry);
-            return;
-          }
-          entry.timer = setTimeout(() => {
-            entry.timer = undefined;
-            closePlayGraph(entry);
-          }, delayMs);
-        },
-      };
+      return openTrackedPlayGraph(s.playGraphs, graph, graphOptions.owner);
     },
-    chartSamples,
+    chartSamples: s.chartSamples,
     stopOwned(owner) {
-      for (const voice of Array.from(voices)) {
-        if (voice.owner === owner) stopVoice(voice);
-      }
-      if (previewOwner === owner) preview.stop();
-      for (const entry of Array.from(playGraphs)) {
-        if (!entry.closing && entry.owner === owner) {
-          entry.closing = true;
-          closePlayGraph(entry);
-        }
-      }
+      stopOwned(s, preview, owner);
     },
     dispose() {
-      if (disposed) return;
-      for (const voice of Array.from(voices)) stopVoice(voice);
-      disposed = true;
-      previewEngine?.dispose();
-      previewEngine = undefined;
-      previewOwner = undefined;
-      previewAudible = false;
-      for (const entry of Array.from(playGraphs)) {
-        entry.closing = true;
-        closePlayGraph(entry);
-      }
-      theme = {};
-      chartSamples.release();
-      if (system !== undefined) {
-        const { context, musicBus, bgmDuck, previewBus, cueBus, analyzer } = system;
-        system = undefined;
-        analyzer.dispose();
-        for (const node of [bgmDuck, previewBus, cueBus, musicBus]) disconnectQuietly(node);
-        void context.close().catch(() => undefined);
-      }
+      disposeService(s);
     },
   };
 }

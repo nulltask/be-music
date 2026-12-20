@@ -38,6 +38,7 @@ import {
   resolveNonstopLastMeasure,
   type NonstopPlanOptions,
   type NonstopStagePlacement,
+  type NonstopStageTiming,
 } from './plan.ts';
 import {
   resolveNonstopStageRanks,
@@ -258,28 +259,9 @@ function stitchNonstopCourseAs(
   options: StitchNonstopOptions,
   bmsonOutput: boolean,
 ): StitchNonstopResult {
-  if (!NONSTOP_STITCH_VERSIONS.includes(options.stitch ?? NONSTOP_STITCH_VERSION)) {
-    return { ok: false, reason: 'stitch-version' };
-  }
-  if (stages.length === 0) return { ok: false, reason: 'no-stage' };
-  // A course of LRX stages stitches into an LRX chart, which keeps each note's own values. LRX does not mix with BMS
-  // or bmson: neither output could carry them.
-  const lrxOutput = stages.every((stage) => stage.chart.sourceFormat === 'lrx');
-  const lrxStage = stages.findIndex((stage) => stage.chart.sourceFormat === 'lrx');
-  if (!lrxOutput && lrxStage >= 0) return { ok: false, reason: 'lrx-mixed', stage: lrxStage };
-  if (lrxOutput) {
-    const laneType = stages[0]!.chart.lrx?.laneType;
-    const other = stages.findIndex((stage) => stage.chart.lrx?.laneType !== laneType);
-    if (other >= 0) return { ok: false, reason: 'lrx-layout-mismatch', stage: other };
-    if (bmsonOutput) return { ok: false, reason: 'id-space' };
-  }
-  const unsupported = stages.findIndex(
-    (stage) =>
-      stage.chart.sourceFormat !== 'bms' && stage.chart.sourceFormat !== 'bmson' && stage.chart.sourceFormat !== 'lrx',
-  );
-  if (unsupported >= 0) return { ok: false, reason: 'bmson', stage: unsupported };
-  const bmsonStage = stages.findIndex((stage) => stage.chart.sourceFormat === 'bmson');
-  if (bmsonStage >= 0 && options.placement === 'lr2') return { ok: false, reason: 'bmson', stage: bmsonStage };
+  const formats = checkStitchStageFormats(stages, options, bmsonOutput);
+  if ('reason' in formats) return formats;
+  const { lrxOutput, bmsonStage } = formats;
   const assetPath = options.assetPath ?? ((_stage, _kind, path) => path);
   let resolved = stages.map((stage) => {
     let source = stage.chart;
@@ -304,8 +286,6 @@ function stitchNonstopCourseAs(
     start: index === 0 ? Number.NEGATIVE_INFINITY : placements[index - 1]!.boundarySeconds,
     end: index === placements.length - 1 ? Number.POSITIVE_INFINITY : placement.boundarySeconds,
   }));
-  const stitchedSeconds = (stage: number, seconds: number): number =>
-    placements[stage]!.offsetSeconds + seconds / placements[stage]!.rate;
   const stageOpacity = resolved.map((source, index) => placeNonstopBGAOpacity(source, placements[index]!));
 
   // BMS has one global LNMODE. Version 3 uses per-note bmson types when a BMS stage needs CN/HCN.
@@ -317,6 +297,124 @@ function stitchNonstopCourseAs(
         resolved.some((stage) => stage.notes.some((note) => isHeldLongNote(note) && note.lnMode !== 1))));
   if (asBmson && bmsonStage < 0)
     resolved = stages.map((stage) => resolveChart(stage.chart, stage.pms === true ? { chartPath: '.pms' } : {}));
+  const state = createStitchState({
+    stages,
+    options,
+    resolved,
+    timings,
+    placements,
+    windows,
+    stageOpacity,
+    asBmson,
+    assetPath,
+  });
+  for (let index = 0; index < stages.length; index += 1) {
+    const failure = stitchStage(state, index);
+    if (failure !== undefined) return failure;
+  }
+  const controlsFailure = placeStitchedControls(state);
+  if (controlsFailure !== undefined) return controlsFailure;
+  const { chart, objects, stops, barLines, stopKeys } = state;
+  convertSeamNotes(objects, stages.length);
+  layOnGrid(chart, objects, stops, barLines, stopKeys);
+  if (chart.events.length === 0 && objects.length > 0) return { ok: false, reason: 'id-space' };
+  if (lrxOutput) {
+    chart.sourceFormat = 'lrx';
+    const laneType = stages[0]!.chart.lrx?.laneType;
+    chart.lrx = laneType !== undefined ? { laneType } : {};
+  }
+
+  const images = writeStitchedMetadata(state);
+  return { ok: true, chart, map: buildStitchMap(state, resolveStitchedReadouts(state), images) };
+}
+
+/** A stitch that failed, and why. */
+type StitchFailure = Extract<StitchNonstopResult, { ok: false }>;
+
+/** Refuses a course the stitching rules cannot output; otherwise whether it stitches as LRX and its first bmson stage. */
+function checkStitchStageFormats(
+  stages: readonly NonstopStageInput[],
+  options: StitchNonstopOptions,
+  bmsonOutput: boolean,
+): StitchFailure | { lrxOutput: boolean; bmsonStage: number } {
+  if (!NONSTOP_STITCH_VERSIONS.includes(options.stitch ?? NONSTOP_STITCH_VERSION)) {
+    return { ok: false, reason: 'stitch-version' };
+  }
+  if (stages.length === 0) return { ok: false, reason: 'no-stage' };
+  // A course of LRX stages stitches into an LRX chart, which keeps each note's own values. LRX does not mix with BMS
+  // or bmson: neither output could carry them.
+  const lrxOutput = stages.every((stage) => stage.chart.sourceFormat === 'lrx');
+  const lrxStage = stages.findIndex((stage) => stage.chart.sourceFormat === 'lrx');
+  if (!lrxOutput && lrxStage >= 0) return { ok: false, reason: 'lrx-mixed', stage: lrxStage };
+  if (lrxOutput) {
+    const laneType = stages[0]!.chart.lrx?.laneType;
+    const other = stages.findIndex((stage) => stage.chart.lrx?.laneType !== laneType);
+    if (other >= 0) return { ok: false, reason: 'lrx-layout-mismatch', stage: other };
+    if (bmsonOutput) return { ok: false, reason: 'id-space' };
+  }
+  const unsupported = stages.findIndex(
+    (stage) =>
+      stage.chart.sourceFormat !== 'bms' && stage.chart.sourceFormat !== 'bmson' && stage.chart.sourceFormat !== 'lrx',
+  );
+  if (unsupported >= 0) return { ok: false, reason: 'bmson', stage: unsupported };
+  const bmsonStage = stages.findIndex((stage) => stage.chart.sourceFormat === 'bmson');
+  if (bmsonStage >= 0 && options.placement === 'lr2') return { ok: false, reason: 'bmson', stage: bmsonStage };
+  return { lrxOutput, bmsonStage };
+}
+
+/** What the stitching steps share: the course's stages and placement, and the stitched chart they build. */
+interface StitchState {
+  stages: readonly NonstopStageInput[];
+  options: StitchNonstopOptions;
+  resolved: ResolvedChart[];
+  timings: NonstopStageTiming[];
+  placements: NonstopStagePlacement[];
+  /** The stitched seconds each stage owns. */
+  windows: { start: number; end: number }[];
+  stageOpacity: BGAOpacityTimelines[];
+  asBmson: boolean;
+  perStageRules: boolean;
+  /** The stage whose TOTAL the stitched chart takes; negative when none declares one. */
+  totalStage: number;
+  assetPath: NonNullable<StitchNonstopOptions['assetPath']>;
+  stitchedSeconds: (stage: number, seconds: number) => number;
+  chart: BeMusicJSON;
+  wavKeys: NonstopKeyAllocator;
+  bmpKeys: NonstopKeyAllocator;
+  stopKeys: NonstopKeyAllocator;
+  bpmKeys: NonstopKeyAllocator;
+  keyBoundBGA: KeyBoundBGACue[];
+  bmsonBGA: BmsonBGAEventCue[];
+  chartText: ChartTextStage[];
+  chartOptionCues: ChartOptionStateCue[];
+  chartOptionDiagnostics: NonstopChartOptionDiagnostic[];
+  hasChartOptions: boolean;
+  reversal: { seconds: number; stage: number } | undefined;
+  volumeChannels: Set<string>;
+  keyframeChannels: Set<string>;
+  keyframeKeys: Record<
+    'SC' | 'SP',
+    { allocator: NonstopKeyAllocator; byValue: Map<number, string>; table: Record<string, number> }
+  >;
+  landmineSampleKeys: { seconds: number; sampleKey?: string }[];
+  exRankChanges: { seconds: number; exRank: number }[][];
+  objects: StitchedObject[];
+  stops: StitchedStop[];
+  barLines: number[];
+  stageWAV: string[][];
+  stageBMP: string[][];
+}
+
+/** The stitched chart's empty tables and key spaces, and the course facts the stitching steps read. */
+function createStitchState(
+  course: Pick<
+    StitchState,
+    'stages' | 'options' | 'resolved' | 'timings' | 'placements' | 'windows' | 'stageOpacity' | 'asBmson' | 'assetPath'
+  >,
+): StitchState {
+  const { stages, options, resolved, placements, asBmson } = course;
+  const stitchedSeconds = (stage: number, seconds: number): number =>
+    placements[stage]!.offsetSeconds + seconds / placements[stage]!.rate;
   const wavKeys = new NonstopKeyAllocator(asBmson);
   const bmpKeys = new NonstopKeyAllocator(asBmson);
   const keyBoundBGA: KeyBoundBGACue[] = [];
@@ -324,7 +422,6 @@ function stitchNonstopCourseAs(
   const chartText: ChartTextStage[] = [];
   const chartOptionCues: ChartOptionStateCue[] = [];
   const chartOptionDiagnostics: NonstopChartOptionDiagnostic[] = [];
-  let hasChartOptions = false;
   const stopKeys = new NonstopKeyAllocator(asBmson);
   const chart = createEmptyJSON(asBmson ? 'bmson' : 'bms');
   // Rule version 4 keeps more of each stage's own rules: per-slot BMS playback and BGA keying in bmson output,
@@ -332,7 +429,6 @@ function stitchNonstopCourseAs(
   // negative-BPM reversal, which freezes the rest of the play as it does in LR2.
   const perStageRules = (options.stitch ?? NONSTOP_STITCH_VERSION) >= 4;
   const bpmKeys = new NonstopKeyAllocator(asBmson);
-  let reversal: { seconds: number; stage: number } | undefined;
   const volumeChannels = new Set<string>();
   // SCROLL (`SC`) and SPEED (`SP`): the channels an earlier stage set, and one key per distinct value.
   const keyframeChannels = new Set<string>();
@@ -370,178 +466,259 @@ function stitchNonstopCourseAs(
   const stageWAV: string[][] = stages.map(() => []);
   const stageBMP: string[][] = stages.map(() => []);
 
-  for (let index = 0; index < stages.length; index += 1) {
-    const source = stages[index]!.chart;
-    const wavResources = resolveBmsWAVResources(source);
-    const wavCommands = source.bms.wavCmds.map((line) => parseBmsWAVCmd(line, resolveBMSBase(source)));
-    const chartIndex = resolved[index]!;
-    const window = windows[index]!;
-    // Every source key gets its own stitched key, even one without a file (it then stays silent), so two stages'
-    // keys never meet.
-    const known = new Set<string>();
-    const wav = (key: string): string | undefined => {
-      const stitched = wavKeys.keyFor(index, key);
-      if (stitched === undefined) return undefined;
-      if (!known.has(`w${stitched}`)) {
-        known.add(`w${stitched}`);
-        stageWAV[index]!.push(stitched);
-        // A BMS stage's slot keeps BMS playback (one voice per slot) in bmson output.
-        if (perStageRules && asBmson && source.sourceFormat === 'bms')
-          (chart.resources.wavSourceFormat ??= {})[stitched] = 'bms';
-        const path = wavResources[key];
-        if (path !== undefined) chart.resources.wav[stitched] = assetPath(index, 'wav', path);
-        const intrinsicGain = (source.resources.wavGain?.[key] ?? 1) * volWAVToLinearGain(source.bms.volWAV);
-        if (!Number.isFinite(intrinsicGain) || intrinsicGain < 0)
-          throw new RangeError(`Invalid stage WAV gain: ${key}`);
-        if (intrinsicGain !== 1) (chart.resources.wavGain ??= {})[stitched] = intrinsicGain;
-        // Only an EXWAV no later #WAV of the slot redefined carries over (#1197).
-        const rawExWAV = resolveBmsExWAVDeclarations(source)[key];
-        const exWAV = rawExWAV === undefined ? undefined : parseBMSExWAV(rawExWAV);
-        if (exWAV && rawExWAV !== undefined) {
-          const parameters = [
-            ['p', exWAV.pan],
-            ['v', exWAV.volumeMillibels],
-            ['f', exWAV.frequencyHz],
-            ['r', exWAV.rate],
-          ].filter((entry) => entry[1] !== undefined);
-          chart.bms.exWAV[stitched] =
-            `${parameters.map(([flag]) => flag).join('')} ${parameters.map(([, value]) => value).join(' ')} ${assetPath(index, 'wav', exWAV.filename)}`;
-        }
-        for (const command of wavCommands) {
-          if (command?.slot !== key) continue;
-          const parameter = command.param === 'pitch' ? '00' : command.param === 'volume' ? '01' : '02';
-          chart.bms.wavCmds.push(`${parameter} ${stitched} ${command.value}`);
-        }
-      }
-      return stitched;
-    };
-    const bmp = createNonstopBMPAllocator({
-      source,
-      target: chart,
+  return {
+    ...course,
+    perStageRules,
+    totalStage,
+    stitchedSeconds,
+    chart,
+    wavKeys,
+    bmpKeys,
+    stopKeys,
+    bpmKeys,
+    keyBoundBGA,
+    bmsonBGA,
+    chartText,
+    chartOptionCues,
+    chartOptionDiagnostics,
+    hasChartOptions: false,
+    reversal: undefined,
+    volumeChannels,
+    keyframeChannels,
+    keyframeKeys,
+    landmineSampleKeys,
+    exRankChanges,
+    objects,
+    stops,
+    barLines,
+    stageWAV,
+    stageBMP,
+  };
+}
+
+/** Places stage `index` on the stitched chart: its sounds, BGA, objects, per-stage rules, STOPs and bar lines. */
+function stitchStage(state: StitchState, index: number): StitchFailure | undefined {
+  const { stages, resolved, windows, placements, chart, objects, asBmson, assetPath, stitchedSeconds } = state;
+  const { bmpKeys, stageBMP, chartOptionCues, chartOptionDiagnostics, chartText, keyBoundBGA, bmsonBGA } = state;
+  const source = stages[index]!.chart;
+  const wavResources = resolveBmsWAVResources(source);
+  const wavCommands = source.bms.wavCmds.map((line) => parseBmsWAVCmd(line, resolveBMSBase(source)));
+  const chartIndex = resolved[index]!;
+  const window = windows[index]!;
+  const wav = createStageWAVAllocator(state, index, wavResources, wavCommands);
+  const bmp = createNonstopBMPAllocator({
+    source,
+    target: chart,
+    stage: index,
+    keys: bmpKeys,
+    stageKeys: stageBMP[index]!,
+    assetPath: (path) => assetPath(index, 'bmp', path),
+  });
+  const push = (
+    seconds: number,
+    channel: string,
+    value: string | undefined,
+    bmson?: BeMusicEvent['bmson'],
+    endSeconds?: number,
+    lrx?: LRXEventExtensions,
+  ): boolean => {
+    if (value === undefined) return false;
+    objects.push({
+      seconds: stitchedSeconds(index, seconds),
+      channel,
+      value,
       stage: index,
-      keys: bmpKeys,
-      stageKeys: stageBMP[index]!,
-      assetPath: (path) => assetPath(index, 'bmp', path),
+      ...(bmson !== undefined ? { bmson } : {}),
+      ...(lrx !== undefined ? { lrx } : {}),
+      ...(endSeconds !== undefined ? { endSeconds: stitchedSeconds(index, endSeconds) } : {}),
     });
-    const push = (
-      seconds: number,
-      channel: string,
-      value: string | undefined,
-      bmson?: BeMusicEvent['bmson'],
-      endSeconds?: number,
-      lrx?: LRXEventExtensions,
-    ): boolean => {
-      if (value === undefined) return false;
-      objects.push({
-        seconds: stitchedSeconds(index, seconds),
-        channel,
-        value,
-        stage: index,
-        ...(bmson !== undefined ? { bmson } : {}),
-        ...(lrx !== undefined ? { lrx } : {}),
-        ...(endSeconds !== undefined ? { endSeconds: stitchedSeconds(index, endSeconds) } : {}),
-      });
-      return true;
-    };
+    return true;
+  };
 
-    const placedOptions = placeNonstopChartOptions(chartIndex, placements[index]!, window, index);
-    chartOptionCues.push(...placedOptions.cues);
-    chartOptionDiagnostics.push(...placedOptions.diagnostics);
-    hasChartOptions ||= placedOptions.hasOperations;
-    chartText.push({
-      startSeconds: Math.max(0, window.start),
-      endSeconds: window.end,
-      offsetSeconds: placements[index]!.offsetSeconds,
-      rate: placements[index]!.rate,
-      timeline: buildChartTextTimeline(chartIndex.source, chartIndex.timing),
-      ...(chartIndex.reversal ? { freezeSeconds: chartIndex.reversal.seconds } : {}),
-    });
-    const keyBound = placeNonstopKeyBoundBGA(chartIndex, placements[index]!, window, index, bmp);
-    if (!keyBound) return { ok: false, reason: 'id-space', stage: index };
-    keyBoundBGA.push(...keyBound);
-    const bmson = placeNonstopBmsonBGA(chartIndex, placements[index]!, window, index, bmp);
-    if (!bmson) return { ok: false, reason: 'id-space', stage: index };
-    bmsonBGA.push(...bmson);
-    if (!addStageObjects(chartIndex, push, wav, bmp, asBmson)) return { ok: false, reason: 'id-space', stage: index };
-    if (perStageRules) {
-      const inWindow = (seconds: number): boolean => seconds >= window.start && seconds < window.end;
-      const explosion = wavResources['00'] !== undefined ? wav('00') : undefined;
-      if (wavResources['00'] !== undefined && explosion === undefined)
-        return { ok: false, reason: 'id-space', stage: index };
-      landmineSampleKeys.push({
-        seconds: Math.max(0, window.start),
-        ...(explosion !== undefined ? { sampleKey: explosion } : {}),
-      });
-      for (const change of chartIndex.judgeRank.changes) {
-        const seconds = stitchedSeconds(index, change.seconds);
-        if (inWindow(seconds)) exRankChanges[index]!.push({ seconds, exRank: change.exRankValue });
+  const placedOptions = placeNonstopChartOptions(chartIndex, placements[index]!, window, index);
+  chartOptionCues.push(...placedOptions.cues);
+  chartOptionDiagnostics.push(...placedOptions.diagnostics);
+  state.hasChartOptions ||= placedOptions.hasOperations;
+  chartText.push({
+    startSeconds: Math.max(0, window.start),
+    endSeconds: window.end,
+    offsetSeconds: placements[index]!.offsetSeconds,
+    rate: placements[index]!.rate,
+    timeline: buildChartTextTimeline(chartIndex.source, chartIndex.timing),
+    ...(chartIndex.reversal ? { freezeSeconds: chartIndex.reversal.seconds } : {}),
+  });
+  const keyBound = placeNonstopKeyBoundBGA(chartIndex, placements[index]!, window, index, bmp);
+  if (!keyBound) return { ok: false, reason: 'id-space', stage: index };
+  keyBoundBGA.push(...keyBound);
+  const bmson = placeNonstopBmsonBGA(chartIndex, placements[index]!, window, index, bmp);
+  if (!bmson) return { ok: false, reason: 'id-space', stage: index };
+  bmsonBGA.push(...bmson);
+  if (!addStageObjects(chartIndex, push, wav, bmp, asBmson)) return { ok: false, reason: 'id-space', stage: index };
+  if (state.perStageRules) {
+    const failure = placeStageRules(state, index, wav, wavResources);
+    if (failure !== undefined) return failure;
+  }
+  placeStageStopsAndBarLines(state, index);
+  return undefined;
+}
+
+/**
+ * Stage `index`'s keysound allocator: maps a source key to its stitched key, carrying the slot's file, gain, EXWAV and
+ * `#WAVCMD` lines over the first time the key is met.
+ */
+function createStageWAVAllocator(
+  state: StitchState,
+  index: number,
+  wavResources: Record<string, string>,
+  wavCommands: ReturnType<typeof parseBmsWAVCmd>[],
+): (key: string) => string | undefined {
+  const { stages, chart, wavKeys, stageWAV, perStageRules, asBmson, assetPath } = state;
+  const source = stages[index]!.chart;
+  // Every source key gets its own stitched key, even one without a file (it then stays silent), so two stages'
+  // keys never meet.
+  const known = new Set<string>();
+  return (key: string): string | undefined => {
+    const stitched = wavKeys.keyFor(index, key);
+    if (stitched === undefined) return undefined;
+    if (!known.has(`w${stitched}`)) {
+      known.add(`w${stitched}`);
+      stageWAV[index]!.push(stitched);
+      // A BMS stage's slot keeps BMS playback (one voice per slot) in bmson output.
+      if (perStageRules && asBmson && source.sourceFormat === 'bms')
+        (chart.resources.wavSourceFormat ??= {})[stitched] = 'bms';
+      const path = wavResources[key];
+      if (path !== undefined) chart.resources.wav[stitched] = assetPath(index, 'wav', path);
+      const intrinsicGain = (source.resources.wavGain?.[key] ?? 1) * volWAVToLinearGain(source.bms.volWAV);
+      if (!Number.isFinite(intrinsicGain) || intrinsicGain < 0) throw new RangeError(`Invalid stage WAV gain: ${key}`);
+      if (intrinsicGain !== 1) (chart.resources.wavGain ??= {})[stitched] = intrinsicGain;
+      // Only an EXWAV no later #WAV of the slot redefined carries over (#1197).
+      const rawExWAV = resolveBmsExWAVDeclarations(source)[key];
+      const exWAV = rawExWAV === undefined ? undefined : parseBMSExWAV(rawExWAV);
+      if (exWAV && rawExWAV !== undefined) {
+        const parameters = [
+          ['p', exWAV.pan],
+          ['v', exWAV.volumeMillibels],
+          ['f', exWAV.frequencyHz],
+          ['r', exWAV.rate],
+        ].filter((entry) => entry[1] !== undefined);
+        chart.bms.exWAV[stitched] =
+          `${parameters.map(([flag]) => flag).join('')} ${parameters.map(([, value]) => value).join(' ')} ${assetPath(index, 'wav', exWAV.filename)}`;
       }
-      objects.push(
-        ...placeNonstopVolumeChanges(
-          chartIndex,
-          window,
-          (seconds) => stitchedSeconds(index, seconds),
-          index,
-          volumeChannels,
-        ),
-      );
-      for (const [channel, timeline, interpolate] of [
-        ['SC', chartIndex.scroll, false],
-        ['SP', chartIndex.speed, true],
-      ] as const) {
-        const own = timeline.map((point) => ({
-          seconds: stitchedSeconds(index, chartIndex.timing.beatToSeconds(point.beat)),
-          value: point.speed,
-        }));
-        const keys = keyframeKeys[channel];
-        for (const keyframe of placeNonstopKeyframes(own, window, {
-          interpolate,
-          carried: keyframeChannels.has(channel),
-          origin: placements[index]!.offsetSeconds,
-        })) {
-          let key = keys.byValue.get(keyframe.value);
-          if (key === undefined) {
-            key = keys.allocator.fresh();
-            if (key === undefined) return { ok: false, reason: 'id-space', stage: index };
-            keys.table[key] = keyframe.value;
-            keys.byValue.set(keyframe.value, key);
-          }
-          objects.push({ seconds: keyframe.seconds, channel, value: key, stage: index });
-          keyframeChannels.add(channel);
-        }
-      }
-      // LR2 freezes its event pump at a negative BPM for the rest of the play, later stages included (OpenLR2
-      // `LR2f.cpp` L12610, L12717-L12723). Like the stage's other BPM changes, it counts only in the stage's window
-      // (LR2 drops those from the last-measure line on, L26970-L26976).
-      if (chartIndex.reversal !== undefined) {
-        const seconds = stitchedSeconds(index, chartIndex.reversal.seconds);
-        const counts = options.placement === 'lr2' ? seconds < window.end : inWindow(seconds);
-        if (counts && (reversal === undefined || seconds < reversal.seconds)) reversal = { seconds, stage: index };
+      for (const command of wavCommands) {
+        if (command?.slot !== key) continue;
+        const parameter = command.param === 'pitch' ? '00' : command.param === 'volume' ? '01' : '02';
+        chart.bms.wavCmds.push(`${parameter} ${stitched} ${command.value}`);
       }
     }
+    return stitched;
+  };
+}
 
-    for (const stop of chartIndex.timing.stopPoints) {
-      // A negative STOP (LR2's negative `#STOPxx`) only moves later objects earlier, which their stitched times
-      // already carry; it has no pause to write.
-      if (!(stop.seconds > 0)) continue;
-      // `beatToSeconds` at a STOP's own beat is its start (the STOP counts from just after it).
-      const seconds = stitchedSeconds(index, chartIndex.timing.beatToSeconds(stop.beat));
-      if (seconds >= window.start && seconds < window.end) {
-        stops.push({ seconds, duration: stop.seconds / placements[index]!.rate });
+/**
+ * Rule version 4's per-stage rules for stage `index`: its `#WAV00` mine sound, `#EXRANKxx`, 97 / 98 volume, SCROLL and
+ * SPEED changes, and a negative-BPM reversal.
+ */
+function placeStageRules(
+  state: StitchState,
+  index: number,
+  wav: (key: string) => string | undefined,
+  wavResources: Record<string, string>,
+): StitchFailure | undefined {
+  const { options, resolved, windows, placements, objects, stitchedSeconds } = state;
+  const { landmineSampleKeys, exRankChanges, volumeChannels, keyframeChannels, keyframeKeys } = state;
+  const chartIndex = resolved[index]!;
+  const window = windows[index]!;
+  const inWindow = (seconds: number): boolean => seconds >= window.start && seconds < window.end;
+  const explosion = wavResources['00'] !== undefined ? wav('00') : undefined;
+  if (wavResources['00'] !== undefined && explosion === undefined)
+    return { ok: false, reason: 'id-space', stage: index };
+  landmineSampleKeys.push({
+    seconds: Math.max(0, window.start),
+    ...(explosion !== undefined ? { sampleKey: explosion } : {}),
+  });
+  for (const change of chartIndex.judgeRank.changes) {
+    const seconds = stitchedSeconds(index, change.seconds);
+    if (inWindow(seconds)) exRankChanges[index]!.push({ seconds, exRank: change.exRankValue });
+  }
+  objects.push(
+    ...placeNonstopVolumeChanges(
+      chartIndex,
+      window,
+      (seconds) => stitchedSeconds(index, seconds),
+      index,
+      volumeChannels,
+    ),
+  );
+  for (const [channel, timeline, interpolate] of [
+    ['SC', chartIndex.scroll, false],
+    ['SP', chartIndex.speed, true],
+  ] as const) {
+    const own = timeline.map((point) => ({
+      seconds: stitchedSeconds(index, chartIndex.timing.beatToSeconds(point.beat)),
+      value: point.speed,
+    }));
+    const keys = keyframeKeys[channel];
+    for (const keyframe of placeNonstopKeyframes(own, window, {
+      interpolate,
+      carried: keyframeChannels.has(channel),
+      origin: placements[index]!.offsetSeconds,
+    })) {
+      let key = keys.byValue.get(keyframe.value);
+      if (key === undefined) {
+        key = keys.allocator.fresh();
+        if (key === undefined) return { ok: false, reason: 'id-space', stage: index };
+        keys.table[key] = keyframe.value;
+        keys.byValue.set(keyframe.value, key);
       }
-    }
-    const timing = timings[index]!;
-    // A later stage shows its bar lines from the one nearest its first note (OpenLR2 L26476-L26485, L26979).
-    const firstLine = index === 0 ? 0 : resolveNonstopLastMeasure(timing.firstNote);
-    // Up to a measure past the last note: the grid extends itself past the last object.
-    const lastLine = Math.min(999, Math.ceil(timing.lastNote) + 1);
-    for (let measure = firstLine; measure <= lastLine; measure += 1) {
-      const seconds = stitchedSeconds(index, timing.secondsAt(measure));
-      if (seconds >= window.end) break;
-      if (seconds >= window.start) barLines.push(seconds);
+      objects.push({ seconds: keyframe.seconds, channel, value: key, stage: index });
+      keyframeChannels.add(channel);
     }
   }
+  // LR2 freezes its event pump at a negative BPM for the rest of the play, later stages included (OpenLR2
+  // `LR2f.cpp` L12610, L12717-L12723). Like the stage's other BPM changes, it counts only in the stage's window
+  // (LR2 drops those from the last-measure line on, L26970-L26976).
+  if (chartIndex.reversal !== undefined) {
+    const seconds = stitchedSeconds(index, chartIndex.reversal.seconds);
+    const counts = options.placement === 'lr2' ? seconds < window.end : inWindow(seconds);
+    if (counts && (state.reversal === undefined || seconds < state.reversal.seconds))
+      state.reversal = { seconds, stage: index };
+  }
+  return undefined;
+}
 
+/** Stage `index`'s STOPs and bar lines inside its window. */
+function placeStageStopsAndBarLines(state: StitchState, index: number): void {
+  const { resolved, windows, placements, timings, stops, barLines, stitchedSeconds } = state;
+  const chartIndex = resolved[index]!;
+  const window = windows[index]!;
+  for (const stop of chartIndex.timing.stopPoints) {
+    // A negative STOP (LR2's negative `#STOPxx`) only moves later objects earlier, which their stitched times
+    // already carry; it has no pause to write.
+    if (!(stop.seconds > 0)) continue;
+    // `beatToSeconds` at a STOP's own beat is its start (the STOP counts from just after it).
+    const seconds = stitchedSeconds(index, chartIndex.timing.beatToSeconds(stop.beat));
+    if (seconds >= window.start && seconds < window.end) {
+      stops.push({ seconds, duration: stop.seconds / placements[index]!.rate });
+    }
+  }
+  const timing = timings[index]!;
+  // A later stage shows its bar lines from the one nearest its first note (OpenLR2 L26476-L26485, L26979).
+  const firstLine = index === 0 ? 0 : resolveNonstopLastMeasure(timing.firstNote);
+  // Up to a measure past the last note: the grid extends itself past the last object.
+  const lastLine = Math.min(999, Math.ceil(timing.lastNote) + 1);
+  for (let measure = firstLine; measure <= lastLine; measure += 1) {
+    const seconds = stitchedSeconds(index, timing.secondsAt(measure));
+    if (seconds >= window.end) break;
+    if (seconds >= window.start) barLines.push(seconds);
+  }
+}
+
+/**
+ * The stitched chart's controls after every stage is placed: the BGA opacity planes, the reversal's negative BPM and,
+ * in bmson output, BMS stages' BGA keying.
+ */
+function placeStitchedControls(state: StitchState): StitchFailure | undefined {
+  const { stages, windows, stageOpacity, asBmson, perStageRules, chart, objects, bpmKeys, stageBMP } = state;
   const planeControls = flattenNonstopBGAOpacity(
     stageOpacity.map((opacity, index) => ({
       opacity,
@@ -566,12 +743,12 @@ function stitchNonstopCourseAs(
     }
     objects.push(control);
   }
-  if (reversal !== undefined) {
+  if (state.reversal !== undefined) {
     // `|BPM|` keeps the 150-BPM scroll; the sign arms the reversal.
     const key = bpmKeys.fresh();
-    if (key === undefined) return { ok: false, reason: 'id-space', stage: reversal.stage };
+    if (key === undefined) return { ok: false, reason: 'id-space', stage: state.reversal.stage };
     chart.resources.bpm[key] = -STITCHED_BPM;
-    objects.push({ seconds: reversal.seconds, channel: '08', value: key, stage: reversal.stage });
+    objects.push({ seconds: state.reversal.seconds, channel: '08', value: key, stage: state.reversal.stage });
   }
   if (perStageRules && asBmson) {
     stages.forEach((stage, index) => {
@@ -579,15 +756,16 @@ function stitchNonstopCourseAs(
       for (const key of stageBMP[index]!) (chart.resources.bmpSourceFormat ??= {})[key] = 'bms';
     });
   }
-  convertSeamNotes(objects, stages.length);
-  layOnGrid(chart, objects, stops, barLines, stopKeys);
-  if (chart.events.length === 0 && objects.length > 0) return { ok: false, reason: 'id-space' };
-  if (lrxOutput) {
-    chart.sourceFormat = 'lrx';
-    const laneType = stages[0]!.chart.lrx?.laneType;
-    chart.lrx = laneType !== undefined ? { laneType } : {};
-  }
+  return undefined;
+}
 
+/** The stitched chart's metadata, from its first stage; returns each stage's images for the stitch map. */
+function writeStitchedMetadata(state: StitchState): {
+  backBMPs: (string | undefined)[];
+  stageFiles: (string | undefined)[];
+  banners: (string | undefined)[];
+} {
+  const { stages, options, chart, perStageRules, asBmson, assetPath, totalStage } = state;
   const first = stages[0]!.chart.metadata;
   chart.metadata.bpm = STITCHED_BPM;
   if (options.title !== undefined) chart.metadata.title = options.title;
@@ -613,6 +791,15 @@ function stitchNonstopCourseAs(
   const total = stages[totalStage]?.chart.metadata.total;
   if (total !== undefined) chart.metadata.total = total;
 
+  return { backBMPs, stageFiles, banners };
+}
+
+/** The stages' BPM and rank readouts and the judge rank changes after the first stage. */
+function resolveStitchedReadouts(state: StitchState): {
+  readouts: Parameters<typeof resolveNonstopTempo>[0];
+  stageRanks: NonstopStageRank[];
+} {
+  const { stages, options, resolved, placements, chart, objects, asBmson, perStageRules, exRankChanges } = state;
   const readouts = stages.map((stage, index) => ({
     ...stageNoteHeads(objects, index),
     tempo: resolved[index]!.timing.tempoPoints.map((point) => ({
@@ -647,67 +834,75 @@ function stitchNonstopCourseAs(
     stageRanks.unshift({ seconds: 0, rank, table });
     chart.bmson.info.judgeRank = firstStage.sourceFormat === 'bmson' ? (firstStage.bmson.info.judgeRank ?? 100) : 100;
   }
+  return { readouts, stageRanks };
+}
+
+/** The stitch map the host plays the stitched chart with. */
+function buildStitchMap(
+  state: StitchState,
+  { readouts, stageRanks }: ReturnType<typeof resolveStitchedReadouts>,
+  { backBMPs, stageFiles, banners }: ReturnType<typeof writeStitchedMetadata>,
+): NonstopStitchMap {
+  const { stages, options, placements, windows, stageOpacity, stageWAV, stageBMP } = state;
+  const { chartOptionCues, chartOptionDiagnostics, chartText, keyBoundBGA, bmsonBGA, landmineSampleKeys } = state;
+  const { hasChartOptions } = state;
   return {
-    ok: true,
-    chart,
-    map: {
-      ...(hasChartOptions
-        ? {
-            chartOptions: {
-              version: chartOptionCues.some(({ state }) => state.bgaMode !== undefined)
-                ? CHART_OPTION_PROGRAM_VERSION
-                : 3,
-              initial: { ...chartOptionCues[0]?.state },
-              cues: chartOptionCues.slice(1),
-            },
-          }
-        : {}),
-      ...(chartOptionDiagnostics.length > 0 ? { chartOptionDiagnostics } : {}),
-      ...(chartText.some((stage) => stage.timeline.cues.length > 0 || stage.timeline.missText !== undefined)
-        ? { chartText }
-        : {}),
-      ...(keyBoundBGA.length > 0 ? { keyBoundBGA } : {}),
-      ...(bmsonBGA.some((cue) => cue.sequences.length > 0) ? { bmsonBGA } : {}),
-      ...(landmineSampleKeys.some((cue) => cue.sampleKey !== undefined) ? { landmineSampleKeys } : {}),
-      tempo: resolveNonstopTempo(readouts, placements, options),
-      stageRanks,
-      stages: placements.map((placement, index) => {
-        const after = index < placements.length - 1 ? (options.connections[index] ?? 'fade') : undefined;
-        const before = index > 0 ? (options.connections[index - 1] ?? 'fade') : undefined;
-        const boundary = placement.boundarySeconds;
-        const previousBoundary = index > 0 ? placements[index - 1]!.boundarySeconds : 0;
-        const fadeOut = after !== undefined ? FADES[after].out : undefined;
-        const fadeIn = before !== undefined ? FADES[before].in : undefined;
-        return {
-          placement,
-          windowStart: Math.max(0, windows[index]!.start),
-          windowEnd: windows[index]!.end,
-          wavKeys: stageWAV[index]!,
-          bmpKeys: stageBMP[index]!,
-          ...(hasBGAOpacity(stageOpacity[index]!) ? { bgaOpacity: stageOpacity[index]! } : {}),
-          ...(resolvePoorBGAMode(stages[index]!.chart.bms.poorBGA) !== 0
-            ? { poorBGAMode: resolvePoorBGAMode(stages[index]!.chart.bms.poorBGA) }
-            : {}),
-          ...(fadeOut !== undefined ? { soundFadeOut: { start: boundary, end: boundary + fadeOut } } : {}),
-          ...(fadeIn !== undefined ? { soundFadeIn: { start: previousBoundary - fadeIn, end: previousBoundary } } : {}),
-          ...(after !== undefined ? { bgaFadeOut: { start: boundary, end: boundary + BGA_FADE_SECONDS } } : {}),
-          ...(before !== undefined
-            ? { bgaFadeIn: { start: previousBoundary - BGA_FADE_SECONDS, end: previousBoundary } }
-            : {}),
-          lr2StageMarker: before === 'blank1' || before === 'blank2',
-          songInfo: stageSongInfo(stages[index]!.chart),
-          ...(backBMPs[index] !== undefined ? { backBMP: backBMPs[index] } : {}),
-          ...(stageFiles[index] !== undefined ? { stageFile: stageFiles[index] } : {}),
-          ...(banners[index] !== undefined ? { banner: banners[index] } : {}),
-          ...(stages[index]!.chart.metadata.playLevel !== undefined
-            ? { playLevel: stages[index]!.chart.metadata.playLevel }
-            : {}),
-          ...(stages[index]!.chart.metadata.difficulty !== undefined
-            ? { difficulty: stages[index]!.chart.metadata.difficulty }
-            : {}),
-        };
-      }),
-    },
+    ...(hasChartOptions
+      ? {
+          chartOptions: {
+            version: chartOptionCues.some(({ state }) => state.bgaMode !== undefined)
+              ? CHART_OPTION_PROGRAM_VERSION
+              : 3,
+            initial: { ...chartOptionCues[0]?.state },
+            cues: chartOptionCues.slice(1),
+          },
+        }
+      : {}),
+    ...(chartOptionDiagnostics.length > 0 ? { chartOptionDiagnostics } : {}),
+    ...(chartText.some((stage) => stage.timeline.cues.length > 0 || stage.timeline.missText !== undefined)
+      ? { chartText }
+      : {}),
+    ...(keyBoundBGA.length > 0 ? { keyBoundBGA } : {}),
+    ...(bmsonBGA.some((cue) => cue.sequences.length > 0) ? { bmsonBGA } : {}),
+    ...(landmineSampleKeys.some((cue) => cue.sampleKey !== undefined) ? { landmineSampleKeys } : {}),
+    tempo: resolveNonstopTempo(readouts, placements, options),
+    stageRanks,
+    stages: placements.map((placement, index) => {
+      const after = index < placements.length - 1 ? (options.connections[index] ?? 'fade') : undefined;
+      const before = index > 0 ? (options.connections[index - 1] ?? 'fade') : undefined;
+      const boundary = placement.boundarySeconds;
+      const previousBoundary = index > 0 ? placements[index - 1]!.boundarySeconds : 0;
+      const fadeOut = after !== undefined ? FADES[after].out : undefined;
+      const fadeIn = before !== undefined ? FADES[before].in : undefined;
+      return {
+        placement,
+        windowStart: Math.max(0, windows[index]!.start),
+        windowEnd: windows[index]!.end,
+        wavKeys: stageWAV[index]!,
+        bmpKeys: stageBMP[index]!,
+        ...(hasBGAOpacity(stageOpacity[index]!) ? { bgaOpacity: stageOpacity[index]! } : {}),
+        ...(resolvePoorBGAMode(stages[index]!.chart.bms.poorBGA) !== 0
+          ? { poorBGAMode: resolvePoorBGAMode(stages[index]!.chart.bms.poorBGA) }
+          : {}),
+        ...(fadeOut !== undefined ? { soundFadeOut: { start: boundary, end: boundary + fadeOut } } : {}),
+        ...(fadeIn !== undefined ? { soundFadeIn: { start: previousBoundary - fadeIn, end: previousBoundary } } : {}),
+        ...(after !== undefined ? { bgaFadeOut: { start: boundary, end: boundary + BGA_FADE_SECONDS } } : {}),
+        ...(before !== undefined
+          ? { bgaFadeIn: { start: previousBoundary - BGA_FADE_SECONDS, end: previousBoundary } }
+          : {}),
+        lr2StageMarker: before === 'blank1' || before === 'blank2',
+        songInfo: stageSongInfo(stages[index]!.chart),
+        ...(backBMPs[index] !== undefined ? { backBMP: backBMPs[index] } : {}),
+        ...(stageFiles[index] !== undefined ? { stageFile: stageFiles[index] } : {}),
+        ...(banners[index] !== undefined ? { banner: banners[index] } : {}),
+        ...(stages[index]!.chart.metadata.playLevel !== undefined
+          ? { playLevel: stages[index]!.chart.metadata.playLevel }
+          : {}),
+        ...(stages[index]!.chart.metadata.difficulty !== undefined
+          ? { difficulty: stages[index]!.chart.metadata.difficulty }
+          : {}),
+      };
+    }),
   };
 }
 

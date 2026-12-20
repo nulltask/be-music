@@ -447,45 +447,7 @@ export class PlayApp {
       builtIn: this.builtIn,
       guiState: this.guiState,
     });
-    this.library = new LibraryService({
-      elements,
-      resolveChartHashes: (chartEntry) => this.records.resolveChartHashes(chartEntry),
-      judgeRuleset: () => this.guiState.judgeRuleset,
-      bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
-      bemuseReplayGain: () => this.guiState.bemuseReplayGain,
-      courseMaker: this.courseMaker.maker,
-      selectView: () => this.selectView,
-      showing: () => this.router.current?.identity.kind,
-      setStatus: (text) => this.status.set(text),
-      showSelect: () => this.showSelect(),
-      leaveSelect: () => this.leaveSelect(),
-      browseTo: (navigation) => {
-        this.lastSelectNavigation = navigation;
-      },
-      startReplayReplayFromFile: (file) => this.replayRoute.startReplayReplayFromFile(file),
-      loadTheme: (files) => this.lr2.loadTheme(files, false),
-      loadBeatorajaTheme: (files) => this.beatoraja.loadBeatorajaTheme(files, false),
-      playSkins: () => this.lr2.playSkins,
-      selectSkin: () => this.lr2.selectSkin,
-      resultSkin: () => this.lr2.resultSkin,
-      beatorajaTheme: () => this.beatoraja.beatorajaTheme,
-      confirmSkinDrop: (families) => {
-        const preferred = this.pendingSkinSystem;
-        this.pendingSkinSystem = undefined;
-        const policy = this.guiState.confirmDroppedSkin
-          ? 'ask'
-          : this.guiState.skipDroppedSkin
-            ? 'keep-current'
-            : 'apply';
-        return confirmSkinDrop(families, preferred, policy, (apply) => {
-          this.guiState.confirmDroppedSkin = false;
-          this.guiState.skipDroppedSkin = !apply;
-          this.optionsDialog.confirmDroppedSkinController?.refresh();
-          this.optionsDialog.scheduleSettingsSave();
-        });
-      },
-      applyDroppedSkin: (family) => this.applyDroppedSkin(family),
-    });
+    this.library = new LibraryService(this.libraryDeps(elements));
     this.dropTarget = new DropTarget({
       elements,
       leaveSelect: () => this.leaveSelect(),
@@ -559,7 +521,79 @@ export class PlayApp {
     this.optionsDialog = new OptionsDialog(this.optionsDialogDeps());
     this.fpsOverlay.setShown(this.guiState.showFPS);
     this.beatorajaSkinOptions = new BeatorajaSkinOptionsPanel(this.beatorajaSkinOptionsDeps());
-    this.selectRoute = new SelectRoute({
+    this.selectRoute = new SelectRoute(this.selectRouteDeps(elements));
+    this.decideRoute = new DecideRoute(this.decideRouteDeps(elements));
+    this.resultRoute = new ResultRoute(this.resultRouteDeps());
+    this.playRoute = new PlayRoute(this.playRouteDeps(elements, deviceProfile));
+    this.replayRoute = new ReplayRoute({
+      library: this.library,
+      records: this.records,
+      setStatus: (text) => this.status.set(text),
+      setPlayStatus: (text) => this.status.setPlay(text),
+      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
+      showSelect: () => this.showSelect(),
+      startCourseReplay: (course, courseLog) => this.courseRoute.startCourseReplay(course, courseLog),
+      startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
+      showMissingReplayCharts,
+      replaySlots: this.replaySlots,
+    });
+    this.shell = new PlayerShell({
+      sceneHost: this.sceneHost,
+      elements,
+      search: this.search,
+      deviceProfile,
+      gameplayView: () => this.gameplayView,
+      showing: () => this.router.current?.identity.kind,
+      launching: () => this.selectView?.launching() === true,
+    });
+  }
+
+  /** The library service's reach into the app: records, the select screen, the themes and the skin-drop prompts. */
+  private libraryDeps(elements: PlayAppElements): ConstructorParameters<typeof LibraryService>[0] {
+    return {
+      elements,
+      resolveChartHashes: (chartEntry) => this.records.resolveChartHashes(chartEntry),
+      judgeRuleset: () => this.guiState.judgeRuleset,
+      bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
+      bemuseReplayGain: () => this.guiState.bemuseReplayGain,
+      courseMaker: this.courseMaker.maker,
+      selectView: () => this.selectView,
+      showing: () => this.router.current?.identity.kind,
+      setStatus: (text) => this.status.set(text),
+      showSelect: () => this.showSelect(),
+      leaveSelect: () => this.leaveSelect(),
+      browseTo: (navigation) => {
+        this.lastSelectNavigation = navigation;
+      },
+      startReplayReplayFromFile: (file) => this.replayRoute.startReplayReplayFromFile(file),
+      loadTheme: (files) => this.lr2.loadTheme(files, false),
+      loadBeatorajaTheme: (files) => this.beatoraja.loadBeatorajaTheme(files, false),
+      playSkins: () => this.lr2.playSkins,
+      selectSkin: () => this.lr2.selectSkin,
+      resultSkin: () => this.lr2.resultSkin,
+      beatorajaTheme: () => this.beatoraja.beatorajaTheme,
+      confirmSkinDrop: (families) => {
+        const preferred = this.pendingSkinSystem;
+        this.pendingSkinSystem = undefined;
+        const policy = this.guiState.confirmDroppedSkin
+          ? 'ask'
+          : this.guiState.skipDroppedSkin
+            ? 'keep-current'
+            : 'apply';
+        return confirmSkinDrop(families, preferred, policy, (apply) => {
+          this.guiState.confirmDroppedSkin = false;
+          this.guiState.skipDroppedSkin = !apply;
+          this.optionsDialog.confirmDroppedSkinController?.refresh();
+          this.optionsDialog.scheduleSettingsSave();
+        });
+      },
+      applyDroppedSkin: (family) => this.applyDroppedSkin(family),
+    };
+  }
+
+  /** What the select route works with: the services, the panels, and the actions that start a chart, a replay or a course. */
+  private selectRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof SelectRoute>[0] {
+    return {
       controls: () => controlSettingsOf(this.guiState),
       showExitMenu,
       closeWindow: () => requestPlayerWindowClose(window, () => this.status.set(playerText().shell.windowCloseBlocked)),
@@ -633,8 +667,12 @@ export class PlayApp {
       offerRegistryCourse: (course) =>
         this.registryCoursePanel.show(course && this.library.registryCourses.offerOf(course)),
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
-    });
-    this.decideRoute = new DecideRoute({
+    };
+  }
+
+  /** What the decide route works with: the services, recording, and the play route it hands the stage to. */
+  private decideRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof DecideRoute>[0] {
+    return {
       controls: () => controlSettingsOf(this.guiState),
       router: this.router,
       selectRoute: this.selectRoute,
@@ -659,8 +697,12 @@ export class PlayApp {
       playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
       buildPlayScene: (chartEntry, kit, overrides) => this.playRoute.buildPlayScene(chartEntry, kit, overrides),
       latchPlay: (view) => this.playRoute.latchPlay(view),
-    });
-    this.resultRoute = new ResultRoute({
+    };
+  }
+
+  /** What the result route works with: the records, the course run, the themes, replay saving and the replay slots. */
+  private resultRouteDeps(): ConstructorParameters<typeof ResultRoute>[0] {
+    return {
       controls: () => controlSettingsOf(this.guiState),
       router: this.router,
       library: this.library,
@@ -692,8 +734,15 @@ export class PlayApp {
         panel: this.replaySlotsPanel,
       },
       setStatus: (text) => this.status.set(text),
-    });
-    this.playRoute = new PlayRoute({
+    };
+  }
+
+  /** What the play route works with: the services, the ghost and ranking sources, recording and the Options dialog. */
+  private playRouteDeps(
+    elements: PlayAppElements,
+    deviceProfile: DeviceProfile,
+  ): ConstructorParameters<typeof PlayRoute>[0] {
+    return {
       router: this.router,
       selectRoute: this.selectRoute,
       elements,
@@ -743,28 +792,7 @@ export class PlayApp {
       practiceNoteShare: (chartEntry) => this.practiceBars.noteShareFor(chartEntry.id),
       showPlayOptionMismatch,
       setPlayOptions: (changes) => this.setPlayOptions(changes),
-    });
-    this.replayRoute = new ReplayRoute({
-      library: this.library,
-      records: this.records,
-      setStatus: (text) => this.status.set(text),
-      setPlayStatus: (text) => this.status.setPlay(text),
-      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
-      showSelect: () => this.showSelect(),
-      startCourseReplay: (course, courseLog) => this.courseRoute.startCourseReplay(course, courseLog),
-      startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
-      showMissingReplayCharts,
-      replaySlots: this.replaySlots,
-    });
-    this.shell = new PlayerShell({
-      sceneHost: this.sceneHost,
-      elements,
-      search: this.search,
-      deviceProfile,
-      gameplayView: () => this.gameplayView,
-      showing: () => this.router.current?.identity.kind,
-      launching: () => this.selectView?.launching() === true,
-    });
+    };
   }
 
   /** What the Options dialog reaches of the app: the settings and services, readers of the app's state, and its actions. */
