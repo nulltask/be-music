@@ -711,7 +711,11 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
     });
     // Resolve `#RANDOM` / `#SWITCH` once here, so the preview render and the play below use the same branches and
     // the engine never draws on its own. A restart draws again (LR2 / beatoraja re-roll each play).
-    playChart = resolvePlayChart(json, { conditionalBranches: true });
+    playChart = resolvePlayChart(json, {
+      conditionalBranches: true,
+      chartPath,
+      chartCompatibility: args.chartCompatibility,
+    });
     for (const { message, position } of resolveChart(playChart.chart, {
       chartPath,
       inferBmsLNTypeWhenMissing: args.inferBmsLNTypeWhenMissing,
@@ -818,7 +822,11 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
         throw new PlayerInterruptedError(cancelReason);
       }
       if (error instanceof PlayerInterruptedError && error.reason === 'restart') {
-        playChart = resolvePlayChart(json, { conditionalBranches: true });
+        playChart = resolvePlayChart(json, {
+          conditionalBranches: true,
+          chartPath,
+          chartCompatibility: args.chartCompatibility,
+        });
         playLoadingScreenRenderState.stageFileDrawn = false;
         reportPlayLoadingProgress?.({
           ratio: 0.34,

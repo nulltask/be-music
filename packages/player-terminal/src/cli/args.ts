@@ -44,6 +44,7 @@ export interface CLIArgs {
   judgeWindowMs?: number;
   /** Compat ruleset the engine judges under (`PlayerOptions.judgeRuleset`). Defaults to LR2. */
   judgeRuleset?: RulesetId;
+  chartCompatibility?: 'kaleidbeat-1.0.4';
   bmsonTotalMode?: import('@be-music/player-engine/ruleset').BmsonTotalMode;
   /**
    * Gauge pick, in LR2's names; each ruleset maps it onto its own line-up. Defaults to `GROOVE`. Qualified with a source
@@ -272,6 +273,10 @@ function consumeCLIValueArg(args: CLIArgs, rawArgs: string[], index: number): nu
     case '--debug-judge-window':
       args.judgeWindowMs = Number.parseInt(rawValue, 10);
       return index + 1;
+    case '--chart-compatibility':
+      if (rawValue !== 'kaleidbeat-1.0.4') throw new Error('Expected --chart-compatibility kaleidbeat-1.0.4.');
+      args.chartCompatibility = rawValue;
+      return index + 1;
     case '--ruleset':
       args.judgeRuleset = parseCLIRuleset(rawValue);
       return index + 1;
@@ -487,6 +492,7 @@ export function printUsage(): void {
       'Developer/debug:',
       '  --debug-active-audio      Show currently sounding key-sound filenames on play screen (default: off)',
       '  --bmson-total-mode <mode>  bmson TOTAL 0: beatoraja (default) | spec (no recovery)',
+      '  --chart-compatibility kaleidbeat-1.0.4   Use KaleidBeat branch and keyboard handling',
       '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | ____ | plugout',
       `  --gauge <name>         Gauge: GROOVE (default) | ${CLI_GAUGES.slice(1).join(' | ')},`,
       "                         or <source>:<NAME> for a source's gauge under any ruleset (lr2:HARD, beatoraja:EX-HARD)",
