@@ -40,6 +40,7 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
   コースのプレイ、プレイヤー。
 
 - `GET /api/v0/me/rivals/:handle/charts` と `POST /api/v0/charts/offers`: 本人とライバルを譜面ごとに比べた一覧と、ライブラリにない譜面を Registry が配布している場所（[ライバル](../../docs/scoreboard.ja.md#9-ライバルターゲットゴースト)）。
+- `POST /api/v0/charts/summaries`: 複数の譜面の遊んだ人数とクリアした人数、自分の順位、上位のライバルの記録。
 
 スコア共有画像はブラウザーで生成し、`PUT /api/v0/scores/:id/card` で送信して `/scores/:id/card` で配信します。
 

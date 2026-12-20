@@ -10,6 +10,7 @@ describe('OpenAPI document', () => {
     const spec = await generateSpecs(api, { documentation: OPENAPI_DOCUMENTATION, exclude: ['/openapi.json'] });
     expect(Object.keys(spec.paths ?? {}).sort()).toEqual([
       '/charts/offers',
+      '/charts/summaries',
       '/charts/{chartFingerprint}/scoreboard',
       '/charts/{chartFingerprint}/scoreboard/me',
       '/course-scores',

@@ -288,6 +288,37 @@ export const chartOffersResponse = v.object({
   ),
 });
 
+export const chartSummariesBody = v.object({
+  ruleset: rulesetSchema,
+  chartFingerprints: described(
+    v.pipe(v.array(v.string()), v.maxLength(MAX_BINDING_FINGERPRINTS)),
+    'The charts to summarize, by chart fingerprint.',
+  ),
+});
+
+const playerCount = (text: string) => described(v.pipe(v.number(), v.integer()), text);
+
+export const chartSummariesResponse = v.object({
+  charts: described(
+    v.record(
+      v.string(),
+      v.object({
+        players: playerCount('Players with an unassisted record, guests included.'),
+        clearedPlayers: playerCount('How many of them cleared the chart.'),
+        fullComboPlayers: playerCount('How many of them have a FULL COMBO or better.'),
+        myRank: v.optional(playerCount('My place by EX score among them; left out when I have no record.')),
+        rivals: v.optional(
+          described(
+            v.array(v.object({ ...player.entries, ...chartBest })),
+            'My rivals with the best EX scores, three at most. Only when signed in.',
+          ),
+        ),
+      }),
+    ),
+    'By chart fingerprint. A chart with no record is left out, and so is one not listed yet that I have no record on. Until a chart is listed, I alone am counted.',
+  ),
+});
+
 export const rivalSettingsBody = v.object({
   allowRivals: v.optional(described(v.boolean(), 'Whether other players may add me as a rival.')),
   order: v.optional(
