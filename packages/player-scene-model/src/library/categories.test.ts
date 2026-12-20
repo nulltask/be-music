@@ -31,6 +31,7 @@ describe('buildLibraryCategories', () => {
       charts: [chart],
       favorites: { music: [], charts: ['a'] },
       recentChartIds: ['a'],
+      rivals: [{ label: 'Ann', charts: [], folders: [folder('Behind')] }],
       tables: [folder('Insane')],
       packages: [folder('Starter')],
       creators: [folder('nulltask')],
@@ -44,6 +45,7 @@ describe('buildLibraryCategories', () => {
       LABELS.favorites,
       LABELS.recent,
       LABELS.challenge,
+      LABELS.rivals,
       LABELS.level,
       LABELS.tables,
       LABELS.courses,
@@ -56,6 +58,7 @@ describe('buildLibraryCategories', () => {
       'favorites',
       'recent',
       'challenge',
+      'rivals',
       'level',
       'difficulty-table',
       'courses',
@@ -68,6 +71,17 @@ describe('buildLibraryCategories', () => {
     expect(inside('origins')?.map((folder) => folder.kind)).toEqual(['package', 'creators', 'sources']);
     expect(labels(inside('challenge'))).toEqual([LABELS.almostThere]);
     expect(inside('challenge')?.[0]?.charts.length).toBeGreaterThan(0);
+  });
+
+  test("finds a chart tried from a rival's list in Favorites and Recent, and nowhere else", () => {
+    const tried = makeChart('tried', 'Be-Music Registry/B', { playLevel: 2 });
+    const rival: LibraryFolder = { label: 'Ann', charts: [], folders: [{ label: 'Behind', charts: [tried] }] };
+    const input = { charts: [], favorites: { music: [], charts: ['tried'] }, recentChartIds: ['tried'] };
+    const root = buildLibraryCategories({ ...input, rivals: [rival] });
+    expect(root.map(({ kind }) => kind)).toEqual(['library', 'favorites', 'recent', 'rivals']);
+    expect(root[0]?.charts).toEqual([]);
+    // Without rivals there is no such category.
+    expect(buildLibraryCategories({ ...input, rivals: [] }).map(({ kind }) => kind)).toEqual(['library']);
   });
 
   test('lists the courses played lately in a folder of their own in Recent, in their order', () => {

@@ -70,6 +70,8 @@ export class RegistryCatalogCharts {
   /** The entries the select screen's Registry search found (`RegistrySearch`), and their rows' order. */
   private searchEntries: readonly OfferedEntry[] = [];
   private searchOrder: string[] = [];
+  /** The entries of the Registry charts the Scoreboard's lists name, to try (`RivalCharts`). */
+  private scoreboardEntries: readonly OfferedEntry[] = [];
 
   /** The rows the library lists: the subscribed catalogs', not those only offered. */
   public get charts(): LibraryChart[] {
@@ -135,6 +137,15 @@ export class RegistryCatalogCharts {
   }
 
   /**
+   * Lists the Registry charts the Scoreboard's lists name, each by its own entry, after the others, whose entries win.
+   * Returns whether a row was added, removed or updated.
+   */
+  public listScoreboardCharts(entries: readonly OfferedEntry[]): boolean {
+    this.scoreboardEntries = entries;
+    return this.relist();
+  }
+
+  /**
    * Lists the charts the select screen's Registry search found, each by its own entry, after the others, whose entries
    * win, and returns their rows in the search's order: a chart the library lists is the library's row.
    */
@@ -184,6 +195,7 @@ export class RegistryCatalogCharts {
       kept: [] as string[],
       tables: [] as string[],
       search: [] as string[],
+      scoreboard: [] as string[],
     };
     const sections: { entries: readonly OfferedEntry[]; order?: string[] }[] = [
       { entries: this.subscribed },
@@ -192,6 +204,7 @@ export class RegistryCatalogCharts {
       { entries: this.kept, order: order.kept },
       { entries: this.tableEntries, order: order.tables },
       { entries: this.searchEntries, order: order.search },
+      { entries: this.scoreboardEntries, order: order.scoreboard },
     ];
     const subscribedIds = new Set<string>();
     let changed = false;
@@ -521,6 +534,10 @@ function markAvailability(row: LibraryChart, state: 'online' | 'trial' | Registr
 export function registryChartRowId(issuer: string, releaseId: string, chartId: string): string {
   return `registry:${issuer}:${releaseId}:${chartId}`;
 }
+
+/** The id of the row an entry narrowed to one chart is listed as. */
+export const narrowedEntryRowId = ({ issuer, entry }: OfferedEntry): string =>
+  registryChartRowId(issuer, entry.releaseId, entry.charts?.[0]?.chartId ?? '');
 
 /** `entry` narrowed to the chart `summary`: what keeps that one chart listed ({@link RegistryCatalogCharts.keep}). */
 function narrowedEntry(issuer: string, entry: CatalogEntry, summary: CatalogChart): OfferedEntry {

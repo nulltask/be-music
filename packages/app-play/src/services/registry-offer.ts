@@ -1,6 +1,7 @@
 import { validateCatalogEntries, type CatalogEntry } from '@be-music/registry-schema';
 import type { LibraryCategorySources } from '@be-music/player-scene-model';
 import { registryOrigin } from '../service-links.ts';
+import { LIST_RETRY_MS, PagedList, type ListPage } from './paged-list.ts';
 import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { absoluteCatalogEntry, readCatalog } from './registry-library.ts';
 
@@ -34,12 +35,6 @@ export interface OfferedPackage {
   catalogURL: string;
 }
 
-/** A page of a list, and the cursor of the next one (`undefined` after the last). */
-export interface OfferPage<T> {
-  items: T[];
-  nextCursor?: string;
-}
-
 /** The Registry of the environment the page runs in, or `undefined` outside a page. */
 export function pageRegistryOrigin(): string | undefined {
   const hostname = globalThis.location?.hostname;
@@ -57,9 +52,6 @@ export const PACKAGES_MORE_ID = 'registry-packages';
 
 /** The prefix of the `moreId` of a Package's folder whose charts are not read yet, before the Package's ID. */
 export const PACKAGE_MORE_PREFIX = 'registry-package:';
-
-/** How long a page, or a Package, that could not be read waits before it is asked for again. */
-export const OFFER_RETRY_MS = 5000;
 
 const readOptions = (signal: AbortSignal | undefined) => ({
   credentials: 'omit' as const,
@@ -85,7 +77,7 @@ export async function readPackagesPage(
   registryOrigin: string,
   cursor: string | undefined,
   options: { fetch?: Fetch; signal?: AbortSignal } = {},
-): Promise<OfferPage<OfferedPackage>> {
+): Promise<ListPage<OfferedPackage>> {
   const { body, url } = await readPage('/v0/discover/packages', registryOrigin, cursor, options);
   return packagesPage(body, url);
 }
@@ -95,7 +87,7 @@ export async function readNewestPage(
   registryOrigin: string,
   cursor: string | undefined,
   options: { fetch?: Fetch; signal?: AbortSignal } = {},
-): Promise<OfferPage<OfferedEntry>> {
+): Promise<ListPage<OfferedEntry>> {
   const { body, url } = await readPage('/v0/discover/new', registryOrigin, cursor, options);
   return newestPage(body, url);
 }
@@ -110,7 +102,7 @@ export async function readPackageEntries(
 }
 
 /** A `GET /v0/discover/packages` page, its URLs resolved against `pageURL`. A Package without a catalog is left out. */
-export function packagesPage(body: unknown, pageURL: string): OfferPage<OfferedPackage> {
+export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPackage> {
   const page = body as { items?: unknown; nextCursor?: unknown } | null;
   if (!Array.isArray(page?.items)) throw new Error('The Packages are not a list.');
   const items = page.items.flatMap((item: unknown): OfferedPackage[] => {
@@ -124,7 +116,7 @@ export function packagesPage(body: unknown, pageURL: string): OfferPage<OfferedP
 }
 
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
-export function newestPage(body: unknown, pageURL: string): OfferPage<OfferedEntry> {
+export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntry> {
   const page = body as { issuer?: unknown; entries?: unknown; nextCursor?: unknown } | null;
   if (typeof page?.issuer !== 'string') throw new Error('The newest releases name no issuer.');
   const issuer = page.issuer;
@@ -161,51 +153,6 @@ interface ExploreDeps {
   readonly warn: (message: string, error: unknown) => void;
 }
 
-/** A list read a page at a time: what it lists so far, and whether more of it can be read now. */
-class PagedList<T> {
-  public items: readonly T[] = [];
-  public loading: boolean;
-  /** The next page's cursor; `null` after the last page. */
-  private next: string | null | undefined;
-  private retryAt = 0;
-  private readonly name: string;
-  private readonly keyOf: (item: T) => string;
-
-  public constructor(name: string, loading: boolean, keyOf: (item: T) => string) {
-    this.name = name;
-    this.loading = loading;
-    this.keyOf = keyOf;
-  }
-
-  public get hasMore(): boolean {
-    return !this.loading && this.next !== null && this.items.length > 0;
-  }
-
-  public canRead(now: number): boolean {
-    return !this.loading && this.next !== null && now >= this.retryAt;
-  }
-
-  /** Reads the next page through `read`; a page that fails is asked for again after {@link OFFER_RETRY_MS}. */
-  public async read(
-    read: (cursor: string | undefined) => Promise<OfferPage<T>>,
-    deps: Pick<ExploreDeps, 'now' | 'warn'>,
-  ): Promise<void> {
-    this.loading = true;
-    try {
-      const page = await read(this.next ?? undefined);
-      // An item added while the pages were read may come again on the next page: it is listed once.
-      const listed = new Set(this.items.map(this.keyOf));
-      this.items = [...this.items, ...page.items.filter((item) => !listed.has(this.keyOf(item)))];
-      this.next = page.nextCursor ?? null;
-    } catch (error) {
-      deps.warn(`Registry offer: the ${this.name} could not be read`, error);
-      this.retryAt = deps.now() + OFFER_RETRY_MS;
-    } finally {
-      this.loading = false;
-    }
-  }
-}
-
 /**
  * The Registry's offer as the select screen lists it: the first pages read once a session from {@link start}, what
  * follows on {@link more}. Every change lists the rows through `charts` and asks the host to relist.
@@ -238,8 +185,8 @@ export class RegistryExplore {
     this.origin = this.deps.origin();
     // Outside a page there is no Registry: nothing is listed. In one, both parts are listed as read from the start.
     const loading = this.origin !== undefined;
-    this.packages = new PagedList('Packages', loading, ({ id }) => id);
-    this.newest = new PagedList('newest releases', loading, ({ entry }) => entry.releaseId);
+    this.packages = new PagedList('Registry offer: the Packages', loading, ({ id }) => id);
+    this.newest = new PagedList('Registry offer: the newest releases', loading, ({ entry }) => entry.releaseId);
   }
 
   /** The offer for `LibraryCategorySources.explore`, or `undefined` without a Registry. */
@@ -313,7 +260,7 @@ export class RegistryExplore {
       this.opened.set(id, await this.deps.readPackage(item.catalogURL));
     } catch (error) {
       this.deps.warn(`Registry offer: the Package ${id} could not be read`, error);
-      this.retryAt.set(id, this.deps.now() + OFFER_RETRY_MS);
+      this.retryAt.set(id, this.deps.now() + LIST_RETRY_MS);
     } finally {
       this.opening.delete(id);
       this.list();

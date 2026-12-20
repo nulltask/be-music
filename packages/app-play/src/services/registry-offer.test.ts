@@ -4,7 +4,6 @@ import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
   NEWEST_MORE_ID,
   newestPage,
-  OFFER_RETRY_MS,
   PACKAGE_MORE_PREFIX,
   packageLabels,
   PACKAGES_MORE_ID,
@@ -15,8 +14,8 @@ import {
   RegistryExplore,
   type OfferedEntry,
   type OfferedPackage,
-  type OfferPage,
 } from './registry-offer.ts';
+import { LIST_RETRY_MS, type ListPage } from './paged-list.ts';
 
 const origin = 'https://registry.example';
 const summary: CatalogChart = {
@@ -114,7 +113,7 @@ describe('reading the offer', () => {
 describe('RegistryExplore', () => {
   interface Read<T> {
     cursor: string | undefined;
-    resolve: (page: OfferPage<T>) => void;
+    resolve: (page: ListPage<T>) => void;
     reject: (error: Error) => void;
   }
   const pack = (n: number): OfferedPackage => ({
@@ -216,7 +215,7 @@ describe('RegistryExplore', () => {
     expect(folder(0)).toMatchObject({ loading: false, moreId });
     explore.more(moreId);
     expect(opened).toHaveLength(1);
-    wait(OFFER_RETRY_MS);
+    wait(LIST_RETRY_MS);
     explore.more(moreId);
     expect(opened).toHaveLength(2);
   });
@@ -274,7 +273,7 @@ describe('RegistryExplore', () => {
     expect(explore.sources()?.newest).toMatchObject({ loading: false, moreId: NEWEST_MORE_ID });
     explore.more(NEWEST_MORE_ID);
     expect(pages).toHaveLength(2);
-    wait(OFFER_RETRY_MS);
+    wait(LIST_RETRY_MS);
     explore.more(NEWEST_MORE_ID);
     expect(pages.map(({ cursor }) => cursor)).toEqual([undefined, 'c1', 'c1']);
   });
