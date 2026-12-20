@@ -18,6 +18,7 @@ import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/de
 import { submitScore } from '../scores/submit.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
+import { mountChartRoutes } from './v0-charts.ts';
 import { mountRivalRoutes } from './v0-rivals.ts';
 import { mountTableRoutes } from './v0-tables.ts';
 import { mountEventRoutes } from './v0-events.ts';
@@ -504,6 +505,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
   mountCourseRoutes(v0, { now, newId });
   mountLibraryRoutes(v0);
   mountRivalRoutes(v0, { now });
+  mountChartRoutes(v0);
   mountTableRoutes(v0);
   mountEventRoutes(v0, { now, newId });
 

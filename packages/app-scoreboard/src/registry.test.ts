@@ -1,6 +1,7 @@
 import type { RegistryLibraryAPI } from '@be-music/registry-schema';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import {
+  registryChartEntries,
   registryChartTracks,
   registryCourses,
   registryCourseURL,
@@ -53,6 +54,17 @@ describe('Registry lookups', () => {
     expect(await registryChartTracks({ REGISTRY: binding({}) }, 'bmfp0:a')).toEqual([]);
     expect(await registryChartTracks({}, 'bmfp0:a')).toEqual([]);
     expect(await registryCourses({ REGISTRY: binding({}) }, 'bmcourse0:a')).toEqual([]);
+  });
+
+  it('tells charts the Registry does not list from a Registry that cannot say', async () => {
+    const asked = { REGISTRY: binding({ chartEntries: async () => ({}) }) };
+    expect(await registryChartEntries(asked, ['bmfp0:a'])).toEqual({ available: true, entries: {} });
+    const unavailable = { available: false, entries: {} };
+    expect(await registryChartEntries({ REGISTRY: binding({}) }, ['bmfp0:a'])).toEqual(unavailable);
+    expect(await registryChartEntries({}, ['bmfp0:a'])).toEqual(unavailable);
+    expect(await registryChartEntries({ REGISTRY: binding({ chartEntries: unused }) }, ['bmfp0:a'])).toEqual(
+      unavailable,
+    );
   });
 
   it('passes the course fingerprint on', async () => {

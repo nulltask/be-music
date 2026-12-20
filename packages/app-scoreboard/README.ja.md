@@ -39,7 +39,9 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
 - `scoreboard.be-music.app` のルートのページ: 新着スコアとコースのプレイ（トップ）、スコア、譜面のランキング、作品、コース、
   コースのプレイ、プレイヤー。
 
-未実装: ライバル。スコア共有画像はブラウザーで生成し、`PUT /api/v0/scores/:id/card` で送信して `/scores/:id/card` で配信します。
+- `GET /api/v0/me/rivals/:handle/charts` と `POST /api/v0/charts/offers`: 本人とライバルを譜面ごとに比べた一覧と、ライブラリにない譜面を Registry が配布している場所（[ライバル](../../docs/scoreboard.ja.md#9-ライバルターゲットゴースト)）。
+
+スコア共有画像はブラウザーで生成し、`PUT /api/v0/scores/:id/card` で送信して `/scores/:id/card` で配信します。
 
 Worker はスコアの送信を次の順で検証します（`src/api/v0.ts`、`src/scores/submit.ts`）。クライアントを含む処理全体は [docs/scoreboard.ja.md 5.2 節](../../docs/scoreboard.ja.md#52-送信処理) を参照してください。
 
