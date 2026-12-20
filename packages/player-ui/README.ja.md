@@ -40,8 +40,8 @@ React・Vue はそれぞれのラッパーの peer dependency です。スキン
 | `be-music-gauge-panel`       | `data: BeMusicGaugeData`、任意の `compact`                                                       |
 | `be-music-timing-graph`      | `data: BeMusicTimingData`                                                                        |
 | `be-music-play-settings`     | `data: BeMusicSettingsData`                                                                      |
-| `be-music-chart-list`        | `entries`・`selectedIndex`・`disabled`                                                           |
-| `be-music-chart-details`     | `entry`・`launching`・`readmeAvailable`                                                          |
+| `be-music-chart-list`        | `entries`・`selectedIndex`・`disabled`・`bestRecord`・`scoreboard`                               |
+| `be-music-chart-details`     | `entry`・`launching`・`readmeAvailable`・`bestRecord`・`scoreboard`                              |
 | `be-music-readme-dialog`     | `text`（設定している間は開く）・`heading`・`subheading`・`hint`                                  |
 | `be-music-play-options`      | `options`・`choices`・`disabled`                                                                 |
 | `be-music-select-screen`     | `frame: BeMusicDOMSelectFrame`                                                                   |
