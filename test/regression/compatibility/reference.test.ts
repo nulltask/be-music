@@ -43,7 +43,7 @@ afterAll(() => {
     dir + '/report.json',
     JSON.stringify({ semanticsVersion, beMusicAudioBaseline: reference.beMusicCommit, results }, null, 2) + '\n',
   );
-  expect(results).toHaveLength(nativeCases.length + scroll.cases.length + visualCases.length);
+  expect(results).toHaveLength(nativeCases.length + scroll.cases.length + visualCases.length + layoutCases.length + 1);
 });
 
 function check(
@@ -148,7 +148,36 @@ const visualCases = [
   { file: 'visbase.bms', auto: 0, bmpKey: '03' },
 ];
 test.each(visualCases)('Kaleid Beat AUTO BGA $file', async ({ file, auto, bmpKey }) => {
-  const lines = [
+  const lines = visualSource(auto);
+  const { chart, conditionalChart } = prepare(file, lines, undefined, 'kaleidbeat-1.0.4');
+  const preparedChart = preparePlaybackChart(resolveChart(chart), { conditionalChart });
+  const actual: Observation[] = [];
+  let timeline = buildBGATimeline(chart, preparedChart.resolvedChart.timing).base;
+  preparedChart.onConditionalTimeline = (active) => {
+    timeline = buildBGATimeline(active.source, active.timing).base;
+  };
+  const run = await observePlay({
+    driver: 'auto',
+    chart,
+    options: { conditionalChart, preparedChart },
+    script: [],
+    onFrame: (frame) => {
+      const cue = pickActiveBGACue(timeline, frame.currentSeconds);
+      if (cue && cue.bmpKey !== actual.at(-1)?.data) {
+        expect(Math.abs(frame.currentSeconds - cue.seconds)).toBeLessThan(0.2);
+        actual.push({ kind: 'visual', timeUs: Math.round(cue.seconds * 1e6), data: cue.bmpKey });
+      }
+    },
+  });
+  expect(run.outcome).toBe('completed');
+  const expected: Observation[] = [
+    { kind: 'visual', timeUs: 2000000, data: '01' },
+    { kind: 'visual', timeUs: 3000000, data: bmpKey },
+  ];
+  check('Kaleid Beat ' + reference.kaleidBeatVersion, file + ' BGA', expected, expected, actual);
+});
+function visualSource(auto: number) {
+  return [
     '#TITLE time',
     '#BMP01 red.bmp',
     '#BMP02 green.bmp',
@@ -176,30 +205,55 @@ test.each(visualCases)('Kaleid Beat AUTO BGA $file', async ({ file, auto, bmpKey
     '#00511:01',
     '#00612:01',
   ].map((line) => line.replace('AUTO==1', 'AUTO==' + auto));
-  const { chart, conditionalChart } = prepare(file, lines, undefined, 'kaleidbeat-1.0.4');
-  const preparedChart = preparePlaybackChart(resolveChart(chart), { conditionalChart });
-  const actual: Observation[] = [];
-  let timeline = buildBGATimeline(chart, preparedChart.resolvedChart.timing).base;
-  preparedChart.onConditionalTimeline = (active) => {
-    timeline = buildBGATimeline(active.source, active.timing).base;
-  };
+}
+
+const layoutCases = [
+  { file: 'side230.bms', player: undefined, wide: false, second: false, pedal: false },
+  { file: 'side231.bms', player: 1, wide: false, second: false, pedal: false },
+  { file: 'side232.bms', player: 2, wide: false, second: false, pedal: false },
+  { file: 'side233.bms', player: 3, wide: false, second: false, pedal: true },
+  { file: 'side237.bms', player: 1, wide: true, second: false, pedal: false },
+  { file: 'side238.bms', player: 3, wide: true, second: false, pedal: true },
+  { file: 'side239.bms', player: 3, wide: false, second: true, pedal: false },
+];
+test.each(layoutCases)('Kaleid Beat channel 26 $file', ({ file, player, wide, second, pedal }) => {
+  const original = reference.cases.find((row) => row.file === (wide ? 'pedal-7.bms' : 'pedal.bms'))!.source;
+  if (!Array.isArray(original)) throw new Error('Expected BMS lines');
+  const lines = original.flatMap((line) => {
+    if (line.startsWith('#PLAYER')) return player === undefined ? [] : ['#PLAYER ' + player];
+    return second && line === '#00326:02' ? [line, '#00421:02'] : [line];
+  });
+  function layout(profile?: 'kaleidbeat-1.0.4'): Observation[] {
+    const { chart } = prepare(file, lines, undefined, profile);
+    const prepared = preparePlaybackChart(resolveChart(chart, { chartPath: file }));
+    const lane = prepared.laneBindings.find((binding) => binding.channel === '26')!;
+    return [{ kind: 'layout', timeUs: 0, data: { side: lane.side, scratch: lane.isScratch } }];
+  }
+  const expected: Observation[] = [{ kind: 'layout', timeUs: 0, data: { side: pedal ? '1P' : '2P', scratch: !pedal } }];
+  check('Kaleid Beat ' + reference.kaleidBeatVersion, file + ' layout', expected, layout(), layout('kaleidbeat-1.0.4'));
+});
+
+test('Kaleid Beat manual play with no inputs selects AUTO==0 and misses all four notes', async () => {
+  const file = 'visbase.bms';
+  const { chart, conditionalChart } = prepare(file, visualSource(0), undefined, 'kaleidbeat-1.0.4');
+  const misses: string[] = [];
   const run = await observePlay({
-    driver: 'auto',
+    driver: 'manual',
     chart,
-    options: { conditionalChart, preparedChart },
+    options: { conditionalChart, judgeRuleset: 'lr2' },
     script: [],
-    onFrame: (frame) => {
-      const cue = pickActiveBGACue(timeline, frame.currentSeconds);
-      if (cue && cue.bmpKey !== actual.at(-1)?.data) {
-        expect(Math.abs(frame.currentSeconds - cue.seconds)).toBeLessThan(0.2);
-        actual.push({ kind: 'visual', timeUs: Math.round(cue.seconds * 1e6), data: cue.bmpKey });
-      }
+    onJudgment: (cue) => {
+      if (cue.judge === 'POOR' && cue.channel) misses.push(cue.channel);
     },
   });
   expect(run.outcome).toBe('completed');
+  const choice = run.replay!.chart.conditionalBlocks![0]!;
   const expected: Observation[] = [
-    { kind: 'visual', timeUs: 2000000, data: '01' },
-    { kind: 'visual', timeUs: 3000000, data: bmpKey },
+    { kind: 'choice', timeUs: 3000000, data: 0 },
+    { kind: 'state', timeUs: 0, data: { total: 4, poor: 4, misses: ['11', '11', '11', '12'] } },
   ];
-  check('Kaleid Beat ' + reference.kaleidBeatVersion, file + ' BGA', expected, expected, actual);
+  check('Kaleid Beat ' + reference.kaleidBeatVersion, file + ' manual (branch and misses)', expected, expected, [
+    { kind: 'choice', timeUs: choice.timeUs, data: choice.branch },
+    { kind: 'state', timeUs: 0, data: { total: run.summary!.total, poor: run.summary!.poor, misses } },
+  ]);
 });
