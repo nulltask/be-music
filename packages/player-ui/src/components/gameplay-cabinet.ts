@@ -65,18 +65,6 @@ export function renderGameplayCabinet({
     ? { ...gaugeBox, x: cabinet.secondSide.gauge.x, w: cabinet.secondSide.gauge.w }
     : { ...gaugeBox, x: split, w: gaugeBox.x + gaugeBox.w - split };
   const hiSpeed = (r.hiSpeed ?? 0).toFixed(r.floatingHiSpeed ? 2 : 1);
-  const difficulty = resolveDifficultyName(f.chart);
-  const difficultyBasis = resolveDifficulty(f.chart)?.basis;
-  const difficultyEstimate = difficultyBasis === 'chart' ? undefined : difficultyBasis;
-  const level = f.chart?.playLevel;
-  const counts = [
-    ['PG', panels.judgments.perfect],
-    ['GR', panels.judgments.great],
-    ['GD', panels.judgments.good],
-    ['BD', panels.judgments.bad],
-    ['PR', panels.judgments.poor],
-    ['CB', panels.judgments.bad + panels.judgments.poor],
-  ] as const;
   const tempo = r.tempo ?? 1;
   const mode = html`<span class="eyebrow"
     >${f.replay ? 'Replay' : f.autoPlay ? 'Auto play' : f.stage === 'loading' ? 'Loading' : 'Live'}</span
@@ -172,54 +160,7 @@ export function renderGameplayCabinet({
           </div>`
         : nothing
     }
-    <div class="cab panel players" part="players" style=${place(cabinet.players)}>
-      <div class="plate">
-        <span class="eyebrow">${r.playerName ?? 'Player 1P'}</span>
-        ${
-          difficulty
-            ? html`<span class="difficulty" part="difficulty" data-estimated=${difficultyEstimate ?? nothing}
-                >${difficulty}</span
-              >`
-            : nothing
-        }
-        <strong>Lv.${level ?? '-'}</strong>
-      </div>
-      <div class="chart-title">
-        <h2 title=${panels.title}>${panels.title}</h2>
-        <p class="muted">${f.chart?.artist ?? ''}</p>
-      </div>
-      ${
-        second
-          ? html`<div class="plate" part="second-player" aria-label="2P">
-              <span class="eyebrow" title=${r.secondPlayer?.name ?? nothing}
-                >${r.secondPlayer?.name ?? 'Player 2P'}</span
-              ><strong>EX ${second.score.exScore}</strong>
-            </div>`
-          : nothing
-      }
-    </div>
-    <div class="cab panel judge" part="judge" style=${place(cabinet.judge)}>
-      ${cabinet.secondSide ? html`<span class="judge-owner eyebrow">1P JUDGE</span>` : nothing}
-      ${
-        // The player turned the judgment counts off: the panel keeps its frame.
-        r.hidesJudgeCounts
-          ? nothing
-          : html`<dl class="counts">
-                ${counts.map(
-                  ([label, value]) =>
-                    html`<dt>${label}</dt>
-                      <dd>${value}</dd>`,
-                )}
-              </dl>
-              <dl class="fast-slow">
-                <dt class="fast">FAST</dt>
-                <dd>${panels.judgments.fast}</dd>
-                <dt class="slow">SLOW</dt>
-                <dd>${panels.judgments.slow}</dd>
-              </dl>
-              ${renderTiming(r.lastJudgeDeltaMs, r.judgeWindows?.note.great.lateMs ?? 40)}`
-      }
-    </div>
+    ${renderCabinetPlayers(f, panels, second, cabinet, place)} ${renderCabinetJudge(r, panels, cabinet, place)}
 
     <div class="cab panel bpm" part="bpm" style=${place(cabinet.bpm)}>
       <strong>${Math.round(f.bpm ?? r.bpm ?? 0)}</strong>
@@ -244,6 +185,87 @@ export function renderGameplayCabinet({
     }
     ${f.stage === 'paused' ? html`<p class="paused" part="paused" role="status">Paused</p>` : nothing}
   </section>`;
+}
+
+type CabinetLayout = ReturnType<typeof resolveCabinetLayout>;
+
+/** The player plates (name, difficulty, level and the 2P plate) around the chart title and artist. */
+function renderCabinetPlayers(
+  f: BeMusicDOMGameplayFrame,
+  panels: BeMusicGameplayPanels,
+  second: BeMusicSecondPlayerPanels | undefined,
+  cabinet: CabinetLayout,
+  place: (rect: BeMusicRect) => string,
+): TemplateResult {
+  const r = f.runtime;
+  const difficulty = resolveDifficultyName(f.chart);
+  const difficultyBasis = resolveDifficulty(f.chart)?.basis;
+  const difficultyEstimate = difficultyBasis === 'chart' ? undefined : difficultyBasis;
+  const level = f.chart?.playLevel;
+  return html`<div class="cab panel players" part="players" style=${place(cabinet.players)}>
+    <div class="plate">
+      <span class="eyebrow">${r.playerName ?? 'Player 1P'}</span>
+      ${
+        difficulty
+          ? html`<span class="difficulty" part="difficulty" data-estimated=${difficultyEstimate ?? nothing}
+              >${difficulty}</span
+            >`
+          : nothing
+      }
+      <strong>Lv.${level ?? '-'}</strong>
+    </div>
+    <div class="chart-title">
+      <h2 title=${panels.title}>${panels.title}</h2>
+      <p class="muted">${f.chart?.artist ?? ''}</p>
+    </div>
+    ${
+      second
+        ? html`<div class="plate" part="second-player" aria-label="2P">
+            <span class="eyebrow" title=${r.secondPlayer?.name ?? nothing}>${r.secondPlayer?.name ?? 'Player 2P'}</span
+            ><strong>EX ${second.score.exScore}</strong>
+          </div>`
+        : nothing
+    }
+  </div>`;
+}
+
+/** The judgment counts, FAST / SLOW and the last timing, or only the frame when the player turned the counts off. */
+function renderCabinetJudge(
+  r: BeMusicDOMGameplayFrame['runtime'],
+  panels: BeMusicGameplayPanels,
+  cabinet: CabinetLayout,
+  place: (rect: BeMusicRect) => string,
+): TemplateResult {
+  const counts = [
+    ['PG', panels.judgments.perfect],
+    ['GR', panels.judgments.great],
+    ['GD', panels.judgments.good],
+    ['BD', panels.judgments.bad],
+    ['PR', panels.judgments.poor],
+    ['CB', panels.judgments.bad + panels.judgments.poor],
+  ] as const;
+  return html`<div class="cab panel judge" part="judge" style=${place(cabinet.judge)}>
+    ${cabinet.secondSide ? html`<span class="judge-owner eyebrow">1P JUDGE</span>` : nothing}
+    ${
+      // The player turned the judgment counts off: the panel keeps its frame.
+      r.hidesJudgeCounts
+        ? nothing
+        : html`<dl class="counts">
+              ${counts.map(
+                ([label, value]) =>
+                  html`<dt>${label}</dt>
+                    <dd>${value}</dd>`,
+              )}
+            </dl>
+            <dl class="fast-slow">
+              <dt class="fast">FAST</dt>
+              <dd>${panels.judgments.fast}</dd>
+              <dt class="slow">SLOW</dt>
+              <dd>${panels.judgments.slow}</dd>
+            </dl>
+            ${renderTiming(r.lastJudgeDeltaMs, r.judgeWindows?.note.great.lateMs ?? 40)}`
+    }
+  </div>`;
 }
 
 /** YOU and the pacemaker over three bars (the player, the best record, the pacemaker), with the gaps under them. */
