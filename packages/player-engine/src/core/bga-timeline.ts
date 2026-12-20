@@ -17,13 +17,16 @@ export function pickActiveBGACue<T extends { seconds: number }>(
   cues: ReadonlyArray<T>,
   seconds: number,
 ): T | undefined {
+  // A boundary publish at 3 s may be followed by a 60 Hz tick at 2.999999999999995 s.
+  // Allow accumulated floating-point error, capped at one nanosecond.
+  const through = seconds + Math.min(1e-9, 16 * Number.EPSILON * Math.abs(seconds));
   let low = 0;
   let high = cues.length - 1;
   let answer = -1;
 
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
-    if (cues[mid]!.seconds <= seconds) {
+    if (cues[mid]!.seconds <= through) {
       answer = mid;
       low = mid + 1;
     } else {
