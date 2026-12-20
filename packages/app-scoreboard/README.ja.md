@@ -41,6 +41,7 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
 
 - `GET /api/v0/me/rivals/:handle/charts` と `POST /api/v0/charts/offers`: 本人とライバルを譜面ごとに比べた一覧と、ライブラリにない譜面を Registry が配布している場所（[ライバル](../../docs/scoreboard.ja.md#9-ライバルターゲットゴースト)）。
 - `GET /api/v0/me/near`: クリアか 1 つ上の順位まであと少しの譜面。
+- `GET /api/v0/charts/:chartFingerprint/opponents`: 譜面のベストをゴーストにして競える相手。
 - `GET /api/v0/me/overtaken`: 30 日以内にライバルに抜かれた譜面。
 - `POST /api/v0/charts/summaries`: 複数の譜面の遊んだ人数とクリアした人数、自分の順位、上位のライバルの記録。
 
