@@ -90,6 +90,13 @@ const en = {
     /** How much more gauge a failed play needed to clear, and how far the place above is. */
     nearClear: (gauge: number) => `${gauge}% of gauge to clear`,
     nearPlace: (place: number, points: number) => `${points} to #${place}`,
+    /** The library's charts nobody achieved, by what nobody did. */
+    notYetAchieved: 'Not yet achieved',
+    nobodyCleared: 'Not cleared',
+    nobodyFullCombo: 'No FULL COMBO',
+    nobodyPlayed: 'No records',
+    /** What a folder says while only the library's first charts were looked at, and none is listed. */
+    nothingListedSoFar: (charts: number) => `None in the first ${charts} charts`,
     nothingListed: 'No matching charts',
     rivals: 'Rivals',
     rivalBehind: 'Behind',
@@ -689,6 +696,11 @@ const ja: typeof en = {
     nearFullCombo: (bp: number) => `フルコンボまで BP ${bp}`,
     nearClear: (gauge: number) => `クリアまでゲージ ${gauge}%`,
     nearPlace: (place: number, points: number) => `${place} 位まで ${points} 点`,
+    notYetAchieved: 'まだ誰も',
+    nobodyCleared: 'クリア者なし',
+    nobodyFullCombo: 'フルコンボなし',
+    nobodyPlayed: '記録なし',
+    nothingListedSoFar: (charts: number) => `先頭の ${charts} 譜面にはありません`,
     nothingListed: '該当する譜面はありません',
     rivals: 'ライバル',
     rivalBehind: '負けている曲',
