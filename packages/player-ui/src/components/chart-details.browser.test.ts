@@ -40,3 +40,30 @@ test('PLAY turns into a disabled outline, like the other buttons, on a folder or
   document.body.replaceChildren();
   expect(await actions(undefined)).toEqual(disabled);
 });
+
+test('keeps the place of what the Scoreboard knows until it is known, and has none without a Scoreboard', async () => {
+  const details = document.createElement('be-music-chart-details');
+  details.entry = { kind: 'chart', chart };
+  document.body.append(details);
+  await details.updateComplete;
+  const block = () => details.shadowRoot!.querySelector<HTMLElement>('.scoreboard');
+  expect(block()).toBeNull();
+  details.scoreboard = () => undefined;
+  await details.updateComplete;
+  const height = block()!.getBoundingClientRect().height;
+  expect(height).toBeGreaterThan(0);
+  expect(block()!.textContent!.trim()).toBe('');
+  details.bestRecord = () => ({ lamp: 'EASY', exScore: 700 });
+  details.scoreboard = () => ({
+    players: 340,
+    clearedPlayers: 166,
+    myRank: 12,
+    rival: { name: 'A rival with a name far too long for the panel it is drawn in', exScore: 712, lamp: 'HARD' },
+  });
+  await details.updateComplete;
+  expect([...block()!.querySelectorAll('p')].map((line) => line.textContent!.trim())).toEqual([
+    '#12 / 340 players · 48% cleared',
+    'A rival with a name far too long for the panel it is drawn in712 (-12)',
+  ]);
+  expect(block()!.getBoundingClientRect().height).toBe(height);
+});

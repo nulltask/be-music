@@ -99,6 +99,21 @@ export const RANKING_HOLD_MS = 300;
 /** How long the panel key is held for the panel to show only while it is (LR2's), rather than stay open. */
 export const PANEL_HOLD_MS = 300;
 
+/** How many rows either side of the cursor `on.around` reports: a screen's rows and another screen's past its edge. */
+export const AROUND_ROWS = 30;
+
+/** The charts on the rows of `entries` within `rows` of `cursor`, the nearest first. */
+export function chartsAround(entries: readonly LibraryEntry[], cursor: number, rows: number): LibraryChart[] {
+  const charts: LibraryChart[] = [];
+  for (let distance = 0; distance <= rows; distance += 1) {
+    for (const index of distance === 0 ? [cursor] : [cursor + distance, cursor - distance]) {
+      const entry = entries[index];
+      if (entry?.kind === 'chart') charts.push(entry.chart);
+    }
+  }
+  return charts;
+}
+
 export interface SelectSessionEvents {
   /**
    * The player started a chart or a course (in AUTO with `autoPlay`). A course with a stage missing is handed over too,
@@ -124,6 +139,12 @@ export interface SelectSessionEvents {
    * moves on.
    */
   more?(id: string): void;
+  /**
+   * The charts around the cursor on the built-in screen, the nearest first, in the folders of `path`: the rows on
+   * screen and about a screen either way. Reported from the frame whenever the cursor or the list changes, for a host
+   * that fetches what it shows of them (`SelectRecords.scoreboard`).
+   */
+  around?(charts: readonly LibraryChart[], path: readonly LibraryFolder[]): void;
   practice?(chart: LibraryChart): void;
   /** The player marked or unmarked a favourite: the favourites as they are now, for the host to keep. */
   favorites?(favorites: BrowseFavorites): void;
@@ -301,6 +322,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   /** The bar last reported through `on.focus`; `null` before the first report of an entry. */
   private reportedFocus: LibraryEntry | undefined | null = null;
   /** The part last asked for through `on.more`, with the list and the cursor it was asked from. */
+  /** The list and the cursor last reported through `on.around`. */
+  private reportedAround: { entries: readonly LibraryEntry[]; cursor: number } | undefined;
   private reportedMore: { id: string; entries: readonly LibraryEntry[]; cursor: number } | undefined;
 
   public constructor(options: SelectSessionOptions) {
@@ -512,6 +535,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.launch = undefined;
     this.reportedFocus = null;
     this.reportedMore = undefined;
+    this.reportedAround = undefined;
     this.heldKey = undefined;
     this.levelEditHeld = false;
     this.buttonsHeld.reset();
@@ -738,6 +762,15 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.options.on.more?.(id);
   }
 
+  /** Tells the host which charts are around the cursor when it or the list changed (`on.around`). */
+  private reportAround(entries: readonly LibraryEntry[]): void {
+    if (this.options.on.around === undefined || this.policy.layout !== 'categories') return;
+    const cursor = browseCursor(this.browse);
+    if (this.reportedAround?.entries === entries && this.reportedAround.cursor === cursor) return;
+    this.reportedAround = { entries, cursor };
+    this.options.on.around(chartsAround(entries, cursor, AROUND_ROWS), this.browse.path);
+  }
+
   public frame(nowMs: number): SelectFrame {
     const analyzer = this.options.audio.analyzer;
     if (this.entered) {
@@ -755,7 +788,10 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.reportedFocus = focused;
       this.options.on.focus?.(focused);
     }
-    if (this.entered) this.reportMore(entries);
+    if (this.entered) {
+      this.reportMore(entries);
+      this.reportAround(entries);
+    }
     const replaySlots = this.replaySlotsOf(focused);
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },

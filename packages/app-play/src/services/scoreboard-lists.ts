@@ -160,3 +160,55 @@ export async function fetchChartOffers(
   }
   return found;
 }
+
+/** What the Scoreboard knows of one chart under a ruleset. */
+export interface ChartSummary {
+  readonly players: number;
+  readonly clearedPlayers: number;
+  /** The signed-in player's place among {@link players}. */
+  readonly myRank?: number;
+  /** The player's rivals with the best EX scores on the chart, the best first. */
+  readonly rivals: readonly (Rival & ScoreboardBest)[];
+}
+
+/** The most charts `POST /charts/summaries` takes. */
+const MAX_SUMMARIES = 200;
+
+/** The summaries of the charts named that have a record (`POST /charts/summaries`), by chart fingerprint. */
+export async function fetchChartSummaries(
+  query: { ruleset: RankedRulesetId; chartFingerprints: readonly string[] },
+  options: ScoreboardListsOptions = {},
+): Promise<Map<string, ChartSummary>> {
+  const found = new Map<string, ChartSummary>();
+  for (let start = 0; start < query.chartFingerprints.length; start += MAX_SUMMARIES) {
+    const chartFingerprints = query.chartFingerprints.slice(start, start + MAX_SUMMARIES);
+    const body = recordOf(
+      await request(
+        '/api/v0/charts/summaries',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ruleset: query.ruleset, chartFingerprints }),
+        },
+        options,
+      ),
+    );
+    const charts = recordOf(body.charts);
+    for (const fingerprint of chartFingerprints) {
+      const { players, clearedPlayers, myRank, rivals } = recordOf(charts[fingerprint]);
+      if (typeof players !== 'number' || typeof clearedPlayers !== 'number') continue;
+      found.set(fingerprint, {
+        players,
+        clearedPlayers,
+        ...(typeof myRank === 'number' ? { myRank } : {}),
+        rivals: (Array.isArray(rivals) ? rivals : []).flatMap((item: unknown) => {
+          const { handle, displayName } = recordOf(item);
+          const best = bestOf(item);
+          if (typeof handle !== 'string' || best === null) return [];
+          return [{ handle, displayName: typeof displayName === 'string' ? displayName : '', ...best }];
+        }),
+      });
+    }
+  }
+  return found;
+}

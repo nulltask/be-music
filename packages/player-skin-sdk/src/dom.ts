@@ -1,5 +1,5 @@
 import type { CourseView, PlayOptions, PlayState } from '@be-music/player-scene-model';
-import type { LibraryEntry, LibraryChart } from './chart.ts';
+import type { BeMusicChartBestRecord, BeMusicChartScoreboard, LibraryChart, LibraryEntry } from './chart.ts';
 import type { BeMusicResultData } from './result-data.ts';
 import type { BeMusicSkinSettingValues } from './settings.ts';
 import type {
@@ -50,6 +50,10 @@ export interface BeMusicDOMSelectFrame extends BeMusicDOMPresentation {
   readonly playOptionChoices: BeMusicPlayOptionChoices;
   /** Whether the chart under the cursor has a README (a `.txt` file beside it); the host shows it in its own dialog. */
   readonly hasReadme: boolean;
+  /** As {@link BeMusicSelectFrame.chartBestRecord}; a new function whenever the records may have changed. */
+  readonly chartBestRecord?: (chart: LibraryChart) => BeMusicChartBestRecord | undefined;
+  /** As {@link BeMusicSelectFrame.chartScoreboard}; a new function whenever what it answers may have changed. */
+  readonly chartScoreboard?: (chart: LibraryChart) => BeMusicChartScoreboard | undefined;
   readonly launching: boolean;
 }
 

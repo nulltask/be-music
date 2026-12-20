@@ -9,6 +9,7 @@
 
 import { computeChartFingerprint } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { canStartChart, type LibraryChart } from '@be-music/player-scene-model';
 
 /** The fingerprints the catalog states for placeholder charts ({@link seedPlaceholderChartFingerprint}). */
 const placeholderFingerprints = new WeakMap<BeMusicJSON, string>();
@@ -45,4 +46,15 @@ export function libraryChartFingerprint(entry: {
   }
   computedFingerprints.set(entry.chart, { chartPath, id });
   return id ?? undefined;
+}
+
+/**
+ * The chart fingerprint of a select screen's row, or `undefined` for one that stands for a chart nobody has: a difficulty
+ * table's chart not found, or a play kept of a folder that is not open. Such a row holds an empty chart, whose own
+ * fingerprint would name another.
+ */
+export function rowChartFingerprint(
+  row: Pick<LibraryChart, 'availability' | 'chart' | 'chartPath'>,
+): string | undefined {
+  return canStartChart(row) ? libraryChartFingerprint(row) : placeholderFingerprints.get(row.chart);
 }

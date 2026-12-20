@@ -109,12 +109,16 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
             exportparts="list,row"
             .entries=${f.entries}
             .selectedIndex=${f.selectedIndex}
+            .bestRecord=${f.chartBestRecord}
+            .scoreboard=${f.chartScoreboard}
             .disabled=${f.launching}
           ></be-music-chart-list>
         </section>
         <be-music-chart-details
           exportparts="panel:details-panel,title:chart-title"
           .entry=${f.entries[f.selectedIndex]}
+          .bestRecord=${f.chartBestRecord}
+          .scoreboard=${f.chartScoreboard}
           .launching=${f.launching}
           .readmeAvailable=${f.hasReadme}
         ></be-music-chart-details>
