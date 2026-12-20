@@ -5301,7 +5301,7 @@
                           },
                           "at": {
                             "type": "integer",
-                            "description": "When the rival set the lamp (`rival-cleared`) or last played the chart (`recent`) (epoch ms)."
+                            "description": "When the rival set the lamp (`rival-cleared`), last played the chart (`recent`) or passed me (`/me/overtaken`) (epoch ms)."
                           }
                         },
                         "required": [
@@ -5501,6 +5501,326 @@
             "in": "path",
             "name": "handle",
             "required": true
+          }
+        ]
+      }
+    },
+    "/me/overtaken": {
+      "get": {
+        "operationId": "getMeOvertaken",
+        "tags": [
+          "Rivals"
+        ],
+        "summary": "Charts on which a rival passed me",
+        "description": "Where a rival leads me now and first beat my present best after I set it, in the last 30 days. Each chart once, the latest first, with the best of the rivals who passed me. From unassisted bests under one ruleset.",
+        "responses": {
+          "200": {
+            "description": "A page of charts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "chartFingerprint": {
+                            "type": "string",
+                            "description": "Chart fingerprint (`bmfp0:…`), the ranking key."
+                          },
+                          "title": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "subtitle": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "artist": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "genre": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "playLevel": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The chart’s level as it writes it."
+                          },
+                          "difficulty": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "1 BEGINNER to 5 INSANE."
+                          },
+                          "laneMode": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "noteCount": {
+                            "type": "integer"
+                          },
+                          "mine": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "exScore": {
+                                    "type": "integer",
+                                    "description": "Best EX score."
+                                  },
+                                  "clearLamp": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Clear lamp, by its stored rank: 0 NO PLAY, 1 FAILED, 2 ASSIST EASY, 3 EASY, 4 CLEAR, 5 HARD, 6 EX HARD, 7 FULL COMBO, 8 PERFECT, 9 MAX, 10 LIGHT ASSIST EASY. Ranks are append-only, not an order: LIGHT ASSIST EASY sits between ASSIST EASY and EASY."
+                                  },
+                                  "missCount": {
+                                    "type": "integer",
+                                    "description": "Fewest BP."
+                                  }
+                                },
+                                "required": [
+                                  "exScore",
+                                  "clearLamp",
+                                  "missCount"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "My unassisted bests; null when I have none."
+                          },
+                          "rival": {
+                            "type": "object",
+                            "properties": {
+                              "handle": {
+                                "type": "string"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "exScore": {
+                                "type": "integer",
+                                "description": "Best EX score."
+                              },
+                              "clearLamp": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Clear lamp, by its stored rank: 0 NO PLAY, 1 FAILED, 2 ASSIST EASY, 3 EASY, 4 CLEAR, 5 HARD, 6 EX HARD, 7 FULL COMBO, 8 PERFECT, 9 MAX, 10 LIGHT ASSIST EASY. Ranks are append-only, not an order: LIGHT ASSIST EASY sits between ASSIST EASY and EASY."
+                              },
+                              "missCount": {
+                                "type": "integer",
+                                "description": "Fewest BP."
+                              }
+                            },
+                            "required": [
+                              "handle",
+                              "displayName",
+                              "exScore",
+                              "clearLamp",
+                              "missCount"
+                            ],
+                            "description": "The rival and their unassisted bests."
+                          },
+                          "at": {
+                            "type": "integer",
+                            "description": "When the rival set the lamp (`rival-cleared`), last played the chart (`recent`) or passed me (`/me/overtaken`) (epoch ms)."
+                          }
+                        },
+                        "required": [
+                          "chartFingerprint",
+                          "title",
+                          "subtitle",
+                          "artist",
+                          "genre",
+                          "playLevel",
+                          "difficulty",
+                          "laneMode",
+                          "noteCount",
+                          "mine",
+                          "rival"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The cursor of the next page; null on the last."
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "invalid-cursor"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reads; retry after `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "rate-limited"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ruleset",
+            "schema": {
+              "enum": [
+                "lr2",
+                "beatoraja",
+                "____"
+              ],
+              "type": "string"
+            },
+            "required": true,
+            "description": "Ruleset the figures are simulated under."
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "description": "The `nextCursor` of the page before."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": "50"
+            },
+            "description": "Charts to return."
           }
         ]
       }
