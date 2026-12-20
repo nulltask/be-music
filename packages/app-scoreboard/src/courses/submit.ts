@@ -157,19 +157,9 @@ export async function submitCourseScore(
   }
 
   // Each played stage's chart, as a single play's (L3, chart registration, L4).
-  const playedCharts: PlayedChart[] = [];
-  const stageVerifications: PlayVerification[] = [];
-  for (const [index, stage] of eligibility.stages.entries()) {
-    const check = await checkPlayedChart(db, blobs, { ...stage, ...input.stages[index]! });
-    if (!check.ok) return { status: 'rejected', httpStatus: check.httpStatus, reason: check.reason, stage: index };
-    const chartOptions = checkChartPlayOptions(playedLogs[index]!, input.stages[index]!.playDocument);
-    if (!chartOptions.ok) return { status: 'rejected', httpStatus: 422, reason: chartOptions.reason, stage: index };
-    // L5, as for a single play. A NONSTOP run sends no stage documents and is rebuilt from its stage charts below.
-    const replayChart = checkReplayChart(playedLogs[index]!, input.stages[index]!.playDocument, check.verification);
-    if (!replayChart.ok) return { status: 'rejected', httpStatus: 422, reason: replayChart.reason, stage: index };
-    playedCharts.push(check);
-    stageVerifications.push(replayChart.verification);
-  }
+  const stageChecks = await checkPlayedStages(db, blobs, eligibility.stages, input.stages, playedLogs);
+  if ('rejection' in stageChecks) return stageChecks.rejection;
+  const { playedCharts, stageVerifications } = stageChecks;
 
   // A NONSTOP run's stitched play runs no stage's gameplay options.
   if (nonstop !== undefined && !checkChartPlayOptions(courseLog.nonstop!.replay, undefined).ok) {
@@ -188,19 +178,7 @@ export async function submitCourseScore(
         })
       : checkUnreachedStageCharts(courseLog, stageCharts);
   if (!charts.ok) return { status: 'rejected', httpStatus: 422, reason: charts.reason, ...stageOf(charts.stage) };
-  // Each ruleset re-judges the run by ADR 0019's rules, as a single play's: a ruleset that cannot read it stores nothing,
-  // and a truncated run stores its figures unranked.
-  const simulated = new Map<RulesetId, { result: ReplayCourseResult; outcome: ResultOutcome | undefined }>();
-  const notSimulated: NotSimulatedOutcome[] = [];
-  for (const ruleset of RULESET_IDS) {
-    const outcome = rejudgeCourseReplay(courseLog, { ruleset });
-    if (outcome.status === 'not-simulated') notSimulated.push({ ruleset, reason: outcome.reason });
-    else
-      simulated.set(ruleset, {
-        result: outcome.result,
-        outcome: resultOutcome(outcome.status === 'truncated', hasLegacyCourseLongNoteStructure(courseLog, ruleset)),
-      });
-  }
+  const { simulated, notSimulated } = simulateCourseRun(courseLog);
   // The run is checked under the ruleset it was played with, which the Scoreboard need not rank.
   const playedRun =
     (isRuleset(playedRuleset) ? simulated.get(playedRuleset)?.result : undefined) ??
@@ -222,7 +200,146 @@ export async function submitCourseScore(
     ...uniqueRegistrations(playedCharts).map((played) => putChartDocument(blobs, played)),
   ]);
 
-  const figures = [...simulated].map(([ruleset, { result, outcome }]) => {
+  const figures = mergeCourseFigures(simulated, currentBests, {
+    courseScoreId,
+    now,
+    trophies: courseLog.course.trophies,
+    playedRuleset,
+  });
+  // A result with an outcome moves no course best and takes no place in a ranking.
+  const ranked = figures.filter(({ outcome }) => outcome === undefined);
+
+  const statements = await courseRunStatements(db, {
+    input,
+    courseLog,
+    nonstop: nonstop !== undefined,
+    playedLogs,
+    playedCharts,
+    stageVerifications,
+    now,
+    courseFingerprint,
+    courseScoreId,
+    submissionId,
+    playedRuleset,
+    assisted,
+    assistFlags,
+    replayKey,
+    unranked,
+    figures,
+    ranked,
+  });
+  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+
+  const results = await Promise.all(
+    figures.map(async ({ ruleset, result, outcome, lamp, update, trophy }): Promise<CourseRulesetOutcome> => {
+      if (unranked !== undefined || outcome !== undefined) {
+        return {
+          ...unrankedCourseOutcome({ ...result, ruleset, rulesetRevision: result.ruleset, clearLamp: lamp }),
+          ...outcomeOf(outcome),
+        };
+      }
+      const filter = { courseFingerprint, ruleset, assisted, includeAnonymous: true, playedHereOnly: false };
+      const [rank, players] = await Promise.all([
+        rankOfCourseExScore(db, filter, update.next.bestEx),
+        countCoursePlayers(db, filter),
+      ]);
+      return {
+        ruleset,
+        rulesetRevision: result.ruleset,
+        exScore: result.exScore,
+        noteCount: result.noteCount,
+        clearLamp: lamp,
+        missCount: result.missCount,
+        maxCombo: result.maxCombo,
+        stagesPlayed: result.stagesPlayed,
+        trophy: result.trophy ?? null,
+        rank,
+        players,
+        improved: { ...update.improved, trophy: trophy.improved },
+      };
+    }),
+  );
+  return {
+    status: 'accepted',
+    courseScoreId,
+    courseFingerprint,
+    results,
+    ...(notSimulated.length > 0 ? { notSimulated } : {}),
+    ...(unranked !== undefined ? { unranked } : {}),
+  };
+}
+
+/** A course run that passed the eligibility check. */
+type EligibleCourseRun = Extract<ReturnType<typeof checkCourseReplayEligibility>, { eligible: true }>;
+
+/** A refused course submission. */
+type CourseRejection = Extract<CourseSubmissionOutcome, { status: 'rejected' }>;
+
+/**
+ * Checks each played stage's chart as a single play's (L3, chart registration, L4, L5), in play order. The first stage
+ * that fails ends the check with its rejection.
+ */
+async function checkPlayedStages(
+  db: Database,
+  blobs: R2Bucket,
+  stages: EligibleCourseRun['stages'],
+  documents: readonly CourseStageDocuments[],
+  playedLogs: readonly BeMusicReplay[],
+): Promise<{ rejection: CourseRejection } | { playedCharts: PlayedChart[]; stageVerifications: PlayVerification[] }> {
+  const playedCharts: PlayedChart[] = [];
+  const stageVerifications: PlayVerification[] = [];
+  for (const [index, stage] of stages.entries()) {
+    const check = await checkPlayedChart(db, blobs, { ...stage, ...documents[index]! });
+    if (!check.ok)
+      return { rejection: { status: 'rejected', httpStatus: check.httpStatus, reason: check.reason, stage: index } };
+    const chartOptions = checkChartPlayOptions(playedLogs[index]!, documents[index]!.playDocument);
+    if (!chartOptions.ok)
+      return { rejection: { status: 'rejected', httpStatus: 422, reason: chartOptions.reason, stage: index } };
+    // L5, as for a single play. A NONSTOP run sends no stage documents and is rebuilt from its stage charts below.
+    const replayChart = checkReplayChart(playedLogs[index]!, documents[index]!.playDocument, check.verification);
+    if (!replayChart.ok)
+      return { rejection: { status: 'rejected', httpStatus: 422, reason: replayChart.reason, stage: index } };
+    playedCharts.push(check);
+    stageVerifications.push(replayChart.verification);
+  }
+  return { playedCharts, stageVerifications };
+}
+
+/**
+ * Re-judges the run under every ruleset by ADR 0019's rules, as a single play's: a ruleset that cannot read it stores
+ * nothing, and a truncated run stores its figures unranked.
+ */
+function simulateCourseRun(courseLog: BeMusicCourseReplay): {
+  simulated: Map<RulesetId, { result: ReplayCourseResult; outcome: ResultOutcome | undefined }>;
+  notSimulated: NotSimulatedOutcome[];
+} {
+  const simulated = new Map<RulesetId, { result: ReplayCourseResult; outcome: ResultOutcome | undefined }>();
+  const notSimulated: NotSimulatedOutcome[] = [];
+  for (const ruleset of RULESET_IDS) {
+    const outcome = rejudgeCourseReplay(courseLog, { ruleset });
+    if (outcome.status === 'not-simulated') notSimulated.push({ ruleset, reason: outcome.reason });
+    else
+      simulated.set(ruleset, {
+        result: outcome.result,
+        outcome: resultOutcome(outcome.status === 'truncated', hasLegacyCourseLongNoteStructure(courseLog, ruleset)),
+      });
+  }
+  return { simulated, notSimulated };
+}
+
+/** Each simulated ruleset's figures, merged into the player's current bests and trophy on the course. */
+function mergeCourseFigures(
+  simulated: ReturnType<typeof simulateCourseRun>['simulated'],
+  currentBests: Awaited<ReturnType<typeof loadCourseBestScores>>,
+  run: {
+    courseScoreId: string;
+    now: number;
+    trophies: BeMusicCourseReplay['course']['trophies'];
+    playedRuleset: PlayedRulesetId;
+  },
+) {
+  const { courseScoreId, now, playedRuleset } = run;
+  return [...simulated].map(([ruleset, { result, outcome }]) => {
     const lamp = clearLampRank(result.lamp);
     const current = currentBests.get(ruleset);
     const update = mergeBestScores(current, {
@@ -232,7 +349,7 @@ export async function submitCourseScore(
       lamp,
       missCount: result.missCount,
     });
-    const trophyRank = courseTrophyRank(courseLog.course.trophies, result.trophy);
+    const trophyRank = courseTrophyRank(run.trophies, result.trophy);
     const trophy = mergeCourseTrophy(current?.trophy, {
       scoreId: courseScoreId,
       trophy: result.trophy ?? null,
@@ -241,15 +358,46 @@ export async function submitCourseScore(
     const playedHere = (current?.playedHere ?? false) || playedRuleset === ruleset;
     return { ruleset, result, outcome, lamp, update, trophyRank, trophy, playedHere };
   });
-  // A result with an outcome moves no course best and takes no place in a ranking.
-  const ranked = figures.filter(({ outcome }) => outcome === undefined);
+}
 
+/** The figures of one ruleset's result, as {@link mergeCourseFigures} gives them. */
+type CourseFigures = ReturnType<typeof mergeCourseFigures>[number];
+
+/**
+ * The D1 statements that store an accepted run, in batch order: the played stages' charts, the course, the run, its
+ * results, and the course bests it moves.
+ */
+async function courseRunStatements(
+  db: Database,
+  run: {
+    input: CourseSubmissionInput;
+    courseLog: BeMusicCourseReplay;
+    nonstop: boolean;
+    playedLogs: readonly BeMusicReplay[];
+    playedCharts: readonly PlayedChart[];
+    stageVerifications: readonly PlayVerification[];
+    now: number;
+    courseFingerprint: string;
+    courseScoreId: string;
+    submissionId: string;
+    playedRuleset: PlayedRulesetId;
+    assisted: boolean;
+    assistFlags: EligibleCourseRun['assistFlags'];
+    replayKey: string;
+    unranked: CourseReplayUnrankedReason | undefined;
+    figures: readonly CourseFigures[];
+    ranked: readonly CourseFigures[];
+  },
+): Promise<BatchItem<'sqlite'>[]> {
+  const { input, courseLog, nonstop, playedLogs, playedCharts, stageVerifications, now } = run;
+  const { courseFingerprint, courseScoreId, submissionId, playedRuleset, assisted, assistFlags } = run;
+  const { replayKey, unranked, figures, ranked } = run;
   // A NONSTOP run's gauge is its stitched play's.
   const lastPlayed = courseLog.nonstop?.replay ?? playedLogs.at(-1)!;
   const statements: BatchItem<'sqlite'>[] = [
     // A NONSTOP run registers no stage charts: its cut-out stages carry the stitched play's judge rank and TOTAL, not
     // their charts' own.
-    ...(nonstop !== undefined
+    ...(nonstop
       ? []
       : playedLogs.flatMap((replay, index) => playedChartStatements(db, replay, playedCharts[index]!, now))),
     db
@@ -336,45 +484,7 @@ export async function submitCourseScore(
         });
     }),
   ];
-  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
-
-  const results = await Promise.all(
-    figures.map(async ({ ruleset, result, outcome, lamp, update, trophy }): Promise<CourseRulesetOutcome> => {
-      if (unranked !== undefined || outcome !== undefined) {
-        return {
-          ...unrankedCourseOutcome({ ...result, ruleset, rulesetRevision: result.ruleset, clearLamp: lamp }),
-          ...outcomeOf(outcome),
-        };
-      }
-      const filter = { courseFingerprint, ruleset, assisted, includeAnonymous: true, playedHereOnly: false };
-      const [rank, players] = await Promise.all([
-        rankOfCourseExScore(db, filter, update.next.bestEx),
-        countCoursePlayers(db, filter),
-      ]);
-      return {
-        ruleset,
-        rulesetRevision: result.ruleset,
-        exScore: result.exScore,
-        noteCount: result.noteCount,
-        clearLamp: lamp,
-        missCount: result.missCount,
-        maxCombo: result.maxCombo,
-        stagesPlayed: result.stagesPlayed,
-        trophy: result.trophy ?? null,
-        rank,
-        players,
-        improved: { ...update.improved, trophy: trophy.improved },
-      };
-    }),
-  );
-  return {
-    status: 'accepted',
-    courseScoreId,
-    courseFingerprint,
-    results,
-    ...(notSimulated.length > 0 ? { notSimulated } : {}),
-    ...(unranked !== undefined ? { unranked } : {}),
-  };
+  return statements;
 }
 
 /** The outcome of an unranked run under one ruleset: its figures, with no rank, players or best moved. */
