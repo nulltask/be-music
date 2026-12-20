@@ -403,6 +403,8 @@ export interface BMSExtensions {
   exRank: Record<string, string>;
   argb: Record<string, string>;
   player?: number;
+  /** Explicit 2P scratch interpretation after chart preparation. Absent for automatic pedal detection. */
+  channel26Role?: 'scratch';
   pathWAV?: string;
   baseBPM?: number;
   stp: string[];

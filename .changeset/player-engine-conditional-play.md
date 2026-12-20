@@ -29,3 +29,5 @@ Wake the play loop at conditional decisions between frames to reduce late branch
 Set `chartCompatibility: 'kaleidbeat-1.0.4'` on `resolvePlayChart` to follow KaleidBeat's keyboard declarations, branch timing restrictions and treatment of nested blocks. Pass `chartPath` for layout detection. Default chart handling stays unchanged.
 
 BGA transitions no longer flash the previous image when a frame clock rounds down immediately after a cue.
+
+With the KaleidBeat 1.0.4 profile, channel 26 stays on the second side unless `#PLAYER 3` and the lane arrangement qualify it as a pedal.

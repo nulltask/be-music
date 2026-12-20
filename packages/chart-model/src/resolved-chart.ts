@@ -220,7 +220,11 @@ const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
 
 // KaleidBeat format manual: PMS wins. A bare extension cannot distinguish a nanasi pedal from BM98 FREE ZONE.
 export function detectFootPedal(
-  chart: { sourceFormat?: string; events: readonly { channel: string }[] },
+  chart: {
+    sourceFormat?: string;
+    bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'>;
+    events: readonly { channel: string }[];
+  },
   variant: ChartPlayVariant,
   path?: string,
 ): '17' | '26' | undefined {
@@ -239,7 +243,7 @@ export function detectFootPedal(
     if (channel === '17' || channel === '57') zone = true;
   }
   if (secondKey || secondZone) return undefined;
-  if (secondScratch) return key ? '26' : undefined;
+  if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
   return zone && /fp|pedal/i.test(path ?? '') ? '17' : undefined;
 }
 
@@ -357,7 +361,9 @@ class LazyResolvedChart implements ResolvedChart {
   get footPedalChannel() {
     if (this.recordedLaneMode !== undefined && this.recordedLaneMode !== 'FOOTPEDAL') return undefined;
     return detectFootPedal(
-      this.source,
+      this.recordedLaneMode === 'FOOTPEDAL'
+        ? { sourceFormat: this.source.sourceFormat, events: this.source.events }
+        : this.source,
       this.playVariant,
       this.recordedLaneMode === 'FOOTPEDAL' ? 'FP' : this.chartPath,
     );
