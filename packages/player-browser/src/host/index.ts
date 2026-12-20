@@ -55,7 +55,13 @@ export {
   type SelectSceneKit,
   type SelectSceneOptions,
 } from './select.ts';
-export type { SelectCourseMaker, SelectSessionEvents, SelectStartEntry } from '../session/select/select-session.ts';
+export type {
+  ScoreboardSortRequest,
+  ScoreboardSortSource,
+  SelectCourseMaker,
+  SelectSessionEvents,
+  SelectStartEntry,
+} from '../session/select/select-session.ts';
 
 export { SceneController, createSelectController, type SceneStore } from './controllers.ts';
 

@@ -8,7 +8,9 @@ import type { BeatorajaSkinConfig } from '@be-music/skin-beatoraja';
 import type {
   BrowseFavorites,
   BrowseSnapshot,
+  BrowseSort,
   LibraryEntry,
+  LibraryFolderOrder,
   PlayOptions,
   SystemSoundSet,
 } from '@be-music/player-scene-model';
@@ -16,7 +18,12 @@ import type { BrowserChartCollection } from '../collection/types.ts';
 import { logger } from '../logger.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
 import { SELECT_POLICIES } from '../session/select/select-policy.ts';
-import { SelectSession, type SelectCourseMaker, type SelectSessionEvents } from '../session/select/select-session.ts';
+import {
+  SelectSession,
+  type ScoreboardSortSource,
+  type SelectCourseMaker,
+  type SelectSessionEvents,
+} from '../session/select/select-session.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { BeatorajaSelectView } from '../view/beatoraja/select-view.ts';
 import { BuiltInSelectView } from '../view/built-in/select-view.ts';
@@ -66,6 +73,8 @@ export interface SelectSceneOptions extends SessionSceneOptions {
    * cancel and connection buttons run on it.
    */
   readonly courseMaker?: SelectCourseMaker;
+  /** The sorts by the Be-Music Scoreboard's records, which only the built-in screen offers; without it, it has none. */
+  readonly scoreboardSorts?: ScoreboardSortSource;
   /** What the screen tells the host: a chart or a course started, the play options changed, and the rest. */
   readonly on: SelectSceneEvents;
 }
@@ -93,6 +102,13 @@ export interface SelectScene extends SessionScene<SelectFrame, SelectIntent> {
    * bar key).
    */
   setLibrary(library: BrowserChartCollection): void;
+  /** The sorts the player can pick where they are: on the built-in screen, the Scoreboard's among them. */
+  sortChoices(): readonly BrowseSort[];
+  /**
+   * Takes the order of the folder `scoreboardSorts.wanted` named, or forgets it (`undefined`) and asks again. The cursor
+   * stays on its bar, or on the first row when it is there.
+   */
+  setFolderOrder(order: LibraryFolderOrder | undefined): void;
   /** Puts the player back where a snapshot says, over the library as it is now. */
   restore(snapshot: BrowseSnapshot): void;
   /** The records changed (another judge ruleset, a new best, a replay slot saved): the bars and panels draw them again. */
@@ -210,6 +226,14 @@ class FamilySelectScene extends SessionScene<SelectFrame, SelectIntent> implemen
     this.selectSession.setLibrary(library);
   }
 
+  public sortChoices(): readonly BrowseSort[] {
+    return this.selectSession.sortChoices();
+  }
+
+  public setFolderOrder(order: LibraryFolderOrder | undefined): void {
+    this.selectSession.setFolderOrder(order);
+  }
+
   public restore(snapshot: BrowseSnapshot): void {
     this.selectSession.restore(snapshot);
   }
@@ -268,6 +292,7 @@ export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptio
     sounds: options.sounds,
     audio: options.audio,
     ...(options.courseMaker !== undefined ? { courseMaker: options.courseMaker } : {}),
+    ...(options.scoreboardSorts !== undefined ? { scoreboardSorts: options.scoreboardSorts } : {}),
     policy: {
       ...SELECT_POLICIES[kit.family],
       keys: scheme,
