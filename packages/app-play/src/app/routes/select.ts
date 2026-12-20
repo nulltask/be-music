@@ -81,6 +81,7 @@ export interface SelectRouteDeps {
     | 'kept'
     | 'tableCharts'
     | 'registrySearch'
+    | 'rivals'
   >;
   /** The best records the screen shows on its bars. */
   readonly records: Pick<
@@ -365,12 +366,14 @@ export class SelectRoute {
         // The built-in screen's search also lists what the Registry finds for the text.
         searched: (text) => this.library.registrySearch.search(text),
         // A difficulty table's folder is opened: its song list; a Registry Package's: its charts. The cursor nears the
-        // end of the Registry's Packages or newest releases: their next page.
+        // end of the Registry's Packages or newest releases, or of a rival's list: their next page.
         more: (id) => {
-          if (!this.library.tableCharts.more(id)) this.library.explore.more(id);
+          if (!this.library.tableCharts.more(id) && !this.library.rivals.more(id)) this.library.explore.more(id);
         },
         // Every skin can open history. Beatoraja draws its own slot controls.
         focus: (entry) => {
+          // A rival's list read a while ago is read again once its folder is opened.
+          this.library.rivals.focused(entry);
           showReplaySlots(entry);
           // A difficulty table's course that cannot start: its song list titles the stages it is missing.
           if (entry?.kind === 'course') void this.library.titleMissingCourseStages(entry.course);
