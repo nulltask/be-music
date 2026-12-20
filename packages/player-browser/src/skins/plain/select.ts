@@ -5,6 +5,7 @@ import {
   canStartCourse,
   CLEAR_LAMP_SHORT_LABELS,
   describeBestRecord,
+  describeChartScoreboard,
   describeChartUnavailability,
   describeCourseCard,
   describeDanRanks,
@@ -34,8 +35,8 @@ export const SELECT_OUTRO_MS = 300;
 
 const MARGIN = 16;
 const PANEL_W = 290;
-/** The landscape card's height: the chart's facts, the player's best on it, then PLAY and AUTO. */
-const PANEL_H = 348;
+/** The landscape card's height: the chart's facts, the player's best on it, the Scoreboard's lines, then PLAY and AUTO. */
+const PANEL_H = 366;
 
 /**
  * The select screen. Landscape: the focused chart's card and buttons on the left, the song list on the right. Portrait
@@ -157,8 +158,44 @@ function drawFocusedSong(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFram
     nowMs,
   });
   stat(ctx, 'PLAYS', String(record?.playCount ?? 0), x + 190, y + 236, wide);
+  scoreboardLines(ctx, frame, chartEntry, x + 16, y + 275, textW, 14);
 
   drawCardButtons(ctx, frame, x, y);
+}
+
+/**
+ * What the Scoreboard knows of the chart: the opponent and by how much the player leads or trails them, then the
+ * player's place and how many cleared it, `lineHeight` under it, or at the end of the same line for 0. The place stays
+ * blank until it is known.
+ */
+function scoreboardLines(
+  ctx: CanvasRenderingContext2D,
+  frame: BeMusicSelectFrame,
+  chartEntry: LibraryChart,
+  x: number,
+  y: number,
+  w: number,
+  lineHeight: number,
+): void {
+  const summary = describeChartScoreboard(frame.chartScoreboard?.(chartEntry), frame.chartBestRecord(chartEntry));
+  if (summary === undefined) return;
+  const standing = [summary.standing, summary.clearRate].filter((part) => part !== undefined).join(' · ');
+  const line = { size: 10, color: MUTED } as const;
+  let room = w;
+  if (lineHeight > 0) text(ctx, standing, x, y + lineHeight, { ...line, maxWidth: w });
+  else {
+    text(ctx, standing, x + w, y, { ...line, align: 'right' });
+    room -= ctx.measureText(standing).width + 12;
+  }
+  if (summary.rivalName === undefined) return;
+  // The name gives way to the score after it, never the other way round.
+  const score = { size: 10, weight: 700 } as const;
+  text(ctx, '', x, y, score);
+  const scoreW = ctx.measureText(summary.rivalScore!).width;
+  text(ctx, '', x, y, line);
+  const nameW = Math.min(ctx.measureText(summary.rivalName).width, Math.max(16, room - scoreW - 5));
+  text(ctx, summary.rivalName, x, y, { ...line, maxWidth: nameW });
+  text(ctx, summary.rivalScore!, x + nameW + 5, y, score);
 }
 
 /** PLAY and AUTO along the foot of the landscape card at (`x`, `y`); faint and inert when `enabled` is false. */
@@ -294,6 +331,7 @@ function drawPortraitCard(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFra
   lampStat(ctx, frame, record, c0, r2, fit);
   stat(ctx, 'RANK', record?.rank ?? '-', c1, r2, fit);
   stat(ctx, 'EX SCORE', describeExScore(record), c2, r2, fit);
+  scoreboardLines(ctx, frame, chartEntry, left, r2 + 35, textW, 0);
 
   button(ctx, frame, 'PLAY', play.x, play.y, play.w, frame.actions.play, true, play.h);
   button(ctx, frame, 'AUTO', auto.x, auto.y, auto.w, frame.actions.autoPlay, false, auto.h);
@@ -422,6 +460,12 @@ function drawList(
       ctx.fillStyle = css(light.color);
       ctx.fillRect(listX, y, 4, rowHeight - 2);
       ctx.globalAlpha /= light.alpha || 1;
+    }
+    // The opponent's lamp on the Scoreboard, slimmer and shorter beside it.
+    const rivalLamp = entry.kind === 'chart' ? frame.chartScoreboard?.(entry.chart)?.rival?.lamp : undefined;
+    if (rivalLamp !== undefined && rivalLamp !== 'NO_PLAY') {
+      ctx.fillStyle = css(CLEAR_LAMP_COLORS[rivalLamp]);
+      ctx.fillRect(listX + 6, y + 6, 2, rowHeight - 14);
     }
     // A course that cannot start (a stage missing) and a table's chart not found are drawn faint, as a disabled control
     // is.

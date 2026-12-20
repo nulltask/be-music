@@ -14,6 +14,7 @@ import type { GamepadMenuButton } from '../../runtime/gamepad-menu.ts';
 import { gamepadSessionKeyEvent, type SessionKeyEvent } from '../session-scene.ts';
 import { SELECT_POLICIES } from './select-policy.ts';
 import {
+  chartsAround,
   PANEL_HOLD_MS,
   RANKING_HOLD_MS,
   SelectSession,
@@ -1331,5 +1332,43 @@ describe('the built-in screen’s categories', () => {
       browse: { folderPath: ['pack'], cursors: [1, 2], focusKey: 'chart:c' },
     });
     expect(session.snapshot()).toMatchObject({ folderPath: ['Library'], focusKey: 'chart:c' });
+  });
+});
+
+describe('the charts around the cursor', () => {
+  it('lists the nearest rows first and skips what is no chart', () => {
+    const entries = [
+      { kind: 'folder' as const, folder: { label: 'f', charts: [] } },
+      ...['a', 'b', 'c', 'd'].map((id) => ({ kind: 'chart' as const, chart: makeChart(id, 'pack') })),
+    ];
+    const around = (cursor: number, rows: number) => chartsAround(entries, cursor, rows).map(({ id }) => id);
+    expect(around(2, 1)).toEqual(['b', 'c', 'a']);
+    expect(around(0, 2)).toEqual(['a', 'b']);
+    expect(around(4, 9)).toEqual(['d', 'c', 'b', 'a']);
+    expect(chartsAround([], 0, 9)).toEqual([]);
+  });
+
+  it('reports them on the built-in screen when the cursor or the list changes, and not for a redraw', () => {
+    const around = vi.fn<NonNullable<SelectSessionEvents['around']>>();
+    const library = makeCollection(['a', 'b', 'c'].map((id) => makeChart(id, 'pack')));
+    const { session, advance } = createSession({ library, policy: SELECT_POLICIES['built-in'], on: { around } });
+    around.mockClear();
+    session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
+    advance(16);
+    expect(around).toHaveBeenCalledTimes(1);
+    advance(16);
+    session.setLibrary(library);
+    advance(16);
+    expect(around).toHaveBeenCalledTimes(1);
+    session.refreshRecords();
+    advance(16);
+    expect(around).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports nothing on an LR2 screen', () => {
+    const around = vi.fn();
+    const { advance } = createSession({ policy: SELECT_POLICIES.lr2, on: { around } });
+    advance(16);
+    expect(around).not.toHaveBeenCalled();
   });
 });
