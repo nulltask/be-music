@@ -70,7 +70,7 @@ describe('orderTableLevels', () => {
 /** A site serving one table: its page, its header and its chart list. */
 function tableSite(data: unknown, header: Record<string, unknown> = {}) {
   const urls: string[] = [];
-  const fetcher = (async (input: RequestInfo | URL) => {
+  const fetcher = (async (input: string | URL) => {
     const url = String(input);
     urls.push(url);
     if (url.endsWith('/table.html')) return new Response('<meta name="bmstable" content="header.json">');

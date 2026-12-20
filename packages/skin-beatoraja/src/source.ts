@@ -5,7 +5,7 @@
 // renderer wants a flat "id → bytes" map so it can build its `Texture` cache up-front; `bundleBeatorajaSources`
 // produces that map and surfaces unresolved entries as warnings instead of throwing.
 
-import { dirname, normalizePath } from '@be-music/shared-utils/core';
+import { normalizePath } from '@be-music/shared-utils/core';
 import { asLoadedBytes, lookupBytesCaseInsensitive } from './file-lookup.ts';
 import type { BeatorajaSkinFileEntry } from './file-lookup.ts';
 import { describeMissingWildcardDirectory, resolveSourcePath } from './resolver.ts';
@@ -166,8 +166,6 @@ export function listBeatorajaSourcePaths(
   filepathOverrides?: Readonly<Record<string, string>>,
 ): Array<{ id: BeatorajaSkinSourceId; path: string; resolved: string | undefined }> {
   const normalizedEntry = normalizePath(entryPath);
-  const baseDir = dirname(normalizedEntry);
-  void baseDir; // Reserved for future per-id diagnostics; resolveSourcePath already takes the entry path.
   return sources
     .map(coerceSource)
     .filter((s): s is BeatorajaSkinSource => s !== undefined)

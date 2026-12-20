@@ -26,7 +26,7 @@ describe('PackedEventStrings on a large load', () => {
     // Enough lookups to cross the threshold, with fresh string objects as the parser makes them.
     for (let index = 0; index < 5000; index += 1) {
       const value = vocabulary[index % vocabulary.length]!;
-      expect(strings.idOf(String.fromCharCode(...[...value].map((char) => char.charCodeAt(0))))).toBe(
+      expect(strings.idOf(String.fromCharCode(...Array.from(value, (char) => char.charCodeAt(0))))).toBe(
         first[index % vocabulary.length],
       );
     }

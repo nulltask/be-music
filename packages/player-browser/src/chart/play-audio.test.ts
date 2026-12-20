@@ -338,7 +338,8 @@ describe('a play of part of the chart', () => {
     const data = Math.round(seconds * 1000);
     const bytes = new Uint8Array(44 + data);
     const view = new DataView(bytes.buffer);
-    const text = (offset: number, value: string) => [...value].forEach((c, i) => (bytes[offset + i] = c.charCodeAt(0)));
+    const text = (offset: number, value: string) =>
+      Array.from(value).forEach((c, i) => (bytes[offset + i] = c.charCodeAt(0)));
     text(0, 'RIFF');
     view.setUint32(4, 36 + data, true);
     text(8, 'WAVE');

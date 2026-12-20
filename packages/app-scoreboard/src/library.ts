@@ -45,9 +45,9 @@ export function mountLibraryRoutes(v0: Hono<AppEnv>): void {
   v0.get('/library/contains', async (c) => {
     const access = libraryAccess(c);
     if (access instanceof Response) return access;
-    const lookUp = access.registry.libraryReasons;
-    if (lookUp === undefined) return c.json({ error: 'registry-unavailable' }, 503);
-    const result = await lookUp.call(access.registry, access.sub, c.req.query('type') ?? '', c.req.query('id') ?? '');
+    const registry = access.registry;
+    if (registry.libraryReasons === undefined) return c.json({ error: 'registry-unavailable' }, 503);
+    const result = await registry.libraryReasons(access.sub, c.req.query('type') ?? '', c.req.query('id') ?? '');
     return answer(c, result, (reasons) => c.json({ reasons }, 200, noStore));
   });
 

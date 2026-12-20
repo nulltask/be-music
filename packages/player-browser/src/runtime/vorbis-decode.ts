@@ -18,7 +18,7 @@ export function isOggVorbis(bytes: Uint8Array): boolean {
   if (bytes.length < 35) return false;
   // "OggS", then the first page's only packet at byte 28: packet type 1 and "vorbis".
   const ascii = (offset: number, text: string): boolean =>
-    [...text].every((character, index) => bytes[offset + index] === character.charCodeAt(0));
+    Array.from(text).every((character, index) => bytes[offset + index] === character.charCodeAt(0));
   return ascii(0, 'OggS') && bytes[28] === 1 && ascii(29, 'vorbis');
 }
 

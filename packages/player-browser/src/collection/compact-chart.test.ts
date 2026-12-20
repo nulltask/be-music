@@ -49,7 +49,7 @@ describe('compactCollectionChart', () => {
     const target = compactCollectionChart(chartOf('Target'), strings);
     const before = target.events;
     for (let index = 0; index < 80; index += 1) {
-      void compactCollectionChart(chartOf(`Other ${index}`), strings).events;
+      expect(compactCollectionChart(chartOf(`Other ${index}`), strings).events).toBeDefined();
     }
     const after = target.events;
     expect(after).not.toBe(before);
