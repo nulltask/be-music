@@ -164,6 +164,8 @@ export interface LibraryCategorySources {
   readonly sources?: readonly LibraryFolder[];
   /** One folder per rival, in the player's order, of folders of the charts the two are compared on. */
   readonly rivals?: readonly LibraryFolder[];
+  /** The charts on which a rival passed the player, listed first in Challenges. */
+  readonly overtaken?: LibraryFolder;
   /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
   readonly courses?: readonly LibraryFolder[];
   /**
@@ -211,8 +213,8 @@ const JAPANESE_COLLATOR = new Intl.Collator('ja', { numeric: true });
 /**
  * The built-in select screen's root folders: Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables, Courses,
  * Records, Added from and Discover the Registry, in that order. The library is every chart but the ones tried
- * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Challenges lists its charts just short of a
- * goal ({@link nearGoalFolder}), Favorites and Recent list what the player marked or played (tried charts included),
+ * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Challenges lists where a rival passed the
+ * player and its charts just short of a goal ({@link nearGoalFolder}), Favorites and Recent list what the player marked or played (tried charts included),
  * and the rest are the host's folders as given: the Packages, the creators and the sources together in Added from. A
  * category with nothing to list is left out, but the library is always listed.
  */
@@ -226,7 +228,10 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     library: { label: labels.library, kind: 'library', charts: library },
     favorites: favoritesFolder(input, labels),
     recent: recentFolder(input, labels),
-    challenge: groupFolder(labels.challenge, 'challenge', listed(nearGoalFolder(library, recordOf, labels))),
+    challenge: groupFolder(labels.challenge, 'challenge', [
+      ...listed(input.overtaken),
+      ...listed(nearGoalFolder(library, recordOf, labels)),
+    ]),
     rivals: groupFolder(labels.rivals, 'rivals', input.rivals ?? []),
     level: groupFolder(labels.level, 'level', levelFolders(library, labels)),
     tables: groupFolder(labels.tables, 'difficulty-table', input.tables ?? []),
