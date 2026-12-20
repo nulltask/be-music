@@ -66,6 +66,10 @@ export interface ScoreboardPanelHost {
    * updates the record.
    */
   bestEXScore(chartEntry: LibraryChart): number | undefined;
+  /** The Scoreboard said who is signed in (`undefined`: no one). Not called when it could not be reached. */
+  accountRead?(account: { readonly handle: string } | undefined): void;
+  /** A play reached the Scoreboard, so what it lists may have changed. */
+  submitted?(): void;
   setStatus(text: string): void;
   warn(message: string, error: unknown): void;
   recorder: Omit<ReplayRecorderInfo, 'engine'>;
@@ -275,6 +279,7 @@ export class ScoreboardPanel {
         this.host.setStatus(
           describeScoreboardResult(result, playedRuleset, resolveReplayRecordPolicy(replay).scoreboard),
         );
+        if (result.status !== 'failed') this.host.submitted?.();
         // Refresh the account row; the submission may have changed what it shows.
         void this.refreshAccount();
       })
@@ -335,6 +340,7 @@ export class ScoreboardPanel {
     this.shownState = state;
     // Only an answer shapes the next visit's placeholder: a failed request (offline, a reload mid-request) says nothing.
     if (reached) rememberStartAccountState(state, defaultStorage());
+    if (reached) this.host.accountRead?.(account);
     this.renderAccountForm();
     this.renderStartAccount(account);
     setPlayerHeaderAccount(

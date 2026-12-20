@@ -1,0 +1,324 @@
+import type { BestRecord } from '@be-music/player-engine/records';
+import { clearLampRank } from '@be-music/player-engine/ruleset';
+import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import type { CatalogEntry } from '@be-music/registry-schema';
+import { describe, expect, test, vi } from 'vite-plus/test';
+import { playerText } from '../player-copy.ts';
+import { LIST_RETRY_MS, RetryLaterError, type ListPage } from './paged-list.ts';
+import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import type { OfferedEntry } from './registry-offer.ts';
+import {
+  MAX_UNMOVED_PAGES,
+  RIVAL_LISTS_FRESH_MS,
+  RivalCharts,
+  rivalChartNote,
+  rivalChartStands,
+  rivalLabels,
+} from './rival-charts.ts';
+import { NotARivalError, type Rival, type RivalChart } from './scoreboard-lists.ts';
+
+const HARD = clearLampRank('HARD');
+const item = (id: string, mine: number | null, theirs: number): RivalChart => ({
+  chartFingerprint: id,
+  title: id,
+  noteCount: 1000,
+  mine: mine === null ? null : { exScore: mine, clearLamp: HARD },
+  rival: { exScore: theirs, clearLamp: HARD },
+});
+const uuid = (n: number) => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;
+const offer = (n: number, chartFingerprint: string): OfferedEntry => ({
+  issuer: 'https://registry.example',
+  entry: {
+    releaseId: uuid(n),
+    distributionId: uuid(200 + n),
+    trackId: uuid(300 + n),
+    publisher: { id: uuid(400), name: 'Publisher', kind: 'artist' },
+    title: `Offered ${n}`,
+    artist: 'Artist',
+    manifestURL: `https://registry.example/v0/releases/${uuid(n)}/manifest`,
+    manifestDigest: 'a'.repeat(64),
+    charts: [
+      {
+        chartId: uuid(100 + n),
+        format: 'bms',
+        title: `Offered ${n}`,
+        sourcePath: 'a.bms',
+        sha256: 'a'.repeat(64),
+        md5: 'b'.repeat(32),
+        chartFingerprint,
+        mode: '7',
+        requiredCapabilities: ['bms'],
+      },
+    ],
+  } as CatalogEntry,
+});
+
+describe('rivalLabels', () => {
+  test('tells rivals of one name apart by their handles', () => {
+    const rivals = [
+      { handle: 'a', displayName: 'Same' },
+      { handle: 'b', displayName: 'Same' },
+      { handle: 'c', displayName: 'Other' },
+      { handle: 'd', displayName: ' ' },
+      { handle: 'e', displayName: 'Same (@a)' },
+    ];
+    const labels = rivalLabels(rivals);
+    expect(labels.slice(1, 4)).toEqual(['Same (@b)', 'Other', '@d']);
+    expect(new Set(labels).size).toBe(rivals.length);
+  });
+});
+
+describe('rivalChartStands', () => {
+  test("drops what the device's own record disproves", () => {
+    const cleared: BestRecord = { lamp: 'EASY', exScore: 900 };
+    expect(rivalChartStands('rival-cleared', item('a', null, 800), undefined)).toBe(true);
+    expect(rivalChartStands('rival-cleared', item('a', null, 800), { lamp: 'FAILED' })).toBe(true);
+    expect(rivalChartStands('rival-cleared', item('a', null, 800), cleared)).toBe(false);
+    expect(rivalChartStands('behind', item('a', 700, 800), cleared)).toBe(false);
+    expect(rivalChartStands('behind', item('a', 700, 800), { lamp: 'EASY', exScore: 600 })).toBe(true);
+    expect(rivalChartStands('close', item('a', 790, 800), cleared)).toBe(false);
+    expect(rivalChartStands('close', item('a', 790, 800), { lamp: 'EASY', exScore: 820 })).toBe(true);
+    expect(rivalChartStands('recent', item('a', 700, 800), cleared)).toBe(true);
+  });
+});
+
+describe('rivalChartNote', () => {
+  test("says the rival's lamp and who leads by how much", () => {
+    expect(rivalChartNote(item('a', null, 800), undefined)).toBe('HARD');
+    expect(rivalChartNote(item('a', 776, 800), undefined)).toBe('HARD -24');
+    expect(rivalChartNote(item('a', 776, 800), { lamp: 'EASY', exScore: 812 })).toBe('HARD +12');
+    expect(rivalChartNote(item('a', 800, 800), undefined)).toBe('HARD ±0');
+  });
+});
+
+describe('RivalCharts', () => {
+  interface Read {
+    key: string;
+    cursor: string | undefined;
+    resolve: (page: ListPage<RivalChart>) => void;
+    reject: (error: Error) => void;
+  }
+
+  async function harness(options: { rivals?: Rival[]; offers?: Map<string, OfferedEntry> | undefined } = {}) {
+    let now = 1_000_000;
+    const state = {
+      ruleset: 'lr2',
+      charts: ['mine', 'cleared'].map((id) => ({ id, title: id, totalNotes: 1000 }) as LibraryChart),
+      records: {} as Record<string, BestRecord>,
+      rivals: options.rivals ?? [{ handle: 'a', displayName: 'Ann' }],
+    };
+    const reads: Read[] = [];
+    const relist = vi.fn();
+    const readRivals = vi.fn(async () => state.rivals);
+    const readOffers = vi.fn(async () => ('offers' in options ? options.offers : new Map<string, OfferedEntry>()));
+    const catalog = new RegistryCatalogCharts(vi.fn());
+    const rivals = new RivalCharts({
+      catalog,
+      charts: () => state.charts,
+      ruleset: () => state.ruleset,
+      bestRecord: ({ id }) => state.records[id],
+      relist,
+      warn: vi.fn(),
+      now: () => now,
+      readRivals,
+      readOffers,
+      readCharts: ({ handle, view, cursor }) =>
+        new Promise((resolve, reject) => reads.push({ key: `${handle}:${view}`, cursor, resolve, reject })),
+      // The fake library's fingerprints are its ids.
+      find: async (charts, wanted) =>
+        new Map(
+          wanted.flatMap(({ chartFingerprint }) => {
+            const chart = charts.find(({ id }) => id === chartFingerprint);
+            return chart === undefined ? [] : [[chartFingerprint, chart] as const];
+          }),
+        ),
+    });
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const view = (index: number, rival = 0): LibraryFolder => rivals.folders()[rival]!.folders![index]!;
+    const focus = (folder: LibraryFolder) => rivals.focused({ kind: 'folder', folder });
+    rivals.setPlayer('me');
+    await flush();
+    return {
+      rivals,
+      state,
+      reads,
+      relist,
+      readRivals,
+      readOffers,
+      catalog,
+      flush,
+      view,
+      focus,
+      wait: (ms: number) => (now += ms),
+      open: (index: number) => rivals.more(view(index).moreId!),
+    };
+  }
+
+  test('lists a folder per rival, and none signed out or under an unranked ruleset', async () => {
+    const h = await harness({
+      rivals: [
+        { handle: 'b', displayName: 'Bee' },
+        { handle: 'a', displayName: 'Ann' },
+      ],
+    });
+    const copy = playerText().selectCategories;
+    expect(h.rivals.folders().map(({ label }) => label)).toEqual(['Bee', 'Ann']);
+    expect(h.rivals.folders()[0]!.folders!.map(({ label }) => label)).toEqual([
+      copy.rivalBehind,
+      copy.rivalClose,
+      copy.rivalCleared,
+      copy.rivalRecent,
+    ]);
+    // Nothing is read before a folder is opened.
+    expect(h.reads).toHaveLength(0);
+    h.state.ruleset = 'plugout';
+    expect(h.rivals.folders()).toEqual([]);
+    h.state.ruleset = 'lr2';
+    h.rivals.setPlayer(undefined);
+    expect(h.rivals.folders()).toEqual([]);
+  });
+
+  test('reads a list as its folder opens: the library’s rows, the Registry’s to try, and how many cannot be played', async () => {
+    const h = await harness({ offers: new Map([['offered', offer(1, 'offered')]]) });
+    expect(h.open(0)).toBe(true);
+    expect(h.view(0).loading).toBeDefined();
+    h.reads[0]!.resolve({ items: [item('mine', 700, 710), item('offered', 1, 20), item('nowhere', 1, 30)] });
+    await h.flush();
+    expect(h.readOffers).toHaveBeenCalledWith(['offered', 'nowhere']);
+    const folder = h.view(0);
+    expect(folder.charts.map(({ id }) => id)).toEqual(['mine', expect.stringContaining(uuid(101))]);
+    expect(folder.charts[1]).toMatchObject({ availability: 'trial' });
+    expect(folder).toMatchObject({ ordered: true, count: { total: 3, playable: 2 } });
+    expect(folder.chartNotes!.get('mine')).toBe('HARD -10');
+    expect(folder).not.toHaveProperty('moreId');
+    // To try, not in the library.
+    expect(h.catalog.charts).toEqual([]);
+  });
+
+  test('leaves out a chart cleared on this device from those only the rival cleared', async () => {
+    const h = await harness();
+    h.state.records.cleared = { lamp: 'EASY', exScore: 5 };
+    h.open(2);
+    h.reads[0]!.resolve({ items: [item('cleared', null, 900), item('mine', null, 800)] });
+    await h.flush();
+    expect(h.view(2).charts.map(({ id }) => id)).toEqual(['mine']);
+    expect(h.view(2)).not.toHaveProperty('count');
+  });
+
+  test('says an empty list is empty, and a failed one failed, read again after a while', async () => {
+    const h = await harness();
+    const copy = playerText().selectCategories;
+    expect(h.view(0)).not.toHaveProperty('emptyLabel');
+    h.open(0);
+    h.reads[0]!.resolve({ items: [] });
+    h.open(1);
+    h.reads[1]!.reject(new Error('down'));
+    await h.flush();
+    expect(h.view(0).emptyLabel).toBe(copy.nothingListed);
+    expect(h.view(1).emptyLabel).toBe(copy.scoreboardUnread);
+    h.open(1);
+    expect(h.reads).toHaveLength(2);
+    h.wait(LIST_RETRY_MS);
+    h.open(1);
+    expect(h.reads).toHaveLength(3);
+  });
+
+  test('asks for nothing while the Scoreboard wants to be left alone', async () => {
+    const h = await harness();
+    h.open(0);
+    h.reads[0]!.reject(new RetryLaterError(60_000));
+    await h.flush();
+    h.wait(59_000);
+    h.open(1);
+    expect(h.reads).toHaveLength(1);
+    expect(h.view(1).emptyLabel).toBe(playerText().selectCategories.scoreboardUnread);
+    h.wait(1000);
+    h.open(1);
+    expect(h.reads).toHaveLength(2);
+  });
+
+  test('reads a few pages at most while the cursor stays where it is', async () => {
+    const h = await harness();
+    for (let page = 0; page < MAX_UNMOVED_PAGES + 2; page += 1) {
+      h.open(0);
+      h.reads[page]?.resolve({ items: [item(`none${page}`, 1, 2)], nextCursor: `c${page}` });
+      await h.flush();
+    }
+    expect(h.reads.map(({ cursor }) => cursor)).toEqual([undefined, 'c0', 'c1']);
+    h.rivals.focused({ kind: 'chart', chart: h.state.charts[0]! });
+    h.open(0);
+    expect(h.reads).toHaveLength(MAX_UNMOVED_PAGES + 1);
+  });
+
+  test('reads an old list, or one from before a submission, again once its folder is focused', async () => {
+    const h = await harness();
+    const readAll = async () => {
+      h.open(0);
+      h.reads.at(-1)!.resolve({ items: [item('mine', 1, 2)] });
+      await h.flush();
+    };
+    await readAll();
+    h.focus(h.view(0));
+    expect(h.view(0)).not.toHaveProperty('moreId');
+    h.rivals.submitted();
+    // The open list stays until its folder is focused again.
+    expect(h.view(0).charts).toHaveLength(1);
+    h.focus(h.view(0));
+    expect(h.view(0)).toMatchObject({ charts: [], moreId: expect.any(String) });
+    await readAll();
+    h.wait(RIVAL_LISTS_FRESH_MS);
+    h.focus(h.view(0));
+    expect(h.view(0).charts).toEqual([]);
+  });
+
+  test('forgets everything on signing out, an answer on its way included', async () => {
+    const h = await harness({ offers: new Map([['offered', offer(1, 'offered')]]) });
+    h.open(0);
+    h.rivals.setPlayer(undefined);
+    h.relist.mockClear();
+    h.reads[0]!.resolve({ items: [item('offered', 1, 2)] });
+    await h.flush();
+    expect(h.relist).not.toHaveBeenCalled();
+    expect(h.readOffers).not.toHaveBeenCalled();
+    h.rivals.setPlayer('other');
+    await h.flush();
+    expect(h.view(0).charts).toEqual([]);
+  });
+
+  test('drops the folder of a player who is no longer a rival', async () => {
+    const h = await harness();
+    h.state.rivals = [];
+    h.open(0);
+    h.reads[0]!.reject(new NotARivalError());
+    await h.flush();
+    expect(h.rivals.folders()).toEqual([]);
+  });
+
+  test('keeps the folders as they were when the rivals cannot be read, and asks again the next time', async () => {
+    const h = await harness();
+    h.wait(RIVAL_LISTS_FRESH_MS);
+    h.readRivals.mockRejectedValueOnce(new Error('down'));
+    h.rivals.setPlayer('me');
+    await h.flush();
+    expect(h.rivals.folders()).toHaveLength(1);
+    h.rivals.setPlayer('me');
+    expect(h.readRivals).toHaveBeenCalledTimes(3);
+  });
+
+  test('finds a listed chart added to the library since', async () => {
+    const h = await harness({ offers: new Map([['later', offer(1, 'later')]]) });
+    h.open(0);
+    h.reads[0]!.resolve({ items: [item('later', 1, 2)] });
+    await h.flush();
+    expect(h.view(0).charts[0]!.id).not.toBe('later');
+    h.state.charts = [...h.state.charts, { id: 'later', title: 'later', totalNotes: 1000 } as LibraryChart];
+    h.rivals.folders();
+    await h.flush();
+    expect(h.view(0).charts.map(({ id }) => id)).toEqual(['later']);
+  });
+
+  test('leaves other folders’ parts to their readers', async () => {
+    const h = await harness();
+    expect(h.rivals.more('registry-newest')).toBe(false);
+  });
+});
