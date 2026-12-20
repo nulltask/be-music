@@ -26,6 +26,7 @@ import {
   resolveNoteDrawRules,
   resolveNoteDrawWindow,
   resolveReversedDrawClock,
+  type NoteDrawWindow,
 } from '../../../chart/note-draw-window.ts';
 import { PIXELS_PER_BEAT } from '../../../stage/design.ts';
 import { isScratch, resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
@@ -50,6 +51,21 @@ import { renderLongNote } from './long-notes.ts';
 import { renderMeasureLines } from './measure-lines.ts';
 import { renderMineNote } from './mines.ts';
 import { hasChartNoteVisual, placeChartNoteVisual, type ChartNoteScreenVisual } from './chart-note-visual.ts';
+
+/** A note's constant-mode opacity at its time. */
+type AlphaAt = (eventSeconds: number) => number;
+/** The scrolled distance in beats from the playhead to `toBeat`. */
+type BeatDistance = (toBeat: number) => number;
+/** Where a chart-authored HIDDEN / CHANGE-HS / CRAZY option puts a note, when the chart has one. */
+type ChartVisualAt =
+  | ((y: number, lane: PlayfieldLaneRect, channel: string, beat: number) => ChartNoteScreenVisual)
+  | undefined;
+/** Whether a note or mine is gone from the playfield this frame. */
+type IsGone = (object: RuntimeNote | TimedLandmineNote) => boolean;
+/** Where LR2's mania drawing options put a note, when any is on. */
+type PlaceMania =
+  | ((object: object, lane: PlayfieldLaneRect, laneIndex: number, y: number, yEnd?: number) => LR2ManiaNotePlacement)
+  | undefined;
 
 export function renderNotes(ctx: PlayfieldContext, seconds: number, height: number): void {
   const overscan = ctx.noteOverscan;
@@ -127,6 +143,80 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   const beatDistance = ctx.play.scrollMapper
     ? (toBeat: number): number => ctx.play.scrollMapper!.distanceBetween(currentBeat, toBeat)
     : (toBeat: number): number => toBeat - currentBeat;
+  renderJudgeAreaAndGuides(ctx, drawWindow, beatDistance, pixelsPerBeat, displaySeconds, opacity);
+  // Debug visualization — paint invisible / keysound notes FIRST so playable notes + mines paint over them. Skipped
+  // entirely when the option is off; keeping the array lets the option toggle during play.
+  renderInvisibleNotes(ctx, drawWindow, currentBeat, beatDistance, pixelsPerBeat, opacity);
+  // Under LR2's rules a note stays until it is judged and its beat has passed, so the walk starts from LR2's
+  // `draw_count` (the first note not gone yet); beatoraja's rules start from the notes whose time can still be ahead.
+  const isGone = (object: RuntimeNote | TimedLandmineNote): boolean => {
+    // A FREE ZONE column is never judged itself (the zone's note on the scratch lane is), so it goes once its end has
+    // passed, as a note of an auto lane does.
+    const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || (object as RuntimeNote).judgedZone === true;
+    return reversal === undefined
+      ? !isDrawnUntilJudged(drawWindow, object, autoplayed)
+      : ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
+  };
+  if (reversal !== undefined) ctx.goneDrawObjects.sync(seconds);
+  const cursor = drawWindow.rules === 'lr2' ? advanceNoteDrawCursor(ctx, seconds, isGone) : undefined;
+  const firstNoteIndex =
+    cursor?.note ??
+    findFirstIndexAtOrAfter(ctx.play.drawNotes, currentBeat - ctx.play.maxLongNoteBeatSpan, (note) => note.beat);
+  // AC 34's オートスクラッチ表示: the scratch notes AUTO SCRATCH plays are not drawn; they still play and count (#1137).
+  const hiddenChannels = resolveHiddenNoteChannels(ctx.playOptions?.autoScratchNotes, ctx.play.autoScratchChannels);
+  // LR2's mania drawing options: each note's and mine's place, shift and size, after the chart's own options.
+  const mania = resolveLR2ManiaVisual(ctx.playOptions);
+  const maniaIndexes = mania !== undefined ? resolveLR2ManiaNoteIndexes(ctx.play.notes, ctx.play.mineNotes) : undefined;
+  const maniaUnit = ctx.playfieldSkin.stage.height / LR2_SCREEN_HEIGHT;
+  const maniaNowMs = ctx.play.playClock();
+  // NABEATSU sways the notes and the bar lines together: the layer moves, and each note is told so.
+  const sway = resolveLR2Nabeatsu(mania, maniaNowMs, maniaUnit);
+  ctx.noteLayer.position.set(sway.x, sway.y);
+  const placeMania =
+    mania === undefined
+      ? undefined
+      : (object: object, lane: PlayfieldLaneRect, laneIndex: number, y: number, yEnd?: number): LR2ManiaNotePlacement =>
+          placeLR2ManiaNote(mania, {
+            distance: lane.bottom - y,
+            ...(yEnd !== undefined ? { tailDistance: lane.bottom - yEnd } : {}),
+            lineY: lane.bottom,
+            lane: Math.max(0, laneIndex),
+            index: maniaIndexes?.get(object) ?? 0,
+            nowMs: maniaNowMs,
+            unit: maniaUnit,
+            sway,
+          });
+  renderPlayableNotes(
+    ctx,
+    drawWindow,
+    firstNoteIndex,
+    pixelsPerBeat,
+    opacity,
+    isGone,
+    hiddenChannels,
+    chartVisual,
+    beatDistance,
+    placeMania,
+  );
+  // Landmine notes — same scroll math, separate sprite. Drawn after regular notes so a mine sitting at the same beat
+  // as a playable note paints on top (LR2 default skin's mine sprites carry their own outline so the visual hierarchy
+  // reads correctly).
+  // A mine is judged once it has passed or exploded: LR2's rules hold it on the line until then (one set off early
+  // keeps scrolling to the line); beatoraja's rules drop it at its time, or once judged.
+  const firstMineIndex = cursor?.mine ?? findFirstIndexAtOrAfter(ctx.play.mineNotes, currentBeat, (note) => note.beat);
+  renderMines(ctx, drawWindow, firstMineIndex, pixelsPerBeat, opacity, isGone, chartVisual, beatDistance, placeMania);
+  ctx.noteLayerPool.end();
+}
+
+/** beatoraja's judge area and the BPM guide, under the notes. */
+function renderJudgeAreaAndGuides(
+  ctx: PlayfieldContext,
+  drawWindow: NoteDrawWindow,
+  beatDistance: BeatDistance,
+  pixelsPerBeat: number,
+  displaySeconds: number,
+  opacity: AlphaAt,
+): void {
   // beatoraja's judge area: under the notes, so they stay readable.
   if (ctx.playOptions?.showJudgeArea === true && ctx.play.judgeWindows !== undefined) {
     const scrollScales = new Map<object, number>();
@@ -163,8 +253,18 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
         }),
       });
   }
-  // Debug visualization — paint invisible / keysound notes FIRST so playable notes + mines paint over them. Skipped
-  // entirely when the option is off; keeping the array lets the option toggle during play.
+}
+
+/** The debug overlay of invisible / keysound notes, drawn first so playable notes and mines paint over them. */
+function renderInvisibleNotes(
+  ctx: PlayfieldContext,
+  drawWindow: NoteDrawWindow,
+  currentBeat: number,
+  beatDistance: BeatDistance,
+  pixelsPerBeat: number,
+  opacity: AlphaAt,
+): void {
+  const overscan = ctx.noteOverscan;
   const showInvisibleNotes =
     ctx.options.showInvisibleNotes === true || chartDeclaredOptions(ctx.play.resolvedChart).displayInvisible;
   if (showInvisibleNotes && ctx.play.invisibleNotes.length > 0) {
@@ -214,45 +314,22 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
       graphic.rect(lane.x + 2, y - 4, Math.max(4, lane.w - 4), 4).fill({ color: 0x33dd66, alpha: 0.7 * alpha });
     }
   }
-  // Under LR2's rules a note stays until it is judged and its beat has passed, so the walk starts from LR2's
-  // `draw_count` (the first note not gone yet); beatoraja's rules start from the notes whose time can still be ahead.
-  const isGone = (object: RuntimeNote | TimedLandmineNote): boolean => {
-    // A FREE ZONE column is never judged itself (the zone's note on the scratch lane is), so it goes once its end has
-    // passed, as a note of an auto lane does.
-    const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || (object as RuntimeNote).judgedZone === true;
-    return reversal === undefined
-      ? !isDrawnUntilJudged(drawWindow, object, autoplayed)
-      : ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
-  };
-  if (reversal !== undefined) ctx.goneDrawObjects.sync(seconds);
-  const cursor = drawWindow.rules === 'lr2' ? advanceNoteDrawCursor(ctx, seconds, isGone) : undefined;
-  const firstNoteIndex =
-    cursor?.note ??
-    findFirstIndexAtOrAfter(ctx.play.drawNotes, currentBeat - ctx.play.maxLongNoteBeatSpan, (note) => note.beat);
-  // AC 34's オートスクラッチ表示: the scratch notes AUTO SCRATCH plays are not drawn; they still play and count (#1137).
-  const hiddenChannels = resolveHiddenNoteChannels(ctx.playOptions?.autoScratchNotes, ctx.play.autoScratchChannels);
-  // LR2's mania drawing options: each note's and mine's place, shift and size, after the chart's own options.
-  const mania = resolveLR2ManiaVisual(ctx.playOptions);
-  const maniaIndexes = mania !== undefined ? resolveLR2ManiaNoteIndexes(ctx.play.notes, ctx.play.mineNotes) : undefined;
-  const maniaUnit = ctx.playfieldSkin.stage.height / LR2_SCREEN_HEIGHT;
-  const maniaNowMs = ctx.play.playClock();
-  // NABEATSU sways the notes and the bar lines together: the layer moves, and each note is told so.
-  const sway = resolveLR2Nabeatsu(mania, maniaNowMs, maniaUnit);
-  ctx.noteLayer.position.set(sway.x, sway.y);
-  const placeMania =
-    mania === undefined
-      ? undefined
-      : (object: object, lane: PlayfieldLaneRect, laneIndex: number, y: number, yEnd?: number): LR2ManiaNotePlacement =>
-          placeLR2ManiaNote(mania, {
-            distance: lane.bottom - y,
-            ...(yEnd !== undefined ? { tailDistance: lane.bottom - yEnd } : {}),
-            lineY: lane.bottom,
-            lane: Math.max(0, laneIndex),
-            index: maniaIndexes?.get(object) ?? 0,
-            nowMs: maniaNowMs,
-            unit: maniaUnit,
-            sway,
-          });
+}
+
+/** Walks the playable notes from `firstNoteIndex` and draws each tap note and long note in the draw window. */
+function renderPlayableNotes(
+  ctx: PlayfieldContext,
+  drawWindow: NoteDrawWindow,
+  firstNoteIndex: number,
+  pixelsPerBeat: number,
+  opacity: AlphaAt,
+  isGone: IsGone,
+  hiddenChannels: ReturnType<typeof resolveHiddenNoteChannels>,
+  chartVisual: ChartVisualAt,
+  beatDistance: BeatDistance,
+  placeMania: PlaceMania,
+): void {
+  const overscan = ctx.noteOverscan;
   for (let noteIndex = firstNoteIndex; noteIndex < ctx.play.drawNotes.length; noteIndex += 1) {
     const note = ctx.play.drawNotes[noteIndex]!;
     if (isPastDrawWindow(drawWindow, note.beat)) {
@@ -365,12 +442,21 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
         renderSingleNote(ctx, laneIndex, note.channel, noteLane, y, tapAlpha, headVisual?.scale, style, size),
       );
   }
-  // Landmine notes — same scroll math, separate sprite. Drawn after regular notes so a mine sitting at the same beat
-  // as a playable note paints on top (LR2 default skin's mine sprites carry their own outline so the visual hierarchy
-  // reads correctly).
-  // A mine is judged once it has passed or exploded: LR2's rules hold it on the line until then (one set off early
-  // keeps scrolling to the line); beatoraja's rules drop it at its time, or once judged.
-  const firstMineIndex = cursor?.mine ?? findFirstIndexAtOrAfter(ctx.play.mineNotes, currentBeat, (note) => note.beat);
+}
+
+/** Walks the landmine notes from `firstMineIndex` and draws each in the draw window. */
+function renderMines(
+  ctx: PlayfieldContext,
+  drawWindow: NoteDrawWindow,
+  firstMineIndex: number,
+  pixelsPerBeat: number,
+  opacity: AlphaAt,
+  isGone: IsGone,
+  chartVisual: ChartVisualAt,
+  beatDistance: BeatDistance,
+  placeMania: PlaceMania,
+): void {
+  const overscan = ctx.noteOverscan;
   for (let mineIndex = firstMineIndex; mineIndex < ctx.play.mineNotes.length; mineIndex += 1) {
     const mine = ctx.play.mineNotes[mineIndex]!;
     if (isPastDrawWindow(drawWindow, mine.beat)) {
@@ -404,7 +490,6 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
         renderMineNote(ctx, laneIndex, mine.channel, mineLane, y, mineAlpha, potion),
       );
   }
-  ctx.noteLayerPool.end();
 }
 
 /**
