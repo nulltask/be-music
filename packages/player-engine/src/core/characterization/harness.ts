@@ -69,6 +69,8 @@ export interface TestAudioSessionOptions {
    * while the wall clock (`pressedAt`) moves smoothly. Without it the audible clock moves smoothly too.
    */
   quantumMs?: number;
+  onTrigger?: (event: BeMusicEvent) => void;
+  onSchedule?: (event: BeMusicEvent, seconds: number) => void;
   /** Whether the session places the realtime sounds at their due time (`scheduleEventAt`), as the web session does. */
   schedulesAhead?: boolean;
 }
@@ -97,6 +99,7 @@ export interface CharacterizationPlay {
    */
   captureAt?: readonly number[];
   /** Observe a frame synchronously without retaining its mutable notes or summary. */
+  onJudgment?: (cue: { judge: string; combo: number; channel?: string; deltaMs?: number }, gauge: unknown) => void;
   onFrame?: (frame: Readonly<PlayerUIFramePayload>) => void;
 }
 
@@ -181,8 +184,8 @@ export interface PlayTimeSource {
 }
 
 /** Runs a play on a fresh virtual clock. */
-export function virtualTime(): PlayTimeSource {
-  const clock = createVirtualClock();
+export function virtualTime(timerQuantumMs?: number): PlayTimeSource {
+  const clock = createVirtualClock({ timerQuantumMs });
   return {
     now: () => clock.now(),
     wallClockAt: (ms) => clock.wallClockNow() - clock.now() + ms,
@@ -254,11 +257,16 @@ function createTestAudioSession(
             scheduledSeconds: (outputMs() + (startedAtMs === undefined ? 0 : (options.writeAheadMs ?? 0))) / 1000,
           }),
         }),
-    triggerEvent: (event) => entry(`trigger ${formatEvent(event)}`),
+    triggerEvent: (event) => {
+      options.onTrigger?.(event);
+      entry(`trigger ${formatEvent(event)}`);
+    },
     ...(options.schedulesAhead === true
       ? {
-          scheduleEventAt: (event: BeMusicEvent, outputSeconds: number) =>
-            entry(`schedule ${formatEvent(event)} @${formatNumber(outputSeconds)}`),
+          scheduleEventAt: (event: BeMusicEvent, outputSeconds: number) => {
+            options.onSchedule?.(event, outputSeconds);
+            entry(`schedule ${formatEvent(event)} @${formatNumber(outputSeconds)}`);
+          },
         }
       : {}),
     seek: (seconds) => entry(`seek ${formatNumber(seconds)}`),
@@ -414,6 +422,7 @@ export async function observePlay(
     const publishJudgeCombo = stateSignals.publishJudgeCombo;
     stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs) => {
       const gauge = uiSignals.getFrame().summary.gauge;
+      play.onJudgment?.({ judge, combo, channel, deltaMs }, gauge);
       judges.push(
         `${now()} ${judge} combo=${combo}${channel === undefined ? '' : ` ch=${channel}`}` +
           `${deltaMs === undefined ? '' : ` delta=${formatNumber(deltaMs)}`} gauge=${formatNumber(gauge?.current)}`,
@@ -513,13 +522,17 @@ export async function observePlay(
     host,
     log,
     ...(play.captureAt === undefined ? {} : { captured }),
-    // The HIGH-SPEED hint names the host platform's modifier key (Option on macOS, Alt elsewhere).
-    output: outputChunks
-      .join('')
-      .split('\n')
-      .filter((line) => line.length > 0)
-      .map((line) => line.replace(/\b(?:Option|Alt)\+/g, '<Alt/Option>+')),
+    output: normalizedOutput(outputChunks),
   };
+}
+
+function normalizedOutput(outputChunks: string[]) {
+  // The HIGH-SPEED hint names the host platform's modifier key (Option on macOS, Alt elsewhere).
+  return outputChunks
+    .join('')
+    .split('\n')
+    .filter((line) => line.length > 0)
+    .map((line) => line.replace(/\b(?:Option|Alt)\+/g, '<Alt/Option>+'));
 }
 
 /** Parts of a play that often repeat an earlier play's of the same case; a repeat is written as a reference. */
