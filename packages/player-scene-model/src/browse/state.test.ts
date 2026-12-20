@@ -5,6 +5,7 @@ import { captureBrowse, restoreBrowse } from './snapshot.ts';
 import {
   browseCursor,
   browseEntries,
+  libraryFolderKey,
   browseFolder,
   browseWantsMore,
   createBrowseState,
@@ -361,6 +362,21 @@ describe('list options', () => {
     expect(labels(browseEntries(library, byTitle))).toEqual(['seven-hyper', 'seven-normal', 'five-hyper']);
     const byLevel = run(library, inPack, { type: 'list', options: { sort: 'LEVEL' } });
     expect(labels(browseEntries(library, byLevel))).toEqual(['seven-normal', 'seven-hyper', 'five-hyper']);
+  });
+
+  test('puts a folder in the order the host read for it, under the sort it read it for only', () => {
+    const byRank = run(library, inPack, { type: 'list', options: { sort: 'RANK' } });
+    const before = labels(browseEntries(library, byRank));
+    expect(before).toEqual(labels(browseEntries(library, inPack)));
+    const ids = browseEntries(library, byRank).flatMap((entry) => (entry.kind === 'chart' ? [entry.chart.id] : []));
+    const keys = new Map(ids.map((id, index) => [id, -index]));
+    const folder = libraryFolderKey(byRank.path);
+    const read = { ...library, folderOrder: { sort: 'RANK' as const, folder, keys } };
+    expect(labels(browseEntries(read, byRank))).toEqual([...before].reverse());
+    const byRate = run(library, inPack, { type: 'list', options: { sort: 'CLEAR_RATE' } });
+    expect(labels(browseEntries(read, byRate))).toEqual(before);
+    const other = { ...library, folderOrder: { sort: 'RANK' as const, folder: 'elsewhere', keys } };
+    expect(labels(browseEntries(other, byRank))).toEqual(before);
   });
 
   test('keeps the cursor on the focused bar when it is still listed', () => {

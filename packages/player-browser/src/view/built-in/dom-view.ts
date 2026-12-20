@@ -178,7 +178,7 @@ export class DOMSelectView
       searchQuery: frame.browse.searchText,
       ...(frame.searchError !== undefined ? { searchError: frame.searchError } : {}),
       playOptions: frame.playOptions,
-      playOptionChoices: PLAY_OPTION_CHOICES,
+      playOptionChoices: { ...PLAY_OPTION_CHOICES, sort: frame.sortChoices },
       hasReadme: focused?.kind === 'chart' && hasReadtextForChart(frame.library, focused.chart),
       launching,
     });

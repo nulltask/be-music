@@ -164,7 +164,7 @@ export interface PlayOptions {
   keysFilter: KeysFilter;
   /**
    * Sort order for the bar list. Mirrors `#SRC_BUTTON,type=12` cycling (off / level / title / clear); beatoraja's SORT
-   * button adds artist, genre, BPM, notes and last play (see `BrowseSort`).
+   * button adds artist, genre, BPM, notes and last play, and the built-in screen the Scoreboard's (see `BrowseSort`).
    */
   sort: BrowseSort;
   /**
