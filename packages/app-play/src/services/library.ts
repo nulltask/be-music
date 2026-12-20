@@ -854,6 +854,7 @@ export class LibraryService {
       recentCourses,
       explore: this.explore.sources(),
       rivals: this.rivals.folders(),
+      overtaken: this.rivals.overtaken(),
       ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
       tableFolders: this.tableCharts.folders(
         lookup,

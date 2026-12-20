@@ -100,6 +100,8 @@ export interface LibraryFoldersInput {
   readonly explore?: LibraryCategorySources['explore'];
   /** The charts the player and their Scoreboard rivals are compared on, a folder per rival (`RivalCharts.folders`). */
   readonly rivals?: LibraryCategorySources['rivals'];
+  /** The charts on which a rival passed the player (`RivalCharts.overtaken`). */
+  readonly overtaken?: LibraryCategorySources['overtaken'];
   /** The select screen's Registry search, listed after a search's library results (`RegistrySearch`). */
   readonly registrySearch?: LibraryCategorySources['registrySearch'];
   /**
@@ -147,6 +149,7 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       ...(input.kept === undefined ? {} : { kept: input.kept }),
       ...(input.explore === undefined ? {} : { explore: input.explore }),
       ...(input.rivals === undefined ? {} : { rivals: input.rivals }),
+      ...(input.overtaken === undefined ? {} : { overtaken: input.overtaken }),
       ...(input.registrySearch === undefined ? {} : { registrySearch: input.registrySearch }),
       labels: input.copy,
     },

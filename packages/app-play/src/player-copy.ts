@@ -81,6 +81,9 @@ const en = {
     recentPlays: 'Recently played',
     recentCourses: 'Recent courses',
     challenge: 'Challenges',
+    overtaken: 'Overtaken',
+    /** Who passed the player on a chart, and by how many points they lead. */
+    overtakenBy: (name: string, points: number) => `${points} behind ${name}`,
     almostThere: 'Almost there',
     nearRank: (rank: string, points: number) => `${points} to ${rank}`,
     nearFullCombo: (bp: number) => `${bp} BP to FULL COMBO`,
@@ -676,6 +679,8 @@ const ja: typeof en = {
     recentPlays: '最近プレイ',
     recentCourses: '最近プレイしたコース',
     challenge: '挑戦',
+    overtaken: '更新された記録',
+    overtakenBy: (name: string, points: number) => `${name} に ${points} 点差`,
     almostThere: 'あと少し',
     nearRank: (rank: string, points: number) => `${rank} まで ${points} 点`,
     nearFullCombo: (bp: number) => `フルコンボまで BP ${bp}`,

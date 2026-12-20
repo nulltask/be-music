@@ -4,6 +4,7 @@ import { RetryLaterError } from './paged-list.ts';
 import {
   fetchChartOffers,
   fetchChartSummaries,
+  fetchOvertaken,
   fetchRivalCharts,
   fetchRivals,
   NotARivalError,
@@ -87,7 +88,7 @@ describe('fetchRivalCharts', () => {
           title: 'Song',
           noteCount: 100,
           mine: null,
-          rival: { exScore: 150, clearLamp: 4 },
+          rival: { exScore: 150, clearLamp: 4, displayName: 'A' },
         },
       ],
       nextCursor: 'c2',
@@ -104,6 +105,23 @@ describe('fetchRivalCharts', () => {
     await expect(wait).rejects.toBeInstanceOf(RetryLaterError);
     await expect(fetchRivalCharts(query, { fetch: async () => json({}, 404) })).rejects.toBeInstanceOf(NotARivalError);
     await expect(fetchRivalCharts(query, { fetch: async () => json({}, 500) })).rejects.toThrow('HTTP 500');
+  });
+});
+
+describe('fetchOvertaken', () => {
+  test('reads who passed the player and when', async () => {
+    const item = {
+      chartFingerprint: fingerprint(1),
+      title: 'Song',
+      noteCount: 100,
+      mine: { exScore: 140, clearLamp: 4, missCount: 3 },
+      rival: { handle: 'a', displayName: 'A', exScore: 150, clearLamp: 4, missCount: 3 },
+      at: 5,
+    };
+    const fetch = vi.fn(async () => json({ items: [item], nextCursor: null }));
+    const { items } = await fetchOvertaken({ ruleset: 'lr2', cursor: undefined }, { fetch });
+    expect(items).toMatchObject([{ mine: { exScore: 140 }, rival: { displayName: 'A', exScore: 150 }, at: 5 }]);
+    expect(fetch).toHaveBeenCalledWith('/api/v0/me/overtaken?ruleset=lr2&limit=50', expect.anything());
   });
 });
 

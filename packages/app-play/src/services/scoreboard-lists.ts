@@ -37,7 +37,9 @@ export interface RivalChart {
   readonly title: string | null;
   readonly noteCount: number;
   readonly mine: ScoreboardBest | null;
-  readonly rival: ScoreboardBest;
+  readonly rival: ScoreboardBest & { readonly displayName?: string };
+  /** When a rival passed the player ({@link fetchOvertaken}), in epoch ms by the Scoreboard's clock. */
+  readonly at?: number;
 }
 
 /** The most charts `POST /charts/offers` takes. */
@@ -103,11 +105,28 @@ export async function fetchRivalCharts(
     limit: String(RIVAL_PAGE_SIZE),
     ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
   });
-  const path = `/api/v0/me/rivals/${encodeURIComponent(query.handle)}/charts?${params}`;
+  return requestCharts(`/api/v0/me/rivals/${encodeURIComponent(query.handle)}/charts?${params}`, options);
+}
+
+/** A page of the charts on which a rival passed the player, the latest first (`GET /me/overtaken`). */
+export async function fetchOvertaken(
+  query: { ruleset: RankedRulesetId; cursor: string | undefined },
+  options: ScoreboardListsOptions = {},
+): Promise<ListPage<RivalChart>> {
+  const params = new URLSearchParams({
+    ruleset: query.ruleset,
+    limit: String(RIVAL_PAGE_SIZE),
+    ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+  });
+  return requestCharts(`/api/v0/me/overtaken?${params}`, options);
+}
+
+async function requestCharts(path: string, options: ScoreboardListsOptions): Promise<ListPage<RivalChart>> {
   const page = recordOf(await request(path, {}, options));
   if (!Array.isArray(page.items)) throw new Error('The charts are not a list.');
   const items = page.items.flatMap((item: unknown): RivalChart[] => {
-    const { chartFingerprint, title, noteCount, mine, rival } = recordOf(item);
+    const { chartFingerprint, title, noteCount, mine, rival, at } = recordOf(item);
+    const { displayName } = recordOf(rival);
     const theirs = bestOf(rival);
     if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number' || theirs === null) return [];
     return [
@@ -116,7 +135,8 @@ export async function fetchRivalCharts(
         title: typeof title === 'string' ? title : null,
         noteCount,
         mine: bestOf(mine),
-        rival: theirs,
+        rival: { ...theirs, ...(typeof displayName === 'string' ? { displayName } : {}) },
+        ...(typeof at === 'number' ? { at } : {}),
       },
     ];
   });
