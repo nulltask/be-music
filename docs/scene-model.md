@@ -52,7 +52,8 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   FULL COMBO, on a cleared chart with at most 3 BP. Each chart's bar says which goal and what is missing
   (`LibraryFolder.chartNotes`, a chart entry's `note`), and a list with none says so (`emptyLabel`). A best record keeps
   no final gauge, so how near a play came to another clear lamp is unknown; the host adds what it knows of that after
-  these charts (`LibraryCategorySources.near`). The limits are Be-Music's own. Rivals, Difficulty tables and Courses
+  these charts (`LibraryCategorySources.near`). Last comes the host's folder of the library's charts nobody achieved
+  (`LibraryCategorySources.unachieved`). The limits are Be-Music's own. Rivals, Difficulty tables and Courses
   list the host's folders as given (`LibraryCategorySources`), and so does Added from, which holds the Packages, the Creators,
   and the Folders and servers. The root lists Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables,
   Courses, Records, Added from and Discover the Registry in that order, each only when it lists something, Library always.
