@@ -252,14 +252,15 @@ const listedChart = v.object({
   noteCount: v.pipe(v.number(), v.integer()),
   mine: described(v.nullable(v.object(chartBest)), 'My unassisted bests; null when I have none.'),
   rival: described(v.object({ ...player.entries, ...chartBest }), 'The rival and their unassisted bests.'),
-  at: v.optional(epochMs('When the rival set the lamp (`rival-cleared`) or last played the chart (`recent`)')),
+  at: v.optional(
+    epochMs(
+      'When the rival set the lamp (`rival-cleared`), last played the chart (`recent`) or passed me (`/me/overtaken`)',
+    ),
+  ),
 });
 
-export const rivalChartsQuery = v.object({
-  view: described(
-    v.picklist(RIVAL_CHART_VIEWS),
-    '`behind`: the rival’s EX score is the higher. `close`: the scores are within 1% of the maximum. `rival-cleared`: the rival cleared the chart and I have not. `recent`: the rival’s latest plays.',
-  ),
+/** What every list of charts reads by: the ruleset and the page. */
+export const chartPageQuery = v.object({
   ruleset: rulesetSchema,
   cursor: v.optional(described(v.pipe(v.string(), v.maxLength(1000)), 'The `nextCursor` of the page before.')),
   limit: v.optional(
@@ -268,7 +269,15 @@ export const rivalChartsQuery = v.object({
   ),
 });
 
-export const rivalChartsResponse = v.object({
+export const rivalChartsQuery = v.object({
+  view: described(
+    v.picklist(RIVAL_CHART_VIEWS),
+    '`behind`: the rival’s EX score is the higher. `close`: the scores are within 1% of the maximum. `rival-cleared`: the rival cleared the chart and I have not. `recent`: the rival’s latest plays.',
+  ),
+  ...chartPageQuery.entries,
+});
+
+export const chartPageResponse = v.object({
   items: v.array(listedChart),
   nextCursor: described(v.nullable(v.string()), 'The cursor of the next page; null on the last.'),
 });

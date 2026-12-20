@@ -14,12 +14,14 @@ import {
   unblockPlayer,
 } from '../rivals.ts';
 import { decodeChartCursor, listRivalCharts } from '../rival-charts.ts';
+import { listOvertaken, OVERTAKEN_DAYS } from '../overtaken.ts';
 import { limitListReads, rateLimited } from './list-limit.ts';
 import {
   blocksResponse,
+  chartPageQuery,
+  chartPageResponse,
   errorResponse,
   rivalChartsQuery,
-  rivalChartsResponse,
   rivalSettingsBody,
   rivalsResponse,
 } from './schemas.ts';
@@ -148,7 +150,7 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
       description:
         'From the unassisted bests of both under one ruleset. A chart that is not public yet is listed only when I have played it.',
       responses: {
-        200: json('A page of charts.', rivalChartsResponse),
+        200: json('A page of charts.', chartPageResponse),
         400: json('The query is invalid.', errorResponse(['invalid-cursor'])),
         401: signInRequired,
         404: json('No rival of mine has this handle.', errorResponse(['not-found'])),
@@ -171,6 +173,38 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
         ...(after === undefined ? {} : { after }),
       });
       return page === undefined ? c.json({ error: 'not-found' }, 404, noStore) : c.json(page, 200, noStore);
+    },
+  );
+
+  v0.get(
+    '/me/overtaken',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Charts on which a rival passed me',
+      description: `Where a rival leads me now and first beat my present best after I set it, in the last ${OVERTAKEN_DAYS} days. Each chart once, the latest first, with the best of the rivals who passed me. From unassisted bests under one ruleset.`,
+      responses: {
+        200: json('A page of charts.', chartPageResponse),
+        400: json('The query is invalid.', errorResponse(['invalid-cursor'])),
+        401: signInRequired,
+        429: rateLimited,
+      },
+    }),
+    validator('query', chartPageQuery),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401, noStore);
+      const limited = await limitListReads(c, userId);
+      if (limited !== undefined) return limited;
+      const { ruleset, cursor, limit } = c.req.valid('query');
+      const after = cursor === undefined ? undefined : decodeChartCursor(cursor);
+      if (cursor !== undefined && after === undefined) return c.json({ error: 'invalid-cursor' }, 400, noStore);
+      const page = await listOvertaken(c.get('db'), userId, {
+        ruleset,
+        limit,
+        now: now(),
+        ...(after === undefined ? {} : { after }),
+      });
+      return c.json(page, 200, noStore);
     },
   );
 
