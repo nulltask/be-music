@@ -36,7 +36,7 @@ On macOS arm64, KaleidBeat 1.0.4 and Be-Music `b9047914b` agreed on the sound se
 | Overlapping objects from independent blocks | The second block supplies 880 Hz at 3 s and the first supplies 660 Hz at 4 s.                                                                            | Same.                                                                                                                                  |
 | BMS timing in a branch                      | The loader warns and ignores 02, 03, 08, 09 and SC. The last two sounds occur at 5 and 6 s.                                                              | `time.bms` plays them at 7 and 9 s. In `negative.bms` the reversal suppresses both.                                                    |
 | bmson branch BPM                            | `clock.bmson` selects the 660 Hz sound and keeps the later sounds at 5 and 6 s.                                                                          | Same choice, later sounds at 6 and 8 s.                                                                                                |
-| Nested BMS block                            | The loader warns and ignores the inner opening directive. In this input, 880 Hz sounds at 3 s and no note sounds at 4 s.                                 | Parent then child, 660 Hz at 3 s and 880 Hz at 4 s.                                                                                    |
+| Nested BMS block                            | The loader warns and ignores the inner opening directive. In this input, 660 and 880 Hz sound together at 3 s and no note sounds at 4 s.                 | Parent then child, 660 Hz at 3 s and 880 Hz at 4 s.                                                                                    |
 | Keyboard declarations                       | All three layouts sound channels 11–16, 18 and 19 in AUTO.                                                                                               | 4K and 6K omit sounds outside the declared layout. 8K matches. Repeating with a later note gives the same differences.                 |
 | Pedal                                       | With 1P keys, channel 26 and no 2P keys, the bundled FHD skin shows two sides for `#PLAYER 1` and a single side with a green pedal lane for `#PLAYER 3`. | Both use FOOTPEDAL. Sound agrees in all four variants. For 17 both players sound the pedal in `pedal17.bms` and omit it in `base.bms`. |
 
@@ -49,6 +49,16 @@ KaleidBeat --render=probe --raw-audio --fps=5 --skin-mode=fhd --background auto.
 ```
 
 Decode the WAV to mono at 48 kHz. Exclude intro sounds before 1.9 s. A sample starts when its absolute amplitude exceeds 0.005 after more than 480 quiet frames. Count positive zero crossings in the next 100 ms. Compare against the AUTO schedule from `observePlay` with all branches enabled and 250 ms lookahead. Require equal counts, identical frequencies in order and less than 1 ms difference per onset.
+
+### KaleidBeat 1.0.4 profile
+
+The table above describes the original baseline. With `--chart-compatibility kaleidbeat-1.0.4`, all 25 original AUTO cases and seven [additional cases](../../test/regression/compatibility/kaleidbeat-1.0.4-followup.json) match. The terminal applies the profile on start and restart. Engine callers use `resolvePlayChart(source, { chartCompatibility: 'kaleidbeat-1.0.4', chartPath, conditionalBranches: true })`. The original 25 schedules remain separate regression checks for the default profile. The browser keeps the default. This choice precedes judgment and leaves the replay format unchanged.
+
+The profile ignores Qwilight key-count declarations, avoids inferring POPN-9 from a full single-side row in ordinary BMS, skips timing channels inside branches and ignores a nested opening. The first closing directive ends the block. Branch and unconditional sounds can then coincide. BMS probes cover 02, 03, 08, 09 and SC. The bmson probes cover BPM and STOP. Applying the same filter to other bmson timing channels is an inference.
+
+The original zero-crossing count missed one simultaneous tone in `nested.bms`. Keep the raw record for provenance. For the follow-up, project 4,800 mono samples from each detected onset onto sine and cosine at each test frequency. Accept a tone when twice the magnitude divided by 4,800 exceeds 0.1. At 3 s, the 660 and 880 Hz amplitudes were about 0.365 and 0.364. Varying the outer note and the inner note separately confirmed which sounds played. Compare simultaneous tones in frequency order because the mix cannot reveal callback order.
+
+For the two channel 04 probes in `reference.test.ts`, render solid red, green and blue 256×256 BMPs. At 5 fps the first red frame was 10. Frame 15 turned green for AUTO==1 and blue for AUTO==0. The test checks the browser's selected cue and its first active frame within one native frame period (200 ms). This establishes image selection at those boundaries. It does not measure physical display latency.
 
 ### Scroll and hardware checks
 

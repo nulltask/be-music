@@ -54,10 +54,20 @@ export const boundary = [
   '#00311:01',
 ];
 
-export function prepare(file: string, source: string[] | object, randomSeed = seed) {
+export function prepare(
+  file: string,
+  source: string[] | object,
+  randomSeed = seed,
+  chartCompatibility?: 'kaleidbeat-1.0.4',
+) {
   if (file.endsWith('.bmson') === Array.isArray(source)) throw new Error('Unexpected chart format for ' + file);
   const json = Array.isArray(source) ? parseBMS(source.join('\n')) : parseBmson(JSON.stringify(source));
-  return resolvePlayChart(json, { conditionalBranches: true, random: createRandom(randomSeed) });
+  return resolvePlayChart(json, {
+    conditionalBranches: true,
+    chartPath: file,
+    chartCompatibility,
+    random: createRandom(randomSeed),
+  });
 }
 
 export function audioEvents(rows: readonly number[][]): Observation[] {
