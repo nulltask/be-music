@@ -19,6 +19,8 @@ const copy = {
   recentPlays: 'Recently played',
   recentCourses: 'Recent courses',
   challenge: 'Challenges',
+  overtaken: 'Overtaken',
+  overtakenBy: (name: string, points: number) => `${points} behind ${name}`,
   almostThere: 'Almost there',
   nearRank: (rank: string, points: number) => `${points} to ${rank}`,
   nearFullCombo: (bp: number) => `${bp} BP to FULL COMBO`,
