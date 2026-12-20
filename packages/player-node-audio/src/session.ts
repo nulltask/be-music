@@ -192,8 +192,20 @@ export async function createNodeAudioSession({
   let paused = false;
   let playbackTask: Promise<void> | undefined;
   const activeVoices: ActiveVoice[] = [];
-  let currentBGMDynamicGain = 1;
-  let currentPlayDynamicGain = 1;
+  const voiceContext: NodeAudioVoiceContext = {
+    json,
+    wavResources,
+    lnobjEndEvents,
+    runtimeSampleIdBase,
+    samplesByKey,
+    synthesizedByEvent,
+    eventPlaybackMap,
+    activeVoices,
+    output,
+    playVolume,
+    bgmVolume,
+    dynamicGains: { bgm: 1, play: 1 },
+  };
 
   output.onError(() => {
     writeOutput(`Audio playback stream error (${output.label}).\n`);
@@ -269,65 +281,7 @@ export async function createNodeAudioSession({
       if (draining || abortRequested || paused) {
         return;
       }
-      const normalizedChannel = normalizeChannel(event.channel);
-      if (isBMSDynamicVolumeChangeChannel(normalizedChannel)) {
-        const dynamicGain = parseBMSDynamicVolumeGain(event.value);
-        if (dynamicGain === undefined) {
-          return;
-        }
-        if (isBMSKeyVolumeChangeChannel(normalizedChannel)) {
-          currentPlayDynamicGain = dynamicGain;
-        } else if (isBmsBGMVolumeChangeChannel(normalizedChannel)) {
-          currentBGMDynamicGain = dynamicGain;
-        }
-        return;
-      }
-      if (lnobjEndEvents.has(event)) {
-        return;
-      }
-      const normalized = normalizeObjectKey(event.value, runtimeSampleIdBase, json.sourceFormat === 'bmson');
-      // An object of a `.bmd` chart that plays a synthesizer definition has a sound of its own: the same slot is a
-      // different sound at each BPM it is played at.
-      const sample = synthesizedByEvent?.get(event) ?? samplesByKey.get(normalized);
-      if (!sample) {
-        return;
-      }
-      const playback = eventPlaybackMap.get(event);
-      const window = resolveVoiceFrameWindow(sample.left.length, sample.sampleRate, playback);
-      if (!window) {
-        return;
-      }
-      if (usesMonophonicWAVPlayback(json, normalized)) {
-        removeActiveVoicesInPlace(activeVoices, (voice) => voice.sampleKey === normalized);
-      }
-      const startSeconds = output.getClockState().outputSeconds;
-      if (playback?.sliceId) {
-        if (activeVoices.some((voice) => voice.sliceId === playback.sliceId && voice.startSeconds === startSeconds)) {
-          return;
-        }
-        removeActiveVoicesInPlace(activeVoices, (voice) => voice.sliceId === playback.sliceId);
-      }
-      const isPlayLaneSound = playsAtKeysoundVolume(normalizedChannel, event);
-      const voiceGain =
-        (isPlayLaneSound ? playVolume : bgmVolume) *
-        (isPlayLaneSound ? currentPlayDynamicGain : currentBGMDynamicGain) *
-        (playback?.gain ?? 1);
-      if (voiceGain <= 0) {
-        return;
-      }
-      const balance = resolveStereoBalance(playback?.pan ?? 0);
-      activeVoices.push({
-        sample,
-        ...window,
-        channel: normalizeChannel(event.channel),
-        sampleKey: normalized,
-        samplePath: wavResources[normalized],
-        sliceId: playback?.sliceId,
-        startSeconds,
-        gain: voiceGain,
-        ...(playback?.rate !== undefined && playback.rate > 0 && playback.rate !== 1 ? { rate: playback.rate } : {}),
-        ...(balance.left !== 1 || balance.right !== 1 ? { leftGain: balance.left, rightGain: balance.right } : {}),
-      });
+      triggerNodeAudioVoice(voiceContext, event);
     },
     stopChannel:
       mode === 'manual'
@@ -340,6 +294,99 @@ export async function createNodeAudioSession({
           }
         : undefined,
   };
+}
+
+/** What a triggered event's voice is resolved from, and the BGM / key volume changes (`97` / `98`) it updates. */
+interface NodeAudioVoiceContext {
+  readonly json: ResolvedChart['source'];
+  readonly wavResources: ReturnType<typeof resolveBmsWAVResources>;
+  readonly lnobjEndEvents: ReturnType<typeof collectLNOBJEndEvents>;
+  readonly runtimeSampleIdBase: 36 | 62;
+  readonly samplesByKey: Map<string, RenderResult>;
+  readonly synthesizedByEvent: Map<BeMusicEvent, RenderResult> | undefined;
+  readonly eventPlaybackMap: Map<BeMusicEvent, PlayableNotePlayback>;
+  readonly activeVoices: ActiveVoice[];
+  readonly output: AudioSink;
+  readonly playVolume: number;
+  readonly bgmVolume: number;
+  readonly dynamicGains: { bgm: number; play: number };
+}
+
+/** Apply a dynamic volume change, or start the voice an event plays at its volume and balance. */
+function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEvent): void {
+  const {
+    json,
+    wavResources,
+    lnobjEndEvents,
+    runtimeSampleIdBase,
+    samplesByKey,
+    synthesizedByEvent,
+    eventPlaybackMap,
+    activeVoices,
+    output,
+    playVolume,
+    bgmVolume,
+    dynamicGains,
+  } = context;
+  const normalizedChannel = normalizeChannel(event.channel);
+  if (isBMSDynamicVolumeChangeChannel(normalizedChannel)) {
+    const dynamicGain = parseBMSDynamicVolumeGain(event.value);
+    if (dynamicGain === undefined) {
+      return;
+    }
+    if (isBMSKeyVolumeChangeChannel(normalizedChannel)) {
+      dynamicGains.play = dynamicGain;
+    } else if (isBmsBGMVolumeChangeChannel(normalizedChannel)) {
+      dynamicGains.bgm = dynamicGain;
+    }
+    return;
+  }
+  if (lnobjEndEvents.has(event)) {
+    return;
+  }
+  const normalized = normalizeObjectKey(event.value, runtimeSampleIdBase, json.sourceFormat === 'bmson');
+  // An object of a `.bmd` chart that plays a synthesizer definition has a sound of its own: the same slot is a
+  // different sound at each BPM it is played at.
+  const sample = synthesizedByEvent?.get(event) ?? samplesByKey.get(normalized);
+  if (!sample) {
+    return;
+  }
+  const playback = eventPlaybackMap.get(event);
+  const window = resolveVoiceFrameWindow(sample.left.length, sample.sampleRate, playback);
+  if (!window) {
+    return;
+  }
+  if (usesMonophonicWAVPlayback(json, normalized)) {
+    removeActiveVoicesInPlace(activeVoices, (voice) => voice.sampleKey === normalized);
+  }
+  const startSeconds = output.getClockState().outputSeconds;
+  if (playback?.sliceId) {
+    if (activeVoices.some((voice) => voice.sliceId === playback.sliceId && voice.startSeconds === startSeconds)) {
+      return;
+    }
+    removeActiveVoicesInPlace(activeVoices, (voice) => voice.sliceId === playback.sliceId);
+  }
+  const isPlayLaneSound = playsAtKeysoundVolume(normalizedChannel, event);
+  const voiceGain =
+    (isPlayLaneSound ? playVolume : bgmVolume) *
+    (isPlayLaneSound ? dynamicGains.play : dynamicGains.bgm) *
+    (playback?.gain ?? 1);
+  if (voiceGain <= 0) {
+    return;
+  }
+  const balance = resolveStereoBalance(playback?.pan ?? 0);
+  activeVoices.push({
+    sample,
+    ...window,
+    channel: normalizeChannel(event.channel),
+    sampleKey: normalized,
+    samplePath: wavResources[normalized],
+    sliceId: playback?.sliceId,
+    startSeconds,
+    gain: voiceGain,
+    ...(playback?.rate !== undefined && playback.rate > 0 && playback.rate !== 1 ? { rate: playback.rate } : {}),
+    ...(balance.left !== 1 || balance.right !== 1 ? { leftGain: balance.left, rightGain: balance.right } : {}),
+  });
 }
 
 export interface ActiveVoice {
