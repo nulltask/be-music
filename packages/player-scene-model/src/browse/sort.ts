@@ -1,5 +1,5 @@
 import type { LibraryChart, LibraryEntry } from '../library/entries.ts';
-import type { BrowseSort } from './list-options.ts';
+import { isScoreboardSort, type BrowseSort } from './list-options.ts';
 
 /**
  * Case-insensitive text order in the runtime's locale: `a.localeCompare(b, undefined, { sensitivity: 'base' })` as one
@@ -11,17 +11,29 @@ const TEXT_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
 const KIND_RANK: Readonly<Record<LibraryEntry['kind'], number>> = { folder: 0, chart: 1, course: 2 };
 
 /**
- * The bars in `sort` order ({@link BrowseSort}), as a new array. Folders sort by label under every order but `OFF` and
- * `LASTPLAY`; courses keep their order. The sort is stable: bars that compare equal keep the library's order.
+ * The bars in `sort` order ({@link BrowseSort}), as a new array. Folders sort by label under every order but `OFF`,
+ * `LASTPLAY` and the Scoreboard's, which keep the list ({@link sortEntriesByKeys} orders those); courses keep their order. The sort is stable: bars that compare equal keep the library's order.
  */
 export function sortLibraryEntries(entries: readonly LibraryEntry[], sort: BrowseSort): LibraryEntry[] {
-  if (sort === 'OFF' || sort === 'LASTPLAY') return [...entries];
+  if (sort === 'OFF' || sort === 'LASTPLAY' || isScoreboardSort(sort)) return [...entries];
   const indexed = entries.map((entry, index) => ({ entry, index }));
   indexed.sort((a, b) => {
     const cmp = compareEntries(a.entry, b.entry, sort);
     return cmp !== 0 ? cmp : a.index - b.index;
   });
   return indexed.map((item) => item.entry);
+}
+
+/**
+ * The charts of `entries` by their key in `keys` (chart id to number), the lowest first, as a new array. Charts without
+ * a key come last, and equal ones keep their order.
+ */
+export function sortEntriesByKeys(entries: readonly LibraryEntry[], keys: ReadonlyMap<string, number>): LibraryEntry[] {
+  const keyOf = (entry: LibraryEntry) => (entry.kind === 'chart' ? keys.get(entry.chart.id) : undefined) ?? Infinity;
+  return entries
+    .map((entry, index) => ({ entry, index, key: keyOf(entry) }))
+    .sort((a, b) => (a.key === b.key ? a.index - b.index : a.key - b.key))
+    .map(({ entry }) => entry);
 }
 
 function compareEntries(a: LibraryEntry, b: LibraryEntry, sort: BrowseSort): number {
@@ -52,6 +64,9 @@ function compareCharts(a: LibraryChart, b: LibraryChart, sort: BrowseSort): numb
       return a.totalNotes - b.totalNotes;
     case 'OFF':
     case 'LASTPLAY':
+    case 'RIVAL_DIFF':
+    case 'RANK':
+    case 'CLEAR_RATE':
       return 0;
   }
 }

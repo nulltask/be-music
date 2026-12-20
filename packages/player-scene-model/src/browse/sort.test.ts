@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryEntry } from '../library/entries.ts';
 import { makeChart, makeCourse } from '../test-support/library.ts';
-import { sortLibraryEntries } from './sort.ts';
+import { sortEntriesByKeys, sortLibraryEntries } from './sort.ts';
 
 const charts = (...list: LibraryChart[]): LibraryEntry[] => list.map((chart) => ({ kind: 'chart', chart }));
 const ids = (entries: readonly LibraryEntry[]): string[] =>
@@ -33,6 +33,17 @@ describe('sortLibraryEntries', () => {
   test('keeps the library order under OFF and LASTPLAY', () => {
     expect(ids(sortLibraryEntries(list, 'OFF'))).toEqual(['a', 'b', 'c', 'd']);
     expect(ids(sortLibraryEntries(list, 'LASTPLAY'))).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  test('leaves the Scoreboard’s sorts to the keys the host read, charts without one last and ties as they were', () => {
+    expect(ids(sortLibraryEntries(list, 'RANK'))).toEqual(['a', 'b', 'c', 'd']);
+    const keys = new Map([
+      ['d', -2],
+      ['a', 5],
+      ['c', 5],
+    ]);
+    expect(ids(sortEntriesByKeys(list, keys))).toEqual(['d', 'a', 'c', 'b']);
+    expect(ids(sortEntriesByKeys(list, new Map()))).toEqual(['a', 'b', 'c', 'd']);
   });
 
   test('sorts by title case-insensitively, and CLEAR by title until records feed it', () => {

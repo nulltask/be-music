@@ -1,5 +1,6 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { CourseChartRecord, CourseDefinition, RandomCourseDefinition } from '@be-music/player-engine/course';
+import type { ScoreboardSort } from '../browse/list-options.ts';
 
 /*
  * The library a select screen browses: its charts, the folders they are grouped in and the courses. Types and fields
@@ -226,12 +227,23 @@ export interface Library {
    * Registry's results, listed after the library's under bars of kind `section` (select-library spec §4.7).
    */
   readonly searchSections?: LibrarySearchSections;
+  /** The folder the host has an order for under the list's sort (a {@link ScoreboardSort}). */
+  readonly folderOrder?: LibraryFolderOrder;
   /**
    * A chart as a chart filter search (`?…`) sees it: its song columns, best record and song information. Without it
    * the search reads what the library entry holds (`libraryChartFilterRecord`). Give a new function when what it reads
    * changes (a new best record): the list is derived again for it.
    */
   readonly chartFilterRecord?: (chart: LibraryChart) => CourseChartRecord;
+}
+
+/** The order of one folder's charts under a sort that takes the Be-Music Scoreboard's records, as the host read them. */
+export interface LibraryFolderOrder {
+  readonly sort: ScoreboardSort;
+  /** The folder's `libraryFolderKey`. */
+  readonly folder: string;
+  /** By chart id, the lowest first. A chart without a key comes last. */
+  readonly keys: ReadonlyMap<string, number>;
 }
 
 /** A Be-Music Registry search for a text: the charts it found, while it runs, or that it failed. */
