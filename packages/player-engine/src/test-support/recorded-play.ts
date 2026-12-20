@@ -29,6 +29,8 @@ export async function runRecordedPlay(
 ): Promise<ReplayRun> {
   let replay: BeMusicReplay | undefined;
   const summary = await manualPlay(json, {
+    // The play's log goes to stdout unless a test reads it.
+    writeOutput: () => undefined,
     ...extra,
     speed: 16,
     leadInMs: 0,

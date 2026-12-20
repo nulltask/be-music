@@ -96,6 +96,7 @@ describe('a NONSTOP run in the player', () => {
     const chart = prepared.prepared.chart.chart;
     let replay: BeMusicReplay | undefined;
     await manualPlay(chart, {
+      writeOutput: () => undefined,
       speed: 16,
       leadInMs: 0,
       audio: false,

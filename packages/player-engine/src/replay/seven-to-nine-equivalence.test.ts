@@ -55,6 +55,7 @@ test('7-to-9 records effective nine-key input, source parameters and holds and r
 test('the engine applies 7-to-9 itself when a host does not supply prepared notes', async () => {
   let recorded: BeMusicReplay | undefined;
   await autoPlay(chart(), {
+    writeOutput: () => undefined,
     audio: false,
     tui: false,
     speed: 16,
@@ -71,6 +72,12 @@ test('the engine applies 7-to-9 itself when a host does not supply prepared note
   expect(recorded?.play).toMatchObject({ sevenToNinePattern: 3, sevenToNineApplied: true });
   // 7-to-9 builds a chart and judges nothing itself, so LR2 rules play it too (#774).
   await expect(
-    autoPlay(chart(), { audio: false, tui: false, judgeRuleset: 'lr2', sevenToNinePattern: 3 }),
+    autoPlay(chart(), {
+      writeOutput: () => undefined,
+      audio: false,
+      tui: false,
+      judgeRuleset: 'lr2',
+      sevenToNinePattern: 3,
+    }),
   ).resolves.toMatchObject({ total: 3, perfect: 3 });
 });

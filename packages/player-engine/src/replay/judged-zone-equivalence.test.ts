@@ -149,6 +149,7 @@ describe('judged FREE ZONE (KaleidBeat SF-SI)', () => {
   test.each(RULESETS)('full AUTO judges the zone a PGREAT under %s rules', async (ruleset) => {
     let replay: BeMusicReplay | undefined;
     const summary = await autoPlay(chart(), {
+      writeOutput: () => undefined,
       speed: 16,
       leadInMs: 0,
       audio: false,
@@ -253,6 +254,7 @@ describe('judged FREE ZONE (BM98 17 / 27)', () => {
   test.each(BM98_RULESETS)('full AUTO plays the zone PGREAT under %s rules', async (ruleset) => {
     let replay: BeMusicReplay | undefined;
     const summary = await autoPlay(bm98Chart(), {
+      writeOutput: () => undefined,
       speed: 16,
       leadInMs: 0,
       audio: false,

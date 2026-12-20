@@ -76,6 +76,7 @@ function presses(chart: BeMusicJSON, untilUs = Number.POSITIVE_INFINITY): Replay
 async function play(course: PreparedNonstopCourse, untilUs?: number): Promise<BeMusicReplay> {
   let recorded: BeMusicReplay | undefined;
   await manualPlay(course.chart, {
+    writeOutput: () => undefined,
     speed: 16,
     leadInMs: 0,
     audio: false,
