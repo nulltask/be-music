@@ -166,6 +166,11 @@ export interface LibraryCategorySources {
   readonly rivals?: readonly LibraryFolder[];
   /** The charts on which a rival passed the player, listed first in Challenges. */
   readonly overtaken?: LibraryFolder;
+  /**
+   * Adds the charts near a goal the host alone knows of after those the records on this device tell of (`own`,
+   * `undefined` with nothing played here), in the folder of both. The folder is left out when it answers `undefined`.
+   */
+  readonly near?: (own: LibraryFolder | undefined) => LibraryFolder | undefined;
   /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
   readonly courses?: readonly LibraryFolder[];
   /**
@@ -224,13 +229,14 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
   const library = trial === undefined || trial.size === 0 ? input.charts : input.charts.filter((c) => !trial.has(c.id));
   const { recordOf } = input;
   const listed = (folder: LibraryFolder | undefined) => (folder === undefined ? [] : [folder]);
+  const near = nearGoalFolder(library, recordOf, labels);
   const folders: Record<LibraryCategory, LibraryFolder | undefined> = {
     library: { label: labels.library, kind: 'library', charts: library },
     favorites: favoritesFolder(input, labels),
     recent: recentFolder(input, labels),
     challenge: groupFolder(labels.challenge, 'challenge', [
       ...listed(input.overtaken),
-      ...listed(nearGoalFolder(library, recordOf, labels)),
+      ...listed(input.near === undefined ? near : input.near(near)),
     ]),
     rivals: groupFolder(labels.rivals, 'rivals', input.rivals ?? []),
     level: groupFolder(labels.level, 'level', levelFolders(library, labels)),

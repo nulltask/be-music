@@ -21,6 +21,8 @@ const copy = {
   challenge: 'Challenges',
   overtaken: 'Overtaken',
   overtakenBy: (name: string, points: number) => `${points} behind ${name}`,
+  nearClear: (gauge: number) => `${gauge}% of gauge to clear`,
+  nearPlace: (place: number, points: number) => `${points} to #${place}`,
   almostThere: 'Almost there',
   nearRank: (rank: string, points: number) => `${points} to ${rank}`,
   nearFullCombo: (bp: number) => `${bp} BP to FULL COMBO`,
