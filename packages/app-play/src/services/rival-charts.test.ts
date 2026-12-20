@@ -4,16 +4,19 @@ import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
 import type { CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { playerText } from '../player-copy.ts';
+import { OvertakenSeen } from './overtaken-seen.ts';
 import { LIST_RETRY_MS, RetryLaterError, type ListPage } from './paged-list.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
 import {
   MAX_UNMOVED_PAGES,
   RIVAL_LISTS_FRESH_MS,
+  overtakenNote,
   RivalCharts,
   rivalChartNote,
   rivalChartStands,
   rivalLabels,
+  rowName,
 } from './rival-charts.ts';
 import { NotARivalError, type Rival, type RivalChart } from './scoreboard-lists.ts';
 
@@ -76,6 +79,9 @@ describe('rivalChartStands', () => {
     expect(rivalChartStands('rival-cleared', item('a', null, 800), cleared)).toBe(false);
     expect(rivalChartStands('behind', item('a', 700, 800), cleared)).toBe(false);
     expect(rivalChartStands('behind', item('a', 700, 800), { lamp: 'EASY', exScore: 600 })).toBe(true);
+    expect(rivalChartStands('overtaken', item('a', 700, 800), cleared)).toBe(false);
+    expect(rivalChartStands('overtaken', item('a', 700, 800), { lamp: 'EASY', exScore: 800 })).toBe(false);
+    expect(rivalChartStands('overtaken', item('a', 700, 800), undefined)).toBe(true);
     expect(rivalChartStands('close', item('a', 790, 800), cleared)).toBe(false);
     expect(rivalChartStands('close', item('a', 790, 800), { lamp: 'EASY', exScore: 820 })).toBe(true);
     expect(rivalChartStands('recent', item('a', 700, 800), cleared)).toBe(true);
@@ -88,6 +94,29 @@ describe('rivalChartNote', () => {
     expect(rivalChartNote(item('a', 776, 800), undefined)).toBe('HARD -24');
     expect(rivalChartNote(item('a', 776, 800), { lamp: 'EASY', exScore: 812 })).toBe('HARD +12');
     expect(rivalChartNote(item('a', 800, 800), undefined)).toBe('HARD ±0');
+  });
+});
+
+describe('rowName', () => {
+  test('cuts only a name too wide for a row', () => {
+    expect(rowName('Ann')).toBe('Ann');
+    expect(rowName('sixteen letters!')).toBe('sixteen letters!');
+    expect(rowName('seventeen letters')).toBe('seventeen lette…');
+    expect(rowName('八文字までは全部出す')).toBe('八文字までは全…');
+    expect(rowName('八文字は全部出す')).toBe('八文字は全部出す');
+  });
+});
+
+describe('overtakenNote', () => {
+  test('says who leads by how much, and what is new since the folder was last opened', () => {
+    const passed = { ...item('a', 776, 800), rival: { exScore: 800, clearLamp: HARD, displayName: 'Ann' }, at: 10 };
+    const note = playerText().selectCategories.overtakenBy('Ann', 24);
+    expect(overtakenNote(passed, undefined, undefined)).toBe(note);
+    expect(overtakenNote(passed, undefined, 10)).toBe(note);
+    expect(overtakenNote(passed, undefined, 9)).toBe(`NEW · ${note}`);
+    expect(overtakenNote(passed, { lamp: 'EASY', exScore: 790 }, undefined)).toBe(
+      playerText().selectCategories.overtakenBy('Ann', 10),
+    );
   });
 });
 
@@ -124,6 +153,9 @@ describe('RivalCharts', () => {
       readOffers,
       readCharts: ({ handle, view, cursor }) =>
         new Promise((resolve, reject) => reads.push({ key: `${handle}:${view}`, cursor, resolve, reject })),
+      readOvertaken: ({ cursor }) =>
+        new Promise((resolve, reject) => reads.push({ key: 'overtaken', cursor, resolve, reject })),
+      seen: new OvertakenSeen(() => undefined),
       // The fake library's fingerprints are its ids.
       find: async (charts, wanted) =>
         new Map(
@@ -328,6 +360,41 @@ describe('RivalCharts', () => {
     h.rivals.folders();
     await h.flush();
     expect(h.view(0).charts.map(({ id }) => id)).toEqual(['later']);
+  });
+
+  test('lists where a rival passed the player, marking what came since the folder was last opened', async () => {
+    const h = await harness();
+    const passed = (id: string, at: number): RivalChart => ({
+      ...item(id, 700, 710),
+      rival: { exScore: 710, clearLamp: HARD, displayName: 'Ann' },
+      at,
+    });
+    const note = playerText().selectCategories.overtakenBy('Ann', 10);
+    const notes = () => [...h.rivals.overtaken()!.chartNotes!.values()];
+    const open = async (items: RivalChart[]) => {
+      h.rivals.focused({ kind: 'folder', folder: h.rivals.overtaken()! });
+      expect(h.rivals.more(h.rivals.overtaken()!.moreId!)).toBe(true);
+      expect(h.reads.at(-1)!.key).toBe('overtaken');
+      h.reads.at(-1)!.resolve({ items });
+      await h.flush();
+    };
+    await open([passed('mine', 10)]);
+    expect(notes()).toEqual([note]);
+    h.rivals.submitted();
+    await open([passed('cleared', 20), passed('mine', 10)]);
+    expect(h.rivals.overtaken()!.charts.map(({ id }) => id)).toEqual(['cleared', 'mine']);
+    expect(notes()).toEqual([`NEW · ${note}`, note]);
+    // Taking the lead back here takes the chart out, whatever the Scoreboard has heard.
+    h.state.records.cleared = { lamp: 'EASY', exScore: 711 };
+    expect(notes()).toEqual([note]);
+    // No rival's list: the card names the best rival.
+    expect(h.rivals.opponentIn([h.rivals.overtaken()!])).toBeUndefined();
+
+    h.state.ruleset = 'plugout';
+    expect(h.rivals.overtaken()).toBeUndefined();
+    h.state.ruleset = 'lr2';
+    h.rivals.setPlayer(undefined);
+    expect(h.rivals.overtaken()).toBeUndefined();
   });
 
   test('leaves other folders’ parts to their readers', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
+import type { BestRecord } from '@be-music/player-engine/records';
 import { browseEntries, createBrowseState, reduceBrowse } from '../browse/state.ts';
 import { captureBrowse, locateLibraryEntry, locateLibraryFolder, restoreBrowse } from '../browse/snapshot.ts';
 import { makeChart, makeCourse, makeCourseFolder } from '../test-support/library.ts';
@@ -71,6 +72,16 @@ describe('buildLibraryCategories', () => {
     expect(inside('origins')?.map((folder) => folder.kind)).toEqual(['package', 'creators', 'sources']);
     expect(labels(inside('challenge'))).toEqual([LABELS.almostThere]);
     expect(inside('challenge')?.[0]?.charts.length).toBeGreaterThan(0);
+  });
+
+  test('lists where a rival passed the player first in Challenges, before anything was played', () => {
+    const overtaken: LibraryFolder = { label: 'Overtaken', charts: [], moreId: 'more' };
+    const input = { charts: [makeChart('a', 'A')], favorites: NO_FAVORITES, overtaken };
+    const challenge = (given: Parameters<typeof buildLibraryCategories>[0]) =>
+      buildLibraryCategories(given).find(({ kind }) => kind === 'challenge')?.folders;
+    expect(challenge(input)).toEqual([overtaken]);
+    const recordOf = (): BestRecord => ({ lamp: 'EASY', missCount: 1 });
+    expect(labels(challenge({ ...input, recordOf }))).toEqual(['Overtaken', LABELS.almostThere]);
   });
 
   test("finds a chart tried from a rival's list in Favorites and Recent, and nowhere else", () => {
