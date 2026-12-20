@@ -16,6 +16,12 @@ export interface Play {
   assisted?: boolean;
   hidden?: boolean;
   unranked?: string;
+  /** The gauge picked, the one the play ended on, and its value then. */
+  gaugePick?: string;
+  gaugeType?: string;
+  gaugeFinal?: number;
+  /** Whether the play was given up before its last note. */
+  givenUp?: boolean;
 }
 
 /** Players, charts and plays put straight into the test database, past the submission's checks. */
@@ -53,22 +59,31 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
   /** Stores a play, and the personal best it makes unless it is one that moves none. */
   async function addPlay(player: Player, fingerprint: string, play: Play) {
     const { ex, lamp = 'FAILED', at = 1, ruleset = 'lr2', assisted = false, hidden = false, unranked = null } = play;
+    const { gaugePick = 'GROOVE', gaugeType = 'GROOVE', gaugeFinal = null, givenUp = false } = play;
     const id = `score-${(scores += 1)}`;
     const rank = clearLampRank(lamp);
     await env()
       .DB.prepare(
         `insert into score (id, submission_id, user_id, chart_fingerprint, play_fingerprint, played_ruleset, gauge, assisted,
        assist_flags, verification, server_engine, replay_key, hidden, unranked, created_at, updated_at)
-     values (?1, ?1, ?2, ?3, 'p', ?4, 'GROOVE', ?5, '[]', 'L4', 'e', 'r', ?6, ?7, ?8, ?8)`,
+     values (?1, ?1, ?2, ?3, 'p', ?4, ?9, ?5, '[]', 'L4', 'e', 'r', ?6, ?7, ?8, ?8)`,
       )
-      .bind(id, player.userId, fingerprint, ruleset, assisted ? 1 : 0, hidden ? 1 : 0, unranked, at)
+      .bind(id, player.userId, fingerprint, ruleset, assisted ? 1 : 0, hidden ? 1 : 0, unranked, at, gaugePick)
       .run();
     await env()
       .DB.prepare(
         `insert into score_result (score_id, ruleset, ruleset_revision, ex_score, note_count, clear_lamp, miss_count,
-       max_combo, gauge_type, judges) values (?, ?, '1', ?, 1, ?, 5, 0, 'GROOVE', '{}')`,
+       max_combo, gauge_type, gauge_final, judges) values (?, ?, '1', ?, 2, ?, 5, 0, ?, ?, ?)`,
       )
-      .bind(id, ruleset, ex, rank)
+      .bind(
+        id,
+        ruleset,
+        ex,
+        rank,
+        gaugeType,
+        gaugeFinal,
+        JSON.stringify({ pgreat: 1, great: 0, good: 0, bad: 0, poor: givenUp ? 0 : 1, emptyPoor: 3 }),
+      )
       .run();
     if (hidden || unranked !== null) return;
     await env()
