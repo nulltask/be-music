@@ -310,6 +310,23 @@ export const nearChartsResponse = v.object({
   nextCursor: chartPageResponse.entries.nextCursor,
 });
 
+export const opponentsQuery = v.object({ ruleset: rulesetSchema });
+
+export const opponentsResponse = v.object({
+  opponents: v.array(
+    v.object({
+      ...player.entries,
+      anonymous: v.boolean(),
+      avatarUrl: v.string(),
+      exScore: described(v.pipe(v.number(), v.integer()), 'Their best EX score.'),
+      scoreId: described(v.string(), 'The play that set it; `GET /scores/{id}/replay` reads its replay.'),
+      clearLamp,
+      rival: described(v.boolean(), 'Whether I have them as a rival.'),
+      above: described(v.boolean(), 'Whether they hold the place above mine.'),
+    }),
+  ),
+});
+
 export const chartOffersBody = v.object({
   chartFingerprints: described(
     v.pipe(v.array(v.string()), v.maxLength(MAX_BINDING_FINGERPRINTS)),
