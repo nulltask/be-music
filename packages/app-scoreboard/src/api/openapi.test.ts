@@ -28,6 +28,7 @@ describe('OpenAPI document', () => {
       '/me/blocks',
       '/me/blocks/{handle}',
       '/me/events',
+      '/me/near',
       '/me/overtaken',
       '/me/rivals',
       '/me/rivals/{handle}',

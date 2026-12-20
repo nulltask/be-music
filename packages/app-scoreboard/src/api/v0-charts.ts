@@ -3,11 +3,21 @@ import { describeRoute, resolver, validator } from 'hono-openapi';
 import { bindingFingerprints } from '@be-music/registry-schema';
 import type { AppEnv } from '../app.ts';
 import { loadChartSummaries } from '../chart-summaries.ts';
+import { listNearCharts, NEAR_CLEAR_PERCENT, NEAR_RANK_PERCENT } from '../near.ts';
 import { registryChartEntries } from '../registry.ts';
+import { decodeChartCursor } from '../rival-charts.ts';
 import { limitListReads, rateLimited } from './list-limit.ts';
-import { chartOffersBody, chartOffersResponse, chartSummariesBody, chartSummariesResponse } from './schemas.ts';
+import {
+  chartOffersBody,
+  chartOffersResponse,
+  chartPageQuery,
+  chartSummariesBody,
+  chartSummariesResponse,
+  errorResponse,
+  nearChartsResponse,
+} from './schemas.ts';
 
-/** The routes of the version 0 API that take many charts at once, for the web player's select screen. */
+/** The routes of the version 0 API that answer for many charts at once, for the web player's select screen. */
 export function mountChartRoutes(v0: Hono<AppEnv>): void {
   v0.post(
     '/charts/offers',
@@ -61,6 +71,47 @@ export function mountChartRoutes(v0: Hono<AppEnv>): void {
         ...(userId === undefined ? {} : { userId }),
       });
       return c.json({ charts }, 200, { 'cache-control': 'private, no-store' });
+    },
+  );
+
+  v0.get(
+    '/me/near',
+    describeRoute({
+      tags: ['Charts'],
+      summary: 'Charts on which I am just short of a goal',
+      description: `Where a failed play of mine ended within ${NEAR_CLEAR_PERCENT} points of gauge of a clear, or the place above mine is within ${NEAR_RANK_PERCENT}% of the maximum EX score. Each chart once, the nearest first. From my unassisted plays under one ruleset. A place is told only on a public chart.`,
+      responses: {
+        200: {
+          description: 'A page of charts.',
+          content: { 'application/json': { schema: resolver(nearChartsResponse) } },
+        },
+        400: {
+          description: 'The query is invalid.',
+          content: { 'application/json': { schema: resolver(errorResponse(['invalid-cursor'])) } },
+        },
+        401: {
+          description: 'No session: sign in first (anonymously is enough).',
+          content: { 'application/json': { schema: resolver(errorResponse(['sign-in-required'])) } },
+        },
+        429: rateLimited,
+      },
+    }),
+    validator('query', chartPageQuery),
+    async (c) => {
+      const noStore = { 'cache-control': 'private, no-store' };
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401, noStore);
+      const limited = await limitListReads(c, userId);
+      if (limited !== undefined) return limited;
+      const { ruleset, cursor, limit } = c.req.valid('query');
+      const after = cursor === undefined ? undefined : decodeChartCursor(cursor);
+      if (cursor !== undefined && after === undefined) return c.json({ error: 'invalid-cursor' }, 400, noStore);
+      const page = await listNearCharts(c.get('db'), userId, {
+        ruleset,
+        limit,
+        ...(after === undefined ? {} : { after }),
+      });
+      return c.json(page, 200, noStore);
     },
   );
 }

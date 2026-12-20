@@ -240,7 +240,7 @@ const chartBest = {
   missCount: described(v.pipe(v.number(), v.integer()), 'Fewest BP.'),
 };
 
-const listedChart = v.object({
+const chartFacts = {
   chartFingerprint: described(v.string(), 'Chart fingerprint (`bmfp0:…`), the ranking key.'),
   title: v.nullable(v.string()),
   subtitle: v.nullable(v.string()),
@@ -250,6 +250,10 @@ const listedChart = v.object({
   difficulty: described(v.nullable(v.number()), '1 BEGINNER to 5 INSANE.'),
   laneMode: v.nullable(v.string()),
   noteCount: v.pipe(v.number(), v.integer()),
+};
+
+const listedChart = v.object({
+  ...chartFacts,
   mine: described(v.nullable(v.object(chartBest)), 'My unassisted bests; null when I have none.'),
   rival: described(v.object({ ...player.entries, ...chartBest }), 'The rival and their unassisted bests.'),
   at: v.optional(
@@ -280,6 +284,30 @@ export const rivalChartsQuery = v.object({
 export const chartPageResponse = v.object({
   items: v.array(listedChart),
   nextCursor: described(v.nullable(v.string()), 'The cursor of the next page; null on the last.'),
+});
+
+const nearChart = v.object({
+  ...chartFacts,
+  mine: described(v.object(chartBest), 'My unassisted bests.'),
+  near: described(
+    v.variant('kind', [
+      v.object({
+        kind: v.literal('clear'),
+        gauge: described(v.number(), 'How much more gauge my best failed play needed to clear, in percent.'),
+      }),
+      v.object({
+        kind: v.literal('rank'),
+        rank: described(v.pipe(v.number(), v.integer()), 'The next place above mine.'),
+        points: described(v.pipe(v.number(), v.integer()), 'The EX score to add to share that place.'),
+      }),
+    ]),
+    'What I am just short of; a clear when both apply.',
+  ),
+});
+
+export const nearChartsResponse = v.object({
+  items: v.array(nearChart),
+  nextCursor: chartPageResponse.entries.nextCursor,
 });
 
 export const chartOffersBody = v.object({
