@@ -104,6 +104,8 @@ export interface LibraryFoldersInput {
   readonly overtaken?: LibraryCategorySources['overtaken'];
   /** Adds what the Scoreboard says the player is near to Almost there (`RivalCharts.near`). */
   readonly near?: LibraryCategorySources['near'];
+  /** The library's charts nobody cleared, full-comboed or played (`UnachievedCharts.folder`). */
+  readonly unachieved?: LibraryCategorySources['unachieved'];
   /** The select screen's Registry search, listed after a search's library results (`RegistrySearch`). */
   readonly registrySearch?: LibraryCategorySources['registrySearch'];
   /**
@@ -153,6 +155,7 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       ...(input.rivals === undefined ? {} : { rivals: input.rivals }),
       ...(input.overtaken === undefined ? {} : { overtaken: input.overtaken }),
       ...(input.near === undefined ? {} : { near: input.near }),
+      ...(input.unachieved === undefined ? {} : { unachieved: input.unachieved }),
       ...(input.registrySearch === undefined ? {} : { registrySearch: input.registrySearch }),
       labels: input.copy,
     },

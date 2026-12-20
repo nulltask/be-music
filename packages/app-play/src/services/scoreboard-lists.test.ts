@@ -208,11 +208,12 @@ describe('fetchChartSummaries', () => {
         {
           players: 3,
           clearedPlayers: 2,
+          fullComboPlayers: 1,
           myRank: 2,
           rivals: [{ handle: 'a', displayName: 'Ann', exScore: 9, clearLamp: 4 }],
         },
       ],
-      [fingerprint(1), { players: 1, clearedPlayers: 0, rivals: [] }],
+      [fingerprint(1), { players: 1, clearedPlayers: 0, fullComboPlayers: 0, rivals: [] }],
     ]);
   });
 });
