@@ -115,6 +115,7 @@ import { isDroppedArchive, sortDroppedArchives } from './drop-archives.ts';
 import { LibraryRefresh } from './library-refresh.ts';
 import type { LibraryLoadOrigin, LibraryServiceOptions } from './library-options.ts';
 import { RivalCharts } from './rival-charts.ts';
+import { UnachievedCharts } from './unachieved-charts.ts';
 
 const dropLog = logger('drop');
 
@@ -147,6 +148,8 @@ export class LibraryService {
   public readonly kept = new RegistryKeptCharts(this.catalogCharts, () => this.relistCourseFolders());
   /** The charts the player and their Scoreboard rivals are compared on, a folder per rival. */
   public readonly rivals: RivalCharts;
+  /** The charts of the library nobody achieved yet. */
+  public readonly unachieved: UnachievedCharts;
   /** The Registry chart a chart of a release opened by its link was loaded from, by its id (`releaseChartRowIds`). */
   private readonly recentIds = new Map<string, string>();
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
@@ -237,14 +240,18 @@ export class LibraryService {
     this.elements = options.elements;
     this.resolveChartHashes = options.resolveChartHashes;
     this.courseMaker = options.courseMaker;
-    this.rivals = new RivalCharts({
-      catalog: this.catalogCharts,
-      charts: () => this.collection.charts,
+    const lists = {
       ruleset: options.judgeRuleset ?? (() => 'lr2'),
       bestRecord: options.bestRecord ?? (() => undefined),
       relist: () => void this.relistCourseFolders().catch((error) => dropLog.warn('relist failed', error)),
-      warn: (message, error) => dropLog.warn(message, error),
+      warn: (message: string, error: unknown) => dropLog.warn(message, error),
+    };
+    this.rivals = new RivalCharts({
+      ...lists,
+      catalog: this.catalogCharts,
+      charts: () => this.collection.charts,
     });
+    this.unachieved = new UnachievedCharts(lists);
     this.bemuseSongs = new BemuseSongExtrasRegistry(options.bemuseReplayGain);
     this.selectView = options.selectView;
     this.showing = options.showing;
@@ -856,6 +863,7 @@ export class LibraryService {
       rivals: this.rivals.folders(),
       overtaken: this.rivals.overtaken(),
       near: (own) => this.rivals.near(own),
+      unachieved: (charts) => this.unachieved.folder(charts),
       ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
       tableFolders: this.tableCharts.folders(
         lookup,

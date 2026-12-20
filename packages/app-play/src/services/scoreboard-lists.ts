@@ -231,6 +231,7 @@ export async function fetchChartOffers(
 export interface ChartSummary {
   readonly players: number;
   readonly clearedPlayers: number;
+  readonly fullComboPlayers?: number;
   /** The signed-in player's place among {@link players}. */
   readonly myRank?: number;
   /** The player's rivals with the best EX scores on the chart, the best first. */
@@ -261,11 +262,12 @@ export async function fetchChartSummaries(
     );
     const charts = recordOf(body.charts);
     for (const fingerprint of chartFingerprints) {
-      const { players, clearedPlayers, myRank, rivals } = recordOf(charts[fingerprint]);
+      const { players, clearedPlayers, fullComboPlayers, myRank, rivals } = recordOf(charts[fingerprint]);
       if (typeof players !== 'number' || typeof clearedPlayers !== 'number') continue;
       found.set(fingerprint, {
         players,
         clearedPlayers,
+        ...(typeof fullComboPlayers === 'number' ? { fullComboPlayers } : {}),
         ...(typeof myRank === 'number' ? { myRank } : {}),
         rivals: (Array.isArray(rivals) ? rivals : []).flatMap((item: unknown) => {
           const { handle, displayName } = recordOf(item);

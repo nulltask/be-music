@@ -292,10 +292,12 @@ export class PlayApp {
     bestEXScore: (chartEntry) => this.records.peekChartBestRecord(chartEntry)?.exScore,
     accountRead: (account) => {
       this.library.rivals.setPlayer(account?.handle);
+      this.library.unachieved.setPlayer(account?.handle);
       this.chartSummaries.setPlayer(account?.handle);
     },
     submitted: () => {
       this.library.rivals.submitted();
+      this.library.unachieved.submitted();
       this.chartSummaries.submitted();
     },
   });
@@ -1162,6 +1164,7 @@ export class PlayApp {
   /** Redraws the select screen in place with the records of the current judge ruleset, after it changed. */
   private refreshSelectRecords(): void {
     this.library.rivals.rulesetChanged();
+    this.library.unachieved.rulesetChanged();
     this.chartSummaries.rulesetChanged();
     this.selectView?.setLibrary(this.library.collection);
   }
