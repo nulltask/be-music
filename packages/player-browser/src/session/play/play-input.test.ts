@@ -223,7 +223,7 @@ describe('play pause and control keys', () => {
 });
 
 describe('START and SELECT in a play', () => {
-  const up = (code: string, overrides: Partial<KeyboardEvent> = {}) => ({ ...key(code, overrides) }) as KeyboardEvent;
+  const up = (code: string, overrides: Partial<KeyboardEvent> = {}) => key(code, overrides);
   const release = (play: PlaySession, code: string, timeStamp = 0) =>
     trackPlayKey(play, 'up', up(code, { timeStamp } as Partial<KeyboardEvent>));
 

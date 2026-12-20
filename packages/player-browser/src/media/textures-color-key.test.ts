@@ -110,13 +110,13 @@ test.each(['bmp', 'jpg'])(
 /** A WebP header of the given first chunk, enough for the alpha check; the decoder is stubbed. */
 function webP(chunk: 'VP8 ' | 'VP8L' | 'VP8X', alpha: boolean): Uint8Array {
   const bytes = new Uint8Array(30);
-  bytes.set([...'RIFF'].map((c) => c.charCodeAt(0)));
+  bytes.set(Array.from('RIFF', (c) => c.charCodeAt(0)));
   bytes.set(
-    [...'WEBP'].map((c) => c.charCodeAt(0)),
+    Array.from('WEBP', (c) => c.charCodeAt(0)),
     8,
   );
   bytes.set(
-    [...chunk].map((c) => c.charCodeAt(0)),
+    Array.from(chunk, (c) => c.charCodeAt(0)),
     12,
   );
   if (chunk === 'VP8L') {

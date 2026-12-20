@@ -128,7 +128,10 @@ function referencePermutation(notes: readonly SRandomNote[], draw: number): numb
     }
   };
   let count = 0;
-  if (!impossible) visit((permutation) => void (valid(permutation) && (count += 1)));
+  if (!impossible)
+    visit((permutation) => {
+      if (valid(permutation)) count += 1;
+    });
   if (count === 0) return Array.from({ length: 9 }, (_, index) => (draw < 0.5 ? index : 8 - index));
   let remaining = Math.floor(draw * count);
   let selected: number[] = [];

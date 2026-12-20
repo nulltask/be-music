@@ -297,6 +297,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Node 26 warns on every read of `globalThis.localStorage` without `--localstorage-file`; the browser code under test
+    // reads it to see whether storage exists. Turning Web Storage off leaves it undefined, as it already was, but quiet.
+    execArgv: ['--no-webstorage'],
     // Many engine tests wait on the wall clock (input scheduled in real time) rather than compute, so on CI's few cores
     // more workers than cores keep them overlapping instead of queueing behind each other.
     ...(process.env.CI === 'true' ? { maxWorkers: '200%' } : {}),

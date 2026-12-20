@@ -94,7 +94,7 @@ describe('reading the offer', () => {
       updatedAt: '2026-12-01T00:00:00.000Z',
       entries: [{ ...entryOf(1), position: 0 }],
     };
-    const doFetch = vi.fn(async (input: RequestInfo | URL) => {
+    const doFetch = vi.fn(async (input: string | URL) => {
       const url = String(input);
       if (url === `${origin}/v0/discover/packages?limit=50`) return json({ items: [], nextCursor: null });
       if (url === `${origin}/v0/catalogs/package/${packageId}`) return json(catalog);

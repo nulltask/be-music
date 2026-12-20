@@ -29,8 +29,8 @@ const TEXT = {
  * changes until the player presses a button.
  */
 export function createRegistryCoursePanel(actions: {
-  update(offer: RegistryCourseOffer): Promise<void>;
-  remove(offer: RegistryCourseOffer): Promise<void>;
+  update: (offer: RegistryCourseOffer) => Promise<void>;
+  remove: (offer: RegistryCourseOffer) => Promise<void>;
 }) {
   const card = document.createElement('aside');
   card.id = 'registry-course';

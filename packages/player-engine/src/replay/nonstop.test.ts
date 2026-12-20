@@ -53,6 +53,7 @@ async function playStitched(miss: (index: number) => boolean = () => false) {
   const stitched = stitch();
   let replay: BeMusicReplay | undefined;
   await manualPlay(stitched.chart, {
+    writeOutput: () => undefined,
     speed: 16,
     leadInMs: 0,
     audio: false,
@@ -152,6 +153,7 @@ describe('NONSTOP replays', () => {
     const inputs = presses(stitched.chart, () => false).map((input) => ({ ...input, timeUs: input.timeUs + 12_000 }));
     let replay: BeMusicReplay | undefined;
     const summary = await manualPlay(stitched.chart, {
+      writeOutput: () => undefined,
       speed: 16,
       leadInMs: 0,
       audio: false,

@@ -1000,10 +1000,13 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.resolveChart', {
     run: (fixtures) => {
       const resolved = chartAPI.resolveChart(fixtures.sampleBmsJSON, { chartPath: 'sample.bms' });
+      // Reads the lazily built lists, which are what the case measures.
+      /* eslint-disable no-unused-expressions */
       resolved.notes;
       resolved.mines;
       resolved.invisibleNotes;
       resolved.sampleTriggers;
+      /* eslint-enable no-unused-expressions */
     },
   });
   define('chart-model.countScoredNotes', {

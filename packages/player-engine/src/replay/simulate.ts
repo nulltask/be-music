@@ -26,7 +26,6 @@ import {
   ignoresLateLongNoteHeadBad,
   hasHellChargeTicks,
   isBackSpinScratch,
-  type RulesetLongNoteMode,
   noteLateReachUs,
   addHCNPassing,
   judgeWindowLateReachUs,
