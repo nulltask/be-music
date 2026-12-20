@@ -27,8 +27,8 @@ test('keeps a Bemuse server bar in place while its charts load', async ({ player
       'be-music.built-in-skin': 'native',
       'be-music.bemuse-server-urls': JSON.stringify([`${server}/index.json`]),
     });
-    // The built-in screen lists the servers under Sources › Bemuse.
-    await player.openPath(['Sources', 'Bemuse']);
+    // The built-in screen lists the servers under Added from › Folders and servers › Bemuse.
+    await player.openPath(['Added from', 'Folders and servers', 'Bemuse']);
     await player.cursorTo((bar) => bar.kind === 'folder' && bar.title === title, title);
     await expect(row).toBeDisabled();
     await expect(row).toHaveCSS('opacity', '0.45');

@@ -427,6 +427,36 @@ describe('createBrowseState', () => {
   });
 });
 
+describe('a folder that says something of its charts', () => {
+  const charts = [makeChart('a', 'Reg/a'), makeChart('b', 'Reg/b')];
+  const libraryOf = (listed: typeof charts): Library => ({
+    charts,
+    rootFolders: [
+      { label: 'Near', charts: listed, ordered: true, emptyLabel: 'None', chartNotes: new Map([['a', '1 to AAA']]) },
+    ],
+  });
+  const opened = (library: Library) => run(library, createBrowseState(), { type: 'open' });
+
+  test("puts its note on the chart's entry, in that folder only", () => {
+    const library = libraryOf(charts);
+    expect(browseEntries(library, opened(library))).toEqual([
+      { kind: 'chart', chart: charts[0], note: '1 to AAA' },
+      { kind: 'chart', chart: charts[1] },
+    ]);
+  });
+
+  test('says that it has nothing to list on a disabled bar, and goes back up', () => {
+    const library = libraryOf([]);
+    const state = opened(library);
+    expect(browseEntries(library, state)).toMatchObject([
+      { kind: 'folder', folder: { label: 'None', kind: 'section', disabled: true } },
+    ]);
+    expect(run(library, state, { type: 'open' }).path).toHaveLength(1);
+    expect(run(library, state, { type: 'close' }).path).toHaveLength(0);
+    expect(browseEntries(library, run(library, state, { type: 'search', text: 'zzz' }))).toEqual([]);
+  });
+});
+
 describe('a folder read in parts', () => {
   const charts = Array.from({ length: 15 }, (_, index) =>
     makeChart(`n${index}`, `Reg/n${index}`, { title: `${15 - index}` }),

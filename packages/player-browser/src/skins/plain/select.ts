@@ -462,7 +462,7 @@ function drawRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 12, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY, { size: 12, weight: 700, maxWidth: w - 300, nowMs });
-  text(ctx, chartFactsLine(chartEntry, facts), x + w - 12, midY, {
+  text(ctx, chartFactsLine(entry, facts), x + w - 12, midY, {
     size: 11,
     color: dim,
     align: 'right',
@@ -504,7 +504,7 @@ function drawPortraitRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 13, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY - 8, { size: 13, weight: 700, maxWidth: textW, nowMs });
-  text(ctx, chartFactsLine(chartEntry, facts), x + 44, midY + 9, {
+  text(ctx, chartFactsLine(entry, facts), x + 44, midY + 9, {
     size: 10,
     color: dim,
     maxWidth: textW,
@@ -543,10 +543,18 @@ const AVAILABILITY_LABELS = {
   unsupported: 'NOT SUPPORTED',
 } as const;
 
-/** A chart bar's facts: its notes, length and BPM, after whether it can be played when it is not at hand. */
-function chartFactsLine(chartEntry: LibraryChart, facts: ReturnType<typeof resolveChartRowFacts>): string {
-  const line = `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`;
-  const { availability } = chartEntry;
+/**
+ * A chart bar's facts: its notes, length and BPM, or what its folder says of it (the card has the facts), after whether
+ * it can be played when it is not at hand.
+ */
+function chartFactsLine(
+  { chart, note }: Extract<LibraryEntry, { kind: 'chart' }>,
+  facts: ReturnType<typeof resolveChartRowFacts>,
+): string {
+  const line =
+    note ??
+    `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`;
+  const { availability } = chart;
   if (availability === undefined) return line;
   const label = AVAILABILITY_LABELS[availability];
   return availability === 'online' || availability === 'trial' ? `${label}   ${line}` : label;

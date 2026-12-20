@@ -27,8 +27,8 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
     label: 'Team',
     drawing: svg`<path d="M18 21a8 8 0 0 0-16 0" /><circle cx="10" cy="8" r="5" /><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />`,
   },
-  // The built-in screen's categories: Lucide's library-big, star, history, chart-no-axes-column, users-round,
-  // hard-drive, trophy, list-ordered and compass.
+  // The built-in screen's categories: Lucide's library-big, star, history, target, chart-no-axes-column,
+  // folder-input, users-round, hard-drive, trophy, list-ordered and compass.
   library: {
     label: 'Library',
     drawing: svg`<rect width="8" height="18" x="3" y="3" rx="1" /><path d="M7 3v18" /><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" />`,
@@ -41,16 +41,24 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
     label: 'Recent',
     drawing: svg`<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" />`,
   },
+  challenge: {
+    label: 'Challenges',
+    drawing: svg`<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />`,
+  },
   level: {
     label: 'Level',
     drawing: svg`<path d="M12 16v5" /><path d="M16 14v7" /><path d="M20 10v11" /><path d="M8 18v3" /><path d="M4 20v1" />`,
+  },
+  origins: {
+    label: 'Added from',
+    drawing: svg`<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-1" /><path d="M2 13h10" /><path d="m9 16 3-3-3-3" />`,
   },
   creators: {
     label: 'Creators',
     drawing: svg`<path d="M18 21a8 8 0 0 0-16 0" /><circle cx="10" cy="8" r="5" /><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />`,
   },
   sources: {
-    label: 'Sources',
+    label: 'Folders and servers',
     drawing: svg`<line x1="22" x2="2" y1="12" y2="12" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /><line x1="6" x2="6.01" y1="16" y2="16" /><line x1="10" x2="10.01" y1="16" y2="16" />`,
   },
   records: {
