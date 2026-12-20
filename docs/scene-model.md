@@ -50,10 +50,10 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   nearest first whatever the sort (`nearGoalFolder`): the next DJ rank, within 1% of the highest EX score, or else a
   FULL COMBO, on a cleared chart with at most 3 BP. Each chart's bar says which goal and what is missing
   (`LibraryFolder.chartNotes`, a chart entry's `note`), and a list with none says so (`emptyLabel`). A best record keeps
-  no final gauge, so how near a play came to another clear lamp is unknown. The limits are Be-Music's own. Difficulty tables and Courses list the
-  host's folders as given (`LibraryCategorySources`), and so does Added from, which holds the Packages, the Creators,
-  and the Folders and servers. The root lists Library, Favorites, Recent, Challenges, Level, Difficulty tables, Courses,
-  Records, Added from and Discover the Registry in that order, each only when it lists something, Library always.
+  no final gauge, so how near a play came to another clear lamp is unknown. The limits are Be-Music's own. Rivals, Difficulty tables and Courses
+  list the host's folders as given (`LibraryCategorySources`), and so does Added from, which holds the Packages, the Creators,
+  and the Folders and servers. The root lists Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables,
+  Courses, Records, Added from and Discover the Registry in that order, each only when it lists something, Library always.
 - **Availability.** A chart's `availability` says whether one that is not a file at hand can be played: `online`, a chart
   of the library read from a server as it is played; `trial`, a Registry chart tried; `candidates`, a difficulty
   table's chart several Registry releases deliver; `looking`, one the Registry is being asked for; `unresolved`, one
