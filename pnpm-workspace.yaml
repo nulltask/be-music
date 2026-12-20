@@ -7,7 +7,7 @@ allowBuilds:
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vitest: 5.1.2
-  vite-plus: 1.10.0
+  vite-plus: 1.11.0
   '@vitest/browser-playwright': 5.1.2
   '@vitest/coverage-v8': 5.1.2
 minimumReleaseAgeExclude:
