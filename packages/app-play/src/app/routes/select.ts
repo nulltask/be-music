@@ -22,10 +22,12 @@ import {
   type SelectSceneKit,
   type SelectStartEntry,
   type ControlSettings,
+  type ScoreboardSortSource,
 } from '@be-music/player-browser/host';
 import {
   canStartChart,
   canStartCourse,
+  isScoreboardSort,
   resolveLibraryChartPlayVariant,
   type BrowseSnapshot,
   type LibraryChart,
@@ -154,6 +156,8 @@ export interface SelectRouteDeps {
    * their own (every family but beatoraja).
    */
   readonly chartSummaries: Pick<ChartSummaries, 'around' | 'lookup'>;
+  /** The built-in screen's orders by the Scoreboard's records. */
+  readonly scoreboardSorts: ScoreboardSortSource;
   readonly replaySlots: Pick<ReplaySlotService, 'exists' | 'targetOf'>;
   readonly replaySlotsPanel: Pick<ReplaySlotsPanel, 'showSelect'>;
   /** Plays a bar's replay slot (`ReplayRoute.startReplayFromSlot`); returns whether a play starts. */
@@ -205,12 +209,14 @@ export class SelectRoute {
   private readonly preloadOnLaunch: SelectRouteDeps['preloadOnLaunch'];
   private readonly pickPracticeBars: SelectRouteDeps['pickPracticeBars'];
   private readonly chartSummaries: SelectRouteDeps['chartSummaries'];
+  private readonly scoreboardSorts: SelectRouteDeps['scoreboardSorts'];
   private readonly replaySlots: SelectRouteDeps['replaySlots'];
   private readonly replaySlotsPanel: SelectRouteDeps['replaySlotsPanel'];
   private readonly startReplayFromSlot: SelectRouteDeps['startReplayFromSlot'];
 
   public constructor(deps: SelectRouteDeps) {
     this.chartSummaries = deps.chartSummaries;
+    this.scoreboardSorts = deps.scoreboardSorts;
     this.replaySlots = deps.replaySlots;
     this.replaySlotsPanel = deps.replaySlotsPanel;
     this.startReplayFromSlot = deps.startReplayFromSlot;
@@ -323,6 +329,12 @@ export class SelectRoute {
     }
     // The screen starts from the play options in force (two-way sync: the screen's own edits come back through
     // `on.playOptions` below; the Options dialog's edits push through `setPlayOptions`).
+    if (kit.family !== 'built-in' && isScoreboardSort(this.playOptions.current.sort)) {
+      // Only the built-in screen has these orders: the others list the library's, and the Options dialog says so.
+      this.playOptions.update({ sort: 'OFF' });
+      this.guiState.sort = 'OFF';
+      this.optionsDialog.refreshPlayOptionControllers();
+    }
     const playOptions = this.playOptions.current;
     this.recordConsequenceShown = this.optionsDialog.refreshRecordConsequence();
     // The select session plays through the audio service; its decide jingle plays out through the decide screen into
@@ -344,6 +356,7 @@ export class SelectRoute {
       sounds,
       audio: this.audio,
       courseMaker: this.courseMaker.maker,
+      scoreboardSorts: this.scoreboardSorts,
       on: {
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
