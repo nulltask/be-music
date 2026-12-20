@@ -272,3 +272,12 @@ test('identifies pedal lanes without reinterpreting PMS or double play', () => {
   second.events.push(event(2, '21', '01'));
   expect(detectFootPedal(second, '14')).toBeUndefined();
 });
+
+test('recorded pedal and scratch modes take priority over live channel 26 detection', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(resolveChart(chart, { recordedLaneMode: '5 KEY DP' }).footPedalChannel).toBeUndefined();
+  chart.bms.channel26Role = 'scratch';
+  expect(detectFootPedal(chart, '10', 'pedal.bms')).toBeUndefined();
+  expect(resolveChart(chart).footPedalChannel).toBeUndefined();
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+});

@@ -50,7 +50,9 @@ function position(event: BeMusicEvent) {
 // note at the same position without changing ordinary same-lane replacement.
 export function applyKaleidBeatLayout(chart: BeMusicJSON, path?: string) {
   if (chart.sourceFormat !== 'bms') return;
+  // The 1.0.4 FHD skin shows a second scratch unless #PLAYER 3 enables the pedal.
   const channels = new Set(chart.events.map((e) => e.channel));
+  if (chart.bms.player !== 3 && (channels.has('26') || channels.has('66'))) chart.bms.channel26Role = 'scratch';
   if (
     !/\.pms$/i.test(path ?? '') &&
     ['11', '12', '13', '14', '15', '16', '17', '18', '19'].every((c) => channels.has(c)) &&
