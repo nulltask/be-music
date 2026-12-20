@@ -68,7 +68,7 @@ export function decodeChartCursor(text: string): Cursor | undefined {
 
 /** The stored ranks of the lamps that count as a clear, as a JSON array for `json_each`. */
 const CLEARED = JSON.stringify(CLEAR_LAMPS.filter((lamp) => compareClearLamps(lamp, 'FAILED') > 0).map(clearLampRank));
-const isCleared = (lamp: SQL): SQL => sql`${lamp} in (select value from json_each(${CLEARED}))`;
+export const isCleared = (lamp: SQL): SQL => sql`${lamp} in (select value from json_each(${CLEARED}))`;
 
 /** A view's condition and order: two ascending values, and the time its rows carry. */
 function viewQuery(view: RivalChartView): { where: SQL; first: SQL; second: SQL; at: SQL } {

@@ -5990,6 +5990,188 @@
         }
       }
     },
+    "/charts/summaries": {
+      "post": {
+        "operationId": "postChartsSummaries",
+        "tags": [
+          "Charts"
+        ],
+        "summary": "What the Scoreboard says of many charts",
+        "description": "How many players have a record on each chart, how many cleared it, and, signed in, my rank and my rivals’ bests: unassisted records under one ruleset. Reads only: it is a POST because the fingerprints do not fit in a URL.",
+        "responses": {
+          "200": {
+            "description": "The summaries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "charts": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "players": {
+                            "type": "integer",
+                            "description": "Players with an unassisted record, guests included."
+                          },
+                          "clearedPlayers": {
+                            "type": "integer",
+                            "description": "How many of them cleared the chart."
+                          },
+                          "fullComboPlayers": {
+                            "type": "integer",
+                            "description": "How many of them have a FULL COMBO or better."
+                          },
+                          "myRank": {
+                            "type": "integer",
+                            "description": "My place by EX score among them; left out when I have no record."
+                          },
+                          "rivals": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "handle": {
+                                  "type": "string"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "exScore": {
+                                  "type": "integer",
+                                  "description": "Best EX score."
+                                },
+                                "clearLamp": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "Clear lamp, by its stored rank: 0 NO PLAY, 1 FAILED, 2 ASSIST EASY, 3 EASY, 4 CLEAR, 5 HARD, 6 EX HARD, 7 FULL COMBO, 8 PERFECT, 9 MAX, 10 LIGHT ASSIST EASY. Ranks are append-only, not an order: LIGHT ASSIST EASY sits between ASSIST EASY and EASY."
+                                },
+                                "missCount": {
+                                  "type": "integer",
+                                  "description": "Fewest BP."
+                                }
+                              },
+                              "required": [
+                                "handle",
+                                "displayName",
+                                "exScore",
+                                "clearLamp",
+                                "missCount"
+                              ]
+                            },
+                            "description": "My rivals with the best EX scores, three at most. Only when signed in."
+                          }
+                        },
+                        "required": [
+                          "players",
+                          "clearedPlayers",
+                          "fullComboPlayers"
+                        ]
+                      },
+                      "description": "By chart fingerprint. A chart with no record is left out, and so is one not listed yet that I have no record on. Until a chart is listed, I alone am counted."
+                    }
+                  },
+                  "required": [
+                    "charts"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "data": {}
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reads; retry after `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "rate-limited"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ruleset": {
+                    "enum": [
+                      "lr2",
+                      "beatoraja",
+                      "____"
+                    ],
+                    "type": "string",
+                    "description": "Ruleset the figures are simulated under."
+                  },
+                  "chartFingerprints": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "description": "The charts to summarize, by chart fingerprint."
+                  }
+                },
+                "required": [
+                  "ruleset",
+                  "chartFingerprints"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/tables": {
       "get": {
         "operationId": "getTables",
