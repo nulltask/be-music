@@ -34,6 +34,7 @@ export {
   _____RANK_LABELS,
   resolveDisplayedPoor,
   resolve____RankIndexFromScore,
+  resolveNext____Rank,
   resolve____RankLabel,
   resolveLR2MoneyScore,
   type ____RankLabel,

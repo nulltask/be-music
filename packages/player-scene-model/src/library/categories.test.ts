@@ -37,34 +37,37 @@ describe('buildLibraryCategories', () => {
       sources: [folder('Local')],
       courses: [makeCourseFolder('MY DAN', [makeCourse('dan')])],
       explore: { newest: { charts: [makeChart('new', 'Be-Music Registry/N')] } },
-      lampOf: () => 'HARD',
+      recordOf: () => ({ lamp: 'HARD', missCount: 2 }),
     });
     expect(labels(root)).toEqual([
       LABELS.library,
       LABELS.favorites,
       LABELS.recent,
+      LABELS.challenge,
       LABELS.level,
       LABELS.tables,
-      LABELS.packages,
-      LABELS.creators,
-      LABELS.sources,
-      LABELS.records,
       LABELS.courses,
+      LABELS.records,
+      LABELS.origins,
       LABELS.explore,
     ]);
     expect(root.map((category) => category.kind)).toEqual([
       'library',
       'favorites',
       'recent',
+      'challenge',
       'level',
       'difficulty-table',
-      'package',
-      'creators',
-      'sources',
-      'records',
       'courses',
+      'records',
+      'origins',
       'explore',
     ]);
+    const inside = (kind: LibraryFolder['kind']) => root.find((folder) => folder.kind === kind)?.folders;
+    expect(labels(inside('origins'))).toEqual([LABELS.packages, LABELS.creators, LABELS.sources]);
+    expect(inside('origins')?.map((folder) => folder.kind)).toEqual(['package', 'creators', 'sources']);
+    expect(labels(inside('challenge'))).toEqual([LABELS.almostThere]);
+    expect(inside('challenge')?.[0]?.charts.length).toBeGreaterThan(0);
   });
 
   test('lists the courses played lately in a folder of their own in Recent, in their order', () => {
@@ -97,7 +100,7 @@ describe('buildLibraryCategories', () => {
       favorites: NO_FAVORITES,
       trialChartIds: new Set(['tried']),
       recentChartIds: ['tried'],
-      lampOf: () => undefined,
+      recordOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['kept']);
@@ -123,7 +126,7 @@ describe('buildLibraryCategories', () => {
         newest: { charts: newest },
       },
       recentChartIds: ['new-2'],
-      lampOf: () => undefined,
+      recordOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     const explore = byKind.get('explore');
@@ -192,7 +195,7 @@ describe('buildLibraryCategories', () => {
       explore: { newest: { charts: [offered] } },
       kept: [kept, sibling],
       recentChartIds: ['kept', 'owned', 'offered'],
-      lampOf: () => undefined,
+      recordOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     const favorites = byKind.get('favorites')?.folders;
@@ -223,7 +226,7 @@ describe('buildLibraryCategories', () => {
       // A difficulty table whose song list is read when its folder is opened.
       tables: [{ label: 'Table', kind: 'difficulty-table', charts: [], folders: [], moreId: 'table-songs:t' }],
     });
-    expect(labels(root)).toEqual([LABELS.library, LABELS.tables, LABELS.sources]);
+    expect(labels(root)).toEqual([LABELS.library, LABELS.tables, LABELS.origins]);
   });
 });
 
@@ -278,7 +281,7 @@ describe('the categories as a library root', () => {
     expect(browseEntries(library, state).map((entry) => (entry.kind === 'folder' ? entry.folder.label : ''))).toEqual([
       LABELS.library,
       LABELS.level,
-      LABELS.sources,
+      LABELS.origins,
     ]);
   });
 
@@ -302,19 +305,23 @@ describe('the categories as a library root', () => {
   });
 
   test('opens a folder from another tree where this one lists it', () => {
-    // A dropped folder, or a position saved on the LR2 screen: the chart folder Pack, under Sources here.
-    expect(locateLibraryFolder(library, ['Pack'])).toEqual([LABELS.sources, 'Pack']);
+    // A dropped folder, or a position saved on the LR2 screen: the chart folder Pack, under Added from here.
+    expect(locateLibraryFolder(library, ['Pack'])).toEqual([LABELS.origins, LABELS.sources, 'Pack']);
     expect(locateLibraryFolder(library, ['Other', 'Pack'])).toBeUndefined();
     expect(locateLibraryFolder(library, [])).toBeUndefined();
     const dropped = restoreBrowse(library, { folderPath: ['Pack'], cursors: [0, 1] }).state;
-    expect(dropped.path.map((folder) => folder.label)).toEqual([LABELS.sources, 'Pack']);
+    expect(dropped.path.map((folder) => folder.label)).toEqual([LABELS.origins, LABELS.sources, 'Pack']);
     expect(captureBrowse(library, dropped).focusKey).toBe('chart:a');
     const focused = restoreBrowse(library, { folderPath: ['Pack'], cursors: [0, 0], focusKey: 'chart:a' }).state;
-    expect(focused.path.map((folder) => folder.label)).toEqual([LABELS.sources, 'Pack']);
+    expect(focused.path.map((folder) => folder.label)).toEqual([LABELS.origins, LABELS.sources, 'Pack']);
     expect(captureBrowse(library, focused).focusKey).toBe('chart:a');
     // And back: the LR2 tree lists Pack at its root.
     const lr2: Library = { charts };
-    const back = restoreBrowse(lr2, { folderPath: [LABELS.sources, 'Pack'], cursors: [0, 0, 0], focusKey: 'chart:a' });
+    const back = restoreBrowse(lr2, {
+      folderPath: [LABELS.origins, LABELS.sources, 'Pack'],
+      cursors: [0, 0, 0, 0],
+      focusKey: 'chart:a',
+    });
     expect(back.state.path.map((folder) => folder.label)).toEqual(['Pack']);
   });
 

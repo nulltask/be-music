@@ -136,6 +136,8 @@ const DISABLED_ROW_ALPHA = 0.45;
  * columns, so its count takes what it needs up to this and the title gets the rest.
  */
 const ROW_COUNT_MAX_W = 150;
+/** The widest a row's note gets: what the folder says of the chart (`AAA まで 12 点`). */
+const ROW_NOTE_MAX_W = 150;
 const SLIDE_MS = 320;
 const INTRO_STAGGER_MS = 45;
 const RIVER_PARTICLES = 340;
@@ -1239,7 +1241,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       alpha,
     );
     const textW = Math.max(24, factsRight - factsW - 10 - textX);
-    const artist = chartEntry?.artist?.trim();
+    // What the folder says of the chart takes the artist's line: the card names the artist.
+    const note = entry.kind === 'chart' ? entry.note : undefined;
+    const artist = note ?? chartEntry?.artist?.trim();
     const title = addSynesthesiaText(frame.layer, browseEntryTitle(entry), textX, artist ? midY - 7 : midY, {
       size: 12,
       weight: active ? '500' : '300',
@@ -1255,8 +1259,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     if (artist) {
       addSynesthesiaText(frame.layer, artist, textX, midY + 8, {
         size: 10,
-        weight: '300',
-        fill: active ? SYN_MIST : SYN_DIM,
+        weight: note === undefined ? '300' : '500',
+        fill: note !== undefined ? SYN_FLARE : active ? SYN_MIST : SYN_DIM,
         fontFamily: SYN_TEXT_FONT,
         anchorY: 0.5,
         alpha,
@@ -1407,6 +1411,20 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         factsLeft -= 5;
       }
       factsLeft -= 6;
+    }
+    // What the folder says of the chart, whole before the facts whatever the title's length.
+    if (entry.kind === 'chart' && entry.note !== undefined) {
+      const note = addSynesthesiaText(frame.layer, entry.note, factsLeft - 4, midY, {
+        size: 10,
+        weight: '500',
+        fill: SYN_FLARE,
+        fontFamily: SYN_TEXT_FONT,
+        anchorX: 1,
+        anchorY: 0.5,
+        alpha,
+        maxWidth: ROW_NOTE_MAX_W,
+      });
+      factsLeft -= Math.min(ROW_NOTE_MAX_W, note.width) + 16;
     }
     const textX = drawSelectEntryMark(row, frame.layer, entry, rowX + (chartEntry ? ROW_TITLE_X : 34), midY, alpha);
     const title = addSynesthesiaText(frame.layer, browseEntryTitle(entry), textX, midY, {

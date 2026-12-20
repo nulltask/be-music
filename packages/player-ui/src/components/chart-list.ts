@@ -165,7 +165,7 @@ export class BeMusicChartListElement extends BeMusicElement {
                 ><span class="text"
                   ><strong>${browseEntryTitle(entry)}</strong
                   ><span class="muted"
-                    >${entry.kind === 'chart' ? (entry.chart.artist ?? '') : (browseEntryCount(entry) ?? '')}</span
+                    >${entry.kind === 'chart' ? [entry.note, entry.chart.artist].filter(Boolean).join(' · ') : (browseEntryCount(entry) ?? '')}</span
                   ></span
                 >
               </button>
