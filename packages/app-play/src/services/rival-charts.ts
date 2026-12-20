@@ -1,6 +1,7 @@
 // The select screen's Rivals folders (docs/scoreboard.md section 9): a folder per rival, each of the charts the player
-// and the rival are compared on; and the Overtaken folder of Challenges, the charts on which a rival passed them. A list is read as its folder is opened, a page at a time, and kept for a few minutes.
-// Nothing of it is stored: signing out forgets it all.
+// and the rival are compared on; and two folders of Challenges: Overtaken, the charts on which a rival passed them, and
+// the Scoreboard's part of Almost there, those on which they are near a clear or the place above. A list is read as its
+// folder is opened, a page at a time, and kept for a few minutes. Nothing of it is stored: signing out forgets it all.
 
 import type { BestRecord } from '@be-music/player-engine/records';
 import { clearLampAtRank, compareClearLamps } from '@be-music/player-engine/ruleset';
@@ -15,12 +16,14 @@ import { narrowedEntryRowId, type RegistryCatalogCharts } from './registry-catal
 import type { OfferedEntry } from './registry-offer.ts';
 import {
   fetchChartOffers,
+  fetchNearCharts,
   fetchOvertaken,
   fetchRivalCharts,
   fetchRivals,
   NotARivalError,
   rankedRuleset,
   RIVAL_VIEWS,
+  type NearChart,
   type RankedRulesetId,
   type Rival,
   type RivalChart,
@@ -53,6 +56,7 @@ export interface RivalChartsDeps {
   readonly readRivals?: () => Promise<Rival[]>;
   readonly readCharts?: typeof fetchRivalCharts;
   readonly readOvertaken?: typeof fetchOvertaken;
+  readonly readNear?: typeof fetchNearCharts;
   readonly readOffers?: typeof fetchChartOffers;
   readonly find?: (
     charts: readonly LibraryChart[],
@@ -61,12 +65,14 @@ export interface RivalChartsDeps {
   readonly seen?: Pick<OvertakenSeen, 'open'>;
 }
 
-/** What a list lists: a view of one rival's charts, or where any rival passed the player. */
-type ListView = RivalView | 'overtaken';
+/** What a list lists: a view of one rival's charts, where any rival passed the player, or where a goal is near. */
+type ListView = RivalView | 'overtaken' | 'near';
+
+type ListItem = RivalChart | NearChart;
 
 interface RivalList {
-  readonly paged: PagedList<RivalChart>;
-  /** The rival it is of; none for `overtaken`. */
+  readonly paged: PagedList<ListItem>;
+  /** The rival it is of; none for `overtaken` and `near`. */
   readonly handle?: string;
   readonly view: ListView;
   readonly ruleset: RankedRulesetId;
@@ -95,7 +101,11 @@ export function rivalLabels(rivals: readonly Rival[]): string[] {
  * chart cleared here is not cleared only by the rival, and one the rival no longer leads here is neither behind
  * nor overtaken.
  */
-export function rivalChartStands(view: ListView, item: RivalChart, record: BestRecord | undefined): boolean {
+export function rivalChartStands(
+  view: Exclude<ListView, 'near'>,
+  item: RivalChart,
+  record: BestRecord | undefined,
+): boolean {
   if (record === undefined || view === 'recent') return true;
   if (view === 'rival-cleared') return compareClearLamps(record.lamp, 'FAILED') <= 0;
   const gap = Math.max(record.exScore ?? 0, item.mine?.exScore ?? 0) - item.rival.exScore;
@@ -144,13 +154,41 @@ export function overtakenNote(
   return seenBefore !== undefined && (item.at ?? 0) > seenBefore ? `NEW · ${note}` : note;
 }
 
+/**
+ * What a row of Almost there says of a goal the Scoreboard knows, the player's record on this device counted in;
+ * `undefined` once that record has reached it.
+ */
+export function nearChartNote({ mine, near }: NearChart, record: BestRecord | undefined): string | undefined {
+  const copy = playerText().selectCategories;
+  if (near.kind === 'clear') {
+    if (record !== undefined && compareClearLamps(record.lamp, 'FAILED') > 0) return undefined;
+    // Rounded up, so it is never said to be less than it takes; the margin is for the gauge's floating point.
+    return copy.nearClear(Math.max(1, Math.ceil(near.gauge - 1e-6)));
+  }
+  const points = near.points - Math.max(0, (record?.exScore ?? 0) - mine.exScore);
+  return points > 0 ? copy.nearPlace(near.rank, points) : undefined;
+}
+
 const VIEW_LABELS = {
   behind: 'rivalBehind',
   close: 'rivalClose',
   'rival-cleared': 'rivalCleared',
   recent: 'rivalRecent',
   overtaken: 'overtaken',
+  near: 'almostThere',
 } as const satisfies Record<ListView, keyof PlayerCopy['selectCategories']>;
+
+/** What the row of `item` says in `view`; `undefined` when the device's record takes the chart out of the list. */
+function rowNote(
+  view: ListView,
+  item: ListItem,
+  record: BestRecord | undefined,
+  seenBefore: number | undefined,
+): string | undefined {
+  if ('near' in item) return nearChartNote(item, record);
+  if (view === 'near' || !rivalChartStands(view, item, record)) return undefined;
+  return view === 'overtaken' ? overtakenNote(item, record, seenBefore) : rivalChartNote(item, record);
+}
 
 const sameCharts = (left: readonly LibraryChart[], right: readonly LibraryChart[]): boolean =>
   left === right || (left.length === right.length && left.every((chart, index) => chart === right[index]));
@@ -181,6 +219,7 @@ export class RivalCharts {
       readRivals: () => fetchRivals(),
       readCharts: (query) => fetchRivalCharts(query),
       readOvertaken: (query) => fetchOvertaken(query),
+      readNear: (query) => fetchNearCharts(query),
       readOffers: (fingerprints) => fetchChartOffers(fingerprints),
       find: (charts, wanted) => findLibraryCharts(charts, wanted),
       seen: new OvertakenSeen(),
@@ -194,7 +233,6 @@ export class RivalCharts {
    */
   public setPlayer(handle: string | undefined): void {
     if (handle !== this.player) {
-      const listed = this.rivals.length > 0;
       this.player = handle;
       this.rivals = [];
       this.rivalsReadAt = Number.NEGATIVE_INFINITY;
@@ -203,7 +241,7 @@ export class RivalCharts {
       this.found = new Map();
       this.foundIn = [];
       this.deps.catalog.listScoreboardCharts([]);
-      if (listed) this.deps.relist();
+      this.deps.relist();
     }
     if (handle !== undefined && this.deps.now() - this.rivalsReadAt >= RIVAL_LISTS_FRESH_MS) void this.readRivals();
   }
@@ -215,7 +253,7 @@ export class RivalCharts {
 
   /** The judge ruleset changed: the folders list its records. */
   public rulesetChanged(): void {
-    if (this.rivals.length > 0) this.deps.relist();
+    if (this.player !== undefined) this.deps.relist();
   }
 
   /** A folder per rival, in the player's order, for `LibraryCategorySources.rivals`. None under an unranked ruleset. */
@@ -239,6 +277,17 @@ export class RivalCharts {
     return this.folderOf(listKey(ruleset, 'overtaken'), 'overtaken', this.chartsById());
   }
 
+  /**
+   * The charts near a goal, for `LibraryCategorySources.near`: `own`, those this device's records tell of, then the ones
+   * only the Scoreboard knows, so nothing listed moves when it answers. `own` alone signed out or under an unranked
+   * ruleset.
+   */
+  public near(own: LibraryFolder | undefined): LibraryFolder | undefined {
+    const ruleset = rankedRuleset(this.deps.ruleset());
+    if (ruleset === undefined || this.player === undefined) return own;
+    return this.folderOf(listKey(ruleset, 'near'), 'near', this.chartsById(), own);
+  }
+
   /** Reads the next page of the list `id` names, as its folder is opened or its end nears. Whether `id` was a list's. */
   public more(id: string): boolean {
     if (!id.startsWith(RIVAL_MORE_PREFIX)) return false;
@@ -251,7 +300,7 @@ export class RivalCharts {
       const source = this.sourceOf(key, ruleset);
       if (source === undefined) return true;
       list = {
-        paged: new PagedList(`Rivals: the ${source.view} list`, false, (item: RivalChart) => item.chartFingerprint),
+        paged: new PagedList(`Rivals: the ${source.view} list`, false, (item: ListItem) => item.chartFingerprint),
         ...source,
         ruleset,
         readAt: now,
@@ -308,7 +357,10 @@ export class RivalCharts {
       if (list === undefined || rival === undefined) continue;
       return {
         rival,
-        bestOn: (fingerprint) => list.paged.items.find((item) => item.chartFingerprint === fingerprint)?.rival,
+        bestOn: (fingerprint) => {
+          const item = list.paged.items.find(({ chartFingerprint }) => chartFingerprint === fingerprint);
+          return item !== undefined && 'rival' in item ? item.rival : undefined;
+        },
       };
     }
     return undefined;
@@ -317,6 +369,7 @@ export class RivalCharts {
   /** What the list `key` lists, or `undefined` when it is another ruleset's or of a player who is no rival any more. */
   private sourceOf(key: string, ruleset: RankedRulesetId): Pick<RivalList, 'view' | 'handle'> | undefined {
     if (key === listKey(ruleset, 'overtaken')) return { view: 'overtaken' };
+    if (key === listKey(ruleset, 'near')) return { view: 'near' };
     const rival = this.rivals.find(({ handle }) => key.endsWith(`:${handle}`));
     if (rival === undefined) return undefined;
     const view = RIVAL_VIEWS.find((candidate) => key === listKey(ruleset, candidate, rival.handle));
@@ -335,27 +388,33 @@ export class RivalCharts {
     this.drawn = new WeakMap();
   }
 
-  private folderOf(key: string, view: ListView, byId: ReadonlyMap<string, LibraryChart>): LibraryFolder {
+  /** The folder of the list `key`, after the charts of `own` when it adds to a folder of this device's. */
+  private folderOf(
+    key: string,
+    view: ListView,
+    byId: ReadonlyMap<string, LibraryChart>,
+    own?: LibraryFolder,
+  ): LibraryFolder {
     const copy = playerText().selectCategories;
     const list = this.lists.get(key);
-    const charts: LibraryChart[] = [];
-    const notes = new Map<string, string>();
-    let total = 0;
+    const charts: LibraryChart[] = [...(own?.charts ?? [])];
+    const notes = new Map(own?.chartNotes);
+    let total = charts.length;
     for (const item of list?.paged.items ?? []) {
       const chart = this.rowOf(item.chartFingerprint, byId);
+      if (chart !== undefined && own?.chartNotes?.has(chart.id) === true) continue;
       const record = chart === undefined ? undefined : this.deps.bestRecord(chart);
-      if (!rivalChartStands(view, item, record)) continue;
+      const note = rowNote(view, item, record, list?.seenBefore);
+      if (note === undefined) continue;
       total += 1;
       if (chart === undefined || notes.has(chart.id)) continue;
       charts.push(chart);
-      notes.set(
-        chart.id,
-        view === 'overtaken' ? overtakenNote(item, record, list?.seenBefore) : rivalChartNote(item, record),
-      );
+      notes.set(chart.id, note);
     }
     const read = list !== undefined && (list.paged.items.length > 0 || list.paged.complete || list.paged.failed);
     const folder: LibraryFolder = {
       label: copy[VIEW_LABELS[view]],
+      ...(view === 'near' ? { kind: 'challenge' } : {}),
       charts,
       chartNotes: notes,
       ordered: true,
@@ -404,7 +463,9 @@ export class RivalCharts {
         if (this.player === player) await this.locate(page.items, player);
         if (this.player === player && player !== undefined && list.view === 'overtaken' && cursor === undefined) {
           // The latest passing comes first.
-          list.seenBefore = this.deps.seen.open(player, list.ruleset, page.items[0]?.at ?? 0);
+          const latest = page.items[0];
+          const at = latest !== undefined && 'at' in latest ? latest.at : undefined;
+          list.seenBefore = this.deps.seen.open(player, list.ruleset, at ?? 0);
         }
         return page;
       } catch (error) {
@@ -421,7 +482,8 @@ export class RivalCharts {
     if (this.player === player) this.deps.relist();
   }
 
-  private readPage({ view, handle, ruleset }: RivalList, cursor: string | undefined): Promise<ListPage<RivalChart>> {
+  private readPage({ view, handle, ruleset }: RivalList, cursor: string | undefined): Promise<ListPage<ListItem>> {
+    if (view === 'near') return this.deps.readNear({ ruleset, cursor });
     return view === 'overtaken' || handle === undefined
       ? this.deps.readOvertaken({ ruleset, cursor })
       : this.deps.readCharts({ handle, view, ruleset, cursor });
@@ -432,7 +494,7 @@ export class RivalCharts {
   }
 
   /** Finds each chart in the library, else asks where the Registry delivers it. */
-  private async locate(items: readonly RivalChart[], player: string | undefined): Promise<void> {
+  private async locate(items: readonly ListItem[], player: string | undefined): Promise<void> {
     const charts = this.deps.charts();
     const found = await this.deps.find(charts, items);
     if (this.player !== player) return;

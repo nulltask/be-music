@@ -4,6 +4,7 @@ import { RetryLaterError } from './paged-list.ts';
 import {
   fetchChartOffers,
   fetchChartSummaries,
+  fetchNearCharts,
   fetchOvertaken,
   fetchRivalCharts,
   fetchRivals,
@@ -122,6 +123,32 @@ describe('fetchOvertaken', () => {
     const { items } = await fetchOvertaken({ ruleset: 'lr2', cursor: undefined }, { fetch });
     expect(items).toMatchObject([{ mine: { exScore: 140 }, rival: { displayName: 'A', exScore: 150 }, at: 5 }]);
     expect(fetch).toHaveBeenCalledWith('/api/v0/me/overtaken?ruleset=lr2&limit=50', expect.anything());
+  });
+});
+
+describe('fetchNearCharts', () => {
+  test('reads the goal of each chart, and leaves out one it does not know', async () => {
+    const item = (n: number, near: unknown) => ({
+      chartFingerprint: fingerprint(n),
+      title: null,
+      noteCount: 100,
+      mine: { exScore: 140, clearLamp: 1, missCount: 3 },
+      near,
+    });
+    const items = [
+      item(1, { kind: 'clear', gauge: 4 }),
+      item(2, { kind: 'rank', rank: 11, points: 8 }),
+      item(3, { kind: 'later', points: 8 }),
+      item(4, { kind: 'rank', points: 8 }),
+    ];
+    const fetch = vi.fn(async () => json({ items, nextCursor: 'next' }));
+    const page = await fetchNearCharts({ ruleset: 'lr2', cursor: 'c' }, { fetch });
+    expect(page.nextCursor).toBe('next');
+    expect(page.items.map(({ near }) => near)).toEqual([
+      { kind: 'clear', gauge: 4 },
+      { kind: 'rank', rank: 11, points: 8 },
+    ]);
+    expect(fetch).toHaveBeenCalledWith('/api/v0/me/near?ruleset=lr2&limit=50&cursor=c', expect.anything());
   });
 });
 
