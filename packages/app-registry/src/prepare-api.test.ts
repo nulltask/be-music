@@ -79,7 +79,7 @@ async function scannedDraft(
   }
   for (const [path, text] of claimed ? [] : Object.entries(files)) {
     // The files are uploaded as UTF-8: a binary header must be ASCII to arrive as it was written.
-    if (/[^\x00-\x7f]/.test(text)) throw new Error(`${path} is not ASCII.`);
+    if (/\P{ASCII}/u.test(text)) throw new Error(`${path} is not ASCII.`);
     const bytes = new TextEncoder().encode(text);
     const session = await json(
       await registry.request(`/v0/drafts/${draft.id}/uploads`, {

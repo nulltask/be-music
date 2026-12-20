@@ -259,10 +259,8 @@ export class BeatorajaThemeService {
         bundle.warnings.length > 0 ? ` · warnings=${bundle.warnings.length}` : ''
       }`,
     );
-    if (bundle.warnings.length > 0) {
-      for (const w of bundle.warnings) {
-        dropLog.warn(`beatoraja skin warning: ${w.entryPath}: ${w.message}`);
-      }
+    for (const w of bundle.warnings) {
+      dropLog.warn(`beatoraja skin warning: ${w.entryPath}: ${w.message}`);
     }
   }
 

@@ -1089,14 +1089,17 @@ export function buildReplayViewFolder(this: OptionsDialog): void {
       refresh();
     });
   });
-  const menu = this;
+  const isLocked = (): boolean => this.ghostLocked;
+  const setLocked = (locked: boolean): void => {
+    this.ghostLocked = locked;
+    this.refreshGhostAvailability();
+  };
   this.trackPlayOption({
     get disabled(): boolean {
-      return menu.ghostLocked;
+      return isLocked();
     },
     set disabled(locked: boolean) {
-      menu.ghostLocked = locked;
-      menu.refreshGhostAvailability();
+      setLocked(locked);
     },
   });
   refresh();

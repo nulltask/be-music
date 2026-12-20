@@ -19,12 +19,12 @@ export interface RegistryLoad {
   /** Aborted when the player cancels. */
   readonly signal: AbortSignal;
   /** Shows how much is read. */
-  progress(current: number, total: number): void;
+  progress: (current: number, total: number) => void;
   /**
    * Called once everything is read, before anything is changed: throws when the player cancelled, and takes the cancel
    * button away, so a cancelled load leaves nothing behind.
    */
-  commit(): void;
+  commit: () => void;
 }
 
 export interface RegistryLoadDeps {

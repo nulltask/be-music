@@ -18,27 +18,17 @@ import {
   splitDroppedChartAndThemeFiles,
   type BrowserDroppedFile,
   type BrowserChartCollection,
-  type ChartCacheKeyBook,
-  type ChartFileHashes,
   type CourseDefinitionGroup,
-  type LoadProgressOptions,
-  type CourseMaker,
   type LoadProgress,
 } from '@be-music/player-browser/collection';
 import { applyChartLevelEdits, readChartLevelEdits } from '../chart-level-edits.ts';
 import { createIndexedDBParsedChartCache, currentParsedChartBuildStamp } from './parsed-chart-database.ts';
-import type { SceneKind, SelectScene } from '@be-music/player-browser/host';
-import {
-  skinFamilyRegistry,
-  summarizeBeatorajaPlaySkins,
-  type BeatorajaThemeBundle,
-  type SkinFamilyId,
-} from '@be-music/player-browser/skin';
-import { summarizeLR2PlaySkins, type LR2PlaySkinMap, type LR2Skin } from '@be-music/skin-lr2';
+import { skinFamilyRegistry, summarizeBeatorajaPlaySkins, type SkinFamilyId } from '@be-music/player-browser/skin';
+import { summarizeLR2PlaySkins } from '@be-music/skin-lr2';
 import { discoverBeatorajaTheme } from '@be-music/skin-beatoraja';
 import { countLR2UnplayedStages, LR2_MAX_PLAYED_STAGES } from '@be-music/player-engine/course';
 import { COURSE_REPLAY_FILE_SUFFIX, REPLAY_FILE_SUFFIX } from '@be-music/player-engine/replay';
-import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import {
   createCachedCourseTableFetchText,
   describeCourseTableImportError,

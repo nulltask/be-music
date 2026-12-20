@@ -182,7 +182,7 @@ describe('fetchChartSummaries', () => {
   test('asks for two hundred charts at a time and keeps what it understands', async () => {
     const asked = Array.from({ length: 201 }, (_, index) => fingerprint(index));
     const fetch = vi.fn(async (_path: unknown, init?: RequestInit) => {
-      const { ruleset, chartFingerprints } = JSON.parse(String(init?.body));
+      const { ruleset, chartFingerprints } = JSON.parse(init?.body as string);
       expect(ruleset).toBe('lr2');
       return json({
         charts: chartFingerprints.includes(fingerprint(0))

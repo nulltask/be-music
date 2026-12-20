@@ -16,25 +16,25 @@ const env: OIDCEnv = {
   SESSION_SECRET: 'benchmark-secret-with-at-least-32-characters',
 };
 const request = new Request(`${env.PUBLIC_ORIGIN}/api/auth/get-session`);
-let sink: unknown;
+let _sink: unknown;
 const bench = new Bench({ time: 100 });
 bench.add('returnPath: valid local path', () => {
-  sink = returnPath('/scores/123?mode=lr2');
+  _sink = returnPath('/scores/123?mode=lr2');
 });
 bench.add('returnPath: reject network-path redirect', () => {
-  sink = returnPath('//attacker.example');
+  _sink = returnPath('//attacker.example');
 });
 bench.add('readSession: anonymous visitor', async () => {
-  sink = await readSession(request, env);
+  _sink = await readSession(request, env);
 });
 bench.add('handleAuth: session endpoint for anonymous visitor', async () => {
-  sink = await handleAuth(request, env);
+  _sink = await handleAuth(request, env);
 });
 bench.add('verifyAccess: missing bearer credentials', async () => {
-  sink = await verifyAccess(request, env);
+  _sink = await verifyAccess(request, env);
 });
 bench.add('handleAuth: browser visit suppressed after explicit sign-out', async () => {
-  sink = await handleAuth(
+  _sink = await handleAuth(
     new Request(env.PUBLIC_ORIGIN, {
       headers: {
         accept: 'text/html',
@@ -47,29 +47,28 @@ bench.add('handleAuth: browser visit suppressed after explicit sign-out', async 
   );
 });
 bench.add('socialSignInMethod: google', () => {
-  sink = socialSignInMethod('google');
+  _sink = socialSignInMethod('google');
 });
 bench.add('silentSignInPath', () => {
-  sink = silentSignInPath('/scores/123?mode=lr2');
+  _sink = silentSignInPath('/scores/123?mode=lr2');
 });
 bench.add('sharedSignInCookieName', () => {
-  sink = sharedSignInCookieName('be-music.app');
+  _sink = sharedSignInCookieName('be-music.app');
 });
 bench.add('isSharedSignInDomain', () => {
-  sink = isSharedSignInDomain('preview.be-music.app');
+  _sink = isSharedSignInDomain('preview.be-music.app');
 });
 bench.add('readSharedSignIn: fingerprint among other cookies', () => {
-  sink = readSharedSignIn(
+  _sink = readSharedSignIn(
     'a=1; __Secure-be-music.signed-in.be-music.app=s.AAAAAAAAAAAAAAAAAAAAAA; b=2',
     'be-music.app',
   );
 });
 bench.add('sharedSignInSetCookie', () => {
-  sink = sharedSignInSetCookie('be-music.app', 'signed-out');
+  _sink = sharedSignInSetCookie('be-music.app', 'signed-out');
 });
 bench.add('sharedSignInFingerprint', async () => {
-  sink = await sharedSignInFingerprint('token.signature');
+  _sink = await sharedSignInFingerprint('token.signature');
 });
 await bench.run();
 console.table(bench.table());
-void sink;

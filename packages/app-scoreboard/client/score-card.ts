@@ -47,7 +47,7 @@ export function fitFontSize(
 /** `text`, cut with an ellipsis where it would pass `maxWidth` (whole characters, emoji included). */
 export function ellipsize(measure: (text: string) => number, text: string, maxWidth: number): string {
   if (measure(text) <= maxWidth) return text;
-  const characters = [...text];
+  const characters = Array.from(text);
   while (characters.length > 0 && measure(`${characters.join('')}…`) > maxWidth) characters.pop();
   return `${characters.join('').trimEnd()}…`;
 }
@@ -422,7 +422,7 @@ export function cardPen(ctx: CanvasRenderingContext2D): CardPen {
     fit: (text, maxWidth) => ellipsize((t) => ctx.measureText(t).width, text, maxWidth),
     inkText(text, x, baseline) {
       const metrics = ctx.measureText(text);
-      const inset = opticalInset(glyphLeftEdges(ctx.font, [...text][0] ?? '', fontSize), fontSize);
+      const inset = opticalInset(glyphLeftEdges(ctx.font, Array.from(text)[0] ?? '', fontSize), fontSize);
       ctx.fillText(text, x + metrics.actualBoundingBoxLeft - inset, baseline);
       return x + metrics.actualBoundingBoxLeft - inset + metrics.actualBoundingBoxRight;
     },
@@ -606,7 +606,11 @@ export function drawCardFooter(
     ctx.fillRect(avatarBox.x, avatarBox.y, AVATAR_SIZE, AVATAR_SIZE);
     pen.set(700, 26, TEXT);
     ctx.textAlign = 'center';
-    ctx.fillText([...data.playerName][0] ?? '?', avatarBox.x + AVATAR_SIZE / 2, FOOTER_MIDDLE + pen.capHeight() / 2);
+    ctx.fillText(
+      Array.from(data.playerName)[0] ?? '?',
+      avatarBox.x + AVATAR_SIZE / 2,
+      FOOTER_MIDDLE + pen.capHeight() / 2,
+    );
     ctx.textAlign = 'left';
   }
   ctx.restore();

@@ -19,7 +19,7 @@ test('analyses the audio only when the frame reads it, once per frame', () => {
 
   // The next frame samples again.
   layers.audioSource = () => sample();
-  void layers.audioFrame;
+  expect(layers.audioFrame).toBeDefined();
   expect(sample).toHaveBeenCalledTimes(2);
 
   layers.audioSource = undefined;
