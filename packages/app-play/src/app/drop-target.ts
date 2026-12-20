@@ -34,7 +34,7 @@ import {
   type RememberedFolderSessionDeps,
   type SnapshotFolder,
 } from '../services/folder-snapshots.ts';
-import type { LibraryLoadOrigin } from '../services/library.ts';
+import type { LibraryLoadOrigin } from '../services/library-options.ts';
 import type { PlayAppElements } from '../types.ts';
 
 export interface DropTargetOptions {

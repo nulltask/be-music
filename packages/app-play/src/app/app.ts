@@ -289,6 +289,8 @@ export class PlayApp {
     warn: (message, error) => gamereplay.warn(message, error),
     recorder: REPLAY_RECORDER,
     bestEXScore: (chartEntry) => this.records.peekChartBestRecord(chartEntry)?.exScore,
+    accountRead: (account) => this.library.rivals.setPlayer(account?.handle),
+    submitted: () => this.library.rivals.submitted(),
   });
   /**
    * The play options in force, the full set: fed by the select screen (`on.playOptions`) and the Options dialog
@@ -422,6 +424,8 @@ export class PlayApp {
     this.library = new LibraryService({
       elements,
       resolveChartHashes: (chartEntry) => this.records.resolveChartHashes(chartEntry),
+      judgeRuleset: () => this.guiState.judgeRuleset,
+      bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
       bemuseReplayGain: () => this.guiState.bemuseReplayGain,
       courseMaker: this.courseMaker.maker,
       selectView: () => this.selectView,
@@ -1142,6 +1146,7 @@ export class PlayApp {
 
   /** Redraws the select screen in place with the records of the current judge ruleset, after it changed. */
   private refreshSelectRecords(): void {
+    this.library.rivals.rulesetChanged();
     this.selectView?.setLibrary(this.library.collection);
   }
 

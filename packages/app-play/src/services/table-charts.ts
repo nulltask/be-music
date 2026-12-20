@@ -10,7 +10,7 @@ import {
   type LibraryFolderCount,
 } from '@be-music/player-scene-model';
 import { parseTableSongs, tableSongIndexOf, type TableSong, type TableSongIndex } from '../course-table-songs.ts';
-import { registryChartRowId } from './registry-catalog-charts.ts';
+import { narrowedEntryRowId, registryChartRowId } from './registry-catalog-charts.ts';
 import { releaseLoadFailure } from './release-load-failure.ts';
 import { resolveRegistryChart } from './registry-kept-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
@@ -87,10 +87,6 @@ export function tableLevels(
   }
   return [...byLevel].filter(([, listed]) => listed.length > 0).map(([level, listed]) => ({ level, songs: listed }));
 }
-
-/** The row id of the entry's one chart, as the catalogs list it. */
-const rowIdOf = ({ issuer, entry }: OfferedEntry): string =>
-  registryChartRowId(issuer, entry.releaseId, entry.charts?.[0]?.chartId ?? '');
 
 /**
  * The releases that deliver a table's chart, each narrowed to the chart, newest first: `GET /v0/charts/resolve` by the
@@ -370,7 +366,7 @@ export class TableCharts {
     const found = this.lookups.get(key);
     if (found?.state === 'found') {
       const entry = this.picks.of(key, found.entries);
-      const row = entry === undefined ? undefined : this.deps.rowOf(rowIdOf(entry));
+      const row = entry === undefined ? undefined : this.deps.rowOf(narrowedEntryRowId(entry));
       if (row !== undefined) {
         if (found.entries.length > 1) this.pickedSongs.set(row.id, song);
         return row;
