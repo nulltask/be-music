@@ -155,6 +155,10 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       explore: { more: vi.fn() } as unknown as SelectRouteDeps['library']['explore'],
       registrySearch: { search: vi.fn() } as unknown as SelectRouteDeps['library']['registrySearch'],
       rivals: { more: vi.fn(() => false), focused: vi.fn() } as unknown as SelectRouteDeps['library']['rivals'],
+      unachieved: {
+        more: vi.fn(() => false),
+        focused: vi.fn(),
+      } as unknown as SelectRouteDeps['library']['unachieved'],
       tableCharts: {
         more: vi.fn(() => false),
         lookUp: vi.fn(),
