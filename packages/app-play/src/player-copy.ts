@@ -87,6 +87,9 @@ const en = {
     almostThere: 'Almost there',
     nearRank: (rank: string, points: number) => `${points} to ${rank}`,
     nearFullCombo: (bp: number) => `${bp} BP to FULL COMBO`,
+    /** How much more gauge a failed play needed to clear, and how far the place above is. */
+    nearClear: (gauge: number) => `${gauge}% of gauge to clear`,
+    nearPlace: (place: number, points: number) => `${points} to #${place}`,
     nothingListed: 'No matching charts',
     rivals: 'Rivals',
     rivalBehind: 'Behind',
@@ -684,6 +687,8 @@ const ja: typeof en = {
     almostThere: 'あと少し',
     nearRank: (rank: string, points: number) => `${rank} まで ${points} 点`,
     nearFullCombo: (bp: number) => `フルコンボまで BP ${bp}`,
+    nearClear: (gauge: number) => `クリアまでゲージ ${gauge}%`,
+    nearPlace: (place: number, points: number) => `${place} 位まで ${points} 点`,
     nothingListed: '該当する譜面はありません',
     rivals: 'ライバル',
     rivalBehind: '負けている曲',
