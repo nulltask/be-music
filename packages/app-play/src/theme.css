@@ -1,6 +1,11 @@
 /* The player's HTML chrome (the stage stays the skin). Tailwind CSS v4 and Basecoat, as on the other services.
    The document carries `class="dark"`: the stage is always dark, so the chrome does not follow a light system scheme. */
 @import 'tailwindcss' source(none);
+/* Only the Basecoat components the page uses: scripts/build-basecoat.ts writes this file. */
+@import './basecoat.generated.css';
+@import '../../service-web-theme/src/skeleton.css';
+@import '../../service-web-theme/src/tooltip.css';
+/* Imports come first, so a plain CSS pipeline (the browser tests) reads every one. */
 @source './';
 @source '../../service-web-theme/src/footer.ts';
 @source '../../service-web-theme/src/header-model.ts';
@@ -9,10 +14,6 @@
 @source '../../service-web-theme/src/auth-template.ts';
 @source '../../service-web-theme/src/popover-template.ts';
 @source '../../service-web-theme/src/account-identity-template.ts';
-/* Only the Basecoat components the page uses: scripts/build-basecoat.ts writes this file. */
-@import './basecoat.generated.css';
-@import '../../service-web-theme/src/skeleton.css';
-@import '../../service-web-theme/src/tooltip.css';
 
 /* The system faces: Basecoat names Geist, which the player does not load. */
 @theme {
