@@ -16,6 +16,7 @@ import type {
 } from '@be-music/player-engine/course';
 import type {
   BeMusicAudioFrame,
+  BeMusicChartScoreboard,
   BeMusicCourseBestRecord,
   BeMusicChartBestRecord,
   BeMusicDanRank,
@@ -114,6 +115,11 @@ export interface SceneViewTiming {
 export interface SelectRecords {
   chart(chart: LibraryChart): BeMusicChartBestRecord | undefined;
   course(course: LibraryCourse): BeMusicCourseBestRecord | undefined;
+  /**
+   * What the Be-Music Scoreboard knows of a chart (`frame.chartScoreboard` of a Be-Music Skin), when the host asks it:
+   * it reads the charts `on.around` reports and gives the screen the same library again (`setLibrary`) as they arrive.
+   */
+  scoreboard?(chart: LibraryChart): BeMusicChartScoreboard | undefined;
   /** The player's dan rank per key mode (`frame.danRanks` of a Be-Music Skin), when the host keeps them. */
   danRanks?(): readonly BeMusicDanRank[];
   /**

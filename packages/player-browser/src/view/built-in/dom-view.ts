@@ -165,9 +165,13 @@ export class DOMSelectView
     this.revision = frame.revision;
     this.launching = launching;
     const focused = frame.entries[frame.cursor];
+    const { records } = frame;
     this.mount.update({
       ...this.presentation,
       revision: frame.revision,
+      // New functions with every revision, so an element that keeps them draws again.
+      chartBestRecord: (chart) => records.chart(chart),
+      chartScoreboard: (chart) => records.scoreboard?.(chart),
       entries: frame.entries,
       selectedIndex: frame.cursor,
       folderLabel: frame.browse.path.at(-1)?.label,

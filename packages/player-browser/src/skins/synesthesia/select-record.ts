@@ -1,13 +1,17 @@
 import { Container, Graphics } from 'pixi.js';
 import {
   CLEAR_LAMP_COLORS,
+  describeChartScoreboard,
   resolveClearLampLight,
   type BeMusicClearLamp,
+  type BeMusicSelectFrame,
+  type ChartScoreboardSummary,
+  type LibraryEntry,
   type BestRecordSummary,
 } from '@be-music/player-skin-sdk';
 import type { SkinTextOptions } from '../pixi-kit/index.ts';
 import { drawReticle } from './draw.ts';
-import { SYN_AMBER, SYN_DIM, SYN_DISPLAY_FONT, SYN_MIST, SYN_VOID, SYN_WHITE } from './style.ts';
+import { SYN_AMBER, SYN_DIM, SYN_DISPLAY_FONT, SYN_MIST, SYN_TEXT_FONT, SYN_VOID, SYN_WHITE } from './style.ts';
 
 type AddText = (text: string, x: number, y: number, options?: SkinTextOptions) => Container;
 
@@ -152,13 +156,40 @@ export function drawBarLamp(
   lights.add(node, lamp, phase, nowMs, still, glow);
 }
 
-/** The best-record strip's height on the focused-song card. */
-export const BEST_RECORD_PANEL_H = 40;
+/**
+ * The opponent's clear lamp on the Scoreboard, at `x` beside the player's own in a bar `h` tall at `y`: slimmer and
+ * shorter, and steady, so the two are told apart. Nothing until the Scoreboard's summary of the chart is known.
+ */
+export function drawRivalLamp(
+  row: Graphics,
+  frame: Pick<BeMusicSelectFrame, 'chartScoreboard'>,
+  entry: LibraryEntry,
+  x: number,
+  y: number,
+  h: number,
+): void {
+  const lamp = entry.kind === 'chart' ? frame.chartScoreboard?.(entry.chart)?.rival?.lamp : undefined;
+  if (lamp === undefined || lamp === 'NO_PLAY') return;
+  row.rect(x, y + 6, 2, h - 12).fill({ color: CLEAR_LAMP_COLORS[lamp] });
+}
+
+/** What the Scoreboard knows of the chart under the cursor, in words for the card. */
+export function focusedScoreboard(
+  frame: Pick<BeMusicSelectFrame, 'chartScoreboard' | 'chartBestRecord' | 'focusedChart' | 'lang'>,
+): ChartScoreboardSummary | undefined {
+  const chart = frame.focusedChart;
+  if (chart === undefined) return undefined;
+  return describeChartScoreboard(frame.chartScoreboard?.(chart), frame.chartBestRecord(chart), frame.lang);
+}
+
+/** The best-record strip's height on the focused-song card: the player's best on two lines, the Scoreboard's on one. */
+export const BEST_RECORD_PANEL_H = 54;
 
 /**
  * The focused chart's (or course's) best record as a strip on the info card, at (`x`, `y`) and `w` wide: the lamp as a
  * lit edge, its name, the play count and the DJ Rank on the first line, then the best EX score, its rate, BP and max
- * combo. `NO PLAY` and dashes without a record. `size` is the facts' text size; the lamp's name and rank run larger.
+ * combo, then what the Scoreboard knows of the chart (`scoreboard`): the opponent and the difference on the left, the
+ * player's place and the clear rate on the right, blank until it is known. `NO PLAY` and dashes without a record. `size` is the facts' text size; the lamp's name and rank run larger.
  */
 export function drawBestRecordPanel(
   chrome: Graphics,
@@ -166,7 +197,16 @@ export function drawBestRecordPanel(
   addText: AddText,
   lights: LampLights,
   summary: BestRecordSummary | undefined,
-  options: { x: number; y: number; w: number; accent: number; nowMs: number; still: boolean; size?: number },
+  options: {
+    x: number;
+    y: number;
+    w: number;
+    accent: number;
+    nowMs: number;
+    still: boolean;
+    size?: number;
+    scoreboard?: ChartScoreboardSummary | undefined;
+  },
 ): void {
   const { x, y, w, accent, nowMs, still } = options;
   const h = BEST_RECORD_PANEL_H;
@@ -227,4 +267,17 @@ export function drawBestRecordPanel(
     });
     factX += nameW + figureNode.width + (name === 'EX' ? 8 : 14);
   }
+
+  const { scoreboard } = options;
+  if (scoreboard === undefined) return;
+  const scoreboardY = y + 43;
+  const words = { size, fill: SYN_MIST, fontFamily: SYN_TEXT_FONT, anchorY: 0.5 } as const;
+  const standing = [scoreboard.standing, scoreboard.clearRate].filter((part) => part !== undefined).join(' · ');
+  const standingNode = addText(standing, right, scoreboardY, { ...words, anchorX: 1 });
+  if (scoreboard.rivalName === undefined) return;
+  const score = addText(scoreboard.rivalScore!, left, scoreboardY, { ...words, fill: SYN_WHITE, weight: '500' });
+  // The name gives way, never the score, which follows it.
+  const nameRoom = right - standingNode.width - 12 - left - score.width - 5;
+  const name = addText(scoreboard.rivalName, left, scoreboardY, { ...words, maxWidth: Math.max(16, nameRoom) });
+  score.x = left + Math.min(name.width, Math.max(16, nameRoom)) + 5;
 }
