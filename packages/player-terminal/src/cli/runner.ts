@@ -677,33 +677,14 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
       signal: chartLoadingAbortCapture?.signal,
     });
     if (process.stdout.isTTY && typeof json.metadata.stageFile === 'string' && json.metadata.stageFile.length > 0) {
-      reportPlayLoadingProgress?.({
-        ratio: 0.12,
-        message: 'Loading stage image...',
-        detail: json.metadata.stageFile.replaceAll('\\', '/'),
-      });
-      const stageFileDisplaySize = resolvePlayLoadingStageFileDisplaySize(process.stdout.columns, process.stdout.rows);
-      playLoadingStageFileImage = await loadStageFileANSIImage(json, {
-        baseDir: dirname(chartPath),
-        width: stageFileDisplaySize.width,
-        height: stageFileDisplaySize.height,
-        imageResizeAlgorithm: args.imageResizeAlgorithm,
-        signal: chartLoadingAbortCapture?.signal,
-      });
-      logCLI('info', 'play.loading.stagefile.loaded', {
+      playLoadingStageFileImage = await loadPlayLoadingStageFileImage(
         chartPath,
-        stageFile: json.metadata.stageFile.replaceAll('\\', '/'),
-        requestedWidth: stageFileDisplaySize.width,
-        requestedHeight: stageFileDisplaySize.height,
-        loaded: Boolean(playLoadingStageFileImage),
-        width: playLoadingStageFileImage?.width,
-        height: playLoadingStageFileImage?.height,
-        hasKittyImage: Boolean(playLoadingStageFileImage?.kittyImage),
-        kittyCellWidth: playLoadingStageFileImage?.kittyImage?.cellWidth,
-        kittyCellHeight: playLoadingStageFileImage?.kittyImage?.cellHeight,
-        kittyPixelWidth: playLoadingStageFileImage?.kittyImage?.pixelWidth,
-        kittyPixelHeight: playLoadingStageFileImage?.kittyImage?.pixelHeight,
-      });
+        json,
+        json.metadata.stageFile,
+        args,
+        reportPlayLoadingProgress,
+        chartLoadingAbortCapture?.signal,
+      );
     }
     reportPlayLoadingProgress?.({
       ratio: 0.16,
@@ -712,38 +693,17 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
     // Resolve `#RANDOM` / `#SWITCH` once here, so the preview render and the play below use the same branches and
     // the engine never draws on its own. A restart draws again (LR2 / beatoraja re-roll each play).
     playChart = resolvePlayChart(json, { conditionalBranches: true });
-    for (const { message, position } of resolveChart(playChart.chart, {
-      chartPath,
-      inferBmsLNTypeWhenMissing: args.inferBmsLNTypeWhenMissing,
-    }).diagnostics) {
-      const location =
-        position.kind === 'field'
-          ? position.path
-          : `#${String(position.measure).padStart(3, '0')}${position.channel} ${position.position.join('/')}`;
-      process.stderr.write(`${chartPath}: ${location}: ${message}\n`);
-    }
+    writeChartDiagnostics(chartPath, playChart, args);
 
     if (args.renderAudioPath) {
-      reportPlayLoadingProgress?.({
-        ratio: 0.2,
-        message: 'Rendering preview audio...',
-      });
-      const outputPath = resolveCLIPath(args.renderAudioPath);
-      const audioRendered = await renderJSON(playChart.chart, {
-        baseDir: dirname(chartPath),
-        soundFontPath: args.soundFontPath,
-        onWarning: (message) => {
-          process.stderr.write(`${message}\n`);
-        },
-        inferBmsLNTypeWhenMissing: args.inferBmsLNTypeWhenMissing,
-        signal: chartLoadingAbortCapture?.signal,
-      });
-      await writeAudioFile(outputPath, audioRendered);
-      process.stdout.write(`Rendered preview audio: ${outputPath}\n`);
-      reportPlayLoadingProgress?.({
-        ratio: 0.32,
-        message: 'Preview audio rendered.',
-      });
+      await renderPlayPreviewAudio(
+        chartPath,
+        playChart,
+        args.renderAudioPath,
+        args,
+        reportPlayLoadingProgress,
+        chartLoadingAbortCapture?.signal,
+      );
     }
   } catch (error) {
     const cancelReason = resolveLoadingCancelReason(error, chartLoadingAbortCapture);
@@ -846,6 +806,90 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
     rankLabel: resolvedChartMetadata?.rankLabel ?? resolveDisplayedJudgeRankLabel(json),
     playLevel: resolvedChartMetadata?.playLevel ?? resolveDisplayedPlayLevelValue(json),
   };
+}
+
+/** Loads the chart's STAGEFILE for the loading screen, reporting the step and logging what was loaded. */
+async function loadPlayLoadingStageFileImage(
+  chartPath: string,
+  json: Awaited<ReturnType<typeof parseChartFile>>,
+  stageFile: string,
+  args: CLIArgs,
+  reportPlayLoadingProgress: ((progress: PlayLoadingProgress) => void) | undefined,
+  signal: AbortSignal | undefined,
+): Promise<StageFileANSIImage | undefined> {
+  reportPlayLoadingProgress?.({
+    ratio: 0.12,
+    message: 'Loading stage image...',
+    detail: stageFile.replaceAll('\\', '/'),
+  });
+  const stageFileDisplaySize = resolvePlayLoadingStageFileDisplaySize(process.stdout.columns, process.stdout.rows);
+  const playLoadingStageFileImage = await loadStageFileANSIImage(json, {
+    baseDir: dirname(chartPath),
+    width: stageFileDisplaySize.width,
+    height: stageFileDisplaySize.height,
+    imageResizeAlgorithm: args.imageResizeAlgorithm,
+    signal,
+  });
+  logCLI('info', 'play.loading.stagefile.loaded', {
+    chartPath,
+    stageFile: stageFile.replaceAll('\\', '/'),
+    requestedWidth: stageFileDisplaySize.width,
+    requestedHeight: stageFileDisplaySize.height,
+    loaded: Boolean(playLoadingStageFileImage),
+    width: playLoadingStageFileImage?.width,
+    height: playLoadingStageFileImage?.height,
+    hasKittyImage: Boolean(playLoadingStageFileImage?.kittyImage),
+    kittyCellWidth: playLoadingStageFileImage?.kittyImage?.cellWidth,
+    kittyCellHeight: playLoadingStageFileImage?.kittyImage?.cellHeight,
+    kittyPixelWidth: playLoadingStageFileImage?.kittyImage?.pixelWidth,
+    kittyPixelHeight: playLoadingStageFileImage?.kittyImage?.pixelHeight,
+  });
+  return playLoadingStageFileImage;
+}
+
+/** Writes the resolved chart's diagnostics to stderr, one `path: location: message` line each. */
+function writeChartDiagnostics(chartPath: string, playChart: ResolvedPlayChart, args: CLIArgs): void {
+  for (const { message, position } of resolveChart(playChart.chart, {
+    chartPath,
+    inferBmsLNTypeWhenMissing: args.inferBmsLNTypeWhenMissing,
+  }).diagnostics) {
+    const location =
+      position.kind === 'field'
+        ? position.path
+        : `#${String(position.measure).padStart(3, '0')}${position.channel} ${position.position.join('/')}`;
+    process.stderr.write(`${chartPath}: ${location}: ${message}\n`);
+  }
+}
+
+/** Renders the play chart's audio to `renderAudioPath` before the play, as `--render-audio` asks. */
+async function renderPlayPreviewAudio(
+  chartPath: string,
+  playChart: ResolvedPlayChart,
+  renderAudioPath: string,
+  args: CLIArgs,
+  reportPlayLoadingProgress: ((progress: PlayLoadingProgress) => void) | undefined,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  reportPlayLoadingProgress?.({
+    ratio: 0.2,
+    message: 'Rendering preview audio...',
+  });
+  const outputPath = resolveCLIPath(renderAudioPath);
+  const audioRendered = await renderJSON(playChart.chart, {
+    baseDir: dirname(chartPath),
+    soundFontPath: args.soundFontPath,
+    onWarning: (message) => {
+      process.stderr.write(`${message}\n`);
+    },
+    inferBmsLNTypeWhenMissing: args.inferBmsLNTypeWhenMissing,
+    signal,
+  });
+  await writeAudioFile(outputPath, audioRendered);
+  process.stdout.write(`Rendered preview audio: ${outputPath}\n`);
+  reportPlayLoadingProgress?.({
+    ratio: 0.32,
+    message: 'Preview audio rendered.',
+  });
 }
 
 function createPlayOptionsFromCLIArgs(args: CLIArgs, chartPath: string) {
