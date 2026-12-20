@@ -46,3 +46,14 @@ BE_MUSIC_FUZZ_SEEDS=1000 pnpm exec vp test run test/regression/engine-simulator-
 ```
 
 A failing seed reproduces exactly; reduce it to a minimal case in `equivalence.test.ts` alongside the fix.
+
+## Compatibility test suite
+
+Run `pnpm run test:compatibility` from the workspace root. The command writes the reference matrix to `tmp/compatibility/matrix.md` and event differences to `tmp/compatibility/report.json`. CI uploads both as the `compatibility` artifact. The regular regression project runs the same assertions.
+
+The [measurement notes](../../docs/research/chart-semantics.md) describe the captures. CI reuses them offline. For Kaleid Beat 1.0.4, compare 25 AUTO recordings with scheduled tones. The 48 kHz onset detector allows less than 1 ms of drift. Frequency, count and order must match exactly. For beatoraja, compare REMOVE and ADD on two charts at six bar lines each. Compare time and STOP in integer microseconds, beat, BPM, speed and the assist flag exactly.
+
+- `match` passes. An unchanged difference from the recorded Be-Music baseline passes as `known`.
+- A new difference (`regression`), a modified difference (`changed`) or a correction (`resolved`) requires review. Check the event index and both values before updating the Be-Music baseline. Preserve the original measurements.
+
+The versioned Be-Music trace records source positions, replay timing, inputs, condition values, decisions, visual cues and engine callbacks in order within each stream. Repeat the same seeded play under each ruleset with coarser timers and audio clocks. An 8 ms clock rounds 60 ms releases down to 56 ms. The test checks that change explicitly. These checks cover simulated frame cadence and display commands. Native rendering, manual judgments and physical latency remain unverified.
