@@ -24,6 +24,7 @@ import type {
 import type {
   BrowseCommand,
   BrowseEvent,
+  BrowseSort,
   BrowseState,
   CourseView,
   HiSpeedCommand,
@@ -194,6 +195,8 @@ export interface SelectFrame {
   /** What happened since the last frame, oldest first. */
   readonly events: readonly SelectViewEvent[];
   readonly playOptions: PlayOptions;
+  /** The sorts the player can pick here (`PlayOptions.sort`). */
+  readonly sortChoices: readonly BrowseSort[];
   /** The option panel open (LR2's panels 1-9), or none. */
   readonly panel?: number;
   readonly records: SelectRecords;

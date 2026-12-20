@@ -99,7 +99,7 @@ import {
   STAR_COUNT,
   WARP_STAR_COUNT,
 } from './warp-field.ts';
-import { synesthesiaText } from './copy.ts';
+import { synesthesiaText, type SynesthesiaText } from './copy.ts';
 
 const LAYOUT: BeMusicSelectLayout = {
   listX: 322,
@@ -192,6 +192,13 @@ function labelStyle(fill: number = SYN_DIM): SkinTextOptions {
  * `JUDGE <rank>` (the chart's #RANK / #DEFEXRANK), starting at `left` and centred on `centerY`. Label and value share one
  * size, so their capitals line up top and bottom; colour and tracking tell them apart.
  */
+/** How many bars the list shows, and its order when it is not the library's. */
+function shownText(copy: SynesthesiaText, frame: PixiSelectFrame, shown: number): string {
+  const { sort } = frame.playOptions;
+  const count = copy.shown(shown, frame.totalCharts);
+  return sort === 'OFF' ? count : `${count} · ${copy.sorted[sort]}`;
+}
+
 function drawJudgeRank(
   addText: (text: string, x: number, y: number, options?: SkinTextOptions) => Container,
   chartEntry: LibraryChart | undefined,
@@ -726,7 +733,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     });
 
     const scope = listScope(frame.searchQuery, frame.folderLabel, entries);
-    addText(`${copy.scope[scope]} · ${copy.shown(entries.length, frame.totalCharts)}`, designWidth - 18, 22, {
+    addText([copy.scope[scope], shownText(copy, frame, entries.length)].join(' · '), designWidth - 18, 22, {
       ...labelStyle(),
       anchorX: 1,
       maxWidth: designWidth - 300,
@@ -1111,7 +1118,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     footer.label = 'synesthesia-select/footer';
     layer.addChild(footer);
     footer.rect(0, designHeight - 32, designWidth, 1).fill({ color: accent, alpha: 0.3 });
-    addText(copy.shown(entries.length, frame.totalCharts), 16, footY, {
+    addText(shownText(copy, frame, entries.length), 16, footY, {
       size: 11,
       fill: SYN_MIST,
       fontFamily: SYN_DISPLAY_FONT,
