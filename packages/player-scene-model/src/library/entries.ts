@@ -125,6 +125,10 @@ export interface LibraryFolder {
   moreId?: string;
   /** The folder lists its entries in their own order whatever the sort, as a list read in parts (the newest first). */
   ordered?: true;
+  /** What the list says, on a disabled bar, when it has nothing to show and no search is on; otherwise it is empty. */
+  emptyLabel?: string;
+  /** What this folder says of some of its charts, by chart id: why it lists them ({@link LibraryEntry}'s `note`). */
+  chartNotes?: ReadonlyMap<string, string>;
   /**
    * The charts in the folder and the folders inside it, told apart from those that can be played, for a folder that also
    * lists charts the library lacks, as a difficulty table does. Its bar shows it in place of its size.
@@ -195,7 +199,7 @@ export function canStartCourse(course: LibraryCourse): boolean {
  */
 export type LibraryEntry =
   | { kind: 'folder'; folder: LibraryFolder }
-  | { kind: 'chart'; chart: LibraryChart }
+  | { kind: 'chart'; chart: LibraryChart; /** What the folder it is listed in says of it. */ note?: string }
   | { kind: 'course'; course: LibraryCourse };
 
 /**

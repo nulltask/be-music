@@ -109,22 +109,19 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       });
     },
   });
-  define('player-scene-model.nearGoalFolders', {
+  define('player-scene-model.nearGoalFolder', {
     run: () => {
-      sceneModelAPI.nearGoalFolders(BENCH_CHARTS, () => ({ lamp: 'HARD', exScore: 100, missCount: 2 }), {
-        nearRank: 'Next rank',
-        nearFullCombo: 'Full combo',
+      sceneModelAPI.nearGoalFolder(BENCH_CHARTS, () => ({ lamp: 'HARD', exScore: 100, missCount: 2 }), {
+        almostThere: 'Almost there',
+        nearRank: (rank, points) => `${points} to ${rank}`,
+        nearFullCombo: (bp) => `${bp} BP`,
+        nothingListed: 'Nothing',
       });
     },
   });
-  define('player-scene-model.nearRankGap', {
+  define('player-scene-model.nearGoalOf', {
     run: () => {
-      sceneModelAPI.nearRankGap({ lamp: 'HARD', exScore: 1760 }, 1000);
-    },
-  });
-  define('player-scene-model.nearFullComboGap', {
-    run: () => {
-      sceneModelAPI.nearFullComboGap({ lamp: 'HARD', missCount: 2 });
+      sceneModelAPI.nearGoalOf({ lamp: 'HARD', exScore: 1770, missCount: 2 }, 1000);
     },
   });
   define('player-scene-model.buildLibrarySearchSections', {

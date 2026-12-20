@@ -73,6 +73,11 @@ test('a folder’s icon names what it lists', async () => {
   ]);
 });
 
+test("shows what the folder says of a chart before the chart's artist", async () => {
+  const { rows } = await mount([{ kind: 'chart', chart: libraryChart('c', 'Third', 12), note: '1 to AAA' }]);
+  expect(rows()[0]!.querySelector('.text .muted')!.textContent).toBe('1 to AAA · Third artist');
+});
+
 test('arrow keys move the selection and wrap at either end', async () => {
   const { events, key } = await mount();
   key(0, 'ArrowUp');

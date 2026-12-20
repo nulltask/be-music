@@ -67,7 +67,7 @@ describe('buildLibraryCategories', () => {
     expect(labels(inside('origins'))).toEqual([LABELS.packages, LABELS.creators, LABELS.sources]);
     expect(inside('origins')?.map((folder) => folder.kind)).toEqual(['package', 'creators', 'sources']);
     expect(labels(inside('challenge'))).toEqual([LABELS.almostThere]);
-    expect(labels(inside('challenge')?.[0]?.folders)).toEqual([LABELS.nearFullCombo]);
+    expect(inside('challenge')?.[0]?.charts.length).toBeGreaterThan(0);
   });
 
   test('lists the courses played lately in a folder of their own in Recent, in their order', () => {
