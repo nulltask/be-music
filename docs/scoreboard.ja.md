@@ -331,6 +331,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | `GET`            | `/me/summary`                                |
 | `GET` / `PATCH`  | `/me/rivals`                                 |
 | `PUT` / `DELETE` | `/me/rivals/{handle}`                        |
+| `GET`            | `/me/rivals/{handle}/charts`                 |
 | `GET`            | `/me/blocks`                                 |
 | `PUT` / `DELETE` | `/me/blocks/{handle}`                        |
 | `GET`            | `/me/events`                                 |
@@ -341,6 +342,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | `GET` / `PATCH`  | `/scores/{id}`                               |
 | `PUT`            | `/scores/{id}/card`                          |
 | `GET`            | `/scores/{id}/replay`                        |
+| `POST`           | `/charts/offers`                             |
 | `GET`            | `/charts/{chartFingerprint}/scoreboard`      |
 | `GET`            | `/charts/{chartFingerprint}/scoreboard/me`   |
 | `POST` / `GET`   | `/course-scores`                             |
@@ -353,7 +355,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
 
-`GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
+`GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。Web プレイヤーの譜面一覧（`/me/rivals/{handle}/charts`、`/charts/offers`）には別の制限 `LIST_LIMITER` を使い、ユーザー ID（未ログインならアドレス）ごとに数えて、同じ形の `429` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
 
 ## 9. ライバル、ターゲット、ゴースト
 
@@ -364,6 +366,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
   - ライバルはプレイヤーが決めた順に並びます（`rival.position`）。新しく追加したライバルは最後に入ります。`PATCH /me/rivals` の `order` に全員の handle を 1 回ずつ並べると、その順になります。ライバルでない handle や重複があれば `400 invalid-rival-order`、読んだ後に追加されたライバルが抜けていれば `409 rival-order-stale` を返します。`RIVAL_<n>` ターゲットは、この順の n 番目を読みます。
   - 誰にライバルにされるかは本人が決めます。`PATCH /me/rivals` に `allowRivals: false` を送ると（`profile.allow_rivals`）、新しく追加されなくなり、追加済みの分も外れます。`PUT /me/blocks/{handle}`（`rival_block`）は、1 人に対して同じことをします。追加を許可していない相手と、自分をブロックしている相手は、どちらも `403 rivals-not-allowed` を返すので、ブロックされたことは分かりません。
   - 譜面とコースのランキングに `rivals=1` を付けると、自分のライバルだけを並べ、その中で順位を付けます。ゲストのライバルも含み、自分は含みません。セッションが必要です（なければ `401`）。
+  - `GET /me/rivals/{handle}/charts` は、本人とライバル 1 人を譜面ごとに比べた一覧を返します（`src/rival-charts.ts`）。比べるのは、1 つのルールセットでの、アシストなしのベストどうしです。一覧は `view` で選びます。`behind` は相手の EX スコアのほうが高い譜面で、差が理論値に占める割合の小さい順です。`close` は差が理論値の 1% 以内の譜面で、勝ち負けを問わず差の小さい順、同じ差なら負けている譜面が先です。`rival-cleared` は相手がクリア済みで本人が未クリアの譜面で、相手のランプが新しい順です。`recent` は相手が遊んだ譜面の新しい順で、同じ譜面は 1 行にまとめます。非表示、モデレーターが止めた、ランキング対象外のプレイは、どの一覧にも使いません。仮登録の譜面は、本人に記録がある場合だけ返します。ほかの人にはその存在を知らせないためです。ライバルではない、またはライバルでなくなったハンドルには、理由を示さず `404` を返します。
   - 画面: ログイン中のプレイヤーは、相手のプレイヤーページのボタンか、譜面とコースのランキングにある相手の行のボタンで、ライバルを追加したり外したりします。どちらの場合も相手には通知しません。
 - **ターゲット**: ランキングのスコアターゲット（`IR_NEXT_*`、`IR_RANK_*`、`IR_RANKRATE_*`）は、譜面のランキングの指定した順位の EX スコアを使います。プレイヤーは `GET /charts/{chartFingerprint}/scoreboard` を 1 ページずつ読みます（`packages/app-play/src/services/ranking-target.ts`）。ライバルのターゲット（`RIVAL_RANK_*`、`RIVAL_NEXT_*`）は、同じルートを `rivals=1` で読み、ライバルと自己ベストの中から beatoraja と同じ数え方でスコアを選びます。`RIVAL_<n>` は `GET /me/rivals` も読み、n 番目のライバルの行を handle で探します（[スコアターゲット](./play-options.ja.md#スコアターゲット)）。
 - **ゴースト**: ゴーストの `SCOREBOARD TOP` は、プレイするルールセットで、アシストなしの 1 位のリプレイを再生します。プレイヤーはランキングの先頭を読み、続けて `GET /scores/{id}/replay` を読みます（`fetchScoreboardTopReplay`）。`RIVAL TOP` は、ライバルのランキングで同じことをします。順位の付いたプレイがない譜面や、リプレイを読めない場合は、ゴーストなしでプレイします。
@@ -416,6 +419,7 @@ Registry のアーティスト、チーム、楽曲から `/creators/{kind}/{id}
 Scoreboard と Be-Music Registry は、方向ごとに 1 本のサービスバインディングで互いに問い合わせます（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。インターフェイスは `@be-music/registry-schema` で宣言しています。ページは時間制限つきで問い合わせ、Registry がない、失敗した、または遅いときは、その情報なしで描画します。
 
 - **譜面ページとコースページ**: 譜面を配布している Registry の公開楽曲と、コース fingerprint が一致する公開コースを、ほかのサイトより先に表示します（`RegistryLibrary.chartTracks`、`coursesByFingerprint`）。プレイからタイトルやアーティストがわからない譜面は、Registry のものを表示します。リンク先は `REGISTRY_ORIGIN`、未設定ならリクエストのホストから導きます。
+- **一覧の譜面を遊ぶ**: `POST /charts/offers` は譜面 fingerprint を 200 件まで受け取り、Registry が配布している譜面ごとに、最も新しい公開リリースを、その譜面だけのカタログエントリーとして返します（`RegistryLibrary.chartEntries`）。Web プレイヤーは、ライブラリにない譜面もこれで一覧に出せます。セッションは不要です。Registry に問い合わせられないときは `available` が `false` になり、Registry にない譜面とは区別できます。
 - **難易度表**: 1 時間ごとの Cron Trigger は、Registry が公開している表（`publishedTables`）も取り込みます。表はバインディング経由（`RegistryLibrary.fetch`。表のファイルに限る）で読むので、プレビューのホストが Cloudflare Access の内側にあっても読めます。Registry が一覧に応答したときは、公開をやめた表を掲載譜面ごと削除します。応答しなかったときは、表を残します。
 - **Registry が読むもの**（`ScoreboardCharts`）: ファイルハッシュに対応する譜面 fingerprint、公開一覧にある譜面の chartset、ページがある譜面の LR2 でのプレイ人数・プレイ数・クリア数（公開一覧に載るまでは 0）です。仮登録の譜面の chartset は含めません。
 
