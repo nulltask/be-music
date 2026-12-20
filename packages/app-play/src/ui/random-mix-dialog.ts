@@ -192,6 +192,110 @@ function countField(
   </div>`;
 }
 
+/** Renders one end of the level range, empty for any level. */
+function levelInput(
+  id: string,
+  label: string,
+  key: 'minLevel' | 'maxLevel',
+  conditions: RandomMixConditions,
+  update: (next: Partial<RandomMixConditions>) => void,
+): TemplateResult {
+  const t = playerText().course.randomMixDialog;
+  return html`<label class="random-mix-level" for=${id}>
+    <span class="label">${label}</span>
+    <input
+      class="input random-mix-number"
+      id=${id}
+      type="number"
+      min="1"
+      max="99"
+      step="1"
+      inputmode="numeric"
+      placeholder=${t.anyLevel}
+      .value=${conditions[key] > 0 ? String(conditions[key]) : ''}
+      @input=${(event: Event) => {
+        const input = event.currentTarget as HTMLInputElement;
+        update({ [key]: input.value.trim() === '' ? 0 : readInteger(input, 1, 99, conditions[key]) });
+      }}
+      @change=${(event: Event) => {
+        const input = event.currentTarget as HTMLInputElement;
+        const value = input.value.trim() === '' ? 0 : readInteger(input, 1, 99, conditions[key]);
+        input.value = value > 0 ? String(value) : '';
+        update({ [key]: value });
+      }}
+    />
+  </label>`;
+}
+
+/** Renders the choice between narrowing by level range or by difficulty, with the fields of the chosen one. */
+function narrowByFieldset(
+  conditions: RandomMixConditions,
+  update: (next: Partial<RandomMixConditions>) => void,
+): TemplateResult {
+  const t = playerText().course.randomMixDialog;
+  return html`<fieldset class="random-mix-group">
+    <legend class="label">${t.narrowBy}</legend>
+    <div class="random-mix-choices" role="radiogroup">
+      ${(['level', 'difficulty'] as const).map(
+        (by) =>
+          html`<label class="random-mix-check">
+            <input
+              class="input"
+              type="radio"
+              name="random-mix-by"
+              value=${by}
+              .checked=${conditions.by === by}
+              @change=${() => update({ by })}
+            />
+            <span>${by === 'level' ? t.byLevel : t.byDifficulty}</span>
+          </label>`,
+      )}
+    </div>
+    ${
+      conditions.by === 'level'
+        ? html`<div class="random-mix-levels">
+            ${levelInput('random-mix-min-level', t.minLevel, 'minLevel', conditions, update)}
+            <span class="random-mix-dash" aria-hidden="true">–</span>
+            ${levelInput('random-mix-max-level', t.maxLevel, 'maxLevel', conditions, update)}
+          </div>`
+        : html`<div class="random-mix-choices" aria-label=${t.difficulty}>
+              ${RANDOM_MIX_DIFFICULTIES.map(
+                (difficulty) =>
+                  html`<label class="random-mix-check">
+                    <input
+                      class="input"
+                      type="checkbox"
+                      name="difficulty"
+                      value=${difficulty}
+                      .checked=${conditions.difficulties.includes(difficulty)}
+                      @change=${(event: Event) =>
+                        update({
+                          difficulties: toggleRandomMixValue(
+                            conditions.difficulties,
+                            difficulty,
+                            (event.currentTarget as HTMLInputElement).checked,
+                          ),
+                        })}
+                    />
+                    <span>${RANDOM_MIX_DIFFICULTY_NAMES[difficulty]}</span>
+                  </label>`,
+              )}
+            </div>
+            <label class="random-mix-check">
+              <input
+                class="input"
+                type="checkbox"
+                name="estimate-difficulty"
+                .checked=${conditions.estimateDifficulty}
+                @change=${(event: Event) =>
+                  update({ estimateDifficulty: (event.currentTarget as HTMLInputElement).checked })}
+              />
+              <span>${t.estimateDifficulty}</span>
+            </label>`
+    }
+  </fieldset>`;
+}
+
 function template(
   request: RandomMixDialogRequest,
   choice: RandomMixDialogChoice,
@@ -203,31 +307,6 @@ function template(
   const t = playerText().course.randomMixDialog;
   const matches = request.countMatches(conditions);
   const nonstop = request.kind === 'nonstop';
-  const levelInput = (id: string, label: string, key: 'minLevel' | 'maxLevel') =>
-    html`<label class="random-mix-level" for=${id}>
-      <span class="label">${label}</span>
-      <input
-        class="input random-mix-number"
-        id=${id}
-        type="number"
-        min="1"
-        max="99"
-        step="1"
-        inputmode="numeric"
-        placeholder=${t.anyLevel}
-        .value=${conditions[key] > 0 ? String(conditions[key]) : ''}
-        @input=${(event: Event) => {
-          const input = event.currentTarget as HTMLInputElement;
-          update({ [key]: input.value.trim() === '' ? 0 : readInteger(input, 1, 99, conditions[key]) });
-        }}
-        @change=${(event: Event) => {
-          const input = event.currentTarget as HTMLInputElement;
-          const value = input.value.trim() === '' ? 0 : readInteger(input, 1, 99, conditions[key]);
-          input.value = value > 0 ? String(value) : '';
-          update({ [key]: value });
-        }}
-      />
-    </label>`;
   return html`<form
     method="dialog"
     class="account-dialog-body random-mix-form"
@@ -269,67 +348,7 @@ function template(
         )}
       </div>
     </fieldset>
-    <fieldset class="random-mix-group">
-      <legend class="label">${t.narrowBy}</legend>
-      <div class="random-mix-choices" role="radiogroup">
-        ${(['level', 'difficulty'] as const).map(
-          (by) =>
-            html`<label class="random-mix-check">
-              <input
-                class="input"
-                type="radio"
-                name="random-mix-by"
-                value=${by}
-                .checked=${conditions.by === by}
-                @change=${() => update({ by })}
-              />
-              <span>${by === 'level' ? t.byLevel : t.byDifficulty}</span>
-            </label>`,
-        )}
-      </div>
-      ${
-        conditions.by === 'level'
-          ? html`<div class="random-mix-levels">
-              ${levelInput('random-mix-min-level', t.minLevel, 'minLevel')}
-              <span class="random-mix-dash" aria-hidden="true">–</span>
-              ${levelInput('random-mix-max-level', t.maxLevel, 'maxLevel')}
-            </div>`
-          : html`<div class="random-mix-choices" aria-label=${t.difficulty}>
-                ${RANDOM_MIX_DIFFICULTIES.map(
-                  (difficulty) =>
-                    html`<label class="random-mix-check">
-                      <input
-                        class="input"
-                        type="checkbox"
-                        name="difficulty"
-                        value=${difficulty}
-                        .checked=${conditions.difficulties.includes(difficulty)}
-                        @change=${(event: Event) =>
-                          update({
-                            difficulties: toggleRandomMixValue(
-                              conditions.difficulties,
-                              difficulty,
-                              (event.currentTarget as HTMLInputElement).checked,
-                            ),
-                          })}
-                      />
-                      <span>${RANDOM_MIX_DIFFICULTY_NAMES[difficulty]}</span>
-                    </label>`,
-                )}
-              </div>
-              <label class="random-mix-check">
-                <input
-                  class="input"
-                  type="checkbox"
-                  name="estimate-difficulty"
-                  .checked=${conditions.estimateDifficulty}
-                  @change=${(event: Event) =>
-                    update({ estimateDifficulty: (event.currentTarget as HTMLInputElement).checked })}
-                />
-                <span>${t.estimateDifficulty}</span>
-              </label>`
-      }
-    </fieldset>
+    ${narrowByFieldset(conditions, update)}
     <div class="random-mix-group">
       ${countField('random-mix-count', t.count, conditions.count, RANDOM_MIX_MAX_COUNT, !nonstop, (count) =>
         update({ count }),

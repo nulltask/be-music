@@ -379,10 +379,8 @@ function migrateStoredOption<K extends 'random1P' | 'random2P' | 'battleMode'>(
   return (resolvePlayOptionValue(key, migrated) ?? valid) as OptionSettings[K];
 }
 
-function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
-  const settings: Partial<OptionSettings> = {};
-  // The settings this document was saved with default to LR2 rules, as a fresh visit does.
-  const storedRuleset: RulesetId = isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : 'lr2';
+/** Picks the app, audio, guide, replay and Scoreboard settings. */
+function pickAppSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
   assign(settings, 'autoPlay', booleanOf(raw.autoPlay));
   assign(settings, 'recordGameplay', booleanOf(raw.recordGameplay));
   if (
@@ -442,6 +440,14 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'dpFlip', booleanOf(raw.dpFlip));
   assign(settings, 'bpmGuide', booleanOf(raw.bpmGuide));
   assign(settings, 'bpmChangeWarning', booleanOf(raw.bpmChangeWarning));
+}
+
+/** Picks the play options: judge display, LR2 modifiers, gauges, practice and custom judge windows. */
+function pickPlayOptionSettings(
+  raw: Record<string, unknown>,
+  settings: Partial<OptionSettings>,
+  storedRuleset: RulesetId,
+): void {
   assign(settings, 'guideSE', resolvePlayOptionValue('guideSE', raw.guideSE));
   assign(settings, 'windowHold', resolvePlayOptionValue('windowHold', raw.windowHold));
   assign(settings, 'judgeCounts', resolvePlayOptionValue('judgeCounts', raw.judgeCounts));
@@ -555,6 +561,14 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'longNoteRate', resolvePlayOptionValue('longNoteRate', raw.longNoteRate));
   assign(settings, 'longNoteModifier', resolvePlayOptionValue('longNoteModifier', raw.longNoteModifier));
   assign(settings, 'longNoteOverride', resolvePlayOptionValue('longNoteOverride', raw.longNoteOverride));
+}
+
+/** Picks the key bindings, ghost, ruleset, lane options, select-screen filters, display and volume settings. */
+function pickControlAndDisplaySettings(
+  raw: Record<string, unknown>,
+  settings: Partial<OptionSettings>,
+  storedRuleset: RulesetId,
+): void {
   assign(settings, 'autoScratch1P', booleanOf(raw.autoScratch1P));
   assign(settings, 'autoScratch2P', booleanOf(raw.autoScratch2P));
   assign(settings, 'anyKey', booleanOf(raw.anyKey));
@@ -609,6 +623,10 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'masterVolume', percentOf(raw.masterVolume));
   assign(settings, 'keyVolume', percentOf(raw.keyVolume));
   assign(settings, 'bgmVolume', percentOf(raw.bgmVolume));
+}
+
+/** Picks the settings stored as numbers, strings, lists and nested objects that need their own checks. */
+function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
   if (typeof raw.tempoPercent === 'number' && Number.isFinite(raw.tempoPercent)) {
     settings.tempoPercent = parseStoredPlayTempoSettings(
       JSON.stringify({ tempoPercent: raw.tempoPercent }),
@@ -675,6 +693,16 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   if (typeof raw.favorites === 'object' && raw.favorites !== null && !Array.isArray(raw.favorites)) {
     settings.favorites = parseStoredFavorites(JSON.stringify(raw.favorites));
   }
+}
+
+function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
+  const settings: Partial<OptionSettings> = {};
+  // The settings this document was saved with default to LR2 rules, as a fresh visit does.
+  const storedRuleset: RulesetId = isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : 'lr2';
+  pickAppSettings(raw, settings);
+  pickPlayOptionSettings(raw, settings, storedRuleset);
+  pickControlAndDisplaySettings(raw, settings, storedRuleset);
+  pickStructuredSettings(raw, settings);
   return settings;
 }
 
