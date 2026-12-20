@@ -6811,6 +6811,189 @@
         ]
       }
     },
+    "/charts/{chartFingerprint}/opponents": {
+      "get": {
+        "operationId": "getChartsByChartFingerprintOpponents",
+        "tags": [
+          "Charts"
+        ],
+        "summary": "Who I can race on a chart",
+        "description": "My rivals whose unassisted best under the ruleset has a public replay, and the player on the place above mine when theirs is public too; the best EX score first. The place above is told only on a public chart.",
+        "responses": {
+          "200": {
+            "description": "The players, none when there is nobody to race.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "opponents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "handle": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "avatarUrl": {
+                            "type": "string"
+                          },
+                          "exScore": {
+                            "type": "integer",
+                            "description": "Their best EX score."
+                          },
+                          "scoreId": {
+                            "type": "string",
+                            "description": "The play that set it; `GET /scores/{id}/replay` reads its replay."
+                          },
+                          "clearLamp": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Clear lamp, by its stored rank: 0 NO PLAY, 1 FAILED, 2 ASSIST EASY, 3 EASY, 4 CLEAR, 5 HARD, 6 EX HARD, 7 FULL COMBO, 8 PERFECT, 9 MAX, 10 LIGHT ASSIST EASY. Ranks are append-only, not an order: LIGHT ASSIST EASY sits between ASSIST EASY and EASY."
+                          },
+                          "rival": {
+                            "type": "boolean",
+                            "description": "Whether I have them as a rival."
+                          },
+                          "above": {
+                            "type": "boolean",
+                            "description": "Whether they hold the place above mine."
+                          }
+                        },
+                        "required": [
+                          "handle",
+                          "displayName",
+                          "anonymous",
+                          "avatarUrl",
+                          "exScore",
+                          "scoreId",
+                          "clearLamp",
+                          "rival",
+                          "above"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "opponents"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "data": {}
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session: sign in first (anonymously is enough).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "sign-in-required"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reads; retry after `Retry-After` seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "rate-limited"
+                      ],
+                      "type": "string",
+                      "description": "Error code."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Human-readable detail, for some errors."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ruleset",
+            "schema": {
+              "enum": [
+                "lr2",
+                "beatoraja",
+                "____"
+              ],
+              "type": "string"
+            },
+            "required": true,
+            "description": "Ruleset the figures are simulated under."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "chartFingerprint",
+            "required": true
+          }
+        ]
+      }
+    },
     "/tables": {
       "get": {
         "operationId": "getTables",

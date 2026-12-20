@@ -4,6 +4,7 @@ import { bindingFingerprints } from '@be-music/registry-schema';
 import type { AppEnv } from '../app.ts';
 import { loadChartSummaries } from '../chart-summaries.ts';
 import { listNearCharts, NEAR_CLEAR_PERCENT, NEAR_RANK_PERCENT } from '../near.ts';
+import { listOpponents } from '../opponents.ts';
 import { registryChartEntries } from '../registry.ts';
 import { decodeChartCursor } from '../rival-charts.ts';
 import { limitListReads, rateLimited } from './list-limit.ts';
@@ -15,9 +16,11 @@ import {
   chartSummariesResponse,
   errorResponse,
   nearChartsResponse,
+  opponentsQuery,
+  opponentsResponse,
 } from './schemas.ts';
 
-/** The routes of the version 0 API that answer for many charts at once, for the web player's select screen. */
+/** The routes of the version 0 API that tell of charts for the web player's select screen. */
 export function mountChartRoutes(v0: Hono<AppEnv>): void {
   v0.post(
     '/charts/offers',
@@ -112,6 +115,40 @@ export function mountChartRoutes(v0: Hono<AppEnv>): void {
         ...(after === undefined ? {} : { after }),
       });
       return c.json(page, 200, noStore);
+    },
+  );
+
+  v0.get(
+    '/charts/:chartFingerprint/opponents',
+    describeRoute({
+      tags: ['Charts'],
+      summary: 'Who I can race on a chart',
+      description:
+        'My rivals whose unassisted best under the ruleset has a public replay, and the player on the place above mine when theirs is public too; the best EX score first. The place above is told only on a public chart.',
+      responses: {
+        200: {
+          description: 'The players, none when there is nobody to race.',
+          content: { 'application/json': { schema: resolver(opponentsResponse) } },
+        },
+        401: {
+          description: 'No session: sign in first (anonymously is enough).',
+          content: { 'application/json': { schema: resolver(errorResponse(['sign-in-required'])) } },
+        },
+        429: rateLimited,
+      },
+    }),
+    validator('query', opponentsQuery),
+    async (c) => {
+      const noStore = { 'cache-control': 'private, no-store' };
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401, noStore);
+      const limited = await limitListReads(c, userId);
+      if (limited !== undefined) return limited;
+      const opponents = await listOpponents(c.get('db'), userId, {
+        chartFingerprint: c.req.param('chartFingerprint'),
+        ruleset: c.req.valid('query').ruleset,
+      });
+      return c.json({ opponents }, 200, noStore);
     },
   );
 }

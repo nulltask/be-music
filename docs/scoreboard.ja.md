@@ -346,6 +346,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | `GET`            | `/scores/{id}/replay`                        |
 | `POST`           | `/charts/offers`                             |
 | `POST`           | `/charts/summaries`                          |
+| `GET`            | `/charts/{chartFingerprint}/opponents`       |
 | `GET`            | `/charts/{chartFingerprint}/scoreboard`      |
 | `GET`            | `/charts/{chartFingerprint}/scoreboard/me`   |
 | `POST` / `GET`   | `/course-scores`                             |
@@ -358,7 +359,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 | `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
 
-`GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。Web プレイヤーの譜面一覧（`/me/rivals/{handle}/charts`、`/me/near`、`/me/overtaken`、`/charts/offers`、`/charts/summaries`）には別の制限 `LIST_LIMITER` を使い、ユーザー ID（未ログインならアドレス）ごとに数えて、同じ形の `429` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
+`GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。Web プレイヤーの譜面一覧（`/me/rivals/{handle}/charts`、`/me/near`、`/me/overtaken`、`/charts/{chartFingerprint}/opponents`、`/charts/offers`、`/charts/summaries`）には別の制限 `LIST_LIMITER` を使い、ユーザー ID（未ログインならアドレス）ごとに数えて、同じ形の `429` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
 
 ## 9. ライバル、ターゲット、ゴースト
 
@@ -372,6 +373,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
   - `GET /me/rivals/{handle}/charts` は、本人とライバル 1 人を譜面ごとに比べた一覧を返します（`src/rival-charts.ts`）。比べるのは、1 つのルールセットでの、アシストなしのベストどうしです。一覧は `view` で選びます。`behind` は相手の EX スコアのほうが高い譜面で、差が理論値に占める割合の小さい順です。`close` は差が理論値の 1% 以内の譜面で、勝ち負けを問わず差の小さい順、同じ差なら負けている譜面が先です。`rival-cleared` は相手がクリア済みで本人が未クリアの譜面で、相手のランプが新しい順です。`recent` は相手が遊んだ譜面の新しい順で、同じ譜面は 1 行にまとめます。非表示、モデレーターが止めた、ランキング対象外のプレイは、どの一覧にも使いません。仮登録の譜面は、本人に記録がある場合だけ返します。ほかの人にはその存在を知らせないためです。ライバルではない、またはライバルでなくなったハンドルには、理由を示さず `404` を返します。
   - `GET /me/overtaken` は、ライバルに抜かれた譜面を返します（`src/overtaken.ts`）。いまライバルの EX スコアのほうが高く、プレイヤーの今の自己ベストを初めて超えたプレイが、その自己ベストより後で、30 日以内の譜面です。はじめから負けていた譜面は含めず、抜き返すか並んだ譜面は一覧から外れます。譜面ごとに 1 行で、抜かれた日時の新しい順に並べ、抜いたライバルのうち EX スコアが最も高い人を示します。数えるプレイは上の一覧と同じです。
   - `GET /me/near` は、あと少しで目標に届く譜面を返します（`src/near.ts`）。目標は 2 つです。クリアは、回復型ゲージで最後まで演奏して失敗し、クリアの境界まで 10 ポイント以内だった譜面です。順位は、1 つ上の順位まで最大 EX スコアの 1% 以内の譜面です。境界には、プレイ終了時のゲージについてエンジンが持つ値を使います（`resolveGaugeClearPercent`）。譜面ごとに 1 行で、両方に当てはまればクリアを示し、許容幅に対する差の割合が小さい順に並べます。数えるのはアシストなしでランキング対象のプレイだけで、非表示のものは含めません。まだ公開されていない譜面では順位を伝えません。次の DJ ランクとフルコンボは、手元の記録からわかるプレイヤー側に任せます。
+  - `GET /charts/{chartFingerprint}/opponents` は、1 つの譜面で競える相手を返します（`src/opponents.ts`）。指定したルールセットでのアシストなしのベストに公開リプレイがあるライバルと、1 つ上の順位の人で、EX スコアの高い順に並べます。同じ順位に何人かいれば、公開リプレイのあるうち最も早く記録した人を示します。誰も公開していなければ、さらに上の人で代えることはしません。非表示、モデレーターが止めた、ランキング対象外のプレイは使いません。仮登録の譜面では、本人に記録がある場合だけ、ライバルだけを返します。
   - `POST /charts/summaries` は、譜面 200 件までについて、1 つのルールセットでアシストなしの記録を持つ人数、クリアした人数、FULL COMBO 以上の人数をまとめて返します（`src/chart-summaries.ts`）。ログインしていれば、自分の順位と、上位 3 人のライバルの記録も付けます。数える範囲は `GET /charts/{chartFingerprint}/scoreboard/me` と同じで、ゲストも含み、同点は同じ順位です。記録のない譜面は返しません。provisional の譜面も、自分の記録がなければ返しません。だれかが遊んだことを伝えないためです。自分の記録があれば、自分だけを数えます。
   - 画面: ログイン中のプレイヤーは、相手のプレイヤーページのボタンか、譜面とコースのランキングにある相手の行のボタンで、ライバルを追加したり外したりします。どちらの場合も相手には通知しません。
 - **ターゲット**: ランキングのスコアターゲット（`IR_NEXT_*`、`IR_RANK_*`、`IR_RANKRATE_*`）は、譜面のランキングの指定した順位の EX スコアを使います。プレイヤーは `GET /charts/{chartFingerprint}/scoreboard` を 1 ページずつ読みます（`packages/app-play/src/services/ranking-target.ts`）。ライバルのターゲット（`RIVAL_RANK_*`、`RIVAL_NEXT_*`）は、同じルートを `rivals=1` で読み、ライバルと自己ベストの中から beatoraja と同じ数え方でスコアを選びます。`RIVAL_<n>` は `GET /me/rivals` も読み、n 番目のライバルの行を handle で探します（[スコアターゲット](./play-options.ja.md#スコアターゲット)）。
