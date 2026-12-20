@@ -1017,9 +1017,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    * when the slot picked no longer holds one (the slots load after the screen shows, or a replay was removed).
    */
   private replaySlotsOf(entry: LibraryEntry | undefined): { exists: readonly boolean[]; selected: number } | undefined {
-    const lookup = this.records.replaySlots;
-    if (lookup === undefined || entry === undefined || entry.kind === 'folder') return undefined;
-    const exists = lookup.call(this.records, entry);
+    const records = this.records;
+    if (records.replaySlots === undefined || entry === undefined || entry.kind === 'folder') return undefined;
+    const exists = records.replaySlots(entry);
     const pick = this.replayPick;
     if (pick === undefined || pick.entry !== entry || pick.slot < 0 || exists[pick.slot] !== true) {
       this.replayPick = { entry, slot: firstReplaySlot(exists) };

@@ -56,7 +56,7 @@ describe('lookupBMSSearchPattern', () => {
 
   test('falls back to the next hash on a 404, and identifies itself', async () => {
     const requests: Array<{ url: string; agent: string | null }> = [];
-    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetcher = (async (input: string | URL, init?: RequestInit) => {
       requests.push({ url: String(input), agent: new Headers(init?.headers).get('user-agent') });
       return String(input).includes('/sha256/')
         ? new Response('{}', { status: 404 })

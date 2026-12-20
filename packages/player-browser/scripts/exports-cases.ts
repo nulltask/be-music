@@ -631,8 +631,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createCourseChartRecord', {
     run: () => {
-      const record = playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
-      record.level;
+      playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
     },
   });
   define('player-browser.drawBrowserRandomCourse', {
@@ -1102,7 +1101,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.PlayOptionMismatchError', {
     run: () => {
-      new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined).options;
+      new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined);
     },
   });
   define('player-browser.dropEntries', {

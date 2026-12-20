@@ -75,7 +75,7 @@ export function normalizeDisplayName(input: string): DisplayNameCheck {
   const displayName = input.normalize('NFC').trim();
   if (displayName.length === 0) return { ok: false, reason: 'empty' };
   if (FORBIDDEN_IN_NAME.test(displayName)) return { ok: false, reason: 'characters' };
-  if ([...displayName].length > DISPLAY_NAME_MAX) return { ok: false, reason: 'length' };
+  if (Array.from(displayName).length > DISPLAY_NAME_MAX) return { ok: false, reason: 'length' };
   return { ok: true, displayName };
 }
 

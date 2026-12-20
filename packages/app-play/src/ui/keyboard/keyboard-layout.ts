@@ -261,7 +261,7 @@ const NUMPAD_TALL_KEYS: Readonly<
 };
 
 function letters(row: string): RowKey[] {
-  return [...row].map((letter): RowKey => [`Key${letter}`, letter]);
+  return Array.from(row, (letter): RowKey => [`Key${letter}`, letter]);
 }
 
 function numpadDigits(...digits: number[]): RowKey[] {

@@ -21,7 +21,6 @@ import {
 } from '../services/replay-link.ts';
 import { parseLibraryAddURL, type LibraryAddRequest } from '../services/registry-library.ts';
 import { readStoredCourseTableURLs } from '../course-table-import.ts';
-import type { CourseDefinition } from '@be-music/player-engine/course';
 import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';

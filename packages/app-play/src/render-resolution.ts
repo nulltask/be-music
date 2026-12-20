@@ -108,17 +108,17 @@ export interface RenderResolutionBenchmarkOptions {
   /** Resolutions to try, ascending (see {@link renderResolutionSteps}). */
   steps: readonly number[];
   /** Renders at `resolution` from the next frame. */
-  apply(resolution: number): void;
+  apply: (resolution: number) => void;
   /** Resolves with the timestamp of the next frame (`requestAnimationFrame`). */
   nextFrame(): Promise<number>;
   /** Called before each resolution is measured. */
-  onStep?(resolution: number): void;
+  onStep?: (resolution: number) => void;
   /** Frames dropped after each switch, so the measure starts settled. */
   warmupFrames?: number;
   /** Frames measured per resolution. */
   sampleFrames?: number;
   /** Checked every frame; when it returns true the benchmark stops with {@link RenderResolutionBenchmarkCancelled}. */
-  cancelled?(): boolean;
+  cancelled?: () => boolean;
 }
 
 /** Thrown by {@link benchmarkRenderResolution} when its `cancelled` check fires. Nothing is applied after it. */
