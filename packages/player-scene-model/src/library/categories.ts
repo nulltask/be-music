@@ -171,6 +171,8 @@ export interface LibraryCategorySources {
    * `undefined` with nothing played here), in the folder of both. The folder is left out when it answers `undefined`.
    */
   readonly near?: (own: LibraryFolder | undefined) => LibraryFolder | undefined;
+  /** The charts of the library (those only tried left out) nobody achieved yet, listed last in Challenges. */
+  readonly unachieved?: (library: readonly LibraryChart[]) => LibraryFolder | undefined;
   /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
   readonly courses?: readonly LibraryFolder[];
   /**
@@ -237,6 +239,7 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     challenge: groupFolder(labels.challenge, 'challenge', [
       ...listed(input.overtaken),
       ...listed(input.near === undefined ? near : input.near(near)),
+      ...listed(input.unachieved?.(library)),
     ]),
     rivals: groupFolder(labels.rivals, 'rivals', input.rivals ?? []),
     level: groupFolder(labels.level, 'level', levelFolders(library, labels)),

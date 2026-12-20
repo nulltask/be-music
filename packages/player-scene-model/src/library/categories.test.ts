@@ -99,6 +99,21 @@ describe('buildLibraryCategories', () => {
     expect(challenge({ ...input, near, recordOf })?.[0]?.charts).toEqual([chart, added]);
   });
 
+  test('lists what nobody achieved last in Challenges, from the library without the charts only tried', () => {
+    const [kept, tried] = [makeChart('kept', 'A'), makeChart('tried', 'B')];
+    const folder: LibraryFolder = { label: 'Not yet achieved', charts: [], folders: [{ label: 'x', charts: [kept] }] };
+    const unachieved = vi.fn(() => folder);
+    const root = buildLibraryCategories({
+      charts: [kept, tried],
+      trialChartIds: new Set(['tried']),
+      favorites: NO_FAVORITES,
+      recordOf: (): BestRecord => ({ lamp: 'EASY', missCount: 1 }),
+      unachieved,
+    });
+    expect(unachieved).toHaveBeenCalledWith([kept]);
+    expect(labels(root.find(({ kind }) => kind === 'challenge')?.folders)).toEqual([LABELS.almostThere, folder.label]);
+  });
+
   test("finds a chart tried from a rival's list in Favorites and Recent, and nowhere else", () => {
     const tried = makeChart('tried', 'Be-Music Registry/B', { playLevel: 2 });
     const rival: LibraryFolder = { label: 'Ann', charts: [], folders: [{ label: 'Behind', charts: [tried] }] };
