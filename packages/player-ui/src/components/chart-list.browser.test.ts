@@ -138,3 +138,20 @@ test('disables every row while launching and says when nothing matches', async (
   expect(rows()).toHaveLength(0);
   expect(list.shadowRoot!.textContent).toContain('No matching charts.');
 });
+
+test('lights the player’s lamp and the opponent’s on a chart’s row without moving its text', async () => {
+  const { list, rows } = await mount();
+  const left = () => rows()[2]!.querySelector('strong')!.getBoundingClientRect().left;
+  const height = () => rows()[2]!.getBoundingClientRect().height;
+  const before = [left(), height()];
+  expect(list.shadowRoot!.querySelector('.lamp')).toBeNull();
+  list.bestRecord = () => ({ lamp: 'EASY' });
+  list.scoreboard = () => ({ players: 2, clearedPlayers: 1, rival: { name: 'Ann', exScore: 9, lamp: 'HARD' } });
+  await list.updateComplete;
+  const lamps = [...list.shadowRoot!.querySelectorAll<HTMLElement>('.lamp')];
+  expect(lamps.map((lamp) => [lamp.className, lamp.dataset.lamp])).toEqual([
+    ['lamp', 'EASY'],
+    ['lamp rival', 'HARD'],
+  ]);
+  expect([left(), height()]).toEqual(before);
+});

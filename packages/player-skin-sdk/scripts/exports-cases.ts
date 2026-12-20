@@ -575,6 +575,15 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.describeChartUnavailability({ availability: 'unavailable', unavailableReason: 'taken-down' }, 'ja');
     },
   });
+  define('player-skin-sdk.describeChartScoreboard', {
+    run: () => {
+      skinSdkAPI.describeChartScoreboard(
+        { players: 340, clearedPlayers: 166, myRank: 12, rival: { name: 'Alice', exScore: 712, lamp: 'HARD' } },
+        { exScore: 700 },
+        'ja',
+      );
+    },
+  });
   define('player-skin-sdk.resolveChartTags', {
     run: () => {
       skinSdkAPI.resolveChartTags(BENCH_STATS);

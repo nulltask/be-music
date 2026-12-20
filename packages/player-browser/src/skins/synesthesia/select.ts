@@ -80,7 +80,7 @@ import {
 import { addSynesthesiaText } from './figures.ts';
 import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
 import { drawSelectEntryArrow, drawSelectEntryIcon, drawSelectEntryMark } from './select-entry-mark.ts';
-import { drawBarLamp, drawBestRecordPanel, LampLights } from './select-record.ts';
+import { drawBarLamp, drawBestRecordPanel, drawRivalLamp, focusedScoreboard, LampLights } from './select-record.ts';
 import { drawFolderLampPanel, focusedFolder } from './select-folder.ts';
 import { listScope } from './select-scope.ts';
 import {
@@ -734,7 +734,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
 
     // Info panel.
     const cardTop = 56;
-    const bannerTop = 351;
+    const bannerTop = 355;
     const bannerWidth = 258;
     const bannerBottomPadding = 12;
     const cardBottom = designHeight - LANDSCAPE_QUICK_OPTIONS_INSET - 8;
@@ -833,6 +833,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // The player's best on the focused chart or course: lamp, score, DJ Rank. Nothing on a folder.
     if (chartEntry !== undefined || frame.focusedCourse !== undefined) {
       drawBestRecordPanel(chrome, layer, addText, this.lampLights, focusedBestRecord(frame), {
+        scoreboard: focusedScoreboard(frame),
         x: 30,
         y: 250,
         w: 258,
@@ -843,7 +844,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
 
     // PLAY (primary glowing pill) / AUTO PLAY (secondary outline).
-    const buttonY = bannerTop - 50;
+    const buttonY = bannerTop - 47;
     // PLAY and AUTO start nothing from a folder; PRACTICE needs a chart.
     const canStart = canStartFocusedEntry({ chart: chartEntry, course: frame.focusedCourse });
     drawPlayButton(chrome, addText, 26, buttonY, 105, 40, accent, canStart);
@@ -1042,6 +1043,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // The player's best on the focused chart or course: lamp, score, DJ Rank. Nothing on a folder.
     if (chartEntry !== undefined || frame.focusedCourse !== undefined) {
       drawBestRecordPanel(chrome, frame.layer, addText, this.lampLights, focusedBestRecord(frame), {
+        scoreboard: focusedScoreboard(frame),
         x: left,
         y: card.y + 194,
         w: innerW,
@@ -1053,7 +1055,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
 
     // PLAY (primary glowing pill) / AUTO PLAY (secondary outline), thumb-sized.
-    const buttonY = card.y + 246;
+    const buttonY = card.y + 256;
     const playW = Math.round(innerW * 0.42);
     const canStart = canStartFocusedEntry({ chart: chartEntry, course: frame.focusedCourse });
     drawPlayButton(chrome, addText, left - 4, buttonY - 4, playW + 8, 44, accent, canStart);
@@ -1081,7 +1083,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
 
     const banner = chartEntry ? frame.chartImage(chartEntry, 'banner') : undefined;
     const bannerHeight = banner ? Math.min(48, (innerW * banner.height) / banner.width) : 0;
-    this.drawBanner(frame, left, card.y + 286 + (card.h - 286 - bannerHeight) / 2, innerW, 48);
+    this.drawBanner(frame, left, card.y + 296 + (card.h - 296 - bannerHeight) / 2, innerW, 48);
 
     // Search.
     const searchY = card.y + card.h + 10;
@@ -1185,6 +1187,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       frame.nowMs,
       frame.effects === 'off',
     );
+    drawRivalLamp(row, frame, entry, rowX + 7, y, rowH);
     if (chartEntry)
       addSynesthesiaText(frame.layer, level, rowX + PORTRAIT_ROW_LEVEL_X, midY, {
         size: 10,
@@ -1328,6 +1331,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       frame.nowMs,
       frame.effects === 'off',
     );
+    drawRivalLamp(row, frame, entry, rowX + 7, y, rowHeight - 4);
     if (chartEntry)
       addSynesthesiaText(frame.layer, level, rowX + ROW_LEVEL_X, midY, {
         size: level.length > 2 ? 7 : 9,

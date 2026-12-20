@@ -195,6 +195,19 @@ describe('RivalCharts', () => {
     expect(h.catalog.charts).toEqual([]);
   });
 
+  test('names the rival whose list is open, with their bests on it', async () => {
+    const h = await harness();
+    expect(h.rivals.opponentIn([])).toBeUndefined();
+    expect(h.rivals.opponentIn([h.view(0)])).toBeUndefined();
+    h.open(0);
+    h.reads[0]!.resolve({ items: [item('mine', 700, 710)] });
+    await h.flush();
+    const opponent = h.rivals.opponentIn([{ label: 'Rivals', charts: [] }, h.view(0)]);
+    expect(h.reads[0]!.key).toBe(`${opponent!.rival.handle}:behind`);
+    expect(opponent!.bestOn('mine')).toEqual({ exScore: 710, clearLamp: HARD });
+    expect(opponent!.bestOn('other')).toBeUndefined();
+  });
+
   test('leaves out a chart cleared on this device from those only the rival cleared', async () => {
     const h = await harness();
     h.state.records.cleared = { lamp: 'EASY', exScore: 5 };

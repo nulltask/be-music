@@ -1,13 +1,22 @@
 import {
   html,
   css,
+  nothing,
   type CSSResultGroup,
   type PropertyDeclarations,
   type PropertyValues,
   type TemplateResult,
 } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { browseEntryBadge, browseEntryCount, browseEntryTitle, type LibraryEntry } from '@be-music/player-skin-sdk';
+import {
+  browseEntryBadge,
+  browseEntryCount,
+  browseEntryTitle,
+  CLEAR_LAMP_COLORS,
+  type BeMusicClearLamp,
+  type BeMusicDOMSelectFrame,
+  type LibraryEntry,
+} from '@be-music/player-skin-sdk';
 import { BeMusicElement } from '../base.ts';
 import { structureStyles } from '../styles/structure.ts';
 import { folderIcon } from './folder-icon.ts';
@@ -17,6 +26,8 @@ export class BeMusicChartListElement extends BeMusicElement {
     entries: { attribute: false },
     selectedIndex: { type: Number },
     disabled: { type: Boolean },
+    bestRecord: { attribute: false },
+    scoreboard: { attribute: false },
   };
   static override styles: CSSResultGroup = [
     structureStyles,
@@ -52,6 +63,20 @@ export class BeMusicChartListElement extends BeMusicElement {
         padding: 6px var(--be-music-gap, 8px);
         text-align: left;
         white-space: normal;
+      }
+      /* The player's lamp and the opponent's lie over the row's leading padding, so neither moves the text. */
+      button.btn {
+        position: relative;
+      }
+      .lamp {
+        position: absolute;
+        inset: 4px auto 4px 1px;
+        width: 3px;
+        background: var(--lamp);
+      }
+      .lamp.rival {
+        inset: 10px auto 10px 6px;
+        width: 2px;
       }
       button.btn[aria-disabled='true'] {
         opacity: 0.45;
@@ -104,6 +129,10 @@ export class BeMusicChartListElement extends BeMusicElement {
   declare entries: readonly LibraryEntry[] | undefined;
   declare selectedIndex: number;
   declare disabled: boolean;
+  /** The player's best on a chart, whose lamp lights the row's leading edge. */
+  declare bestRecord: BeMusicDOMSelectFrame['chartBestRecord'];
+  /** What the Scoreboard knows of a chart: the opponent's lamp lights beside the player's. */
+  declare scoreboard: BeMusicDOMSelectFrame['chartScoreboard'];
   private restoreListFocus = false;
   protected override willUpdate(changed: PropertyValues): void {
     this.restoreListFocus =
@@ -120,6 +149,21 @@ export class BeMusicChartListElement extends BeMusicElement {
     this.emit('selection-change', { index });
     const entry = this.entries?.[index];
     if (activate && !(entry?.kind === 'folder' && entry.folder.disabled)) this.emit('activate-request', { index });
+  }
+  private renderLamps(entry: LibraryEntry): TemplateResult | typeof nothing {
+    if (entry.kind !== 'chart') return nothing;
+    const lamp = (of: BeMusicClearLamp | undefined, name: string) =>
+      of === undefined || of === 'NO_PLAY'
+        ? nothing
+        : html`<span
+            class=${name}
+            data-lamp=${of}
+            style=${`--lamp: #${CLEAR_LAMP_COLORS[of].toString(16).padStart(6, '0')}`}
+          ></span>`;
+    return html`${lamp(this.bestRecord?.(entry.chart)?.lamp, 'lamp')}${lamp(
+      this.scoreboard?.(entry.chart)?.rival?.lamp,
+      'lamp rival',
+    )}`;
   }
   protected override render(): TemplateResult {
     const entries = this.entries ?? [];
@@ -160,6 +204,7 @@ export class BeMusicChartListElement extends BeMusicElement {
                   }
                 }}
               >
+                ${this.renderLamps(entry)}
                 <span class="kind" part="row-kind"
                   >${entry.kind === 'folder' ? folderIcon(entry.folder) : browseEntryBadge(entry)}</span
                 ><span class="text"

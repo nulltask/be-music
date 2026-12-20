@@ -46,6 +46,7 @@ import type { LibraryService } from '../../services/library.ts';
 import { chartLoadFailureOf, type ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import { copyPlayOptionsToGUI, type GUIPlayOptions, type PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
+import type { ChartSummaries } from '../../services/chart-summaries.ts';
 import type { ReplaySlotService } from '../../services/replay-slot-service.ts';
 import { setAuxiliaryDockBelowStage } from '../../ui/auxiliary-dock.ts';
 import type { ReplaySlotsPanel } from '../../replay-slots-panel.ts';
@@ -151,6 +152,7 @@ export interface SelectRouteDeps {
    * The replay slots: which slots a bar has, and the card that lists them on the skins without a replay-slot UI of
    * their own (every family but beatoraja).
    */
+  readonly chartSummaries: Pick<ChartSummaries, 'around' | 'lookup'>;
   readonly replaySlots: Pick<ReplaySlotService, 'exists' | 'targetOf'>;
   readonly replaySlotsPanel: Pick<ReplaySlotsPanel, 'showSelect'>;
   /** Plays a bar's replay slot (`ReplayRoute.startReplayFromSlot`); returns whether a play starts. */
@@ -201,11 +203,13 @@ export class SelectRoute {
   private readonly showDecide: SelectRouteDeps['showDecide'];
   private readonly preloadOnLaunch: SelectRouteDeps['preloadOnLaunch'];
   private readonly pickPracticeBars: SelectRouteDeps['pickPracticeBars'];
+  private readonly chartSummaries: SelectRouteDeps['chartSummaries'];
   private readonly replaySlots: SelectRouteDeps['replaySlots'];
   private readonly replaySlotsPanel: SelectRouteDeps['replaySlotsPanel'];
   private readonly startReplayFromSlot: SelectRouteDeps['startReplayFromSlot'];
 
   public constructor(deps: SelectRouteDeps) {
+    this.chartSummaries = deps.chartSummaries;
     this.replaySlots = deps.replaySlots;
     this.replaySlotsPanel = deps.replaySlotsPanel;
     this.startReplayFromSlot = deps.startReplayFromSlot;
@@ -331,6 +335,7 @@ export class SelectRoute {
         chart: (chartEntry) => this.records.lookupChartBestRecord(chartEntry),
         course: (course) =>
           lookupCourseBestRecord(course, this.records.currentRulesetRecords(), this.guiState.nonstopPlacement),
+        scoreboard: (chartEntry) => this.chartSummaries.lookup(chartEntry),
         danRanks: () => this.records.currentDanRanks(),
         replaySlots: (entry) => this.replaySlots.exists(entry),
       },
@@ -370,6 +375,7 @@ export class SelectRoute {
         more: (id) => {
           if (!this.library.tableCharts.more(id) && !this.library.rivals.more(id)) this.library.explore.more(id);
         },
+        around: (charts, path) => this.chartSummaries.around(charts, path),
         // Every skin can open history. Beatoraja draws its own slot controls.
         focus: (entry) => {
           // A rival's list read a while ago is read again once its folder is opened.
