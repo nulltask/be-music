@@ -162,6 +162,7 @@ async function playStage(
 ): Promise<BeMusicReplay> {
   let replay: BeMusicReplay | undefined;
   await manualPlay(stageChart(), {
+    writeOutput: () => undefined,
     speed: 16,
     leadInMs: 0,
     audio: false,
