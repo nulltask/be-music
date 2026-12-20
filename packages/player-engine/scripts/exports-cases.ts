@@ -1441,6 +1441,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.resolve____RankIndexFromScore({ total: 1000, exScore: 1650 });
     },
   });
+  define('player-engine.ruleset.resolveNext____Rank', {
+    run: () => {
+      rulesetAPI.resolveNext____Rank(1650, 1000);
+    },
+  });
   define('player-engine.ruleset.resolve____RankLabel', {
     run: () => {
       rulesetAPI.resolve____RankLabel(1650, 1000);
