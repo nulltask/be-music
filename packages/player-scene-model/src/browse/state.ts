@@ -142,7 +142,8 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
  *   `library.chartFilterRecord`, and with an `ORDER BY` of its own it keeps its order instead of the sort. An invalid
  *   expression filters nothing.
  * - A folder that keeps its own order ({@link LibraryFolder.ordered}) is not sorted, and one still being read
- *   ({@link LibraryFolder.loading}) lists its loading bar last.
+ *   ({@link LibraryFolder.loading}) lists its loading bar last. One with an {@link LibraryFolder.emptyLabel} and
+ *   nothing to list shows it on a disabled bar.
  * - With `library.searchSections`, a text search lists the library's charts, then under a bar of kind `section` the
  *   charts outside the library played lately, newest first, then the Registry's results in its order, or a disabled bar
  *   saying its search runs, failed or found nothing ({@link searchSectionEntries}).
@@ -162,7 +163,7 @@ export function listEntriesAt(
       ? top.folders.map((folder): LibraryEntry => ({ kind: 'folder', folder }))
       : top.courses !== undefined
         ? top.courses.map((course): LibraryEntry => ({ kind: 'course', course }))
-        : top.charts.map((chart): LibraryEntry => ({ kind: 'chart', chart }))
+        : top.charts.map((chart): LibraryEntry => chartEntryOf(top, chart))
     : searching
       ? library.charts.flatMap((chart): LibraryEntry[] =>
           sections?.outside.has(chart.id) === true ? [] : [{ kind: 'chart', chart }],
@@ -184,7 +185,16 @@ export function listEntriesAt(
   if (sections !== undefined && search.kind === 'text') {
     return [...sorted, ...searchSectionEntries(sections, sorted, query, search.query, list)];
   }
-  return top?.loading === undefined ? sorted : [...sorted, loadingEntryOf(top, top.loading.label)];
+  if (top?.loading !== undefined) return [...sorted, loadingEntryOf(top, top.loading.label)];
+  if (top?.emptyLabel !== undefined && sorted.length === 0 && !searching)
+    return [sectionBar(top.emptyLabel, 'section')];
+  return sorted;
+}
+
+/** A chart's bar in `folder`, with what the folder says of it. */
+function chartEntryOf(folder: LibraryFolder, chart: LibraryChart): LibraryEntry {
+  const note = folder.chartNotes?.get(chart.id);
+  return note === undefined ? { kind: 'chart', chart } : { kind: 'chart', chart, note };
 }
 
 /**

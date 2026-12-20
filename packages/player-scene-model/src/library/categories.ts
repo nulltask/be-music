@@ -9,7 +9,7 @@ import {
   type LibraryRegistrySearch,
   type LibrarySearchSections,
 } from './entries.ts';
-import { nearGoalFolders, type NearGoalLabels } from './near-goals.ts';
+import { nearGoalFolder, type NearGoalLabels } from './near-goals.ts';
 
 /*
  * The built-in select screen's library, by category: the folders it lists at the root in place of the chart folders the
@@ -42,9 +42,8 @@ export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly recent: string;
   readonly recentPlays: string;
   readonly recentCourses: string;
-  /** What the player's own records suggest playing next, and its folder of the charts just short of a goal. */
+  /** What the player's own records suggest playing next. */
   readonly challenge: string;
-  readonly almostThere: string;
   readonly level: string;
   /** The level folder of the charts without a level. */
   readonly noLevel: string;
@@ -77,10 +76,11 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   recent: 'Recent',
   recentPlays: 'Recently played',
   recentCourses: 'Recent courses',
-  challenge: 'Challenge',
+  challenge: 'Challenges',
   almostThere: 'Almost there',
-  nearRank: 'Next rank',
-  nearFullCombo: 'Full combo',
+  nearRank: (rank, points) => `${points} to ${rank}`,
+  nearFullCombo: (bp) => `${bp} BP to FULL COMBO`,
+  nothingListed: 'No matching charts',
   level: 'Level',
   noLevel: 'Other',
   tables: 'Difficulty tables',
@@ -203,10 +203,10 @@ export interface LibraryCategoryInput extends LibraryCategorySources {
 const JAPANESE_COLLATOR = new Intl.Collator('ja', { numeric: true });
 
 /**
- * The built-in select screen's root folders: Library, Favorites, Recent, Challenge, Level, Difficulty tables, Courses,
+ * The built-in select screen's root folders: Library, Favorites, Recent, Challenges, Level, Difficulty tables, Courses,
  * Records, Added from and Discover the Registry, in that order. The library is every chart but the ones tried
- * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Challenge lists its charts just short of a
- * goal ({@link nearGoalFolders}), Favorites and Recent list what the player marked or played (tried charts included),
+ * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Challenges lists its charts just short of a
+ * goal ({@link nearGoalFolder}), Favorites and Recent list what the player marked or played (tried charts included),
  * and the rest are the host's folders as given: the Packages, the creators and the sources together in Added from. A
  * category with nothing to list is left out, but the library is always listed.
  */
@@ -220,11 +220,7 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     library: { label: labels.library, kind: 'library', charts: library },
     favorites: favoritesFolder(input, labels),
     recent: recentFolder(input, labels),
-    challenge: groupFolder(
-      labels.challenge,
-      'challenge',
-      listed(groupFolder(labels.almostThere, 'challenge', nearGoalFolders(library, recordOf, labels))),
-    ),
+    challenge: groupFolder(labels.challenge, 'challenge', listed(nearGoalFolder(library, recordOf, labels))),
     level: groupFolder(labels.level, 'level', levelFolders(library, labels)),
     tables: groupFolder(labels.tables, 'difficulty-table', input.tables ?? []),
     courses: groupFolder(labels.courses, 'courses', input.courses ?? []),
@@ -290,6 +286,8 @@ function hasEntries(folder: LibraryFolder): boolean {
     // A folder still being read is listed before its first entries arrive, and one read when it is opened before then.
     folder.loading !== undefined ||
     folder.moreId !== undefined ||
+    // One that says it has nothing to list stays, so that it does not go while the player looks at it.
+    folder.emptyLabel !== undefined ||
     (folder.courses?.length ?? 0) > 0 ||
     (folder.folders?.some(hasEntries) ?? false) ||
     // A Bemuse server's bar is listed before its charts arrive, greyed out.
