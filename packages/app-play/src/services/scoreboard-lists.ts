@@ -42,6 +42,20 @@ export interface RivalChart {
   readonly at?: number;
 }
 
+/** What the player is just short of on a chart: a clear, by percent of gauge, or place `rank`, by EX score `points`. */
+export type NearTarget =
+  | { readonly kind: 'clear'; readonly gauge: number }
+  | { readonly kind: 'rank'; readonly rank: number; readonly points: number };
+
+/** A chart on which the player is just short of a goal ({@link fetchNearCharts}). */
+export interface NearChart {
+  readonly chartFingerprint: string;
+  readonly title: string | null;
+  readonly noteCount: number;
+  readonly mine: ScoreboardBest;
+  readonly near: NearTarget;
+}
+
 /** The most charts `POST /charts/offers` takes. */
 const MAX_OFFERS = 200;
 
@@ -113,19 +127,53 @@ export async function fetchOvertaken(
   query: { ruleset: RankedRulesetId; cursor: string | undefined },
   options: ScoreboardListsOptions = {},
 ): Promise<ListPage<RivalChart>> {
-  const params = new URLSearchParams({
+  return requestCharts(`/api/v0/me/overtaken?${pageParams(query)}`, options);
+}
+
+const pageParams = (query: { ruleset: RankedRulesetId; cursor: string | undefined }): URLSearchParams =>
+  new URLSearchParams({
     ruleset: query.ruleset,
     limit: String(RIVAL_PAGE_SIZE),
     ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
   });
-  return requestCharts(`/api/v0/me/overtaken?${params}`, options);
+
+function nearTargetOf(value: unknown): NearTarget | undefined {
+  const { kind, gauge, rank, points } = recordOf(value);
+  if (kind === 'clear' && typeof gauge === 'number') return { kind, gauge };
+  if (kind === 'rank' && typeof rank === 'number' && typeof points === 'number') return { kind, rank, points };
+  return undefined;
 }
 
-async function requestCharts(path: string, options: ScoreboardListsOptions): Promise<ListPage<RivalChart>> {
+/** A page of the charts on which the player is just short of a clear or the place above, the nearest first (`GET /me/near`). */
+export async function fetchNearCharts(
+  query: { ruleset: RankedRulesetId; cursor: string | undefined },
+  options: ScoreboardListsOptions = {},
+): Promise<ListPage<NearChart>> {
+  return requestPage(`/api/v0/me/near?${pageParams(query)}`, options, (item): NearChart[] => {
+    const { chartFingerprint, title, noteCount, mine, near } = item;
+    const best = bestOf(mine);
+    const target = nearTargetOf(near);
+    if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number') return [];
+    if (best === null || target === undefined) return [];
+    return [{ chartFingerprint, title: typeof title === 'string' ? title : null, noteCount, mine: best, near: target }];
+  });
+}
+
+async function requestPage<Item>(
+  path: string,
+  options: ScoreboardListsOptions,
+  read: (item: Record<string, unknown>) => Item[],
+): Promise<ListPage<Item>> {
   const page = recordOf(await request(path, {}, options));
   if (!Array.isArray(page.items)) throw new Error('The charts are not a list.');
-  const items = page.items.flatMap((item: unknown): RivalChart[] => {
-    const { chartFingerprint, title, noteCount, mine, rival, at } = recordOf(item);
+  const items = page.items.flatMap((item: unknown) => read(recordOf(item)));
+  const { nextCursor } = page;
+  return typeof nextCursor === 'string' && nextCursor !== '' ? { items, nextCursor } : { items };
+}
+
+function requestCharts(path: string, options: ScoreboardListsOptions): Promise<ListPage<RivalChart>> {
+  return requestPage(path, options, (item): RivalChart[] => {
+    const { chartFingerprint, title, noteCount, mine, rival, at } = item;
     const { displayName } = recordOf(rival);
     const theirs = bestOf(rival);
     if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number' || theirs === null) return [];
@@ -140,8 +188,6 @@ async function requestCharts(path: string, options: ScoreboardListsOptions): Pro
       },
     ];
   });
-  const { nextCursor } = page;
-  return typeof nextCursor === 'string' && nextCursor !== '' ? { items, nextCursor } : { items };
 }
 
 /**

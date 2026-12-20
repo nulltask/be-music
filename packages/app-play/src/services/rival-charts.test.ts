@@ -11,6 +11,7 @@ import type { OfferedEntry } from './registry-offer.ts';
 import {
   MAX_UNMOVED_PAGES,
   RIVAL_LISTS_FRESH_MS,
+  nearChartNote,
   overtakenNote,
   RivalCharts,
   rivalChartNote,
@@ -18,7 +19,7 @@ import {
   rivalLabels,
   rowName,
 } from './rival-charts.ts';
-import { NotARivalError, type Rival, type RivalChart } from './scoreboard-lists.ts';
+import { NotARivalError, type NearChart, type NearTarget, type Rival, type RivalChart } from './scoreboard-lists.ts';
 
 const HARD = clearLampRank('HARD');
 const item = (id: string, mine: number | null, theirs: number): RivalChart => ({
@@ -27,6 +28,13 @@ const item = (id: string, mine: number | null, theirs: number): RivalChart => ({
   noteCount: 1000,
   mine: mine === null ? null : { exScore: mine, clearLamp: HARD },
   rival: { exScore: theirs, clearLamp: HARD },
+});
+const nearItem = (id: string, exScore: number, near: NearTarget): NearChart => ({
+  chartFingerprint: id,
+  title: id,
+  noteCount: 1000,
+  mine: { exScore, clearLamp: clearLampRank('FAILED') },
+  near,
 });
 const uuid = (n: number) => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;
 const offer = (n: number, chartFingerprint: string): OfferedEntry => ({
@@ -120,11 +128,30 @@ describe('overtakenNote', () => {
   });
 });
 
+describe('nearChartNote', () => {
+  const copy = playerText().selectCategories;
+
+  test('rounds the gauge up, and ends with a clear on this device', () => {
+    const failed = nearItem('a', 900, { kind: 'clear', gauge: 3.2 });
+    expect(nearChartNote(failed, undefined)).toBe(copy.nearClear(4));
+    expect(nearChartNote(failed, { lamp: 'FAILED' })).toBe(copy.nearClear(4));
+    expect(nearChartNote(failed, { lamp: 'EASY' })).toBeUndefined();
+    expect(nearChartNote(nearItem('a', 900, { kind: 'clear', gauge: 4.000000001 }), undefined)).toBe(copy.nearClear(4));
+  });
+
+  test('counts in what this device already added to the score', () => {
+    const behind = nearItem('a', 900, { kind: 'rank', rank: 11, points: 8 });
+    expect(nearChartNote(behind, { lamp: 'EASY', exScore: 850 })).toBe(copy.nearPlace(11, 8));
+    expect(nearChartNote(behind, { lamp: 'EASY', exScore: 903 })).toBe(copy.nearPlace(11, 5));
+    expect(nearChartNote(behind, { lamp: 'EASY', exScore: 908 })).toBeUndefined();
+  });
+});
+
 describe('RivalCharts', () => {
   interface Read {
     key: string;
     cursor: string | undefined;
-    resolve: (page: ListPage<RivalChart>) => void;
+    resolve: (page: ListPage<RivalChart | NearChart>) => void;
     reject: (error: Error) => void;
   }
 
@@ -152,9 +179,17 @@ describe('RivalCharts', () => {
       readRivals,
       readOffers,
       readCharts: ({ handle, view, cursor }) =>
-        new Promise((resolve, reject) => reads.push({ key: `${handle}:${view}`, cursor, resolve, reject })),
+        new Promise((resolve, reject) =>
+          reads.push({ key: `${handle}:${view}`, cursor, resolve: resolve as Read['resolve'], reject }),
+        ),
       readOvertaken: ({ cursor }) =>
-        new Promise((resolve, reject) => reads.push({ key: 'overtaken', cursor, resolve, reject })),
+        new Promise((resolve, reject) =>
+          reads.push({ key: 'overtaken', cursor, resolve: resolve as Read['resolve'], reject }),
+        ),
+      readNear: ({ cursor }) =>
+        new Promise((resolve, reject) =>
+          reads.push({ key: 'near', cursor, resolve: resolve as Read['resolve'], reject }),
+        ),
       seen: new OvertakenSeen(() => undefined),
       // The fake library's fingerprints are its ids.
       find: async (charts, wanted) =>
@@ -395,6 +430,49 @@ describe('RivalCharts', () => {
     h.state.ruleset = 'lr2';
     h.rivals.setPlayer(undefined);
     expect(h.rivals.overtaken()).toBeUndefined();
+  });
+
+  test('adds the goals only the Scoreboard knows after those of this device, moving none', async () => {
+    const h = await harness({ rivals: [] });
+    const copy = playerText().selectCategories;
+    const [mine] = h.state.charts;
+    const own: LibraryFolder = {
+      label: copy.almostThere,
+      kind: 'challenge',
+      charts: [mine!],
+      chartNotes: new Map([['mine', 'own note']]),
+      emptyLabel: copy.nothingListed,
+    };
+    // Without rivals too; nothing is read before the folder is opened.
+    expect(h.rivals.near(own)).toMatchObject({ label: copy.almostThere, kind: 'challenge', charts: [mine] });
+    expect(h.reads).toHaveLength(0);
+    h.rivals.focused({ kind: 'folder', folder: h.rivals.near(own)! });
+    h.rivals.more(h.rivals.near(own)!.moreId!);
+    expect(h.reads.map(({ key }) => key)).toEqual(['near']);
+    h.reads[0]!.resolve({
+      items: [
+        nearItem('mine', 900, { kind: 'clear', gauge: 1 }),
+        nearItem('cleared', 900, { kind: 'rank', rank: 2, points: 8 }),
+        nearItem('nowhere', 900, { kind: 'rank', rank: 2, points: 9 }),
+      ],
+    });
+    await h.flush();
+    const folder = h.rivals.near(own)!;
+    expect([...folder.chartNotes!]).toEqual([
+      ['mine', 'own note'],
+      ['cleared', copy.nearPlace(2, 8)],
+    ]);
+    expect(folder.charts.map(({ id }) => id)).toEqual(['mine', 'cleared']);
+    expect(folder.count).toEqual({ total: 3, playable: 2 });
+    // Nothing played on this device: the Scoreboard's alone.
+    expect(h.rivals.near(undefined)!.charts.map(({ id }) => id)).toEqual(['mine', 'cleared']);
+
+    h.state.ruleset = 'plugout';
+    expect(h.rivals.near(own)).toBe(own);
+    h.state.ruleset = 'lr2';
+    h.rivals.setPlayer(undefined);
+    expect(h.rivals.near(own)).toBe(own);
+    expect(h.rivals.near(undefined)).toBeUndefined();
   });
 
   test('leaves other folders’ parts to their readers', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import type { BestRecord } from '@be-music/player-engine/records';
 import { browseEntries, createBrowseState, reduceBrowse } from '../browse/state.ts';
 import { captureBrowse, locateLibraryEntry, locateLibraryFolder, restoreBrowse } from '../browse/snapshot.ts';
@@ -82,6 +82,21 @@ describe('buildLibraryCategories', () => {
     expect(challenge(input)).toEqual([overtaken]);
     const recordOf = (): BestRecord => ({ lamp: 'EASY', missCount: 1 });
     expect(labels(challenge({ ...input, recordOf }))).toEqual(['Overtaken', LABELS.almostThere]);
+  });
+
+  test('hands the charts near a goal to the host, which adds its own', () => {
+    const chart = makeChart('a', 'A');
+    const added = makeChart('b', 'B');
+    const input = { charts: [chart], favorites: NO_FAVORITES };
+    const near = vi.fn((own: LibraryFolder | undefined): LibraryFolder | undefined =>
+      own === undefined ? undefined : { ...own, charts: [...own.charts, added] },
+    );
+    const challenge = (given: Parameters<typeof buildLibraryCategories>[0]) =>
+      buildLibraryCategories(given).find(({ kind }) => kind === 'challenge')?.folders;
+    expect(challenge({ ...input, near })).toBeUndefined();
+    expect(near).toHaveBeenCalledWith(undefined);
+    const recordOf = (): BestRecord => ({ lamp: 'EASY', missCount: 1 });
+    expect(challenge({ ...input, near, recordOf })?.[0]?.charts).toEqual([chart, added]);
   });
 
   test("finds a chart tried from a rival's list in Favorites and Recent, and nowhere else", () => {
