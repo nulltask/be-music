@@ -1,7 +1,14 @@
 import type { CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { RetryLaterError } from './paged-list.ts';
-import { fetchChartOffers, fetchRivalCharts, fetchRivals, NotARivalError, rankedRuleset } from './scoreboard-lists.ts';
+import {
+  fetchChartOffers,
+  fetchChartSummaries,
+  fetchRivalCharts,
+  fetchRivals,
+  NotARivalError,
+  rankedRuleset,
+} from './scoreboard-lists.ts';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -123,5 +130,44 @@ describe('fetchChartOffers', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     const down = async () => json({ available: false, offers: {} });
     expect(await fetchChartOffers([fingerprint(1)], { fetch: down })).toBeUndefined();
+  });
+});
+
+describe('fetchChartSummaries', () => {
+  test('asks for two hundred charts at a time and keeps what it understands', async () => {
+    const asked = Array.from({ length: 201 }, (_, index) => fingerprint(index));
+    const fetch = vi.fn(async (_path: unknown, init?: RequestInit) => {
+      const { ruleset, chartFingerprints } = JSON.parse(String(init?.body));
+      expect(ruleset).toBe('lr2');
+      return json({
+        charts: chartFingerprints.includes(fingerprint(0))
+          ? {
+              [fingerprint(0)]: {
+                players: 3,
+                clearedPlayers: 2,
+                fullComboPlayers: 1,
+                myRank: 2,
+                rivals: [{ handle: 'a', displayName: 'Ann', exScore: 9, clearLamp: 4, missCount: 0 }, { handle: 'b' }],
+              },
+              [fingerprint(1)]: { players: 1, clearedPlayers: 0, fullComboPlayers: 0 },
+              [fingerprint(2)]: { players: 'many' },
+            }
+          : {},
+      });
+    });
+    const summaries = await fetchChartSummaries({ ruleset: 'lr2', chartFingerprints: asked }, { fetch });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect([...summaries]).toEqual([
+      [
+        fingerprint(0),
+        {
+          players: 3,
+          clearedPlayers: 2,
+          myRank: 2,
+          rivals: [{ handle: 'a', displayName: 'Ann', exScore: 9, clearLamp: 4 }],
+        },
+      ],
+      [fingerprint(1), { players: 1, clearedPlayers: 0, rivals: [] }],
+    ]);
   });
 });
