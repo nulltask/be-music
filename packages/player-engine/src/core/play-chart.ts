@@ -1,3 +1,4 @@
+import { applyKaleidBeatLayout, kaleidBeatChart } from './kaleidbeat-chart.ts';
 import { linkJudgedZones } from './judged-zones.ts';
 import { selectConditionalDefaultChart } from './conditional-branches.ts';
 import { drawRandomOutcomes, resolveChart, type ResolvedChart } from '@be-music/chart-model';
@@ -20,14 +21,19 @@ import type { PlayerOptions, ResolvedPlayChart, ResolvePlayChartOptions } from '
  * result screen, the replay — then works from the returned chart and draws, so nothing rolls `#RANDOM` again.
  */
 export function resolvePlayChart(source: BeMusicJSON, options: ResolvePlayChartOptions = {}): ResolvedPlayChart {
-  const randomDraws = options.randomDraws ?? drawRandomOutcomes(source, options.random ?? Math.random);
+  const native = options.chartCompatibility === 'kaleidbeat-1.0.4';
+  const input = native ? kaleidBeatChart(source) : source;
+  const randomDraws = options.randomDraws ?? drawRandomOutcomes(input, options.random ?? Math.random);
   if (options.conditionalBranches === true) {
-    const conditionalChart = resolveBMSControlFlowWithDraws(source, randomDraws, { conditionalBranches: true });
+    const conditionalChart = resolveBMSControlFlowWithDraws(input, randomDraws, { conditionalBranches: true });
     if ((conditionalChart.bms.conditionalBlocks?.length ?? 0) > 0) {
+      if (native) applyKaleidBeatLayout(conditionalChart, options.chartPath);
       return { chart: selectConditionalDefaultChart(conditionalChart), randomDraws, conditionalChart };
     }
   }
-  return { chart: resolveBMSControlFlowWithDraws(source, randomDraws), randomDraws };
+  const chart = resolveBMSControlFlowWithDraws(input, randomDraws);
+  if (native) applyKaleidBeatLayout(chart, options.chartPath);
+  return { chart, randomDraws };
 }
 
 /**

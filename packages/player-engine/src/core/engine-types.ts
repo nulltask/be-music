@@ -699,6 +699,10 @@ export interface ResolvedPlayChart {
 }
 
 export interface ResolvePlayChartOptions {
+  /** Follow KaleidBeat 1.0.4 for keyboard declarations, branch timing and nested directives. */
+  chartCompatibility?: 'kaleidbeat-1.0.4';
+  /** Path for layout and pedal detection under chartCompatibility. */
+  chartPath?: string;
   /** Random source for the draws, in `[0, 1)`. Defaults to `Math.random`. */
   random?: () => number;
   /** Draws to resolve with instead of drawing, e.g. the ones a replay recorded. */
