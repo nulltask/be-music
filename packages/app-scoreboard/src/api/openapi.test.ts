@@ -11,6 +11,7 @@ describe('OpenAPI document', () => {
     expect(Object.keys(spec.paths ?? {}).sort()).toEqual([
       '/charts/offers',
       '/charts/summaries',
+      '/charts/{chartFingerprint}/opponents',
       '/charts/{chartFingerprint}/scoreboard',
       '/charts/{chartFingerprint}/scoreboard/me',
       '/course-scores',

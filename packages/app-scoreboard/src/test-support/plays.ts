@@ -22,6 +22,8 @@ export interface Play {
   gaugeFinal?: number;
   /** Whether the play was given up before its last note. */
   givenUp?: boolean;
+  /** Who may read its replay. */
+  replay?: 'public' | 'private';
 }
 
 /** Players, charts and plays put straight into the test database, past the submission's checks. */
@@ -56,19 +58,19 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
 
   let scores = 0;
 
-  /** Stores a play, and the personal best it makes unless it is one that moves none. */
+  /** Stores a play, and the personal best it makes unless it is one that moves none; the id of the play. */
   async function addPlay(player: Player, fingerprint: string, play: Play) {
     const { ex, lamp = 'FAILED', at = 1, ruleset = 'lr2', assisted = false, hidden = false, unranked = null } = play;
-    const { gaugePick = 'GROOVE', gaugeType = 'GROOVE', gaugeFinal = null, givenUp = false } = play;
+    const { gaugePick = 'GROOVE', gaugeType = 'GROOVE', gaugeFinal = null, givenUp = false, replay = 'public' } = play;
     const id = `score-${(scores += 1)}`;
     const rank = clearLampRank(lamp);
     await env()
       .DB.prepare(
         `insert into score (id, submission_id, user_id, chart_fingerprint, play_fingerprint, played_ruleset, gauge, assisted,
-       assist_flags, verification, server_engine, replay_key, hidden, unranked, created_at, updated_at)
-     values (?1, ?1, ?2, ?3, 'p', ?4, ?9, ?5, '[]', 'L4', 'e', 'r', ?6, ?7, ?8, ?8)`,
+       assist_flags, verification, server_engine, replay_key, hidden, unranked, replay_visibility, created_at, updated_at)
+     values (?1, ?1, ?2, ?3, 'p', ?4, ?9, ?5, '[]', 'L4', 'e', 'r', ?6, ?7, ?10, ?8, ?8)`,
       )
-      .bind(id, player.userId, fingerprint, ruleset, assisted ? 1 : 0, hidden ? 1 : 0, unranked, at, gaugePick)
+      .bind(id, player.userId, fingerprint, ruleset, assisted ? 1 : 0, hidden ? 1 : 0, unranked, at, gaugePick, replay)
       .run();
     await env()
       .DB.prepare(
@@ -85,7 +87,7 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
         JSON.stringify({ pgreat: 1, great: 0, good: 0, bad: 0, poor: givenUp ? 0 : 1, emptyPoor: 3 }),
       )
       .run();
-    if (hidden || unranked !== null) return;
+    if (hidden || unranked !== null) return id;
     await env()
       .DB.prepare(
         `insert or replace into best_score (user_id, chart_fingerprint, ruleset, assisted, best_ex, best_ex_score_id,
@@ -94,6 +96,7 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
       )
       .bind(player.userId, fingerprint, ruleset, assisted ? 1 : 0, ex, id, at, rank)
       .run();
+    return id;
   }
 
   return { signIn, follow, addChart, addPlay };
