@@ -1,3 +1,5 @@
+import type { CatalogEntry } from './catalog.ts';
+
 /**
  * The calls the Registry and the Scoreboard make to each other over Cloudflare service bindings (ADR 0055). Each
  * Worker exports one entrypoint (`RegistryLibrary` in app-registry, `ScoreboardCharts` in app-scoreboard) and binds
@@ -113,6 +115,15 @@ export interface RegistryChartTrack {
   chartSubtitle: string | null;
 }
 
+/**
+ * The newest public Release that delivers a chart, for the web player to list the chart outside its library: the
+ * catalog entry, narrowed to that one chart, and the Registry that issued it.
+ */
+export interface RegistryChartEntry {
+  issuer: string;
+  entry: CatalogEntry;
+}
+
 /** A published Registry Course, for the Scoreboard's course page. */
 export interface RegistryCourseLink {
   /** `/courses/{slug}` on the Registry opens it. */
@@ -152,6 +163,11 @@ export interface RegistryLibraryAPI {
   chartStatsPage?(kind: 'artist' | 'team' | 'track', id: string, page: number): Promise<RegistryChartStatsPage | null>;
   /** The public tracks that deliver each chart, by chart fingerprint; charts the Registry does not list are left out. */
   chartTracks?(fingerprints: string[]): Promise<Record<string, RegistryChartTrack[]>>;
+  /**
+   * The newest public Release that delivers each chart, as a catalog entry, by chart fingerprint; charts the Registry
+   * does not list are left out.
+   */
+  chartEntries?(fingerprints: string[]): Promise<Record<string, RegistryChartEntry>>;
   /** The published Courses with this course fingerprint, newest first. */
   coursesByFingerprint?(courseFingerprint: string): Promise<RegistryCourseLink[]>;
   /** Every difficulty table the Registry publishes now. */
