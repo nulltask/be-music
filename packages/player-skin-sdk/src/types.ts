@@ -12,6 +12,7 @@ import type { BeMusicPlayOptions } from './play-options.ts';
 import type { BeMusicResultData, GaugeHistorySample, ScoreHistorySample } from './result-data.ts';
 import type { BeMusicSkinSetting, BeMusicSkinSettingValues } from './settings.ts';
 import type {
+  BeMusicChartScoreboard,
   BeMusicCourseBestRecord,
   BeMusicDanRank,
   BeMusicFolderLamps,
@@ -1011,6 +1012,13 @@ export interface BeMusicSelectFrame {
   pointer: { x: number; y: number } | undefined;
   /** The player's best record on `song`, or `undefined` when the host keeps none (or it was never played). */
   chartBestRecord(chartEntry: LibraryChart): BeMusicChartBestRecord | undefined;
+  /**
+   * What the Be-Music Scoreboard knows of a chart, or `undefined` while it is not known: a chart without records, one
+   * not asked for yet (the host asks for the charts around the cursor once it rests), or no connection. It can arrive
+   * while the list is on screen, with a new {@link revision}, so keep its place free and move nothing for it.
+   * {@link describeChartScoreboard} gives the texts. Absent from hosts that predate it.
+   */
+  chartScoreboard?(chartEntry: LibraryChart): BeMusicChartScoreboard | undefined;
   /**
    * The player's best record on `course` (a course bar), or `undefined` when the host keeps none, the course was never
    * played, or it is a random course or a NEW COURSE bar. Absent from hosts that predate it.
