@@ -262,6 +262,24 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.sortLibraryEntries(BENCH_ENTRIES, 'LEVEL');
     },
   });
+  const benchKeys = new Map(
+    BENCH_ENTRIES.flatMap((entry, index) => (entry.kind === 'chart' ? [[entry.chart.id, -index] as const] : [])),
+  );
+  define('player-scene-model.sortEntriesByKeys', {
+    run: () => {
+      sceneModelAPI.sortEntriesByKeys(BENCH_ENTRIES, benchKeys);
+    },
+  });
+  define('player-scene-model.isScoreboardSort', {
+    run: () => {
+      sceneModelAPI.isScoreboardSort('CLEAR_RATE');
+    },
+  });
+  define('player-scene-model.libraryFolderKey', {
+    run: () => {
+      sceneModelAPI.libraryFolderKey(BENCH_IN_FOLDER.path);
+    },
+  });
   define('player-scene-model.createBrowseState', {
     run: () => {
       sceneModelAPI.createBrowseState({ list: { sort: 'TITLE' } });

@@ -26,6 +26,7 @@ import {
   browseWantsMore,
   canStartChart,
   browseEntries,
+  browseFolder,
   browseSearchError,
   browseSystemSound,
   buildLibraryCategories,
@@ -40,12 +41,16 @@ import {
   focusedEntry,
   HISPEED_STEP,
   isListPlayOption,
+  isScoreboardSort,
   KEYS_FILTER_CYCLE,
   libraryEntryKey,
+  libraryFolderKey,
+  nextChoice,
   reduceBrowse,
   resolvePlayOptions,
   resolvePlayOptionValue,
   sameBrowseListOptions,
+  SCOREBOARD_SORT_LIMIT,
   SORT_CYCLE,
   startSystemSound,
   type BrowseCommand,
@@ -53,13 +58,16 @@ import {
   type BrowseEvent,
   type BrowseListOptions,
   type BrowseSnapshot,
+  type BrowseSort,
   type BrowseState,
   type Library,
   type LibraryChart,
   type LibraryCourse,
   type LibraryEntry,
   type LibraryFolder,
+  type LibraryFolderOrder,
   type PlayOptions,
+  type ScoreboardSort,
   type SystemSoundSet,
   type SystemSoundSlot,
 } from '@be-music/player-scene-model';
@@ -112,6 +120,27 @@ export function chartsAround(entries: readonly LibraryEntry[], cursor: number, r
     }
   }
   return charts;
+}
+
+/** A folder the list is to be put in a Scoreboard sort's order in. */
+export interface ScoreboardSortRequest {
+  readonly sort: ScoreboardSort;
+  /** The folder's key (`libraryFolderKey`), which its order names. */
+  readonly folder: string;
+  /** All of the folder's charts, filtered out or not. */
+  readonly charts: readonly LibraryChart[];
+}
+
+/** The host's part of the sorts that take the Be-Music Scoreboard's records (`SCOREBOARD_SORTS`). */
+export interface ScoreboardSortSource {
+  /** The sorts the player can pick now. */
+  available(): readonly ScoreboardSort[];
+  /**
+   * The player picked a sort in a folder, or opened a folder under one: the host reads what it takes and gives the
+   * order through `setFolderOrder`, at once if it has it. The list keeps the library's order until then. Reported from
+   * the frame, once for each pick and each opening.
+   */
+  wanted(request: ScoreboardSortRequest): void;
 }
 
 export interface SelectSessionEvents {
@@ -228,6 +257,8 @@ export interface SelectSessionOptions {
    * run on it, and its state shows in the frame.
    */
   readonly courseMaker?: SelectCourseMaker;
+  /** The sorts by the Be-Music Scoreboard's records, on the built-in screen; without it, it has none. */
+  readonly scoreboardSorts?: ScoreboardSortSource;
   readonly on: SelectSessionEvents;
 }
 
@@ -321,9 +352,13 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   private replayPick: { readonly entry: SelectStartEntry; readonly slot: number } | undefined;
   /** The bar last reported through `on.focus`; `null` before the first report of an entry. */
   private reportedFocus: LibraryEntry | undefined | null = null;
-  /** The part last asked for through `on.more`, with the list and the cursor it was asked from. */
+  /** The order the host read for a folder, under a Scoreboard sort. */
+  private folderOrder: LibraryFolderOrder | undefined;
+  /** The folder and sort the host was last asked an order for, as `sort:folder`; none away from such a folder. */
+  private reportedSort: string | undefined;
   /** The list and the cursor last reported through `on.around`. */
   private reportedAround: { entries: readonly LibraryEntry[]; cursor: number } | undefined;
+  /** The part last asked for through `on.more`, with the list and the cursor it was asked from. */
   private reportedMore: { id: string; entries: readonly LibraryEntry[]; cursor: number } | undefined;
 
   public constructor(options: SelectSessionOptions) {
@@ -335,7 +370,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.records = options.records ?? NO_RECORDS;
     this.browseLibrary = this.createBrowseLibrary();
     this.sounds = options.sounds;
-    this.playOptions = resolvePlayOptions({ ...DEFAULT_PLAY_OPTIONS, ...options.playOptions });
+    this.playOptions = this.withOwnSort(resolvePlayOptions({ ...DEFAULT_PLAY_OPTIONS, ...options.playOptions }));
     // Under a policy that keeps the sort and the filters in the browse position (beatoraja's MODE and SORT), the play
     // options' do not shape the list.
     const base = openLibrary(this.browseLibrary, this.policy, {
@@ -378,8 +413,45 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    * keeps them in the play options. Not reported back through `on.playOptions`, and no cue plays.
    */
   public setPlayOptions(partial: Partial<PlayOptions>): void {
-    this.playOptions = resolvePlayOptions({ ...this.playOptions, ...partial });
+    this.playOptions = this.withOwnSort(resolvePlayOptions({ ...this.playOptions, ...partial }));
     this.syncListOptions();
+    this.changed();
+  }
+
+  /** `options` without a sort only the built-in screen has, on another family's. */
+  private withOwnSort(options: PlayOptions): PlayOptions {
+    return this.policy.layout !== 'categories' && isScoreboardSort(options.sort)
+      ? { ...options, sort: 'OFF' }
+      : options;
+  }
+
+  /**
+   * The sorts the player can pick where they are: LR2's, and on the built-in screen the Scoreboard's, unless the folder
+   * shown holds more charts than can be asked about at once (`SCOREBOARD_SORT_LIMIT`).
+   */
+  public sortChoices(): readonly BrowseSort[] {
+    const available = this.policy.layout === 'categories' ? (this.options.scoreboardSorts?.available() ?? []) : [];
+    const large = (browseFolder(this.browse)?.charts.length ?? 0) > SCOREBOARD_SORT_LIMIT;
+    return available.length === 0 || large ? SORT_CYCLE : [...SORT_CYCLE, ...available];
+  }
+
+  /**
+   * Takes the order of a folder's charts under a Scoreboard sort, or forgets it (`undefined`) so the host is asked
+   * again. The cursor stays on its bar, or on the first row when it is there.
+   */
+  public setFolderOrder(order: LibraryFolderOrder | undefined): void {
+    const before = focusedEntry(this.browseLibrary, this.browse);
+    const cursor = browseCursor(this.browse);
+    this.folderOrder = order;
+    if (order === undefined) this.reportedSort = undefined;
+    this.browseLibrary = this.createBrowseLibrary();
+    if (cursor > 0 && before !== undefined) {
+      const key = libraryEntryKey(before);
+      const index = browseEntries(this.browseLibrary, this.browse).findIndex((entry) => libraryEntryKey(entry) === key);
+      if (index >= 0 && index !== cursor) {
+        this.browse = reduceBrowse(this.browseLibrary, this.browse, { type: 'jump', index }).state;
+      }
+    }
     this.changed();
   }
 
@@ -469,6 +541,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
             rootFolders: this.categoryFolders(),
             searchWholeLibrary: true as const,
             searchSections: buildLibrarySearchSections({ ...this.library.categories, charts }),
+            ...(this.folderOrder !== undefined ? { folderOrder: this.folderOrder } : {}),
           }
         : {}),
       chartFilterRecord: (chart) => {
@@ -724,6 +797,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
           intent.key === 'hiSpeed' && this.playOptions.floatingHiSpeed && typeof intent.value === 'number'
             ? clampFloatingHiSpeed(intent.value)
             : resolvePlayOptionValue(intent.key, intent.value);
+        // One the screen does not offer here is ignored, as any value outside an option's choices.
+        if (intent.key === 'sort' && isScoreboardSort(value) && !this.sortChoices().includes(value)) return;
         this.setPlayOption(intent.key, value);
         return;
       case 'panel':
@@ -762,6 +837,26 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.options.on.more?.(id);
   }
 
+  /** Asks the host for the order of the folder shown, once each time it is opened or put in a Scoreboard sort. */
+  private reportSort(): void {
+    const { sort } = this.browse.list;
+    const folder = browseFolder(this.browse);
+    const sorted =
+      isScoreboardSort(sort) &&
+      folder !== undefined &&
+      folder.ordered !== true &&
+      folder.charts.length > 0 &&
+      folder.charts.length <= SCOREBOARD_SORT_LIMIT;
+    if (!sorted) {
+      this.reportedSort = undefined;
+      return;
+    }
+    const key = libraryFolderKey(this.browse.path);
+    if (this.reportedSort === `${sort}:${key}`) return;
+    this.reportedSort = `${sort}:${key}`;
+    this.options.scoreboardSorts?.wanted({ sort, folder: key, charts: folder.charts });
+  }
+
   /** Tells the host which charts are around the cursor when it or the list changed (`on.around`). */
   private reportAround(entries: readonly LibraryEntry[]): void {
     if (this.options.on.around === undefined || this.policy.layout !== 'categories') return;
@@ -779,6 +874,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.settleHeldKey();
       this.refreshPreview();
     }
+    // Before the list is derived: an order the host has already is in force from the first frame.
+    if (this.entered) this.reportSort();
     const events = this.events;
     this.events = [];
     const entries = browseEntries(this.browseLibrary, this.browse);
@@ -802,6 +899,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       revision: this.revision,
       events,
       playOptions: this.playOptions,
+      sortChoices: this.sortChoices(),
       ...(this.panel !== undefined ? { panel: this.panel } : {}),
       records: this.records,
       searchEditing: this.searchEditing,
@@ -1188,6 +1286,10 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         ? stepClassicHiSpeed(this.playOptions.hiSpeed, step)
         : clampHiSpeed(this.playOptions.hiSpeed + (step < 0 ? -1 : 1) * HISPEED_STEP);
       this.setPlayOption('hiSpeed', value);
+      return;
+    }
+    if (key === 'sort') {
+      this.setPlayOption('sort', nextChoice(this.sortChoices(), this.playOptions.sort, step));
       return;
     }
     this.setPlayOption(key, cyclePlayOptionValue(key, this.playOptions[key], step));

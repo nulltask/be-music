@@ -286,7 +286,7 @@ export class BuiltInSelectView implements SelectView {
       ...(this.kit.lang !== undefined ? { lang: this.kit.lang } : {}),
       launchAt: frame.startedAtMs,
       playOptions: frame.playOptions,
-      playOptionChoices: PLAY_OPTION_CHOICES,
+      playOptionChoices: { ...PLAY_OPTION_CHOICES, sort: frame.sortChoices },
     });
     this.builtRevision = frame.revision;
     // The skin draws itself every tick; only a launch outro needs it built again each frame.

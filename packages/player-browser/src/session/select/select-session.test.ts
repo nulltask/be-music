@@ -2,6 +2,7 @@ import type { CourseDefinition } from '@be-music/player-engine/course';
 import type { BestRecord } from '@be-music/player-engine/records';
 import {
   DEFAULT_PLAY_OPTIONS,
+  SCOREBOARD_SORT_LIMIT,
   type LibraryChart,
   type SystemSound,
   type SystemSoundSet,
@@ -18,6 +19,7 @@ import {
   PANEL_HOLD_MS,
   RANKING_HOLD_MS,
   SelectSession,
+  type ScoreboardSortRequest,
   type SelectSessionEvents,
   type SelectSessionOptions,
 } from './select-session.ts';
@@ -930,6 +932,73 @@ describe('SelectSession lane and number keys', () => {
     expect(beatoraja.advance(10).browse.list.sort).toBe('TITLE');
     beatoraja.key('Digit1', '1');
     expect(beatoraja.advance(10).browse.list.keysFilter).toBe('KEYS_7');
+  });
+
+  describe('the Scoreboard’s sorts', () => {
+    const BUILT_IN = SELECT_POLICIES['built-in'];
+    it('asks for the folder once, keeps its order meanwhile, then puts it in the order read', () => {
+      const wanted = vi.fn();
+      const scoreboardSorts = { available: () => ['RANK' as const], wanted };
+      const opened = createSession({ policy: BUILT_IN, scoreboardSorts });
+      // The Library, the first of the categories.
+      opened.intent({ type: 'activate' });
+      const before = titles(opened.advance(10));
+      expect(before).toHaveLength(4);
+      expect(opened.frame().sortChoices).toEqual(['OFF', 'LEVEL', 'TITLE', 'CLEAR', 'RANK']);
+      opened.intent({ type: 'browse', command: { type: 'jump', index: 1 } });
+      for (let step = 0; step < 4; step += 1) opened.key('Digit2', '2');
+      expect(opened.advance(10).playOptions.sort).toBe('RANK');
+      opened.advance(10);
+      expect(wanted).toHaveBeenCalledOnce();
+      expect(titles(opened.frame())).toEqual(before);
+
+      const { folder, charts, sort } = wanted.mock.calls[0]![0] as ScoreboardSortRequest;
+      const last = charts.at(-1)!;
+      opened.session.setFolderOrder({ sort, folder, keys: new Map([[last.id, 1]]) });
+      const sorted = opened.advance(10);
+      expect(titles(sorted)[0]).toBe(last.title);
+      // The cursor is on the bar it was on.
+      expect(focusedTitle(sorted)).toBe(before[1]);
+      expect(wanted).toHaveBeenCalledOnce();
+
+      // Opened again, the folder is asked about again; forgotten, at once.
+      opened.session.setFolderOrder(undefined);
+      expect(titles(opened.advance(10))).toEqual(before);
+      expect(wanted).toHaveBeenCalledTimes(2);
+      opened.intent({ type: 'browse', command: { type: 'close' } });
+      opened.advance(10);
+      opened.intent({ type: 'activate' });
+      opened.advance(10);
+      expect(wanted).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not offer them in a folder of too many charts, nor takes one from a skin there', () => {
+      const many = Array.from({ length: SCOREBOARD_SORT_LIMIT + 1 }, (_, index) => makeChart(`m${index}`, 'pack'));
+      const wanted = vi.fn();
+      const large = createSession({
+        library: makeCollection(many),
+        policy: BUILT_IN,
+        scoreboardSorts: { available: () => ['RANK' as const], wanted },
+      });
+      expect(large.frame().sortChoices).toContain('RANK');
+      large.intent({ type: 'activate' });
+      expect(large.advance(10).sortChoices).not.toContain('RANK');
+      large.intent({ type: 'set-play-option', key: 'sort', value: 'RANK' });
+      expect(large.advance(10).playOptions.sort).toBe('OFF');
+      expect(wanted).not.toHaveBeenCalled();
+    });
+
+    it('leaves the LR2 and beatoraja screens without them', () => {
+      for (const policy of [SELECT_POLICIES.lr2, SELECT_POLICIES.beatoraja]) {
+        const scoreboardSorts = { available: () => ['RANK' as const], wanted: vi.fn() };
+        const other = createSession({ policy, playOptions: { sort: 'RANK' }, scoreboardSorts });
+        expect(other.frame().playOptions.sort).toBe('OFF');
+        expect(other.frame().sortChoices).toEqual(['OFF', 'LEVEL', 'TITLE', 'CLEAR']);
+        other.session.setPlayOptions({ sort: 'RANK' });
+        expect(other.advance(10).playOptions.sort).toBe('OFF');
+        expect(scoreboardSorts.wanted).not.toHaveBeenCalled();
+      }
+    });
   });
 
   it('opens the search on 0', () => {

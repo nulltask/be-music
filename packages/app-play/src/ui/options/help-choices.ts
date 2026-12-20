@@ -481,6 +481,9 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['LEVEL', 'By play level, lowest first, then by title.'],
       ['TITLE', 'By title.'],
       ['CLEAR', 'By clear lamp; until the records feed the sort, it orders by title.'],
+      ['RIVAL_DIFF', 'By your EX score less your best rival’s, the charts you trail most on first.'],
+      ['RANK', 'By your place on the Scoreboard, the best first.'],
+      ['CLEAR_RATE', 'By the share of players who cleared the chart, the highest first.'],
     ],
     'Key filter': [
       ['ALL', 'Lists every key mode.'],

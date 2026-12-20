@@ -1,6 +1,7 @@
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
 import { ChartSummaries } from '../services/chart-summaries.ts';
+import { ScoreboardSorts } from '../services/scoreboard-sorts.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
 import { revalidateOnReturn } from '../services/registry-revalidation.ts';
 import { pageRegistryOrigin } from '../services/registry-offer.ts';
@@ -293,11 +294,13 @@ export class PlayApp {
     accountRead: (account) => {
       this.library.rivals.setPlayer(account?.handle);
       this.library.unachieved.setPlayer(account?.handle);
+      this.scoreboardSorts.setPlayer(account?.handle);
       this.chartSummaries.setPlayer(account?.handle);
     },
     submitted: () => {
       this.library.rivals.submitted();
       this.library.unachieved.submitted();
+      this.scoreboardSorts.submitted();
       this.chartSummaries.submitted();
     },
   });
@@ -306,6 +309,14 @@ export class PlayApp {
     ruleset: () => this.guiState.judgeRuleset,
     opponentIn: (path) => this.library.rivals.opponentIn(path),
     redraw: () => this.selectView?.setLibrary(this.library.collection),
+    warn: (message, error) => gamereplay.warn(message, error),
+  });
+  /** The built-in select screen's orders by the Scoreboard's records. */
+  private readonly scoreboardSorts = new ScoreboardSorts({
+    ruleset: () => this.guiState.judgeRuleset,
+    ownEXScore: (chart) => this.records.peekChartBestRecord(chart)?.exScore,
+    order: (order) => this.selectView?.setFolderOrder(order),
+    say: (text) => this.status.set(text),
     warn: (message, error) => gamereplay.warn(message, error),
   });
   /**
@@ -557,6 +568,7 @@ export class PlayApp {
       elements,
       library: this.library,
       chartSummaries: this.chartSummaries,
+      scoreboardSorts: this.scoreboardSorts,
       records: this.records,
       courses: this.courses,
       courseRoute: this.courseRoute,
@@ -849,6 +861,7 @@ export class PlayApp {
     watchHelpExpanded((open) => modalPause.setOpen('help', open));
     this.optionsDialog.watchExpanded((open) => {
       setPlayerHeaderSettingsOpen(open);
+      if (open) this.optionsDialog.refreshSortChoices();
       modalPause.setOpen('settings', open);
     });
     document.querySelector('#fullscreen-exit')?.addEventListener('click', () => runPlayerHeaderAction('fullscreen'));
@@ -1165,6 +1178,7 @@ export class PlayApp {
   private refreshSelectRecords(): void {
     this.library.rivals.rulesetChanged();
     this.library.unachieved.rulesetChanged();
+    this.scoreboardSorts.rulesetChanged();
     this.chartSummaries.rulesetChanged();
     this.selectView?.setLibrary(this.library.collection);
   }

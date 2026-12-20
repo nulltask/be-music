@@ -10,6 +10,7 @@ describe('synesthesiaText', () => {
   test('has Japanese words', () => {
     const text = synesthesiaText('ja');
     expect(text.shown(6, 8)).toBe('6 件を表示 / 全 8 譜面');
+    expect(text.sorted.RANK).toBe('順位順');
     expect(text.scope.FOLDERS).toBe('フォルダ');
     expect(text.search('abc')).toBe('検索: abc');
   });
