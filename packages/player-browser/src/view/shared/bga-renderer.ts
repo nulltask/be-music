@@ -12,7 +12,7 @@ import { fitBGACameraRect } from '../../media/bga-camera-fit.ts';
  * The functions read and write the scene's state through {@link BGARendererContext}; the play view passes itself.
  */
 
-import { DEFAULT_POOR_BGA_DISPLAY_SECONDS } from '@be-music/player-engine/display';
+import { DEFAULT_POOR_BGA_DISPLAY_SECONDS, type KeyBoundBGAFrame } from '@be-music/player-engine/display';
 import { Texture, type Sprite } from 'pixi.js';
 import {
   buildSkinBGAFrame,
@@ -59,7 +59,7 @@ export interface BGARendererContext {
 const maskedBGASprites = new WeakMap<ChildPool, Sprite[]>();
 
 export function renderBGA(ctx: BGARendererContext, seconds: number, cueSeconds: number = seconds): void {
-  let masked = maskedBGASprites.get(ctx.bgaLayerPool);
+  const masked = maskedBGASprites.get(ctx.bgaLayerPool);
   if (masked) {
     for (const sprite of masked) sprite.mask = null;
     masked.length = 0;
@@ -136,275 +136,320 @@ export function renderBGA(ctx: BGARendererContext, seconds: number, cueSeconds: 
   const keyBound = ctx.play.engineFrame?.keyBoundBGA;
   const keyBoundKey = keyBound ? keyBoundBGAResourceKey(keyBound.definitionId, keyBound.bmpKey) : undefined;
   if (ctx.play.audioContextStartTime !== 0) {
-    const requests = new Map<
-      string,
-      { track: 'base' | 'layer' | 'layer2' | 'poor'; cue: BGACue; playbackRate?: number }
-    >();
-    const add = (track: 'base' | 'layer' | 'layer2' | 'poor', cue: BGACue | undefined) => {
-      if (cue?.bmpKey === undefined) return;
-      // Stitched stages own disjoint BMP namespaces. The cue key keeps a stage's slot stable while its
-      // crossfade weight passes the leading stage or earlier stacks disappear from the visible list.
-      const slot = ctx.play.nonstopBGATimelines === undefined ? track : `${track}:${cue.bmpKey}`;
-      const frame = ctx.play.engineFrame?.bmsonBGA;
-      requests.set(slot, {
-        track,
-        cue,
-        ...(frame?.key === cue.bmpKey && (frame.plane === 'poor' ? track === 'poor' : track === 'layer')
-          ? { playbackRate: frame.playbackRate }
-          : {}),
-      });
-    };
-    for (const stack of stacks) {
-      add('base', stack.baseCue);
-      add('layer', stack.layerCue);
-      add('layer2', stack.layer2Cue);
-      if (stack.poorKey !== undefined) {
-        const timelines = ctx.play.nonstopBGATimelines ?? [ctx.play.bgaTimeline];
-        const poorCue = timelines
-          .map((timeline) => pickActiveBGACue(timeline.poor, cueSeconds))
-          .find((cue) => cue?.bmpKey === stack.poorKey);
-        add('poor', {
-          bmpKey: stack.poorKey,
-          seconds: stack.poorCue?.seconds ?? poorCue?.seconds ?? resolvePoorFallbackStart(ctx, seconds),
-        });
-      }
-    }
-    if (keyBound && keyBoundKey && !controllingBGA.noLayer)
-      requests.set('key-bound', {
-        track: 'layer2',
-        cue: { bmpKey: keyBoundKey, seconds: keyBound.frameStartSeconds },
-        playbackRate: keyBound.playbackRate,
-      });
-    // Retire departed cues before starting their replacements, including aliases that share a video handle.
-    for (const [slot, previous] of Object.entries(ctx.play.bgaActiveVideos)) {
-      if (requests.has(slot)) continue;
-      if (previous) {
-        const video = ctx.play.bgaVideos.get(previous.key)?.video;
-        if (video && !video.paused) video.pause();
-      }
-      delete ctx.play.bgaActiveVideos[slot];
-    }
-    for (const [slot, { track, cue, playbackRate }] of requests)
-      syncBGAVideo(ctx, track, cue, seconds, slot, playbackRate);
+    syncBGAVideos(ctx, stacks, keyBound, keyBoundKey, controllingBGA, seconds, cueSeconds);
   }
 
   const binding = ctx.skinBinding;
   if (binding?.drawsBGA) {
-    // The skin composites the BGA itself: hand it the images and leave the BGA layer empty.
-    const skinFrame = (stack: BGAStack) => ({
-      ...(stack.bgaMode !== undefined ? { bgaMode: stack.bgaMode } : {}),
-      ...buildSkinBGAFrame(
-        {
-          base: stack.baseCue?.bmpKey !== undefined ? resolveBGAFrameKey(ctx, stack.baseCue.bmpKey) : undefined,
-          layer:
-            stack.layerCue?.bmpKey !== undefined ? resolveBGAFrameKey(ctx, stack.layerCue.bmpKey, 'layer') : undefined,
-          layer2:
-            stack.layer2Cue?.bmpKey !== undefined
-              ? resolveBGAFrameKey(ctx, stack.layer2Cue.bmpKey, 'layer2')
-              : undefined,
-          poor: stack.poorKey !== undefined ? resolveBGAFrameKey(ctx, stack.poorKey, 'poor') : undefined,
-          poorOverlays: stack.poorOverlays,
-          opacity: stack.opacity,
-          tint: stack.tint,
-        },
-        (key, track, tint) =>
-          tintSkinBGAImage(
-            resolveSkinBGAImage(
-              ctx,
-              (track === 'layer' ? ctx.play.bgaLayerTextures : ctx.play.bgaTextures).get(key),
-              ctx.play.bgaSubRegionOrigins?.has(key),
-              stack.bgaMode !== undefined,
-            ),
-            tint,
-          ),
-        ctx.play.bgaSubRegionOrigins,
-      ),
-    });
-    const frame = leading !== undefined ? skinFrame(leading) : { poorActive: false };
-    binding.setBGA({
-      ...frame,
-      ...(ctx.play.nonstopBGATimelines !== undefined || (keyBoundKey !== undefined && !controllingBGA.noLayer)
-        ? {
-            stacks: [
-              ...stacks.map((stack) => ({ ...skinFrame(stack), alpha: stack.alpha })),
-              ...(keyBoundKey !== undefined && !controllingBGA.noLayer
-                ? [
-                    {
-                      layer: resolveSkinBGAImage(
-                        ctx,
-                        ctx.play.bgaLayerTextures.get(keyBoundKey),
-                        ctx.play.bgaSubRegionOrigins.has(keyBoundKey),
-                      ),
-                      origins: { layer: ctx.play.bgaSubRegionOrigins.get(keyBoundKey) ?? { x: 0, y: 0 } },
-                      bgaMode: leading?.bgaMode,
-                      poorActive: false,
-                      alpha: 1,
-                    },
-                  ]
-                : []),
-            ],
-          }
-        : {}),
-    });
-    ctx.bgaLayerPool.end();
+    handBGAToSkin(ctx, binding, stacks, leading, keyBoundKey, controllingBGA);
     return;
   }
 
   for (const bga of visibleBGAs) {
-    if (bga.w <= 0 || bga.h <= 0) continue;
-    const imageCanvas = bga.preserveVideoAspect && bga.w !== bga.h ? fitBGACameraRect(1, 1, bga) : bga;
+    drawBGATarget(ctx, bga, stacks, keyBoundKey, leading);
+  }
+  ctx.bgaLayerPool.end();
+}
+
+/** Starts, steers and retires the BGA videos so the active cues of every stack (and a key-bound BGA) play. */
+function syncBGAVideos(
+  ctx: BGARendererContext,
+  stacks: ReadonlyArray<BGAStack>,
+  keyBound: KeyBoundBGAFrame | undefined,
+  keyBoundKey: string | undefined,
+  controllingBGA: PlayfieldBGATarget,
+  seconds: number,
+  cueSeconds: number,
+): void {
+  const requests = new Map<
+    string,
+    { track: 'base' | 'layer' | 'layer2' | 'poor'; cue: BGACue; playbackRate?: number }
+  >();
+  const add = (track: 'base' | 'layer' | 'layer2' | 'poor', cue: BGACue | undefined) => {
+    if (cue?.bmpKey === undefined) return;
+    // Stitched stages own disjoint BMP namespaces. The cue key keeps a stage's slot stable while its
+    // crossfade weight passes the leading stage or earlier stacks disappear from the visible list.
+    const slot = ctx.play.nonstopBGATimelines === undefined ? track : `${track}:${cue.bmpKey}`;
+    const frame = ctx.play.engineFrame?.bmsonBGA;
+    requests.set(slot, {
+      track,
+      cue,
+      ...(frame?.key === cue.bmpKey && (frame.plane === 'poor' ? track === 'poor' : track === 'layer')
+        ? { playbackRate: frame.playbackRate }
+        : {}),
+    });
+  };
+  for (const stack of stacks) {
+    add('base', stack.baseCue);
+    add('layer', stack.layerCue);
+    add('layer2', stack.layer2Cue);
+    if (stack.poorKey !== undefined) {
+      const timelines = ctx.play.nonstopBGATimelines ?? [ctx.play.bgaTimeline];
+      const poorCue = timelines
+        .map((timeline) => pickActiveBGACue(timeline.poor, cueSeconds))
+        .find((cue) => cue?.bmpKey === stack.poorKey);
+      add('poor', {
+        bmpKey: stack.poorKey,
+        seconds: stack.poorCue?.seconds ?? poorCue?.seconds ?? resolvePoorFallbackStart(ctx, seconds),
+      });
+    }
+  }
+  if (keyBound && keyBoundKey && !controllingBGA.noLayer)
+    requests.set('key-bound', {
+      track: 'layer2',
+      cue: { bmpKey: keyBoundKey, seconds: keyBound.frameStartSeconds },
+      playbackRate: keyBound.playbackRate,
+    });
+  // Retire departed cues before starting their replacements, including aliases that share a video handle.
+  for (const [slot, previous] of Object.entries(ctx.play.bgaActiveVideos)) {
+    if (requests.has(slot)) continue;
+    if (previous) {
+      const video = ctx.play.bgaVideos.get(previous.key)?.video;
+      if (video && !video.paused) video.pause();
+    }
+    delete ctx.play.bgaActiveVideos[slot];
+  }
+  for (const [slot, { track, cue, playbackRate }] of requests)
+    syncBGAVideo(ctx, track, cue, seconds, slot, playbackRate);
+}
+
+/** Hands the BGA images to a skin that composites the BGA itself, leaving the BGA layer empty. */
+function handBGAToSkin(
+  ctx: BGARendererContext,
+  binding: BeMusicGameplayBinding,
+  stacks: ReadonlyArray<BGAStack>,
+  leading: BGAStack | undefined,
+  keyBoundKey: string | undefined,
+  controllingBGA: PlayfieldBGATarget,
+): void {
+  // The skin composites the BGA itself: hand it the images and leave the BGA layer empty.
+  const skinFrame = (stack: BGAStack) => ({
+    ...(stack.bgaMode !== undefined ? { bgaMode: stack.bgaMode } : {}),
+    ...buildSkinBGAFrame(
+      {
+        base: stack.baseCue?.bmpKey !== undefined ? resolveBGAFrameKey(ctx, stack.baseCue.bmpKey) : undefined,
+        layer:
+          stack.layerCue?.bmpKey !== undefined ? resolveBGAFrameKey(ctx, stack.layerCue.bmpKey, 'layer') : undefined,
+        layer2:
+          stack.layer2Cue?.bmpKey !== undefined ? resolveBGAFrameKey(ctx, stack.layer2Cue.bmpKey, 'layer2') : undefined,
+        poor: stack.poorKey !== undefined ? resolveBGAFrameKey(ctx, stack.poorKey, 'poor') : undefined,
+        poorOverlays: stack.poorOverlays,
+        opacity: stack.opacity,
+        tint: stack.tint,
+      },
+      (key, track, tint) =>
+        tintSkinBGAImage(
+          resolveSkinBGAImage(
+            ctx,
+            (track === 'layer' ? ctx.play.bgaLayerTextures : ctx.play.bgaTextures).get(key),
+            ctx.play.bgaSubRegionOrigins?.has(key),
+            stack.bgaMode !== undefined,
+          ),
+          tint,
+        ),
+      ctx.play.bgaSubRegionOrigins,
+    ),
+  });
+  const frame = leading !== undefined ? skinFrame(leading) : { poorActive: false };
+  binding.setBGA({
+    ...frame,
+    ...(ctx.play.nonstopBGATimelines !== undefined || (keyBoundKey !== undefined && !controllingBGA.noLayer)
+      ? {
+          stacks: [
+            ...stacks.map((stack) => ({ ...skinFrame(stack), alpha: stack.alpha })),
+            ...(keyBoundKey !== undefined && !controllingBGA.noLayer
+              ? [
+                  {
+                    layer: resolveSkinBGAImage(
+                      ctx,
+                      ctx.play.bgaLayerTextures.get(keyBoundKey),
+                      ctx.play.bgaSubRegionOrigins.has(keyBoundKey),
+                    ),
+                    origins: { layer: ctx.play.bgaSubRegionOrigins.get(keyBoundKey) ?? { x: 0, y: 0 } },
+                    bgaMode: leading?.bgaMode,
+                    poorActive: false,
+                    alpha: 1,
+                  },
+                ]
+              : []),
+          ],
+        }
+      : {}),
+  });
+  ctx.bgaLayerPool.end();
+}
+
+/** Draws every stack (and a key-bound BGA) into one of the skin's BGA rects over a black backdrop. */
+function drawBGATarget(
+  ctx: BGARendererContext,
+  bga: PlayfieldBGATarget,
+  stacks: ReadonlyArray<BGAStack>,
+  keyBoundKey: string | undefined,
+  leading: BGAStack | undefined,
+): void {
+  if (bga.w <= 0 || bga.h <= 0) return;
+  const imageCanvas = bga.preserveVideoAspect && bga.w !== bga.h ? fitBGACameraRect(1, 1, bga) : bga;
+  const backdrop = ctx.bgaLayerPool.acquireSprite();
+  backdrop.texture = Texture.WHITE;
+  backdrop.label = 'bga/background';
+  backdrop.position.set(bga.x, bga.y);
+  backdrop.width = bga.w;
+  backdrop.height = bga.h;
+  bga.applyToSprite(backdrop);
+  backdrop.tint = 0x000000;
+  const drawLayer = (
+    key: string | undefined,
+    textures: ReadonlyMap<string, Texture>,
+    layerName: 'base' | 'layer' | 'layer2' | 'poor',
+    alpha = 1,
+    overlay = false,
+    tint = 0xffffff,
+    placementMode?: 0 | 1 | 2,
+  ): void =>
+    drawBGALayer(ctx, bga, imageCanvas, backdrop, key, textures, layerName, alpha, overlay, tint, placementMode);
+  for (const stack of stacks) {
+    if (stack.poorKey && !stack.poorOverlays) {
+      // POOR uses base-mode decoding (no chroma key) since it replaces the stack's base+layer composite during its
+      // window. Conditional bmson frames supply their exact source-frame origin; ordinary POOR keeps its
+      // existing static fallback when it has no explicit frame clock.
+      drawLayer(
+        stack.poorKey,
+        ctx.play.bgaTextures,
+        'poor',
+        stack.alpha * (stack.opacity?.poor ?? 1),
+        false,
+        stack.tint?.poor,
+        stack.bgaMode,
+      );
+      continue;
+    }
+    drawLayer(
+      stack.baseCue?.bmpKey,
+      ctx.play.bgaTextures,
+      'base',
+      stack.alpha * (stack.opacity?.base ?? 1),
+      false,
+      stack.tint?.base,
+      stack.bgaMode,
+    );
+    // Layer track is composited on top with black→transparent so the base track shows through where the
+    // foreground BMP is empty.
+    drawLayer(
+      stack.layerCue?.bmpKey,
+      ctx.play.bgaLayerTextures,
+      'layer',
+      stack.alpha * (stack.opacity?.layer ?? 1),
+      false,
+      stack.tint?.layer,
+      stack.bgaMode,
+    );
+    drawLayer(
+      stack.layer2Cue?.bmpKey,
+      ctx.play.bgaLayerTextures,
+      'layer2',
+      stack.alpha * (stack.opacity?.layer2 ?? 1),
+      false,
+      stack.tint?.layer2,
+      stack.bgaMode,
+    );
+    if (stack.poorKey && stack.poorOverlays)
+      drawLayer(
+        stack.poorKey,
+        ctx.play.bgaTextures,
+        'poor',
+        stack.alpha * (stack.opacity?.poor ?? 1),
+        true,
+        stack.tint?.poor,
+        stack.bgaMode,
+      );
+  }
+  if (keyBoundKey && !bga.noLayer)
+    drawLayer(keyBoundKey, ctx.play.bgaLayerTextures, 'layer2', 1, true, undefined, leading?.bgaMode);
+}
+
+/** Draws one BGA track's image into a BGA rect, placed as the chart's mode and the image's size call for. */
+function drawBGALayer(
+  ctx: BGARendererContext,
+  bga: PlayfieldBGATarget,
+  imageCanvas: PlayfieldBGATarget | { x: number; y: number; w: number; h: number },
+  backdrop: Sprite,
+  key: string | undefined,
+  textures: ReadonlyMap<string, Texture>,
+  layerName: 'base' | 'layer' | 'layer2' | 'poor',
+  alpha: number,
+  overlay: boolean,
+  tint: number,
+  placementMode: 0 | 1 | 2 | undefined,
+): void {
+  if (!key) return;
+  const resolvedKey = resolveBGAFrameKey(ctx, key, layerName);
+  const texture = textures.get(resolvedKey);
+  if (!texture) return;
+  // The rect stands for the 256x256 BMS canvas: an image that fits it keeps its pixel size there, centered
+  // horizontally and top-aligned (a 256x161 frame leaves a band at the bottom), while a larger image or a
+  // video fills the rect, as LR2 and beatoraja do.
+  const placed =
+    placementMode !== undefined
+      ? resolveBGAImageRect(texture.frame.width, texture.frame.height, bga, undefined, placementMode)
+      : ctx.play.bgaVideos.has(resolvedKey) && !ctx.play.bgaSubRegionOrigins.has(resolvedKey)
+        ? bga.preserveVideoAspect
+          ? (() => {
+              const scale = Math.min(bga.w / texture.width, bga.h / texture.height);
+              const w = texture.width * scale;
+              const h = texture.height * scale;
+              return { x: bga.x + (bga.w - w) / 2, y: bga.y + (bga.h - h) / 2, w, h };
+            })()
+          : bga
+        : ((ctx.play.bgaOverflow !== undefined && !ctx.play.bgaSubRegionOrigins.has(resolvedKey)
+            ? resolveOverflowBGAImageRect(texture.frame.width, texture.frame.height, imageCanvas, ctx.play.bgaOverflow)
+            : undefined) ??
+          resolveBGAImageRect(
+            texture.frame.width,
+            texture.frame.height,
+            imageCanvas,
+            ctx.play.bgaSubRegionOrigins.get(resolvedKey),
+          ));
+  if (layerName !== 'layer' && layerName !== 'layer2' && !overlay && (placed.w < bga.w || placed.h < bga.h)) {
+    // The base canvas around a small image is black (a 1x1 black BMP blanks the BGA in LR2 and beatoraja), so
+    // fill the rect before drawing the image; the layer track's canvas stays transparent.
     const backdrop = ctx.bgaLayerPool.acquireSprite();
     backdrop.texture = Texture.WHITE;
-    backdrop.label = 'bga/background';
+    backdrop.label = `bga/${layerName}/canvas`;
     backdrop.position.set(bga.x, bga.y);
     backdrop.width = bga.w;
     backdrop.height = bga.h;
     bga.applyToSprite(backdrop);
     backdrop.tint = 0x000000;
-    const drawLayer = (
-      key: string | undefined,
-      textures: ReadonlyMap<string, Texture>,
-      layerName: 'base' | 'layer' | 'layer2' | 'poor',
-      alpha = 1,
-      overlay = false,
-      tint = 0xffffff,
-      placementMode?: 0 | 1 | 2,
-    ): void => {
-      if (!key) return;
-      const resolvedKey = resolveBGAFrameKey(ctx, key, layerName);
-      const texture = textures.get(resolvedKey);
-      if (!texture) return;
-      // The rect stands for the 256x256 BMS canvas: an image that fits it keeps its pixel size there, centered
-      // horizontally and top-aligned (a 256x161 frame leaves a band at the bottom), while a larger image or a
-      // video fills the rect, as LR2 and beatoraja do.
-      const placed =
-        placementMode !== undefined
-          ? resolveBGAImageRect(texture.frame.width, texture.frame.height, bga, undefined, placementMode)
-          : ctx.play.bgaVideos.has(resolvedKey) && !ctx.play.bgaSubRegionOrigins.has(resolvedKey)
-            ? bga.preserveVideoAspect
-              ? (() => {
-                  const scale = Math.min(bga.w / texture.width, bga.h / texture.height);
-                  const w = texture.width * scale;
-                  const h = texture.height * scale;
-                  return { x: bga.x + (bga.w - w) / 2, y: bga.y + (bga.h - h) / 2, w, h };
-                })()
-              : bga
-            : ((ctx.play.bgaOverflow !== undefined && !ctx.play.bgaSubRegionOrigins.has(resolvedKey)
-                ? resolveOverflowBGAImageRect(
-                    texture.frame.width,
-                    texture.frame.height,
-                    imageCanvas,
-                    ctx.play.bgaOverflow,
-                  )
-                : undefined) ??
-              resolveBGAImageRect(
-                texture.frame.width,
-                texture.frame.height,
-                imageCanvas,
-                ctx.play.bgaSubRegionOrigins.get(resolvedKey),
-              ));
-      if (layerName !== 'layer' && layerName !== 'layer2' && !overlay && (placed.w < bga.w || placed.h < bga.h)) {
-        // The base canvas around a small image is black (a 1x1 black BMP blanks the BGA in LR2 and beatoraja), so
-        // fill the rect before drawing the image; the layer track's canvas stays transparent.
-        const backdrop = ctx.bgaLayerPool.acquireSprite();
-        backdrop.texture = Texture.WHITE;
-        backdrop.label = `bga/${layerName}/canvas`;
-        backdrop.position.set(bga.x, bga.y);
-        backdrop.width = bga.w;
-        backdrop.height = bga.h;
-        bga.applyToSprite(backdrop);
-        backdrop.tint = 0x000000;
-        backdrop.alpha *= alpha;
-      }
-      const sprite = ctx.bgaLayerPool.acquireSprite();
-      sprite.texture = texture;
-      sprite.label = `bga/${layerName}[key=${resolvedKey}]`;
-      sprite.position.set(placed.x, placed.y);
-      sprite.width = placed.w;
-      sprite.height = placed.h;
-      bga.applyToSprite(sprite);
-      if (
-        placementMode !== undefined &&
-        (placed.x < bga.x || placed.x + placed.w > bga.x + bga.w || placed.y + placed.h > bga.y + bga.h)
-      ) {
-        const mask = ctx.bgaLayerPool.acquireGraphics().rect(0, 0, bga.w, bga.h).fill(0xffffff);
-        mask.position.set(bga.x, bga.y);
-        mask.rotation = backdrop.rotation;
-        sprite.mask = mask;
-        if (!masked) {
-          masked = [];
-          maskedBGASprites.set(ctx.bgaLayerPool, masked);
-        }
-        masked.push(sprite);
-      }
-      sprite.alpha *= alpha;
-      const skinTint = sprite.tint;
-      sprite.tint = [16, 8, 0].reduce(
-        (value, shift) =>
-          value | (Math.round((((skinTint >>> shift) & 255) * ((tint >>> shift) & 255)) / 255) << shift),
-        0,
-      );
-    };
-    for (const stack of stacks) {
-      if (stack.poorKey && !stack.poorOverlays) {
-        // POOR uses base-mode decoding (no chroma key) since it replaces the stack's base+layer composite during its
-        // window. Conditional bmson frames supply their exact source-frame origin; ordinary POOR keeps its
-        // existing static fallback when it has no explicit frame clock.
-        drawLayer(
-          stack.poorKey,
-          ctx.play.bgaTextures,
-          'poor',
-          stack.alpha * (stack.opacity?.poor ?? 1),
-          false,
-          stack.tint?.poor,
-          stack.bgaMode,
-        );
-        continue;
-      }
-      drawLayer(
-        stack.baseCue?.bmpKey,
-        ctx.play.bgaTextures,
-        'base',
-        stack.alpha * (stack.opacity?.base ?? 1),
-        false,
-        stack.tint?.base,
-        stack.bgaMode,
-      );
-      // Layer track is composited on top with black→transparent so the base track shows through where the
-      // foreground BMP is empty.
-      drawLayer(
-        stack.layerCue?.bmpKey,
-        ctx.play.bgaLayerTextures,
-        'layer',
-        stack.alpha * (stack.opacity?.layer ?? 1),
-        false,
-        stack.tint?.layer,
-        stack.bgaMode,
-      );
-      drawLayer(
-        stack.layer2Cue?.bmpKey,
-        ctx.play.bgaLayerTextures,
-        'layer2',
-        stack.alpha * (stack.opacity?.layer2 ?? 1),
-        false,
-        stack.tint?.layer2,
-        stack.bgaMode,
-      );
-      if (stack.poorKey && stack.poorOverlays)
-        drawLayer(
-          stack.poorKey,
-          ctx.play.bgaTextures,
-          'poor',
-          stack.alpha * (stack.opacity?.poor ?? 1),
-          true,
-          stack.tint?.poor,
-          stack.bgaMode,
-        );
-    }
-    if (keyBoundKey && !bga.noLayer)
-      drawLayer(keyBoundKey, ctx.play.bgaLayerTextures, 'layer2', 1, true, undefined, leading?.bgaMode);
+    backdrop.alpha *= alpha;
   }
-  ctx.bgaLayerPool.end();
+  const sprite = ctx.bgaLayerPool.acquireSprite();
+  sprite.texture = texture;
+  sprite.label = `bga/${layerName}[key=${resolvedKey}]`;
+  sprite.position.set(placed.x, placed.y);
+  sprite.width = placed.w;
+  sprite.height = placed.h;
+  bga.applyToSprite(sprite);
+  if (
+    placementMode !== undefined &&
+    (placed.x < bga.x || placed.x + placed.w > bga.x + bga.w || placed.y + placed.h > bga.y + bga.h)
+  ) {
+    const mask = ctx.bgaLayerPool.acquireGraphics().rect(0, 0, bga.w, bga.h).fill(0xffffff);
+    mask.position.set(bga.x, bga.y);
+    mask.rotation = backdrop.rotation;
+    sprite.mask = mask;
+    let masked = maskedBGASprites.get(ctx.bgaLayerPool);
+    if (!masked) {
+      masked = [];
+      maskedBGASprites.set(ctx.bgaLayerPool, masked);
+    }
+    masked.push(sprite);
+  }
+  sprite.alpha *= alpha;
+  const skinTint = sprite.tint;
+  sprite.tint = [16, 8, 0].reduce(
+    (value, shift) => value | (Math.round((((skinTint >>> shift) & 255) * ((tint >>> shift) & 255)) / 255) << shift),
+    0,
+  );
 }
 
 /**
