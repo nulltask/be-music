@@ -41,19 +41,28 @@ export interface ListedChart {
   noteCount: number;
   mine: ChartBest | null;
   rival: ChartBest & { handle: string; displayName: string };
-  /** When the rival set the lamp (`rival-cleared`) or last played the chart (`recent`), in epoch ms. */
+  /**
+   * When the rival set the lamp (`rival-cleared`), last played the chart (`recent`) or passed the player
+   * (`listOvertaken`), in epoch ms.
+   */
   at?: number;
 }
 
+export interface ChartPage {
+  items: ListedChart[];
+  /** The cursor of the next page; `null` on the last. */
+  nextCursor: string | null;
+}
+
 /** Where a page ends: the order values of its last chart, then its fingerprint, all ascending. */
-type Cursor = readonly [first: number, second: number, fingerprint: string];
+export type ChartCursor = readonly [first: number, second: number, fingerprint: string];
 
 /** The cursor of the page after the chart `cursor` names. Opaque to clients. */
-export const encodeChartCursor = (cursor: Cursor): string =>
+export const encodeChartCursor = (cursor: ChartCursor): string =>
   btoa(JSON.stringify(cursor)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
 /** Reads {@link encodeChartCursor}'s text back, or `undefined` for anything else. */
-export function decodeChartCursor(text: string): Cursor | undefined {
+export function decodeChartCursor(text: string): ChartCursor | undefined {
   try {
     const value: unknown = JSON.parse(atob(text.replaceAll('-', '+').replaceAll('_', '/')));
     if (!Array.isArray(value) || value.length !== 3) return undefined;
@@ -101,7 +110,8 @@ function viewQuery(view: RivalChartView): { where: SQL; first: SQL; second: SQL;
   }
 }
 
-interface Row {
+/** A listed chart as the queries select it: {@link listedColumns}, and the order values of its page. */
+export interface ListedRow {
   chart_fingerprint: string;
   title: string | null;
   subtitle: string | null;
@@ -122,6 +132,41 @@ interface Row {
   at: number | null;
 }
 
+/** What a row needs, from the chart `c`, the player's bests `m` and the rival's `t`. */
+export const listedColumns = sql`c.chart_fingerprint, c.title, c.subtitle, c.artist, c.genre, c.play_level, c.difficulty,
+      c.lane_mode, c.note_count, m.best_ex as my_ex, m.best_lamp as my_lamp, m.min_miss as my_miss,
+      t.best_ex as their_ex, t.best_lamp as their_lamp, t.min_miss as their_miss`;
+
+/** The page of `limit` charts in `rows`, read with one more to tell whether another page follows. */
+export function toChartPage<Row extends ListedRow>(
+  rows: readonly Row[],
+  limit: number,
+  rivalOf: (row: Row) => { handle: string; displayName: string },
+): ChartPage {
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => ({
+      chartFingerprint: row.chart_fingerprint,
+      title: row.title,
+      subtitle: row.subtitle,
+      artist: row.artist,
+      genre: row.genre,
+      playLevel: row.play_level,
+      difficulty: row.difficulty,
+      laneMode: row.lane_mode,
+      noteCount: row.note_count,
+      mine: row.my_ex === null ? null : { exScore: row.my_ex, clearLamp: row.my_lamp!, missCount: row.my_miss! },
+      rival: { ...rivalOf(row), exScore: row.their_ex, clearLamp: row.their_lamp, missCount: row.their_miss },
+      ...(row.at === null ? {} : { at: row.at }),
+    })),
+    nextCursor:
+      rows.length > limit && last !== undefined
+        ? encodeChartCursor([last.order_first, last.order_second, last.chart_fingerprint])
+        : null,
+  };
+}
+
 /**
  * A page of the charts `view` lists for `userId` against the rival `handle`, from their unassisted bests under
  * `ruleset`, or `undefined` when the handle names no rival of theirs: one who stopped allowing rivals, or blocked the
@@ -133,8 +178,8 @@ export async function listRivalCharts(
   db: Database,
   userId: string,
   handle: string,
-  query: { view: RivalChartView; ruleset: RulesetId; limit: number; after?: Cursor },
-): Promise<{ items: ListedChart[]; nextCursor: string | null } | undefined> {
+  query: { view: RivalChartView; ruleset: RulesetId; limit: number; after?: ChartCursor },
+): Promise<ChartPage | undefined> {
   const [rival] = await db.all<{ user_id: string; handle: string; display_name: string }>(sql`
     select p.user_id, p.handle, p.display_name from rival r join profile p on p.user_id = r.rival_user_id
     where r.user_id = ${userId} and p.handle = ${handle.toLowerCase()}`);
@@ -158,10 +203,8 @@ export async function listRivalCharts(
     query.after === undefined
       ? sql``
       : sql`and (${first}, ${second}, t.chart_fingerprint) > (${query.after[0]}, ${query.after[1]}, ${query.after[2]})`;
-  const rows = await db.all<Row>(sql`
-    select c.chart_fingerprint, c.title, c.subtitle, c.artist, c.genre, c.play_level, c.difficulty, c.lane_mode,
-      c.note_count, m.best_ex as my_ex, m.best_lamp as my_lamp, m.min_miss as my_miss,
-      t.best_ex as their_ex, t.best_lamp as their_lamp, t.min_miss as their_miss,
+  const rows = await db.all<ListedRow>(sql`
+    select ${listedColumns},
       ${first} as order_first, ${second} as order_second, ${at} as at
     from best_score t
       join chart c on c.chart_fingerprint = t.chart_fingerprint
@@ -171,33 +214,5 @@ export async function listRivalCharts(
     where t.user_id = ${rival.user_id} and t.ruleset = ${query.ruleset} and t.assisted = 0
       and (c.status = 'listed' or m.user_id is not null) and ${where} ${after}
     order by order_first, order_second, t.chart_fingerprint limit ${query.limit + 1}`);
-
-  const page = rows.slice(0, query.limit);
-  const last = page.at(-1);
-  return {
-    items: page.map((row) => ({
-      chartFingerprint: row.chart_fingerprint,
-      title: row.title,
-      subtitle: row.subtitle,
-      artist: row.artist,
-      genre: row.genre,
-      playLevel: row.play_level,
-      difficulty: row.difficulty,
-      laneMode: row.lane_mode,
-      noteCount: row.note_count,
-      mine: row.my_ex === null ? null : { exScore: row.my_ex, clearLamp: row.my_lamp!, missCount: row.my_miss! },
-      rival: {
-        handle: rival.handle,
-        displayName: rival.display_name,
-        exScore: row.their_ex,
-        clearLamp: row.their_lamp,
-        missCount: row.their_miss,
-      },
-      ...(row.at === null ? {} : { at: row.at }),
-    })),
-    nextCursor:
-      rows.length > query.limit && last !== undefined
-        ? encodeChartCursor([last.order_first, last.order_second, last.chart_fingerprint])
-        : null,
-  };
+  return toChartPage(rows, query.limit, () => ({ handle: rival.handle, displayName: rival.display_name }));
 }
