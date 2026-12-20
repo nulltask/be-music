@@ -72,6 +72,11 @@ const en = {
       other: 'The chart could not be loaded.',
     },
   },
+  scoreboardSort: {
+    reading: 'Reading the Scoreboard to order this folder…',
+    sorted: 'Ordered the folder by the Scoreboard’s records',
+    unread: 'The Scoreboard could not be read, so the order has not changed',
+  },
   selectCategories: {
     library: 'Library',
     favorites: 'Favorites',
@@ -679,6 +684,11 @@ const ja: typeof en = {
       invalid: 'リリースのマニフェストかファイルが正しくないため、譜面を読み込みませんでした。',
       other: '譜面を読み込めませんでした。',
     },
+  },
+  scoreboardSort: {
+    reading: '並べ替えのため、Scoreboard からこのフォルダの情報を読み込んでいます…',
+    sorted: 'Scoreboard の記録でフォルダを並べ替えました',
+    unread: 'Scoreboard から読み込めなかったため、並び順は変わっていません',
   },
   selectCategories: {
     library: 'ライブラリ',

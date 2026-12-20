@@ -779,7 +779,12 @@ export const OPTIONS_HELP_TEMPLATE = html`
         </p>
         <dl class="help-menu-items">
           <dt>Sort</dt>
-          <dd>How the built-in and LR2 select screens order the list.</dd>
+          <dd>
+            How the built-in and LR2 select screens order the list. RIVAL_DIFF, RANK and CLEAR_RATE are the built-in
+            screen's own: they order a folder by the Scoreboard's records once it is read, with charts they know nothing
+            of last. They are not offered in a folder of more than 2,000 charts, and only CLEAR_RATE is without signing
+            in.
+          </dd>
           <dt>Key filter</dt>
           <dd>Which key modes the built-in and LR2 select screens list.</dd>
           <dt>Difficulty filter</dt>

@@ -236,6 +236,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     rememberHiSpeed: vi.fn<SelectRouteDeps['rememberHiSpeed']>(),
     showDecide: vi.fn<SelectRouteDeps['showDecide']>(async () => {}),
     chartSummaries: { around: vi.fn(), lookup: vi.fn() },
+    scoreboardSorts: { available: () => [], wanted: vi.fn() },
     replaySlots: { exists: vi.fn(() => [false, false, false, false]), targetOf: vi.fn(() => undefined) },
     replaySlotsPanel: { showSelect: vi.fn() },
     startReplayFromSlot: vi.fn<SelectRouteDeps['startReplayFromSlot']>(() => true),
@@ -399,6 +400,17 @@ describe('SelectRoute: coming back to the select screen', () => {
     expect(lr2.options.browse).toEqual({ folderPath: ['left on built-in'] });
     expect(h.router.select).toBe(lr2);
     expect(h.router.current).toBe(lr2);
+  });
+
+  test('another family’s screen does not take a sort only the built-in screen has', async () => {
+    const h = harness();
+    h.deps.playOptions.update({ sort: 'RANK' });
+    await h.route.showSelect();
+    expect(h.made[0]!.options.playOptions!.sort).toBe('RANK');
+    h.setFamily('lr2');
+    await h.route.showSelect();
+    expect(h.made[1]!.options.playOptions!.sort).toBe('OFF');
+    expect(h.deps.guiState.sort).toBe('OFF');
   });
 
   test('a cursor kept already wins over the dropped screen’s own', async () => {

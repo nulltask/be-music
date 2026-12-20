@@ -693,9 +693,12 @@ function buildNoteAdditionRows(this: OptionsDialog): void {
 function buildSelectRows(this: OptionsDialog): void {
   // The built-in and LR2 select screens' sort and filters (an LR2 skin's buttons change them too); the list keeps
   // the bar under the cursor. A play does not read them, so they stay enabled during one.
-  selectBinding(this.place('sort'), this.guiState, 'sort', 'Sort', [...SORT_CYCLE]).on('change', ({ value }) => {
-    this.setPlayOptions({ sort: value });
-  });
+  this.sortController = selectBinding(this.place('sort'), this.guiState, 'sort', 'Sort', [...SORT_CYCLE]).on(
+    'change',
+    ({ value }) => {
+      this.setPlayOptions({ sort: value });
+    },
+  );
   selectBinding(this.place('keysFilter'), this.guiState, 'keysFilter', 'Key filter', [...KEYS_FILTER_CYCLE]).on(
     'change',
     ({ value }) => {
