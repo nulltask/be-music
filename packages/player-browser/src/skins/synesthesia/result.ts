@@ -40,7 +40,7 @@ import {
   type ResultCourseCard,
   type ResultTrackRow,
 } from '@be-music/player-skin-sdk';
-import { resolveResultGrid } from './result-grid.ts';
+import { resolveResultGrid, type ResultGrid } from './result-grid.ts';
 import type { PixiResultFrame, PixiResultSkin, SkinTextOptions } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { synesthesiaText, type SynesthesiaText } from './copy.ts';
@@ -69,51 +69,74 @@ export const synesthesiaResultSkin: PixiResultSkin = {
  * reticle snapping shut on it.
  */
 export function renderSynesthesiaResult(frame: PixiResultFrame): void {
-  const { result, designWidth, designHeight, nowMs, rankLabel, layer } = frame;
+  const { result, designWidth, designHeight, nowMs } = frame;
   const copy = synesthesiaText(frame.lang);
   // Panels sit on the landscape grid, or stack on a portrait stage (see resolveResultGrid).
   const grid = resolveResultGrid(designWidth, designHeight);
   const portrait = designHeight > designWidth;
-  const margin = grid.margin;
   // Effects off: skip the entrance and render the settled result.
   const elapsed = frame.effects === 'off' ? Number.POSITIVE_INFINITY : frame.elapsedMs * ENTRANCE_PACE;
   const seconds = nowMs / 1000;
   const hue = sceneHue(seconds);
   const accent = hsvToHex(hue, 0.6, 1);
-  const cleared = result.cleared;
-  const verdictColor = cleared ? SYN_AMBER : SYN_RED;
   const exMax = Math.max(0, result.score.total * 2);
   const roll = stageProgress(elapsed, ROLL_DELAY_MS, ROLL_MS);
+  // Labels read at 9 px on the landscape stage; the portrait stage is shown smaller on a phone, so they go up to 10.
+  const labelSize = portrait ? 10 : 9;
 
-  const group = (label: string): { root: Container; g: Graphics } => {
-    const root = new Container();
-    root.label = `synesthesia-result/${label}`;
-    const g = new Graphics();
-    root.addChild(g);
-    layer.addChild(root);
-    return { root, g };
-  };
-  const text = (target: Container, value: string, x: number, y: number, options: SkinTextOptions) =>
-    addSynesthesiaText(target, value, x, y, options);
-  /** Fade + rise a group in. */
-  const rise = (root: Container, delayMs: number, distance = 18, durationMs = 520): void => {
-    const eased = easeOutCubic(stageProgress(elapsed, delayMs, durationMs));
-    root.y = distance * (1 - eased);
-    root.alpha = eased;
-  };
-  const display = (size: number, fill: number, extra: SkinTextOptions = {}): SkinTextOptions => ({
+  drawResultSpace(frame, seconds);
+  drawResultVerdict(frame, grid.margin, elapsed);
+  drawResultRank(frame, grid, accent, labelSize, elapsed, seconds, roll);
+  drawResultMetrics(frame, grid, accent, labelSize, elapsed, roll, exMax);
+  drawResultJudgements(frame, grid, labelSize, elapsed, roll);
+  drawResultGraphs(frame, grid, accent, labelSize, elapsed, exMax);
+  drawResultTrack(frame, grid, accent, labelSize, elapsed, copy);
+}
+
+/** Adds a labelled container with one `Graphics` to the result layer. */
+function addResultGroup(layer: Container, label: string): { root: Container; g: Graphics } {
+  const root = new Container();
+  root.label = `synesthesia-result/${label}`;
+  const g = new Graphics();
+  root.addChild(g);
+  layer.addChild(root);
+  return { root, g };
+}
+
+/** Fade + rise a group in. */
+function riseIn(root: Container, elapsed: number, delayMs: number, distance = 18, durationMs = 520): void {
+  const eased = easeOutCubic(stageProgress(elapsed, delayMs, durationMs));
+  root.y = distance * (1 - eased);
+  root.alpha = eased;
+}
+
+/** Text options in the display font. */
+function display(size: number, fill: number, extra: SkinTextOptions = {}): SkinTextOptions {
+  return {
     size,
     fill,
     fontFamily: SYN_DISPLAY_FONT,
     ...extra,
-  });
-  // Labels read at 9 px on the landscape stage; the portrait stage is shown smaller on a phone, so they go up to 10.
-  const labelSize = portrait ? 10 : 9;
-  const label = (value: string, x: number, y: number, target: Container, fill: number = SYN_DIM, maxWidth?: number) =>
-    text(target, value, x, y, display(labelSize, fill, { letterSpacing: 2, maxWidth }));
+  };
+}
 
-  // Space: warm black, dust pouring out of the vanishing point, and a floor of points.
-  const space = group('space');
+/** Adds a wide-tracked label in the display font. */
+function addResultLabel(
+  target: Container,
+  value: string,
+  x: number,
+  y: number,
+  labelSize: number,
+  fill: number = SYN_DIM,
+  maxWidth?: number,
+) {
+  return addSynesthesiaText(target, value, x, y, display(labelSize, fill, { letterSpacing: 2, maxWidth }));
+}
+
+/** Space: warm black, dust pouring out of the vanishing point, and a floor of points. */
+function drawResultSpace(frame: PixiResultFrame, seconds: number): void {
+  const { designWidth, designHeight, layer } = frame;
+  const space = addResultGroup(layer, 'space');
   const bands: ReadonlyArray<readonly [number, number]> = [
     [SYN_DEEP, 0.3],
     [0x070201, 0.55],
@@ -158,12 +181,16 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
     // One fill per row: its points share a colour and alpha and never overlap.
     light.fill({ color, alpha });
   }
+}
 
-  // Verdict: tracking condenses from wide to settled while it fades in.
-  const verdict = group('verdict');
+/** Verdict: tracking condenses from wide to settled while it fades in, with the play tag beside it. */
+function drawResultVerdict(frame: PixiResultFrame, margin: number, elapsed: number): void {
+  const { result, designWidth, layer } = frame;
+  const verdictColor = result.cleared ? SYN_AMBER : SYN_RED;
+  const verdict = addResultGroup(layer, 'verdict');
   const verdictT = easeOutCubic(stageProgress(elapsed, 100, 900));
   verdict.g.rect(0, 44, designWidth, 1).fill({ color: verdictColor, alpha: 0.5 * verdictT });
-  text(verdict.root, resolveResultVerdict(result), margin, 14, {
+  addSynesthesiaText(verdict.root, resolveResultVerdict(result), margin, 14, {
     ...display(15, SYN_WHITE),
     letterSpacing: 6 + 22 * (1 - verdictT),
     alpha: verdictT,
@@ -172,10 +199,10 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
   // AUTO PLAY / ASSIST: a framed tag at the right end of the verdict's line, fading in with it.
   const playTag = resolveResultPlayTag(result);
   if (playTag !== undefined) {
-    const tag = group('play-tag');
+    const tag = addResultGroup(layer, 'play-tag');
     const tagColor = playTag === 'AUTO PLAY' ? SYN_CYAN : SYN_MAGENTA;
     const tagRight = designWidth - margin;
-    const tagText = text(tag.root, playTag, tagRight - 12, 23, {
+    const tagText = addSynesthesiaText(tag.root, playTag, tagRight - 12, 23, {
       ...display(11, tagColor),
       letterSpacing: 3,
       anchorX: 1,
@@ -186,9 +213,20 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
     drawFrame(tag.g, tagRight - tagW, 11, tagW, 24, tagColor, { fill: 0.6, arm: 6 });
     tag.root.alpha = verdictT;
   }
+}
 
-  // Rank: sparks burst outward as the letter ignites.
-  const rank = group('rank');
+/** Rank: sparks burst outward as the letter ignites. */
+function drawResultRank(
+  frame: PixiResultFrame,
+  grid: ResultGrid,
+  accent: number,
+  labelSize: number,
+  elapsed: number,
+  seconds: number,
+  roll: number,
+): void {
+  const { rankLabel, layer } = frame;
+  const rank = addResultGroup(layer, 'rank');
   const rankBox = grid.rank;
   const rankCx = rankBox.x + rankBox.w / 2;
   // The rank sits between the DJ LEVEL label and the rate, clear of both.
@@ -196,7 +234,7 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
   const topRank = rankLabel === 'AAA' || rankLabel === 'AA';
   const rankColor = topRank ? SYN_AMBER : accent;
   drawFrame(rank.g, rankBox.x, rankBox.y, rankBox.w, rankBox.h, rankColor, { emphasis: true });
-  label('DJ LEVEL', rankBox.x + 14, rankBox.y + 12, rank.root, rankColor);
+  addResultLabel(rank.root, 'DJ LEVEL', rankBox.x + 14, rankBox.y + 12, labelSize, rankColor);
   const burstT = stageProgress(elapsed, RANK_DELAY_MS, RANK_BURST_MS);
   if (burstT > 0 && burstT < 1) {
     for (const particle of RANK_BURST) {
@@ -228,7 +266,7 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
   const letter = new Container();
   rank.root.addChild(letter);
   const heartbeat = (1 - ((seconds * 1.4) % 1)) ** 4;
-  text(letter, rankLabel, rankCx, rankCy, {
+  addSynesthesiaText(letter, rankLabel, rankCx, rankCy, {
     ...display(rankLabel.length >= 3 ? 28 : 40, SYN_WHITE),
     anchorX: 0.5,
     anchorY: 0.5,
@@ -240,15 +278,27 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
   letter.position.set(rankCx, rankCy);
   letter.scale.set(stamp >= 1 ? 1 + 0.03 * heartbeat : 1.8 - 0.8 * easeOutBack(stamp));
   const rate = frame.ratePercent * easeOutCubic(roll);
-  text(rank.root, `${rate.toFixed(2)}%`, rankCx, rankBox.y + rankBox.h - 14, {
+  addSynesthesiaText(rank.root, `${rate.toFixed(2)}%`, rankCx, rankBox.y + rankBox.h - 14, {
     ...display(10, SYN_MIST),
     anchorX: 0.5,
     anchorY: 0.5,
     letterSpacing: 1,
   });
-  rise(rank.root, 250);
+  riseIn(rank.root, elapsed, 250);
+}
 
-  // Metric panels.
+/** Metric panels: score, EX score, max combo, gauge, play time and notes, rolling up. */
+function drawResultMetrics(
+  frame: PixiResultFrame,
+  grid: ResultGrid,
+  accent: number,
+  labelSize: number,
+  elapsed: number,
+  roll: number,
+  exMax: number,
+): void {
+  const { result, layer } = frame;
+  const cleared = result.cleared;
   const metrics: ReadonlyArray<readonly [name: string, value: string, fill: number]> = [
     ['SCORE', String(rollUpValue(result.score.score, roll)), SYN_WHITE],
     ['EX SCORE', `${rollUpValue(result.score.exScore, roll)} / ${exMax}`, SYN_WHITE],
@@ -259,24 +309,33 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
   ];
   metrics.forEach(([name, value, fill], index) => {
     const { x, y, w, h } = grid.metrics[index]!;
-    const panel = group(`metric-${index}`);
+    const panel = addResultGroup(layer, `metric-${index}`);
     glass(panel.g, x, y, w, h, accent);
-    label(name, x + 14, y + 10, panel.root);
-    text(panel.root, value, x + w - 14, y + h - 15, {
+    addResultLabel(panel.root, name, x + 14, y + 10, labelSize);
+    addSynesthesiaText(panel.root, value, x + w - 14, y + h - 15, {
       ...display(14, fill),
       anchorX: 1,
       anchorY: 0.5,
       maxWidth: Math.min(120, w - 28),
       dropShadow: { color: fill, distance: 0, blur: 6, alpha: 0.7 },
     });
-    rise(panel.root, 320 + index * 80);
+    riseIn(panel.root, elapsed, 320 + index * 80);
   });
+}
 
-  // Judgement rows.
-  const judges = group('judgement');
+/** Judgement rows: a dot, the name, a bar growing to its share and the rolling count. */
+function drawResultJudgements(
+  frame: PixiResultFrame,
+  grid: ResultGrid,
+  labelSize: number,
+  elapsed: number,
+  roll: number,
+): void {
+  const { result, layer } = frame;
+  const judges = addResultGroup(layer, 'judgement');
   const judgeBox = grid.judges;
   glass(judges.g, judgeBox.x, judgeBox.y, judgeBox.w, judgeBox.h, SYN_EMBER);
-  label('JUDGEMENT', judgeBox.x + 14, judgeBox.y + 12, judges.root, SYN_EMBER);
+  addResultLabel(judges.root, 'JUDGEMENT', judgeBox.x + 14, judgeBox.y + 12, labelSize, SYN_EMBER);
   const rows: ReadonlyArray<readonly [name: string, count: number, color: number]> = [
     ['PGREAT', result.score.perfect, SYN_FLARE],
     ['GREAT', result.score.great, SYN_AMBER],
@@ -292,36 +351,47 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
     const barX = x + grid.barOffset;
     judges.g.circle(x + 18, y + 6, 2.5).fill({ color, alpha: 1 });
     judges.g.circle(x + 18, y + 6, 6).fill({ color, alpha: 0.2 });
-    label(name, x + 30, y + 2, judges.root, color);
+    addResultLabel(judges.root, name, x + 30, y + 2, labelSize, color);
     judges.g.rect(barX, y + 6, grid.barWidth, 1).fill({ color: SYN_DIM, alpha: 0.35 });
     const barW = (grid.barWidth * Math.min(count, judgeTotal) * grow) / judgeTotal;
     if (barW > 0) {
       judges.g.rect(barX, y + 4, barW, 5).fill({ color, alpha: 0.18 });
       judges.g.rect(barX, y + 6, barW, 1.5).fill({ color, alpha: 0.95 });
     }
-    text(judges.root, String(rollUpValue(count, roll)), x + judgeBox.w - 14, y + 6, {
+    addSynesthesiaText(judges.root, String(rollUpValue(count, roll)), x + judgeBox.w - 14, y + 6, {
       ...display(11, SYN_WHITE),
       anchorX: 1,
       anchorY: 0.5,
     });
   });
-  rise(judges.root, 520);
+  riseIn(judges.root, elapsed, 520);
+}
 
-  // Graphs as glowing filaments drawing in.
-  const graphs = group('graphs');
+/** Graphs as glowing filaments drawing in. */
+function drawResultGraphs(
+  frame: PixiResultFrame,
+  grid: ResultGrid,
+  accent: number,
+  labelSize: number,
+  elapsed: number,
+  exMax: number,
+): void {
+  const { result, layer } = frame;
+  const graphs = addResultGroup(layer, 'graphs');
   // The two filaments share the judgement rows' top and bottom lines.
   const graphBox = grid.graphs;
   const graphX = graphBox.x + 14;
   const graphW = graphBox.x + graphBox.w - 14 - graphX;
   const graphH = (grid.graphsBottom - grid.graphsTop - 24) / 2;
   glass(graphs.g, graphBox.x, graphBox.y, graphBox.w, graphBox.h, accent);
-  label(
+  addResultLabel(
+    graphs.root,
     `${(result.gaugeGraphType ?? result.gaugeType ?? 'GROOVE').toUpperCase()} GAUGE`,
     graphX,
     graphBox.y + 12,
-    graphs.root,
+    labelSize,
   );
-  label('EX SCORE', graphX, grid.graphsTop + graphH + 12, graphs.root);
+  addResultLabel(graphs.root, 'EX SCORE', graphX, grid.graphsTop + graphH + 12, labelSize);
   const draw = easeOutCubic(stageProgress(elapsed, GRAPH_DELAY_MS, GRAPH_DRAW_MS));
   filament(
     graphs.g,
@@ -330,7 +400,7 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
     graphW,
     graphH,
     result.gaugeHistory.map((s) => ({ x: s.progress, y: s.value / 100 })),
-    cleared ? SYN_AMBER : SYN_RED,
+    result.cleared ? SYN_AMBER : SYN_RED,
     draw,
   );
   filament(
@@ -343,10 +413,22 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
     SYN_CYAN,
     draw,
   );
-  rise(graphs.root, 600);
+  riseIn(graphs.root, elapsed, 600);
+}
 
-  // Track column: the chart's card, its facts, and the clear lamp glowing at the foot.
-  const track = group('track');
+/** Track column: the chart's card, its facts, and the clear lamp glowing at the foot. */
+function drawResultTrack(
+  frame: PixiResultFrame,
+  grid: ResultGrid,
+  accent: number,
+  labelSize: number,
+  elapsed: number,
+  copy: SynesthesiaText,
+): void {
+  const { result, layer } = frame;
+  const label = (value: string, x: number, y: number, target: Container, fill: number = SYN_DIM, maxWidth?: number) =>
+    addResultLabel(target, value, x, y, labelSize, fill, maxWidth);
+  const track = addResultGroup(layer, 'track');
   const { x: trackX, y: trackTop, w: trackW, h: trackH } = grid.track;
   glass(track.g, trackX, trackTop, trackW, trackH, accent);
   const trackTextX = trackX + 14;
@@ -367,49 +449,11 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
       accent,
       elapsedMs: frame.shownMs,
       copy,
-      text,
+      text: addSynesthesiaText,
       label,
     });
   } else {
-    label('TRACK', trackTextX, trackTop + 12, track.root, SYN_EMBER);
-    // Genre, title, artist — the order every built-in skin uses.
-    const genreLift = result.chart.genre ? 14 : 0;
-    if (result.chart.genre) {
-      label(result.chart.genre.toUpperCase(), trackTextX, trackTop + 30, track.root, SYN_DIM, trackTextW);
-    }
-    text(track.root, result.chart.title || copy.untitledChart, trackTextX, trackTop + 30 + genreLift, {
-      size: 15,
-      weight: '500',
-      fill: SYN_WHITE,
-      fontFamily: SYN_TEXT_FONT,
-      maxWidth: trackTextW,
-      dropShadow: { color: accent, alpha: 0.7, blur: 6, distance: 0 },
-    });
-    text(track.root, result.chart.artist ?? '', trackTextX, trackTop + 52 + genreLift, {
-      size: 10,
-      weight: '300',
-      fill: SYN_MIST,
-      fontFamily: SYN_TEXT_FONT,
-      maxWidth: trackTextW,
-    });
-    track.g.rect(trackTextX, trackTop + 88, trackTextW, 1).fill({ color: accent, alpha: 0.3 });
-    // The fact rows run down one column (landscape) or fill two side by side (portrait), 34 / 30 px apart; a two-player
-    // play adds the 2P player's.
-    const columnGap = 24;
-    const columnW = (trackTextW - columnGap * (columns - 1)) / columns;
-    const rowPitch = columns > 1 ? 30 : 34;
-    [...resolveResultTrackRows(result), ...secondPlayerRows(result)].forEach((row, index) => {
-      const columnX = trackTextX + (index % columns) * (columnW + columnGap);
-      const rowY = trackTop + 100 + Math.floor(index / columns) * rowPitch;
-      label(row.label, columnX, rowY + 4, track.root, SYN_DIM, columnW - 50);
-      text(track.root, row.value, columnX + columnW, rowY + 9, {
-        ...display(columns > 1 ? 13 : 15, SYN_WHITE),
-        anchorX: 1,
-        anchorY: 0.5,
-        maxWidth: columns > 1 ? 56 : trackTextW - 90,
-      });
-      track.g.rect(columnX, rowY + 24, columnW, 1).fill({ color: SYN_DIM, alpha: 0.3 });
-    });
+    drawTrackFacts(frame, track, trackTextX, trackTop, trackTextW, columns, accent, labelSize, copy);
   }
   const lamp = resolveResultLamp(result);
   const lampColor =
@@ -417,7 +461,7 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
   // The lamp sits 16 px off the card's foot (10 px under two fact columns, which take the room).
   const lampY = trackTop + trackH - (columns > 1 ? 44 : 50);
   drawFrame(track.g, trackTextX, lampY, trackTextW, 34, lampColor, { fill: 0.6, arm: 8 });
-  text(track.root, lamp, trackTextX + trackTextW / 2, lampY + 17, {
+  addSynesthesiaText(track.root, lamp, trackTextX + trackTextW / 2, lampY + 17, {
     ...display(14, SYN_WHITE),
     anchorX: 0.5,
     anchorY: 0.5,
@@ -425,7 +469,69 @@ export function renderSynesthesiaResult(frame: PixiResultFrame): void {
     maxWidth: trackTextW - 16,
     dropShadow: { color: lampColor, distance: 0, blur: 12, alpha: 1 },
   });
-  rise(track.root, 680);
+  riseIn(track.root, elapsed, 680);
+}
+
+/** One chart's card in the track column: its genre, title and artist, then its fact rows. */
+function drawTrackFacts(
+  frame: PixiResultFrame,
+  track: { root: Container; g: Graphics },
+  trackTextX: number,
+  trackTop: number,
+  trackTextW: number,
+  columns: number,
+  accent: number,
+  labelSize: number,
+  copy: SynesthesiaText,
+): void {
+  const { result } = frame;
+  addResultLabel(track.root, 'TRACK', trackTextX, trackTop + 12, labelSize, SYN_EMBER);
+  // Genre, title, artist — the order every built-in skin uses.
+  const genreLift = result.chart.genre ? 14 : 0;
+  if (result.chart.genre) {
+    addResultLabel(
+      track.root,
+      result.chart.genre.toUpperCase(),
+      trackTextX,
+      trackTop + 30,
+      labelSize,
+      SYN_DIM,
+      trackTextW,
+    );
+  }
+  addSynesthesiaText(track.root, result.chart.title || copy.untitledChart, trackTextX, trackTop + 30 + genreLift, {
+    size: 15,
+    weight: '500',
+    fill: SYN_WHITE,
+    fontFamily: SYN_TEXT_FONT,
+    maxWidth: trackTextW,
+    dropShadow: { color: accent, alpha: 0.7, blur: 6, distance: 0 },
+  });
+  addSynesthesiaText(track.root, result.chart.artist ?? '', trackTextX, trackTop + 52 + genreLift, {
+    size: 10,
+    weight: '300',
+    fill: SYN_MIST,
+    fontFamily: SYN_TEXT_FONT,
+    maxWidth: trackTextW,
+  });
+  track.g.rect(trackTextX, trackTop + 88, trackTextW, 1).fill({ color: accent, alpha: 0.3 });
+  // The fact rows run down one column (landscape) or fill two side by side (portrait), 34 / 30 px apart; a two-player
+  // play adds the 2P player's.
+  const columnGap = 24;
+  const columnW = (trackTextW - columnGap * (columns - 1)) / columns;
+  const rowPitch = columns > 1 ? 30 : 34;
+  [...resolveResultTrackRows(result), ...secondPlayerRows(result)].forEach((row, index) => {
+    const columnX = trackTextX + (index % columns) * (columnW + columnGap);
+    const rowY = trackTop + 100 + Math.floor(index / columns) * rowPitch;
+    addResultLabel(track.root, row.label, columnX, rowY + 4, labelSize, SYN_DIM, columnW - 50);
+    addSynesthesiaText(track.root, row.value, columnX + columnW, rowY + 9, {
+      ...display(columns > 1 ? 13 : 15, SYN_WHITE),
+      anchorX: 1,
+      anchorY: 0.5,
+      maxWidth: columns > 1 ? 56 : trackTextW - 90,
+    });
+    track.g.rect(columnX, rowY + 24, columnW, 1).fill({ color: SYN_DIM, alpha: 0.3 });
+  });
 }
 
 /**

@@ -370,113 +370,28 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       secondPlayer,
     }): BeMusicReplay => {
       if (discarded) throw new Error('Cannot finalize a discarded practice replay');
-      const play: ReplayPlay = {
-        inputSources: inputSources.list(),
-        mode: options.play.mode,
-        autoScratch: options.play.autoScratch,
-        gauge: options.play.gauge ?? 'GROOVE',
-        longNoteSemantics: LONG_NOTE_SEMANTICS,
-      };
-      if (secondPlayer !== undefined) play.gauge2P = secondPlayer.gauge;
-      if (options.play.randomLane !== undefined) play.randomLane = options.play.randomLane;
-      if (
-        options.play.playerChartPlayOptions !== undefined &&
-        Object.keys(options.play.playerChartPlayOptions).length > 0
-      )
-        play.playerChartPlayOptions = { ...options.play.playerChartPlayOptions };
-      if (options.play.dpFlip !== undefined) play.dpFlip = options.play.dpFlip;
-      if (options.play.judgeWindowOverrideMs !== undefined) {
-        play.judgeWindowOverrideMs = options.play.judgeWindowOverrideMs;
-      }
-      if (options.play.judgeRuleset !== undefined) play.judgeRuleset = options.play.judgeRuleset;
-      if (options.play.randomDraws !== undefined && options.play.randomDraws.length > 0) {
-        play.randomDraws = options.play.randomDraws.map((draw) => ({ ...draw }));
-      }
-      if (
-        reversalActivationSeconds !== undefined &&
-        Number.isFinite(reversalActivationSeconds) &&
-        chart.reversalTimeUs !== undefined
-      ) {
-        chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
-      }
-      // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
-      chart.conditionalBlocks?.forEach((block, index) => {
-        const branch = options.conditional?.selections[index];
-        if (branch !== undefined) block.branch = branch;
-      });
-      if (completedAtReversal) play.completedAtReversal = true;
-      if (aborted === true) {
-        play.aborted = true;
-        if (exitedReversal) play.exitedReversal = true;
-        if (abortedAtSeconds !== undefined) play.abortedAtUs = secondsToMicroseconds(abortedAtSeconds);
-      }
-      if (options.play.bmsonTotalMode !== undefined) play.bmsonTotalMode = options.play.bmsonTotalMode;
-      if (options.play.bottomShiftableGauge !== undefined)
-        play.bottomShiftableGauge = options.play.bottomShiftableGauge;
-      if (options.play.gaugeAutoShift !== undefined) play.gaugeAutoShift = options.play.gaugeAutoShift;
-      if (options.play.endOnFailure === true) play.endOnFailure = true;
-      if (options.play.course !== undefined) play.course = structuredClone(options.play.course);
-      if (options.play.tempo !== undefined && options.play.tempo !== 1) play.tempo = options.play.tempo;
-      if (tempoChanges.length > 0) play.tempoChanges = tempoChanges.map((change) => ({ ...change }));
-      if (options.play.view !== undefined) play.view = structuredClone(options.play.view);
-      if (options.play.judgeAlgorithm !== undefined) play.judgeAlgorithm = options.play.judgeAlgorithm;
-      if (options.play.lr2Gambol !== undefined) play.lr2Gambol = options.play.lr2Gambol;
-      if (options.play.customJudge !== undefined) play.customJudge = { ...options.play.customJudge };
-      if (options.play.scrollModifier !== undefined) play.scrollModifier = options.play.scrollModifier;
-      if (options.play.scrollSection !== undefined) play.scrollSection = options.play.scrollSection;
-      if (options.play.scrollRate !== undefined) play.scrollRate = options.play.scrollRate;
-      if (options.play.scrollModifierTimeline !== undefined)
-        play.scrollModifierTimeline = options.play.scrollModifierTimeline.map((point) => ({ ...point }));
-      if (options.play.scrollModifierChanged !== undefined)
-        play.scrollModifierChanged = options.play.scrollModifierChanged;
-      if (options.play.mineModifier !== undefined) play.mineModifier = options.play.mineModifier;
-      if (options.play.mineModifierChangeCount !== undefined)
-        play.mineModifierChangeCount = options.play.mineModifierChangeCount;
-      for (const field of [
-        'sevenToNinePattern',
-        'sevenToNineType',
-        'sevenToNineThresholdBPM',
-        'sevenToNineApplied',
-        'battleMode',
-        'battleSourceVariant',
-        'battleTempo',
-        'battleAssist1P',
-        'battleAssist2P',
-        'battleChangedObjectCount',
-        'battleDroppedObjectCount',
-        'dBattleScratch',
-      ] as const)
-        if (options.play[field] !== undefined) Object.assign(play, { [field]: options.play[field] });
-      for (const field of [
-        'lr2ExtraMode',
-        'lr2ExtraLevel',
-        'lr2ExtraEffectiveLevel',
-        'lr2ExtraConvertedObjectCount',
-        'lr2ExtraTempo',
-      ] as const)
-        if (options.play[field] !== undefined) Object.assign(play, { [field]: options.play[field] });
-      if (options.play.lr2Mania !== undefined)
-        play.lr2Mania = { ...options.play.lr2Mania, changes: { ...options.play.lr2Mania.changes } };
-      if (options.play.extraNoteDepth !== undefined) play.extraNoteDepth = options.play.extraNoteDepth;
-      if (options.play.extraNoteScratch !== undefined) play.extraNoteScratch = options.play.extraNoteScratch;
-      if (options.play.extraNoteChangeCount !== undefined)
-        play.extraNoteChangeCount = options.play.extraNoteChangeCount;
-      if (options.play.longNoteRate !== undefined) play.longNoteRate = options.play.longNoteRate;
-      if (options.play.longNoteModifierChangeCount !== undefined)
-        play.longNoteModifierChangeCount = options.play.longNoteModifierChangeCount;
-      if (options.play.longNoteModifier !== undefined) play.longNoteModifier = options.play.longNoteModifier;
-      if (options.play.longNoteOverride !== undefined) play.longNoteOverride = options.play.longNoteOverride;
-      if (options.play.longNoteOverrideChangeCount !== undefined)
-        play.longNoteOverrideChangeCount = options.play.longNoteOverrideChangeCount;
-      if (options.play.autoScratch1P !== undefined) play.autoScratch1P = options.play.autoScratch1P;
-      if (options.play.autoScratch2P !== undefined) play.autoScratch2P = options.play.autoScratch2P;
-      if (options.play.anyKey === true) play.anyKey = true;
-      if (initialOptions !== undefined) play.options = { ...initialOptions };
-      if (optionChanges.length > 0) play.optionChanges = structuredClone(optionChanges);
-      if (viewChanges.length > 0) play.viewChanges = structuredClone(viewChanges);
-      if (controlInputs.length > 0) play.controlInputs = controlInputs.map((input) => ({ ...input }));
-      if (options.play.analogScratch !== undefined) play.analogScratch = { ...options.play.analogScratch };
-      if (options.play.native !== undefined) play.native = options.play.native;
+      const play = buildReplayPlay(
+        options,
+        chart,
+        {
+          summary,
+          maxCombo,
+          aborted,
+          abortedAtSeconds,
+          completedAtReversal,
+          exitedReversal,
+          reversalActivationSeconds,
+          secondPlayer,
+        },
+        {
+          inputSources: inputSources.list(),
+          tempoChanges,
+          initialOptions,
+          optionChanges,
+          viewChanges,
+          controlInputs,
+        },
+      );
 
       const createdAt = (options.now?.() ?? new Date()).toISOString();
       return {
@@ -512,6 +427,137 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       };
     },
   };
+}
+
+/** What a recorder collected during the play, as {@link buildReplayPlay} copies it into the replay. */
+interface RecordedPlayChanges {
+  inputSources: ReplayPlay['inputSources'];
+  tempoChanges: ReplayTempoChange[];
+  initialOptions: ReplayOptionState | undefined;
+  optionChanges: ReplayOptionChange[];
+  viewChanges: ReplayViewChange[];
+  controlInputs: ReplayControlInputEvent[];
+}
+
+/**
+ * The replay's `play` section: the play settings, the end of the play and the changes recorded during it, in the
+ * replay's key order. Also records on `chart` the reversal's activation and the branch each `#CONDITIONAL` block took.
+ */
+function buildReplayPlay(
+  options: ReplayRecorderOptions,
+  chart: ReplayChart,
+  {
+    aborted,
+    abortedAtSeconds,
+    completedAtReversal,
+    exitedReversal,
+    reversalActivationSeconds,
+    secondPlayer,
+  }: ReplayRecorderFinalizeInput,
+  recorded: RecordedPlayChanges,
+): ReplayPlay {
+  const play: ReplayPlay = {
+    inputSources: recorded.inputSources,
+    mode: options.play.mode,
+    autoScratch: options.play.autoScratch,
+    gauge: options.play.gauge ?? 'GROOVE',
+    longNoteSemantics: LONG_NOTE_SEMANTICS,
+  };
+  if (secondPlayer !== undefined) play.gauge2P = secondPlayer.gauge;
+  if (options.play.randomLane !== undefined) play.randomLane = options.play.randomLane;
+  if (options.play.playerChartPlayOptions !== undefined && Object.keys(options.play.playerChartPlayOptions).length > 0)
+    play.playerChartPlayOptions = { ...options.play.playerChartPlayOptions };
+  if (options.play.dpFlip !== undefined) play.dpFlip = options.play.dpFlip;
+  if (options.play.judgeWindowOverrideMs !== undefined) {
+    play.judgeWindowOverrideMs = options.play.judgeWindowOverrideMs;
+  }
+  if (options.play.judgeRuleset !== undefined) play.judgeRuleset = options.play.judgeRuleset;
+  if (options.play.randomDraws !== undefined && options.play.randomDraws.length > 0) {
+    play.randomDraws = options.play.randomDraws.map((draw) => ({ ...draw }));
+  }
+  if (
+    reversalActivationSeconds !== undefined &&
+    Number.isFinite(reversalActivationSeconds) &&
+    chart.reversalTimeUs !== undefined
+  ) {
+    chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
+  }
+  // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
+  chart.conditionalBlocks?.forEach((block, index) => {
+    const branch = options.conditional?.selections[index];
+    if (branch !== undefined) block.branch = branch;
+  });
+  if (completedAtReversal) play.completedAtReversal = true;
+  if (aborted === true) {
+    play.aborted = true;
+    if (exitedReversal) play.exitedReversal = true;
+    if (abortedAtSeconds !== undefined) play.abortedAtUs = secondsToMicroseconds(abortedAtSeconds);
+  }
+  if (options.play.bmsonTotalMode !== undefined) play.bmsonTotalMode = options.play.bmsonTotalMode;
+  if (options.play.bottomShiftableGauge !== undefined) play.bottomShiftableGauge = options.play.bottomShiftableGauge;
+  if (options.play.gaugeAutoShift !== undefined) play.gaugeAutoShift = options.play.gaugeAutoShift;
+  if (options.play.endOnFailure === true) play.endOnFailure = true;
+  if (options.play.course !== undefined) play.course = structuredClone(options.play.course);
+  if (options.play.tempo !== undefined && options.play.tempo !== 1) play.tempo = options.play.tempo;
+  if (recorded.tempoChanges.length > 0) play.tempoChanges = recorded.tempoChanges.map((change) => ({ ...change }));
+  if (options.play.view !== undefined) play.view = structuredClone(options.play.view);
+  if (options.play.judgeAlgorithm !== undefined) play.judgeAlgorithm = options.play.judgeAlgorithm;
+  if (options.play.lr2Gambol !== undefined) play.lr2Gambol = options.play.lr2Gambol;
+  if (options.play.customJudge !== undefined) play.customJudge = { ...options.play.customJudge };
+  if (options.play.scrollModifier !== undefined) play.scrollModifier = options.play.scrollModifier;
+  if (options.play.scrollSection !== undefined) play.scrollSection = options.play.scrollSection;
+  if (options.play.scrollRate !== undefined) play.scrollRate = options.play.scrollRate;
+  if (options.play.scrollModifierTimeline !== undefined)
+    play.scrollModifierTimeline = options.play.scrollModifierTimeline.map((point) => ({ ...point }));
+  if (options.play.scrollModifierChanged !== undefined) play.scrollModifierChanged = options.play.scrollModifierChanged;
+  if (options.play.mineModifier !== undefined) play.mineModifier = options.play.mineModifier;
+  if (options.play.mineModifierChangeCount !== undefined)
+    play.mineModifierChangeCount = options.play.mineModifierChangeCount;
+  for (const field of [
+    'sevenToNinePattern',
+    'sevenToNineType',
+    'sevenToNineThresholdBPM',
+    'sevenToNineApplied',
+    'battleMode',
+    'battleSourceVariant',
+    'battleTempo',
+    'battleAssist1P',
+    'battleAssist2P',
+    'battleChangedObjectCount',
+    'battleDroppedObjectCount',
+    'dBattleScratch',
+  ] as const)
+    if (options.play[field] !== undefined) Object.assign(play, { [field]: options.play[field] });
+  for (const field of [
+    'lr2ExtraMode',
+    'lr2ExtraLevel',
+    'lr2ExtraEffectiveLevel',
+    'lr2ExtraConvertedObjectCount',
+    'lr2ExtraTempo',
+  ] as const)
+    if (options.play[field] !== undefined) Object.assign(play, { [field]: options.play[field] });
+  if (options.play.lr2Mania !== undefined)
+    play.lr2Mania = { ...options.play.lr2Mania, changes: { ...options.play.lr2Mania.changes } };
+  if (options.play.extraNoteDepth !== undefined) play.extraNoteDepth = options.play.extraNoteDepth;
+  if (options.play.extraNoteScratch !== undefined) play.extraNoteScratch = options.play.extraNoteScratch;
+  if (options.play.extraNoteChangeCount !== undefined) play.extraNoteChangeCount = options.play.extraNoteChangeCount;
+  if (options.play.longNoteRate !== undefined) play.longNoteRate = options.play.longNoteRate;
+  if (options.play.longNoteModifierChangeCount !== undefined)
+    play.longNoteModifierChangeCount = options.play.longNoteModifierChangeCount;
+  if (options.play.longNoteModifier !== undefined) play.longNoteModifier = options.play.longNoteModifier;
+  if (options.play.longNoteOverride !== undefined) play.longNoteOverride = options.play.longNoteOverride;
+  if (options.play.longNoteOverrideChangeCount !== undefined)
+    play.longNoteOverrideChangeCount = options.play.longNoteOverrideChangeCount;
+  if (options.play.autoScratch1P !== undefined) play.autoScratch1P = options.play.autoScratch1P;
+  if (options.play.autoScratch2P !== undefined) play.autoScratch2P = options.play.autoScratch2P;
+  if (options.play.anyKey === true) play.anyKey = true;
+  if (recorded.initialOptions !== undefined) play.options = { ...recorded.initialOptions };
+  if (recorded.optionChanges.length > 0) play.optionChanges = structuredClone(recorded.optionChanges);
+  if (recorded.viewChanges.length > 0) play.viewChanges = structuredClone(recorded.viewChanges);
+  if (recorded.controlInputs.length > 0) play.controlInputs = recorded.controlInputs.map((input) => ({ ...input }));
+  if (options.play.analogScratch !== undefined) play.analogScratch = { ...options.play.analogScratch };
+  if (options.play.native !== undefined) play.native = options.play.native;
+  return play;
 }
 
 /** `entry` with the `#CONDITIONAL` branch `note` belongs to, if any. */

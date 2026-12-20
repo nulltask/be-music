@@ -41,6 +41,20 @@ export function hasNegotiatedStatefulKeyboardProtocol(): boolean {
   return statefulKeyboardProtocolNegotiated;
 }
 
+type InputTokenEvent = ReturnType<typeof resolveInputTokenEvent>;
+
+/** Joins stateful keyboard protocol sequences that readline splits across key presses back together. */
+interface ProtocolKeypressAssembler {
+  resolve: (chunk: string | undefined, key: readline.Key) => InputTokenEvent[];
+  reset: () => void;
+}
+
+/** Recognizes the same input reported by both the keypress and the raw data listeners. */
+interface AcceptedInputDeduplicator {
+  isDuplicate: (inputEvent: InputTokenEvent, source: 'keypress' | 'data') => boolean;
+  reset: () => void;
+}
+
 export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeInputRuntime {
   const reportsKeyReleases = statefulKeyboardProtocolNegotiated;
   const stdin = process.stdin as NodeJS.ReadStream & { isRaw?: boolean };
@@ -52,11 +66,8 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
   let rawInputCapture: RawInputCapture | undefined;
   let suppressKeypressUntilMs = 0;
   let stopStatefulKeyboardProtocol: () => void = () => undefined;
-  let pendingProtocolKeypress = '';
-  let pendingProtocolKeypressUpdatedAtMs = 0;
-  let lastAcceptedInputSignature = '';
-  let lastAcceptedInputSource: 'keypress' | 'data' | undefined;
-  let lastAcceptedInputAtMs = 0;
+  const protocolKeypressAssembler = createProtocolKeypressAssembler();
+  const acceptedInputDeduplicator = createAcceptedInputDeduplicator();
   let loggedFirstKeyPress = false;
   let loggedFirstRawData = false;
   let loggedFirstAcceptedInput = false;
@@ -83,18 +94,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     mappedTokenCount: options.inputTokenToChannels.size,
   });
 
-  const emitInterrupt = (reason: 'escape' | 'ctrl-c' | 'restart'): void => {
-    options.inputSignals.pushCommand({
-      kind: 'interrupt',
-      reason,
-    });
-  };
-
-  const emitManualInput = (
-    inputEvent: ReturnType<typeof resolveInputTokenEvent>,
-    source: 'keypress' | 'data',
-    pressedAt: number,
-  ): void => {
+  const emitManualInput = (inputEvent: InputTokenEvent, source: 'keypress' | 'data', pressedAt: number): void => {
     const pressTokens = inputEvent.tokens;
     const repeatTokens = inputEvent.repeatTokens;
     const releaseTokens = inputEvent.releaseTokens;
@@ -117,7 +117,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
       return;
     }
 
-    if (isDuplicateAcceptedInput(inputEvent, source)) {
+    if (acceptedInputDeduplicator.isDuplicate(inputEvent, source)) {
       return;
     }
 
@@ -147,47 +147,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
       });
     }
 
-    handlePressedTokens(pressTokens, pressedAt);
-  };
-
-  const handlePressedTokens = (tokens: readonly string[], pressedAt: number): void => {
-    if (tokens.length === 0) {
-      return;
-    }
-    if (tokens.includes('ctrl+c')) {
-      emitInterrupt('ctrl-c');
-      return;
-    }
-    if (tokens.includes('escape')) {
-      emitInterrupt('escape');
-      return;
-    }
-    if (isRestartInputTokens(tokens)) {
-      emitInterrupt('restart');
-      return;
-    }
-
-    const highSpeedAction = resolveHighSpeedControlActionFromAltLaneTokens(tokens, options.inputTokenToChannels);
-    if (highSpeedAction) {
-      options.inputSignals.pushCommand({
-        kind: 'high-speed',
-        action: highSpeedAction,
-      });
-      return;
-    }
-
-    if (tokens.includes('space')) {
-      options.inputSignals.pushCommand({
-        kind: 'toggle-pause',
-      });
-      return;
-    }
-
-    options.inputSignals.pushCommand({
-      kind: 'lane-input',
-      tokens: [...tokens],
-      pressedAt,
-    });
+    dispatchPressedTokens(options, pressTokens, pressedAt);
   };
 
   const onKeyPress = (chunk: string | undefined, key: readline.Key): void => {
@@ -211,7 +171,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
         keyName: key.name,
       });
     }
-    const inputEvents = resolveKeyPressInputEvents(chunk, key);
+    const inputEvents = protocolKeypressAssembler.resolve(chunk, key);
     if (inputEvents.length === 0) {
       return;
     }
@@ -223,37 +183,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
       return;
     }
 
-    const inputEvent = inputEvents[0]!;
-    const tokens = inputEvent.tokens;
-
-    if (key.sequence === '\u0003' || tokens.includes('ctrl+c')) {
-      emitInterrupt('ctrl-c');
-      return;
-    }
-    if (key.name?.toLowerCase() === 'escape' || key.sequence === '\u001b' || tokens.includes('escape')) {
-      emitInterrupt('escape');
-      return;
-    }
-    if (isRestartInputTokens(tokens) || isRestartKeyPress(chunk, key)) {
-      emitInterrupt('restart');
-      return;
-    }
-
-    const highSpeedAction = resolveHighSpeedControlActionFromAltLaneTokens(tokens, options.inputTokenToChannels, key);
-    if (highSpeedAction) {
-      options.inputSignals.pushCommand({
-        kind: 'high-speed',
-        action: highSpeedAction,
-      });
-      return;
-    }
-
-    if (tokens.includes('space') || isSpaceKey(key)) {
-      options.inputSignals.pushCommand({
-        kind: 'toggle-pause',
-      });
-      return;
-    }
+    dispatchAutoModeKeyPress(options, inputEvents[0]!, chunk, key);
   };
 
   const onRawInputData = (data: Buffer): void => {
@@ -289,11 +219,8 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     }
     started = true;
     stopped = false;
-    pendingProtocolKeypress = '';
-    pendingProtocolKeypressUpdatedAtMs = 0;
-    lastAcceptedInputSignature = '';
-    lastAcceptedInputSource = undefined;
-    lastAcceptedInputAtMs = 0;
+    protocolKeypressAssembler.reset();
+    acceptedInputDeduplicator.reset();
     wasRawMode = Boolean(stdin.isRaw);
     rawInputCapture = beginSharedRawInputCapture({
       forceResetRawMode: shouldResetRawModeOnStart,
@@ -314,8 +241,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
       return;
     }
     stopped = true;
-    pendingProtocolKeypress = '';
-    pendingProtocolKeypressUpdatedAtMs = 0;
+    protocolKeypressAssembler.reset();
     process.stdin.removeListener('keypress', onKeyPress);
     process.stdin.removeListener('data', onRawInputData);
     rawInputCapture?.restore();
@@ -331,11 +257,104 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     stop,
     ...(reportsKeyReleases ? { reportsKeyReleases: true as const } : {}),
   };
+}
 
-  function resolveKeyPressInputEvents(
-    chunk: string | undefined,
-    key: readline.Key,
-  ): Array<ReturnType<typeof resolveInputTokenEvent>> {
+function emitInterrupt(options: NodeInputRuntimeOptions, reason: 'escape' | 'ctrl-c' | 'restart'): void {
+  options.inputSignals.pushCommand({
+    kind: 'interrupt',
+    reason,
+  });
+}
+
+/** Turns the pressed tokens of a manual-mode input into an interrupt, high-speed, pause or lane-input command. */
+function dispatchPressedTokens(options: NodeInputRuntimeOptions, tokens: readonly string[], pressedAt: number): void {
+  if (tokens.length === 0) {
+    return;
+  }
+  if (tokens.includes('ctrl+c')) {
+    emitInterrupt(options, 'ctrl-c');
+    return;
+  }
+  if (tokens.includes('escape')) {
+    emitInterrupt(options, 'escape');
+    return;
+  }
+  if (isRestartInputTokens(tokens)) {
+    emitInterrupt(options, 'restart');
+    return;
+  }
+
+  const highSpeedAction = resolveHighSpeedControlActionFromAltLaneTokens(tokens, options.inputTokenToChannels);
+  if (highSpeedAction) {
+    options.inputSignals.pushCommand({
+      kind: 'high-speed',
+      action: highSpeedAction,
+    });
+    return;
+  }
+
+  if (tokens.includes('space')) {
+    options.inputSignals.pushCommand({
+      kind: 'toggle-pause',
+    });
+    return;
+  }
+
+  options.inputSignals.pushCommand({
+    kind: 'lane-input',
+    tokens: [...tokens],
+    pressedAt,
+  });
+}
+
+/** Handles a key press during an auto play: only the interrupt, high-speed and pause keys act. */
+function dispatchAutoModeKeyPress(
+  options: NodeInputRuntimeOptions,
+  inputEvent: InputTokenEvent,
+  chunk: string | undefined,
+  key: readline.Key,
+): void {
+  const tokens = inputEvent.tokens;
+
+  if (key.sequence === '\u0003' || tokens.includes('ctrl+c')) {
+    emitInterrupt(options, 'ctrl-c');
+    return;
+  }
+  if (key.name?.toLowerCase() === 'escape' || key.sequence === '\u001b' || tokens.includes('escape')) {
+    emitInterrupt(options, 'escape');
+    return;
+  }
+  if (isRestartInputTokens(tokens) || isRestartKeyPress(chunk, key)) {
+    emitInterrupt(options, 'restart');
+    return;
+  }
+
+  const highSpeedAction = resolveHighSpeedControlActionFromAltLaneTokens(tokens, options.inputTokenToChannels, key);
+  if (highSpeedAction) {
+    options.inputSignals.pushCommand({
+      kind: 'high-speed',
+      action: highSpeedAction,
+    });
+    return;
+  }
+
+  if (tokens.includes('space') || isSpaceKey(key)) {
+    options.inputSignals.pushCommand({
+      kind: 'toggle-pause',
+    });
+  }
+}
+
+function createProtocolKeypressAssembler(): ProtocolKeypressAssembler {
+  let pendingProtocolKeypress = '';
+  let pendingProtocolKeypressUpdatedAtMs = 0;
+
+  const reset = (): void => {
+    pendingProtocolKeypress = '';
+    pendingProtocolKeypressUpdatedAtMs = 0;
+  };
+
+  const resolve = (chunk: string | undefined, key: readline.Key): InputTokenEvent[] => {
     const nowMs = Date.now();
     if (
       pendingProtocolKeypress.length > 0 &&
@@ -390,12 +409,23 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     }
 
     return [resolveInputTokenEvent(keyChunk, key)];
-  }
+  };
 
-  function isDuplicateAcceptedInput(
-    inputEvent: ReturnType<typeof resolveInputTokenEvent>,
-    source: 'keypress' | 'data',
-  ): boolean {
+  return { resolve, reset };
+}
+
+function createAcceptedInputDeduplicator(): AcceptedInputDeduplicator {
+  let lastAcceptedInputSignature = '';
+  let lastAcceptedInputSource: 'keypress' | 'data' | undefined;
+  let lastAcceptedInputAtMs = 0;
+
+  const reset = (): void => {
+    lastAcceptedInputSignature = '';
+    lastAcceptedInputSource = undefined;
+    lastAcceptedInputAtMs = 0;
+  };
+
+  const isDuplicate = (inputEvent: InputTokenEvent, source: 'keypress' | 'data'): boolean => {
     const signature = [
       inputEvent.protocol,
       inputEvent.tokens.join(','),
@@ -414,7 +444,9 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     lastAcceptedInputSource = source;
     lastAcceptedInputAtMs = nowMs;
     return duplicate;
-  }
+  };
+
+  return { isDuplicate, reset };
 }
 
 const PROTOCOL_KEYPRESS_FRAGMENT_TIMEOUT_MS = 24;

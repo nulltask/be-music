@@ -71,40 +71,11 @@ const rawGamepadEvents = ['gamepadrawinputchanged', 'gamepadrawinputchange', 'ra
 const gamepadPollIntervalMs = 4;
 const gamepadPressThreshold = 0.5;
 
-/**
- * Web-side adapter for the engine's `PlayerInputRuntime` contract. `start()` attaches the `keydown` / `keyup`
- * listeners, listens for raw Gamepad input and polls as a fallback; `stop()` detaches and releases held inputs. Pressing a key resolves to
- * its lowercase token (matching the {@link createLaneBindings} convention — `'z'`, `'shift-left'`, etc.) and pushes a `lane-input` command. Special
- * shortcuts (`Escape`, `F5` for restart, `Pause` for pause) are routed through `interrupt` / `toggle-pause`
- * commands so the engine sees the same control surface the TUI exposes.
- *
- * A browser reports every key release (`keyup`), so the runtime declares `reportsKeyReleases`: the engine judges the
- * play as key-state input from its first key instead of inferring when the first key came up.
- *
- * Browser-specific concerns kept off the engine side:
- * - `KeyboardEvent.repeat` is filtered (we don't want OS auto-repeat to cause spurious lane judgements).
- * - `Tab` and modifier-only presses are ignored (they would otherwise produce empty token lists that the engine
- *   would still log as lane-input attempts).
- * - `F5` reload is intercepted (`preventDefault`) before the browser can reload the page.
- */
-export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerInputRuntime {
-  const target: EventTarget = options.target ?? globalThis;
-  let attached = false;
-  let gamepadTimer: ReturnType<typeof setInterval> | undefined;
-  const gamepadTarget = typeof window === 'undefined' ? undefined : window;
-  const latestGamepadSample = new Map<number, Gamepad>();
-  const scratchByPad = new Map<number, ArcadeScratchState>();
-  const padSlots: [number | undefined, number | undefined] = [undefined, undefined];
-  const gamepadButtons = new Map<
-    string,
-    {
-      pressed: boolean;
-      token: string;
-      source: InputSource;
-      code: string;
-    }
-  >();
-
+/** The `keydown` / `keyup` listeners that turn key presses into the engine's input commands. */
+function createKeyHandlers(options: WebInputRuntimeOptions): {
+  handleKeyDown: (event: Event) => void;
+  handleKeyUp: (event: Event) => void;
+} {
   const handleKeyDown = (event: Event): void => {
     // Duck-type check rather than `instanceof KeyboardEvent` so the runtime is testable in Node (no DOM globals).
     // Production browser code always satisfies the shape; the test harness mocks it.
@@ -185,6 +156,86 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
       pressedAt: performance.timeOrigin + keyEvent.timeStamp,
     });
   };
+
+  return { handleKeyDown, handleKeyUp };
+}
+
+/** Pushes a gamepad button's or turntable direction's press (`lane-input` and `kitty-state`) or release. */
+function pushGamepadButtonChange(
+  inputSignals: PlayerInputSignalBus,
+  pressed: boolean,
+  token: string,
+  source: InputSource,
+  scratchDirection: 'up' | 'down' | undefined,
+  code: string,
+  pressedAt: number,
+): void {
+  if (pressed) {
+    inputSignals.pushCommand({
+      kind: 'lane-input',
+      tokens: [token],
+      source,
+      ...(scratchDirection !== undefined ? { spin: scratchDirection === 'up' ? 'cw' : 'ccw' } : {}),
+      code,
+      pressedAt,
+    });
+    inputSignals.pushCommand({
+      kind: 'kitty-state',
+      pressTokens: [token],
+      repeatTokens: [],
+      releaseTokens: [],
+      source,
+      code,
+      pressedAt,
+    });
+  } else {
+    inputSignals.pushCommand({
+      kind: 'kitty-state',
+      pressTokens: [],
+      repeatTokens: [],
+      releaseTokens: [token],
+      source,
+      code,
+      pressedAt,
+    });
+  }
+}
+
+/**
+ * Web-side adapter for the engine's `PlayerInputRuntime` contract. `start()` attaches the `keydown` / `keyup`
+ * listeners, listens for raw Gamepad input and polls as a fallback; `stop()` detaches and releases held inputs. Pressing a key resolves to
+ * its lowercase token (matching the {@link createLaneBindings} convention — `'z'`, `'shift-left'`, etc.) and pushes a `lane-input` command. Special
+ * shortcuts (`Escape`, `F5` for restart, `Pause` for pause) are routed through `interrupt` / `toggle-pause`
+ * commands so the engine sees the same control surface the TUI exposes.
+ *
+ * A browser reports every key release (`keyup`), so the runtime declares `reportsKeyReleases`: the engine judges the
+ * play as key-state input from its first key instead of inferring when the first key came up.
+ *
+ * Browser-specific concerns kept off the engine side:
+ * - `KeyboardEvent.repeat` is filtered (we don't want OS auto-repeat to cause spurious lane judgements).
+ * - `Tab` and modifier-only presses are ignored (they would otherwise produce empty token lists that the engine
+ *   would still log as lane-input attempts).
+ * - `F5` reload is intercepted (`preventDefault`) before the browser can reload the page.
+ */
+export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerInputRuntime {
+  const target: EventTarget = options.target ?? globalThis;
+  let attached = false;
+  let gamepadTimer: ReturnType<typeof setInterval> | undefined;
+  const gamepadTarget = typeof window === 'undefined' ? undefined : window;
+  const latestGamepadSample = new Map<number, Gamepad>();
+  const scratchByPad = new Map<number, ArcadeScratchState>();
+  const padSlots: [number | undefined, number | undefined] = [undefined, undefined];
+  const gamepadButtons = new Map<
+    string,
+    {
+      pressed: boolean;
+      token: string;
+      source: InputSource;
+      code: string;
+    }
+  >();
+
+  const { handleKeyDown, handleKeyUp } = createKeyHandlers(options);
 
   const sampleGamepads = (pads: readonly (Gamepad | null)[], partial = false): boolean => {
     const seen = new Set<string>();
@@ -267,35 +318,7 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
             ? 'gamepad-dpad'
             : `gamepad-button-${buttonIndex}`;
         gamepadButtons.set(key, { pressed, token, source, code });
-        if (pressed) {
-          options.inputSignals.pushCommand({
-            kind: 'lane-input',
-            tokens: [token],
-            source,
-            ...(scratchDirection !== undefined ? { spin: scratchDirection === 'up' ? 'cw' : 'ccw' } : {}),
-            code,
-            pressedAt,
-          });
-          options.inputSignals.pushCommand({
-            kind: 'kitty-state',
-            pressTokens: [token],
-            repeatTokens: [],
-            releaseTokens: [],
-            source,
-            code,
-            pressedAt,
-          });
-        } else {
-          options.inputSignals.pushCommand({
-            kind: 'kitty-state',
-            pressTokens: [],
-            repeatTokens: [],
-            releaseTokens: [token],
-            source,
-            code,
-            pressedAt,
-          });
-        }
+        pushGamepadButtonChange(options.inputSignals, pressed, token, source, scratchDirection, code, pressedAt);
       }
     }
     if (partial) return mappedPads.length > 0;
