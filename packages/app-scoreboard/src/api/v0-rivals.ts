@@ -13,7 +13,16 @@ import {
   setRivalOrder,
   unblockPlayer,
 } from '../rivals.ts';
-import { blocksResponse, errorResponse, rivalSettingsBody, rivalsResponse } from './schemas.ts';
+import { decodeChartCursor, listRivalCharts } from '../rival-charts.ts';
+import { limitListReads, rateLimited } from './list-limit.ts';
+import {
+  blocksResponse,
+  errorResponse,
+  rivalChartsQuery,
+  rivalChartsResponse,
+  rivalSettingsBody,
+  rivalsResponse,
+} from './schemas.ts';
 
 const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
   description,
@@ -128,6 +137,40 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
       if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const found = await removeRival(c.get('db'), userId, c.req.param('handle'));
       return found ? c.body(null, 204) : c.json({ error: 'not-found' }, 404);
+    },
+  );
+
+  v0.get(
+    '/me/rivals/:handle/charts',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Charts compared with one of my rivals',
+      description:
+        'From the unassisted bests of both under one ruleset. A chart that is not public yet is listed only when I have played it.',
+      responses: {
+        200: json('A page of charts.', rivalChartsResponse),
+        400: json('The query is invalid.', errorResponse(['invalid-cursor'])),
+        401: signInRequired,
+        404: json('No rival of mine has this handle.', errorResponse(['not-found'])),
+        429: rateLimited,
+      },
+    }),
+    validator('query', rivalChartsQuery),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401, noStore);
+      const limited = await limitListReads(c, userId);
+      if (limited !== undefined) return limited;
+      const { view, ruleset, cursor, limit } = c.req.valid('query');
+      const after = cursor === undefined ? undefined : decodeChartCursor(cursor);
+      if (cursor !== undefined && after === undefined) return c.json({ error: 'invalid-cursor' }, 400, noStore);
+      const page = await listRivalCharts(c.get('db'), userId, c.req.param('handle'), {
+        view,
+        ruleset,
+        limit,
+        ...(after === undefined ? {} : { after }),
+      });
+      return page === undefined ? c.json({ error: 'not-found' }, 404, noStore) : c.json(page, 200, noStore);
     },
   );
 
