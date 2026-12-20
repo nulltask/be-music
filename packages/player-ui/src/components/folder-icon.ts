@@ -27,7 +27,7 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
     label: 'Team',
     drawing: svg`<path d="M18 21a8 8 0 0 0-16 0" /><circle cx="10" cy="8" r="5" /><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />`,
   },
-  // The built-in screen's categories: Lucide's library-big, star, history, target, chart-no-axes-column,
+  // The built-in screen's categories: Lucide's library-big, star, history, target, swords, chart-no-axes-column,
   // folder-input, users-round, hard-drive, trophy, list-ordered and compass.
   library: {
     label: 'Library',
@@ -44,6 +44,10 @@ const FOLDER_ICONS: Readonly<Record<FolderIconKind, { label: string; drawing: SV
   challenge: {
     label: 'Challenges',
     drawing: svg`<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />`,
+  },
+  rivals: {
+    label: 'Rivals',
+    drawing: svg`<polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5" /><line x1="13" x2="19" y1="19" y2="13" /><line x1="16" x2="20" y1="16" y2="20" /><line x1="19" x2="21" y1="21" y2="19" /><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5" /><line x1="5" x2="9" y1="14" y2="18" /><line x1="7" x2="4" y1="17" y2="20" /><line x1="3" x2="5" y1="19" y2="21" />`,
   },
   level: {
     label: 'Level',
