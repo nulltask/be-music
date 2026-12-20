@@ -23,6 +23,7 @@ export const LIBRARY_CATEGORIES = [
   'favorites',
   'recent',
   'challenge',
+  'rivals',
   'level',
   'tables',
   'courses',
@@ -44,6 +45,8 @@ export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly recentCourses: string;
   /** What the player's own records suggest playing next. */
   readonly challenge: string;
+  /** The charts the player and each of their rivals are compared on. */
+  readonly rivals: string;
   readonly level: string;
   /** The level folder of the charts without a level. */
   readonly noLevel: string;
@@ -77,6 +80,7 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   recentPlays: 'Recently played',
   recentCourses: 'Recent courses',
   challenge: 'Challenges',
+  rivals: 'Rivals',
   almostThere: 'Almost there',
   nearRank: (rank, points) => `${points} to ${rank}`,
   nearFullCombo: (bp) => `${bp} BP to FULL COMBO`,
@@ -158,6 +162,8 @@ export interface LibraryCategorySources {
   readonly creators?: readonly LibraryFolder[];
   /** The sources the charts came from: the local folders, the Bemuse servers. */
   readonly sources?: readonly LibraryFolder[];
+  /** One folder per rival, in the player's order, of folders of the charts the two are compared on. */
+  readonly rivals?: readonly LibraryFolder[];
   /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
   readonly courses?: readonly LibraryFolder[];
   /**
@@ -203,7 +209,7 @@ export interface LibraryCategoryInput extends LibraryCategorySources {
 const JAPANESE_COLLATOR = new Intl.Collator('ja', { numeric: true });
 
 /**
- * The built-in select screen's root folders: Library, Favorites, Recent, Challenges, Level, Difficulty tables, Courses,
+ * The built-in select screen's root folders: Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables, Courses,
  * Records, Added from and Discover the Registry, in that order. The library is every chart but the ones tried
  * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Challenges lists its charts just short of a
  * goal ({@link nearGoalFolder}), Favorites and Recent list what the player marked or played (tried charts included),
@@ -221,6 +227,7 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
     favorites: favoritesFolder(input, labels),
     recent: recentFolder(input, labels),
     challenge: groupFolder(labels.challenge, 'challenge', listed(nearGoalFolder(library, recordOf, labels))),
+    rivals: groupFolder(labels.rivals, 'rivals', input.rivals ?? []),
     level: groupFolder(labels.level, 'level', levelFolders(library, labels)),
     tables: groupFolder(labels.tables, 'difficulty-table', input.tables ?? []),
     courses: groupFolder(labels.courses, 'courses', input.courses ?? []),
@@ -296,14 +303,15 @@ function hasEntries(folder: LibraryFolder): boolean {
 }
 
 /**
- * Every chart the player can reach, by id: the collection's, then the Registry's offer and the kept charts that are
- * not in it. Favorites and Recent find their charts here, wherever the player marked or played them.
+ * Every chart the player can reach, by id: the collection's, then the Registry's offer, the charts of the rivals' lists and
+ * the kept charts that are not in it. Favorites and Recent find their charts here, wherever the player marked or played them.
  */
 function reachableCharts(input: LibraryCategoryInput): Map<string, LibraryChart> {
   const byId = new Map<string, LibraryChart>();
   const others = [
     ...(input.explore?.packages?.packages.flatMap(({ charts }) => charts) ?? []),
     ...(input.explore?.newest?.charts ?? []),
+    ...(input.rivals?.flatMap(({ folders }) => folders?.flatMap(({ charts }) => charts) ?? []) ?? []),
   ];
   for (const chart of [...input.charts, ...others, ...(input.kept ?? [])])
     if (!byId.has(chart.id)) byId.set(chart.id, chart);

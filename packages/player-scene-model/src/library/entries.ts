@@ -101,6 +101,7 @@ export interface LibraryFolder {
     | 'favorites'
     | 'recent'
     | 'challenge'
+    | 'rivals'
     | 'level'
     | 'origins'
     | 'creators'
