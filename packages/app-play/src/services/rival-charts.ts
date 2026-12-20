@@ -7,6 +7,7 @@ import { clearLampAtRank, compareClearLamps } from '@be-music/player-engine/rule
 import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player-scene-model';
 import { CLEAR_LAMP_SHORT_LABELS } from '@be-music/player-skin-sdk';
 import { playerText, type PlayerCopy } from '../player-copy.ts';
+import type { FolderOpponent } from './chart-summaries.ts';
 import { findLibraryCharts, type WantedChart } from './library-chart-finder.ts';
 import { PagedList, RetryLaterError } from './paged-list.ts';
 import { narrowedEntryRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
@@ -253,6 +254,20 @@ export class RivalCharts {
     if (this.deps.now() - list.readAt < RIVAL_LISTS_FRESH_MS) return;
     this.lists.delete(key!);
     this.deps.relist();
+  }
+
+  /** The rival whose list is open, among the folders of `path`, and their bests on the charts read of it. */
+  public opponentIn(path: readonly LibraryFolder[]): FolderOpponent | undefined {
+    for (const folder of path) {
+      const list = this.lists.get(this.drawn.get(folder) ?? '');
+      const rival = this.rivals.find(({ handle }) => handle === list?.handle);
+      if (list === undefined || rival === undefined) continue;
+      return {
+        rival,
+        bestOn: (fingerprint) => list.paged.items.find((item) => item.chartFingerprint === fingerprint)?.rival,
+      };
+    }
+    return undefined;
   }
 
   private forget(): void {
