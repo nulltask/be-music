@@ -342,6 +342,7 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | `GET`            | `/me/summary`                                |
 | `GET` / `PATCH`  | `/me/rivals`                                 |
 | `PUT` / `DELETE` | `/me/rivals/{handle}`                        |
+| `GET`            | `/me/rivals/{handle}/charts`                 |
 | `GET`            | `/me/blocks`                                 |
 | `PUT` / `DELETE` | `/me/blocks/{handle}`                        |
 | `GET`            | `/me/events`                                 |
@@ -352,6 +353,7 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | `GET` / `PATCH`  | `/scores/{id}`                               |
 | `PUT`            | `/scores/{id}/card`                          |
 | `GET`            | `/scores/{id}/replay`                        |
+| `POST`           | `/charts/offers`                             |
 | `GET`            | `/charts/{chartFingerprint}/scoreboard`      |
 | `GET`            | `/charts/{chartFingerprint}/scoreboard/me`   |
 | `POST` / `GET`   | `/course-scores`                             |
@@ -364,7 +366,7 @@ The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/open
 | `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
 | `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
 
-`GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. `cloudflare.config.ts` defines the configured limit.
+`GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. The web player's chart lists (`/me/rivals/{handle}/charts`, `/charts/offers`) use a limit of their own, `LIST_LIMITER`, keyed by user ID or, signed out, by address, and answer `429` the same way. `cloudflare.config.ts` defines the configured limits.
 
 ## 9. Rivals, targets and ghosts
 
@@ -375,6 +377,7 @@ A player follows other players as **rivals** and plays against their bests: the 
   - The rivals are in the order the player sets (`rival.position`); a new rival goes last. `PATCH /me/rivals` with `order`, every rival's handle once, sets it: a handle that is not a rival or is named twice answers `400 invalid-rival-order`, and a list that leaves a rival out (one added since it was read) `409 rival-order-stale`. The `RIVAL_<n>` targets read the n-th.
   - A player controls who follows them. `PATCH /me/rivals` with `allowRivals: false` (`profile.allow_rivals`) stops new followers and drops the existing ones. `PUT /me/blocks/{handle}` (`rival_block`) does the same for one player. Adding a player who does not allow it and one who blocks the caller both answer `403 rivals-not-allowed`, so a block does not show.
   - `rivals=1` on a chart's or a course's ranking keeps only the caller's rivals, guests among them included, ranked among themselves; the caller is left out. It needs a session (`401` without one).
+  - `GET /me/rivals/{handle}/charts` lists the charts a player and one of their rivals are compared on (`src/rival-charts.ts`), from both players' unassisted bests under one ruleset. `view` picks the list: `behind` (the rival's EX score is higher; the smallest gap as a share of the maximum first), `close` (the gap is within 1% of the maximum, whoever leads; the smallest first, and lost charts first at the same gap), `rival-cleared` (the rival cleared the chart and the player has not; the rival's newest lamp first) or `recent` (the rival's plays, newest first, each chart once). Hidden, moderated and unranked plays count nowhere. A provisional chart is listed only for a player with a record on it, since nobody else may learn of it. A handle that is not, or is no longer, a rival answers `404` without saying why.
   - Pages: a signed-in player adds or removes a rival from the button on the other player's page, or from the button on that player's row in a chart's or a course's ranking. The rival is not notified either way.
 - **Targets**: the ranking score targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`) take the EX score at a place on the chart's ranking. The player reads `GET /charts/{chartFingerprint}/scoreboard` a page at a time (`packages/app-play/src/services/ranking-target.ts`). The rival targets (`RIVAL_RANK_*`, `RIVAL_NEXT_*`) read the same route with `rivals=1` and pick a score among the rivals and the player's own best as beatoraja does; `RIVAL_<n>` reads `GET /me/rivals` too and takes the n-th rival's entry by handle ([Score target](./play-options.md#score-target)).
 - **Ghosts**: the `SCOREBOARD TOP` ghost source plays the replay of the top unassisted run under the played ruleset. The player reads the ranking's first entry and then `GET /scores/{id}/replay` (`fetchScoreboardTopReplay`). `RIVAL TOP` does the same on the ranking of the player's rivals. A chart with no ranked run, or a replay that cannot be read, plays without a ghost.
@@ -445,6 +448,7 @@ Registry links to `/creators/{kind}/{id}?page=1` for an artist, team or track. T
 The Scoreboard and Be-Music Registry ask each other over one service binding each way ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)). The interfaces are declared in `@be-music/registry-schema`. A page asks with a time limit and renders without the answer when the Registry is missing, fails or is slow.
 
 - **Chart and course pages** list the Registry's public tracks that deliver the chart, and its published Courses with the course fingerprint, above the other sites (`RegistryLibrary.chartTracks`, `coursesByFingerprint`). A chart whose plays never gave a title or artist shows the Registry's. Links use `REGISTRY_ORIGIN`, or the sibling of the request's host.
+- **Playing a listed chart**: `POST /charts/offers` takes up to 200 chart fingerprints and answers, for each chart the Registry delivers, the newest public Release as a catalog entry of that chart alone (`RegistryLibrary.chartEntries`), so the web player can list a chart its library does not hold. It needs no session. `available` is `false` when the Registry cannot be asked, which is not the same as a chart it does not list.
 - **Difficulty tables**: the hourly Cron Trigger also follows the tables the Registry publishes (`publishedTables`) and reads them through the binding (`RegistryLibrary.fetch`, table files only), so it reads them while the preview's hosts are behind Cloudflare Access. When the Registry answers the list, the tables it no longer publishes are removed with their entries. When it does not answer, the tables stay.
 - **What the Registry reads** (`ScoreboardCharts`): the chart fingerprints of file hashes, the chartset of a listed chart, and the LR2 players, plays and clears of each chart that has a page here (zero until it is listed). A provisional chart's chartset stays out.
 

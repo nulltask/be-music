@@ -1,4 +1,5 @@
 import type {
+  RegistryChartEntry,
   RegistryChartStatsPage,
   RegistryChartTrack,
   RegistryCourseLink,
@@ -9,7 +10,13 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { createApp } from '../app.ts';
 import type { Env } from '../env.ts';
 import { catalogStatsPage } from './chart-stats.ts';
-import { chartTracks, coursesByFingerprint, publishedTables, TABLE_FILE_PATH } from './scoreboard-reads.ts';
+import {
+  chartEntries,
+  chartTracks,
+  coursesByFingerprint,
+  publishedTables,
+  TABLE_FILE_PATH,
+} from './scoreboard-reads.ts';
 import { libraryReasons, type LibraryReason } from './contains.ts';
 import { run, target, type LibraryResult } from './rpc.ts';
 import {
@@ -46,6 +53,10 @@ export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLi
 
   async chartTracks(fingerprints: string[]): Promise<Record<string, RegistryChartTrack[]>> {
     return chartTracks(this.env, fingerprints);
+  }
+
+  async chartEntries(fingerprints: string[]): Promise<Record<string, RegistryChartEntry>> {
+    return chartEntries(this.context(), fingerprints);
   }
 
   async coursesByFingerprint(courseFingerprint: string): Promise<RegistryCourseLink[]> {

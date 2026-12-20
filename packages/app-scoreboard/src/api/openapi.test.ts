@@ -9,6 +9,7 @@ describe('OpenAPI document', () => {
   test('describes every route of /api/v0 from its schemas', async () => {
     const spec = await generateSpecs(api, { documentation: OPENAPI_DOCUMENTATION, exclude: ['/openapi.json'] });
     expect(Object.keys(spec.paths ?? {}).sort()).toEqual([
+      '/charts/offers',
       '/charts/{chartFingerprint}/scoreboard',
       '/charts/{chartFingerprint}/scoreboard/me',
       '/course-scores',
@@ -28,6 +29,7 @@ describe('OpenAPI document', () => {
       '/me/events',
       '/me/rivals',
       '/me/rivals/{handle}',
+      '/me/rivals/{handle}/charts',
       '/me/summary',
       '/players/{handle}/tables/{tableId}',
       '/scores',

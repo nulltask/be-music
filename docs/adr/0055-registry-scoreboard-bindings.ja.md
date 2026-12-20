@@ -13,7 +13,7 @@ Be-Music Registry は譜面、コース、難易度表を公開し、Be-Music Sc
 方向ごとにサービスバインディングを 1 本ずつに保ち、既存のエントリポイントを、公開ページに必要な範囲まで広げます。
 
 - **Registry は `ScoreboardCharts` に問い合わせる**: ファイルハッシュからの譜面 fingerprint（`chartFingerprints`）、公開中の譜面が分類されている chartset（BMS Search の作品。`chartsets`）、ページがある各譜面を LR2 で何人が遊んだか（`chartSummaries`。公開一覧に載るまでは 0）。
-- **Scoreboard は `RegistryLibrary` に問い合わせる**: 購読と `chartStatsPage` に加え、譜面を配布している公開楽曲（`chartTracks`）、コース fingerprint が一致する公開コース（`coursesByFingerprint`）、Registry が公開している難易度表（`publishedTables`）、その表のファイル（`fetch`。`/tables/{slug}/`、`header.json`、`data.json` に限る）。
+- **Scoreboard は `RegistryLibrary` に問い合わせる**: 購読と `chartStatsPage` に加え、譜面を配布している公開楽曲（`chartTracks`）、Web プレイヤーが譜面を一覧に出すための最新の公開リリースのカタログエントリー（`chartEntries`）、コース fingerprint が一致する公開コース（`coursesByFingerprint`）、Registry が公開している難易度表（`publishedTables`）、その表のファイル（`fetch`。`/tables/{slug}/`、`header.json`、`data.json` に限る）。
 
 ```mermaid
 flowchart LR
