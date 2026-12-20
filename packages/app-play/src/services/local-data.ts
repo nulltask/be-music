@@ -25,6 +25,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.play-in-silent-mode': 'Play sound with the device in silent mode',
   'be-music.silent-mode-hint-seen': 'The silent-mode hint was shown',
   'be-music.worker-count': 'Background worker count',
+  'be-music.overtaken-seen': 'The latest rival record the Overtaken folder showed, to mark newer ones NEW',
   'be-music.withdrawn-registry-charts': 'Kept Registry charts whose release is no longer delivered',
   'be-music.start-account-state': 'The account state the start card last showed, to shape its loading placeholder',
 };
