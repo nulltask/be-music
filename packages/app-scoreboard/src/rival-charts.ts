@@ -28,8 +28,8 @@ export interface ChartBest {
   missCount: number;
 }
 
-/** A chart of a list, with what a row needs before the chart itself is at hand. */
-export interface ListedChart {
+/** What a list's row needs of a chart before the chart itself is at hand. */
+export interface ChartFacts {
   chartFingerprint: string;
   title: string | null;
   subtitle: string | null;
@@ -39,6 +39,10 @@ export interface ListedChart {
   difficulty: number | null;
   laneMode: string | null;
   noteCount: number;
+}
+
+/** A chart of a list that compares two players. */
+export interface ListedChart extends ChartFacts {
   mine: ChartBest | null;
   rival: ChartBest & { handle: string; displayName: string };
   /**
@@ -110,8 +114,8 @@ function viewQuery(view: RivalChartView): { where: SQL; first: SQL; second: SQL;
   }
 }
 
-/** A listed chart as the queries select it: {@link listedColumns}, and the order values of its page. */
-export interface ListedRow {
+/** A chart as {@link chartColumns} selects it. */
+export interface ChartRow {
   chart_fingerprint: string;
   title: string | null;
   subtitle: string | null;
@@ -121,6 +125,10 @@ export interface ListedRow {
   difficulty: number | null;
   lane_mode: string | null;
   note_count: number;
+}
+
+/** A listed chart as the queries select it: {@link listedColumns}, and the order values of its page. */
+export interface ListedRow extends ChartRow {
   my_ex: number | null;
   my_lamp: number | null;
   my_miss: number | null;
@@ -132,9 +140,24 @@ export interface ListedRow {
   at: number | null;
 }
 
+/** {@link ChartFacts} from the chart `c`. */
+export const chartColumns = sql`c.chart_fingerprint, c.title, c.subtitle, c.artist, c.genre, c.play_level, c.difficulty,
+      c.lane_mode, c.note_count`;
+
+export const toChartFacts = (row: ChartRow): ChartFacts => ({
+  chartFingerprint: row.chart_fingerprint,
+  title: row.title,
+  subtitle: row.subtitle,
+  artist: row.artist,
+  genre: row.genre,
+  playLevel: row.play_level,
+  difficulty: row.difficulty,
+  laneMode: row.lane_mode,
+  noteCount: row.note_count,
+});
+
 /** What a row needs, from the chart `c`, the player's bests `m` and the rival's `t`. */
-export const listedColumns = sql`c.chart_fingerprint, c.title, c.subtitle, c.artist, c.genre, c.play_level, c.difficulty,
-      c.lane_mode, c.note_count, m.best_ex as my_ex, m.best_lamp as my_lamp, m.min_miss as my_miss,
+export const listedColumns = sql`${chartColumns}, m.best_ex as my_ex, m.best_lamp as my_lamp, m.min_miss as my_miss,
       t.best_ex as their_ex, t.best_lamp as their_lamp, t.min_miss as their_miss`;
 
 /** The page of `limit` charts in `rows`, read with one more to tell whether another page follows. */
@@ -147,15 +170,7 @@ export function toChartPage<Row extends ListedRow>(
   const last = page.at(-1);
   return {
     items: page.map((row) => ({
-      chartFingerprint: row.chart_fingerprint,
-      title: row.title,
-      subtitle: row.subtitle,
-      artist: row.artist,
-      genre: row.genre,
-      playLevel: row.play_level,
-      difficulty: row.difficulty,
-      laneMode: row.lane_mode,
-      noteCount: row.note_count,
+      ...toChartFacts(row),
       mine: row.my_ex === null ? null : { exScore: row.my_ex, clearLamp: row.my_lamp!, missCount: row.my_miss! },
       rival: { ...rivalOf(row), exScore: row.their_ex, clearLamp: row.their_lamp, missCount: row.their_miss },
       ...(row.at === null ? {} : { at: row.at }),

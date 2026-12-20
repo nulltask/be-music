@@ -16,6 +16,7 @@ export {
 } from './custom-judge.ts';
 export * from './practice-gauge.ts';
 export { resolveGaugeShiftLadder } from './gauge-shift.ts';
+export { resolveGaugeClearPercent } from './gauge-clear.ts';
 export {
   isRulesetId,
   RULESET_IDS,
