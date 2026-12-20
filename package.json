@@ -63,7 +63,7 @@
     "@be-music/skin-beatoraja": "workspace:*",
     "@be-music/skin-lr2": "workspace:*",
     "@changesets/cli": "^3.0.3",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@types/node": "^26.6.5",
     "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
