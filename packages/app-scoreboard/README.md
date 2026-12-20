@@ -44,6 +44,7 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
   course run, and a player.
 
 - `GET /api/v0/me/rivals/:handle/charts` and `POST /api/v0/charts/offers`: the charts a player and a rival are compared on, and where the Registry delivers charts a library does not hold ([rivals](../../docs/scoreboard.md#9-rivals-targets-and-ghosts)).
+- `POST /api/v0/charts/summaries`: how many players have played and cleared each of many charts, with the caller's rank and best rivals.
 
 Score share cards are generated in the browser, uploaded through `PUT /api/v0/scores/:id/card` and served by `/scores/:id/card`.
 
