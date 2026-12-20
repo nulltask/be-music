@@ -75,6 +75,15 @@ const COURSE_REJECTIONS = [
 export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number; newId: () => string }): void {
   const { now, newId } = options;
 
+  mountCourseSubmissionRoute(v0, { now, newId });
+  mountCourseScoreRoutes(v0, { now });
+  mountCourseRankingRoutes(v0);
+}
+
+/** Mounts `POST /course-scores`, which takes a course replay with its stages' documents or charts. */
+function mountCourseSubmissionRoute(v0: Hono<AppEnv>, options: { now: () => number; newId: () => string }): void {
+  const { now, newId } = options;
+
   v0.post(
     '/course-scores',
     describeRoute({
@@ -154,6 +163,11 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
       return c.json(rest, status === 'accepted' ? 201 : 200);
     },
   );
+}
+
+/** Mounts the routes of stored course runs: one run, the latest runs, a run's replay, hiding it and its share card. */
+function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/course-scores/:id',
@@ -283,7 +297,10 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
       return c.json({ cardUrl: courseCardURL(c.req.param('id'), result.cardKey) });
     },
   );
+}
 
+/** Mounts a course, its ranking and my rank on it. */
+function mountCourseRankingRoutes(v0: Hono<AppEnv>): void {
   v0.get(
     '/courses/:courseFingerprint',
     describeRoute({

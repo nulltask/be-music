@@ -34,6 +34,17 @@ const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
 const signInRequired = json('No session: sign in first (anonymously is enough).', errorResponse(['sign-in-required']));
 const noPlayer = json('No player has this handle.', errorResponse(['not-found']));
 const noStore = { 'cache-control': 'private, no-store' };
+/** A player's rivals with the rival limit and whether others may add them, as the rival routes answer. */
+const rivalsOf = async (
+  c: { get: (key: 'db') => AppEnv['Variables']['db']; env: AppEnv['Bindings'] },
+  userId: string,
+) => {
+  const [rivals, allowRivals] = await Promise.all([
+    listRivals(c.get('db'), userId),
+    loadAllowRivals(c.get('db'), userId),
+  ]);
+  return { rivals, limit: resolveRivalLimit(c.env.RIVAL_LIMIT), allowRivals };
+};
 
 /**
  * The rival routes of the version 0 API (docs/scoreboard.md section 9): a player's rivals, the setting that lets
@@ -42,16 +53,14 @@ const noStore = { 'cache-control': 'private, no-store' };
 export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
   const { now } = options;
 
-  const rivalsOf = async (
-    c: { get: (key: 'db') => AppEnv['Variables']['db']; env: AppEnv['Bindings'] },
-    userId: string,
-  ) => {
-    const [rivals, allowRivals] = await Promise.all([
-      listRivals(c.get('db'), userId),
-      loadAllowRivals(c.get('db'), userId),
-    ]);
-    return { rivals, limit: resolveRivalLimit(c.env.RIVAL_LIMIT), allowRivals };
-  };
+  mountRivalListRoutes(v0, { now });
+  mountRivalComparisonRoutes(v0, { now });
+  mountBlockRoutes(v0, { now });
+}
+
+/** Mounts my rivals: reading them, their settings and order, adding and removing one. */
+function mountRivalListRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/me/rivals',
@@ -141,6 +150,11 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
       return found ? c.body(null, 204) : c.json({ error: 'not-found' }, 404);
     },
   );
+}
+
+/** Mounts the chart lists that compare me with my rivals: one rival's charts and where a rival passed me. */
+function mountRivalComparisonRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/me/rivals/:handle/charts',
@@ -207,6 +221,11 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
       return c.json(page, 200, noStore);
     },
   );
+}
+
+/** Mounts the players I block: listing, blocking and lifting a block. */
+function mountBlockRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/me/blocks',
