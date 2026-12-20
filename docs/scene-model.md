@@ -122,6 +122,12 @@ are LR2's (`OFF`, `LEVEL`, `TITLE`, `CLEAR`) and beatoraja's (`ARTIST`, `GENRE`,
 sort by label, courses keep their order, and the sort is stable. `CLEAR` sorts by title and `LASTPLAY` keeps the
 library's order until records feed the sort.
 
+The built-in screen adds three sorts that take the Be-Music Scoreboard's records (`SCOREBOARD_SORTS`): `RIVAL_DIFF`,
+`RANK` and `CLEAR_RATE`. The model does not read them: the host gives one folder's order as a number per chart
+(`Library.folderOrder`, `sortEntriesByKeys`), naming the folder by `libraryFolderKey`. Until it does, and in any other
+folder, the list keeps the library's order; charts without a number come last. LR2's cycle (`SORT_CYCLE`) and
+beatoraja's leave them out.
+
 A search that starts with `?` is a chart filter expression instead (`parseBrowseSearch`): the text after the `?` is
 the SQL `WHERE` clause beatoraja's random courses use, with an optional `ORDER BY` / `LIMIT`
 ([course.md](course.md#beatoraja-random-courses)), so `?level >= 12 AND score.clear < 5` lists the level-12-and-up
@@ -188,7 +194,7 @@ family's select screen follows the model now.
 | Fields the search matches            | Title, subtitle, artist, genre, file label; folder label; course name | Title, subtitle, artist, genre                                           | The built-in / LR2 set                                                                |
 | Search inside a course folder        | Filters the courses by name                                           | Not filtered                                                             | Filters (LR2)                                                                         |
 | Search text                          | Trimmed and lower-cased                                               | Lower-cased                                                              | Trimmed and lower-cased; the text is kept as typed for display                        |
-| Sorts                                | Off, level, title, clear                                              | Default, title, artist, genre, level, BPM, notes, last play              | Both                                                                                  |
+| Sorts                                | Off, level, title, clear                                              | Default, title, artist, genre, level, BPM, notes, last play              | Both; the built-in screen adds the Scoreboard's                                       |
 | Root folders under a sort            | Sorted by label                                                       | Not sorted                                                               | Sorted by label (LR2)                                                                 |
 | Text order                           | Runtime locale, case-insensitive                                      | Japanese locale                                                          | Runtime locale, case-insensitive                                                      |
 | Level order                          | `parseFloat`, missing last, equal levels by title                     | `parseInt`, missing last, stable                                         | `parseFloat`, missing last, equal levels by title                                     |

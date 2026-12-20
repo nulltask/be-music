@@ -17,7 +17,7 @@ import {
   normalizeSearchQuery,
   parseBrowseSearch,
 } from './search.ts';
-import { sortLibraryEntries } from './sort.ts';
+import { sortEntriesByKeys, sortLibraryEntries } from './sort.ts';
 
 /**
  * The player's favourite charts, by chart id, in the two lists beatoraja keeps: `music` (beatoraja's song favourites,
@@ -88,6 +88,7 @@ interface EntriesMemo {
   rootFolders: Library['rootFolders'];
   chartFilterRecord: Library['chartFilterRecord'];
   searchSections: Library['searchSections'];
+  folderOrder: Library['folderOrder'];
   query: string;
   list: BrowseListOptions;
   entries: readonly LibraryEntry[];
@@ -110,6 +111,7 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     memo.rootFolders === library.rootFolders &&
     memo.chartFilterRecord === library.chartFilterRecord &&
     memo.searchSections === library.searchSections &&
+    memo.folderOrder === library.folderOrder &&
     memo.query === query &&
     (memo.list === state.list || sameBrowseListOptions(memo.list, state.list))
   ) {
@@ -122,6 +124,7 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     rootFolders: library.rootFolders,
     chartFilterRecord: library.chartFilterRecord,
     searchSections: library.searchSections,
+    folderOrder: library.folderOrder,
     query,
     list: state.list,
     entries,
@@ -141,6 +144,8 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
  *   filter expression (`?…`, {@link parseBrowseSearch}) the charts it selects, read through
  *   `library.chartFilterRecord`, and with an `ORDER BY` of its own it keeps its order instead of the sort. An invalid
  *   expression filters nothing.
+ * - Under a {@link ScoreboardSort}, the folder the host's order is for (`library.folderOrder`) lists its charts by its
+ *   keys; any other keeps the library's order.
  * - A folder that keeps its own order ({@link LibraryFolder.ordered}) is not sorted, and one still being read
  *   ({@link LibraryFolder.loading}) lists its loading bar last. One with an {@link LibraryFolder.emptyLabel} and
  *   nothing to list shows it on a disabled bar.
@@ -181,7 +186,18 @@ export function listEntriesAt(
   }
   // The categories keep their own order, and so does a folder read in parts.
   const fixed = top === undefined ? !searching && library.rootFolders !== undefined : top.ordered === true;
-  const sorted = list.sort === 'OFF' || fixed ? entries : sortLibraryEntries(entries, list.sort);
+  const order =
+    top !== undefined &&
+    library.folderOrder?.sort === list.sort &&
+    library.folderOrder.folder === libraryFolderKey(path)
+      ? library.folderOrder
+      : undefined;
+  const sorted =
+    list.sort === 'OFF' || fixed
+      ? entries
+      : order !== undefined
+        ? sortEntriesByKeys(entries, order.keys)
+        : sortLibraryEntries(entries, list.sort);
   if (sections !== undefined && search.kind === 'text') {
     return [...sorted, ...searchSectionEntries(sections, sorted, query, search.query, list)];
   }
@@ -189,6 +205,11 @@ export function listEntriesAt(
   if (top?.emptyLabel !== undefined && sorted.length === 0 && !searching)
     return [sectionBar(top.emptyLabel, 'section')];
   return sorted;
+}
+
+/** A key naming the folder `path` leads to, by the labels on the way: the same folder across rebuilds of the library. */
+export function libraryFolderKey(path: readonly LibraryFolder[]): string {
+  return path.map(({ label }) => label).join('\u0000');
 }
 
 /** A chart's bar in `folder`, with what the folder says of it. */
