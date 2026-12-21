@@ -24,7 +24,7 @@ import { serveAvatar } from './avatars.ts';
 import { serveBucketFile, soundFontBucketKey, SOUND_FONT_PREFIX } from './bucket-files.ts';
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
-import { isScoreboardPath } from './scoreboard-paths.ts';
+import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
 import { handlePlayerSettings, PLAYER_SETTINGS_PATH } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { withSearchIndexing } from './search-indexing.ts';
@@ -147,6 +147,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       return new Response('Invalid origin', { status: 403 });
     const session = await readSession(request, env);
     const headers = new Headers(request.headers);
+    const mismatch = librarySessionError(pathname, headers.get('be-music-library-owner'), session?.identity.sub);
+    if (mismatch)
+      return Response.json(
+        { error: 'session-changed' },
+        { status: mismatch, headers: { 'cache-control': 'no-store' } },
+      );
+    headers.delete('be-music-library-owner');
     headers.delete('cookie');
     headers.delete('authorization');
     if (session) headers.set('authorization', `Bearer ${session.accessToken}`);

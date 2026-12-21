@@ -111,6 +111,12 @@ Difficulty tables (specification sections 3.7 and 7):
 - `GET /v0/tables?q=&cursor=` searches public tables, `GET /v0/tables/:id` returns one, `GET /v0/tables/:id/revisions` lists every publication, and `…/revisions/:revision/data.json` returns an earlier one. `POST /v0/tables/:id/yank` takes the table down.
 - `/difficulty-tables` lists the public tables, each linking `/tables/{slug}/`, and the Account's own with the form that creates one. `/tables/:id/edit` edits a table, with its charts as tab-separated lines; adds every chart of a Release, or charts from their files, at one level; publishes the table; and shows its revisions.
 
+## Discover listings
+
+At deployment, set DISCOVERY_STARTER_CHARTS to a comma-separated list of up to 12 releaseId:manifestDigest:chartId entries. Check permission, key support and beginner suitability first. The first page returns eligible public picks separately from new releases. Review the chart again and update the setting when its digest changes.
+
+Set DISCOVERY_EVENT_PACKAGES to a comma-separated list of public package IDs associated with events. Clear either setting and redeploy to remove its listings. Neither setting requires a database change.
+
 ## Setup
 
 Create the D1 databases (`cf d1 create --name registry --primary-location-hint apac`, and the same for `registry-preview`) and put their IDs in `REGISTRY_D1_PRODUCTION_ID` and `REGISTRY_D1_PREVIEW_ID` (`.env.cloudflare`). Create the R2 buckets `registry-staging`, `registry-artifacts` and their `-preview` counterparts, The Worker needs two secrets: `SESSION_SECRET`, and `MODERATOR_SUBS` with the moderators' Account IDs (comma-separated). A Worker that does not exist yet takes them from a file of `NAME=value` lines on its first deployment (`cf deploy --secrets-file <file>`); afterwards `cf workers secrets update <NAME> --worker <worker> --type secret_text --text <value>` changes one. The Dashboard registers the `registry` OIDC client from `SERVICE_NAMES` (`scripts/cloudflare/env.ts`).

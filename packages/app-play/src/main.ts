@@ -1,3 +1,5 @@
+import { localOnly } from './local-only.ts';
+import { LOCAL_OWNER, readLibraryOwner, setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import { onPlayerLangChange } from './player-copy.ts';
 import { defineServiceUI } from '@be-music/service-web-theme/client';
 import { render } from 'lit';
@@ -30,6 +32,10 @@ import { isTestHookEnabled, TestHookRecorder } from './test-hook.ts';
 import { liveTestHookState } from './services/test-hook.ts';
 import { registerServiceWorker, shouldRegisterServiceWorker } from './service-worker/register.ts';
 import './styles.css';
+
+// Template links stay inert until the device preference has been read.
+const fonts = document.querySelector<HTMLTemplateElement>('#online-fonts');
+if (!localOnly && fonts) document.head.append(fonts.content.cloneNode(true));
 
 let workerStorage: Storage | undefined;
 try {
@@ -91,6 +97,7 @@ installDialogShortcuts();
 
 // The installable app's offline shell (`service-worker/`): production builds only, and never under the test hook.
 if (
+  !localOnly &&
   shouldRegisterServiceWorker({
     production: import.meta.env.PROD,
     testHook: isTestHookEnabled(window.location.href, import.meta.env.DEV),
@@ -100,8 +107,13 @@ if (
   registerServiceWorker(navigator.serviceWorker);
 }
 
-void waitForDefaultUIFonts()
-  .then(() => optionSettingsSync.reconcile())
+void Promise.all([
+  waitForDefaultUIFonts(),
+  localOnly
+    ? setLibraryOwner(LOCAL_OWNER)
+    : readLibraryOwner().then((owner) => setLibraryOwner(owner ?? UNVERIFIED_OWNER)),
+])
+  .then(() => (localOnly ? undefined : optionSettingsSync.reconcile()))
   .finally(() => {
     setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
     // `window.__beMusicTest` for the end-to-end suite (`?e2e=1` or a development build; `test-hook.ts`).

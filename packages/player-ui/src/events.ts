@@ -1,3 +1,4 @@
+import type { FolderFilter } from '@be-music/player-scene-model';
 import type { BeMusicPlayOptions as PlayOptions } from '@be-music/player-skin-sdk';
 import type { BeMusicPlaybackOptions } from './models.ts';
 
@@ -28,6 +29,7 @@ export interface BeMusicUIEventMap {
   'auto-play-change': { autoPlay: boolean };
   'selection-change': { index: number };
   'activate-request': { index: number };
+  'folder-filter-change': FolderFilter | undefined;
   'search-change': { value: string };
   'play-option-change': BeMusicPlayOptionChange;
   'seek-request': { seconds: number };

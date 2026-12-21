@@ -53,7 +53,7 @@ export interface LibraryChart {
    * Why an `unavailable` chart is: the folder it was played from is not open (`not-loaded`), its release is gone or
    * private (`not-found`) or was taken down, or the server could not be reached, which may pass.
    */
-  unavailableReason?: 'not-loaded' | 'not-found' | 'taken-down' | 'unreachable';
+  unavailableReason?: 'not-loaded' | 'not-found' | 'taken-down' | 'unreachable' | 'offline';
   chart: BeMusicJSON;
 }
 
@@ -251,6 +251,8 @@ export interface LibraryRegistrySearch {
   /** The text searched for, as typed: its results are listed while the search box holds the same query. */
   readonly query: string;
   readonly state: 'searching' | 'done' | 'failed';
+  /** Request the next page near the end of this search only. */
+  readonly moreId?: string;
   /** The charts found, in the Registry's order (rows to try, not the library's). */
   readonly charts: readonly LibraryChart[];
 }

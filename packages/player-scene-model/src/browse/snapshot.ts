@@ -18,6 +18,7 @@ import {
  * under the cursor by its key. JSON-safe.
  */
 export interface BrowseSnapshot {
+  readonly folderFilter?: NonNullable<BrowseState['folderFilter']>;
   /** Labels of the open folders, root first. */
   readonly folderPath: readonly string[];
   /** The cursor at each depth, root first: `folderPath.length + 1` long, the last one the cursor in the list shown. */
@@ -40,6 +41,10 @@ export interface BrowseSnapshot {
   readonly locate?: true;
   readonly list?: Partial<BrowseListOptions>;
   readonly favorites?: Partial<BrowseFavorites>;
+  /** Positions on the built-in screen for other key filters. Favourites and searches stay shared. */
+  readonly keyPositions?: readonly (Pick<BrowseSnapshot, 'folderPath' | 'cursors' | 'focusKey' | 'list'> & {
+    readonly courseView?: true;
+  })[];
 }
 
 /** The snapshot of `state` over `library` ({@link restoreBrowse} takes it back). */
@@ -49,9 +54,14 @@ export function captureBrowse(library: Library, state: BrowseState): BrowseSnaps
     folderPath: state.path.map((folder) => folder.label),
     cursors: [...state.cursors],
     ...(focused !== undefined ? { focusKey: libraryEntryKey(focused) } : {}),
+    ...(state.folderFilter ? { folderFilter: state.folderFilter } : {}),
     searchText: state.searchText,
     list: { ...state.list },
-    favorites: { music: [...state.favorites.music], charts: [...state.favorites.charts] },
+    favorites: {
+      ...(state.favorites.courses ? { courses: [...state.favorites.courses] } : {}),
+      music: [...state.favorites.music],
+      charts: [...state.favorites.charts],
+    },
   };
 }
 
@@ -86,6 +96,23 @@ function restoreBrowseBy(library: Library, snapshot: BrowseSnapshot): BrowseRest
   const result = (found: BrowseRestore): BrowseRestore => ({ state: found.state, restoredDepth: found.restoredDepth });
   let restored = restoreBrowseAt(library, snapshot);
   if (restored.focused) return result(restored);
+  // A new result can move a chart to another lamp while the old folder still has the same cursor index.
+  // Prefer that chart within the same package (or within the global lamp folders) over the next chart.
+  if (restored.state.path[0]?.kind === 'records' && snapshot.focusKey?.startsWith('chart:') && !snapshot.searchText) {
+    const depth = restored.state.path[1]?.kind === 'package' ? 3 : 1;
+    const parent = restored.state.path[depth - 1];
+    if (parent?.folders) {
+      const roots = depth === 1 ? parent.folders.filter((folder) => folder.kind !== 'package') : parent.folders;
+      const found = locateLibraryEntry({ ...library, rootFolders: roots }, snapshot.focusKey);
+      if (found) {
+        const moved = restoreBrowseAt(library, {
+          ...snapshot,
+          folderPath: [...snapshot.folderPath.slice(0, depth), ...found],
+        });
+        if (moved.focused) return result(moved);
+      }
+    }
+  }
   const walked = restored.restoredDepth === snapshot.folderPath.length;
   if (!walked) {
     // The folders are not there (another skin family's tree): the same folder where the tree lists it now.
@@ -187,6 +214,20 @@ function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRest
     folders = folder.folders ?? [];
   }
   const restoredDepth = state.path.length;
+  const filter = snapshot.folderFilter;
+  const folder = state.path.at(-1);
+  if (
+    filter &&
+    typeof filter.text === 'string' &&
+    typeof filter.source === 'string' &&
+    typeof filter.playableOnly === 'boolean' &&
+    folder &&
+    !folder.folders &&
+    !folder.courses &&
+    restoredDepth === snapshot.folderPath.length &&
+    !state.searchText
+  )
+    state = { ...state, folderFilter: filter };
   const entries = browseEntries(library, state);
   const full = restoredDepth === snapshot.folderPath.length;
   const kept =

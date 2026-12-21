@@ -6,7 +6,9 @@ test('START BPM is selectable in Options dialog, remembered and recorded in a pl
   await player.setOption(['View'], 'HS-FIX', 'STARTBPM');
   expect(await player.readOption(['View'], 'HS-FIX')).toBe('STARTBPM');
   expect(
-    await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.hsFix),
+    await player.page.evaluate(
+      () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.hsFix,
+    ),
   ).toBe('STARTBPM');
   await player.setOption(['Play options'], 'Auto play', true);
   await player.browseTo(SONGS, 'Fixture A');
@@ -34,7 +36,7 @@ test('a LIFT raised during a play is kept for the next play and after a reload',
   await player.waitForResult(0);
   const stored = () =>
     player.page.evaluate(() => {
-      const { settings } = JSON.parse(localStorage.getItem('be-music.option-settings')!);
+      const { settings } = JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!);
       return { lift1P: settings.lift1P, liftOn1P: settings.liftOn1P };
     });
   await expect.poll(stored).toEqual({ lift1P: 0.01, liftOn1P: true });
@@ -259,7 +261,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.pressOption(['Play options'], 'New arrangement');
     expect(
       await player.page.evaluate(
-        () => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.randomSeed1P,
+        () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.randomSeed1P,
       ),
     ).toBe('-1');
   });
@@ -653,7 +655,9 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.setOption(['Play options'], 'Gauge', 'P.ATTACK');
     await player.setOption(['Play options'], 'Auto play', true);
     expect(
-      await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.gauge),
+      await player.page.evaluate(
+        () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.gauge,
+      ),
     ).toBe('P-ATTACK');
     await player.cursorTo((bar) => bar.title === 'Perfect attack', 'P.ATTACK chart');
     await player.key('Enter');
@@ -690,7 +694,9 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.setOption(['Play options'], 'Gauge', 'G.ATTACK');
     await player.setOption(['Play options'], 'Auto play', true);
     expect(
-      await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.gauge),
+      await player.page.evaluate(
+        () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.gauge,
+      ),
     ).toBe('G-ATTACK');
     await player.cursorTo((bar) => bar.title === 'Good attack', 'G.ATTACK chart');
     await player.key('Enter');

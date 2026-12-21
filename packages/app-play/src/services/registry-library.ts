@@ -11,6 +11,7 @@ import {
   type CatalogEntry,
 } from '@be-music/registry-schema';
 import { ensureSession, readSession, renewSession } from '../session-renewal.ts';
+import { currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import type { Fetch } from './bemuse-fetch.ts';
 
 export const SUBSCRIPTION_TYPES = ['artist', 'team', 'package', 'track', 'chart'] as const;
@@ -87,11 +88,23 @@ async function call<T>(
   path: string,
   method: string,
   read: (response: Response) => Promise<T>,
+  revision?: number,
 ): Promise<LibraryAnswer<T>> {
   try {
     // Absolute, so a fetch that is not the browser's (a test's, a worker's) reads it the same way.
     const url = new URL(path, globalThis.location?.href ?? 'http://localhost/').href;
-    const request = () => doFetch(url, { method, credentials: 'same-origin' });
+    const owner = currentLibraryOwner();
+    if (owner === UNVERIFIED_OWNER) return { ok: false, failure: 'unavailable' };
+    const request = () =>
+      doFetch(url, {
+        method,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          ...(owner ? { 'be-music-library-owner': owner } : {}),
+          ...(revision === undefined ? {} : { 'be-music-subscription-revision': String(revision) }),
+        },
+      });
     let response = await request();
     if (response.status === 401 && (await ensureSession(doFetch as typeof fetch, renewSession))) {
       response = await request();
@@ -158,14 +171,59 @@ export function fetchLibraryReasons(
 export const otherLibraryReasons = (reasons: readonly LibraryReason[], request: SubscriptionRequest): LibraryReason[] =>
   reasons.filter((reason) => reason.kind !== request.type || reason.id !== request.id);
 
+function validTarget(request: SubscriptionRequest): boolean {
+  return (
+    SUBSCRIPTION_TYPES.includes(request.type) && typeof request.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(request.id)
+  );
+}
+
+// Serialize opposite actions on one subscription, including the renewal and retry of an expired session.
+const pendingChanges = new Map<string, Promise<unknown>>();
+async function changeSubscription<T>(
+  request: SubscriptionRequest,
+  doFetch: Fetch,
+  method: 'PUT' | 'DELETE',
+  read: (response: Response) => Promise<T>,
+): Promise<LibraryAnswer<T>> {
+  if (!validTarget(request)) return { ok: false, failure: 'unavailable' };
+  const path = `${LIBRARY_SUBSCRIPTIONS_PATH}/${request.type}/${request.id}`;
+  const key = 'be-music:' + currentLibraryOwner() + ':' + path;
+  const apply = async (): Promise<LibraryAnswer<T>> => {
+    const snapshot = await call(
+      doFetch,
+      path,
+      'GET',
+      async (response) => ((await response.json()) as { revision: number }).revision,
+    );
+    if (!snapshot.ok) return snapshot;
+    if (!Number.isSafeInteger(snapshot.value) || snapshot.value < 0) return { ok: false, failure: 'unavailable' };
+    return call(doFetch, path, method, read, snapshot.value);
+  };
+  const locks = globalThis.navigator?.locks;
+  if (locks) {
+    try {
+      return await locks.request(key, apply);
+    } catch {
+      return { ok: false, failure: 'unavailable' };
+    }
+  }
+  const pending = (pendingChanges.get(key) ?? Promise.resolve()).then(apply);
+  pendingChanges.set(key, pending);
+  try {
+    return await pending;
+  } finally {
+    if (pendingChanges.get(key) === pending) pendingChanges.delete(key);
+  }
+}
+
 /** Subscribes; subscribing again is harmless and returns the same subscription. */
 export function putSubscription(
   request: SubscriptionRequest,
   doFetch: Fetch = fetch,
 ): Promise<LibraryAnswer<LibrarySubscription>> {
-  return call(
+  return changeSubscription(
+    request,
     doFetch,
-    `${LIBRARY_SUBSCRIPTIONS_PATH}/${request.type}/${request.id}`,
     'PUT',
     async (response) => (await response.json()) as LibrarySubscription,
   );
@@ -173,12 +231,14 @@ export function putSubscription(
 
 /** Unsubscribes. History, records and charts reached through other subscriptions stay. */
 export function deleteSubscription(request: SubscriptionRequest, doFetch: Fetch = fetch): Promise<LibraryAnswer<null>> {
-  return call(doFetch, `${LIBRARY_SUBSCRIPTIONS_PATH}/${request.type}/${request.id}`, 'DELETE', async () => null);
+  return changeSubscription(request, doFetch, 'DELETE', async () => null);
 }
 
 /** The native catalog URL of a target on the Registry at `registryOrigin`. */
-export const catalogURLOf = (registryOrigin: string, request: SubscriptionRequest) =>
-  new URL(`/v0/catalogs/${request.type}/${request.id}`, registryOrigin).href;
+export const catalogURLOf = (registryOrigin: string, request: SubscriptionRequest) => {
+  if (!validTarget(request)) throw new Error('Invalid catalog target.');
+  return new URL(`/v0/catalogs/${request.type}/${request.id}`, registryOrigin).href;
+};
 
 /** Bounds a catalog walk even when a server pages by response size. */
 const MAX_CATALOG_PAGES = 200;
@@ -214,12 +274,17 @@ interface CatalogSnapshot {
   etag?: string;
 }
 
-async function catalogPage(url: string, doFetch: Fetch, signal?: AbortSignal, etag?: string) {
+class CatalogGone extends Error {}
+
+async function catalogPage(url: string, doFetch: Fetch, firstPage: boolean, signal?: AbortSignal, etag?: string) {
   const response = await doFetch(url, {
     credentials: 'omit',
     ...(signal === undefined ? {} : { signal }),
     ...(etag === undefined ? {} : { headers: { 'if-none-match': etag } }),
   });
+  if (firstPage && (response.status === 404 || response.status === 410)) {
+    throw new CatalogGone(`catalog ${url}: HTTP ${response.status}`);
+  }
   if (response.status === 409 || response.status === 304) return response.status;
   if (!response.ok) throw new Error(`catalog ${url}: HTTP ${response.status}`);
   const result = validateBMSLibraryCatalog(await response.json());
@@ -246,7 +311,13 @@ export async function readCatalog(
     let restarted = false;
     for (let page = 0; url !== undefined; page += 1) {
       if (page >= MAX_CATALOG_PAGES) throw new Error(`catalog ${catalogURL}: too many pages`);
-      const response = await catalogPage(url, doFetch, signal, page === 0 && attempt === 0 ? cached?.etag : undefined);
+      const response = await catalogPage(
+        url,
+        doFetch,
+        page === 0 && attempt === 0,
+        signal,
+        page === 0 && attempt === 0 ? cached?.etag : undefined,
+      );
       if (response === 304) {
         if (page === 0 && attempt === 0 && cached?.etag !== undefined) return cached;
         throw new Error(`catalog ${catalogURL}: unexpected HTTP 304`);
@@ -446,6 +517,7 @@ export type LibraryCatalog = Awaited<ReturnType<typeof readCatalog>>;
 
 /** A catalog the library lists: a subscription's, by the name it was added under, or an external one's. */
 export interface LibraryCatalogEntries {
+  readonly subscription?: SubscriptionRequest;
   readonly name: string;
   readonly issuer: string;
   readonly source: { readonly type: SubscriptionType; readonly name: string };
@@ -473,12 +545,23 @@ export async function readLibraryCatalogs(input: {
   const visit = async (url: string, doFetch: Fetch, subscription?: LibrarySubscription) => {
     let catalog = read.get(url);
     try {
-      catalog = await readCatalog(url, doFetch, signal, catalog);
+      const next = await readCatalog(url, doFetch, signal, catalog);
+      if (subscription && (subscription.type !== next.target.type || subscription.id !== next.target.id))
+        throw new Error('Catalog target differs from the subscription');
+      if (
+        catalog &&
+        (catalog.issuer !== next.issuer ||
+          catalog.target.type !== next.target.type ||
+          catalog.target.id !== next.target.id)
+      )
+        throw new Error('Catalog identity changed');
+      catalog = next;
+      signal.throwIfAborted();
       read.set(url, catalog);
     } catch (error) {
       signal.throwIfAborted();
       input.warn(`Library: ${url} could not be read`, error);
-      if (error instanceof Error && /HTTP (404|410)$/u.test(error.message)) {
+      if (error instanceof CatalogGone) {
         read.delete(url);
         catalog = undefined;
       }
@@ -489,6 +572,7 @@ export async function readLibraryCatalogs(input: {
       input.contextNames.set(`${subscription.type === 'package' ? 'package' : 'creator'}:${subscription.id}`, name);
     }
     catalogs.push({
+      ...(subscription ? { subscription: { type: subscription.type, id: subscription.id } } : {}),
       name,
       issuer: catalog.issuer,
       source: { type: catalog.target.type, name },

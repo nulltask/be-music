@@ -37,6 +37,51 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
       this.focusSearch();
     }
   }
+  private folderFilters(frame: BeMusicDOMSelectFrame) {
+    if (frame.folderFilter === undefined) return nothing;
+    const ja = this.matches(':lang(ja)');
+    const filter = frame.folderFilter ?? { text: '', source: '', playableOnly: false };
+    const playable = ja ? 'プレイ可能のみ' : 'Playable only';
+    const active = [filter.text, filter.source, filter.playableOnly ? playable : ''].filter(Boolean).join(' · ');
+    const edit = (field: 'source' | 'text', event: Event) => {
+      const value = (event.currentTarget as HTMLInputElement).value;
+      this.emit('folder-filter-change', { ...filter, [field]: value });
+    };
+    return html`<details class="folder-filters">
+      <summary>${ja ? 'このフォルダを絞り込む' : 'Filter this folder'}${active ? ' · ' + active : ''}</summary>
+      <fieldset ?disabled=${frame.launching}>
+        <label
+          >${ja ? 'フォルダ内検索' : 'Search this folder'}<input
+            class="input"
+            .value=${filter.text}
+            @input=${(event: InputEvent) => {
+              if (!event.isComposing) edit('text', event);
+            }}
+            @compositionend=${(e: Event) => edit('text', e)}
+        /></label>
+        <label
+          >${ja ? '取得元・フォルダ名' : 'Source or folder name'}<input
+            class="input"
+            .value=${filter.source}
+            @input=${(event: InputEvent) => {
+              if (!event.isComposing) edit('source', event);
+            }}
+            @compositionend=${(e: Event) => edit('source', e)}
+        /></label>
+        <label
+          ><input
+            type="checkbox"
+            .checked=${filter.playableOnly}
+            @change=${(e: Event) => this.emit('folder-filter-change', { ...filter, playableOnly: (e.currentTarget as HTMLInputElement).checked })}
+          />${playable}</label
+        >
+        <button type="button" class="btn" data-size="sm" @click=${() => this.emit('folder-filter-change', undefined)}>
+          ${ja ? '条件を解除' : 'Clear filters'}
+        </button>
+        ${filter.text.trim() ? html`<button type="button" class="btn" data-size="sm" @click=${() => this.emit('search-change', { value: filter.text })}>${ja ? '全体を検索' : 'Search everywhere'}</button>` : nothing}
+      </fieldset>
+    </details>`;
+  }
   protected override render(): TemplateResult | typeof nothing {
     const f = this.frame;
     if (!f) return nothing;
@@ -91,6 +136,7 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
             </button>
             <p class="muted">${f.folderLabel ?? 'All folders'}</p>
           </div>
+          ${this.folderFilters(f)}
           <details
             class="select-filters"
             .open=${!this.narrow || this.filtersOpen}

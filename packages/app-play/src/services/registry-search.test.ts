@@ -21,7 +21,7 @@ const hit = (n: number) => ({
 const entryOf = (n: number, distribution = `d${n}`) =>
   ({
     issuer: ORIGIN,
-    entry: { releaseId: `r${n}-${distribution}`, distributionId: distribution },
+    entry: { trackId: `t${n}`, releaseId: `r${n}`, distributionId: distribution },
   }) as unknown as OfferedEntry;
 
 function setUp(answer: (url: string) => Promise<Response>, tracks: Record<string, readonly OfferedEntry[]> = {}) {
@@ -75,7 +75,15 @@ describe('Registry search', () => {
     const { search, flush, list, fetch, readTrack } = setUp(
       () => json({ items: [hit(2), hit(1)] }),
       // A track's catalog lists other Distributions too: only the one the search named is listed.
-      { t1: [entryOf(1), entryOf(1, 'other')], t2: [entryOf(2)] },
+      {
+        t1: [
+          entryOf(1),
+          entryOf(1, 'other'),
+          { ...entryOf(1), issuer: 'https://other.example' },
+          { ...entryOf(1), entry: { ...entryOf(1).entry, trackId: 'another' } },
+        ],
+        t2: [entryOf(2)],
+      },
     );
     search.search('freedom');
     expect(search.current()).toEqual({ query: 'freedom', state: 'searching', charts: [] });
@@ -83,7 +91,7 @@ describe('Registry search', () => {
     expect(fetch.mock.calls[0]![0]).toBe(`${ORIGIN}/v0/tracks?q=freedom&limit=${REGISTRY_SEARCH_LIMIT}`);
     expect(list).toHaveBeenLastCalledWith([entryOf(2), entryOf(1)]);
     expect(search.current()).toMatchObject({ query: 'freedom', state: 'done' });
-    expect(search.current()!.charts.map((chart) => chart.id)).toEqual(['r2-d2', 'r1-d1']);
+    expect(search.current()!.charts.map((chart) => chart.id)).toEqual(['r2', 'r1']);
     // A track's catalog is read once a session.
     search.search('freedom 2');
     await flush();
@@ -99,7 +107,66 @@ describe('Registry search', () => {
     const partly = setUp(() => json({ items: [hit(1), hit(2)] }), { t2: [entryOf(2)] });
     partly.search.search('freedom');
     await partly.flush();
-    expect(partly.search.current()!.charts.map((chart) => chart.id)).toEqual(['r2-d2']);
+    expect(partly.search.current()!.charts.map((chart) => chart.id)).toEqual(['r2']);
+  });
+
+  test.each(['end', 'failure', 'cycle'])('pages once per cursor and keeps completed rows on %s', async (mode) => {
+    const token = '1.00000000-0000-0000-0000-000000000001';
+    const { search, flush, fetch } = setUp(
+      (url) =>
+        new URL(url).searchParams.get('cursor') === token
+          ? mode === 'failure'
+            ? json({}, 503)
+            : json({ items: [hit(2)], nextCursor: mode === 'cycle' ? token : null })
+          : json({ items: [hit(1)], nextCursor: token }),
+      { t1: [entryOf(1)], t2: [entryOf(2)] },
+    );
+    search.search('first');
+    await flush();
+    const id = search.current()!.moreId!;
+    expect(id).toBe('registry-search:' + token);
+    search.more('unrelated');
+    search.more(id);
+    search.more(id);
+    expect(search.current()!.charts.map((row) => row.id)).toEqual(['r1']);
+    await vi.waitFor(() => expect(search.current()?.state).toBe(mode === 'end' ? 'done' : 'failed'));
+    expect(search.current()!.charts.map((row) => row.id)).toEqual(mode === 'end' ? ['r1', 'r2'] : ['r1']);
+    expect(search.current()?.moreId).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('never substitutes another revision of the same distribution', async () => {
+    const { search, flush } = setUp(() => json({ items: [hit(1)] }), { t1: [entryOf(2, 'd1')] });
+    search.search('freedom');
+    await flush();
+    expect(search.current()?.charts).toEqual([]);
+  });
+
+  test('times out a stalled catalog and retries the same track', async () => {
+    vi.useFakeTimers();
+    try {
+      const readTrack = vi
+        .fn<RegistrySearchDeps['readTrack']>()
+        .mockImplementationOnce(() => new Promise(() => {}))
+        .mockResolvedValue([entryOf(1)]);
+      const search = new RegistrySearch({
+        origin: () => ORIGIN,
+        list: () => [],
+        relist: vi.fn(),
+        fetch: () => json({ items: [hit(1)] }),
+        readTrack,
+      });
+      search.search('one');
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(search.current()?.state).toBe('failed');
+      expect(readTrack.mock.calls[0]![2].aborted).toBe(true);
+      search.search('one');
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(search.current()?.state).toBe('done');
+      expect(readTrack).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('drops a search a newer text replaced, and clears for an empty text', async () => {

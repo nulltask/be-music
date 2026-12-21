@@ -1,3 +1,4 @@
+import { createGamepadMenuInput } from '@be-music/player-browser';
 import { render } from 'lit';
 import { localized } from './ui/localized.ts';
 import type { LoadProgress } from '@be-music/player-browser/collection';
@@ -57,7 +58,19 @@ export function offerLoadingCancel({ loadingCancel }: LoadingOverlayElements, ca
   loadingCancel.addEventListener('click', cancel);
   window.addEventListener('keydown', keydown, { capture: true });
   loadingCancel.focus();
+  const pad = createGamepadMenuInput();
+  pad.start((event) => {
+    if (
+      event.type === 'down' &&
+      !event.repeat &&
+      event.side === '1P' &&
+      (event.button === 'key2' || event.button === 'left') &&
+      !document.querySelector('dialog[open]')
+    )
+      cancel();
+  });
   withdrawCancel = () => {
+    pad.stop();
     loadingCancel.hidden = true;
     loadingCancel.removeEventListener('click', cancel);
     window.removeEventListener('keydown', keydown, { capture: true });

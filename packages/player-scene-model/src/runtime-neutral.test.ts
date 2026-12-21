@@ -16,6 +16,8 @@ const ALLOWED_PACKAGES = [
   '@be-music/chart-source',
   '@be-music/player-engine/',
   '@be-music/shared-utils/core',
+  // The synchronous course fingerprint uses the runtime-neutral hash module checked in vite.config.ts.
+  '@be-music/shared-utils/hash',
 ];
 const SPECIFIER = /\b(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/gu;
 

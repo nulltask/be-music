@@ -8,9 +8,10 @@ import {
   type LibraryCourse,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
+import { REGISTRY_RELEASES_FOLDER } from './registry-releases.ts';
 import type { PlayerCopy } from '../player-copy.ts';
 import type { PlayLinkContext } from '../play-link.ts';
-import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
   REGISTRY_FOLDER_LABELS,
   registryFolder,
@@ -35,7 +36,11 @@ export function linkedReleaseChart(
   loaded: {
     readonly release: {
       readonly folder: string;
-      readonly manifest: { readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[] };
+      readonly manifest: {
+        issuer?: string;
+        releaseId?: string;
+        readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[];
+      };
     };
     readonly sourceIds: ReadonlySet<string>;
   },
@@ -44,15 +49,20 @@ export function linkedReleaseChart(
 ): LibraryChart | undefined {
   const named = loaded.release.manifest.charts.find((chart) => chart.chartId === chartId);
   const own = charts.filter((chart) => loaded.sourceIds.has(chart.sourceId));
+  if (chartId !== undefined && !named) return undefined;
+  const { issuer, releaseId } = loaded.release.manifest;
   const sources = named === undefined ? loaded.release.manifest.charts : [named];
-  for (const { sourcePath } of sources) {
+  for (const { sourcePath, chartId: id } of sources) {
     const chartPath = `${loaded.release.folder}/${sourcePath}`;
-    const row = catalog.listedRowOf({ chartPath });
+    const row = catalog.listedRowOf(
+      { chartPath },
+      issuer && releaseId && id ? registryChartRowId(issuer, releaseId, id) : undefined,
+    );
     if (row !== undefined) return row;
     const found = own.find((chart) => chart.chartPath === chartPath);
     if (found !== undefined) return found;
   }
-  return own[0];
+  return named ? undefined : own[0];
 }
 
 /**
@@ -73,6 +83,7 @@ export function linkContextPath(
 
 /** What {@link composeLibraryFolders} lists. */
 export interface LibraryFoldersInput {
+  readonly outside?: ReadonlySet<string>;
   readonly charts: readonly LibraryChart[];
   /** The Bemuse servers' folder labels, listed greyed out before their charts arrive. */
   readonly bemuseServerFolders?: readonly string[];
@@ -133,6 +144,11 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
     courses: withLinkedCourses(input.registryCourses, input.linkedCourses ?? []),
   });
   const members = input.routes.memberByFolder;
+  const trialChartIds = triedChartIds(input.charts, input.routes.triedFolders);
+  for (const id of input.outside ?? []) trialChartIds.add(id);
+  const sources = sourceFolders(input.charts, input.bemuseServerFolders ?? [], input.copy);
+  const registered = input.charts.filter((chart) => isRegistryChart(chart) && !trialChartIds.has(chart.id));
+  if (registered.length) sources.push({ label: REGISTRY_RELEASES_FOLDER, charts: registered });
   return {
     courseFolders: [
       // The Registry folder lists the difficulty tables and the courses added from the Registry.
@@ -144,9 +160,14 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       tables: input.tableFolders ?? tables,
       packages: registryRouteFolders(input.charts, members, 'package'),
       creators: registryRouteFolders(input.charts, members, 'artist'),
-      sources: sourceFolders(input.charts, input.bemuseServerFolders ?? [], input.copy),
-      courses: [...input.registryCourses, ...courseFiles, ...input.madeCourses],
-      trialChartIds: triedChartIds(input.charts, input.routes.triedFolders),
+      sources,
+      courses: [
+        ...input.registryCourses,
+        ...courseFiles,
+        ...input.madeCourses,
+        ...tables.filter((table) => table.courses?.length),
+      ],
+      trialChartIds,
       recentChartIds: input.recentChartIds,
       ...(input.recentPlays === undefined ? {} : { recentPlays: input.recentPlays }),
       ...(input.recentCourses === undefined ? {} : { recentCourses: input.recentCourses }),
@@ -183,13 +204,12 @@ function isRegistryChart(chart: LibraryChart): boolean {
 }
 
 /**
- * The Folders and servers folder of Added from: the local folders and the Bemuse servers, each a folder of their chart folders as the LR2 and
- * beatoraja screens list them. The Registry's releases are listed by Package and creator instead.
+ * Added from keeps the local directory tree and groups Bemuse charts by server. The Registry's releases are listed by Package and creator instead.
  */
 export function sourceFolders(
   charts: readonly LibraryChart[],
   bemuseServerFolders: readonly string[],
-  copy: Pick<PlayerCopy['selectCategories'], 'localSources' | 'bemuseSources'>,
+  copy: Pick<PlayerCopy['selectCategories'], 'localSources' | 'bemuseSources' | 'localTree'>,
 ): LibraryFolder[] {
   const local = charts.filter((chart) => !chart.bemuseServer && !isRegistryChart(chart));
   const bemuse = groupChartsByFolder(charts.filter((chart) => chart.bemuseServer));
@@ -200,7 +220,48 @@ export function sourceFolders(
   return [
     { label: copy.localSources, charts: [], folders: groupChartsByFolder(local) },
     { label: copy.bemuseSources, kind: 'bemuse-server', charts: [], folders: bemuse },
+    ...(local.some((chart) => chart.directoryLabel.includes('/'))
+      ? [{ label: copy.localTree, charts: [], folders: localTree(local) }]
+      : []),
   ];
+}
+
+const localOrder = new Intl.Collator('ja');
+
+/** Build from relative paths without walking the filesystem or recursing through an archive's directory depth. */
+function localTree(charts: readonly LibraryChart[]): LibraryFolder[] {
+  type Directory = { folder: LibraryFolder; children: Map<string, Directory>; files: LibraryChart[] };
+  const roots = new Map<string, Directory>();
+  const directories: Directory[] = [];
+  for (const chart of charts) {
+    const parts = chart.directoryLabel.split('/').filter((part) => part && part !== '.');
+    if (!parts.length) parts.push(chart.sourceLabel);
+    let children = roots;
+    let parent: Directory | undefined;
+    for (const label of parts) {
+      parent = children.get(label);
+      if (!parent) {
+        parent = { folder: { label, charts: [] }, children: new Map(), files: [] };
+        directories.push(parent);
+        children.set(label, parent);
+      }
+      children = parent.children;
+    }
+    parent!.files.push(chart);
+  }
+  const sorted = (children: Map<string, Directory>) =>
+    [...children.values()].map((node) => node.folder).sort((a, b) => localOrder.compare(a.label, b.label));
+  for (const { folder, children, files } of directories) {
+    const contents = sorted(children);
+    if (contents.length) folder.folders = contents;
+    if (!files.length) continue;
+    // A folder lists either subfolders or charts. Keep files beside subfolders reachable through ".".
+    const leaf = contents.length ? ({ label: '.', charts: files } as LibraryFolder) : folder;
+    if (leaf !== folder) contents.unshift(leaf);
+    leaf.charts = files;
+    leaf.chartNotes = new Map(files.map((chart) => [chart.id, chart.chartPath]));
+  }
+  return sorted(roots);
 }
 
 /** The charts of the releases only tried, which the library leaves out. A catalog's row is always in it. */

@@ -1,3 +1,6 @@
+import { localOnly } from '../local-only.ts';
+import { reviewCourse } from '../ui/course-start-dialog.ts';
+import { parseRegistryChartRowId, registryChartRowId } from '../services/registry-catalog-charts.ts';
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
 import { ChartSummaries } from '../services/chart-summaries.ts';
@@ -507,6 +510,7 @@ export class PlayApp {
       setStatus: (text) => this.status.set(text),
       showMissingCourseStages: (course) =>
         showMissingCourseStages(course, (missing) => this.library.findMissingCourseStages(missing)),
+      reviewCourse: (course) => (this.router.current?.identity.family === 'built-in' ? reviewCourse(course) : true),
       showCourseLoadFailure: (failure, retry) => this.showCourseLoadFailure(failure, retry),
       startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
       showSelect: () => this.showSelect(),
@@ -662,7 +666,18 @@ export class PlayApp {
       openTableChart: (choice, pick) => openTableChartDialog(choice, pick),
       offerLibraryAdd: (chart) => {
         const offer = chart && libraryAddOffer(chart, this.library, pageRegistryOrigin());
-        this.libraryAddPanel.show(offer && { ...offer, ...this.releasePickOf(chart) });
+        if (!offer) {
+          const ref = chart && parseRegistryChartRowId(chart.id);
+          const { membership, explore } = this.library;
+          return this.libraryAddPanel.show(
+            chart && ref && membership.canExclude(chart.id)
+              ? { id: chart.id, ref, title: chart.title, explore, membership }
+              : undefined,
+          );
+        }
+        const { issuer, releaseId, chartId } = offer.ref;
+        const id = registryChartRowId(issuer, releaseId, chartId);
+        this.libraryAddPanel.show({ ...offer, ...this.releasePickOf(chart), id, explore: this.library.explore });
       },
       offerRegistryCourse: (course) =>
         this.registryCoursePanel.show(course && this.library.registryCourses.offerOf(course)),
@@ -911,7 +926,7 @@ export class PlayApp {
       startRefresh = resolve;
     });
     const initialSelectReady = Promise.allSettled([
-      this.library.restoreStartupCache(),
+      localOnly ? Promise.resolve() : this.library.restoreStartupCache(),
       this.dropTarget.restoreFolder(refreshAfter),
     ]).then(async () => {
       await this.library
@@ -987,6 +1002,13 @@ export class PlayApp {
       }
     });
 
+    if (localOnly) {
+      this.library.setOffline(true);
+      return;
+    }
+    window.addEventListener('offline', () => this.library.setOffline(true));
+    window.addEventListener('online', () => this.library.setOffline(false));
+    if (navigator.onLine === false) this.library.setOffline(true);
     // Restore the remote library once the select screen is up. Local folders load independently.
     const libraryLoaded = this.library.autoLoad(
       window.location.href,
@@ -1135,6 +1157,7 @@ export class PlayApp {
     const courses = this.library.registryCourses;
     const issuer = registryOrigin(location.hostname);
     openLibraryAddDialog(request, {
+      membership: this.library.membership,
       subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
       addCourse: (course) => courses.add(issuer, course),
       hasCourse: (course) =>

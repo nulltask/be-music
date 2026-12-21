@@ -1,5 +1,6 @@
 // The releases the player picked for difficulty table charts several releases deliver, kept across visits (the select
 // list spec, §6.5). A pick names the Distribution, not the release, so a newer release of it stands for the chart too.
+import { libraryKey } from './library-owner.ts';
 import type { OfferedEntry } from './registry-offer.ts';
 
 /** `localStorage` key of the picks. */
@@ -23,26 +24,25 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** The picks, kept in `storage`; blocked storage keeps them for this visit only. */
 export class TableChartPicks {
+  private readonly storageKey = libraryKey(TABLE_CHART_PICKS_STORAGE_KEY);
   private readonly picks: Map<string, string>;
   private readonly storage: () => Store | undefined;
 
   public constructor(storage: () => Store | undefined = () => globalThis.localStorage) {
     this.storage = storage;
-    this.picks = parseTableChartPicks(this.attempt((store) => store.getItem(TABLE_CHART_PICKS_STORAGE_KEY)));
+    this.picks = parseTableChartPicks(this.attempt((store) => store.getItem(this.storageKey)));
   }
 
   /** The one of `entries` that stands for the chart `key`: the only one, else the one picked, if it is still there. */
   public of(key: string, entries: readonly OfferedEntry[]): OfferedEntry | undefined {
-    if (entries.length === 1) return entries[0];
     const pick = this.picks.get(key);
-    return pick === undefined ? undefined : entries.find((entry) => tableChartPickOf(entry) === pick);
+    if (pick !== undefined) return entries.find((entry) => tableChartPickOf(entry) === pick);
+    return entries.length === 1 ? entries[0] : undefined;
   }
 
   public set(key: string, entry: OfferedEntry): void {
     this.picks.set(key, tableChartPickOf(entry));
-    this.attempt((store) =>
-      store.setItem(TABLE_CHART_PICKS_STORAGE_KEY, JSON.stringify(Object.fromEntries(this.picks))),
-    );
+    this.attempt((store) => store.setItem(this.storageKey, JSON.stringify(Object.fromEntries(this.picks))));
   }
 
   private attempt<T>(use: (store: Store) => T): T | undefined {

@@ -63,8 +63,23 @@ export async function handlePlayerSettings(
   now = Date.now(),
 ): Promise<Response> {
   const device = deviceId(request);
+  // The session determines the key. The header only rejects writes from a page opened under a different session.
+  const owner = request.headers.get('be-music-library-owner');
+  if (owner !== null && owner !== (subject ? 'account-' + encodeURIComponent(subject) : 'guest')) {
+    return json({ error: 'session-changed' }, 409, device.id);
+  }
+  const paths =
+    owner === null
+      ? keys(device.id, subject)
+      : [subject ? accountKey(subject) + '/library' : deviceKey(device.id) + '/guest'];
   if (request.method === 'GET') {
-    const chosen = latest((await snapshots(bucket, keys(device.id, subject))).map((entry) => entry.document));
+    let chosen = latest((await snapshots(bucket, paths)).map((entry) => entry.document));
+    if (!chosen && owner !== null) {
+      // Read the previous settings once, without copying another player's marks from a shared browser.
+      const [previous] = await snapshots(bucket, [subject ? accountKey(subject) : deviceKey(device.id)]);
+      chosen = previous?.document;
+      if (chosen && !subject) delete chosen.settings.favorites;
+    }
     return json(chosen ?? null, chosen ? 200 : 204, device.id);
   }
   if (request.method !== 'PUT' && request.method !== 'DELETE') {
@@ -88,7 +103,7 @@ export async function handlePlayerSettings(
   if (!incoming) return json({ error: 'document' }, 400, device.id);
   const deletion = request.method === 'DELETE';
   if (!deletion && incoming.deleted) return json({ error: 'document' }, 400, device.id);
-  const stored = await storeNewer(bucket, keys(device.id, subject), incoming, deletion);
+  const stored = await storeNewer(bucket, paths, incoming, deletion);
   if (!stored) return json({ error: 'conflict' }, 409, device.id);
   return json(stored, 200, device.id);
 }

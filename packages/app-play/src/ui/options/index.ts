@@ -136,6 +136,8 @@ export interface OptionsDialogDeps {
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'explore'
+    | 'tableCharts'
     | 'refreshRegistryLibrary'
   >;
   /** The records service, whose best records "Clear best records" empties. */
@@ -235,6 +237,8 @@ export class OptionsDialog {
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'explore'
+    | 'tableCharts'
     | 'refreshRegistryLibrary'
   >;
   public readonly records: Pick<RecordsService, 'chartBestRecords'>;

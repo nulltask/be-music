@@ -102,6 +102,8 @@ export default defineConfig(({ mode }) => {
         // The preview answers with `X-Robots-Tag: noindex` (src/app.ts): parts of it are open to anyone.
         REGISTRY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),
         PUBLIC_ORIGIN: bindings.text(publicOrigin),
+        DISCOVERY_STARTER_CHARTS: bindings.text(process.env.DISCOVERY_STARTER_CHARTS ?? ''),
+        DISCOVERY_EVENT_PACKAGES: bindings.text(process.env.DISCOVERY_EVENT_PACKAGES ?? ''),
         ...(contentHost === undefined ? {} : { USER_CONTENT_ORIGIN: bindings.text(`https://${contentHost}`) }),
         OIDC_CLIENT_ID: bindings.text('registry'),
         // The site whose cookie carries the shared sign-in state (docs/adr/0050-shared-sign-in-state.md). workers.dev

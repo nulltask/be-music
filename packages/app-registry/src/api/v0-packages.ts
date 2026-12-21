@@ -24,7 +24,13 @@ import { Problem } from '../http/problem.ts';
 import { parseSearchQuery } from '../publishers/publishers.ts';
 import { etagMatches } from '../releases/delivery.ts';
 import { libraryReasons } from '../library/contains.ts';
-import { listSubscriptions, parseSubscriptionTarget, subscribe, unsubscribe } from '../library/subscriptions.ts';
+import {
+  subscriptionRevision,
+  listSubscriptions,
+  parseSubscriptionTarget,
+  subscribe,
+  unsubscribe,
+} from '../library/subscriptions.ts';
 import { computeManifestDigest } from '@be-music/registry-schema';
 import { privateJSON, uuidParam } from './v0.ts';
 import { deliverOutbox } from './v0-releases.ts';
@@ -159,17 +165,29 @@ export function mountPackageRoutes(v0: Hono<AppEnv>): void {
     return privateJSON(c, { reasons: await libraryReasons(libraryContext(c), actor.sub, target) });
   });
 
+  v0.get('/me/subscriptions/:type/:id', async (c) => {
+    const actor = await requireAccount(c);
+    const { kind, id } = subscriptionParams(c);
+    return privateJSON(c, { revision: await subscriptionRevision(libraryContext(c), actor.sub, kind, id) });
+  });
+
   v0.put('/me/subscriptions/:type/:id', async (c) => {
     const actor = await requireAccount(c);
     const { kind, id } = subscriptionParams(c);
-    const { subscription, created } = await subscribe(libraryContext(c), actor.sub, kind, id);
+    const { subscription, created } = await subscribe(
+      libraryContext(c),
+      actor.sub,
+      kind,
+      id,
+      c.req.header('be-music-subscription-revision'),
+    );
     return privateJSON(c, subscription, created ? 201 : 200);
   });
 
   v0.delete('/me/subscriptions/:type/:id', async (c) => {
     const actor = await requireAccount(c);
     const { kind, id } = subscriptionParams(c);
-    await unsubscribe(libraryContext(c), actor.sub, kind, id);
+    await unsubscribe(libraryContext(c), actor.sub, kind, id, c.req.header('be-music-subscription-revision'));
     return c.body(null, 204);
   });
 }

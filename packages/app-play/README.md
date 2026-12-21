@@ -6,6 +6,50 @@ The private Vite player application that wires folder/ZIP drops, LR2/beatoraja t
 
 See the [Browser player implementation notes](../../docs/player-browser.md).
 
+## Finding Registry charts
+
+The built-in select screen remembers the folder, cursor and sort for each key filter. Type a title to search the library and the Registry. Local results remain available if the Registry takes longer than 15 seconds.
+
+Select a Registry chart outside your library and open **Add to library**. Choose **Not interested** to hide that chart from new releases. You can still find it by searching or opening its package. Select it again to undo the choice.
+
+Under **Options → Catalogs**, you can restore all hidden charts or turn off discovery. Turning it off stops automatic requests for new releases and public packages. Search and library updates still use the network. These preferences apply to this browser.
+
+On the built-in select screen, press **F9** to add or remove a favorite. Marking a fixed course leaves its stages alone. A favorite does not add a chart to your library. Press **F10** outside search to switch between music and courses when courses are available. From a difficulty table, F10 opens its courses when available. Press F10 again to return to the table. The player remembers each view’s position and sort for each key filter. Before you start a fixed course with online stages or different key modes, review the stage list and rules.
+
+When adding a package, artist or team, choose **Keep only in its folder on this browser** to play its catalog charts from **Added from** without listing them in Library or Level. A second subscription can still include the same chart. You can also exclude a single chart from the library and restore it from its source folder.
+
+In **Options → Catalogs**, you can limit difficulty tables to playable charts for this session. The counts include charts with several releases to choose from and show the full total. The player can still look up hidden entries as you browse each level. When the browser reports that it is offline, charts that require a download cannot start. Adding a chart or marking a favorite does not download it.
+
+Recent charts and courses are separate for each account and the browser’s guest. The player keeps the old shared history without displaying it. See [ADR 0066](../../docs/adr/0066-library-owner.md).
+
+Under **Records → Packages**, choose a package, lamp and level. For example, **NO PLAY → 12** lists unplayed level 12 charts. Each chart shows how many charts you have played in that package out of the total included in the library. Under **Added from → Folders and servers**, **Local** groups charts by their top folder. **By directory** preserves subfolders and relative paths. A dot (`.`) lists files directly inside a directory that also contains subfolders.
+
+To stop account sync, Registry search and catalog updates, enable **Local only on this browser** under **Options → Library → Catalogs** and reload. Play uses separate history and favorites shared by users of this browser profile in local mode. The setting survives a settings reset. Turn it off and reload to return to your account. The page and its static assets may still load from the network.
+
+### Discovery and folder filters
+
+Set the lower and upper limits for Your Level in Options → Library → Catalogs. Leave them blank to group charts by level. By Year groups loaded releases by their UTC publication year on Registry and puts missing dates under Unknown. Events shows designated public packages. Open the new release or package list to load more entries. Refresh returns both lists to their first page.
+
+On the native HTML select screen, filter the open folder by text, source or playability. Filtering pauses automatic paging. Switching to global search carries over only the search text.
+
+### Offline copies
+
+Open **Options → Library → Local folders** and choose a local folder to copy. Select only a folder whose entire contents you want to store. Confirm **Copy all files** to save a snapshot in the browser’s origin private file system (OPFS). Anyone using this browser profile can open it. This requires the directory picker and OPFS. You can cancel during the copy.
+
+On a later visit, choose **List copies → Verify and open**. The player reads each saved file and checks its size and SHA-256 before opening the folder. These checks cover the bytes copied, not whether the original chart named all required assets correctly. If verification fails or the browser evicts the files, copy the original folder again. **Delete copy** leaves the original untouched. Reload to remove charts already open. This feature does not store Registry or Bemuse downloads.
+
+### Controller shortcuts
+
+On the built-in screen with a 1P gamepad, use the turntable or D-pad to move, key 1 to open, key 2 to return, key 3 to toggle a favorite and key 5 to switch between music and courses. Key 2 also cancels a pending Registry download. In course review and retry dialogs, use key 1 to confirm and key 2 to go back. LR2 and beatoraja retain their own lane mappings. After a chart’s lamp changes, returning to Records follows the same chart into its new lamp folder when possible.
+
+### Selection performance
+
+When you open or drop a folder with more than 128 charts, Play lists the files first, then parses the first 32 charts and opens the selection screen. You can play these charts while the rest load. Play keeps their relative paths and switches to the complete collection after parsing. A folder with a replay loads in full before playback.
+
+On 2026-12-21, we ran `select-large-library.browser.test.ts` on an Apple M5 with macOS 27.3, headless Chromium 160.0.8195.19 and Node.js 26.13.1. The test warmed a list of 30,000 local charts in memory and generated 100,000 Registry IDs. It supplied two pages of 50 rows and simulated a stalled request. All 500 cursor moves reached the expected chart. Dispatch to frame data took less than 0.1 ms at p95 and 15.9 ms at most. For another 100 moves with two catalog updates that reversed the incoming chart order, the test mounted the standard Lit list and checked that each selected row was visible after two animation frames. This took 34.0 ms at p95 and 49.1 ms at most. This estimate falls within the 50 ms target. It excludes device input, physical display latency, real network requests and initial indexing.
+
+Registry and Bemuse tests use fixtures. This run did not verify deployed services, distribution rights, offline downloads or browsers other than Chromium.
+
 ## Usage
 
 Start the player from the repository root:

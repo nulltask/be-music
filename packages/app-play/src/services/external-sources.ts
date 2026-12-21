@@ -1,3 +1,5 @@
+import { checkExternalURL } from './external-url.ts';
+export { checkExternalURL, isPrivateHost, type ExternalURLProblem } from './external-url.ts';
 // External sources (docs/registry-spec.md §3.5, §6.4): native catalogs and manifests the player reads from other
 // hosts, kept like the Bemuse servers and difficulty tables in the Options settings document, which syncs them per
 // account. The Registry never fetches them and keeps no record of them. The player fetches them directly, and through
@@ -16,74 +18,11 @@ export const MAX_EXTERNAL_SOURCES = 50;
 export const EXTERNAL_DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
 /** How long one external document may take. */
 export const EXTERNAL_FETCH_TIMEOUT_MS = 15_000;
-const MAX_URL_LENGTH = 2000;
 
 /** A registered external source: a native catalog, followed like a subscription, or one Release's manifest. */
 export interface ExternalSource {
   url: string;
   kind: 'catalog' | 'manifest';
-}
-
-/** Why a URL cannot be registered. */
-export type ExternalURLProblem = 'invalid' | 'not-https' | 'credentials' | 'private-host' | 'secret';
-
-/** Query parameters that carry a secret: a URL with one would spread it to every synced browser. */
-const SECRET_PARAMETERS =
-  /^(?:access[-_]?token|token|auth|authorization|api[-_]?key|key|secret|password|passwd|sig|signature|x-amz-signature|x-amz-credential|x-goog-signature|x-goog-credential|session)$/i;
-
-function isPrivateIPv4(host: string): boolean {
-  const parts = host.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
-  const [a, b] = parts as [number, number, number, number];
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
-}
-
-/** Whether a host names this machine, the local network or a reserved address, rather than a public server. */
-export function isPrivateHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, '');
-  if (host.startsWith('[')) {
-    // Every IPv6 literal: loopback, link-local and unique-local ones are private, and public servers use names.
-    return true;
-  }
-  if (/^\d+(?:\.\d+){3}$/.test(host)) return isPrivateIPv4(host);
-  if (/^[\d.]+$/.test(host) || /^0x/i.test(host)) return true;
-  if (!host.includes('.')) return true;
-  return /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|test|example|invalid|home\.arpa)$/.test(host);
-}
-
-/**
- * The URL as it is registered: HTTPS on a public host, without credentials, a fragment or a secret in its query; or
- * why it cannot be.
- */
-export function checkExternalURL(
-  input: string,
-): { ok: true; url: string } | { ok: false; problem: ExternalURLProblem } {
-  const text = input.trim();
-  if (text === '' || text.length > MAX_URL_LENGTH) return { ok: false, problem: 'invalid' };
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return { ok: false, problem: 'invalid' };
-  }
-  if (url.protocol !== 'https:') return { ok: false, problem: 'not-https' };
-  if (url.username !== '' || url.password !== '') return { ok: false, problem: 'credentials' };
-  if (isPrivateHost(url.hostname)) return { ok: false, problem: 'private-host' };
-  for (const name of url.searchParams.keys()) {
-    if (SECRET_PARAMETERS.test(name)) return { ok: false, problem: 'secret' };
-  }
-  url.hash = '';
-  return { ok: true, url: url.href };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -173,11 +112,21 @@ export function limitedFetch(
   return async (url, init = {}) => {
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-    const response = await base(url, { ...init, credentials: 'omit', signal });
+    const headers = new Headers(init.headers);
+    headers.delete('authorization');
+    headers.delete('proxy-authorization');
+    const response = await base(url, {
+      ...init,
+      headers,
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal,
+    });
     const declared = Number(response.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > maxBytes) {
       await response.body?.cancel();
-      throw new Error(`${url} is larger than ${maxBytes} bytes`);
+      throw new Error(`External document is larger than ${maxBytes} bytes`);
     }
     if (response.body === null) return response;
     const reader = response.body.getReader();
@@ -189,7 +138,7 @@ export function limitedFetch(
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel();
-        throw new Error(`${url} is larger than ${maxBytes} bytes`);
+        throw new Error(`External document is larger than ${maxBytes} bytes`);
       }
       chunks.push(value);
     }
@@ -218,6 +167,9 @@ export async function detectExternalSource(
   url: string,
   options: { fetch?: Fetch; pageHref?: string; signal?: AbortSignal } = {},
 ): Promise<DetectedSource> {
+  const checked = checkExternalURL(url);
+  if (!checked.ok) throw new Error('Invalid external source URL.');
+  url = checked.url;
   const fetcher = createBemuseFetcher({
     fetch: limitedFetch(options.fetch ?? ((input, init) => globalThis.fetch(input, init))),
     ...(options.pageHref === undefined ? {} : { pageHref: options.pageHref }),

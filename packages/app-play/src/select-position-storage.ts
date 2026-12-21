@@ -1,6 +1,7 @@
 // The select screen's position kept across visits: the open folders, the cursor and the bar under it, so the next visit
-// opens where the player left. Only the position is kept; the search, the favourites and the list options are not.
-import type { BrowseSnapshot } from '@be-music/player-scene-model';
+// opens where the player left. Other key filters and views keep their sort. Searches and favourites stay out of the position.
+import { libraryKey } from './services/library-owner.ts';
+import { KEYS_FILTER_CYCLE, SORT_CYCLE, isScoreboardSort, type BrowseSnapshot } from '@be-music/player-scene-model';
 
 /** `localStorage` key of the select screen's position on the last visit. */
 export const SELECT_POSITION_STORAGE_KEY = 'be-music.select-position';
@@ -11,7 +12,12 @@ export const SELECT_POSITION_STORAGE_KEY = 'be-music.select-position';
  */
 export function selectPositionOf(snapshot: BrowseSnapshot | undefined): BrowseSnapshot | undefined {
   if (snapshot?.focusKey === undefined) return undefined;
-  return { folderPath: [...snapshot.folderPath], cursors: [...snapshot.cursors], focusKey: snapshot.focusKey };
+  return {
+    folderPath: [...snapshot.folderPath],
+    cursors: [...snapshot.cursors],
+    focusKey: snapshot.focusKey,
+    ...otherPositions(snapshot.keyPositions),
+  };
 }
 
 /** A stored position, or `undefined` when it is missing or not one. */
@@ -23,6 +29,33 @@ export function parseStoredSelectPosition(raw: string | null | undefined): Brows
   } catch {
     return undefined;
   }
+  const place = parsePosition(value);
+  if (!place) return undefined;
+  return { ...place, ...otherPositions((value as Record<string, unknown>).keyPositions) };
+}
+
+function otherPositions(saved: unknown): Pick<BrowseSnapshot, 'keyPositions'> {
+  if (!Array.isArray(saved)) return {};
+  const keyPositions = saved.slice(0, 2 * KEYS_FILTER_CYCLE.length).flatMap((item: unknown) => {
+    const place = parsePosition(item);
+    const list = (item as BrowseSnapshot | null)?.list;
+    const keysFilter = list?.keysFilter;
+    const sort = list?.sort;
+    if (
+      !place ||
+      !keysFilter ||
+      !KEYS_FILTER_CYCLE.includes(keysFilter) ||
+      !sort ||
+      (!SORT_CYCLE.includes(sort) && !isScoreboardSort(sort))
+    )
+      return [];
+    const courseView = (item as { courseView?: unknown }).courseView === true;
+    return [{ ...place, ...(courseView ? { courseView: true as const } : {}), list: { keysFilter, sort } }];
+  });
+  return keyPositions.length ? { keyPositions } : {};
+}
+
+function parsePosition(value: unknown): BrowseSnapshot | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const { folderPath, cursors, focusKey } = value as Record<string, unknown>;
   if (!Array.isArray(folderPath) || !folderPath.every((label) => typeof label === 'string')) return undefined;
@@ -42,7 +75,7 @@ export function readStoredSelectPosition(
   storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
 ): BrowseSnapshot | undefined {
   try {
-    return parseStoredSelectPosition(storage?.getItem(SELECT_POSITION_STORAGE_KEY));
+    return parseStoredSelectPosition(storage?.getItem(libraryKey(SELECT_POSITION_STORAGE_KEY)));
   } catch {
     return undefined;
   }
@@ -56,7 +89,7 @@ export function storeSelectPosition(
   const position = selectPositionOf(snapshot);
   if (position === undefined) return;
   try {
-    storage?.setItem(SELECT_POSITION_STORAGE_KEY, JSON.stringify(position));
+    storage?.setItem(libraryKey(SELECT_POSITION_STORAGE_KEY), JSON.stringify(position));
   } catch {
     // Private windows / blocked storage: the next visit opens at the top.
   }

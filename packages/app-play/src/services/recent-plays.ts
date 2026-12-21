@@ -3,6 +3,7 @@
 // so Recent still says what was played once the chart can no longer be reached: its dropped folder is gone, or its
 // Registry release is no longer delivered.
 
+import { recentDatabase } from './library-owner.ts';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
@@ -15,7 +16,7 @@ import {
 export const RECENT_PLAYS_LIMIT = 200;
 
 const STORE_VERSION = 0;
-const DB_NAME = 'be-music-recent-plays';
+
 const DB_VERSION = 1;
 /** The charts, and the courses (`recent-courses.ts`). */
 const STORE_NAMES = ['plays', 'courses'] as const;
@@ -140,8 +141,10 @@ export interface RecentPlayStore {
 }
 
 function openDatabase(): Promise<IDBDatabase> {
+  const name = recentDatabase();
+  if (!name) return Promise.reject(new Error('No verified owner for recent plays.'));
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(name, DB_VERSION);
     request.onupgradeneeded = () => {
       for (const name of STORE_NAMES) {
         if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
@@ -177,11 +180,11 @@ export function runRecentPlays<T>(
 
 export const indexedDBRecentPlayStore: RecentPlayStore = {
   async readAll() {
-    if (typeof indexedDB === 'undefined') return [];
+    if (typeof indexedDB === 'undefined' || !recentDatabase()) return [];
     return parseRecentPlays(await runRecentPlays<unknown[]>('plays', 'readonly', (store) => store.getAll()));
   },
   async save(play, dropped) {
-    if (typeof indexedDB === 'undefined') return;
+    if (typeof indexedDB === 'undefined' || !recentDatabase()) return;
     await runRecentPlays('plays', 'readwrite', (store) => {
       for (const id of dropped) store.delete(id);
       return store.put(serializeRecentPlay(play), play.id);

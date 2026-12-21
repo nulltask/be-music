@@ -93,6 +93,31 @@ export const screenStyles: CSSResultGroup = [
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .folder-filters {
+      font-size: 13px;
+      max-height: 35%;
+      overflow: auto;
+    }
+    .folder-filters summary {
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    .folder-filters fieldset {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: 8px;
+      padding: 6px 0;
+      border: none;
+      min-width: 0;
+    }
+    .folder-filters label {
+      min-width: 0;
+    }
+    .folder-filters input:not([type='checkbox']) {
+      display: block;
+      width: min(12rem, 100%);
+    }
     .select-filters > summary {
       display: none;
     }
