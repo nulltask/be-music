@@ -17,3 +17,5 @@ A browse state can retain visible entry keys during a catalog refresh. Sorting, 
 Add discovery folders and a FolderFilter that limits matches to loaded entries and suspends automatic paging until cleared.
 
 Filter folders by inclusive initial BPM and note count ranges.
+
+Group matches from registered sources and tables after library results and before recent plays. Filter folders by recorded clear lamp and DJ level.
