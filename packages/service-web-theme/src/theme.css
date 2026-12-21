@@ -77,3 +77,31 @@ header nav :is(a, button).btn:active {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 0C10 0 0 10 0 50s10 50 50 50 50-10 50-50S90 0 50 0Z'/%3E%3C/svg%3E")
     center / 100% 100% no-repeat;
 }
+
+/* A page change in the Registry slides the header's current-link underlines (`data-nav-underline`, app-registry's
+   layout.ts) sideways from the old link to the new one. Both pages opt in to the cross-document view transition. The
+   page itself takes no part in it: it swaps at once as before, and only the underlines move. Browsers without
+   cross-document view transitions change pages as before. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+:root {
+  view-transition-name: none;
+}
+
+[data-nav-underline='scope'] {
+  view-transition-name: registry-scope-underline;
+}
+
+[data-nav-underline='section'] {
+  view-transition-name: registry-section-underline;
+}
+
+::view-transition-group(registry-scope-underline),
+::view-transition-group(registry-section-underline) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
