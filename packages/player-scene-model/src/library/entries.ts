@@ -259,6 +259,7 @@ export interface LibraryRegistrySearch {
 
 /** The labels of the search results' parts and of the Registry's state. */
 export interface LibrarySearchLabels {
+  readonly external?: string;
   readonly recent: string;
   readonly registry: string;
   readonly registrySearching: string;
@@ -268,10 +269,11 @@ export interface LibrarySearchLabels {
 
 /**
  * A text search's results beyond the library on the built-in screen: the library's charts come first, then the charts
- * outside it the player played lately, then the Registry's. A chart is listed once, in the first part that has it.
+ * in registered folders, recent plays and Registry results. A chart is listed once, in the first part that has it.
  */
 export interface LibrarySearchSections {
-  /** The charts of {@link Library.charts} that are not in the library (tried): searched among the recent ones only. */
+  readonly external?: readonly LibraryChart[];
+  /** The charts of {@link Library.charts} that are not in the library (tried): searched through registered folders and recent plays. */
   readonly outside: ReadonlySet<string>;
   /** The charts outside the library played or opened lately, newest first. */
   readonly recent: readonly LibraryChart[];

@@ -76,6 +76,8 @@ describe('discover', () => {
     // An unlisted release is not listed.
     expect(titles).not.toContain('Disc Hidden');
     expect(rest.entries.find((entry: { title: string }) => entry.title === 'Disc First').releaseId).toBe(first.id);
+    await published('disc-ann', 'Another release');
+    expect((await registry.request(`/v0/discover/new?cursor=${page.nextCursor}`)).status).toBe(409);
     expect((await registry.request('/v0/discover/new?limit=0')).status).toBe(400);
     expect((await registry.request('/v0/discover/new?cursor=nope')).status).toBe(400);
   });
@@ -168,11 +170,14 @@ describe('discover', () => {
     } finally {
       delete env.DISCOVERY_EVENT_PACKAGES;
     }
+    await publishPackage('disc-another-unlisted', 'unlisted');
     const rest = await json(await registry.request(`/v0/discover/packages?cursor=${page.nextCursor}`));
     expect(rest.items.map((item: { id: string }) => item.id)).toEqual([first]);
     expect(rest.nextCursor).toBeNull();
     const catalog = await registry.request(new URL(page.items[0].catalogURL).pathname);
     expect((await json(catalog)).entries[0].releaseId).toBe(release.id);
+    await publishPackage('disc-third', 'public');
+    expect((await registry.request(`/v0/discover/packages?cursor=${page.nextCursor}`)).status).toBe(409);
     expect((await registry.request('/v0/discover/packages?cursor=nope')).status).toBe(400);
   });
 });

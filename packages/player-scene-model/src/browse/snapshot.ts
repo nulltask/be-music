@@ -1,3 +1,4 @@
+import { isClearLamp, _____RANK_LABELS } from '@be-music/player-engine/ruleset';
 import type { Library, LibraryFolder } from '../library/entries.ts';
 import { libraryEntryKey } from '../library/entries.ts';
 import { libraryRootFolders } from '../library/folders.ts';
@@ -221,6 +222,11 @@ function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRest
     typeof filter.text === 'string' &&
     typeof filter.source === 'string' &&
     typeof filter.playableOnly === 'boolean' &&
+    (filter.lamp === undefined || isClearLamp(filter.lamp)) &&
+    (filter.djLevel === undefined || _____RANK_LABELS.includes(filter.djLevel)) &&
+    [filter.minBPM, filter.maxBPM, filter.minNotes, filter.maxNotes].every(
+      (value) => value === undefined || (Number.isFinite(value) && value >= 0),
+    ) &&
     folder &&
     !folder.folders &&
     !folder.courses &&

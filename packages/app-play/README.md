@@ -30,7 +30,7 @@ To stop account sync, Registry search and catalog updates, enable **Local only o
 
 Set the lower and upper limits for Your Level in Options → Library → Catalogs. Leave them blank to group charts by level. By Year groups loaded releases by their UTC publication year on Registry and puts missing dates under Unknown. Events shows designated public packages. Open the new release or package list to load more entries. Refresh returns both lists to their first page.
 
-On the native HTML select screen, filter the open folder by text, source or playability. Filtering pauses automatic paging. Switching to global search carries over only the search text.
+On the native HTML select screen, filter the open folder by text, source, initial BPM, note count, DJ level, clear lamp or playability. Filtering pauses automatic paging. Switching to global search carries over only the search text.
 
 ### Offline copies
 

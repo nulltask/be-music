@@ -1,3 +1,5 @@
+import { beatorajaClearType } from '@be-music/player-engine/course';
+import { resolve____RankLabel, type ClearLamp, type ____RankLabel } from '@be-music/player-engine/ruleset';
 import type {
   Library,
   LibraryChart,
@@ -35,6 +37,12 @@ export interface FolderFilter {
   readonly text: string;
   readonly source: string;
   readonly playableOnly: boolean;
+  readonly lamp?: ClearLamp;
+  readonly djLevel?: ____RankLabel | undefined;
+  readonly minBPM?: number;
+  readonly maxBPM?: number;
+  readonly minNotes?: number;
+  readonly maxNotes?: number;
 }
 
 /**
@@ -138,7 +146,8 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     return memo.entries;
   }
   const listed = listEntriesAt(library, state.path, query, state.list);
-  const fresh = !query && state.folderFilter ? filterFolder(listed, state.folderFilter) : listed;
+  const fresh =
+    !query && state.folderFilter ? filterFolder(listed, state.folderFilter, library.chartFilterRecord) : listed;
   const entries = state.retainedOrder && !query ? retainOrder(fresh, state.retainedOrder) : fresh;
   ENTRIES_MEMO.set(state.path, {
     charts: library.charts,
@@ -156,13 +165,38 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
   return entries;
 }
 
-function filterFolder(entries: readonly LibraryEntry[], filter: FolderFilter): readonly LibraryEntry[] {
+function filterFolder(
+  entries: readonly LibraryEntry[],
+  filter: FolderFilter,
+  recordOf: Library['chartFilterRecord'],
+): readonly LibraryEntry[] {
   const text = filter.text.trim().toLowerCase();
   const source = filter.source.trim().toLowerCase();
+  const within = (value: number | undefined, min?: number, max?: number) =>
+    (min === undefined && max === undefined) ||
+    (value !== undefined &&
+      Number.isFinite(value) &&
+      (min === undefined || value >= min) &&
+      (max === undefined || value <= max));
   return entries.filter((entry) => {
     if (entry.kind !== 'chart') return entry.kind === 'folder' && entry.folder.kind === 'loading';
     const { chart } = entry;
+    if (filter.lamp || filter.djLevel) {
+      const score = recordOf?.(chart).score;
+      if (!score || (filter.lamp && score.clear !== beatorajaClearType(filter.lamp))) return false;
+      if (filter.djLevel) {
+        const notes = chart.catalogStats?.noteCount ?? score.notes ?? chart.totalNotes;
+        if (score.exscore === undefined || notes <= 0 || resolve____RankLabel(score.exscore, notes) !== filter.djLevel)
+          return false;
+      }
+    }
     return (
+      within(chart.catalogStats?.bpm?.initial ?? chart.bpm, filter.minBPM, filter.maxBPM) &&
+      within(
+        chart.catalogStats?.noteCount ?? (chart.totalNotes > 0 || !chart.availability ? chart.totalNotes : undefined),
+        filter.minNotes,
+        filter.maxNotes,
+      ) &&
       (!filter.playableOnly || canStartChart(chart)) &&
       (!source ||
         chart.sourceLabel.toLowerCase().includes(source) ||
@@ -306,6 +340,9 @@ function searchSectionEntries(
       return [entry];
     });
   const out: LibraryEntry[] = [];
+  const external = take(sections.external ?? [], true);
+  if (external.length)
+    out.push(sectionBar(sections.labels.external ?? 'Other sources and tables', 'section'), ...external);
   const recent = take(sections.recent, true);
   if (recent.length > 0) out.push(sectionBar(sections.labels.recent, 'section'), ...recent);
   const registry = sections.registry;
@@ -479,7 +516,19 @@ export function reduceBrowse(library: Library, state: BrowseState, command: Brow
       const folder = browseFolder(state);
       if (!folder || folder.folders || folder.courses || state.searchText) return { state, event: UNCHANGED };
       const filter = command.filter;
-      const folderFilter = filter && (filter.text || filter.source || filter.playableOnly) ? filter : undefined;
+      const folderFilter =
+        filter &&
+        (filter.text ||
+          filter.source ||
+          filter.playableOnly ||
+          filter.lamp ||
+          filter.djLevel ||
+          filter.minBPM !== undefined ||
+          filter.maxBPM !== undefined ||
+          filter.minNotes !== undefined ||
+          filter.maxNotes !== undefined)
+          ? filter
+          : undefined;
       const next = { ...state, folderFilter };
       const previous = focusedChart(library, state);
       const entries = browseEntries(library, next);

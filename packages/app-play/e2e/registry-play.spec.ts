@@ -55,6 +55,17 @@ test('a folder filter stays local until an explicit global search and clears on 
   await player.openPath(['Library']);
   const select = page.locator('[data-be-music-screen="select"]');
   await select.getByText('Filter this folder', { exact: true }).click();
+  await select.getByLabel('Clear lamp', { exact: true }).selectOption('HARD');
+  await select.getByLabel('DJ level', { exact: true }).selectOption('AAA');
+  await expect(select.getByRole('button', { name: /Mock First/ })).toHaveCount(0);
+  await select.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(select.getByLabel('DJ level', { exact: true })).toHaveValue('');
+  await expect(select.getByRole('button', { name: /Mock First/ })).toBeVisible();
+  await select.getByLabel('Minimum notes').fill('999999');
+  await select.getByLabel('Minimum notes').press('Tab');
+  await expect(select.getByRole('button', { name: /Mock First/ })).toHaveCount(0);
+  await select.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(select.getByLabel('Minimum notes')).toHaveValue('');
   await select.getByLabel('Source or folder name').fill('private-local-folder');
   await expect(select.getByRole('button', { name: /Mock First/ })).toHaveCount(0);
   await select.getByRole('button', { name: 'Clear filters' }).click();
@@ -267,7 +278,11 @@ test("an added Course stays in the Registry's course folder after a reload", SMO
 
 test('a folder-only Package remains playable from Added from across reloads', async ({ player, page }) => {
   const registry = await mockRegistry(page, { subscribed: true });
-  await player.open({}, { type: 'package', id: PACKAGE_ID }, { path: '/library/add' });
+  await player.open(
+    { 'be-music.built-in-skin': 'native', 'be-music.lang': 'en' },
+    { type: 'package', id: PACKAGE_ID },
+    { path: '/library/add' },
+  );
   const dialog = page.locator('dialog.library-add-dialog');
   const choice = dialog.getByRole('checkbox', { name: /only in its folder/ });
   await choice.check();
@@ -279,6 +294,12 @@ test('a folder-only Package remains playable from Added from across reloads', as
     (state) => state.scene.kind === 'select' && state.library.charts === CHARTS.length,
     'subscription',
   );
+  const select = page.locator('[data-be-music-screen="select"]');
+  const search = select.getByRole('searchbox', { name: 'Search charts' });
+  await search.fill('Mock');
+  await expect(select.getByText('Other sources and tables', { exact: true })).toBeVisible();
+  await expect(select.getByRole('button', { name: /Mock First/ })).toHaveCount(1);
+  await search.fill('');
   const folder = await player.openPath(['Added from', 'Packages', PACKAGE_NAME]);
   expect(folder.cursor?.bar?.title).toBe(FIRST.title);
   expect(registry.fileReads()).toBe(0);

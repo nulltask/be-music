@@ -461,6 +461,18 @@ describe('the categories as a library root', () => {
 });
 
 describe('buildLibrarySearchSections', () => {
+  test('includes nested registered folders once and leaves out unregistered discovery offers', () => {
+    const owned = makeChart('owned', 'Pack');
+    const outside = makeChart('trial', 'Pack');
+    const table = makeChart('table', 'Table');
+    const sections = buildLibrarySearchSections({
+      charts: [owned, outside],
+      trialChartIds: new Set(['trial']),
+      packages: [{ label: 'Pack', charts: [owned, outside] }],
+      tables: [{ label: 'Table', charts: [], folders: [{ label: 'Level', charts: [outside, table] }] }],
+    });
+    expect(sections.external).toEqual([outside, table]);
+  });
   test('lists the charts outside the library played lately, newest first, with the Registry search', () => {
     const inLibrary = makeChart('lib', 'Pack');
     const tried = makeChart('tried', 'Reg');
