@@ -138,3 +138,39 @@ test('shows a selected option off the offered cycle and sends a picked one', asy
   gauge.dispatchEvent(new Event('change'));
   expect(events).toEqual([['play-option-change', { key: 'gauge1P', value: 'HARD' }]]);
 });
+
+test('edits folder filters locally and sends only the query to global search', async () => {
+  const filter = { text: 'Song', source: 'Pack', playableOnly: false, lamp: 'HARD' as const, minBPM: 120 };
+  const { screen, events } = await mount(frame({ folderFilter: filter }));
+  const panel = screen.shadowRoot!.querySelector<HTMLDetailsElement>('.folder-filters')!;
+  panel.open = true;
+  screen.addEventListener('folder-filter-change', (event) =>
+    events.push(['folder-filter-change', (event as CustomEvent).detail]),
+  );
+  const [query, source] = panel.querySelectorAll<HTMLInputElement>('input:not([type])');
+  query!.value = '曲';
+  query!.dispatchEvent(new InputEvent('input', { isComposing: true }));
+  expect(events).toHaveLength(0);
+  query!.dispatchEvent(new CompositionEvent('compositionend'));
+  source!.value = 'Local';
+  source!.dispatchEvent(new InputEvent('input'));
+  const rank = panel.querySelector<HTMLSelectElement>('select[aria-label="DJ level"]')!;
+  rank.value = 'AAA';
+  rank.dispatchEvent(new Event('change'));
+  const bpm = panel.querySelector<HTMLInputElement>('input[type=number]')!;
+  bpm.value = '135.5';
+  bpm.dispatchEvent(new Event('change'));
+  panel.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+  const [reset, globalSearch] = panel.querySelectorAll('button');
+  globalSearch!.click();
+  reset!.click();
+  expect(events).toEqual([
+    ['folder-filter-change', { ...filter, text: '曲' }],
+    ['folder-filter-change', { ...filter, source: 'Local' }],
+    ['folder-filter-change', { ...filter, djLevel: 'AAA' }],
+    ['folder-filter-change', { ...filter, minBPM: 135.5 }],
+    ['folder-filter-change', { ...filter, playableOnly: true }],
+    ['search-change', { value: 'Song' }],
+    ['folder-filter-change', null],
+  ]);
+});
