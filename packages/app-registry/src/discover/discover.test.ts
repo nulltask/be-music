@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
 
+let env: Awaited<ReturnType<typeof startTestBindings>>['env'];
 let dispose: () => Promise<void>;
 let registry: ReturnType<typeof createTestRegistry>;
 let steps: ReturnType<typeof draftSteps>;
@@ -10,6 +11,7 @@ const key = () => `discover-${(keys += 1)}`;
 
 beforeAll(async () => {
   const bindings = await startTestBindings();
+  env = bindings.env;
   dispose = bindings.dispose;
   registry = createTestRegistry(bindings.env);
   steps = draftSteps(registry);
@@ -50,10 +52,26 @@ describe('discover', () => {
     expect(page.entries).toHaveLength(1);
     expect(page.entries[0]).toMatchObject({ releaseId: second.id, title: 'Disc Second' });
     expect(page.entries[0].charts.length).toBeGreaterThan(0);
+    expect(Object.keys(page.publicationYears)).toEqual([second.id]);
+    expect(page.publicationYears[second.id]).toBe(new Date(Number(page.nextCursor.split('.')[0])).getUTCFullYear());
+    expect(page.starterEntries).toEqual([]);
     expect(page.nextCursor).toEqual(expect.any(String));
 
     const rest = await json(await registry.request(`/v0/discover/new?cursor=${page.nextCursor}`));
     const titles = rest.entries.map((entry: { title: string }) => entry.title);
+    const pick = rest.entries.find((entry: { releaseId: string }) => entry.releaseId === first.id);
+    const selected = pick.charts[0].chartId;
+    env.DISCOVERY_STARTER_CHARTS = [pick.releaseId, pick.manifestDigest, selected].join(':');
+    try {
+      const reviewed = await json(await registry.request('/v0/discover/new?limit=1'));
+      expect(reviewed.entries[0].releaseId).toBe(second.id);
+      expect(reviewed.starterEntries).toMatchObject([{ releaseId: first.id, charts: [{ chartId: selected }] }]);
+      expect(reviewed.starterEntries[0].charts).toHaveLength(1);
+      env.DISCOVERY_STARTER_CHARTS = [pick.releaseId, '0'.repeat(64), selected].join(':');
+      expect((await json(await registry.request('/v0/discover/new?limit=1'))).starterEntries).toEqual([]);
+    } finally {
+      delete env.DISCOVERY_STARTER_CHARTS;
+    }
     expect(titles).toContain('Disc First');
     // An unlisted release is not listed.
     expect(titles).not.toContain('Disc Hidden');
@@ -61,6 +79,41 @@ describe('discover', () => {
     expect((await registry.request('/v0/discover/new?limit=0')).status).toBe(400);
     expect((await registry.request('/v0/discover/new?cursor=nope')).status).toBe(400);
   });
+
+  test('discover and track search omit unlisted, private and withdrawn releases', async () => {
+    const as = 'disc-visibility';
+    const visible = await published(as, 'Boundary Visible');
+    const hidden = await published(as, 'Boundary Hidden', 'unlisted');
+    const restricted = await published(as, 'Boundary Private', 'private');
+    const withdrawn = await published(as, 'Boundary Withdrawn');
+    const feed = await json(await registry.request('/v0/discover/new?limit=1'));
+    const entry = feed.entries[0];
+    expect(entry.releaseId).toBe(withdrawn.id);
+    env.DISCOVERY_STARTER_CHARTS = [entry.releaseId, entry.manifestDigest, entry.charts[0].chartId].join(':');
+    try {
+      expect((await json(await registry.request('/v0/discover/new'))).starterEntries).toHaveLength(1);
+      expect(
+        (
+          await registry.request('/v0/releases/' + withdrawn.id + '/yank', {
+            method: 'POST',
+            as,
+            json: { reason: 'withdrawn' },
+          })
+        ).status,
+      ).toBe(200);
+      for (const path of ['/v0/discover/new', '/v0/tracks?q=Boundary']) {
+        const response = await registry.request(path);
+        expect(response.status).toBe(200);
+        const data = await response.text();
+        expect(data).toContain(visible.id);
+        for (const rejected of [hidden, restricted, withdrawn]) expect(data).not.toContain(rejected.id);
+        expect(data).not.toMatch(/Boundary (Hidden|Private|Withdrawn)/);
+      }
+      expect((await json(await registry.request('/v0/discover/new'))).starterEntries).toEqual([]);
+    } finally {
+      delete env.DISCOVERY_STARTER_CHARTS;
+    }
+  }, 30000);
 
   test('lists the public Packages with their catalogs once published, page by page', async () => {
     const release = await published('disc-org', 'Disc Pack Song');
@@ -109,6 +162,12 @@ describe('discover', () => {
         catalogURL: expect.stringMatching(`/v0/catalogs/package/${second}$`),
       },
     ]);
+    env.DISCOVERY_EVENT_PACKAGES = second;
+    try {
+      expect((await json(await registry.request('/v0/discover/packages?limit=1'))).items[0].event).toBe(true);
+    } finally {
+      delete env.DISCOVERY_EVENT_PACKAGES;
+    }
     const rest = await json(await registry.request(`/v0/discover/packages?cursor=${page.nextCursor}`));
     expect(rest.items.map((item: { id: string }) => item.id)).toEqual([first]);
     expect(rest.nextCursor).toBeNull();

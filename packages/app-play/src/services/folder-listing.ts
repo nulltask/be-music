@@ -54,8 +54,14 @@ export async function listFolder(
   root: FolderDirectoryLike,
   onProgress?: (fileCount: number) => void,
   signal?: AbortSignal,
+  requireAllFiles = false,
 ): Promise<FolderListing> {
   signal?.throwIfAborted();
+  const checkName = (name: string) => {
+    if (requireAllFiles && (name.includes('\n') || name.includes('\\')))
+      throw new DOMException('Unsupported folder entry name', 'InvalidCharacterError');
+  };
+  checkName(root.name);
   const directories: Array<{ path: string; names: string[] }> = [];
   const charts: FolderChartStat[] = [];
   let fileCount = 0;
@@ -70,6 +76,7 @@ export async function listFolder(
     signal?.throwIfAborted();
     for await (const handle of directory.values()) {
       signal?.throwIfAborted();
+      checkName(handle.name);
       // A listing is one name per line.
       if (handle.name.includes('\n')) continue;
       if (handle.kind === 'directory') {

@@ -141,6 +141,13 @@
       "when": 1797600306833,
       "tag": "0019_chart_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797810566449,
+      "tag": "0020_subscription_revisions",
+      "breakpoints": true
     }
   ]
 }

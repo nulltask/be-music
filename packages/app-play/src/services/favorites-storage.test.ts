@@ -20,8 +20,8 @@ describe('favorites storage', () => {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (k: string, v: string) => void values.set(k, v),
     };
-    storeFavorites({ music: ['m'], charts: ['c'] }, storage);
-    expect(JSON.parse(values.get(FAVORITES_STORAGE_KEY)!)).toEqual({ music: ['m'], charts: ['c'] });
-    expect(readStoredFavorites(storage)).toEqual({ music: ['m'], charts: ['c'] });
+    storeFavorites({ music: ['m'], charts: ['c'], courses: ['dan'] }, storage);
+    expect(JSON.parse(values.get(FAVORITES_STORAGE_KEY)!)).toEqual({ music: ['m'], charts: ['c'], courses: ['dan'] });
+    expect(readStoredFavorites(storage)).toEqual({ music: ['m'], charts: ['c'], courses: ['dan'] });
   });
 });

@@ -602,6 +602,7 @@ describe('LibraryService kept random courses', () => {
       sources: [],
       charts: [],
       errors: [],
+      categories: { courses: [{ label: 'MY COURSES', charts: [], courses: [drawn] }] },
       courseFolders: [
         { label: 'MY COURSES', charts: [], courses: [drawn] },
         { label: 'MY DAN', charts: [], courses: [drawn] },
@@ -624,6 +625,7 @@ describe('LibraryService kept random courses', () => {
     first.remember();
     second.remember();
     expect(library.collection.courseFolders![0]!.courses).toEqual([drawn, first.course, second.course]);
+    expect(library.collection.categories?.courses?.[0]?.courses).toEqual([drawn, first.course, second.course]);
     expect(library.collection.courseFolders![1]!.courses).toEqual([drawn]);
     expect(drawn.definition.name).toBe('Random');
     expect(drawn.definition.release).toBe(true);
@@ -690,6 +692,24 @@ describe('the folder reload', () => {
     } as unknown as FileSystemEntry;
   }
   const bms = (title: string) => `#PLAYER 1\n#TITLE ${title}\n#BPM 120\n#00111:01\n`;
+
+  test('opens the first charts before completing a large folder and keeps their paths and ids', async () => {
+    const { library } = harness();
+    const files = Array.from({ length: 130 }, (_, i) => dropped('Pack/Set/' + i + '/chart.bms', bms('track ' + i)));
+    const readFiles = vi.fn(async () => files);
+    const onLoaded = vi.fn();
+    await library.processIncomingFiles(files, { readFiles, onLoaded });
+    const first = library.collection.charts;
+    expect(first).toHaveLength(32);
+    expect(first[0]?.chartPath).toBe('Pack/Set/0/chart.bms');
+    expect(onLoaded).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    expect(library.collection.charts).toHaveLength(130);
+    expect(library.collection.charts[0]?.id).toBe(first[0]?.id);
+    expect(readFiles).not.toHaveBeenCalled();
+    await library.refreshCharts();
+    expect(readFiles).toHaveBeenCalledTimes(1);
+  });
 
   test('walks a dropped folder again, so charts added on disk since show up', async () => {
     const { library, shown } = harness();

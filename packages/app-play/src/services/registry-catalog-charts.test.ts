@@ -1,3 +1,5 @@
+import { FetchStatusError } from './bemuse-fetch.ts';
+import { catalogEntryRoute, registryRouteFolders, releaseFolderOf } from './registry-folders.ts';
 import { computeChartFingerprint } from '@be-music/chart-model';
 import { parseBMSBytes } from '@be-music/chart-parser/core';
 import { md5HexOfBytes } from '@be-music/player-browser/collection';
@@ -8,6 +10,7 @@ import { libraryChartFingerprint } from './library-chart-fingerprint.ts';
 import {
   RegistryCatalogCharts,
   registryChartPathKeyOf,
+  registryDownloadRows,
   registryChartRowId,
   takeLoadedChart,
 } from './registry-catalog-charts.ts';
@@ -39,7 +42,7 @@ const entry: CatalogEntry = {
   charts: [summary],
 };
 
-test('lists chart summaries without downloading and loads only the activated chart once', async () => {
+function releaseReader() {
   const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
   const file = new File([bytes], 'a.bms');
   Object.defineProperty(file, 'webkitRelativePath', { value: `${folder}/${summary.sourcePath}` });
@@ -53,6 +56,96 @@ test('lists chart summaries without downloading and loads only the activated cha
     skipped: [],
     warnings: [],
   }));
+  return read;
+}
+
+const backup = { ...entry, manifestURL: issuer + '/other/manifest' };
+
+test('two current memberships share a row and retry a temporary outage once with the same release checks', async () => {
+  const read = releaseReader().mockRejectedValueOnce(new FetchStatusError('busy', 503));
+  const store = new RegistryCatalogCharts(read);
+  store.replace([
+    { issuer, entry },
+    { issuer, entry: backup },
+  ]);
+  expect(store.charts).toHaveLength(1);
+  await store.load(store.charts[0]!);
+  expect(read.mock.calls).toEqual([
+    [entry.manifestURL, expect.anything()],
+    [
+      backup.manifestURL,
+      expect.objectContaining({
+        expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
+      }),
+    ],
+  ]);
+});
+
+test('a refreshed URL replaces the old location without changing the selected row', async () => {
+  const read = releaseReader();
+  const store = new RegistryCatalogCharts(read);
+  store.replace([{ issuer, entry }]);
+  const row = store.charts[0]!;
+  store.replace([{ issuer, entry: backup }]);
+  await store.load(row);
+  expect(read).toHaveBeenCalledExactlyOnceWith(backup.manifestURL, expect.anything());
+});
+
+test.each([401, 403, 404, 410])('does not retry HTTP %i through another package', async (status) => {
+  const read = releaseReader().mockRejectedValueOnce(new FetchStatusError('denied', status));
+  const store = new RegistryCatalogCharts(read);
+  store.replace([
+    { issuer, entry },
+    { issuer, entry: backup },
+  ]);
+  await expect(store.load(store.charts[0]!)).rejects.toThrow('denied');
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { ...backup, manifestURL: 'https://other.example/manifest' },
+  { ...backup, manifestDigest: 'b'.repeat(64) },
+  { ...backup, trackId: 'different' },
+  { ...backup, charts: [{ ...summary, sha256: 'f'.repeat(64) }] },
+])('never substitutes a different issuer, edition or chart', async (other) => {
+  const read = releaseReader().mockRejectedValueOnce(new FetchStatusError('busy', 503));
+  const store = new RegistryCatalogCharts(read);
+  store.replace([
+    { issuer, entry },
+    { issuer, entry: other },
+  ]);
+  await expect(store.load(store.charts[0]!)).rejects.toThrow('busy');
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+test('a successful read arriving after withdrawal cannot install a playable source', async () => {
+  const store = new RegistryCatalogCharts(releaseReader());
+  store.replace([{ issuer, entry }]);
+  const row = store.charts[0]!;
+  const pending = store.load(row);
+  store.withdraw(new Map([[row.id, 'taken-down']]));
+  await expect(pending).rejects.toThrow('unavailable');
+  expect(store.needsLoading(row)).toBe(true);
+  expect(row.unavailableReason).toBe('taken-down');
+});
+
+test('a withdrawal during a request prevents retry and subsequent reads', async () => {
+  const read = releaseReader().mockRejectedValueOnce(new FetchStatusError('busy', 503));
+  const store = new RegistryCatalogCharts(read);
+  store.replace([
+    { issuer, entry },
+    { issuer, entry: backup },
+  ]);
+  const row = store.charts[0]!;
+  const pending = store.load(row);
+  store.withdraw(new Map([[row.id, 'taken-down']]));
+  await expect(pending).rejects.toThrow('busy');
+  await expect(store.load(row)).rejects.toThrow('unavailable');
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+test('lists chart summaries without downloading and loads only the activated chart once', async () => {
+  const read = releaseReader();
   const store = new RegistryCatalogCharts(read);
   expect(store.replace([{ issuer, entry }])).toBe(true);
   const chart = store.charts[0]!;
@@ -223,7 +316,12 @@ test('does not install a download from a removed catalog row that was later list
 });
 
 test('can read preview audio independently of the selected chart', async () => {
-  const media = { url: `${issuer}/preview.wav`, mediaType: 'audio/wav', size: bytes.length, sha256: summary.sha256 };
+  const media = {
+    url: 'https://cdn.example.com/preview.wav',
+    mediaType: 'audio/wav',
+    size: bytes.length,
+    sha256: summary.sha256,
+  };
   const read = vi.fn<typeof import('./registry-releases.ts').readRegistryReleaseFiles>();
   const fetchMock = vi.fn(async () => new Response(bytes));
   vi.stubGlobal('fetch', fetchMock);
@@ -235,7 +333,11 @@ test('can read preview audio independently of the selected chart', async () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(preview).toBeDefined();
     expect(await (preview as File).text()).toContain('#TITLE One');
-    expect(fetchMock).toHaveBeenCalledWith(media.url, { credentials: 'omit' });
+    expect(fetchMock).toHaveBeenCalledWith(media.url, {
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    });
     expect(read).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();
@@ -257,6 +359,15 @@ test('keeps a row id across manifest updates and lists a chart a release loaded 
   const loaded = { ...row, id: 'files:0:loaded', sourceId: 'files:0', chartPath: `${folder}/${summary.sourcePath}` };
   const other = { ...row, id: 'files:0:other', sourceId: 'files:0', chartPath: `${folder}/song/b.bms` };
   const local = { ...row, id: 'dir:local', sourceId: 'dir', chartPath: 'Pack/song/a.bms' };
+  const release = { folder, manifest: { issuer, releaseId: entry.releaseId, charts: [summary] } };
+  const collision = { folder, manifest: { ...release.manifest, releaseId: '118bcfe5-6800-7000-8000-000000000001' } };
+  const otherIssuer = { folder, manifest: { ...release.manifest, issuer: 'https://other.example' } };
+  expect(store.listedRowOf(loaded)).toBeUndefined();
+  for (const batch of [[collision], [otherIssuer], [release, collision]]) {
+    store.bindDownloads([loaded], ['files:0'], registryDownloadRows(batch));
+    expect(store.listedRowOf(loaded)).toBeUndefined();
+  }
+  store.bindDownloads([loaded, other, local], ['files:0'], registryDownloadRows([release]));
   expect(store.listedRowOf(loaded)).toBe(store.charts[0]);
   expect(store.listedRowOf(other)).toBeUndefined();
   expect(store.listedRowOf(local)).toBeUndefined();
@@ -351,4 +462,53 @@ test('marks a chart that needs what this player lacks as not supported', () => {
   const charts = [{ ...summary, requiredCapabilities: ['bms', 'holography'] }];
   store.replace([{ issuer, entry: { ...entry, charts } }]);
   expect(store.charts[0]?.availability).toBe('unsupported');
+});
+
+test('offline catalog rows recover their trial or subscribed state without reviving a withdrawn release', () => {
+  const charts = new RegistryCatalogCharts(vi.fn());
+  charts.offer({ packages: new Map(), newest: [{ issuer, entry }] });
+  const row = charts.offeredCharts().newest[0]!;
+  charts.setOffline(true);
+  expect(row).toMatchObject({ availability: 'unavailable', unavailableReason: 'offline' });
+  charts.withdraw(new Map([[row.id, 'taken-down']]));
+  expect(row.unavailableReason).toBe('taken-down');
+  charts.setOffline(false);
+  expect(row.unavailableReason).toBe('taken-down');
+  charts.withdraw(new Map());
+  expect(row.availability).toBe('trial');
+  charts.replace([{ issuer, entry }]);
+  charts.withdraw(new Map([[row.id, 'taken-down']]));
+  expect(row.unavailableReason).toBe('taken-down');
+  charts.withdraw(new Map());
+  charts.setOffline(true);
+  expect(row.unavailableReason).toBe('offline');
+  charts.setOffline(false);
+  expect(row.availability).toBe('online');
+  expect(row.unavailableReason).toBeUndefined();
+});
+
+test('keeps a fixed package edition and the same chart in a newer artist release distinct', () => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  const current = { ...entry, releaseId: '118bcfe5-6800-7000-8000-000000000001', manifestDigest: 'b'.repeat(64) };
+  store.replace([
+    { issuer, entry },
+    { issuer, entry: current },
+    { issuer, entry },
+  ]);
+  const [old, newer] = store.charts;
+  expect(store.charts).toHaveLength(2);
+  expect(old!.id).not.toBe(newer!.id);
+  const folder = releaseFolderOf(old!)!;
+  expect(releaseFolderOf(newer!)).toBe(folder);
+  const routes = new Map([
+    [
+      folder,
+      [
+        catalogEntryRoute({ type: 'package', name: 'Edition' }, issuer + ':' + entry.releaseId, entry, undefined),
+        catalogEntryRoute({ type: 'artist', name: 'Ann' }, issuer + ':' + current.releaseId, current, undefined),
+      ],
+    ],
+  ]);
+  expect(registryRouteFolders(store.charts, routes, 'package')[0]?.charts).toEqual([old]);
+  expect(registryRouteFolders(store.charts, routes, 'artist')[0]?.charts).toEqual([newer]);
 });

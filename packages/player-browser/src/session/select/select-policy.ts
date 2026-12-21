@@ -18,6 +18,10 @@
  */
 
 import {
+  browseEntries,
+  isScoreboardSort,
+  libraryEntryKey,
+  captureBrowse,
   createBrowseState,
   libraryRootFolders,
   restoreBrowse,
@@ -134,12 +138,95 @@ export function restoreSelectBrowse(
   snapshot: BrowseSnapshot,
   current: BrowseState,
   policy: SelectPolicy,
+  previous?: Library,
 ): BrowseRestore {
   const list = policy.listOptions === 'play-options' ? current.list : (snapshot.list ?? current.list);
-  return restoreBrowse(library, {
+  const restored = restoreBrowse(library, {
     searchText: current.searchText,
     favorites: current.favorites,
     ...snapshot,
     list,
   });
+  // Only a live catalog replacement keeps the current order. Explicit navigation uses the fresh list.
+  const { state } = restored;
+  const root = state.path[0]?.kind;
+  if (
+    !previous ||
+    policy.layout !== 'categories' ||
+    state.searchText ||
+    current.searchText ||
+    isScoreboardSort(list.sort) ||
+    !(root === 'explore' || root === 'library' || root === 'level' || root === 'origins') ||
+    current.path.length !== state.path.length ||
+    current.path.some((folder, i) => folder.label !== state.path[i]?.label)
+  )
+    return restored;
+  const retainedOrder = browseEntries(previous, current).map(libraryEntryKey);
+  const next = { ...state, retainedOrder };
+  const index = browseEntries(library, next).findIndex((entry) => libraryEntryKey(entry) === snapshot.focusKey);
+  const cursors = [...state.cursors];
+  if (index >= 0) cursors[state.path.length] = index;
+  return { ...restored, state: { ...next, cursors } };
+}
+
+/** Keep only positions. Restoring a key filter must not roll back favourites or restart a search. */
+export class KeyPositions {
+  private readonly places = new Map<string, NonNullable<BrowseSnapshot['keyPositions']>[number]>();
+
+  public constructor(saved?: BrowseSnapshot['keyPositions']) {
+    for (const place of saved ?? []) {
+      if (place.list?.keysFilter) this.places.set(this.key(place.list.keysFilter, !!place.courseView), place);
+    }
+  }
+
+  public snapshot(): Pick<BrowseSnapshot, 'keyPositions'> {
+    return this.places.size ? { keyPositions: [...this.places.values()] } : {};
+  }
+
+  private key(keys: KeysFilter, courses: boolean): string {
+    return (courses ? 'courses:' : 'music:') + keys;
+  }
+
+  public toggle(library: Library, current: BrowseState): BrowseSnapshot | undefined {
+    const courses = current.path[0]?.kind !== 'courses';
+    const roots = libraryRootFolders(library);
+    const index = roots.findIndex((folder) => folder.kind === (courses ? 'courses' : 'library'));
+    if (index < 0) return undefined;
+    const saved = this.switchTo(current.list.keysFilter, library, current, courses);
+    const target = roots[index]!;
+    const table = current.path[1];
+    if (courses && table?.kind === 'difficulty-table') {
+      const related =
+        target.folders?.findIndex((folder) => folder.kind === 'difficulty-table' && folder.label === table.label) ?? -1;
+      if (related >= 0 && saved?.folderPath[1] !== table.label) {
+        return {
+          folderPath: [target.label, table.label],
+          cursors: [index, related, 0],
+          ...(saved?.list ? { list: saved.list } : {}),
+        };
+      }
+    }
+    return saved ?? { folderPath: [target.label], cursors: [index, 0] };
+  }
+
+  public switchTo(
+    keys: KeysFilter,
+    library: Library,
+    current: BrowseState,
+    courses: boolean = current.path[0]?.kind === 'courses',
+  ): BrowseSnapshot | undefined {
+    const courseView = current.path[0]?.kind === 'courses';
+    const { folderPath, cursors, focusKey } = captureBrowse(library, current);
+    this.places.set(this.key(current.list.keysFilter, courseView), {
+      ...(courseView ? { courseView: true } : {}),
+      folderPath,
+      cursors,
+      ...(focusKey === undefined ? {} : { focusKey }),
+      list: current.list,
+    });
+    const target = this.key(keys, courses);
+    const saved = this.places.get(target);
+    this.places.delete(target);
+    return saved;
+  }
 }

@@ -64,10 +64,13 @@ export interface LibraryServiceOptions {
 }
 
 export interface LibraryLoadOrigin {
+  readonly registryRows?: ReadonlyMap<string, string | undefined>;
   /** Refreshes an active select screen without interrupting other scenes. */
   readonly startup?: boolean;
   readonly showLibraryRoot?: boolean;
   readonly entries?: readonly FileSystemEntry[];
+  /** Publish this subset while the first background refresh parses the full folder. */
+  firstBatch?: BrowserDroppedFile[];
   /** A direct folder drop can dismiss the initial prompt once its chart or skin content is recognized. */
   readonly droppedFolder?: { names: ReadonlySet<string>; onContent: () => void };
   readonly readFiles?: (signal?: AbortSignal) => Promise<BrowserDroppedFile[]>;

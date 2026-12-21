@@ -1165,6 +1165,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.effectiveControlKey({ '1P-start': ['tab'] }, '1P-start');
     },
   });
+  define('player-browser.createGamepadMenuInput', {
+    run: () => {
+      playerBrowserAPI.createGamepadMenuInput().stop();
+    },
+  });
   define('player-browser.resolveControlButtons', {
     run: () => {
       playerBrowserAPI.resolveControlButtons({ laneKeys: { beat: { '11': ['a'] } } });

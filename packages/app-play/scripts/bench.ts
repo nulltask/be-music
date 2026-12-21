@@ -1,3 +1,4 @@
+import { checkExternalURL, isPrivateHost } from '../src/services/external-url.ts';
 import { localized } from '../src/ui/localized.ts';
 import { playerServiceHeaderTemplate } from '../src/player-header.ts';
 
@@ -23,4 +24,13 @@ for (const [name, run] of [
   const accountStarted = performance.now();
   for (let index = 0; index < 10000; index++) run();
   console.log(JSON.stringify({ name, iterations: 10000, durationMs: performance.now() - accountStarted }));
+}
+
+for (const [name, run] of [
+  ['checkExternalURL', () => checkExternalURL('https://songs.example.com/index.json')],
+  ['isPrivateHost', () => isPrivateHost('192.168.1.2')],
+] as const) {
+  const start = performance.now();
+  for (let index = 0; index < 10000; index++) run();
+  console.log(JSON.stringify({ name, iterations: 10000, durationMs: performance.now() - start }));
 }

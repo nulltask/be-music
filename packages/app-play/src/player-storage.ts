@@ -1,3 +1,4 @@
+import { LOCAL_ONLY_KEY, visibleLibraryKey } from './services/library-owner.ts';
 // Storage data shared by settings services and the Options dialog; no UI dependencies.
 
 /** Prefix every `localStorage` key the player writes starts with. */
@@ -7,7 +8,10 @@ export const PLAYER_STORAGE_PREFIX = 'be-music.';
  * Stored keys "Reset settings" leaves alone: the best records are play data, not settings, and have their own
  * "Clear best records" button.
  */
-export const PLAYER_STORAGE_KEYS_KEPT_ON_RESET: readonly string[] = [`${PLAYER_STORAGE_PREFIX}chart-best-records`];
+export const PLAYER_STORAGE_KEYS_KEPT_ON_RESET: readonly string[] = [
+  LOCAL_ONLY_KEY,
+  `${PLAYER_STORAGE_PREFIX}chart-best-records`,
+];
 
 /** Minimal storage surface, so tests can hand in a stub and blocked storage can throw. */
 export interface PlayerStorage {
@@ -33,7 +37,12 @@ export function playerSettingKeys(storage: PlayerStorage | undefined = defaultSt
     if (!storage) return keys;
     for (let index = 0; index < storage.length; index++) {
       const key = storage.key(index);
-      if (key?.startsWith(PLAYER_STORAGE_PREFIX) && !PLAYER_STORAGE_KEYS_KEPT_ON_RESET.includes(key)) keys.push(key);
+      if (
+        key?.startsWith(PLAYER_STORAGE_PREFIX) &&
+        visibleLibraryKey(key) &&
+        !PLAYER_STORAGE_KEYS_KEPT_ON_RESET.includes(key)
+      )
+        keys.push(key);
     }
   } catch {
     // Blocked storage holds nothing to reset.

@@ -1,3 +1,5 @@
+import { LOCAL_ONLY_KEY } from '../../services/library-owner.ts';
+import { localOnly } from '../../local-only.ts';
 // The Options dialog's list of external sources, in the Library folder (docs/registry-spec.md §3.5): catalogs and
 // release manifests from other sites, each with a remove button, and a field that adds one. The field reads the URL
 // once to tell what it is. A Registry URL opens the follow dialog, and a Bemuse server joins the Bemuse servers.
@@ -26,7 +28,7 @@ export function mountExternalSourceManager(
     saveSettings,
     openLibraryAdd,
   }: {
-    library: Pick<LibraryService, 'loadBemuseServers' | 'refreshRegistryLibrary'>;
+    library: Pick<LibraryService, 'tableCharts' | 'explore' | 'loadBemuseServers' | 'refreshRegistryLibrary'>;
     setStatus: (text: string) => void;
     /** Publishes the settings, which carry the list to the player's other browsers. */
     saveSettings: () => void;
@@ -35,6 +37,7 @@ export function mountExternalSourceManager(
 ): void {
   let sources = readStoredExternalSources();
   let draft = '';
+  const discovery = discoverySettings(library.explore, update);
   let busy = false;
   /** The last outcome, shown under the field: the dialog has no status row of its own. */
   let message: { text: string; error: boolean } | undefined;
@@ -45,6 +48,7 @@ export function mountExternalSourceManager(
 
   const add = async (event: Event) => {
     event.preventDefault();
+    if (localOnly) return;
     const text = () => playerText().shell;
     const checked = checkExternalURL(draft);
     if (!checked.ok) {
@@ -107,9 +111,62 @@ export function mountExternalSourceManager(
     update();
   };
 
+  let requestedLocalMode = localOnly;
   function update(): void {
     render(
       html`
+        <section>
+          <label>
+            <input
+              type="checkbox"
+              .checked=${requestedLocalMode}
+              @change=${(event: Event) => {
+                const field = event.currentTarget as HTMLInputElement;
+                try {
+                  localStorage.setItem(LOCAL_ONLY_KEY, field.checked ? '1' : '0');
+                  requestedLocalMode = field.checked;
+                } catch {
+                  field.checked = requestedLocalMode;
+                  say(playerText().shell.localModeError, true);
+                }
+                update();
+              }}
+            />
+            ${localized('localMode')}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              .checked=${library.tableCharts.playableOnly}
+              @change=${(event: Event) => library.tableCharts.setPlayableOnly((event.currentTarget as HTMLInputElement).checked)}
+            />
+            ${localized('playableTables')}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              ?disabled=${localOnly}
+              .checked=${!localOnly && library.explore.visible}
+              @change=${(event: Event) => {
+                library.explore.setVisible((event.currentTarget as HTMLInputElement).checked);
+                update();
+              }}
+            />
+            ${localized('showDiscovery')}
+          </label>
+          ${discovery()}
+          <button
+            class="btn"
+            type="button"
+            @click=${() => {
+              library.explore.restoreAll();
+              say(playerText().shell.discoveryRestored);
+              update();
+            }}
+          >
+            ${localized('restoreDiscovery')}
+          </button>
+        </section>
         <section aria-labelledby="external-sources-heading">
           <h3 id="external-sources-heading">${localized('externalSources')}</h3>
           <p>${localized('externalSourcesHint')}</p>
@@ -140,12 +197,12 @@ export function mountExternalSourceManager(
               aria-label=${localized('externalSourceURL')}
               placeholder="https://"
               .value=${draft}
-              ?disabled=${busy}
+              ?disabled=${busy || localOnly}
               @input=${(event: Event) => {
                 draft = (event.target as HTMLInputElement).value;
               }}
             />
-            <button type="submit" class="btn" ?disabled=${busy}>${localized('addExternalSource')}</button>
+            <button type="submit" class="btn" ?disabled=${busy || localOnly}>${localized('addExternalSource')}</button>
           </form>
           ${
             message === undefined
@@ -161,4 +218,78 @@ export function mountExternalSourceManager(
   }
 
   update();
+}
+
+function discoverySettings(explore: LibraryService['explore'], update: () => void) {
+  let minLevel = explore.levelRange?.[0]?.toString() ?? '';
+  let maxLevel = explore.levelRange?.[1]?.toString() ?? '';
+  let invalidRange = false;
+  let refreshing = false;
+  let result: boolean | undefined;
+  return () =>
+    html` <fieldset ?disabled=${localOnly || !explore.visible}>
+      <legend>${localized('discoveryRange')}</legend>
+      <label
+        >${localized('discoveryMin')}<input
+          type="number"
+          step="any"
+          .value=${minLevel}
+          @input=${(e: Event) => {
+            minLevel = (e.currentTarget as HTMLInputElement).value;
+          }}
+      /></label>
+      <label
+        >${localized('discoveryMax')}<input
+          type="number"
+          step="any"
+          .value=${maxLevel}
+          @input=${(e: Event) => {
+            maxLevel = (e.currentTarget as HTMLInputElement).value;
+          }}
+      /></label>
+      <button
+        type="button"
+        class="btn"
+        @click=${() => {
+          invalidRange = !minLevel || !maxLevel || !explore.setLevelRange([Number(minLevel), Number(maxLevel)]);
+          update();
+        }}
+      >
+        ${localized('discoveryApply')}
+      </button>
+      <button
+        type="button"
+        class="btn"
+        @click=${() => {
+          minLevel = maxLevel = '';
+          invalidRange = false;
+          explore.setLevelRange(undefined);
+          update();
+        }}
+      >
+        ${localized('discoveryReset')}
+      </button>
+      ${invalidRange ? html`<p role="alert">${localized('discoveryInvalid')}</p>` : null}
+      <button
+        type="button"
+        class="btn"
+        ?disabled=${refreshing}
+        @click=${async () => {
+          refreshing = true;
+          result = undefined;
+          update();
+          try {
+            result = await explore.refresh();
+          } finally {
+            refreshing = false;
+            update();
+          }
+        }}
+      >
+        ${localized('discoveryRefresh')}
+      </button>
+      <span role="status"
+        >${result === undefined ? null : result ? localized('discoveryUpdated') : localized('discoveryKept')}</span
+      >
+    </fieldset>`;
 }

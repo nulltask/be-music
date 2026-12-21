@@ -1,3 +1,4 @@
+import { RECENT_DATABASE, recentDatabase, visibleLibraryKey } from './library-owner.ts';
 // What the player keeps in this browser, read for the local data viewer: its `localStorage` keys, its IndexedDB
 // databases and the browser's storage estimate. Reading never writes: databases are opened at their current version and
 // only the ones the browser lists are opened, so the viewer creates nothing.
@@ -148,7 +149,7 @@ export function listLocalStorage(storage: Pick<Storage, 'length' | 'key' | 'getI
   const entries: LocalStorageEntry[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (key === null) continue;
+    if (key === null || !visibleLibraryKey(key)) continue;
     const value = storage.getItem(key) ?? '';
     const description = describeLocalStorageKey(key);
     entries.push({ key, value, bytes: utf8Bytes(key) + utf8Bytes(value), ...(description ? { description } : {}) });
@@ -189,7 +190,7 @@ export function viewStoredValue(value: unknown): StoredValueView {
 
 /** What a database, or one of its stores, holds, for the player's own. */
 export function describeDatabase(name: string, store?: string): string | undefined {
-  const database = DATABASES[name];
+  const database = DATABASES[name === recentDatabase() ? RECENT_DATABASE : name];
   return store === undefined ? database?.description : database?.stores[store];
 }
 
@@ -221,6 +222,7 @@ export async function readIndexedDB(factory: IDBFactory, limit = 200): Promise<S
   const listed = typeof factory.databases === 'function' ? await factory.databases() : [];
   const result: StoredDatabase[] = [];
   for (const info of sortDatabases(listed.flatMap((info) => (info.name ? [{ ...info, name: info.name }] : [])))) {
+    if (info.name.startsWith(RECENT_DATABASE) && info.name !== recentDatabase()) continue;
     const db = await openExisting(factory, info.name);
     if (db === undefined) continue;
     try {

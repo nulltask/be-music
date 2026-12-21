@@ -1,3 +1,4 @@
+import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import { validateCatalogEntries } from '@be-music/registry-schema';
 import type { BrowseFavorites, LibraryCategorySources, LibraryChart } from '@be-music/player-scene-model';
 import { isRegistryIssuer } from '../service-links.ts';
@@ -114,14 +115,27 @@ export async function resolveRegistryChart(
   const ref = parseRegistryChartRowId(id);
   if (ref === undefined) return undefined;
   const doFetch = options.fetch ?? fetch;
-  const { trackId } = await readRegistryReleaseSummary(manifestURLOf(ref), {
+  const manifest = await readRegistryReleaseSummary(manifestURLOf(ref), {
     fetch: doFetch,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
+  const { trackId } = manifest;
+  const original = manifest.charts.find((chart) => chart.chartId === ref.chartId);
+  if (!original || manifest.issuer !== ref.issuer || manifest.releaseId !== ref.releaseId) return undefined;
   const catalog = await readCatalog(catalogURLOf(ref.issuer, { type: 'track', id: trackId }), doFetch, options.signal);
+  if (catalog.issuer !== ref.issuer) return undefined;
   const entry = catalog.entries.find(({ releaseId }) => releaseId === ref.releaseId);
   const summary = entry?.charts?.find(({ chartId }) => chartId === ref.chartId);
-  if (entry === undefined || summary === undefined) return undefined;
+  if (
+    !entry ||
+    !summary ||
+    entry.trackId !== trackId ||
+    entry.distributionId !== manifest.distributionId ||
+    summary.sourcePath !== original.sourcePath ||
+    summary.sha256 !== original.sha256 ||
+    summary.chartFingerprint !== original.chartFingerprint
+  )
+    return undefined;
   return { issuer: catalog.issuer, entry: { ...entry, charts: [summary] } };
 }
 
@@ -158,7 +172,7 @@ interface KeptDeps {
   readonly origin: () => string | undefined;
   readonly resolve: (id: string) => Promise<OfferedEntry | undefined>;
   /** Reads a release's manifest; throws when the Registry does not deliver it. */
-  readonly probe: (manifestURL: string) => Promise<unknown>;
+  readonly probe: (manifestURL: string, id: string) => Promise<unknown>;
   readonly setTimeout: (run: () => void, ms: number) => unknown;
   readonly clearTimeout: (timer: unknown) => void;
   /** Where the charts played lately are kept. */
@@ -169,6 +183,7 @@ interface KeptDeps {
 
 function defaultStorage(): Store | undefined {
   try {
+    if (currentLibraryOwner() === UNVERIFIED_OWNER) return undefined;
     return typeof localStorage === 'undefined' ? undefined : localStorage;
   } catch {
     return undefined;
@@ -208,7 +223,13 @@ export class RegistryKeptCharts {
       storage: defaultStorage(),
       origin: pageRegistryOrigin,
       resolve: (id) => resolveRegistryChart(id),
-      probe: (manifestURL) => readRegistryReleaseSummary(manifestURL),
+      probe: async (manifestURL, id) => {
+        const summary = await readRegistryReleaseSummary(manifestURL);
+        if (
+          !summary.charts.some((chart) => registryChartRowId(summary.issuer, summary.releaseId, chart.chartId) === id)
+        )
+          throw new Error('The manifest does not identify the requested chart.');
+      },
       setTimeout: (run, ms) => setTimeout(run, ms),
       clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
       recentStore: indexedDBRecentPlayStore,
@@ -220,8 +241,8 @@ export class RegistryKeptCharts {
     this.favorites = readStoredFavorites(storage);
     let stored: OfferedEntry[] = [];
     try {
-      stored = parseKeptRegistryCharts(storage?.getItem(KEPT_REGISTRY_CHARTS_STORAGE_KEY));
-      this.withdrawn = parseWithdrawnCharts(storage?.getItem(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY));
+      stored = parseKeptRegistryCharts(storage?.getItem(libraryKey(KEPT_REGISTRY_CHARTS_STORAGE_KEY)));
+      this.withdrawn = parseWithdrawnCharts(storage?.getItem(libraryKey(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY)));
     } catch {
       // Blocked storage keeps nothing from an earlier visit.
     }
@@ -301,8 +322,11 @@ export class RegistryKeptCharts {
     if (!this.charts.needsLoading(chart)) return;
     this.checkTimer = this.deps.setTimeout(() => {
       this.checked.add(id);
-      void this.deps.probe(manifestURLOf(ref)).then(
+      const previous = this.withdrawn.get(id);
+      void this.deps.probe(manifestURLOf(ref), id).then(
         () => {
+          // A newer failed play takes precedence over an earlier background check.
+          if (this.withdrawn.get(id) !== previous) return;
           this.setWithdrawn(id, undefined);
           if (this.charts.fail(id, undefined)) this.relist();
         },
@@ -352,7 +376,7 @@ export class RegistryKeptCharts {
   private storeWithdrawn(): void {
     try {
       const kept = Object.fromEntries([...this.withdrawn].filter(([id]) => this.entries.has(id)));
-      this.deps.storage?.setItem(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY, JSON.stringify(kept));
+      this.deps.storage?.setItem(libraryKey(WITHDRAWN_REGISTRY_CHARTS_STORAGE_KEY), JSON.stringify(kept));
     } catch {
       // Private mode or a full quota: the rows say so for this visit.
     }
@@ -415,7 +439,10 @@ export class RegistryKeptCharts {
 
   private listKept(): void {
     try {
-      this.deps.storage?.setItem(KEPT_REGISTRY_CHARTS_STORAGE_KEY, JSON.stringify([...this.entries.values()]));
+      this.deps.storage?.setItem(
+        libraryKey(KEPT_REGISTRY_CHARTS_STORAGE_KEY),
+        JSON.stringify([...this.entries.values()]),
+      );
     } catch {
       // Private mode or a full quota: the charts stay kept for this visit.
     }

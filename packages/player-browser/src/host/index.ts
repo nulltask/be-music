@@ -70,6 +70,10 @@ export { keyboardEventToTokens } from '../runtime/web-input-runtime.ts';
 export { PLAY_SCENE_KEY_CODES } from '../session/play/play-keys.ts';
 // What a gamepad's buttons are on the select, decide and result screens.
 export {
+  createGamepadMenuInput,
+  type GamepadMenuInput,
+  type GamepadMenuInputOptions,
+  type GamepadMenuEvent,
   IIDX_GAMEPAD_MENU_BUTTONS,
   STANDARD_GAMEPAD_MENU_BUTTONS,
   type GamepadMenuButton,

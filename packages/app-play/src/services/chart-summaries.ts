@@ -1,3 +1,4 @@
+import { localOnly } from '../local-only.ts';
 // What the Scoreboard knows of the charts around the select screen's cursor (docs/scoreboard.md section 9): how many
 // play and clear each, the player's place, and a rival to compare with. Asked for once the cursor rests, kept for a few
 // minutes and never stored.
@@ -81,6 +82,7 @@ export class ChartSummaries {
 
   /** The charts around the cursor, the nearest first, in the folders of `path` (`on.around` of the select screen). */
   public around(charts: readonly LibraryChart[], path: readonly LibraryFolder[]): void {
+    if (localOnly) return;
     this.charts = charts;
     this.opponent = this.deps.opponentIn(path);
     this.ask();

@@ -97,6 +97,7 @@ export type SelectKeyAction =
   | { readonly type: 'reload' }
   | { readonly type: 'mania-options' }
   /** Mark or unmark the focused chart as a favourite (beatoraja's F8 / F9). */
+  | { readonly type: 'toggle-courses' }
   | { readonly type: 'favorite'; readonly list: 'music' | 'charts' }
   /** The key does nothing here, but no other handler may take it (the README dialog owns the keyboard). */
   | { readonly type: 'swallow' };
@@ -107,6 +108,7 @@ export interface SelectKeyState {
   readonly readTextOpen: boolean;
   /** Whether the key mode filter shows double-play charts (10 / 14 KEY): LR2's panel key 3 is DP FLIP then. */
   readonly doublePlayFilter?: boolean;
+  readonly categories?: boolean;
 }
 
 /**
@@ -224,7 +226,14 @@ export function resolveSelectKeyAction(
   if (is('select.first')) return { type: 'browse', command: { type: 'jump', index: 0 } };
   // The jump is clamped to the list: the last bar.
   if (is('select.last')) return { type: 'browse', command: { type: 'jump', index: Number.MAX_SAFE_INTEGER } };
-  if (is('select.activate')) return { type: 'activate' };
+  if (is('select.activate')) {
+    // The built-in screen keeps keys 1 and 7 for opening a bar. Other families keep every white key.
+    if (state.categories && state.panel === undefined && map === 'lr2') {
+      if (event.code === 'Gamepad1P-key3') return { type: 'favorite', list: 'charts' };
+      if (event.code === 'Gamepad1P-key5') return { type: 'toggle-courses' };
+    }
+    return { type: 'activate' };
+  }
   if (is('select.open-folder')) return { type: 'open-folder' };
   if (is('select.difficulty')) return { type: 'difficulty' };
   if (is('select.ranking')) return { type: 'ranking' };
@@ -248,6 +257,7 @@ export function resolveSelectKeyAction(
   if (is('select.autoplay-folder')) return { type: 'autoplay-folder' };
   if (is('select.same-folder')) return { type: 'same-folder' };
   if (is('select.readme')) return { type: 'readme' };
+  if (is('select.toggle-courses')) return { type: 'toggle-courses' };
   if (is('select.favorite-song')) return { type: 'favorite', list: 'music' };
   if (is('select.favorite-chart')) return { type: 'favorite', list: 'charts' };
   return undefined;

@@ -1,3 +1,4 @@
+import { playerText } from '../player-copy.ts';
 import type { LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import {
@@ -11,6 +12,7 @@ import {
 import type { RegistryRoute } from './registry-folders.ts';
 
 const copy = {
+  ...playerText().selectCategories,
   library: 'Library',
   favorites: 'Favorites',
   favoriteCharts: 'Charts',
@@ -56,6 +58,7 @@ const copy = {
   searchRegistryFailed: 'The Registry could not be searched',
   searchRegistryNone: 'Nothing found on the Registry',
   localSources: 'Local',
+  localTree: 'By directory',
   bemuseSources: 'Bemuse',
 };
 
@@ -66,6 +69,19 @@ function chart(id: string, directoryLabel: string, extra: Partial<LibraryChart> 
 const labels = (folders: readonly LibraryFolder[] | undefined) => (folders ?? []).map(({ label }) => label);
 
 describe('sourceFolders', () => {
+  test('keeps nested paths and files alongside subfolders in local sources', () => {
+    const root = chart('one', 'Pack');
+    const nested = chart('two', 'Pack/Group/Track');
+    const [flat, , local] = sourceFolders([root, nested], [], copy);
+    expect(flat!.folders![0]!.charts).toEqual([root, nested]);
+    const pack = local!.folders![0]!;
+    expect(labels(pack.folders)).toEqual(['.', 'Group']);
+    expect(pack.folders![0]!.charts).toEqual([root]);
+    const track = pack.folders![1]!.folders![0]!;
+    expect(track.label).toBe('Track');
+    expect(track.charts).toEqual([nested]);
+    expect(track.chartNotes?.get('two')).toBe('Pack/Group/Track/two.bms');
+  });
   test('lists the local folders and the Bemuse servers, leaving the Registry to its own categories', () => {
     const charts = [
       chart('local', 'Pack/Song'),
@@ -117,6 +133,9 @@ describe('composeLibraryFolders', () => {
     });
     expect(labels(courseFolders)).toEqual(['Be-Music Registry', 'dan.lr2crs', 'MY DAN']);
     expect(labels(categories.tables)).toEqual(['Insane']);
+    expect(
+      categories.sources?.find((folder) => folder.label === 'Be-Music Registry')?.charts.map((row) => row.id),
+    ).toEqual(['a']);
     expect(labels(categories.packages)).toEqual(['Pack']);
     // The release only tried is not under its artist in the built-in screen.
     expect(labels(categories.creators)).toEqual([]);
@@ -180,8 +199,10 @@ describe('linkedReleaseChart with a chart ID', () => {
     expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none, 'c2')).toBe(b);
   });
 
-  test('falls back on the first chart for an ID the release does not have', () => {
-    expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none, 'gone')).toBe(a);
+  test('only defaults to the first chart when the link omits its ID', () => {
+    expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none, 'gone')).toBeUndefined();
+    expect(linkedReleaseChart([a], { release, sourceIds: new Set(['s']) }, none, 'c2')).toBeUndefined();
+    expect(linkedReleaseChart([a, b], { release, sourceIds: new Set(['s']) }, none)).toBe(a);
   });
 });
 
