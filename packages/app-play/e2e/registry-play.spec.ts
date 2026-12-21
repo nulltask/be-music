@@ -55,6 +55,11 @@ test('a folder filter stays local until an explicit global search and clears on 
   await player.openPath(['Library']);
   const select = page.locator('[data-be-music-screen="select"]');
   await select.getByText('Filter this folder', { exact: true }).click();
+  await select.getByLabel('Minimum notes').fill('999999');
+  await select.getByLabel('Minimum notes').press('Tab');
+  await expect(select.getByRole('button', { name: /Mock First/ })).toHaveCount(0);
+  await select.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(select.getByLabel('Minimum notes')).toHaveValue('');
   await select.getByLabel('Source or folder name').fill('private-local-folder');
   await expect(select.getByRole('button', { name: /Mock First/ })).toHaveCount(0);
   await select.getByRole('button', { name: 'Clear filters' }).click();

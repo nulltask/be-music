@@ -43,6 +43,32 @@ function run(library: Library, state: BrowseState, ...commands: BrowseCommand[])
 }
 
 describe('folder filters', () => {
+  test('filters initial BPM and notes inclusively and keeps unknown totals out of bounded results', () => {
+    const library = makeLibrary();
+    library.charts[0]!.catalogStats = { bpm: { initial: 135.5, min: 80, max: 200 }, noteCount: 32 };
+    library.charts[1]!.availability = 'trial';
+    library.charts[1]!.totalNotes = 0;
+    const opened = run(library, createBrowseState(), { type: 'open' });
+    const filter = {
+      text: '',
+      source: '',
+      playableOnly: false,
+      minBPM: 135.5,
+      maxBPM: 135.5,
+      minNotes: 32,
+      maxNotes: 32,
+    };
+    const filtered = run(library, opened, { type: 'folder-filter', filter });
+    expect(browseEntries(library, filtered)).toHaveLength(1);
+    expect(focusedChart(library, filtered)?.id).toBe(library.charts[0]!.id);
+    expect(restoreBrowse(library, captureBrowse(library, filtered)).state.folderFilter).toEqual(filter);
+    const zero = run(library, opened, {
+      type: 'folder-filter',
+      filter: { text: '', source: '', playableOnly: false, maxNotes: 0 },
+    });
+    expect(labels(browseEntries(library, zero))).not.toContain('a2');
+  });
+
   test('limits text, source and playability to the open chart folder, retaining focus and clearing conditions on exit', () => {
     const library = makeLibrary();
     library.charts[0]!.sourceLabel = 'Imported';

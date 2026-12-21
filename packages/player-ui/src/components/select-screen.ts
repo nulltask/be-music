@@ -42,7 +42,20 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
     const ja = this.matches(':lang(ja)');
     const filter = frame.folderFilter ?? { text: '', source: '', playableOnly: false };
     const playable = ja ? 'プレイ可能のみ' : 'Playable only';
-    const active = [filter.text, filter.source, filter.playableOnly ? playable : ''].filter(Boolean).join(' · ');
+    const bounds = [
+      ['minBPM', ja ? '初期BPM 下限' : 'Minimum initial BPM'],
+      ['maxBPM', ja ? '初期BPM 上限' : 'Maximum initial BPM'],
+      ['minNotes', ja ? 'ノーツ数 下限' : 'Minimum notes'],
+      ['maxNotes', ja ? 'ノーツ数 上限' : 'Maximum notes'],
+    ] as const;
+    const active = [
+      filter.text,
+      filter.source,
+      ...bounds.map(([key, label]) => (filter[key] === undefined ? '' : label + ' ' + filter[key])),
+      filter.playableOnly ? playable : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     const edit = (field: 'source' | 'text', event: Event) => {
       const value = (event.currentTarget as HTMLInputElement).value;
       this.emit('folder-filter-change', { ...filter, [field]: value });
@@ -68,6 +81,25 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
             }}
             @compositionend=${(e: Event) => edit('source', e)}
         /></label>
+        ${bounds.map(
+          ([key, label]) =>
+            html`<label
+              >${label}<input
+                class="input"
+                type="number"
+                min="0"
+                step=${key.endsWith('BPM') ? 'any' : '1'}
+                .value=${String(filter[key] ?? '')}
+                @change=${(event: Event) => {
+                  const input = event.currentTarget as HTMLInputElement;
+                  if (!input.reportValidity()) return;
+                  const next = { ...filter };
+                  if (input.value === '') delete next[key];
+                  else next[key] = input.valueAsNumber;
+                  this.emit('folder-filter-change', next);
+                }}
+            /></label>`,
+        )}
         <label
           ><input
             type="checkbox"

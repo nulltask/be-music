@@ -221,6 +221,9 @@ function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRest
     typeof filter.text === 'string' &&
     typeof filter.source === 'string' &&
     typeof filter.playableOnly === 'boolean' &&
+    [filter.minBPM, filter.maxBPM, filter.minNotes, filter.maxNotes].every(
+      (value) => value === undefined || (Number.isFinite(value) && value >= 0),
+    ) &&
     folder &&
     !folder.folders &&
     !folder.courses &&

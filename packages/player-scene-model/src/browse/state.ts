@@ -35,6 +35,10 @@ export interface FolderFilter {
   readonly text: string;
   readonly source: string;
   readonly playableOnly: boolean;
+  readonly minBPM?: number;
+  readonly maxBPM?: number;
+  readonly minNotes?: number;
+  readonly maxNotes?: number;
 }
 
 /**
@@ -159,10 +163,22 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
 function filterFolder(entries: readonly LibraryEntry[], filter: FolderFilter): readonly LibraryEntry[] {
   const text = filter.text.trim().toLowerCase();
   const source = filter.source.trim().toLowerCase();
+  const within = (value: number | undefined, min?: number, max?: number) =>
+    (min === undefined && max === undefined) ||
+    (value !== undefined &&
+      Number.isFinite(value) &&
+      (min === undefined || value >= min) &&
+      (max === undefined || value <= max));
   return entries.filter((entry) => {
     if (entry.kind !== 'chart') return entry.kind === 'folder' && entry.folder.kind === 'loading';
     const { chart } = entry;
     return (
+      within(chart.catalogStats?.bpm?.initial ?? chart.bpm, filter.minBPM, filter.maxBPM) &&
+      within(
+        chart.catalogStats?.noteCount ?? (chart.totalNotes > 0 || !chart.availability ? chart.totalNotes : undefined),
+        filter.minNotes,
+        filter.maxNotes,
+      ) &&
       (!filter.playableOnly || canStartChart(chart)) &&
       (!source ||
         chart.sourceLabel.toLowerCase().includes(source) ||
@@ -479,7 +495,17 @@ export function reduceBrowse(library: Library, state: BrowseState, command: Brow
       const folder = browseFolder(state);
       if (!folder || folder.folders || folder.courses || state.searchText) return { state, event: UNCHANGED };
       const filter = command.filter;
-      const folderFilter = filter && (filter.text || filter.source || filter.playableOnly) ? filter : undefined;
+      const folderFilter =
+        filter &&
+        (filter.text ||
+          filter.source ||
+          filter.playableOnly ||
+          filter.minBPM !== undefined ||
+          filter.maxBPM !== undefined ||
+          filter.minNotes !== undefined ||
+          filter.maxNotes !== undefined)
+          ? filter
+          : undefined;
       const next = { ...state, folderFilter };
       const previous = focusedChart(library, state);
       const entries = browseEntries(library, next);
