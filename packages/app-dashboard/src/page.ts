@@ -98,6 +98,7 @@ function serviceCard(input: {
       <a
         class="mt-auto font-medium no-underline outline-none after:absolute after:inset-0 after:content-['']"
         data-card-link
+        data-link
         href=${input.href}
         >${input.open} <span aria-hidden="true">→</span></a
       >
