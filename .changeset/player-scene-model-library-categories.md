@@ -21,3 +21,5 @@ Filter folders by inclusive initial BPM and note count ranges.
 Group matches from registered sources and tables after library results and before recent plays. Filter folders by recorded clear lamp and DJ level.
 
 BrowseSnapshot can carry per-folder sort choices between select sessions.
+
+Browse snapshots can retain the folder filter for each saved key mode and view.

@@ -19,3 +19,5 @@ The native select screen can filter the open folder by text, source and playabil
 Restore the built-in sort when reopening a folder while preserving fixed list orders.
 
 Export `playSampleRemoteBytes` so hosts can estimate known remote sample sizes for a chart without loading audio.
+
+Press F10 in a package, artist or team folder to open a fixed course containing the selected chart or another visible chart. Press F10 again to return with the same folder filter.
