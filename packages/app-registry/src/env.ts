@@ -16,8 +16,6 @@ export interface Env {
   REGISTRY_ENVIRONMENT?: string;
   AUTH_ISSUER?: string;
   PUBLIC_ORIGIN?: string;
-  /** Reviewed beginner charts, comma-separated releaseId:manifestDigest:chartId triples. */
-  DISCOVERY_STARTER_CHARTS?: string;
   /** Public event packages, by comma-separated package ID. */
   DISCOVERY_EVENT_PACKAGES?: string;
   /**
