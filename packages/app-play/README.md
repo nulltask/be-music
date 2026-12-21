@@ -14,7 +14,9 @@ Select a Registry chart outside your library and open **Add to library**. Choose
 
 Under **Options → Catalogs**, you can restore all hidden charts or turn off discovery. Turning it off stops automatic requests for new releases and public packages. Search and library updates still use the network. These preferences apply to this browser.
 
-On the built-in select screen, press **F9** to add or remove a favorite. Marking a fixed course leaves its stages alone. A favorite does not add a chart to your library. Press **F10** outside search to switch between music and courses when courses are available. From a difficulty table, F10 opens its courses when available. Press F10 again to return to the table. The player remembers each view’s position and sort for each key filter. Before you start a fixed course with online stages or different key modes, review the stage list and rules.
+On the built-in select screen, press **F9** to add or remove a favorite. Marking a fixed course leaves its stages alone. A favorite does not add a chart to your library. Press **F10** outside search to switch between music and courses when courses are available. From a difficulty table, F10 opens its courses when available. Press F10 again to return to the table. The player remembers each view’s position and sort for each key filter.
+
+Select a fixed course to review its stages and rules. Choose Start to play or Back to keep browsing. Each stage shows its key count and source, plus level, note count and playing time when known. Local timing runs to the last chart event. The total appears only when every stage has an estimate. Audio download estimates count known remote samples once per file within a stage. They exclude video and do not account for caching.
 
 When adding a package, artist or team, choose **Keep only in its folder on this browser** to play its catalog charts from **Added from** without listing them in Library or Level. A second subscription can still include the same chart. You can also exclude a single chart from the library and restore it from its source folder.
 
