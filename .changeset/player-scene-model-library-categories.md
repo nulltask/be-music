@@ -19,3 +19,5 @@ Add discovery folders and a FolderFilter that limits matches to loaded entries a
 Filter folders by inclusive initial BPM and note count ranges.
 
 Group matches from registered sources and tables after library results and before recent plays. Filter folders by recorded clear lamp and DJ level.
+
+BrowseSnapshot can carry per-folder sort choices between select sessions.

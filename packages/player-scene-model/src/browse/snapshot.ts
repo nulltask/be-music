@@ -19,6 +19,8 @@ import {
  * under the cursor by its key. JSON-safe.
  */
 export interface BrowseSnapshot {
+  /** Built-in sort choices keyed by key mode and folder path. */
+  readonly folderSorts?: readonly (readonly [string, BrowseListOptions['sort']])[];
   readonly folderFilter?: NonNullable<BrowseState['folderFilter']>;
   /** Labels of the open folders, root first. */
   readonly folderPath: readonly string[];

@@ -156,3 +156,19 @@ describe('restoreSelectBrowse', () => {
     expect(browseCursor(again.state)).toBe(1);
   });
 });
+
+it('keeps separate sort choices for matching leaf names, skipping ordered folders and searches', () => {
+  const positions = new KeyPositions();
+  const folder = (label: string) => ({ label, charts: [] });
+  const state = { ...createBrowseState(), path: [folder('A'), folder('Songs')] };
+  const other = { ...state, path: [folder('B'), folder('Songs')] };
+  positions.rememberSort(state, 'TITLE');
+  positions.rememberSort(other, 'LEVEL');
+  positions.rememberSort({ ...state, searchText: 'query' }, 'ARTIST');
+  positions.rememberSort({ ...other, path: [folder('B'), { ...folder('Songs'), ordered: true }] }, 'ARTIST');
+  expect(positions.folderSort(state)).toBe('TITLE');
+  expect(positions.folderSort(other)).toBe('LEVEL');
+  for (let i = 0; i < 140; i++) positions.rememberSort({ ...state, path: [folder(String(i))] }, 'LEVEL');
+  expect(positions.snapshot().folderSorts).toHaveLength(128);
+  expect(positions.folderSort(state)).toBe('OFF');
+});

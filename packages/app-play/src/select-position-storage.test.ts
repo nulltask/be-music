@@ -88,3 +88,12 @@ describe('select position storage', () => {
     expect(() => storeSelectPosition(position, blocked)).not.toThrow();
   });
 });
+
+test('round trips folder sorts and ignores malformed entries', () => {
+  const key = JSON.stringify(['ALL', 'Library']);
+  const saved = { ...position, folderSorts: [[key, 'TITLE'] as const] };
+  expect(parseStoredSelectPosition(JSON.stringify(selectPositionOf(saved)))).toEqual(saved);
+  expect(
+    parseStoredSelectPosition(JSON.stringify({ ...position, folderSorts: [null, [key, 'unknown'], [3, 'LEVEL']] })),
+  ).toEqual(position);
+});
