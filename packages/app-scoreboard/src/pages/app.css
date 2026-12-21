@@ -11,6 +11,7 @@
 @import './basecoat.generated.css';
 @import '../../../service-web-theme/src/skeleton.css';
 @import '../../../service-web-theme/src/tooltip.css';
+@import '../../../service-web-theme/src/link.css';
 
 /* Figures line up everywhere: scores, counts, dates and percentages take tabular digits site-wide. */
 @layer base {
