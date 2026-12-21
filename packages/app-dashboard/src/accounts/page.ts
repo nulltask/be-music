@@ -372,7 +372,7 @@ export function renderAccountPage(input: {
       : html` <section class="grid gap-3 border-t pt-4">
           <h2 class="text-sm font-medium">${serviceLabel}</h2>
           <nav class="flex flex-wrap gap-3 text-sm" aria-label=${serviceLabel}>
-            ${serviceEntries.map(([serviceName, origin]) => html`<a class=${LINK_CLASS} href=${serviceName === 'dashboard' ? origin : new URL('/api/auth/sign-in', origin).href}>${serviceName.charAt(0).toUpperCase() + serviceName.slice(1)}</a>`)}
+            ${serviceEntries.map(([serviceName, origin]) => html`<a class=${LINK_CLASS} data-link href=${serviceName === 'dashboard' ? origin : new URL('/api/auth/sign-in', origin).href}>${serviceName.charAt(0).toUpperCase() + serviceName.slice(1)}</a>`)}
           </nav>
         </section>`;
   const status = html`<be-music-status class="text-destructive text-sm" id="status" role="status" aria-live="polite"
