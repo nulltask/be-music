@@ -42,6 +42,30 @@ function run(library: Library, state: BrowseState, ...commands: BrowseCommand[])
   return commands.reduce((current, command) => reduceBrowse(library, current, command).state, state);
 }
 
+describe('folder filters', () => {
+  test('limits text, source and playability to the open chart folder, retaining focus and clearing conditions on exit', () => {
+    const library = makeLibrary();
+    library.charts[0]!.sourceLabel = 'Imported';
+    library.charts[1]!.sourceLabel = 'Imported';
+    library.charts[0]!.availability = 'unavailable';
+    const opened = run(library, createBrowseState(), { type: 'open' }, { type: 'jump', index: 1 });
+    const filter = { text: '', source: 'IMPORTED', playableOnly: true };
+    const filtered = run(library, opened, { type: 'folder-filter', filter });
+    expect(labels(browseEntries(library, filtered))).toEqual(['a2']);
+    expect(focusedChart(library, filtered)?.id).toBe('a2');
+    const restored = restoreBrowse(library, captureBrowse(library, filtered)).state;
+    expect(labels(browseEntries(library, restored))).toEqual(['a2']);
+    const empty = run(library, filtered, { type: 'folder-filter', filter: { ...filter, text: 'Hikari' } });
+    expect(browseEntries(library, empty)).toEqual([]);
+    expect(run(library, empty, { type: 'search', text: 'Hikari' }).folderFilter).toBeUndefined();
+    const reset = run(library, filtered, { type: 'folder-filter', filter: undefined });
+    expect(browseCursor(reset)).toBe(1);
+    const sibling = run(library, filtered, { type: 'close' }, { type: 'jump', index: 1 }, { type: 'open' });
+    expect(sibling.folderFilter).toBeUndefined();
+    expect(labels(browseEntries(library, sibling))).toEqual(['b1']);
+  });
+});
+
 describe('browse list', () => {
   const library = makeLibrary();
 
@@ -502,6 +526,13 @@ describe('a folder read in parts', () => {
     // From the first bar up to the last: the next part is read at once.
     expect(browseWantsMore(library, run(library, top, { type: 'move', delta: -1 }))).toBe('newest');
     // A short list asks as soon as it is open; a nearer threshold waits.
+    const small = libraryOf(2);
+    const filtered = run(small, opened(small), {
+      type: 'folder-filter',
+      filter: { text: 'absent', source: '', playableOnly: false },
+    });
+    expect(browseWantsMore(small, filtered)).toBeUndefined();
+    expect(browseWantsMore(small, run(small, filtered, { type: 'folder-filter', filter: undefined }))).toBe('newest');
     expect(browseWantsMore(libraryOf(2), opened(libraryOf(2)))).toBe('newest');
     expect(browseWantsMore(library, run(library, top, { type: 'jump', index: 5 }), 3)).toBeUndefined();
   });
@@ -601,6 +632,19 @@ describe('the built-in search results beyond the library', () => {
     });
   });
 
+  test('requests only the active query near the end and retains earlier pages on failure', () => {
+    const registry = { query: 'freedom', state: 'done' as const, charts: [free('r1')], moreId: 'next' };
+    const library = libraryWith(registry);
+    const state = run(library, createBrowseState(), { type: 'search', text: 'freedom' });
+    expect(browseWantsMore(library, state, 1)).toBeUndefined();
+    expect(browseWantsMore(library, state, 10)).toBe('next');
+    expect(browseWantsMore(libraryWith({ ...registry, query: 'other' }), state)).toBeUndefined();
+    expect(labels(searched(libraryWith({ ...registry, state: 'failed' }), 'freedom')).slice(-2)).toEqual([
+      'r1',
+      'Failed',
+    ]);
+  });
+
   test('puts the cursor on the first chart past a heading', () => {
     const library: Library = {
       ...libraryWith({ query: 'zz', state: 'done', charts: [free('r1')] }),
@@ -626,4 +670,21 @@ describe('the built-in search results beyond the library', () => {
     // Without a search, the root lists its folders.
     expect(labels(browseEntries(libraryWith(), createBrowseState()))).toEqual(['Library']);
   });
+});
+
+test('leaving a source clears its scope without hiding other sources in Library', () => {
+  const local = makeChart('l', 'Local');
+  const remote = makeChart('r', 'Registry');
+  const charts = [local, remote];
+  const library: Library = {
+    charts,
+    rootFolders: [
+      { label: 'Sources', kind: 'sources', charts: [], folders: [{ label: 'Registry', charts: [remote] }] },
+      { label: 'Library', kind: 'library', charts },
+    ],
+  };
+  const source = run(library, createBrowseState(), { type: 'open' }, { type: 'open' });
+  expect(labels(browseEntries(library, source))).toEqual(['r']);
+  const all = run(library, source, { type: 'close' }, { type: 'close' }, { type: 'jump', index: 1 }, { type: 'open' });
+  expect(labels(browseEntries(library, all)).sort()).toEqual(['l', 'r']);
 });

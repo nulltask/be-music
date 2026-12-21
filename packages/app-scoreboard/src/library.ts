@@ -51,17 +51,35 @@ export function mountLibraryRoutes(v0: Hono<AppEnv>): void {
     return answer(c, result, (reasons) => c.json({ reasons }, 200, noStore));
   });
 
+  v0.get('/library/subscriptions/:type/:id', async (c) => {
+    const access = libraryAccess(c);
+    if (access instanceof Response) return access;
+    if (!access.registry.subscriptionRevision) return c.json({ error: 'registry-unavailable' }, 503);
+    const result = await access.registry.subscriptionRevision(access.sub, c.req.param('type'), c.req.param('id'));
+    return answer(c, result, (revision) => c.json({ revision }, 200, noStore));
+  });
+
   v0.put('/library/subscriptions/:type/:id', async (c) => {
     const access = libraryAccess(c);
     if (access instanceof Response) return access;
-    const result = await access.registry.subscribe(access.sub, c.req.param('type'), c.req.param('id'));
+    const result = await access.registry.subscribe(
+      access.sub,
+      c.req.param('type'),
+      c.req.param('id'),
+      c.req.header('be-music-subscription-revision'),
+    );
     return answer(c, result, ({ subscription, created }) => c.json(subscription, created ? 201 : 200, noStore));
   });
 
   v0.delete('/library/subscriptions/:type/:id', async (c) => {
     const access = libraryAccess(c);
     if (access instanceof Response) return access;
-    const result = await access.registry.unsubscribe(access.sub, c.req.param('type'), c.req.param('id'));
+    const result = await access.registry.unsubscribe(
+      access.sub,
+      c.req.param('type'),
+      c.req.param('id'),
+      c.req.header('be-music-subscription-revision'),
+    );
     return answer(c, result, () => c.body(null, 204));
   });
 }

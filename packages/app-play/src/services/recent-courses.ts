@@ -11,6 +11,7 @@ import {
   type CourseStageRef,
 } from '@be-music/player-engine/course';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
+import { recentDatabase } from './library-owner.ts';
 import { RECENT_PLAYS_LIMIT, runRecentPlays } from './recent-plays.ts';
 import type { RegistryCourseStages } from './registry-course-stages.ts';
 
@@ -103,11 +104,11 @@ export interface RecentCourseStore {
 
 export const indexedDBRecentCourseStore: RecentCourseStore = {
   async readAll() {
-    if (typeof indexedDB === 'undefined') return [];
+    if (typeof indexedDB === 'undefined' || !recentDatabase()) return [];
     return parseRecentCourses(await runRecentPlays<unknown[]>('courses', 'readonly', (store) => store.getAll()));
   },
   async save(course, dropped) {
-    if (typeof indexedDB === 'undefined') return;
+    if (typeof indexedDB === 'undefined' || !recentDatabase()) return;
     await runRecentPlays('courses', 'readwrite', (store) => {
       for (const key of dropped) store.delete(key);
       return store.put(serializeRecentCourse(course), recentCourseKey(course.definition));

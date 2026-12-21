@@ -1,3 +1,4 @@
+import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order; resets retain a durable retry marker and the server
 // retains only a version barrier, so an older request cannot recreate settings that were reset.
 import {
@@ -49,6 +50,7 @@ export class OptionSettingsSync {
     if (this.resetting) return;
     const saved = { ...document, updatedAt: this.nextTimestamp(document.updatedAt) };
     writeOptionSettings(saved, this.storage);
+    if (currentLibraryOwner() === LOCAL_OWNER) return;
     this.pending = saved;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 300);
@@ -76,6 +78,7 @@ export class OptionSettingsSync {
 
   /** Reconciles before constructing the UI. A request never overwrites an edit made while it was in flight. */
   public async reconcile(): Promise<void> {
+    if (currentLibraryOwner() === UNVERIFIED_OWNER || currentLibraryOwner() === LOCAL_OWNER) return;
     await this.enqueue(async () => {
       if (this.resetting || !(await this.retryReset())) return;
       let local = this.local();
@@ -87,6 +90,7 @@ export class OptionSettingsSync {
       let response: Response;
       try {
         response = await this.doFetch(PLAYER_SETTINGS_PATH, {
+          headers: this.ownerHeaders(),
           credentials: 'same-origin',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
@@ -120,8 +124,9 @@ export class OptionSettingsSync {
     this.timer = undefined;
     this.pending = undefined;
     clearPlayerSettings(this.storage);
+    if (currentLibraryOwner() === LOCAL_OWNER) return;
     try {
-      this.storage?.setItem(RESET_PENDING_KEY, JSON.stringify(reset));
+      this.storage?.setItem(libraryKey(RESET_PENDING_KEY), JSON.stringify(reset));
     } catch {
       // Blocked storage cannot retain a retry marker, but still resets the current visit.
     }
@@ -130,13 +135,18 @@ export class OptionSettingsSync {
     });
   }
 
+  private ownerHeaders(): Record<string, string> {
+    const owner = currentLibraryOwner();
+    return owner ? { 'be-music-library-owner': owner } : {};
+  }
+
   private local(): OptionSettingsDocument | undefined {
     return readStoredOptionSettings(this.storage);
   }
 
   private resetPending(): OptionSettingsDocument | undefined {
     try {
-      const document = parseOptionSettingsDocument(this.storage?.getItem(RESET_PENDING_KEY));
+      const document = parseOptionSettingsDocument(this.storage?.getItem(libraryKey(RESET_PENDING_KEY)));
       return document?.deleted ? document : undefined;
     } catch {
       return undefined;
@@ -177,7 +187,7 @@ export class OptionSettingsSync {
     }
     try {
       // A newer reset from another tab still needs its own acknowledgement.
-      if (sameDocument(this.resetPending(), document)) this.storage?.removeItem(RESET_PENDING_KEY);
+      if (sameDocument(this.resetPending(), document)) this.storage?.removeItem(libraryKey(RESET_PENDING_KEY));
     } catch {
       /* Retry again next visit if storage is blocked. */
     }
@@ -188,11 +198,12 @@ export class OptionSettingsSync {
     method: 'PUT' | 'DELETE',
     document: OptionSettingsDocument,
   ): Promise<OptionSettingsDocument | undefined> {
+    if (currentLibraryOwner() === UNVERIFIED_OWNER || currentLibraryOwner() === LOCAL_OWNER) return undefined;
     try {
       const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
         method,
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...this.ownerHeaders() },
         body: JSON.stringify(document),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         keepalive: true,

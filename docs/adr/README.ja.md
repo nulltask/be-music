@@ -96,3 +96,4 @@
 - [0063: 判定ルールセットはロングノートの種別を変えない](./0063-long-note-kinds.ja.md)
 - [0064: お気に入りをライブラリと切り離す](./0064-favorites-not-library-membership.ja.md)
 - [0065: 「フォロー」を設けず、「ライブラリに追加」にそろえる](./0065-add-to-library-without-follow.ja.md)
+- [0066: 最近の履歴とお気に入りをアカウントごとに分ける](./0066-library-owner.ja.md)

@@ -14,6 +14,7 @@ import {
   showLoadingOverlay,
   type LoadingOverlayElements,
 } from '../loading-overlay.ts';
+import { OfflineFolders } from '../ui/offline-folders.ts';
 import { html, render } from 'lit';
 import { playerText } from '../player-copy.ts';
 import { localized } from '../ui/localized.ts';
@@ -160,6 +161,23 @@ export class DropTarget {
     }
   }
 
+  private readonly offlineFolders = new OfflineFolders(
+    () => this.renderFolderManager(),
+    async (files) => {
+      if (this.folderBusy) throw new Error('Folder loading in progress');
+      this.folderBusy = true;
+      let left = false;
+      try {
+        left = await this.leaveSelect();
+        await this.processIncomingFiles(files, { showLibraryRoot: true });
+        this.recordLoad();
+      } finally {
+        this.folderBusy = false;
+        if (left) await this.options.resumeSelect();
+      }
+    },
+  );
+
   private renderFolderManager(): void {
     const root = document.querySelector<HTMLElement>('[data-remembered-folder-manager]');
     if (!root) return;
@@ -217,7 +235,10 @@ export class DropTarget {
             </section>
           `
         : null;
-    render(html`${canPick || this.savedFolders.length > 0 ? savedFolders : null}${sessionFolders}`, root);
+    render(
+      html`${canPick || this.savedFolders.length > 0 ? savedFolders : null}${sessionFolders}${this.offlineFolders.view()}`,
+      root,
+    );
   }
 
   private async editSavedFolder(previous: RememberedFolder | undefined, pick: boolean): Promise<void> {

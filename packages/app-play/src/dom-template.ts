@@ -488,6 +488,7 @@ export const PLAYER_APP_TEMPLATE = html`
             data-size="sm"
             data-variant="outline"
             id="loading-cancel"
+            data-be-music-gamepad
             type="button"
             hidden
           >

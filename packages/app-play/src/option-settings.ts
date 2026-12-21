@@ -1,3 +1,4 @@
+import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // One document for every Options dialog setting. The browser copy lives in `localStorage`. A copy on the player origin
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
@@ -711,7 +712,13 @@ export function readStoredOptionSettings(
   storage: Pick<Storage, 'getItem'> | undefined,
 ): OptionSettingsDocument | undefined {
   try {
-    return parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY));
+    const own = parseOptionSettingsDocument(storage?.getItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY)));
+    if (own || !currentLibraryOwner()) return own;
+    // Retain the device's controls on first use. Unattributed favourites stay in the original document.
+    const previous = parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY));
+    if (!previous || previous.deleted) return undefined;
+    delete previous.settings.favorites;
+    return { ...previous, updatedAt: 0 };
   } catch {
     return undefined;
   }
@@ -781,7 +788,7 @@ export function optionSettingsFromLegacy(
   if (storage?.getItem(EXTERNAL_SOURCES_STORAGE_KEY) != null) {
     settings.externalSources = readStoredExternalSources(storage);
   }
-  if (storage?.getItem(FAVORITES_STORAGE_KEY) != null) settings.favorites = readStoredFavorites(storage);
+  if (storage?.getItem(libraryKey(FAVORITES_STORAGE_KEY)) != null) settings.favorites = readStoredFavorites(storage);
   return { version: DOCUMENT_VERSION, updatedAt, settings };
 }
 
@@ -1189,9 +1196,13 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
 /** Writes the document and the older keys the rest of the app still reads at boot. */
 export function writeOptionSettings(document: OptionSettingsDocument, storage: StorageLike | undefined): void {
   if (!storage) return;
+  if (currentLibraryOwner() === UNVERIFIED_OWNER) {
+    document = { ...document, settings: { ...document.settings } };
+    delete document.settings.favorites;
+  }
   const { settings } = document;
   try {
-    storage.setItem(OPTION_SETTINGS_STORAGE_KEY, JSON.stringify(document));
+    storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(document));
     writeVolumes(storage, settings);
     if (settings.playInSilentMode !== undefined) {
       storage.setItem(PLAY_IN_SILENT_MODE_STORAGE_KEY, serializePlayInSilentMode(settings.playInSilentMode));
@@ -1239,7 +1250,7 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
     if (settings.externalSources) {
       storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
     }
-    if (settings.favorites) storage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(settings.favorites));
+    if (settings.favorites) storage.setItem(libraryKey(FAVORITES_STORAGE_KEY), JSON.stringify(settings.favorites));
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
   }

@@ -1,3 +1,4 @@
+import { checkExternalURL } from '@be-music/app-play/external-url';
 // `/__url-load-proxy?url=<https URL>`: fetches an archive from another origin for the player's `?music=` and the embed's
 // `?track=`, and a difficulty table's page and header for the course import, whose hosts often send no CORS headers.
 // The browser may keep the response but revalidates it on every use (`no-cache`): the upstream's ETag / Last-Modified
@@ -26,7 +27,9 @@ export function resolveURLLoadProxyTarget(rawURL: string | null): URL {
   if (target.username || target.password) {
     throw new Error('proxy target credentials are not allowed');
   }
-  return target;
+  const checked = checkExternalURL(rawURL);
+  if (!checked.ok) throw new Error('invalid proxy target');
+  return new URL(checked.url);
 }
 
 export async function serveURLLoadProxy(
@@ -52,15 +55,18 @@ export async function serveURLLoadProxy(
 
   let upstream: Response;
   try {
-    upstream = await fetcher(target, {
-      method: request.method === 'HEAD' ? 'HEAD' : 'GET',
-      headers: upstreamHeaders,
-      redirect: 'follow',
-    });
-  } catch (error) {
-    return new Response(`failed to fetch ${target.href}: ${error instanceof Error ? error.message : String(error)}`, {
-      status: 502,
-    });
+    for (let hops = 0; ; hops++) {
+      upstream = await fetcher(target, { method: request.method, headers: upstreamHeaders, redirect: 'manual' });
+      if (![301, 302, 303, 307, 308].includes(upstream.status)) break;
+      await upstream.body?.cancel();
+      const location = upstream.headers.get('location');
+      if (!location || hops >= 5) throw new Error('Invalid redirect');
+      const next = resolveURLLoadProxyTarget(new URL(location, target).href);
+      if (next.origin !== target.origin) for (const name of CONDITIONAL_REQUEST_HEADERS) upstreamHeaders.delete(name);
+      target = next;
+    }
+  } catch {
+    return new Response('Could not fetch the requested resource.', { status: 502 });
   }
 
   const headers = new Headers();

@@ -1,12 +1,81 @@
-import { browseCursor, captureBrowse, createBrowseState } from '@be-music/player-scene-model';
+import {
+  browseEntries,
+  reduceBrowse,
+  browseCursor,
+  captureBrowse,
+  createBrowseState,
+} from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
-import { openLibrary, restoreSelectBrowse, SELECT_POLICIES } from './select-policy.ts';
+import { KeyPositions, openLibrary, restoreSelectBrowse, SELECT_POLICIES } from './select-policy.ts';
 import { makeChart, makeCollection, makeCourse, makeCourseFolder } from './test-support.ts';
 
 const LR2 = SELECT_POLICIES.lr2;
 const BEATORAJA = SELECT_POLICIES.beatoraja;
 
 describe('SELECT_POLICIES', () => {
+  it('stabilizes Discover while open, updates delivery status and uses the new order on re-entry', () => {
+    const folder = (ids: string[]) => ({
+      label: 'Discover',
+      kind: 'explore' as const,
+      charts: [],
+      folders: [{ label: 'New', ordered: true as const, charts: ids.map((id) => makeChart(id, 'Pack')) }],
+    });
+    const old = folder(['a', 'b', 'c']);
+    const fresh = folder(['d', 'b', 'a']);
+    fresh.folders[0]!.charts[1]!.availability = 'unavailable';
+    const current = { ...createBrowseState(), path: [old, old.folders[0]!], cursors: [0, 0, 1] };
+    const previous = { ...makeCollection([]), rootFolders: [old] };
+    const snapshot = captureBrowse(previous, current);
+    const library = { ...makeCollection([]), rootFolders: [fresh] };
+    const policy = SELECT_POLICIES['built-in'];
+    const { state } = restoreSelectBrowse(library, snapshot, current, policy, previous);
+    expect(browseEntries(library, state).map((e) => e.kind === 'chart' && e.chart.id)).toEqual(['a', 'b', 'd']);
+    expect(browseEntries(library, state)[browseCursor(state)]).toMatchObject({
+      chart: { id: 'b', availability: 'unavailable' },
+    });
+    const reentered = restoreSelectBrowse(library, snapshot, createBrowseState(), policy);
+    expect(reentered.state.path.at(-1)?.charts.map((c) => c.id)).toEqual(['d', 'b', 'a']);
+  });
+  it.each(['library', 'level', 'origins'] as const)(
+    'preserves visible %s order only until a manual sort or exit',
+    (kind) => {
+      const folder = (ids: string[]) => ({ label: 'Pack', kind, charts: ids.map((id) => makeChart(id, 'Pack')) });
+      const old = folder(['c', 'b']);
+      const fresh = folder(['a', 'b', 'c']);
+      const previous = { ...makeCollection(old.charts), rootFolders: [old] };
+      const library = { ...makeCollection(fresh.charts), rootFolders: [fresh] };
+      const current = { ...createBrowseState({ list: { sort: 'TITLE' } }), path: [old], cursors: [0, 1] };
+      const snapshot = captureBrowse(previous, current);
+      const { state } = restoreSelectBrowse(library, snapshot, current, SELECT_POLICIES['built-in'], previous);
+      const ids = (view: typeof state) => browseEntries(library, view).map((e) => e.kind === 'chart' && e.chart.id);
+      expect(ids(state)).toEqual(['b', 'c', 'a']);
+      expect(ids(state)[browseCursor(state)]).toBe('c');
+      const sorted = reduceBrowse(library, state, { type: 'list', options: { sort: 'OFF' } }).state;
+      expect(ids(sorted)).toEqual(['a', 'b', 'c']);
+      expect(ids(sorted)[browseCursor(sorted)]).toBe('c');
+      expect(reduceBrowse(library, state, { type: 'close' }).state.retainedOrder).toBeUndefined();
+    },
+  );
+  it('opens the related grades and restores the table level and chart on return', () => {
+    const level = { label: '★1', charts: [makeChart('chart', 'Pack')] };
+    const table = { label: 'Event', kind: 'difficulty-table' as const, charts: [], folders: [level] };
+    const tables = { label: 'Tables', kind: 'difficulty-table' as const, charts: [], folders: [table] };
+    const grades = { ...makeCourseFolder('Event', [makeCourse('Dan')]), kind: 'difficulty-table' as const };
+    const courses = { label: 'Courses', kind: 'courses' as const, charts: [], folders: [grades] };
+    const library = {
+      ...makeCollection(level.charts),
+      rootFolders: [{ label: 'Library', kind: 'library' as const, charts: level.charts }, tables, courses],
+    };
+    const music = { ...createBrowseState(), path: [tables, table, level], cursors: [1, 0, 0, 0] };
+    const positions = new KeyPositions();
+    expect(positions.toggle(library, music)).toMatchObject({ folderPath: ['Courses', 'Event'] });
+    const back = positions.toggle(library, { ...createBrowseState(), path: [courses, grades], cursors: [2, 0, 0] });
+    expect(back).toMatchObject({
+      folderPath: ['Tables', 'Event', '★1'],
+      focusKey: captureBrowse(library, music).focusKey,
+    });
+  });
+
   it('has the built-in screens follow LR2 over categories, and beatoraja leave at the root', () => {
     expect(SELECT_POLICIES['built-in']).toEqual({ ...LR2, openSingleFolder: false, layout: 'categories' });
     expect(LR2).toEqual({

@@ -121,6 +121,7 @@ export class DOMSelectView
         focus: (index) => send({ type: 'browse', command: { type: 'jump', index } }),
         activate: () => send({ type: 'activate' }),
         back: () => send({ type: 'browse', command: { type: 'close' } }),
+        filterFolder: (filter) => send({ type: 'browse', command: { type: 'folder-filter', filter } }),
         search: (text) => send({ type: 'browse', command: { type: 'search', text } }),
         play: (autoPlay) => send({ type: 'start', autoPlay }),
         setPlayOption: (key, value) => send({ type: 'set-play-option', key, value }),
@@ -164,6 +165,7 @@ export class DOMSelectView
     if (frame.revision === this.revision && this.launching === launching) return;
     this.revision = frame.revision;
     this.launching = launching;
+    const folder = frame.browse.path.at(-1);
     const focused = frame.entries[frame.cursor];
     const { records } = frame;
     this.mount.update({
@@ -176,6 +178,9 @@ export class DOMSelectView
       selectedIndex: frame.cursor,
       folderLabel: frame.browse.path.at(-1)?.label,
       searchQuery: frame.browse.searchText,
+      ...(folder && !folder.courses && !folder.folders && !frame.browse.searchText
+        ? { folderFilter: frame.browse.folderFilter ?? null }
+        : {}),
       ...(frame.searchError !== undefined ? { searchError: frame.searchError } : {}),
       playOptions: frame.playOptions,
       playOptionChoices: { ...PLAY_OPTION_CHOICES, sort: frame.sortChoices },

@@ -91,7 +91,7 @@ import { nextDifficultyIndex } from './select-difficulty.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS } from '../controls/control-buttons.ts';
 import { createControlButtonTracker, isStartAndSelectDown } from '../controls/button-tracker.ts';
-import { openLibrary, restoreSelectBrowse, SELECT_POLICIES, type SelectPolicy } from './select-policy.ts';
+import { KeyPositions, openLibrary, restoreSelectBrowse, SELECT_POLICIES, type SelectPolicy } from './select-policy.ts';
 import { findReadtextsForChart } from '../../collection/readtext.ts';
 
 /** A bar the player starts: a chart or a course. */
@@ -317,6 +317,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     { parsed: LibraryChart['chart']; record: CourseChartRecord }
   >();
   private browse: BrowseState;
+  private readonly keyPositions: KeyPositions;
   private playOptions: PlayOptions;
   private records: SelectRecords;
   private sounds: SystemSoundSet;
@@ -366,6 +367,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.policy = options.policy ?? SELECT_POLICIES.lr2;
     this.now = options.now ?? (() => performance.now());
     this.random = options.random ?? Math.random;
+    this.keyPositions = new KeyPositions(
+      this.policy.layout === 'categories' ? options.browse?.keyPositions : undefined,
+    );
     this.library = options.library;
     this.records = options.records ?? NO_RECORDS;
     this.browseLibrary = this.createBrowseLibrary();
@@ -383,13 +387,11 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         : restoreSelectBrowse(this.browseLibrary, options.browse, base, this.policy).state;
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // What the host reads and sets
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** The browse position as plain data (`captureBrowse`), to open the screen on again later. */
   public snapshot(): BrowseSnapshot {
-    return captureBrowse(this.browseLibrary, this.browse);
+    return { ...captureBrowse(this.browseLibrary, this.browse), ...this.keyPositions.snapshot() };
   }
 
   /** The bar under the cursor, or `undefined` when the list is empty. */
@@ -466,6 +468,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       return;
     }
     const previous = this.library;
+    const previousBrowseLibrary = this.browseLibrary;
     const place = captureBrowse(this.browseLibrary, this.browse);
     const unmoved = this.atOpeningPlace();
     this.library = library;
@@ -477,8 +480,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     const first = isEmpty(previous) && !isEmpty(library);
     this.browse =
       first && unmoved
-        ? openLibrary(this.browseLibrary, this.policy, { searchText: this.browse.searchText, list: this.browse.list })
-        : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
+        ? openLibrary(this.browseLibrary, this.policy, this.browse)
+        : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy, previousBrowseLibrary).state;
     this.browse = this.pastSearchHeading(this.browse);
     this.readText = undefined;
     this.changed();
@@ -520,8 +523,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   /** The records changed: the bars and panels draw them again. */
   public refreshRecords(records?: SelectRecords): void {
     if (records !== undefined) this.records = records;
+    const place = captureBrowse(this.browseLibrary, this.browse);
     this.browseLibrary = this.createBrowseLibrary();
-    this.changed();
+    this.restore(place);
   }
 
   /** The error of the chart filter expression searched for, when it does not parse (`browseSearchError`). */
@@ -586,9 +590,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (this.entered) this.playBGM();
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // The scene session
-  // ---------------------------------------------------------------------------------------------------------------------
 
   public enter(nowMs: number): void {
     if (this.disposed) return;
@@ -640,6 +642,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       {
         panel: this.panel,
         readTextOpen: this.readText !== undefined,
+        categories: this.policy.layout === 'categories',
         doublePlayFilter: this.playOptions.keysFilter === 'KEYS_10' || this.playOptions.keysFilter === 'KEYS_14',
       },
       this.policy.keys,
@@ -723,9 +726,20 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         if (this.options.on.maniaOptions === undefined) return false;
         this.options.on.maniaOptions();
         return true;
-      case 'favorite':
-        this.applyBrowse({ type: 'favorite', list: action.list }, atMs);
+      case 'toggle-courses': {
+        if (this.policy.layout !== 'categories' || this.browse.searchText) return false;
+        const position = this.keyPositions.toggle(this.browseLibrary, this.browse);
+        if (!position) return false;
+        this.restorePosition(position, true);
+        this.changed();
         return true;
+      }
+      case 'favorite': {
+        const course =
+          this.policy.layout === 'categories' && action.list === 'charts' && this.focused()?.kind === 'course';
+        this.applyBrowse({ type: 'favorite', list: course ? 'courses' : action.list }, atMs);
+        return true;
+      }
       case 'copy-hash': {
         const chart = focusedChart(this.browseLibrary, this.browse);
         if (chart === undefined || this.options.on.copyChartHash === undefined) return false;
@@ -917,9 +931,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     };
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Browsing
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Something the frame shows changed. */
   private changed(): void {
@@ -1007,9 +1019,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.launchEntry(entry, autoPlay, atMs);
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Replay slots
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /**
    * The replay slots of `entry` and the one picked, when the host keeps replay slots and `entry` is a chart or a course.
@@ -1070,9 +1080,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     );
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Starting
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /**
    * Starts `entry`: a chart waits for the skin's launch outro, if any (input waits too); a course is handed on at once,
@@ -1126,9 +1134,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (jingle !== undefined) void this.options.audio.playJingle(jingle);
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Play options and panels
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Opens `panel` (closing the one open), or closes it when it is the one open; `undefined` changes nothing. */
   /** A held key's release (LR2's keys 4 and 6, and F3): what it does depends on how long it was held. */
@@ -1303,9 +1309,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.playOptions.hiSpeed = snapClassicHiSpeed(this.playOptions.hiSpeed)!;
       this.playOptions.hsFix = 'OFF';
     }
+    if (isListPlayOption(key)) this.syncListOptions(false);
     this.options.on.playOptions?.({ ...this.playOptions });
     this.playCue('optionChange');
-    if (isListPlayOption(key)) this.syncListOptions();
     this.changed();
   }
 
@@ -1313,8 +1319,34 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    * Shapes the list by the play options' sort and filters, when they changed, under a policy that keeps them there:
    * the cursor stays on the bar it was on while it is still listed, else on its row, clamped.
    */
-  private syncListOptions(): void {
+  private syncListOptions(notify = true): void {
     if (this.policy.listOptions !== 'play-options') return;
+    const previous = this.browse.list;
+    const keys = this.playOptions.keysFilter;
+    if (this.policy.layout === 'categories' && previous.keysFilter !== keys && !this.browse.searchText) {
+      const saved = this.keyPositions.switchTo(keys, this.browseLibrary, this.browse);
+      if (saved) {
+        this.restorePosition(saved, notify);
+        return;
+      }
+    }
+    this.updateList();
+  }
+
+  private restorePosition(saved: BrowseSnapshot, notify: boolean): void {
+    const sort = saved.list?.sort;
+    const restoreSort =
+      sort !== undefined &&
+      this.browse.list.sort === this.playOptions.sort &&
+      sort !== this.browse.list.sort &&
+      this.sortChoices().includes(sort);
+    if (restoreSort) this.playOptions = { ...this.playOptions, sort };
+    const base = { ...this.browse, list: listOptionsOf(this.playOptions) };
+    this.browse = restoreSelectBrowse(this.browseLibrary, saved, base, this.policy).state;
+    if (restoreSort && notify) this.options.on.playOptions?.({ ...this.playOptions });
+  }
+
+  private updateList(): void {
     const list = listOptionsOf(this.playOptions);
     if (sameBrowseListOptions(list, this.browse.list)) return;
     const { state, event } = reduceBrowse(this.browseLibrary, this.browse, { type: 'list', options: list });
@@ -1322,9 +1354,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (event.kind !== 'none') this.events.push({ kind: 'browse', event, atMs: this.now() });
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // The course maker
-  // ---------------------------------------------------------------------------------------------------------------------
 
   private courseMakerState(maker: SelectCourseMaker): SelectCourseMakerState {
     const draft = maker.draft;
@@ -1383,9 +1413,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.changed();
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // The README dialog
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Shows the text file of the chart under the cursor, or closes the one shown. */
   private toggleReadText(): void {
@@ -1435,9 +1463,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.changed();
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Sound
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Plays a cue of the theme's sounds, without an owner: it plays out when the screen leaves. */
   private playCue(slot: SystemSoundSlot): void {

@@ -1,3 +1,4 @@
+import { controlDialog } from './ui/dialog-gamepad.ts';
 import { html, nothing, render } from 'lit';
 import type { PlayerCopy } from './player-copy.ts';
 import { isRetryableFailure, type ReleaseLoadFailure } from './services/release-load-failure.ts';
@@ -84,7 +85,10 @@ export function createReleaseLinkDialog(actions: ReleaseLinkDialogActions): Rele
       failure = next;
       draw();
       if (!dialog.isConnected) document.body.append(dialog);
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+        controlDialog(dialog, () => (actions.retry && isRetryableFailure(failure) ? retry() : dismiss()), dismiss);
+      }
       dialog.querySelector<HTMLButtonElement>('button[autofocus]')?.focus();
     },
     hide,

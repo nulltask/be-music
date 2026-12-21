@@ -8,7 +8,10 @@ test('double clicking a quick option changes it twice without toggling fullscree
   await player.dropText('quick-options.bme', '#TITLE Quick options\n#BPM 120\n#00111:01\n');
   const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
   const arrangement = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings') ?? '{}').settings?.random1P);
+    page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings?.random1P,
+    );
   const replayDockGap = () =>
     page.locator('#auxiliary-panels[data-below-stage] .replay-slots-card').evaluate((card) => {
       const stage = document.querySelector('#stage')!;
@@ -88,7 +91,8 @@ test('cycles quick play options and opens the selected chart in the practice pic
   const option = (key: string) =>
     expect.poll(() =>
       page.evaluate(
-        (name) => JSON.parse(localStorage.getItem('be-music.option-settings') ?? '{}').settings?.[name],
+        (name) =>
+          JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings?.[name],
         key,
       ),
     );

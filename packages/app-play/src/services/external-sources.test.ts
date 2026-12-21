@@ -117,9 +117,14 @@ describe('limitedFetch', () => {
     let credentials: RequestCredentials | undefined;
     const base = async (_url: string, init?: RequestInit) => {
       credentials = init?.credentials;
+      expect(init?.redirect).toBe('error');
+      expect(init?.referrerPolicy).toBe('no-referrer');
+      expect(new Headers(init?.headers).has('authorization')).toBe(false);
       return new Response(new Uint8Array(64));
     };
     const small = await limitedFetch(base, { maxBytes: 64 })('https://songs.example.com/a.json', {
+      headers: { Authorization: 'Bearer private' },
+      redirect: 'follow',
       credentials: 'include',
     });
     expect(credentials).toBe('omit');
@@ -131,6 +136,25 @@ describe('limitedFetch', () => {
 });
 
 describe('detectExternalSource', () => {
+  test.each([
+    'http://songs.example.com',
+    'https://localhost/a',
+    'https://songs.example.com/?refresh_token=private',
+    'https://songs.example.com/?client_secret=private',
+    'https://songs.example.com/?id_token=private',
+  ])('rejects %s before contacting the server or proxy', async (url) => {
+    let calls = 0;
+    await expect(
+      detectExternalSource(url, {
+        fetch: async () => {
+          calls++;
+          return new Response();
+        },
+        pageHref: 'https://play.be-music.app/',
+      }),
+    ).rejects.toThrow('Invalid external source URL.');
+    expect(calls).toBe(0);
+  });
   const json = (body: unknown) =>
     new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
   const served = (pages: Record<string, unknown>) => async (url: string) =>

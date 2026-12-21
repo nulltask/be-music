@@ -15,7 +15,7 @@ import {
 } from './registry-kept-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
 
-const origin = 'https://registry.example';
+const origin = 'https://registry.example.com';
 const uuid = (n: number) => `018bcfe5-6800-7000-8000-${String(n).padStart(12, '0')}`;
 const summary = (n: number): CatalogChart => ({
   chartId: uuid(100 + n),
@@ -236,6 +236,19 @@ describe('RegistryKeptCharts', () => {
       return { ...h, row, focus };
     };
 
+    test('a delayed successful check cannot undo a newer withdrawal', async () => {
+      let done!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        done = resolve;
+      });
+      const h = withKept(() => pending);
+      h.focus();
+      h.keeper.noteLoadFailure(h.row(), new RegistryReleaseError('taken-down', 'Web playback disabled'));
+      done();
+      await pending;
+      expect(h.row().unavailableReason).toBe('taken-down');
+    });
+
     test('becomes unavailable when its release is taken down, across visits, until it is delivered again', async () => {
       const h = withKept(() => Promise.reject(new FetchStatusError('gone', 410)));
       expect(h.row().availability).toBe('trial');
@@ -247,7 +260,7 @@ describe('RegistryKeptCharts', () => {
       h.focus();
       await vi.waitFor(() => expect(h.row().availability).toBe('unavailable'));
       expect(h.row().unavailableReason).toBe('taken-down');
-      expect(h.probe).toHaveBeenCalledWith(`${origin}/v0/releases/${uuid(1)}/manifest`);
+      expect(h.probe).toHaveBeenCalledWith(`${origin}/v0/releases/${uuid(1)}/manifest`, rowId(1));
       h.focus();
       expect(h.probe).toHaveBeenCalledTimes(1);
 
@@ -388,6 +401,21 @@ describe('resolveRegistryChart', () => {
     await expect(
       resolveRegistryChart(registryChartRowId(origin, uuid(1), uuid(999)), { fetch: doFetch }),
     ).resolves.toBeUndefined();
+    for (const wrong of [
+      { trackId: uuid(302) },
+      { distributionId: uuid(202) },
+      { releaseId: uuid(2) },
+      { charts: [{ ...summary(1), sha256: 'd'.repeat(64) }] },
+    ]) {
+      catalog.entries = [{ ...entryOf(1), ...wrong }];
+      await expect(resolveRegistryChart(rowId(1), { fetch: doFetch })).resolves.toBeUndefined();
+    }
+    catalog.entries = [entryOf(1)];
+    manifest.releaseId = uuid(2);
+    await expect(resolveRegistryChart(rowId(1), { fetch: doFetch })).resolves.toBeUndefined();
+    manifest.releaseId = uuid(1);
+    catalog.issuer = 'https://another.example';
+    await expect(resolveRegistryChart(rowId(1), { fetch: doFetch })).resolves.toBeUndefined();
     await expect(resolveRegistryChart('local-a', { fetch: doFetch })).resolves.toBeUndefined();
   });
 });

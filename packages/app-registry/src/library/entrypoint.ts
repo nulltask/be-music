@@ -21,6 +21,7 @@ import { libraryReasons, type LibraryReason } from './contains.ts';
 import { run, target, type LibraryResult } from './rpc.ts';
 import {
   listSubscriptions,
+  subscriptionRevision,
   subscribe,
   unsubscribe,
   type LibraryContext,
@@ -90,12 +91,17 @@ export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLi
     return run(accountSub, () => listSubscriptions(this.context(), accountSub));
   }
 
+  async subscriptionRevision(accountSub: string, type: string, id: string): Promise<LibraryResult<number>> {
+    return run(accountSub, () => subscriptionRevision(this.context(), accountSub, ...target(type, id)));
+  }
+
   async subscribe(
     accountSub: string,
     type: string,
     id: string,
+    expected?: string,
   ): Promise<LibraryResult<{ subscription: SubscriptionView; created: boolean }>> {
-    return run(accountSub, () => subscribe(this.context(), accountSub, ...target(type, id)));
+    return run(accountSub, () => subscribe(this.context(), accountSub, ...target(type, id), expected));
   }
 
   async libraryReasons(accountSub: string, type: string, id: string): Promise<LibraryResult<LibraryReason[]>> {
@@ -105,9 +111,9 @@ export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLi
     });
   }
 
-  async unsubscribe(accountSub: string, type: string, id: string): Promise<LibraryResult<null>> {
+  async unsubscribe(accountSub: string, type: string, id: string, expected?: string): Promise<LibraryResult<null>> {
     return run(accountSub, async () => {
-      await unsubscribe(this.context(), accountSub, ...target(type, id));
+      await unsubscribe(this.context(), accountSub, ...target(type, id), expected);
       return null;
     });
   }

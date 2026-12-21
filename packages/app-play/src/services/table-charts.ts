@@ -123,7 +123,18 @@ export async function findTableChartEntries(
     const found = await Promise.all(
       [...newest.values()].slice(0, MAX_CANDIDATES).map((id) => resolve(id).catch(undefinedWhenGone)),
     );
-    return found.filter((entry) => entry !== undefined);
+    return found.filter((candidate): candidate is OfferedEntry => {
+      if (!candidate || candidate.issuer !== origin) return false;
+      const chart = candidate.entry.charts?.[0];
+      if (!chart || chart[key] !== value) return false;
+      // An MD5 fallback may recover a missing index entry, never a different SHA-256.
+      if (song.sha256 && chart.sha256 !== song.sha256) return false;
+      return (
+        newest.get(candidate.entry.distributionId) === narrowedEntryRowId(candidate) ||
+        (!newest.has(candidate.entry.distributionId) &&
+          newest.get(candidate.entry.releaseId) === narrowedEntryRowId(candidate))
+      );
+    });
   }
   return [];
 }
@@ -217,6 +228,18 @@ export class TableCharts {
   /** The songs of the level each placeholder row is listed in, asked for together. */
   private readonly levelOf = new Map<string, readonly TableSong[]>();
 
+  private filtered = false;
+
+  public get playableOnly(): boolean {
+    return this.filtered;
+  }
+
+  public setPlayableOnly(on: boolean): void {
+    if (on === this.filtered) return;
+    this.filtered = on;
+    void this.deps.relist();
+  }
+
   public constructor(deps: TableChartsDeps) {
     this.deps = deps;
     this.picks = deps.picks ?? new TableChartPicks();
@@ -300,6 +323,11 @@ export class TableCharts {
    * is opened. Returns whether the id was a table's.
    */
   public more(id: string): boolean {
+    if (this.filtered && id.startsWith('table-level:')) {
+      const pending = this.placeholders.get(id.slice('table-level:'.length));
+      if (pending) void this.lookUp(pending);
+      return true;
+    }
     if (!id.startsWith(TABLE_SONGS_MORE_PREFIX)) return false;
     const dataURL = this.tables.get(id.slice(TABLE_SONGS_MORE_PREFIX.length))?.dataURL;
     if (dataURL !== undefined && !this.reads.has(dataURL)) {
@@ -328,7 +356,7 @@ export class TableCharts {
           ? [{ label: labels.courses, courses: courseFolder.courses, charts: [] }]
           : [];
       const songList = table.dataURL === undefined ? undefined : this.songLists.get(table.dataURL);
-      const levels =
+      const allLevels =
         songList === undefined
           ? []
           : tableLevels(songList.songs, table.levelOrder).map(({ level, songs }) => {
@@ -336,6 +364,16 @@ export class TableCharts {
               const label = level === '' ? labels.noLevel : `${table.symbol ?? ''}${level}`;
               return { label, charts, count: countTableCharts(charts) };
             });
+      const levels = this.filtered
+        ? allLevels.map((level) => {
+            const pending = level.charts.find((chart) => chart.availability === 'looking');
+            return {
+              ...level,
+              charts: level.charts.filter(isPlayableListing),
+              ...(pending ? { moreId: 'table-level:' + pending.id } : {}),
+            };
+          })
+        : allLevels;
       const unread = table.dataURL !== undefined && songList === undefined;
       folders.push({
         label: table.label,
@@ -343,7 +381,7 @@ export class TableCharts {
         ordered: true,
         charts: [],
         folders: [...levels, ...courseFolders],
-        ...(levels.length > 0 ? { count: countTableCharts(levels.flatMap(({ charts }) => charts)) } : {}),
+        ...(levels.length > 0 ? { count: countTableCharts(allLevels.flatMap(({ charts }) => charts)) } : {}),
         ...(unread ? { moreId: `${TABLE_SONGS_MORE_PREFIX}${url}` } : {}),
         ...(unread && this.reads.has(table.dataURL!) ? { loading: { label: labels.loading } } : {}),
       });
@@ -359,8 +397,11 @@ export class TableCharts {
     lookup: CourseChartLookup<LibraryChart>,
   ): LibraryChart {
     const local =
-      (song.sha256 !== undefined ? lookup.bySHA256(song.sha256) : undefined) ??
-      (song.md5 !== undefined ? lookup.byMD5(song.md5) : undefined);
+      song.sha256 !== undefined
+        ? lookup.bySHA256(song.sha256)
+        : song.md5 !== undefined
+          ? lookup.byMD5(song.md5)
+          : undefined;
     if (local !== undefined) return local;
     const key = tableSongKey(song);
     const found = this.lookups.get(key);

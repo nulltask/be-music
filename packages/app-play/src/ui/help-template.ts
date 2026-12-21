@@ -169,6 +169,12 @@ export const PLAYER_HELP_TEMPLATE = html`
                 button, to start.
               </li>
               <li>
+                On the built-in screen, press <kbd class="kbd">F9</kbd> to mark or unmark a chart or fixed course as a
+                favorite. Press <kbd class="kbd">F10</kbd> to switch between music and courses when courses are
+                available. On a 1P gamepad, use key 3 for favorites and key 5 to switch views. In course and retry
+                dialogs, key 1 confirms and key 2 goes back.
+              </li>
+              <li>
                 Lane keys as in LR2: the white keys start, the black keys go back, key 6 starts in AUTO (held 2 s, the
                 saved replay), key 4 held opens the chart's Scoreboard ranking, <kbd class="kbd">F3</kbd> held with the
                 arrows edits its difficulty and level, <kbd class="kbd">F1</kbd> opens Help, → opens a folder, and
@@ -401,6 +407,13 @@ export const PLAYER_HELP_TEMPLATE = html`
                 <kbd class="kbd">Esc</kbd> を押すと、ドロップ画面へ戻るか確認します。
                 譜面の行をクリック、または現在のスキンの
                 <em>PLAY</em> ボタンでも開始できます。スクラッチでもカーソルを動かせます。
+              </li>
+              <li>
+                標準の選曲画面では、<kbd class="kbd">F9</kbd>
+                で譜面や固定コースをお気に入りに登録・解除できます。コースがある場合は
+                <kbd class="kbd">F10</kbd> で曲とコースを切り替えられます。1P コントローラーでは鍵盤 3
+                でお気に入りを切り替え、鍵盤 5 で曲とコースを切り替えます。コース確認と再試行の画面では鍵盤 1
+                で決定、鍵盤 2 で戻ります。
               </li>
               <li>
                 鍵盤は LR2 と同じく、白鍵で開始、黒鍵で戻る、鍵盤 6 で AUTO (2 秒押し続けると保存したリプレイ)、鍵盤 4

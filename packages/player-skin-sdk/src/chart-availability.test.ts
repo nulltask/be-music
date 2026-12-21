@@ -8,6 +8,9 @@ test('says why a chart cannot be played, in the player’s language', () => {
   expect(describeChartUnavailability({ availability: 'unavailable' }, 'ja')).toBe(
     'プレイしたときのフォルダが開かれていません',
   );
+  expect(describeChartUnavailability({ availability: 'unavailable', unavailableReason: 'offline' }, 'ja')).toContain(
+    'インターネット接続',
+  );
   expect(describeChartUnavailability({ availability: 'unsupported' }, 'ja')).toBe('このプレイヤーでは遊べない譜面です');
 });
 

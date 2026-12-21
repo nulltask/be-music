@@ -304,6 +304,28 @@ describe('registering for a Package', () => {
 });
 
 describe('subscriptions', () => {
+  test('rejects stale writes across devices and accepts duplicate delivery', async () => {
+    const path = '/v0/me/subscriptions/artist/' + (await registry.artistOf('sub-ann'));
+    const read = async () => (await json(await registry.request(path, { as: 'sub-device' }))).revision;
+    const write = async (method: 'PUT' | 'DELETE', revision: string) =>
+      (
+        await registry.request(path, {
+          method,
+          as: 'sub-device',
+          headers: { 'be-music-subscription-revision': revision },
+        })
+      ).status;
+    expect(await read()).toBe(0);
+    expect(await write('PUT', '0')).toBe(201);
+    expect(await write('PUT', '0')).toBe(200);
+    expect(await read()).toBe(1);
+    expect(await write('DELETE', '1')).toBe(204);
+    expect(await write('PUT', '0')).toBe(409);
+    expect(await write('PUT', '-1')).toBe(400);
+    expect(await read()).toBe(2);
+    expect(await write('PUT', '2')).toBe(201);
+    expect(await write('DELETE', '1')).toBe(409);
+  });
   test('subscribe idempotently, list and unsubscribe', async () => {
     const artistId = await registry.artistOf('sub-ann');
     const path = `/v0/me/subscriptions/artist/${artistId}`;
