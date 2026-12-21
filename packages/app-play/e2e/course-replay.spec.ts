@@ -15,6 +15,7 @@ async function startCourse(player: Player, title: string, auto: boolean): Promis
   await player.setOption(['Play options'], 'Auto play', auto);
   await player.browseTo(COURSES, title);
   await player.key('Enter');
+  await player.page.locator('dialog.course-start-dialog button[value=start]').click();
   await player.waitFor((state) => state.scene.kind === 'decide' || state.scene.kind === 'play', `${title} to start`);
 }
 

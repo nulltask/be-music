@@ -19,3 +19,5 @@ Keep loaded Discover entries after a generation change and wait for a manual ref
 Show matches from registered folders and tables in their own search section, including charts outside the library.
 
 Save sort choices by key filter and folder path with the local select position.
+
+Review every fixed course on the built-in select screen before starting. Check stage levels, note counts, estimated durations and known remote audio sizes without fetching samples.

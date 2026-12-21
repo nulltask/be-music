@@ -1,3 +1,4 @@
+import { DeferredDroppedFile } from '@be-music/player-browser';
 import { expect, test, vi } from 'vite-plus/test';
 import { makeChartWith, makeCourse } from '../../../player-scene-model/src/test-support/library.ts';
 import { setPlayerLang } from '../player-copy.ts';
@@ -8,7 +9,11 @@ test('shows the key change and source before starting and allows backing out', a
   const chart = makeChartWith('First', 'Local', { modeHint: 'beat-7k' });
   const other = makeChartWith('Second', 'Server', { modeHint: 'beat-14k' }, { bemuseServer: true });
   const course = { ...makeCourse('Event'), stages: [{ title: 'First', chart }] };
-  expect(reviewCourse(course)).toBe(true);
+  const local = reviewCourse(course);
+  const single = document.querySelector('dialog')!;
+  expect(single.textContent).toContain('First · 7K · Local');
+  single.querySelector<HTMLButtonElement>('button[value=back]')!.click();
+  expect(await local).toBe(false);
   course.stages.push({ title: 'Second', chart: other });
   const reviewed = reviewCourse(course);
   const dialog = document.querySelector('dialog')!;
@@ -47,13 +52,14 @@ test('confirms an ordered mix of local, Registry and Bemuse charts and blocks a 
       },
     ],
   };
-  for (const stage of course.stages) stage.chart.catalogStats = { durationMs: 41000 };
+  for (const stage of course.stages) stage.chart.catalogStats = { durationMs: 41000, noteCount: 123 };
+  course.stages[0]!.chart.playLevel = 13.5;
   const answer = reviewCourse(course);
   const dialog = document.querySelector('dialog')!;
   expect(Array.from(dialog.querySelectorAll('li'), (row) => row.textContent.trim())).toEqual([
-    'A · 7K · Local',
-    'B · 14K · Registry',
-    'C · 7K · Bemuse',
+    'A · 7K · Local · Lv. 13.5 · 123 notes · 0:41',
+    'B · 14K · Registry · 123 notes · 0:41',
+    'C · 7K · Bemuse · 123 notes · 0:41',
   ]);
   expect(dialog.textContent).toContain('Estimated playing time · 2:03');
   expect(dialog.textContent).toContain(course.definition.kind.toUpperCase());
@@ -129,4 +135,24 @@ test('a fresh controller back press closes course details without starting the c
     document.querySelector('dialog')?.close();
     pads.mockRestore();
   }
+});
+
+test('shows known sample bytes without opening files and suppresses repeated Enter', async () => {
+  setPlayerLang('en');
+  const chart = makeChartWith('Song', 'Pack', { channels: ['11'], modeHint: 'beat-7k' }, { bemuseServer: true });
+  chart.chart.resources.wav = { '01': 'kick.wav' };
+  const open = vi.fn();
+  const file = new DeferredDroppedFile({ name: 'kick.wav', file: open }, 'Pack/kick.wav', 2049);
+  const answer = reviewCourse(makeCourse('Audio', { stages: [{ title: 'Song', chart }] }), [
+    { id: 'test', kind: 'directory', label: 'Pack', files: new Map([['Pack/kick.wav', file]]) },
+  ]);
+  const dialog = document.querySelector('dialog')!;
+  expect(dialog.textContent).toContain('Estimated audio download 3 KiB');
+  expect(dialog.textContent).not.toContain('Estimated playing time');
+  expect(open).not.toHaveBeenCalled();
+  expect(dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true }))).toBe(
+    false,
+  );
+  dialog.close();
+  expect(await answer).toBe(false);
 });

@@ -17,3 +17,5 @@ Keep the selected row and visible order during catalog updates in Library, Level
 The native select screen can filter the open folder by text, source and playability or launch a separate global text search.
 
 Restore the built-in sort when reopening a folder while preserving fixed list orders.
+
+Export `playSampleRemoteBytes` so hosts can estimate known remote sample sizes for a chart without loading audio.
