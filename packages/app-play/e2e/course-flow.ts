@@ -46,6 +46,7 @@ async function startCourse(player: Player, setup: FamilyCase, title: string, aut
   await player.browseTo(COURSES, title);
   if (auto) await setup.startAuto(player);
   else await player.key('Enter');
+  if (setup.family === 'built-in') await player.page.locator('dialog.course-start-dialog button[value=start]').click();
   await player.waitFor((state) => state.scene.kind === 'decide' || state.scene.kind === 'play', `${title} to start`);
 }
 
