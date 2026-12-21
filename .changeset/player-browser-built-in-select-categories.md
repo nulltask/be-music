@@ -15,3 +15,5 @@ Keep the current Discover chart order while browsing, apply removals and availab
 Keep the selected row and visible order during catalog updates in Library, Level, Added from and Discover. Apply removals immediately and show the new order when the folder reopens.
 
 The native select screen can filter the open folder by text, source and playability or launch a separate global text search.
+
+Restore the built-in sort when reopening a folder while preserving fixed list orders.

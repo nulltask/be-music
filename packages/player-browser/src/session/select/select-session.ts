@@ -67,7 +67,6 @@ import {
   type LibraryFolder,
   type LibraryFolderOrder,
   type PlayOptions,
-  type ScoreboardSort,
   type SystemSoundSet,
   type SystemSoundSlot,
 } from '@be-music/player-scene-model';
@@ -91,6 +90,8 @@ import { nextDifficultyIndex } from './select-difficulty.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS } from '../controls/control-buttons.ts';
 import { createControlButtonTracker, isStartAndSelectDown } from '../controls/button-tracker.ts';
+import type { ScoreboardSortSource } from './select-scoreboard-sort.ts';
+export type { ScoreboardSortSource, ScoreboardSortRequest } from './select-scoreboard-sort.ts';
 import { KeyPositions, openLibrary, restoreSelectBrowse, SELECT_POLICIES, type SelectPolicy } from './select-policy.ts';
 import { findReadtextsForChart } from '../../collection/readtext.ts';
 
@@ -120,27 +121,6 @@ export function chartsAround(entries: readonly LibraryEntry[], cursor: number, r
     }
   }
   return charts;
-}
-
-/** A folder the list is to be put in a Scoreboard sort's order in. */
-export interface ScoreboardSortRequest {
-  readonly sort: ScoreboardSort;
-  /** The folder's key (`libraryFolderKey`), which its order names. */
-  readonly folder: string;
-  /** All of the folder's charts, filtered out or not. */
-  readonly charts: readonly LibraryChart[];
-}
-
-/** The host's part of the sorts that take the Be-Music Scoreboard's records (`SCOREBOARD_SORTS`). */
-export interface ScoreboardSortSource {
-  /** The sorts the player can pick now. */
-  available(): readonly ScoreboardSort[];
-  /**
-   * The player picked a sort in a folder, or opened a folder under one: the host reads what it takes and gives the
-   * order through `setFolderOrder`, at once if it has it. The list keeps the library's order until then. Reported from
-   * the frame, once for each pick and each opening.
-   */
-  wanted(request: ScoreboardSortRequest): void;
 }
 
 export interface SelectSessionEvents {
@@ -369,6 +349,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.random = options.random ?? Math.random;
     this.keyPositions = new KeyPositions(
       this.policy.layout === 'categories' ? options.browse?.keyPositions : undefined,
+      this.policy.layout === 'categories' ? options.browse?.folderSorts : undefined,
     );
     this.library = options.library;
     this.records = options.records ?? NO_RECORDS;
@@ -385,6 +366,16 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       options.browse === undefined
         ? base
         : restoreSelectBrowse(this.browseLibrary, options.browse, base, this.policy).state;
+    this.applyFolderSort(false);
+  }
+
+  private applyFolderSort(notify = true, opening = false): void {
+    const sort = this.keyPositions.folderSort(this.browse);
+    if (!sort || sort === this.playOptions.sort || !this.sortChoices().includes(sort)) return;
+    this.playOptions = { ...this.playOptions, sort };
+    if (opening) this.browse = { ...this.browse, list: { ...this.browse.list, sort }, retainedOrder: undefined };
+    else this.updateList();
+    if (notify) this.options.on.playOptions?.({ ...this.playOptions });
   }
 
   // What the host reads and sets
@@ -517,6 +508,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.browse = this.pastSearchHeading(
       restoreSelectBrowse(this.browseLibrary, snapshot, this.browse, this.policy).state,
     );
+    this.applyFolderSort();
     this.changed();
   }
 
@@ -956,6 +948,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (event.kind === 'none' && state === this.browse) return event;
     const searched = state.searchText !== this.browse.searchText;
     this.browse = state;
+    if (searched || event.kind === 'folder-opened' || event.kind === 'folder-closed')
+      this.applyFolderSort(true, event.kind === 'folder-opened');
     if (searched && this.policy.layout === 'categories') this.options.on.searched?.(state.searchText);
     this.changed();
     if (event.kind === 'none') return event;
@@ -1323,6 +1317,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (this.policy.listOptions !== 'play-options') return;
     const previous = this.browse.list;
     const keys = this.playOptions.keysFilter;
+    if (this.policy.layout === 'categories' && previous.keysFilter === keys && previous.sort !== this.playOptions.sort)
+      this.keyPositions.rememberSort(this.browse, this.playOptions.sort);
     if (this.policy.layout === 'categories' && previous.keysFilter !== keys && !this.browse.searchText) {
       const saved = this.keyPositions.switchTo(keys, this.browseLibrary, this.browse);
       if (saved) {

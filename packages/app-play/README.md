@@ -8,7 +8,7 @@ See the [Browser player implementation notes](../../docs/player-browser.md).
 
 ## Finding Registry charts
 
-The built-in select screen remembers the folder, cursor and sort for each key filter. Type a title to search the library and the Registry. Local results remain available if the Registry takes longer than 15 seconds.
+The built-in select screen remembers the folder and cursor for each key filter. It saves up to 128 sort choices by key filter and folder path. Renaming a folder changes its path. Folders with a fixed order keep it. Type a title to search the library, registered sources, tables and the Registry. Local results remain available if the Registry takes longer than 15 seconds.
 
 Select a Registry chart outside your library and open **Add to library**. Choose **Not interested** to hide that chart from new releases. You can still find it by searching or opening its package. Select it again to undo the choice.
 
