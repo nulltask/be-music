@@ -105,13 +105,13 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
 
   // Be-Music Play's "Discover the Registry" folder (src/discover/discover.ts).
   v0.get('/discover/new', async (c) => {
-    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    c.header('cache-control', 'no-store');
     c.header('access-control-allow-origin', '*');
     return c.json(await newestReleases({ env: c.env, now: c.get('deps').now }, c.req.query()));
   });
 
   v0.get('/discover/packages', async (c) => {
-    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    c.header('cache-control', 'no-store');
     c.header('access-control-allow-origin', '*');
     return c.json(await offeredPackages(c, c.req.query()));
   });

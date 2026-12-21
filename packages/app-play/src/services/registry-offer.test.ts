@@ -375,6 +375,32 @@ describe('RegistryExplore', () => {
     expect(pages).toHaveLength(2);
   });
 
+  test('keeps the old page on conflict and waits for explicit refresh', async () => {
+    const { explore, pages, packages, flush, newest, wait } = harness();
+    explore.start();
+    pages[0]!.resolve({ items: [offered(1)], nextCursor: 'old' });
+    packages[0]!.resolve({ items: [] });
+    await flush();
+    explore.more(NEWEST_MORE_ID);
+    const failure = await readNewestPage(origin, 'old', {
+      fetch: async () => new Response(null, { status: 409 }),
+    }).catch((error) => error);
+    pages[1]!.reject(failure);
+    await flush();
+    expect(explore.needsRefresh).toBe(true);
+    expect(newest()).toEqual(['01']);
+    expect(explore.sources()?.newest?.moreId).toBeUndefined();
+    wait(LIST_RETRY_MS);
+    explore.more(NEWEST_MORE_ID);
+    expect(pages).toHaveLength(2);
+    const refreshed = explore.refresh();
+    pages[2]!.resolve({ items: [offered(2)] });
+    packages[1]!.resolve({ items: [] });
+    expect(await refreshed).toBe(true);
+    expect(explore.needsRefresh).toBe(false);
+    expect(newest()).toEqual(['02']);
+  });
+
   test('asks again for a page that could not be read only after a while', async () => {
     const { explore, pages, flush, wait } = harness();
     explore.start();

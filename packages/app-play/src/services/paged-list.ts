@@ -10,6 +10,8 @@ export interface ListPage<T> {
 /** How long a page that could not be read waits before it is asked for again. */
 export const LIST_RETRY_MS = 5000;
 
+export class StaleCursorError extends Error {}
+
 /** A service that asked to be left alone for a while (HTTP 429): the list waits that long before its next read. */
 export class RetryLaterError extends Error {
   public readonly retryAfterMs: number;
@@ -32,6 +34,7 @@ export class PagedList<T> {
   public loading: boolean;
   /** Whether the last page asked for could not be read. */
   public failed = false;
+  public stale = false;
   /** The next page's cursor; `null` after the last page. */
   private next: string | null | undefined;
   private retryAt = 0;
@@ -47,7 +50,7 @@ export class PagedList<T> {
 
   /** Whether more follows what was read: the list can be read further, now or after a failed read's wait. */
   public get hasMore(): boolean {
-    return !this.loading && this.next !== null && this.items.length > 0;
+    return !this.stale && !this.loading && this.next !== null && this.items.length > 0;
   }
 
   /** Whether every page was read. */
@@ -56,7 +59,7 @@ export class PagedList<T> {
   }
 
   public canRead(now: number): boolean {
-    return !this.loading && this.next !== null && now >= this.retryAt;
+    return !this.stale && !this.loading && this.next !== null && now >= this.retryAt;
   }
 
   /** Reads the next page through `read`; a page that fails is asked for again after {@link LIST_RETRY_MS}. */
@@ -72,6 +75,7 @@ export class PagedList<T> {
     } catch (error) {
       deps.warn(`${this.name} could not be read`, error);
       this.failed = true;
+      this.stale = error instanceof StaleCursorError;
       const wait = error instanceof RetryLaterError ? Math.max(error.retryAfterMs, LIST_RETRY_MS) : LIST_RETRY_MS;
       this.retryAt = deps.now() + wait;
     } finally {

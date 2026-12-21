@@ -20,6 +20,26 @@ import { parseSearchQuery } from '../publishers/publishers.ts';
  * opened, so neither counts against the search rate limit (src/http/rate-limit.ts).
  */
 
+// Check both sides of the read so a concurrent publication cannot mix two generations.
+async function discoveryPage<T extends { nextCursor: string | null }>(
+  env: CatalogContext['env'],
+  feed: 'new' | 'packages',
+  cursor: string | undefined,
+  read: (position: string | undefined) => Promise<T>,
+): Promise<T> {
+  const generation = () =>
+    env.DB.prepare('select token from discovery_generations where feed = ?').bind(feed).first<string>('token');
+  const before = await generation();
+  const changed = () => new Problem(409, 'catalog-changed', 'Refresh Discover to read the updated list.');
+  const parts = cursor?.match(/^([0-9a-f.-]+)~([0-9a-f]{32})$/);
+  if (!before || (parts && parts[2] !== before)) throw changed();
+  if (cursor && !parts && /^(?:\d{1,16}\.)?[0-9a-f-]{36}$/.test(cursor)) throw changed();
+  const page = await read(parts?.[1] ?? cursor);
+  if ((await generation()) !== before) throw changed();
+  if (page.nextCursor !== null) page.nextCursor += '~' + before;
+  return page;
+}
+
 /** Releases per page of the newest list, unless the request asks for fewer. */
 export const NEWEST_PAGE_SIZE = 50;
 
@@ -48,41 +68,43 @@ export async function newestReleases(
   ctx: CatalogContext,
   query: Readonly<Record<string, string | undefined>>,
 ): Promise<NewestPage> {
-  const parsed = v.safeParse(newestQuerySchema, query);
-  if (!parsed.success) throw new Problem(400, 'invalid-request', 'The list parameters are invalid.');
-  const { cursor, limit = NEWEST_PAGE_SIZE } = parsed.output;
-  const conditions = [
-    LISTED_RELEASE,
-    "p.status = 'active'",
-    'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
-  ];
-  const params: (string | number)[] = [];
-  if (cursor !== undefined) {
-    const [time, id] = cursor.split('.') as [string, string];
-    conditions.push('(r.published_at < ? or (r.published_at = ? and r.id < ?))');
-    params.push(Number(time), Number(time), id);
-  }
-  const rows = await ctx.env.DB.prepare(
-    `select ${LISTED_COLUMNS}, r.published_at
+  return discoveryPage(ctx.env, 'new', query.cursor, async (position) => {
+    const parsed = v.safeParse(newestQuerySchema, { ...query, cursor: position });
+    if (!parsed.success) throw new Problem(400, 'invalid-request', 'The list parameters are invalid.');
+    const { cursor, limit = NEWEST_PAGE_SIZE } = parsed.output;
+    const conditions = [
+      LISTED_RELEASE,
+      "p.status = 'active'",
+      'not exists (select 1 from drafts ad where ad.id = r.draft_id and ad.add_on_release_id is not null)',
+    ];
+    const params: (string | number)[] = [];
+    if (cursor !== undefined) {
+      const [time, id] = cursor.split('.') as [string, string];
+      conditions.push('(r.published_at < ? or (r.published_at = ? and r.id < ?))');
+      params.push(Number(time), Number(time), id);
+    }
+    const rows = await ctx.env.DB.prepare(
+      `select ${LISTED_COLUMNS}, r.published_at
      from tracks t join distributions d on d.track_id = t.id join releases r on r.id = d.current_release_id
        join publishers p on p.id = d.publisher_id
      where ${conditions.join(' and ')} order by r.published_at desc, r.id desc limit ${limit + 1}`,
-  )
-    .bind(...params)
-    .all<ListedRow & { published_at: number }>();
-  const listed = rows.results.slice(0, limit);
-  await fillLegacyChartSummaries(ctx, listed);
-  const last = listed.at(-1);
-  const entries = listed.map((row) => catalogEntryOf(ctx.env, row));
-  return {
-    issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
-    entries,
-    publicationYears: Object.fromEntries(
-      listed.map((row) => [row.release_id, new Date(row.published_at).getUTCFullYear()]),
-    ),
-    starterEntries: cursor === undefined ? await starterEntries(ctx, conditions) : [],
-    nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
-  };
+    )
+      .bind(...params)
+      .all<ListedRow & { published_at: number }>();
+    const listed = rows.results.slice(0, limit);
+    await fillLegacyChartSummaries(ctx, listed);
+    const last = listed.at(-1);
+    const entries = listed.map((row) => catalogEntryOf(ctx.env, row));
+    return {
+      issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
+      entries,
+      publicationYears: Object.fromEntries(
+        listed.map((row) => [row.release_id, new Date(row.published_at).getUTCFullYear()]),
+      ),
+      starterEntries: cursor === undefined ? await starterEntries(ctx, conditions) : [],
+      nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
+    };
+  });
 }
 
 // Review never grants visibility. Apply the same public, current-release rules as for the newest list.
@@ -127,14 +149,24 @@ export async function offeredPackages(
   c: AppContext,
   query: Readonly<Record<string, string | undefined>>,
 ): Promise<PackagesPage> {
-  const page = await searchPackages(c, parseSearchQuery({ cursor: query.cursor, limit: query.limit }));
-  const events = new Set(c.env.DISCOVERY_EVENT_PACKAGES?.split(',').map((value) => value.trim()));
-  return {
-    items: page.items.flatMap(({ id, title, owner, catalogURL }) =>
-      catalogURL === null
-        ? []
-        : [{ id, title, owner: { name: owner.name }, catalogURL, ...(events.has(id) ? { event: true as const } : {}) }],
-    ),
-    nextCursor: page.nextCursor,
-  };
+  return discoveryPage(c.env, 'packages', query.cursor, async (cursor) => {
+    const page = await searchPackages(c, parseSearchQuery({ cursor, limit: query.limit }));
+    const events = new Set(c.env.DISCOVERY_EVENT_PACKAGES?.split(',').map((value) => value.trim()));
+    return {
+      items: page.items.flatMap(({ id, title, owner, catalogURL }) =>
+        catalogURL === null
+          ? []
+          : [
+              {
+                id,
+                title,
+                owner: { name: owner.name },
+                catalogURL,
+                ...(events.has(id) ? { event: true as const } : {}),
+              },
+            ],
+      ),
+      nextCursor: page.nextCursor,
+    };
+  });
 }

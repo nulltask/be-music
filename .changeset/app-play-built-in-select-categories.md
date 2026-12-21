@@ -13,3 +13,5 @@ List registered Registry charts alongside local folders and Bemuse servers under
 Show key counts in stage order before a mixed-key course starts and explain why unsupported stages prevent play.
 
 Browse reviewed starter charts, event packages and loaded releases by level or publication year. Refresh the catalog from Library settings. Course previews show duration when all stages have timing data, and local copy failures distinguish missing files from denied access.
+
+Keep loaded Discover entries after a generation change and wait for a manual refresh.

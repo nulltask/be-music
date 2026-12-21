@@ -148,6 +148,13 @@
       "when": 1797810566449,
       "tag": "0020_subscription_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797849351085,
+      "tag": "0021_discovery_generations",
+      "breakpoints": true
     }
   ]
 }
