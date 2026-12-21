@@ -288,6 +288,7 @@ function discoverySettings(explore: LibraryService['explore'], update: () => voi
       >
         ${localized('discoveryRefresh')}
       </button>
+      ${explore.needsRefresh ? html`<p role="status">${localized('discoveryChanged')}</p>` : null}
       <span role="status"
         >${result === undefined ? null : result ? localized('discoveryUpdated') : localized('discoveryKept')}</span
       >

@@ -8,7 +8,7 @@ import {
   type LibraryChart,
 } from '@be-music/player-scene-model';
 import { registryOrigin } from '../service-links.ts';
-import { LIST_RETRY_MS, PagedList, type ListPage } from './paged-list.ts';
+import { LIST_RETRY_MS, PagedList, StaleCursorError, type ListPage } from './paged-list.ts';
 import { playerText } from '../player-copy.ts';
 import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { absoluteCatalogEntry, readCatalog } from './registry-library.ts';
@@ -83,6 +83,7 @@ async function readPage(
   url.searchParams.set('limit', String(OFFER_PAGE_SIZE));
   if (cursor !== undefined) url.searchParams.set('cursor', cursor);
   const response = await (options.fetch ?? fetch)(url.href, readOptions(options.signal));
+  if (cursor !== undefined && response.status === 409) throw new StaleCursorError('Refresh Discover');
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return { body: await response.json(), url: url.href };
 }
@@ -439,6 +440,10 @@ export class RegistryExplore {
         ...(this.newest.hasMore ? { moreId: NEWEST_MORE_ID } : {}),
       },
     };
+  }
+
+  public get needsRefresh(): boolean {
+    return this.newest.stale || this.packages.stale;
   }
 
   private refreshing = false;

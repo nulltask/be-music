@@ -117,6 +117,8 @@ At deployment, set DISCOVERY_STARTER_CHARTS to a comma-separated list of up to 1
 
 Set DISCOVERY_EVENT_PACKAGES to a comma-separated list of public package IDs associated with events. Clear either setting and redeploy to remove its listings. Neither setting requires a database change.
 
+Apply D1 migration 0021 before upgrading Registry. New releases and packages have separate generations. Pass nextCursor unchanged. If a generation changes or the client sends a legacy cursor, refresh from the first page after HTTP 409. The table and triggers can remain in place during a rollback.
+
 ## Setup
 
 Create the D1 databases (`cf d1 create --name registry --primary-location-hint apac`, and the same for `registry-preview`) and put their IDs in `REGISTRY_D1_PRODUCTION_ID` and `REGISTRY_D1_PREVIEW_ID` (`.env.cloudflare`). Create the R2 buckets `registry-staging`, `registry-artifacts` and their `-preview` counterparts, The Worker needs two secrets: `SESSION_SECRET`, and `MODERATOR_SUBS` with the moderators' Account IDs (comma-separated). A Worker that does not exist yet takes them from a file of `NAME=value` lines on its first deployment (`cf deploy --secrets-file <file>`); afterwards `cf workers secrets update <NAME> --worker <worker> --type secret_text --text <value>` changes one. The Dashboard registers the `registry` OIDC client from `SERVICE_NAMES` (`scripts/cloudflare/env.ts`).
