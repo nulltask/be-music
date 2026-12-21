@@ -42,6 +42,8 @@ describe('renderDashboard', () => {
     expect(html).toContain('Signed in as Alice (@alice).');
     expect(html).toContain('href="https://play.be-music.app/"');
     expect(html).toContain('href="https://scoreboard.be-music.app/"');
+    // Each service card's own link asks for the link colour, which its `no-underline` would otherwise leave out.
+    expect(html.match(/data-card-link data-link/g)).toHaveLength(3);
     expect(html).toContain('<form method="post" action="/sign-out">');
     expect(html).toContain('type="submit">Sign out</button>');
   });

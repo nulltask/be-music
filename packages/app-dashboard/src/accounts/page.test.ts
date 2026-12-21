@@ -53,6 +53,8 @@ describe('Accounts page', () => {
     expect(page).toContain('&lt;script&gt;bad&lt;/script&gt;');
     expect(page).toContain('data-auth-action="add-passkey"');
     expect(page).toContain('href="https://play.example/api/auth/sign-in"');
+    // The links grouped in the "Open with this account" nav ask for the link colour.
+    expect(page).toMatch(/<a class="[^"]*" data-link href="https:\/\/play\.example\/api\/auth\/sign-in"/);
     expect(page).not.toContain('data-auth-action="guest"');
   });
   test('keeps preview Donate only in the footer', () => {
