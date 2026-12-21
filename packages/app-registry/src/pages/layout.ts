@@ -234,18 +234,6 @@ function newTeamDialog(t: PublisherText, returnTo: string) {
           <label class="grid gap-1 text-sm"
             >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
           /></label>
-          <label class="grid gap-1 text-sm"
-            >${t.slug}
-            <input
-              class="input"
-              name="slug"
-              minlength="3"
-              maxlength="40"
-              pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-              autocomplete="off"
-              aria-describedby="new-team-slug-hint"
-          /></label>
-          <p class="text-muted-foreground text-xs" id="new-team-slug-hint">${t.slugHint}</p>
         </form>
       </section>
       <footer>
