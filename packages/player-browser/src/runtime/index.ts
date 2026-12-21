@@ -50,3 +50,5 @@ export {
   type ChartPreviewTarget,
   type ChartPreviewWindow,
 } from '../chart/preview.ts';
+
+export { playSampleRemoteBytes } from '../chart/play-audio.ts';

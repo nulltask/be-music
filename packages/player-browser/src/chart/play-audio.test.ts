@@ -1,10 +1,12 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { DeferredDroppedFile } from '../collection/dropped-file.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import {
   collectChartVolumeMultipliers,
   estimateMaxAudioSeconds,
   loadPlaySamples,
+  playSampleRemoteBytes,
   resolveAudioDecodeConcurrency,
   resolvePlayWindowSamples,
 } from './play-audio.ts';
@@ -60,6 +62,14 @@ function fakeAudioContext(): BaseAudioContext & { decoded: string[] } {
 }
 
 const SOURCE = {} as BrowserAssetSource;
+
+test('estimates remote samples once per resolved file without reading audio', () => {
+  const chart = chartWithWAVs({ '01': 'a.wav', '02': 'alias.wav' });
+  const file = new DeferredDroppedFile({ name: 'a.wav', file: () => undefined }, 'a.wav', 4096);
+  mocks.resolveChartAudioAsset.mockReturnValueOnce(file).mockReturnValueOnce(file);
+  expect(playSampleRemoteBytes({ chart, source: SOURCE, chartPath: 'test.bms' })).toBe(4096);
+  expect(mocks.loadAssetBytes).not.toHaveBeenCalled();
+});
 
 describe('collectChartVolumeMultipliers', () => {
   test('preserves a composed stage gain below an integer percentage without rounding', () => {
