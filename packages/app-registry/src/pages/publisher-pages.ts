@@ -126,22 +126,10 @@ export function teamsBody(locale: Locale, input: TeamsInput): TemplateResult {
         <h3 class="font-medium">${t.newTeam}</h3>
         <form class="flex flex-wrap items-end gap-2" method="post" action="/teams">
           <label class="grid gap-1 text-sm"
-            >${t.slug}
-            <input
-              class="input"
-              name="slug"
-              minlength="3"
-              maxlength="40"
-              pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-              autocomplete="off"
-              aria-describedby="slug-hint"
-          /></label>
-          <label class="grid gap-1 text-sm"
             >${t.displayName} <input class="input" name="displayName" required maxlength="64" autocomplete="off"
           /></label>
           <button class="btn" type="submit">${actionIcon('Plus')} ${t.create}</button>
-        </form>
-        <p class="text-muted-foreground text-xs" id="slug-hint">${t.slugHint}</p>`,
+        </form>`,
     )}`;
 }
 
