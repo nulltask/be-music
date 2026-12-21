@@ -48,7 +48,28 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
       ['minNotes', ja ? 'ノーツ数 下限' : 'Minimum notes'],
       ['maxNotes', ja ? 'ノーツ数 上限' : 'Maximum notes'],
     ] as const;
+    const choices = [
+      [
+        'lamp',
+        ja ? 'クリアランプ' : 'Clear lamp',
+        [
+          'NO_PLAY',
+          'FAILED',
+          'ASSIST_EASY',
+          'LIGHT_ASSIST_EASY',
+          'EASY',
+          'NORMAL',
+          'HARD',
+          'EX_HARD',
+          'FULL_COMBO',
+          'PERFECT',
+          'MAX',
+        ],
+      ],
+      ['djLevel', ja ? 'DJレベル' : 'DJ level', ['AAA', 'AA', 'A', 'B', 'C', 'D', 'E', 'F']],
+    ] as const;
     const active = [
+      ...choices.map(([key, label]) => (filter[key] ? label + ' ' + filter[key].replaceAll('_', ' ') : '')),
       filter.text,
       filter.source,
       ...bounds.map(([key, label]) => (filter[key] === undefined ? '' : label + ' ' + filter[key])),
@@ -81,6 +102,24 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
             }}
             @compositionend=${(e: Event) => edit('source', e)}
         /></label>
+        ${choices.map(
+          ([key, label, values]) =>
+            html`<label
+              >${label}<select
+                class="select"
+                aria-label=${label}
+                @change=${(event: Event) => {
+                  const value = (event.currentTarget as HTMLSelectElement).value;
+                  const next = { ...filter };
+                  delete next[key];
+                  this.emit('folder-filter-change', value ? { ...next, [key]: value } : next);
+                }}
+              >
+                <option value="" .selected=${!filter[key]}>${ja ? 'すべて' : 'All'}</option>
+                ${values.map((value) => html`<option value=${value} .selected=${filter[key] === value}>${value.replaceAll('_', ' ')}</option>`)}
+              </select></label
+            >`,
+        )}
         ${bounds.map(
           ([key, label]) =>
             html`<label

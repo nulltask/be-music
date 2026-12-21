@@ -43,6 +43,21 @@ function run(library: Library, state: BrowseState, ...commands: BrowseCommand[])
 }
 
 describe('folder filters', () => {
+  test('combines exact clear lamp and DJ level without treating missing records as NO PLAY', () => {
+    const library: Library = {
+      ...makeLibrary(),
+      chartFilterRecord: (chart) => (chart.id === 'a1' ? { score: { clear: 6, exscore: 178, notes: 100 } } : {}),
+    };
+    const opened = run(library, createBrowseState(), { type: 'open' });
+    const filter = { text: '', source: '', playableOnly: false, lamp: 'HARD', djLevel: 'AAA' } as const;
+    const matches = run(library, opened, { type: 'folder-filter', filter });
+    expect(labels(browseEntries(library, matches))).toEqual(['a1']);
+    for (const change of [{ djLevel: 'AA' }, { lamp: 'NORMAL' }, { lamp: 'NO_PLAY', djLevel: undefined }] as const) {
+      const next = run(library, opened, { type: 'folder-filter', filter: { ...filter, ...change } });
+      expect(browseEntries(library, next)).toEqual([]);
+    }
+  });
+
   test('filters initial BPM and notes inclusively and keeps unknown totals out of bounded results', () => {
     const library = makeLibrary();
     library.charts[0]!.catalogStats = { bpm: { initial: 135.5, min: 80, max: 200 }, noteCount: 32 };
@@ -641,6 +656,22 @@ describe('the built-in search results beyond the library', () => {
   });
   const searched = (library: Library, text: string) =>
     browseEntries(library, run(library, createBrowseState({ list: { sort: 'TITLE' } }), { type: 'search', text }));
+
+  test('prefers the library and registered sources over recent plays and duplicate remote results', () => {
+    const library = libraryWith({ query: 'freedom', state: 'done', charts: [free('r'), free('table')] });
+    const searchSections = { ...library.searchSections!, external: [free('a'), free('table'), tried, other] };
+    expect(labels(searched({ ...library, searchSections }, 'freedom'))).toEqual([
+      'a',
+      'b',
+      'Other sources and tables',
+      'table',
+      'tried',
+      'Recently played',
+      'kept',
+      'Be-Music Registry',
+      'r',
+    ]);
+  });
 
   test('lists the library first, then the charts outside it played lately, then the Registry', () => {
     const registry = { query: 'freedom', state: 'done' as const, charts: [free('r1'), free('a'), free('kept')] };

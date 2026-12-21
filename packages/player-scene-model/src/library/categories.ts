@@ -69,6 +69,7 @@ export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly searchRegistry: string;
   readonly searchRegistrySearching: string;
   readonly searchRegistryFailed: string;
+  readonly searchExternal?: string;
   readonly searchRegistryNone: string;
 }
 
@@ -490,7 +491,17 @@ export function recordFolders(
 export function buildLibrarySearchSections(
   input: Pick<
     LibraryCategoryInput,
-    'charts' | 'trialChartIds' | 'recentChartIds' | 'recentPlays' | 'kept' | 'registrySearch' | 'labels'
+    | 'tables'
+    | 'sources'
+    | 'creators'
+    | 'packages'
+    | 'charts'
+    | 'trialChartIds'
+    | 'recentChartIds'
+    | 'recentPlays'
+    | 'kept'
+    | 'registrySearch'
+    | 'labels'
   >,
 ): LibrarySearchSections {
   const labels = input.labels ?? DEFAULT_LIBRARY_CATEGORY_LABELS;
@@ -505,12 +516,22 @@ export function buildLibrarySearchSections(
   for (const chart of input.recentPlays ?? []) {
     if (!byId.has(chart.id) && !library.has(chart.id)) byId.set(chart.id, chart);
   }
+  const external = new Map<string, LibraryChart>();
+  function collect(folder: LibraryFolder): void {
+    for (const chart of folder.charts) {
+      if (!library.has(chart.id) && !external.has(chart.id)) external.set(chart.id, chart);
+    }
+    folder.folders?.forEach(collect);
+  }
+  for (const folders of [input.sources, input.packages, input.creators, input.tables]) folders?.forEach(collect);
   return {
+    external: [...external.values()],
     outside,
     recent: (input.recentChartIds ?? []).flatMap((id) => byId.get(id) ?? []),
     ...(input.registrySearch !== undefined ? { registry: input.registrySearch } : {}),
     labels: {
       recent: labels.recentPlays,
+      external: labels.searchExternal ?? 'Other sources and tables',
       registry: labels.searchRegistry,
       registrySearching: labels.searchRegistrySearching,
       registryFailed: labels.searchRegistryFailed,
