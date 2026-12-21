@@ -171,7 +171,7 @@ describe('RegistryExplore', () => {
     };
   }
 
-  test('groups reviewed charts, event packages and publication years only in Discover', async () => {
+  test('groups event packages and publication years only in Discover', async () => {
     const { explore, pages, packages, flush, charts } = harness();
     explore.start();
     const entries = [1, 2, 3].map((n) => ({ ...entryOf(n), charts: [{ ...summary, level: n + 12 }] }));
@@ -180,7 +180,6 @@ describe('RegistryExplore', () => {
         issuer: origin,
         entries,
         publicationYears: { [releaseId(1)]: 2025, [releaseId(2)]: 2026, [releaseId(3)]: 'unknown' },
-        starterEntries: [entries[0]],
       },
       origin,
     );
@@ -189,7 +188,6 @@ describe('RegistryExplore', () => {
     await flush();
     const groups = () => explore.sources()?.folders ?? [];
     const folder = (label: string) => groups().find((f) => f.label === label);
-    expect(folder('Starter')?.charts).toHaveLength(1);
     expect(folder('Events')?.folders?.map((f) => f.label)).toEqual(['Pack 1']);
     expect(folder('Registry publication year')?.folders?.map((f) => f.label)).toEqual(['2026', '2025', 'Unknown']);
     expect(folder('Your Level')?.folders?.map((f) => f.label)).toEqual(['13', '14', '15']);
@@ -199,8 +197,7 @@ describe('RegistryExplore', () => {
     expect(explore.setLevelRange([NaN, 10])).toBe(false);
     expect(explore.levelRange).toEqual([13.5, 15]);
     expect(charts.charts).toHaveLength(0);
-    explore.setHidden(folder('Starter')!.charts[0]!.id, true);
-    expect(folder('Starter')).toBeUndefined();
+    explore.setHidden(folder('Registry publication year')!.folders![1]!.charts[0]!.id, true);
     expect(folder('Registry publication year')?.folders?.map((f) => f.label)).toEqual(['2026', 'Unknown']);
     explore.setLevelRange(undefined);
     expect(folder('Your Level')?.folders).toHaveLength(2);
