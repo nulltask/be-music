@@ -55,18 +55,6 @@ export function tablesBody(
             fields: html`
               ${contextPublisherField(shared.owner, 'ownerPublisherId', input.context, input.issuer)}
               <label class="grid gap-1 text-sm"
-                >${shared.slug}
-                <input
-                  class="input"
-                  name="slug"
-                  minlength="3"
-                  maxlength="40"
-                  pattern="[a-z0-9](?:-?[a-z0-9]){2,39}"
-                  autocomplete="off"
-                  aria-describedby="slug-hint"
-              /></label>
-              <p class="text-muted-foreground text-xs" id="slug-hint">${shared.slugHint}</p>
-              <label class="grid gap-1 text-sm"
                 >${t.name} <input class="input" name="name" required maxlength="200" autocomplete="off"
               /></label>
               <label class="grid gap-1 text-sm"
