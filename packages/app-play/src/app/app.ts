@@ -510,7 +510,10 @@ export class PlayApp {
       setStatus: (text) => this.status.set(text),
       showMissingCourseStages: (course) =>
         showMissingCourseStages(course, (missing) => this.library.findMissingCourseStages(missing)),
-      reviewCourse: (course) => (this.router.current?.identity.family === 'built-in' ? reviewCourse(course) : true),
+      reviewCourse: (course) =>
+        this.router.current?.identity.family === 'built-in'
+          ? reviewCourse(course, this.library.collection.sources)
+          : true,
       showCourseLoadFailure: (failure, retry) => this.showCourseLoadFailure(failure, retry),
       startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
       showSelect: () => this.showSelect(),
