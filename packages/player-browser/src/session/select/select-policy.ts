@@ -19,6 +19,8 @@
 
 import {
   browseEntries,
+  focusedChart,
+  type LibraryFolder,
   isScoreboardSort,
   libraryEntryKey,
   captureBrowse,
@@ -169,6 +171,57 @@ export function restoreSelectBrowse(
   return { ...restored, state: { ...next, cursors } };
 }
 
+/** Follow a resolved stage in the active key mode. A title or artist alone cannot identify a chart. */
+function relatedCourse(
+  library: Library,
+  current: BrowseState,
+  target: LibraryFolder,
+  index: number,
+  saved?: BrowseSnapshot,
+): BrowseSnapshot | undefined {
+  const kind = current.path.at(-1)?.kind;
+  if (kind !== 'package' && kind !== 'artist' && kind !== 'team') return undefined;
+  const focused = focusedChart(library, current);
+  if (!focused) return undefined;
+  const focusedId = focused.id;
+  const visible = new Set(
+    browseEntries(library, current).flatMap((entry) => (entry.kind === 'chart' ? [entry.chart.id] : [])),
+  );
+  let best: BrowseSnapshot | undefined;
+  let priority = 0;
+  function visit(path: readonly LibraryFolder[], cursors: readonly number[]): void {
+    const entries = browseEntries(library, {
+      ...current,
+      path,
+      cursors: [...cursors, 0],
+      folderFilter: undefined,
+      retainedOrder: undefined,
+    });
+    for (const [row, entry] of entries.entries()) {
+      if (entry.kind === 'folder' && !entry.folder.disabled) {
+        visit([...path, entry.folder], [...cursors, row]);
+        continue;
+      }
+      if (entry.kind !== 'course' || entry.course.random || entry.course.randomMix || entry.course.newCourse) continue;
+      const ids = entry.course.stages.flatMap((stage) => (stage.chart ? [stage.chart.id] : []));
+      if (!ids.some((id) => visible.has(id))) continue;
+      const focusKey = libraryEntryKey(entry);
+      // The saved course breaks ties within each group.
+      const score = (ids.includes(focusedId) ? 3 : 1) + (saved?.focusKey === focusKey ? 1 : 0);
+      if (score <= priority) continue;
+      priority = score;
+      best = {
+        folderPath: path.map((folder) => folder.label),
+        cursors: [...cursors, row],
+        focusKey,
+        ...(saved?.list ? { list: saved.list } : {}),
+      };
+    }
+  }
+  visit([target], [index]);
+  return best;
+}
+
 /** Keep only positions. Restoring a key filter must not roll back favourites or restart a search. */
 export class KeyPositions {
   private readonly places = new Map<string, NonNullable<BrowseSnapshot['keyPositions']>[number]>();
@@ -225,6 +278,10 @@ export class KeyPositions {
     if (index < 0) return undefined;
     const saved = this.switchTo(current.list.keysFilter, library, current, courses);
     const target = roots[index]!;
+    if (courses) {
+      const related = relatedCourse(library, current, target, index, saved);
+      if (related) return related;
+    }
     const table = current.path[1];
     if (courses && table?.kind === 'difficulty-table') {
       const related =
@@ -250,6 +307,7 @@ export class KeyPositions {
     const { folderPath, cursors, focusKey } = captureBrowse(library, current);
     this.places.set(this.key(current.list.keysFilter, courseView), {
       ...(courseView ? { courseView: true } : {}),
+      ...(courses !== courseView && current.folderFilter ? { folderFilter: current.folderFilter } : {}),
       folderPath,
       cursors,
       ...(focusKey === undefined ? {} : { focusKey }),

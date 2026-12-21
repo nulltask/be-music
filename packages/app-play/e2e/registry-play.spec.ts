@@ -449,3 +449,22 @@ test('playing a search result saves recent history without adding it or marking 
     )
     .toContain('registry:https://registry.be-music.app:' + RELEASE_ID + ':' + SECOND.chartId);
 });
+
+test('F10 opens a related course and returns to the Package', async ({ player, page }) => {
+  const registry = await mockRegistry(page, { subscribed: true });
+  await player.open({}, { type: 'course', id: COURSE_ID }, { path: '/library/add' });
+  const dialog = page.locator('dialog.library-add-dialog');
+  await expect(dialog).toContainText(COURSE_NAME);
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog).toContainText('Already in your library');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  const path = ['Added from', 'Packages', PACKAGE_NAME];
+  const first = await player.openPath(path);
+  await player.key('F10');
+  const result = await player.waitFor((s) => s.cursor?.folderPath[0] === 'Courses', 'courses', 5000);
+  expect(result.cursor?.bar?.title).toBe(COURSE_NAME);
+  await player.key('F10');
+  const back = await player.waitFor((s) => s.cursor?.folderPath.at(-1) === PACKAGE_NAME, 'Package');
+  expect(back.cursor?.bar?.title).toBe(first.cursor?.bar?.title);
+  expect(registry.fileReads()).toBe(0);
+});
