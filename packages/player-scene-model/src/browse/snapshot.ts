@@ -45,7 +45,10 @@ export interface BrowseSnapshot {
   readonly list?: Partial<BrowseListOptions>;
   readonly favorites?: Partial<BrowseFavorites>;
   /** Positions on the built-in screen for other key filters. Favourites and searches stay shared. */
-  readonly keyPositions?: readonly (Pick<BrowseSnapshot, 'folderPath' | 'cursors' | 'focusKey' | 'list'> & {
+  readonly keyPositions?: readonly (Pick<
+    BrowseSnapshot,
+    'folderPath' | 'cursors' | 'focusKey' | 'list' | 'folderFilter'
+  > & {
     readonly courseView?: true;
   })[];
 }
