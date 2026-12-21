@@ -1241,6 +1241,22 @@ describe('SelectSession with a gamepad', () => {
 describe('the built-in screen’s categories', () => {
   const policy = SELECT_POLICIES['built-in'];
 
+  it('keeps a built-in folder sort independent of the root and restores it on the next visit', () => {
+    const { session, intent, advance } = createSession({ policy });
+    intent({ type: 'activate' });
+    expect(session.snapshot().folderPath).toEqual(['Library']);
+    session.setPlayOptions({ sort: 'TITLE' });
+    intent({ type: 'browse', command: { type: 'close' } });
+    expect(advance(1).playOptions.sort).toBe('OFF');
+    intent({ type: 'activate' });
+    expect(advance(2).playOptions.sort).toBe('TITLE');
+    const saved = session.snapshot();
+    const returned = createSession({ policy, browse: saved });
+    expect(returned.advance(1).playOptions.sort).toBe('TITLE');
+    returned.session.restore({ folderPath: [], cursors: [0] });
+    expect(returned.advance(2).playOptions.sort).toBe('OFF');
+  });
+
   it('restores each key filter’s cursor and sort across a return from play', () => {
     const { session, intent } = createSession({ policy });
     intent({ type: 'activate' });
@@ -1250,13 +1266,18 @@ describe('the built-in screen’s categories', () => {
     session.setPlayOptions({ keysFilter: 'KEYS_7' });
     session.setPlayOptions({ sort: 'LEVEL' });
     session.restore({ folderPath: [], cursors: [0] });
+    // The root has its own choice, independent of the Library folder.
+    session.setPlayOptions({ sort: 'LEVEL' });
     const returned = createSession({
       policy,
       browse: session.snapshot(),
       playOptions: { keysFilter: 'KEYS_7', sort: 'LEVEL' },
     });
     returned.session.setPlayOptions({ keysFilter: 'ALL' });
-    expect(returned.session.snapshot()).toMatchObject(all);
+    expect(returned.session.snapshot()).toMatchObject({
+      ...all,
+      folderSorts: expect.arrayContaining([...all.folderSorts!, ['["KEYS_7","Library"]', 'LEVEL']]),
+    });
     expect(returned.advance(1).playOptions.sort).toBe('TITLE');
     returned.session.setPlayOptions({ keysFilter: 'KEYS_7' });
     expect(returned.session.snapshot()).toMatchObject({ folderPath: [], list: { sort: 'LEVEL' } });

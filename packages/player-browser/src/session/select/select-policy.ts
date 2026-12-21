@@ -173,14 +173,45 @@ export function restoreSelectBrowse(
 export class KeyPositions {
   private readonly places = new Map<string, NonNullable<BrowseSnapshot['keyPositions']>[number]>();
 
-  public constructor(saved?: BrowseSnapshot['keyPositions']) {
+  private readonly sorts: Map<string, BrowseSort>;
+
+  public constructor(saved?: BrowseSnapshot['keyPositions'], sorts?: BrowseSnapshot['folderSorts']) {
+    this.sorts = new Map(sorts);
     for (const place of saved ?? []) {
       if (place.list?.keysFilter) this.places.set(this.key(place.list.keysFilter, !!place.courseView), place);
     }
   }
 
-  public snapshot(): Pick<BrowseSnapshot, 'keyPositions'> {
-    return this.places.size ? { keyPositions: [...this.places.values()] } : {};
+  public snapshot(): Pick<BrowseSnapshot, 'keyPositions' | 'folderSorts'> {
+    return {
+      ...(this.places.size ? { keyPositions: [...this.places.values()] } : {}),
+      ...(this.sorts.size ? { folderSorts: [...this.sorts] } : {}),
+    };
+  }
+
+  private sortKey(state: BrowseState): string {
+    return state.path.length
+      ? JSON.stringify([state.list.keysFilter, ...state.path.map((folder) => folder.label)])
+      : state.list.keysFilter;
+  }
+
+  public rememberSort(state: BrowseState, sort: BrowseSort): void {
+    const root = state.list.keysFilter;
+    if (!this.sorts.has(root)) this.sorts.set(root, state.list.sort);
+    if (state.searchText || state.path.at(-1)?.ordered) return;
+    const key = this.sortKey(state);
+    this.sorts.delete(key);
+    this.sorts.set(key, sort);
+    // Keep root defaults when evicting old folder preferences.
+    for (const name of this.sorts.keys()) {
+      if (this.sorts.size <= 128) break;
+      if (name.startsWith('[')) this.sorts.delete(name);
+    }
+  }
+
+  public folderSort(state: BrowseState): BrowseSort | undefined {
+    if (state.searchText) return undefined;
+    return this.sorts.get(this.sortKey(state)) ?? this.sorts.get(state.list.keysFilter);
   }
 
   private key(keys: KeysFilter, courses: boolean): string {

@@ -17,6 +17,7 @@ export function selectPositionOf(snapshot: BrowseSnapshot | undefined): BrowseSn
     cursors: [...snapshot.cursors],
     focusKey: snapshot.focusKey,
     ...otherPositions(snapshot.keyPositions),
+    ...savedSorts(snapshot.folderSorts),
   };
 }
 
@@ -31,7 +32,22 @@ export function parseStoredSelectPosition(raw: string | null | undefined): Brows
   }
   const place = parsePosition(value);
   if (!place) return undefined;
-  return { ...place, ...otherPositions((value as Record<string, unknown>).keyPositions) };
+  return {
+    ...place,
+    ...otherPositions((value as Record<string, unknown>).keyPositions),
+    ...savedSorts((value as Record<string, unknown>).folderSorts),
+  };
+}
+
+function savedSorts(value: unknown): Pick<BrowseSnapshot, 'folderSorts'> {
+  if (!Array.isArray(value)) return {};
+  const folderSorts = value.slice(-128).flatMap((pair: unknown) => {
+    if (!Array.isArray(pair) || pair.length !== 2) return [];
+    const [key, sort] = pair;
+    if (typeof key !== 'string' || (!SORT_CYCLE.includes(sort) && !isScoreboardSort(sort))) return [];
+    return [[key, sort] as const];
+  });
+  return folderSorts.length ? { folderSorts } : {};
 }
 
 function otherPositions(saved: unknown): Pick<BrowseSnapshot, 'keyPositions'> {
