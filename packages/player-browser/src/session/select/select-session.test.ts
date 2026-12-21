@@ -1331,6 +1331,74 @@ describe('the built-in screen’s categories', () => {
     expect(lr2).not.toHaveBeenCalled();
   });
 
+  it.each(['package', 'artist', 'team'] as const)(
+    'links a %s to the focused chart’s course and restores the filtered position',
+    (kind) => {
+      const a = makeChart('A', 'Pack');
+      const b = makeChart('B', 'Pack');
+      const other = makeChart('Other', 'Pack');
+      const origin = { kind, label: 'Pack', charts: [a, b] };
+      const grades = makeCourseFolder(
+        'Grades',
+        [other, a, b].map((chart) => makeCourse(chart.id, { stages: [{ title: 'same', chart }] })),
+      );
+      const library = {
+        ...makeCollection([a, b]),
+        categories: {
+          packages: kind === 'package' ? [origin] : [],
+          creators: kind !== 'package' ? [origin] : [],
+          courses: [grades],
+        },
+      };
+      const { session, key } = createSession({ policy, library });
+      const path = ['Added from', kind === 'package' ? 'Packages' : 'Creators', 'Pack'];
+      session.restore({
+        folderPath: path,
+        cursors: [0, 0, 0, 1],
+        focusKey: 'chart:B',
+        folderFilter: { text: '', source: 'Pack', playableOnly: true },
+      });
+      expect(session.snapshot().focusKey).toBe('chart:B');
+      expect(key('F10')).toBe(true);
+      expect(session.snapshot()).toMatchObject({ folderPath: ['Courses', 'Grades'], focusKey: 'course:B' });
+      const returned = createSession({ policy, library, browse: session.snapshot() });
+      returned.key('F10');
+      expect(returned.session.snapshot()).toMatchObject({
+        folderPath: path,
+        focusKey: 'chart:B',
+        folderFilter: { source: 'Pack' },
+      });
+    },
+  );
+
+  it.each(['', 'Beta'])('only uses visible siblings for related courses with filter "%s"', (text) => {
+    const a = makeChart('A', 'Pack');
+    const b = makeChart('Beta', 'Pack');
+    const library = {
+      ...makeCollection([a, b]),
+      categories: {
+        packages: [{ kind: 'package' as const, label: 'Pack', charts: [a, b] }],
+        courses: [
+          makeCourseFolder('Grades', [
+            makeCourse('Unknown', { stages: [{ title: 'Beta' }] }),
+            makeCourse('Related', { stages: [{ title: 'A', chart: a }] }),
+          ]),
+        ],
+      },
+    };
+    const { session, key } = createSession({ policy, library });
+    session.restore({
+      folderPath: ['Added from', 'Packages', 'Pack'],
+      cursors: [0, 0, 0, 1],
+      focusKey: 'chart:Beta',
+      folderFilter: { text, source: 'Pack', playableOnly: true },
+    });
+    expect(session.snapshot().focusKey).toBe('chart:Beta');
+    key('F10');
+    if (text) expect(session.snapshot().folderPath).toEqual(['Courses']);
+    else expect(session.snapshot().focusKey).toBe('course:Related');
+  });
+
   it('switches between music and courses across a play', () => {
     const library = {
       ...makeCollection([]),
