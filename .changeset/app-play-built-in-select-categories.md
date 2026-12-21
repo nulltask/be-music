@@ -17,3 +17,5 @@ Browse reviewed starter charts, event packages and loaded releases by level or p
 Keep loaded Discover entries after a generation change and wait for a manual refresh.
 
 Show matches from registered folders and tables in their own search section, including charts outside the library.
+
+Save sort choices by key filter and folder path with the local select position.
