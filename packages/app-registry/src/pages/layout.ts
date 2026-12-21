@@ -291,9 +291,21 @@ export function myPagePath(frame: Pick<PageFrame, 'account' | 'context'>): strin
 /**
  * The current link's underline runs under its icon and label at the row's bottom edge. The label carries the visual
  * weight, so the link sits closer to the icon side than to the label side and the line looks centred under the whole.
- * The transparent top border keeps the content centred on the row.
+ * The transparent borders keep the content centred on the row and leave the room the underline is drawn in.
  */
-const UNDERLINED = 'inline-flex items-center gap-1.5 self-stretch whitespace-nowrap border-y-2 border-t-transparent';
+const UNDERLINED =
+  'relative inline-flex items-center gap-1.5 self-stretch whitespace-nowrap border-y-2 border-y-transparent';
+
+/**
+ * The current link's underline, drawn over its bottom border. It is an element of its own so that a page change slides
+ * it from the old link to the new one (`data-nav-underline` in service-web-theme's theme.css).
+ */
+const navUnderline = (underline: 'scope' | 'section', colour: string) =>
+  html`<span
+    class="absolute inset-x-0 -bottom-0.5 h-0.5 ${colour}"
+    data-nav-underline=${underline}
+    aria-hidden="true"
+  ></span>`;
 
 /**
  * Keep the category when changing scope, including from a detail or edit page. Studio's own scope link leads to its
@@ -309,13 +321,13 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
   const scope = (href: string, label: string, icon: 'Search' | 'Settings', active: boolean) =>
     html`<a
       class="${UNDERLINED} justify-center px-1.5 py-2.5 sm:ps-1.5 sm:pe-2.5 ${
-        active
-          ? 'border-b-foreground font-semibold'
-          : 'border-b-transparent text-muted-foreground hover:text-foreground'
+        active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'
       }"
       href=${href}
       aria-current=${active ? 'true' : nothing}
-      ><span class="hidden sm:inline-flex">${actionIcon(icon)}</span>${label}</a
+      ><span class="hidden sm:inline-flex">${actionIcon(icon)}</span>${label}${
+        active ? navUnderline('scope', 'bg-foreground') : nothing
+      }</a
     >`;
   const publisher = publisherText(locale);
   const names = { ...nav, profile: publisher.settings, teams: publisher.teamsTitle };
@@ -327,13 +339,17 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
       ([name, href]) =>
         html`<a
           class="${
-            mobile
-              ? 'hover:bg-muted rounded-md px-2 py-1.5'
-              : `${UNDERLINED} hover:text-foreground ps-1.5 pe-2.5 ${name === current ? 'border-b-muted-foreground' : 'border-b-transparent'}`
+            mobile ? 'hover:bg-muted rounded-md px-2 py-1.5' : `${UNDERLINED} hover:text-foreground ps-1.5 pe-2.5`
           } ${navLinkClass(name === current)}"
           href=${href}
           aria-current=${pathname === href ? 'page' : name === current ? 'location' : nothing}
-          >${mobile ? entityLabel(kinds[name], names[name]) : html`${entityIcon(kinds[name])}${names[name]}`}</a
+          >${
+            mobile
+              ? entityLabel(kinds[name], names[name])
+              : html`${entityIcon(kinds[name])}${names[name]}${
+                  name === current ? navUnderline('section', 'bg-muted-foreground') : nothing
+                }`
+          }</a
         >`,
     );
   const label = mine ? nav.studio : nav.explore;
