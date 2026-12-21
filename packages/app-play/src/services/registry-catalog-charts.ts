@@ -221,7 +221,6 @@ export class RegistryCatalogCharts {
       { entries: this.subscribed },
       ...[...this.offered.packages].map(([id, entries]) => ({ entries, order: order.packages.get(id)! })),
       { entries: this.offered.newest, order: order.newest },
-      { entries: this.offered.starter ?? [], order: [] },
       { entries: this.kept, order: order.kept },
       { entries: this.tableEntries, order: order.tables },
       { entries: this.searchEntries, order: order.search },
