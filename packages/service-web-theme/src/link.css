@@ -15,10 +15,17 @@
 }
 
 /* Every text link in `<main>` takes it, also one whose template names a text colour, so the rule stays outside the
-   cascade layers. A link drawn as a button, a badge, a card, a menu item or a navigation entry keeps its own look. */
+   cascade layers. A link drawn as a button, a badge, a card, a menu item or a navigation entry keeps its own look, and
+   so do the links in the Registry's compact lists (`data-compact-list`), whose rows read as list entries. */
 :where(main)
   a:where(:not(.btn, .badge, .card, .no-underline, [role], [class*='hover:bg-'])):where(
-    :not(nav a, [role='menu'] a, [role='tablist'] a)
+    :not(nav a, [role='menu'] a, [role='tablist'] a, [data-compact-list] a)
   ) {
+  color: var(--link);
+}
+
+/* A link the rule above leaves out can ask for the colour with `data-link`: a card's own "Open …" link, which carries
+   `no-underline` for the card, or text links grouped in a `<nav>` inside the body. */
+:where(main) a[data-link] {
   color: var(--link);
 }
