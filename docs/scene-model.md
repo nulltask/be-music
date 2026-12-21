@@ -46,7 +46,7 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   release opened by its own link); Favorites lists the charts marked and every chart of the music marked
   (`chartMusicKey`: the catalog's track, else the chart's directory, never its title); Recent lists the charts played or
   opened lately; Level groups the library by `#PLAYLEVEL` as written (`levelFolders`) and Records by best clear lamp
-  (`recordFolders`). Challenges lists the host's Overtaken folder, where a rival passed the player
+  (`recordFolders`). Records includes recent trials with a lamp. NO PLAY covers the library alone. Challenges lists the host's Overtaken folder, where a rival passed the player
   (`LibraryCategorySources.overtaken`), then Almost there. That one lists the library's charts whose best is just short of a goal, the
   nearest first whatever the sort (`nearGoalFolder`): the next DJ rank, within 1% of the highest EX score, or else a
   FULL COMBO, on a cleared chart with at most 3 BP. Each chart's bar says which goal and what is missing

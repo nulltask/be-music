@@ -47,7 +47,8 @@ describe('0003_rename_organization_to_team', () => {
            (id, organization_id, invitee_account_sub, role, token_hash, invited_by_account_sub, created_at, expires_at)
            values ('i-1', 'p-org', 'sub-carol', 'admin', 'hash', 'sub-alice', 4, 5)`,
         `insert into subscriptions (account_sub, target_kind, target_id, created_at)
-           values ('sub-bob', 'organization', 'p-org', 6), ('sub-bob', 'artist', 'p-artist', 7)`,
+           values ('sub-bob', 'organization', 'p-org', 6), ('sub-bob', 'artist', 'p-artist', 7),
+                  ('sub-bob', 'compilation', 'pack', 8), ('sub-bob', 'track', 'music', 9)`,
         `insert into catalog_generations (target_kind, target_id, generation, snapshot_key, updated_at) values
            ('organization', 'p-org', 3, 'catalogs/a', 8), ('bemuse-organization', 'p-org', 1, 'catalogs/b', 8),
            ('artist', 'p-artist', 2, null, 8)`,
@@ -73,7 +74,9 @@ describe('0003_rename_organization_to_team', () => {
     ]);
     expect(await all('select target_kind, target_id from subscriptions order by target_kind')).toEqual([
       { target_kind: 'artist', target_id: 'p-artist' },
+      { target_kind: 'compilation', target_id: 'pack' },
       { target_kind: 'team', target_id: 'p-org' },
+      { target_kind: 'track', target_id: 'music' },
     ]);
     expect(
       await all('select target_kind, generation, snapshot_key from catalog_generations order by target_kind'),
@@ -95,6 +98,20 @@ describe('0003_rename_organization_to_team', () => {
         .prepare(`insert into team_members (team_id, account_sub, role, joined_at) values ('nobody', 's', 'owner', 1)`)
         .run(),
     ).rejects.toThrow();
+
+    const later = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql') && name >= '0004').sort();
+    for (const file of later) await applyMigration(db, file);
+    expect(
+      await all(
+        "select target_kind, target_id, created_at from subscriptions where account_sub = 'sub-bob' order by created_at",
+      ),
+    ).toEqual([
+      { target_kind: 'team', target_id: 'p-org', created_at: 6 },
+      { target_kind: 'artist', target_id: 'p-artist', created_at: 7 },
+      { target_kind: 'package', target_id: 'pack', created_at: 8 },
+      { target_kind: 'track', target_id: 'music', created_at: 9 },
+    ]);
+    expect(await all('pragma foreign_key_check')).toEqual([]);
   });
 });
 

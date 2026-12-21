@@ -51,10 +51,22 @@ function app(account: AppEnv['Variables']['account'], registry?: RegistryLibrary
   });
   mountLibraryRoutes(v0);
   const env = { REGISTRY: registry } as unknown as Env;
-  return (path: string, method = 'GET') => v0.request(path, { method }, env);
+  return (path: string, method = 'GET', headers?: Record<string, string>) => v0.request(path, { method, headers }, env);
 }
 
 describe('library subscriptions', () => {
+  test('passes the revision to the Registry and reports concurrent changes', async () => {
+    const { registry } = fakeRegistry();
+    registry.subscriptionRevision = async () => ({ ok: true, value: 5 });
+    registry.subscribe = async (_sub, _kind, _id, expected) => {
+      expect(expected).toBe('5');
+      return { ok: false, status: 409, code: 'conflict', detail: 'Changed' };
+    };
+    const request = app({ sub: 'acct-1', anonymous: false }, registry);
+    const path = '/library/subscriptions/artist/' + ID;
+    expect(await (await request(path)).json()).toEqual({ revision: 5 });
+    expect((await request(path, 'PUT', { 'be-music-subscription-revision': '5' })).status).toBe(409);
+  });
   test('forward to the Registry with the signed-in Account', async () => {
     const { registry, calls } = fakeRegistry();
     const request = app({ sub: 'acct-1', anonymous: false }, registry);

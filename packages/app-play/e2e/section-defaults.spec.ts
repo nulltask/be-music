@@ -17,7 +17,9 @@ test(
     await audio.locator(':scope > .options-folder-content > .options-section-reset button').click();
 
     const saved = () =>
-      page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings') ?? '{}').settings);
+      page.evaluate(
+        () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings,
+      );
     await expect.poll(saved).toMatchObject({ muted: false, masterVolume: 100, compressor: false, autoPlay: true });
     expect(await player.readOption(['Audio'], 'Mute')).toBe(false);
 

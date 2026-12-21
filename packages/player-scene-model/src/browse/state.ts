@@ -6,7 +6,8 @@ import type {
   LibraryFolder,
   LibrarySearchSections,
 } from '../library/entries.ts';
-import { libraryEntryKey } from '../library/entries.ts';
+import { courseMark } from '../library/course-mark.ts';
+import { canStartChart, libraryEntryKey } from '../library/entries.ts';
 import { libraryRootFolders } from '../library/folders.ts';
 import { entryMatchesListFilters } from './filter.ts';
 import { DEFAULT_BROWSE_LIST_OPTIONS, sameBrowseListOptions, type BrowseListOptions } from './list-options.ts';
@@ -25,8 +26,15 @@ import { sortEntriesByKeys, sortLibraryEntries } from './sort.ts';
  * are keyed by the chart the player marked.
  */
 export interface BrowseFavorites {
+  readonly courses?: readonly string[];
   readonly music: readonly string[];
   readonly charts: readonly string[];
+}
+
+export interface FolderFilter {
+  readonly text: string;
+  readonly source: string;
+  readonly playableOnly: boolean;
 }
 
 /**
@@ -35,6 +43,10 @@ export interface BrowseFavorites {
  * the parts that did not change, so a list derived from them ({@link browseEntries}) is reused.
  */
 export interface BrowseState {
+  /** A local filter never forms part of a Registry search. */
+  readonly folderFilter?: FolderFilter | undefined;
+  /** Visible keys before a catalog refresh. Only applies to this open folder until the next list change. */
+  readonly retainedOrder?: readonly string[] | undefined;
   /** The open folders, root first; empty at the root. */
   readonly path: readonly LibraryFolder[];
   /**
@@ -68,7 +80,11 @@ export function createBrowseState(
     favorites:
       init.favorites === undefined
         ? NO_FAVORITES
-        : { music: [...(init.favorites.music ?? [])], charts: [...(init.favorites.charts ?? [])] },
+        : {
+            ...(init.favorites.courses ? { courses: [...init.favorites.courses] } : {}),
+            music: [...(init.favorites.music ?? [])],
+            charts: [...(init.favorites.charts ?? [])],
+          },
   };
 }
 
@@ -88,6 +104,8 @@ interface EntriesMemo {
   rootFolders: Library['rootFolders'];
   chartFilterRecord: Library['chartFilterRecord'];
   searchSections: Library['searchSections'];
+  folderFilter: BrowseState['folderFilter'];
+  retainedOrder: BrowseState['retainedOrder'];
   folderOrder: Library['folderOrder'];
   query: string;
   list: BrowseListOptions;
@@ -112,24 +130,64 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     memo.chartFilterRecord === library.chartFilterRecord &&
     memo.searchSections === library.searchSections &&
     memo.folderOrder === library.folderOrder &&
+    memo.folderFilter === state.folderFilter &&
+    memo.retainedOrder === state.retainedOrder &&
     memo.query === query &&
     (memo.list === state.list || sameBrowseListOptions(memo.list, state.list))
   ) {
     return memo.entries;
   }
-  const entries = listEntriesAt(library, state.path, query, state.list);
+  const listed = listEntriesAt(library, state.path, query, state.list);
+  const fresh = !query && state.folderFilter ? filterFolder(listed, state.folderFilter) : listed;
+  const entries = state.retainedOrder && !query ? retainOrder(fresh, state.retainedOrder) : fresh;
   ENTRIES_MEMO.set(state.path, {
     charts: library.charts,
     courseFolders: library.courseFolders,
     rootFolders: library.rootFolders,
     chartFilterRecord: library.chartFilterRecord,
     searchSections: library.searchSections,
+    folderFilter: state.folderFilter,
+    retainedOrder: state.retainedOrder,
     folderOrder: library.folderOrder,
     query,
     list: state.list,
     entries,
   });
   return entries;
+}
+
+function filterFolder(entries: readonly LibraryEntry[], filter: FolderFilter): readonly LibraryEntry[] {
+  const text = filter.text.trim().toLowerCase();
+  const source = filter.source.trim().toLowerCase();
+  return entries.filter((entry) => {
+    if (entry.kind !== 'chart') return entry.kind === 'folder' && entry.folder.kind === 'loading';
+    const { chart } = entry;
+    return (
+      (!filter.playableOnly || canStartChart(chart)) &&
+      (!source ||
+        chart.sourceLabel.toLowerCase().includes(source) ||
+        chart.directoryLabel.toLowerCase().includes(source)) &&
+      (!text || matchesSearchQuery(entry, text))
+    );
+  });
+}
+
+function retainOrder(entries: readonly LibraryEntry[], keys: readonly string[]): readonly LibraryEntry[] {
+  if (keys.length === entries.length && entries.every((entry, i) => libraryEntryKey(entry) === keys[i])) return entries;
+  const pending = new Map<string, LibraryEntry>();
+  for (const entry of entries) pending.set(libraryEntryKey(entry), entry);
+  // Ambiguous keys must never collapse distinct rows.
+  if (pending.size !== entries.length) return entries;
+  const ordered: LibraryEntry[] = [];
+  for (const key of keys) {
+    const entry = pending.get(key);
+    if (entry && !(entry.kind === 'folder' && entry.folder.disabled)) {
+      ordered.push(entry);
+      pending.delete(key);
+    }
+  }
+  for (const entry of pending.values()) ordered.push(entry);
+  return ordered;
 }
 
 /**
@@ -252,11 +310,11 @@ function searchSectionEntries(
   if (recent.length > 0) out.push(sectionBar(sections.labels.recent, 'section'), ...recent);
   const registry = sections.registry;
   if (registry === undefined || normalizeSearchQuery(registry.query) !== query) return out;
-  const found = registry.state === 'failed' ? [] : take(registry.charts, false);
+  const found = take(registry.charts, false);
   out.push(sectionBar(sections.labels.registry, 'section'), ...found);
   if (registry.state === 'searching') out.push(sectionBar(sections.labels.registrySearching, 'loading'));
   else if (registry.state === 'failed') out.push(sectionBar(sections.labels.registryFailed, 'section'));
-  else if (found.length === 0) out.push(sectionBar(sections.labels.registryNone, 'section'));
+  else if (found.length === 0 && !registry.moreId) out.push(sectionBar(sections.labels.registryNone, 'section'));
   return out;
 }
 
@@ -278,13 +336,25 @@ export const BROWSE_MORE_THRESHOLD = 10;
 /**
  * The key of the next part to read ({@link LibraryFolder.moreId}) when the cursor is within `threshold` bars of the end
  * of the open folder's list, as an auto-pager reads on: also when the cursor wraps from the first bar to the last. Not
- * while that folder is being read, nor while a search lists the whole library instead.
+ * while that folder is being read. A whole-library search requests only its own pages.
  */
 export function browseWantsMore(
   library: Library,
   state: BrowseState,
   threshold: number = BROWSE_MORE_THRESHOLD,
 ): string | undefined {
+  // A sparse local match must not drain every remaining page.
+  if (state.folderFilter) return undefined;
+  const registry = library.searchSections?.registry;
+  if (
+    registry?.moreId &&
+    registry.state === 'done' &&
+    library.searchWholeLibrary &&
+    normalizeSearchQuery(registry.query) === normalizeSearchQuery(state.searchText) &&
+    parseBrowseSearch(normalizeSearchQuery(state.searchText)).kind === 'text'
+  ) {
+    return browseEntries(library, state).length - 1 - browseCursor(state) < threshold ? registry.moreId : undefined;
+  }
   const folder = browseFolder(state);
   if (folder?.moreId === undefined || folder.loading !== undefined) return undefined;
   const search = parseBrowseSearch(normalizeSearchQuery(state.searchText)).kind;
@@ -312,7 +382,7 @@ export function focusedCourse(library: Library, state: BrowseState): LibraryCour
 
 /** Whether the player marked `chartId` as a favourite in `list`. */
 export function isFavorite(state: BrowseState, chartId: string, list: keyof BrowseFavorites = 'charts'): boolean {
-  return state.favorites[list].includes(chartId);
+  return state.favorites[list]?.includes(chartId) ?? false;
 }
 
 /**
@@ -348,6 +418,7 @@ export type BrowseCommand =
   | { type: 'close' }
   /** Search for `text`; the cursor goes to the top when the query changes. */
   | { type: 'search'; text: string }
+  | { type: 'folder-filter'; filter: FolderFilter | undefined }
   /** Change the list options; the cursor stays on the focused bar while it is still listed. */
   | { type: 'list'; options: Partial<BrowseListOptions> }
   /** Mark or unmark the focused chart as a favourite. */
@@ -368,7 +439,8 @@ export type BrowseEvent =
   | { kind: 'at-root' }
   /** The search or the list options changed the list. */
   | { kind: 'list-changed' }
-  | { kind: 'favorite'; chartId: string; list: keyof BrowseFavorites; favorite: boolean };
+  | { kind: 'favorite'; courseId: string; list: 'courses'; favorite: boolean }
+  | { kind: 'favorite'; chartId: string; list: 'music' | 'charts'; favorite: boolean };
 
 /** A {@link reduceBrowse} result: the new state and what happened. */
 export interface BrowseTransition {
@@ -403,6 +475,19 @@ export function reduceBrowse(library: Library, state: BrowseState, command: Brow
       return openFolder(library, state);
     case 'close':
       return closeFolder(library, state);
+    case 'folder-filter': {
+      const folder = browseFolder(state);
+      if (!folder || folder.folders || folder.courses || state.searchText) return { state, event: UNCHANGED };
+      const filter = command.filter;
+      const folderFilter = filter && (filter.text || filter.source || filter.playableOnly) ? filter : undefined;
+      const next = { ...state, folderFilter };
+      const previous = focusedChart(library, state);
+      const entries = browseEntries(library, next);
+      const index = previous
+        ? entries.findIndex((entry) => entry.kind === 'chart' && entry.chart.id === previous.id)
+        : -1;
+      return { state: withCursor(next, index >= 0 ? index : 0), event: { kind: 'list-changed' } };
+    }
     case 'search':
       return search(library, state, command.text);
     case 'list':
@@ -441,7 +526,13 @@ function openFolder(library: Library, state: BrowseState): BrowseTransition {
   const entry = focusedEntry(library, state);
   if (entry?.kind !== 'folder' || entry.folder.disabled) return { state, event: UNCHANGED };
   return {
-    state: { ...state, path: [...state.path, entry.folder], cursors: [...state.cursors, 0] },
+    state: {
+      ...state,
+      folderFilter: undefined,
+      retainedOrder: undefined,
+      path: [...state.path, entry.folder],
+      cursors: [...state.cursors, 0],
+    },
     event: { kind: 'folder-opened', folder: entry.folder },
   };
 }
@@ -450,7 +541,13 @@ function closeFolder(library: Library, state: BrowseState): BrowseTransition {
   const folder = browseFolder(state);
   if (folder === undefined) return { state, event: { kind: 'at-root' } };
   const path = state.path.length === 1 ? ROOT_PATH : state.path.slice(0, -1);
-  const parent: BrowseState = { ...state, path, cursors: state.cursors.slice(0, -1) };
+  const parent: BrowseState = {
+    ...state,
+    folderFilter: undefined,
+    retainedOrder: undefined,
+    path,
+    cursors: state.cursors.slice(0, -1),
+  };
   // The parent list may have changed while the folder was open (a sort moved the folder bar, a search typed inside it
   // left only charts): land on the folder's bar wherever it is now, else keep the cursor on the list.
   const entries = browseEntries(library, parent);
@@ -466,7 +563,7 @@ function closeFolder(library: Library, state: BrowseState): BrowseTransition {
 function search(library: Library, state: BrowseState, text: string): BrowseTransition {
   if (text === state.searchText) return { state, event: UNCHANGED };
   const queryChanged = normalizeSearchQuery(text) !== normalizeSearchQuery(state.searchText);
-  const next: BrowseState = { ...state, searchText: text };
+  const next: BrowseState = { ...state, folderFilter: undefined, retainedOrder: undefined, searchText: text };
   if (!queryChanged) return { state: next, event: UNCHANGED };
   // The bar under the cursor may no longer be listed, and the one at its index is unrelated: start from the top, past a
   // heading of the search results.
@@ -481,7 +578,7 @@ function changeList(library: Library, state: BrowseState, options: Partial<Brows
   const list: BrowseListOptions = { ...state.list, ...options };
   if (sameBrowseListOptions(list, state.list)) return { state, event: UNCHANGED };
   const focused = focusedEntry(library, state);
-  const next: BrowseState = { ...state, list };
+  const next: BrowseState = { ...state, retainedOrder: undefined, list };
   const entries = browseEntries(library, next);
   // Keep the player on the bar they were on when it is still listed; else on the same row, clamped to the new list.
   const key = focused === undefined ? undefined : libraryEntryKey(focused);
@@ -491,14 +588,18 @@ function changeList(library: Library, state: BrowseState, options: Partial<Brows
 }
 
 function toggleFavorite(library: Library, state: BrowseState, list: keyof BrowseFavorites): BrowseTransition {
-  const chart = focusedChart(library, state);
-  if (chart === undefined) return { state, event: UNCHANGED };
-  const ids = state.favorites[list];
-  const favorite = !ids.includes(chart.id);
-  const nextIds = favorite ? [...ids, chart.id] : ids.filter((id) => id !== chart.id);
+  const course = focusedCourse(library, state);
+  const key = list === 'courses' ? course && courseMark(course) : focusedChart(library, state)?.id;
+  if (key === undefined) return { state, event: UNCHANGED };
+  const ids = state.favorites[list] ?? [];
+  const favorite = !ids.includes(key);
+  const nextIds = favorite ? [...ids, key] : ids.filter((id) => id !== key);
   return {
     state: { ...state, favorites: { ...state.favorites, [list]: nextIds } },
-    event: { kind: 'favorite', chartId: chart.id, list, favorite },
+    event:
+      list === 'courses'
+        ? { kind: 'favorite', courseId: course!.id, list, favorite }
+        : { kind: 'favorite', chartId: key, list, favorite },
   };
 }
 

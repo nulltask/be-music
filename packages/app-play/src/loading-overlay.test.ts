@@ -51,3 +51,39 @@ test('leaves the keys to a dialog open over the overlay', () => {
   expect(behind).toHaveBeenCalledOnce();
   offerLoadingCancel(elements, undefined);
 });
+
+test('the controller back key cancels only a current load and respects dialogs', () => {
+  vi.useFakeTimers();
+  let pressed = false;
+  vi.stubGlobal('navigator', {
+    getGamepads: () => [
+      {
+        connected: true,
+        index: 0,
+        id: 'beatmania IIDX controller',
+        mapping: '',
+        axes: [0],
+        buttons: Array.from({ length: 10 }, (_, index) => ({ pressed: pressed && index === 1 })),
+      },
+    ],
+  });
+  const { elements, openDialog } = harness();
+  const cancel = vi.fn();
+  try {
+    offerLoadingCancel(elements, cancel);
+    pressed = true;
+    vi.advanceTimersByTime(100);
+    expect(cancel).toHaveBeenCalledOnce();
+    pressed = false;
+    vi.advanceTimersByTime(100);
+    openDialog();
+    pressed = true;
+    vi.advanceTimersByTime(100);
+    expect(cancel).toHaveBeenCalledOnce();
+    offerLoadingCancel(elements, undefined);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    offerLoadingCancel(elements, undefined);
+    vi.useRealTimers();
+  }
+});

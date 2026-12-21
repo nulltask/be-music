@@ -1,0 +1,29 @@
+[日本語版](./0066-library-owner.ja.md)
+
+# Separate Recent and Favorites by account
+
+## Context
+
+Recent stored charts and courses in one browser database with no owner. Settings, including favourites, could come from either the device or the account, whichever had the latest edit. On a shared computer that could show one player's choices to the next.
+
+## Decision
+
+At startup Be-Music Play reads `/api/auth/get-session`. A user ID identifies an account, including an anonymous account. A successful null response identifies the browser guest. If the check fails, Recent and Favorites last only for this visit and the player skips settings sync. A verified change of account reloads the page to discard the old lists.
+
+The browser keeps separate positions, favourite marks, Registry rows, settings documents and databases for recent charts and courses. The original `be-music-recent-plays` database stays intact. The player cannot infer ownership, so it leaves those entries out of Recent. This is display separation within one browser profile. Anyone with access to the profile can still inspect its storage.
+
+For `GET`, `PUT` and `DELETE /api/player-settings`, the player sends `Be-Music-Library-Owner` with `guest` or `account-` followed by the URL-encoded subject. The Worker derives the R2 key from the session and device cookie and rejects a mismatch with HTTP 409. Requests without the header use the previous contract.
+
+Play also sends this header on subscription and membership queries and on PUT and DELETE requests under `/api/v0/library/`. The Worker strips the header before forwarding the request. It returns HTTP 401 for an expired account session so the page can renew it, and HTTP 409 if the renewed subject differs. Web Locks orders changes to one subscription across tabs of the same origin. Without Web Locks the page queues its own changes.
+
+Before a change, Play reads the revision with GET on `/api/v0/library/subscriptions/:type/:id` and sends it as `Be-Music-Subscription-Revision` on PUT or DELETE, including session retries. Registry checks and advances the revision in the same D1 transaction as the write. It retains the revision after removal. A stale request succeeds if the state already matches and otherwise returns 409. A client without the header can still write unconditionally. This orders accepted changes, regardless of device clock.
+
+Apply Registry migration `0020_subscription_revisions` before deploying Registry, then deploy Scoreboard and Play in that order. Keep the revision table on rollback and revert clients first.
+
+Offline copies of user-selected local folders are shared within the browser profile, like saved folder handles. The player only opens a copy on explicit request. It checks all files on each open. The browser can evict the data.
+
+## Rollout and recovery
+
+Deploy the Worker before the browser bundle. Check that a guest and two accounts can keep different favourites, and that a delayed save after sign-out returns 409. On first read the Worker can recover earlier account settings from the account copy. Guest settings from a previous device copy omit favourites. Local legacy settings supply controls without assigning marks to a new owner.
+
+Keep the original keys during rollback. Reverting the browser restores the earlier shared view and leaves the separate stores in place. Roll back the Worker only after clients using the header have retired. A rollback does not copy new history into the shared database.

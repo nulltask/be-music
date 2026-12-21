@@ -111,6 +111,12 @@ Package と購読です（仕様の §3.4、§3.5、§7）。
 - `GET /v0/tables?q=&cursor=` は公開されている表を検索し、`GET /v0/tables/:id` は 1 件を返します。`GET /v0/tables/:id/revisions` はすべての公開を一覧し、`…/revisions/:revision/data.json` は以前のリビジョンを返します。`POST /v0/tables/:id/yank` は表を取り下げます。
 - `/difficulty-tables` は公開されている表の一覧で、それぞれ `/tables/{slug}/` へリンクし、アカウント自身の表と作成フォームも表示します。`/tables/:id/edit` では、譜面をタブ区切りの行で編集し、リリースの譜面すべてや譜面ファイルの譜面を 1 つのレベルに追加し、表を公開し、リビジョンを確認できます。
 
+## Discover の掲載設定
+
+デプロイ時に環境変数を設定します。DISCOVERY_STARTER_CHARTS には、掲載許可、対応キー、初心者向けの内容を確認した譜面を releaseId:manifestDigest:chartId の形式で最大12件、カンマで区切って指定します。公開中の対象だけを新着の先頭ページに別枠で返します。ダイジェストが変わったら再確認して設定を更新してください。
+
+DISCOVERY_EVENT_PACKAGES にはイベントに関連する公開パッケージの ID をカンマで区切って指定します。掲載をやめるには設定を空にして再デプロイします。どちらもデータベースの変更は不要です。
+
 ## 準備
 
 D1 のデータベース（`cf d1 create --name registry --primary-location-hint apac`、`registry-preview` も同様）を作り、ID を `REGISTRY_D1_PRODUCTION_ID` と `REGISTRY_D1_PREVIEW_ID`（`.env.cloudflare`）に入れます。R2 のバケット `registry-staging`、`registry-artifacts` と、それぞれの `-preview` を作ります。Worker には secret が 2 つ要ります。`SESSION_SECRET` と、モデレーターのアカウント ID をカンマ区切りで並べた `MODERATOR_SUBS` です。まだ存在しない Worker には、最初のデプロイで `NAME=value` を並べたファイルから渡します（`cf deploy --secrets-file <file>`）。以後は `cf workers secrets update <NAME> --worker <worker> --type secret_text --text <value>` で 1 つずつ変えます。`registry` の OIDC クライアントは、Dashboard が `SERVICE_NAMES`（`scripts/cloudflare/env.ts`）から登録します。

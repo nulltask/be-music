@@ -32,6 +32,16 @@ describe('select position storage', () => {
     ).toEqual(position);
   });
 
+  test('restores other key filters without copying searches or invalid sorts', () => {
+    const place = { ...position, courseView: true as const, list: { keysFilter: 'KEYS_7', sort: 'LEVEL' } as const };
+    const saved = {
+      ...position,
+      keyPositions: [{ ...place, searchText: 'no' }, null, { ...place, list: { keysFilter: 'ALL', sort: 'BAD' } }],
+    };
+    expect(parseStoredSelectPosition(JSON.stringify(saved))).toEqual({ ...position, keyPositions: [place] });
+    expect(selectPositionOf({ ...position, keyPositions: [place] })).toEqual({ ...position, keyPositions: [place] });
+  });
+
   test('keeps nothing when no bar is under the cursor', () => {
     expect(selectPositionOf(undefined)).toBeUndefined();
     expect(selectPositionOf({ folderPath: [], cursors: [0] })).toBeUndefined();

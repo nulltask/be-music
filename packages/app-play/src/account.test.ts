@@ -84,9 +84,14 @@ describe('loadScoreboardAccount', () => {
 
   test('says when a silent sign-in would pick up a sign-in on another host', async () => {
     const hinted = (async () => new Response('null', { headers: { 'be-music-sign-in': 'available' } })) as typeof fetch;
-    expect(await readScoreboardAccount(hinted)).toEqual({ account: undefined, reached: true, silentSignIn: true });
+    expect(await readScoreboardAccount(hinted)).toEqual({
+      account: undefined,
+      reached: true,
+      owner: 'guest',
+      silentSignIn: true,
+    });
     const plain = (async () => new Response('null')) as typeof fetch;
-    expect(await readScoreboardAccount(plain)).toEqual({ account: undefined, reached: true });
+    expect(await readScoreboardAccount(plain)).toEqual({ account: undefined, reached: true, owner: 'guest' });
     expect(silentSignInPath('/?music=a#x')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2F%3Fmusic%3Da%23x');
   });
 });
@@ -204,7 +209,11 @@ describe('readScoreboardAccount', () => {
       account,
       reached: true,
     });
-    expect(await readScoreboardAccount(respond(new Response('null')))).toEqual({ account: undefined, reached: true });
+    expect(await readScoreboardAccount(respond(new Response('null')))).toEqual({
+      account: undefined,
+      reached: true,
+      owner: 'guest',
+    });
     expect(await readScoreboardAccount(respond(new Response('{}'), new Response('', { status: 401 })))).toEqual({
       account: undefined,
       reached: true,

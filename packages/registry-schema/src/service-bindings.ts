@@ -178,12 +178,14 @@ export interface RegistryLibraryAPI {
    */
   fetch?(request: Request | string): Promise<Response>;
   subscriptions(accountSub: string): Promise<LibraryResult<LibrarySubscription[]>>;
+  subscriptionRevision?(accountSub: string, type: string, id: string): Promise<LibraryResult<number>>;
   subscribe(
     accountSub: string,
     type: string,
     id: string,
+    expected?: string,
   ): Promise<LibraryResult<{ subscription: LibrarySubscription; created: boolean }>>;
-  unsubscribe(accountSub: string, type: string, id: string): Promise<LibraryResult<null>>;
+  unsubscribe(accountSub: string, type: string, id: string, expected?: string): Promise<LibraryResult<null>>;
   /** Why a target (`type` and `id` as a subscription names them) is in the Account's library; empty when it is not. */
   libraryReasons?(accountSub: string, type: string, id: string): Promise<LibraryResult<LibraryReason[]>>;
 }

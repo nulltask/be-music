@@ -313,3 +313,15 @@ describe('serveFolderListing', () => {
     expect(posted[2]).toMatchObject({ error: { name: 'DataCloneError' } });
   });
 });
+
+test('a complete offline copy rejects paths the listing cannot preserve', async () => {
+  for (const folder of [
+    fakeFolder('Pack', { 'skip\nme.wav': 'sample' }),
+    fakeFolder('Pack', { 'a\\b': { 'chart.bms': 'chart' } }),
+    fakeFolder('Root\nname', { 'chart.bms': 'chart' }),
+  ]) {
+    await expect(listFolder(folder, undefined, undefined, true)).rejects.toMatchObject({
+      name: 'InvalidCharacterError',
+    });
+  }
+});

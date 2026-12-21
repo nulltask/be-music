@@ -1,6 +1,6 @@
 import { catalogTargetName, chartRelease, type CatalogContext } from '../catalogs/build.ts';
 import { SUBSCRIPTION_KINDS, type SubscriptionKind } from '../db/schema.ts';
-import { notFound } from '../http/problem.ts';
+import { notFound, Problem } from '../http/problem.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -82,6 +82,62 @@ export async function listSubscriptions(ctx: LibraryContext, accountSub: string)
   return views;
 }
 
+const keyWhere = 'account_sub = ? and target_kind = ? and target_id = ?';
+const revisionSQL = `select revision from subscription_revisions where ${keyWhere}`;
+
+export async function subscriptionRevision(
+  ctx: LibraryContext,
+  accountSub: string,
+  kind: SubscriptionKind,
+  id: string,
+): Promise<number> {
+  return (await ctx.env.DB.prepare(revisionSQL).bind(accountSub, kind, id).first<number>('revision')) ?? 0;
+}
+
+// D1 runs a batch in one transaction. Even an unconditional legacy write advances the revision.
+async function mutate(
+  ctx: LibraryContext,
+  accountSub: string,
+  kind: SubscriptionKind,
+  id: string,
+  add: boolean,
+  expected?: string,
+) {
+  const db = ctx.env.DB;
+  const key = [accountSub, kind, id];
+  if (expected !== undefined && (!/^(0|[1-9]\d*)$/.test(expected) || !Number.isSafeInteger(Number(expected)))) {
+    throw new Problem(400, 'invalid-request', 'Invalid subscription revision.');
+  }
+  const revision = expected === undefined ? -1 : Number(expected);
+  const guard = `(? = -1 or (${revisionSQL}) = ?)`;
+  const condition = [revision, ...key, revision];
+  const [, write, advance, read] = await db.batch([
+    db
+      .prepare(
+        'insert or ignore into subscription_revisions (account_sub,target_kind,target_id,revision) values (?,?,?,0)',
+      )
+      .bind(...key),
+    add
+      ? db
+          .prepare(
+            `insert or ignore into subscriptions (account_sub,target_kind,target_id,created_at) select ?,?,?,? where ${guard}`,
+          )
+          .bind(...key, ctx.now(), ...condition)
+      : db.prepare(`delete from subscriptions where ${keyWhere} and ${guard}`).bind(...key, ...condition),
+    db
+      .prepare(
+        `update subscription_revisions set revision = revision + 1 where ${keyWhere} and (? = -1 or revision = ?)`,
+      )
+      .bind(...key, revision, revision),
+    db.prepare(`select target_kind,target_id,created_at from subscriptions where ${keyWhere}`).bind(...key),
+  ]);
+  const row = read.results[0] as unknown as SubscriptionRow | undefined;
+  if (!advance.meta.changes && Boolean(row) !== add) {
+    throw new Problem(409, 'conflict', 'The subscription changed. Refresh the library and try again.');
+  }
+  return { row, created: write.meta.changes > 0 };
+}
+
 /**
  * Subscribes the Account to a target (section 3.5). Subscribing again returns the existing subscription; `created`
  * tells the two apart. A target that does not exist or is not public is 404.
@@ -91,22 +147,12 @@ export async function subscribe(
   accountSub: string,
   kind: SubscriptionKind,
   id: string,
+  expected?: string,
 ): Promise<{ subscription: SubscriptionView; created: boolean }> {
   const name = await subscribableName(ctx, kind, id);
   if (name === undefined) throw notFound('The subscription target');
-  const DB = ctx.env.DB;
-  const inserted = await DB.prepare(
-    `insert or ignore into subscriptions (account_sub, target_kind, target_id, created_at) values (?, ?, ?, ?)`,
-  )
-    .bind(accountSub, kind, id, ctx.now())
-    .run();
-  const row = await DB.prepare(
-    `select target_kind, target_id, created_at from subscriptions
-     where account_sub = ? and target_kind = ? and target_id = ?`,
-  )
-    .bind(accountSub, kind, id)
-    .first<SubscriptionRow>();
-  return { subscription: view(ctx, row!, name), created: inserted.meta.changes > 0 };
+  const { row, created } = await mutate(ctx, accountSub, kind, id, true, expected);
+  return { subscription: view(ctx, row!, name), created };
 }
 
 /** Unsubscribes; unsubscribing from what one does not follow changes nothing. History and records stay. */
@@ -115,8 +161,7 @@ export async function unsubscribe(
   accountSub: string,
   kind: SubscriptionKind,
   id: string,
+  expected?: string,
 ): Promise<void> {
-  await ctx.env.DB.prepare('delete from subscriptions where account_sub = ? and target_kind = ? and target_id = ?')
-    .bind(accountSub, kind, id)
-    .run();
+  await mutate(ctx, accountSub, kind, id, false, expected);
 }

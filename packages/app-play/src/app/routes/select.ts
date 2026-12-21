@@ -79,7 +79,6 @@ export interface SelectRouteDeps {
     | 'reloadCharts'
     | 'titleMissingCourseStages'
     | 'noteRecentChart'
-    | 'noteRecentCourse'
     | 'explore'
     | 'kept'
     | 'tableCharts'
@@ -387,6 +386,7 @@ export class SelectRoute {
         // A difficulty table's folder is opened: its song list; a Registry Package's: its charts. The cursor nears the
         // end of the Registry's Packages or newest releases, or of a Scoreboard list: their next page.
         more: (id) => {
+          if (id.startsWith('registry-search:')) return this.library.registrySearch.more(id);
           const { tableCharts, rivals, unachieved, explore } = this.library;
           if (!tableCharts.more(id) && !rivals.more(id) && !unachieved.more(id)) explore.more(id);
         },
@@ -568,7 +568,6 @@ export class SelectRoute {
       void this.showDecide(entry.chart, overrides);
       return true;
     }
-    if (canStartCourse(entry.course)) this.library.noteRecentCourse(entry.course);
     void this.courseRoute.startCourse(entry.course, autoPlay ? { autoPlay: true } : {});
     return canStartCourse(entry.course);
   }

@@ -80,6 +80,22 @@ describe('parseLibraryAddURL', () => {
   });
 });
 
+test.each(['', '..', '../other', '%2f', 'id?x', 'id#x', 'id\\other'])(
+  'rejects an unsafe target %j before sending a request',
+  async (id) => {
+    const target = { type: 'track', id } as const;
+    let calls = 0;
+    const send = async () => {
+      calls++;
+      return new Response();
+    };
+    expect(() => catalogURLOf('https://registry.example', target)).toThrow('Invalid catalog target');
+    expect((await putSubscription(target, send)).ok).toBe(false);
+    expect((await deleteSubscription(target, send)).ok).toBe(false);
+    expect(calls).toBe(0);
+  },
+);
+
 describe('library reasons', () => {
   test('ask the player origin why a target is in the library, keeping well-formed reasons', async () => {
     const urls: string[] = [];
@@ -111,11 +127,45 @@ describe('library reasons', () => {
 });
 
 describe('subscription calls', () => {
+  test('waits for an earlier add before removing the same target without blocking another target', async () => {
+    const calls: string[] = [];
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const send = async (url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') return json({ revision: 12 });
+      expect(new Headers(init?.headers).get('be-music-subscription-revision')).toBe('12');
+      calls.push(init!.method!);
+      if (init?.method === 'PUT') await held;
+      return json({});
+    };
+    const target = { type: 'artist', id: ID } as const;
+    const add = putSubscription(target, send);
+    const remove = deleteSubscription(target, send);
+    await deleteSubscription({ ...target, type: 'package' }, send);
+    expect(calls).toEqual(['PUT', 'DELETE']);
+    finish();
+    await Promise.all([add, remove]);
+    expect(calls).toEqual(['PUT', 'DELETE', 'DELETE']);
+  });
+
+  test('never retries a conflict with a fresh revision', async () => {
+    const calls: string[] = [];
+    const result = await putSubscription({ type: 'artist', id: ID }, async (_url, init) => {
+      calls.push(init!.method!);
+      return init?.method === 'GET' ? json({ revision: 4 }) : json({}, 409);
+    });
+    expect(result.ok).toBe(false);
+    expect(calls).toEqual(['GET', 'PUT']);
+  });
+
   test('say why they failed', async () => {
     const calls: string[] = [];
     const answer =
       (status: number, body: unknown = {}) =>
       async (url: string, init?: RequestInit) => {
+        if (init?.method === 'GET' && url.endsWith('/' + ID)) return json({ revision: 0 });
         calls.push(`${init?.method} ${url}`);
         return json(body, status);
       };
@@ -403,6 +453,27 @@ describe('readLibraryCatalogs', () => {
     await readLibraryCatalogs({ ...options, fetch: async () => json(page([entry(1)], 1)) });
     const kept = await readLibraryCatalogs({ ...options, fetch: async () => json({}, 500) });
     expect(kept.map(({ entries }) => entries.length)).toEqual([1]);
+    for (const status of [404, 409, 410, 500]) {
+      const incomplete = await readLibraryCatalogs({
+        ...options,
+        fetch: async (url) => (String(url).includes('cursor=') ? json({}, status) : json(page([entry(2)], 2, '2.200'))),
+      });
+      expect(incomplete[0]?.entries.map(({ releaseId }) => releaseId)).toEqual([entry(1).releaseId]);
+    }
+    const wrongTarget = await readLibraryCatalogs({
+      ...options,
+      fetch: async () => json({ ...page([entry(2)], 2), target: { type: 'artist', id: uuid(2), name: 'Other' } }),
+    });
+    expect(wrongTarget[0]?.entries[0]?.releaseId).toBe(entry(1).releaseId);
+    let calls = 0;
+    const restart = await readLibraryCatalogs({
+      ...options,
+      fetch: async () => {
+        calls += 1;
+        return calls === 1 ? json(page([entry(2)], 2, 'next')) : json({}, calls === 2 ? 409 : 404);
+      },
+    });
+    expect(restart[0]?.entries[0]?.releaseId).toBe(entry(1).releaseId);
     const gone = await readLibraryCatalogs({ ...options, fetch: async () => json({}, 404) });
     expect(gone).toEqual([]);
     expect(read.size).toBe(0);

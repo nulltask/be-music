@@ -1,3 +1,4 @@
+import { checkExternalURL } from './external-url.ts';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { logger } from '@be-music/player-browser';
 import { libraryChartFingerprint, seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
@@ -17,6 +18,7 @@ import {
   type LibraryChart,
 } from '@be-music/player-scene-model';
 import type { BlobDescriptor, CatalogChart, CatalogEntry } from '@be-music/registry-schema';
+import { FetchStatusError } from './bemuse-fetch.ts';
 import type { OfferedEntry, RegistryOffer } from './registry-offer.ts';
 import {
   PLAYER_RELEASE_CAPABILITIES,
@@ -41,12 +43,21 @@ interface CatalogChartLoad {
   entry: OfferedEntry;
   /** The manifest the row was listed from: a new one lists the chart afresh under the same id. */
   manifestDigest: string;
-  /** Where a release loaded in full puts this chart ({@link registryChartPathKey}). */
-  pathKey: string;
   source?: BrowserAssetSource;
   previewSource?: BrowserAssetSource;
   pending?: { readonly loaded: Promise<LoadedCatalogChart>; readonly controller: AbortController } | undefined;
-  load: (signal: AbortSignal) => Promise<LoadedCatalogChart>;
+  alternateURL?: string | undefined;
+}
+
+function isIssuerURL(issuer: string, url: string): boolean {
+  try {
+    const target = new URL(url);
+    return (
+      target.protocol === 'https:' && !target.username && !target.password && target.origin === new URL(issuer).origin
+    );
+  } catch {
+    return false;
+  }
 }
 
 function catalogStatsOf(summary: CatalogChart): NonNullable<LibraryChart['catalogStats']> {
@@ -55,6 +66,7 @@ function catalogStatsOf(summary: CatalogChart): NonNullable<LibraryChart['catalo
 
 /** The listed charts and the sources opened by activating them. Unlisted rows and their sources leave the collection. */
 export class RegistryCatalogCharts {
+  private offline = false;
   private listed = new Map<string, CatalogChartLoad>();
   private readonly pending = new WeakMap<LibraryChart, CatalogChartLoad>();
   private subscribed: readonly OfferedEntry[] = [];
@@ -162,8 +174,8 @@ export class RegistryCatalogCharts {
   }
 
   /**
-   * Notes the charts whose release the Registry no longer delivers, and why: a row outside the library says
-   * `unavailable` in place of `trial`. Returns whether a row changed.
+   * Notes the charts whose release the Registry no longer delivers, and why: each affected row says
+   * `unavailable` even if a subscription still lists it. Returns whether a row changed.
    */
   public withdraw(charts: ReadonlyMap<string, RegistryChartObstacle>): boolean {
     this.withdrawn = charts;
@@ -180,11 +192,19 @@ export class RegistryCatalogCharts {
     return this.relist();
   }
 
+  public setOffline(offline: boolean): boolean {
+    if (this.offline === offline) return false;
+    this.offline = offline;
+    return this.relist();
+  }
+
   /** What keeps the listed chart `id` from being played, or `undefined` when nothing known does. */
-  private obstacleOf(id: string, entry: OfferedEntry, outside: boolean): RegistryChartObstacle | undefined {
+  private obstacleOf(id: string, entry: OfferedEntry): RegistryChartObstacle | undefined {
     const required = entry.entry.charts?.[0]?.requiredCapabilities ?? [];
     if (required.some((capability) => !PLAYER_RELEASE_CAPABILITIES.has(capability))) return 'unsupported';
-    return this.failed.get(id) ?? (outside ? this.withdrawn.get(id) : undefined);
+    const reason = this.withdrawn.get(id) ?? this.failed.get(id);
+    if (reason && reason !== 'unreachable') return reason;
+    return this.offline ? 'offline' : reason;
   }
 
   private relist(): boolean {
@@ -201,6 +221,7 @@ export class RegistryCatalogCharts {
       { entries: this.subscribed },
       ...[...this.offered.packages].map(([id, entries]) => ({ entries, order: order.packages.get(id)! })),
       { entries: this.offered.newest, order: order.newest },
+      { entries: this.offered.starter ?? [], order: [] },
       { entries: this.kept, order: order.kept },
       { entries: this.tableEntries, order: order.tables },
       { entries: this.searchEntries, order: order.search },
@@ -208,64 +229,93 @@ export class RegistryCatalogCharts {
     ];
     const subscribedIds = new Set<string>();
     let changed = false;
-    for (const section of sections)
+    for (const section of sections) {
+      const seen = new Set<string>();
       for (const { issuer, entry } of section.entries) {
         for (const summary of entry.charts ?? []) {
           const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
           if (section.order === undefined) subscribedIds.add(id);
-          else if (!section.order.includes(id)) section.order.push(id);
-        }
-      }
-    for (const { issuer, entry } of sections.flatMap((section) => section.entries)) {
-      for (const summary of entry.charts ?? []) {
-        const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
-        if (listed.has(id)) continue;
-        const found = this.listed.get(id);
-        if (found !== undefined && found.manifestDigest === entry.manifestDigest) {
-          // A chart that was read shows its own facts ({@link takeLoadedChart}), not the catalog's.
-          const unread = found.source === undefined;
-          const previous = found.row.catalogStats;
-          const stats = catalogStatsOf(summary);
-          if (
-            unread &&
-            (previous?.noteCount !== stats.noteCount ||
-              previous?.durationMs !== stats.durationMs ||
-              previous?.bpm?.initial !== stats.bpm?.initial ||
-              previous?.bpm?.min !== stats.bpm?.min ||
-              previous?.bpm?.max !== stats.bpm?.max)
-          ) {
-            found.row.catalogStats = stats;
-            found.row.bpm = stats.bpm?.initial;
-            found.row.totalNotes = stats.noteCount ?? 0;
-            changed = true;
+          else if (!seen.has(id)) {
+            seen.add(id);
+            section.order.push(id);
           }
-          found.entry = narrowedEntry(issuer, entry, summary);
-          listed.set(id, found);
-          continue;
         }
-        // A new release of the chart may load where the one before did not.
-        if (found !== undefined) this.failed.delete(id);
-        const row = this.toRow(id, entry, summary);
-        const load = {
-          row,
-          entry: narrowedEntry(issuer, entry, summary),
-          manifestDigest: entry.manifestDigest,
-          pathKey: registryChartPathKey(entry.releaseId, summary.sourcePath),
-          previewSource: this.previewSource(row, summary),
-          load: (signal: AbortSignal) => this.open(row, summary, issuer, entry, signal),
-        };
-        listed.set(id, load);
-        changed = true;
-        this.pending.set(row, load);
       }
     }
+    for (const section of sections)
+      for (const { issuer, entry } of section.entries) {
+        for (const summary of entry.charts ?? []) {
+          const id = registryChartRowId(issuer, entry.releaseId, summary.chartId);
+          const primary = listed.get(id);
+          if (primary) {
+            const selected = primary.entry.entry;
+            const chart = selected.charts![0]!;
+            // Only a second current library membership can supply a fallback. Never use a search or history URL.
+            if (
+              !primary.alternateURL &&
+              section.entries === this.subscribed &&
+              entry.manifestURL !== selected.manifestURL &&
+              entry.manifestDigest === selected.manifestDigest &&
+              entry.trackId === selected.trackId &&
+              entry.distributionId === selected.distributionId &&
+              chart.sourcePath === summary.sourcePath &&
+              chart.sha256 === summary.sha256 &&
+              chart.md5 === summary.md5 &&
+              chart.chartFingerprint === summary.chartFingerprint &&
+              isIssuerURL(issuer, selected.manifestURL) &&
+              isIssuerURL(issuer, entry.manifestURL)
+            ) {
+              primary.alternateURL = entry.manifestURL;
+            }
+            continue;
+          }
+          const found = this.listed.get(id);
+          if (found !== undefined && found.manifestDigest === entry.manifestDigest) {
+            // A chart that was read shows its own facts ({@link takeLoadedChart}), not the catalog's.
+            const unread = found.source === undefined;
+            const previous = found.row.catalogStats;
+            const stats = catalogStatsOf(summary);
+            if (
+              unread &&
+              (previous?.noteCount !== stats.noteCount ||
+                previous?.durationMs !== stats.durationMs ||
+                previous?.bpm?.initial !== stats.bpm?.initial ||
+                previous?.bpm?.min !== stats.bpm?.min ||
+                previous?.bpm?.max !== stats.bpm?.max)
+            ) {
+              found.row.catalogStats = stats;
+              found.row.bpm = stats.bpm?.initial;
+              found.row.totalNotes = stats.noteCount ?? 0;
+              changed = true;
+            }
+            found.alternateURL = undefined;
+            if (found.entry.entry.manifestURL !== entry.manifestURL && this.failed.get(id) === 'unreachable')
+              this.failed.delete(id);
+            found.entry = narrowedEntry(issuer, entry, summary);
+            listed.set(id, found);
+            continue;
+          }
+          // A new release of the chart may load where the one before did not.
+          if (found !== undefined) this.failed.delete(id);
+          const row = this.toRow(id, entry, summary);
+          const load = {
+            row,
+            entry: narrowedEntry(issuer, entry, summary),
+            manifestDigest: entry.manifestDigest,
+            previewSource: this.previewSource(row, summary),
+          };
+          listed.set(id, load);
+          changed = true;
+          this.pending.set(row, load);
+        }
+      }
     changed ||= this.listed.size !== listed.size;
     this.listed = listed;
     const offeredOnly = new Set([...listed.keys()].filter((id) => !subscribedIds.has(id)));
     // A chart outside the library is tried: its row says so, and stops saying so once the library lists it.
     for (const [id, { row, entry }] of listed) {
       const outside = offeredOnly.has(id);
-      const obstacle = this.obstacleOf(id, entry, outside);
+      const obstacle = this.obstacleOf(id, entry);
       changed = markAvailability(row, obstacle ?? (outside ? 'trial' : 'online')) || changed;
     }
     // A row that moves between the library and the offer lists in other folders.
@@ -295,10 +345,12 @@ export class RegistryCatalogCharts {
     const entry = this.pending.get(chart);
     if (entry === undefined) return;
     if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
+    signal?.throwIfAborted();
+    if (this.blocked(entry)) throw new Error('The chart is unavailable.');
     if (entry.source !== undefined) return;
     if (entry.pending === undefined) {
       const controller = new AbortController();
-      entry.pending = { loaded: entry.load(controller.signal), controller };
+      entry.pending = { loaded: this.openListed(entry, controller.signal), controller };
     }
     const pending = entry.pending;
     const finish = () => {
@@ -314,6 +366,7 @@ export class RegistryCatalogCharts {
       const { chart: loaded, source } = await pending.loaded;
       pending.controller.signal.throwIfAborted();
       if (this.listed.get(chart.id) !== entry) throw new Error('The chart is no longer listed.');
+      if (this.blocked(entry)) throw new Error('The chart is unavailable.');
       const { issuer, entry: listed } = entry.entry;
       const differences = takeLoadedChart(chart, loaded, listed.charts![0]!);
       if (differences.length > 0) {
@@ -334,17 +387,35 @@ export class RegistryCatalogCharts {
     }
   }
 
-  /**
-   * The listed row of a chart that a release loaded in full delivers (`?release=`, a course's stage), or `undefined`
-   * when no catalog lists it: such a chart is listed as that row, not as a second one ({@link withCollection}).
-   */
-  public listedRowOf(chart: Pick<LibraryChart, 'chartPath'>): LibraryChart | undefined {
-    const key = registryChartPathKeyOf(chart.chartPath);
-    if (key === undefined) return undefined;
-    for (const load of this.listed.values()) {
-      if (load.pathKey === key && !this.offeredOnly.has(load.row.id)) return load.row;
+  // The suffix in a folder label is for display. Only a manifest can bind a full download to a catalog row.
+  private readonly downloaded = new WeakMap<Pick<LibraryChart, 'chartPath'>, string>();
+
+  public bindDownloads(
+    charts: readonly LibraryChart[],
+    sources: readonly string[],
+    rows?: ReadonlyMap<string, string | undefined>,
+  ): void {
+    if (!rows?.size) return;
+    const own = new Set(sources);
+    for (const chart of charts) {
+      if (!own.has(chart.sourceId)) continue;
+      const id = rows.get(chart.chartPath);
+      if (id) this.downloaded.set(chart, id);
     }
-    return undefined;
+  }
+
+  public listedRowOf(chart: Pick<LibraryChart, 'chartPath'>, id?: string): LibraryChart | undefined {
+    const key = id ?? this.downloaded.get(chart);
+    if (!key || this.offeredOnly.has(key)) return undefined;
+    const load = this.listed.get(key);
+    const summary = load?.entry.entry.charts?.[0];
+    if (
+      !load ||
+      !summary ||
+      registryChartPathKeyOf(chart.chartPath) !== registryChartPathKey(load.entry.entry.releaseId, summary.sourcePath)
+    )
+      return undefined;
+    return load.row;
   }
 
   /**
@@ -354,17 +425,10 @@ export class RegistryCatalogCharts {
    */
   public withCollection(collection: BrowserChartCollection): BrowserChartCollection {
     // Only the library's rows stand for a chart loaded in full: one only offered leaves it listed as it is.
-    const listedPaths = new Set(
-      [...this.listed.values()].flatMap(({ row, pathKey }) => (this.offeredOnly.has(row.id) ? [] : [pathKey])),
-    );
-    const listedElsewhere = (chart: LibraryChart) => {
-      const key = registryChartPathKeyOf(chart.chartPath);
-      return key !== undefined && listedPaths.has(key);
-    };
     return {
       ...collection,
       charts: [
-        ...collection.charts.filter((chart) => !chart.id.startsWith('registry:') && !listedElsewhere(chart)),
+        ...collection.charts.filter((chart) => !chart.id.startsWith('registry:') && !this.listedRowOf(chart)),
         ...this.charts,
       ],
       sources: [
@@ -435,6 +499,34 @@ export class RegistryCatalogCharts {
       append(name, banner);
     }
     return files.size === 0 ? undefined : { id: row.sourceId, label: row.sourceLabel, kind: 'files', files };
+  }
+
+  private blocked(listed: CatalogChartLoad): boolean {
+    const obstacle = this.obstacleOf(listed.row.id, listed.entry);
+    return obstacle !== undefined && obstacle !== 'unreachable';
+  }
+
+  private async openListed(listed: CatalogChartLoad, signal: AbortSignal): Promise<LoadedCatalogChart> {
+    const { issuer, entry } = listed.entry;
+    const summary = entry.charts![0]!;
+    const { row, alternateURL } = listed;
+    try {
+      return await this.open(row, summary, issuer, entry, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      // Never retry a denial, removal, malformed release or integrity failure via another route.
+      if (
+        !(error instanceof FetchStatusError) ||
+        ![502, 503, 504].includes(error.status) ||
+        !alternateURL ||
+        this.listed.get(row.id) !== listed ||
+        listed.alternateURL !== alternateURL ||
+        listed.entry.entry.manifestURL !== entry.manifestURL ||
+        this.blocked(listed)
+      )
+        throw error;
+      return this.open(row, summary, issuer, { ...entry, manifestURL: alternateURL }, signal);
+    }
   }
 
   private async open(
@@ -593,10 +685,28 @@ class CatalogMediaFile extends DeferredDroppedFile {
 
   override async getFile(): Promise<File> {
     const { url, size, sha256, mediaType } = this.blob;
-    const response = await fetch(url, { credentials: 'omit' });
+    if (!checkExternalURL(url).ok) throw new Error('Invalid catalog media URL.');
+    const response = await fetch(url, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
     if (!response.ok) throw new Error(`Could not read the Registry media file (HTTP ${response.status}).`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     await verifyReleaseFileBytes({ path: this.webkitRelativePath, role: 'asset', url, size, sha256, mediaType }, bytes);
     return new File([bytes], this.name, { type: mediaType });
   }
+}
+
+export function registryDownloadRows(
+  releases: readonly {
+    folder: string;
+    manifest: { issuer: string; releaseId: string; charts: readonly { chartId?: string; sourcePath: string }[] };
+  }[],
+): Map<string, string | undefined> {
+  const rows = new Map<string, string | undefined>();
+  for (const { folder, manifest } of releases)
+    for (const chart of manifest.charts) {
+      if (!chart.chartId) continue;
+      const path = folder + '/' + chart.sourcePath;
+      const id = registryChartRowId(manifest.issuer, manifest.releaseId, chart.chartId);
+      rows.set(path, rows.has(path) && rows.get(path) !== id ? undefined : id);
+    }
+  return rows;
 }

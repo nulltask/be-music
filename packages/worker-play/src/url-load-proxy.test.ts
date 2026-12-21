@@ -76,6 +76,47 @@ describe('serveURLLoadProxy', () => {
     expect((await sized('gzip')).headers.get('content-length')).toBeNull();
   });
 
+  test.each([
+    'https://127.0.0.1/file',
+    'https://[::1]/',
+    'https://host.local/file',
+    'https://example.com/?token=private',
+  ])('validates initial and redirected targets before fetching %s', async (url) => {
+    let calls = 0;
+    const fetcher = async () => {
+      calls++;
+      return Response.redirect(url);
+    };
+    expect((await serveURLLoadProxy(new Request(proxyURL(url)), fetcher)).status).toBe(400);
+    expect(calls).toBe(0);
+    const response = await serveURLLoadProxy(new Request(proxyURL(ARCHIVE)), fetcher);
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain(url);
+    expect(calls).toBe(1);
+  });
+
+  test('follows relative redirects, drops validators across origins and bounds loops', async () => {
+    const urls: string[] = [];
+    const request = new Request(proxyURL(ARCHIVE), { headers: { 'if-none-match': 'private' } });
+    const result = await serveURLLoadProxy(request, async (url, init) => {
+      urls.push(url.href);
+      expect(init.redirect).toBe('manual');
+      if (urls.length === 1) return new Response(null, { status: 302, headers: { location: '/next' } });
+      if (urls.length === 2) return Response.redirect('https://cdn.example.com/archive');
+      expect(new Headers(init.headers).has('if-none-match')).toBe(false);
+      return new Response('ok');
+    });
+    expect(await result.text()).toBe('ok');
+    expect(urls).toEqual([ARCHIVE, 'https://example.com/next', 'https://cdn.example.com/archive']);
+    let calls = 0;
+    const loop = await serveURLLoadProxy(request, async () => {
+      calls++;
+      return Response.redirect(ARCHIVE);
+    });
+    expect(loop.status).toBe(502);
+    expect(calls).toBe(6);
+  });
+
   test('refuses other methods and targets it must not fetch', async () => {
     const { fetcher } = upstream('"v1"');
     expect((await serveURLLoadProxy(new Request(proxyURL(ARCHIVE), { method: 'POST' }), fetcher)).status).toBe(405);

@@ -1,8 +1,16 @@
+import { localOnly } from '../local-only.ts';
+import { libraryKey } from './library-owner.ts';
 import { validateCatalogEntries, type CatalogEntry } from '@be-music/registry-schema';
-import type { LibraryCategorySources } from '@be-music/player-scene-model';
+import {
+  levelFolders,
+  type LibraryCategorySources,
+  type LibraryFolder,
+  type LibraryChart,
+} from '@be-music/player-scene-model';
 import { registryOrigin } from '../service-links.ts';
 import { LIST_RETRY_MS, PagedList, type ListPage } from './paged-list.ts';
-import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { playerText } from '../player-copy.ts';
+import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { absoluteCatalogEntry, readCatalog } from './registry-library.ts';
 
 /*
@@ -18,10 +26,15 @@ type Fetch = typeof fetch;
 export interface OfferedEntry {
   issuer: string;
   entry: CatalogEntry;
+  publicationYear?: number;
 }
 
-/** The Registry's offer: the entries of each Package read, by its ID, and the newest releases, newest first. */
+interface NewestOfferPage extends ListPage<OfferedEntry> {
+  starter?: OfferedEntry[];
+}
+/** Public trials stay separate from subscriptions even when several views share a row. */
 export interface RegistryOffer {
+  starter?: readonly OfferedEntry[];
   packages: ReadonlyMap<string, readonly OfferedEntry[]>;
   newest: readonly OfferedEntry[];
 }
@@ -33,10 +46,12 @@ export interface OfferedPackage {
   /** The name of the Publisher it belongs to. */
   owner: string;
   catalogURL: string;
+  event?: true;
 }
 
 /** The Registry of the environment the page runs in, or `undefined` outside a page. */
 export function pageRegistryOrigin(): string | undefined {
+  if (localOnly) return undefined;
   const hostname = globalThis.location?.hostname;
   return hostname === undefined || hostname === '' ? undefined : registryOrigin(hostname);
 }
@@ -87,7 +102,7 @@ export async function readNewestPage(
   registryOrigin: string,
   cursor: string | undefined,
   options: { fetch?: Fetch; signal?: AbortSignal } = {},
-): Promise<ListPage<OfferedEntry>> {
+): Promise<NewestOfferPage> {
   const { body, url } = await readPage('/v0/discover/new', registryOrigin, cursor, options);
   return newestPage(body, url);
 }
@@ -106,23 +121,53 @@ export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPa
   const page = body as { items?: unknown; nextCursor?: unknown } | null;
   if (!Array.isArray(page?.items)) throw new Error('The Packages are not a list.');
   const items = page.items.flatMap((item: unknown): OfferedPackage[] => {
-    const { id, title, owner, catalogURL } = (item ?? {}) as Record<string, unknown>;
+    const { id, title, owner, catalogURL, event } = (item ?? {}) as Record<string, unknown>;
     if (typeof id !== 'string' || typeof title !== 'string') return [];
     if (typeof catalogURL !== 'string' || !URL.canParse(catalogURL, pageURL)) return [];
     const name = (owner as { name?: unknown } | null | undefined)?.name;
-    return [{ id, title, owner: typeof name === 'string' ? name : '', catalogURL: new URL(catalogURL, pageURL).href }];
+    return [
+      {
+        id,
+        title,
+        ...(event === true ? { event: true as const } : {}),
+        owner: typeof name === 'string' ? name : '',
+        catalogURL: new URL(catalogURL, pageURL).href,
+      },
+    ];
   });
   return { items, ...nextCursorOf(page.nextCursor) };
 }
 
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
-export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntry> {
-  const page = body as { issuer?: unknown; entries?: unknown; nextCursor?: unknown } | null;
+export function newestPage(body: unknown, pageURL: string): NewestOfferPage {
+  const page = body as {
+    issuer?: unknown;
+    publicationYears?: Record<string, unknown>;
+    starterEntries?: unknown;
+    entries?: unknown;
+    nextCursor?: unknown;
+  } | null;
   if (typeof page?.issuer !== 'string') throw new Error('The newest releases name no issuer.');
   const issuer = page.issuer;
   const result = validateCatalogEntries(page.entries);
   if (!result.ok) throw new Error(`The newest releases are invalid: ${result.issues[0]?.message ?? 'invalid'}`);
-  const items = result.entries.map((entry) => ({ issuer, entry: absoluteCatalogEntry(entry, pageURL) }));
+  const items = result.entries.map((entry) => {
+    const year = page.publicationYears?.[entry.releaseId];
+    return {
+      issuer,
+      entry: absoluteCatalogEntry(entry, pageURL),
+      ...(typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
+        ? { publicationYear: year }
+        : {}),
+    };
+  });
+  const starter = validateCatalogEntries(page.starterEntries ?? []);
+  if (starter.ok && starter.entries.length)
+    return {
+      items,
+      starter: starter.entries.map((entry) => ({ issuer, entry: absoluteCatalogEntry(entry, pageURL) })),
+      ...nextCursorOf(page.nextCursor),
+    };
   return { items, ...nextCursorOf(page.nextCursor) };
 }
 
@@ -144,6 +189,80 @@ export function packageLabels(packages: readonly Pick<OfferedPackage, 'title' | 
   });
 }
 
+type LevelRange = readonly [number, number];
+
+function validRange(value: unknown): value is LevelRange {
+  return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) && value[0] <= value[1];
+}
+
+function discoveryFolders(
+  charts: readonly LibraryChart[],
+  releases: readonly OfferedEntry[],
+  range: LevelRange | undefined,
+  events: LibraryFolder[],
+  starter: LibraryChart[],
+): LibraryFolder[] {
+  const labels = playerText().selectCategories;
+  const folders: LibraryFolder[] = [];
+  const years = new Map<string, number>();
+
+  for (const { issuer, entry, publicationYear } of releases) {
+    for (const chart of entry.charts ?? []) {
+      const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
+      if (publicationYear !== undefined) years.set(id, publicationYear);
+    }
+  }
+  if (starter.length)
+    folders.push({
+      label: labels.starter,
+      charts: starter,
+      ordered: true,
+      chartNotes: new Map(starter.map((chart) => [chart.id, labels.starterHint])),
+    });
+  if (range) {
+    const [min, max] = range;
+    const selected = charts.filter((chart) => {
+      const raw = chart.playLevel;
+      if (raw === undefined || String(raw).trim() === '') return false;
+      const value = Number(raw);
+      return Number.isFinite(value) && value >= min && value <= max;
+    });
+    if (charts.length)
+      folders.push({
+        label: labels.yourLevel,
+        charts: selected,
+        ordered: true,
+        emptyLabel: labels.nothingListed,
+        chartNotes: new Map(selected.map((chart) => [chart.id, labels.yourLevel + ' · ' + min + '–' + max])),
+      });
+  } else if (charts.length) {
+    folders.push({
+      label: labels.yourLevel,
+      charts: [],
+      ordered: true,
+      folders: levelFolders(charts, labels).map((folder) => ({ ...folder, ordered: true as const })),
+    });
+  }
+  if (events.length) folders.push({ label: labels.events, charts: [], folders: events });
+  const groups = new Map<number, LibraryChart[]>();
+  for (const chart of charts) {
+    const year = years.get(chart.id) ?? 0;
+    const group = groups.get(year) ?? [];
+    group.push(chart);
+    groups.set(year, group);
+  }
+  if (groups.size)
+    folders.push({
+      label: labels.byYear,
+      charts: [],
+      ordered: true,
+      folders: [...groups]
+        .sort(([a], [b]) => b - a)
+        .map(([year, charts]) => ({ label: year ? String(year) : labels.unknownYear, charts, ordered: true })),
+    });
+  return folders;
+}
+
 interface ExploreDeps {
   readonly origin: () => string | undefined;
   readonly readPackages: typeof readPackagesPage;
@@ -163,8 +282,71 @@ export class RegistryExplore {
   private readonly deps: ExploreDeps;
   private readonly origin: string | undefined;
   private started = false;
-  private readonly packages: PagedList<OfferedPackage>;
-  private readonly newest: PagedList<OfferedEntry>;
+  private enabled = true;
+  private range: LevelRange | undefined;
+  public get levelRange(): LevelRange | undefined {
+    return this.range;
+  }
+  public setLevelRange(range: LevelRange | undefined): boolean {
+    if (range !== undefined && !validRange(range)) return false;
+    this.range = range;
+    this.savePreferences();
+    this.relist();
+    return true;
+  }
+  private readonly hidden = new Set<string>();
+  private readonly preferenceKey: string;
+
+  public get visible(): boolean {
+    return this.enabled;
+  }
+
+  public setVisible(enabled: boolean): void {
+    if (enabled === this.enabled) return;
+    this.enabled = enabled;
+    this.savePreferences();
+    if (enabled) this.start();
+    this.relist();
+  }
+
+  public isHidden(id: string): boolean {
+    return this.hidden.has(id);
+  }
+
+  public setHidden(id: string, hidden: boolean): void {
+    if (hidden) this.hidden.add(id);
+    else this.hidden.delete(id);
+    this.savePreferences();
+    this.relist();
+  }
+
+  private readonly listeners = new Set<() => void>();
+
+  public onPreferencesChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  public restoreAll(): void {
+    this.hidden.clear();
+    this.savePreferences();
+    this.relist();
+  }
+
+  private savePreferences(): void {
+    for (const listener of this.listeners) listener();
+    try {
+      localStorage.setItem(
+        this.preferenceKey,
+        JSON.stringify({ enabled: this.enabled, range: this.range, hidden: [...this.hidden] }),
+      );
+    } catch {
+      // Keep the selection for this session when storage is unavailable.
+    }
+  }
+  private packages: PagedList<OfferedPackage>;
+  private starter: readonly OfferedEntry[] = [];
+  private newest: PagedList<OfferedEntry>;
   /** The entries of the Packages opened, by Package ID; a Package being read, or that could not be, is in the others. */
   private readonly opened = new Map<string, readonly OfferedEntry[]>();
   private readonly opening = new Set<string>();
@@ -183,6 +365,21 @@ export class RegistryExplore {
       ...deps,
     };
     this.origin = this.deps.origin();
+    this.preferenceKey = libraryKey(`be-music.discovery:${this.origin}`);
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.preferenceKey) ?? '{}') as {
+        enabled?: unknown;
+        range?: unknown;
+        hidden?: unknown;
+      };
+      this.enabled = saved.enabled !== false;
+      if (validRange(saved.range)) this.range = saved.range;
+      if (Array.isArray(saved.hidden)) {
+        for (const id of saved.hidden) if (typeof id === 'string') this.hidden.add(id);
+      }
+    } catch {
+      // Missing storage or malformed preferences leave discovery on.
+    }
     // Outside a page there is no Registry: nothing is listed. In one, both parts are listed as read from the start.
     const loading = this.origin !== undefined;
     this.packages = new PagedList('Registry offer: the Packages', loading, ({ id }) => id);
@@ -191,32 +388,108 @@ export class RegistryExplore {
 
   /** The offer for `LibraryCategorySources.explore`, or `undefined` without a Registry. */
   public sources(): LibraryCategorySources['explore'] {
-    if (this.origin === undefined) return undefined;
+    if (!this.enabled || this.origin === undefined) return undefined;
     const { packages, newest } = this.charts.offeredCharts();
     const labels = packageLabels(this.packages.items);
+    const visible = newest.filter(({ id }) => !this.hidden.has(id));
+    const packageRows = this.packages.items.map(({ id }, index) => ({
+      label: labels[index]!,
+      charts: packages.get(id) ?? [],
+      loading: this.opening.has(id),
+      ...(this.opened.has(id) ? {} : { moreId: PACKAGE_MORE_PREFIX + id }),
+    }));
+    const events = packageRows.flatMap((item, index) =>
+      this.packages.items[index]?.event
+        ? [
+            {
+              label: item.label,
+              charts: item.charts,
+              kind: 'package' as const,
+              ordered: true as const,
+              ...(item.moreId ? { moreId: item.moreId } : {}),
+              ...(item.loading ? { loading: { label: playerText().selectCategories.loading } } : {}),
+            },
+          ]
+        : [],
+    );
+    const starter = this.starter.flatMap(({ issuer, entry }) =>
+      (entry.charts ?? []).flatMap((chart) => {
+        const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
+        const row = this.charts.rowOf(id);
+        return row &&
+          !this.hidden.has(id) &&
+          this.charts.entryOf(id)?.entry.manifestDigest === entry.manifestDigest &&
+          row.availability !== 'unsupported' &&
+          row.availability !== 'unavailable'
+          ? [row]
+          : [];
+      }),
+    );
+    const folders = discoveryFolders(visible, this.newest.items, this.range, events, starter);
     return {
+      ...(folders.length ? { folders } : {}),
       packages: {
-        packages: this.packages.items.map(({ id }, index) => ({
-          label: labels[index]!,
-          charts: packages.get(id) ?? [],
-          loading: this.opening.has(id),
-          ...(this.opened.has(id) ? {} : { moreId: `${PACKAGE_MORE_PREFIX}${id}` }),
-        })),
+        packages: packageRows,
         loading: this.packages.loading,
         ...(this.packages.hasMore ? { moreId: PACKAGES_MORE_ID } : {}),
       },
       newest: {
-        charts: newest,
+        charts: visible,
         loading: this.newest.loading,
         ...(this.newest.hasMore ? { moreId: NEWEST_MORE_ID } : {}),
       },
     };
   }
 
+  private refreshing = false;
+
+  /** Replace the first pages together. Retain the previous offer on either failure. */
+  public async refresh(): Promise<boolean> {
+    const origin = this.origin;
+    if (
+      !this.enabled ||
+      !origin ||
+      !this.started ||
+      this.refreshing ||
+      this.opening.size ||
+      this.packages.loading ||
+      this.newest.loading
+    )
+      return false;
+    this.refreshing = true;
+    try {
+      const packages = new PagedList<OfferedPackage>('Registry offer: the Packages', false, ({ id }) => id);
+      const newest = new PagedList<OfferedEntry>(
+        'Registry offer: the newest releases',
+        false,
+        ({ entry }) => entry.releaseId,
+      );
+      let starter: readonly OfferedEntry[] = [];
+      await Promise.all([
+        packages.read(() => this.deps.readPackages(origin, undefined), this.deps),
+        newest.read(async () => {
+          const page = await this.deps.readNewest(origin, undefined);
+          starter = page.starter ?? [];
+          return page;
+        }, this.deps),
+      ]);
+      if (!this.enabled || packages.failed || newest.failed) return false;
+      this.packages = packages;
+      this.newest = newest;
+      this.starter = starter;
+      this.opened.clear();
+      this.retryAt.clear();
+      this.list();
+      return true;
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
   /** Reads the first page of the Packages and of the newest releases, once a session. */
   public start(): void {
     const origin = this.origin;
-    if (origin === undefined || this.started) return;
+    if (!this.enabled || origin === undefined || this.started) return;
     this.started = true;
     void this.readPackages(origin);
     void this.readNewest(origin);
@@ -228,7 +501,7 @@ export class RegistryExplore {
    */
   public more(id: string): void {
     const origin = this.origin;
-    if (origin === undefined || !this.started) return;
+    if (!this.enabled || origin === undefined || !this.started || this.refreshing) return;
     if (id.startsWith(PACKAGE_MORE_PREFIX)) {
       void this.openPackage(id.slice(PACKAGE_MORE_PREFIX.length));
       return;
@@ -246,7 +519,11 @@ export class RegistryExplore {
   }
 
   private async readNewest(origin: string): Promise<void> {
-    await this.newest.read((cursor) => this.deps.readNewest(origin, cursor), this.deps);
+    await this.newest.read(async (cursor) => {
+      const page = await this.deps.readNewest(origin, cursor);
+      if (cursor === undefined) this.starter = page.starter ?? [];
+      return page;
+    }, this.deps);
     this.list();
   }
 
@@ -268,7 +545,7 @@ export class RegistryExplore {
   }
 
   private list(): void {
-    this.charts.offer({ packages: this.opened, newest: this.newest.items });
+    this.charts.offer({ packages: this.opened, newest: this.newest.items, starter: this.starter });
     this.relist();
   }
 }

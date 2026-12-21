@@ -16,6 +16,10 @@ export interface Env {
   REGISTRY_ENVIRONMENT?: string;
   AUTH_ISSUER?: string;
   PUBLIC_ORIGIN?: string;
+  /** Reviewed beginner charts, comma-separated releaseId:manifestDigest:chartId triples. */
+  DISCOVERY_STARTER_CHARTS?: string;
+  /** Public event packages, by comma-separated package ID. */
+  DISCOVERY_EVENT_PACKAGES?: string;
   /**
    * The HTTPS origin that serves published files (docs/registry-spec.md section 4.6), routed to the delivery handler
    * of this Worker. Unset, the Registry's own host serves them under `/releases/`.

@@ -1,4 +1,4 @@
-import type { CourseView, PlayOptions, PlayState } from '@be-music/player-scene-model';
+import type { FolderFilter, CourseView, PlayOptions, PlayState } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord, BeMusicChartScoreboard, LibraryChart, LibraryEntry } from './chart.ts';
 import type { BeMusicResultData } from './result-data.ts';
 import type { BeMusicSkinSettingValues } from './settings.ts';
@@ -44,6 +44,8 @@ export interface BeMusicDOMSelectFrame extends BeMusicDOMPresentation {
   readonly selectedIndex: number;
   readonly folderLabel: string | undefined;
   readonly searchQuery: string;
+  /** Present on hosts with folder-local chart filters. Null means no active conditions. */
+  readonly folderFilter?: FolderFilter | null;
   /** Why the chart filter expression searched for (`?…`) does not parse; the list is not filtered meanwhile. */
   readonly searchError?: string;
   readonly playOptions: Readonly<PlayOptions>;
@@ -62,6 +64,7 @@ export interface BeMusicDOMSelectActions {
   activate(): void;
   back(): void;
   search(query: string): void;
+  filterFolder?(filter: FolderFilter | undefined): void;
   play(autoPlay?: boolean): void;
   setPlayOption<K extends keyof PlayOptions>(key: K, value: PlayOptions[K]): void;
   /** Opens the README of the chart under the cursor, or closes the one shown. */

@@ -1,3 +1,4 @@
+import { LOCAL_OWNER, LOCAL_ONLY_KEY, setLibraryOwner } from './services/library-owner.ts';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
@@ -234,4 +235,23 @@ describe('OptionSettingsSync', () => {
     expect(readStoredOptionSettings(storage)).toMatchObject({ updatedAt: 101, settings: { gauge: 'EASY' } });
     await sync.flush();
   });
+});
+
+test('local mode saves and resets without enabling or contacting online services', async () => {
+  const storage = memory();
+  storage.setItem(LOCAL_ONLY_KEY, '1');
+  const doFetch = vi.fn<typeof fetch>();
+  const sync = new OptionSettingsSync({ storage, fetch: doFetch });
+  setLibraryOwner(LOCAL_OWNER);
+  try {
+    await sync.reconcile();
+    sync.save(doc());
+    await sync.flush();
+    expect(readStoredOptionSettings(storage)?.settings.gauge).toBe('HARD');
+    await sync.reset();
+    expect(storage.getItem(LOCAL_ONLY_KEY)).toBe('1');
+    expect(doFetch).not.toHaveBeenCalled();
+  } finally {
+    setLibraryOwner(undefined);
+  }
 });

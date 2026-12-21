@@ -957,3 +957,15 @@ export const derivedFiles = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.recipeId, table.sourceSha256] })],
 );
+
+/** Keep the revision after removal so a delayed write cannot recreate a subscription. */
+export const subscriptionRevisions = sqliteTable(
+  'subscription_revisions',
+  {
+    accountSub: text('account_sub').notNull(),
+    targetKind: text('target_kind', { enum: SUBSCRIPTION_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    revision: integer('revision').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.accountSub, table.targetKind, table.targetId] })],
+);

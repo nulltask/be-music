@@ -34,6 +34,8 @@ const newestQuerySchema = v.object({
 export interface NewestPage {
   issuer: string;
   entries: CatalogEntry[];
+  publicationYears: Record<string, number>;
+  starterEntries: CatalogEntry[];
   nextCursor: string | null;
 }
 
@@ -71,16 +73,49 @@ export async function newestReleases(
   const listed = rows.results.slice(0, limit);
   await fillLegacyChartSummaries(ctx, listed);
   const last = listed.at(-1);
+  const entries = listed.map((row) => catalogEntryOf(ctx.env, row));
   return {
     issuer: issuerOf(ctx.env.PUBLIC_ORIGIN),
-    entries: listed.map((row) => catalogEntryOf(ctx.env, row)),
+    entries,
+    publicationYears: Object.fromEntries(
+      listed.map((row) => [row.release_id, new Date(row.published_at).getUTCFullYear()]),
+    ),
+    starterEntries: cursor === undefined ? await starterEntries(ctx, conditions) : [],
     nextCursor: rows.results.length > limit && last !== undefined ? `${last.published_at}.${last.release_id}` : null,
   };
 }
 
+// Review never grants visibility. Apply the same public, current-release rules as for the newest list.
+async function starterEntries(ctx: CatalogContext, conditions: readonly string[]): Promise<CatalogEntry[]> {
+  const picks = new Set(
+    (ctx.env.DISCOVERY_STARTER_CHARTS ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => /^[0-9a-f-]{36}:[0-9a-f]{64}:[0-9a-f-]{36}$/.test(value))
+      .slice(0, 12),
+  );
+  if (!picks.size) return [];
+  const ids = [...new Set([...picks].map((value) => value.slice(0, 36)))];
+  const listed = await ctx.env.DB.prepare(`select ${LISTED_COLUMNS}
+    from tracks t join distributions d on d.track_id=t.id join releases r on r.id=d.current_release_id
+    join publishers p on p.id=d.publisher_id
+    where r.id in (${ids.map(() => '?').join(',')}) and ${conditions.join(' and ')}
+    order by r.published_at desc,r.id desc`)
+    .bind(...ids)
+    .all<ListedRow>();
+  await fillLegacyChartSummaries(ctx, listed.results);
+  return listed.results.flatMap((row) => {
+    const entry = catalogEntryOf(ctx.env, row);
+    const charts = entry.charts?.filter((chart) =>
+      picks.has([entry.releaseId, entry.manifestDigest, chart.chartId].join(':')),
+    );
+    return charts?.length ? [{ ...entry, charts }] : [];
+  });
+}
+
 /** A page of the public Packages: what the player lists a folder of, and the cursor of the next page. */
 export interface PackagesPage {
-  items: { id: string; title: string; owner: { name: string }; catalogURL: string }[];
+  items: { id: string; title: string; owner: { name: string }; catalogURL: string; event?: true }[];
   nextCursor: string | null;
 }
 
@@ -93,9 +128,12 @@ export async function offeredPackages(
   query: Readonly<Record<string, string | undefined>>,
 ): Promise<PackagesPage> {
   const page = await searchPackages(c, parseSearchQuery({ cursor: query.cursor, limit: query.limit }));
+  const events = new Set(c.env.DISCOVERY_EVENT_PACKAGES?.split(',').map((value) => value.trim()));
   return {
     items: page.items.flatMap(({ id, title, owner, catalogURL }) =>
-      catalogURL === null ? [] : [{ id, title, owner: { name: owner.name }, catalogURL }],
+      catalogURL === null
+        ? []
+        : [{ id, title, owner: { name: owner.name }, catalogURL, ...(events.has(id) ? { event: true as const } : {}) }],
     ),
     nextCursor: page.nextCursor,
   };

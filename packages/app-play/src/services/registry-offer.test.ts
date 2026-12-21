@@ -1,6 +1,7 @@
 import type { CatalogChart, CatalogEntry } from '@be-music/registry-schema';
 import { describe, expect, test, vi } from 'vite-plus/test';
-import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { LibraryMembership } from './library-membership.ts';
+import { RegistryCatalogCharts, registryChartRowId } from './registry-catalog-charts.ts';
 import {
   NEWEST_MORE_ID,
   newestPage,
@@ -156,6 +157,118 @@ describe('RegistryExplore', () => {
     };
   }
 
+  test('groups reviewed charts, event packages and publication years only in Discover', async () => {
+    const { explore, pages, packages, flush, charts } = harness();
+    explore.start();
+    const entries = [1, 2, 3].map((n) => ({ ...entryOf(n), charts: [{ ...summary, level: n + 12 }] }));
+    const page = newestPage(
+      {
+        issuer: origin,
+        entries,
+        publicationYears: { [releaseId(1)]: 2025, [releaseId(2)]: 2026, [releaseId(3)]: 'unknown' },
+        starterEntries: [entries[0]],
+      },
+      origin,
+    );
+    pages[0]!.resolve(page);
+    packages[0]!.resolve({ items: [{ ...pack(1), event: true }, pack(2)] });
+    await flush();
+    const groups = () => explore.sources()?.folders ?? [];
+    const folder = (label: string) => groups().find((f) => f.label === label);
+    expect(folder('Starter')?.charts).toHaveLength(1);
+    expect(folder('Events')?.folders?.map((f) => f.label)).toEqual(['Pack 1']);
+    expect(folder('Registry publication year')?.folders?.map((f) => f.label)).toEqual(['2026', '2025', 'Unknown']);
+    expect(folder('Your Level')?.folders?.map((f) => f.label)).toEqual(['13', '14', '15']);
+    expect(explore.setLevelRange([13.5, 15])).toBe(true);
+    expect(folder('Your Level')?.charts.map((c) => c.playLevel)).toEqual([14, 15]);
+    expect(explore.setLevelRange([20, 10])).toBe(false);
+    expect(explore.setLevelRange([NaN, 10])).toBe(false);
+    expect(explore.levelRange).toEqual([13.5, 15]);
+    expect(charts.charts).toHaveLength(0);
+    explore.setHidden(folder('Starter')!.charts[0]!.id, true);
+    expect(folder('Starter')).toBeUndefined();
+    expect(folder('Registry publication year')?.folders?.map((f) => f.label)).toEqual(['2026', 'Unknown']);
+    explore.setLevelRange(undefined);
+    expect(folder('Your Level')?.folders).toHaveLength(2);
+  });
+  test('keeps both lists after a failed refresh and replaces them together on retry', async () => {
+    const { explore, pages, packages, flush, newest, folder } = harness();
+    explore.start();
+    pages[0]!.resolve({ items: [offered(1)] });
+    packages[0]!.resolve({ items: [pack(1)] });
+    await flush();
+    const failed = explore.refresh();
+    expect(await explore.refresh()).toBe(false);
+    pages[1]!.resolve({ items: [offered(2)] });
+    packages[1]!.reject(new Error('offline'));
+    expect(await failed).toBe(false);
+    expect(newest()).toEqual(['01']);
+    expect(folder(0)?.label).toBe('Pack 1');
+    const refreshed = explore.refresh();
+    pages[2]!.resolve({ items: [offered(3)] });
+    packages[2]!.resolve({ items: [pack(3)] });
+    expect(await refreshed).toBe(true);
+    expect(newest()).toEqual(['03']);
+    expect(folder(0)?.label).toBe('Pack 3');
+    explore.setVisible(false);
+    expect(await explore.refresh()).toBe(false);
+  });
+
+  test('hides one chart from New while leaving search and Packages intact', async () => {
+    const { explore, charts, pages, packages, opened, flush, newest, chartsIn } = harness();
+    explore.start();
+    pages[0]!.resolve({ items: [offered(1), offered(2)] });
+    packages[0]!.resolve({ items: [pack(1)] });
+    await flush();
+    explore.more(PACKAGE_MORE_PREFIX + 'p1');
+    opened[0]!.resolve([offered(1)]);
+    await flush();
+    const id = charts.offeredCharts().newest[0]!.id;
+    explore.setHidden(id, true);
+    expect(newest()).toEqual(['02']);
+    expect(chartsIn(0)).toEqual(['01']);
+    expect(charts.listSearchCharts([offered(1)])[0]?.id).toBe(id);
+    explore.setHidden(id, false);
+    expect(newest()).toEqual(['01', '02']);
+    explore.setHidden(id, true);
+    explore.restoreAll();
+    expect(explore.isHidden(id)).toBe(false);
+  });
+
+  test('keeps discovery off across visits and resumes paging only when enabled', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key),
+      setItem: (key: string, value: string) => store.set(key, value),
+    });
+    try {
+      const first = harness();
+      first.explore.setHidden('row', true);
+      first.explore.setLevelRange([1, 14]);
+      first.explore.setVisible(false);
+      const { explore, pages, packages, flush } = harness();
+      explore.start();
+      expect(explore.levelRange).toEqual([1, 14]);
+      expect(explore.sources()).toBeUndefined();
+      expect(explore.isHidden('row')).toBe(true);
+      expect(pages).toHaveLength(0);
+      expect(packages).toHaveLength(0);
+      explore.setVisible(true);
+      expect(packages).toHaveLength(1);
+      explore.setVisible(false);
+      pages[0]!.resolve({ items: [offered(1)], nextCursor: 'more' });
+      await flush();
+      explore.more(NEWEST_MORE_ID);
+      expect(pages).toHaveLength(1);
+      expect(explore.sources()).toBeUndefined();
+      explore.setVisible(true);
+      explore.more(NEWEST_MORE_ID);
+      expect(pages).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test('lists both parts as read from the start, and each as it arrives', async () => {
     const { explore, relist, pages, packages, flush, newest } = harness();
     expect(explore.sources()).toEqual({
@@ -286,4 +399,39 @@ describe('RegistryExplore', () => {
     expect(pages).toHaveLength(0);
     expect(packages).toHaveLength(0);
   });
+});
+
+test('a folder-only package respects other subscriptions, exact releases and individual exclusions', () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key),
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  try {
+    const pack = { type: 'package', id: packageId } as const;
+    const source = { name: 'Pack', type: 'package' } as const;
+    const catalog = { issuer: origin, name: 'Pack', source, subscription: pack, entries: [entryOf(1), entryOf(2)] };
+    const membership = new LibraryMembership(vi.fn());
+    const first = registryChartRowId(origin, releaseId(1), summary.chartId);
+    const second = registryChartRowId(origin, releaseId(2), summary.chartId);
+    membership.list([catalog]);
+    expect(membership.outside().size).toBe(0);
+    membership.setFolderOnly(pack, true);
+    expect(membership.outside()).toEqual(new Set([first, second]));
+    const other = { ...catalog, subscription: { type: 'artist', id: 'a' } as const, entries: [entryOf(1)] };
+    membership.list([catalog, other]);
+    expect(membership.outside()).toEqual(new Set([second]));
+    expect(membership.canExclude(first)).toBe(true);
+    membership.setExcluded(first, true);
+    const next = new LibraryMembership(vi.fn());
+    next.list([catalog, other]);
+    expect(next.isExcluded(first)).toBe(true);
+    expect(next.outside()).toEqual(new Set([first, second]));
+    next.setExcluded(first, false);
+    expect(next.outside()).toEqual(new Set([second]));
+    next.setFolderOnly(pack, false);
+    expect(next.outside().size).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

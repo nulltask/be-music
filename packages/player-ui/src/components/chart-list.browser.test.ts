@@ -155,3 +155,54 @@ test('lights the player’s lamp and the opponent’s on a chart’s row without
   ]);
   expect([left(), height()]).toEqual(before);
 });
+
+test('keeps a large list scrollable and targets absolute rows across window boundaries', async () => {
+  const entries = Array.from({ length: 30000 }, (_, i) => ({
+    kind: 'chart' as const,
+    chart: libraryChart(String(i), 'Track ' + i),
+  }));
+  const { list, rows, events } = await mount(entries);
+  const ul = list.shadowRoot!.querySelector('ul')!;
+  rows()[0]!.focus();
+  list.selectedIndex = 29999;
+  await list.updateComplete;
+  await list.updateComplete;
+  expect(rows().length).toBeLessThan(100);
+  expect(list.shadowRoot!.activeElement?.textContent).toContain('Track 29999');
+  expect(ul.scrollTop).toBeGreaterThan(0);
+  ul.scrollTop = ul.scrollHeight / 2;
+  ul.dispatchEvent(new Event('scroll'));
+  await list.updateComplete;
+  const middle = rows().find((row) => row.textContent.includes('Track 15000'))!;
+  middle.click();
+  expect(events.at(-1)).toEqual(['selection-change', { index: 15000 }]);
+  expect(rows().filter((row) => row.tabIndex === 0)).toHaveLength(1);
+  list.entries = ENTRIES;
+  list.selectedIndex = 0;
+  await list.updateComplete;
+  expect(rows()).toHaveLength(3);
+  expect(ul.scrollTop).toBe(0);
+});
+
+test('distinguishes local, remote and withdrawn rows and explains the offline state', async () => {
+  const { list, rows } = await mount([
+    { kind: 'chart', chart: libraryChart('l', 'Local') },
+    { kind: 'chart', chart: { ...libraryChart('r', 'Remote'), availability: 'online' } },
+    {
+      kind: 'chart',
+      chart: { ...libraryChart('o', 'Disconnected'), availability: 'unavailable', unavailableReason: 'offline' },
+    },
+    {
+      kind: 'chart',
+      chart: { ...libraryChart('w', 'Withdrawn'), availability: 'unavailable', unavailableReason: 'taken-down' },
+    },
+  ]);
+  expect(rows()[0]!.textContent).not.toContain('Online');
+  expect(rows()[1]!.textContent).toContain('Online');
+  expect(rows()[2]!.textContent).toContain('Connect to the internet');
+  expect(rows()[3]!.textContent).toContain('taken down');
+  list.lang = 'ja';
+  list.selectedIndex = 2;
+  await list.updateComplete;
+  expect(rows()[2]!.textContent).toContain('インターネット接続');
+});

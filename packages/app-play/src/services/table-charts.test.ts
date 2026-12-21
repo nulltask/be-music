@@ -80,14 +80,14 @@ describe('findTableChartEntries', () => {
       { chartId: uuid(102), release: { id: uuid(2), distributionId: uuid(202) } },
     ];
     const resolve = vi.fn(async (id: string) => (id.includes(uuid(2)) ? undefined : offered(1)));
-    const found = await findTableChartEntries({ md5: md5(1), sha256: 'f'.repeat(64) }, origin, {
+    const found = await findTableChartEntries({ md5: md5(1), sha256: 'a'.repeat(64) }, origin, {
       fetch: (async (url: string) => {
         urls.push(url);
         return json({ items: url.includes('sha256') ? [] : items });
       }) as typeof fetch,
       resolve,
     });
-    expect(urls.map((url) => new URL(url).search)).toEqual([`?sha256=${'f'.repeat(64)}`, `?md5=${md5(1)}`]);
+    expect(urls.map((url) => new URL(url).search)).toEqual([`?sha256=${'a'.repeat(64)}`, `?md5=${md5(1)}`]);
     expect(resolve.mock.calls.map(([id]) => id)).toEqual([
       registryChartRowId(origin, uuid(1), uuid(101)),
       registryChartRowId(origin, uuid(2), uuid(102)),
@@ -112,6 +112,24 @@ describe('findTableChartEntries', () => {
     await expect(find(503)).rejects.toThrow('manifest');
   });
 
+  test('rejects conflicting chart hashes and a different distribution even on a matching MD5', async () => {
+    const resolve = async () => offered(1);
+    const fetch = async () =>
+      json({ items: [{ chartId: uuid(101), release: { id: uuid(1), distributionId: uuid(201) } }] });
+    expect(
+      await findTableChartEntries({ md5: md5(1), sha256: 'f'.repeat(64) }, origin, {
+        fetch: async (url) =>
+          (url instanceof Request ? url.url : url.toString()).includes('sha256') ? json({ items: [] }) : fetch(),
+        resolve,
+      }),
+    ).toEqual([]);
+    expect(
+      await findTableChartEntries({ md5: md5(1) }, origin, {
+        fetch,
+        resolve: async () => ({ ...offered(1), entry: { ...entryOf(1), distributionId: uuid(202) } }),
+      }),
+    ).toEqual([]);
+  });
   test('says so when the Registry does not answer', async () => {
     await expect(
       findTableChartEntries({ md5: md5(1) }, origin, { fetch: (async () => json({}, 503)) as typeof fetch }),
@@ -157,6 +175,31 @@ const levelCharts = (folders: LibraryFolder[], level = 0): readonly LibraryChart
   folders[0]!.folders![level]!.charts;
 
 describe('TableCharts', () => {
+  test('does not use a local MD5 hit when the supplied SHA-256 is missing', async () => {
+    const { charts } = tables(vi.fn(), [{ level: 1, md5: md5(1), sha256: 'b'.repeat(64) }]);
+    await charts.songIndex(DATA_URL);
+    const lookup = { bySHA256: () => undefined, byMD5: () => ({ id: 'other' }) as LibraryChart };
+    const level = levelCharts(charts.folders(lookup, new Map(), LABELS));
+    expect(level[0]?.availability).toBe('looking');
+  });
+  test('keeps the full table count and resolves hidden rows in playable-only mode', async () => {
+    const find = vi.fn(async (song: { md5?: string }) => (song.md5 === md5(1) ? [offered(1)] : []));
+    const { charts } = tables(
+      find,
+      [1, 2].map((n) => ({ level: 1, md5: md5(n), title: String(n) })),
+    );
+    await charts.songIndex(DATA_URL);
+    charts.setPlayableOnly(true);
+    const table = () => charts.folders(NO_CHARTS, new Map(), LABELS)[0]!;
+    const level = table().folders![0]!;
+    expect(level.charts).toHaveLength(0);
+    expect(charts.more(level.moreId!)).toBe(true);
+    await vi.waitFor(() => expect(table().count).toEqual({ total: 2, playable: 1 }));
+    expect(table().folders![0]!.charts).toHaveLength(1);
+    charts.setPlayableOnly(false);
+    expect(table().folders![0]!.charts).toHaveLength(2);
+  });
+
   test("reads a table's song list when its folder is opened, then lists its levels and courses", async () => {
     const { charts, relist } = tables(vi.fn(), [{ level: 1, md5: md5(1), title: 'One' }]);
     const course = { label: 'Table', kind: 'difficulty-table' as const, charts: [], courses: [{} as never] };
@@ -226,7 +269,8 @@ describe('TableCharts', () => {
       return levelCharts(charts.folders(NO_CHARTS, new Map(), LABELS))[0]!;
     };
     expect((await visit([offered(3), newer])).id).toBe(registryChartRowId(origin, uuid(6), uuid(106)));
-    // Once it is gone, the player picks again.
+    // Once it is gone, the player picks again, even if only one alternative remains.
+    expect((await visit([offered(3)])).availability).toBe('candidates');
     expect((await visit([offered(3), offered(7)])).availability).toBe('candidates');
   });
 

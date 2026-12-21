@@ -274,3 +274,30 @@ test('returns a conflict when conditional writes keep racing', async () => {
 test('limits UTF-8 request bytes rather than JavaScript character count', async () => {
   expect((await put(bucket(), { ...document, settings: { text: 'あ'.repeat(23000) } })).status).toBe(413);
 });
+
+test('keeps favourites separate on one device and rejects a stale session', async () => {
+  const store = bucket();
+  const cookie = `__Host-be-music.device=${'a'.repeat(32)}`;
+  const request = (owner: string, subject?: string, chart?: string) =>
+    handlePlayerSettings(
+      new Request('https://play.be-music.app/api/player-settings', {
+        headers: { cookie, origin: 'https://play.be-music.app', 'be-music-library-owner': owner },
+        ...(chart
+          ? {
+              method: 'PUT',
+              body: JSON.stringify({ ...document, settings: { favorites: { charts: [chart], music: [] } } }),
+            }
+          : {}),
+      }),
+      store,
+      subject,
+    );
+  expect((await request('account-a', 'a', 'first')).status).toBe(200);
+  expect((await request('guest')).status).toBe(204);
+  expect((await request('account-b', 'b')).status).toBe(204);
+  expect((await request('account-a', 'b', 'wrong')).status).toBe(409);
+  expect((await request('account-a', 'a')).status).toBe(200);
+  expect(await (await request('account-a', 'a')).json()).toMatchObject({
+    settings: { favorites: { charts: ['first'] } },
+  });
+});

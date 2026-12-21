@@ -641,6 +641,8 @@ export const test = base.extend<{ player: Player }>({
     for (const url of new Set(blocked)) info.annotations.push({ type: 'blocked external request', description: url });
   },
   player: async ({ page }, use) => {
+    // The preview server has no auth worker. Model a verified guest unless a spec supplies its own session.
+    await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: null }));
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(`uncaught: ${error.message}`));
     page.on('console', (message) => {

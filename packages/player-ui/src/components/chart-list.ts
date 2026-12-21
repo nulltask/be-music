@@ -12,6 +12,7 @@ import {
   browseEntryBadge,
   browseEntryCount,
   browseEntryTitle,
+  describeChartUnavailability,
   CLEAR_LAMP_COLORS,
   type BeMusicClearLamp,
   type BeMusicDOMSelectFrame,
@@ -46,6 +47,26 @@ export class BeMusicChartListElement extends BeMusicElement {
         max-height: var(--be-music-list-height, 55vh);
         overflow: auto;
         overscroll-behavior: contain;
+      }
+      ul.windowed {
+        position: relative;
+        overflow-anchor: none;
+        --row-step: 3.75rem;
+      }
+      ul.windowed::before {
+        content: '';
+        display: block;
+        height: calc(var(--count) * var(--row-step));
+      }
+      ul.windowed li {
+        position: absolute;
+        inset-inline: 0;
+        top: calc(var(--index) * var(--row-step));
+        height: calc(var(--row-step) - 2px);
+        margin: 0;
+      }
+      ul.windowed button.btn {
+        height: 100%;
       }
       li + li {
         margin-top: 2px;
@@ -134,7 +155,37 @@ export class BeMusicChartListElement extends BeMusicElement {
   /** What the Scoreboard knows of a chart: the opponent's lamp lights beside the player's. */
   declare scoreboard: BeMusicDOMSelectFrame['chartScoreboard'];
   private restoreListFocus = false;
+  private first = 0;
+  private visible = 16;
+  private observer?: ResizeObserver;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.observer = new ResizeObserver(() => this.measureWindow());
+    this.observer.observe(this);
+  }
+  override disconnectedCallback(): void {
+    this.observer?.disconnect();
+    super.disconnectedCallback();
+  }
+  private measureWindow(): void {
+    const list = this.renderRoot.querySelector('ul.windowed');
+    const count = this.entries?.length;
+    if (!list || !count || !list.scrollHeight) return;
+    const step = list.scrollHeight / count;
+    const first = Math.max(0, Math.floor(list.scrollTop / step));
+    const visible = Math.ceil(list.clientHeight / step) + 1;
+    if (first === this.first && visible === this.visible) return;
+    this.first = first;
+    this.visible = visible;
+    this.requestUpdate();
+  }
   protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has('selectedIndex') || changed.has('entries')) {
+      if (this.selectedIndex < this.first || this.selectedIndex >= this.first + this.visible) {
+        this.first = Math.max(0, this.selectedIndex - Math.floor(this.visible / 2));
+      }
+    }
     this.restoreListFocus =
       (changed.has('selectedIndex') || changed.has('entries')) &&
       (this.renderRoot as ShadowRoot).activeElement?.tagName === 'BUTTON';
@@ -167,55 +218,89 @@ export class BeMusicChartListElement extends BeMusicElement {
   }
   protected override render(): TemplateResult {
     const entries = this.entries ?? [];
-    return html`<ul class="rows" part="list" aria-label="Charts and folders">
+    const lang = this.matches(':lang(ja)') ? 'ja' : 'en';
+    const windowed = entries.length > 128;
+    const start = windowed ? Math.max(0, this.first - 8) : 0;
+    const end = windowed ? Math.min(entries.length, this.first + this.visible + 8) : entries.length;
+    const indices = Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
+    // Keep the tab stop mounted even when the user scrolls away from the selection.
+    if (entries[this.selectedIndex]) {
+      if (this.selectedIndex < start) indices.unshift(this.selectedIndex);
+      if (this.selectedIndex >= end) indices.push(this.selectedIndex);
+    }
+    return html`<ul
+        class=${windowed ? 'rows windowed' : 'rows'}
+        style=${windowed ? '--count:' + entries.length : nothing}
+        @scroll=${() => this.measureWindow()}
+        part="list"
+        aria-label="Charts and folders"
+      >
         ${repeat(
-          entries,
-          (e) =>
-            e.kind === 'chart'
+          indices,
+          (index) => {
+            const e = entries[index]!;
+            return e.kind === 'chart'
               ? `chart:${e.chart.id}`
               : e.kind === 'course'
                 ? `course:${e.course.id}`
-                : `folder:${e.folder.label}`,
-          (entry, index) => html`
-            <li>
-              <button
-                class="btn"
-                data-variant="ghost"
-                part="row"
-                aria-current=${String(index === this.selectedIndex)}
-                aria-disabled=${String(entry.kind === 'folder' && entry.folder.disabled === true)}
-                .tabIndex=${index === this.selectedIndex ? 0 : -1}
-                ?disabled=${this.disabled}
-                @focus=${() => this.emit('selection-change', { index })}
-                @click=${() => this.select(index, entry.kind === 'folder')}
-                @dblclick=${() => {
-                  if (entry.kind !== 'folder') this.select(index, true);
-                }}
-                @keydown=${(event: KeyboardEvent) => {
-                  if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    this.select(index, true);
-                  } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.isComposing) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    const count = entries.length;
-                    if (count) this.select((index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count);
-                  }
-                }}
+                : `folder:${e.folder.label}`;
+          },
+          (index) => {
+            const entry = entries[index]!;
+            const status =
+              entry.kind === 'chart'
+                ? (describeChartUnavailability(entry.chart, lang) ??
+                  (entry.chart.availability === 'online' || entry.chart.availability === 'trial'
+                    ? lang === 'ja'
+                      ? 'オンライン'
+                      : 'Online'
+                    : undefined))
+                : undefined;
+            return html`
+              <li
+                style=${windowed ? '--index:' + index : nothing}
+                aria-posinset=${index + 1}
+                aria-setsize=${entries.length}
               >
-                ${this.renderLamps(entry)}
-                <span class="kind" part="row-kind"
-                  >${entry.kind === 'folder' ? folderIcon(entry.folder) : browseEntryBadge(entry)}</span
-                ><span class="text"
-                  ><strong>${browseEntryTitle(entry)}</strong
-                  ><span class="muted"
-                    >${entry.kind === 'chart' ? [entry.note, entry.chart.artist].filter(Boolean).join(' · ') : (browseEntryCount(entry) ?? '')}</span
-                  ></span
+                <button
+                  class="btn"
+                  data-variant="ghost"
+                  part="row"
+                  aria-current=${String(index === this.selectedIndex)}
+                  aria-disabled=${String(entry.kind === 'folder' && entry.folder.disabled === true)}
+                  .tabIndex=${index === this.selectedIndex ? 0 : -1}
+                  ?disabled=${this.disabled}
+                  @focus=${() => this.emit('selection-change', { index })}
+                  @click=${() => this.select(index, entry.kind === 'folder')}
+                  @dblclick=${() => {
+                    if (entry.kind !== 'folder') this.select(index, true);
+                  }}
+                  @keydown=${(event: KeyboardEvent) => {
+                    if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      this.select(index, true);
+                    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.isComposing) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const count = entries.length;
+                      if (count) this.select((index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count);
+                    }
+                  }}
                 >
-              </button>
-            </li>
-          `,
+                  ${this.renderLamps(entry)}
+                  <span class="kind" part="row-kind"
+                    >${entry.kind === 'folder' ? folderIcon(entry.folder) : browseEntryBadge(entry)}</span
+                  ><span class="text"
+                    ><strong>${browseEntryTitle(entry)}</strong
+                    ><span class="muted"
+                      >${entry.kind === 'chart' ? [status, entry.note, entry.chart.artist].filter(Boolean).join(' · ') : (browseEntryCount(entry) ?? '')}</span
+                    ></span
+                  >
+                </button>
+              </li>
+            `;
+          },
         )}
       </ul>
       ${entries.length === 0 ? html`<p class="muted empty-list">No matching charts.</p>` : ''}`;

@@ -1,3 +1,5 @@
+import { localOnly } from './local-only.ts';
+import { currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import {
   accountIdentityTemplate,
   authButtonTemplate,
@@ -246,7 +248,7 @@ export class ScoreboardPanel {
    */
   lockForPlay(chartEntry?: LibraryChart): void {
     const settings = this.host.settings();
-    this.submitThisPlay = settings.submitToScoreboard;
+    this.submitThisPlay = !localOnly && settings.submitToScoreboard;
     this.submitRuleThisPlay = settings.scoreboardSubmitRule;
     this.previousBestEXScore = chartEntry !== undefined ? this.host.bestEXScore(chartEntry) : undefined;
     setDisabled(this.submitController, true);
@@ -325,7 +327,16 @@ export class ScoreboardPanel {
    * the Worker does; the service worker's cached shell and the back-forward cache skip the Worker.
    */
   async refreshAccount({ signInSilently = false }: { signInSilently?: boolean } = {}): Promise<void> {
-    const { account, reached, silentSignIn } = await readScoreboardAccount();
+    const { account, reached, silentSignIn, owner } = await readScoreboardAccount();
+    if (
+      owner &&
+      currentLibraryOwner() &&
+      currentLibraryOwner() !== UNVERIFIED_OWNER &&
+      owner !== currentLibraryOwner()
+    ) {
+      location.reload();
+      return;
+    }
     if (signInSilently && silentSignIn === true && window.top === window) {
       location.assign(silentSignInPath(`${location.pathname}${location.search}${location.hash}`));
       return;

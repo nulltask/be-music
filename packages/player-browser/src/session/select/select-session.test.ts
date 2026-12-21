@@ -1241,6 +1241,27 @@ describe('SelectSession with a gamepad', () => {
 describe('the built-in screen’s categories', () => {
   const policy = SELECT_POLICIES['built-in'];
 
+  it('restores each key filter’s cursor and sort across a return from play', () => {
+    const { session, intent } = createSession({ policy });
+    intent({ type: 'activate' });
+    session.setPlayOptions({ sort: 'TITLE' });
+    intent({ type: 'browse', command: { type: 'jump', index: 2 } });
+    const all = session.snapshot();
+    session.setPlayOptions({ keysFilter: 'KEYS_7' });
+    session.setPlayOptions({ sort: 'LEVEL' });
+    session.restore({ folderPath: [], cursors: [0] });
+    const returned = createSession({
+      policy,
+      browse: session.snapshot(),
+      playOptions: { keysFilter: 'KEYS_7', sort: 'LEVEL' },
+    });
+    returned.session.setPlayOptions({ keysFilter: 'ALL' });
+    expect(returned.session.snapshot()).toMatchObject(all);
+    expect(returned.advance(1).playOptions.sort).toBe('TITLE');
+    returned.session.setPlayOptions({ keysFilter: 'KEYS_7' });
+    expect(returned.session.snapshot()).toMatchObject({ folderPath: [], list: { sort: 'LEVEL' } });
+  });
+
   it('lists the library by category, and its records by lamp', () => {
     const records: SelectRecords = {
       chart: (chart) => (chart.id === 'a' ? ({ lamp: 'HARD' } as BestRecord) : undefined),
@@ -1287,6 +1308,41 @@ describe('the built-in screen’s categories', () => {
     const lr2 = vi.fn();
     createSession({ on: { searched: lr2 } }).session.setSearch('zz');
     expect(lr2).not.toHaveBeenCalled();
+  });
+
+  it('switches between music and courses across a play', () => {
+    const library = {
+      ...makeCollection([]),
+      categories: { courses: [makeCourseFolder('Grades', [makeCourse('Dan')])] },
+    };
+    const { session, key } = createSession({ policy, library });
+    session.restore({ folderPath: ['Library'], cursors: [0, 0] });
+    session.setPlayOptions({ sort: 'TITLE' });
+    expect(key('F10')).toBe(true);
+    expect(session.snapshot().folderPath).toEqual(['Courses']);
+    session.restore({ folderPath: ['Courses', 'Grades'], cursors: [0, 0, 0] });
+    session.setPlayOptions({ sort: 'LEVEL' });
+    const returned = createSession({ policy, library, browse: session.snapshot(), playOptions: { sort: 'LEVEL' } });
+    returned.key('F10');
+    expect(returned.session.snapshot()).toMatchObject({ folderPath: ['Library'], list: { sort: 'TITLE' } });
+    returned.key('F10');
+    expect(returned.session.snapshot()).toMatchObject({ folderPath: ['Courses', 'Grades'], list: { sort: 'LEVEL' } });
+  });
+
+  it('marks a fixed course independently of its stages', () => {
+    const library = {
+      ...makeCollection([]),
+      categories: { courses: [makeCourseFolder('Grades', [makeCourse('Dan')])] },
+    };
+    const { session, key } = createSession({ policy, library });
+    session.restore({ folderPath: ['Courses', 'Grades'], cursors: [0, 0, 0] });
+    expect(key('F9')).toBe(true);
+    expect(session.snapshot().favorites?.courses).toHaveLength(1);
+    expect(session.snapshot().favorites?.charts).toEqual([]);
+    session.restore({ folderPath: ['Favorites', 'Courses'], cursors: [0, 0, 0] });
+    expect(session.focused()).toMatchObject({ kind: 'course', course: { id: 'Dan' } });
+    key('F9');
+    expect(session.snapshot().favorites?.courses).toEqual([]);
   });
 
   it('keeps the favourites for the host and lists them at once', () => {
@@ -1337,9 +1393,10 @@ describe('the built-in screen’s categories', () => {
   it('opens the first library on the root, unless the player has moved meanwhile', () => {
     const empty = offered(3, 5);
     const filled = { ...makeLibrary(), categories: empty.categories };
-    const { session: unmoved } = createSession({ policy, library: empty });
+    const favorites = { music: [], charts: ['b'] };
+    const { session: unmoved } = createSession({ policy, library: empty, favorites });
     unmoved.setLibrary(filled);
-    expect(unmoved.snapshot().folderPath).toEqual([]);
+    expect(unmoved.snapshot()).toMatchObject({ folderPath: [], favorites });
 
     const { session: moved } = createSession({ policy, library: empty });
     const place = { folderPath: ['Discover the Registry', 'New'], focusKey: 'chart:n2' };

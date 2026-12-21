@@ -151,6 +151,10 @@ const course = {
 
 const JSON_ANSWERS: Readonly<Record<string, unknown>> = {
   [MANIFEST_PATH]: manifest,
+  '/v0/tracks': {
+    items: [{ id: manifest.trackId, distributionId: manifest.distributionId, release: { id: RELEASE_ID } }],
+    nextCursor: null,
+  },
   [`/v0/catalogs/package/${PACKAGE_ID}`]: catalogOf('package', PACKAGE_ID, PACKAGE_NAME),
   [`/v0/catalogs/track/${manifest.trackId}`]: catalogOf('track', manifest.trackId, TRACK.title),
   [`/v0/courses/${COURSE_ID}`]: course,
@@ -173,7 +177,14 @@ export interface MockRegistry {
  */
 export async function mockRegistry(
   page: Page,
-  options: { subscribed?: boolean; newest?: boolean; offersPackage?: boolean } = {},
+  options: {
+    subscribed?: boolean;
+    newest?: boolean;
+    offersPackage?: boolean;
+    levelTwelve?: boolean;
+    unsafeFile?: boolean;
+    curated?: boolean;
+  } = {},
 ): Promise<MockRegistry> {
   let subscribed = options.subscribed ?? false;
   let reads = 0;
@@ -189,10 +200,52 @@ export async function mockRegistry(
     if (pathname === MANIFEST_PATH && failure !== undefined) {
       return route.fulfill({ status: failure, json: {}, headers });
     }
+    if (pathname === MANIFEST_PATH && options.unsafeFile) {
+      return route.fulfill({
+        headers,
+        json: {
+          ...manifest,
+          sourceFiles: manifest.sourceFiles.map((file) => ({
+            ...file,
+            url: 'https://cdn.example.com/chart?access_token=private-fixture',
+          })),
+        },
+      });
+    }
     const offers: Record<string, unknown> = {
+      ...(options.curated
+        ? {
+            '/v0/discover/new': {
+              issuer: REGISTRY,
+              entries: [catalogEntry],
+              publicationYears: { [RELEASE_ID]: 2026 },
+              starterEntries: [{ ...catalogEntry, charts: catalogEntry.charts.slice(0, 1) }],
+            },
+            '/v0/discover/packages': { items: [{ ...offeredPackage, event: true }] },
+          }
+        : {}),
       ...(options.newest === true ? { '/v0/discover/new': { issuer: REGISTRY, entries: [catalogEntry] } } : {}),
       ...(options.offersPackage === true ? { '/v0/discover/packages': { items: [offeredPackage] } } : {}),
     };
+    if (options.levelTwelve && pathname === '/v0/catalogs/package/' + PACKAGE_ID) {
+      const catalog = catalogOf('package', PACKAGE_ID, PACKAGE_NAME);
+      const charts = [
+        ...catalogEntry.charts,
+        {
+          ...catalogEntry.charts[0]!,
+          chartId: id(19),
+          sourcePath: 'mock/third.bms',
+          title: 'Mock Third',
+          sha256: hash('sha256', 'third'),
+          md5: hash('md5', 'third'),
+          chartFingerprint: 'bmfp0:' + hash('sha256', 'third'),
+        },
+      ];
+      return route.fulfill({
+        json: { ...catalog, entries: [{ ...catalogEntry, charts: charts.map((chart) => ({ ...chart, level: 12 })) }] },
+        headers,
+      });
+    }
     const answer = offers[pathname] ?? JSON_ANSWERS[pathname];
     return answer === undefined
       ? route.fulfill({ status: 404, json: {}, headers })

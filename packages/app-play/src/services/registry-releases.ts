@@ -1,3 +1,4 @@
+import { checkExternalURL } from './external-url.ts';
 // Reading a Be-Music Registry release into the library (docs/registry-spec.md §4, §12 step 2). The release's BMS
 // Release Manifest is validated with `@be-music/registry-schema`, the player picks the profile it supports, and the
 // profile's files become a dropped folder of deferred files: the charts are fetched as the release lists, the assets as
@@ -22,14 +23,14 @@ import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
 
 /**
  * Why a Registry release cannot be played: its manifest or a file does not match what it says (`invalid`), or the
- * player supports none of its profiles (`unsupported`).
+ * player supports none of its profiles (`unsupported`), or web playback is no longer authorized (`taken-down`).
  */
 export class RegistryReleaseError extends Error {
   public override readonly name = 'RegistryReleaseError';
 
-  public readonly kind: 'invalid' | 'unsupported';
+  public readonly kind: 'invalid' | 'unsupported' | 'taken-down';
 
-  public constructor(kind: 'invalid' | 'unsupported', message: string) {
+  public constructor(kind: RegistryReleaseError['kind'], message: string) {
     super(message);
     this.kind = kind;
   }
@@ -192,8 +193,16 @@ export class BundleReader {
   }
 }
 
+function requireWebPlayback(manifest: BMSReleaseManifestV0): void {
+  if (!manifest.rights.webPlayback)
+    throw new RegistryReleaseError('taken-down', 'The publisher does not allow web playback.');
+}
+
 /** What the play dialog shows of a release before it loads its files: the manifest's track and who issued it. */
 export interface RegistryReleaseSummary {
+  releaseId: string;
+  distributionId: string;
+  charts: BMSReleaseManifestV0['charts'];
   manifestURL: string;
   issuer: string;
   trackId: string;
@@ -206,8 +215,10 @@ export async function readRegistryReleaseSummary(
   manifestURL: string,
   options: Pick<RegistryReleaseReadOptions, 'fetch' | 'pageHref' | 'signal'> = {},
 ): Promise<RegistryReleaseSummary> {
+  if (!checkExternalURL(manifestURL).ok) throw new RegistryReleaseError('invalid', 'Invalid release URL.');
   const fetcher = createBemuseFetcher({
-    ...(options.fetch ? { fetch: options.fetch } : {}),
+    fetch: (url, init) =>
+      (options.fetch ?? fetch)(url, { ...init, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }),
     ...(options.pageHref ? { pageHref: options.pageHref } : {}),
     proxiedOrigins: { has: () => false, add: () => undefined },
   });
@@ -219,8 +230,12 @@ export async function readRegistryReleaseSummary(
   );
   if (!parsed.ok) throw new RegistryReleaseError('invalid', 'the release manifest is not valid');
   const { manifest } = parsed;
+  requireWebPlayback(manifest);
   return {
     manifestURL,
+    releaseId: manifest.releaseId,
+    distributionId: manifest.distributionId,
+    charts: manifest.charts,
     issuer: manifest.issuer,
     trackId: manifest.trackId,
     title: manifest.track.title,
@@ -237,8 +252,10 @@ export async function readRegistryReleaseFiles(
   options: RegistryReleaseReadOptions = {},
 ): Promise<RegistryReleaseFiles> {
   const { signal } = options;
+  if (!checkExternalURL(manifestURL).ok) throw new RegistryReleaseError('invalid', 'Invalid release URL.');
   const fetcher = createBemuseFetcher({
-    ...(options.fetch ? { fetch: options.fetch } : {}),
+    fetch: (url, init) =>
+      (options.fetch ?? fetch)(url, { ...init, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }),
     ...(options.pageHref ? { pageHref: options.pageHref } : {}),
     // A Registry lets other sites read it, so every read goes to it first: one failed request must not send a
     // release's megabytes through the player's proxy from then on, as it does for a server without CORS headers.
@@ -260,6 +277,7 @@ export async function readRegistryReleaseFiles(
       expected.manifestDigest !== manifestDigest)
   )
     throw new RegistryReleaseError('invalid', 'The manifest does not match the catalog release.');
+  requireWebPlayback(manifest);
   const selection = selectManifestProfile(
     manifest,
     options.capabilities ?? (await playerReleaseCapabilities()),
@@ -274,6 +292,8 @@ export async function readRegistryReleaseFiles(
   const profile = selection.profile;
   const folder = registryReleaseFolder(manifest);
   const resolved = resolveProfileFiles(manifest, profile, manifestURL, options.chartIds);
+  if (resolved.some((file) => !checkExternalURL(file.url).ok))
+    throw new RegistryReleaseError('invalid', 'Invalid release file URL.');
   // What arrives is counted for the play's Now Loading (`remoteDownloads`), which follows the assets it waits for.
   const downloaded = (count: number): void => remoteDownloads.add(count);
   const bundles = new BundleReader((url) => fetcher.bytes(url, undefined, downloaded));
