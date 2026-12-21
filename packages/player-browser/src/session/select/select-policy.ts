@@ -213,7 +213,7 @@ export class KeyPositions {
     keys: KeysFilter,
     library: Library,
     current: BrowseState,
-    courses = current.path[0]?.kind === 'courses',
+    courses: boolean = current.path[0]?.kind === 'courses',
   ): BrowseSnapshot | undefined {
     const courseView = current.path[0]?.kind === 'courses';
     const { folderPath, cursors, focusKey } = captureBrowse(library, current);
