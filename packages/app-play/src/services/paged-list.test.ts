@@ -89,3 +89,25 @@ test('indexes each incoming row once across 100,000 entries and keeps earlier sn
   expect(first).toHaveLength(100);
   expect(lookups).toBe(100_000);
 });
+
+test.each(['changed', undefined])(
+  'rejects a continuation with snapshot %s before committing any rows',
+  async (snapshotId) => {
+    const list = new PagedList('test', false, (item: string) => item);
+    const deps = { now: () => 0, warn: vi.fn() };
+    const { signal } = new AbortController();
+    const provider = {
+      list: vi
+        .fn()
+        .mockResolvedValueOnce({ items: ['first'], snapshotId: 'original', nextCursor: 'c1' })
+        .mockResolvedValueOnce({ items: ['second'], snapshotId }),
+    };
+    await list.readDirectory(provider, deps, signal);
+    expect(provider.list).toHaveBeenCalledWith({}, signal);
+    expect(await list.readDirectory(provider, deps, signal)).toBeUndefined();
+    expect(provider.list).toHaveBeenLastCalledWith({ cursor: 'c1', snapshotId: 'original' }, signal);
+    expect(list.items).toEqual(['first']);
+    expect(list.stale).toBe(true);
+    expect(list.hasMore).toBe(false);
+  },
+);

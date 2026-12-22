@@ -8,7 +8,7 @@ import {
   type LibraryChart,
 } from '@be-music/player-scene-model';
 import { registryOrigin } from '../service-links.ts';
-import { LIST_RETRY_MS, PagedList, StaleCursorError, type ListPage } from './paged-list.ts';
+import { LIST_RETRY_MS, PagedList, StaleCursorError, type DirectoryProvider, type ListPage } from './paged-list.ts';
 import { playerText } from '../player-copy.ts';
 import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { absoluteCatalogEntry, readCatalog } from './registry-library.ts';
@@ -73,17 +73,25 @@ const readOptions = (signal: AbortSignal | undefined) => ({
   ...(signal === undefined ? {} : { signal }),
 });
 
+interface PageOptions {
+  fetch?: Fetch;
+  signal?: AbortSignal;
+  snapshotId?: string;
+}
+
 async function readPage(
   path: string,
   registryOrigin: string,
   cursor: string | undefined,
-  options: { fetch?: Fetch; signal?: AbortSignal },
+  options: PageOptions,
 ): Promise<{ body: unknown; url: string }> {
   const url = new URL(path, registryOrigin);
   url.searchParams.set('limit', String(OFFER_PAGE_SIZE));
   if (cursor !== undefined) url.searchParams.set('cursor', cursor);
+  if (options.snapshotId !== undefined) url.searchParams.set('snapshotId', options.snapshotId);
   const response = await (options.fetch ?? fetch)(url.href, readOptions(options.signal));
-  if (cursor !== undefined && response.status === 409) throw new StaleCursorError('Refresh Discover');
+  if ((cursor !== undefined || options.snapshotId !== undefined) && response.status === 409)
+    throw new StaleCursorError('Refresh Discover');
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return { body: await response.json(), url: url.href };
 }
@@ -92,7 +100,7 @@ async function readPage(
 export async function readPackagesPage(
   registryOrigin: string,
   cursor: string | undefined,
-  options: { fetch?: Fetch; signal?: AbortSignal } = {},
+  options: PageOptions = {},
 ): Promise<ListPage<OfferedPackage>> {
   const { body, url } = await readPage('/v0/discover/packages', registryOrigin, cursor, options);
   return packagesPage(body, url);
@@ -102,7 +110,7 @@ export async function readPackagesPage(
 export async function readNewestPage(
   registryOrigin: string,
   cursor: string | undefined,
-  options: { fetch?: Fetch; signal?: AbortSignal } = {},
+  options: PageOptions = {},
 ): Promise<NewestOfferPage> {
   const { body, url } = await readPage('/v0/discover/new', registryOrigin, cursor, options);
   return newestPage(body, url);
@@ -119,7 +127,7 @@ export async function readPackageEntries(
 
 /** A `GET /v0/discover/packages` page, its URLs resolved against `pageURL`. A Package without a catalog is left out. */
 export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPackage> {
-  const page = body as { items?: unknown; nextCursor?: unknown } | null;
+  const page = body as { items?: unknown; snapshotId?: unknown; nextCursor?: unknown } | null;
   if (!Array.isArray(page?.items)) throw new Error('The Packages are not a list.');
   const items = page.items.flatMap((item: unknown): OfferedPackage[] => {
     const { id, title, owner, catalogURL, event } = (item ?? {}) as Record<string, unknown>;
@@ -136,7 +144,7 @@ export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPa
       },
     ];
   });
-  return { items, ...nextCursorOf(page.nextCursor) };
+  return { items, ...pagePosition(page) };
 }
 
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
@@ -146,6 +154,7 @@ export function newestPage(body: unknown, pageURL: string): NewestOfferPage {
     publicationYears?: Record<string, unknown>;
     starterEntries?: unknown;
     entries?: unknown;
+    snapshotId?: unknown;
     nextCursor?: unknown;
   } | null;
   if (typeof page?.issuer !== 'string') throw new Error('The newest releases name no issuer.');
@@ -167,13 +176,26 @@ export function newestPage(body: unknown, pageURL: string): NewestOfferPage {
     return {
       items,
       starter: starter.entries.map((entry) => ({ issuer, entry: absoluteCatalogEntry(entry, pageURL) })),
-      ...nextCursorOf(page.nextCursor),
+      ...pagePosition(page),
     };
-  return { items, ...nextCursorOf(page.nextCursor) };
+  return { items, ...pagePosition(page) };
 }
 
-const nextCursorOf = (cursor: unknown) =>
-  typeof cursor === 'string' && cursor !== '' ? { nextCursor: cursor } : undefined;
+function pagePosition({ snapshotId, nextCursor }: { snapshotId?: unknown; nextCursor?: unknown }) {
+  if (snapshotId !== undefined && (typeof snapshotId !== 'string' || !snapshotId.trim()))
+    throw new StaleCursorError('Invalid discovery snapshot');
+  return {
+    ...(typeof snapshotId === 'string' ? { snapshotId } : {}),
+    ...(typeof nextCursor === 'string' && nextCursor !== '' ? { nextCursor } : {}),
+  };
+}
+
+function discoveryDirectory<Page>(
+  origin: string,
+  read: (origin: string, cursor: string | undefined, options: PageOptions) => Promise<Page>,
+): DirectoryProvider<Page> {
+  return { list: ({ cursor, ...position }, signal) => read(origin, cursor, { ...position, signal }) };
+}
 
 /**
  * A folder label per Package, none twice, since a folder is opened by its label: a Package whose title an earlier one
@@ -478,23 +500,14 @@ export class RegistryExplore {
         false,
         ({ entry }) => entry.releaseId,
       );
-      let starter: readonly OfferedEntry[] = [];
-      await Promise.all([
-        packages.read(() => this.deps.readPackages(origin, undefined, { signal }), this.deps, signal),
-        newest.read(
-          async () => {
-            const page = await this.deps.readNewest(origin, undefined, { signal });
-            starter = page.starter ?? [];
-            return page;
-          },
-          this.deps,
-          signal,
-        ),
+      const [, page] = await Promise.all([
+        packages.readDirectory(discoveryDirectory(origin, this.deps.readPackages), this.deps, signal),
+        newest.readDirectory(discoveryDirectory(origin, this.deps.readNewest), this.deps, signal),
       ]);
       if (signal.aborted || packages.failed || newest.failed) return false;
       this.packages = packages;
       this.newest = newest;
-      this.starter = starter;
+      this.starter = page?.starter ?? [];
       this.opened.clear();
       this.retryAt.clear();
       this.list();
@@ -533,24 +546,16 @@ export class RegistryExplore {
 
   private async readPackages(origin: string): Promise<void> {
     const { signal } = this.requests;
-    await this.packages.read((cursor) => this.deps.readPackages(origin, cursor, { signal }), this.deps, signal);
+    await this.packages.readDirectory(discoveryDirectory(origin, this.deps.readPackages), this.deps, signal);
     if (!signal.aborted) this.relist();
   }
 
   private async readNewest(origin: string): Promise<void> {
     const { signal } = this.requests;
-    let starter: readonly OfferedEntry[] | undefined;
-    await this.newest.read(
-      async (cursor) => {
-        const page = await this.deps.readNewest(origin, cursor, { signal });
-        if (cursor === undefined) starter = page.starter ?? [];
-        return page;
-      },
-      this.deps,
-      signal,
-    );
+    const first = this.newest.unstarted;
+    const page = await this.newest.readDirectory(discoveryDirectory(origin, this.deps.readNewest), this.deps, signal);
     if (signal.aborted) return;
-    if (starter && !this.newest.failed) this.starter = starter;
+    if (first && page) this.starter = page.starter ?? [];
     this.list();
   }
 
