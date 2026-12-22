@@ -438,6 +438,30 @@ export class RegistryExplore {
     };
   }
 
+  /** A sparse year, level or event can have no rows in a page. Only advance on an explicit request. */
+  public async extendDiscovery(): Promise<'complete' | 'more' | 'failed'> {
+    const origin = this.origin;
+    if (
+      !origin ||
+      !this.enabled ||
+      !this.started ||
+      this.refreshing ||
+      this.needsRefresh ||
+      this.newest.loading ||
+      this.packages.loading
+    )
+      return 'failed';
+    const signal = this.requests.signal;
+    const now = this.deps.now();
+    const work: Promise<void>[] = [];
+    if (this.newest.canRead(now)) work.push(this.readNewest(origin));
+    if (this.packages.canRead(now)) work.push(this.readPackages(origin));
+    if (work.length) this.relist();
+    await Promise.all(work);
+    if (signal.aborted || this.newest.failed || this.packages.failed) return 'failed';
+    return this.newest.complete && this.packages.complete ? 'complete' : 'more';
+  }
+
   public get needsRefresh(): boolean {
     return this.newest.stale || this.packages.stale;
   }

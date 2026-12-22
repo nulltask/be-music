@@ -171,6 +171,36 @@ describe('RegistryExplore', () => {
     };
   }
 
+  test('extends sparse discovery groups a page at a time without draining either feed', async () => {
+    const { explore, pages, packages, flush } = harness();
+    explore.start();
+    explore.setLevelRange([12, 13]);
+    packages[0]!.resolve({ items: [pack(1)], nextCursor: 'next' });
+    pages[0]!.resolve({ items: [offered(1)], nextCursor: 'more' });
+    await flush();
+    const next = explore.extendDiscovery();
+    expect(await explore.extendDiscovery()).toBe('failed');
+    packages[1]!.resolve({ items: [{ ...pack(2), event: true }] });
+    pages[1]!.resolve({
+      items: [
+        { issuer: origin, entry: { ...entryOf(2), charts: [{ ...summary, level: 12.5 }] }, publicationYear: 2024 },
+      ],
+      nextCursor: 'last',
+    });
+    expect(await next).toBe('more');
+    const folder = (label: string) => explore.sources()?.folders?.find((f) => f.label === label);
+    expect(folder('Events')?.folders?.[0]?.label).toBe('Pack 2');
+    expect(folder('Your Level')?.charts.map((item) => item.playLevel)).toContain(12.5);
+    expect(folder('Registry publication year')?.folders?.map((item) => item.label)).toContain('2024');
+    expect(pages).toHaveLength(2);
+    const last = explore.extendDiscovery();
+    pages[2]!.resolve({ items: [offered(3)] });
+    expect(await last).toBe('complete');
+    expect(packages).toHaveLength(2);
+    expect(await explore.extendDiscovery()).toBe('complete');
+    expect(pages).toHaveLength(3);
+  });
+
   test('groups event packages and publication years only in Discover', async () => {
     const { explore, pages, packages, flush, charts } = harness();
     explore.start();

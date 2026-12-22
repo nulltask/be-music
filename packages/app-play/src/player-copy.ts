@@ -166,6 +166,15 @@ const en = {
     localMode:
       'Local only on this browser. Reload to apply. Account sync and online services are off in this mode. History and favorites are separate.',
     localModeError: 'Could not save this setting. Allow local storage and try again.',
+    catalogCheck: 'Check for catalog updates',
+    catalogChecking: 'Checking catalogs…',
+    catalogCounts: (changed: number, total: number, failed: number) =>
+      `Catalogs changed since loading: ${changed} of ${total}. Could not check: ${failed}.`,
+    catalogFailed: 'Could not finish checking catalogs. Try again.',
+    discoveryExtend: 'Load more levels, years and events',
+    discoveryMore: 'More entries loaded. You can load another page.',
+    discoveryComplete: 'All available pages are loaded.',
+    discoveryExtendFailed: 'Could not load all requested pages. Try again later.',
     discoveryRefresh: 'Refresh Discover',
     discoveryUpdated: 'Updated new releases and packages.',
     discoveryChanged: 'The catalog changed. Refresh Discover to load more entries.',
@@ -797,6 +806,15 @@ const ja: typeof en = {
     localMode:
       'このブラウザではローカルのみ使用する（再読み込み後に反映）。アカウント同期とオンライン機能を停止し、履歴とお気に入りを別に保存します。',
     localModeError: '設定を保存できません。ブラウザのローカルストレージを許可してください。',
+    catalogCheck: 'カタログの更新を確認',
+    catalogChecking: 'カタログを確認中…',
+    catalogCounts: (changed: number, total: number, failed: number) =>
+      `読込時から変更のあるカタログは ${total} 件中 ${changed} 件です。確認できなかったカタログは ${failed} 件です。`,
+    catalogFailed: 'カタログの確認を完了できませんでした。再試行してください。',
+    discoveryExtend: 'レベル・公開年・イベントの続きを読み込む',
+    discoveryMore: '次の一覧を読み込みました。続きがあります。',
+    discoveryComplete: 'すべてのページを読み込みました。',
+    discoveryExtendFailed: '一部のページを読み込めませんでした。時間をおいて再試行してください。',
     discoveryRefresh: '新着とパッケージを更新',
     discoveryUpdated: '新着とパッケージを更新しました。',
     discoveryChanged: '一覧が変更されました。続きを見るには更新してください。',
