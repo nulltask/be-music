@@ -12,7 +12,7 @@ The built-in select screen remembers the folder and cursor for each key filter. 
 
 Select a Registry chart outside your library and open **Add to library**. Choose **Not interested** to hide that chart from new releases. You can still find it by searching or opening its package. Select it again to undo the choice.
 
-Under **Options → Catalogs**, you can restore all hidden charts or turn off discovery. Turning it off stops automatic requests for new releases and public packages. Search and library updates still use the network. These preferences apply to this browser.
+Under **Options → Catalogs**, you can restore all hidden charts or turn off discovery. Turning it off cancels pending discovery requests and stops automatic requests for new releases and public packages. Turning it back on keeps loaded pages and retries interrupted first pages. Search and library updates still use the network. These preferences apply to this browser.
 
 On the built-in select screen, press **F9** to add or remove a favorite. Marking a fixed course leaves its stages alone. A favorite does not add a chart to your library. Press **F10** outside search to switch between music and courses when courses are available. From a difficulty table, F10 opens its courses when available. Press F10 again to return to the table. In a package, artist or team folder, F10 opens a fixed course with a matching stage. It prefers the selected chart, then other visible charts. Press F10 again to return with the folder filter intact. The player remembers each view’s position and sort for each key filter.
 
