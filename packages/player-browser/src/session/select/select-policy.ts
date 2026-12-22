@@ -266,17 +266,61 @@ export class KeyPositions {
     };
   }
 
-  private sortKey(state: BrowseState): string {
+  private readonly rows = new Map<string, { key: string; index: number }>();
+
+  public leave(library: Library, state: BrowseState): void {
+    if (state.searchText || state.folderFilter) return;
+    const index = state.cursors.at(-1) ?? 0;
+    const entry = browseEntries(library, state)[index];
+    if (!entry) return;
+    const path = this.sortKey(state, library);
+    this.rows.delete(path);
+    this.rows.set(path, { key: libraryEntryKey(entry), index });
+    if (this.rows.size > 128) this.rows.delete(this.rows.keys().next().value!);
+  }
+
+  public enter(library: Library, state: BrowseState): BrowseState {
+    if (state.searchText) return state;
+    const saved = this.rows.get(this.sortKey(state, library));
+    if (!saved) return state;
+    const entries = browseEntries(library, state);
+    if (!entries.length) return state;
+    const previous = entries[saved.index];
+    const found =
+      previous && libraryEntryKey(previous) === saved.key
+        ? saved.index
+        : entries.findIndex((entry) => libraryEntryKey(entry) === saved.key);
+    const index = found < 0 ? Math.min(saved.index, entries.length - 1) : found;
+    return { ...state, cursors: [...state.cursors.slice(0, -1), index] };
+  }
+
+  private sortKey(state: BrowseState, library?: Library): string {
     return state.path.length
-      ? JSON.stringify([state.list.keysFilter, ...state.path.map((folder) => folder.label)])
+      ? JSON.stringify([
+          state.list.keysFilter,
+          ...state.path.map((folder, depth) => {
+            const siblings = depth ? state.path[depth - 1]?.folders : library && libraryRootFolders(library);
+            if (!siblings?.some((other) => other !== folder && other.label === folder.label)) return folder.label;
+            // Preserve legacy paths unless siblings share a name. Prefer a provider or content ID over row order.
+            return [
+              folder.label,
+              folder.kind,
+              folder.moreId ??
+                folder.courses?.[0]?.id ??
+                folder.charts[0]?.id ??
+                folder.descendantCharts?.[0]?.id ??
+                siblings.indexOf(folder),
+            ];
+          }),
+        ])
       : state.list.keysFilter;
   }
 
-  public rememberSort(state: BrowseState, sort: BrowseSort): void {
+  public rememberSort(state: BrowseState, sort: BrowseSort, library?: Library): void {
     const root = state.list.keysFilter;
     if (!this.sorts.has(root)) this.sorts.set(root, state.list.sort);
     if (state.searchText || state.path.at(-1)?.ordered) return;
-    const key = this.sortKey(state);
+    const key = this.sortKey(state, library);
     this.sorts.delete(key);
     this.sorts.set(key, sort);
     // Keep root defaults when evicting old folder preferences.
@@ -286,9 +330,9 @@ export class KeyPositions {
     }
   }
 
-  public folderSort(state: BrowseState): BrowseSort | undefined {
+  public folderSort(state: BrowseState, library?: Library): BrowseSort | undefined {
     if (state.searchText) return undefined;
-    return this.sorts.get(this.sortKey(state)) ?? this.sorts.get(state.list.keysFilter);
+    return this.sorts.get(this.sortKey(state, library)) ?? this.sorts.get(state.list.keysFilter);
   }
 
   private key(keys: KeysFilter, courses: boolean): string {
