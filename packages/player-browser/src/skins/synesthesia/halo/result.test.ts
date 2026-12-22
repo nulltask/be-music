@@ -60,6 +60,18 @@ describe('Halo result', () => {
     expect(text.mock.calls.find(([, label]) => label === '18 / 20')?.[4]?.fill).toBe(colors.accent);
   });
 
+  it.each([
+    [5, '0:05'],
+    [60, '1:00'],
+    [205, '3:25'],
+    [3601, '60:01'],
+  ] as const)('shows %i seconds of play as %s', (playSeconds, expected) => {
+    haloResultSkin.render(frame({ playSeconds }));
+    const values = labels();
+    expect(values.indexOf('PLAY TIME')).toBeGreaterThanOrEqual(0);
+    expect(values[values.indexOf('PLAY TIME') + 1]).toBe(expected);
+  });
+
   it('keeps the grade centred on the same field when the stage turns portrait', () => {
     const scene = frame();
     for (const [designWidth, designHeight] of [

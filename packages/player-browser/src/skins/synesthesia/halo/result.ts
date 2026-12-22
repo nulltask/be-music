@@ -1,6 +1,7 @@
 import { haloPalette, type HaloPalette, CORAL, DIM as MUTED, PEARL } from './palette.ts';
 import {
   easeOutCubic,
+  formatChartLength,
   resolveResultCourseCard,
   resolveResultCourseScroll,
   resolveResultLamp,
@@ -206,7 +207,7 @@ function drawDetails(colors: HaloPalette, frame: PixiResultFrame, { x, y, w, h }
   const metrics = [
     ['SCORE', String(rollUpValue(result.score.score, roll)), PEARL],
     ['MAX COMBO', String(rollUpValue(result.maxCombo, roll)), colors.secondary],
-    ['PLAY TIME', `${(result.playSeconds * easeOutCubic(roll)).toFixed(1)}s`, PEARL],
+    ['PLAY TIME', formatChartLength(result.playSeconds * easeOutCubic(roll)), PEARL],
     ['NOTES', String(rollUpValue(result.score.total, roll)), PEARL],
   ] as const;
   metrics.forEach(([label, value, fill], index) => {
