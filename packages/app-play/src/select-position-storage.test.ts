@@ -99,9 +99,19 @@ test('round trips folder sorts and ignores malformed entries', () => {
 });
 
 test('retains both views for all supported key filters', () => {
-  const keyPositions = ['ALL', 'KEYS_5', 'KEYS_7', 'KEYS_10', 'KEYS_14', 'KEYS_9', 'KEYS_24', 'KEYS_48'].flatMap(
-    (keysFilter) =>
-      [{}, { courseView: true }].map((view) => ({ ...position, ...view, list: { keysFilter, sort: 'LEVEL' } })),
+  const keyPositions = [
+    'ALL',
+    'KEYS_5',
+    'KEYS_7',
+    'KEYS_10',
+    'KEYS_14',
+    'KEYS_9',
+    'KEYS_24',
+    'KEYS_48',
+    'KEYS_6',
+    'KEYS_70',
+  ].flatMap((keysFilter) =>
+    [{}, { courseView: true }].map((view) => ({ ...position, ...view, list: { keysFilter, sort: 'LEVEL' } })),
   );
   expect(parseStoredSelectPosition(JSON.stringify({ ...position, keyPositions }))?.keyPositions).toEqual(keyPositions);
 });

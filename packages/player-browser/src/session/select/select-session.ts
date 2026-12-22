@@ -41,7 +41,6 @@ import {
   HISPEED_STEP,
   isListPlayOption,
   isScoreboardSort,
-  BUILT_IN_KEYS_FILTER_CYCLE,
   KEYS_FILTER_CYCLE,
   libraryEntryKey,
   libraryFolderKey,
@@ -1294,7 +1293,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       return;
     }
     if (key === 'keysFilter' && this.policy.layout === 'categories') {
-      this.setPlayOption('keysFilter', nextChoice(BUILT_IN_KEYS_FILTER_CYCLE, this.playOptions.keysFilter, step));
+      const filter = this.keyPositions.nextFilter(this.browseLibrary, this.playOptions.keysFilter, step);
+      this.setPlayOption('keysFilter', filter);
       return;
     }
     this.setPlayOption(key, cyclePlayOptionValue(key, this.playOptions[key], step));

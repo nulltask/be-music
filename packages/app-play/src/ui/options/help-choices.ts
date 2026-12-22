@@ -1,3 +1,4 @@
+import { SUPPORTED_KEYS_FILTERS, BUILT_IN_KEYS_FILTER_CYCLE } from '@be-music/player-scene-model';
 /**
  * One choice of a list in the Options help: the option texts it covers, what picking it does, and the name shown
  * instead of those texts when it covers a group.
@@ -494,6 +495,11 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['KEYS_9', 'Lists 9KEY charts only.'],
       ['KEYS_24', 'Lists 24-key charts only.'],
       ['KEYS_48', 'Lists 48-key (double play) charts only.'],
+      [
+        SUPPORTED_KEYS_FILTERS.slice(BUILT_IN_KEYS_FILTER_CYCLE.length),
+        'Lists charts with the selected key count.',
+        'generic-Nkeys',
+      ],
     ],
     'Difficulty filter': [
       ['ALL', 'Lists every difficulty.'],
