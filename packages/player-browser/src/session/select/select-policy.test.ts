@@ -208,3 +208,14 @@ it('keeps the focused chart during a disconnect and prioritizes local files on r
   const restored = reduceBrowse(online, parent, { type: 'open' }).state;
   expect(captureBrowse(online, restored).focusKey).toBe('chart:A');
 });
+
+it('cycles through generic counts in the loaded library once each and drops them on refresh', () => {
+  const positions = new KeyPositions();
+  const rows = [70, 6, 6, 0, 71, 7].map((keys, i) => makeChart(String(i), 'pack', { modeHint: `generic-${keys}keys` }));
+  const library = makeCollection(rows);
+  expect(positions.nextFilter(library, 'KEYS_48', 1)).toBe('KEYS_6');
+  expect(positions.nextFilter(library, 'KEYS_6', 1)).toBe('KEYS_70');
+  expect(positions.nextFilter(library, 'KEYS_70', 1)).toBe('ALL');
+  expect(positions.nextFilter(library, 'ALL', -1)).toBe('KEYS_70');
+  expect(positions.nextFilter(makeCollection([]), 'KEYS_48', 1)).toBe('ALL');
+});

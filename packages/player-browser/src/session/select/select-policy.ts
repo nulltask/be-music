@@ -1,3 +1,4 @@
+import { resolveGenericBmsonKeyCount } from '@be-music/chart-model';
 /**
  * What the select screen's browsing leaves to its session, per skin family. The browse model of
  * `@be-music/player-scene-model` (`reduceBrowse`, `browseEntries`, `restoreBrowse`) decides how the list is built and how the
@@ -19,6 +20,9 @@
 
 import {
   browseEntries,
+  BUILT_IN_KEYS_FILTER_CYCLE,
+  SUPPORTED_KEYS_FILTERS,
+  nextChoice,
   focusedChart,
   type LibraryFolder,
   isScoreboardSort,
@@ -224,6 +228,26 @@ function relatedCourse(
 
 /** Keep only positions. Restoring a key filter must not roll back favourites or restart a search. */
 export class KeyPositions {
+  private lastLibrary: Library | undefined;
+  private filters: readonly KeysFilter[] = BUILT_IN_KEYS_FILTER_CYCLE;
+
+  /** Keep the classic steps and append only generic key counts present in this library. */
+  public nextFilter(library: Library, current: KeysFilter, step: number): KeysFilter {
+    if (library !== this.lastLibrary) {
+      const modes = new Set<KeysFilter>(BUILT_IN_KEYS_FILTER_CYCLE);
+      const sections = library.searchSections;
+      for (const rows of [library.charts, sections?.external, sections?.recent, sections?.registry?.charts]) {
+        for (const row of rows ?? []) {
+          const count = resolveGenericBmsonKeyCount(row.chart.bmson.info?.modeHint);
+          if (count !== undefined) modes.add(`KEYS_${count}`);
+        }
+      }
+      this.filters = SUPPORTED_KEYS_FILTERS.filter((key) => modes.has(key));
+      this.lastLibrary = library;
+    }
+    return nextChoice(this.filters, current, step);
+  }
+
   private readonly places = new Map<string, NonNullable<BrowseSnapshot['keyPositions']>[number]>();
 
   private readonly sorts: Map<string, BrowseSort>;

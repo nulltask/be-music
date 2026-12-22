@@ -723,7 +723,7 @@ test('7-to-9 pattern and scratch type persist through settings parsing and GUI r
   expect(state).toMatchObject({ sevenToNinePattern: 6, sevenToNineType: 2 });
 });
 
-test.each(['KEYS_24', 'KEYS_48'])('restores the %s filter from saved options', (keysFilter) => {
+test.each(['KEYS_24', 'KEYS_48', 'KEYS_6', 'KEYS_70'])('restores the %s filter from saved options', (keysFilter) => {
   const doc = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { keysFilter } }));
   expect(doc?.settings.keysFilter).toBe(keysFilter);
 });

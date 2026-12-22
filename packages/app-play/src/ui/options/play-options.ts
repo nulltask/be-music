@@ -11,7 +11,7 @@ import {
   HISPEED_MIN,
   HISPEED_STEP,
   JUDGE_POSITION_LIMIT,
-  BUILT_IN_KEYS_FILTER_CYCLE,
+  SUPPORTED_KEYS_FILTERS,
   parseRankingScoreTarget,
   PLAY_OPTION_CHOICES,
   resolveScoreTarget,
@@ -699,11 +699,12 @@ function buildSelectRows(this: OptionsDialog): void {
       this.setPlayOptions({ sort: value });
     },
   );
-  selectBinding(this.place('keysFilter'), this.guiState, 'keysFilter', 'Key filter', [
-    ...BUILT_IN_KEYS_FILTER_CYCLE,
-  ]).on('change', ({ value }) => {
-    this.setPlayOptions({ keysFilter: value });
-  });
+  selectBinding(this.place('keysFilter'), this.guiState, 'keysFilter', 'Key filter', [...SUPPORTED_KEYS_FILTERS]).on(
+    'change',
+    ({ value }) => {
+      this.setPlayOptions({ keysFilter: value });
+    },
+  );
   selectBinding(this.place('difficultyFilter'), this.guiState, 'difficultyFilter', 'Difficulty filter', [
     ...DIFFICULTY_FILTER_CYCLE,
   ]).on('change', ({ value }) => {
