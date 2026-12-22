@@ -107,6 +107,7 @@ export function browseFolder(state: BrowseState): LibraryFolder | undefined {
 }
 
 interface EntriesMemo {
+  hiddenOfflineCount: number;
   charts: Library['charts'];
   courseFolders: Library['courseFolders'];
   rootFolders: Library['rootFolders'];
@@ -128,6 +129,15 @@ const ENTRIES_MEMO = new WeakMap<readonly LibraryFolder[], EntriesMemo>();
  * per path while the library, the search and the list options stay the same, so a select screen can read it every frame.
  */
 export function browseEntries(library: Library, state: BrowseState): readonly LibraryEntry[] {
+  return browseListing(library, state).entries;
+}
+
+/** Charts excluded only by Playable only because their files require a connection. */
+export function browseHiddenOfflineCount(library: Library, state: BrowseState): number {
+  return state.folderFilter?.playableOnly ? browseListing(library, state).hiddenOfflineCount : 0;
+}
+
+function browseListing(library: Library, state: BrowseState): EntriesMemo {
   const query = normalizeSearchQuery(state.searchText);
   const memo = ENTRIES_MEMO.get(state.path);
   if (
@@ -143,13 +153,15 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     memo.query === query &&
     (memo.list === state.list || sameBrowseListOptions(memo.list, state.list))
   ) {
-    return memo.entries;
+    return memo;
   }
   const listed = listEntriesAt(library, state.path, query, state.list);
-  const fresh =
-    !query && state.folderFilter ? filterFolder(listed, state.folderFilter, library.chartFilterRecord) : listed;
+  const filtered =
+    !query && state.folderFilter ? filterFolder(listed, state.folderFilter, library.chartFilterRecord) : undefined;
+  const fresh = filtered?.entries ?? listed;
   const entries = state.retainedOrder && !query ? retainOrder(fresh, state.retainedOrder) : fresh;
-  ENTRIES_MEMO.set(state.path, {
+  const result = {
+    hiddenOfflineCount: filtered?.hiddenOfflineCount ?? 0,
     charts: library.charts,
     courseFolders: library.courseFolders,
     rootFolders: library.rootFolders,
@@ -161,15 +173,16 @@ export function browseEntries(library: Library, state: BrowseState): readonly Li
     query,
     list: state.list,
     entries,
-  });
-  return entries;
+  };
+  ENTRIES_MEMO.set(state.path, result);
+  return result;
 }
 
 function filterFolder(
   entries: readonly LibraryEntry[],
   filter: FolderFilter,
   recordOf: Library['chartFilterRecord'],
-): readonly LibraryEntry[] {
+): Pick<EntriesMemo, 'entries' | 'hiddenOfflineCount'> {
   const text = filter.text.trim().toLowerCase();
   const source = filter.source.trim().toLowerCase();
   const within = (value: number | undefined, min?: number, max?: number) =>
@@ -178,7 +191,8 @@ function filterFolder(
       Number.isFinite(value) &&
       (min === undefined || value >= min) &&
       (max === undefined || value <= max));
-  return entries.filter((entry) => {
+  let hiddenOfflineCount = 0;
+  const visible = entries.filter((entry) => {
     if (entry.kind !== 'chart') return entry.kind === 'folder' && entry.folder.kind === 'loading';
     const { chart } = entry;
     if (filter.lamp || filter.djLevel) {
@@ -190,20 +204,23 @@ function filterFolder(
           return false;
       }
     }
-    return (
+    const matches =
       within(chart.catalogStats?.bpm?.initial ?? chart.bpm, filter.minBPM, filter.maxBPM) &&
       within(
         chart.catalogStats?.noteCount ?? (chart.totalNotes > 0 || !chart.availability ? chart.totalNotes : undefined),
         filter.minNotes,
         filter.maxNotes,
       ) &&
-      (!filter.playableOnly || canStartChart(chart)) &&
       (!source ||
         chart.sourceLabel.toLowerCase().includes(source) ||
         chart.directoryLabel.toLowerCase().includes(source)) &&
-      (!text || matchesSearchQuery(entry, text))
-    );
+      (!text || matchesSearchQuery(entry, text));
+    if (!matches) return false;
+    if (!filter.playableOnly || canStartChart(chart)) return true;
+    if (chart.availability === 'unavailable' && chart.unavailableReason === 'offline') hiddenOfflineCount++;
+    return false;
   });
+  return { entries: visible, hiddenOfflineCount };
 }
 
 function retainOrder(entries: readonly LibraryEntry[], keys: readonly string[]): readonly LibraryEntry[] {

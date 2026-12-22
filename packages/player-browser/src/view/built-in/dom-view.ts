@@ -179,7 +179,7 @@ export class DOMSelectView
       folderLabel: frame.browse.path.at(-1)?.label,
       searchQuery: frame.browse.searchText,
       ...(folder && !folder.courses && !folder.folders && !frame.browse.searchText
-        ? { folderFilter: frame.browse.folderFilter ?? null }
+        ? { folderFilter: frame.browse.folderFilter ?? null, hiddenOfflineCount: frame.hiddenOfflineCount ?? 0 }
         : {}),
       ...(frame.searchError !== undefined ? { searchError: frame.searchError } : {}),
       playOptions: frame.playOptions,
