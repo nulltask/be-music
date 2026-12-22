@@ -139,15 +139,26 @@ test('a fresh controller back press closes course details without starting the c
 
 test('shows known sample bytes without opening files and suppresses repeated Enter', async () => {
   setPlayerLang('en');
-  const chart = makeChartWith('Song', 'Pack', { channels: ['11'], modeHint: 'beat-7k' }, { bemuseServer: true });
+  const chart = makeChartWith('Song', 'Pack', { channels: ['11', '04'], modeHint: 'beat-7k' }, { bemuseServer: true });
+  chart.chart.resources.bmp = { '01': 'movie.mp4' };
   chart.chart.resources.wav = { '01': 'kick.wav' };
   const open = vi.fn();
   const file = new DeferredDroppedFile({ name: 'kick.wav', file: open }, 'Pack/kick.wav', 2049);
+  const video = new DeferredDroppedFile({ name: 'movie.mp4', file: open }, 'Pack/movie.mp4', 4097);
   const answer = reviewCourse(makeCourse('Audio', { stages: [{ title: 'Song', chart }] }), [
-    { id: 'test', kind: 'directory', label: 'Pack', files: new Map([['Pack/kick.wav', file]]) },
+    {
+      id: 'test',
+      kind: 'directory',
+      label: 'Pack',
+      files: new Map([
+        ['Pack/kick.wav', file],
+        ['Pack/movie.mp4', video],
+      ]),
+    },
   ]);
   const dialog = document.querySelector('dialog')!;
   expect(dialog.textContent).toContain('Estimated audio download 3 KiB');
+  expect(dialog.textContent).toContain('Estimated BGA download if enabled 5 KiB');
   expect(dialog.textContent).not.toContain('Estimated playing time');
   expect(open).not.toHaveBeenCalled();
   expect(dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true }))).toBe(
