@@ -62,6 +62,7 @@ export async function handlePlayerSettings(
   bucket: PlayerSettingsBucket,
   subject: string | undefined,
   now = Date.now(),
+  syncLibrary = true,
 ): Promise<Response> {
   const device = deviceId(request);
   // The session determines the key. The header only rejects writes from a page opened under a different session.
@@ -71,6 +72,7 @@ export async function handlePlayerSettings(
   }
   if (new URL(request.url).pathname === LIBRARY_PREFERENCES_PATH) {
     if (!subject || !owner) return json({ error: 'sign-in-required' }, 401, device.id);
+    if (!syncLibrary) return json({ error: 'sync-paused' }, 503, device.id);
     return libraryPreferences(request, bucket, accountKey(subject) + '/membership', device.id);
   }
   const paths =

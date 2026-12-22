@@ -324,6 +324,22 @@ describe('account library preferences', () => {
     expect(store.values.size).toBe(0);
   });
 
+  test('pauses account sync independently of legacy settings and restores the same revision', async () => {
+    const store = bucket();
+    const snapshot = { ...base, folders: [folder] };
+    const call = (doc?: unknown) => handlePlayerSettings(request('a', doc), store, 'a', 1000, false);
+    expect((await handlePlayerSettings(request('a', snapshot), store, 'a')).status).toBe(200);
+    expect((await call()).status).toBe(503);
+    expect((await call({ ...base, revision: 1 })).status).toBe(503);
+    const options = new Request(origin + '/api/player-settings', {
+      method: 'PUT',
+      headers: { origin, 'be-music-library-owner': 'account-a' },
+      body: JSON.stringify({ version: 0, updatedAt: 1000, settings: { gauge: 'HARD' } }),
+    });
+    expect((await handlePlayerSettings(options, store, 'a', 1000, false)).status).toBe(200);
+    expect(await (await handlePlayerSettings(request('a'), store, 'a')).json()).toEqual({ ...snapshot, revision: 1 });
+  });
+
   test('isolates accounts and preserves a removal against concurrent and stale writes', async () => {
     const store = bucket();
     const call = (body?: unknown) => handlePlayerSettings(request('a', body), store, 'a');
