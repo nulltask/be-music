@@ -919,6 +919,18 @@ describe('SelectSession lane and number keys', () => {
     expect(started).toEqual([{ entry: expect.any(String), autoPlay: true }]);
   });
 
+  it('cycles through keyboard filters on the built-in screen and preserves the LR2 wraparound', () => {
+    const playOptions = { keysFilter: 'KEYS_9' as const };
+    const builtin = createSession({ policy: SELECT_POLICIES['built-in'], playOptions });
+    const lr2 = createSession({ playOptions });
+    lr2.key('Digit3', '3');
+    expect(lr2.advance(1).playOptions.keysFilter).toBe('ALL');
+    for (const [i, filter] of ['KEYS_24', 'KEYS_48', 'ALL'].entries()) {
+      builtin.key('Digit3', '3');
+      expect(builtin.advance(i + 1).browse.list.keysFilter).toBe(filter);
+    }
+  });
+
   it('steps the sort and the key mode filter where the family keeps them', () => {
     const lr2 = createSession();
     lr2.key('Digit2', '2');

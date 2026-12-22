@@ -1,3 +1,4 @@
+import { chartMatchesKeysFilter, resolveLibraryChartKeyMode } from '@be-music/player-scene-model';
 import { FetchStatusError } from './bemuse-fetch.ts';
 import { catalogEntryRoute, registryRouteFolders, releaseFolderOf } from './registry-folders.ts';
 import { computeChartFingerprint } from '@be-music/chart-model';
@@ -511,4 +512,19 @@ test('keeps a fixed package edition and the same chart in a newer artist release
   ]);
   expect(registryRouteFolders(store.charts, routes, 'package')[0]?.charts).toEqual([old]);
   expect(registryRouteFolders(store.charts, routes, 'artist')[0]?.charts).toEqual([newer]);
+});
+
+test.each([
+  ['24', 24],
+  ['48', 48],
+  ['generic-6', 6],
+  ['generic-70', 70],
+] as const)('keeps the declared key count for %s before loading the Registry chart', (mode, count) => {
+  const store = new RegistryCatalogCharts(vi.fn());
+  store.replace([{ issuer, entry: { ...entry, charts: [{ ...summary, format: 'bmson', mode }] } }]);
+  const row = store.charts[0]!;
+  expect(resolveLibraryChartKeyMode(row)).toBe(count);
+  expect(chartMatchesKeysFilter(row, 'KEYS_24')).toBe(count === 24);
+  expect(chartMatchesKeysFilter(row, 'KEYS_48')).toBe(count === 48);
+  expect(chartMatchesKeysFilter(row, 'ALL')).toBe(true);
 });
