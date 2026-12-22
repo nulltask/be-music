@@ -259,6 +259,7 @@ export async function sourceFolders(
 ): Promise<LibraryFolder[]> {
   signal.throwIfAborted();
   const directory = new SourceDirectory(charts);
+  const servers = bemuseServerFolders.slice();
   const local: LibraryChart[] = [];
   const remote: LibraryChart[] = [];
   let position: DirectoryQuery = {};
@@ -269,18 +270,35 @@ export async function sourceFolders(
     if (page.nextCursor === undefined) break;
     position = { cursor: page.nextCursor, snapshotId: page.snapshotId };
   }
-  const bemuse = groupChartsByFolder(remote);
-  const listed = new Set(bemuse.map(({ label }) => label));
-  for (const label of bemuseServerFolders) {
-    if (!listed.has(label)) bemuse.push({ label, kind: 'bemuse-server', charts: [], disabled: true });
-  }
   return [
-    { label: copy.localSources, charts: [], folders: groupChartsByFolder(local) },
-    { label: copy.bemuseSources, kind: 'bemuse-server', charts: [], folders: bemuse },
+    sourceGroup(copy.localSources, local),
+    sourceGroup(copy.bemuseSources, remote, servers),
     ...(local.some((chart) => chart.directoryLabel.includes('/'))
       ? [await localTree(copy.localTree, local, signal)]
       : []),
   ];
+}
+
+/** Category listing and search use the loaded rows. Group and sort only the source the player opens. */
+function sourceGroup(label: string, rows: LibraryChart[], servers?: readonly string[]): LibraryFolder {
+  let folders: LibraryFolder[] | undefined;
+  return {
+    label,
+    ...(servers ? { kind: 'bemuse-server' as const } : {}),
+    charts: [],
+    descendantCharts: rows,
+    get folders() {
+      if (folders) return folders;
+      folders = groupChartsByFolder(rows);
+      if (servers?.length) {
+        const listed = new Set(folders.map((folder) => folder.label));
+        for (const server of servers) {
+          if (!listed.has(server)) folders.push({ label: server, kind: 'bemuse-server', charts: [], disabled: true });
+        }
+      }
+      return folders;
+    },
+  };
 }
 
 const localOrder = new Intl.Collator('ja');
