@@ -121,6 +121,7 @@ type LibraryChartLoad = LibraryLoadOrigin & { files: BrowserDroppedFile[]; sourc
 
 /** The charts and courses the select screen lists, and the loads that add to them. */
 export class LibraryService {
+  private folderRevision = 0;
   /**
    * The library as last loaded: a new object whenever it changes, so the select screen tells a new library from a
    * redraw of the same one (`setLibrary`).
@@ -834,6 +835,7 @@ export class LibraryService {
    */
   private async refreshCourseFolders(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
+    const revision = ++this.folderRevision;
     // Only a course with fixed stages finds its charts by hash. Without one, hashing every chart (reading each file
     // again) would only slow the drop down; a chart is still hashed when its record or replay needs it.
     const needsHashes =
@@ -861,30 +863,35 @@ export class LibraryService {
       .lookUp([...listed, ...registryCourses, { label: '', charts: [], courses: recentCourses }])
       .then((found) => (found ? this.relistCourseFolders() : undefined))
       .catch((error) => dropLog.warn('Registry course stage lookup failed', error));
-    const { courseFolders, categories } = composeLibraryFolders({
-      charts: this.collection.charts,
-      ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
-      listed,
-      registryCourses,
-      linkedCourses: this.recentCourses.linked(),
-      madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
-      routes: this.registryRoutes,
-      ...this.kept.sources(),
-      recentCourses,
-      outside: this.membership.outside(),
-      explore: this.explore.sources(),
-      rivals: this.rivals.folders(),
-      overtaken: this.rivals.overtaken(),
-      near: (own) => this.rivals.near(own),
-      unachieved: (charts) => this.unachieved.folder(charts),
-      ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
-      tableFolders: this.tableCharts.folders(
-        lookup,
-        new Map(listed.map((folder) => [folder.label, folder])),
-        playerText().selectCategories,
-      ),
-      copy: playerText().selectCategories,
-    });
+    const { courseFolders, categories } = await composeLibraryFolders(
+      {
+        charts: this.collection.charts,
+        ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
+        listed,
+        registryCourses,
+        linkedCourses: this.recentCourses.linked(),
+        madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
+        routes: this.registryRoutes,
+        ...this.kept.sources(),
+        recentCourses,
+        outside: this.membership.outside(),
+        explore: this.explore.sources(),
+        rivals: this.rivals.folders(),
+        overtaken: this.rivals.overtaken(),
+        near: (own) => this.rivals.near(own),
+        unachieved: (charts) => this.unachieved.folder(charts),
+        ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
+        tableFolders: this.tableCharts.folders(
+          lookup,
+          new Map(listed.map((folder) => [folder.label, folder])),
+          playerText().selectCategories,
+        ),
+        copy: playerText().selectCategories,
+      },
+      signal,
+    );
+    signal?.throwIfAborted();
+    if (revision !== this.folderRevision) return;
     this.collection = { ...this.collection, courseFolders, categories };
     this.listDrawnCourses();
   }

@@ -1,12 +1,13 @@
 import { playerText } from '../player-copy.ts';
 import type { LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import {
   composeLibraryFolders,
   linkContextPath,
   linkedReleaseChart,
   REGISTRY_COURSE_LABELS,
   sourceFolders,
+  SourceDirectory,
   triedChartIds,
 } from './library-folders.ts';
 import type { RegistryRoute } from './registry-folders.ts';
@@ -68,11 +69,89 @@ function chart(id: string, directoryLabel: string, extra: Partial<LibraryChart> 
 
 const labels = (folders: readonly LibraryFolder[] | undefined) => (folders ?? []).map(({ label }) => label);
 
+describe('SourceDirectory', () => {
+  test('keeps membership and order across pages without copying live chart rows', async () => {
+    const rows = Array.from({ length: 1025 }, (_, index) => chart(String(index), 'Pack'));
+    const last = rows[1024]!;
+    const directory = new SourceDirectory(rows);
+    const signal = new AbortController().signal;
+    const first = await directory.list({}, signal);
+    expect(first.items).toHaveLength(1024);
+    expect(first.items[0]).toBe(rows[0]);
+    rows.reverse();
+    last.availability = 'unavailable';
+    const next = { cursor: first.nextCursor!, snapshotId: first.snapshotId };
+    const page = await directory.list(next, signal);
+    expect(page.items).toEqual([last]);
+    expect(page.items[0]).toBe(last);
+    expect(page.nextCursor).toBeUndefined();
+    expect(page.snapshotId).toBe(first.snapshotId);
+    await expect(new SourceDirectory(rows).list(next, signal)).rejects.toThrow('Invalid source directory position');
+    await expect(directory.list({ cursor: next.cursor }, signal)).rejects.toThrow('Invalid source directory position');
+    for (const cursor of ['0', '1', '-1024', '1024.0', '2048', 'NaN']) {
+      await expect(directory.list({ ...next, cursor }, signal)).rejects.toThrow('Invalid source directory position');
+    }
+  });
+
+  test('stops before starting and while waiting for another batch', async () => {
+    const directory = new SourceDirectory(Array.from({ length: 1025 }, () => chart('c', 'Pack')));
+    const controller = new AbortController();
+    const first = await directory.list({}, controller.signal);
+    const pending = directory.list({ cursor: first.nextCursor!, snapshotId: first.snapshotId }, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(directory.list({}, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(sourceFolders([], [], copy, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  test('can cancel during nested folder construction without returning partial folders', async () => {
+    const controller = new AbortController();
+    let batches = 0;
+    const scheduler = {
+      async yield() {
+        expect(this).toBe(scheduler);
+        if (++batches === 2) controller.abort();
+      },
+    };
+    vi.stubGlobal('scheduler', scheduler);
+    try {
+      const rows = Array.from({ length: 1025 }, (_, i) => chart(String(i), 'Pack/' + i));
+      await expect(sourceFolders(rows, [], copy, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+      expect(batches).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('keeps every chart in source order across a 30,000-row local and Bemuse listing', async () => {
+    const rows = Array.from({ length: 30_000 }, (_, i) =>
+      i % 3 === 0 ? chart(String(i), 'Server', { bemuseServer: true }) : chart(String(i), 'Local'),
+    );
+    const [flat, servers] = await sourceFolders(rows, ['Server'], copy);
+    expect(flat!.folders![0]!.charts).toHaveLength(20_000);
+    expect(servers!.folders![0]!.charts).toHaveLength(10_000);
+    expect(flat!.folders![0]!.charts.at(-1)).toBe(rows[29_999]);
+    expect(servers!.folders![0]!.charts.at(-1)).toBe(rows[29_997]);
+  });
+
+  test('continues past Registry-only batches and combines local and Bemuse rows across page boundaries', async () => {
+    const registry = Array.from({ length: 1024 }, (_, i) => chart('registry:' + i, 'Registry'));
+    const rows = Array.from({ length: 2049 }, (_, i) =>
+      i % 2 ? chart('b' + i, 'Server/Song', { bemuseServer: true }) : chart('l' + i, 'Pack/Group'),
+    );
+    const [flat, servers, tree] = await sourceFolders([...registry, ...rows], ['Server', 'Waiting'], copy);
+    expect(flat!.folders![0]!.charts).toEqual(rows.filter((c) => !c.bemuseServer));
+    expect(servers!.folders![0]!.charts).toEqual(rows.filter((c) => c.bemuseServer));
+    expect(labels(servers!.folders)).toEqual(['Server', 'Waiting']);
+    expect(tree!.folders![0]!.folders![0]!.charts).toHaveLength(1025);
+  });
+});
+
 describe('sourceFolders', () => {
-  test('keeps nested paths and files alongside subfolders in local sources', () => {
+  test('keeps nested paths and files alongside subfolders in local sources', async () => {
     const root = chart('one', 'Pack');
     const nested = chart('two', 'Pack/Group/Track');
-    const [flat, , local] = sourceFolders([root, nested], [], copy);
+    const [flat, , local] = await sourceFolders([root, nested], [], copy);
     expect(flat!.folders![0]!.charts).toEqual([root, nested]);
     const pack = local!.folders![0]!;
     expect(labels(pack.folders)).toEqual(['.', 'Group']);
@@ -82,14 +161,14 @@ describe('sourceFolders', () => {
     expect(track.charts).toEqual([nested]);
     expect(track.chartNotes?.get('two')).toBe('Pack/Group/Track/two.bms');
   });
-  test('lists the local folders and the Bemuse servers, leaving the Registry to its own categories', () => {
+  test('lists the local folders and the Bemuse servers, leaving the Registry to its own categories', async () => {
     const charts = [
       chart('local', 'Pack/Song'),
       chart('remote', 'Server/Song', { bemuseServer: true }),
       chart('registry:i:r:c', 'Be-Music Registry/A - B [00000001]'),
       chart('linked', 'Be-Music Registry/A - C [00000002]'),
     ];
-    const [local, bemuse] = sourceFolders(charts, ['Server', 'Waiting'], copy);
+    const [local, bemuse] = await sourceFolders(charts, ['Server', 'Waiting'], copy);
     expect(labels(local?.folders)).toEqual(['Pack']);
     expect(labels(bemuse?.folders)).toEqual(['Server', 'Waiting']);
     expect(bemuse?.folders?.[1]?.disabled).toBe(true);
@@ -109,13 +188,13 @@ describe('triedChartIds', () => {
 });
 
 describe('composeLibraryFolders', () => {
-  test('gives the LR2 and beatoraja screens their folders, and the built-in screen its categories', () => {
+  test('gives the LR2 and beatoraja screens their folders, and the built-in screen its categories', async () => {
     const route: RegistryRoute = { kind: 'package', name: 'Pack' };
     const charts = [chart('a', 'Be-Music Registry/A - B [00000001]'), chart('b', 'Be-Music Registry/A - T [00000002]')];
     const table: LibraryFolder = { label: 'Insane', kind: 'difficulty-table', charts: [], courses: [] };
     const courseFile: LibraryFolder = { label: 'dan.lr2crs', charts: [], courses: [] };
     const mine: LibraryFolder = { label: 'MY DAN', charts: [], courses: [] };
-    const { courseFolders, categories } = composeLibraryFolders({
+    const { courseFolders, categories } = await composeLibraryFolders({
       charts,
       listed: [table, courseFile],
       registryCourses: [],
@@ -146,10 +225,10 @@ describe('composeLibraryFolders', () => {
 });
 
 describe('a Registry Course opened by its link', () => {
-  test('is in the Registry folder of the LR2 and beatoraja screens by its kind, and not among the courses added', () => {
+  test('is in the Registry folder of the LR2 and beatoraja screens by its kind, and not among the courses added', async () => {
     const entry = (id: string) =>
       ({ id, definition: { name: id, kind: 'grade' }, stages: [], playable: false }) as unknown as LibraryCourse;
-    const { courseFolders, categories } = composeLibraryFolders({
+    const { courseFolders, categories } = await composeLibraryFolders({
       charts: [],
       listed: [],
       registryCourses: [{ label: REGISTRY_COURSE_LABELS.grade, charts: [], courses: [entry('added')] }],
