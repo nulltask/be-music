@@ -137,8 +137,10 @@ function restoreBrowseBy(library: Library, snapshot: BrowseSnapshot): BrowseRest
   // The bar is not where the folders lead (another tree, a link's guess): where the library lists it first.
   const folderPath = locateLibraryEntry(library, focusKey);
   if (folderPath === undefined) return result(restored);
+  // The chart moved outside its original folder. Its old source filter can hide it here.
+  const { folderFilter: _filter, ...position } = snapshot;
   const located = restoreBrowseAt(library, {
-    ...snapshot,
+    ...position,
     folderPath,
     cursors: Array.from({ length: folderPath.length + 1 }, () => 0),
   });
@@ -201,23 +203,52 @@ export function locateLibraryEntry(library: Library, key: string): readonly stri
 }
 
 function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRestore & { readonly focused: boolean } {
-  let state = createBrowseState({
+  const state = createBrowseState({
     ...(snapshot.searchText !== undefined ? { searchText: snapshot.searchText } : {}),
     ...(snapshot.list !== undefined ? { list: snapshot.list } : {}),
     ...(snapshot.favorites !== undefined ? { favorites: snapshot.favorites } : {}),
   });
-  let folders: readonly LibraryFolder[] = libraryRootFolders(library);
-  for (const label of snapshot.folderPath) {
-    const folder = folders.find((candidate) => candidate.label === label);
-    if (folder === undefined || folder.disabled) break;
-    const index = browseEntries(library, state).findIndex(
-      (entry) => entry.kind === 'folder' && entry.folder.label === label,
-    );
-    const cursors = [...state.cursors];
-    cursors[cursors.length - 1] = Math.max(0, index);
-    state = { ...state, path: [...state.path, folder], cursors: [...cursors, 0] };
-    // Inside a chart or course folder there is no folder to walk into.
-    folders = folder.folders ?? [];
+  return walkSavedPath(library, snapshot, state, libraryRootFolders(library));
+}
+
+type WalkResult = BrowseRestore & { readonly focused: boolean };
+
+function walkSavedPath(
+  library: Library,
+  snapshot: BrowseSnapshot,
+  state: BrowseState,
+  folders: readonly LibraryFolder[],
+): WalkResult {
+  const depth = state.path.length;
+  const label = snapshot.folderPath[depth];
+  if (label !== undefined) {
+    const matches = folders.filter((folder) => !folder.disabled && folder.label === label);
+    if (matches.length) {
+      const entries = browseEntries(library, state);
+      // Try the saved row first for ties. A reordered sibling may now hold the saved chart or course.
+      const rows = new Map<LibraryFolder, number>();
+      for (const [row, entry] of entries.entries()) {
+        if (entry.kind === 'folder' && entry.folder.label === label) rows.set(entry.folder, row);
+      }
+      const saved = entries[snapshot.cursors[depth] ?? 0];
+      if (matches.length > 1 && saved?.kind === 'folder' && matches.includes(saved.folder)) {
+        matches.splice(matches.indexOf(saved.folder), 1);
+        matches.unshift(saved.folder);
+      }
+      let best: WalkResult | undefined;
+      for (const folder of matches) {
+        const index = rows.get(folder) ?? 0;
+        const next = {
+          ...state,
+          path: [...state.path, folder],
+          cursors: [...state.cursors.slice(0, depth), index, 0],
+        };
+        const found = walkSavedPath(library, snapshot, next, folder.folders ?? []);
+        if (found.focused) return found;
+        if (!best || found.restoredDepth > best.restoredDepth) best = found;
+      }
+      if (best) return best;
+    }
   }
   const restoredDepth = state.path.length;
   const filter = snapshot.folderFilter;
@@ -241,11 +272,15 @@ function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRest
     state = { ...state, folderFilter: filter };
   const entries = browseEntries(library, state);
   const full = restoredDepth === snapshot.folderPath.length;
+  const savedIndex = snapshot.cursors[restoredDepth] ?? 0;
+  const saved = entries[savedIndex];
   const kept =
-    full && snapshot.focusKey !== undefined
-      ? entries.findIndex((entry) => libraryEntryKey(entry) === snapshot.focusKey)
-      : -1;
-  const cursor = kept >= 0 ? kept : clampIndex(snapshot.cursors[restoredDepth] ?? 0, entries.length);
+    !full || snapshot.focusKey === undefined
+      ? -1
+      : saved && libraryEntryKey(saved) === snapshot.focusKey
+        ? savedIndex
+        : entries.findIndex((entry) => libraryEntryKey(entry) === snapshot.focusKey);
+  const cursor = kept >= 0 ? kept : clampIndex(savedIndex, entries.length);
   if (cursor !== browseCursor(state)) {
     const cursors = [...state.cursors];
     cursors[cursors.length - 1] = cursor;
