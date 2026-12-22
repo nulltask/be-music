@@ -61,3 +61,24 @@ function defaultStorage(): Storage | undefined {
     return undefined;
   }
 }
+
+/** Apply only marks changed on this device, preserving independent edits and removals. */
+export function mergeFavoriteEdits(
+  base: BrowseFavorites,
+  edited: BrowseFavorites,
+  latest: BrowseFavorites,
+): BrowseFavorites {
+  const merge = (key: keyof BrowseFavorites) => {
+    const before = new Set(base[key]);
+    const after = new Set(edited[key]);
+    const result = new Set(latest[key]);
+    for (const id of before) if (!after.has(id)) result.delete(id);
+    for (const id of after) if (!before.has(id)) result.add(id);
+    return [...result];
+  };
+  return {
+    music: merge('music'),
+    charts: merge('charts'),
+    ...(base.courses || edited.courses || latest.courses ? { courses: merge('courses') } : {}),
+  };
+}

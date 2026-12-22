@@ -354,3 +354,25 @@ describe('account library preferences', () => {
     expect(await (await call()).json()).toEqual({ ...base, revision: 2 });
   });
 });
+
+test('rejects a stale signed-in settings base even with a later client timestamp', async () => {
+  const store = bucket();
+  const save = (base: number, updatedAt: number) =>
+    handlePlayerSettings(
+      new Request('https://play.be-music.app/api/player-settings', {
+        method: 'PUT',
+        headers: {
+          origin: 'https://play.be-music.app',
+          'be-music-library-owner': 'account-a',
+          'be-music-settings-base': String(base),
+        },
+        body: JSON.stringify({ ...document, updatedAt }),
+      }),
+      store,
+      'a',
+    );
+  expect((await save(-1, 10)).status).toBe(200);
+  expect((await save(10, 20)).status).toBe(200);
+  expect((await save(10, 100)).status).toBe(409);
+  expect((await save(20, 21)).status).toBe(200);
+});

@@ -110,7 +110,9 @@ export async function handlePlayerSettings(
   if (!incoming) return json({ error: 'document' }, 400, device.id);
   const deletion = request.method === 'DELETE';
   if (!deletion && incoming.deleted) return json({ error: 'document' }, 400, device.id);
-  const stored = await storeNewer(bucket, paths, incoming, deletion);
+  const expected = subject && owner && !deletion ? request.headers.get('be-music-settings-base') : null;
+  const stored = await storeNewer(bucket, paths, incoming, deletion, expected);
+  if (stored === 'stale') return json({ error: 'stale-settings' }, 409, device.id);
   if (!stored) return json({ error: 'conflict' }, 409, device.id);
   return json(stored, 200, device.id);
 }
@@ -157,12 +159,15 @@ async function storeNewer(
   paths: string[],
   incoming: OptionSettingsDocument,
   deletion: boolean,
-): Promise<OptionSettingsDocument | undefined> {
+  expected: string | null,
+): Promise<OptionSettingsDocument | 'stale' | undefined> {
   // A reset retains its revision only, so delayed pre-reset writes cannot recreate deleted values.
   let candidate = incoming;
   for (let attempt = 0; attempt < 8; attempt++) {
     const entries = await snapshots(bucket, paths);
     const current = latest(entries.map((entry) => entry.document));
+    // Check again after every conditional write failure. Older clients omit the precondition.
+    if (expected !== null && current && expected !== String(current.updatedAt)) return 'stale';
     if (deletion) {
       candidate =
         current?.deleted && current.updatedAt >= candidate.updatedAt
