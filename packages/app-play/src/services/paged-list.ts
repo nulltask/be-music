@@ -4,7 +4,18 @@
 /** A page of a list, and the cursor of the next one (`undefined` after the last). */
 export interface ListPage<T> {
   items: T[];
+  snapshotId?: string;
   nextCursor?: string;
+}
+
+/** Each provider binds one directory and its ordering. A continuation belongs to that directory only. */
+export interface DirectoryQuery {
+  readonly cursor?: string;
+  readonly snapshotId?: string;
+}
+
+export interface DirectoryProvider<Page> {
+  list(query: DirectoryQuery, signal: AbortSignal): Promise<Page>;
 }
 
 /** How long a page that could not be read waits before it is asked for again. */
@@ -38,6 +49,7 @@ export class PagedList<T> {
   /** The next page's cursor; `null` after the last page. */
   private next: string | null | undefined;
   private retryAt = 0;
+  private snapshotId: string | undefined;
   private readonly listed = new Set<string>();
   private readonly cursors = new Set<string>();
 
@@ -68,12 +80,36 @@ export class PagedList<T> {
     return !this.stale && !this.loading && this.next !== null && now >= this.retryAt;
   }
 
+  /** Return metadata only for a page accepted into this list. Older providers can omit the snapshot throughout. */
+  public async readDirectory<Page extends ListPage<T>>(
+    provider: DirectoryProvider<Page>,
+    deps: PagedListDeps,
+    signal: AbortSignal,
+  ): Promise<Page | undefined> {
+    return this.read(
+      async (cursor) => {
+        const page = await provider.list(
+          {
+            ...(cursor === undefined ? {} : { cursor }),
+            ...(this.snapshotId === undefined ? {} : { snapshotId: this.snapshotId }),
+          },
+          signal,
+        );
+        if (cursor !== undefined && page.snapshotId !== this.snapshotId)
+          throw new StaleCursorError('The directory snapshot changed');
+        return page;
+      },
+      deps,
+      signal,
+    );
+  }
+
   /** Reads the next page through `read`; a page that fails is asked for again after {@link LIST_RETRY_MS}. */
-  public async read(
-    read: (cursor: string | undefined) => Promise<ListPage<T>>,
+  public async read<Page extends ListPage<T>>(
+    read: (cursor: string | undefined) => Promise<Page>,
     deps: PagedListDeps,
     signal?: AbortSignal,
-  ): Promise<void> {
+  ): Promise<Page | undefined> {
     if (signal?.aborted) return;
     const cancel = () => {
       this.loading = false;
@@ -94,8 +130,10 @@ export class PagedList<T> {
       if (page.nextCursor !== undefined) this.cursors.add(page.nextCursor);
       for (const key of additions.keys()) this.listed.add(key);
       this.items = [...this.items, ...additions.values()];
+      this.snapshotId = page.snapshotId;
       this.next = page.nextCursor ?? null;
       this.failed = false;
+      return page;
     } catch (error) {
       if (signal?.aborted) return;
       deps.warn(`${this.name} could not be read`, error);

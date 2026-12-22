@@ -24,20 +24,21 @@ import { parseSearchQuery } from '../publishers/publishers.ts';
 async function discoveryPage<T extends { nextCursor: string | null }>(
   env: CatalogContext['env'],
   feed: 'new' | 'packages',
-  cursor: string | undefined,
+  query: Readonly<Record<string, string | undefined>>,
   read: (position: string | undefined) => Promise<T>,
-): Promise<T> {
+): Promise<T & { snapshotId: string }> {
+  const { cursor, snapshotId } = query;
   const generation = () =>
     env.DB.prepare('select token from discovery_generations where feed = ?').bind(feed).first<string>('token');
   const before = await generation();
   const changed = () => new Problem(409, 'catalog-changed', 'Refresh Discover to read the updated list.');
   const parts = cursor?.match(/^([0-9a-f.-]+)~([0-9a-f]{32})$/);
-  if (!before || (parts && parts[2] !== before)) throw changed();
+  if (!before || (snapshotId !== undefined && snapshotId !== before) || (parts && parts[2] !== before)) throw changed();
   if (cursor && !parts && /^(?:\d{1,16}\.)?[0-9a-f-]{36}$/.test(cursor)) throw changed();
   const page = await read(parts?.[1] ?? cursor);
   if ((await generation()) !== before) throw changed();
   if (page.nextCursor !== null) page.nextCursor += '~' + before;
-  return page;
+  return { ...page, snapshotId: before };
 }
 
 /** Releases per page of the newest list, unless the request asks for fewer. */
@@ -56,6 +57,7 @@ export interface NewestPage {
   entries: CatalogEntry[];
   publicationYears: Record<string, number>;
   starterEntries: CatalogEntry[];
+  snapshotId: string;
   nextCursor: string | null;
 }
 
@@ -68,7 +70,7 @@ export async function newestReleases(
   ctx: CatalogContext,
   query: Readonly<Record<string, string | undefined>>,
 ): Promise<NewestPage> {
-  return discoveryPage(ctx.env, 'new', query.cursor, async (position) => {
+  return discoveryPage(ctx.env, 'new', query, async (position) => {
     const parsed = v.safeParse(newestQuerySchema, { ...query, cursor: position });
     if (!parsed.success) throw new Problem(400, 'invalid-request', 'The list parameters are invalid.');
     const { cursor, limit = NEWEST_PAGE_SIZE } = parsed.output;
@@ -138,6 +140,7 @@ async function starterEntries(ctx: CatalogContext, conditions: readonly string[]
 /** A page of the public Packages: what the player lists a folder of, and the cursor of the next page. */
 export interface PackagesPage {
   items: { id: string; title: string; owner: { name: string }; catalogURL: string; event?: true }[];
+  snapshotId: string;
   nextCursor: string | null;
 }
 
@@ -149,7 +152,7 @@ export async function offeredPackages(
   c: AppContext,
   query: Readonly<Record<string, string | undefined>>,
 ): Promise<PackagesPage> {
-  return discoveryPage(c.env, 'packages', query.cursor, async (cursor) => {
+  return discoveryPage(c.env, 'packages', query, async (cursor) => {
     const page = await searchPackages(c, parseSearchQuery({ cursor, limit: query.limit }));
     const events = new Set(c.env.DISCOVERY_EVENT_PACKAGES?.split(',').map((value) => value.trim()));
     return {

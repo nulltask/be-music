@@ -114,6 +114,7 @@ describe('reading the offer', () => {
 describe('RegistryExplore', () => {
   interface Read<T> {
     cursor: string | undefined;
+    snapshotId?: string | undefined;
     resolve: (page: ListPage<T>) => void;
     reject: (error: Error) => void;
   }
@@ -137,7 +138,9 @@ describe('RegistryExplore', () => {
       origin: () => ('origin' in options ? options.origin : origin),
       readPackages: (_origin, cursor, opts) => {
         signals.push(opts?.signal);
-        return new Promise((resolve, reject) => packages.push({ cursor, resolve, reject }));
+        return new Promise((resolve, reject) =>
+          packages.push({ cursor, snapshotId: opts?.snapshotId, resolve, reject }),
+        );
       },
       readPackage: (url, opts) => {
         signals.push(opts?.signal);
@@ -145,7 +148,7 @@ describe('RegistryExplore', () => {
       },
       readNewest: (_origin, cursor, opts) => {
         signals.push(opts?.signal);
-        return new Promise((resolve, reject) => pages.push({ cursor, resolve, reject }));
+        return new Promise((resolve, reject) => pages.push({ cursor, snapshotId: opts?.snapshotId, resolve, reject }));
       },
       now: () => now,
       warn: vi.fn(),
@@ -265,6 +268,32 @@ describe('RegistryExplore', () => {
     expect(await interrupted).toBe(false);
     expect(newest()).toEqual(['03']);
     expect(folder(0)?.label).toBe('Pack 3');
+  });
+
+  test('isolates feed snapshots, retains the last good page and starts a fresh generation on refresh', async () => {
+    const { explore, packages, pages, newest, folder, flush } = harness();
+    explore.start();
+    packages[0]!.resolve({ items: [pack(1)], snapshotId: 'packs', nextCursor: 'p' });
+    pages[0]!.resolve({ items: [offered(1)], snapshotId: 'releases', nextCursor: 'r' });
+    await flush();
+    explore.more(PACKAGES_MORE_ID);
+    explore.more(NEWEST_MORE_ID);
+    expect(packages[1]).toMatchObject({ cursor: 'p', snapshotId: 'packs' });
+    expect(pages[1]).toMatchObject({ cursor: 'r', snapshotId: 'releases' });
+    packages[1]!.resolve({ items: [pack(2)], snapshotId: 'packs' });
+    pages[1]!.resolve({ items: [offered(2)], snapshotId: 'changed' });
+    await flush();
+    expect(explore.needsRefresh).toBe(true);
+    expect(newest()).toEqual(['01']);
+    expect(folder(1)?.label).toBe('Pack 2');
+    const refresh = explore.refresh();
+    expect(pages[2]?.snapshotId).toBeUndefined();
+    expect(packages[2]?.snapshotId).toBeUndefined();
+    packages[2]!.resolve({ items: [pack(3)], snapshotId: 'next-packs' });
+    pages[2]!.resolve({ items: [offered(3)], snapshotId: 'changed' });
+    expect(await refresh).toBe(true);
+    expect(explore.needsRefresh).toBe(false);
+    expect(newest()).toEqual(['03']);
   });
 
   test('keeps both lists after a failed refresh and replaces them together on retry', async () => {
@@ -536,4 +565,21 @@ test('a folder-only package respects other subscriptions, exact releases and ind
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('passes the expected snapshot to both discovery feeds and reads it on the final page', async () => {
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    expect(url.searchParams.get('snapshotId')).toBe('current');
+    expect(url.searchParams.get('cursor')).toBe('c1');
+    return json(
+      url.pathname.endsWith('/new')
+        ? { issuer: origin, entries: [], snapshotId: 'current' }
+        : { items: [], snapshotId: 'current' },
+    );
+  };
+  for (const read of [readNewestPage, readPackagesPage]) {
+    expect(await read(origin, 'c1', { fetch, snapshotId: 'current' })).toEqual({ items: [], snapshotId: 'current' });
+  }
+  expect(() => packagesPage({ items: [], snapshotId: 42 }, origin)).toThrow('Invalid discovery snapshot');
 });
