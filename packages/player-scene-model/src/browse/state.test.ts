@@ -5,6 +5,7 @@ import { captureBrowse, restoreBrowse } from './snapshot.ts';
 import {
   browseCursor,
   browseEntries,
+  browseHiddenOfflineCount,
   libraryFolderKey,
   browseFolder,
   browseWantsMore,
@@ -744,4 +745,28 @@ test('leaving a source clears its scope without hiding other sources in Library'
   expect(labels(browseEntries(library, source))).toEqual(['r']);
   const all = run(library, source, { type: 'close' }, { type: 'close' }, { type: 'jump', index: 1 }, { type: 'open' });
   expect(labels(browseEntries(library, all)).sort()).toEqual(['l', 'r']);
+});
+
+test('counts only offline charts that would return when clearing playability', () => {
+  const offline = { availability: 'unavailable', unavailableReason: 'offline' } as const;
+  const charts = [
+    makeChart('local', 'Pack'),
+    makeChart('remote', 'Pack', offline),
+    makeChart('other', 'Pack', { ...offline, sourceLabel: 'Different' }),
+    makeChart('withdrawn', 'Pack', { ...offline, unavailableReason: 'taken-down' }),
+    makeChart('unsupported', 'Pack', { availability: 'unsupported' }),
+  ];
+  const library = { charts };
+  const filter = { text: '', source: 'test', playableOnly: true };
+  const state = run(library, createBrowseState(), { type: 'open' }, { type: 'folder-filter', filter });
+  expect(labels(browseEntries(library, state))).toEqual(['local']);
+  expect(browseHiddenOfflineCount(library, state)).toBe(1);
+  const none = run(library, state, { type: 'folder-filter', filter: { ...filter, text: 'remote' } });
+  expect(browseEntries(library, none)).toHaveLength(0);
+  expect(browseHiddenOfflineCount(library, none)).toBe(1);
+  expect(browseHiddenOfflineCount(library, { ...none, retainedOrder: ['remote'] })).toBe(1);
+  const shown = run(library, state, { type: 'folder-filter', filter: { ...filter, playableOnly: false } });
+  expect(browseHiddenOfflineCount(library, shown)).toBe(0);
+  expect(labels(browseEntries(library, shown))).toContain('remote');
+  expect(browseHiddenOfflineCount(library, run(library, state, { type: 'search', text: 'remote' }))).toBe(0);
 });

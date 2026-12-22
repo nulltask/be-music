@@ -174,3 +174,23 @@ test('edits folder filters locally and sends only the query to global search', a
     ['folder-filter-change', null],
   ]);
 });
+
+test('reports hidden offline charts and clears only the playability condition', async () => {
+  const filter = { text: 'Song', source: 'Pack', playableOnly: true, minNotes: 15 };
+  const { screen, events } = await mount(frame({ folderFilter: filter, hiddenOfflineCount: 2, entries: [] }));
+  screen.addEventListener('folder-filter-change', (event) =>
+    events.push(['folder-filter-change', (event as CustomEvent).detail]),
+  );
+  const panel = screen.shadowRoot!.querySelector<HTMLDetailsElement>('.folder-filters')!;
+  expect(panel.querySelector('summary')!.textContent).toContain('2 hidden while offline');
+  panel.open = true;
+  const button = [...panel.querySelectorAll('button')].find((item) =>
+    item.textContent.includes('Include unplayable charts'),
+  )!;
+  button.click();
+  expect(events).toEqual([['folder-filter-change', { ...filter, playableOnly: false }]]);
+  screen.frame = frame({ folderFilter: filter, hiddenOfflineCount: 0 });
+  await screen.updateComplete;
+  expect(panel.textContent).not.toContain('hidden while offline');
+  expect(panel.textContent).not.toContain('Include unplayable charts');
+});

@@ -1343,6 +1343,22 @@ describe('the built-in screen’s categories', () => {
     expect(lr2).not.toHaveBeenCalled();
   });
 
+  it('reports offline rows in the active folder and drops the count when the filter clears', () => {
+    const remote = makeChart('Remote', 'Pack');
+    remote.availability = 'unavailable';
+    remote.unavailableReason = 'offline';
+    const local = makeChart('Local', 'Pack');
+    const { session, advance, intent } = createSession({ policy, library: makeCollection([remote, local]) });
+    session.restore({
+      folderPath: ['Library'],
+      cursors: [0, 0],
+      folderFilter: { text: '', source: 'Pack', playableOnly: true },
+    });
+    expect(advance(1).hiddenOfflineCount).toBe(1);
+    intent({ type: 'browse', command: { type: 'folder-filter', filter: undefined } });
+    expect(advance(2).hiddenOfflineCount).toBe(0);
+  });
+
   it.each(['package', 'artist', 'team'] as const)(
     'links a %s to the focused chart’s course and restores the filtered position',
     (kind) => {

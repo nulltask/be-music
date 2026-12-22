@@ -295,6 +295,14 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.browseFolder(BENCH_IN_FOLDER);
     },
   });
+  define('player-scene-model.browseHiddenOfflineCount', {
+    run: () => {
+      sceneModelAPI.browseHiddenOfflineCount(BENCH_LIBRARY, {
+        ...BENCH_IN_FOLDER,
+        folderFilter: { text: '', source: '', playableOnly: true },
+      });
+    },
+  });
   define('player-scene-model.browseEntries', {
     run: () => {
       sceneModelAPI.browseEntries(BENCH_LIBRARY, BENCH_IN_FOLDER);
