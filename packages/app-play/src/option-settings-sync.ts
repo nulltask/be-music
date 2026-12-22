@@ -1,3 +1,4 @@
+import { mergeFavoriteEdits } from './services/favorites-storage.ts';
 import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order; resets retain a durable retry marker and the server
 // retains only a version barrier, so an older request cannot recreate settings that were reset.
@@ -13,6 +14,8 @@ import { clearPlayerSettings, type PlayerStorage } from './player-storage.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const RESET_PENDING_KEY = 'be-music.settings-reset-pending';
+const BASE_KEY = 'be-music.settings-acknowledged';
+const emptyFavorites = { music: [], charts: [] };
 const REQUEST_TIMEOUT_MS = 2500;
 
 function defaultStorage(): Storage | undefined {
@@ -48,6 +51,9 @@ export class OptionSettingsSync {
   /** Persists immediately, even when the page closes before the remote debounce expires. */
   public save(document: OptionSettingsDocument): void {
     if (this.resetting) return;
+    if (currentLibraryOwner()?.startsWith('account-') && !this.base()) {
+      this.acknowledge(this.local() ?? { version: 0, updatedAt: 0, settings: {} });
+    }
     const saved = { ...document, updatedAt: this.nextTimestamp(document.updatedAt) };
     writeOptionSettings(saved, this.storage);
     if (currentLibraryOwner() === LOCAL_OWNER) return;
@@ -98,12 +104,17 @@ export class OptionSettingsSync {
         const remote = response.status === 204 ? undefined : parseOptionSettingsDocument(await response.text());
         if (remote) this.clock = Math.max(this.clock, remote.updatedAt);
         if (generation !== this.generation || this.resetting || !sameDocument(this.local(), local)) return;
-        if (remote && (!local || remote.updatedAt > local.updatedAt)) this.apply(remote);
+        if (remote?.deleted && this.base() && remote.updatedAt !== this.base()?.updatedAt) this.apply(remote);
+        else if (remote && local && !remote.deleted && this.favoritesPending && this.base()) {
+          const stored = await this.request('PUT', local);
+          if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), local))
+            this.apply(stored);
+        } else if (remote && (!local || remote.updatedAt > local.updatedAt)) this.apply(remote);
         else if (local && (!remote || local.updatedAt > remote.updatedAt)) {
           const stored = await this.request('PUT', local);
           if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), local))
             this.apply(stored);
-        }
+        } else if (remote) this.acknowledge(remote);
       } catch {
         // Offline: the immediate local copy remains authoritative for this visit.
       }
@@ -133,6 +144,40 @@ export class OptionSettingsSync {
     await this.enqueue(async () => {
       await this.retryReset(reset);
     });
+  }
+
+  private base(): OptionSettingsDocument | undefined {
+    if (!currentLibraryOwner()?.startsWith('account-')) return undefined;
+    try {
+      return parseOptionSettingsDocument(this.storage?.getItem(libraryKey(BASE_KEY)));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private acknowledge(document: OptionSettingsDocument): void {
+    if (!currentLibraryOwner()?.startsWith('account-')) return;
+    try {
+      this.storage?.setItem(
+        libraryKey(BASE_KEY),
+        JSON.stringify({ ...document, settings: { favorites: document.settings.favorites } }),
+      );
+    } catch {
+      /* Blocked storage cannot retain a checkpoint. */
+    }
+  }
+
+  public get favoritesPending(): boolean {
+    if (!currentLibraryOwner()?.startsWith('account-')) return false;
+    return (
+      JSON.stringify(this.local()?.settings.favorites ?? emptyFavorites) !==
+      JSON.stringify(this.base()?.settings.favorites ?? emptyFavorites)
+    );
+  }
+
+  public retryFavorites(): Promise<void> {
+    if (!this.resetting && this.favoritesPending) this.pending ??= this.local();
+    return this.flush();
   }
 
   private ownerHeaders(): Record<string, string> {
@@ -174,12 +219,14 @@ export class OptionSettingsSync {
     this.clock = Math.max(this.clock, document.updatedAt);
     if (document.deleted) clearPlayerSettings(this.storage);
     else writeOptionSettings(document, this.storage);
+    this.acknowledge(document);
   }
 
   private async retryReset(document = this.resetPending()): Promise<boolean> {
     if (!document) return true;
     const stored = await this.request('DELETE', document);
     if (!stored?.deleted) return false;
+    this.acknowledge(stored);
     const local = this.local();
     if (local && local.updatedAt > document.updatedAt) {
       // Edits made after an offline reset must remain causally newer than the acknowledged remote reset.
@@ -197,17 +244,50 @@ export class OptionSettingsSync {
   private async request(
     method: 'PUT' | 'DELETE',
     document: OptionSettingsDocument,
+    base = this.base(),
+    retry = true,
   ): Promise<OptionSettingsDocument | undefined> {
     if (currentLibraryOwner() === UNVERIFIED_OWNER || currentLibraryOwner() === LOCAL_OWNER) return undefined;
     try {
+      const owner = currentLibraryOwner();
+      const conditional = method === 'PUT' && owner?.startsWith('account-');
       const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
         method,
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/json', ...this.ownerHeaders() },
+        headers: {
+          'content-type': 'application/json',
+          ...this.ownerHeaders(),
+          ...(conditional ? { 'be-music-settings-base': String(base?.updatedAt ?? -1) } : {}),
+        },
         body: JSON.stringify(document),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         keepalive: true,
       });
+      if (owner !== currentLibraryOwner()) return undefined;
+      if (conditional && response.status === 409 && retry && !this.resetting) {
+        const read = await this.doFetch(PLAYER_SETTINGS_PATH, {
+          headers: this.ownerHeaders(),
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (!read.ok) return undefined;
+        const remote = parseOptionSettingsDocument(await read.text());
+        if (!remote || owner !== currentLibraryOwner() || this.resetting) return undefined;
+        if (remote.deleted) return remote;
+        const favorites = mergeFavoriteEdits(
+          base?.settings.favorites ?? emptyFavorites,
+          document.settings.favorites ?? base?.settings.favorites ?? emptyFavorites,
+          remote.settings.favorites ?? emptyFavorites,
+        );
+        const settings = remote.updatedAt >= document.updatedAt ? remote.settings : document.settings;
+        return this.request(
+          'PUT',
+          { version: 0, updatedAt: this.nextTimestamp(remote.updatedAt + 1), settings: { ...settings, favorites } },
+          remote,
+          false,
+        );
+      }
       if (!response.ok) return undefined;
       const stored = parseOptionSettingsDocument(await response.text());
       if (stored) this.clock = Math.max(this.clock, stored.updatedAt);

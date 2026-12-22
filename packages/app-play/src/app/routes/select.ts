@@ -36,7 +36,8 @@ import {
 } from '@be-music/player-scene-model';
 import { describeChartUnavailability } from '@be-music/player-skin-sdk';
 import { lookupCourseBestRecord } from '../../course-result.ts';
-import { readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
+import { optionSettingsSync } from '../../option-settings-sync.ts';
+import { mergeFavoriteEdits, readStoredFavorites, storeFavorites } from '../../services/favorites-storage.ts';
 import { playerLang } from '../../player-copy.ts';
 import type { OfferedEntry } from '../../services/registry-offer.ts';
 import type { TableChartChoice } from '../../services/table-charts.ts';
@@ -338,6 +339,7 @@ export class SelectRoute {
     this.recordConsequenceShown = this.optionsDialog.refreshRecordConsequence();
     // The select session plays through the audio service; its decide jingle plays out through the decide screen into
     // the play.
+    let displayedFavorites = readStoredFavorites();
     const scene = createSelectScene(kit, {
       controls: this.controls(),
       library: this.library.collection,
@@ -351,7 +353,7 @@ export class SelectRoute {
         danRanks: () => this.records.currentDanRanks(),
         replaySlots: (entry) => this.replaySlots.exists(entry),
       },
-      favorites: readStoredFavorites(),
+      favorites: displayedFavorites,
       sounds,
       audio: this.audio,
       courseMaker: this.courseMaker.maker,
@@ -359,9 +361,18 @@ export class SelectRoute {
       on: {
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
-          storeFavorites(favorites);
-          this.library.kept.noteFavorites(favorites);
+          const merged = mergeFavoriteEdits(displayedFavorites, favorites, readStoredFavorites());
+          displayedFavorites = favorites;
+          storeFavorites(merged);
+          this.library.kept.noteFavorites(merged);
           this.optionsDialog.scheduleSettingsSave();
+          if (optionSettingsSync.favoritesPending)
+            void optionSettingsSync.flush().then(() => {
+              if (optionSettingsSync.favoritesPending)
+                this.setStatus(
+                  playerLang() === 'ja' ? 'お気に入りの変更は未同期です。' : 'Favorite changes are waiting to sync.',
+                );
+            });
         },
         start: (entry, { autoPlay, replaySlot }) =>
           replaySlot !== undefined

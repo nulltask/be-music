@@ -255,3 +255,61 @@ test('local mode saves and resets without enabling or contacting online services
     setLibraryOwner(undefined);
   }
 });
+
+test('replays only offline favorite edits after another browser removes a mark', async () => {
+  setLibraryOwner('account-a');
+  try {
+    const storage = memory();
+    const initial = { ...doc(10), settings: { favorites: { music: ['m'], charts: ['a'], courses: ['c'] } } };
+    const remote = {
+      ...doc(100),
+      settings: { gauge: 'EASY', favorites: { music: ['m'], charts: ['remote'], courses: ['c'] } },
+    };
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(result(initial))
+      .mockRejectedValueOnce(new Error('offline'));
+    const first = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 20 });
+    await first.reconcile();
+    first.save({ ...doc(), settings: { favorites: { music: [], charts: ['a', 'new'], courses: ['c'] } } });
+    await first.flush();
+    expect(first.favoritesPending).toBe(true);
+    doFetch
+      .mockResolvedValueOnce(result(remote))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+      .mockResolvedValueOnce(result(remote))
+      .mockImplementationOnce(async (_url, init) => result(JSON.parse(init?.body as string)));
+    const next = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 30 });
+    await next.reconcile();
+    expect(next.favoritesPending).toBe(false);
+    expect(readStoredOptionSettings(storage)?.settings).toMatchObject({
+      gauge: 'EASY',
+      favorites: { music: [], charts: ['remote', 'new'], courses: ['c'] },
+    });
+    expect(new Headers(doFetch.mock.calls.at(-1)?.[1]?.headers).get('be-music-settings-base')).toBe('100');
+  } finally {
+    setLibraryOwner(undefined);
+  }
+});
+
+test('retries a first offline favorite when the browser reconnects and respects an intervening reset', async () => {
+  setLibraryOwner('account-a');
+  try {
+    const storage = memory();
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+      .mockResolvedValueOnce(result({ version: 0, updatedAt: 10, settings: {}, deleted: true }));
+    const sync = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 30 });
+    sync.save({ ...doc(), settings: { favorites: { music: [], charts: ['new'] } } });
+    await sync.flush();
+    expect(sync.favoritesPending).toBe(true);
+    await sync.retryFavorites();
+    expect(doFetch).toHaveBeenCalledTimes(3);
+    expect(sync.favoritesPending).toBe(false);
+    expect(readStoredOptionSettings(storage)).toBeUndefined();
+  } finally {
+    setLibraryOwner(undefined);
+  }
+});

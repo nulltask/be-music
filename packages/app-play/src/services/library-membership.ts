@@ -28,6 +28,7 @@ export class LibraryMembership {
   private readonly owner = currentLibraryOwner();
   private readonly issuer = registryOrigin(globalThis.location?.hostname ?? 'localhost');
   private revision = 0;
+  private base: Pick<Preferences, 'folders' | 'excluded'> | undefined = { folders: [], excluded: [] };
   private dirty = false;
   private edits = 0;
   private queue = Promise.resolve();
@@ -48,6 +49,14 @@ export class LibraryMembership {
       if (typeof saved.revision === 'number' && Number.isSafeInteger(saved.revision)) this.revision = saved.revision;
       this.dirty =
         saved.dirty === true || (saved.revision === undefined && (this.folders.size > 0 || this.excluded.size > 0));
+      const base = saved.base as Preferences | undefined;
+      if (
+        base &&
+        [base.folders, base.excluded].every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
+      )
+        this.base = base;
+      else if (this.revision)
+        this.base = this.dirty ? undefined : { folders: [...this.folders], excluded: [...this.excluded] };
     } catch {
       // All subscriptions retain their existing meaning when no preference can be read.
     }
@@ -154,6 +163,7 @@ export class LibraryMembership {
             excluded: [...this.excluded],
             revision: this.revision,
             dirty: this.dirty,
+            base: this.base,
           }),
         );
       } catch {
@@ -175,7 +185,7 @@ export class LibraryMembership {
     return this.queue;
   }
 
-  private async exchange(owner: string): Promise<void> {
+  private async exchange(owner: string, retry = true): Promise<void> {
     if (owner !== currentLibraryOwner()) return;
     const edits = this.edits;
     const shared = (id: string) =>
@@ -196,8 +206,8 @@ export class LibraryMembership {
       });
     const writing = this.dirty;
     let response = await send(writing);
-    // The server's newer snapshot wins a revision conflict, including a removal.
-    if (writing && response.status === 409 && owner === currentLibraryOwner()) response = await send(false);
+    const conflict = writing && response.status === 409;
+    if (conflict && owner === currentLibraryOwner()) response = await send(false);
     if (!response.ok || owner !== currentLibraryOwner()) return;
     const next = (await response.json()) as Preferences;
     if (
@@ -216,22 +226,50 @@ export class LibraryMembership {
       JSON.stringify(next.excluded) === JSON.stringify(outgoing.excluded);
     if (edits !== this.edits) {
       // Only advance the base for our own acknowledged write. A queued edit will send the latest choices.
-      if (writing && next.revision === outgoing.revision + 1 && sameChoices) {
+      if (writing && !conflict && next.revision === outgoing.revision + 1 && sameChoices) {
+        this.base = next;
         this.revision = next.revision;
         this.save();
       }
       return;
     }
+    // Replay only local changes since the last acknowledgement. Unchanged entries follow remote removals.
+    const merged =
+      conflict && this.base
+        ? {
+            folders: mergeChoices(this.base.folders, outgoing.folders, next.folders),
+            excluded: mergeChoices(this.base.excluded, outgoing.excluded, next.excluded),
+          }
+        : next;
+    this.base = next;
     this.revision = next.revision;
-    this.dirty = false;
+    this.dirty = merged.folders !== next.folders || merged.excluded !== next.excluded;
     for (const id of outgoing.folders) this.folders.delete(id);
     for (const id of outgoing.excluded) this.excluded.delete(id);
-    for (const id of next.folders) this.folders.add(id);
-    for (const id of next.excluded) this.excluded.add(id);
+    for (const id of merged.folders) this.folders.add(id);
+    for (const id of merged.excluded) this.excluded.add(id);
     this.save();
     if (!sameChoices) {
       this.list(this.catalogs);
       this.relist();
     }
+    if (this.dirty && retry) await this.exchange(owner, false);
   }
+}
+
+// A chart exclusion and an explicit inclusion represent opposite choices for one row.
+function mergeChoices(base: string[], local: string[], remote: string[]): string[] {
+  const choices = (ids: string[]) => new Map(ids.map((id) => [id.replace(/^include:/, ''), id]));
+  const before = choices(base),
+    after = choices(local),
+    result = choices(remote);
+  let changed = false;
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const value = after.get(key);
+    if (value === before.get(key) || result.get(key) !== before.get(key)) continue;
+    if (value === undefined) result.delete(key);
+    else result.set(key, value);
+    changed = true;
+  }
+  return changed ? [...result.values()] : remote;
 }
