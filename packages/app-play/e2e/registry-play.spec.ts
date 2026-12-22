@@ -16,11 +16,11 @@ const [FIRST, SECOND] = CHARTS as [(typeof CHARTS)[number], (typeof CHARTS)[numb
 /** The select screen's folder of the Registry's GRADE courses, apart from a course file's (`MY DAN`). */
 const REGISTRY_GRADE_FOLDER = 'Dan';
 
-test('Discover filters by configured level and lists reviewed, event and year folders without registering charts', async ({
+test('Discover filters by configured level and lists event and year folders without registering charts', async ({
   player,
   page,
 }) => {
-  const registry = await mockRegistry(page, { curated: true });
+  const registry = await mockRegistry(page, { eventAndYear: true });
   await player.open({ 'be-music.lang': 'en', 'be-music.bemuse-server-urls': '[]' });
   await player.waitFor((state) => state.cursor?.bar?.title === 'Packages', 'public offers');
   await page.locator('[data-service-header="settings"]').click();
@@ -36,7 +36,6 @@ test('Discover filters by configured level and lists reviewed, event and year fo
   await dialog.locator('#options-modal-close').click();
   const open = async (...path: string[]) => player.openPath(['Discover the Registry', ...path], true);
   expect((await open('Your Level')).cursor?.bar?.title).toBe(SECOND.title);
-  expect((await open('Starter')).cursor?.bar?.title).toBe(FIRST.title);
   expect((await open('Registry publication year', '2026')).cursor?.bar?.title).toBe(FIRST.title);
   await open('Events', PACKAGE_NAME);
   await player.waitFor((state) => state.cursor?.bar?.title === FIRST.title, 'event package');
