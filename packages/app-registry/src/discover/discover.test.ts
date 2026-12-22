@@ -57,7 +57,12 @@ describe('discover', () => {
     expect(page.starterEntries).toEqual([]);
     expect(page.nextCursor).toEqual(expect.any(String));
 
-    const rest = await json(await registry.request(`/v0/discover/new?cursor=${page.nextCursor}`));
+    expect(page.snapshotId).toMatch(/^[0-9a-f]{32}$/);
+    const continuation = `/v0/discover/new?cursor=${page.nextCursor}`;
+    expect((await registry.request(continuation + '&snapshotId=stale')).status).toBe(409);
+    const rest = await json(await registry.request(continuation + `&snapshotId=${page.snapshotId}`));
+    expect(rest.snapshotId).toBe(page.snapshotId);
+    expect(await json(await registry.request(continuation))).toEqual(rest);
     const titles = rest.entries.map((entry: { title: string }) => entry.title);
     const pick = rest.entries.find((entry: { releaseId: string }) => entry.releaseId === first.id);
     const selected = pick.charts[0].chartId;
@@ -171,7 +176,12 @@ describe('discover', () => {
       delete env.DISCOVERY_EVENT_PACKAGES;
     }
     await publishPackage('disc-another-unlisted', 'unlisted');
-    const rest = await json(await registry.request(`/v0/discover/packages?cursor=${page.nextCursor}`));
+    expect(page.snapshotId).toMatch(/^[0-9a-f]{32}$/);
+    const continuation = `/v0/discover/packages?cursor=${page.nextCursor}`;
+    expect((await registry.request(continuation + '&snapshotId=stale')).status).toBe(409);
+    const rest = await json(await registry.request(continuation + `&snapshotId=${page.snapshotId}`));
+    expect(rest.snapshotId).toBe(page.snapshotId);
+    expect(await json(await registry.request(continuation))).toEqual(rest);
     expect(rest.items.map((item: { id: string }) => item.id)).toEqual([first]);
     expect(rest.nextCursor).toBeNull();
     const catalog = await registry.request(new URL(page.items[0].catalogURL).pathname);

@@ -986,8 +986,8 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/bemuse/artists/:id/index.json` / `/bemuse/teams/:id/index.json` / `/bemuse/packages/:id/index.json` | 主体・PackageごとのBemuse互換カタログ                                                                                                                                     |
 | GET            | `/v0/tracks?q=&cursor=&limit=`                                                                        | 公開楽曲検索、タグ・作者・モード等で絞り込み                                                                                                                              |
 | GET            | `/v0/tracks/:trackId`                                                                                 | 公開楽曲詳細、利用可能なdistributionと譜面                                                                                                                                |
-| GET            | `/v0/discover/new?cursor=&limit=`                                                                     | 新しい公開リリースをカタログのエントリーとして新しい順に返す。プレイヤーの「Registry を探す」フォルダ用                                                                   |
-| GET            | `/v0/discover/packages?cursor=&limit=`                                                                | 公開パッケージを新しい順に、それぞれのカタログ URL 付きで返す。同じフォルダ用                                                                                             |
+| GET            | `/v0/discover/new?cursor=&limit=&snapshotId=`                                                         | 新しい公開リリースをカタログのエントリーとして新しい順に返す。プレイヤーの「Registry を探す」フォルダ用                                                                   |
+| GET            | `/v0/discover/packages?cursor=&limit=&snapshotId=`                                                    | 公開パッケージを新しい順に、それぞれのカタログ URL 付きで返す。同じフォルダ用                                                                                             |
 | POST           | `/tracks/:trackId/add-on-policy`                                                                      | 作者画面で差分の受付方法を設定する（`closed` / `approval` / `open`）                                                                                                      |
 | POST           | `/drafts/:id/add-on-policy`                                                                           | 公開済みの登録の楽曲で差分の受付方法を設定する。未公開の登録は設定（`addOnPolicy`）に持ち、公開時に楽曲へ反映する                                                         |
 | POST           | `/tracks/:trackId/add-ons/:draftId/review`                                                            | 作者画面で準備済みの差分を承認するか見送る                                                                                                                                |
@@ -1029,6 +1029,8 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | PUT            | `/v0/{releases,packages,courses,tables}/:id/visibility`                                               | 公開後の公開範囲の変更。非公開にすることも、戻すこともできる（§3.3）                                                                                                      |
 | POST           | `/v0/reports`                                                                                         | 権利侵害・不正登録等の通報                                                                                                                                                |
 | GET            | `/bemuse/index.json`                                                                                  | 公開かつ互換判定済みの楽曲カタログ                                                                                                                                        |
+
+`/v0/discover/new` と `/v0/discover/packages` は、`nextCursor` が null の最終ページを含め、各ページに公開一覧の世代を示す `snapshotId` を返します。新着と公開パッケージの世代は別々です。次のページを取得するときは、同じ一覧の `snapshotId` をそのまま `cursor` と一緒に送れます。世代やカーソルが古い場合は HTTP 409（`catalog-changed`）を返します。表示中の一覧は更新まで保持し、更新時は両パラメーターを省いて先頭ページから取得します。過去の世代は取得できません。
 
 外部ソース（Bemuse サーバ・外部カタログのURL）の登録APIは設けない。Player の Options の設定ドキュメントに保存する（§3.5）。
 
