@@ -42,6 +42,8 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
     const ja = this.matches(':lang(ja)');
     const filter = frame.folderFilter ?? { text: '', source: '', playableOnly: false };
     const playable = ja ? 'プレイ可能のみ' : 'Playable only';
+    const hidden = filter.playableOnly ? (frame.hiddenOfflineCount ?? 0) : 0;
+    const offline = ja ? `オフラインのため非表示 ${hidden} 件` : `${hidden} hidden while offline`;
     const bounds = [
       ['minBPM', ja ? '初期BPM 下限' : 'Minimum initial BPM'],
       ['maxBPM', ja ? '初期BPM 上限' : 'Maximum initial BPM'],
@@ -74,6 +76,7 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
       filter.source,
       ...bounds.map(([key, label]) => (filter[key] === undefined ? '' : label + ' ' + filter[key])),
       filter.playableOnly ? playable : '',
+      hidden > 0 ? offline : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -146,6 +149,18 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
             @change=${(e: Event) => this.emit('folder-filter-change', { ...filter, playableOnly: (e.currentTarget as HTMLInputElement).checked })}
           />${playable}</label
         >
+        ${
+          hidden > 0
+            ? html`<button
+                type="button"
+                class="btn"
+                data-size="sm"
+                @click=${() => this.emit('folder-filter-change', { ...filter, playableOnly: false })}
+              >
+                ${ja ? 'プレイ不可も表示' : 'Include unplayable charts'}
+              </button>`
+            : nothing
+        }
         <button type="button" class="btn" data-size="sm" @click=${() => this.emit('folder-filter-change', undefined)}>
           ${ja ? '条件を解除' : 'Clear filters'}
         </button>

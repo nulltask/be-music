@@ -7,10 +7,8 @@ import {
   stepReplaySlot,
 } from '@be-music/player-scene-model';
 /**
- * The select screen's behaviour, whatever family draws it: where the player is in the library, as the browse model of
- * `@be-music/player-scene-model` keeps it (`BrowseState`, changed by `reduceBrowse`, its list derived by `browseEntries`), the
- * play options and the option panels, the search, the README dialog, starting a chart or a course, and the screen's
- * sound. What the browse model leaves to the screen comes from the family's select policy (`select-policy.ts`).
+ * The select session owns browsing, options, search, the README dialog, playback and sound.
+ * Each skin family supplies its select policy (select-policy.ts).
  *
  * The sound goes through the audio service: the select BGM (ducked under the chart preview) and the preview of the
  * chart under the cursor belong to the session and stop when the screen leaves the stage; the cues and the decide
@@ -26,6 +24,7 @@ import {
   browseWantsMore,
   canStartChart,
   browseEntries,
+  browseHiddenOfflineCount,
   browseFolder,
   browseSearchError,
   browseSystemSound,
@@ -901,6 +900,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
       library: this.library,
       browse: this.browse,
+      hiddenOfflineCount: browseHiddenOfflineCount(this.browseLibrary, this.browse),
       entries,
       cursor: browseCursor(this.browse),
       revision: this.revision,
