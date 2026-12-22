@@ -278,49 +278,70 @@ export async function sourceFolders(
     { label: copy.localSources, charts: [], folders: groupChartsByFolder(local) },
     { label: copy.bemuseSources, kind: 'bemuse-server', charts: [], folders: bemuse },
     ...(local.some((chart) => chart.directoryLabel.includes('/'))
-      ? [{ label: copy.localTree, charts: [], folders: await localTree(local, signal) }]
+      ? [await localTree(copy.localTree, local, signal)]
       : []),
   ];
 }
 
 const localOrder = new Intl.Collator('ja');
 
-/** Build from relative paths without walking the filesystem or recursing through an archive's directory depth. */
-async function localTree(charts: readonly LibraryChart[], signal: AbortSignal): Promise<LibraryFolder[]> {
-  type Directory = { folder: LibraryFolder; children: Map<string, Directory>; files: LibraryChart[] };
-  const roots = new Map<string, Directory>();
-  const directories: Directory[] = [];
+interface LocalDirectory {
+  label: string;
+  children?: Map<string, LocalDirectory>;
+  files?: LibraryChart[];
+}
+
+function localFiles(label: string, charts: LibraryChart[]): LibraryFolder {
+  let notes: Map<string, string> | undefined;
+  return {
+    label,
+    charts,
+    get chartNotes() {
+      return (notes ??= new Map(charts.map((chart) => [chart.id, chart.chartPath])));
+    },
+  };
+}
+
+function localFolder(node: LocalDirectory): LibraryFolder {
+  if (!node.children) return localFiles(node.label, node.files!);
+  let folders: LibraryFolder[] | undefined;
+  return {
+    label: node.label,
+    charts: [],
+    get folders() {
+      if (!folders) {
+        folders = [...node.children!.values()].sort((a, b) => localOrder.compare(a.label, b.label)).map(localFolder);
+        // Keep charts beside subfolders reachable through ".".
+        if (node.files) folders.unshift(localFiles('.', node.files));
+        delete node.children;
+      }
+      return folders;
+    },
+  };
+}
+
+/** Index relative paths in batches. Build only the requested level when browsing. */
+async function localTree(label: string, charts: readonly LibraryChart[], signal: AbortSignal): Promise<LibraryFolder> {
+  const root: LocalDirectory = { label };
   for (const [index, chart] of charts.entries()) {
     if (index && index % SOURCE_PAGE_SIZE === 0) await yieldSourceBatch(signal);
     const parts = chart.directoryLabel.split('/').filter((part) => part && part !== '.');
     if (!parts.length) parts.push(chart.sourceLabel);
-    let children = roots;
-    let parent: Directory | undefined;
-    for (const label of parts) {
-      parent = children.get(label);
-      if (!parent) {
-        parent = { folder: { label, charts: [] }, children: new Map(), files: [] };
-        directories.push(parent);
-        children.set(label, parent);
+    let parent = root;
+    for (const part of parts) {
+      const children: Map<string, LocalDirectory> = (parent.children ??= new Map());
+      let child = children.get(part);
+      if (!child) {
+        child = { label: part };
+        children.set(part, child);
       }
-      children = parent.children;
+      parent = child;
     }
-    parent!.files.push(chart);
+    (parent.files ??= []).push(chart);
   }
-  const sorted = (children: Map<string, Directory>) =>
-    [...children.values()].map((node) => node.folder).sort((a, b) => localOrder.compare(a.label, b.label));
-  for (const [index, { folder, children, files }] of directories.entries()) {
-    if (index && index % SOURCE_PAGE_SIZE === 0) await yieldSourceBatch(signal);
-    const contents = sorted(children);
-    if (contents.length) folder.folders = contents;
-    if (!files.length) continue;
-    // A folder lists either subfolders or charts. Keep files beside subfolders reachable through ".".
-    const leaf = contents.length ? ({ label: '.', charts: files } as LibraryFolder) : folder;
-    if (leaf !== folder) contents.unshift(leaf);
-    leaf.charts = files;
-    leaf.chartNotes = new Map(files.map((chart) => [chart.id, chart.chartPath]));
-  }
-  return sorted(roots);
+  const tree = localFolder(root);
+  tree.descendantCharts = charts;
+  return tree;
 }
 
 /** The charts of the releases only tried, which the library leaves out. A catalog's row is always in it. */

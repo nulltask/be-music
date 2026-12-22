@@ -1,5 +1,11 @@
 import { playerText } from '../player-copy.ts';
-import type { LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
+import {
+  buildLibraryCategories,
+  buildLibrarySearchSections,
+  type LibraryChart,
+  type LibraryCourse,
+  type LibraryFolder,
+} from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
   composeLibraryFolders,
@@ -148,6 +154,31 @@ describe('SourceDirectory', () => {
 });
 
 describe('sourceFolders', () => {
+  test('lists and searches a deep local source without traversing its directory tree', async () => {
+    const row = chart('deep', 'Pack/' + 'sub/'.repeat(12000) + 'Track');
+    const sources = await sourceFolders([row], [], copy);
+    const input = { sources, charts: [], favorites: { music: [], charts: [] } };
+    expect(buildLibraryCategories(input).some((folder) => folder.kind === 'origins')).toBe(true);
+    expect(buildLibrarySearchSections(input).external).toEqual([row]);
+  });
+
+  test('caches each local listing and reads path notes only for the requested leaf', async () => {
+    const row = chart('z', 'Pack/Z');
+    const path = vi.fn(() => 'Pack/Z/z.bms');
+    Object.defineProperty(row, 'chartPath', { get: path });
+    const [, , tree] = await sourceFolders([row, chart('a', 'Pack/A')], [], copy);
+    path.mockClear();
+    const pack = tree!.folders![0]!;
+    expect(labels(pack.folders)).toEqual(['A', 'Z']);
+    expect(pack.folders).toBe(pack.folders);
+    expect(pack.folders![0]!.chartNotes!.get('a')).toBe('Pack/A/a.bms');
+    expect(path).not.toHaveBeenCalled();
+    const leaf = pack.folders![1]!;
+    expect(leaf.chartNotes!.get('z')).toBe('Pack/Z/z.bms');
+    expect(leaf.chartNotes).toBe(leaf.chartNotes);
+    expect(path).toHaveBeenCalledTimes(1);
+  });
+
   test('keeps nested paths and files alongside subfolders in local sources', async () => {
     const root = chart('one', 'Pack');
     const nested = chart('two', 'Pack/Group/Track');

@@ -141,6 +141,8 @@ export interface LibraryFolder {
   courses?: readonly LibraryCourse[];
   /** A folder of folders lists these folder bars instead of charts or courses, each opened as a root folder is. */
   folders?: readonly LibraryFolder[];
+  /** All charts below a chart-only tree, so listing and search can skip opening its subfolders. */
+  descendantCharts?: readonly LibraryChart[];
 }
 
 /** One stage of a course in the library: the local chart it resolved to, if any. */
