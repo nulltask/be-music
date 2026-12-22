@@ -6,6 +6,7 @@ import { quickPlayOptions } from '../select-play-options.ts';
 import { haloDecideSkin } from './decide.ts';
 import { fieldPose, HaloField } from './field.ts';
 import { fitLabel } from './labels.ts';
+import { COLOR_SCHEME_SETTING, haloPalette } from './palette.ts';
 import { haloBreadcrumb, haloOrbit, haloSelectSkin } from './select.ts';
 
 vi.mock('../../pixi-kit/index.ts', async (original) => ({
@@ -35,6 +36,18 @@ const chart = {
 } as unknown as LibraryChart;
 
 describe('Halo', () => {
+  it('uses the original mint and gold for old or invalid settings and resolves a distinct palette per choice', () => {
+    const original = haloPalette({ colorScheme: COLOR_SCHEME_SETTING.default });
+    expect(original).toMatchObject({ primary: 0x66f5d2, secondary: 0xffcf86 });
+    expect(haloPalette({})).toBe(original);
+    for (const colorScheme of ['unknown', 'constructor', true]) {
+      expect(haloPalette({ colorScheme })).toBe(original);
+    }
+    const palettes = COLOR_SCHEME_SETTING.options.map(({ value }) => haloPalette({ colorScheme: value }));
+    expect(new Set(palettes.map((palette) => palette.primary)).size).toBe(4);
+    expect(new Set(palettes.map((palette) => palette.base)).size).toBe(4);
+  });
+
   it('ends a long stationary title with an ellipsis without splitting a combining mark', () => {
     const measure = (value: string) => value.length;
     expect(fitLabel('Halo', 4, measure)).toBe('Halo');
@@ -115,7 +128,11 @@ describe('Halo', () => {
     const { cx, cy, radius } = haloOrbit(width, height, 1);
     expect([cx, cy]).toEqual([width / 2, height / 2]);
     renderer.tick(haloSelectSkin.outroMs!, chart, 0);
-    expect(update.mock.lastCall?.slice(5)).toEqual([cx, cy, radius]);
+    expect(update.mock.lastCall?.slice(5)).toEqual([cx, cy, radius, haloPalette()]);
+    const settings = { colorScheme: 'sakura' };
+    collectHitAreas(() => renderer.render({ ...frame, settings, layer: new Container() }));
+    renderer.tick(haloSelectSkin.outroMs!, chart, 0);
+    expect(update.mock.lastCall?.slice(5)).toEqual([cx, cy, radius, haloPalette(settings)]);
     renderer.dispose();
     const backdrop = new Container();
     haloDecideSkin.render({
@@ -130,9 +147,9 @@ describe('Halo', () => {
       elapsedMs: 0,
       playOptions: DEFAULT_PLAY_OPTIONS,
       audio: undefined,
-      settings: {},
+      settings,
     });
-    expect(update.mock.lastCall?.slice(5)).toEqual([cx, cy, radius]);
+    expect(update.mock.lastCall?.slice(5)).toEqual([cx, cy, radius, haloPalette(settings)]);
     backdrop.destroy({ children: true });
     update.mockRestore();
   });

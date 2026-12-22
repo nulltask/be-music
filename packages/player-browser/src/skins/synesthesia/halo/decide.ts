@@ -1,9 +1,9 @@
+import { haloPalette, PEARL } from './palette.ts';
 import { easeOutCubic, formatPlayVariantLabel, resolveDifficultyName, stageProgress } from '@be-music/player-skin-sdk';
 import { type Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { addSkinText, type PixiDecideSkin } from '../../pixi-kit/index.ts';
 import { SYN_DISPLAY_FONT, SYN_TEXT_FONT } from '../style.ts';
 import { HaloField } from './field.ts';
-import { BASE, GOLD, MINT, PEARL } from './palette.ts';
 import { haloOrbit } from './select.ts';
 
 const DURATION = 1500;
@@ -12,6 +12,7 @@ const fields = new WeakMap<Container, { field: HaloField; image: Sprite }>();
 export const haloDecideSkin: PixiDecideSkin = {
   durationMs: DURATION,
   render(frame) {
+    const colors = haloPalette(frame.settings);
     const { layer, backdrop, chart, elapsedMs, effects, designWidth: width, designHeight: height } = frame;
     let state = fields.get(backdrop);
     if (!state) {
@@ -24,7 +25,7 @@ export const haloDecideSkin: PixiDecideSkin = {
     const { cx, cy, radius } = haloOrbit(width, height, 1);
     const reveal = effects === 'off' ? 1 : easeOutCubic(stageProgress(elapsedMs, 0, 340));
     const dark = effects === 'off' ? 0 : stageProgress(elapsedMs, DURATION - 240, 240);
-    field.update(width, height, frame.nowMs / 1000, 1 - reveal, effects, cx, cy, radius);
+    field.update(width, height, frame.nowMs / 1000, 1 - reveal, effects, cx, cy, radius, colors);
     const art = frame.chartImage(chart, 'stageFile');
     if (art && image.texture === Texture.EMPTY) {
       const texture = Texture.from(art);
@@ -41,9 +42,9 @@ export const haloDecideSkin: PixiDecideSkin = {
       fontFamily: SYN_TEXT_FONT,
       weight: '500',
       maxWidth: width - 60,
-      dropShadow: { color: BASE, distance: 0, blur: 6 },
+      dropShadow: { color: colors.base, distance: 0, blur: 6 },
     } as const;
-    addSkinText(layer, chart.genre ?? '', cx, cy - 57, { ...style, size: 12, fill: MINT, letterSpacing: 2 });
+    addSkinText(layer, chart.genre ?? '', cx, cy - 57, { ...style, size: 12, fill: colors.primary, letterSpacing: 2 });
     addSkinText(layer, chart.title, cx, cy - 17 + (1 - reveal) * 12, { ...style, size: 28, fill: PEARL });
     addSkinText(layer, chart.artist ?? '', cx, cy + 21, { ...style, size: 15, fill: 0xdae9fa });
     const facts = [formatPlayVariantLabel(chart), resolveDifficultyName(chart), `LV ${chart.playLevel ?? '—'}`];
@@ -51,7 +52,7 @@ export const haloDecideSkin: PixiDecideSkin = {
       ...style,
       fontFamily: SYN_DISPLAY_FONT,
       size: 11,
-      fill: GOLD,
+      fill: colors.secondary,
       letterSpacing: 1,
     });
     if (dark) layer.addChild(new Graphics().rect(0, 0, width, height).fill({ color: 0, alpha: dark }));

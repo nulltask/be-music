@@ -421,7 +421,9 @@ theme file なしで select、gameplay、result の表示を提供します。
 この family はすべての画面を Be-Music Skin （公開パッケージ `@be-music/player-skin-sdk` 上に書かれたコード定義のスキン）で描きます。
 スキンの作り方は [Be-Music Skin の作り方](./be-music-skin.ja.md) を参照してください。
 
-**Halo**（ID は `halo`、エクスポート名は `haloSkin`）のステージは、既定の **Synesthesia** と同じです。選曲・決定・リザルト画面では、ミントグリーンと金色の粒子が輪を描きます。選曲画面ではフォーカスを移したりポインターを重ねたりした項目が光ります。クイックオプションは左右の矢印で変更でき、値をタップすると初期値に戻ります。プレイ中はノートを叩くたびに粒子が弾けます。リザルト画面ではグラフを隠さないように、リプレイスロットをステージの下に折りたたんで表示します。演出の強さは **Skin effects** で Full・Reduced・Off から選べます。
+**Halo**（ID は `halo`、エクスポート名は `haloSkin`）のステージは、既定の **Synesthesia** と同じです。選曲・決定・リザルト画面では、粒子が輪を描きます。選曲画面ではフォーカスを移したりポインターを重ねたりした項目が光ります。クイックオプションは左右の矢印で変更でき、値をタップすると初期値に戻ります。プレイ中はノートを叩くたびに粒子が弾けます。リザルト画面ではグラフを隠さないように、リプレイスロットをステージの下に折りたたんで表示します。演出の強さは **Skin effects** で Full・Reduced・Off から選べます。
+
+Halo を選ぶと、**スキン → 内蔵 → スキンの設定 → カラースキーム** で **Mint & Gold**（既定）、**Ember**、**Sakura**、**Glacier** から配色を選べます。選んだ配色は Halo の設定として保存され、背景、粒子、操作ボタン、キービーム、HUD、リザルトのグラフに反映されます。ノートと地雷の色は変わりません。
 
 プレイ画面（`createPlayScene`、[プレイ画面](./player-browser-scenes.ja.md#プレイ画面)）は、LR2 のプレイ画面とプレイのセッション（engine、audio bus、input）と共通のプレイフィールド・BGA renderer を共有し、クロームは Be-Music Skin が描きます。
 LR2 のプレイビューは Be-Music の renderer を import せず、LR2 skin rendering は parse 済み `.lr2skin` data に紐づいたままです。

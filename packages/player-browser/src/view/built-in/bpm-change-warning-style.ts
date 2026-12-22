@@ -1,6 +1,6 @@
 import { DEFAULT_TEXT_FONT } from '@be-music/player-skin-sdk';
 import { ACCENT, DANGER, FONT, PANEL } from '../../skins/plain/theme.ts';
-import { BLUE, CORAL, GLASS } from '../../skins/synesthesia/halo/palette.ts';
+import { CORAL, MINT_GOLD } from '../../skins/synesthesia/halo/palette.ts';
 import { SYN_CYAN, SYN_DISPLAY_FONT, SYN_GLASS, SYN_MAGENTA } from '../../skins/synesthesia/style.ts';
 import { DEFAULT_BPM_CHANGE_WARNING_STYLE, type BPMChangeWarningStyle } from '../shared/bpm-change-warning.ts';
 
@@ -14,9 +14,9 @@ const STYLES: Readonly<Record<string, BPMChangeWarningStyle>> = {
     fontFamily: SYN_DISPLAY_FONT,
     fontWeight: '500',
     letterSpacing: 0.05,
-    rising: BLUE,
+    rising: MINT_GOLD.accent,
     falling: CORAL,
-    background: GLASS,
+    background: MINT_GOLD.panel,
     backgroundAlpha: 0.9,
     borderWidth: 0.06,
     radius: 0.3,

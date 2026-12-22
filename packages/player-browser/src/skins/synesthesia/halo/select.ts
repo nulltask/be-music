@@ -1,3 +1,4 @@
+import { haloPalette, PEARL, DIM as MUTED } from './palette.ts';
 import {
   audioDrive,
   browseEntryBadge,
@@ -38,7 +39,6 @@ import { drawRivalLamp, focusedScoreboard } from '../select-record.ts';
 import { SYN_DISPLAY_FONT, SYN_TEXT_FONT } from '../style.ts';
 import { HaloField } from './field.ts';
 import { stationaryLabel } from './labels.ts';
-import { MINT, GOLD, PEARL, DIM as MUTED, GLASS as PANEL } from './palette.ts';
 
 const FIGURE = { fontFamily: SYN_DISPLAY_FONT, letterSpacing: 0.7 } as const;
 // These controls can be drawn before the web fonts arrive. Pixi caches text widths by style, so use a
@@ -116,6 +116,7 @@ class HaloSelect implements PixiSelectRenderer {
   private readonly hover = new Graphics();
   private readonly targets: Target[] = [];
   private artwork: { image: ImageBitmap; texture: Texture } | undefined;
+  private colors = haloPalette();
   private width = 854;
   private height = 480;
   private effects: PixiSelectFrame['effects'] = 'full';
@@ -130,6 +131,7 @@ class HaloSelect implements PixiSelectRenderer {
 
   render(frame: PixiSelectFrame): boolean {
     const { designWidth: width, designHeight: height, layer, effects } = frame;
+    this.colors = haloPalette(frame.settings);
     this.width = width;
     this.height = height;
     this.effects = effects;
@@ -147,8 +149,8 @@ class HaloSelect implements PixiSelectRenderer {
     const searchH = tall ? 38 : 32;
 
     // An orbital mark and the current path, kept clear of the native search input.
-    chrome.circle(28, 23, 9).stroke({ color: MINT, width: 1.7 });
-    chrome.circle(34, 16, 3).fill(GOLD);
+    chrome.circle(28, 23, 9).stroke({ color: this.colors.primary, width: 1.7 });
+    chrome.circle(34, 16, 3).fill(this.colors.secondary);
     // Draw the wordmark with the orbital mark's stroke, independent of web font loading.
     chrome
       .moveTo(47, 17)
@@ -167,21 +169,21 @@ class HaloSelect implements PixiSelectRenderer {
       .lineTo(93, 29)
       .circle(106, 23, 6.2)
       .stroke({ color: PEARL, width: 1.8, cap: 'round', join: 'round' });
-    text(layer, 'MUSIC SELECT', 130, 23, 9, MINT, { ...CONTROL, letterSpacing: 2 });
+    text(layer, 'MUSIC SELECT', 130, 23, 9, this.colors.primary, { ...CONTROL, letterSpacing: 2 });
     const path = haloBreadcrumb(frame);
     text(layer, path, width - 16, 22, 11, PEARL, { ...RIGHT, maxWidth: tall ? 210 : w * 0.48 });
     if (!tall) text(layer, shownText(copy, frame, frame.entries.length), x, 22, 10, MUTED, { maxWidth: w * 0.47 });
 
     chrome
       .roundRect(x, searchY, w, searchH, 9)
-      .fill(PANEL)
-      .stroke({ color: MINT, alpha: frame.searchEditing ? 1 : 0.23, width: 1 });
+      .fill(this.colors.panel)
+      .stroke({ color: this.colors.primary, alpha: frame.searchEditing ? 1 : 0.23, width: 1 });
     const lensY = searchY + searchH / 2;
     chrome
       .circle(x + 16, lensY - 1, 5)
       .moveTo(x + 20, lensY + 3)
       .lineTo(x + 24, lensY + 7)
-      .stroke({ color: MINT, width: 1.6, cap: 'round' });
+      .stroke({ color: this.colors.primary, width: 1.6, cap: 'round' });
     if (!frame.searchEditing) {
       text(
         layer,
@@ -254,21 +256,33 @@ class HaloSelect implements PixiSelectRenderer {
     } else if (chart) {
       text(layer, 'LEVEL', cx, orbit.cy - 24, 8, MUTED, { ...FIGURE, ...CENTER, letterSpacing: 2 });
       text(layer, String(chart.playLevel ?? '—'), cx, orbit.cy, 26, PEARL, { ...FIGURE, ...CENTER, maxWidth: 72 });
-      text(layer, resolveDifficultyName(chart) ?? formatPlayVariantLabel(chart), cx, orbit.cy + 25, 9, GOLD, {
-        ...FIGURE,
-        ...CENTER,
-        maxWidth: 80,
-      });
+      text(
+        layer,
+        resolveDifficultyName(chart) ?? formatPlayVariantLabel(chart),
+        cx,
+        orbit.cy + 25,
+        9,
+        this.colors.secondary,
+        {
+          ...FIGURE,
+          ...CENTER,
+          maxWidth: 80,
+        },
+      );
     } else {
       const icon = new Graphics();
       if (entry && entry.kind !== 'chart') drawSelectEntryIcon(icon, entry, 0, 0);
-      else icon.circle(0, 0, 6).stroke({ color: MINT, width: 1 });
+      else icon.circle(0, 0, 6).stroke({ color: this.colors.primary, width: 1 });
       icon.position.set(cx, orbit.cy);
       icon.scale.set(2.3);
       layer.addChild(icon);
     }
     const genre = chart?.genre || (course ? 'COURSE' : folder ? copy.library : '');
-    text(layer, genre.toUpperCase(), cx, base, 10, MINT, { ...center, letterSpacing: 2 });
+    text(layer, genre.toUpperCase(), cx, base, 10, this.colors.primary, {
+      ...center,
+      letterSpacing: 2,
+      stroke: this.colors.outline,
+    });
     text(layer, title, cx, base + 23, tall ? 22 : 20, PEARL, center);
     text(layer, artist, cx, base + 46, 12, obstacle ? 0xff9b9b : MUTED, center);
     if (frame.hasReadme && chart) {
@@ -295,7 +309,15 @@ class HaloSelect implements PixiSelectRenderer {
             `${summary.maxCombo ?? '—'} COMBO`,
           ]
         : ['NO PLAY'];
-      text(layer, record.filter(Boolean).join('   ·   '), cx, base + 90, 10, summary ? GOLD : MUTED, center);
+      text(
+        layer,
+        record.filter(Boolean).join('   ·   '),
+        cx,
+        base + 90,
+        10,
+        summary ? this.colors.secondary : MUTED,
+        center,
+      );
       const standing = [board?.rivalName, board?.rivalScore, board?.standing, board?.clearRate].filter(Boolean);
       if (standing.length) text(layer, standing.join('  '), cx, base + 107, 9, MUTED, center);
       const enabled = canStartFocusedEntry({ chart, course });
@@ -364,8 +386,11 @@ class HaloSelect implements PixiSelectRenderer {
     if (disabled) row.alpha *= 0.52;
     const g = row.addChild(new Graphics());
     const mid = h / 2;
-    g.roundRect(0, 2, w, h - 4, 8).fill({ color: active ? 0x123e46 : PANEL, alpha: active ? 1 : 0.84 });
-    if (active) g.roundRect(0, 2, w, h - 4, 8).stroke({ color: MINT, width: 1.1 });
+    g.roundRect(0, 2, w, h - 4, 8).fill({
+      color: active ? this.colors.selected : this.colors.panel,
+      alpha: active ? 1 : 0.84,
+    });
+    if (active) g.roundRect(0, 2, w, h - 4, 8).stroke({ color: this.colors.primary, width: 1.1 });
     const record = chart
       ? frame.chartBestRecord(chart)
       : entry.kind === 'course'
@@ -374,8 +399,12 @@ class HaloSelect implements PixiSelectRenderer {
     if (record?.lamp) g.roundRect(3, 8, 3, h - 16, 1.5).fill(CLEAR_LAMP_COLORS[record.lamp]);
     drawRivalLamp(g, frame, entry, 8, 5, h - 10);
     if (entry.kind === 'chart') {
-      g.circle(26, mid, 11).fill({ color: active ? MINT : 0x234055, alpha: active ? 1 : 0.7 });
-      text(row, browseEntryBadge(entry), 26, mid, 10, active ? PANEL : PEARL, { ...FIGURE, ...CENTER, maxWidth: 18 });
+      g.circle(26, mid, 11).fill({ color: active ? this.colors.primary : this.colors.badge, alpha: active ? 1 : 0.7 });
+      text(row, browseEntryBadge(entry), 26, mid, 10, active ? this.colors.panel : PEARL, {
+        ...FIGURE,
+        ...CENTER,
+        maxWidth: 18,
+      });
     } else drawSelectEntryIcon(g, entry, 25, mid);
     const left = drawSelectEntryMark(g, row, entry, 48, mid, 1);
     const facts = chart && resolveChartRowFacts(chart);
@@ -391,21 +420,24 @@ class HaloSelect implements PixiSelectRenderer {
         left,
         mid + 8,
         9.5,
-        active ? 0xb7e5df : MUTED,
+        active ? this.colors.subtitle : MUTED,
         fit,
       );
     const meta = { ...FIGURE, ...RIGHT, marquee: active };
     if (facts) {
-      text(row, `${facts.bpm} BPM`, w - 13, mid - 7, 10, active ? MINT : PEARL, { ...meta, maxWidth: 91 });
+      text(row, `${facts.bpm} BPM`, w - 13, mid - 7, 10, active ? this.colors.primary : PEARL, {
+        ...meta,
+        maxWidth: 91,
+      });
       text(row, `${facts.notes} NOTES   ${facts.length}`, w - 13, mid + 8, 8.5, MUTED, { ...meta, maxWidth: 126 });
-      text(row, facts.tags.join(' '), w - 110, mid - 7, 8, GOLD, { ...meta, maxWidth: 34 });
+      text(row, facts.tags.join(' '), w - 110, mid - 7, 8, this.colors.secondary, { ...meta, maxWidth: 34 });
     } else {
       text(row, browseEntryCount(entry, frame.lang) ?? '', w - 33, mid, 10, MUTED, { ...RIGHT, maxWidth: 104 });
       if (!disabled)
         g.moveTo(w - 19, mid - 4)
           .lineTo(w - 15, mid)
           .lineTo(w - 19, mid + 4)
-          .stroke({ color: MINT, width: 1.4 });
+          .stroke({ color: this.colors.primary, width: 1.4 });
     }
   }
 
@@ -422,10 +454,10 @@ class HaloSelect implements PixiSelectRenderer {
   ): void {
     const lit = primary && action;
     g.roundRect(x, y, w, h, 10)
-      .fill(lit ? MINT : PANEL)
-      .stroke({ color: MINT, alpha: action ? 0.36 : 0.08, width: 1 });
-    if (lit) g.poly([x + 17, y + h / 2 - 6, x + 26, y + h / 2, x + 17, y + h / 2 + 6]).fill(PANEL);
-    text(frame.layer, label, x + w / 2 + (lit ? 7 : 0), y + h / 2, primary ? 13 : 9, lit ? PANEL : PEARL, {
+      .fill(lit ? this.colors.primary : this.colors.panel)
+      .stroke({ color: this.colors.primary, alpha: action ? 0.36 : 0.08, width: 1 });
+    if (lit) g.poly([x + 17, y + h / 2 - 6, x + 26, y + h / 2, x + 17, y + h / 2 + 6]).fill(this.colors.panel);
+    text(frame.layer, label, x + w / 2 + (lit ? 7 : 0), y + h / 2, primary ? 13 : 9, lit ? this.colors.panel : PEARL, {
       ...FIGURE,
       ...CENTER,
       alpha: action ? 1 : 0.38,
@@ -447,7 +479,7 @@ class HaloSelect implements PixiSelectRenderer {
       const x = 16 + (i % columns) * (w + 6);
       const y = this.height - (tall ? 94 : 43) + Math.floor(i / columns) * (h + 5);
       const mid = x + w / 2;
-      g.roundRect(x, y, w, h, 7).fill(0x102335);
+      g.roundRect(x, y, w, h, 7).fill(this.colors.control);
       text(frame.layer, label, mid, y + h * 0.29, 8, MUTED, { ...CONTROL, ...CENTER, maxWidth: w - 14 });
       text(frame.layer, value, mid, y + h * 0.69, 10, step ? PEARL : MUTED, {
         fontFamily: CONTROL.fontFamily,
@@ -457,7 +489,7 @@ class HaloSelect implements PixiSelectRenderer {
       if (!step || !reset) return;
       for (const direction of [-1, 1] as const) {
         const edge = direction === -1 ? x : x + w - side;
-        text(frame.layer, direction === -1 ? '‹' : '›', edge + side / 2, y + h / 2, 16, MINT, CENTER);
+        text(frame.layer, direction === -1 ? '‹' : '›', edge + side / 2, y + h / 2, 16, this.colors.primary, CENTER);
         this.targets.push({ x: edge, y, w: side, h });
         addHitArea(edge, y, side, h, 'pointer', () => step(direction));
       }
@@ -489,7 +521,17 @@ class HaloSelect implements PixiSelectRenderer {
       this.selection.scale.x = 1 - 0.012 * snap;
       this.selection.x = (this.height > this.width ? TALL : WIDE).listX + 5 * snap;
     }
-    this.field.update(this.width, this.height, now / 1000, Math.max(snap, this.level), this.effects, cx, cy, radius);
+    this.field.update(
+      this.width,
+      this.height,
+      now / 1000,
+      Math.max(snap, this.level),
+      this.effects,
+      cx,
+      cy,
+      radius,
+      this.colors,
+    );
     this.hover.clear();
     if (pointer && launchAt === undefined) {
       const target = this.targets.find(
@@ -500,7 +542,7 @@ class HaloSelect implements PixiSelectRenderer {
         this.hover
           .roundRect(x, y, w, h, 7)
           .fill({ color: PEARL, alpha: 0.1 })
-          .stroke({ color: MINT, width: 1, alpha: 0.52 });
+          .stroke({ color: this.colors.primary, width: 1, alpha: 0.52 });
       }
     }
   }

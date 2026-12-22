@@ -426,7 +426,9 @@ files.
 The family draws every screen through a Be-Music Skin, a code-defined skin built on the public
 `@be-music/player-skin-sdk` package. See [Writing a Be-Music Skin](./be-music-skin.md) to make one.
 
-**Halo** (`halo`, exported as `haloSkin`) uses the same stages as **Synesthesia**, which remains the default. Mint and gold particles flow in a ring on the select, decide and result screens. On select, controls light up on focus or hover. Use the arrows to adjust a quick option or tap its value to reset it. During play, particles burst on each hit. On the result screen, the replay slots start collapsed below the stage to keep the graphs visible. **Skin effects** sets the animation level to Full, Reduced or Off.
+**Halo** (`halo`, exported as `haloSkin`) uses the same stages as **Synesthesia**, which remains the default. Particles flow in a ring on the select, decide and result screens. On select, controls light up on focus or hover. Use the arrows to adjust a quick option or tap its value to reset it. During play, particles burst on each hit. On the result screen, the replay slots start collapsed below the stage to keep the graphs visible. **Skin effects** sets the animation level to Full, Reduced or Off.
+
+With Halo selected, open **Skin → Built-in → Skin settings → Color scheme** and choose **Mint & Gold** (default), **Ember**, **Sakura** or **Glacier**. The player remembers the choice for Halo. It changes the backgrounds, particles, controls, key lights, HUD and result graphs while keeping note and mine colours fixed.
 
 The play screen (`createPlayScene`, [The play screen](./player-browser-scenes.md#the-play-screen)) shares the play session (the engine, the
 audio bus and the input) and the shared playfield and BGA renderer with the LR2 play screen; the Be-Music Skin draws

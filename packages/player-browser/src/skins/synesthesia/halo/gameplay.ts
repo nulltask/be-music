@@ -1,3 +1,4 @@
+import { MINT_GOLD, CORAL, DIM, PEARL, type HaloPalette } from './palette.ts';
 import {
   audioDrive,
   clamp,
@@ -29,7 +30,6 @@ import { HIT_MS, renderBombs } from './game-bursts.ts';
 import { cabinetHUD } from './game-cabinet.ts';
 import { GameHUD, count, ruleset, speed, tally, type Runtime, type Rect } from './game-hud.ts';
 import { renderLanes, renderLongNote, renderMine, renderNote } from './game-lanes.ts';
-import { BASE, BLUE, CORAL, DIM, GOLD, MINT, PEARL } from './palette.ts';
 
 export const haloGameplay: PixiSkinDefinition['gameplay'] = {
   renderChrome,
@@ -43,15 +43,26 @@ export const haloGameplay: PixiSkinDefinition['gameplay'] = {
     fontFamily: 'Orbitron',
     fontWeight: '500',
     fontSize: 11,
-    colors: { bpm: GOLD, stop: CORAL, scroll: BLUE, speed: MINT },
+    colors: { bpm: MINT_GOLD.secondary, stop: CORAL, scroll: MINT_GOLD.accent, speed: MINT_GOLD.primary },
   },
-  laneCover: { color: BASE, stripeColor: BLUE, stripeAlpha: 0.08, edgeColor: MINT, edgeAlpha: 0.72 },
+  laneCover: {
+    color: MINT_GOLD.base,
+    stripeColor: MINT_GOLD.accent,
+    stripeAlpha: 0.08,
+    edgeColor: MINT_GOLD.primary,
+    edgeAlpha: 0.72,
+  },
 };
 
 const fields = new WeakMap<Container, HaloField>();
 
 /** The monitor is a transparent window onto the host's BGA. Without video the field fills the window itself. */
-function backdrop({ layer, layerPool, runtime, layout }: PixiChromeContext, bottom: number, frame?: Rect): void {
+function backdrop(
+  colors: HaloPalette,
+  { layer, layerPool, runtime, layout }: PixiChromeContext,
+  bottom: number,
+  frame?: Rect,
+): void {
   const {
     bga,
     stage: { width, height },
@@ -61,8 +72,12 @@ function backdrop({ layer, layerPool, runtime, layout }: PixiChromeContext, bott
   let field = fields.get(layer);
   if (runtime.hasBGA && bga) {
     if (field) field.view.visible = false;
-    g.rect(0, 0, width, height).fill(BASE).rect(bga.x, bga.y, bga.w, bga.h).cut();
-    g.roundRect(bga.x - 1.5, bga.y - 1.5, bga.w + 3, bga.h + 3, 3).stroke({ color: MINT, alpha: 0.52, width: 1 });
+    g.rect(0, 0, width, height).fill(colors.base).rect(bga.x, bga.y, bga.w, bga.h).cut();
+    g.roundRect(bga.x - 1.5, bga.y - 1.5, bga.w + 3, bga.h + 3, 3).stroke({
+      color: colors.primary,
+      alpha: 0.52,
+      width: 1,
+    });
   } else {
     if (!field) {
       field = new HaloField();
@@ -82,18 +97,18 @@ function backdrop({ layer, layerPool, runtime, layout }: PixiChromeContext, bott
     const cy = bga ? bga.y + bga.h / 2 : height * 0.42;
     const radius = bga ? Math.min(bga.w, bga.h) * 0.32 : height * 0.41;
     field.view.visible = true;
-    field.update(width, height, now / 1000, energy, runtime.effects ?? 'full', cx, cy, radius);
+    field.update(width, height, now / 1000, energy, runtime.effects ?? 'full', cx, cy, radius, colors);
     if (bga) {
-      g.circle(cx, cy, radius * 0.56).stroke({ width: 0.7, color: MINT, alpha: 0.28 });
-      g.circle(cx, cy, radius * 0.48).stroke({ width: 0.7, color: BLUE, alpha: 0.21 });
+      g.circle(cx, cy, radius * 0.56).stroke({ width: 0.7, color: colors.primary, alpha: 0.28 });
+      g.circle(cx, cy, radius * 0.48).stroke({ width: 0.7, color: colors.accent, alpha: 0.21 });
       g.circle(cx, cy, 2).fill(PEARL);
     }
   }
   const top = Math.max(0.5, playfield.top - 2);
   for (const { cx, half } of resolveMomentLanes(layout, 0)) {
     g.roundRect(frame?.x ?? cx - half - 4, top, frame?.w ?? half * 2 + 8, bottom - top, 4)
-      .fill({ color: BASE, alpha: 0.96 })
-      .stroke({ color: MINT, alpha: 0.44, width: 0.9 });
+      .fill({ color: colors.base, alpha: 0.96 })
+      .stroke({ color: colors.primary, alpha: 0.44, width: 0.9 });
   }
 }
 
@@ -103,27 +118,30 @@ function renderChrome(context: PixiChromeContext): void {
   const portrait = layout.orientation === 'portrait';
   const cabinet = !portrait && layout.mode !== 'touch' ? resolveCabinetLayout(layout) : undefined;
   const single = cabinet && !playfield.sides['2P'] ? cabinet : undefined;
+  const hud = new GameHUD(context);
   backdrop(
+    hud.colors,
     context,
     portrait ? stage.height : cabinet ? cabinet.keys.y + cabinet.keys.h + 4 : playfield.judgementY + 16,
     single?.gauge,
   );
-  const hud = new GameHUD(context);
   if (single)
-    hud.g.rect(single.gauge.x + 3, Math.max(0, playfield.top), single.gauge.w - 6, 1).fill({ color: MINT, alpha: 0.5 });
+    hud.g
+      .rect(single.gauge.x + 3, Math.max(0, playfield.top), single.gauge.w - 6, 1)
+      .fill({ color: hud.colors.primary, alpha: 0.5 });
   if (cabinet) cabinetHUD(hud, cabinet, layout, runtime);
   else mobileHUD(hud, layout, runtime);
   if (bga && !runtime.hasBGA) {
     const cx = bga.x + bga.w / 2;
     const cy = bga.y + bga.h - 8;
-    hud.g.roundRect(cx - 47, cy - 7, 94, 14, 7).fill({ color: BASE, alpha: 0.86 });
+    hud.g.roundRect(cx - 47, cy - 7, 94, 14, 7).fill({ color: hud.colors.base, alpha: 0.86 });
     hud.text('SOUND ONLY', cx, cy, { anchorX: 0.5, letterSpacing: 2.7, size: 8 });
   }
   const progress = clamp(runtime.progressRatio ?? 0, 0, 1);
   const x = single ? (layout.playSide === '2P' ? single.gauge.x + single.gauge.w : single.gauge.x) : playfield.left - 4;
   const y = playfield.top + (playfield.judgementY - playfield.top) * progress;
-  hud.g.rect(x - 0.7, playfield.top, 1.4, y - playfield.top).fill(MINT);
-  hud.g.circle(x, y, 3.5).fill(BASE).stroke({ color: MINT, width: 1 });
+  hud.g.rect(x - 0.7, playfield.top, 1.4, y - playfield.top).fill(hud.colors.primary);
+  hud.g.circle(x, y, 3.5).fill(hud.colors.base).stroke({ color: hud.colors.primary, width: 1 });
   hud.g.circle(x, y, 1.5).fill(PEARL);
   const { top, judgementY } = playfield;
   const wordY = resolveJudgeWordY(portrait ? Math.round(top + (judgementY - top) * 0.58) : 236, playfield);
@@ -131,8 +149,9 @@ function renderChrome(context: PixiChromeContext): void {
     for (const { cx, half, wordY: cy } of resolveMomentLanes(layout, wordY)) {
       const w = Math.min(160, half * 1.6);
       hud.text(LOADING_WORD, cx, cy - 48, { anchorX: 0.5, fill: PEARL, size: 13, letterSpacing: 3, maxWidth: w });
-      hud.g.roundRect(cx - w / 2, cy - 31, w, 3, 1.5).fill({ color: MINT, alpha: 0.25 });
-      if (runtime.loadingProgress) hud.g.roundRect(cx - w / 2, cy - 31, w * runtime.loadingProgress, 3, 1.5).fill(MINT);
+      hud.g.roundRect(cx - w / 2, cy - 31, w, 3, 1.5).fill({ color: hud.colors.primary, alpha: 0.25 });
+      if (runtime.loadingProgress)
+        hud.g.roundRect(cx - w / 2, cy - 31, w * runtime.loadingProgress, 3, 1.5).fill(hud.colors.primary);
     }
     return;
   }
@@ -140,11 +159,6 @@ function renderChrome(context: PixiChromeContext): void {
   judgments(hud, layout, runtime, wordY, single?.graph?.bars);
   moments(hud, context, wordY);
 }
-
-const JUDGE_COLORS: Record<string, number> = { PERFECT: MINT, GREAT: GOLD, GOOD: BLUE, BAD: 0xff9eae, POOR: CORAL };
-const DETAIL_COLORS = { fast: BLUE, slow: GOLD, just: PEARL, ahead: MINT, behind: CORAL, even: PEARL };
-const PRISM = [MINT, PEARL, BLUE, GOLD] as const;
-const OUTLINE = { width: 2, color: BASE, join: 'round' } as const;
 
 function moments(hud: GameHUD, { layout, runtime, settings, layer }: PixiChromeContext, wordY: number): void {
   const events = gameplayMoments(layer, runtime);
@@ -158,14 +172,14 @@ function moments(hud: GameHUD, { layout, runtime, settings, layer }: PixiChromeC
     const { x, y, w, h } = gaugeRect(layout, runtime);
     const head = easeOutCubic(clear * 2) * w;
     const alpha = Math.min(1, (1 - clear) * 3);
-    g.rect(x, y, head, h).fill({ color: GOLD, alpha: 0.4 * alpha * effects.amount });
+    g.rect(x, y, head, h).fill({ color: hud.colors.secondary, alpha: 0.4 * alpha * effects.amount });
     g.circle(x + head, y + h / 2, h * 0.45).fill({ color: PEARL, alpha });
     hud.text('CLEAR LINE', x + w / 2, y + h / 2, {
       size: h,
       anchorX: 0.5,
       letterSpacing: 2,
       fill: PEARL,
-      stroke: OUTLINE,
+      stroke: hud.colors.outline,
     }).alpha = alpha;
   }
   const t = momentProgress(events.milestone?.atMs, now, 1300);
@@ -178,8 +192,8 @@ function moments(hud: GameHUD, { layout, runtime, settings, layer }: PixiChromeC
     const radius = bga ? Math.min(bga.w, bga.h) * 0.24 : 33;
     const fade = Math.min(1, t * 10, (1 - t) * 4);
     const pulse = (1 - easeOutCubic(t * 3)) * effects.amount;
-    g.circle(cx, cy, radius * 1.3).fill({ color: BASE, alpha: 0.86 * fade });
-    g.circle(cx, cy, radius * (1.05 + 0.25 * pulse)).stroke({ color: GOLD, width: 1.4, alpha: fade });
+    g.circle(cx, cy, radius * 1.3).fill({ color: hud.colors.base, alpha: 0.86 * fade });
+    g.circle(cx, cy, radius * (1.05 + 0.25 * pulse)).stroke({ color: hud.colors.secondary, width: 1.4, alpha: fade });
     const digits = hud.number(String(events.milestone.value), cx, cy, {
       size: Math.round(radius * 0.57),
       anchorX: 0.5,
@@ -189,7 +203,7 @@ function moments(hud: GameHUD, { layout, runtime, settings, layer }: PixiChromeC
     for (const digit of digits) digit.alpha = fade;
     hud.text('COMBO', cx, cy + radius * 0.54, {
       anchorX: 0.5,
-      fill: GOLD,
+      fill: hud.colors.secondary,
       letterSpacing: 2,
       maxWidth: radius * 1.5,
     }).alpha = fade;
@@ -208,7 +222,7 @@ function moments(hud: GameHUD, { layout, runtime, settings, layer }: PixiChromeC
     const progress = full ?? (ready ? stageProgress(chartMs!, -2600, 2300) : stageProgress(chartMs!, 0, 900));
     const alpha = ready ? easeOutCubic(progress * 2) : Math.min(1, (1 - progress) * (full !== undefined ? 5 : 1));
     const cy = full === undefined ? bank.wordY : bank.top + (bank.bottom - bank.top) * 0.38;
-    const fill = full === undefined ? MINT : GOLD;
+    const fill = full === undefined ? hud.colors.primary : hud.colors.secondary;
     const radius = Math.min(bank.half - 6, 72) * (0.68 + 0.32 * easeOutCubic(progress * 2));
     g.circle(bank.cx, cy, radius).stroke({ color: fill, width: 1, alpha: alpha * effects.amount * 0.7 });
     hud.text(full !== undefined ? 'FULL COMBO' : ready ? 'READY' : 'START', bank.cx, cy, {
@@ -217,7 +231,7 @@ function moments(hud: GameHUD, { layout, runtime, settings, layer }: PixiChromeC
       size: 22,
       letterSpacing: 2.5,
       maxWidth: bank.half * 2 - 16,
-      stroke: OUTLINE,
+      stroke: hud.colors.outline,
     }).alpha = alpha;
   }
 }
@@ -234,7 +248,7 @@ function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
         letterSpacing: 2,
         anchorX: 0.5,
         fill: PEARL,
-        stroke: OUTLINE,
+        stroke: hud.colors.outline,
       });
   }
   for (const display of resolveJudgeDisplays(runtime, layout)) {
@@ -243,14 +257,16 @@ function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
     const y = panelY ?? wordY + lift;
     const maxWidth = graph ? graph.w - 18 : display.maxWidth;
     const fill =
-      effects.screenWide && isFlashingGreat(judge) ? flashingGreatColor(now, PRISM) : (JUDGE_COLORS[judge] ?? PEARL);
+      effects.screenWide && isFlashingGreat(judge)
+        ? flashingGreatColor(now, hud.colors.prism)
+        : (hud.colors.judges[judge] ?? PEARL);
     hud.text(judgeDisplayWord(judge), x, y, {
       size: 19,
       anchorX: 0.5,
       letterSpacing: 3,
       maxWidth,
       fill,
-      stroke: OUTLINE,
+      stroke: hud.colors.outline,
       scale: punchScale(runtime.judgeAtMs, now, 140, effects.amount * 0.14),
     });
     const detailY = y - (display.labelled ? 39 : 23);
@@ -260,15 +276,15 @@ function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
       hud.number(prefix + text, x + (i - (details.length - 1) / 2) * slot, detailY, {
         anchorX: 0.5,
         maxWidth: slot - 4,
-        fill: DETAIL_COLORS[tone],
-        stroke: OUTLINE,
+        fill: hud.colors.details[tone],
+        stroke: hud.colors.outline,
       });
     });
     if (targetDiff) {
       hud.number(targetDiff.text, x, detailY - (details.length > 0 ? 14 : 0), {
         anchorX: 0.5,
-        fill: DETAIL_COLORS[targetDiff.tone],
-        stroke: OUTLINE,
+        fill: hud.colors.details[targetDiff.tone],
+        stroke: hud.colors.outline,
       });
     }
     const combo = resolveVisibleCombo(judge, display.combo);
@@ -277,8 +293,8 @@ function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
         anchorX: 0.5,
         size: 21,
         maxWidth: maxWidth - 20,
-        fill: combo >= 200 ? GOLD : PEARL,
-        stroke: OUTLINE,
+        fill: combo >= 200 ? hud.colors.secondary : PEARL,
+        stroke: hud.colors.outline,
         scale: punchScale(runtime.judgeAtMs, now, 160, (combo % 100 === 0 ? 0.23 : 0.09) * effects.amount),
       });
   }
@@ -297,14 +313,17 @@ function mobileHUD(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
   const { width } = layout.stage;
   const groove = gaugeRect(layout, runtime);
   // Leave the top corners to the host's pause and menu buttons.
-  hud.g.rect(0, 0, width, 40).fill({ color: BASE, alpha: 0.9 });
-  hud.g.rect(0, 39, width, 1).fill({ color: MINT, alpha: 0.24 });
-  hud.text(runtime.autoplay ? 'AUTO' : 'PLAY', 54, 20, { fill: runtime.autoplay ? GOLD : MINT, letterSpacing: 2 });
+  hud.g.rect(0, 0, width, 40).fill({ color: hud.colors.base, alpha: 0.9 });
+  hud.g.rect(0, 39, width, 1).fill({ color: hud.colors.primary, alpha: 0.24 });
+  hud.text(runtime.autoplay ? 'AUTO' : 'PLAY', 54, 20, {
+    fill: runtime.autoplay ? hud.colors.secondary : hud.colors.primary,
+    letterSpacing: 2,
+  });
   hud.text('BPM', 138, 20);
   hud.number(String(Math.round(runtime.bpm ?? 0)), 222, 20, { size: 13, maxWidth: 55 });
   hud.text(runtime.floatingHiSpeed ? 'FHS' : 'SPEED', 260, 20);
   hud.number(`x${speed(runtime)}`, 374, 20, { size: 13, maxWidth: 67 });
-  const rows = tally(runtime);
+  const rows = tally(runtime, hud.colors);
   if (portrait) {
     const { plate, score, tally: panel } = resolvePortraitHUDColumn(layout.stage, layout.bga);
     hud.panel(plate);
@@ -357,7 +376,7 @@ function mobileScore(hud: GameHUD, rect: Rect, runtime: Runtime, compact: boolea
   const size = compact ? 14 : 17;
   const ex = `${count(runtime.exScore)}/${count(runtime.exScoreMax)}`;
   const rate = (runtime.exScore ?? 0) / Math.max(1, runtime.exScoreMax ?? 0);
-  hud.g.rect(divider, y + 10, 1, h - 20).fill({ color: MINT, alpha: 0.28 });
+  hud.g.rect(divider, y + 10, 1, h - 20).fill({ color: hud.colors.primary, alpha: 0.28 });
   hud.text('SCORE', x + 10, y + 11);
   hud.number(count(runtime.score), divider - 10, y + 28, { size, maxWidth: divider - x - 20 });
   hud.text('EX', x + 10, y + 46);
@@ -368,7 +387,7 @@ function mobileScore(hud: GameHUD, rect: Rect, runtime: Runtime, compact: boolea
   hud.text(runtime.rank && runtime.rank !== '-' ? runtime.rank : 'F', right, y + 46, {
     size: 12,
     anchorX: 1,
-    fill: GOLD,
+    fill: hud.colors.secondary,
   });
   if (!compact) {
     hud.text('EX RATE', x + 10, y + 69);
@@ -379,6 +398,6 @@ function mobileScore(hud: GameHUD, rect: Rect, runtime: Runtime, compact: boolea
   const span = divider - x - 20;
   const line = y + h - 9;
   hud.g.rect(x + 10, line, span, 2).fill({ color: DIM, alpha: 0.3 });
-  hud.g.rect(x + 10, line, span * clamp(rate, 0, 1), 2).fill(rate >= 8 / 9 ? GOLD : MINT);
+  hud.g.rect(x + 10, line, span * clamp(rate, 0, 1), 2).fill(rate >= 8 / 9 ? hud.colors.secondary : hud.colors.primary);
   for (let i = 1; i < 9; i++) hud.g.rect(x + 10 + (span * i) / 9, line - 1.5, 1, 5).fill({ color: PEARL, alpha: 0.6 });
 }

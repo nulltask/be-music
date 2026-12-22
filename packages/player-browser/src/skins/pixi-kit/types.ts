@@ -76,6 +76,7 @@ export interface PixiGameplaySkin {
 }
 
 export interface PixiLanesContext {
+  settings?: BeMusicSkinSettingValues;
   graphics: Graphics;
   lanes: readonly BeMusicLaneFrame[];
   /** Fractional beat position in [0, 1). */

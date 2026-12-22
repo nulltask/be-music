@@ -13,7 +13,7 @@ import { burstGrainCount, judgmentParticleMultiplier } from '../burst-budget.ts'
 import { maskHitEffects } from '../playfield.ts';
 import { synGlowTexture } from '../style.ts';
 import { LANE_INK } from './game-lanes.ts';
-import { PEARL, GOLD } from './palette.ts';
+import { PEARL, haloPalette } from './palette.ts';
 
 export const HIT_MS = 540;
 
@@ -28,6 +28,7 @@ export function burstProfile({
   const tier = Math.min(comboTier(combo ?? 0), screenWide ? 4 : 2);
   const density = judgmentParticleMultiplier(settings);
   return {
+    colors: haloPalette(settings),
     amount,
     grains: burstGrainCount(58, 8, tier, amount * density, bombs.length, 420 * density),
     intensity: 1 / Math.sqrt(Math.max(1, bombs.length / 2)),
@@ -46,7 +47,7 @@ function burst(g: Graphics, points: PointLayer, bomb: BeMusicBomb, profile: Retu
   const { amount, grains, intensity } = profile;
   const t = Math.max(0, bomb.elapsedMs / HIT_MS);
   if (t >= 1) return;
-  const color = LANE_INK[bomb.kind].light;
+  const color = profile.colors[LANE_INK[bomb.kind].light];
   const cx = bomb.x + bomb.w / 2;
   const cy = bomb.y - 2;
   const unit = Math.max(10, Math.min(28, bomb.w));
@@ -71,7 +72,7 @@ function burst(g: Graphics, points: PointLayer, bomb: BeMusicBomb, profile: Retu
     const x = cx + travel * Math.cos(angle) * grain.speed * (skirt ? 2.6 : 1.2);
     const y = cy + travel * (skirt ? Math.sin(angle) * 0.36 : -grain.speed * (3.6 + Math.sin(angle)) + life);
     const alpha = (1 - life) * (0.45 + intensity * 0.45);
-    const tint = grain.size > 0.94 ? PEARL : skirt && bomb.judge === 'PERFECT' ? GOLD : color;
+    const tint = grain.size > 0.94 ? PEARL : skirt && bomb.judge === 'PERFECT' ? profile.colors.secondary : color;
     points.point(x, y, (1.2 + grain.size * 2.8) * (1 - life * 0.5), tint, alpha);
     if (grain.size > 0.94 && amount === 1) {
       points.point(x, y, 10, color, alpha * 0.22);
@@ -91,7 +92,7 @@ export function renderBombs(context: PixiBombsContext): void {
   for (const lane of lanes ?? []) {
     if (!lane.holding || lane.holdStartedAtMs === undefined) continue;
     const cx = lane.x + lane.w / 2;
-    const light = LANE_INK[lane.kind].light;
+    const light = profile.colors[LANE_INK[lane.kind].light];
     points.point(cx, lane.bottom - 2, lane.w * 1.6, light, 0.55);
     if (!profile.amount) continue;
     const age = nowMs - lane.holdStartedAtMs;

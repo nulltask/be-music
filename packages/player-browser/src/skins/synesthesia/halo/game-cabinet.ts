@@ -1,3 +1,4 @@
+import { CORAL, DIM, PEARL } from './palette.ts';
 import {
   clamp,
   firstScoreCaption,
@@ -15,7 +16,6 @@ import {
 import { clampPercent } from '../player-hud.ts';
 import { LANE_INK } from './game-lanes.ts';
 import { count, ruleset, speed, tally, type GameHUD, type Rect, type Runtime } from './game-hud.ts';
-import { BASE, BLUE, CORAL, DIM, GOLD, MINT, PEARL } from './palette.ts';
 
 export function cabinetHUD(
   hud: GameHUD,
@@ -27,11 +27,11 @@ export function cabinetHUD(
   const second = runtime.secondPlayer;
   const { g } = hud;
   for (const { channel, kind, x, w } of layout.lanes) {
-    const light = LANE_INK[kind].light;
+    const light = hud.colors[LANE_INK[kind].light];
     const beam = runtime.keyBeams?.[channel ?? ''] ?? 0;
     const cx = x + w / 2;
     // The cabinet keyboard replaces the short key caps. Leave the directional wheel arrows visible.
-    if (kind !== 'wheel-up' && kind !== 'wheel-down') g.rect(x, keys.y, w, keys.h).fill(BASE);
+    if (kind !== 'wheel-up' && kind !== 'wheel-down') g.rect(x, keys.y, w, keys.h).fill(hud.colors.base);
     if (kind === 'white' || kind === 'black') {
       const y = keys.y + (kind === 'black' ? 1 : 6);
       const inset = Math.min(w / 6, 2);
@@ -44,7 +44,7 @@ export function cabinetHUD(
       const radius = Math.min(keys.h, w) / 2 - 1;
       const angle = resolveScratchAngle(runtime.chartBeat ?? 0, runtime.scratchInputs?.[channel ?? ''], runtime.nowMs);
       g.circle(cx, cy, radius)
-        .fill(BASE)
+        .fill(hud.colors.base)
         .stroke({ color: light, width: 1, alpha: 0.5 + 0.5 * beam });
       g.circle(cx, cy, radius * 0.48).fill({ color: light, alpha: 0.3 + 0.65 * beam });
       g.circle(cx + Math.cos(angle) * radius * 0.78, cy + Math.sin(angle) * radius * 0.78, 1.6).fill(light);
@@ -56,7 +56,7 @@ export function cabinetHUD(
       maxWidth: center.w - 6,
       anchorX: 0.5,
       size: 13,
-      fill: MINT,
+      fill: hud.colors.primary,
     });
   }
   hud.gauge(runtime, gauge, gaugeLabelY, second ? '1P ' : '', !center);
@@ -94,7 +94,7 @@ export function cabinetHUD(
   );
   const ends = controls ?? stage;
   const cy = ends.y + ends.h / 2;
-  const mode = runtime.autoplay ? GOLD : MINT;
+  const mode = runtime.autoplay ? hud.colors.secondary : hud.colors.primary;
   g.circle(ends.x + 12, cy, 4.5).stroke({ color: mode, width: 0.8 });
   g.circle(ends.x + 12, cy, 1.8).fill(mode);
   hud.text(runtime.autoplay ? 'AUTO' : 'PLAY', ends.x + 22, cy, { fill: mode, size: 8 });
@@ -115,8 +115,8 @@ export function cabinetHUD(
   const level = runtime.chart?.playLevel ?? '-';
   const levelY = y + h - (stacked ? 11 : 14);
   if (difficulty) {
-    g.roundRect(x + 8, levelY - 7, 61, 14, 5).fill({ color: GOLD, alpha: 0.12 });
-    hud.text(difficulty, x + 38.5, levelY, { anchorX: 0.5, fill: GOLD, size: 7.5, maxWidth: 57 });
+    g.roundRect(x + 8, levelY - 7, 61, 14, 5).fill({ color: hud.colors.secondary, alpha: 0.12 });
+    hud.text(difficulty, x + 38.5, levelY, { anchorX: 0.5, fill: hud.colors.secondary, size: 7.5, maxWidth: 57 });
   }
   hud.number(`Lv.${level}`, x + (difficulty ? 74 : 8), levelY, { anchorX: 0, maxWidth: 35, size: 9 });
   if (!stacked) {
@@ -150,8 +150,8 @@ function paceGraph(hud: GameHUD, graph: NonNullable<CabinetLayout['graph']>, run
   const { g } = hud;
   hud.panel(header);
   const rows = [
-    [runtime.secondPlayer ? '1P' : 'YOU', pace.exScore, MINT],
-    ['PACEMAKER', pace.target.exScore, GOLD],
+    [runtime.secondPlayer ? '1P' : 'YOU', pace.exScore, hud.colors.primary],
+    ['PACEMAKER', pace.target.exScore, hud.colors.secondary],
   ] as const;
   rows.forEach(([label, value, fill], i) => {
     const y = header.y + 15 + i * 24;
@@ -168,12 +168,12 @@ function paceGraph(hud: GameHUD, graph: NonNullable<CabinetLayout['graph']>, run
   for (let i = 0; i <= 9; i++) {
     const at = bottom - (height * i) / 9;
     g.rect(x + 32, at, w - 40, 0.8).fill({ color: DIM, alpha: i >= 6 ? 0.32 : 0.15 });
-    if (i >= 6 && i < 9) hud.text('A'.repeat(i - 5), x + 8, at, { size: 8, fill: GOLD });
+    if (i >= 6 && i < 9) hud.text('A'.repeat(i - 5), x + 8, at, { size: 8, fill: hud.colors.secondary });
   }
   const tracks = [
-    [pace.max, pace.exScore, MINT],
-    [pace.best?.exScore, pace.best?.pace, BLUE],
-    [pace.target.exScore, pace.target.pace, GOLD],
+    [pace.max, pace.exScore, hud.colors.primary],
+    [pace.best?.exScore, pace.best?.pace, hud.colors.accent],
+    [pace.target.exScore, pace.target.pace, hud.colors.secondary],
   ] as const;
   const pitch = (w - 40) / 3;
   tracks.forEach(([end, now, color], i) => {
@@ -186,8 +186,8 @@ function paceGraph(hud: GameHUD, graph: NonNullable<CabinetLayout['graph']>, run
     g.roundRect(bx, head - 1, bw, 2, 1).fill(color);
   });
   const diffs = [
-    ['TARGET', pace.target.diff, GOLD],
-    ['MY BEST', pace.best?.diff, BLUE],
+    ['TARGET', pace.target.diff, hud.colors.secondary],
+    ['MY BEST', pace.best?.diff, hud.colors.accent],
   ] as const;
   diffs.forEach(([label, diff, fill], i) => {
     const cy = bottom + 13 + i * 17;
@@ -195,7 +195,7 @@ function paceGraph(hud: GameHUD, graph: NonNullable<CabinetLayout['graph']>, run
     hud.number(diff === undefined ? '----' : formatScoreDiff(diff), x + w - 9, cy, {
       size: 9,
       maxWidth: w - 64,
-      fill: diff === undefined ? DIM : diff >= 0 ? MINT : CORAL,
+      fill: diff === undefined ? DIM : diff >= 0 ? hud.colors.primary : CORAL,
     });
   });
   hud.panel(footer);
@@ -207,9 +207,9 @@ function paceGraph(hud: GameHUD, graph: NonNullable<CabinetLayout['graph']>, run
     maxWidth: footer.w - 61,
   });
   const cy = footer.y + footer.h * 0.69;
-  g.roundRect(footer.x + 8, cy - 11, footer.w - 16, 22, 6).fill({ color: GOLD, alpha: 0.11 });
+  g.roundRect(footer.x + 8, cy - 11, footer.w - 16, 22, 6).fill({ color: hud.colors.secondary, alpha: 0.11 });
   hud.text(formatPacemakerLabel(pace.target.label), footer.x + footer.w / 2, cy, {
-    fill: GOLD,
+    fill: hud.colors.secondary,
     size: 8.5,
     anchorX: 0.5,
     maxWidth: footer.w - 23,
@@ -222,7 +222,7 @@ function judgePanel(hud: GameHUD, rect: Rect, runtime: Runtime): void {
   const { g } = hud;
   hud.text(runtime.secondPlayer ? '1P JUDGE' : 'JUDGE', x + 10, y + 12);
   if (runtime.hidesJudgeCounts) return;
-  const rows = tally(runtime);
+  const rows = tally(runtime, hud.colors);
   const right = x + w * 0.42;
   const counts = [...rows.slice(0, 5), ['CB', DIM, (runtime.bad ?? 0) + (runtime.poor ?? 0)] as const];
   counts.forEach(([label, fill, value], index) => {
@@ -246,8 +246,8 @@ function judgePanel(hud: GameHUD, rect: Rect, runtime: Runtime): void {
   if (delta !== undefined) {
     const windowMs = Math.max(1, runtime.judgeWindows?.note.great.lateMs ?? 40);
     const my = middle - clamp(delta / windowMs, -1, 1) * (h / 2 - 22);
-    const color = delta > 0 ? GOLD : delta < 0 ? BLUE : MINT;
-    g.circle(mx, my, 5).fill(BASE).stroke({ color, width: 1 });
+    const color = delta > 0 ? hud.colors.secondary : delta < 0 ? hud.colors.accent : hud.colors.primary;
+    g.circle(mx, my, 5).fill(hud.colors.base).stroke({ color, width: 1 });
     g.circle(mx, my, 2.5).fill(color);
   }
 }
@@ -262,7 +262,7 @@ function tempoPanel(hud: GameHUD, bpm: Rect, tempo: Rect, runtime: Runtime): voi
     [2, 'MAX', runtime.maxBPM ?? current],
   ] as const) {
     const cx = x + ((i + 0.5) * w) / 3;
-    hud.text(label, cx, y + h * 0.26, { anchorX: 0.5, size: 8, fill: i === 1 ? MINT : DIM });
+    hud.text(label, cx, y + h * 0.26, { anchorX: 0.5, size: 8, fill: i === 1 ? hud.colors.primary : DIM });
     hud.number(String(Math.round(value)), cx, y + h * 0.65, {
       anchorX: 0.5,
       size: i === 1 ? Math.min(18, h * 0.4) : 10,
@@ -276,7 +276,7 @@ function tempoPanel(hud: GameHUD, bpm: Rect, tempo: Rect, runtime: Runtime): voi
   const cy = tempo.y + tempo.h / 2;
   hud.text('TEMPO', stack ? cx : tempo.x + 10, stack ? cy - 8 : cy, { size: 8, anchorX: stack ? 0.5 : 0 });
   hud.number(rate === 1 ? 'OFF' : `x${rate.toFixed(2)}`, stack ? cx : tempo.x + tempo.w - 10, stack ? cy + 6 : cy, {
-    fill: rate === 1 ? PEARL : GOLD,
+    fill: rate === 1 ? PEARL : hud.colors.secondary,
     size: 10,
     anchorX: stack ? 0.5 : 1,
     maxWidth: tempo.w - (stack ? 10 : 58),

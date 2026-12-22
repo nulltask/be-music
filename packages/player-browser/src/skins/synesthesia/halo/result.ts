@@ -1,3 +1,4 @@
+import { haloPalette, type HaloPalette, CORAL, DIM as MUTED, PEARL } from './palette.ts';
 import {
   easeOutCubic,
   resolveResultCourseCard,
@@ -19,7 +20,6 @@ import { filament } from '../result.ts';
 import { SYN_DISPLAY_FONT, SYN_TEXT_FONT } from '../style.ts';
 import { HaloField } from './field.ts';
 import { stationaryLabel } from './labels.ts';
-import { BASE, BLUE, CORAL, DIM as MUTED, GLASS, GOLD, MINT, PEARL } from './palette.ts';
 
 const ENTRANCE_MS = 1400;
 
@@ -51,9 +51,11 @@ function figure(root: Container, value: string, x: number, y: number, options: S
   text(root, value, x, y, { fontFamily: SYN_DISPLAY_FONT, fill: PEARL, letterSpacing: 0, ...options });
 }
 
-function panel(root: Container, { x, y, w, h }: BeMusicRect): Graphics {
+function panel(root: Container, colors: HaloPalette, { x, y, w, h }: BeMusicRect): Graphics {
   const g = root.addChild(new Graphics());
-  g.roundRect(x, y, w, h, 14).fill({ color: GLASS, alpha: 0.88 }).stroke({ color: MINT, width: 0.8, alpha: 0.23 });
+  g.roundRect(x, y, w, h, 14)
+    .fill({ color: colors.panel, alpha: 0.88 })
+    .stroke({ color: colors.primary, width: 0.8, alpha: 0.23 });
   return g;
 }
 
@@ -61,6 +63,7 @@ function panel(root: Container, { x, y, w, h }: BeMusicRect): Graphics {
 export const haloResultSkin: PixiResultSkin = {
   entranceMs: ENTRANCE_MS,
   render(frame) {
+    const colors = haloPalette(frame.settings);
     const { designWidth: width, designHeight: height, layer, effects } = frame;
     const tall = height > width;
     const margin = tall ? 20 : 26;
@@ -82,29 +85,30 @@ export const haloResultSkin: PixiResultSkin = {
       cx,
       cy,
       radius,
+      colors,
     );
-    drawGrade(frame, cx, cy, radius, reveal, roll);
-    drawHeader(frame, margin);
+    drawGrade(colors, frame, cx, cy, radius, reveal, roll);
+    drawHeader(colors, frame, margin);
     const detailsX = tall ? margin : 2 * cx;
-    drawDetails(frame, { x: detailsX, y: tall ? 322 : 64, w: width - margin - detailsX, h: 202 }, roll);
+    drawDetails(colors, frame, { x: detailsX, y: tall ? 322 : 64, w: width - margin - detailsX, h: 202 }, roll);
 
     const top = tall ? 544 : 290;
     const judgesW = tall ? inner : Math.round((inner - 2 * gap) / 3);
     const judgesH = tall ? 136 : height - top - margin;
-    drawJudgments(frame, { x: margin, y: top, w: judgesW, h: judgesH }, roll);
+    drawJudgments(colors, frame, { x: margin, y: top, w: judgesW, h: judgesH }, roll);
     const x = tall ? margin : margin + judgesW + gap;
     const y = tall ? top + judgesH + gap : top;
     const w = (width - margin - x - gap) / 2;
     const h = height - margin - y;
-    drawHistory(frame, { x, y, w, h }, 'gauge', roll);
-    drawHistory(frame, { x: x + w + gap, y, w, h }, 'score', roll);
+    drawHistory(colors, frame, { x, y, w, h }, 'gauge', roll);
+    drawHistory(colors, frame, { x: x + w + gap, y, w, h }, 'score', roll);
     layer.alpha = easeOutCubic(stageProgress(elapsed, 0, 400));
   },
 };
 
-function drawHeader({ layer, result, designWidth }: PixiResultFrame, margin: number): void {
+function drawHeader(colors: HaloPalette, { layer, result, designWidth }: PixiResultFrame, margin: number): void {
   const g = layer.addChild(new Graphics());
-  const color = result.cleared ? MINT : CORAL;
+  const color = result.cleared ? colors.primary : CORAL;
   const y = 27;
   g.circle(margin + 6, y, 6).stroke({ color, width: 1, alpha: 0.55 });
   g.circle(margin + 6, y, 2.5).fill(color);
@@ -120,20 +124,30 @@ function drawHeader({ layer, result, designWidth }: PixiResultFrame, margin: num
     text(layer, value, right - w / 2, y, { fill, anchorX: 0.5, letterSpacing: 1, maxWidth: w - 12 });
     right -= w + 8;
   };
-  if (tag) badge(tag, BLUE, 82);
+  if (tag) badge(tag, colors.accent, 82);
   if (result.fromReplay) badge('REPLAY', MUTED, 64);
-  if (lamp === 'PERFECT' || lamp === 'FULL COMBO') badge(lamp, GOLD, 94);
+  if (lamp === 'PERFECT' || lamp === 'FULL COMBO') badge(lamp, colors.secondary, 94);
   const start = margin + (verdict === 'FAILED' ? 108 : 170);
-  if (right > start + 18) g.rect(start, y, right - start, 0.8).fill({ color: MINT, alpha: 0.2 });
+  if (right > start + 18) g.rect(start, y, right - start, 0.8).fill({ color: colors.primary, alpha: 0.2 });
 }
 
-function drawGrade(frame: PixiResultFrame, cx: number, cy: number, radius: number, reveal: number, roll: number): void {
+function drawGrade(
+  colors: HaloPalette,
+  frame: PixiResultFrame,
+  cx: number,
+  cy: number,
+  radius: number,
+  reveal: number,
+  roll: number,
+): void {
   const { layer, rankLabel } = frame;
-  const color = rankLabel === 'AAA' || rankLabel === 'AA' ? GOLD : MINT;
+  const color = rankLabel === 'AAA' || rankLabel === 'AA' ? colors.secondary : colors.primary;
   const rate = frame.ratePercent * easeOutCubic(roll);
   const g = layer.addChild(new Graphics());
   const r = Math.round(radius * 0.71);
-  g.circle(cx, cy, r).fill({ color: BASE, alpha: 0.62 }).stroke({ color: MINT, width: 1, alpha: 0.18 });
+  g.circle(cx, cy, r)
+    .fill({ color: colors.base, alpha: 0.62 })
+    .stroke({ color: colors.primary, width: 1, alpha: 0.18 });
   if (rate > 0) {
     const start = -Math.PI / 2;
     const end = start + (Math.min(100, rate) / 100) * 2 * Math.PI;
@@ -154,18 +168,18 @@ function drawGrade(frame: PixiResultFrame, cx: number, cy: number, radius: numbe
   figure(layer, `${rate.toFixed(2)}%`, cx, cy + r * 0.55, { size: 14, fill: color, anchorX: 0.5, maxWidth: r * 1.4 });
 }
 
-function drawDetails(frame: PixiResultFrame, { x, y, w, h }: BeMusicRect, roll: number): void {
+function drawDetails(colors: HaloPalette, frame: PixiResultFrame, { x, y, w, h }: BeMusicRect, roll: number): void {
   const { layer, result } = frame;
   const { chart, secondPlayer } = result;
   const course = resolveResultCourseCard(result);
   const copy = synesthesiaText(frame.lang);
   const title = course ? course.title || copy.untitledCourse : chart.title || copy.untitledChart;
-  text(layer, course?.kind ?? (chart.genre || 'TRACK'), x, y, { fill: MINT, letterSpacing: 2, maxWidth: w });
+  text(layer, course?.kind ?? (chart.genre || 'TRACK'), x, y, { fill: colors.primary, letterSpacing: 2, maxWidth: w });
   const size = stationaryLabel(title, w, 25) === title ? 25 : 17;
   text(layer, stationaryLabel(title, w * 1.15, size), x, y + 31, { fill: PEARL, size, letterSpacing: 0, maxWidth: w });
   const pitch = w / 4;
   if (course) {
-    drawCourse(frame, course, x, y + 56, w);
+    drawCourse(colors, frame, course, x, y + 56, w);
   } else {
     text(layer, chart.artist ?? '', x, y + 58, { size: 13, letterSpacing: 0.2, maxWidth: w });
     const facts = resolveResultTrackRows(result);
@@ -188,10 +202,10 @@ function drawDetails(frame: PixiResultFrame, { x, y, w, h }: BeMusicRect, roll: 
   layer
     .addChild(new Graphics())
     .rect(x, y + 144, w, 0.8)
-    .fill({ color: MINT, alpha: 0.25 });
+    .fill({ color: colors.primary, alpha: 0.25 });
   const metrics = [
     ['SCORE', String(rollUpValue(result.score.score, roll)), PEARL],
-    ['MAX COMBO', String(rollUpValue(result.maxCombo, roll)), GOLD],
+    ['MAX COMBO', String(rollUpValue(result.maxCombo, roll)), colors.secondary],
     ['PLAY TIME', `${(result.playSeconds * easeOutCubic(roll)).toFixed(1)}s`, PEARL],
     ['NOTES', String(rollUpValue(result.score.total, roll)), PEARL],
   ] as const;
@@ -203,10 +217,17 @@ function drawDetails(frame: PixiResultFrame, { x, y, w, h }: BeMusicRect, roll: 
 }
 
 /** Two rows of stage pairs, scrolling with the scene clock even after skipping the entrance. */
-function drawCourse(frame: PixiResultFrame, course: ResultCourseCard, x: number, y: number, w: number): void {
+function drawCourse(
+  colors: HaloPalette,
+  frame: PixiResultFrame,
+  course: ResultCourseCard,
+  x: number,
+  y: number,
+  w: number,
+): void {
   const { layer, shownMs } = frame;
   const copy = synesthesiaText(frame.lang);
-  text(layer, course.detail, x, y, { size: 11, fill: GOLD, maxWidth: w });
+  text(layer, course.detail, x, y, { size: 11, fill: colors.secondary, maxWidth: w });
   const pitch = 34;
   const top = y + 12;
   const height = pitch * 2;
@@ -225,7 +246,7 @@ function drawCourse(frame: PixiResultFrame, course: ResultCourseCard, x: number,
     const row = list.addChild(new Container());
     row.alpha = stage.played ? 1 : 0.4;
     const middle = rowY + 10;
-    figure(row, String(stage.stage).padStart(2, '0'), left, middle, { fill: MINT, maxWidth: 20 });
+    figure(row, String(stage.stage).padStart(2, '0'), left, middle, { fill: colors.primary, maxWidth: 20 });
     text(row, stage.title || copy.untitledChart, left + 25, middle, {
       size: 12,
       fill: PEARL,
@@ -237,14 +258,14 @@ function drawCourse(frame: PixiResultFrame, course: ResultCourseCard, x: number,
   });
 }
 
-function drawJudgments({ layer, result }: PixiResultFrame, box: BeMusicRect, roll: number): void {
+function drawJudgments(colors: HaloPalette, { layer, result }: PixiResultFrame, box: BeMusicRect, roll: number): void {
   const { x, y, w, h } = box;
-  const g = panel(layer, box);
+  const g = panel(layer, colors, box);
   const { score } = result;
   const rows = [
-    ['PGREAT', score.perfect, MINT],
-    ['GREAT', score.great, GOLD],
-    ['GOOD', score.good, BLUE],
+    ['PGREAT', score.perfect, colors.primary],
+    ['GREAT', score.great, colors.secondary],
+    ['GOOD', score.good, colors.accent],
     ['BAD', score.bad, MUTED],
     ['POOR', score.poor, CORAL],
   ] as const;
@@ -261,15 +282,16 @@ function drawJudgments({ layer, result }: PixiResultFrame, box: BeMusicRect, rol
 }
 
 function drawHistory(
+  colors: HaloPalette,
   { layer, result }: PixiResultFrame,
   box: BeMusicRect,
   kind: 'gauge' | 'score',
   roll: number,
 ): void {
   const { x, y, w, h } = box;
-  const g = panel(layer, box);
+  const g = panel(layer, colors, box);
   const gauge = kind === 'gauge';
-  const color = gauge ? (result.cleared ? MINT : CORAL) : BLUE;
+  const color = gauge ? (result.cleared ? colors.primary : CORAL) : colors.accent;
   const max = Math.max(0, result.score.total * 2);
   const label = gauge ? `${(result.gaugeType ?? 'GROOVE').toUpperCase()} GAUGE` : 'EX SCORE';
   const value = gauge

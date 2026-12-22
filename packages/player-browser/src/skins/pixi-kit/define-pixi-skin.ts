@@ -263,6 +263,7 @@ class GameplayScreen {
 
     this.lanes.clear();
     skin.renderLanes({
+      settings: frame.settings,
       graphics: this.lanes,
       lanes: frame.lanes,
       beatPhase: frame.beatPhase,

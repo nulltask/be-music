@@ -19,31 +19,45 @@ import {
   type PixiLongNoteContext,
   type PixiNoteContext,
 } from '../../pixi-kit/index.ts';
-import { MINT, GOLD, BLUE, PEARL, BASE, CORAL } from './palette.ts';
+import { haloPalette, MINT_GOLD, PEARL, CORAL } from './palette.ts';
 
-const DISC = { note: GOLD, light: GOLD, bed: 0x171822 };
-export const LANE_INK: Record<BeMusicLaneKind, typeof DISC> = {
-  white: { note: PEARL, light: MINT, bed: 0x102436 },
-  black: { note: 0x638cff, light: BLUE, bed: BASE },
+const { base: BASE, secondary: GOLD } = MINT_GOLD;
+const DISC = { note: GOLD, light: 'secondary', bed: 0x171822 } as const;
+export const LANE_INK: Record<
+  BeMusicLaneKind,
+  { note: number; light: 'primary' | 'secondary' | 'accent'; bed: number }
+> = {
+  white: { note: PEARL, light: 'primary', bed: 0x102436 },
+  black: { note: 0x638cff, light: 'accent', bed: BASE },
   scratch: DISC,
   'wheel-up': DISC,
   'wheel-down': DISC,
 };
 
-export function renderLanes({ graphics: g, lanes, beatPhase, combo, audio, effects }: PixiLanesContext): void {
+export function renderLanes({
+  graphics: g,
+  lanes,
+  beatPhase,
+  combo,
+  audio,
+  effects,
+  settings,
+}: PixiLanesContext): void {
+  const colors = haloPalette(settings);
   const profile = effectProfile(effects);
   const drive = audioDrive(audio, effects);
   const pulse = profile.amount * (1 - beatPhase) ** 2;
   const wash = 0.04 + 0.15 * pulse + 0.12 * drive.bass + 0.025 * comboTier(combo ?? 0) * profile.amount;
   for (const { x, w, kind, top, bottom, beam } of lanes) {
-    const { light, bed } = LANE_INK[kind];
+    const { bed } = LANE_INK[kind];
+    const light = colors[LANE_INK[kind].light];
     const h = Math.max(1, bottom - top);
     g.rect(x, top, w, h).fill(bed);
     if (beam > 0) {
       const reach = Math.min(h, 250);
       g.rect(x, bottom - reach, w, reach).fill({ fill: keyBeamGradient(light), alpha: 0.78 * beam });
     }
-    g.rect(x, top, 0.7, h).fill({ color: BLUE, alpha: 0.24 });
+    g.rect(x, top, 0.7, h).fill({ color: colors.accent, alpha: 0.24 });
     // A short key under each line keeps input visible in touch play and above a lifted keyboard.
     g.roundRect(x + 1, bottom + 3, w - 2, 9, 2).fill({ color: light, alpha: 0.14 + 0.76 * beam });
     const arrow = wheelArrowPoints(kind, x + w / 2, bottom + 7.5, Math.min(3, (w - 2) / 3));
@@ -54,9 +68,9 @@ export function renderLanes({ graphics: g, lanes, beatPhase, combo, audio, effec
     const lane = lanes.find(({ x }) => x === left)!;
     const { bottom, top } = lane;
     const reach = Math.min(bottom - top, 48 + pulse * 52);
-    g.rect(right - 0.7, top, 0.7, bottom - top).fill({ color: BLUE, alpha: 0.24 });
-    g.rect(left, bottom - reach, right - left, reach).fill({ fill: keyBeamGradient(MINT), alpha: wash });
-    g.rect(left, bottom - 3, right - left, 3).fill(MINT);
+    g.rect(right - 0.7, top, 0.7, bottom - top).fill({ color: colors.accent, alpha: 0.24 });
+    g.rect(left, bottom - reach, right - left, reach).fill({ fill: keyBeamGradient(colors.primary), alpha: wash });
+    g.rect(left, bottom - 3, right - left, 3).fill(colors.primary);
     g.rect(left, bottom - 2, right - left, 1).fill(PEARL);
   }
 }
@@ -92,7 +106,7 @@ export function renderLongNote(context: PixiLongNoteContext): void {
   const marks = resolveLongNoteMarks(context);
   const look = marks.hellCharge ? resolveHellChargeLook(state, nowMs) : undefined;
   const glow = look?.glow ?? (state === 'held' ? 1 : 0);
-  const color = look?.color ?? light;
+  const color = look?.color ?? MINT_GOLD[light];
   const height = Math.max(1, bottom - top);
   g.rect(x + 1, top - h, w - 2, height).fill({ color, alpha: 0.21 + 0.18 * glow });
   g.rect(x + 1, top - h, 1, height)

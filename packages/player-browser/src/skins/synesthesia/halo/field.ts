@@ -1,8 +1,8 @@
+import { type HaloPalette } from './palette.ts';
 import { hash01, type BeMusicEffectLevel } from '@be-music/player-skin-sdk';
 import { Container, Graphics } from 'pixi.js';
 import { pointLayerFor } from '../../pixi-kit/index.ts';
 import { synGlowTexture } from '../style.ts';
-import { BASE, GOLD, MINT } from './palette.ts';
 
 const TAU = Math.PI * 2;
 const THREADS = 32;
@@ -28,6 +28,7 @@ export class HaloField {
   readonly view = new Container();
   private readonly ground = new Graphics();
   private readonly anchor = new Graphics();
+  private background?: number;
   private width = 0;
   private height = 0;
 
@@ -46,25 +47,27 @@ export class HaloField {
     cx: number,
     cy: number,
     radius: number,
+    colors: HaloPalette,
   ): void {
-    if (this.width !== width || this.height !== height) {
+    if (this.width !== width || this.height !== height || this.background !== colors.base) {
+      this.background = colors.base;
       this.width = width;
       this.height = height;
-      this.ground.clear().rect(0, 0, width, height).fill(BASE);
+      this.ground.clear().rect(0, 0, width, height).fill(colors.base);
     }
     const points = pointLayerFor(this.anchor, synGlowTexture());
     const { time, energy, stride } = fieldPose(seconds, drive, effects);
     const size = radius * (1 + 0.045 * energy);
-    points.point(cx - size * 0.8, cy, size * 7, 0x006083, 0.24);
-    points.point(cx + size, cy - size * 0.6, size * 5, 0x293d90, 0.22);
-    points.point(width * 0.94, height * 0.88, width, 0x103869, 0.22);
+    points.point(cx - size * 0.8, cy, size * 7, colors.glow, 0.24);
+    points.point(cx + size, cy - size * 0.6, size * 5, colors.halo, 0.22);
+    points.point(width * 0.94, height * 0.88, width, colors.haze, 0.22);
 
     // A slower plane of sparse stars behind the wave.
     for (let i = 0; i < 480; i += stride) {
       const depth = LIGHT[i]!;
       const x = ((DUST[i]! + time * 0.003 * depth) % 1) * width;
       const y = DUST[500 + i]! * height;
-      points.point(x, y, 0.8 + depth * 2.4, 0xb2e7ff, 0.25 + 0.18 * Math.sin(time + i));
+      points.point(x, y, 0.8 + depth * 2.4, colors.star, 0.25 + 0.18 * Math.sin(time + i));
     }
     for (let i = 0; i < 1800; i += stride) {
       const u = (DUST[i]! + time * 0.018) % 1;
@@ -73,7 +76,7 @@ export class HaloField {
       const x = u * width;
       const y = cy + size * (0.55 * wave + offset * 0.65 + (DUST[i + 2000]! - 0.5) ** 3 * 3);
       const fade = Math.min(1, Math.abs(x - cx) / size);
-      points.point(x, y, 1 + LIGHT[i + 2000]! * 2, wave > 0 ? MINT : 0x809fff, fade * 0.3);
+      points.point(x, y, 1 + LIGHT[i + 2000]! * 2, wave > 0 ? colors.primary : colors.wave, fade * 0.3);
     }
 
     // Vary the phase across the width of the ribbon. Where folds cross, additive light pools in narrow caustics.
@@ -94,7 +97,7 @@ export class HaloField {
         const y = cy + Math.sin(angle) * r;
         const near = 0.5 + 0.5 * Math.cos(angle * 2 - phase + time * 0.55);
         const warm = Math.cos(angle - time * 0.22 + phase * 0.35) > 0.56;
-        const color = warm ? GOLD : fold > 0.55 ? 0x859dff : MINT;
+        const color = warm ? colors.secondary : fold > 0.55 ? colors.fold : colors.primary;
         const alpha = (0.18 + near * 0.42 + energy * 0.14) * (stride === 1 ? 1 : 1.45);
         points.point(x, y, 1.1 + near + light * 0.8, color, alpha);
         if (light > 0.965) {

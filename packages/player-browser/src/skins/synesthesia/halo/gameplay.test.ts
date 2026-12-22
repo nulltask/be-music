@@ -16,6 +16,7 @@ import { HaloField } from './field.ts';
 import { burstProfile } from './game-bursts.ts';
 import { count, ruleset, speed } from './game-hud.ts';
 import { haloGameplay } from './gameplay.ts';
+import { haloPalette } from './palette.ts';
 
 // Exercise the real Pixi display tree without a GPU or canvas font measurements.
 vi.mock('../../pixi-kit/index.ts', async (original) => ({
@@ -58,6 +59,34 @@ function draw(context: PixiChromeContext, runtime: BeMusicGameplayRuntime): void
 describe('Halo gameplay', () => {
   beforeEach(() => {
     vi.spyOn(HaloField.prototype, 'update').mockImplementation(() => {});
+  });
+
+  it('switches the field, HUD, key lights and hit particles together without changing the effects level', () => {
+    const context = scene();
+    const graphics = new Graphics();
+    const fill = vi.spyOn(graphics, 'fill');
+    for (const colorScheme of ['ember', 'glacier', 'mint']) {
+      context.settings = { colorScheme, frostedGlass: false };
+      const colors = haloPalette(context.settings);
+      draw(context, { effects: 'off' });
+      expect(vi.mocked(HaloField.prototype.update).mock.lastCall?.[8]).toBe(colors);
+      expect(vi.mocked(addHUDText).mock.calls.find(([, label]) => label === 'PG')?.[4]?.fill).toBe(colors.primary);
+      fill.mockClear();
+      haloGameplay.renderLanes({
+        graphics,
+        settings: context.settings,
+        beatPhase: 0,
+        nowMs: 0,
+        effects: 'off',
+        lanes: [{ channel: '11', x: 10, top: 0, bottom: 300, kind: 'white', w: 24, beam: 1 }],
+      });
+      expect(fill).toHaveBeenCalledWith(expect.objectContaining({ fill: colors.primary }));
+      expect(burstProfile({ settings: context.settings, effects: 'off', bombs: [] })).toMatchObject({
+        colors,
+        grains: 0,
+      });
+    }
+    graphics.destroy();
   });
 
   it('skips the field update behind live BGA and reuses the field afterwards', () => {

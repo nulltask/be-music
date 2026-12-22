@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { PixiResultFrame } from '../../pixi-kit/index.ts';
 import { addSynesthesiaText } from '../figures.ts';
 import { HaloField } from './field.ts';
+import { haloPalette } from './palette.ts';
 import { haloResultSkin } from './result.ts';
 
 // Keep the real Pixi layout, but avoid canvas font measurement and the particle shader in Node.
@@ -48,6 +49,15 @@ describe('Halo result', () => {
   beforeEach(() => {
     text.mockClear();
     vi.spyOn(HaloField.prototype, 'update').mockImplementation(() => {});
+  });
+
+  it('tints the grade ring and result graphs with the selected scheme', () => {
+    const settings = { colorScheme: 'glacier' };
+    const colors = haloPalette(settings);
+    haloResultSkin.render({ ...frame(), settings });
+    expect(vi.mocked(HaloField.prototype.update).mock.lastCall?.[8]).toBe(colors);
+    expect(text.mock.calls.find(([, label]) => label === '90.00%')?.[4]?.fill).toBe(colors.secondary);
+    expect(text.mock.calls.find(([, label]) => label === '18 / 20')?.[4]?.fill).toBe(colors.accent);
   });
 
   it('keeps the grade centred on the same field when the stage turns portrait', () => {
