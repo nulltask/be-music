@@ -1,7 +1,12 @@
 // The select screen's position kept across visits: the open folders, the cursor and the bar under it, so the next visit
 // opens where the player left. Other key filters and views keep their sort. Searches and favourites stay out of the position.
 import { libraryKey } from './services/library-owner.ts';
-import { KEYS_FILTER_CYCLE, SORT_CYCLE, isScoreboardSort, type BrowseSnapshot } from '@be-music/player-scene-model';
+import {
+  BUILT_IN_KEYS_FILTER_CYCLE,
+  SORT_CYCLE,
+  isScoreboardSort,
+  type BrowseSnapshot,
+} from '@be-music/player-scene-model';
 
 /** `localStorage` key of the select screen's position on the last visit. */
 export const SELECT_POSITION_STORAGE_KEY = 'be-music.select-position';
@@ -52,7 +57,7 @@ function savedSorts(value: unknown): Pick<BrowseSnapshot, 'folderSorts'> {
 
 function otherPositions(saved: unknown): Pick<BrowseSnapshot, 'keyPositions'> {
   if (!Array.isArray(saved)) return {};
-  const keyPositions = saved.slice(0, 2 * KEYS_FILTER_CYCLE.length).flatMap((item: unknown) => {
+  const keyPositions = saved.slice(0, 2 * BUILT_IN_KEYS_FILTER_CYCLE.length).flatMap((item: unknown) => {
     const place = parsePosition(item);
     const list = (item as BrowseSnapshot | null)?.list;
     const keysFilter = list?.keysFilter;
@@ -60,7 +65,7 @@ function otherPositions(saved: unknown): Pick<BrowseSnapshot, 'keyPositions'> {
     if (
       !place ||
       !keysFilter ||
-      !KEYS_FILTER_CYCLE.includes(keysFilter) ||
+      !BUILT_IN_KEYS_FILTER_CYCLE.includes(keysFilter) ||
       !sort ||
       (!SORT_CYCLE.includes(sort) && !isScoreboardSort(sort))
     )
