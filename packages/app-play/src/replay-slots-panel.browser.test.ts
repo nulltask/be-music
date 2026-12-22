@@ -76,6 +76,20 @@ async function openHistory(card: HTMLElement): Promise<HTMLOListElement> {
   });
 }
 
+test('a below-stage result starts collapsed and releases its space on select', async () => {
+  const { panel, card, store, target, entry, status } = setup();
+  const result = new ResultReplaySlots({ store, target, report: status, save: undefined });
+  panel.showResult(result, { belowStage: true });
+  const tab = card.querySelector('be-music-collapsible-panel')!;
+  await tab.updateComplete;
+  expect(tab.open).toBe(false);
+  expect(card.hasAttribute('data-below-stage')).toBe(true);
+  tab.shadowRoot!.querySelector('summary')!.click();
+  await vi.waitFor(() => expect(tab.open).toBe(true));
+  panel.showSelect(entry);
+  expect(card.hasAttribute('data-below-stage')).toBe(false);
+});
+
 test('saving from the result updates the slot button and plays that slot from select', async () => {
   const { panel, card, store, target, entry, payload, score, status, playSlot } = setup();
   const result = new ResultReplaySlots({

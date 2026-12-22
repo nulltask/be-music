@@ -109,7 +109,7 @@ const COURSE_LOG = {
 
 const LR2_RESULT = { name: 'result' } as unknown as LR2Skin;
 const LR2_COURSE_RESULT = { name: 'course result' } as unknown as LR2Skin;
-const BUILT_IN_KIT = { family: 'built-in' } as unknown as ResultSceneKit;
+const BUILT_IN_KIT = { family: 'built-in', skin: { id: 'synesthesia' } } as unknown as ResultSceneKit;
 const BEATORAJA_KIT = { family: 'beatoraja', kit: { entryPath: 'result/result.json' } } as unknown as BeatorajaKit;
 const LR2_JINGLES: LR2ResultJingles = { clear: new Uint8Array([1]), fail: new Uint8Array([2]) };
 const BEATORAJA_BGM = { clear: new Uint8Array([3]), fail: new Uint8Array([4]) } as BeatorajaThemeBGM;

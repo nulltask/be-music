@@ -900,9 +900,19 @@ textarea {
   height: 100%;
 }
 
+/* Halo's result charts run to the bottom edge. Leave the replay tab below them in either orientation. */
+.player-main:has(.auxiliary-panels[data-screen='result'] .replay-slots-card[data-below-stage]:not([hidden])) {
+  .stage {
+    bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+  }
+  .auxiliary-panels {
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
 @media (orientation: landscape) {
   /*
-   * Synesthesia's select screen keeps the dock below its stage, clear of the options along the stage's bottom, even when
+   * Synesthesia and Halo keep the dock below the select stage, clear of the options along the bottom, even when
    * the canvas fills the viewport. The strip belongs to the screen: a panel opening or closing never moves the stage.
    */
   .shell:not(.no-chart) .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {

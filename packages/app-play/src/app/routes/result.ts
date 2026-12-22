@@ -562,7 +562,11 @@ export class ResultRoute {
       const record = run === 'single' ? describeResultRecord(data, kept !== undefined) : undefined;
       this.setPlayStatus(`Result: ${data.chart.title}${record !== undefined ? ` — ${record}` : ''}`);
       // The built-in, Native and LR2 skins have no replay-slot UI: the card stands in for one.
-      if (replaySlots !== undefined) this.replaySlots.panel.showResult(replaySlots);
+      if (replaySlots !== undefined) {
+        this.replaySlots.panel.showResult(replaySlots, {
+          belowStage: kit.family === 'built-in' && kit.skin.id === 'halo',
+        });
+      }
     }
     if (this.testHook !== undefined) {
       if (mode.course === undefined) this.testHook.recordReplay(data.replay);

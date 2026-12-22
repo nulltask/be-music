@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 // Set this only when collecting the before/after review gallery; normal runs use Playwright's artifact directory.
 const captureDirectory = process.env.BE_MUSIC_LAYOUT_CAPTURE;
-for (const skin of ['plain', 'native', 'synesthesia']) {
+for (const skin of ['plain', 'native', 'synesthesia', 'halo']) {
   for (const portrait of [false, true]) {
     test(`${skin} ${portrait ? 'portrait' : 'landscape'} preserves the layout hierarchy`, async ({ player }, info) => {
       if (skin === 'plain' && !portrait) await player.page.emulateMedia({ reducedMotion: 'reduce' });
@@ -19,7 +19,7 @@ for (const skin of ['plain', 'native', 'synesthesia']) {
       await player.open(
         {
           'be-music.built-in-skin': skin,
-          'be-music.skin-effects': skin === 'synesthesia' ? 'full' : 'off',
+          'be-music.skin-effects': skin === 'synesthesia' || skin === 'halo' ? 'full' : 'off',
         },
         {},
         { keepDropCard: true },
@@ -91,6 +91,13 @@ for (const skin of ['plain', 'native', 'synesthesia']) {
       await expect(header).not.toHaveAttribute('inert', '');
       await expect.poll(async () => (await header.boundingBox())!.y).toBeGreaterThanOrEqual(0);
       const slots = player.page.locator('.replay-slots-card');
+      if (skin === 'halo') {
+        await expect(slots.locator('details')).not.toHaveAttribute('open', '');
+        const stage = await player.page.locator('#stage').boundingBox();
+        expect((await slots.boundingBox())!.y).toBeGreaterThanOrEqual(stage!.y + stage!.height);
+        await shot('result-graphs');
+        await slots.locator('summary').click();
+      }
       await expect(slots.locator('details')).toHaveAttribute('open', '');
       const panelBox = (await slots.boundingBox())!;
       const mainBox = (await player.page.locator('#main').boundingBox())!;

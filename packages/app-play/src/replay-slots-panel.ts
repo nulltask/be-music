@@ -57,7 +57,9 @@ export class ReplaySlotsPanel {
   }
 
   /** Shows a result screen's slots, to save the play into. */
-  public showResult(slots: ResultReplaySlots): void {
+  public showResult(slots: ResultReplaySlots, { belowStage = false } = {}): void {
+    this.card.toggleAttribute('data-below-stage', belowStage);
+    this.expanded = !belowStage;
     this.setMode({ kind: 'result', slots });
     this.unsubscribeResult = slots.subscribe(() => this.render());
   }
@@ -83,7 +85,10 @@ export class ReplaySlotsPanel {
   private setMode(mode: PanelMode): void {
     this.unsubscribeResult?.();
     this.unsubscribeResult = undefined;
-    if (mode.kind !== this.mode.kind) this.expanded = mode.kind === 'result';
+    if (mode.kind !== 'result') {
+      this.card.removeAttribute('data-below-stage');
+      if (mode.kind !== this.mode.kind) this.expanded = false;
+    }
     if (
       mode.kind === 'select' &&
       this.mode.kind === 'select' &&

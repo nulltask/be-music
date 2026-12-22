@@ -451,6 +451,10 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
     'Built-in skin': [
       ['Synesthesia', 'A particle world in ember and gold that flies, flocks and bursts with the music.'],
+      [
+        'Halo',
+        'Mint and gold particles flow in a ring to the music and burst on hits. On chart select, use the arrows to change a quick option or tap its value to reset it.',
+      ],
       ['Plain', 'A minimal skin drawn with the Canvas 2D API.'],
       ['Native (DOM + Canvas)', 'HTML screens and score HUD around a playfield of canvas components.'],
     ],
