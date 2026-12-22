@@ -114,6 +114,7 @@ export const screenStyles: CSSResultGroup = [
     .folder-filters label {
       min-width: 0;
     }
+    .folder-filters select,
     .folder-filters input:not([type='checkbox']) {
       display: block;
       width: min(12rem, 100%);

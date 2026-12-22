@@ -186,6 +186,7 @@ export interface SelectFrame {
   readonly browse: BrowseState;
   /** The list shown (`browseEntries`) and the cursor in it (`browseCursor`). */
   readonly entries: readonly LibraryEntry[];
+  readonly hiddenOfflineCount?: number;
   readonly cursor: number;
   /**
    * Bumped whenever what the frame shows changed, besides the clock and the audio: a view rebuilds what it builds once

@@ -52,6 +52,14 @@ for (const disconnected of [false, true])
         await player.openPath(['Library']);
         const select = page.locator('[data-be-music-screen="select"]');
         await expect(select.getByText(/Connect to the internet/).first()).toBeVisible();
+        await select.getByText('Filter this folder', { exact: true }).click();
+        await select.getByLabel('Playable only', { exact: true }).check();
+        await expect(select.getByText(/2 hidden while offline/)).toBeVisible();
+        await expect(select.getByRole('button', { name: /Local copy/ })).toBeVisible();
+        await select.getByRole('button', { name: 'Include unplayable charts' }).click();
+        await expect(select.getByLabel('Playable only', { exact: true })).not.toBeChecked();
+        await expect(select.getByText(/Connect to the internet/).first()).toBeVisible();
+        await select.getByText('Filter this folder', { exact: true }).click();
         await select.getByRole('button', { name: /Local copy/ }).click();
         await select.getByRole('button', { name: 'Auto play', exact: true }).click();
         await player.waitFor((state) => state.scene.kind === 'play', 'offline copy to play', 30000);

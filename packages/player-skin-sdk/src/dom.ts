@@ -46,6 +46,8 @@ export interface BeMusicDOMSelectFrame extends BeMusicDOMPresentation {
   readonly searchQuery: string;
   /** Present on hosts with folder-local chart filters. Null means no active conditions. */
   readonly folderFilter?: FolderFilter | null;
+  /** Matching charts hidden by the playability filter because they require a connection. */
+  readonly hiddenOfflineCount?: number;
   /** Why the chart filter expression searched for (`?…`) does not parse; the list is not filtered meanwhile. */
   readonly searchError?: string;
   readonly playOptions: Readonly<PlayOptions>;
