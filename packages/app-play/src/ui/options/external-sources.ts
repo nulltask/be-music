@@ -1,3 +1,4 @@
+import './catalog-settings.css';
 import { LOCAL_ONLY_KEY } from '../../services/library-owner.ts';
 import { localOnly } from '../../local-only.ts';
 // The Options dialog's list of external sources, in the Library folder (docs/registry-spec.md §3.5): catalogs and
@@ -28,7 +29,10 @@ export function mountExternalSourceManager(
     saveSettings,
     openLibraryAdd,
   }: {
-    library: Pick<LibraryService, 'tableCharts' | 'explore' | 'loadBemuseServers' | 'refreshRegistryLibrary'>;
+    library: Pick<
+      LibraryService,
+      'previewUpdates' | 'tableCharts' | 'explore' | 'loadBemuseServers' | 'refreshRegistryLibrary'
+    >;
     setStatus: (text: string) => void;
     /** Publishes the settings, which carry the list to the player's other browsers. */
     saveSettings: () => void;
@@ -39,6 +43,7 @@ export function mountExternalSourceManager(
   let draft = '';
   const discovery = discoverySettings(library.explore, update);
   let busy = false;
+  const preview = catalogPreview(library, update);
   /** The last outcome, shown under the field: the dialog has no status row of its own. */
   let message: { text: string; error: boolean } | undefined;
   const say = (text: string, error = false) => {
@@ -115,7 +120,7 @@ export function mountExternalSourceManager(
   function update(): void {
     render(
       html`
-        <section>
+        <section class="catalog-settings">
           <label>
             <input
               type="checkbox"
@@ -154,7 +159,7 @@ export function mountExternalSourceManager(
             />
             ${localized('showDiscovery')}
           </label>
-          ${discovery()}
+          ${preview()} ${discovery()}
           <button
             class="btn"
             type="button"
@@ -225,6 +230,7 @@ function discoverySettings(explore: LibraryService['explore'], update: () => voi
   let maxLevel = explore.levelRange?.[1]?.toString() ?? '';
   let invalidRange = false;
   let refreshing = false;
+  let progress: Awaited<ReturnType<typeof explore.extendDiscovery>> | undefined;
   let result: boolean | undefined;
   return () =>
     html` <fieldset ?disabled=${localOnly || !explore.visible}>
@@ -273,9 +279,30 @@ function discoverySettings(explore: LibraryService['explore'], update: () => voi
       <button
         type="button"
         class="btn"
+        ?disabled=${refreshing || explore.needsRefresh || progress === 'complete'}
+        @click=${async () => {
+          refreshing = true;
+          result = undefined;
+          progress = undefined;
+          update();
+          try {
+            progress = await explore.extendDiscovery();
+          } finally {
+            refreshing = false;
+            update();
+          }
+        }}
+      >
+        ${localized('discoveryExtend')}
+      </button>
+      ${progress ? html`<p role="status">${localized(progress === 'complete' ? 'discoveryComplete' : progress === 'more' ? 'discoveryMore' : 'discoveryExtendFailed')}</p>` : null}
+      <button
+        type="button"
+        class="btn"
         ?disabled=${refreshing}
         @click=${async () => {
           refreshing = true;
+          progress = undefined;
           result = undefined;
           update();
           try {
@@ -293,4 +320,32 @@ function discoverySettings(explore: LibraryService['explore'], update: () => voi
         >${result === undefined ? null : result ? localized('discoveryUpdated') : localized('discoveryKept')}</span
       >
     </fieldset>`;
+}
+
+function catalogPreview(library: Pick<LibraryService, 'previewUpdates'>, update: () => void) {
+  let checking = false;
+  let counts: Awaited<ReturnType<LibraryService['previewUpdates']>> | 'failed' | undefined;
+  async function checkUpdates() {
+    if (checking || localOnly) return;
+    checking = true;
+    update();
+    try {
+      counts = await library.previewUpdates(AbortSignal.timeout(30000));
+    } catch {
+      counts = 'failed';
+    } finally {
+      checking = false;
+      update();
+    }
+  }
+
+  return () => {
+    const snapshot = counts;
+    return html`<button class="btn" type="button" ?disabled=${checking || localOnly} @click=${checkUpdates}>
+        ${localized('catalogCheck')}
+      </button>
+      <p role="status">
+        ${checking ? localized('catalogChecking') : snapshot === 'failed' ? localized('catalogFailed') : snapshot ? localized(() => playerText().shell.catalogCounts(snapshot.changed, snapshot.total, snapshot.failed)) : null}
+      </p>`;
+  };
 }

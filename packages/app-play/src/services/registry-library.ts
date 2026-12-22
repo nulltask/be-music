@@ -584,3 +584,43 @@ export async function readLibraryCatalogs(input: {
   for (const url of input.externalURLs) await visit(url, input.externalFetch);
   return catalogs;
 }
+
+/** Compare complete catalog snapshots without updating the rows under the cursor or publishing a partial page. */
+export async function previewCatalogUpdates(
+  input: Pick<
+    Parameters<typeof readLibraryCatalogs>[0],
+    'subscriptions' | 'externalURLs' | 'read' | 'signal' | 'externalFetch' | 'fetch'
+  >,
+) {
+  const before = new Map(input.read);
+  const read = new Map(before);
+  let failed = 0;
+  await readLibraryCatalogs({
+    ...input,
+    read,
+    contextNames: new Map(),
+    warn: (_message, error) => {
+      if (!(error instanceof CatalogGone)) failed++;
+    },
+  });
+  input.signal.throwIfAborted();
+  let changed = 0;
+  const urls = new Set([...input.subscriptions.map((item) => item.catalogURL), ...input.externalURLs]);
+  for (const url of urls) {
+    const previous = before.get(url);
+    const next = read.get(url);
+    if (previous === next) continue;
+    if (
+      !previous ||
+      !next ||
+      previous.revision !== next.revision ||
+      previous.entries.length !== next.entries.length ||
+      previous.entries.some((entry, index) => {
+        const other = next.entries[index];
+        return entry.releaseId !== other?.releaseId || entry.manifestDigest !== other.manifestDigest;
+      })
+    )
+      changed++;
+  }
+  return { changed, total: urls.size, failed };
+}
