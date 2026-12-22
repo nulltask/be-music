@@ -9,7 +9,12 @@ import './collapsible-panel.ts';
 const TEXT = {
   en: {
     manage: 'Library',
-    exclude: 'Hide from Library and Level on this browser',
+    exclude: 'Hide chart from Library and Level',
+    hideTrack: 'Hide track',
+    hideDetail: 'Individually added charts stay visible.',
+    showTrack: 'Restore track',
+    showDetail: 'Individually hidden charts stay hidden.',
+    pending: 'Library changes have not synced yet.',
     include: 'Show in Library and Level',
     heading: 'Add to library',
     lead: (title: string) =>
@@ -21,7 +26,12 @@ const TEXT = {
   },
   ja: {
     manage: 'ライブラリ',
-    exclude: 'このブラウザのライブラリとレベル別から隠す',
+    exclude: '譜面をライブラリとレベル別から隠す',
+    hideTrack: '曲全体を隠す',
+    hideDetail: '個別に追加した譜面は表示されます。',
+    showTrack: '曲全体を戻す',
+    showDetail: '個別に隠した譜面は非表示のままです。',
+    pending: 'ライブラリの変更は未同期です。',
     include: 'ライブラリとレベル別に戻す',
     heading: 'ライブラリに追加',
     lead: (title: string) =>
@@ -57,6 +67,7 @@ export function createLibraryAddPanel(add: (ref: RegistryChartRef) => void, fall
   mountAuxiliaryPanel(card, 'library-add', fallback);
   let offer: LibraryAddOffer | undefined;
   let expanded = false;
+  let stopMembership: (() => void) | undefined;
   let unsubscribe: (() => void) | undefined;
   function update(): void {
     const t = TEXT[playerLang() === 'ja' ? 'ja' : 'en'];
@@ -88,7 +99,20 @@ export function createLibraryAddPanel(add: (ref: RegistryChartRef) => void, fall
                       }}
                     >
                       ${shown.membership.isExcluded(shown.id) ? t.include : t.exclude}
-                    </button>`
+                    </button>
+                    <button
+                      type="button"
+                      class="btn"
+                      data-variant="outline"
+                      @click=${() => {
+                        const membership = shown.membership!;
+                        membership.setTrackExcluded(shown.id, !membership.trackExcluded(shown.id));
+                      }}
+                    >
+                      ${shown.membership.trackExcluded(shown.id) ? t.showTrack : t.hideTrack}
+                    </button>
+                    <p>${shown.membership.trackExcluded(shown.id) ? t.showDetail : t.hideDetail}</p>
+                    ${shown.membership.pending ? html`<p role="status">${t.pending}</p>` : nothing}`
                 : html`<p>${t.lead(shown.title)}</p>
                     <button type="button" class="btn" @click=${() => add(shown.ref)}>${t.add}</button>
                     <button
@@ -122,6 +146,10 @@ export function createLibraryAddPanel(add: (ref: RegistryChartRef) => void, fall
         next?.id === offer?.id &&
         next?.title === offer?.title &&
         (next?.pickRelease === undefined) === (offer?.pickRelease === undefined);
+      if (next?.membership !== offer?.membership) {
+        stopMembership?.();
+        stopMembership = next?.membership?.onChange(update);
+      }
       if (next?.explore !== offer?.explore) {
         unsubscribe?.();
         unsubscribe = next?.explore.onPreferencesChange(update);

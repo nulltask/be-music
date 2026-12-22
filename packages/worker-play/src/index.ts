@@ -25,7 +25,7 @@ import { serveBucketFile, soundFontBucketKey, SOUND_FONT_PREFIX } from './bucket
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
-import { handlePlayerSettings, PLAYER_SETTINGS_PATH } from './player-settings.ts';
+import { handlePlayerSettings, PLAYER_SETTINGS_PATH, LIBRARY_PREFERENCES_PATH } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { withSearchIndexing } from './search-indexing.ts';
 import { serveURLLoadProxy } from './url-load-proxy.ts';
@@ -137,7 +137,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   // Options dialog settings. Handled here, not forwarded: the Scoreboard does not keep them. The device cookie and
   // the R2 copy survive Safari deleting script-written storage.
-  if (pathname === PLAYER_SETTINGS_PATH) {
+  if (pathname === PLAYER_SETTINGS_PATH || pathname === LIBRARY_PREFERENCES_PATH) {
     const session = await readSession(request, env);
     return handlePlayerSettings(request, env.FFMPEG_CORE, session?.identity.sub);
   }

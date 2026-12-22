@@ -1121,6 +1121,7 @@ export class LibraryService {
 
   /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */
   public refreshRegistryLibrary(): Promise<void> {
+    void this.membership.sync();
     return this.backgroundRefresh.runInTurn(async (signal) => {
       if (await this.loadRegistryLibrary(signal)) await this.showStartupLibrary();
     });
