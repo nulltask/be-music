@@ -283,6 +283,7 @@ export class RegistryExplore {
   private readonly deps: ExploreDeps;
   private readonly origin: string | undefined;
   private started = false;
+  private requests = new AbortController();
   private enabled = true;
   private range: LevelRange | undefined;
   public get levelRange(): LevelRange | undefined {
@@ -305,6 +306,13 @@ export class RegistryExplore {
   public setVisible(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;
+    if (!enabled) {
+      this.requests.abort();
+      this.requests = new AbortController();
+      this.opening.clear();
+      this.refreshing = false;
+      this.started = false;
+    }
     this.savePreferences();
     if (enabled) this.start();
     this.relist();
@@ -461,6 +469,7 @@ export class RegistryExplore {
       this.newest.loading
     )
       return false;
+    const { signal } = this.requests;
     this.refreshing = true;
     try {
       const packages = new PagedList<OfferedPackage>('Registry offer: the Packages', false, ({ id }) => id);
@@ -471,14 +480,18 @@ export class RegistryExplore {
       );
       let starter: readonly OfferedEntry[] = [];
       await Promise.all([
-        packages.read(() => this.deps.readPackages(origin, undefined), this.deps),
-        newest.read(async () => {
-          const page = await this.deps.readNewest(origin, undefined);
-          starter = page.starter ?? [];
-          return page;
-        }, this.deps),
+        packages.read(() => this.deps.readPackages(origin, undefined, { signal }), this.deps, signal),
+        newest.read(
+          async () => {
+            const page = await this.deps.readNewest(origin, undefined, { signal });
+            starter = page.starter ?? [];
+            return page;
+          },
+          this.deps,
+          signal,
+        ),
       ]);
-      if (!this.enabled || packages.failed || newest.failed) return false;
+      if (signal.aborted || packages.failed || newest.failed) return false;
       this.packages = packages;
       this.newest = newest;
       this.starter = starter;
@@ -487,7 +500,7 @@ export class RegistryExplore {
       this.list();
       return true;
     } finally {
-      this.refreshing = false;
+      if (!signal.aborted) this.refreshing = false;
     }
   }
 
@@ -496,8 +509,8 @@ export class RegistryExplore {
     const origin = this.origin;
     if (!this.enabled || origin === undefined || this.started) return;
     this.started = true;
-    void this.readPackages(origin);
-    void this.readNewest(origin);
+    if (this.packages.unstarted) void this.readPackages(origin);
+    if (this.newest.unstarted) void this.readNewest(origin);
   }
 
   /**
@@ -519,16 +532,25 @@ export class RegistryExplore {
   }
 
   private async readPackages(origin: string): Promise<void> {
-    await this.packages.read((cursor) => this.deps.readPackages(origin, cursor), this.deps);
-    this.relist();
+    const { signal } = this.requests;
+    await this.packages.read((cursor) => this.deps.readPackages(origin, cursor, { signal }), this.deps, signal);
+    if (!signal.aborted) this.relist();
   }
 
   private async readNewest(origin: string): Promise<void> {
-    await this.newest.read(async (cursor) => {
-      const page = await this.deps.readNewest(origin, cursor);
-      if (cursor === undefined) this.starter = page.starter ?? [];
-      return page;
-    }, this.deps);
+    const { signal } = this.requests;
+    let starter: readonly OfferedEntry[] | undefined;
+    await this.newest.read(
+      async (cursor) => {
+        const page = await this.deps.readNewest(origin, cursor, { signal });
+        if (cursor === undefined) starter = page.starter ?? [];
+        return page;
+      },
+      this.deps,
+      signal,
+    );
+    if (signal.aborted) return;
+    if (starter && !this.newest.failed) this.starter = starter;
     this.list();
   }
 
@@ -536,16 +558,21 @@ export class RegistryExplore {
     const item = this.packages.items.find((listed) => listed.id === id);
     if (item === undefined || this.opened.has(id) || this.opening.has(id)) return;
     if (this.deps.now() < (this.retryAt.get(id) ?? 0)) return;
+    const { signal } = this.requests;
     this.opening.add(id);
     this.relist();
     try {
-      this.opened.set(id, await this.deps.readPackage(item.catalogURL));
+      const entries = await this.deps.readPackage(item.catalogURL, { signal });
+      if (!signal.aborted) this.opened.set(id, entries);
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.warn(`Registry offer: the Package ${id} could not be read`, error);
       this.retryAt.set(id, this.deps.now() + LIST_RETRY_MS);
     } finally {
-      this.opening.delete(id);
-      this.list();
+      if (!signal.aborted) {
+        this.opening.delete(id);
+        this.list();
+      }
     }
   }
 

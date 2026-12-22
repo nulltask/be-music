@@ -126,6 +126,7 @@ describe('RegistryExplore', () => {
 
   /** A reader whose reads the test settles. */
   function harness(options: { origin?: string | undefined } = {}) {
+    const signals: (AbortSignal | undefined)[] = [];
     const pages: Read<OfferedEntry>[] = [];
     const packages: Read<OfferedPackage>[] = [];
     const opened: { url: string; resolve: (entries: OfferedEntry[]) => void; reject: (error: Error) => void }[] = [];
@@ -134,9 +135,18 @@ describe('RegistryExplore', () => {
     const charts = new RegistryCatalogCharts(vi.fn());
     const explore = new RegistryExplore(charts, relist, {
       origin: () => ('origin' in options ? options.origin : origin),
-      readPackages: (_origin, cursor) => new Promise((resolve, reject) => packages.push({ cursor, resolve, reject })),
-      readPackage: (url) => new Promise((resolve, reject) => opened.push({ url, resolve, reject })),
-      readNewest: (_origin, cursor) => new Promise((resolve, reject) => pages.push({ cursor, resolve, reject })),
+      readPackages: (_origin, cursor, opts) => {
+        signals.push(opts?.signal);
+        return new Promise((resolve, reject) => packages.push({ cursor, resolve, reject }));
+      },
+      readPackage: (url, opts) => {
+        signals.push(opts?.signal);
+        return new Promise((resolve, reject) => opened.push({ url, resolve, reject }));
+      },
+      readNewest: (_origin, cursor, opts) => {
+        signals.push(opts?.signal);
+        return new Promise((resolve, reject) => pages.push({ cursor, resolve, reject }));
+      },
       now: () => now,
       warn: vi.fn(),
     });
@@ -146,6 +156,7 @@ describe('RegistryExplore', () => {
       explore,
       charts,
       relist,
+      signals,
       pages,
       packages,
       opened,
@@ -191,6 +202,71 @@ describe('RegistryExplore', () => {
     explore.setLevelRange(undefined);
     expect(folder('Your Level')?.folders).toHaveLength(2);
   });
+  test('hiding discovery cancels initial reads and ignores their late results after reopening', async () => {
+    const { explore, signals, packages, pages, flush, newest, folder } = harness();
+    explore.start();
+    explore.setVisible(false);
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
+    explore.setVisible(true);
+    packages[1]!.resolve({ items: [pack(2)] });
+    pages[1]!.resolve({ items: [offered(2)] });
+    await flush();
+    packages[0]!.resolve({ items: [pack(1)] });
+    pages[0]!.resolve({ items: [offered(1)] });
+    await flush();
+    expect(newest()).toEqual(['02']);
+    expect(folder(0)?.label).toBe('Pack 2');
+    expect(folder(1)).toBeUndefined();
+  });
+
+  test('resumes the same cursor and package without a late read clearing the new loading state', async () => {
+    const { explore, signals, packages, pages, opened, flush, newest, folder, chartsIn } = harness();
+    explore.start();
+    packages[0]!.resolve({ items: [pack(1)] });
+    pages[0]!.resolve({ items: [offered(1)], nextCursor: 'next' });
+    await flush();
+    const id = PACKAGE_MORE_PREFIX + 'p1';
+    explore.more(id);
+    explore.more(NEWEST_MORE_ID);
+    explore.setVisible(false);
+    expect(signals.slice(2).map((signal) => signal?.aborted)).toEqual([true, true]);
+    explore.setVisible(true);
+    explore.more(id);
+    explore.more(NEWEST_MORE_ID);
+    expect(pages.map((page) => page.cursor)).toEqual([undefined, 'next', 'next']);
+    expect(packages).toHaveLength(1);
+    opened[0]!.reject(new Error('cancelled'));
+    pages[1]!.resolve({ items: [offered(2)] });
+    await flush();
+    expect(folder(0)?.loading).toBe(true);
+    expect(explore.sources()?.newest?.loading).toBe(true);
+    opened[1]!.resolve([offered(4)]);
+    pages[2]!.resolve({ items: [offered(3)] });
+    await flush();
+    expect(newest()).toEqual(['01', '03']);
+    expect(chartsIn(0)).toEqual(['04']);
+  });
+
+  test('an interrupted refresh cannot overwrite a newer refresh', async () => {
+    const { explore, packages, pages, flush, newest, folder } = harness();
+    explore.start();
+    packages[0]!.resolve({ items: [] });
+    pages[0]!.resolve({ items: [] });
+    await flush();
+    const interrupted = explore.refresh();
+    explore.setVisible(false);
+    explore.setVisible(true);
+    const current = explore.refresh();
+    packages[2]!.resolve({ items: [pack(3)] });
+    pages[2]!.resolve({ items: [offered(3)] });
+    expect(await current).toBe(true);
+    packages[1]!.resolve({ items: [pack(2)] });
+    pages[1]!.resolve({ items: [offered(2)] });
+    expect(await interrupted).toBe(false);
+    expect(newest()).toEqual(['03']);
+    expect(folder(0)?.label).toBe('Pack 3');
+  });
+
   test('keeps both lists after a failed refresh and replaces them together on retry', async () => {
     const { explore, pages, packages, flush, newest, folder } = harness();
     explore.start();
