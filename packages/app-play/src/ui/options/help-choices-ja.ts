@@ -476,6 +476,8 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['KEYS_10', '10 鍵 (DP) の譜面だけを並べます。'],
       ['KEYS_14', '14 鍵 (DP) の譜面だけを並べます。'],
       ['KEYS_9', '9 鍵の譜面だけを並べます。'],
+      ['KEYS_24', '24 鍵の譜面だけを並べます。'],
+      ['KEYS_48', '48 鍵（DP）の譜面だけを並べます。'],
     ],
     'Difficulty filter': [
       ['ALL', 'すべての難易度を並べます。'],

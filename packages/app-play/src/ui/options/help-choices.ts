@@ -492,6 +492,8 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['KEYS_10', 'Lists 10KEY (double play) charts only.'],
       ['KEYS_14', 'Lists 14KEY (double play) charts only.'],
       ['KEYS_9', 'Lists 9KEY charts only.'],
+      ['KEYS_24', 'Lists 24-key charts only.'],
+      ['KEYS_48', 'Lists 48-key (double play) charts only.'],
     ],
     'Difficulty filter': [
       ['ALL', 'Lists every difficulty.'],
