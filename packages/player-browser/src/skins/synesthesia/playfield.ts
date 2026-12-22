@@ -361,29 +361,8 @@ function maskShape(top: number, bottom: number, runs: readonly { left: number; r
   return shape;
 }
 
-/**
- * The Synesthesia hit: a 3D particle burst in perspective. Layered back to front —
- *
- * 1. a light pillar rising up the lane,
- * 2. motion trails for every spark,
- * 3. depth-sorted glow sparks that launch white-hot and cool into the lane's hue,
- * 4. a core flash and an anamorphic streak across the line,
- * 5. a lock-on reticle that snaps shut on the hit and fades.
- *
- * The smaller sparks fly as square voxels rather than round glows, like shattering wireframes.
- * Everything is additive, so overlapping hits bloom into each other like light instead of stacking opaque shapes.
- */
-export function renderSynesthesiaBombs({
-  layer,
-  pool,
-  bombs,
-  combo,
-  effects,
-  settings,
-  lanes,
-  nowMs,
-}: PixiBombsContext): void {
-  // Keep hit effects inside each playfield, clear of the score, gauge and central BGA.
+/** Keep hit effects inside each playfield, clear of the score, gauge and central BGA. */
+export function maskHitEffects(layer: Container | undefined, lanes: readonly BeMusicLaneFrame[] | undefined): void {
   if (layer && lanes?.length) {
     let mask = bombMasks.get(layer);
     if (!mask) {
@@ -410,6 +389,31 @@ export function renderSynesthesiaBombs({
       }
     }
   }
+}
+
+/**
+ * The Synesthesia hit: a 3D particle burst in perspective. Layered back to front —
+ *
+ * 1. a light pillar rising up the lane,
+ * 2. motion trails for every spark,
+ * 3. depth-sorted glow sparks that launch white-hot and cool into the lane's hue,
+ * 4. a core flash and an anamorphic streak across the line,
+ * 5. a lock-on reticle that snaps shut on the hit and fades.
+ *
+ * The smaller sparks fly as square voxels rather than round glows, like shattering wireframes.
+ * Everything is additive, so overlapping hits bloom into each other like light instead of stacking opaque shapes.
+ */
+export function renderSynesthesiaBombs({
+  layer,
+  pool,
+  bombs,
+  combo,
+  effects,
+  settings,
+  lanes,
+  nowMs,
+}: PixiBombsContext): void {
+  maskHitEffects(layer, lanes);
   const profile = effectProfile(effects);
   renderSynesthesiaHolds(pool, lanes ?? [], nowMs, profile.enabled ? profile.amount : 0);
   if (!profile.enabled) {

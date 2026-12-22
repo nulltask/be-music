@@ -152,7 +152,7 @@ const JUDGE_DETAIL_SPREAD = 84;
 const TARGET_DIFF_COLORS = { ahead: SYN_GREEN, behind: SYN_RED, even: SYN_WHITE } as const;
 const JUDGE_DETAIL_ROW = 13;
 
-function resolveJudgeDisplays(
+export function resolveJudgeDisplays(
   runtime: Runtime,
   layout: BeMusicGameplayLayout,
 ): Array<{
@@ -195,7 +195,7 @@ function resolveJudgeDisplays(
   ];
 }
 
-function resolveVisibleCombo(judge: string, combo: number | undefined): number {
+export function resolveVisibleCombo(judge: string, combo: number | undefined): number {
   if (judge !== 'PERFECT' && judge !== 'GREAT' && judge !== 'GOOD') return 0;
   return combo !== undefined && Number.isFinite(combo) ? Math.max(0, Math.floor(combo)) : 0;
 }

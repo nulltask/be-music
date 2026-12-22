@@ -23,13 +23,9 @@ const DOUBLE_MODES = new Set(['10 KEYS', '14 KEYS', '24d KEYS']);
 const ROW_HEIGHT = 29;
 export const LANDSCAPE_QUICK_OPTIONS_INSET = 39;
 
-export function drawQuickPlayOptions(
-  graphics: Graphics,
-  addText: (text: string, x: number, y: number, options: SkinTextOptions) => void,
-  frame: PixiSelectFrame,
-  accent: number,
-  portrait: boolean,
-): void {
+export function quickPlayOptions(
+  frame: Pick<PixiSelectFrame, 'playOptions' | 'actions' | 'focusedChart'>,
+): QuickOption[] {
   const { playOptions: options, actions, focusedChart } = frame;
   const double = focusedChart !== undefined && DOUBLE_MODES.has(formatPlayVariantLabel(focusedChart));
   const coverMode = options.hiddenSudden1P;
@@ -101,6 +97,17 @@ export function drawQuickPlayOptions(
       },
       { label: 'DP FLIP', value: options.dpFlip ? 'ON' : 'OFF', ...cycle('dpFlip') },
     );
+  return items;
+}
+
+export function drawQuickPlayOptions(
+  graphics: Graphics,
+  addText: (text: string, x: number, y: number, options: SkinTextOptions) => void,
+  frame: PixiSelectFrame,
+  accent: number,
+  portrait: boolean,
+): void {
+  const items = quickPlayOptions(frame);
   const columns = portrait ? 4 : items.length;
   const width = (frame.designWidth - 32 - 6 * (columns - 1)) / columns;
   const top = frame.designHeight - (portrait ? 94 : LANDSCAPE_QUICK_OPTIONS_INSET);

@@ -160,7 +160,13 @@ export interface PixiSelectRenderer {
    */
   render(frame: PixiSelectFrame): boolean;
   /** Per-frame, transform-only animation of the persistent layers. */
-  tick(nowMs: number, focusedChart: LibraryChart | undefined, launchAt?: number, audio?: BeMusicAudioFrame): void;
+  tick(
+    nowMs: number,
+    focusedChart: LibraryChart | undefined,
+    launchAt?: number,
+    audio?: BeMusicAudioFrame,
+    pointer?: BeMusicSelectFrame['pointer'],
+  ): void;
   dispose(): void;
 }
 

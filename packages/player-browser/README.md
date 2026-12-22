@@ -14,7 +14,7 @@ See the [Browser player implementation notes](../../docs/player-browser.md).
 
 - Chart library for dropped folders, ZIPs, and drops that combine charts with LR2 or beatoraja themes
 - Lazy browser asset loading for large audio/video files, with case-insensitive path lookup
-- Built-in Be-Music Skins (Synesthesia by default, Plain, and Native (DOM + Canvas)) for select, gameplay, and result, and for a decide screen when the skin declares one
+- Built-in Be-Music Skins (Synesthesia by default, Halo, Plain, and Native (DOM + Canvas)) for select, gameplay, and result, and for a decide screen when the skin declares one
 - Touch play and a touch gameplay layout on touch-first devices, portrait stages for skins that provide one, and per-skin settings
 - LR2 select / decide / gameplay / result skin parsing and rendering on PixiJS
 - beatoraja select / decide / gameplay / result skin parsing and rendering on PixiJS

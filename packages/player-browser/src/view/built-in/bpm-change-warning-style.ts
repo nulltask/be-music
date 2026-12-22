@@ -1,5 +1,6 @@
 import { DEFAULT_TEXT_FONT } from '@be-music/player-skin-sdk';
 import { ACCENT, DANGER, FONT, PANEL } from '../../skins/plain/theme.ts';
+import { BLUE, CORAL, GLASS } from '../../skins/synesthesia/halo/palette.ts';
 import { SYN_CYAN, SYN_DISPLAY_FONT, SYN_GLASS, SYN_MAGENTA } from '../../skins/synesthesia/style.ts';
 import { DEFAULT_BPM_CHANGE_WARNING_STYLE, type BPMChangeWarningStyle } from '../shared/bpm-change-warning.ts';
 
@@ -9,6 +10,17 @@ import { DEFAULT_BPM_CHANGE_WARNING_STYLE, type BPMChangeWarningStyle } from '..
  * The display-area readouts take the same type and frame (`DisplayAreaInfoStyle`).
  */
 const STYLES: Readonly<Record<string, BPMChangeWarningStyle>> = {
+  halo: {
+    fontFamily: SYN_DISPLAY_FONT,
+    fontWeight: '500',
+    letterSpacing: 0.05,
+    rising: BLUE,
+    falling: CORAL,
+    background: GLASS,
+    backgroundAlpha: 0.9,
+    borderWidth: 0.06,
+    radius: 0.3,
+  },
   // Plain: the system sans-serif at its label weight, on its panel colour, with a square hairline frame.
   plain: {
     fontFamily: FONT,

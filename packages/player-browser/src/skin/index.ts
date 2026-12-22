@@ -47,5 +47,6 @@ export * from './be-music/index.ts';
 export { BUILT_IN_BE_MUSIC_SKINS } from '../skins/built-in.ts';
 export { plainSkin } from '../skins/plain/index.ts';
 export { synesthesiaSkin } from '../skins/synesthesia/index.ts';
+export { haloSkin } from '../skins/synesthesia/halo/index.ts';
 
 export { nativeSkin } from '../skins/native/index.ts';

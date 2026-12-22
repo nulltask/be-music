@@ -20,7 +20,7 @@ describe('built-in BPM-change warning styles', () => {
   });
 
   test('keeps blue for a rising tempo and red for a falling one on every skin', () => {
-    for (const id of ['plain', 'native', 'synesthesia']) {
+    for (const id of ['plain', 'native', 'synesthesia', 'halo']) {
       const { rising, falling } = resolveBuiltInBPMChangeWarningStyle(id);
       expect((rising & 0xff) > rising >> 16, id).toBe(true);
       expect(falling >> 16 > (falling & 0xff), id).toBe(true);

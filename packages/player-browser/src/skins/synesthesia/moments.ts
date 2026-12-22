@@ -34,6 +34,22 @@ const FULL_COMBO_MS = 2600;
 const FULL_COMBO_RISE = riseParticles(77, 520);
 const MILESTONE_COLORS = [SYN_AMBER, SYN_CYAN, SYN_MAGENTA] as const;
 
+/** The 1P player's milestones, tracked independently for each gameplay scene. */
+export function gameplayMoments(chromeLayer: Container, runtime: BeMusicGameplayRuntime) {
+  return trackMoments(chromeLayer, {
+    nowMs: runtime.nowMs ?? 0,
+    combo: runtime.combo ?? 0,
+    gauge: runtime.gauge ?? 0,
+    clearThreshold: runtime.clearThreshold ?? 80,
+    survival: runtime.gaugeSurvival === true,
+    judged:
+      (runtime.perfect ?? 0) + (runtime.great ?? 0) + (runtime.good ?? 0) + (runtime.bad ?? 0) + (runtime.poor ?? 0),
+    totalNotes: runtime.totalNotes ?? 0,
+    bad: runtime.bad ?? 0,
+    poor: runtime.poor ?? 0,
+  });
+}
+
 /**
  * Synesthesia showpieces, painted on the front layer:
  *
@@ -60,18 +76,7 @@ export function drawSynesthesiaMoments(
   settings?: BeMusicSkinSettingValues,
 ): void {
   const nowMs = runtime.nowMs ?? 0;
-  const moments = trackMoments(chromeLayer, {
-    nowMs,
-    combo: runtime.combo ?? 0,
-    gauge: runtime.gauge ?? 0,
-    clearThreshold: runtime.clearThreshold ?? 80,
-    survival: runtime.gaugeSurvival === true,
-    judged:
-      (runtime.perfect ?? 0) + (runtime.great ?? 0) + (runtime.good ?? 0) + (runtime.bad ?? 0) + (runtime.poor ?? 0),
-    totalNotes: runtime.totalNotes ?? 0,
-    bad: runtime.bad ?? 0,
-    poor: runtime.poor ?? 0,
-  });
+  const moments = gameplayMoments(chromeLayer, runtime);
   const effects = effectProfile(runtime.effects);
   if (!effects.enabled) return;
   const graphics = pool.acquireGraphics();
