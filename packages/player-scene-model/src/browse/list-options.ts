@@ -47,7 +47,7 @@ export function isScoreboardSort(sort: unknown): sort is ScoreboardSort {
  * the 24-key single and double modes). LR2's key filter button cycles `ALL` and the 5 / 7 / 10 / 14 / 9 key modes;
  * beatoraja's adds the 24-key ones.
  */
-export type KeysFilter = 'ALL' | 'KEYS_5' | 'KEYS_7' | 'KEYS_9' | 'KEYS_10' | 'KEYS_14' | 'KEYS_24' | 'KEYS_48';
+export type KeysFilter = 'ALL' | `KEYS_${number}`;
 
 /**
  * The `#DIFFICULTY` the bar list is narrowed to: `ALL`, or the charts that name that difficulty (1 BEGINNER … 5

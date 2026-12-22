@@ -1,3 +1,4 @@
+import { MAX_GENERIC_BMSON_KEYS } from '@be-music/chart-model';
 import { clampScoreTargetRate, DEFAULT_SCORE_TARGET_RATE, SCORE_TARGET_IDS } from './score-target.ts';
 import { clampExtraNoteDepth, isOnePlayerBattleMode } from '@be-music/player-engine/lanes';
 import { clampScrollSection, clampScrollRate } from '@be-music/player-engine/lanes';
@@ -73,6 +74,14 @@ export const KEYS_FILTER_CYCLE: readonly KeysFilter[] = ['ALL', 'KEYS_5', 'KEYS_
 
 /** The built-in screen extends LR2's key filters with the two keyboard modes. */
 export const BUILT_IN_KEYS_FILTER_CYCLE: readonly KeysFilter[] = [...KEYS_FILTER_CYCLE, 'KEYS_24', 'KEYS_48'];
+
+/** The settings dialog accepts every key count the bmson parser can represent. */
+export const SUPPORTED_KEYS_FILTERS: readonly KeysFilter[] = [
+  ...BUILT_IN_KEYS_FILTER_CYCLE,
+  ...Array.from({ length: MAX_GENERIC_BMSON_KEYS }, (_, index): KeysFilter => `KEYS_${index + 1}`).filter(
+    (key) => !BUILT_IN_KEYS_FILTER_CYCLE.includes(key),
+  ),
+];
 
 /**
  * Cycle order for {@link PlayOptions.sort}. LR2 button cells 0 / 1 / 2 / 3 = off / level / title / clear. The built-in
@@ -505,8 +514,7 @@ export function resolvePlayOptionValue<K extends keyof PlayOptions>(
     return isRandomModeChoice(value, true) ? (canonicalOptionValue(value) as PlayOptions[K]) : undefined;
   if (key === 'battleMode' && value === 'BATTLE') return value as PlayOptions[K];
   // The built-in screen's, off LR2's cycle.
-  if (key === 'keysFilter' && BUILT_IN_KEYS_FILTER_CYCLE.some((choice) => choice === value))
-    return value as PlayOptions[K];
+  if (key === 'keysFilter' && SUPPORTED_KEYS_FILTERS.some((choice) => choice === value)) return value as PlayOptions[K];
   if (key === 'sort' && isScoreboardSort(value)) return value as PlayOptions[K];
   // Settings and replays from before the modes store beatoraja's switch as a boolean.
   if (key === 'judgeTimingAutoAdjust' && typeof value === 'boolean')

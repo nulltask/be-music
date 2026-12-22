@@ -1,3 +1,4 @@
+import { SUPPORTED_KEYS_FILTERS, BUILT_IN_KEYS_FILTER_CYCLE } from '@be-music/player-scene-model';
 import type { OptionHelpChoice, OptionHelpChoices } from './help-choices.ts';
 
 // The union of every ruleset's gauges: the help drops the ones the list does not offer under the rules in force.
@@ -478,6 +479,11 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['KEYS_9', '9 鍵の譜面だけを並べます。'],
       ['KEYS_24', '24 鍵の譜面だけを並べます。'],
       ['KEYS_48', '48 鍵（DP）の譜面だけを並べます。'],
+      [
+        SUPPORTED_KEYS_FILTERS.slice(BUILT_IN_KEYS_FILTER_CYCLE.length),
+        '選んだ鍵数の譜面だけを並べます。',
+        'generic-Nkeys',
+      ],
     ],
     'Difficulty filter': [
       ['ALL', 'すべての難易度を並べます。'],
