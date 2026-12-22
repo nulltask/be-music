@@ -1,21 +1,41 @@
-import { libraryKey } from './library-owner.ts';
-import { registryChartRowId } from './registry-catalog-charts.ts';
+import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-owner.ts';
+import { registryOrigin } from '../service-links.ts';
+import { parseRegistryChartRowId, registryChartRowId } from './registry-catalog-charts.ts';
 import type { LibraryCatalogEntries, SubscriptionRequest } from './registry-library.ts';
 
 const keyOf = (target: SubscriptionRequest) => target.type + ':' + target.id;
 
-/** Local choices on the built-in screen. Every subscribed catalog still supplies its source folders. */
+const PATH = '/api/library-preferences';
+const containerId = /^(artist|team|package):[0-9a-f-]{36}$/;
+
+interface Preferences {
+  revision: number;
+  folders: string[];
+  excluded: string[];
+}
+
+/** Library choices on the built-in screen. Every subscribed catalog still supplies its source folders. */
 export class LibraryMembership {
   private readonly folders = new Set<string>();
   private readonly excluded = new Set<string>();
   private readonly key = libraryKey('be-music.library-membership');
   private catalogs: readonly LibraryCatalogEntries[] = [];
+  private readonly tracks = new Map<string, string>();
+  private readonly direct = new Set<string>();
   private listed = new Set<string>();
   private folderRows = new Set<string>();
 
+  private readonly owner = currentLibraryOwner();
+  private readonly issuer = registryOrigin(globalThis.location?.hostname ?? 'localhost');
+  private revision = 0;
+  private dirty = false;
+  private edits = 0;
+  private queue = Promise.resolve();
+  private readonly listeners = new Set<() => void>();
   private readonly relist: () => unknown;
   public constructor(relist: () => unknown) {
     this.relist = relist;
+    if (this.owner === UNVERIFIED_OWNER) return;
     try {
       const saved = JSON.parse(localStorage.getItem(this.key) ?? '{}') as Record<string, unknown>;
       for (const [name, set] of [
@@ -25,6 +45,9 @@ export class LibraryMembership {
         const ids = saved[name];
         if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') set.add(id);
       }
+      if (typeof saved.revision === 'number' && Number.isSafeInteger(saved.revision)) this.revision = saved.revision;
+      this.dirty =
+        saved.dirty === true || (saved.revision === undefined && (this.folders.size > 0 || this.excluded.size > 0));
     } catch {
       // All subscriptions retain their existing meaning when no preference can be read.
     }
@@ -37,20 +60,25 @@ export class LibraryMembership {
   public setFolderOnly(target: SubscriptionRequest, value: boolean): void {
     if (value) this.folders.add(keyOf(target));
     else this.folders.delete(keyOf(target));
-    this.save();
+    this.changed();
     this.list(this.catalogs);
     this.relist();
   }
 
   public list(catalogs: readonly LibraryCatalogEntries[]): void {
     this.catalogs = catalogs;
+    this.tracks.clear();
+    this.direct.clear();
     const included = new Set<string>();
     const folders = new Set<string>();
     for (const { issuer, entries, subscription } of catalogs) {
       const rows = subscription && this.folderOnly(subscription) ? folders : included;
       for (const entry of entries)
         for (const chart of entry.charts ?? []) {
-          rows.add(registryChartRowId(issuer, entry.releaseId, chart.chartId));
+          const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
+          rows.add(id);
+          this.tracks.set(id, 'track:' + issuer + ':' + entry.trackId);
+          if (subscription?.type === 'chart' && subscription.id === chart.chartId) this.direct.add(id);
         }
     }
     for (const id of included) folders.delete(id);
@@ -59,7 +87,9 @@ export class LibraryMembership {
   }
 
   public outside(): ReadonlySet<string> {
-    return new Set([...this.folderRows, ...[...this.excluded].filter((id) => this.listed.has(id))]);
+    const outside = new Set(this.folderRows);
+    if (this.excluded.size) for (const id of this.listed) if (this.isExcluded(id)) outside.add(id);
+    return outside;
   }
 
   public canExclude(id: string): boolean {
@@ -67,21 +97,141 @@ export class LibraryMembership {
   }
 
   public isExcluded(id: string): boolean {
-    return this.excluded.has(id);
+    return (
+      this.excluded.has(id) || (this.trackExcluded(id) && !this.direct.has(id) && !this.excluded.has('include:' + id))
+    );
   }
 
-  public setExcluded(id: string, value: boolean): void {
-    if (value) this.excluded.add(id);
-    else this.excluded.delete(id);
-    this.save();
+  public trackExcluded(id: string): boolean {
+    const track = this.tracks.get(id);
+    return track !== undefined && this.excluded.has(track);
+  }
+
+  public setTrackExcluded(id: string, value: boolean): void {
+    const track = this.tracks.get(id);
+    if (!track) return;
+    if (value) this.excluded.add(track);
+    else this.excluded.delete(track);
+    for (const [row, key] of this.tracks) if (key === track) this.excluded.delete('include:' + row);
+    this.changed();
     this.relist();
   }
 
+  public setExcluded(id: string, value: boolean): void {
+    this.excluded.delete('include:' + id);
+    if (value) this.excluded.add(id);
+    else {
+      this.excluded.delete(id);
+      if (this.trackExcluded(id)) this.excluded.add('include:' + id);
+    }
+    this.changed();
+    this.relist();
+  }
+
+  public get pending(): boolean {
+    return this.dirty && !!this.owner?.startsWith('account-');
+  }
+
+  public onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private changed(): void {
+    this.edits++;
+    this.dirty = true;
+    this.save();
+    void this.sync();
+  }
+
   private save(): void {
-    try {
-      localStorage.setItem(this.key, JSON.stringify({ folders: [...this.folders], excluded: [...this.excluded] }));
-    } catch {
-      // The current visit keeps the choice even when storage is blocked.
+    if (this.owner !== UNVERIFIED_OWNER) {
+      try {
+        localStorage.setItem(
+          this.key,
+          JSON.stringify({
+            folders: [...this.folders],
+            excluded: [...this.excluded],
+            revision: this.revision,
+            dirty: this.dirty,
+          }),
+        );
+      } catch {
+        // Keep this visit's choices if storage is blocked.
+      }
+    }
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Serialize writes and retry offline changes on the next library refresh. */
+  public sync(): Promise<void> {
+    if (!this.owner?.startsWith('account-')) return Promise.resolve();
+    const owner = this.owner;
+    this.queue = this.queue
+      .then(() => this.exchange(owner))
+      .catch(() => {
+        // Preserve the local snapshot and pending flag on network or session failure.
+      });
+    return this.queue;
+  }
+
+  private async exchange(owner: string): Promise<void> {
+    if (owner !== currentLibraryOwner()) return;
+    const edits = this.edits;
+    const shared = (id: string) =>
+      parseRegistryChartRowId(id.replace(/^include:/, ''))?.issuer === this.issuer ||
+      (id.startsWith('track:' + this.issuer + ':') && /^[0-9a-f-]{36}$/.test(id.slice(this.issuer.length + 7)));
+    const outgoing: Preferences = {
+      revision: this.revision,
+      folders: [...this.folders].filter((id) => containerId.test(id)),
+      excluded: [...this.excluded].filter(shared),
+    };
+    const send = (write: boolean) =>
+      fetch(PATH, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+        headers: { 'be-music-library-owner': owner, 'content-type': 'application/json' },
+        ...(write ? { method: 'PUT', body: JSON.stringify(outgoing) } : {}),
+      });
+    const writing = this.dirty;
+    let response = await send(writing);
+    // The server's newer snapshot wins a revision conflict, including a removal.
+    if (writing && response.status === 409 && owner === currentLibraryOwner()) response = await send(false);
+    if (!response.ok || owner !== currentLibraryOwner()) return;
+    const next = (await response.json()) as Preferences;
+    if (
+      !next ||
+      owner !== currentLibraryOwner() ||
+      !Number.isSafeInteger(next.revision) ||
+      next.revision < this.revision ||
+      !Array.isArray(next.folders) ||
+      !next.folders.every((id) => typeof id === 'string' && containerId.test(id)) ||
+      !Array.isArray(next.excluded) ||
+      !next.excluded.every((id) => typeof id === 'string' && shared(id))
+    )
+      return;
+    const sameChoices =
+      JSON.stringify(next.folders) === JSON.stringify(outgoing.folders) &&
+      JSON.stringify(next.excluded) === JSON.stringify(outgoing.excluded);
+    if (edits !== this.edits) {
+      // Only advance the base for our own acknowledged write. A queued edit will send the latest choices.
+      if (writing && next.revision === outgoing.revision + 1 && sameChoices) {
+        this.revision = next.revision;
+        this.save();
+      }
+      return;
+    }
+    this.revision = next.revision;
+    this.dirty = false;
+    for (const id of outgoing.folders) this.folders.delete(id);
+    for (const id of outgoing.excluded) this.excluded.delete(id);
+    for (const id of next.folders) this.folders.add(id);
+    for (const id of next.excluded) this.excluded.add(id);
+    this.save();
+    if (!sameChoices) {
+      this.list(this.catalogs);
+      this.relist();
     }
   }
 }
