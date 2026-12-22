@@ -328,6 +328,7 @@ function hasEntries(folder: LibraryFolder): boolean {
     // One that says it has nothing to list stays, so that it does not go while the player looks at it.
     folder.emptyLabel !== undefined ||
     (folder.courses?.length ?? 0) > 0 ||
+    (folder.descendantCharts?.length ?? 0) > 0 ||
     (folder.folders?.some(hasEntries) ?? false) ||
     // A Bemuse server's bar is listed before its charts arrive, greyed out.
     folder.disabled === true
@@ -517,11 +518,15 @@ export function buildLibrarySearchSections(
     if (!byId.has(chart.id) && !library.has(chart.id)) byId.set(chart.id, chart);
   }
   const external = new Map<string, LibraryChart>();
-  function collect(folder: LibraryFolder): void {
-    for (const chart of folder.charts) {
+  function collectCharts(charts: readonly LibraryChart[]): void {
+    for (const chart of charts) {
       if (!library.has(chart.id) && !external.has(chart.id)) external.set(chart.id, chart);
     }
-    folder.folders?.forEach(collect);
+  }
+  function collect(folder: LibraryFolder): void {
+    collectCharts(folder.charts);
+    if (folder.descendantCharts) collectCharts(folder.descendantCharts);
+    else folder.folders?.forEach(collect);
   }
   for (const folders of [input.sources, input.packages, input.creators, input.tables]) folders?.forEach(collect);
   return {

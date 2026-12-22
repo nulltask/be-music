@@ -461,6 +461,22 @@ describe('the categories as a library root', () => {
 });
 
 describe('buildLibrarySearchSections', () => {
+  test('searches indexed source charts without opening their folders', () => {
+    const owned = makeChart('owned', 'Pack');
+    const trial = makeChart('trial', 'Pack');
+    const source = {
+      label: 'Pack',
+      charts: [],
+      descendantCharts: [owned, trial, trial],
+      get folders(): never {
+        throw new Error('Opened an indexed folder');
+      },
+    };
+    const input = { charts: [owned], favorites: NO_FAVORITES, sources: [source] };
+    expect(buildLibrarySearchSections(input).external).toEqual([trial]);
+    expect(labels(buildLibraryCategories(input))).toContain(LABELS.origins);
+  });
+
   test('includes nested registered folders once and leaves out unregistered discovery offers', () => {
     const owned = makeChart('owned', 'Pack');
     const outside = makeChart('trial', 'Pack');
