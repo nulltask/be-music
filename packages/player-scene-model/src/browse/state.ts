@@ -12,7 +12,12 @@ import { courseMark } from '../library/course-mark.ts';
 import { canStartChart, libraryEntryKey } from '../library/entries.ts';
 import { libraryRootFolders } from '../library/folders.ts';
 import { entryMatchesListFilters } from './filter.ts';
-import { DEFAULT_BROWSE_LIST_OPTIONS, sameBrowseListOptions, type BrowseListOptions } from './list-options.ts';
+import {
+  DEFAULT_BROWSE_LIST_OPTIONS,
+  isScoreboardSort,
+  sameBrowseListOptions,
+  type BrowseListOptions,
+} from './list-options.ts';
 import {
   filterEntriesByChartQuery,
   libraryChartFilterRecord,
@@ -310,10 +315,37 @@ export function listEntriesAt(
   if (sections !== undefined && search.kind === 'text') {
     return [...sorted, ...searchSectionEntries(sections, sorted, query, search.query, list)];
   }
-  if (top?.loading !== undefined) return [...sorted, loadingEntryOf(top, top.loading.label)];
-  if (top?.emptyLabel !== undefined && sorted.length === 0 && !searching)
-    return [sectionBar(top.emptyLabel, 'section')];
-  return sorted;
+  const shown = !query && !fixed && !isScoreboardSort(list.sort) ? prioritizeOfflineCharts(path, sorted) : sorted;
+  if (top?.loading !== undefined) return [...shown, loadingEntryOf(top, top.loading.label)];
+  if (top?.emptyLabel !== undefined && shown.length === 0 && !searching) return [sectionBar(top.emptyLabel, 'section')];
+  return shown;
+}
+
+/** Keep the selected sort within each group. History, tables and provider-defined lists keep their own order. */
+function prioritizeOfflineCharts(
+  path: readonly LibraryFolder[],
+  entries: readonly LibraryEntry[],
+): readonly LibraryEntry[] {
+  const root = path[0]?.kind;
+  if (root !== 'library' && root !== 'level' && root !== 'origins' && root !== 'favorites' && root !== 'records')
+    return entries;
+  if (
+    path.some((folder) => folder.kind === 'difficulty-table') ||
+    !entries.some(
+      (entry) =>
+        entry.kind === 'chart' &&
+        entry.chart.availability === 'unavailable' &&
+        entry.chart.unavailableReason === 'offline',
+    )
+  )
+    return entries;
+  const local: LibraryEntry[] = [];
+  const rest: LibraryEntry[] = [];
+  for (const entry of entries) {
+    if (entry.kind === 'chart' && entry.chart.availability === undefined) local.push(entry);
+    else rest.push(entry);
+  }
+  return local.length ? local.concat(rest) : entries;
 }
 
 /** A key naming the folder `path` leads to, by the labels on the way: the same folder across rebuilds of the library. */
