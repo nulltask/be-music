@@ -88,7 +88,7 @@ const JAPANESE_COLLATOR = new Intl.Collator('ja');
 
 /** The release folder a Registry chart sits in (`registryReleaseFolder` without its prefix), or `undefined`. */
 export function releaseFolderOf(chart: Pick<LibraryChart, 'directoryLabel'>): string | undefined {
-  const [top, release] = chart.directoryLabel.split('/');
+  const [top, release] = chart.directoryLabel.split('/', 2);
   return top === REGISTRY_RELEASES_FOLDER && release !== undefined && release !== '' ? release : undefined;
 }
 

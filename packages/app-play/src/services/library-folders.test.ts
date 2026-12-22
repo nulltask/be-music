@@ -162,6 +162,25 @@ describe('sourceFolders', () => {
     expect(buildLibrarySearchSections(input).external).toEqual([row]);
   });
 
+  test('keeps path snapshots, file order and literal names across lazy directory levels', async () => {
+    const direct = chart('direct', '/./Pack//.');
+    const first = chart('one', 'Pack//./.group/../Track/.');
+    const second = chart('two', './Pack/.group/..//Track/');
+    const loose = chart('loose', '././', { sourceLabel: 'Pack' });
+    const [, , tree] = await sourceFolders([direct, first, second, loose], [], copy);
+    Object.defineProperty(first, 'directoryLabel', { value: 'Other' });
+    expect(labels(tree!.folders)).toEqual(['Pack']);
+    const pack = tree!.folders![0]!;
+    expect(labels(pack.folders)).toEqual(['.', '.group']);
+    expect(pack.folders![0]!.charts).toEqual([direct, loose]);
+    const group = pack.folders![1]!;
+    expect(labels(group.folders)).toEqual(['..']);
+    const track = group.folders![0]!.folders![0]!;
+    expect(track.label).toBe('Track');
+    expect(track.charts).toEqual([first, second]);
+    expect(track.folders).toBeUndefined();
+  });
+
   test('caches each local listing and reads path notes only for the requested leaf', async () => {
     const row = chart('z', 'Pack/Z');
     const path = vi.fn(() => 'Pack/Z/z.bms');
