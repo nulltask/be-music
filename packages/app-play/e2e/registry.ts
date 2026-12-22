@@ -183,7 +183,7 @@ export async function mockRegistry(
     offersPackage?: boolean;
     levelTwelve?: boolean;
     unsafeFile?: boolean;
-    curated?: boolean;
+    eventAndYear?: boolean;
   } = {},
 ): Promise<MockRegistry> {
   let subscribed = options.subscribed ?? false;
@@ -213,13 +213,12 @@ export async function mockRegistry(
       });
     }
     const offers: Record<string, unknown> = {
-      ...(options.curated
+      ...(options.eventAndYear
         ? {
             '/v0/discover/new': {
               issuer: REGISTRY,
               entries: [catalogEntry],
               publicationYears: { [RELEASE_ID]: 2026 },
-              starterEntries: [{ ...catalogEntry, charts: catalogEntry.charts.slice(0, 1) }],
             },
             '/v0/discover/packages': { items: [{ ...offeredPackage, event: true }] },
           }

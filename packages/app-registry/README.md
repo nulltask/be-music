@@ -113,9 +113,7 @@ Difficulty tables (specification sections 3.7 and 7):
 
 ## Discover listings
 
-At deployment, set DISCOVERY_STARTER_CHARTS to a comma-separated list of up to 12 releaseId:manifestDigest:chartId entries. Check permission, key support and beginner suitability first. The first page returns eligible public picks separately from new releases. Review the chart again and update the setting when its digest changes.
-
-Set DISCOVERY_EVENT_PACKAGES to a comma-separated list of public package IDs associated with events. Clear either setting and redeploy to remove its listings. Neither setting requires a database change.
+Set DISCOVERY_EVENT_PACKAGES to a comma-separated list of public package IDs associated with events. Clear the setting and redeploy to remove its listings. The setting requires no database change.
 
 Apply D1 migration 0021 before upgrading Registry. New releases and packages have separate generations. Pass nextCursor unchanged. If a generation changes or the client sends a legacy cursor, refresh from the first page after HTTP 409. The table and triggers can remain in place during a rollback.
 
