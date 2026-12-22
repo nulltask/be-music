@@ -2,7 +2,7 @@
 // opens where the player left. Other key filters and views keep their sort. Searches and favourites stay out of the position.
 import { libraryKey } from './services/library-owner.ts';
 import {
-  BUILT_IN_KEYS_FILTER_CYCLE,
+  SUPPORTED_KEYS_FILTERS,
   SORT_CYCLE,
   isScoreboardSort,
   type BrowseSnapshot,
@@ -57,7 +57,7 @@ function savedSorts(value: unknown): Pick<BrowseSnapshot, 'folderSorts'> {
 
 function otherPositions(saved: unknown): Pick<BrowseSnapshot, 'keyPositions'> {
   if (!Array.isArray(saved)) return {};
-  const keyPositions = saved.slice(0, 2 * BUILT_IN_KEYS_FILTER_CYCLE.length).flatMap((item: unknown) => {
+  const keyPositions = saved.slice(0, 2 * SUPPORTED_KEYS_FILTERS.length).flatMap((item: unknown) => {
     const place = parsePosition(item);
     const list = (item as BrowseSnapshot | null)?.list;
     const keysFilter = list?.keysFilter;
@@ -65,7 +65,7 @@ function otherPositions(saved: unknown): Pick<BrowseSnapshot, 'keyPositions'> {
     if (
       !place ||
       !keysFilter ||
-      !BUILT_IN_KEYS_FILTER_CYCLE.includes(keysFilter) ||
+      !SUPPORTED_KEYS_FILTERS.includes(keysFilter) ||
       !sort ||
       (!SORT_CYCLE.includes(sort) && !isScoreboardSort(sort))
     )

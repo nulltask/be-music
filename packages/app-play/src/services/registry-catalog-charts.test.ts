@@ -524,6 +524,7 @@ test.each([
   store.replace([{ issuer, entry: { ...entry, charts: [{ ...summary, format: 'bmson', mode }] } }]);
   const row = store.charts[0]!;
   expect(resolveLibraryChartKeyMode(row)).toBe(count);
+  expect(chartMatchesKeysFilter(row, `KEYS_${count}`)).toBe(true);
   expect(chartMatchesKeysFilter(row, 'KEYS_24')).toBe(count === 24);
   expect(chartMatchesKeysFilter(row, 'KEYS_48')).toBe(count === 48);
   expect(chartMatchesKeysFilter(row, 'ALL')).toBe(true);
