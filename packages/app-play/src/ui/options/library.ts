@@ -1,3 +1,4 @@
+import { localOnly } from '../../local-only.ts';
 import { optionDefault } from '../../option-defaults.ts';
 import { paneOptions, selectBinding } from '../../pane-controls.ts';
 import { onPlayerLangChange, playerLang } from '../../player-copy.ts';
@@ -60,6 +61,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   const courseTables = document.createElement('div');
   this.place('courseTables').addElement(courseTables);
   mountCourseTableManager(courseTables, {
+    localOnly,
     library: this.library,
     setStatus: (text) => this.setStatus(text),
     saveSettings: () => this.scheduleSettingsSave(),

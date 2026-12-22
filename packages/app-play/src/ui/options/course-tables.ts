@@ -8,6 +8,7 @@ import {
   readStoredCourseTableURLs,
   storeCourseTableURLs,
 } from '../../course-table-import.ts';
+import { registryOrigin } from '../../service-links.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
 import { localized } from '../localized.ts';
@@ -27,10 +28,12 @@ export function courseTableURLLabel(url: string): string {
 export function mountCourseTableManager(
   root: HTMLElement,
   {
+    localOnly,
     library,
     setStatus,
     saveSettings,
   }: {
+    localOnly: boolean;
     library: Pick<
       LibraryService,
       'importCourseTables' | 'removeCourseTable' | 'courseTableLabel' | 'onCourseTablesChange'
@@ -129,6 +132,7 @@ export function mountCourseTableManager(
                 </button>`
               : null
           }
+          ${localOnly ? null : html`<a class="underline" href=${registryOrigin(location.hostname) + '/studio/courses'} target="_blank" rel="noopener noreferrer">${localized('publishCourse')}</a>`}
         </section>
       `,
       root,
