@@ -562,6 +562,16 @@ test('a folder-only package respects other subscriptions, exact releases and ind
     expect(next.outside()).toEqual(new Set([second]));
     next.setFolderOnly(pack, false);
     expect(next.outside().size).toBe(0);
+    next.setTrackExcluded(first, true);
+    expect(next.outside()).toEqual(new Set([first, second]));
+    next.setExcluded(second, false);
+    expect(next.outside()).toEqual(new Set([first]));
+    const direct = { ...catalog, subscription: { type: 'chart', id: summary.chartId } as const, entries: [entryOf(1)] };
+    next.list([catalog, direct]);
+    expect(next.outside().size).toBe(0);
+    next.setExcluded(second, true);
+    next.setTrackExcluded(first, false);
+    expect(next.outside()).toEqual(new Set([second]));
   } finally {
     vi.unstubAllGlobals();
   }

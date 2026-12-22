@@ -7,6 +7,7 @@
 // `/ffmpeg-core/` refuses because that route rejects nested keys.
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
+export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';
 const DEVICE_COOKIE = '__Host-be-music.device';
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -67,6 +68,10 @@ export async function handlePlayerSettings(
   const owner = request.headers.get('be-music-library-owner');
   if (owner !== null && owner !== (subject ? 'account-' + encodeURIComponent(subject) : 'guest')) {
     return json({ error: 'session-changed' }, 409, device.id);
+  }
+  if (new URL(request.url).pathname === LIBRARY_PREFERENCES_PATH) {
+    if (!subject || !owner) return json({ error: 'sign-in-required' }, 401, device.id);
+    return libraryPreferences(request, bucket, accountKey(subject) + '/membership', device.id);
   }
   const paths =
     owner === null
@@ -231,4 +236,50 @@ function json(body: unknown, status: number, device: string): Response {
     `${DEVICE_COOKIE}=${device}; HttpOnly; Secure; Path=/; Max-Age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`,
   );
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
+}
+
+// A separate object keeps an unrelated Options save from restoring a removed library preference.
+// Include the revision even for empty sets so a stale write cannot recreate a cleared preference.
+async function libraryPreferences(
+  request: Request,
+  bucket: PlayerSettingsBucket,
+  key: string,
+  device: string,
+): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'PUT') return json({ error: 'method' }, 405, device);
+  if (request.method === 'PUT' && request.headers.get('origin') !== new URL(request.url).origin)
+    return json({ error: 'origin' }, 403, device);
+  const object = await bucket.get(key);
+  const current = object ? JSON.parse(await storedText(object)) : { revision: 0, folders: [], excluded: [] };
+  if (request.method === 'GET') return json(current, 200, device);
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return json({ error: 'too-large' }, 413, device);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: 'json' }, 400, device);
+  }
+  if (!body || typeof body !== 'object') return json({ error: 'document' }, 400, device);
+  const { revision, folders, excluded } = body as Record<string, unknown>;
+  if (
+    !Number.isSafeInteger(revision) ||
+    !Array.isArray(folders) ||
+    !Array.isArray(excluded) ||
+    !folders.every((id) => typeof id === 'string' && /^(artist|package|team):[0-9a-f-]{36}$/.test(id)) ||
+    !excluded.every(
+      (id) =>
+        typeof id === 'string' &&
+        (/^(?:include:)?registry:https?:\/\/[^/?#@\s]+:[0-9a-f-]{36}:[0-9a-f-]{36}$/.test(id) ||
+          /^track:https?:\/\/[^/?#@\s]+:[0-9a-f-]{36}$/.test(id)),
+    )
+  )
+    return json({ error: 'document' }, 400, device);
+  if (revision !== current.revision) return json(current, 409, device);
+  const next = { revision: current.revision + 1, folders: [...new Set(folders)], excluded: [...new Set(excluded)] };
+  const written = await bucket.put(key, JSON.stringify(next), {
+    onlyIf: object ? { etagMatches: object.etag } : { etagDoesNotMatch: '*' },
+    httpMetadata: { contentType: 'application/json' },
+  });
+  return written ? json(next, 200, device) : json({ error: 'conflict' }, 409, device);
 }
