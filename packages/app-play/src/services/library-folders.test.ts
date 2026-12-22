@@ -192,6 +192,40 @@ describe('sourceFolders', () => {
     expect(track.charts).toEqual([nested]);
     expect(track.chartNotes?.get('two')).toBe('Pack/Group/Track/two.bms');
   });
+  test('groups flat sources independently on first access and reuses each listing', async () => {
+    const local = chart('local', '');
+    const remote = chart('remote', '', { bemuseServer: true });
+    const localLabel = vi.fn(() => 'Pack');
+    const remoteLabel = vi.fn(() => 'Server');
+    Object.defineProperty(local, 'sourceLabel', { get: localLabel });
+    Object.defineProperty(remote, 'sourceLabel', { get: remoteLabel });
+    const servers = ['Server', 'Waiting'];
+    const sources = await sourceFolders([local, remote], servers, copy);
+    servers.push('Later');
+    const input = { sources, charts: [], favorites: { music: [], charts: [] } };
+    expect(buildLibraryCategories(input).some((folder) => folder.kind === 'origins')).toBe(true);
+    expect(buildLibrarySearchSections(input).external).toEqual([local, remote]);
+    expect(localLabel).not.toHaveBeenCalled();
+    expect(remoteLabel).not.toHaveBeenCalled();
+    const [flat, bemuse] = sources;
+    expect(labels(flat!.folders)).toEqual(['Pack']);
+    expect(flat!.folders).toBe(flat!.folders);
+    expect(localLabel).toHaveBeenCalledTimes(1);
+    expect(remoteLabel).not.toHaveBeenCalled();
+    expect(labels(bemuse!.folders)).toEqual(['Server', 'Waiting']);
+    expect(bemuse!.folders).toBe(bemuse!.folders);
+    expect(remoteLabel).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps a source with only pending servers visible', async () => {
+    const sources = await sourceFolders([], ['Waiting'], copy);
+    const categories = buildLibraryCategories({ sources, charts: [], favorites: { music: [], charts: [] } });
+    const origins = categories.find((folder) => folder.kind === 'origins');
+    const listed = origins?.folders?.find((folder) => folder.kind === 'sources');
+    expect(labels(listed?.folders)).toEqual([copy.bemuseSources]);
+    expect(listed?.folders?.[0]?.folders?.[0]).toMatchObject({ label: 'Waiting', disabled: true });
+  });
+
   test('lists the local folders and the Bemuse servers, leaving the Registry to its own categories', async () => {
     const charts = [
       chart('local', 'Pack/Song'),
