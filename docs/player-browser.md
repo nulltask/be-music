@@ -80,7 +80,7 @@ The browser host installs one shared worker pool for chart parsing/counting/pack
 | `@be-music/player-browser` | The union of the entries below, plus `logger` and Pixi's `Rectangle`                                                                                                                                                                                       |
 | `./host`                   | The host API: `PixiSceneHost`, `PixiScene`, `SessionScene`, `createSelectScene` / `createDecideScene` / `createPlayScene` / `createResultScene` with their kits, options and events, the family kit types and the view contract types                      |
 | `./controller`             | Renderer-independent `SceneController`, selected snapshot stores and `createSelectController` for a standalone collection browser.                                                                                                                         |
-| `./skin`                   | The skin families and their loading: the `SkinFamily` registry, the LR2 and beatoraja theme loaders, `loadBeatorajaSceneKit`, the Be-Music Skin registry, and the built-in skins (`BUILT_IN_BE_MUSIC_SKINS`, `plainSkin`, `synesthesiaSkin`, `nativeSkin`) |
+| `./skin`                   | Skin families and theme loading: `SkinFamily` registry, LR2 and beatoraja theme loaders, `loadBeatorajaSceneKit`, the Be-Music Skin registry, and the built-in skins (`BUILT_IN_BE_MUSIC_SKINS`, `synesthesiaSkin`, `haloSkin`, `plainSkin`, `nativeSkin`) |
 | `./collection`             | Library loading: `BrowserChartCollectionStore`, dropped files, courses and the course maker, chart hashes, and the browser compatibility check                                                                                                             |
 | `./audio`                  | The audio service (`createAudioService`), the audio bus and its compressor parameters, the master volume, the system audio session, and `ChartPreviewEngine`                                                                                               |
 | `./recording`              | `GameplayRecorder`, the recording formats, `makeWebMSeekable`, `downloadBlob` and the WebCodecs helpers                                                                                                                                                    |
@@ -190,7 +190,7 @@ Panels the player adds over the stage go in one dock, `#auxiliary-panels`, so th
 | ------------------------------------------------------- | ----- | -------------------- | ------------------------------- |
 | Chart warnings (`ui/chart-diagnostics.ts`)              | 1     | select, decide       | No                              |
 | Add to library (`ui/library-add-panel.ts`)              | 2     | select               | No                              |
-| Replay slots and history (`replay-slots-panel.ts`)      | 3     | select, result       | On the result screen            |
+| Replay slots and history (`replay-slots-panel.ts`)      | 3     | select, result       | On result, except in Halo       |
 | Course being made (`course-maker-panel.ts`)             | 4     | select               | When the player starts a course |
 | beatoraja Skin Config (`beatoraja-skin-options-gui.ts`) | 5     | select, decide, play | No                              |
 
@@ -232,7 +232,7 @@ Everything runs `tempo` times as fast: the engine's clock (`PlayerOptions.speed`
 
 ### Built-in play screen
 
-On a landscape screen the built-in skins (Synesthesia, Plain and Native) lay the play out as a cabinet, each in its own look. The skin SDK's `resolveCabinetLayout` places it on `cabinetStage`:
+On a landscape screen the built-in skins (Synesthesia, Halo, Plain and Native) lay the play out as a cabinet, each in its own look. The skin SDK's `resolveCabinetLayout` places it on `cabinetStage`:
 
 - **Play area:** the lanes, with the lane cover (SUDDEN+) over their top. The keys sit under the judgement line, then the gauge, the score and the hi-speed.
 - **Score graph:** your EX score against the pacemaker (the AAA line) and your best record, each held to the notes judged so far. The lane option and the pacemaker are named under it.
@@ -246,7 +246,7 @@ The player treats a device whose primary pointer is a finger (`(pointer: coarse)
 
 - **Touch play:** in the built-in and LR2 play screens, each lane is a touch zone from the lower part of the lane down to the bottom of the screen. Every finger presses, holds (long notes), and releases its lane on its own; sliding a finger into the next lane releases the old lane and presses the new one. Touches go through the same input path as the keyboard, so judgement, key beams, and replays behave the same. A pause button sits in the top-left corner during play; while paused it shows Quit.
 - **Touch layout:** on a phone, the built-in skins switch to the touch gameplay layout: equal-width lanes across most of the stage (keys up to 72 design px, about 58 CSS px on a landscape phone), a slightly lower judgement line, and no BGA. 24 / 48 KEY charts keep the standard layout. A tablet keeps the desktop (standard) layout, and its lanes still take touches. The Options dialog's **Play layout** (Auto / Desktop / Touch) overrides the choice from the next play.
-- **Tablet screens:** in the standard layout, Synesthesia and Plain play on a narrower stage when a landscape screen is nearer 4:3 than 16:9 (narrower than 16:10). That stage keeps the desktop lanes and HUD and is 640 to 768 design px wide to match the screen, so the screen has no letterbox bars. The score graph gives way on the narrowest stages. A double-play chart and two players (BATTLE) put the 1P and 2P banks at the stage's edges, as LR2's 4:3 double play does, with the stage band, the chart, the BGA and the judgement panel in a column between them. The other screens, the touch layout and the 24 / 48 KEY charts stay on the 16:9 stage.
+- **Tablet screens:** in the standard layout, Synesthesia, Halo and Plain play on a narrower stage when a landscape screen is nearer 4:3 than 16:9 (narrower than 16:10). That stage keeps the desktop lanes and HUD and is 640 to 768 design px wide to match the screen, so the screen has no letterbox bars. The score graph gives way on the narrowest stages. A double-play chart and two players (BATTLE) put the 1P and 2P banks at the stage's edges, as LR2's 4:3 double play does, with the stage band, the chart, the BGA and the judgement panel in a column between them. The other screens, the touch layout and the 24 / 48 KEY charts stay on the 16:9 stage.
 - **Select screen:** tap rows and buttons as with a mouse; swipe the list up or down to scroll it.
 - **Effects:** the skin effect level starts at Reduced unless one was picked in the Options dialog before.
 - **Screen:** the page chrome steps off the stage (the search box only shows while typing, Help shrinks to an icon), the first tap on a phone asks for fullscreen in landscape where the browser allows it, and a phone held upright shows a prompt to rotate it.
@@ -425,6 +425,8 @@ files.
 
 The family draws every screen through a Be-Music Skin, a code-defined skin built on the public
 `@be-music/player-skin-sdk` package. See [Writing a Be-Music Skin](./be-music-skin.md) to make one.
+
+**Halo** (`halo`, exported as `haloSkin`) uses the same stages as **Synesthesia**, which remains the default. Mint and gold particles flow in a ring on the select, decide and result screens. On select, controls light up on focus or hover. Use the arrows to adjust a quick option or tap its value to reset it. During play, particles burst on each hit. On the result screen, the replay slots start collapsed below the stage to keep the graphs visible. **Skin effects** sets the animation level to Full, Reduced or Off.
 
 The play screen (`createPlayScene`, [The play screen](./player-browser-scenes.md#the-play-screen)) shares the play session (the engine, the
 audio bus and the input) and the shared playfield and BGA renderer with the LR2 play screen; the Be-Music Skin draws

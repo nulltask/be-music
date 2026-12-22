@@ -21,7 +21,7 @@ Be-Music is an open-source toolkit for BMS and bmson charts. It includes browser
 ### Skins
 
 - Loads LR2 skins and beatoraja skins (JSON / Lua) as they are.
-- Built-in skins: Plain, Native (DOM + Canvas) and Synesthesia, a 3D scene that moves with each frequency band of the music.
+- Built-in skins: Synesthesia (the default), Halo, Plain and Native (DOM + Canvas). Synesthesia’s 3D scene responds to each frequency band of the music. In Halo, mint and gold particles flow in a ring to the beat.
 
 ### Replays, records and courses
 

@@ -2,7 +2,7 @@
 
 # Be-Music Skin の作り方
 
-ブラウザープレイヤーの組み込みファミリー向けスキンは、`@be-music/player-skin-sdk` で作ります。Synesthesia と Plain は Canvas に描画します。Native は DOM で画面を組み、プレイフィールドの部品ごとに担当範囲と同じ大きさの Canvas を使います。DOM 部品は `@be-music/player-ui` から再利用できます。
+ブラウザープレイヤーの組み込みファミリー向けスキンは、`@be-music/player-skin-sdk` で作ります。Synesthesia、Halo、Plain は Canvas に描画します。Native は DOM で画面を組み、プレイフィールドの部品ごとに担当範囲と同じ大きさの Canvas を使います。DOM 部品は `@be-music/player-ui` から再利用できます。
 
 画面の描画はスキンが担当します。入力、タイミング、音声、判定、レーン配置、ノートの位置はプレイヤーが管理します。Canvas の譜面一覧では、クリック位置の判定もプレイヤーが行います。DOM の一覧は操作を受け取り、プレイヤーから渡されたアクションを呼び出します。
 

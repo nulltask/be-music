@@ -111,6 +111,7 @@
 | スキン      | ラテン文字のラベルと数字 | 日本語などのテキスト | `fontLoads`           |
 | ----------- | ------------------------ | -------------------- | --------------------- |
 | Synesthesia | Orbitron                 | M PLUS 1p            | Orbitron と M PLUS 1p |
+| Halo        | Orbitron                 | M PLUS 1p            | Orbitron と M PLUS 1p |
 | Plain       | システムのサンセリフ     | システムのサンセリフ | 空                    |
 | Native      | システムのサンセリフ     | システムのサンセリフ | 空                    |
 
@@ -138,7 +139,7 @@
   - `subscribe(listener)` で追加を通知でき、ピッカーを更新できます。
   - 検査に通らないスキン（未対応の `apiVersion` など）は、ホストを壊さずに除外されます。
 
-- **組み込みスキン:** `BUILT_IN_BE_MUSIC_SKINS` には Synesthesia（既定）、Plain、Native が入っています。Synesthesia と Native には決定画面があり、Plain はそのままプレイに進みます。
+- **組み込みスキン:** `BUILT_IN_BE_MUSIC_SKINS` には Synesthesia（既定）、Halo（ID は `halo`、エクスポート名は `haloSkin`）、Plain、Native がこの順に並びます。決定画面を省くのは Plain だけです。
 - **プレイヤー:** プレイヤーの Options ダイアログ から、モジュール URL でスキンを追加できます（_Skin & display_ → _Add skin_ → _Skin module URL_）。スキンはページの全権限で動くため、プレイヤーは先に確認を求めます。信頼できるスキンだけを読み込んでください。いまのプレイヤーは `ADD_SKIN_ENABLED` が off の間、_Add skin_ を隠しています（`services/built-in-skins.ts`）。
 
 ## バージョニング

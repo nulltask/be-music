@@ -2,7 +2,7 @@
 
 # Writing a Be-Music Skin
 
-Use `@be-music/player-skin-sdk` to write a Be-Music Skin for the browser player’s built-in family. Synesthesia and Plain draw on Canvas. Native uses DOM screens and sizes each playfield canvas to the part of the stage it draws. You can reuse its DOM components through `@be-music/player-ui`.
+Use `@be-music/player-skin-sdk` to write a Be-Music Skin for the browser player’s built-in family. Synesthesia, Halo and Plain draw on Canvas. Native uses DOM screens and sizes each playfield canvas to the part of the stage it draws. You can reuse its DOM components through `@be-music/player-ui`.
 
 The skin draws each screen. The player handles input, timing, audio, judgment, lane layout, and note positions. For a Canvas chart list, the player also handles hit testing. A DOM chart list handles its controls and calls the player’s actions.
 

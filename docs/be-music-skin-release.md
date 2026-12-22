@@ -111,6 +111,7 @@ A skin that draws with the system's faces needs no web fonts: `DEFAULT_TEXT_FONT
 | Skin        | Latin labels and figures | Japanese and other text | `fontLoads`            |
 | ----------- | ------------------------ | ----------------------- | ---------------------- |
 | Synesthesia | Orbitron                 | M PLUS 1p               | Orbitron and M PLUS 1p |
+| Halo        | Orbitron                 | M PLUS 1p               | Orbitron and M PLUS 1p |
 | Plain       | System sans-serif        | System sans-serif       | Empty                  |
 | Native      | System sans-serif        | System sans-serif       | Empty                  |
 
@@ -138,7 +139,7 @@ A face without Japanese (such as Orbitron) is followed in its stack by one that 
   - `subscribe(listener)` reports additions so a picker can refresh.
   - Skins that fail validation, for example because of an unsupported `apiVersion`, are left out instead of breaking the host.
 
-- **Built-in skins:** `BUILT_IN_BE_MUSIC_SKINS` contains Synesthesia (the default), Plain, and Native. Synesthesia and Native have a decide screen; Plain goes straight to the play.
+- **Built-in skins:** `BUILT_IN_BE_MUSIC_SKINS` lists Synesthesia (the default), Halo (`halo`, exported as `haloSkin`), Plain and Native, in that order. Only Plain skips the decide screen.
 - **Player:** the player's Options dialog can add a skin from a module URL (_Skin & display_ → _Add skin_ → _Skin module URL_). A skin runs with the page's full access, so the player asks for confirmation first. Only load skins you trust. The player currently hides _Add skin_ while `ADD_SKIN_ENABLED` is off (`services/built-in-skins.ts`).
 
 ## Versioning

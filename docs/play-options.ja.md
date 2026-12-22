@@ -178,7 +178,7 @@ Options ダイアログ の **Display area info** で **OFF**（既定）、**ON
 Options ダイアログの **Play side (SP)** で **1P**（既定）か **2P** を選びます。5 鍵と 7 鍵のシングルプレイ譜面を遊ぶ側で、筐体の 2P 側で遊ぶときと同じになります。
 
 - **キー。** 2P では、各レーンが 2P 側の同じ鍵のキーを使います。既定は `B H N J M K ,` と右 Shift（スクラッチの 2 つ目のキーは右 Ctrl、macOS では右 Option）で、キー設定で 2P のキーを変えていればそのキーです。ゲームパッドはどちらの側でも同じコントローラーなので、ボタンは変わりません。
-- **内蔵スキン。** Plain・Native・Synesthesia は、レーンをステージの右端に、スクラッチをその右に描き、プレイ画面のパネルを左右反転して左に置きます（`BeMusicGameplayLayout.playSide`、`resolveCabinetLayout`）。
+- **内蔵スキン。** どの内蔵スキンも、レーンをステージの右端に、スクラッチをその右に描き、プレイ画面のパネルを左右反転して左に置きます（`BeMusicGameplayLayout.playSide`、`resolveCabinetLayout`）。
 - **LR2 と beatoraja のスキン。** レーンはスキンが置く位置に描きます。LR2 や beatoraja と同じく、スキン自身の 1P / 2P のオプション（LR2 の `#CUSTOMOPTION`、beatoraja のスキンオプション）で動かすので、プレイサイドが変えるのはキーだけです。
 
 譜面は 1P のチャンネルのままです。判定、1P 側のオプション（配置、AUTO SCRATCH 1P、カバー、LIFT）、リプレイはどちらの側でも同じで、リプレイにプレイサイドは記録しません。DP、2 人プレイ（BATTLE、サイドプレイフィールドのゴースト）、9 鍵、キーボードモード、タッチレイアウト、縦長のステージは、それぞれの配置のままです。プレイの開始時に読みます。LR2 と beatoraja ではシングルプレイの左右はスキンとキー設定に任されています。このオプションは、内蔵スキンでその両方を 1 つの切り替えにまとめたものです。
@@ -490,17 +490,17 @@ Options ダイアログ の **Visual CONSTANT (beatoraja)** をオンにしま�
 
 Options ダイアログ の **LIFT 1P (beatoraja)** / **LIFT 2P (beatoraja)** で各側の LIFT を独立して切り替え、**LIFT height 1P** / **2P** で高さをレーンに対する割合で設定します。beatoraja と同様に、LIFT はオフ・高さ 0.1 から始まり、オフの間も高さを保持します。オフの LIFT を LIFT のキー（Home / End）で上げると、表示どおり判定線の位置から上がってオンになります。オフの間に下げても何も起きません。これらの操作はプレイ中も有効で、すぐに反映します。プレイ中にキーや Options ダイアログで変えた LIFT は、ハイスピードと同じく次のプレイに引き継ぎます。リプレイの LIFT は引き継ぎません。画面上の SUDDEN+、HIDDEN+、LIFT は、ハイスピード変更時のノートのスクロールと同じイージングで、100 ms かけて新しい高さへ滑らかに動きます。オン・オフを切り替えたカバーはレーンの端からせり出し、端へ引っ込みます。設定値・判定・リプレイには新しい高さがすぐに反映されます。表示エリア情報はスライドする端に付いて動き、数値は新しい設定値をすぐに表示します。LIFT は判定線とノートの到達位置を上げます。その上のレーンを圧縮するため、ノートが上げた判定線に届くまでの時間は変わらず、白数字と緑数字も変わりません。SUDDEN+ と HIDDEN+ は LIFT より上のレーンに対する割合です。ハイスピードを固定するコースでは、すべてのカバーと LIFT を 0 から始めます。
 
-LIFT を描くのは beatoraja スキンと内蔵の Plain・Native・Synesthesia です。LR2 スキンは描きません。LR2 beta3 には LIFT のオプションがありません。これらの内蔵スキンでは beatoraja スキンと同様に、Home / End で LIFT を下げ / 上げ、PageUp / PageDown で SUDDEN+ を動かし、H で HIDDEN+ を切り替え、J / K で HIDDEN+ を動かします。1 回の変化量はレーンの 1 %（Shift で 5 %）です。リプレイには各側の LIFT を表示設定と `play.options.lift1P` / `lift2P` / `liftOn1P` / `liftOn2P` に記録し、プレイ中の変更は `play.optionChanges` に記録します。リプレイで記録した LIFT を表示するかどうかは Replay / ghost フォルダーの **LIFT** で選びます。これは表示の調整で、入力アシストではありません。
+LIFT を描くのは beatoraja スキンと内蔵スキンです。LR2 スキンは描きません。LR2 beta3 には LIFT のオプションがありません。これらの内蔵スキンでは beatoraja スキンと同様に、Home / End で LIFT を下げ / 上げ、PageUp / PageDown で SUDDEN+ を動かし、H で HIDDEN+ を切り替え、J / K で HIDDEN+ を動かします。1 回の変化量はレーンの 1 %（Shift で 5 %）です。リプレイには各側の LIFT を表示設定と `play.options.lift1P` / `lift2P` / `liftOn1P` / `liftOn2P` に記録し、プレイ中の変更は `play.optionChanges` に記録します。リプレイで記録した LIFT を表示するかどうかは Replay / ghost フォルダーの **LIFT** で選びます。これは表示の調整で、入力アシストではありません。
 
 参照元：beatoraja 0.8.9 の [`LaneRenderer`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/LaneRenderer.java) と [`PlayConfig`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/PlayConfig.java)。対応 Issue は [#417](https://github.com/nulltask/be-music/issues/417) です。
 
 ## FLOATING HI-SPEED と表示エリア固定
 
-どのルールでも Options ダイアログ の **FLOATING HI-SPEED (AC 32 measured)** をオンにするか、プレイ中に上段またはテンキーの 0 を押して切り替えます。HS-FIX を OFF にし、速度の操作を 0.5〜10 の **Floating speed** に置き換えます。プレイ中は矢印キー 1 回で速度が 0.5 動き、Shift と矢印キーでは計測値の 1/300 ずつ動きます。カバーのキーを使うスキン（Plain・Native・Synesthesia・beatoraja スキン）では、SUDDEN+ の表示中に PageUp / PageDown で、計測した 723 ピクセルの AC のレーン上でカバーを 1 ピクセル（Shift で 10 ピクセル）動かし、FLOATING HI-SPEED をオンにした時点の緑数字を保つよう速度を計算し直します。LIFT だけを表示している場合は LIFT を動かし、どちらもない場合は 1/300 の微調整になります。オンにするとカバーをこのレーンに合わせ、SUDDEN+ は 30 ピクセル以上、LIFT は 600 ピクセル以下にします。オフにすると、CLASSIC HI-SPEED では最も近い CLASSIC の段階（同距離なら上側）、それ以外では最も近い通常の段階に丸めます。通常の段階と同じく、値は masaoblue 氏による AC 32 の計測に基づき、AC 34 での校正ではありません。
+どのルールでも Options ダイアログ の **FLOATING HI-SPEED (AC 32 measured)** をオンにするか、プレイ中に上段またはテンキーの 0 を押して切り替えます。HS-FIX を OFF にし、速度の操作を 0.5〜10 の **Floating speed** に置き換えます。プレイ中は矢印キー 1 回で速度が 0.5 動き、Shift と矢印キーでは計測値の 1/300 ずつ動きます。カバーのキーを使うスキン（内蔵スキンと beatoraja スキン）では、SUDDEN+ の表示中に PageUp / PageDown で、計測した 723 ピクセルの AC のレーン上でカバーを 1 ピクセル（Shift で 10 ピクセル）動かし、FLOATING HI-SPEED をオンにした時点の緑数字を保つよう速度を計算し直します。LIFT だけを表示している場合は LIFT を動かし、どちらもない場合は 1/300 の微調整になります。オンにするとカバーをこのレーンに合わせ、SUDDEN+ は 30 ピクセル以上、LIFT は 600 ピクセル以下にします。オフにすると、CLASSIC HI-SPEED では最も近い CLASSIC の段階（同距離なら上側）、それ以外では最も近い通常の段階に丸めます。通常の段階と同じく、値は masaoblue 氏による AC 32 の計測に基づき、AC 34 での校正ではありません。
 
 **Fixed display area (AC 34)** もどのルールでも表示され、既定はオフです。プレイ中のカバーと LIFT の変更を、Options ダイアログ からの変更も含めてすべて無視します。リプレイでは記録したカバーを表示します。FLOATING HI-SPEED と組み合わせると、START（Enter）を 500 ms 以内に 2 回押すことで、オンにした時点の緑数字をその時点の BPM で計算し直して復元し、カバーは動かしません。コースのハイスピード固定はこれとは独立して働きます。
 
-リプレイには `play.options.floatingHiSpeed` と `floatingHiSpeedProfile: "AC32-measured"`、`fixedDisplayArea`、ハイスピード、OFF の HS-FIX を記録します。プレイ中のモード切り替えと速度の変更は `play.optionChanges` に、カバーと実際の描画速度はリプレイの表示設定に記録します。内蔵の Plain と Synesthesia は速度のラベルを FHS と表示します。どちらも表示のオプションで、出典のページはアシストや記録の規則を示していません。
+リプレイには `play.options.floatingHiSpeed` と `floatingHiSpeedProfile: "AC32-measured"`、`fixedDisplayArea`、ハイスピード、OFF の HS-FIX を記録します。プレイ中のモード切り替えと速度の変更は `play.optionChanges` に、カバーと実際の描画速度はリプレイの表示設定に記録します。内蔵の Synesthesia、Halo、Plain は速度のラベルを FHS と表示します。どちらも表示のオプションで、出典のページはアシストや記録の規則を示していません。
 
 参照元：AC 34 の[スピードオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option_speed.html)と [BPM 変化曲対策オプション](https://p.eagate.573.jp/game/2dx/34/howto/new/bpm_option.html)。対応 Issue は [#733](https://github.com/nulltask/be-music/issues/733) と [#747](https://github.com/nulltask/be-music/issues/747) です。
 

@@ -135,7 +135,7 @@ flowchart LR
 
 ### BGA camera
 
-Options → **Camera** shows a camera in the play's BGA frame in place of the chart's BGA: a webcam on the hands to show the keys being played, or on the face for a stream. It works with every skin: the built-in Synesthesia, Plain and Native, LR2 skins and beatoraja skins.
+Options → **Camera** shows a camera in the play's BGA frame in place of the chart's BGA: a webcam on the hands to show the keys being played, or on the face for a stream. It works with every skin: the built-in skins, LR2 skins and beatoraja skins.
 
 ```mermaid
 stateDiagram-v2

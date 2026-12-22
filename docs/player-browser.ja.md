@@ -79,7 +79,7 @@ browser runtime は次の adapter module を使います。
 | `@be-music/player-browser` | 下のエントリポイントすべての和集合と、`logger`、Pixi の `Rectangle`                                                                                                                                                                      |
 | `./host`                   | ホスト API：`PixiSceneHost`、`PixiScene`、`SessionScene`、`createSelectScene`・`createDecideScene`・`createPlayScene`・`createResultScene` とそのキット・オプション・イベント、種類ごとのキットの型、ビューの契約の型                    |
 | `./controller`             | 描画に依存しない `SceneController`、選択した値の snapshot store、独立した選曲ブラウザー用の `createSelectController`。                                                                                                                   |
-| `./skin`                   | スキンの種類と読み込み：`SkinFamily` のレジストリ、LR2 と beatoraja のテーマの読み込み、`loadBeatorajaSceneKit`、Be-Music Skin のレジストリ、組み込みのスキン（`BUILT_IN_BE_MUSIC_SKINS`、`plainSkin`、`synesthesiaSkin`、`nativeSkin`） |
+| `./skin`                   | スキンの種類：`SkinFamily` のレジストリ、LR2 と beatoraja のテーマの読み込み、`loadBeatorajaSceneKit`、Be-Music Skin のレジストリ、組み込みスキン（`BUILT_IN_BE_MUSIC_SKINS`、`synesthesiaSkin`、`haloSkin`、`plainSkin`、`nativeSkin`） |
 | `./collection`             | ライブラリの読み込み：`BrowserChartCollectionStore`、ドロップしたファイル、コースとコースメーカー、譜面のハッシュ、ブラウザの互換性チェック                                                                                              |
 | `./audio`                  | オーディオサービス（`createAudioService`）、オーディオバスとコンプレッサーのパラメーター、マスター音量、システムの audio session、`ChartPreviewEngine`                                                                                   |
 | `./recording`              | `GameplayRecorder`、録画の形式、`makeWebMSeekable`、`downloadBlob`、WebCodecs の helper                                                                                                                                                  |
@@ -188,7 +188,7 @@ JSON には構成と既定値を記述します。次のものはコードに残
 | ----------------------------------------------------------- | ---- | ------------------ | ---------------------------- |
 | 譜面の警告（`ui/chart-diagnostics.ts`）                     | 1    | 選曲、決定         | 開かない                     |
 | ライブラリに追加（`ui/library-add-panel.ts`）               | 2    | 選曲               | 開かない                     |
-| リプレイスロットと履歴（`replay-slots-panel.ts`）           | 3    | 選曲、結果         | 結果画面で開く               |
+| リプレイスロットと履歴（`replay-slots-panel.ts`）           | 3    | 選曲、結果         | Halo 以外の結果画面で開く    |
 | 作成中のコース（`course-maker-panel.ts`）                   | 4    | 選曲               | コースを作り始めたときに開く |
 | beatoraja の Skin Config（`beatoraja-skin-options-gui.ts`） | 5    | 選曲、決定、プレイ | 開かない                     |
 
@@ -230,7 +230,7 @@ flowchart LR
 
 ### 組み込みスキンのプレイ画面
 
-横向きの画面では、組み込みスキン（Synesthesia、Plain、Native）はそれぞれの見た目で、プレイ画面を筐体の配置で表示します。スキン SDK の `resolveCabinetLayout` が `cabinetStage` 上に配置します。
+横向きの画面では、組み込みスキン（Synesthesia、Halo、Plain、Native）はそれぞれの見た目で、プレイ画面を筐体の配置で表示します。スキン SDK の `resolveCabinetLayout` が `cabinetStage` 上に配置します。
 
 - **プレイエリア:** レーンの上部にレーンカバー（SUDDEN+）が重なります。判定ラインの下に鍵盤、その下にゲージ、スコア、ハイスピードが並びます。
 - **スコアグラフ:** 自分の EX スコアを、ペースメーカー（AAA のライン）と自己ベストのそれぞれ判定済みのノーツ分と比べます。その下にレーンオプションとペースメーカーを表示します。
@@ -244,7 +244,7 @@ flowchart LR
 
 - **タッチプレイ:** 組み込みスキンと LR2 のプレイ画面では、各レーンの下側から画面下端までがそのレーンのタッチ領域です。指ごとに独立して押す・押し続ける（ロングノート）・離すが働き、指を隣のレーンへ滑らせると元のレーンを離して新しいレーンを押します。タッチはキーボードと同じ入力経路を通るので、判定、キービーム、リプレイも同じように動きます。プレイ中は左上に一時停止ボタンがあり、一時停止中は Quit も表示されます。
 - **タッチレイアウト:** スマートフォンでは、組み込みスキンはタッチ用のゲームプレイレイアウトに切り替わります。ステージの大部分に同じ幅のレーンを並べ（鍵盤は最大 72 デザイン px、横向きのスマートフォンで約 58 CSS px）、判定ラインを少し下げ、BGA は表示しません。24 / 48 KEY の譜面は標準レイアウトのままです。タブレットはデスクトップ（標準）レイアウトのままで、レーンはタッチでも押せます。Options ダイアログ の **Play layout**（Auto / Desktop / Touch）で次のプレイから切り替えられます。
-- **タブレットの画面:** 標準レイアウトでは、横向きの画面が 16:9 より 4:3 に近い（16:10 より狭い）とき、Synesthesia と Plain は幅の狭いステージでプレイします。このステージはデスクトップと同じレーンと HUD を保ち、幅を画面に合わせて 640〜768 デザイン px にするので、画面に黒帯が出ません。いちばん狭いステージではスコアグラフを省きます。DP の譜面と 2 人プレイ（BATTLE）は、LR2 の 4:3 の DP と同じく 1P と 2P のレーンをステージの左右の端に置き、その間の列にステージ名の帯、譜面、BGA、判定パネルを並べます。ほかの画面、タッチレイアウト、24 / 48 KEY の譜面は 16:9 のステージのままです。
+- **タブレットの画面:** 標準レイアウトでは、横向きの画面が 16:9 より 4:3 に近い（16:10 より狭い）とき、Synesthesia、Halo、Plain は幅の狭いステージでプレイします。このステージはデスクトップと同じレーンと HUD を保ち、幅を画面に合わせて 640〜768 デザイン px にするので、画面に黒帯が出ません。いちばん狭いステージではスコアグラフを省きます。DP の譜面と 2 人プレイ（BATTLE）は、LR2 の 4:3 の DP と同じく 1P と 2P のレーンをステージの左右の端に置き、その間の列にステージ名の帯、譜面、BGA、判定パネルを並べます。ほかの画面、タッチレイアウト、24 / 48 KEY の譜面は 16:9 のステージのままです。
 - **選曲画面:** 行やボタンはマウスと同じくタップで操作できます。リストは上下にスワイプしてスクロールします。
 - **エフェクト:** Options ダイアログ で以前に選んでいなければ、スキンのエフェクトは Reduced から始まります。
 - **画面:** ページの UI はステージに重ならないよう退きます（検索ボックスは入力中だけ表示し、Help はアイコンだけになります）。スマートフォンでは最初のタップでブラウザーが許す範囲でフルスクリーンと横向きを要求し、縦持ちのときは回転を促す表示を出します。
@@ -420,6 +420,8 @@ theme file なしで select、gameplay、result の表示を提供します。
 
 この family はすべての画面を Be-Music Skin （公開パッケージ `@be-music/player-skin-sdk` 上に書かれたコード定義のスキン）で描きます。
 スキンの作り方は [Be-Music Skin の作り方](./be-music-skin.ja.md) を参照してください。
+
+**Halo**（ID は `halo`、エクスポート名は `haloSkin`）のステージは、既定の **Synesthesia** と同じです。選曲・決定・リザルト画面では、ミントグリーンと金色の粒子が輪を描きます。選曲画面ではフォーカスを移したりポインターを重ねたりした項目が光ります。クイックオプションは左右の矢印で変更でき、値をタップすると初期値に戻ります。プレイ中はノートを叩くたびに粒子が弾けます。リザルト画面ではグラフを隠さないように、リプレイスロットをステージの下に折りたたんで表示します。演出の強さは **Skin effects** で Full・Reduced・Off から選べます。
 
 プレイ画面（`createPlayScene`、[プレイ画面](./player-browser-scenes.ja.md#プレイ画面)）は、LR2 のプレイ画面とプレイのセッション（engine、audio bus、input）と共通のプレイフィールド・BGA renderer を共有し、クロームは Be-Music Skin が描きます。
 LR2 のプレイビューは Be-Music の renderer を import せず、LR2 skin rendering は parse 済み `.lr2skin` data に紐づいたままです。
