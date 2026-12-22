@@ -806,3 +806,16 @@ describe('the folder reload', () => {
     expect(statuses).toContain('No folders to reload');
   });
 });
+
+test('a slower source listing cannot overwrite a later library refresh', async () => {
+  const { library } = harness();
+  const chart = (id: string) => ({ id, chartPath: id + '.bms', directoryLabel: id, sourceLabel: id }) as LibraryChart;
+  library.collection = { ...library.collection, charts: Array.from({ length: 1025 }, (_, i) => chart('old' + i)) };
+  const pending = library.refreshMadeCourses();
+  library.collection = { ...library.collection, charts: [chart('new')] };
+  await library.refreshMadeCourses();
+  const latest = library.collection.categories;
+  expect(latest?.sources?.[0]?.folders?.[0]?.label).toBe('new');
+  await pending;
+  expect(library.collection.categories).toBe(latest);
+});
