@@ -38,6 +38,12 @@ export class PagedList<T> {
   /** The next page's cursor; `null` after the last page. */
   private next: string | null | undefined;
   private retryAt = 0;
+  private readonly listed = new Set<string>();
+  private readonly cursors = new Set<string>();
+
+  public get unstarted(): boolean {
+    return this.next === undefined && !this.failed;
+  }
   private readonly name: string;
   private readonly keyOf: (item: T) => string;
 
@@ -63,23 +69,43 @@ export class PagedList<T> {
   }
 
   /** Reads the next page through `read`; a page that fails is asked for again after {@link LIST_RETRY_MS}. */
-  public async read(read: (cursor: string | undefined) => Promise<ListPage<T>>, deps: PagedListDeps): Promise<void> {
+  public async read(
+    read: (cursor: string | undefined) => Promise<ListPage<T>>,
+    deps: PagedListDeps,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (signal?.aborted) return;
+    const cancel = () => {
+      this.loading = false;
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
     this.loading = true;
     try {
       const page = await read(this.next ?? undefined);
-      // An item added while the pages were read may come again on the next page: it is listed once.
-      const listed = new Set(this.items.map(this.keyOf));
-      this.items = [...this.items, ...page.items.filter((item) => !listed.has(this.keyOf(item)))];
+      if (signal?.aborted) return;
+      if (page.nextCursor !== undefined && this.cursors.has(page.nextCursor)) {
+        throw new StaleCursorError('The service repeated a page cursor');
+      }
+      const additions = new Map<string, T>();
+      for (const item of page.items) {
+        const key = this.keyOf(item);
+        if (!this.listed.has(key) && !additions.has(key)) additions.set(key, item);
+      }
+      if (page.nextCursor !== undefined) this.cursors.add(page.nextCursor);
+      for (const key of additions.keys()) this.listed.add(key);
+      this.items = [...this.items, ...additions.values()];
       this.next = page.nextCursor ?? null;
       this.failed = false;
     } catch (error) {
+      if (signal?.aborted) return;
       deps.warn(`${this.name} could not be read`, error);
       this.failed = true;
       this.stale = error instanceof StaleCursorError;
       const wait = error instanceof RetryLaterError ? Math.max(error.retryAfterMs, LIST_RETRY_MS) : LIST_RETRY_MS;
       this.retryAt = deps.now() + wait;
     } finally {
-      this.loading = false;
+      signal?.removeEventListener('abort', cancel);
+      if (!signal?.aborted) this.loading = false;
     }
   }
 }
