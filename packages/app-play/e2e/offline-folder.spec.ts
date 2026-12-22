@@ -49,7 +49,8 @@ for (const disconnected of [false, true])
         await expect(dialog.getByText('Verified and opened.')).toBeVisible();
         await dialog.locator('#options-modal-close').click();
         await expect(dialog).not.toBeVisible();
-        await player.openPath(['Library']);
+        const opened = await player.openPath(['Library']);
+        expect(opened.cursor?.bar?.title).toBe('Local copy');
         const select = page.locator('[data-be-music-screen="select"]');
         await expect(select.getByText(/Connect to the internet/).first()).toBeVisible();
         await select.getByText('Filter this folder', { exact: true }).click();
