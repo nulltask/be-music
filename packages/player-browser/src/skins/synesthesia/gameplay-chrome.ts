@@ -1,4 +1,4 @@
-import { drawJudgements } from './judgements.ts';
+import { drawJudgements, resolveSkinJudgeWordY } from './judgements.ts';
 import { bindGlassSurface, frostedGlassEnabled, unbindGlassSurface } from './glass.ts';
 import { Graphics, type Container } from 'pixi.js';
 import { resolveGrooveRect, resolvePortraitHUDColumn } from './layout.ts';
@@ -84,7 +84,6 @@ import {
   hash01,
   impulse,
   isSplitPlayfield,
-  resolveJudgeWordY,
   type BeMusicGameplayLayout,
   type BeMusicGameplayRuntime,
   type BeMusicLaneKind,
@@ -427,16 +426,6 @@ export function renderSynesthesiaChrome({
     drawJudgements(overlayLayer, runtime, layout, judgeY, overlayLayerPool);
   }
   drawSynesthesiaMoments(layer, overlayLayer, runtime, hue, overlayLayerPool, layout, judgeY, settings);
-}
-
-/**
- * Where the judgement word sits: at its fixed height on the landscape stage, and a little over halfway down the lanes on
- * a portrait one.
- */
-function resolveSkinJudgeWordY(layout: BeMusicGameplayLayout): number {
-  const { top, judgementY } = layout.playfield;
-  const skinY = layout.orientation !== 'portrait' ? 236 : Math.round(top + (judgementY - top) * 0.58);
-  return resolveJudgeWordY(skinY, layout.playfield);
 }
 
 function insideBGA(x: number, y: number, margin = 0): boolean {

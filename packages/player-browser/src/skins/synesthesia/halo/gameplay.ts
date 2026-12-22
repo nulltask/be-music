@@ -13,7 +13,6 @@ import {
   momentProgress,
   punchScale,
   resolveCabinetLayout,
-  resolveJudgeWordY,
   resolveLanePlayLabel,
   resolveMilestoneArea,
   stageProgress,
@@ -22,7 +21,7 @@ import {
 } from '@be-music/player-skin-sdk';
 import type { Container } from 'pixi.js';
 import type { PixiChromeContext, PixiSkinDefinition } from '../../pixi-kit/index.ts';
-import { resolveJudgeDisplays, resolveVisibleCombo } from '../judgements.ts';
+import { JUDGE_ROW_SPACING, resolveJudgeDisplays, resolveSkinJudgeWordY, resolveVisibleCombo } from '../judgements.ts';
 import { resolveGrooveRect, resolveMilestoneSpot, resolvePortraitHUDColumn } from '../layout.ts';
 import { COMBO_MILESTONE_SETTING, gameplayMoments, resolveMomentLanes } from '../moments.ts';
 import { HaloField } from './field.ts';
@@ -143,8 +142,7 @@ function renderChrome(context: PixiChromeContext): void {
   hud.g.rect(x - 0.7, playfield.top, 1.4, y - playfield.top).fill(hud.colors.primary);
   hud.g.circle(x, y, 3.5).fill(hud.colors.base).stroke({ color: hud.colors.primary, width: 1 });
   hud.g.circle(x, y, 1.5).fill(PEARL);
-  const { top, judgementY } = playfield;
-  const wordY = resolveJudgeWordY(portrait ? Math.round(top + (judgementY - top) * 0.58) : 236, playfield);
+  const wordY = resolveSkinJudgeWordY(layout);
   if (runtime.loading) {
     for (const { cx, half, wordY: cy } of resolveMomentLanes(layout, wordY)) {
       const w = Math.min(160, half * 1.6);
@@ -155,8 +153,7 @@ function renderChrome(context: PixiChromeContext): void {
     }
     return;
   }
-  // On a wide single bank, put live feedback directly beside the notes, in the pace column.
-  judgments(hud, layout, runtime, wordY, single?.graph?.bars);
+  judgments(hud, layout, runtime, wordY);
   moments(hud, context, wordY);
 }
 
@@ -236,26 +233,23 @@ function moments(hud: GameHUD, { layout, runtime, settings, layer }: PixiChromeC
   }
 }
 
-function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime, wordY: number, graph?: Rect): void {
+function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime, wordY: number): void {
   const now = runtime.nowMs ?? 0;
   const effects = effectProfile(runtime.effects);
-  const panelX = graph && graph.x + graph.w / 2;
-  const panelY = graph && graph.y + graph.h - 43;
   for (const bank of resolveMomentLanes(layout, wordY)) {
     const mode = resolveLanePlayLabel(runtime, bank.side);
     if (mode)
-      hud.text(mode, panelX ?? bank.cx, (panelY ?? bank.wordY) - 26, {
+      hud.text(mode, bank.cx, bank.wordY - JUDGE_ROW_SPACING, {
         letterSpacing: 2,
         anchorX: 0.5,
+        maxWidth: bank.half * 2 - 12,
         fill: PEARL,
         stroke: hud.colors.outline,
       });
   }
   for (const display of resolveJudgeDisplays(runtime, layout)) {
-    const { judge, lift, targetDiff, details = [] } = display;
-    const x = panelX ?? display.x;
-    const y = panelY ?? wordY + lift;
-    const maxWidth = graph ? graph.w - 18 : display.maxWidth;
+    const { judge, x, lift, maxWidth, targetDiff, details = [] } = display;
+    const y = wordY + lift;
     const fill =
       effects.screenWide && isFlashingGreat(judge)
         ? flashingGreatColor(now, hud.colors.prism)
@@ -269,7 +263,7 @@ function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
       stroke: hud.colors.outline,
       scale: punchScale(runtime.judgeAtMs, now, 140, effects.amount * 0.14),
     });
-    const detailY = y - (display.labelled ? 39 : 23);
+    const detailY = y - (display.labelled ? 44 : 22);
     const slot = Math.min(maxWidth / Math.max(1, details.length), 82);
     details.forEach(({ text, tone, lane }, i) => {
       const prefix = lane === 'keys' ? 'KEY ' : lane === 'scratch' ? 'SCR ' : '';
@@ -281,7 +275,7 @@ function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
       });
     });
     if (targetDiff) {
-      hud.number(targetDiff.text, x, detailY - (details.length > 0 ? 14 : 0), {
+      hud.number(targetDiff.text, x, detailY - (details.length > 0 ? 13 : 0), {
         anchorX: 0.5,
         fill: hud.colors.details[targetDiff.tone],
         stroke: hud.colors.outline,
@@ -289,7 +283,7 @@ function judgments(hud: GameHUD, layout: BeMusicGameplayLayout, runtime: Runtime
     }
     const combo = resolveVisibleCombo(judge, display.combo);
     if (combo)
-      hud.number(String(combo), x, y + 27, {
+      hud.number(String(combo), x, y + JUDGE_ROW_SPACING, {
         anchorX: 0.5,
         size: 21,
         maxWidth: maxWidth - 20,

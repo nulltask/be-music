@@ -68,14 +68,7 @@ export function cabinetHUD(
     figure(hud, secondSide.score, secondScoreCaption(cabinet, runtime), count(second.score));
     figure(hud, secondSide.hiSpeed, speedLabel, speed(runtime));
   }
-  if (graph) {
-    if (!layout.playfield.sides['2P']) {
-      const { bars } = graph;
-      const h = 108;
-      hud.panel({ ...bars, y: bars.y + bars.h - h, h });
-      paceGraph(hud, { ...graph, bars: { ...bars, h: bars.h - h - 8 } }, runtime);
-    } else paceGraph(hud, graph, runtime);
-  }
+  if (graph) paceGraph(hud, graph, runtime);
 
   hud.panel(stage);
   if (controls) hud.panel(controls);

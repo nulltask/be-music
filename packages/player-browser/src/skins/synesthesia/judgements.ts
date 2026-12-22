@@ -4,6 +4,7 @@ import {
   flashingGreatColor,
   isFlashingGreat,
   judgeDisplayWord,
+  resolveJudgeWordY,
   resolveLanePlayLabel,
   punchScale,
   type BeMusicGameplayLayout,
@@ -37,6 +38,15 @@ const JUDGE_COLORS: Record<string, number> = {
 /** Colours the PERFECT judgement's flashing GREAT cycles through. */
 const FLASHING_GREAT = [SYN_CYAN, SYN_WHITE, SYN_AMBER, SYN_MAGENTA, SYN_GREEN] as const;
 
+/** Synesthesia and Halo keep the mode, judgement and combo on the same three rows over each lane bank. */
+export const JUDGE_ROW_SPACING = 28;
+
+export function resolveSkinJudgeWordY(layout: BeMusicGameplayLayout): number {
+  const { top, judgementY } = layout.playfield;
+  const skinY = layout.orientation !== 'portrait' ? 236 : Math.round(top + (judgementY - top) * 0.58);
+  return resolveJudgeWordY(skinY, layout.playfield);
+}
+
 /**
  * Judgement word and combo as light: wide tracked type with a same-colour bloom. PERFECT prints as a GREAT that flashes
  * through the prism colours, so a clean run literally shimmers.
@@ -56,7 +66,7 @@ export function drawJudgements(
       layer,
       mode,
       (bounds.left + bounds.right) / 2,
-      wordY + ((bounds.judgementY ?? layout.playfield.judgementY) - layout.playfield.judgementY) - 28,
+      wordY + ((bounds.judgementY ?? layout.playfield.judgementY) - layout.playfield.judgementY) - JUDGE_ROW_SPACING,
       { ...labelStyle(), fill: SYN_WHITE, anchorX: 0.5, anchorY: 0.5, maxWidth: bounds.right - bounds.left - 12 },
       pool,
     );
@@ -128,7 +138,7 @@ export function drawJudgements(
         layer,
         formatCount(combo),
         display.x,
-        wordY + display.lift + 28,
+        wordY + display.lift + JUDGE_ROW_SPACING,
         {
           scale: punchScale(runtime.judgeAtMs, nowMs, 150, (combo % 100 === 0 ? 0.45 : 0.14) * amount),
           ...displayStyle(22, combo >= 200 ? SYN_AMBER : SYN_WHITE),

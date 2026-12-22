@@ -1,6 +1,7 @@
 import {
   cabinetStage,
   narrowCabinetStage,
+  resolveCabinetLayout,
   resolveGameplayLayout,
   resolveNoteHeight,
   tallStage,
@@ -128,14 +129,32 @@ describe('Halo gameplay', () => {
     expect(labels()).not.toContain('COMBO');
   });
 
-  it('keeps single-bank feedback beside the lanes when there is a pace column', () => {
-    const context = scene();
-    draw(context, { autoplay: true, lastJudge: 'PERFECT', combo: 42 });
-    for (const word of ['AUTO PLAY', 'GREAT']) {
-      const call = vi.mocked(addHUDText).mock.calls.find(([, label]) => label === word)!;
-      expect(call[2]).toBeGreaterThan(context.layout.playfield.right);
-    }
-  });
+  it.each(['1P', '2P'] as const)(
+    'keeps judgments and combo over the %s lanes and the graph at full height',
+    (playSide) => {
+      const layout = resolveGameplayLayout({ laneChannels: SP, playVariant: '7', playSide }, cabinetStage);
+      const context = scene(layout);
+      const { bars } = resolveCabinetLayout(layout).graph!;
+      const { left, right } = layout.playfield.sides['1P']!;
+      const cx = (left + right) / 2;
+      layout.playfield.judgeOffsetY = -12;
+      draw(context, { autoplay: true, lastJudge: 'PERFECT', combo: 42 });
+      const position = (word: string) =>
+        vi
+          .mocked(addHUDText)
+          .mock.calls.find(([, label]) => label === word)
+          ?.slice(2, 4);
+      expect(position('AUTO PLAY')).toEqual([cx, 196]);
+      expect(position('GREAT')).toEqual([cx, 224]);
+      expect(
+        vi
+          .mocked(addHUDNumber)
+          .mock.calls.find(([, value]) => value === '42')
+          ?.slice(2, 4),
+      ).toEqual([cx, 252]);
+      expect(position('MY BEST')).toEqual([bars.x + 9, bars.y + bars.h - 12]);
+    },
+  );
 
   it('keeps lifted, split judgments and timing details separate from the count panel', () => {
     const layout = resolveGameplayLayout({ laneChannels: DP, playVariant: '14' }, narrowCabinetStage);
@@ -168,6 +187,12 @@ describe('Halo gameplay', () => {
     ).toEqual([cx, 196]);
     const figures = vi.mocked(addHUDNumber).mock.calls.map(([, value]) => value);
     expect(figures).toEqual(expect.arrayContaining(['82', 'KEY FAST', '+5']));
+    expect(
+      vi
+        .mocked(addHUDNumber)
+        .mock.calls.find(([, value]) => value === '82')
+        ?.slice(2, 4),
+    ).toEqual([cx, 224]);
     expect(figures).not.toContain('987');
   });
 
