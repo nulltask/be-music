@@ -13,6 +13,7 @@ import {
   parseLibraryAddURL,
   putSubscription,
   readCatalog,
+  previewCatalogUpdates,
   readLibraryCatalogs,
   registryCourseDefinition,
   registryCourseOf,
@@ -419,6 +420,36 @@ describe('readLibraryCatalogs', () => {
     catalogURL: subscribed,
     subscribedAt: '',
   };
+
+  test('previews changed and failed catalogs without changing the current listing', async () => {
+    const original = await readCatalog(subscribed, async () => json(page([entry(1)], 1)));
+    const read = new Map([
+      [subscribed, original],
+      [external, original],
+    ]);
+    const input = {
+      subscriptions: [subscription],
+      externalURLs: [external],
+      read,
+      signal: new AbortController().signal,
+      fetch: async () => json(page([entry(2)], 1)),
+      externalFetch: async () => json({}, 500),
+    };
+    expect(await previewCatalogUpdates(input)).toEqual({ changed: 1, total: 2, failed: 1 });
+    expect(read.get(subscribed)).toBe(original);
+    expect(read.get(external)).toBe(original);
+    expect(
+      await previewCatalogUpdates({
+        ...input,
+        fetch: async () => json(page([entry(1)], 1)),
+        externalFetch: async () => json({}, 410),
+      }),
+    ).toEqual({ changed: 1, total: 2, failed: 0 });
+    expect(read.size).toBe(2);
+    await expect(previewCatalogUpdates({ ...input, signal: AbortSignal.abort() })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
 
   test("reads the subscriptions' catalogs, then the external ones, and learns each creator's name", async () => {
     const contextNames = new Map<string, string>();

@@ -8,7 +8,13 @@ import { parseBMSLibraryCatalog, parseBMSReleaseManifest } from '@be-music/regis
 import { bemuseServerIndexURL } from '../bemuse-server.ts';
 import { PLAYER_STORAGE_PREFIX } from '../player-storage.ts';
 import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
-import { SUBSCRIPTION_TYPES, type LibraryAddRequest } from './registry-library.ts';
+import {
+  previewCatalogUpdates,
+  type LibraryCatalog,
+  type LibrarySubscription,
+  SUBSCRIPTION_TYPES,
+  type LibraryAddRequest,
+} from './registry-library.ts';
 
 export const EXTERNAL_SOURCES_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}external-sources`;
 
@@ -209,4 +215,20 @@ export async function detectExternalSource(
   }
   if (bytes === undefined) throw failure;
   return { kind: 'unknown' };
+}
+
+export function previewStoredCatalogs(
+  subscriptions: readonly LibrarySubscription[],
+  read: Map<string, LibraryCatalog>,
+  signal: AbortSignal,
+) {
+  return previewCatalogUpdates({
+    subscriptions,
+    read,
+    signal,
+    externalURLs: readStoredExternalSources()
+      .filter((item) => item.kind === 'catalog')
+      .map((item) => item.url),
+    externalFetch: limitedFetch((url, init) => fetch(url, init)),
+  });
 }

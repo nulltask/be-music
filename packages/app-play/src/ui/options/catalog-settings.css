@@ -1,0 +1,29 @@
+.catalog-settings,
+.catalog-settings fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  min-width: 0;
+}
+.catalog-settings .btn {
+  justify-self: start;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  padding-block: 0.5rem;
+}
+.catalog-settings fieldset label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.catalog-settings fieldset input {
+  width: 6rem;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+}
+.catalog-settings [role='status']:empty {
+  display: none;
+}
