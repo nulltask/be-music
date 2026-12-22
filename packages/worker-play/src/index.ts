@@ -39,6 +39,7 @@ interface Env extends OIDCEnv {
   ACCOUNTS: Fetcher;
   /** `preview` or `production` (`app-environment.ts`). */
   PLAY_ENVIRONMENT?: string;
+  LIBRARY_PREFERENCES_SYNC?: string;
 }
 
 const FFMPEG_PREFIX = '/ffmpeg-core/';
@@ -139,7 +140,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   // the R2 copy survive Safari deleting script-written storage.
   if (pathname === PLAYER_SETTINGS_PATH || pathname === LIBRARY_PREFERENCES_PATH) {
     const session = await readSession(request, env);
-    return handlePlayerSettings(request, env.FFMPEG_CORE, session?.identity.sub);
+    return handlePlayerSettings(
+      request,
+      env.FFMPEG_CORE,
+      session?.identity.sub,
+      Date.now(),
+      env.LIBRARY_PREFERENCES_SYNC !== 'off',
+    );
   }
   // The browser only calls this origin. Strip browser credentials and forward the server-held API token.
   if (isScoreboardPath(pathname)) {
