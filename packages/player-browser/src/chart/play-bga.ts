@@ -22,7 +22,7 @@ import { loadAssetBytes, loadAssetFile, resolveChartBGAAsset } from '../collecti
 import { followRemoteLoad, remoteBytesOf } from '../collection/remote-downloads.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import { loadTextureFromBytes, loadVideoTexture, type VideoTranscodeOptions } from '../media/textures.ts';
-import { collectBGATextureLoadKeys, isVideoExtension, type BGACue } from './bga-timeline.ts';
+import { buildBGATimeline, collectBGATextureLoadKeys, isVideoExtension, type BGACue } from './bga-timeline.ts';
 import { logger } from '../logger.ts';
 import { collectBGASubRegions } from './bga-subregions.ts';
 
@@ -189,6 +189,26 @@ export async function loadPlayBGA(options: LoadPlayBGAOptions): Promise<void> {
     if (options.isCancelled?.()) return;
     completedSets++;
   }
+}
+
+/**
+ * Known remote image and video bytes for a full chart with BGA enabled. Uses declared file sizes without fetching
+ * media. A runtime setting, practice range or missing file size can change the actual transfer.
+ */
+export function estimateBGADownloadBytes(options: Pick<LoadPlayBGAOptions, 'chart' | 'source' | 'chartPath'>): number {
+  const { chart } = options;
+  if (
+    !Object.keys(chart.resources.bmp).length &&
+    !Object.keys(chart.bms.exBMP).length &&
+    !chart.bmson.bga.header.length
+  )
+    return 0;
+  const poorFallbackKey = resolvePoorBGAFallbackKey(chart);
+  return playBGARemoteBytes({
+    ...options,
+    timeline: buildBGATimeline(chart, createTimingResolver(chart)),
+    ...(poorFallbackKey ? { poorFallbackKey } : {}),
+  });
 }
 
 /** The bytes the play's BGA downloads before it decodes (`remoteBytesOf`): 0 for files on this device. */

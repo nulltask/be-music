@@ -1130,6 +1130,15 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.resolveChartAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
     },
   });
+  define('player-browser.estimateBGADownloadBytes', {
+    run: () => {
+      playerBrowserAPI.estimateBGADownloadBytes({
+        chart: BENCH_SONG.chart,
+        source: BENCH_SOURCE,
+        chartPath: BENCH_SONG.chartPath,
+      });
+    },
+  });
   define('player-browser.playSampleRemoteBytes', {
     run: () => {
       playerBrowserAPI.playSampleRemoteBytes({
