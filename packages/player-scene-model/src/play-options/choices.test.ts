@@ -542,3 +542,9 @@ describe('source-qualified gauge picks (ADR 0019, #1171)', () => {
     expect(keepGaugePick('lr2:EX-HARD' as 'lr2:HARD', 'lr2')).toBe('GROOVE');
   });
 });
+
+test('accepts keyboard filters without changing the LR2 cycle', () => {
+  for (const filter of ['KEYS_24', 'KEYS_48']) expect(resolvePlayOptionValue('keysFilter', filter)).toBe(filter);
+  expect(resolvePlayOptionValue('keysFilter', 'KEYS_99')).toBeUndefined();
+  expect(cyclePlayOptionValue('keysFilter', 'KEYS_9', 1)).toBe('ALL');
+});

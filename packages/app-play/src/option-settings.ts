@@ -12,7 +12,7 @@ import {
 import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
-  KEYS_FILTER_CYCLE,
+  BUILT_IN_KEYS_FILTER_CYCLE,
   PLAY_OPTION_CHOICES,
   resolvePlayOptionValue,
   clampShutter,
@@ -602,7 +602,7 @@ function pickControlAndDisplaySettings(
   assign(settings, 'random1P', migrateStoredOption('random1P', raw.random1P, storedRuleset));
   assign(settings, 'random2P', migrateStoredOption('random2P', raw.random2P, storedRuleset));
   assign(settings, 'sort', oneOf(raw.sort, SORT_CYCLE));
-  assign(settings, 'keysFilter', oneOf(raw.keysFilter, KEYS_FILTER_CYCLE));
+  assign(settings, 'keysFilter', oneOf(raw.keysFilter, BUILT_IN_KEYS_FILTER_CYCLE));
   assign(settings, 'difficultyFilter', oneOf(raw.difficultyFilter, DIFFICULTY_FILTER_CYCLE));
   assign(settings, 'confirmDroppedSkin', booleanOf(raw.confirmDroppedSkin));
   assign(settings, 'skipDroppedSkin', booleanOf(raw.skipDroppedSkin));

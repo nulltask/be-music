@@ -71,6 +71,9 @@ export const DIFFICULTY_FILTER_CYCLE: readonly DifficultyFilter[] = [
  */
 export const KEYS_FILTER_CYCLE: readonly KeysFilter[] = ['ALL', 'KEYS_5', 'KEYS_7', 'KEYS_10', 'KEYS_14', 'KEYS_9'];
 
+/** The built-in screen extends LR2's key filters with the two keyboard modes. */
+export const BUILT_IN_KEYS_FILTER_CYCLE: readonly KeysFilter[] = [...KEYS_FILTER_CYCLE, 'KEYS_24', 'KEYS_48'];
+
 /**
  * Cycle order for {@link PlayOptions.sort}. LR2 button cells 0 / 1 / 2 / 3 = off / level / title / clear. The built-in
  * screen adds the Scoreboard's sorts itself (`SCOREBOARD_SORTS`), which no LR2 button has a cell for.
@@ -502,6 +505,8 @@ export function resolvePlayOptionValue<K extends keyof PlayOptions>(
     return isRandomModeChoice(value, true) ? (canonicalOptionValue(value) as PlayOptions[K]) : undefined;
   if (key === 'battleMode' && value === 'BATTLE') return value as PlayOptions[K];
   // The built-in screen's, off LR2's cycle.
+  if (key === 'keysFilter' && BUILT_IN_KEYS_FILTER_CYCLE.some((choice) => choice === value))
+    return value as PlayOptions[K];
   if (key === 'sort' && isScoreboardSort(value)) return value as PlayOptions[K];
   // Settings and replays from before the modes store beatoraja's switch as a boolean.
   if (key === 'judgeTimingAutoAdjust' && typeof value === 'boolean')
