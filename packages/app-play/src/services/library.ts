@@ -48,7 +48,7 @@ import { navigationAfterDrop } from '../drop-navigation.ts';
 import { applyLoadProgress, hideLoadingOverlay, showLoadingOverlay } from '../loading-overlay.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
-import { limitedFetch, readStoredExternalSources } from './external-sources.ts';
+import { limitedFetch, readStoredExternalSources, previewStoredCatalogs } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
@@ -1117,6 +1117,10 @@ export class LibraryService {
     }
     if (this.collection.charts.length || this.explore.sources()) void this.relistCourseFolders();
     if (!offline) void this.refreshRegistryLibrary();
+  }
+
+  public previewUpdates(signal: AbortSignal) {
+    return previewStoredCatalogs(this.registrySubscriptions, this.registryCatalogs, signal);
   }
 
   /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */

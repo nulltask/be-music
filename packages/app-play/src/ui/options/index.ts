@@ -138,6 +138,7 @@ export interface OptionsDialogDeps {
     | 'reloadCharts'
     | 'explore'
     | 'tableCharts'
+    | 'previewUpdates'
     | 'refreshRegistryLibrary'
   >;
   /** The records service, whose best records "Clear best records" empties. */
@@ -239,6 +240,7 @@ export class OptionsDialog {
     | 'reloadCharts'
     | 'explore'
     | 'tableCharts'
+    | 'previewUpdates'
     | 'refreshRegistryLibrary'
   >;
   public readonly records: Pick<RecordsService, 'chartBestRecords'>;

@@ -7,6 +7,7 @@ import {
   isPrivateHost,
   limitedFetch,
   parseExternalSources,
+  previewStoredCatalogs,
   readStoredExternalSources,
   registryRequestOf,
   storeExternalSources,
@@ -192,5 +193,13 @@ describe('detectExternalSource', () => {
     await expect(
       detectExternalSource('https://songs.example.com/gone.json', { fetch: served({}), pageHref }),
     ).rejects.toThrow('HTTP 404');
+  });
+});
+
+test('an empty set of stored catalogs needs no update requests', async () => {
+  expect(await previewStoredCatalogs([], new Map(), new AbortController().signal)).toEqual({
+    total: 0,
+    changed: 0,
+    failed: 0,
   });
 });
