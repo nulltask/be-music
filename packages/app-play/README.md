@@ -32,6 +32,8 @@ To stop account sync, Registry search and catalog updates, enable **Local only o
 
 Set the lower and upper limits for Your Level in Options → Library → Catalogs. Leave them blank to group charts by level. By Year groups loaded releases by their UTC publication year on Registry and puts missing dates under Unknown. Events shows designated public packages. Open the new release or package list to load more entries. Refresh returns both lists to their first page.
 
+When a connection is unavailable, the built-in screen lists local charts and verified local copies first in mixed folders under Library, Favorites, Level, Records and Added from. Each group keeps its sort order. Recent, difficulty tables, search results, fixed lists and Scoreboard rankings retain their order. If the connection changes while you browse Library, reopen the folder to see the new order.
+
 On the native HTML select screen, filter the open folder by text, source, initial BPM, note count, DJ level, clear lamp or playability. When offline, Playable only shows how many matching charts need a connection. Choose Include unplayable charts to restore them without clearing the other filters. Filtering pauses automatic paging. Switching to global search carries over only the search text.
 
 ### Offline copies
