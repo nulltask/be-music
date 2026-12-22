@@ -1,4 +1,4 @@
-import { playSampleRemoteBytes, type BrowserAssetSource } from '@be-music/player-browser';
+import { estimateBGADownloadBytes, playSampleRemoteBytes, type BrowserAssetSource } from '@be-music/player-browser';
 import { resolveChart } from '@be-music/chart-model';
 import { controlDialog } from './dialog-gamepad.ts';
 import { html, render, nothing } from 'lit';
@@ -59,10 +59,10 @@ export function reviewCourse(
     const duration = stageDuration(chart, source !== undefined);
     totalMs += duration ?? NaN;
     const assets = sources.find((item) => item.id === chart.sourceId);
-    const audioBytes =
-      assets && canStartChart(chart)
-        ? playSampleRemoteBytes({ chart: chart.chart, source: assets, chartPath: chart.chartPath })
-        : 0;
+    const media =
+      assets && canStartChart(chart) ? { chart: chart.chart, source: assets, chartPath: chart.chartPath } : undefined;
+    const audioBytes = media ? playSampleRemoteBytes(media) : 0;
+    const bgaBytes = media && source ? estimateBGADownloadBytes(media) : 0;
     const level = chart.playLevel;
     const notes = chart.catalogStats?.noteCount ?? chart.totalNotes;
     const reason = describeChartUnavailability(chart, lang);
@@ -76,6 +76,9 @@ export function reviewCourse(
       ...(duration === undefined ? [] : [clockTime(duration)]),
       ...(audioBytes > 0
         ? [(ja ? '音声取得の目安 ' : 'Estimated audio download ') + Math.ceil(audioBytes / 1024) + ' KiB']
+        : []),
+      ...(bgaBytes > 0
+        ? [(ja ? 'BGA 有効時の取得目安 ' : 'Estimated BGA download if enabled ') + Math.ceil(bgaBytes / 1024) + ' KiB']
         : []),
       ...(reason ? [reason] : []),
     ];

@@ -17,3 +17,5 @@ export * from './logger.ts';
 // internally — a plain object literal misses that method and silently falls through to `getLocalBounds`. Hosts that
 // don't depend on `pixi.js` directly can route through this package's re-export.
 export { Rectangle } from 'pixi.js';
+
+export { estimateBGADownloadBytes } from './chart/play-bga.ts';
