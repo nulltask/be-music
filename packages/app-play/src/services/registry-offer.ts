@@ -29,12 +29,8 @@ export interface OfferedEntry {
   publicationYear?: number;
 }
 
-interface NewestOfferPage extends ListPage<OfferedEntry> {
-  starter?: OfferedEntry[];
-}
 /** Public trials stay separate from subscriptions even when several views share a row. */
 export interface RegistryOffer {
-  starter?: readonly OfferedEntry[];
   packages: ReadonlyMap<string, readonly OfferedEntry[]>;
   newest: readonly OfferedEntry[];
 }
@@ -111,7 +107,7 @@ export async function readNewestPage(
   registryOrigin: string,
   cursor: string | undefined,
   options: PageOptions = {},
-): Promise<NewestOfferPage> {
+): Promise<ListPage<OfferedEntry>> {
   const { body, url } = await readPage('/v0/discover/new', registryOrigin, cursor, options);
   return newestPage(body, url);
 }
@@ -148,11 +144,10 @@ export function packagesPage(body: unknown, pageURL: string): ListPage<OfferedPa
 }
 
 /** A `GET /v0/discover/new` page, validated, with its URLs resolved against `pageURL`. */
-export function newestPage(body: unknown, pageURL: string): NewestOfferPage {
+export function newestPage(body: unknown, pageURL: string): ListPage<OfferedEntry> {
   const page = body as {
     issuer?: unknown;
     publicationYears?: Record<string, unknown>;
-    starterEntries?: unknown;
     entries?: unknown;
     snapshotId?: unknown;
     nextCursor?: unknown;
@@ -171,13 +166,6 @@ export function newestPage(body: unknown, pageURL: string): NewestOfferPage {
         : {}),
     };
   });
-  const starter = validateCatalogEntries(page.starterEntries ?? []);
-  if (starter.ok && starter.entries.length)
-    return {
-      items,
-      starter: starter.entries.map((entry) => ({ issuer, entry: absoluteCatalogEntry(entry, pageURL) })),
-      ...pagePosition(page),
-    };
   return { items, ...pagePosition(page) };
 }
 
@@ -223,7 +211,6 @@ function discoveryFolders(
   releases: readonly OfferedEntry[],
   range: LevelRange | undefined,
   events: LibraryFolder[],
-  starter: LibraryChart[],
 ): LibraryFolder[] {
   const labels = playerText().selectCategories;
   const folders: LibraryFolder[] = [];
@@ -235,13 +222,6 @@ function discoveryFolders(
       if (publicationYear !== undefined) years.set(id, publicationYear);
     }
   }
-  if (starter.length)
-    folders.push({
-      label: labels.starter,
-      charts: starter,
-      ordered: true,
-      chartNotes: new Map(starter.map((chart) => [chart.id, labels.starterHint])),
-    });
   if (range) {
     const [min, max] = range;
     const selected = charts.filter((chart) => {
@@ -376,7 +356,6 @@ export class RegistryExplore {
     }
   }
   private packages: PagedList<OfferedPackage>;
-  private starter: readonly OfferedEntry[] = [];
   private newest: PagedList<OfferedEntry>;
   /** The entries of the Packages opened, by Package ID; a Package being read, or that could not be, is in the others. */
   private readonly opened = new Map<string, readonly OfferedEntry[]>();
@@ -443,20 +422,7 @@ export class RegistryExplore {
           ]
         : [],
     );
-    const starter = this.starter.flatMap(({ issuer, entry }) =>
-      (entry.charts ?? []).flatMap((chart) => {
-        const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
-        const row = this.charts.rowOf(id);
-        return row &&
-          !this.hidden.has(id) &&
-          this.charts.entryOf(id)?.entry.manifestDigest === entry.manifestDigest &&
-          row.availability !== 'unsupported' &&
-          row.availability !== 'unavailable'
-          ? [row]
-          : [];
-      }),
-    );
-    const folders = discoveryFolders(visible, this.newest.items, this.range, events, starter);
+    const folders = discoveryFolders(visible, this.newest.items, this.range, events);
     return {
       ...(folders.length ? { folders } : {}),
       packages: {
@@ -500,14 +466,13 @@ export class RegistryExplore {
         false,
         ({ entry }) => entry.releaseId,
       );
-      const [, page] = await Promise.all([
+      await Promise.all([
         packages.readDirectory(discoveryDirectory(origin, this.deps.readPackages), this.deps, signal),
         newest.readDirectory(discoveryDirectory(origin, this.deps.readNewest), this.deps, signal),
       ]);
       if (signal.aborted || packages.failed || newest.failed) return false;
       this.packages = packages;
       this.newest = newest;
-      this.starter = page?.starter ?? [];
       this.opened.clear();
       this.retryAt.clear();
       this.list();
@@ -552,10 +517,8 @@ export class RegistryExplore {
 
   private async readNewest(origin: string): Promise<void> {
     const { signal } = this.requests;
-    const first = this.newest.unstarted;
-    const page = await this.newest.readDirectory(discoveryDirectory(origin, this.deps.readNewest), this.deps, signal);
+    await this.newest.readDirectory(discoveryDirectory(origin, this.deps.readNewest), this.deps, signal);
     if (signal.aborted) return;
-    if (first && page) this.starter = page.starter ?? [];
     this.list();
   }
 
@@ -582,7 +545,7 @@ export class RegistryExplore {
   }
 
   private list(): void {
-    this.charts.offer({ packages: this.opened, newest: this.newest.items, starter: this.starter });
+    this.charts.offer({ packages: this.opened, newest: this.newest.items });
     this.relist();
   }
 }
