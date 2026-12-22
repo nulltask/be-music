@@ -219,3 +219,18 @@ it('cycles through generic counts in the loaded library once each and drops them
   expect(positions.nextFilter(library, 'ALL', -1)).toBe('KEYS_70');
   expect(positions.nextFilter(makeCollection([]), 'KEYS_48', 1)).toBe('ALL');
 });
+
+it('separates sibling folders with identical labels after reordering', () => {
+  const positions = new KeyPositions();
+  const a = makeCourseFolder('Dan', [makeCourse('A')]);
+  const b = makeCourseFolder('Dan', [makeCourse('B')]);
+  const state = { ...createBrowseState(), path: [a] };
+  const other = { ...state, path: [b] };
+  const library = { charts: [], rootFolders: [a, b] };
+  positions.rememberSort(state, 'TITLE', library);
+  positions.rememberSort(other, 'LEVEL', library);
+  const restored = new KeyPositions(undefined, positions.snapshot().folderSorts);
+  library.rootFolders.reverse();
+  expect(restored.folderSort(other, library)).toBe('LEVEL');
+  expect(restored.folderSort(state, library)).toBe('TITLE');
+});

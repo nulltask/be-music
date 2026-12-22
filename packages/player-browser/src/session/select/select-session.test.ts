@@ -1615,3 +1615,15 @@ describe('the charts around the cursor', () => {
     expect(around).not.toHaveBeenCalled();
   });
 });
+
+it('restores the last chart on re-entering Library', () => {
+  const { session, intent } = createSession({
+    policy: SELECT_POLICIES['built-in'],
+    browse: { folderPath: ['Library'], cursors: [0, 1], focusKey: 'chart:b' },
+  });
+  expect(session.snapshot().focusKey).toBe('chart:b');
+  intent({ type: 'browse', command: { type: 'close' } });
+  intent({ type: 'activate' });
+  expect(session.snapshot().folderPath).toEqual(['Library']);
+  expect(session.snapshot().focusKey).toBe('chart:b');
+});
