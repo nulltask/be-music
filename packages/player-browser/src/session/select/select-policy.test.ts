@@ -172,3 +172,39 @@ it('keeps separate sort choices for matching leaf names, skipping ordered folder
   expect(positions.snapshot().folderSorts).toHaveLength(128);
   expect(positions.folderSort(state)).toBe('OFF');
 });
+
+it('keeps the focused chart during a disconnect and prioritizes local files on re-entry', () => {
+  const collection = (offline: boolean) => {
+    const remote = makeChart('A', 'Pack');
+    remote.availability = 'online';
+    if (offline) {
+      remote.availability = 'unavailable';
+      remote.unavailableReason = 'offline';
+    }
+    const charts = [remote, makeChart('B', 'Pack')];
+    return { ...makeCollection(charts), rootFolders: [{ kind: 'library' as const, label: 'Library', charts }] };
+  };
+  const previous = collection(false);
+  const library = collection(true);
+  const current = reduceBrowse(previous, createBrowseState(), { type: 'open' }).state;
+  const place = captureBrowse(previous, current);
+  const { state } = restoreSelectBrowse(library, place, current, SELECT_POLICIES['built-in'], previous);
+  expect(captureBrowse(library, state).focusKey).toBe('chart:A');
+  expect(browseCursor(state)).toBe(0);
+  const closed = reduceBrowse(library, state, { type: 'close' }).state;
+  const reopened = reduceBrowse(library, closed, { type: 'open' }).state;
+  expect(captureBrowse(library, reopened).focusKey).toBe('chart:B');
+  const online = collection(false);
+  const back = restoreSelectBrowse(
+    online,
+    captureBrowse(library, reopened),
+    reopened,
+    SELECT_POLICIES['built-in'],
+    library,
+  ).state;
+  expect(captureBrowse(online, back).focusKey).toBe('chart:B');
+  expect(browseCursor(back)).toBe(0);
+  const parent = reduceBrowse(online, back, { type: 'close' }).state;
+  const restored = reduceBrowse(online, parent, { type: 'open' }).state;
+  expect(captureBrowse(online, restored).focusKey).toBe('chart:A');
+});

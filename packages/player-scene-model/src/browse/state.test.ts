@@ -770,3 +770,64 @@ test('counts only offline charts that would return when clearing playability', (
   expect(labels(browseEntries(library, shown))).toContain('remote');
   expect(browseHiddenOfflineCount(library, run(library, state, { type: 'search', text: 'remote' }))).toBe(0);
 });
+
+describe('offline chart priority', () => {
+  const offline = { availability: 'unavailable', unavailableReason: 'offline' } as const;
+  const charts = [
+    makeChart('C', 'Pack', offline),
+    makeChart('D', 'Pack'),
+    makeChart('A', 'Pack', offline),
+    makeChart('B', 'Pack'),
+  ];
+  const library = { charts };
+  const folder = { label: 'Pack', charts };
+  const view = (kind: LibraryFolder['kind'], leaf: LibraryFolder = folder) => ({
+    ...createBrowseState(),
+    path: [{ label: 'Root', charts: [], ...(kind ? { kind } : {}) }, leaf],
+    cursors: [0, 0, 0],
+  });
+
+  test.each(['library', 'level', 'origins', 'favorites', 'records'] as const)(
+    'lists local files first in %s without dropping remote entries',
+    (kind) => {
+      const state = view(kind);
+      expect(labels(browseEntries(library, state))).toEqual(['D', 'B', 'C', 'A']);
+      const sorted = run(library, state, { type: 'list', options: { sort: 'TITLE' } });
+      expect(labels(browseEntries(library, sorted))).toEqual(['B', 'D', 'A', 'C']);
+      expect(focusedChart(library, sorted)?.id).toBe('D');
+      const filtered = run(library, sorted, {
+        type: 'folder-filter',
+        filter: { text: '', source: '', playableOnly: true },
+      });
+      expect(labels(browseEntries(library, filtered))).toEqual(['B', 'D']);
+      expect(browseHiddenOfflineCount(library, filtered)).toBe(2);
+    },
+  );
+  test.each(['recent', 'difficulty-table', 'explore', 'rivals', undefined] as const)(
+    'preserves order in %s',
+    (kind) => {
+      expect(labels(browseEntries(library, view(kind)))).toEqual(['C', 'D', 'A', 'B']);
+    },
+  );
+  test('leaves ordered lists, tables, searches and scoreboard order alone', () => {
+    for (const state of [
+      view('origins', { ...folder, ordered: true }),
+      view('origins', { ...folder, kind: 'difficulty-table' }),
+      { ...view('library'), searchText: '.bms' },
+      run(library, view('library'), { type: 'list', options: { sort: 'RANK' } }),
+    ]) {
+      expect(labels(browseEntries(library, state))).toEqual(['C', 'D', 'A', 'B']);
+    }
+  });
+  test.each(['taken-down', 'unreachable'] as const)('does not treat %s releases as an offline session', (reason) => {
+    const other = charts.map((chart) =>
+      chart.availability === 'unavailable' ? { ...chart, unavailableReason: reason } : chart,
+    );
+    expect(labels(browseEntries({ charts: other }, view('library', { ...folder, charts: other })))).toEqual([
+      'C',
+      'D',
+      'A',
+      'B',
+    ]);
+  });
+});
