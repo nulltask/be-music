@@ -301,3 +301,40 @@ test('keeps favourites separate on one device and rejects a stale session', asyn
     settings: { favorites: { charts: ['first'] } },
   });
 });
+
+describe('account library preferences', () => {
+  const origin = 'https://play.be-music.app';
+  const folder = 'package:12345678-1234-1234-1234-123456789abc';
+  const base = { revision: 0, folders: [], excluded: [] };
+  function request(subject: string, document?: unknown, source = origin) {
+    return new Request(origin + '/api/library-preferences', {
+      headers: { origin: source, 'be-music-library-owner': 'account-' + subject },
+      ...(document ? { method: 'PUT', body: JSON.stringify(document) } : {}),
+    });
+  }
+
+  test('requires the matching account and same-origin writes', async () => {
+    const store = bucket();
+    expect((await handlePlayerSettings(request('a'), store, undefined)).status).toBe(409);
+    expect((await handlePlayerSettings(request('a'), store, 'b')).status).toBe(409);
+    expect((await handlePlayerSettings(request('a', base, 'https://other.example'), store, 'a')).status).toBe(403);
+    expect((await handlePlayerSettings(request('a', { ...base, excluded: ['local:path'] }), store, 'a')).status).toBe(
+      400,
+    );
+    expect(store.values.size).toBe(0);
+  });
+
+  test('isolates accounts and preserves a removal against concurrent and stale writes', async () => {
+    const store = bucket();
+    const call = (body?: unknown) => handlePlayerSettings(request('a', body), store, 'a');
+    expect(await (await call()).json()).toEqual(base);
+    const add = { ...base, folders: [folder, folder] };
+    const replies = await Promise.all([call(add), call(add)]);
+    expect(replies.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
+    expect(await (await call()).json()).toEqual({ ...base, revision: 1, folders: [folder] });
+    expect(await (await handlePlayerSettings(request('b'), store, 'b')).json()).toEqual(base);
+    expect((await call({ ...base, revision: 1 })).status).toBe(200);
+    expect((await call(add)).status).toBe(409);
+    expect(await (await call()).json()).toEqual({ ...base, revision: 2 });
+  });
+});

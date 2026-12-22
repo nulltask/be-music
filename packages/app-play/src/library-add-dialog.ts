@@ -47,7 +47,8 @@ const TEXT = {
       'Add the published revision to Courses in your library to join its Scoreboard ranking. You can play the course once the charts are in your library. A newer revision is offered when it comes out, never taken for you.',
     tableLead:
       'Add this table and its courses to Options → Difficulty tables. Be-Music Play loads the latest revision each time it starts.',
-    folderOnly: 'Keep only in its folder on this browser',
+    folderOnly: 'Keep only in its folder',
+    pending: 'Library changes have not synced yet.',
     folderStatus:
       'This subscription adds charts to its folder only. Other subscriptions can still add them to Library and Level.',
     follow: 'Add to library',
@@ -92,7 +93,8 @@ const TEXT = {
     courseLead:
       '公開されている版をライブラリの「コース」に追加すると、Scoreboard でこのコースのランキングに参加できます。プレイにはライブラリに各ステージの譜面が必要です。新しい版が出ても自動では入れ替えず、更新するかを選べます。',
     tableLead: 'コースと一緒に「オプション」の「難易度表」に追加します。起動時に毎回、最新版を読み込みます。',
-    folderOnly: 'このブラウザではフォルダだけに表示する',
+    folderOnly: 'フォルダだけに表示する',
+    pending: 'ライブラリの変更は未同期です。',
     folderStatus:
       'この登録ではフォルダだけに表示します。ほかの登録に含まれる譜面はライブラリやレベル別にも表示されます。',
     follow: 'ライブラリに追加',
@@ -256,7 +258,12 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
   let state: DialogState = { kind: 'loading' };
   let target: Target | undefined;
 
+  const stopMembership = actions.membership.onChange(() => {
+    if (container && state.kind === 'ready' && state.done) folderOnly = actions.membership.folderOnly(container);
+    draw();
+  });
   const close = () => {
+    stopMembership();
     dialog.close();
     dialog.remove();
     // Leave the add link, so a reload does not ask again.
@@ -364,6 +371,7 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
       }
       <p class="text-muted-foreground text-sm" role=${state.confirming ? 'alert' : nothing}>
         ${container && folderOnly && !state.confirming ? t.folderStatus : status}
+        ${container && actions.membership.pending ? t.pending : nothing}
       </p>`;
   }
 
