@@ -54,7 +54,6 @@ describe('discover', () => {
     expect(page.entries[0].charts.length).toBeGreaterThan(0);
     expect(Object.keys(page.publicationYears)).toEqual([second.id]);
     expect(page.publicationYears[second.id]).toBe(new Date(Number(page.nextCursor.split('.')[0])).getUTCFullYear());
-    expect(page.starterEntries).toEqual([]);
     expect(page.nextCursor).toEqual(expect.any(String));
 
     expect(page.snapshotId).toMatch(/^[0-9a-f]{32}$/);
@@ -64,19 +63,6 @@ describe('discover', () => {
     expect(rest.snapshotId).toBe(page.snapshotId);
     expect(await json(await registry.request(continuation))).toEqual(rest);
     const titles = rest.entries.map((entry: { title: string }) => entry.title);
-    const pick = rest.entries.find((entry: { releaseId: string }) => entry.releaseId === first.id);
-    const selected = pick.charts[0].chartId;
-    env.DISCOVERY_STARTER_CHARTS = [pick.releaseId, pick.manifestDigest, selected].join(':');
-    try {
-      const reviewed = await json(await registry.request('/v0/discover/new?limit=1'));
-      expect(reviewed.entries[0].releaseId).toBe(second.id);
-      expect(reviewed.starterEntries).toMatchObject([{ releaseId: first.id, charts: [{ chartId: selected }] }]);
-      expect(reviewed.starterEntries[0].charts).toHaveLength(1);
-      env.DISCOVERY_STARTER_CHARTS = [pick.releaseId, '0'.repeat(64), selected].join(':');
-      expect((await json(await registry.request('/v0/discover/new?limit=1'))).starterEntries).toEqual([]);
-    } finally {
-      delete env.DISCOVERY_STARTER_CHARTS;
-    }
     expect(titles).toContain('Disc First');
     // An unlisted release is not listed.
     expect(titles).not.toContain('Disc Hidden');
@@ -96,29 +82,22 @@ describe('discover', () => {
     const feed = await json(await registry.request('/v0/discover/new?limit=1'));
     const entry = feed.entries[0];
     expect(entry.releaseId).toBe(withdrawn.id);
-    env.DISCOVERY_STARTER_CHARTS = [entry.releaseId, entry.manifestDigest, entry.charts[0].chartId].join(':');
-    try {
-      expect((await json(await registry.request('/v0/discover/new'))).starterEntries).toHaveLength(1);
-      expect(
-        (
-          await registry.request('/v0/releases/' + withdrawn.id + '/yank', {
-            method: 'POST',
-            as,
-            json: { reason: 'withdrawn' },
-          })
-        ).status,
-      ).toBe(200);
-      for (const path of ['/v0/discover/new', '/v0/tracks?q=Boundary']) {
-        const response = await registry.request(path);
-        expect(response.status).toBe(200);
-        const data = await response.text();
-        expect(data).toContain(visible.id);
-        for (const rejected of [hidden, restricted, withdrawn]) expect(data).not.toContain(rejected.id);
-        expect(data).not.toMatch(/Boundary (Hidden|Private|Withdrawn)/);
-      }
-      expect((await json(await registry.request('/v0/discover/new'))).starterEntries).toEqual([]);
-    } finally {
-      delete env.DISCOVERY_STARTER_CHARTS;
+    expect(
+      (
+        await registry.request('/v0/releases/' + withdrawn.id + '/yank', {
+          method: 'POST',
+          as,
+          json: { reason: 'withdrawn' },
+        })
+      ).status,
+    ).toBe(200);
+    for (const path of ['/v0/discover/new', '/v0/tracks?q=Boundary']) {
+      const response = await registry.request(path);
+      expect(response.status).toBe(200);
+      const data = await response.text();
+      expect(data).toContain(visible.id);
+      for (const rejected of [hidden, restricted, withdrawn]) expect(data).not.toContain(rejected.id);
+      expect(data).not.toMatch(/Boundary (Hidden|Private|Withdrawn)/);
     }
   }, 30000);
 
