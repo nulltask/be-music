@@ -305,7 +305,7 @@ const localOrder = new Intl.Collator('ja');
 
 interface LocalDirectory {
   label: string;
-  children?: Map<string, LocalDirectory>;
+  pending?: { chart: LibraryChart; path: string; offset: number }[];
   files?: LibraryChart[];
 }
 
@@ -320,46 +320,75 @@ function localFiles(label: string, charts: LibraryChart[]): LibraryFolder {
   };
 }
 
+/** Skip separators and standalone dots, keeping names like ".pack" and ".." intact. */
+function partStart(path: string, offset: number): number {
+  while (offset < path.length) {
+    if (path[offset] === '/') offset++;
+    else if (path[offset] === '.' && (offset + 1 === path.length || path[offset + 1] === '/')) offset++;
+    else break;
+  }
+  return offset;
+}
+
+/** Read one component and save the remaining path for when the player opens this directory. */
+function indexLocalChart(groups: Map<string, LocalDirectory>, chart: LibraryChart, path: string, offset: number): void {
+  const slash = path.indexOf('/', offset);
+  const label = offset === path.length ? chart.sourceLabel : path.slice(offset, slash < 0 ? path.length : slash);
+  let group = groups.get(label);
+  if (!group) {
+    group = { label };
+    groups.set(label, group);
+  }
+  const next = slash < 0 ? path.length : partStart(path, slash + 1);
+  if (next === path.length) (group.files ??= []).push(chart);
+  else (group.pending ??= []).push({ chart, path, offset: next });
+}
+
+function localListing(groups: Map<string, LocalDirectory>): LibraryFolder[] {
+  return [...groups.values()].sort((a, b) => localOrder.compare(a.label, b.label)).map(localFolder);
+}
+
 function localFolder(node: LocalDirectory): LibraryFolder {
-  if (!node.children) return localFiles(node.label, node.files!);
+  if (!node.pending) return localFiles(node.label, node.files!);
   let folders: LibraryFolder[] | undefined;
   return {
     label: node.label,
     charts: [],
     get folders() {
       if (!folders) {
-        folders = [...node.children!.values()].sort((a, b) => localOrder.compare(a.label, b.label)).map(localFolder);
+        const groups = new Map<string, LocalDirectory>();
+        for (const { chart, path, offset } of node.pending!) indexLocalChart(groups, chart, path, offset);
+        folders = localListing(groups);
+        delete node.pending;
         // Keep charts beside subfolders reachable through ".".
         if (node.files) folders.unshift(localFiles('.', node.files));
-        delete node.children;
       }
       return folders;
     },
   };
 }
 
-/** Index relative paths in batches. Build only the requested level when browsing. */
+/** Index only the first level in cancellable batches. */
 async function localTree(label: string, charts: readonly LibraryChart[], signal: AbortSignal): Promise<LibraryFolder> {
-  const root: LocalDirectory = { label };
+  const roots = new Map<string, LocalDirectory>();
   for (const [index, chart] of charts.entries()) {
     if (index && index % SOURCE_PAGE_SIZE === 0) await yieldSourceBatch(signal);
-    const parts = chart.directoryLabel.split('/').filter((part) => part && part !== '.');
-    if (!parts.length) parts.push(chart.sourceLabel);
-    let parent = root;
-    for (const part of parts) {
-      const children: Map<string, LocalDirectory> = (parent.children ??= new Map());
-      let child = children.get(part);
-      if (!child) {
-        child = { label: part };
-        children.set(part, child);
-      }
-      parent = child;
-    }
-    (parent.files ??= []).push(chart);
+    const path = chart.directoryLabel;
+    indexLocalChart(roots, chart, path, partStart(path, 0));
   }
-  const tree = localFolder(root);
-  tree.descendantCharts = charts;
-  return tree;
+  let folders: LibraryFolder[] | undefined;
+  return {
+    label,
+    charts: [],
+    descendantCharts: charts,
+    get folders() {
+      if (!folders) {
+        folders = localListing(roots);
+        roots.clear();
+      }
+      return folders;
+    },
+  };
 }
 
 /** The charts of the releases only tried, which the library leaves out. A catalog's row is always in it. */
