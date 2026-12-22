@@ -221,6 +221,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Confirm before using a dropped skin': 'ドロップしたスキンを使う前に確認する',
   'Skin system': 'スキンの種類',
   'Built-in skin': '内蔵スキン',
+  'Color scheme': 'カラースキーム',
   'Skin effects': 'スキンの演出',
   'Load LR2 skin…': 'LR2 スキンを読み込む…',
   'LR2 theme': 'LR2 テーマ',
