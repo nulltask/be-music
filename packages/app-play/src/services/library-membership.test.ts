@@ -52,6 +52,8 @@ describe('library preference synchronization', () => {
     expect(second.isExcluded(row)).toBe(false);
     expect(data().excluded).toEqual([]);
     expect(second.pending).toBe(false);
+    expect(data().folders).toEqual([]);
+    expect(second.folderOnly(pack)).toBe(false);
   });
   test('retries persisted edits and never uploads paths or other issuers', async () => {
     const { remote, data, map } = setup();
