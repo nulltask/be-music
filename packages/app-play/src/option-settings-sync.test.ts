@@ -541,3 +541,33 @@ test('reports offline source changes until retry succeeds and releases subscribe
     setLibraryOwner(undefined);
   }
 });
+
+test('keeps independent folder-only choices across a source sync conflict', async () => {
+  setLibraryOwner('account-a');
+  try {
+    const storage = memory();
+    const a = 'https://a.example.com/index.json',
+      b = 'https://b.example.com/index.json';
+    const source = (revision: number, urls: string[]) => ({
+      ...doc(revision),
+      settings: { bemuseServerURLs: [a, b], folderOnlySourceURLs: urls },
+    });
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(result(source(1, [])))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+      .mockResolvedValueOnce(result(source(30, [b])))
+      .mockImplementationOnce(async (_url, init) => result(JSON.parse(init?.body as string)));
+    const sync = new OptionSettingsSync({ storage, fetch: doFetch });
+    await sync.reconcile();
+    sync.save(source(20, [a]));
+    expect(sync.sourcesPending).toBe(true);
+    await sync.flush();
+    expect(sync.folderOnlySourceURLs).toEqual([b, a]);
+    expect(sync.sourcesPending).toBe(false);
+    setLibraryOwner('guest');
+    expect(sync.folderOnlySourceURLs).toEqual([]);
+  } finally {
+    setLibraryOwner(undefined);
+  }
+});

@@ -39,6 +39,7 @@ function sources(settings: Settings, fallback?: Settings) {
   const removed =
     settings.removedDefaultCourseTableURLs ?? (settings.courseTableURLs ? [] : fallback?.removedDefaultCourseTableURLs);
   return {
+    folderOnlySourceURLs: settings.folderOnlySourceURLs ?? fallback?.folderOnlySourceURLs ?? [],
     externalSources: settings.externalSources ?? fallback?.externalSources ?? [],
     bemuseServerURLs: settings.bemuseServerURLs ?? fallback?.bemuseServerURLs ?? [...DEFAULT_BEMUSE_SERVER_URLS],
     courseTableURLs: (tables?.length ? tables : DEFAULT_COURSE_TABLE_URLS).filter((url) => !removed?.includes(url)),
@@ -72,6 +73,17 @@ function mergeSourceEdits(base: Settings, local: Settings, remote: Settings) {
   if ([base, local, remote].some((settings) => settings.courseTableURLs || settings.removedDefaultCourseTableURLs)) {
     edits.courseTableURLs = mergeURLs(from.courseTableURLs, here.courseTableURLs, there.courseTableURLs);
     edits.removedDefaultCourseTableURLs = removedDefaultCourseTableURLs(edits.courseTableURLs);
+  }
+  if (base.folderOnlySourceURLs || local.folderOnlySourceURLs || remote.folderOnlySourceURLs) {
+    const active = new Set([
+      ...(edits.bemuseServerURLs ?? there.bemuseServerURLs),
+      ...(edits.externalSources ?? there.externalSources).map((source) => source.url),
+    ]);
+    edits.folderOnlySourceURLs = mergeURLs(
+      from.folderOnlySourceURLs,
+      here.folderOnlySourceURLs,
+      there.folderOnlySourceURLs,
+    ).filter((url) => active.has(url));
   }
   return edits;
 }
@@ -213,6 +225,7 @@ export class OptionSettingsSync {
           ...document,
           settings: {
             favorites: document.settings.favorites,
+            folderOnlySourceURLs: document.settings.folderOnlySourceURLs,
             externalSources: document.settings.externalSources ?? [],
             bemuseServerURLs: document.settings.bemuseServerURLs,
             courseTableURLs: document.settings.courseTableURLs,
@@ -242,6 +255,10 @@ export class OptionSettingsSync {
   public onSourceSyncChange(listener: (pending: boolean) => void): () => void {
     this.sourceListeners.add(listener);
     return () => this.sourceListeners.delete(listener);
+  }
+
+  public get folderOnlySourceURLs(): readonly string[] {
+    return this.local()?.settings.folderOnlySourceURLs ?? [];
   }
 
   public get sourcesPending(): boolean {

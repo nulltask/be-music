@@ -133,6 +133,7 @@ export interface OptionsDialogDeps {
     | 'courseTableLabel'
     | 'onCourseTablesChange'
     | 'loadFromURL'
+    | 'membership'
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
@@ -235,6 +236,7 @@ export class OptionsDialog {
     | 'courseTableLabel'
     | 'onCourseTablesChange'
     | 'loadFromURL'
+    | 'membership'
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
@@ -619,19 +621,27 @@ export class OptionsDialog {
    * Writes every Options dialog setting locally immediately; remote publishing is debounced for slider changes.
    * Status and the FPS graph are not settings and do not come through here.
    */
-  public scheduleSettingsSave(): void {
+  public scheduleSettingsSave(mode?: { url: string; folderOnly: boolean }): void {
     const courseTableURLs = readStoredCourseTableURLs();
+    const bemuseServerURLs = readStoredBemuseServerURLs();
+    const externalSources = readStoredExternalSources();
+    const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
+    if (mode?.folderOnly) folders.add(mode.url);
+    else if (mode) folders.delete(mode.url);
+    const active = [...bemuseServerURLs, ...externalSources.map((source) => source.url)];
     const document = captureOptionSettings(this.guiState, {
+      folderOnlySourceURLs: active.filter((url) => folders.has(url)),
       compressorTuning: this.compressorTunings,
       skinSettings: this.skinSettings,
       courseTableURLs,
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
-      bemuseServerURLs: readStoredBemuseServerURLs(),
-      externalSources: readStoredExternalSources(),
+      bemuseServerURLs,
+      externalSources,
       favorites: readStoredFavorites(),
       workerCount: getBrowserWorkerCount(),
     });
     optionSettingsSync.save(document);
+    if (mode) this.library.membership.refreshSourceModes();
   }
   /**
    * Options read when a play starts, which are disabled while one runs (`lockReplayOptionsForPlay`); returns the

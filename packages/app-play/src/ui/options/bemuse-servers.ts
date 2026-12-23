@@ -11,7 +11,8 @@ import {
 } from '../../bemuse-server.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
-import { sourceSyncStatus } from './source-sync-status.ts';
+import { optionSettingsSync } from '../../option-settings-sync.ts';
+import { sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** Bemuse's own server, offered as the field's example. */
@@ -28,7 +29,7 @@ export function mountBemuseServerManager(
     library: Pick<LibraryService, 'loadBemuseServers'>;
     setStatus: (text: string) => void;
     /** Publishes the settings, which carry the server list to the player's other browsers. */
-    saveSettings: () => void;
+    saveSettings: (mode?: { url: string; folderOnly: boolean }) => void;
   },
 ): void {
   let servers = readStoredBemuseServerURLs();
@@ -68,6 +69,7 @@ export function mountBemuseServerManager(
   };
 
   function update(): void {
+    const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     render(
       html`
         <section aria-labelledby="bemuse-servers-heading">
@@ -87,6 +89,7 @@ export function mountBemuseServerManager(
                   >
                     ${localized('removeFolder')}
                   </button>
+                  ${sourceFolderControl(indexURL, folders.has(indexURL), saveSettings)}
                 </li>
               `,
             )}

@@ -21,16 +21,24 @@ test.each(['en', 'ja'] as const)(
     });
     try {
       setPlayerLang(lang);
+      const saveSettings = vi.fn();
       mountBemuseServerManager(root, {
         library: { loadBemuseServers: vi.fn() },
-        saveSettings: vi.fn(),
+        saveSettings,
         setStatus: vi.fn(),
       });
       const row = root.querySelector('li')!;
       const label = row.querySelector('span')!;
       label.textContent = 'example.org/' + 'long-path'.repeat(5);
       const action = row.querySelector('button')!;
-      const input = root.querySelector('input')!;
+      const toggle = row.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+      expect(toggle.checked).toBe(false);
+      expect(toggle.getAttribute('aria-label')).toContain(label.title);
+      toggle.click();
+      expect(saveSettings).toHaveBeenCalledWith({ url: label.title, folderOnly: true });
+      toggle.click();
+      expect(saveSettings).toHaveBeenLastCalledWith({ url: label.title, folderOnly: false });
+      const input = root.querySelector<HTMLInputElement>('input[type=url]')!;
       input.focus();
       report!(true);
       expect(root.querySelector('[role=status]')?.textContent).toContain(lang === 'ja' ? '同期' : 'sync');
