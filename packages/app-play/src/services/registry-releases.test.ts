@@ -188,6 +188,18 @@ describe('readRegistryReleaseFiles', () => {
     expect(registry.requested).toEqual([MANIFEST_URL]);
   });
 
+  test('stops oversized manifests before parsing, proxy retry or chart requests', async () => {
+    for (const read of [readRegistryReleaseSummary, readRegistryReleaseFiles]) {
+      const fetch = vi.fn(
+        async () => new Response('{}', { headers: { 'content-length': String(8 * 1024 * 1024 + 1) } }),
+      );
+      await expect(read(MANIFEST_URL, { fetch, pageHref: 'https://play.be-music.app/' })).rejects.toThrow(
+        /larger than/,
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
   test('keeps credentials and the referrer out of manifest, chart and deferred asset requests', async () => {
     const registry = fakeRegistry(manifest());
     const fetch = vi.fn(registry.fetch);
