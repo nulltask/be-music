@@ -234,7 +234,17 @@ export class OptionSettingsSync {
   }
 
   private get libraryEditsPending(): boolean {
-    if (this.favoritesPending) return true;
+    return this.favoritesPending || this.sourcesPending;
+  }
+
+  private readonly sourceListeners = new Set<(pending: boolean) => void>();
+
+  public onSourceSyncChange(listener: (pending: boolean) => void): () => void {
+    this.sourceListeners.add(listener);
+    return () => this.sourceListeners.delete(listener);
+  }
+
+  public get sourcesPending(): boolean {
     const base = this.base()?.settings;
     const local = this.local()?.settings;
     // Older checkpoints only tracked favorites.
@@ -287,9 +297,16 @@ export class OptionSettingsSync {
   }
 
   private enqueue(operation: () => Promise<void>): Promise<void> {
-    this.queue = this.queue.then(operation).catch(() => {
-      /* A failed request must not block later local edits or reset. */
-    });
+    this.queue = this.queue
+      .then(operation)
+      .finally(() => {
+        if (!this.sourceListeners.size) return;
+        const pending = this.sourcesPending;
+        for (const listener of this.sourceListeners) listener(pending);
+      })
+      .catch(() => {
+        /* A failed request must not block later local edits or reset. */
+      });
     return this.queue;
   }
 

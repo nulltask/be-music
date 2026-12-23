@@ -18,6 +18,7 @@ import {
 } from '../../services/external-sources.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { LibraryAddRequest } from '../../services/registry-library.ts';
+import { sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** Mounts the list into `root`, which it owns. */
@@ -175,6 +176,7 @@ export function mountExternalSourceManager(
         <section aria-labelledby="external-sources-heading">
           <h3 id="external-sources-heading">${localized('externalSources')}</h3>
           <p>${localized('externalSourcesHint')}</p>
+          ${sourceSyncStatus()}
           <ul class="remembered-folder-list">
             ${sources.map(
               (source) => html`
