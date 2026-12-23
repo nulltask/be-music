@@ -177,7 +177,7 @@ export function mountExternalSourceManager(
           <h3 id="external-sources-heading">${localized('externalSources')}</h3>
           <p>${localized('externalSourcesHint')}</p>
           ${sourceSyncStatus()}
-          <ul class="remembered-folder-list">
+          <ul class="remembered-folder-list library-source-list">
             ${sources.map(
               (source) => html`
                 <li>

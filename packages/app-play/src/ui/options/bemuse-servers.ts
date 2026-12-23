@@ -74,7 +74,7 @@ export function mountBemuseServerManager(
           <h3 id="bemuse-servers-heading">${localized('bemuseServers')}</h3>
           <p>${localized('bemuseServersHint')}</p>
           ${sourceSyncStatus()}
-          <ul class="remembered-folder-list">
+          <ul class="remembered-folder-list library-source-list">
             ${servers.map(
               (indexURL) => html`
                 <li>
