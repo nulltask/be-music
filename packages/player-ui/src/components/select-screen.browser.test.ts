@@ -194,3 +194,16 @@ test('reports hidden offline charts and clears only the playability condition', 
   expect(panel.textContent).not.toContain('hidden while offline');
   expect(panel.textContent).not.toContain('Include unplayable charts');
 });
+
+test('shows folder controls and accepts fractional chart levels', async () => {
+  const { screen, events } = await mount(frame({ folderMenu: true, folderFilter: null }));
+  screen.addEventListener('folder-filter-change', (e) =>
+    events.push(['folder-filter-change', (e as CustomEvent).detail]),
+  );
+  const root = screen.shadowRoot!;
+  expect(root.textContent).toContain('1/7 Category');
+  const level = root.querySelectorAll<HTMLInputElement>('.folder-filters input[type=number]')[4]!;
+  level.value = '14.5';
+  level.dispatchEvent(new Event('change'));
+  expect(events).toEqual([['folder-filter-change', expect.objectContaining({ minLevel: 14.5 })]]);
+});

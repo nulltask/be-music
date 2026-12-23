@@ -260,7 +260,7 @@ function walkSavedPath(
     typeof filter.playableOnly === 'boolean' &&
     (filter.lamp === undefined || isClearLamp(filter.lamp)) &&
     (filter.djLevel === undefined || _____RANK_LABELS.includes(filter.djLevel)) &&
-    [filter.minBPM, filter.maxBPM, filter.minNotes, filter.maxNotes].every(
+    [filter.minLevel, filter.maxLevel, filter.minBPM, filter.maxBPM, filter.minNotes, filter.maxNotes].every(
       (value) => value === undefined || (Number.isFinite(value) && value >= 0),
     ) &&
     folder &&
