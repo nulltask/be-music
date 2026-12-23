@@ -55,11 +55,32 @@ describe('sortLibraryEntries', () => {
     expect(ids(sortLibraryEntries(list, 'LEVEL'))).toEqual(['b', 'c', 'a', 'd']);
   });
 
-  test('sorts by artist and genre with a missing one first, by BPM and by note count', () => {
-    expect(ids(sortLibraryEntries(list, 'ARTIST'))).toEqual(['b', 'd', 'c', 'a']);
-    expect(ids(sortLibraryEntries(list, 'GENRE'))).toEqual(['b', 'd', 'c', 'a']);
-    expect(ids(sortLibraryEntries(list, 'BPM'))).toEqual(['d', 'b', 'c', 'a']);
+  test('sorts by artist and genre with missing values last, by BPM and by note count', () => {
+    expect(ids(sortLibraryEntries(list, 'ARTIST'))).toEqual(['c', 'a', 'b', 'd']);
+    expect(ids(sortLibraryEntries(list, 'GENRE'))).toEqual(['c', 'a', 'b', 'd']);
+    expect(ids(sortLibraryEntries(list, 'BPM'))).toEqual(['b', 'c', 'a', 'd']);
     expect(ids(sortLibraryEntries(list, 'NOTES'))).toEqual(['d', 'b', 'c', 'a']);
+  });
+
+  test('uses the same catalog values as filters and distinguishes unknown counts from zero', () => {
+    const rows = charts(
+      { ...a, availability: 'online', totalNotes: 0, bpm: NaN, title: ' ', playLevel: '1+' },
+      b,
+      { ...c, catalogStats: { noteCount: 0, bpm: { initial: 90, min: 90, max: 90 } } },
+      { ...d, totalNotes: 0 },
+    );
+    expect(ids(sortLibraryEntries(rows, 'NOTES'))).toEqual(['c', 'd', 'b', 'a']);
+    expect(
+      ids(
+        sortEntriesByKeys(
+          rows,
+          new Map([
+            ['a', NaN],
+            ['b', 1],
+          ]),
+        ),
+      ),
+    ).toEqual(['b', 'a', 'c', 'd']);
   });
 
   test('sorts folder bars by label under any order but OFF, and keeps course bars in their order', () => {

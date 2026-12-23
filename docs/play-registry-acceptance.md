@@ -70,6 +70,17 @@ These gaps cover draft.1 and phases A–C beyond the acceptance rows. Priorities
 | P1 §5.1, 7, 14 C     | Course                        | The built-in screen confirms fixed courses, including local ones, and shows stage metadata, timing and known audio and BGA sizes (course-start-dialog, built-in).                                                                  | Caching and missing sizes affect estimates. F10 matches resolved stages in packages and creator folders (select-session, registry-play). Tested the Studio link and its absence in local-only mode (course-tables), and draft creation and publication separately (course-pages). |
 | P1 §11, 14 C         | Performance                   | The paged-list test checks key lookups across 100,000 rows in 1,000 pages.                                                                                                                                                         | Mixed fixture indexing and cursor timings are in the Play README. Production image traffic, physical input and screen readers remain unverified.                                                                                                                                  |
 
+## P0 and P1 review by section
+
+On 2026-12-24 we compared draft.1 with devel at 23ef5e824 and the changes for Recent, sorting and release downloads. We used Node.js 26.13.1, pnpm 12.21.0 and isolated Chromium 160.0.8195.19 components at 375 CSS pixels. The checks below include earlier test evidence. Registry and Bemuse fixtures represent the contracts in this repository.
+
+- §§1–2, 14–16. The personas describe tasks. We have no observations from new players or controller users. Starter is out of scope. ADRs 0064 and 0065 keep favorites separate from library membership and omit a separate Follow action.
+- §§3–4. Check membership and overlaps in library-folders and categories. Folder-only sources do not contribute to Recently added. Registry dates come from subscriptions, external registration dates stay in this browser and local picks last for the session. Restoring an undated source supplies no date.
+- §5. The sort and state tests use the same level, BPM and note count for sorting and filtering. Unknown values sort last. A remote placeholder with zero notes differs from a catalog count of zero. The Registry smoke test opens Recently added.
+- §§6–7. See registry-library, registry-offer and table-charts for subscription refresh, discovery and ambiguous matches. Course coverage applies to supported fixed stages. It does not establish support for random stages.
+- §§8–10. Only local folders support offline copies. The release reader limits manifests to 8 MiB and 15 seconds. Bemuse indexes use 4 MiB and 15 seconds. URL checks reject private literals but cannot establish where a hostname resolves. The account tests keep legacy history hidden and intact.
+- §§11–13. The Play guide records earlier synthetic latency measurements. Real network load, screen reader use, production migration recovery and the hardware steps below remain unverified.
+
 ## AC-36 hardware checks
 
 Use the built-in select screen with default bindings and only the 1P controller. Record the model, connection, browser and result of each step.

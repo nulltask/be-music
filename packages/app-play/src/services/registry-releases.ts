@@ -12,6 +12,7 @@ import {
   type BrowserDroppedFile,
 } from '@be-music/player-browser/collection';
 import {
+  DEFAULT_MAX_DOCUMENT_BYTES,
   parseBMSReleaseManifest,
   resolveProfileFiles,
   selectManifestProfile,
@@ -19,7 +20,7 @@ import {
   type ResolvedReleaseFile,
 } from '@be-music/registry-schema';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
-import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
+import { createBemuseFetcher, limitedFetch, type Fetch } from './bemuse-fetch.ts';
 
 /**
  * Why a Registry release cannot be played: its manifest or a file does not match what it says (`invalid`), or the
@@ -210,24 +211,30 @@ export interface RegistryReleaseSummary {
   artist: string;
 }
 
-/** Reads only the manifest at `manifestURL`, as {@link readRegistryReleaseFiles} does first. */
-export async function readRegistryReleaseSummary(
+async function readManifest(
   manifestURL: string,
-  options: Pick<RegistryReleaseReadOptions, 'fetch' | 'pageHref' | 'signal'> = {},
-): Promise<RegistryReleaseSummary> {
+  options: Pick<RegistryReleaseReadOptions, 'fetch' | 'pageHref' | 'signal'>,
+) {
   if (!checkExternalURL(manifestURL).ok) throw new RegistryReleaseError('invalid', 'Invalid release URL.');
   const fetcher = createBemuseFetcher({
-    fetch: (url, init) =>
-      (options.fetch ?? fetch)(url, { ...init, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }),
+    fetch: limitedFetch(options.fetch ?? fetch, { maxBytes: DEFAULT_MAX_DOCUMENT_BYTES }),
     ...(options.pageHref ? { pageHref: options.pageHref } : {}),
     proxiedOrigins: { has: () => false, add: () => undefined },
   });
-  const parsed = parseBMSReleaseManifest(
+  return parseBMSReleaseManifest(
     await fetcher.bytes(manifestURL, {
       cache: 'no-cache',
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }),
   );
+}
+
+/** Reads only the manifest at `manifestURL`, as {@link readRegistryReleaseFiles} does first. */
+export async function readRegistryReleaseSummary(
+  manifestURL: string,
+  options: Pick<RegistryReleaseReadOptions, 'fetch' | 'pageHref' | 'signal'> = {},
+): Promise<RegistryReleaseSummary> {
+  const parsed = await readManifest(manifestURL, options);
   if (!parsed.ok) throw new RegistryReleaseError('invalid', 'the release manifest is not valid');
   const { manifest } = parsed;
   requireWebPlayback(manifest);
@@ -252,7 +259,7 @@ export async function readRegistryReleaseFiles(
   options: RegistryReleaseReadOptions = {},
 ): Promise<RegistryReleaseFiles> {
   const { signal } = options;
-  if (!checkExternalURL(manifestURL).ok) throw new RegistryReleaseError('invalid', 'Invalid release URL.');
+  const parsed = await readManifest(manifestURL, options);
   const fetcher = createBemuseFetcher({
     fetch: (url, init) =>
       (options.fetch ?? fetch)(url, { ...init, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }),
@@ -261,9 +268,6 @@ export async function readRegistryReleaseFiles(
     // release's megabytes through the player's proxy from then on, as it does for a server without CORS headers.
     proxiedOrigins: { has: () => false, add: () => undefined },
   });
-  const parsed = parseBMSReleaseManifest(
-    await fetcher.bytes(manifestURL, { cache: 'no-cache', ...(signal === undefined ? {} : { signal }) }),
-  );
   if (!parsed.ok) {
     const issues = parsed.issues.slice(0, 5).map((issue) => `${issue.code} ${issue.path || '/'}`);
     throw new RegistryReleaseError('invalid', `the release manifest is not valid: ${issues.join(', ')}`);

@@ -1,3 +1,4 @@
+import { browseBPM, browseLevel, browseNotes } from './metadata.ts';
 import { beatorajaClearType } from '@be-music/player-engine/course';
 import { resolve____RankLabel, type ClearLamp, type ____RankLabel } from '@be-music/player-engine/ruleset';
 import type {
@@ -211,20 +212,10 @@ function filterFolder(
           return false;
       }
     }
-    const level =
-      typeof chart.playLevel === 'string'
-        ? chart.playLevel.trim()
-          ? Number(chart.playLevel)
-          : undefined
-        : chart.playLevel;
     const matches =
-      within(level, filter.minLevel, filter.maxLevel) &&
-      within(chart.catalogStats?.bpm?.initial ?? chart.bpm, filter.minBPM, filter.maxBPM) &&
-      within(
-        chart.catalogStats?.noteCount ?? (chart.totalNotes > 0 || !chart.availability ? chart.totalNotes : undefined),
-        filter.minNotes,
-        filter.maxNotes,
-      ) &&
+      within(browseLevel(chart), filter.minLevel, filter.maxLevel) &&
+      within(browseBPM(chart), filter.minBPM, filter.maxBPM) &&
+      within(browseNotes(chart), filter.minNotes, filter.maxNotes) &&
       (!source ||
         chart.sourceLabel.toLowerCase().includes(source) ||
         chart.directoryLabel.toLowerCase().includes(source)) &&
