@@ -27,7 +27,13 @@ import {
   type BemuseServerTrack,
 } from '../bemuse-server.ts';
 import { BEMUSE_EXTRAS_FOLDER, type BemuseSongExtras } from '../bemuse-song-extras.ts';
-import { createBemuseFetcher, type BemuseFetcher, type Fetch } from './bemuse-fetch.ts';
+import {
+  createBemuseFetcher,
+  limitedFetch,
+  EXTERNAL_DOCUMENT_MAX_BYTES,
+  type BemuseFetcher,
+  type Fetch,
+} from './bemuse-fetch.ts';
 import { pageBemuseChunkStore, type BemuseChunkStore } from './bemuse-chunk-store.ts';
 import {
   BEMUSE_INDEX_MAX_AGE_MS,
@@ -246,7 +252,7 @@ class SongFileList {
 /** Reads a file through the kept copies: `key` names it, `policy` says when the kept copy serves. */
 type CachedRead = (
   key: string,
-  policy: RemoteCachePolicy,
+  policy: RemoteCachePolicy & { document?: boolean },
   signal?: AbortSignal,
 ) => Promise<{ bytes: Uint8Array; source: RemoteCacheSource }>;
 
@@ -308,7 +314,7 @@ async function readSong({ track, folder, fetcher, chunks, cached, remoteStore, n
     if (assetIndexURL === undefined) return undefined;
     const read = await cached(
       assetIndexURL,
-      { maxAgeMs: Infinity, version, ...(refreshedSince !== undefined ? { refreshedSince } : {}) },
+      { document: true, maxAgeMs: Infinity, version, ...(refreshedSince !== undefined ? { refreshedSince } : {}) },
       // A later read on behalf of gameplay is independent of the library refresh.
       refreshedSince === undefined ? signal : undefined,
     );
@@ -428,6 +434,11 @@ function bemuseReadContext(options: BemuseServerReadOptions): Omit<SongContext, 
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.pageHref ? { pageHref: options.pageHref } : {}),
   });
+  // Bound JSON metadata independently of chart and media downloads.
+  const documents = createBemuseFetcher({
+    fetch: limitedFetch(options.fetch ?? ((url, init) => globalThis.fetch(url, init))),
+    ...(options.pageHref ? { pageHref: options.pageHref } : {}),
+  });
   const remoteStore = options.remoteStore ?? (useCaches ? pageRemoteCacheStore() : undefined);
   const chunkStore = options.chunkStore ?? (useCaches ? pageBemuseChunkStore() : undefined);
   const now = options.now ?? Date.now;
@@ -439,13 +450,18 @@ function bemuseReadContext(options: BemuseServerReadOptions): Omit<SongContext, 
       key,
       () => {
         signal?.throwIfAborted();
-        return fetcher.bytes(key, { cache: 'no-cache', ...(signal === undefined ? {} : { signal }) });
+        return (policy.document ? documents : fetcher).bytes(key, {
+          cache: 'no-cache',
+          ...(signal === undefined ? {} : { signal }),
+        });
       },
       remoteStore,
       policy,
       now(),
     );
     signal?.throwIfAborted();
+    if (policy.document && read.bytes.byteLength > EXTERNAL_DOCUMENT_MAX_BYTES)
+      throw new Error(`External document is larger than ${EXTERNAL_DOCUMENT_MAX_BYTES} bytes`);
     return read;
   };
   return { fetcher, remoteStore, now, cached, chunks: new ChunkCache(fetcher, chunkStore) };
@@ -523,6 +539,7 @@ export async function readBemuseServerFiles(
   const indexRead = await cached(
     indexURL,
     {
+      document: true,
       maxAgeMs: BEMUSE_INDEX_MAX_AGE_MS,
       ...(options.refreshedSince !== undefined ? { refreshedSince: options.refreshedSince } : {}),
     },
