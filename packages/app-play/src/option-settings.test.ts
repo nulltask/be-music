@@ -398,6 +398,7 @@ describe('captureOptionSettings', () => {
       courseTableURLs: ['https://example.com/courses.json'],
       removedDefaultCourseTableURLs: ['https://stellabms.xyz/st/table.html'],
       bemuseServerURLs: ['https://example.com/server/index.json'],
+      folderOnlySourceURLs: ['https://example.com/catalog.json'],
       externalSources: [{ url: 'https://example.com/catalog.json', kind: 'catalog' }],
       favorites: { music: ['registry:https://registry.example:r:c'], charts: ['local-a'] },
       replaySlotAutoSave1: 'always',
