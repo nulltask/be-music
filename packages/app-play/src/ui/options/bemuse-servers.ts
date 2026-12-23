@@ -11,6 +11,7 @@ import {
 } from '../../bemuse-server.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
+import { sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** Bemuse's own server, offered as the field's example. */
@@ -72,6 +73,7 @@ export function mountBemuseServerManager(
         <section aria-labelledby="bemuse-servers-heading">
           <h3 id="bemuse-servers-heading">${localized('bemuseServers')}</h3>
           <p>${localized('bemuseServersHint')}</p>
+          ${sourceSyncStatus()}
           <ul class="remembered-folder-list">
             ${servers.map(
               (indexURL) => html`
