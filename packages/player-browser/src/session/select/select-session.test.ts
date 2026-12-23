@@ -1670,3 +1670,15 @@ it('restores the last chart on re-entering Library', () => {
   expect(session.snapshot().folderPath).toEqual(['Library']);
   expect(session.snapshot().focusKey).toBe('chart:b');
 });
+
+it('remembers a closed folder across sessions and follows its chart after reordering', () => {
+  const policy = SELECT_POLICIES['built-in'];
+  const first = createSession({ policy, browse: { folderPath: ['Library'], cursors: [0, 1], focusKey: 'chart:b' } });
+  first.intent({ type: 'browse', command: { type: 'close' } });
+  const browse = JSON.parse(JSON.stringify(first.session.snapshot()));
+  const library = makeCollection([makeChart('x', 'pack'), makeChart('a', 'pack'), makeChart('b', 'pack')], [], {});
+  const next = createSession({ policy, browse, library });
+  next.intent({ type: 'activate' });
+  expect(next.session.snapshot().focusKey).toBe('chart:b');
+  expect(next.session.snapshot().cursors.at(-1)).toBe(2);
+});

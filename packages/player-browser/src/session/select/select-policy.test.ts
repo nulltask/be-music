@@ -249,3 +249,31 @@ it('isolates same-name packages even if both start with the same chart', () => {
   expect(positions.folderSort(first, library)).toBe('TITLE');
   expect(positions.folderSort(second, library)).toBe('ARTIST');
 });
+
+it('restores nested category positions after restarting without reapplying the local filter', () => {
+  const a = makeChart('a', 'Pack');
+  const b = makeChart('b', 'Pack');
+  const child = { label: 'Pack', charts: [a, b] };
+  const sources = { label: 'Sources', kind: 'sources' as const, charts: [], folders: [child] };
+  const libraryRoot = { label: 'Library', kind: 'library' as const, charts: [a, b] };
+  const library = { charts: [a, b], rootFolders: [sources, libraryRoot] };
+  const positions = new KeyPositions();
+  const current = {
+    ...createBrowseState(),
+    path: [sources, child],
+    cursors: [0, 0, 1],
+    folderFilter: { text: '', source: '', playableOnly: false },
+  };
+  positions.category(library, current, 1);
+  const saved = positions.snapshot();
+  const next = new KeyPositions(undefined, undefined, saved.folderPositions);
+  const here = { ...createBrowseState(), path: [libraryRoot], cursors: [1, 0] };
+  expect(next.category(library, here, -1)).toEqual({
+    folderPath: ['Sources', 'Pack'],
+    cursors: [0, 0, 1],
+    focusKey: 'chart:b',
+  });
+  expect(next.category(library, { ...here, list: { ...here.list, keysFilter: 'KEYS_7' } }, -1)?.folderPath).toEqual([
+    'Sources',
+  ]);
+});

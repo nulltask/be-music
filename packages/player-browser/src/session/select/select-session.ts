@@ -337,6 +337,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.keyPositions = new KeyPositions(
       this.policy.layout === 'categories' ? options.browse?.keyPositions : undefined,
       this.policy.layout === 'categories' ? options.browse?.folderSorts : undefined,
+      this.policy.layout === 'categories' ? options.browse?.folderPositions : undefined,
     );
     this.library = options.library;
     this.records = options.records ?? NO_RECORDS;
