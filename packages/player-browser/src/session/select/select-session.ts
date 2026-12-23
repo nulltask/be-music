@@ -369,15 +369,13 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   }
 
   private applyFolderSort(notify = true, opening = false): void {
-    const sort = this.keyPositions.folderSort(this.browse);
+    const sort = this.keyPositions.folderSort(this.browse, this.browseLibrary);
     if (!sort || sort === this.playOptions.sort || !this.sortChoices().includes(sort)) return;
     this.playOptions = { ...this.playOptions, sort };
     if (opening) this.browse = { ...this.browse, list: { ...this.browse.list, sort }, retainedOrder: undefined };
     else this.updateList();
     if (notify) this.options.on.playOptions?.({ ...this.playOptions });
   }
-
-  // What the host reads and sets
 
   /** The browse position as plain data (`captureBrowse`), to open the screen on again later. */
   public snapshot(): BrowseSnapshot {
@@ -930,10 +928,6 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.revision += 1;
   }
 
-  /**
-   * Applies a browse command (`reduceBrowse`), reports what it did to the view and plays its cue (`browseSystemSound`).
-   * A back-out at the root follows the policy: the built-in and LR2 screens stay, silently.
-   */
   private applyBrowse(command: BrowseCommand, atMs: number): BrowseEvent {
     const { state, event } = reduceBrowse(this.browseLibrary, this.browse, command);
     if (event.kind === 'at-root') {
@@ -946,10 +940,14 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       return event;
     }
     if (event.kind === 'none' && state === this.browse) return event;
+    const categories = this.policy.layout === 'categories';
+    if (categories && event.kind === 'folder-closed') this.keyPositions.leave(this.browseLibrary, this.browse);
     const searched = state.searchText !== this.browse.searchText;
     this.browse = state;
     if (searched || event.kind === 'folder-opened' || event.kind === 'folder-closed')
       this.applyFolderSort(true, event.kind === 'folder-opened');
+    if (categories && event.kind === 'folder-opened')
+      this.browse = this.keyPositions.enter(this.browseLibrary, this.browse);
     if (searched && this.policy.layout === 'categories') this.options.on.searched?.(state.searchText);
     this.changed();
     if (event.kind === 'none') return event;
@@ -1323,7 +1321,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     const previous = this.browse.list;
     const keys = this.playOptions.keysFilter;
     if (this.policy.layout === 'categories' && previous.keysFilter === keys && previous.sort !== this.playOptions.sort)
-      this.keyPositions.rememberSort(this.browse, this.playOptions.sort);
+      this.keyPositions.rememberSort(this.browse, this.playOptions.sort, this.browseLibrary);
     if (this.policy.layout === 'categories' && previous.keysFilter !== keys && !this.browse.searchText) {
       const saved = this.keyPositions.switchTo(keys, this.browseLibrary, this.browse);
       if (saved) {
