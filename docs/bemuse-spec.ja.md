@@ -31,6 +31,8 @@
 
 Options → Library & records → Bemuse music servers でサーバー URL を登録する。プレイヤーが一覧を変えるまでは、公開されているサーバー（`DEFAULT_BEMUSE_SERVER_URLS`）が入っている。Bemuse の公式サーバー（`music4.bemuse.ninja/server`）と、Bemuse のドキュメントとサーバー一覧（[bemuse-meta `servers.yml`](https://github.com/bemusic/bemuse-meta/blob/master/servers.yml)）が載せていて今も曲を配信しているサーバー、すなわち `flicknote.bemuse.ninja`、`bmson.nekokan.dyndns.info` の METTATUNES と The Forgetalia（CORS ヘッダを返さないのでプロキシ経由で読む）、`yuinore.net/bms` である。「既定のサーバーを追加」で一覧にない既定サーバーを登録し直せる。URL は `localStorage`（`be-music.bemuse-server-urls`）に保存し、Options の設定（`bemuseServerURLs`）としてプレイヤーの他のブラウザにも同期し、プレイヤーを開くたびに読み込む。サーバー URL は Bemuse が `?server=` を解決するのと同じ規則で index に解決する（`bemuseServerIndexURL`）。
 
+公開 HTTPS URL を使用し、認証情報や秘密のクエリパラメーターを含めないでください。Be-Music Play は直接取得やプロキシ経由の取得に先立ち、サーバーと参照先の URL を確認します。以前の一覧にある対象外の URL は読み飛ばします。サーバーの一覧と素材のメタデータは、それぞれ 4 MiB まで、リクエストのタイムアウトは 15 秒です。
+
 - 各サーバーは遅延ファイルで組んだライブラリのフォルダ `Bemuse <host/path>/<曲フォルダ>/…` になる（`services/bemuse-servers.ts`）。一覧化で取得するのは `index.json`、各曲の `assets/metadata.json` と譜面ファイル。
 - サーバーへのリクエストをできるだけ減らし、サーバーに届かない間も一覧に出せるよう、サーバーから読んだものをこのブラウザに保存する。
   - index は Cache Storage（`be-music-remote-v1`、`services/remote-cache.ts`）に保存し、1 日のあいだ使う（`BEMUSE_INDEX_MAX_AGE_MS`）。フォルダの再読み込み（F8 / F2、または Options → Library & records → Reload folders）では期限を待たずに取り直す。期限が来た index は再検証（`cache: 'no-cache'`）として取りに行くので、検証子を返すサーバーは変わっていなければ 304 で答える。サーバーに届かないときは前回保存した index で一覧に出す。
