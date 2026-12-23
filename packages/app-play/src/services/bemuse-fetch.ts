@@ -8,6 +8,64 @@ import { URL_LOAD_PROXY_PATH } from '../url-load.ts';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** The largest document read from an external host; a catalog page or a manifest is far smaller. */
+export const EXTERNAL_DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
+/** How long one external document may take. */
+export const EXTERNAL_FETCH_TIMEOUT_MS = 15_000;
+
+class DocumentSizeError extends Error {}
+
+/**
+ * A fetch for external documents: no credentials, at most `maxBytes` of body (counted as it arrives, so a huge answer
+ * stops early) and at most `timeoutMs` in all.
+ */
+export function limitedFetch(
+  base: Fetch,
+  { maxBytes = EXTERNAL_DOCUMENT_MAX_BYTES, timeoutMs = EXTERNAL_FETCH_TIMEOUT_MS } = {},
+): Fetch {
+  return async (url, init = {}) => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    const headers = new Headers(init.headers);
+    headers.delete('authorization');
+    headers.delete('proxy-authorization');
+    const response = await base(url, {
+      ...init,
+      headers,
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal,
+    });
+    const declared = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel();
+      throw new DocumentSizeError(`External document is larger than ${maxBytes} bytes`);
+    }
+    if (response.body === null) return response;
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new DocumentSizeError(`External document is larger than ${maxBytes} bytes`);
+      }
+      chunks.push(value);
+    }
+    const body = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  };
+}
+
 /** The reads `readBemuseServerFiles` makes. */
 export interface BemuseFetcher {
   /**
@@ -182,7 +240,7 @@ export function createBemuseFetcher(
       // A bare TypeError is the browser refusing a cross-origin read (or the network failing): try the proxy once, and
       // send the origin there from now on when the proxy reached the server.
       init?.signal?.throwIfAborted();
-      if (proxyURL === undefined) throw error;
+      if (proxyURL === undefined || !(error instanceof TypeError)) throw error;
       const response = await fetchFn(proxyURL, init);
       if (response.ok) proxied.add(origin);
       return response;
@@ -195,6 +253,8 @@ export function createBemuseFetcher(
       response = await request(url, init);
     } catch (error) {
       init?.signal?.throwIfAborted();
+      if (error instanceof DocumentSizeError || (error instanceof DOMException && error.name === 'TimeoutError'))
+        throw error;
       throw new FetchNetworkError(
         `could not fetch ${url} — network error or the server does not allow other sites to read it`,
         {

@@ -8,7 +8,8 @@ export { checkExternalURL, isPrivateHost, type ExternalURLProblem } from './exte
 import { parseBMSLibraryCatalog, parseBMSReleaseManifest } from '@be-music/registry-schema';
 import { bemuseServerIndexURL } from '../bemuse-server.ts';
 import { PLAYER_STORAGE_PREFIX } from '../player-storage.ts';
-import { createBemuseFetcher, type Fetch } from './bemuse-fetch.ts';
+export { EXTERNAL_DOCUMENT_MAX_BYTES, EXTERNAL_FETCH_TIMEOUT_MS, limitedFetch } from './bemuse-fetch.ts';
+import { createBemuseFetcher, EXTERNAL_DOCUMENT_MAX_BYTES, limitedFetch, type Fetch } from './bemuse-fetch.ts';
 import {
   previewCatalogUpdates,
   type LibraryCatalog,
@@ -21,11 +22,6 @@ export const EXTERNAL_SOURCES_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}external-so
 
 /** The most external sources one player keeps. */
 export const MAX_EXTERNAL_SOURCES = 50;
-/** The largest document read from an external host; a catalog page or a manifest is far smaller. */
-export const EXTERNAL_DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
-/** How long one external document may take. */
-export const EXTERNAL_FETCH_TIMEOUT_MS = 15_000;
-
 /** A registered external source: a native catalog, followed like a subscription, or one Release's manifest. */
 export interface ExternalSource {
   url: string;
@@ -107,57 +103,6 @@ export function storeExternalSources(
     // Private windows / blocked storage: the source still loads for this session.
   }
   return stored;
-}
-
-/**
- * A fetch for external documents: no credentials, at most `maxBytes` of body (counted as it arrives, so a huge answer
- * stops early) and at most `timeoutMs` in all.
- */
-export function limitedFetch(
-  base: Fetch,
-  { maxBytes = EXTERNAL_DOCUMENT_MAX_BYTES, timeoutMs = EXTERNAL_FETCH_TIMEOUT_MS } = {},
-): Fetch {
-  return async (url, init = {}) => {
-    const timeout = AbortSignal.timeout(timeoutMs);
-    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-    const headers = new Headers(init.headers);
-    headers.delete('authorization');
-    headers.delete('proxy-authorization');
-    const response = await base(url, {
-      ...init,
-      headers,
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal,
-    });
-    const declared = Number(response.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      await response.body?.cancel();
-      throw new Error(`External document is larger than ${maxBytes} bytes`);
-    }
-    if (response.body === null) return response;
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel();
-        throw new Error(`External document is larger than ${maxBytes} bytes`);
-      }
-      chunks.push(value);
-    }
-    const body = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
-  };
 }
 
 /** What a URL serves, as the add field tells it: a native catalog or manifest, a Bemuse server, or nothing known. */

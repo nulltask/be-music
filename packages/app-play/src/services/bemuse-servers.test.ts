@@ -336,3 +336,60 @@ describe('readBemuseServerFiles with kept copies', () => {
     expect(chunkStore.chunks.size).toBe(0);
   });
 });
+
+test('refreshes a saved Bemuse index without credentials and keeps caller cancellation', async () => {
+  const controller = new AbortController();
+  let sent: RequestInit | undefined;
+  await readBemuseServerFiles('https://index.example/index.json', {
+    useCaches: false,
+    signal: controller.signal,
+    fetch: async (_url, init) => {
+      sent = init;
+      return Response.json({ songs: [] });
+    },
+  });
+  expect(sent).toMatchObject({
+    cache: 'no-cache',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+  });
+  expect(sent?.signal).not.toBe(controller.signal);
+  controller.abort();
+  expect(sent?.signal?.aborted).toBe(true);
+});
+
+test('rejects an oversized index before caching it and does not retry it through the proxy', async () => {
+  const url = 'https://oversize.example/index.json';
+  const calls: string[] = [];
+  const remoteStore = createMemoryRemoteStore();
+  await expect(
+    readBemuseServerFiles(url, {
+      remoteStore,
+      useCaches: false,
+      pageHref: 'https://play.example/',
+      fetch: async (key) => {
+        calls.push(key);
+        return Response.json({ songs: [] }, { headers: { 'content-length': '4194305' } });
+      },
+    }),
+  ).rejects.toThrow(/larger than/);
+  expect(calls).toEqual([url]);
+  expect(await remoteStore.get(url)).toBeUndefined();
+});
+
+test('does not parse an oversized index kept by an earlier client', async () => {
+  const url = 'https://old.example.com/index.json';
+  const store = createMemoryRemoteStore();
+  await store.put(url, { bytes: new Uint8Array(4194305), fetchedAt: 10 });
+  await expect(
+    readBemuseServerFiles(url, {
+      remoteStore: store,
+      useCaches: false,
+      now: () => 11,
+      fetch: async () => {
+        throw new Error('unexpected fetch');
+      },
+    }),
+  ).rejects.toThrow(/larger than/);
+});
