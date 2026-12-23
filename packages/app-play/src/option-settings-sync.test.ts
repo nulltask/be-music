@@ -508,3 +508,36 @@ test('still sends the in-memory edit when browser storage blocks writes', async 
   await sync.flush();
   expect(JSON.parse(doFetch.mock.calls[0]![1]!.body as string)).toEqual(doc(20));
 });
+
+test('reports offline source changes until retry succeeds and releases subscribers', async () => {
+  setLibraryOwner('account-a');
+  try {
+    const storage = memory();
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(async (_url, init) => result(JSON.parse(init?.body as string)));
+    const sync = new OptionSettingsSync({ storage, fetch: doFetch });
+    const changed = vi.fn();
+    const stop = sync.onSourceSyncChange(changed);
+    expect(sync.sourcesPending).toBe(false);
+    sync.save({
+      ...doc(),
+      settings: { externalSources: [{ url: 'https://example.com/catalog.json', kind: 'catalog' }] },
+    });
+    await sync.flush();
+    expect(changed).toHaveBeenLastCalledWith(true);
+    expect(new OptionSettingsSync({ storage, fetch: doFetch }).sourcesPending).toBe(true);
+    setLibraryOwner('guest');
+    expect(sync.sourcesPending).toBe(false);
+    setLibraryOwner('account-a');
+    await sync.retryLibraryEdits();
+    expect(changed).toHaveBeenLastCalledWith(false);
+    stop();
+    sync.save({ ...doc(100), settings: { externalSources: [] } });
+    await sync.flush();
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally {
+    setLibraryOwner(undefined);
+  }
+});
