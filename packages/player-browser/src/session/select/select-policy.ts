@@ -252,45 +252,54 @@ export class KeyPositions {
 
   private readonly sorts: Map<string, BrowseSort>;
 
-  public constructor(saved?: BrowseSnapshot['keyPositions'], sorts?: BrowseSnapshot['folderSorts']) {
+  public constructor(
+    saved?: BrowseSnapshot['keyPositions'],
+    sorts?: BrowseSnapshot['folderSorts'],
+    positions?: BrowseSnapshot['folderPositions'],
+  ) {
     this.sorts = new Map(sorts);
+    this.locations = new Map(positions?.slice(-128));
     for (const place of saved ?? []) {
       if (place.list?.keysFilter) this.places.set(this.key(place.list.keysFilter, !!place.courseView), place);
     }
   }
 
-  public snapshot(): Pick<BrowseSnapshot, 'keyPositions' | 'folderSorts'> {
+  public snapshot(): Pick<BrowseSnapshot, 'keyPositions' | 'folderSorts' | 'folderPositions'> {
     return {
+      ...(this.locations.size ? { folderPositions: [...this.locations] } : {}),
       ...(this.places.size ? { keyPositions: [...this.places.values()] } : {}),
       ...(this.sorts.size ? { folderSorts: [...this.sorts] } : {}),
     };
   }
 
-  private readonly rows = new Map<string, { key: string; index: number }>();
+  private readonly locations: Map<string, NonNullable<BrowseSnapshot['folderPositions']>[number][1]>;
+
+  private remember(key: string, library: Library, state: BrowseState): void {
+    if (state.searchText) return;
+    const { folderPath, cursors, focusKey } = captureBrowse(library, state);
+    if (!focusKey) return;
+    this.locations.delete(key);
+    this.locations.set(key, { folderPath, cursors, focusKey });
+    if (this.locations.size > 128) this.locations.delete(this.locations.keys().next().value!);
+  }
 
   public leave(library: Library, state: BrowseState): void {
-    if (state.searchText || state.folderFilter) return;
-    const index = state.cursors.at(-1) ?? 0;
-    const entry = browseEntries(library, state)[index];
-    if (!entry) return;
-    const path = this.sortKey(state, library);
-    this.rows.delete(path);
-    this.rows.set(path, { key: libraryEntryKey(entry), index });
-    if (this.rows.size > 128) this.rows.delete(this.rows.keys().next().value!);
+    this.remember(this.sortKey(state, library), library, state);
   }
 
   public enter(library: Library, state: BrowseState): BrowseState {
     if (state.searchText) return state;
-    const saved = this.rows.get(this.sortKey(state, library));
+    const saved = this.locations.get(this.sortKey(state, library));
     if (!saved) return state;
     const entries = browseEntries(library, state);
     if (!entries.length) return state;
-    const previous = entries[saved.index];
+    const previousIndex = saved.cursors.at(-1) ?? 0;
+    const previous = entries[previousIndex];
     const found =
-      previous && libraryEntryKey(previous) === saved.key
-        ? saved.index
-        : entries.findIndex((entry) => libraryEntryKey(entry) === saved.key);
-    const index = found < 0 ? Math.min(saved.index, entries.length - 1) : found;
+      previous && libraryEntryKey(previous) === saved.focusKey
+        ? previousIndex
+        : entries.findIndex((entry) => libraryEntryKey(entry) === saved.focusKey);
+    const index = found < 0 ? Math.min(previousIndex, entries.length - 1) : found;
     return { ...state, cursors: [...state.cursors.slice(0, -1), index] };
   }
 
@@ -344,27 +353,18 @@ export class KeyPositions {
     return (courses ? 'courses:' : 'music:') + keys;
   }
 
-  private readonly categories = new Map<string, BrowseSnapshot>();
-
   public category(library: Library, current: BrowseState, step: 1 | -1): BrowseSnapshot | undefined {
     const roots = libraryRootFolders(library);
     const here = current.path[0];
-    const key = (folder: LibraryFolder) => JSON.stringify([current.list.keysFilter, folder.kind, folder.label]);
-    if (here) {
-      const { folderPath, cursors, focusKey, list } = captureBrowse(library, current);
-      this.categories.set(key(here), {
-        folderPath,
-        cursors,
-        ...(focusKey ? { focusKey } : {}),
-        ...(list ? { list } : {}),
-      });
-    }
+    const key = (folder: LibraryFolder) =>
+      'category:' + JSON.stringify([current.list.keysFilter, folder.kind, folder.label]);
+    if (here) this.remember(key(here), library, current);
     const start = here ? roots.indexOf(here) : (current.cursors[0] ?? 0);
     for (let i = 1; i <= roots.length; i++) {
       const index = (start + step * i + roots.length) % roots.length;
       const target = roots[index]!;
       if (!target.disabled)
-        return this.categories.get(key(target)) ?? { folderPath: [target.label], cursors: [index, 0] };
+        return this.locations.get(key(target)) ?? { folderPath: [target.label], cursors: [index, 0] };
     }
     return undefined;
   }
