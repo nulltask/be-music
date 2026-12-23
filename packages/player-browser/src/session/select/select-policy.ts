@@ -344,6 +344,31 @@ export class KeyPositions {
     return (courses ? 'courses:' : 'music:') + keys;
   }
 
+  private readonly categories = new Map<string, BrowseSnapshot>();
+
+  public category(library: Library, current: BrowseState, step: 1 | -1): BrowseSnapshot | undefined {
+    const roots = libraryRootFolders(library);
+    const here = current.path[0];
+    const key = (folder: LibraryFolder) => JSON.stringify([current.list.keysFilter, folder.kind, folder.label]);
+    if (here) {
+      const { folderPath, cursors, focusKey, list } = captureBrowse(library, current);
+      this.categories.set(key(here), {
+        folderPath,
+        cursors,
+        ...(focusKey ? { focusKey } : {}),
+        ...(list ? { list } : {}),
+      });
+    }
+    const start = here ? roots.indexOf(here) : (current.cursors[0] ?? 0);
+    for (let i = 1; i <= roots.length; i++) {
+      const index = (start + step * i + roots.length) % roots.length;
+      const target = roots[index]!;
+      if (!target.disabled)
+        return this.categories.get(key(target)) ?? { folderPath: [target.label], cursors: [index, 0] };
+    }
+    return undefined;
+  }
+
   public toggle(library: Library, current: BrowseState): BrowseSnapshot | undefined {
     const courses = current.path[0]?.kind !== 'courses';
     const roots = libraryRootFolders(library);

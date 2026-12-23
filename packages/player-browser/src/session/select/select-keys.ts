@@ -15,7 +15,8 @@
  * While the README dialog is open, the keys scroll or close it, on either map.
  */
 
-import type { BrowseCommand, PlayOptions } from '@be-music/player-scene-model';
+import { CLEAR_LAMPS, _____RANK_LABELS } from '@be-music/player-engine/ruleset';
+import type { BrowseCommand, PlayOptions, BrowseState } from '@be-music/player-scene-model';
 import type { SessionKeyEvent } from '../session-scene.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionId, type ControlActionMap } from '../controls/control-actions.ts';
 import {
@@ -97,6 +98,7 @@ export type SelectKeyAction =
   | { readonly type: 'reload' }
   | { readonly type: 'mania-options' }
   /** Mark or unmark the focused chart as a favourite (beatoraja's F8 / F9). */
+  | { readonly type: 'category'; readonly step: 1 | -1 }
   | { readonly type: 'toggle-courses' }
   | { readonly type: 'favorite'; readonly list: 'music' | 'charts' }
   /** The key does nothing here, but no other handler may take it (the README dialog owns the keyboard). */
@@ -109,6 +111,7 @@ export interface SelectKeyState {
   /** Whether the key mode filter shows double-play charts (10 / 14 KEY): LR2's panel key 3 is DP FLIP then. */
   readonly doublePlayFilter?: boolean;
   readonly categories?: boolean;
+  readonly browse?: BrowseState;
 }
 
 /**
@@ -202,6 +205,14 @@ export function resolveSelectKeyAction(
   if (state.readTextOpen) return resolveReadTextKey(event);
   // An open panel: Escape closes it before it backs out of a folder, and the 1P keys step its options.
   if (event.key === 'Escape' && state.panel !== undefined) return { type: 'panel', panel: state.panel };
+  if (state.categories && map === 'lr2' && (state.panel === 9 || !state.browse?.searchText)) {
+    if (
+      event.code === 'ContextMenu' ||
+      ((state.panel === 1 || state.panel === 9) && keyEvent.buttons.includes('1P-select'))
+    )
+      return { type: 'panel', panel: 9 };
+    if (state.panel === 9) return folderMenu(keyEvent.buttons, state.browse);
+  }
   if (map === 'beatoraja' && state.panel !== undefined) {
     for (const button of keyEvent.buttons) {
       const option = BEATORAJA_PANEL_KEYS[state.panel]?.[button];
@@ -273,4 +284,23 @@ function resolveReadTextKey(event: SessionKeyEvent): SelectKeyAction {
   if (event.key === 'ArrowRight') return { type: 'readtext-tab', step: 1 };
   const delta = READTEXT_SCROLL_KEYS[event.key];
   return delta === undefined ? { type: 'swallow' } : { type: 'readtext-scroll', delta };
+}
+
+function folderMenu(buttons: readonly ControlButton[], browse?: BrowseState): SelectKeyAction {
+  if (buttons.includes('1P-key1')) return { type: 'category', step: -1 };
+  if (buttons.includes('1P-key7')) return { type: 'category', step: 1 };
+  if (buttons.includes('1P-key6')) return { type: 'play-option', key: 'sort', step: 1 };
+  const folder = browse?.path.at(-1);
+  if (!folder || folder.courses || folder.folders) return { type: 'swallow' };
+  const filter = { text: '', source: '', playableOnly: false, ...browse?.folderFilter };
+  if (buttons.includes('1P-key2')) return { type: 'browse', command: { type: 'folder-filter', filter: undefined } };
+  if (buttons.includes('1P-key3')) filter.playableOnly = !filter.playableOnly;
+  else if (buttons.includes('1P-key4')) {
+    const lamp = CLEAR_LAMPS[filter.lamp === undefined ? 0 : CLEAR_LAMPS.indexOf(filter.lamp) + 1];
+    if (lamp) filter.lamp = lamp;
+    else delete filter.lamp;
+  } else if (buttons.includes('1P-key5')) {
+    filter.djLevel = _____RANK_LABELS[filter.djLevel === undefined ? 0 : _____RANK_LABELS.indexOf(filter.djLevel) + 1];
+  } else return { type: 'swallow' };
+  return { type: 'browse', command: { type: 'folder-filter', filter } };
 }

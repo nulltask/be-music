@@ -1295,6 +1295,49 @@ describe('the built-in screen’s categories', () => {
     expect(returned.session.snapshot()).toMatchObject({ folderPath: [], list: { sort: 'LEVEL' } });
   });
 
+  it('operates quick filters and returns to the selected chart from another category', () => {
+    const { session, advance, started } = createSession({
+      policy,
+      browse: { folderPath: ['Library'], cursors: [0, 1], focusKey: 'chart:b' },
+    });
+    const press = (
+      button:
+        | '1P-start'
+        | '1P-select'
+        | '1P-key1'
+        | '1P-key2'
+        | '1P-key3'
+        | '1P-key4'
+        | '1P-key5'
+        | '1P-key6'
+        | '1P-key7',
+    ) => {
+      const event = { ...keyEvent('Gamepad' + button, '', 0), buttons: [button] };
+      session.handleKey(event);
+      session.handleKey({ ...event, type: 'up' });
+    };
+    press('1P-start');
+    press('1P-select');
+    expect(advance(1).panel).toBe(9);
+    press('1P-key7');
+    expect(session.snapshot().folderPath[0]).not.toBe('Library');
+    press('1P-key1');
+    expect(session.snapshot().focusKey).toBe('chart:b');
+    press('1P-key3');
+    expect(session.snapshot().folderFilter?.playableOnly).toBe(true);
+    press('1P-key4');
+    expect(session.snapshot().folderFilter?.lamp).toBe('NO_PLAY');
+    press('1P-key5');
+    expect(session.snapshot().folderFilter?.djLevel).toBeDefined();
+    press('1P-key2');
+    expect(session.snapshot().folderFilter).toBeUndefined();
+    press('1P-key6');
+    expect(advance(1).playOptions.sort).not.toBe('OFF');
+    press('1P-select');
+    expect(advance(1).panel).toBeUndefined();
+    expect(started).toEqual([]);
+  });
+
   it('lists the library by category, and its records by lamp', () => {
     const records: SelectRecords = {
       chart: (chart) => (chart.id === 'a' ? ({ lamp: 'HARD' } as BestRecord) : undefined),
