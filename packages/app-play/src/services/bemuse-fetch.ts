@@ -1,3 +1,4 @@
+import { checkExternalURL } from './external-url.ts';
 // How Be-Music reads a Bemuse music server over the network. A request goes to the server first; when the browser
 // blocks it because the server does not let other sites read it (no CORS header), it goes again through the player's
 // same-origin proxy (`/__url-load-proxy`, which the `?music=` links use), and later requests to that origin go straight
@@ -231,6 +232,11 @@ export function createBemuseFetcher(
   const proxied = options.proxiedOrigins ?? sharedProxiedOrigins();
 
   async function request(url: string, init?: RequestInit): Promise<Response> {
+    // Validate the original target before routing it through a same-origin proxy.
+    const target = checkExternalURL(url);
+    if (!target.ok) throw new Error('Invalid external source URL.');
+    url = target.url;
+    init = { ...init, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' };
     const origin = new URL(url).origin;
     const proxyURL = bemuseProxyURL(url, pageHref);
     if (proxyURL !== undefined && proxied.has(origin)) return fetchFn(proxyURL, init);
