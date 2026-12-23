@@ -382,3 +382,58 @@ test('retries a table removal once on reconnect and keeps the merged empty list 
     setLibraryOwner(undefined);
   }
 });
+
+test.each([
+  { conflict: false, withFavorites: false },
+  { conflict: true, withFavorites: false },
+  { conflict: false, withFavorites: true },
+  { conflict: true, withFavorites: true },
+])(
+  'keeps a removal pending when an earlier add finishes late (conflict $conflict, favorites $withFavorites)',
+  async ({ conflict, withFavorites }) => {
+    setLibraryOwner('account-a');
+    try {
+      const storage = memory();
+      const started = deferred<void>();
+      const release = deferred<void>();
+      const library = (...ids: string[]) => ({
+        favorites: { music: [], charts: withFavorites ? ids : [] },
+        externalSources: ids.map((id) => ({ kind: 'catalog' as const, url: 'https://example.com/' + id })),
+      });
+      const remote = conflict ? ['remote'] : [];
+      const doFetch = vi.fn<typeof fetch>();
+      if (conflict)
+        doFetch
+          .mockResolvedValueOnce(new Response(null, { status: 409 }))
+          .mockResolvedValueOnce(result({ ...doc(50), settings: library(...remote) }));
+      doFetch
+        .mockImplementationOnce(async (_url, init) => {
+          started.resolve();
+          await release.promise;
+          return result(JSON.parse(init?.body as string));
+        })
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockImplementationOnce(async (_url, init) => result(JSON.parse(init?.body as string)));
+      const sync = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 20 });
+      sync.save({ ...doc(), settings: library('new') });
+      const sending = sync.flush();
+      await started.promise;
+      sync.save({ ...doc(21), settings: library() });
+      const removing = sync.flush();
+      release.resolve();
+      await Promise.all([sending, removing]);
+      expect(sync.favoritesPending).toBe(withFavorites);
+      expect(readStoredOptionSettings(storage)?.settings).toMatchObject(library(...remote));
+      const next = new OptionSettingsSync({ storage, fetch: doFetch });
+      await next.retryLibraryEdits();
+      const retry = doFetch.mock.calls.at(-1)?.[1];
+      expect(new Headers(retry?.headers).get('be-music-settings-base')).toBe(conflict ? '51' : '20');
+      expect(JSON.parse(retry?.body as string).settings).toMatchObject(library(...remote));
+      expect(next.favoritesPending).toBe(false);
+      await next.retryLibraryEdits();
+      expect(doFetch).toHaveBeenCalledTimes(conflict ? 5 : 3);
+    } finally {
+      setLibraryOwner(undefined);
+    }
+  },
+);
