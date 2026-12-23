@@ -22,6 +22,8 @@ Select a fixed course to review its stages and rules. Choose Start to play or Ba
 
 When adding a package, artist or team, choose **Keep only in its folder** to play its catalog charts from **Added from** without listing them in Library or Level. A second subscription can still include the same chart. You can also exclude a single chart from the library and restore it from its source folder. Hiding a track keeps individually added charts visible. Restoring the track preserves individual exclusions. When signed in, Play syncs these choices for its Registry on a library refresh. Offline changes retry on refresh. If another session has already saved a newer revision, its full set of preferences wins.
 
+For a Bemuse server, external catalog or release manifest, select **Show only in source folders** beside its URL in **Options → Library**. Its charts remain available under **Added from → Folders and servers**. Another registration for the same chart can still include it in Library and Level. Clear the checkbox to include the source again. This setting syncs with your account and defaults to off.
+
 In **Options → Catalogs**, you can limit difficulty tables to playable charts for this session. The counts include charts with several releases to choose from and show the full total. The player can still look up hidden entries as you browse each level. When the browser reports that it is offline, charts that require a download cannot start. Adding a chart or marking a favorite does not download it.
 
 Recent charts and courses are separate for each account and the browser’s guest. The player keeps the old shared history without displaying it. See [ADR 0066](../../docs/adr/0066-library-owner.md).

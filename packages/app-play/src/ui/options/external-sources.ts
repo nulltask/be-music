@@ -18,7 +18,8 @@ import {
 } from '../../services/external-sources.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { LibraryAddRequest } from '../../services/registry-library.ts';
-import { sourceSyncStatus } from './source-sync-status.ts';
+import { optionSettingsSync } from '../../option-settings-sync.ts';
+import { sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** Mounts the list into `root`, which it owns. */
@@ -36,7 +37,7 @@ export function mountExternalSourceManager(
     >;
     setStatus: (text: string) => void;
     /** Publishes the settings, which carry the list to the player's other browsers. */
-    saveSettings: () => void;
+    saveSettings: (mode?: { url: string; folderOnly: boolean }) => void;
     openLibraryAdd: (request: LibraryAddRequest) => void;
   },
 ): void {
@@ -119,6 +120,7 @@ export function mountExternalSourceManager(
 
   let requestedLocalMode = localOnly;
   function update(): void {
+    const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     render(
       html`
         <section class="catalog-settings">
@@ -192,6 +194,7 @@ export function mountExternalSourceManager(
                   >
                     ${localized('removeFolder')}
                   </button>
+                  ${sourceFolderControl(source.url, folders.has(source.url), saveSettings)}
                 </li>
               `,
             )}
