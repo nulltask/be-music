@@ -1,3 +1,5 @@
+import { DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
+import { DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
 import { mergeFavoriteEdits } from './services/favorites-storage.ts';
 import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order; resets retain a durable retry marker and the server
@@ -30,6 +32,50 @@ function sameDocument(left: OptionSettingsDocument | undefined, right: OptionSet
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+type Settings = OptionSettingsDocument['settings'];
+
+function sources(settings: Settings, fallback?: Settings) {
+  const tables = settings.courseTableURLs ?? fallback?.courseTableURLs;
+  const removed =
+    settings.removedDefaultCourseTableURLs ?? (settings.courseTableURLs ? [] : fallback?.removedDefaultCourseTableURLs);
+  return {
+    externalSources: settings.externalSources ?? fallback?.externalSources ?? [],
+    bemuseServerURLs: settings.bemuseServerURLs ?? fallback?.bemuseServerURLs ?? [...DEFAULT_BEMUSE_SERVER_URLS],
+    courseTableURLs: (tables?.length ? tables : DEFAULT_COURSE_TABLE_URLS).filter((url) => !removed?.includes(url)),
+  };
+}
+
+// Keep remote order and replay only local edits since the acknowledged revision.
+function mergeURLs<T extends string | { url: string }>(base: T[], local: T[], remote: T[]): T[] {
+  const key = (item: T) => (typeof item === 'string' ? item : item.url);
+  const before = new Map(base.map((item) => [key(item), item]));
+  const current = new Set(local.map(key));
+  const merged = new Map(remote.map((item) => [key(item), item]));
+  for (const url of before.keys()) if (!current.has(url)) merged.delete(url);
+  for (const item of local) {
+    const url = key(item);
+    if (!before.has(url) || (merged.has(url) && JSON.stringify(before.get(url)) !== JSON.stringify(item)))
+      merged.set(url, item);
+  }
+  return [...merged.values()];
+}
+
+function mergeSourceEdits(base: Settings, local: Settings, remote: Settings) {
+  const from = sources(base);
+  const here = sources(local, base);
+  const there = sources(remote, base);
+  const edits: Settings = {};
+  if (local.externalSources || remote.externalSources || from.externalSources.length)
+    edits.externalSources = mergeURLs(from.externalSources, here.externalSources, there.externalSources);
+  if (base.bemuseServerURLs || local.bemuseServerURLs || remote.bemuseServerURLs)
+    edits.bemuseServerURLs = mergeURLs(from.bemuseServerURLs, here.bemuseServerURLs, there.bemuseServerURLs);
+  if ([base, local, remote].some((settings) => settings.courseTableURLs || settings.removedDefaultCourseTableURLs)) {
+    edits.courseTableURLs = mergeURLs(from.courseTableURLs, here.courseTableURLs, there.courseTableURLs);
+    edits.removedDefaultCourseTableURLs = removedDefaultCourseTableURLs(edits.courseTableURLs);
+  }
+  return edits;
+}
+
 /** One owner for immediate browser persistence and ordered, debounced remote publication. */
 export class OptionSettingsSync {
   private readonly storage: PlayerStorage | undefined;
@@ -51,7 +97,11 @@ export class OptionSettingsSync {
   /** Persists immediately, even when the page closes before the remote debounce expires. */
   public save(document: OptionSettingsDocument): void {
     if (this.resetting) return;
-    if (currentLibraryOwner()?.startsWith('account-') && !this.base()) {
+    const base = this.base();
+    if (
+      currentLibraryOwner()?.startsWith('account-') &&
+      (!base || (!base.settings.externalSources && this.local()?.updatedAt === base.updatedAt))
+    ) {
       this.acknowledge(this.local() ?? { version: 0, updatedAt: 0, settings: {} });
     }
     const saved = { ...document, updatedAt: this.nextTimestamp(document.updatedAt) };
@@ -105,7 +155,7 @@ export class OptionSettingsSync {
         if (remote) this.clock = Math.max(this.clock, remote.updatedAt);
         if (generation !== this.generation || this.resetting || !sameDocument(this.local(), local)) return;
         if (remote?.deleted && this.base() && remote.updatedAt !== this.base()?.updatedAt) this.apply(remote);
-        else if (remote && local && !remote.deleted && this.favoritesPending && this.base()) {
+        else if (remote && local && !remote.deleted && this.libraryEditsPending && this.base()) {
           const stored = await this.request('PUT', local);
           if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), local))
             this.apply(stored);
@@ -160,7 +210,16 @@ export class OptionSettingsSync {
     try {
       this.storage?.setItem(
         libraryKey(BASE_KEY),
-        JSON.stringify({ ...document, settings: { favorites: document.settings.favorites } }),
+        JSON.stringify({
+          ...document,
+          settings: {
+            favorites: document.settings.favorites,
+            externalSources: document.settings.externalSources ?? [],
+            bemuseServerURLs: document.settings.bemuseServerURLs,
+            courseTableURLs: document.settings.courseTableURLs,
+            removedDefaultCourseTableURLs: document.settings.removedDefaultCourseTableURLs,
+          },
+        }),
       );
     } catch {
       /* Blocked storage cannot retain a checkpoint. */
@@ -175,8 +234,16 @@ export class OptionSettingsSync {
     );
   }
 
-  public retryFavorites(): Promise<void> {
-    if (!this.resetting && this.favoritesPending) this.pending ??= this.local();
+  private get libraryEditsPending(): boolean {
+    if (this.favoritesPending) return true;
+    const base = this.base()?.settings;
+    const local = this.local()?.settings;
+    // Older checkpoints only tracked favorites.
+    return !!base?.externalSources && !!local && JSON.stringify(sources(local, base)) !== JSON.stringify(sources(base));
+  }
+
+  public retryLibraryEdits(): Promise<void> {
+    if (!this.resetting && this.libraryEditsPending) this.pending ??= this.local();
     return this.flush();
   }
 
@@ -281,9 +348,16 @@ export class OptionSettingsSync {
           remote.settings.favorites ?? emptyFavorites,
         );
         const settings = remote.updatedAt >= document.updatedAt ? remote.settings : document.settings;
+        const edits = base?.settings.externalSources
+          ? mergeSourceEdits(base.settings, document.settings, remote.settings)
+          : {};
         return this.request(
           'PUT',
-          { version: 0, updatedAt: this.nextTimestamp(remote.updatedAt + 1), settings: { ...settings, favorites } },
+          {
+            version: 0,
+            updatedAt: this.nextTimestamp(remote.updatedAt + 1),
+            settings: { ...settings, ...edits, favorites },
+          },
           remote,
           false,
         );

@@ -1,3 +1,4 @@
+import { DEFAULT_COURSE_TABLE_URLS, readStoredCourseTableURLs } from './course-table-import.ts';
 import { LOCAL_OWNER, LOCAL_ONLY_KEY, setLibraryOwner } from './services/library-owner.ts';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
@@ -282,6 +283,8 @@ test('replays only offline favorite edits after another browser removes a mark',
     const next = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 30 });
     await next.reconcile();
     expect(next.favoritesPending).toBe(false);
+    expect(readStoredOptionSettings(storage)?.settings.courseTableURLs).toBeUndefined();
+    expect(readStoredOptionSettings(storage)?.settings.bemuseServerURLs).toBeUndefined();
     expect(readStoredOptionSettings(storage)?.settings).toMatchObject({
       gauge: 'EASY',
       favorites: { music: [], charts: ['remote', 'new'], courses: ['c'] },
@@ -305,10 +308,76 @@ test('retries a first offline favorite when the browser reconnects and respects 
     sync.save({ ...doc(), settings: { favorites: { music: [], charts: ['new'] } } });
     await sync.flush();
     expect(sync.favoritesPending).toBe(true);
-    await sync.retryFavorites();
+    await sync.retryLibraryEdits();
     expect(doFetch).toHaveBeenCalledTimes(3);
     expect(sync.favoritesPending).toBe(false);
     expect(readStoredOptionSettings(storage)).toBeUndefined();
+  } finally {
+    setLibraryOwner(undefined);
+  }
+});
+
+test.each([15, 100])(
+  'replays offline source edits over revision %i without reviving removed URLs',
+  async (revision) => {
+    setLibraryOwner('account-a');
+    try {
+      const storage = memory();
+      const source = (id: string) => ({ kind: 'catalog' as const, url: 'https://example.com/' + id + '/index.json' });
+      const lists = (...ids: string[]) => ({
+        externalSources: ids.map(source),
+        bemuseServerURLs: ids.map((id) => source(id).url),
+        courseTableURLs: ids.map((id) => source(id).url),
+      });
+      const initial = { ...doc(10), settings: lists('a', 'b') };
+      const remote = { ...doc(revision), settings: lists('b', 'remote') };
+      const doFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(result(initial))
+        .mockRejectedValueOnce(new Error('offline'));
+      const first = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 20 });
+      await first.reconcile();
+      first.save({ ...doc(), settings: lists('a', 'local') });
+      await first.flush();
+      doFetch
+        .mockResolvedValueOnce(result(remote))
+        .mockResolvedValueOnce(new Response(null, { status: 409 }))
+        .mockResolvedValueOnce(result(remote))
+        .mockImplementationOnce(async (_url, init) => result(JSON.parse(init?.body as string)));
+      const next = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 30 });
+      await next.reconcile();
+      expect(readStoredOptionSettings(storage)?.settings).toMatchObject(lists('remote', 'local'));
+      expect(new Headers(doFetch.mock.calls.at(-1)?.[1]?.headers).get('be-music-settings-base')).toBe(String(revision));
+    } finally {
+      setLibraryOwner(undefined);
+    }
+  },
+);
+
+test('retries a table removal once on reconnect and keeps the merged empty list empty', async () => {
+  setLibraryOwner('account-a');
+  try {
+    const storage = memory();
+    const [a, b] = DEFAULT_COURSE_TABLE_URLS;
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(result({ ...doc(10), settings: { courseTableURLs: [a, b] } }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+      .mockResolvedValueOnce(result({ ...doc(40), settings: { courseTableURLs: [b] } }))
+      .mockImplementationOnce(async (_url, init) => result(JSON.parse(init?.body as string)));
+    const sync = new OptionSettingsSync({ storage, fetch: doFetch, now: () => 20 });
+    await sync.reconcile();
+    sync.save({ ...doc(), settings: { courseTableURLs: [a] } });
+    await sync.flush();
+    expect(readStoredCourseTableURLs(storage)).toEqual([a]);
+    await sync.retryLibraryEdits();
+    expect(readStoredCourseTableURLs(storage)).toEqual([]);
+    expect(readStoredOptionSettings(storage)?.settings.removedDefaultCourseTableURLs).toEqual(
+      DEFAULT_COURSE_TABLE_URLS,
+    );
+    await sync.retryLibraryEdits();
+    expect(doFetch).toHaveBeenCalledTimes(5);
   } finally {
     setLibraryOwner(undefined);
   }
