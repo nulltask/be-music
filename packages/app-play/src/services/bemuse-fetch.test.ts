@@ -11,15 +11,15 @@ const PAGE = 'https://play.example/';
 
 describe('bemuseProxyURL', () => {
   test('routes another https origin through the page’s proxy', () => {
-    expect(bemuseProxyURL('https://music.example/a b.json', PAGE)).toBe(
-      'https://play.example/__url-load-proxy?url=https%3A%2F%2Fmusic.example%2Fa%2520b.json',
+    expect(bemuseProxyURL('https://music.example.com/a b.json', PAGE)).toBe(
+      'https://play.example/__url-load-proxy?url=https%3A%2F%2Fmusic.example.com%2Fa%2520b.json',
     );
   });
 
   test('leaves same-origin, plain-http and page-less reads alone', () => {
     expect(bemuseProxyURL('https://play.example/x.json', PAGE)).toBeUndefined();
-    expect(bemuseProxyURL('http://music.example/x.json', PAGE)).toBeUndefined();
-    expect(bemuseProxyURL('https://music.example/x.json', undefined)).toBeUndefined();
+    expect(bemuseProxyURL('http://music.example.com/x.json', PAGE)).toBeUndefined();
+    expect(bemuseProxyURL('https://music.example.com/x.json', undefined)).toBeUndefined();
   });
 });
 
@@ -31,16 +31,16 @@ describe('createBemuseFetcher', () => {
       proxiedOrigins: createStoredBemuseProxiedOrigins(undefined),
       fetch: async (url) => {
         requested.push(url);
-        if (url.startsWith('https://music.example/')) throw new TypeError('Failed to fetch');
+        if (url.startsWith('https://music.example.com/')) throw new TypeError('Failed to fetch');
         return new Response('ok');
       },
     });
-    expect(new TextDecoder().decode(await fetcher.bytes('https://music.example/a'))).toBe('ok');
-    await fetcher.bytes('https://music.example/b');
+    expect(new TextDecoder().decode(await fetcher.bytes('https://music.example.com/a'))).toBe('ok');
+    await fetcher.bytes('https://music.example.com/b');
     expect(requested).toEqual([
-      'https://music.example/a',
-      'https://play.example/__url-load-proxy?url=https%3A%2F%2Fmusic.example%2Fa',
-      'https://play.example/__url-load-proxy?url=https%3A%2F%2Fmusic.example%2Fb',
+      'https://music.example.com/a',
+      'https://play.example/__url-load-proxy?url=https%3A%2F%2Fmusic.example.com%2Fa',
+      'https://play.example/__url-load-proxy?url=https%3A%2F%2Fmusic.example.com%2Fb',
     ]);
   });
 
@@ -49,9 +49,9 @@ describe('createBemuseFetcher', () => {
       pageHref: PAGE,
       fetch: async (url) => new Response('', { status: url.endsWith('/here') ? 200 : 404 }),
     });
-    await expect(fetcher.json('https://music.example/gone')).rejects.toThrow(/HTTP 404/);
-    expect(await fetcher.exists('https://music.example/here')).toBe(true);
-    expect(await fetcher.exists('https://music.example/gone')).toBe(false);
+    await expect(fetcher.json('https://music.example.com/gone')).rejects.toThrow(/HTTP 404/);
+    expect(await fetcher.exists('https://music.example.com/here')).toBe(true);
+    expect(await fetcher.exists('https://music.example.com/gone')).toBe(false);
   });
 
   test('sends a known CORS-less default server straight to the proxy', async () => {
@@ -81,11 +81,11 @@ describe('createBemuseFetcher', () => {
         return new Response('', { status: proxyStatus });
       },
     });
-    await expect(fetcher.bytes('https://down.example/a')).rejects.toThrow(/HTTP 502/);
-    expect(proxiedOrigins.has('https://down.example')).toBe(false);
+    await expect(fetcher.bytes('https://down.example.com/a')).rejects.toThrow(/HTTP 502/);
+    expect(proxiedOrigins.has('https://down.example.com')).toBe(false);
     proxyStatus = 200;
-    await fetcher.bytes('https://down.example/a');
-    expect(proxiedOrigins.has('https://down.example')).toBe(true);
+    await fetcher.bytes('https://down.example.com/a');
+    expect(proxiedOrigins.has('https://down.example.com')).toBe(true);
   });
 });
 
@@ -143,4 +143,20 @@ describe('readResponseBytes', () => {
     );
     expect(counts).toEqual([3, 2]);
   });
+});
+
+test('checks nested URLs before direct reads, proxy fallback and preview probes', async () => {
+  const calls: string[] = [];
+  const fetcher = createBemuseFetcher({
+    pageHref: PAGE,
+    proxiedOrigins: new Set(['https://localhost']),
+    fetch: async (url) => {
+      calls.push(url);
+      return new Response('ok');
+    },
+  });
+  await expect(fetcher.bytes('https://localhost/assets/metadata.json')).rejects.toThrow();
+  await expect(fetcher.json('http://music.example.com/song.json')).rejects.toThrow();
+  expect(await fetcher.exists('https://music.example.com/preview?token=unused')).toBe(false);
+  expect(calls).toEqual([]);
 });

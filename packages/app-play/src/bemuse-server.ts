@@ -1,3 +1,4 @@
+import { checkExternalURL } from './services/external-url.ts';
 import { libraryKey, readSourceSetting, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Reading a Bemuse music server: its index (`index.json`, or a single-song `bemuse-song.json`), each song's asset index
 // (`assets/metadata.json`) and the `*.bemuse` chunks the asset index points into. The formats and the rules below follow
@@ -119,22 +120,16 @@ const BEMUSEPACK_HEADER_BYTES = 14;
 /**
  * The URL of a server's index file, as Bemuse resolves a `?server=` value: a URL ending in `/bemuse-song.json` is a
  * single-song server and is read as it is; any other names the server folder, whose `index.json` is read (a trailing
- * `/` or `/index.json` is accepted). `undefined` for a value that is not an absolute http(s) URL.
+ * `/` or `/index.json` is accepted). `undefined` for a value that is not a public HTTPS source.
  */
 export function bemuseServerIndexURL(input: string): string | undefined {
-  const trimmed = input.trim();
-  if (trimmed.length === 0) return undefined;
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return undefined;
+  const checked = checkExternalURL(input);
+  if (!checked.ok) return undefined;
+  const url = new URL(checked.url);
+  if (!url.pathname.endsWith('/bemuse-song.json')) {
+    url.pathname = `${url.pathname.replace(/\/(?:index\.json)?$/, '')}/index.json`;
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
-  url.hash = '';
-  if (url.pathname.endsWith('/bemuse-song.json')) return url.href;
-  url.pathname = `${url.pathname.replace(/\/(?:index\.json)?$/, '')}/index.json`;
-  return url.href;
+  return checkExternalURL(url.href).ok ? url.href : undefined;
 }
 
 /** A short name for a server: its host and folder, without the index file name. */
@@ -482,7 +477,13 @@ export function parseStoredBemuseServerURLs(
           const url = typeof value === 'string' ? bemuseServerIndexURL(value) : undefined;
           if (url !== undefined && !urls.includes(url)) urls.push(url);
         }
-        if (urls.length > 0 || parsed.length === 0) return urls;
+        // Do not replace a blocked legacy server with unrelated default servers.
+        if (
+          urls.length > 0 ||
+          parsed.length === 0 ||
+          parsed.some((value) => typeof value === 'string' && /^https?:/i.test(value.trim()))
+        )
+          return urls;
       }
     } catch {
       // A malformed value uses the same fallback as a missing one.

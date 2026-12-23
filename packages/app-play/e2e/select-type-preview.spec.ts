@@ -4,7 +4,7 @@ import { expect, test } from './support.ts';
 
 test('Synesthesia shows distinct marks for library entry types', async ({ player }, info) => {
   const { page } = player;
-  const server = 'https://music.bemuse.example';
+  const server = 'https://music.bemuse.example.com';
   const output = process.env.SELECT_PREVIEW_OUTPUT ?? info.outputDir;
   const chart = (title: string, artist: string, level: number, bpm: number) =>
     `#TITLE ${title}\n#ARTIST ${artist}\n#PLAYLEVEL ${level}\n#BPM ${bpm}\n#WAV01 keys.wav\n#00111:01010101\n#01213:0101\n#02415:01\n`;
