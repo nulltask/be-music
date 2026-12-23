@@ -1,3 +1,4 @@
+import { browseBPM, browseLevel, browseNotes } from './metadata.ts';
 import type { LibraryChart, LibraryEntry } from '../library/entries.ts';
 import { isScoreboardSort, type BrowseSort } from './list-options.ts';
 
@@ -29,7 +30,7 @@ export function sortLibraryEntries(entries: readonly LibraryEntry[], sort: Brows
  * a key come last, and equal ones keep their order.
  */
 export function sortEntriesByKeys(entries: readonly LibraryEntry[], keys: ReadonlyMap<string, number>): LibraryEntry[] {
-  const keyOf = (entry: LibraryEntry) => (entry.kind === 'chart' ? keys.get(entry.chart.id) : undefined) ?? Infinity;
+  const keyOf = (entry: LibraryEntry) => numericKey(entry.kind === 'chart' ? keys.get(entry.chart.id) : undefined);
   return entries
     .map((entry, index) => ({ entry, index, key: keyOf(entry) }))
     .sort((a, b) => (a.key === b.key ? a.index - b.index : a.key - b.key))
@@ -46,22 +47,22 @@ function compareEntries(a: LibraryEntry, b: LibraryEntry, sort: BrowseSort): num
 function compareCharts(a: LibraryChart, b: LibraryChart, sort: BrowseSort): number {
   switch (sort) {
     case 'LEVEL': {
-      const levelA = sortablePlayLevel(a.playLevel);
-      const levelB = sortablePlayLevel(b.playLevel);
+      const levelA = numericKey(browseLevel(a));
+      const levelB = numericKey(browseLevel(b));
       if (levelA !== levelB) return levelA - levelB;
-      return TEXT_COLLATOR.compare(a.title, b.title);
+      return compareText(a.title, b.title);
     }
     case 'TITLE':
     case 'CLEAR':
-      return TEXT_COLLATOR.compare(a.title, b.title);
+      return compareText(a.title, b.title);
     case 'ARTIST':
-      return TEXT_COLLATOR.compare(a.artist ?? '', b.artist ?? '');
+      return compareText(a.artist, b.artist);
     case 'GENRE':
-      return TEXT_COLLATOR.compare(a.genre ?? '', b.genre ?? '');
+      return compareText(a.genre, b.genre);
     case 'BPM':
-      return (a.bpm ?? 0) - (b.bpm ?? 0);
+      return compareNumbers(browseBPM(a), browseBPM(b));
     case 'NOTES':
-      return a.totalNotes - b.totalNotes;
+      return compareNumbers(browseNotes(a), browseNotes(b));
     case 'OFF':
     case 'LASTPLAY':
     case 'RIVAL_DIFF':
@@ -71,15 +72,17 @@ function compareCharts(a: LibraryChart, b: LibraryChart, sort: BrowseSort): numb
   }
 }
 
-/**
- * A `#PLAYLEVEL` (a number, or text in some bmson files and BMS variants) as a sort key; a missing or non-numeric level
- * sorts after every other.
- */
-function sortablePlayLevel(value: number | string | undefined): number {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
-  if (typeof value === 'string') {
-    const parsed = Number.parseFloat(value);
-    return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY;
-  }
-  return Number.POSITIVE_INFINITY;
+function numericKey(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) ? value : Infinity;
+}
+
+function compareNumbers(a: number | undefined, b: number | undefined): number {
+  const left = numericKey(a);
+  const right = numericKey(b);
+  return left === right ? 0 : left - right;
+}
+
+function compareText(a: string | undefined, b: string | undefined): number {
+  if (!a?.trim()) return b?.trim() ? 1 : 0;
+  return b?.trim() ? TEXT_COLLATOR.compare(a, b) : -1;
 }
