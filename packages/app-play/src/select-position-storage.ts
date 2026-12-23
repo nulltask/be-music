@@ -1,6 +1,6 @@
 // The select screen's position kept across visits: the open folders, the cursor and the bar under it, so the next visit
 // opens where the player left. Other key filters and views keep their sort. Searches and favourites stay out of the position.
-import { libraryKey } from './services/library-owner.ts';
+import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import {
   SUPPORTED_KEYS_FILTERS,
   SORT_CYCLE,
@@ -23,6 +23,7 @@ export function selectPositionOf(snapshot: BrowseSnapshot | undefined): BrowseSn
     focusKey: snapshot.focusKey,
     ...otherPositions(snapshot.keyPositions),
     ...savedSorts(snapshot.folderSorts),
+    ...savedFolders(snapshot.folderPositions),
   };
 }
 
@@ -41,7 +42,18 @@ export function parseStoredSelectPosition(raw: string | null | undefined): Brows
     ...place,
     ...otherPositions((value as Record<string, unknown>).keyPositions),
     ...savedSorts((value as Record<string, unknown>).folderSorts),
+    ...savedFolders((value as Record<string, unknown>).folderPositions),
   };
+}
+
+function savedFolders(value: unknown): Pick<BrowseSnapshot, 'folderPositions'> {
+  if (!Array.isArray(value)) return {};
+  const folderPositions = value.slice(-128).flatMap((pair: unknown) => {
+    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || !pair[0]) return [];
+    const location = parsePosition(pair[1]);
+    return location?.folderPath.length ? [[pair[0], location] as const] : [];
+  });
+  return folderPositions.length ? { folderPositions } : {};
 }
 
 function savedSorts(value: unknown): Pick<BrowseSnapshot, 'folderSorts'> {
@@ -96,6 +108,7 @@ export function readStoredSelectPosition(
   storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
 ): BrowseSnapshot | undefined {
   try {
+    if (currentLibraryOwner() === UNVERIFIED_OWNER) return undefined;
     return parseStoredSelectPosition(storage?.getItem(libraryKey(SELECT_POSITION_STORAGE_KEY)));
   } catch {
     return undefined;
@@ -107,6 +120,7 @@ export function storeSelectPosition(
   snapshot: BrowseSnapshot | undefined,
   storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
 ): void {
+  if (currentLibraryOwner() === UNVERIFIED_OWNER) return;
   const position = selectPositionOf(snapshot);
   if (position === undefined) return;
   try {
