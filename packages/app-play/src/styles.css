@@ -184,6 +184,10 @@ textarea {
   flex: 1 1 auto;
   overflow-wrap: anywhere;
 }
+.library-source-list li > span {
+  flex-basis: 8rem;
+  min-inline-size: 0;
+}
 .bemuse-server-form {
   display: flex;
   flex-wrap: wrap;
