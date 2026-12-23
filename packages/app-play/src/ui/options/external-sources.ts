@@ -1,3 +1,4 @@
+import { recordSourceAddition } from '../../services/source-additions.ts';
 import './catalog-settings.css';
 import { LOCAL_ONLY_KEY } from '../../services/library-owner.ts';
 import { localOnly } from '../../local-only.ts';
@@ -21,6 +22,15 @@ import type { LibraryAddRequest } from '../../services/registry-library.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
+
+function addServer(url: string, library: Pick<LibraryService, 'loadBemuseServers'>, save: () => void) {
+  const servers = readStoredBemuseServerURLs();
+  if (servers.includes(url)) return;
+  storeBemuseServerURLs([...servers, url]);
+  recordSourceAddition(url, Date.now());
+  save();
+  void library.loadBemuseServers([url]);
+}
 
 /** Mounts the list into `root`, which it owns. */
 export function mountExternalSourceManager(
@@ -91,16 +101,12 @@ export function mountExternalSourceManager(
       }
       draft = '';
       if (detected.kind === 'bemuse') {
-        const servers = readStoredBemuseServerURLs();
-        if (!servers.includes(detected.indexURL)) {
-          storeBemuseServerURLs([...servers, detected.indexURL]);
-          saveSettings();
-          void library.loadBemuseServers([detected.indexURL]);
-        }
+        addServer(detected.indexURL, library, saveSettings);
         say(text().externalSourceAdded(bemuseServerLabel(detected.indexURL)));
         return;
       }
       sources = storeExternalSources([...sources, { url: detected.url, kind: detected.kind }]);
+      recordSourceAddition(detected.url, Date.now());
       saveSettings();
       say(text().externalSourceAdded(detected.name));
       void library.refreshRegistryLibrary();
@@ -114,6 +120,7 @@ export function mountExternalSourceManager(
   // A removed source's releases stay listed until the player opens again, as a removed Bemuse server's songs do.
   const remove = (url: string) => {
     sources = storeExternalSources(sources.filter((source) => source.url !== url));
+    recordSourceAddition(url, undefined);
     saveSettings();
     update();
   };

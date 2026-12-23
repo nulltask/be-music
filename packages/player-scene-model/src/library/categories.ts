@@ -42,6 +42,7 @@ export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly favoriteCharts: string;
   readonly favoriteMusic: string;
   readonly recent: string;
+  readonly recentlyAdded?: string;
   readonly recentPlays: string;
   readonly recentCourses: string;
   /** What the player's own records suggest playing next. */
@@ -79,6 +80,7 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   favoriteCharts: 'Charts',
   favoriteMusic: 'Music',
   recent: 'Recent',
+  recentlyAdded: 'Recently added',
   recentPlays: 'Recently played',
   recentCourses: 'Recent courses',
   challenge: 'Challenges',
@@ -156,6 +158,8 @@ export interface LibraryPackagesOffer extends Omit<LibraryCategoryOffer, 'charts
  * settings add, and the sources the charts came from. Every folder is listed as given.
  */
 export interface LibraryCategorySources {
+  /** Membership dates for known additions, in milliseconds since the epoch. */
+  readonly addedAtByChart?: ReadonlyMap<string, number>;
   /** The difficulty tables, each a folder of its levels and courses. */
   readonly tables?: readonly LibraryFolder[];
   /** One folder per Package or catalog added to the library. */
@@ -253,7 +257,7 @@ export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFold
   const folders: Record<LibraryCategory, LibraryFolder | undefined> = {
     library: { label: labels.library, kind: 'library', charts: library },
     favorites: favoritesFolder(input, labels, reachable),
-    recent: recentFolder(input, labels, recent),
+    recent: recentFolder(input, labels, recent, library),
     challenge: groupFolder(labels.challenge, 'challenge', [
       ...listed(input.overtaken),
       ...listed(input.near === undefined ? near : input.near(near)),
@@ -398,9 +402,17 @@ function recentFolder(
   input: LibraryCategoryInput,
   labels: LibraryCategoryLabels,
   charts: LibraryChart[],
+  library: readonly LibraryChart[],
 ): LibraryFolder | undefined {
+  const dates = input.addedAtByChart;
+  const added = dates?.size
+    ? library
+        .filter((chart) => Number.isFinite(dates.get(chart.id)))
+        .sort((left, right) => dates.get(right.id)! - dates.get(left.id)!)
+    : [];
   return groupFolder(labels.recent, 'recent', [
-    { label: labels.recentPlays, charts },
+    { label: labels.recentPlays, charts, ordered: true },
+    { label: labels.recentlyAdded ?? 'Recently added', charts: added, ordered: true },
     { label: labels.recentCourses, charts: [], courses: input.recentCourses ?? [], ordered: true },
   ]);
 }
