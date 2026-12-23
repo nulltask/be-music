@@ -12,7 +12,6 @@ import {
   browseEntryBadge,
   browseEntryCount,
   browseEntryTitle,
-  describeChartUnavailability,
   CLEAR_LAMP_COLORS,
   type BeMusicClearLamp,
   type BeMusicDOMSelectFrame,
@@ -20,6 +19,7 @@ import {
 } from '@be-music/player-skin-sdk';
 import { BeMusicElement } from '../base.ts';
 import { structureStyles } from '../styles/structure.ts';
+import { selectionStatus } from './selection-status.ts';
 import { folderIcon } from './folder-icon.ts';
 
 export class BeMusicChartListElement extends BeMusicElement {
@@ -88,6 +88,14 @@ export class BeMusicChartListElement extends BeMusicElement {
       /* The player's lamp and the opponent's lie over the row's leading padding, so neither moves the text. */
       button.btn {
         position: relative;
+      }
+      .spoken {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       .lamp {
         position: absolute;
@@ -201,8 +209,8 @@ export class BeMusicChartListElement extends BeMusicElement {
     const entry = this.entries?.[index];
     if (activate && !(entry?.kind === 'folder' && entry.folder.disabled)) this.emit('activate-request', { index });
   }
-  private renderLamps(entry: LibraryEntry): TemplateResult | typeof nothing {
-    if (entry.kind !== 'chart') return nothing;
+  private renderLamps(own?: BeMusicClearLamp, rival?: BeMusicClearLamp): TemplateResult | typeof nothing {
+    if (!own && !rival) return nothing;
     const lamp = (of: BeMusicClearLamp | undefined, name: string) =>
       of === undefined || of === 'NO_PLAY'
         ? nothing
@@ -211,10 +219,7 @@ export class BeMusicChartListElement extends BeMusicElement {
             data-lamp=${of}
             style=${`--lamp: #${CLEAR_LAMP_COLORS[of].toString(16).padStart(6, '0')}`}
           ></span>`;
-    return html`${lamp(this.bestRecord?.(entry.chart)?.lamp, 'lamp')}${lamp(
-      this.scoreboard?.(entry.chart)?.rival?.lamp,
-      'lamp rival',
-    )}`;
+    return html`${lamp(own, 'lamp')}${lamp(rival, 'lamp rival')}`;
   }
   protected override render(): TemplateResult {
     const entries = this.entries ?? [];
@@ -233,7 +238,7 @@ export class BeMusicChartListElement extends BeMusicElement {
         style=${windowed ? '--count:' + entries.length : nothing}
         @scroll=${() => this.measureWindow()}
         part="list"
-        aria-label="Charts and folders"
+        aria-label=${lang === 'ja' ? '譜面、コース、フォルダ' : 'Charts, courses and folders'}
       >
         ${repeat(
           indices,
@@ -247,15 +252,19 @@ export class BeMusicChartListElement extends BeMusicElement {
           },
           (index) => {
             const entry = entries[index]!;
-            const status =
+            const own = entry.kind === 'chart' ? this.bestRecord?.(entry.chart)?.lamp : undefined;
+            const rival = entry.kind === 'chart' ? this.scoreboard?.(entry.chart)?.rival?.lamp : undefined;
+            const { kind, facts, availability } = selectionStatus(entry, lang === 'ja', own, rival);
+            const title = browseEntryTitle(entry);
+            const badge = browseEntryBadge(entry);
+            const secondary =
               entry.kind === 'chart'
-                ? (describeChartUnavailability(entry.chart, lang) ??
-                  (entry.chart.availability === 'online' || entry.chart.availability === 'trial'
-                    ? lang === 'ja'
-                      ? 'オンライン'
-                      : 'Online'
-                    : undefined))
-                : undefined;
+                ? [availability, entry.note, entry.chart.artist].filter(Boolean).join(' · ')
+                : browseEntryCount(entry, lang);
+            const extra =
+              entry.kind === 'folder'
+                ? nothing
+                : [kind, facts, entry.kind === 'course' ? availability : ''].filter(Boolean).join(' · ');
             return html`
               <li
                 style=${windowed ? '--index:' + index : nothing}
@@ -288,15 +297,10 @@ export class BeMusicChartListElement extends BeMusicElement {
                     }
                   }}
                 >
-                  ${this.renderLamps(entry)}
-                  <span class="kind" part="row-kind"
-                    >${entry.kind === 'folder' ? folderIcon(entry.folder) : browseEntryBadge(entry)}</span
-                  ><span class="text"
-                    ><strong>${browseEntryTitle(entry)}</strong
-                    ><span class="muted"
-                      >${entry.kind === 'chart' ? [status, entry.note, entry.chart.artist].filter(Boolean).join(' · ') : (browseEntryCount(entry) ?? '')}</span
-                    ></span
-                  >
+                  ${this.renderLamps(own, rival)}
+                  <span class="kind" part="row-kind">${entry.kind === 'folder' ? folderIcon(entry.folder) : badge}</span
+                  ><span class="text"><strong>${title}</strong><span class="muted">${secondary}</span></span>
+                  ${extra === nothing ? nothing : html`<span class="spoken">${extra}</span>`}
                 </button>
               </li>
             `;

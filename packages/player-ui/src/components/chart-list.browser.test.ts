@@ -1,3 +1,4 @@
+import { parseBMS } from '@be-music/chart-parser';
 import type { LibraryChart, LibraryEntry } from '@be-music/player-skin-sdk';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { defineBeMusicElements } from '../register.ts';
@@ -205,4 +206,36 @@ test('distinguishes local, remote and withdrawn rows and explains the offline st
   list.selectedIndex = 2;
   await list.updateComplete;
   expect(rows()[2]!.textContent).toContain('インターネット接続');
+});
+
+test('names the visible chart first and describes key mode, difficulty and both lamps without color', async () => {
+  const parsed = parseBMS('#TITLE Snowfall\n#DIFFICULTY 3\n#00118:01');
+  const chart = { ...libraryChart('s', 'Snowfall', 13.5), chart: parsed, chartPath: 's.bms' };
+  const { list, rows } = await mount([{ kind: 'chart', chart }]);
+  list.bestRecord = () => ({ lamp: 'HARD' });
+  list.scoreboard = () => ({ players: 2, clearedPlayers: 1, rival: { name: 'Ann', exScore: 9, lamp: 'EASY' } });
+  await list.updateComplete;
+  const label = rows()[0]!.textContent;
+  expect(label).toContain('Snowfall');
+  expect(label).toContain('7 KEYS · HYPER · Lamp HARD · Rival EASY');
+  list.lang = 'ja';
+  list.entries = [{ kind: 'chart', chart: { ...chart, availability: 'unresolved' } }];
+  await list.updateComplete;
+  expect(rows()[0]!.textContent).toContain('譜面が見つかりません');
+  expect(rows()[0]!.textContent).not.toContain('KEYS');
+});
+
+test('announces generic modes and distinguishes pending resolution from choosing a version', async () => {
+  const parsed = parseBMS('#TITLE Generic');
+  parsed.bmson.info.modeHint = 'generic-70keys';
+  const chart = { ...libraryChart('g', 'Generic'), chart: parsed, chartPath: 'g.bmson' };
+  const { rows } = await mount([
+    { kind: 'chart', chart },
+    { kind: 'chart', chart: { ...chart, id: 'c', availability: 'candidates' } },
+    { kind: 'chart', chart: { ...chart, id: 'p', availability: 'looking' } },
+  ]);
+  expect(rows()[0]!.textContent).toContain('70 KEYS');
+  expect(rows()[1]!.textContent).toContain('Choose a version');
+  expect(rows()[2]!.textContent).toContain('Searching');
+  expect(rows()[2]!.textContent).not.toContain('KEYS');
 });

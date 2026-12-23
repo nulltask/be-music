@@ -1,4 +1,4 @@
-import type { LibraryChart, LibraryEntry } from '@be-music/player-skin-sdk';
+import type { LibraryChart, LibraryCourse, LibraryEntry } from '@be-music/player-skin-sdk';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { defineBeMusicElements } from '../register.ts';
 
@@ -66,4 +66,51 @@ test('keeps the place of what the Scoreboard knows until it is known, and has no
     'A rival with a name far too long for the panel it is drawn in712 (-12)',
   ]);
   expect(block()!.getBoundingClientRect().height).toBe(height);
+});
+
+test('keeps resolution and retry available but does not offer automatic play for missing charts', async () => {
+  const state = async (
+    availability: LibraryChart['availability'],
+    unavailableReason?: LibraryChart['unavailableReason'],
+  ) => actions({ kind: 'chart', chart: { ...chart, availability, unavailableReason } } as LibraryEntry);
+  expect((await state('unresolved')).slice(0, 2)).toMatchObject([
+    { label: 'Details', disabled: false },
+    { disabled: true },
+  ]);
+  expect((await state('unavailable', 'unreachable'))[0]).toMatchObject({ label: 'Play', disabled: false });
+  expect((await state('unavailable', 'taken-down'))[0]?.disabled).toBe(true);
+  expect((await state('unsupported'))[0]?.disabled).toBe(true);
+});
+
+test('offers details for missing course stages and allows courses with deliverable stages', async () => {
+  const details = document.createElement('be-music-chart-details');
+  details.lang = 'ja';
+  document.body.append(details);
+  const course: LibraryCourse = {
+    id: 'dan',
+    definition: {
+      kind: 'grade',
+      name: 'Dan',
+      stages: [],
+      constraints: [],
+      trophies: [],
+      release: false,
+      source: { format: 'beatoraja-json' },
+    },
+    stages: [{ title: 'Missing' }],
+    playable: false,
+  };
+  details.entry = { kind: 'course', course };
+  await details.updateComplete;
+  const buttons = () => [...details.shadowRoot!.querySelectorAll('button')];
+  expect(details.shadowRoot!.textContent).toContain('開始不可');
+  expect(buttons()[0]!.textContent.trim()).toBe('詳細');
+  expect(buttons()[1]!.disabled).toBe(true);
+  details.entry = {
+    kind: 'course',
+    course: { ...course, registryReleases: ['https://example.org/manifest'] },
+  };
+  await details.updateComplete;
+  expect(details.shadowRoot!.textContent).toContain('オンライン');
+  expect(buttons()[1]!.disabled).toBe(false);
 });
