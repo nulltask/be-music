@@ -84,6 +84,7 @@ export function linkContextPath(
 
 /** What {@link composeLibraryFolders} lists. */
 export interface LibraryFoldersInput {
+  readonly addedAtByChart?: ReadonlyMap<string, number>;
   readonly outside?: ReadonlySet<string>;
   readonly externalFolders?: readonly LibraryFolder[];
   readonly charts: readonly LibraryChart[];
@@ -172,6 +173,7 @@ export async function composeLibraryFolders(input: LibraryFoldersInput, signal?:
         ...tables.filter((table) => table.courses?.length),
       ],
       trialChartIds,
+      addedAtByChart: input.addedAtByChart,
       recentChartIds: input.recentChartIds,
       ...(input.recentPlays === undefined ? {} : { recentPlays: input.recentPlays }),
       ...(input.recentCourses === undefined ? {} : { recentCourses: input.recentCourses }),

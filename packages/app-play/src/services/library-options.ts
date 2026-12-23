@@ -64,6 +64,8 @@ export interface LibraryServiceOptions {
 }
 
 export interface LibraryLoadOrigin {
+  /** Time of an explicit import. Restoring a remembered folder does not count as an addition. */
+  readonly addedAt?: number;
   readonly registryRows?: ReadonlyMap<string, string | undefined>;
   /** Refreshes an active select screen without interrupting other scenes. */
   readonly startup?: boolean;

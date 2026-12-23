@@ -518,6 +518,7 @@ export type LibraryCatalog = Awaited<ReturnType<typeof readCatalog>>;
 /** A catalog the library lists: a subscription's, by the name it was added under, or an external one's. */
 export interface LibraryCatalogEntries {
   readonly externalURL?: string;
+  readonly subscribedAt?: string;
   readonly subscription?: SubscriptionRequest;
   readonly name: string;
   readonly issuer: string;
@@ -573,7 +574,9 @@ export async function readLibraryCatalogs(input: {
       input.contextNames.set(`${subscription.type === 'package' ? 'package' : 'creator'}:${subscription.id}`, name);
     }
     catalogs.push({
-      ...(subscription ? { subscription: { type: subscription.type, id: subscription.id } } : { externalURL: url }),
+      ...(subscription
+        ? { subscription: { type: subscription.type, id: subscription.id }, subscribedAt: subscription.subscribedAt }
+        : { externalURL: url }),
       name,
       issuer: catalog.issuer,
       source: { type: catalog.target.type, name },

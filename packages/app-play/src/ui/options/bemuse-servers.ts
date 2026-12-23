@@ -1,3 +1,4 @@
+import { recordSourceAddition } from '../../services/source-additions.ts';
 // The Options dialog's list of Bemuse music servers, in the Library folder: the registered servers, each with a remove
 // button, and a field that adds one. A server added here loads at once; every registered server loads again each time
 // the player opens (`LibraryService.autoLoad`).
@@ -49,6 +50,7 @@ export function mountBemuseServerManager(
       return;
     }
     servers = storeBemuseServerURLs([...servers, indexURL]);
+    recordSourceAddition(indexURL, Date.now());
     saveSettings();
     update();
     void library.loadBemuseServers([indexURL]);
@@ -58,12 +60,14 @@ export function mountBemuseServerManager(
     const missing = DEFAULT_BEMUSE_SERVER_URLS.filter((url) => !servers.includes(url));
     if (missing.length === 0) return;
     servers = storeBemuseServerURLs([...servers, ...missing]);
+    for (const url of missing) recordSourceAddition(url, Date.now());
     saveSettings();
     update();
     void library.loadBemuseServers(missing);
   };
   const remove = (indexURL: string) => {
     servers = storeBemuseServerURLs(servers.filter((url) => url !== indexURL));
+    recordSourceAddition(indexURL, undefined);
     saveSettings();
     update();
   };

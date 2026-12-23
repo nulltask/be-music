@@ -393,7 +393,12 @@ test('three registered level 12 charts are selectable by package, membership and
   await mockRegistry(page, { subscribed: true, levelTwelve: true });
   await player.open({ 'be-music.lang': 'en' });
   await player.waitFor((state) => state.library.charts === 3, 'three registered charts');
-  for (const path of [['Added from', 'Packages', PACKAGE_NAME], ['Library'], ['Level', '12']]) {
+  for (const path of [
+    ['Added from', 'Packages', PACKAGE_NAME],
+    ['Library'],
+    ['Level', '12'],
+    ['Recent', 'Recently added'],
+  ]) {
     await player.openPath(path);
     const seen = new Set<string>();
     for (let i = 0; i < 3; i++) {

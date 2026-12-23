@@ -99,7 +99,7 @@ export class DropTarget {
         return;
       }
       const folder = await picker;
-      await this.loadFolder(folder);
+      await this.loadFolder(folder, false, undefined, undefined, Date.now());
       await this.rememberLoadedFolders([folder]);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) this.reportFolderError(error);
@@ -354,6 +354,7 @@ export class DropTarget {
     startup = false,
     cached?: { files: BrowserDroppedFile[]; refreshAfter: Promise<void> },
     signal?: AbortSignal,
+    addedAt?: number,
   ): Promise<void> {
     const loaded = this.sessionOf(folder);
     if (!startup) showLoadingOverlay(this.elements);
@@ -375,6 +376,7 @@ export class DropTarget {
         files,
         {
           startup,
+          addedAt,
           readFiles: (signal) => loaded.read(undefined, signal),
           chartKeys: loaded,
           ...(cached === undefined
@@ -578,6 +580,7 @@ export class DropTarget {
       const names = new Set(handles.map((handle) => handle.name));
       const sessions = names.size === handles.length ? handles.map((handle) => this.sessionOf(handle)) : [];
       await this.processIncomingFiles(files, {
+        addedAt: Date.now(),
         ...(entries.length > 0 ? { entries } : {}),
         ...(isFolderDrop && this.elements.shell.classList.contains('drop-prompt-open')
           ? {
