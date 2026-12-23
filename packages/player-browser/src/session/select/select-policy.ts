@@ -301,16 +301,21 @@ export class KeyPositions {
           ...state.path.map((folder, depth) => {
             const siblings = depth ? state.path[depth - 1]?.folders : library && libraryRootFolders(library);
             if (!siblings?.some((other) => other !== folder && other.label === folder.label)) return folder.label;
-            // Preserve legacy paths unless siblings share a name. Prefer a provider or content ID over row order.
-            return [
-              folder.label,
-              folder.kind,
-              folder.moreId ??
-                folder.courses?.[0]?.id ??
-                folder.charts[0]?.id ??
-                folder.descendantCharts?.[0]?.id ??
-                siblings.indexOf(folder),
-            ];
+            // A shared first chart is common in overlapping packages. Use the sibling occurrence only
+            // when a provider, kind and content anchor still cannot distinguish two rows.
+            const anchor = (item: LibraryFolder) => {
+              if (item.moreId) return item.moreId;
+              const rows = item.courses ?? item.descendantCharts ?? item.charts;
+              return JSON.stringify([rows[0]?.id, rows.at(-1)?.id]);
+            };
+            const id = anchor(folder);
+            let occurrence = 0;
+            for (const sibling of siblings) {
+              if (sibling === folder) break;
+              if (sibling.label === folder.label && sibling.kind === folder.kind && anchor(sibling) === id)
+                occurrence++;
+            }
+            return [folder.label, folder.kind, id, occurrence];
           }),
         ])
       : state.list.keysFilter;
