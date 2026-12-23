@@ -1,3 +1,4 @@
+import { AROUND_ROWS, chartsAround } from './charts-around.ts';
 import {
   firstReplaySlot,
   replacesThemeSystemSound,
@@ -107,20 +108,7 @@ export const RANKING_HOLD_MS = 300;
 /** How long the panel key is held for the panel to show only while it is (LR2's), rather than stay open. */
 export const PANEL_HOLD_MS = 300;
 
-/** How many rows either side of the cursor `on.around` reports: a screen's rows and another screen's past its edge. */
-export const AROUND_ROWS = 30;
-
-/** The charts on the rows of `entries` within `rows` of `cursor`, the nearest first. */
-export function chartsAround(entries: readonly LibraryEntry[], cursor: number, rows: number): LibraryChart[] {
-  const charts: LibraryChart[] = [];
-  for (let distance = 0; distance <= rows; distance += 1) {
-    for (const index of distance === 0 ? [cursor] : [cursor + distance, cursor - distance]) {
-      const entry = entries[index];
-      if (entry?.kind === 'chart') charts.push(entry.chart);
-    }
-  }
-  return charts;
-}
+export { AROUND_ROWS, chartsAround } from './charts-around.ts';
 
 export interface SelectSessionEvents {
   /**
@@ -633,6 +621,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       {
         panel: this.panel,
         readTextOpen: this.readText !== undefined,
+        browse: this.browse,
         categories: this.policy.layout === 'categories',
         doublePlayFilter: this.playOptions.keysFilter === 'KEYS_10' || this.playOptions.keysFilter === 'KEYS_14',
       },
@@ -717,6 +706,15 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         if (this.options.on.maniaOptions === undefined) return false;
         this.options.on.maniaOptions();
         return true;
+      case 'category': {
+        const saved = this.keyPositions.category(this.browseLibrary, this.browse, action.step);
+        if (saved) {
+          this.restorePosition(saved, true);
+          this.applyFolderSort();
+          this.changed();
+        }
+        return true;
+      }
       case 'toggle-courses': {
         if (this.policy.layout !== 'categories' || this.browse.searchText) return false;
         const position = this.keyPositions.toggle(this.browseLibrary, this.browse);
@@ -1314,10 +1312,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.changed();
   }
 
-  /**
-   * Shapes the list by the play options' sort and filters, when they changed, under a policy that keeps them there:
-   * the cursor stays on the bar it was on while it is still listed, else on its row, clamped.
-   */
+  /** Apply list options while keeping the focused entry or its nearest surviving row. */
   private syncListOptions(notify = true): void {
     if (this.policy.listOptions !== 'play-options') return;
     const previous = this.browse.list;

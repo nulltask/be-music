@@ -44,6 +44,8 @@ export interface FolderFilter {
   readonly playableOnly: boolean;
   readonly lamp?: ClearLamp;
   readonly djLevel?: ____RankLabel | undefined;
+  readonly minLevel?: number;
+  readonly maxLevel?: number;
   readonly minBPM?: number;
   readonly maxBPM?: number;
   readonly minNotes?: number;
@@ -209,7 +211,14 @@ function filterFolder(
           return false;
       }
     }
+    const level =
+      typeof chart.playLevel === 'string'
+        ? chart.playLevel.trim()
+          ? Number(chart.playLevel)
+          : undefined
+        : chart.playLevel;
     const matches =
+      within(level, filter.minLevel, filter.maxLevel) &&
       within(chart.catalogStats?.bpm?.initial ?? chart.bpm, filter.minBPM, filter.maxBPM) &&
       within(
         chart.catalogStats?.noteCount ?? (chart.totalNotes > 0 || !chart.availability ? chart.totalNotes : undefined),
@@ -572,6 +581,8 @@ export function reduceBrowse(library: Library, state: BrowseState, command: Brow
           filter.playableOnly ||
           filter.lamp ||
           filter.djLevel ||
+          filter.minLevel !== undefined ||
+          filter.maxLevel !== undefined ||
           filter.minBPM !== undefined ||
           filter.maxBPM !== undefined ||
           filter.minNotes !== undefined ||
