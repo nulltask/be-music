@@ -219,3 +219,33 @@ it('cycles through generic counts in the loaded library once each and drops them
   expect(positions.nextFilter(library, 'ALL', -1)).toBe('KEYS_70');
   expect(positions.nextFilter(makeCollection([]), 'KEYS_48', 1)).toBe('ALL');
 });
+
+it('separates sibling folders with identical labels after reordering', () => {
+  const positions = new KeyPositions();
+  const a = makeCourseFolder('Dan', [makeCourse('A')]);
+  const b = makeCourseFolder('Dan', [makeCourse('B')]);
+  const state = { ...createBrowseState(), path: [a] };
+  const other = { ...state, path: [b] };
+  const library = { charts: [], rootFolders: [a, b] };
+  positions.rememberSort(state, 'TITLE', library);
+  positions.rememberSort(other, 'LEVEL', library);
+  const restored = new KeyPositions(undefined, positions.snapshot().folderSorts);
+  library.rootFolders.reverse();
+  expect(restored.folderSort(other, library)).toBe('LEVEL');
+  expect(restored.folderSort(state, library)).toBe('TITLE');
+});
+
+it('isolates same-name packages even if both start with the same chart', () => {
+  const shared = makeChart('shared', 'pack');
+  const a = { label: 'Pack', charts: [shared, makeChart('a', 'pack')] };
+  const b = { label: 'Pack', charts: [shared, makeChart('b', 'pack')] };
+  const library = { charts: [], rootFolders: [a, b] };
+  const first = { ...createBrowseState(), path: [a] };
+  const second = { ...first, path: [b] };
+  const positions = new KeyPositions();
+  positions.rememberSort(first, 'TITLE', library);
+  positions.rememberSort(second, 'ARTIST', library);
+  library.rootFolders.reverse();
+  expect(positions.folderSort(first, library)).toBe('TITLE');
+  expect(positions.folderSort(second, library)).toBe('ARTIST');
+});
