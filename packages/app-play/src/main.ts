@@ -53,6 +53,7 @@ configureBGAVideoWorkers({
 });
 // Loudness normalization measures a chart's mix once and keeps the result in IndexedDB.
 configureLoudnessMeasurementStore(createIndexedDBLoudnessStore());
+window.addEventListener('online', () => void optionSettingsSync.retryFavorites());
 window.addEventListener('pagehide', (event) => {
   void optionSettingsSync.flush();
   if (!event.persisted) disposeBrowserWorkers();
