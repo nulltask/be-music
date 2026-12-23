@@ -874,7 +874,7 @@ export class LibraryService {
         routes: this.registryRoutes,
         ...this.kept.sources(),
         recentCourses,
-        outside: this.membership.outside(),
+        ...this.membership.selection(this.collection.charts, this.chartLoads),
         explore: this.explore.sources(),
         rivals: this.rivals.folders(),
         overtaken: this.rivals.overtaken(),
@@ -1168,6 +1168,7 @@ export class LibraryService {
             });
             downloads.push(release);
             files.push(...release.files);
+            this.membership.noteRelease(undefined, release);
             this.registryLibraryReleases.add(releaseKey);
             this.registryRoutes.setFolder(releaseKey, release.folder);
             this.legacyRegistryChartPaths.set(
@@ -1183,17 +1184,16 @@ export class LibraryService {
         routes.set(releaseKey, [...(routes.get(releaseKey) ?? []), route]);
       }
     }
-    this.membership.list(catalogs);
     this.registryRoutes.setSubscribed(routes);
     const changed = this.catalogCharts.replace(remote);
     this.collection = this.catalogCharts.withCollection(this.collection);
     for (const source of external.filter((item) => item.kind === 'manifest')) {
       if (this.registryLibraryReleases.has(source.url)) continue;
       try {
-        // The release's files come through the same fetcher, so only the manifest parser's size limit applies here.
         const release = await readRegistryReleaseFiles(source.url, { signal });
         downloads.push(release);
         files.push(...release.files);
+        this.membership.noteRelease(source.url, release);
         this.registryLibraryReleases.add(source.url);
         this.registryRoutes.addLinked(release);
       } catch (error) {
@@ -1201,6 +1201,7 @@ export class LibraryService {
         dropLog.warn(`Library: ${source.url} could not be read`, error);
       }
     }
+    this.membership.list(catalogs);
     const relisted = this.registryRoutes.compose();
     if (files.length === 0) {
       // A subscription added or removed moves releases already loaded between the Registry's folders.
@@ -1478,8 +1479,7 @@ export class LibraryService {
     if (cached) return;
     this.applyChartSettings();
     await this.refreshCourseFolders(signal);
-    // Suppress the "0 charts loaded" reading — that text reads like a parse error to the user. The post-load status
-    // text is set by `processIncomingFiles` once both theme + songs land, so a mid-flight transient is plenty.
+    // Keep the transient startup message until at least one chart loads.
     if (this.collection.charts.length > 0) {
       this.setStatus(describeChartCollection(this.collection));
     }

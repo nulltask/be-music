@@ -1,3 +1,6 @@
+import { optionSettingsSync } from '../option-settings-sync.ts';
+import { LibraryMembership } from './library-membership.ts';
+import type { LibraryCatalogEntries } from './registry-library.ts';
 import { playerText } from '../player-copy.ts';
 import {
   buildLibraryCategories,
@@ -389,4 +392,91 @@ describe('linkContextPath', () => {
     expect(linkContextPath({ kind: 'table', id: 't' }, names, copy)).toBeUndefined();
     expect(linkContextPath(undefined, names, copy)).toBeUndefined();
   });
+});
+
+test('folder-only servers remain in Sources but not Library or Level, and can be restored', async () => {
+  const url = 'https://songs.example.com/index.json';
+  const modes = vi.spyOn(optionSettingsSync, 'folderOnlySourceURLs', 'get').mockReturnValue([url]);
+  try {
+    const relist = vi.fn();
+    const membership = new LibraryMembership(relist);
+    const server = chart('online', 'Server/Song', {
+      sourceId: 'remote',
+      bemuseServer: true,
+      playLevel: 12,
+      title: 'remote',
+    });
+    const local = chart('local', 'Server/Song', { sourceId: 'disk', playLevel: 12, title: 'local' });
+    const charts = [server, local];
+    const loads = [{ bemuseURL: url, sourceIds: ['remote'] }];
+    const { outside } = membership.selection(charts, loads);
+    expect([...outside]).toEqual(['online']);
+    const sources = await sourceFolders(charts, [], copy);
+    const input = { charts, sources, trialChartIds: outside, favorites: { music: [], charts: [] } };
+    expect(buildLibrarySearchSections(input).external).toContain(server);
+    const categories = buildLibraryCategories(input);
+    expect(categories.find((folder) => folder.kind === 'library')?.charts).toEqual([local]);
+    expect(categories.find((folder) => folder.kind === 'level')?.folders?.flatMap((folder) => folder.charts)).toEqual([
+      local,
+    ]);
+    modes.mockReturnValue([]);
+    membership.refreshSourceModes();
+    expect(relist).toHaveBeenCalledOnce();
+    expect(membership.selection(charts, loads).outside.size).toBe(0);
+  } finally {
+    modes.mockRestore();
+  }
+});
+
+test('external catalogs keep their own folder and respect independent reasons for the same release', () => {
+  const url = 'https://songs.example.com/catalog.json';
+  const issuer = 'https://songs.example.com';
+  const modes = vi.spyOn(optionSettingsSync, 'folderOnlySourceURLs', 'get').mockReturnValue([url]);
+  try {
+    const membership = new LibraryMembership(vi.fn());
+    const catalog = {
+      externalURL: url,
+      issuer,
+      name: 'External',
+      source: { type: 'package', name: 'External' },
+      entries: [{ releaseId: 'r', trackId: 't', charts: [{ chartId: 'c' }] }],
+    } as LibraryCatalogEntries;
+    const entry = chart('registry:' + issuer + ':r:c', 'Registry');
+    membership.list([catalog]);
+    expect(membership.selection([entry], [])).toMatchObject({
+      outside: new Set([entry.id]),
+      externalFolders: [{ charts: [entry] }],
+    });
+    membership.list([catalog, { ...catalog, externalURL: undefined, subscription: { type: 'package', id: 'p' } }]);
+    expect(membership.selection([entry], [])).toMatchObject({
+      outside: new Set(),
+      externalFolders: [{ charts: [entry] }],
+    });
+  } finally {
+    modes.mockRestore();
+  }
+});
+
+test('a folder-only manifest keeps its loaded files separate from identical local paths', () => {
+  const url = 'https://songs.example.com/manifest.json';
+  const modes = vi.spyOn(optionSettingsSync, 'folderOnlySourceURLs', 'get').mockReturnValue([url]);
+  try {
+    const membership = new LibraryMembership(vi.fn());
+    const release = {
+      folder: 'R',
+      manifest: { issuer: 'https://songs.example.com', releaseId: 'r', charts: [{ sourcePath: 'a.bms' }] },
+    };
+    membership.noteRelease(url, release);
+    const remote = chart('a', 'R', { sourceId: 'remote' });
+    const local = chart('local', 'R', { sourceId: 'disk', chartPath: remote.chartPath });
+    const loads = [{ registryRows: new Map<string, string>(), sourceIds: ['remote'] }];
+    expect(membership.selection([remote, local], loads)).toMatchObject({
+      outside: new Set(['a']),
+      externalFolders: [{ charts: [remote] }],
+    });
+    membership.noteRelease('https://other.example.com/manifest.json', release);
+    expect(membership.selection([remote, local], loads).outside.size).toBe(0);
+  } finally {
+    modes.mockRestore();
+  }
 });

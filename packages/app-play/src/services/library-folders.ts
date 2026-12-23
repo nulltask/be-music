@@ -85,6 +85,7 @@ export function linkContextPath(
 /** What {@link composeLibraryFolders} lists. */
 export interface LibraryFoldersInput {
   readonly outside?: ReadonlySet<string>;
+  readonly externalFolders?: readonly LibraryFolder[];
   readonly charts: readonly LibraryChart[];
   /** The Bemuse servers' folder labels, listed greyed out before their charts arrive. */
   readonly bemuseServerFolders?: readonly string[];
@@ -149,6 +150,7 @@ export async function composeLibraryFolders(input: LibraryFoldersInput, signal?:
   const members = input.routes.memberByFolder;
   const trialChartIds = triedChartIds(input.charts, input.routes.triedFolders);
   for (const id of input.outside ?? []) trialChartIds.add(id);
+  sources.push(...(input.externalFolders ?? []));
   const registered = input.charts.filter((chart) => isRegistryChart(chart) && !trialChartIds.has(chart.id));
   if (registered.length) sources.push({ label: REGISTRY_RELEASES_FOLDER, charts: registered });
   return {

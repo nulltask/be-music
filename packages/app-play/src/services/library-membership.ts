@@ -1,3 +1,5 @@
+import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import { optionSettingsSync } from '../option-settings-sync.ts';
 import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-owner.ts';
 import { registryOrigin } from '../service-links.ts';
 import { parseRegistryChartRowId, registryChartRowId } from './registry-catalog-charts.ts';
@@ -24,6 +26,86 @@ export class LibraryMembership {
   private readonly direct = new Set<string>();
   private listed = new Set<string>();
   private folderRows = new Set<string>();
+  private sourceModes = new Set(optionSettingsSync.folderOnlySourceURLs);
+  private readonly files = new Map<string, Set<string>>();
+  private readonly manifests = new Map<string, string>();
+  private readonly sourceRows = new Map<string, Set<string>>();
+  private readonly includedReleases = new Set<string>();
+
+  public refreshSourceModes(): void {
+    const next = new Set(optionSettingsSync.folderOnlySourceURLs);
+    if (next.size === this.sourceModes.size && [...next].every((url) => this.sourceModes.has(url))) return;
+    this.sourceModes = next;
+    this.list(this.catalogs);
+    this.relist();
+  }
+
+  // File-backed releases have local row IDs. Bind paths only within Registry loads.
+  public noteRelease(
+    url: string | undefined,
+    release: {
+      folder: string;
+      manifest: { issuer: string; releaseId: string; charts: readonly { sourcePath: string }[] };
+    },
+  ): void {
+    const key = release.manifest.issuer + ':' + release.manifest.releaseId;
+    this.files.set(key, new Set(release.manifest.charts.map((c) => release.folder + '/' + c.sourcePath)));
+    if (url) this.manifests.set(url, key);
+  }
+
+  public selection(
+    charts: readonly LibraryChart[],
+    loads: readonly {
+      bemuseURL?: string;
+      sourceIds: readonly string[];
+      registryRows?: ReadonlyMap<string, string | undefined>;
+    }[],
+  ) {
+    const outside = new Set(this.outside());
+    const externalFolders: LibraryFolder[] = [];
+    if (!this.sourceModes.size) return { outside, externalFolders };
+    const servers = new Set<string>();
+    const downloads = new Set<string>();
+    for (const load of loads)
+      for (const id of load.sourceIds) {
+        if (load.bemuseURL && this.sourceModes.has(load.bemuseURL)) servers.add(id);
+        if (load.registryRows) downloads.add(id);
+      }
+    const byId = new Map<string, LibraryChart>();
+    const byPath = new Map<string, LibraryChart>();
+    for (const chart of charts) {
+      if (servers.has(chart.sourceId)) outside.add(chart.id);
+      if (downloads.has(chart.sourceId)) byPath.set(chart.chartPath, chart);
+      if (this.sourceRows.size) byId.set(chart.id, chart);
+    }
+    const included = new Set(this.includedReleases);
+    const releases = new Map<string, Set<string>>();
+    for (const [url, key] of this.manifests) {
+      if (this.sourceModes.has(url)) releases.set(url, new Set([key]));
+      else included.add(key);
+    }
+    for (const { externalURL, issuer, entries } of this.catalogs) {
+      if (!externalURL || !this.sourceModes.has(externalURL)) continue;
+      releases.set(externalURL, new Set(entries.map((entry) => issuer + ':' + entry.releaseId)));
+    }
+    for (const url of this.sourceModes) {
+      const rows = new Set<LibraryChart>();
+      for (const id of this.sourceRows.get(url) ?? []) {
+        const row = byId.get(id);
+        if (row) rows.add(row);
+      }
+      for (const key of releases.get(url) ?? []) {
+        for (const path of this.files.get(key) ?? []) {
+          const row = byPath.get(path);
+          if (!row) continue;
+          rows.add(row);
+          if (!included.has(key)) outside.add(row.id);
+        }
+      }
+      if (rows.size) externalFolders.push({ label: url, charts: [...rows], ordered: true });
+    }
+    return { outside, externalFolders };
+  }
 
   private readonly owner = currentLibraryOwner();
   private readonly issuer = registryOrigin(globalThis.location?.hostname ?? 'localhost');
@@ -80,15 +162,26 @@ export class LibraryMembership {
     this.direct.clear();
     const included = new Set<string>();
     const folders = new Set<string>();
-    for (const { issuer, entries, subscription } of catalogs) {
-      const rows = subscription && this.folderOnly(subscription) ? folders : included;
-      for (const entry of entries)
+    this.sourceRows.clear();
+    this.includedReleases.clear();
+    const directReleases = new Set<string>();
+    for (const [url, key] of this.manifests) if (!this.sourceModes.has(url)) directReleases.add(key);
+    for (const { issuer, entries, subscription, externalURL } of catalogs) {
+      const source = externalURL && this.sourceModes.has(externalURL) ? new Set<string>() : undefined;
+      if (source && externalURL) this.sourceRows.set(externalURL, source);
+      const rows = source || (subscription && this.folderOnly(subscription)) ? folders : included;
+      for (const entry of entries) {
+        const release = issuer + ':' + entry.releaseId;
+        if (rows === included) this.includedReleases.add(release);
         for (const chart of entry.charts ?? []) {
           const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
-          rows.add(id);
+          source?.add(id);
+          if (directReleases.has(release)) included.add(id);
+          else rows.add(id);
           this.tracks.set(id, 'track:' + issuer + ':' + entry.trackId);
           if (subscription?.type === 'chart' && subscription.id === chart.chartId) this.direct.add(id);
         }
+      }
     }
     for (const id of included) folders.delete(id);
     this.listed = included;

@@ -1,3 +1,4 @@
+import { checkExternalURL } from './services/external-url.ts';
 import {
   libraryKey,
   currentLibraryOwner,
@@ -278,6 +279,8 @@ export interface OptionSettings {
   bemuseServerURLs: string[];
   /** The registered external catalogs and manifests (Options → Library & records). */
   externalSources: ExternalSource[];
+  /** Registered external sources kept out of the everyday library. */
+  folderOnlySourceURLs?: string[];
   /** The favourites marked on the select screen, by chart id: the player's own marks, synced with the settings. */
   favorites: BrowseFavorites;
 }
@@ -307,6 +310,7 @@ const COMPRESSOR_TUNING_KEY = 'be-music.compressor-tuning';
 const SKIN_SETTINGS_KEY = 'be-music.skin-settings';
 
 function removeSources(document: OptionSettingsDocument): void {
+  delete document.settings.folderOnlySourceURLs;
   delete document.settings.externalSources;
   delete document.settings.bemuseServerURLs;
   delete document.settings.courseTableURLs;
@@ -700,6 +704,15 @@ function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<
     const urls = parseStoredBemuseServerURLs(JSON.stringify(raw.bemuseServerURLs));
     if (urls.length > 0 || raw.bemuseServerURLs.length === 0) settings.bemuseServerURLs = urls;
   }
+  if (Array.isArray(raw.folderOnlySourceURLs)) {
+    const urls = new Set<string>();
+    for (const url of raw.folderOnlySourceURLs) {
+      if (typeof url !== 'string') continue;
+      const checked = checkExternalURL(url);
+      if (checked.ok) urls.add(checked.url);
+    }
+    settings.folderOnlySourceURLs = [...urls];
+  }
   if (Array.isArray(raw.externalSources)) settings.externalSources = parseExternalSources(raw.externalSources);
   if (typeof raw.favorites === 'object' && raw.favorites !== null && !Array.isArray(raw.favorites)) {
     settings.favorites = parseStoredFavorites(JSON.stringify(raw.favorites));
@@ -1017,6 +1030,7 @@ export interface OptionSettingsExtras {
   removedDefaultCourseTableURLs: readonly string[];
   bemuseServerURLs: readonly string[];
   externalSources: readonly ExternalSource[];
+  folderOnlySourceURLs?: readonly string[];
   /** The select screen's favourites; `pickSettings` copies them, and leaves them out when there are none. */
   favorites?: BrowseFavorites;
   workerCount: number;
@@ -1209,6 +1223,7 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
     courseTableURLs: [...extras.courseTableURLs],
     removedDefaultCourseTableURLs: [...extras.removedDefaultCourseTableURLs],
     bemuseServerURLs: [...extras.bemuseServerURLs],
+    ...(extras.folderOnlySourceURLs ? { folderOnlySourceURLs: [...extras.folderOnlySourceURLs] } : {}),
     externalSources: extras.externalSources.map((source) => ({ ...source })),
     favorites: extras.favorites,
   };
