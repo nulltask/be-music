@@ -518,3 +518,22 @@ describe('buildLibrarySearchSections', () => {
     expect(withGone.recent).toEqual([gone]);
   });
 });
+
+test('Recently added lists current members by known date without changing play history or ties', () => {
+  const charts = ['a', 'b', 'c', 'd', 'trial', 'unknown'].map((id) => makeChart(id, 'Pack'));
+  const input = { charts, favorites: NO_FAVORITES, recentChartIds: ['trial', 'a'], trialChartIds: new Set(['trial']) };
+  const addedAtByChart = new Map([
+    ['a', 1],
+    ['b', 2],
+    ['c', 2],
+    ['trial', 3],
+    ['unknown', NaN],
+  ]);
+  const recent = buildLibraryCategories({ ...input, addedAtByChart }).find((folder) => folder.kind === 'recent')!;
+  expect(recent.folders?.map((folder) => [folder.label, folder.charts.map((chart) => chart.id)])).toEqual([
+    ['Recently played', ['trial', 'a']],
+    ['Recently added', ['b', 'c', 'a']],
+  ]);
+  expect(recent.folders?.[1]?.ordered).toBe(true);
+  expect(buildLibraryCategories(input).find((folder) => folder.kind === 'recent')?.folders).toHaveLength(1);
+});
