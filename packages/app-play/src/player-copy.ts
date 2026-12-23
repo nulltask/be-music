@@ -160,7 +160,7 @@ const en = {
     addBemuseServer: 'Add server',
     restoreBemuseServers: 'Add default servers',
     removeBemuseServer: (name: string) => `Remove ${name}`,
-    invalidBemuseServerURL: 'Enter the http(s) URL of a Bemuse music server.',
+    invalidBemuseServerURL: 'Enter a public HTTPS URL for the Bemuse music server without credentials or tokens.',
     playableTables:
       'Show only playable charts in difficulty tables for this session (including releases to choose from)',
     localMode:
@@ -803,7 +803,8 @@ const ja: typeof en = {
     addBemuseServer: 'サーバーを追加',
     restoreBemuseServers: '既定のサーバーを追加',
     removeBemuseServer: (name: string) => `${name} の登録を削除`,
-    invalidBemuseServerURL: 'Bemuse 音楽サーバーの http(s) URL を入力してください。',
+    invalidBemuseServerURL:
+      '公開されている Bemuse 音楽サーバーの HTTPS URL を入力してください。認証情報やトークンは含められません。',
     playableTables: '今回は難易度表にプレー可能な譜面だけを表示する（配信版を選べる譜面を含む）',
     localMode:
       'このブラウザではローカルのみ使用する（再読み込み後に反映）。アカウント同期とオンライン機能を停止し、履歴とお気に入りを別に保存します。',

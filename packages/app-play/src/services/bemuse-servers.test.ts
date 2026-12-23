@@ -340,7 +340,7 @@ describe('readBemuseServerFiles with kept copies', () => {
 test('refreshes a saved Bemuse index without credentials and keeps caller cancellation', async () => {
   const controller = new AbortController();
   let sent: RequestInit | undefined;
-  await readBemuseServerFiles('https://index.example/index.json', {
+  await readBemuseServerFiles('https://index.example.com/index.json', {
     useCaches: false,
     signal: controller.signal,
     fetch: async (_url, init) => {
@@ -360,7 +360,7 @@ test('refreshes a saved Bemuse index without credentials and keeps caller cancel
 });
 
 test('rejects an oversized index before caching it and does not retry it through the proxy', async () => {
-  const url = 'https://oversize.example/index.json';
+  const url = 'https://oversize.example.com/index.json';
   const calls: string[] = [];
   const remoteStore = createMemoryRemoteStore();
   await expect(
