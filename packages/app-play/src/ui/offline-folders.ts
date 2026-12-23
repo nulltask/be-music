@@ -119,8 +119,16 @@ export class OfflineFolders {
       const name = (error as Error).name;
       if (job.signal.aborted || name === 'AbortError') return;
       if (name === 'NotAllowedError' || name === 'SecurityError') this.message = 'permission';
-      else if (name === 'NotFoundError') this.message = 'missing';
-      else if (name === 'InvalidCharacterError') this.message = 'unsupportedName';
+      else if (name === 'NotFoundError') {
+        this.message = 'missing';
+        // A browser can evict the whole directory or just one file after the list was drawn.
+        if (item && (action === 'delete' || (action === 'open' && this.cancellable))) {
+          this.cancellable = false;
+          const remaining = await offlineFolders().catch(() => undefined);
+          if (remaining)
+            this.items = remaining.map((copy) => (copy.id === item.id ? { ...copy, incomplete: true } : copy));
+        }
+      } else if (name === 'InvalidCharacterError') this.message = 'unsupportedName';
       else if (name === 'QuotaExceededError') this.message = 'quota';
       else this.message = action === 'open' ? 'invalid' : 'failed';
     } finally {
