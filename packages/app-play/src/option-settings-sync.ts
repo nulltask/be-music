@@ -123,11 +123,7 @@ export class OptionSettingsSync {
       void this.enqueue(async () => {
         if (generation !== this.generation || this.resetting) return;
         if (!(await this.retryReset())) return;
-        const outgoing = this.local() ?? document;
-        const stored = await this.request('PUT', outgoing);
-        if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), outgoing)) {
-          this.apply(stored);
-        }
+        await this.publish(this.local() ?? document);
       });
     return this.queue;
   }
@@ -156,14 +152,10 @@ export class OptionSettingsSync {
         if (generation !== this.generation || this.resetting || !sameDocument(this.local(), local)) return;
         if (remote?.deleted && this.base() && remote.updatedAt !== this.base()?.updatedAt) this.apply(remote);
         else if (remote && local && !remote.deleted && this.libraryEditsPending && this.base()) {
-          const stored = await this.request('PUT', local);
-          if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), local))
-            this.apply(stored);
+          await this.publish(local);
         } else if (remote && (!local || remote.updatedAt > local.updatedAt)) this.apply(remote);
         else if (local && (!remote || local.updatedAt > remote.updatedAt)) {
-          const stored = await this.request('PUT', local);
-          if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), local))
-            this.apply(stored);
+          await this.publish(local);
         } else if (remote) this.acknowledge(remote);
       } catch {
         // Offline: the immediate local copy remains authoritative for this visit.
@@ -306,6 +298,47 @@ export class OptionSettingsSync {
       /* Retry again next visit if storage is blocked. */
     }
     return true;
+  }
+
+  private async publish(outgoing: OptionSettingsDocument): Promise<void> {
+    const generation = this.generation;
+    const base = this.base();
+    const stored = await this.request('PUT', outgoing, base);
+    if (!stored || generation !== this.generation || this.resetting) return;
+    const current = this.local();
+    if (sameDocument(current, outgoing)) {
+      this.apply(stored);
+      return;
+    }
+    if (
+      !currentLibraryOwner()?.startsWith('account-') ||
+      stored.deleted ||
+      !current ||
+      current.deleted ||
+      current.updatedAt <= outgoing.updatedAt ||
+      !sameDocument(base, this.base())
+    )
+      return;
+
+    // A second edit can undo the first while its PUT is in flight. Compare it against
+    // the accepted write, including any other browser's changes from a conflict retry.
+    if (!sameDocument(stored, outgoing)) {
+      const favorites = mergeFavoriteEdits(
+        outgoing.settings.favorites ?? emptyFavorites,
+        current.settings.favorites ?? outgoing.settings.favorites ?? emptyFavorites,
+        stored.settings.favorites ?? emptyFavorites,
+      );
+      const edits = mergeSourceEdits(outgoing.settings, current.settings, stored.settings);
+      writeOptionSettings(
+        {
+          ...current,
+          updatedAt: this.nextTimestamp(stored.updatedAt + 1),
+          settings: { ...current.settings, ...edits, favorites },
+        },
+        this.storage,
+      );
+    }
+    this.acknowledge(stored);
   }
 
   private async request(
