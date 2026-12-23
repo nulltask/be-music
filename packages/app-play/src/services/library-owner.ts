@@ -47,3 +47,43 @@ export function libraryKey(key: string): string {
 export function visibleLibraryKey(key: string): boolean {
   return !key.startsWith(OWNER_PREFIX) || (owner !== undefined && key.startsWith(libraryKey('')));
 }
+
+export const OPTION_SETTINGS_STORAGE_KEY = 'be-music.option-settings';
+
+/** Older clients mirrored the last profile's source URLs into shared keys. Never import
+ * those mirrors into another profile. Inspect key names only, not other players' documents. */
+export function mayImportDeviceSources(
+  storage: Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'key' | 'length'>>,
+): boolean {
+  if (owner === UNVERIFIED_OWNER) return false;
+  for (let index = 0; index < (storage.length ?? 0); index++) {
+    const name = storage.key?.(index);
+    if (name?.startsWith(OWNER_PREFIX) && name.endsWith(':' + OPTION_SETTINGS_STORAGE_KEY)) return false;
+  }
+  return true;
+}
+
+export function readSourceSetting(
+  storage: (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'key' | 'length'>>) | undefined,
+  key: string,
+  field: 'externalSources' | 'bemuseServerURLs' | 'courseTableURLs' | 'removedDefaultCourseTableURLs',
+): string | null {
+  if (!storage || owner === UNVERIFIED_OWNER) return null;
+  const raw = storage.getItem(libraryKey(key));
+  if (raw !== null || !owner) return raw;
+  let saved = storage.getItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY));
+  if (saved === null) {
+    if (!mayImportDeviceSources(storage)) return null;
+    const legacy = storage.getItem(key);
+    if (legacy !== null) return legacy;
+    saved = storage.getItem(OPTION_SETTINGS_STORAGE_KEY);
+    if (saved === null) return null;
+  }
+  try {
+    const document = JSON.parse(saved) as { version?: unknown; settings?: Record<string, unknown> };
+    const list = document?.version === 0 ? document.settings?.[field] : undefined;
+    return Array.isArray(list) ? JSON.stringify(list) : null;
+  } catch {
+    return null;
+  }
+}
