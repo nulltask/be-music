@@ -1,3 +1,4 @@
+import { libraryKey, readSourceSetting, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Reading a Bemuse music server: its index (`index.json`, or a single-song `bemuse-song.json`), each song's asset index
 // (`assets/metadata.json`) and the `*.bemuse` chunks the asset index points into. The formats and the rules below follow
 // Bemuse's own loader (docs/bemuse-spec.md). Everything here is pure; the fetching lives in `services/bemuse-servers.ts`.
@@ -509,7 +510,10 @@ export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
  */
 export function readStoredBemuseServerURLs(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): string[] {
   try {
-    return parseStoredBemuseServerURLs(storage?.getItem(BEMUSE_SERVER_URLS_STORAGE_KEY), DEFAULT_BEMUSE_SERVER_URLS);
+    return parseStoredBemuseServerURLs(
+      readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs'),
+      DEFAULT_BEMUSE_SERVER_URLS,
+    );
   } catch {
     return [...DEFAULT_BEMUSE_SERVER_URLS];
   }
@@ -522,7 +526,8 @@ export function storeBemuseServerURLs(
 ): string[] {
   const stored = parseStoredBemuseServerURLs(JSON.stringify(urls));
   try {
-    storage?.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(stored));
+    if (currentLibraryOwner() === UNVERIFIED_OWNER) return stored;
+    storage?.setItem(libraryKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(stored));
   } catch {
     // Private windows / blocked storage: the server still loads for this session.
   }

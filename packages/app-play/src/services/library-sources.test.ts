@@ -1,0 +1,118 @@
+import { afterEach, expect, test } from 'vite-plus/test';
+import { readStoredBemuseServerURLs, storeBemuseServerURLs, BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
+import {
+  readStoredCourseTableURLs,
+  storeCourseTableURLs,
+  COURSE_TABLE_URLS_STORAGE_KEY,
+} from '../course-table-import.ts';
+import {
+  OPTION_SETTINGS_STORAGE_KEY,
+  optionSettingsFromLegacy,
+  readStoredOptionSettings,
+  hasLegacyOptionSettings,
+  writeOptionSettings,
+} from '../option-settings.ts';
+import { clearPlayerSettings } from '../player-storage.ts';
+import { EXTERNAL_SOURCES_STORAGE_KEY, readStoredExternalSources, storeExternalSources } from './external-sources.ts';
+import { libraryKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+
+function memory() {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    key: (i: number) => [...values.keys()][i] ?? null,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  };
+}
+const settings = {
+  externalSources: [{ url: 'https://songs.example.com/catalog.json', kind: 'catalog' as const }],
+  bemuseServerURLs: ['https://songs.example.com/index.json'],
+  courseTableURLs: ['https://songs.example.com/table.json'],
+};
+const doc = { version: 0 as const, updatedAt: 17, settings };
+function read(storage: ReturnType<typeof memory>) {
+  return {
+    externalSources: readStoredExternalSources(storage),
+    bemuseServerURLs: readStoredBemuseServerURLs(storage),
+    courseTableURLs: readStoredCourseTableURLs(storage),
+  };
+}
+afterEach(() => setLibraryOwner(undefined));
+
+test('switching profiles and resetting a guest cannot expose or remove other subscriptions', () => {
+  const storage = memory();
+  setLibraryOwner('account-a');
+  writeOptionSettings(doc, storage);
+  expect(read(storage)).toEqual(settings);
+  for (const owner of ['account-b', 'guest', UNVERIFIED_OWNER]) {
+    setLibraryOwner(owner);
+    expect(JSON.stringify(read(storage))).not.toContain('songs.example.com');
+    expect(JSON.stringify(optionSettingsFromLegacy(storage, 20))).not.toContain('songs.example.com');
+  }
+  setLibraryOwner('guest');
+  storeExternalSources([], storage);
+  storeBemuseServerURLs([], storage);
+  storeCourseTableURLs([], storage);
+  expect(read(storage)).toEqual({ externalSources: [], bemuseServerURLs: [], courseTableURLs: [] });
+  clearPlayerSettings(storage);
+  setLibraryOwner('account-a');
+  expect(read(storage)).toEqual(settings);
+});
+
+test('uses the matching older settings document instead of the last shared source lists', () => {
+  const storage = memory();
+  setLibraryOwner('account-a');
+  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(doc));
+  setLibraryOwner('account-b');
+  const empty = { externalSources: [], bemuseServerURLs: [], courseTableURLs: [] };
+  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify({ ...doc, settings: empty }));
+  storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
+  storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(settings.bemuseServerURLs));
+  storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, JSON.stringify(settings.courseTableURLs));
+  expect(readStoredExternalSources(storage)).toEqual([]);
+  setLibraryOwner('guest');
+  expect(JSON.stringify(read(storage))).not.toContain('songs.example.com');
+  setLibraryOwner('account-a');
+  expect(read(storage)).toEqual(settings);
+});
+
+test('retains original device lists on an upgrade before any profile has saved settings', () => {
+  const storage = memory();
+  storeExternalSources(settings.externalSources, storage);
+  storeBemuseServerURLs(settings.bemuseServerURLs, storage);
+  storeCourseTableURLs(settings.courseTableURLs, storage);
+  setLibraryOwner('account-a');
+  expect(read(storage)).toEqual(settings);
+  writeOptionSettings(optionSettingsFromLegacy(storage, 10), storage);
+  expect(read(storage)).toEqual(settings);
+});
+
+test('only migrates a device settings document before the first profile saves settings', () => {
+  const storage = memory();
+  storage.setItem(OPTION_SETTINGS_STORAGE_KEY, JSON.stringify(doc));
+  setLibraryOwner('account-a');
+  expect(read(storage)).toEqual(settings);
+  expect(readStoredOptionSettings(storage)?.settings).toMatchObject(settings);
+  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(doc));
+  storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
+  setLibraryOwner('guest');
+  expect(hasLegacyOptionSettings(storage)).toBe(false);
+  expect(readStoredOptionSettings(storage)?.settings).toEqual({});
+  expect(storage.getItem(OPTION_SETTINGS_STORAGE_KEY)).toBe(JSON.stringify(doc));
+});
+
+test('a broken profile document never falls back to shared URLs', () => {
+  const storage = memory();
+  storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
+  setLibraryOwner('account-a');
+  storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), '{');
+  expect(optionSettingsFromLegacy(storage, 10).settings.externalSources).toBeUndefined();
+});
