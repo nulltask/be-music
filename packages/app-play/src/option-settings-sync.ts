@@ -84,7 +84,7 @@ export class OptionSettingsSync {
   private clock = 0;
   private generation = 0;
   private resetting = false;
-  private pending: OptionSettingsDocument | undefined;
+  private pending: { fallback?: OptionSettingsDocument } | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<void> = Promise.resolve();
 
@@ -107,7 +107,9 @@ export class OptionSettingsSync {
     const saved = { ...document, updatedAt: this.nextTimestamp(document.updatedAt) };
     writeOptionSettings(saved, this.storage);
     if (currentLibraryOwner() === LOCAL_OWNER) return;
-    this.pending = saved;
+    // Only keep a fallback when browser storage was unavailable. A persisted
+    // document that disappears before publication may have been reset in another tab.
+    this.pending = this.local() ? {} : { fallback: saved };
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 300);
   }
@@ -116,14 +118,18 @@ export class OptionSettingsSync {
   public flush(): Promise<void> {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
-    const document = this.pending;
+    const pending = this.pending;
     this.pending = undefined;
     const generation = this.generation;
-    if (document)
+    if (pending)
       void this.enqueue(async () => {
         if (generation !== this.generation || this.resetting) return;
-        if (!(await this.retryReset())) return;
-        await this.publish(this.local() ?? document);
+        const reset = this.resetPending();
+        if (!(await this.retryReset(reset)) || generation !== this.generation || this.resetting) return;
+        const local = this.local();
+        if (reset && (!local || local.updatedAt <= reset.updatedAt)) return;
+        const outgoing = local ?? pending.fallback;
+        if (outgoing) await this.publish(outgoing);
       });
     return this.queue;
   }
@@ -132,7 +138,8 @@ export class OptionSettingsSync {
   public async reconcile(): Promise<void> {
     if (currentLibraryOwner() === UNVERIFIED_OWNER || currentLibraryOwner() === LOCAL_OWNER) return;
     await this.enqueue(async () => {
-      if (this.resetting || !(await this.retryReset())) return;
+      if (this.resetting) return;
+      if (!(await this.retryReset()) || this.resetting) return;
       let local = this.local();
       if (!local && hasLegacyOptionSettings(this.storage)) {
         local = optionSettingsFromLegacy(this.storage, this.nextTimestamp(this.now()));
@@ -235,7 +242,19 @@ export class OptionSettingsSync {
   }
 
   public retryLibraryEdits(): Promise<void> {
-    if (!this.resetting && this.libraryEditsPending) this.pending ??= this.local();
+    if (this.pending) return this.flush();
+    const reset = this.resetPending();
+    if (reset && !this.resetting) {
+      // Boot may also have been offline. Recheck inside the queue so repeated online
+      // events cannot send the same reset again after it has been acknowledged.
+      return this.enqueue(async () => {
+        if (this.resetting || !sameDocument(this.resetPending(), reset)) return;
+        if (!(await this.retryReset(reset)) || this.resetting) return;
+        const local = this.local();
+        if (local && local.updatedAt > reset.updatedAt) await this.publish(local);
+      });
+    }
+    if (!this.resetting && this.libraryEditsPending) this.pending = {};
     return this.flush();
   }
 
@@ -284,7 +303,9 @@ export class OptionSettingsSync {
   private async retryReset(document = this.resetPending()): Promise<boolean> {
     if (!document) return true;
     const stored = await this.request('DELETE', document);
-    if (!stored?.deleted) return false;
+    // A different tab may have reset again while the request was in flight.
+    // Do not revive a queued save or advance the checkpoint past that reset.
+    if (!stored?.deleted || !sameDocument(this.resetPending(), document)) return false;
     this.acknowledge(stored);
     const local = this.local();
     if (local && local.updatedAt > document.updatedAt) {
