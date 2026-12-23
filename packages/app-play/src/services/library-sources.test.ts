@@ -1,9 +1,11 @@
+import { OptionSettingsSync } from '../option-settings-sync.ts';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { readStoredBemuseServerURLs, storeBemuseServerURLs, BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import {
   readStoredCourseTableURLs,
   storeCourseTableURLs,
   COURSE_TABLE_URLS_STORAGE_KEY,
+  DEFAULT_COURSE_TABLE_URLS,
 } from '../course-table-import.ts';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
@@ -115,4 +117,34 @@ test('a broken profile document never falls back to shared URLs', () => {
   setLibraryOwner('account-a');
   storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), '{');
   expect(optionSettingsFromLegacy(storage, 10).settings.externalSources).toBeUndefined();
+});
+
+test('a newer list from an older client restores tables previously removed on this device', async () => {
+  const storage = memory();
+  setLibraryOwner('account-a');
+  storeCourseTableURLs([], storage);
+  writeOptionSettings(optionSettingsFromLegacy(storage, 10), storage);
+  expect(readStoredCourseTableURLs(storage)).toEqual([]);
+  const restored = DEFAULT_COURSE_TABLE_URLS.slice(0, 1);
+  const sync = new OptionSettingsSync({
+    storage,
+    fetch: async () => Response.json({ ...doc, settings: { courseTableURLs: restored } }),
+  });
+  await sync.reconcile();
+  expect(readStoredOptionSettings(storage)?.settings.courseTableURLs).toEqual(restored);
+  expect(readStoredCourseTableURLs(storage)).toEqual(restored);
+});
+
+test('only a replacement list supersedes the saved removal of all default tables', () => {
+  const storage = memory();
+  setLibraryOwner('account-a');
+  writeOptionSettings(
+    { ...doc, settings: { courseTableURLs: [], removedDefaultCourseTableURLs: [...DEFAULT_COURSE_TABLE_URLS] } },
+    storage,
+  );
+  expect(readStoredCourseTableURLs(storage)).toEqual([]);
+  writeOptionSettings({ ...doc, settings: { externalSources: [] } }, storage);
+  expect(readStoredCourseTableURLs(storage)).toEqual([]);
+  writeOptionSettings({ ...doc, settings: { courseTableURLs: [] } }, storage);
+  expect(readStoredCourseTableURLs(storage)).toEqual(DEFAULT_COURSE_TABLE_URLS);
 });

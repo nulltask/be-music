@@ -1262,10 +1262,12 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
     }
     if (settings.courseTableURLs)
       storage.setItem(libraryKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(settings.courseTableURLs));
-    if (settings.removedDefaultCourseTableURLs) {
+    // Older clients send the table list without removal metadata. The previous list's
+    // removals must not hide tables restored by the incoming list.
+    if (settings.courseTableURLs || settings.removedDefaultCourseTableURLs) {
       storage.setItem(
         libraryKey(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
-        JSON.stringify(settings.removedDefaultCourseTableURLs),
+        JSON.stringify(settings.removedDefaultCourseTableURLs ?? []),
       );
     }
     if (settings.bemuseServerURLs)
