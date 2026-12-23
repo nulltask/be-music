@@ -437,3 +437,74 @@ test.each([
     }
   },
 );
+
+test.each([false, true])('retries a pending reset on reconnect with post-reset settings %s', async (edit) => {
+  setLibraryOwner('account-a');
+  try {
+    const storage = memory();
+    const offline = async () => {
+      throw new Error('offline');
+    };
+    await new OptionSettingsSync({ storage, fetch: offline, now: () => 30 }).reset();
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(offline)
+      .mockImplementation(async (_url, init) => result(JSON.parse(init?.body as string)));
+    const next = new OptionSettingsSync({ storage, fetch: doFetch });
+    if (edit) {
+      next.save(doc(31, 'EASY'));
+      await next.flush();
+    } else await next.reconcile();
+    await Promise.all([next.retryLibraryEdits(), next.retryLibraryEdits()]);
+    expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(
+      edit ? ['DELETE', 'DELETE', 'PUT'] : ['DELETE', 'DELETE'],
+    );
+    expect(readStoredOptionSettings(storage)?.settings.gauge).toBe(edit ? 'EASY' : undefined);
+  } finally {
+    setLibraryOwner(undefined);
+  }
+});
+
+test('a late reset acknowledgement cannot publish edits superseded by another tab reset', async () => {
+  const storage = memory();
+  const reset = (updatedAt: number) => JSON.stringify({ version: 0, updatedAt, settings: {}, deleted: true });
+  storage.setItem(RESET_PENDING_KEY, reset(30));
+  const doFetch = vi.fn<typeof fetch>(async (_url, init) => {
+    storage.removeItem(OPTION_SETTINGS_STORAGE_KEY);
+    storage.setItem(RESET_PENDING_KEY, reset(50));
+    return result(JSON.parse(init?.body as string));
+  });
+  const sync = new OptionSettingsSync({ storage, fetch: doFetch });
+  sync.save(doc(40));
+  await sync.flush();
+  expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(['DELETE']);
+  expect(storage.getItem(RESET_PENDING_KEY)).toBe(reset(50));
+});
+
+test.each([true, false])('a queued save cannot restore another tab’s reset (offline %s)', async (offline) => {
+  const storage = memory();
+  const doFetch = vi.fn<typeof fetch>(async (_url, init) => result(JSON.parse(init?.body as string)));
+  const sync = new OptionSettingsSync({ storage, fetch: doFetch });
+  sync.save(doc(20));
+  await new OptionSettingsSync({
+    storage,
+    now: () => 30,
+    fetch: async (_url, init) =>
+      offline ? new Response(null, { status: 503 }) : result(JSON.parse(init?.body as string)),
+  }).reset();
+  await sync.retryLibraryEdits();
+  expect(doFetch.mock.calls.map(([, init]) => init?.method)).toEqual(offline ? ['DELETE'] : []);
+  expect(readStoredOptionSettings(storage)).toBeUndefined();
+});
+
+test('still sends the in-memory edit when browser storage blocks writes', async () => {
+  const storage = memory();
+  storage.setItem = () => {
+    throw new Error('blocked');
+  };
+  const doFetch = vi.fn<typeof fetch>(async (_url, init) => result(JSON.parse(init?.body as string)));
+  const sync = new OptionSettingsSync({ storage, fetch: doFetch });
+  sync.save(doc(20));
+  await sync.flush();
+  expect(JSON.parse(doFetch.mock.calls[0]![1]!.body as string)).toEqual(doc(20));
+});
