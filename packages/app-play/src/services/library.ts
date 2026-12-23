@@ -464,7 +464,7 @@ export class LibraryService {
       );
       files.push(...sorted.expandedFiles);
       if (sorted.chartArchives.length > 0) {
-        await this.loadCharts(sorted.chartArchives, {}, signal);
+        await this.loadCharts(sorted.chartArchives, { addedAt: origin.addedAt }, signal);
         if (files.length === 0) {
           await showLibrary();
           if (this.collection.charts.length > 0) this.setStatus(describeChartCollection(this.collection));
@@ -643,7 +643,7 @@ export class LibraryService {
    * to the song collection whole, another archive is expanded, and replays start once the archives are listed.
    */
   public async loadPickedFiles(files: File[]): Promise<void> {
-    await this.processIncomingFiles(files);
+    await this.processIncomingFiles(files, { addedAt: Date.now() });
   }
 
   /** Reads dropped `header.json` files that are difficulty-table headers into `courseGroups`; returns the ones read. */

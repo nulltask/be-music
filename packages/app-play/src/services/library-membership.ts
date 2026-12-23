@@ -1,3 +1,4 @@
+import { sourceAddedAt } from './source-additions.ts';
 import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
 import { optionSettingsSync } from '../option-settings-sync.ts';
 import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-owner.ts';
@@ -30,6 +31,8 @@ export class LibraryMembership {
   private readonly files = new Map<string, Set<string>>();
   private readonly manifests = new Map<string, string>();
   private readonly sourceRows = new Map<string, Set<string>>();
+  private readonly added = new Map<string, number>();
+  private readonly releaseDates = new Map<string, number>();
   private readonly includedReleases = new Set<string>();
 
   public refreshSourceModes(): void {
@@ -56,6 +59,7 @@ export class LibraryMembership {
   public selection(
     charts: readonly LibraryChart[],
     loads: readonly {
+      addedAt?: number;
       bemuseURL?: string;
       sourceIds: readonly string[];
       registryRows?: ReadonlyMap<string, string | undefined>;
@@ -63,20 +67,35 @@ export class LibraryMembership {
   ) {
     const outside = new Set(this.outside());
     const externalFolders: LibraryFolder[] = [];
-    if (!this.sourceModes.size) return { outside, externalFolders };
+
+    const addedSources = new Map<string, number>();
     const servers = new Set<string>();
     const downloads = new Set<string>();
-    for (const load of loads)
+    for (const load of loads) {
+      const date = load.bemuseURL ? sourceAddedAt(load.bemuseURL) : load.addedAt;
       for (const id of load.sourceIds) {
+        if (date !== undefined) addedSources.set(id, date);
         if (load.bemuseURL && this.sourceModes.has(load.bemuseURL)) servers.add(id);
         if (load.registryRows) downloads.add(id);
       }
+    }
+    if (!this.sourceModes.size && !addedSources.size && !this.files.size)
+      return { outside, externalFolders, addedAtByChart: this.added };
+    const addedAtByChart = new Map(this.added);
     const byId = new Map<string, LibraryChart>();
     const byPath = new Map<string, LibraryChart>();
     for (const chart of charts) {
+      const date = addedSources.get(chart.sourceId);
+      if (date !== undefined) addedAtByChart.set(chart.id, date);
       if (servers.has(chart.sourceId)) outside.add(chart.id);
       if (downloads.has(chart.sourceId)) byPath.set(chart.chartPath, chart);
       if (this.sourceRows.size) byId.set(chart.id, chart);
+    }
+    for (const [release, date] of this.releaseDates) {
+      for (const path of this.files.get(release) ?? []) {
+        const row = byPath.get(path);
+        if (row) addedAtByChart.set(row.id, Math.max(date, addedAtByChart.get(row.id) ?? 0));
+      }
     }
     const included = new Set(this.includedReleases);
     const releases = new Map<string, Set<string>>();
@@ -104,7 +123,7 @@ export class LibraryMembership {
       }
       if (rows.size) externalFolders.push({ label: url, charts: [...rows], ordered: true });
     }
-    return { outside, externalFolders };
+    return { outside, externalFolders, addedAtByChart };
   }
 
   private readonly owner = currentLibraryOwner();
@@ -164,17 +183,31 @@ export class LibraryMembership {
     const folders = new Set<string>();
     this.sourceRows.clear();
     this.includedReleases.clear();
+    this.added.clear();
+    this.releaseDates.clear();
     const directReleases = new Set<string>();
-    for (const [url, key] of this.manifests) if (!this.sourceModes.has(url)) directReleases.add(key);
-    for (const { issuer, entries, subscription, externalURL } of catalogs) {
+    for (const [url, key] of this.manifests)
+      if (!this.sourceModes.has(url)) {
+        directReleases.add(key);
+        const date = sourceAddedAt(url);
+        if (date) this.releaseDates.set(key, Math.max(date, this.releaseDates.get(key) ?? 0));
+      }
+    for (const { issuer, entries, subscription, externalURL, subscribedAt } of catalogs) {
       const source = externalURL && this.sourceModes.has(externalURL) ? new Set<string>() : undefined;
       if (source && externalURL) this.sourceRows.set(externalURL, source);
       const rows = source || (subscription && this.folderOnly(subscription)) ? folders : included;
+      const date = externalURL ? sourceAddedAt(externalURL) : subscribedAt ? Date.parse(subscribedAt) : undefined;
       for (const entry of entries) {
         const release = issuer + ':' + entry.releaseId;
-        if (rows === included) this.includedReleases.add(release);
+        if (rows === included) {
+          this.includedReleases.add(release);
+          if (date && Number.isFinite(date))
+            this.releaseDates.set(release, Math.max(date, this.releaseDates.get(release) ?? 0));
+        }
         for (const chart of entry.charts ?? []) {
           const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
+          if (rows === included && date && Number.isFinite(date))
+            this.added.set(id, Math.max(date, this.added.get(id) ?? 0));
           source?.add(id);
           if (directReleases.has(release)) included.add(id);
           else rows.add(id);

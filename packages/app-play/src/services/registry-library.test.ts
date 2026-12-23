@@ -463,6 +463,7 @@ describe('readLibraryCatalogs', () => {
       fetch: async () => json(page([entry(1)], 1)),
       externalFetch: async () => json(page([entry(2)], 1)),
     });
+    expect(catalogs.map((item) => item.subscribedAt)).toEqual([subscription.subscribedAt, undefined]);
     expect(catalogs.map((item) => item.externalURL)).toEqual([undefined, external]);
     expect(catalogs.map(({ name, entries }) => [name, entries[0]?.title])).toEqual([
       ['Ann (added)', 'Song 1'],

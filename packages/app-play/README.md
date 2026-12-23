@@ -28,6 +28,8 @@ In **Options → Catalogs**, you can limit difficulty tables to playable charts 
 
 Recent charts and courses are separate for each account and the browser’s guest. The player keeps the old shared history without displaying it. See [ADR 0066](../../docs/adr/0066-library-owner.md).
 
+**Recent → Recently added** lists current library charts by the newest known registration date. It uses Registry subscription dates, external source registrations on this browser and explicit local imports in this session. A restored folder without a recorded date stays out of the list. Playing a chart does not change its registration date.
+
 Under **Records → Packages**, choose a package, lamp and level. For example, **NO PLAY → 12** lists unplayed level 12 charts. Each chart shows how many charts you have played in that package out of the total included in the library. Under **Added from → Folders and servers**, **Local** groups charts by their top folder. **By directory** preserves subfolders and relative paths. A dot (`.`) lists files directly inside a directory that also contains subfolders.
 
 To stop account sync, Registry search and catalog updates, enable **Local only on this browser** under **Options → Library → Catalogs** and reload. Play uses separate history and favorites shared by users of this browser profile in local mode. The setting survives a settings reset. Turn it off and reload to return to your account. The page and its static assets may still load from the network.

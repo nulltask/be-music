@@ -480,3 +480,33 @@ test('a folder-only manifest keeps its loaded files separate from identical loca
     modes.mockRestore();
   }
 });
+
+test('dates only known additions and uses the newest active subscription for a shared chart', () => {
+  const membership = new LibraryMembership(vi.fn());
+  const issuer = 'https://catalog.example.com';
+  const id = 'registry:' + issuer + ':r:c';
+  const catalog = (subscribedAt: string) =>
+    ({
+      issuer,
+      subscribedAt,
+      name: 'Pack',
+      source: { type: 'package', name: 'Pack' },
+      entries: [{ releaseId: 'r', trackId: 't', charts: [{ chartId: 'c' }] }],
+    }) as LibraryCatalogEntries;
+  const older = catalog('2025-02-03T00:00:00Z'),
+    newer = catalog('2025-03-03T00:00:00Z');
+  membership.list([newer, older, catalog('invalid')]);
+  const charts = [
+    chart(id, 'Pack'),
+    chart('local', 'Folder', { sourceId: 'manual' }),
+    chart('restore', 'Folder', { sourceId: 'startup' }),
+  ];
+  const loads = [{ sourceIds: ['manual'], addedAt: 123 }, { sourceIds: ['startup'] }];
+  const dates = membership.selection(charts, loads).addedAtByChart;
+  expect([...dates]).toEqual([
+    [id, Date.parse(newer.subscribedAt!)],
+    ['local', 123],
+  ]);
+  membership.list([older]);
+  expect(membership.selection(charts, loads).addedAtByChart.get(id)).toBe(Date.parse(older.subscribedAt!));
+});

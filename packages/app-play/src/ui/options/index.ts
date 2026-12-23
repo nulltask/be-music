@@ -1,3 +1,4 @@
+import { recordSourceAddition } from '../../services/source-additions.ts';
 // The player's Options dialog: its tabs and folders, the controllers the app reaches after building them, and the locks
 // a play puts on them. The tabs, folders and pages, and where each option goes among them, are `options-layout.json`'s
 // (`layout.ts`); each option is built in a module of its own (`play-options.ts`, `tempo.ts`, …) with the dialog as
@@ -627,7 +628,7 @@ export class OptionsDialog {
     const externalSources = readStoredExternalSources();
     const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     if (mode?.folderOnly) folders.add(mode.url);
-    else if (mode) folders.delete(mode.url);
+    else if (mode && folders.delete(mode.url)) recordSourceAddition(mode.url, Date.now());
     const active = [...bemuseServerURLs, ...externalSources.map((source) => source.url)];
     const document = captureOptionSettings(this.guiState, {
       folderOnlySourceURLs: active.filter((url) => folders.has(url)),
