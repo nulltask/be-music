@@ -176,6 +176,7 @@ export class DOMSelectView
       chartScoreboard: (chart) => records.scoreboard?.(chart),
       entries: frame.entries,
       selectedIndex: frame.cursor,
+      folderMenu: frame.panel === 9,
       folderLabel: frame.browse.path.at(-1)?.label,
       searchQuery: frame.browse.searchText,
       ...(folder && !folder.courses && !folder.folders && !frame.browse.searchText

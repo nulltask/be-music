@@ -44,6 +44,18 @@ function run(library: Library, state: BrowseState, ...commands: BrowseCommand[])
 }
 
 describe('folder filters', () => {
+  test('matches decimal chart levels above 12 without interpreting table labels as numbers', () => {
+    const library: Library = {
+      charts: ['13.5', '★14', '', '14+', '16', '15'].map((level, index) =>
+        makeChart(String(index), 'Pack/x', { playLevel: level }),
+      ),
+    };
+    const filter = { text: '', source: '', playableOnly: false, minLevel: 13.5, maxLevel: 15 };
+    const state = run(library, createBrowseState(), { type: 'open' }, { type: 'folder-filter', filter });
+    expect(labels(browseEntries(library, state))).toEqual(['0', '5']);
+    expect(restoreBrowse(library, captureBrowse(library, state)).state.folderFilter).toEqual(filter);
+  });
+
   test('combines exact clear lamp and DJ level without treating missing records as NO PLAY', () => {
     const library: Library = {
       ...makeLibrary(),

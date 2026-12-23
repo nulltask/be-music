@@ -49,6 +49,8 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
       ['maxBPM', ja ? '初期BPM 上限' : 'Maximum initial BPM'],
       ['minNotes', ja ? 'ノーツ数 下限' : 'Minimum notes'],
       ['maxNotes', ja ? 'ノーツ数 上限' : 'Maximum notes'],
+      ['minLevel', ja ? '譜面レベル 下限' : 'Minimum chart level'],
+      ['maxLevel', ja ? '譜面レベル 上限' : 'Maximum chart level'],
     ] as const;
     const choices = [
       [
@@ -130,7 +132,7 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
                 class="input"
                 type="number"
                 min="0"
-                step=${key.endsWith('BPM') ? 'any' : '1'}
+                step=${key.endsWith('Notes') ? '1' : 'any'}
                 .value=${String(filter[key] ?? '')}
                 @change=${(event: Event) => {
                   const input = event.currentTarget as HTMLInputElement;
@@ -222,6 +224,14 @@ export class BeMusicSelectScreenElement extends FrameElement<BeMusicDOMSelectFra
             </button>
             <p class="muted">${f.folderLabel ?? 'All folders'}</p>
           </div>
+          ${
+            f.folderMenu
+              ? html`<p role="status">
+                  ${this.matches(':lang(ja)') ? '1・7 カテゴリ移動 ／ 6 並び順 ／ SELECT 閉じる' : '1/7 Category · 6 Sort · SELECT Close'}
+                  ${f.folderFilter === undefined ? nothing : this.matches(':lang(ja)') ? ' ／ 2 解除 ／ 3 プレイ可能 ／ 4 ランプ ／ 5 DJレベル' : ' · 2 Reset · 3 Playable · 4 Lamp · 5 DJ level'}
+                </p>`
+              : nothing
+          }
           ${this.folderFilters(f)}
           <details
             class="select-filters"
