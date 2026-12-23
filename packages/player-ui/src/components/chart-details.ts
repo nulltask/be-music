@@ -6,6 +6,7 @@ import {
   type BeMusicDOMSelectFrame,
   type LibraryEntry,
 } from '@be-music/player-skin-sdk';
+import { selectionStatus } from './selection-status.ts';
 import { BeMusicElement } from '../base.ts';
 import { structureStyles } from '../styles/structure.ts';
 
@@ -104,25 +105,35 @@ export class BeMusicChartDetailsElement extends BeMusicElement {
   }
   protected override render(): TemplateResult {
     const entry = this.entry;
-    const playable = !!entry && entry.kind !== 'folder';
+    const ja = this.matches(':lang(ja)');
+    const status =
+      entry &&
+      selectionStatus(
+        entry,
+        ja,
+        entry.kind === 'chart' ? this.bestRecord?.(entry.chart)?.lamp : undefined,
+        entry.kind === 'chart' ? this.scoreboard?.(entry.chart)?.rival?.lamp : undefined,
+      );
+    const details = status?.action === 'details';
+    const playable = status?.action === 'play';
     return html`<aside class="panel" part="panel">
       <div class="heading">
-        <p class="muted kind">${entry?.kind ?? 'Collection'}</p>
-        <h2 part="title">${entry ? browseEntryTitle(entry) : 'No chart selected'}</h2>
+        <p class="muted kind">${status?.kind ?? (ja ? 'コレクション' : 'Collection')}</p>
+        <h2 part="title">${entry ? browseEntryTitle(entry) : ja ? '未選択' : 'No chart selected'}</h2>
         <p class="muted">${entry?.kind === 'chart' ? (entry.chart.artist ?? '') : ''}</p>
       </div>
       <p class="muted">
-        ${entry?.kind === 'chart' ? `Level ${entry.chart.playLevel ?? '—'} · ${entry.chart.bpm ?? '—'} BPM` : entry ? (browseEntryCount(entry) ?? '') : ''}
+        ${[entry?.kind === 'chart' ? `${ja ? 'レベル' : 'Level'} ${entry.chart.playLevel ?? '—'} · ${entry.chart.bpm ?? '—'} BPM` : entry ? browseEntryCount(entry, ja ? 'ja' : 'en') : '', status?.facts, status?.availability].filter(Boolean).join(' · ')}
       </p>
       ${this.renderScoreboard()}
       <div class="actions" part="actions">
         <button
           class="btn"
           data-variant=${playable ? nothing : 'outline'}
-          ?disabled=${this.launching || !playable}
+          ?disabled=${this.launching || (!playable && !details)}
           @click=${() => this.emit('play-request', { autoPlay: false })}
         >
-          Play</button
+          ${details ? (ja ? '詳細' : 'Details') : 'Play'}</button
         ><button
           class="btn"
           data-variant="outline"
@@ -139,7 +150,9 @@ export class BeMusicChartDetailsElement extends BeMusicElement {
           Readme</button
         ><slot name="actions"></slot>
       </div>
-      <p class="muted">Arrow keys to browse · Enter to open · Escape to go back.</p>
+      <p class="muted">
+        ${ja ? '矢印キーで移動 · Enter で開く · Escape で戻る' : 'Arrow keys to browse · Enter to open · Escape to go back.'}
+      </p>
       <slot></slot>
     </aside>`;
   }
