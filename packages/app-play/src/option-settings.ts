@@ -1,4 +1,11 @@
-import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import {
+  libraryKey,
+  currentLibraryOwner,
+  UNVERIFIED_OWNER,
+  OPTION_SETTINGS_STORAGE_KEY,
+  mayImportDeviceSources,
+  readSourceSetting,
+} from './services/library-owner.ts';
 // One document for every Options dialog setting. The browser copy lives in `localStorage`. A copy on the player origin
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
@@ -70,7 +77,7 @@ import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from 
 import type { LaneKeyOverrides } from '@be-music/player-engine/lanes';
 
 /** `localStorage` key of the whole Options dialog document. Reset deletes it with the other `be-music.*` settings. */
-export const OPTION_SETTINGS_STORAGE_KEY = 'be-music.option-settings';
+export { OPTION_SETTINGS_STORAGE_KEY };
 /**
  * The stored document's revision. `0` while the shape is still being defined: it may change incompatibly without the
  * number moving. Any other stamp is unreadable. The worker copy uses the same number. Values are migrated as they are
@@ -299,6 +306,13 @@ const RECORDING_FORMAT_KEY = 'be-music.recording-format';
 const COMPRESSOR_TUNING_KEY = 'be-music.compressor-tuning';
 const SKIN_SETTINGS_KEY = 'be-music.skin-settings';
 
+function removeSources(document: OptionSettingsDocument): void {
+  delete document.settings.externalSources;
+  delete document.settings.bemuseServerURLs;
+  delete document.settings.courseTableURLs;
+  delete document.settings.removedDefaultCourseTableURLs;
+}
+
 const LEGACY_KEYS = [
   VOLUME_KEY,
   PLAY_IN_SILENT_MODE_STORAGE_KEY,
@@ -313,10 +327,6 @@ const LEGACY_KEYS = [
   WORKER_COUNT_STORAGE_KEY,
   COMPRESSOR_TUNING_KEY,
   SKIN_SETTINGS_KEY,
-  COURSE_TABLE_URLS_STORAGE_KEY,
-  REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
-  BEMUSE_SERVER_URLS_STORAGE_KEY,
-  EXTERNAL_SOURCES_STORAGE_KEY,
   FAVORITES_STORAGE_KEY,
 ] as const;
 
@@ -718,6 +728,7 @@ export function readStoredOptionSettings(
     const previous = parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY));
     if (!previous || previous.deleted) return undefined;
     delete previous.settings.favorites;
+    if (!storage || !mayImportDeviceSources(storage)) removeSources(previous);
     return { ...previous, updatedAt: 0 };
   } catch {
     return undefined;
@@ -727,7 +738,14 @@ export function readStoredOptionSettings(
 /** Whether any of the older per-setting keys is present, so the first visit after this change can upload them. */
 export function hasLegacyOptionSettings(storage: Pick<Storage, 'getItem'> | undefined): boolean {
   try {
-    return LEGACY_KEYS.some((key) => storage?.getItem(key) != null);
+    return (
+      LEGACY_KEYS.some((key) => storage?.getItem(key) != null) ||
+      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs') !== null ||
+      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs') !==
+        null ||
+      readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs') !== null ||
+      readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources') !== null
+    );
   } catch {
     return false;
   }
@@ -774,18 +792,22 @@ export function optionSettingsFromLegacy(
   if (tuning != null) settings.compressorTuning = parseCompressorTunings(tuning);
   const skinSettings = parseStoredSkinSettings(storage?.getItem(SKIN_SETTINGS_KEY));
   if (skinSettings.size > 0) settings.skinSettings = Object.fromEntries(skinSettings);
-  if (storage?.getItem(COURSE_TABLE_URLS_STORAGE_KEY) != null) {
-    settings.courseTableURLs = parseStoredCourseTableURLs(storage.getItem(COURSE_TABLE_URLS_STORAGE_KEY));
-  }
-  if (storage?.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY) != null) {
-    settings.removedDefaultCourseTableURLs = parseStoredCourseTableURLs(
-      storage.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
+  if (readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs') != null) {
+    settings.courseTableURLs = parseStoredCourseTableURLs(
+      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs'),
     );
   }
-  if (storage?.getItem(BEMUSE_SERVER_URLS_STORAGE_KEY) != null) {
+  if (
+    readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs') != null
+  ) {
+    settings.removedDefaultCourseTableURLs = parseStoredCourseTableURLs(
+      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs'),
+    );
+  }
+  if (readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs') != null) {
     settings.bemuseServerURLs = readStoredBemuseServerURLs(storage);
   }
-  if (storage?.getItem(EXTERNAL_SOURCES_STORAGE_KEY) != null) {
+  if (readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources') != null) {
     settings.externalSources = readStoredExternalSources(storage);
   }
   if (storage?.getItem(libraryKey(FAVORITES_STORAGE_KEY)) != null) settings.favorites = readStoredFavorites(storage);
@@ -1199,6 +1221,7 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
   if (currentLibraryOwner() === UNVERIFIED_OWNER) {
     document = { ...document, settings: { ...document.settings } };
     delete document.settings.favorites;
+    removeSources(document);
   }
   const { settings } = document;
   try {
@@ -1238,17 +1261,19 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
       storage.setItem(SKIN_SETTINGS_KEY, serializeStoredSkinSettings(new Map(Object.entries(settings.skinSettings))));
     }
     if (settings.courseTableURLs)
-      storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, JSON.stringify(settings.courseTableURLs));
-    if (settings.removedDefaultCourseTableURLs) {
+      storage.setItem(libraryKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(settings.courseTableURLs));
+    // Older clients send the table list without removal metadata. The previous list's
+    // removals must not hide tables restored by the incoming list.
+    if (settings.courseTableURLs || settings.removedDefaultCourseTableURLs) {
       storage.setItem(
-        REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
-        JSON.stringify(settings.removedDefaultCourseTableURLs),
+        libraryKey(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
+        JSON.stringify(settings.removedDefaultCourseTableURLs ?? []),
       );
     }
     if (settings.bemuseServerURLs)
-      storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(settings.bemuseServerURLs));
+      storage.setItem(libraryKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(settings.bemuseServerURLs));
     if (settings.externalSources) {
-      storage.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(settings.externalSources));
+      storage.setItem(libraryKey(EXTERNAL_SOURCES_STORAGE_KEY), JSON.stringify(settings.externalSources));
     }
     if (settings.favorites) storage.setItem(libraryKey(FAVORITES_STORAGE_KEY), JSON.stringify(settings.favorites));
   } catch {

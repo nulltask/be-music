@@ -1,3 +1,4 @@
+import { libraryKey, readSourceSetting, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import { checkExternalURL } from './external-url.ts';
 export { checkExternalURL, isPrivateHost, type ExternalURLProblem } from './external-url.ts';
 // External sources (docs/registry-spec.md §3.5, §6.4): native catalogs and manifests the player reads from other
@@ -86,7 +87,7 @@ export function readStoredExternalSources(
   storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
 ): ExternalSource[] {
   try {
-    const raw = storage?.getItem(EXTERNAL_SOURCES_STORAGE_KEY);
+    const raw = readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources');
     return raw == null ? [] : parseExternalSources(JSON.parse(raw));
   } catch {
     return [];
@@ -100,7 +101,8 @@ export function storeExternalSources(
 ): ExternalSource[] {
   const stored = parseExternalSources(sources);
   try {
-    storage?.setItem(EXTERNAL_SOURCES_STORAGE_KEY, JSON.stringify(stored));
+    if (currentLibraryOwner() === UNVERIFIED_OWNER) return stored;
+    storage?.setItem(libraryKey(EXTERNAL_SOURCES_STORAGE_KEY), JSON.stringify(stored));
   } catch {
     // Private windows / blocked storage: the source still loads for this session.
   }
