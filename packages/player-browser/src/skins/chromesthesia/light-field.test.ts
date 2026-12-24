@@ -26,10 +26,10 @@ describe('resolveLightSize', () => {
   });
 
   it('keeps to the budget, and to the stage’s shape, on a dense screen', () => {
-    const { width, height } = resolveLightSize(854, 480, 3, 1);
-    expect(width * height).toBeLessThan(854 * 480 * 9);
+    const { width, height } = resolveLightSize(854, 480, 4, 1);
+    expect(width * height).toBeLessThan(854 * 480 * 16);
     expect(width / height).toBeCloseTo(854 / 480, 2);
-    const half = resolveLightSize(854, 480, 3, 0.5);
+    const half = resolveLightSize(854, 480, 4, 0.5);
     expect((half.width * half.height) / (width * height)).toBeCloseTo(0.5, 2);
   });
 

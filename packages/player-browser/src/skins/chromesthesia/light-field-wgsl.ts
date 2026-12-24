@@ -108,13 +108,13 @@ fn bell(seed: vec2<f32>) -> vec2<f32> {
 }
 
 fn place(
-  corner: vec2<f32>, home: vec2<f32>, streak: vec2<f32>, radius: f32, given: vec3<f32>, bokeh: f32,
+  corner: vec2<f32>, home: vec2<f32>, streak: vec2<f32>, radius: f32, given: vec3<f32>,
 ) -> PointOut {
   let moved = textureSampleLevel(uFluid, uFluidSampler, home / field.uStage.xy, 0.0);
   let at = home + moved.xy;
   var light = given * (1.0 + 2.4 * moved.z);
   light = mix(light, spectrum(moved.w) * max(light.r, max(light.g, light.b)), clamp(moved.z * 0.55, 0.0, 0.7));
-  let grown = max(radius, field.uStage.w * 0.8);
+  let grown = max(radius, field.uStage.w * 1.1);
   let half_ = length(streak) * 0.5;
   var along = vec2<f32>(1.0, 0.0);
   if (half_ > 0.01) {
@@ -128,7 +128,7 @@ fn place(
   out.position = vec4<f32>((matrix * vec3<f32>(world, 1.0)).xy, 0.0, 1.0);
   out.local = vec2<f32>(corner.x * (grown + half_), corner.y * grown) / grown;
   out.at = world;
-  out.shape = vec2<f32>(half_ / grown, bokeh);
+  out.shape = vec2<f32>(half_ / grown, max(0.0, 1.0 - 1.4 * field.uStage.w / grown));
   out.light = light * share;
   if (max(out.light.r, max(out.light.g, out.light.b)) < 0.0012) {
     out.position = vec4<f32>(2.0, 2.0, 0.0, 1.0);
@@ -138,16 +138,16 @@ fn place(
 
 @fragment
 fn mainFragment(in: PointOut) -> @location(0) vec4<f32> {
-  let d = length(vec2<f32>(max(abs(in.local.x) - in.shape.x, 0.0), in.local.y));
+  let head = clamp(in.local.x / (in.shape.x + 1.0) * 0.5 + 0.5, 0.0, 1.0);
+  let flown = clamp(in.shape.x * 0.5, 0.0, 1.0);
+  let d = length(vec2<f32>(max(abs(in.local.x) - in.shape.x, 0.0), in.local.y / mix(1.0, 0.3 + 0.7 * head, flown)));
   if (d >= 1.0) {
     discard;
   }
-  let glow = max(0.0, exp(-d * d * 4.6) - 0.01);
-  let disc = 0.72 * (1.0 - smoothstep(0.1, 1.0, d));
+  let solid = 1.0 - smoothstep(in.shape.y, 1.0, d);
+  let comet = mix(1.0, 0.08 + 1.5 * pow(head, 2.2), flown);
   let inside = smoothstep(vec2<f32>(0.0), vec2<f32>(10.0), min(in.at - field.uClip.xy, field.uClip.zw - in.at));
-  let along = in.local.x / (in.shape.x + 1.0);
-  let comet = mix(1.0, 0.08 + 1.5 * pow(clamp(along * 0.5 + 0.5, 0.0, 1.0), 2.2), clamp(in.shape.x * 0.5, 0.0, 1.0));
-  return vec4<f32>(in.light * mix(glow, disc, in.shape.y) * comet * inside.x * inside.y, 1.0);
+  return vec4<f32>(in.light * solid * comet * inside.x * inside.y, 1.0);
 }
 `;
 
@@ -156,7 +156,6 @@ ${POINT_WGSL}
 const NEAR: f32 = 26.0;
 const FAR: f32 = 1500.0;
 const FOCAL: f32 = 330.0;
-const FOCUS: f32 = 420.0;
 const FISH: f32 = 340.0;
 
 fn loopAt(school: f32, bearing: f32) -> vec3<f32> {
@@ -191,7 +190,7 @@ fn mainVertex(@location(0) aPosition: vec2<f32>, @location(1) aSeed: vec4<f32>) 
     light = field.uTone.z * (0.12 + 0.55 * pow(hash(w * 13.0), 3.0) + 2.4 * big) * twinkle * (1.0 + 0.8 * field.uDrive.z);
     let warm = step(0.93, hash(w * 17.0));
     hue = mix(field.uTone.x + (hash(w * 5.0) - 0.5) * field.uTone.y, 0.06 + 0.1 * hash(w * 3.0), warm);
-    size = 0.55 + 1.7 * big + 0.45 * hash(w * 29.0);
+    size = 0.5 + 0.8 * big + 0.4 * hash(w * 29.0);
   } else if (s.w < 0.47) {
     let w = (s.w - 0.34) / 0.13;
     let z = 1200.0;
@@ -262,15 +261,10 @@ fn mainVertex(@location(0) aPosition: vec2<f32>, @location(1) aSeed: vec4<f32>) 
   if (longest > 90.0) {
     streak *= 90.0 / longest;
   }
-  let blur = min(9.0, abs(1.0 / world.z - 1.0 / FOCUS) * 620.0) * flown;
-  let sharp = size * (0.55 + 0.5 * min(scale, 3.0));
-  let radius = sharp + blur * step(world.z, FOCUS) + blur * 0.25;
-  var bokeh = smoothstep(2.2, 5.5, radius);
-  light *= pow(sharp / radius, 1.55);
-  bokeh *= 1.0 / (1.0 + 0.08 * longest);
+  let radius = size * (0.6 + 0.42 * min(scale, 2.4));
   light *= (1.0 - smoothstep(0.84, 1.0, depth)) * smoothstep(0.0, 0.045, depth);
   let color = mix(spectrum(hue), vec3<f32>(0.72, 0.82, 1.0), pale);
-  return place(aPosition, at, streak, radius * mix(1.7, 1.0, bokeh), color * light, bokeh);
+  return place(aPosition, at, streak, radius, color * light);
 }
 `;
 
@@ -369,11 +363,8 @@ fn mainVertex(@location(0) aPosition: vec2<f32>, @location(1) aSeed: vec4<f32>) 
   let at = field.uBody.xy + q.xy * field.uBody.z * near;
   let streak = (at - field.uBody.xy) * gone * 0.16;
   let unit = field.uBody.z / 100.0;
-  let sharp = size * unit * 0.62 * near;
-  let radius = sharp + abs(q.z) * unit * 0.85 * near;
-  let bokeh = smoothstep(2.4, 6.0, radius);
-  light *= field.uBody.w * pow(sharp / radius, 1.45) * step(0.2, away) * (0.55 + 0.45 * clamp(near, 0.0, 1.6));
-  return place(aPosition, at, streak, radius * mix(1.8, 1.0, bokeh), spectrum(hue) * light, bokeh);
+  light *= field.uBody.w * step(0.2, away) * (0.55 + 0.45 * clamp(near, 0.0, 1.6));
+  return place(aPosition, at, streak, size * unit * 0.72 * near, spectrum(hue) * light);
 }
 `;
 
@@ -444,14 +435,14 @@ fn mainFragment(in: ScreenOut) -> @location(0) vec4<f32> {
   let band = vec2<f32>(0.89 * p.x + 0.45 * p.y, 0.89 * p.y - 0.45 * p.x) + (warp - 0.5) * 0.22;
   let lane = clouds(band * vec2<f32>(2.1, 5.2) + 9.0);
   let haze = exp(-band.y * band.y * 11.0) * (1.0 - 0.86 * smoothstep(0.44, 0.66, lane));
-  color += mix(spectrum(field.uTone.x), vec3<f32>(0.5, 0.52, 0.66), 0.45) * haze * (0.011 + 0.01 * field.uDrive.w);
+  color += mix(spectrum(field.uTone.x), vec3<f32>(0.5, 0.52, 0.66), 0.45) * haze * (0.007 + 0.005 * field.uDrive.w);
   let cloud = clouds(q * 1.9 + warp * 2.3 + vec2<f32>(-slow * 0.9, slow * 0.5) - field.uFlow.w);
   let body = smoothstep(0.44, 0.88, cloud);
-  color += spectrum(field.uTone.x + (warp.x - 0.5) * 0.9) * body * (0.012 + 0.038 * field.uDrive.w + 0.024 * field.uDrive.x);
+  color += spectrum(field.uTone.x + (warp.x - 0.5) * 0.9) * body * (0.007 + 0.014 * field.uDrive.w + 0.01 * field.uDrive.x);
   color += spectrum(0.02 + 0.3 * warp.y) * smoothstep(0.56, 0.95, warp.y * 0.6 + cloud * 0.55)
-    * (0.007 + 0.05 * field.uDrive.x);
+    * (0.005 + 0.02 * field.uDrive.x);
   let ahead = length(q * vec2<f32>(0.8, 1.1));
-  color += spectrum(field.uTone.x + 0.12) * exp(-ahead * ahead * 9.0) * (0.01 + 0.042 * field.uDrive.w) * field.uVanish.w;
+  color += spectrum(field.uTone.x + 0.12) * exp(-ahead * ahead * 9.0) * (0.004 + 0.014 * field.uDrive.w) * field.uVanish.w;
   return vec4<f32>(color, 1.0);
 }
 `;
@@ -488,9 +479,9 @@ fn mainFragment(in: ScreenOut) -> @location(0) vec4<f32> {
   let moved = textureSampleLevel(uFluid, uFluidSampler, in.uv, 0.0);
   var origin = trail.uVanish.xy / stage;
   origin += (in.uv - origin) * (1.0 - trail.uTrail.z) - moved.xy / stage * trail.uTrail.w;
-  var before = beforeAt(origin) * 0.6;
+  var before = beforeAt(origin) * 0.92;
   before += (beforeAt(origin + vec2<f32>(texel.x, 0.0)) + beforeAt(origin - vec2<f32>(texel.x, 0.0))
-    + beforeAt(origin + vec2<f32>(0.0, texel.y)) + beforeAt(origin - vec2<f32>(0.0, texel.y))) * 0.1;
+    + beforeAt(origin + vec2<f32>(0.0, texel.y)) + beforeAt(origin - vec2<f32>(0.0, texel.y))) * 0.02;
   let quarter = texel * 0.25;
   let now = (lightAt(in.uv + quarter) + lightAt(in.uv - quarter)
     + lightAt(in.uv + vec2<f32>(quarter.x, -quarter.y)) + lightAt(in.uv + vec2<f32>(-quarter.x, quarter.y))) * 0.25;

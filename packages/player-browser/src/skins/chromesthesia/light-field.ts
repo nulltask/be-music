@@ -106,8 +106,12 @@ export interface LightFieldFrame {
 /** Particles of the current, and of the body, at full amount. */
 const CURRENT_POINTS = 18000;
 const BODY_POINTS = 17000;
-/** Most texels the particles are drawn at, whatever the display. */
-const MAX_TEXELS = 1_600_000;
+/** Most texels the particles are drawn at, whatever the display: a 2560 by 1440 one gets its own pixels. */
+const MAX_TEXELS = 3_700_000;
+/** What the picture is made of: the particles themselves, a little of the trail they leave, and a breath of glow. */
+const POINT_SHARE = 1.7;
+const TRAIL_SHARE = 0.28;
+const GLOW_SHARE = 0.08;
 /** The dust's journey from the far end to the camera, per second at cruising speed. */
 const DUST_RATE = 0.05;
 const STREAM_RATE = 0.085;
@@ -348,7 +352,7 @@ export class LightField {
     } else {
       this.heldFor = '';
     }
-    const keep = trailKeep(dt, frame.linger ?? 0.22);
+    const keep = trailKeep(dt, frame.linger ?? 0.16);
     queueGPUPass((renderer) => this.draw(renderer, frame, size, keep));
   }
 
@@ -417,7 +421,7 @@ export class LightField {
     u.uStage!.set([width, height, frame.seconds % 4096, 1 / textResolution()]);
     u.uTone!.set([frame.hue ?? 0.66, 0, 0, 0]);
     u.uHole!.set(hole ? [hole.x, hole.y, hole.x + hole.w, hole.y + hole.h] : [0, 0, 0, 0]);
-    u.uGrade!.set([frame.exposure ?? 1.15, 1.1, 0.7, 0.62]);
+    u.uGrade!.set([frame.exposure ?? 1.15, POINT_SHARE, TRAIL_SHARE, GLOW_SHARE]);
     const count = Math.min(MAX_PANELS, panels.length);
     u.uPanelCount![0] = count;
     for (let index = 0; index < count; index += 1) {
@@ -520,7 +524,7 @@ export class LightField {
       light: create(width, height),
       trails: [create(width / 2, height / 2), create(width / 2, height / 2)],
       glow: [create(width / 4, height / 4), create(width / 4, height / 4)],
-      deep: create(Math.min(256, width / 3), Math.min(256, width / 3) * (height / width)),
+      deep: create(Math.min(512, width / 2), Math.min(512, width / 2) * (height / width)),
     };
     this.targets = created;
     for (const texture of [...created.trails, ...created.glow]) {
