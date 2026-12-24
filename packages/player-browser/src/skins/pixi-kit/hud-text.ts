@@ -3,7 +3,7 @@ import { DEFAULT_TEXT_FONT, layoutTabularRun } from '@be-music/player-skin-sdk';
 import { fitTextToWidth, stopMarquee } from './marquee.ts';
 import type { ChildPool } from './pools.ts';
 import { textResolution } from './resolution.ts';
-import { alignCapCenter } from './text-metrics.ts';
+import { alignCapCenter, keepPerFace } from './text-metrics.ts';
 
 /**
  * Per-frame HUD text for built-in skins. Nodes come from a {@link ChildPool} when one is given (so a 60 fps redraw
@@ -234,7 +234,7 @@ function resolveTextStyle(opts: HUDTextOptions, whiteFill = false): TextStyle {
   return style;
 }
 
-const TEXT_STYLE_CACHE = new Map<string, TextStyle>();
+const TEXT_STYLE_CACHE = keepPerFace(new Map<string, TextStyle>());
 
 /** Styles kept per cache: plenty for every look on screen, bounded when an effect animates a style every frame. */
 const STYLE_CACHE_LIMIT = 512;

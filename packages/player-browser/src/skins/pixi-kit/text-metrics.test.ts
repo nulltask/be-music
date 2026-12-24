@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vite-plus/test';
-import { capCenterOffset, capCenterOffsetEm, fontShorthand } from './text-metrics.ts';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { resolveSkinTextStyle } from './skin-text.ts';
+import { capCenterOffset, capCenterOffsetEm, fontShorthand, keepPerFace, skinFontRevision } from './text-metrics.ts';
 
 describe('capCenterOffset', () => {
   it('is zero when the capitals are centred in the line box', () => {
@@ -32,5 +33,27 @@ describe('fontShorthand', () => {
 describe('capCenterOffsetEm', () => {
   it('falls back to no correction without a DOM', () => {
     expect(capCenterOffsetEm('Anton', '400')).toBe(0);
+  });
+});
+
+describe('skinFontRevision', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('stays put without a DOM', () => {
+    expect(skinFontRevision()).toBe(skinFontRevision());
+  });
+
+  it('moves on when a web font arrives, and forgets what was laid out before it', () => {
+    const fonts = new EventTarget();
+    vi.stubGlobal('document', { fonts });
+    const before = skinFontRevision();
+    const cache = keepPerFace(new Map([['LEVEL', 28]]));
+    const style = resolveSkinTextStyle({ size: 9 });
+    expect(resolveSkinTextStyle({ size: 9 })).toBe(style);
+    fonts.dispatchEvent(new Event('loadingdone'));
+    expect(skinFontRevision()).toBe(before + 1);
+    expect(cache.size).toBe(0);
+    // A new style, so Pixi measures and rasterizes the text again.
+    expect(resolveSkinTextStyle({ size: 9 })).not.toBe(style);
   });
 });
