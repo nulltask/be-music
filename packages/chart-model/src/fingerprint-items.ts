@@ -35,7 +35,13 @@ import { compileChartPlayOptions, type ChartPlayOptions } from './chart-play-opt
 import { isLRXLaneType, isPMSChartPath } from './play-variant.ts';
 import { resolveGenericBmsonKeyCount } from './generic-bmson.ts';
 import { resolveKeyboardModeHint, type KeyboardModeHint } from './keyboard-mode-hint.ts';
-import { detectFootPedal, collectExRankChanges, resolveJudgeRankFacts, resolveTotalFacts } from './resolved-chart.ts';
+import {
+  collectExRankChanges,
+  detectFootPedal,
+  hasFootPedalPath,
+  resolveJudgeRankFacts,
+  resolveTotalFacts,
+} from './resolved-chart.ts';
 import {
   resolveBmsonLongNoteMode,
   resolveJudgedNoteEntries,
@@ -1173,18 +1179,76 @@ export function flattenItems(items: ChartItems): FlatItems {
 }
 
 /** The chart-file extension the lane mode reads (spec 3.5, `.n2s` reads as `.pms`); any other counts as none. */
-export type LaneModeExtension = '.pms' | 'fp17' | 'fp26' | null;
+export type LaneModeExtension = '.pms' | null;
+
+export type FootPedalChannel = '17' | '26';
+
+/** The lane-mode inputs that come from outside the notes and headers of an outcome (spec 3.5). */
+export interface LaneModeSource {
+  extension: LaneModeExtension;
+  /**
+   * The channels that are the foot pedal in an outcome whose lanes allow it; absent when no outcome has a pedal. Which
+   * lanes an outcome uses is only known per outcome, so a chart document keeps this input rather than the answer.
+   */
+  footPedal?: readonly FootPedalChannel[];
+}
 
 /**
  * The lane-mode extension of a chart path or bare extension: only the last path segment counts, as in
  * `resolveChartPlayVariant`. A Nanasi Groove 2 `.n2s` chart holds a `.pms` file and reads as `.pms`.
  */
-export function resolveLaneModeExtension(chartPath: string | undefined, json?: BeMusicJSON): LaneModeExtension {
-  if (isPMSChartPath(chartPath)) return '.pms';
-  if (json?.sourceFormat !== 'bms' || !json.events.some((event) => ['17', '57', '26', '66'].includes(event.channel)))
-    return null;
-  const pedal = detectFootPedal(json, resolveChartPlayVariant({ ...json, chartPath }), chartPath);
-  return pedal === '17' ? 'fp17' : pedal === '26' ? 'fp26' : null;
+export function resolveLaneModeExtension(chartPath: string | undefined): LaneModeExtension {
+  return isPMSChartPath(chartPath) ? '.pms' : null;
+}
+
+/** The {@link LaneModeSource} of a chart, whose control flow may be unresolved. */
+export function resolveLaneModeSource(chartPath: string | undefined, json: BeMusicJSON): LaneModeSource {
+  const extension = resolveLaneModeExtension(chartPath);
+  const footPedal = extension === null ? resolveFootPedalCandidates(chartPath, json) : [];
+  return footPedal.length > 0 ? { extension, footPedal } : { extension };
+}
+
+/**
+ * The channels `detectFootPedal` can answer for some outcome of a chart: an object of the channel is outside control flow
+ * or on one of its lines, and nothing outside control flow, which every outcome holds, rules the pedal out.
+ */
+function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusicJSON): FootPedalChannel[] {
+  if (json.sourceFormat !== 'bms') return [];
+  const always = new Set<string>();
+  for (const event of json.events) always.add(event.channel);
+  const possible = new Set(always);
+  for (const entry of json.bms.controlFlow) {
+    if (entry.kind === 'object' && entry.events.length > 0) possible.add(entry.channel);
+  }
+  const holds = (channels: ReadonlySet<string>, pattern: RegExp): boolean =>
+    [...channels].some((channel) => pattern.test(channel));
+  // A 2P key or a 2P FREE ZONE outside control flow makes every outcome a double-play chart.
+  if (holds(always, /^[26][1-57-9]$/)) return [];
+  const candidates: FootPedalChannel[] = [];
+  if (hasFootPedalPath(chartPath) && holds(possible, /^[15]7$/) && !holds(always, /^[26]6$/)) candidates.push('17');
+  if (json.bms.channel26Role !== 'scratch' && holds(possible, /^[26]6$/) && holds(possible, /^[15][1-589]$/))
+    candidates.push('26');
+  return candidates;
+}
+
+/** The foot pedal of one outcome, from the lanes that hold notes in it and the chart's candidates. */
+function resolveFingerprintFootPedal(
+  notes: ReadonlyArray<NoteItem>,
+  laneMode: ChartPlayVariant,
+  candidates: readonly FootPedalChannel[] | undefined,
+): FootPedalChannel | undefined {
+  if (candidates === undefined || candidates.length === 0) return undefined;
+  const lanes = new Set<string>();
+  for (const note of notes) lanes.add(note.lane);
+  return detectFootPedal(
+    {
+      sourceFormat: 'bms',
+      bms: candidates.includes('26') ? {} : { channel26Role: 'scratch' },
+      events: [...lanes].map((channel) => ({ channel })),
+    },
+    laneMode,
+    candidates.includes('17') ? 'FP' : undefined,
+  );
 }
 
 /**
@@ -1274,6 +1338,7 @@ function dropRedundantSpeedKeyframes(sorted: ReadonlyArray<TimelineItem>): Timel
 
 export interface CanonicalLists {
   laneMode: ChartPlayVariant;
+  footPedalChannel: FootPedalChannel | undefined;
   notes: FingerprintNote[];
   mines: FingerprintMine[];
   timeline: FingerprintTimelineEvent[];
@@ -1284,15 +1349,16 @@ export interface CanonicalLists {
 /**
  * Canonical play lists of a fully resolved outcome: lane mode, FREE ZONE, the state-dependent drops, and sorting.
  */
-export function canonicalizeItems(items: FlatItems, extension: LaneModeExtension): CanonicalLists {
+export function canonicalizeItems(items: FlatItems, source: LaneModeSource): CanonicalLists {
   const laneMode = resolveFingerprintLaneMode(
     items.notes,
-    extension,
+    source.extension,
     items.header.player3,
     items.header.modeHint,
     items.header.lrxLaneType,
   );
-  const freeZone = extension !== 'fp17' && variantUsesFreeZone(laneMode) ? 'apply' : 'drop';
+  const footPedalChannel = resolveFingerprintFootPedal(items.notes, laneMode, source.footPedal);
+  const freeZone = footPedalChannel !== '17' && variantUsesFreeZone(laneMode) ? 'apply' : 'drop';
   const notes = [...items.notes].sort(compareNoteItems);
   const mines = [...items.mines].sort(compareMineItems);
   const byType = new Map<FingerprintTimelineType, TimelineItem[]>();
@@ -1325,6 +1391,7 @@ export function canonicalizeItems(items: FlatItems, extension: LaneModeExtension
   }
   return {
     laneMode,
+    footPedalChannel,
     notes: notes.map((note) => formatNote(note, freeZone)),
     mines: mines.map(formatMine),
     timeline: timeline.map(formatTimeline),
