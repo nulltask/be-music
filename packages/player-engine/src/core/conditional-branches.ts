@@ -6,7 +6,7 @@ import {
   type ResolvedNote,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
-import type { BMSConditionalBlock, BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
+import type { BMSConditionalBlock, BeMusicConditionalTag, BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
 /*
@@ -127,7 +127,38 @@ function timingIntervals(
     }
     intervals.push({ block, after, until });
   }
-  return intervals;
+  return intervals.length > 0 && crossesInterval(all, blocks, intervals, resolved, alternative) ? undefined : intervals;
+}
+
+/** Whether a long note starts before a tempo change another block decides and ends on the clock of the branch taken. */
+function crossesInterval(
+  all: BeMusicJSON,
+  blocks: readonly BMSConditionalBlock[],
+  intervals: readonly TimingInterval[],
+  resolved: ResolvedChart,
+  alternative: (block: number, branch: number) => ResolvedChart,
+): boolean {
+  const starts = intervals.map(({ block, after }) => {
+    const measure = Math.floor(after);
+    return { block, after, beat: resolved.beatResolver.measureToBeat(measure, after - measure) };
+  });
+  const crosses = (chart: ResolvedChart): boolean =>
+    [chart.notes, chart.invisibleNotes, chart.dummyNotes].some((notes) =>
+      notes.some(({ event, endBeat }) => {
+        if (endBeat === undefined) return false;
+        // The branch that changes the tempo resolves its own long notes on its clock.
+        return starts.some(
+          ({ block, after, beat }) => event.conditional?.block !== block && position(event) <= after && endBeat > beat,
+        );
+      }),
+    );
+  if (crosses(resolved)) return true;
+  const alternatives = new Map<string, BeMusicConditionalTag>();
+  for (const event of all.events) {
+    const tag = event.conditional;
+    if (tag && isConditionalAlternative(event, blocks)) alternatives.set(tag.block + '/' + tag.branch, tag);
+  }
+  return [...alternatives.values()].some(({ block, branch }) => crosses(alternative(block, branch)));
 }
 
 function tagInterval<T extends { event: BeMusicEvent }>(item: T, interval: TimingInterval, branch: number): T {

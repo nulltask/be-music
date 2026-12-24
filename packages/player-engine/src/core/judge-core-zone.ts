@@ -43,6 +43,24 @@ export function createJudgedZoneStates(config: JudgeCoreConfig): JudgedZoneState
   return zones?.sort((left, right) => left.startUs - right.startUs);
 }
 
+/** Reads the times of the zones not judged yet again, after a `#CONDITIONAL` branch moved their notes. */
+export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
+  const { config } = state;
+  for (const zone of state.judgedZones ?? []) {
+    const link = zone.note.zone;
+    if (link === undefined || zone.note.judged) continue;
+    zone.startUs = toJudgeUs(link.column.seconds);
+    zone.endUs = toJudgeUs(zone.note.seconds);
+    zone.closeUs = resolveMissDeadlineUs(config, zone.note);
+    zone.innerDeadlinesUs = zone.inner.map((inner) => resolveMissDeadlineUs(config, inner));
+    for (const [index, deadlineUs] of zone.innerDeadlinesUs.entries()) {
+      // `-Infinity` marks an inner note already hit.
+      if (zone.pendingInnerDeadlinesUs[index] !== Number.NEGATIVE_INFINITY)
+        zone.pendingInnerDeadlinesUs[index] = deadlineUs;
+    }
+  }
+}
+
 /** The microsecond a zone's note is judged once time has moved past (`judgedZoneDueUs`). */
 export function resolveJudgedZoneDueUs(zone: JudgedZoneState): number {
   return judgedZoneDueUs(zone.endUs, zone.closeUs, zone.pendingInnerDeadlinesUs);

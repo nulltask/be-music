@@ -210,12 +210,12 @@ export interface JudgedZoneState {
   /** The note the zone is judged as (`TimedPlayableNote.zone`): on the scratch lane, at the zone's end. */
   readonly note: TimedPlayableNote;
   readonly inner: readonly TimedPlayableNote[];
-  readonly startUs: number;
-  readonly endUs: number;
+  startUs: number;
+  endUs: number;
   /** The last microsecond a press still falls in the zone. */
-  readonly closeUs: number;
+  closeUs: number;
   /** The miss deadline of each inner note. */
-  readonly innerDeadlinesUs: readonly number[];
+  innerDeadlinesUs: readonly number[];
   /** {@link innerDeadlinesUs}, `-Infinity` for a note that was hit. */
   readonly pendingInnerDeadlinesUs: number[];
   /** A press fell in the zone or hit one of its inner notes. */

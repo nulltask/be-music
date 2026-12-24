@@ -340,7 +340,7 @@ export function resolveGivenUpPlaySeconds(replay: Partial<Pick<BeMusicReplay, 'p
   if (replay.play?.aborted === true) return undefined;
   let lastUs: number | undefined;
   for (const note of replay.chart?.notes ?? []) {
-    const endUs = note.endTimeUs ?? note.timeUs;
+    const endUs = note.playedEndTimeUs ?? note.endTimeUs ?? note.timeUs;
     if (lastUs === undefined || endUs > lastUs) lastUs = endUs;
   }
   return lastUs !== undefined ? Math.max(0, lastUs) / 1e6 : undefined;

@@ -1,6 +1,8 @@
 import { advanceConditionalPlay, conditionalPlayValues } from './conditional-play.ts';
-import { markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
+import { markInvisibleJudged, markLandmineJudged, markScorableJudged, toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreState } from './judge-core-types.ts';
+import { refreshJudgedZoneTimes } from './judge-core-zone.ts';
+import { refreshPendingAutoLongNotes, resolveLongNoteEndSeconds } from './judge-rules.ts';
 
 /** A cursor over notes sorted by time, moved back to the first note at or after `seconds`. */
 function rewindCursor(cursor: number, notes: ReadonlyArray<{ seconds: number }>, seconds: number): number {
@@ -19,6 +21,7 @@ export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: num
   const conditional = config.conditional;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
   let wokenFrom = Infinity;
+  const cursor = state.conditionalCursor;
   state.conditionalCursor = advanceConditionalPlay(
     conditional,
     config,
@@ -41,9 +44,34 @@ export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: num
       },
     },
   );
+  if (state.conditionalCursor !== cursor) refreshNoteTimes(state);
   if (wokenFrom === Infinity) return;
   state.scorableMissCursor = rewindCursor(state.scorableMissCursor, config.scorableNotes, wokenFrom);
   state.autoScratchCursor = rewindCursor(state.autoScratchCursor, state.autoScratchNotes, wokenFrom);
   state.landmineExpireCursor = rewindCursor(state.landmineExpireCursor, config.landmineNotes, wokenFrom);
   state.invisibleExpireCursor = rewindCursor(state.invisibleExpireCursor, config.invisibleNotes, wokenFrom);
+}
+
+/**
+ * Reads again the note times the state holds copies of, after a block picked its notes and perhaps their tempo: the
+ * tails of the long notes being held, the lanes' reference notes for an empty POOR, and the judged FREE ZONEs.
+ */
+function refreshNoteTimes(state: JudgeCoreState): void {
+  for (const hold of state.activeLongNotes.values())
+    hold.endSeconds = resolveLongNoteEndSeconds(hold.note) ?? hold.endSeconds;
+  for (const first of state.hcnPassing.values()) {
+    for (let passing: typeof first | undefined = first; passing !== undefined; passing = passing.next) {
+      const endSeconds = resolveLongNoteEndSeconds(passing.note);
+      if (endSeconds !== undefined) passing.endUs = toJudgeUs(endSeconds);
+    }
+  }
+  refreshPendingAutoLongNotes(state.pendingAutoScratchLongNotes);
+  for (const times of state.scorableNoteSecondsByChannel.values()) times.length = 0;
+  for (const note of state.config.scorableNotes) {
+    if (note.zone !== undefined) continue;
+    // The notes a block already evaluated left out are not on the lane. A later block can still pick any of its own.
+    if (note.conditionalHidden && (note.event.conditional?.block ?? Infinity) < state.conditionalCursor) continue;
+    state.scorableNoteSecondsByChannel.get(note.channel)?.push(note.seconds);
+  }
+  refreshJudgedZoneTimes(state);
 }

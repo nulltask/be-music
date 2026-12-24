@@ -107,6 +107,27 @@ describe('NONSTOP replays', () => {
     expect(simulateReplay(second!, { ruleset: 'lr2' }).judge.pgreat).toBe(4);
   });
 
+  test('times both ends of a long note a branch moved from its own stage', async () => {
+    const { stitched, replay } = await playStitched();
+    const last = replay.chart.notes.at(-1)!;
+    Object.assign(last, { type: 'long', endTimeUs: last.timeUs + 500_000, playedEndTimeUs: last.timeUs + 250_000 });
+    const [firstStage, secondStage] = resolveNonstopReplayStages(stitched.map);
+    const [, second] = splitNonstopReplay(
+      {
+        replay,
+        stages: [firstStage!, { ...secondStage!, offsetUs: 1_000_000 }],
+        noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
+      },
+      [{ title: 'A' }, { title: 'B' }],
+      { ruleset: 'lr2' },
+    );
+    expect(second!.chart.notes.at(-1)).toMatchObject({
+      timeUs: last.timeUs - 1_000_000,
+      endTimeUs: last.timeUs - 500_000,
+      playedEndTimeUs: last.timeUs - 750_000,
+    });
+  });
+
   test('keeps input routing stable when notes are out of order or tied', async () => {
     const { replay } = await playStitched();
     replay.chart.notes = [

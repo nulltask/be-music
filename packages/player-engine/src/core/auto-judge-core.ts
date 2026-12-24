@@ -20,6 +20,7 @@ import {
 import {
   insertPendingAutoLongNote,
   longNoteScoresTail,
+  refreshPendingAutoLongNotes,
   resolveLoggedLongNoteMode,
   resolveLongNoteEndSeconds,
   resolvePlayableLongNoteMode,
@@ -178,6 +179,7 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
 function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): void {
   const conditional = state.config.conditional;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
+  const cursor = state.conditionalCursor;
   state.conditionalCursor = advanceConditionalPlay(
     conditional,
     state.config,
@@ -193,6 +195,7 @@ function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): vo
       },
     },
   );
+  if (state.conditionalCursor !== cursor) refreshPendingAutoLongNotes(state.pendingLongNotes);
 }
 
 /** {@link runAutoJudgeStep} collecting the effects into an array. */

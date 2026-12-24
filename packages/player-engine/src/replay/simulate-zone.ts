@@ -62,7 +62,7 @@ export function buildSimZones<N extends SimZoneNote<N>, L extends SimZoneLane<N>
   const lanes = new Map<string, L>();
   for (const zoneNote of recorded.sort((left, right) => left.timeUs - right.timeUs)) {
     const channel = judgedZoneLane(zoneNote.channel);
-    const endUs = zoneNote.endTimeUs;
+    const endUs = zoneNote.playedEndTimeUs ?? zoneNote.endTimeUs;
     const lane = channel === undefined ? undefined : laneFor(channel);
     if (channel === undefined || lane === undefined || endUs === undefined || !(endUs > zoneNote.timeUs)) continue;
     lanes.set(channel, lane);

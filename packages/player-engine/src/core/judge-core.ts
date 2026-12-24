@@ -61,6 +61,9 @@ function countUnjudged(notes: readonly { judged?: boolean }[]): number {
 
 /** Builds the initial judge state of a play. */
 export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreScore): JudgeCoreState {
+  // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge. This
+  // also puts the notes on the starting clock, which the times read below depend on.
+  const conditionalCursor = config.conditional === undefined ? 0 : startConditionalPlay(config.conditional, config);
   const scorableNoteSecondsByChannel = new Map<string, number[]>();
   for (const note of config.scorableNotes) {
     // A judged FREE ZONE's note is no reference for an empty POOR: no press is judged against it.
@@ -73,8 +76,6 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     }
   }
   const judgedZones = createJudgedZoneStates(config);
-  // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge.
-  const conditionalCursor = config.conditional === undefined ? 0 : startConditionalPlay(config.conditional, config);
   const state: JudgeCoreState = {
     config,
     summary: score.summary,
