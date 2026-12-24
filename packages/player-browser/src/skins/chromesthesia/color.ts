@@ -84,6 +84,16 @@ export function spectrumHex(position: number, lift = 0): number {
   return lift > 0 ? mixLight(base, 0xffffff, lift) : base;
 }
 
+const POINT_LIFTS = 8;
+const POINT_CACHE: (number | undefined)[] = [];
+
+/** {@link spectrumHex} in {@link POINT_LIFTS} steps of lift, remembered: hundreds of points ask every frame. */
+export function pointColor(hue: number, lift: number): number {
+  const at = Math.round(Math.max(0, Math.min(1, hue)) * HEX_STEPS);
+  const step = Math.round(Math.max(0, Math.min(1, lift)) * POINT_LIFTS);
+  return (POINT_CACHE[at * (POINT_LIFTS + 1) + step] ??= spectrumHex(at / HEX_STEPS, step / POINT_LIFTS));
+}
+
 /**
  * A place in the spectrum (0..1) for `text`, always the same one: a chart keeps its own colour of space wherever it is
  * met. It stays clear of the two ends, where neighbours look alike.

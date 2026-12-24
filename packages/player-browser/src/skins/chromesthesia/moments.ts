@@ -13,13 +13,13 @@ import {
 } from '@be-music/player-skin-sdk';
 import type { Graphics } from 'pixi.js';
 import { pointLayerFor } from '../pixi-kit/index.ts';
+import { pointColor } from './color.ts';
 import { figure, label, type HUDDraw, type Runtime } from './hud.ts';
 import { resolveGaugeRect, resolveMilestoneSpot } from './layout.ts';
 import type { PlaySpace } from './play-space.ts';
-import { moteColor } from './motes.ts';
 import { popScale } from './spring.ts';
 import { AQUA, STAR, GOLD, ROSE, VOID } from './style.ts';
-import { dotTexture, flareTexture, quad } from './textures.ts';
+import { dotTexture } from './textures.ts';
 
 export const COMBO_MILESTONE_SETTING = {
   kind: 'toggle',
@@ -205,15 +205,13 @@ function drawMilestone(draw: HUDDraw, light: Graphics, value: number, t: number,
   caption.alpha = alpha;
 }
 
-/** A swell of light runs the length of the gauge. */
+/** An edge of light runs the length of the gauge and leaves it lit behind. */
 function drawClear(draw: HUDDraw, light: Graphics, t: number, bar: BeMusicRect): void {
   const head = bar.x + bar.w * easeOutCubic(Math.min(1, t / 0.5));
   const fade = 1 - Math.max(0, (t - 0.55) / 0.45);
   const middle = bar.y + bar.h / 2;
   light.rect(bar.x, bar.y, Math.max(1, head - bar.x), bar.h).fill({ color: GOLD, alpha: 0.14 * fade });
-  const size = bar.h * 4;
-  const x = Math.min(head, bar.x + bar.w - size / 4);
-  quad(light, flareTexture(), GOLD, fade, x - size / 2, middle - size / 2, size, size);
+  if (t < 0.5) light.rect(head - 3, bar.y - 2, 3, bar.h + 4).fill({ color: STAR, alpha: 1 - t / 0.5 });
   const alpha = Math.min(1, t / 0.15) * fade;
   const word = label(draw, 'CLEAR LINE', bar.x + bar.w / 2, middle, {
     size: Math.min(12, bar.h),
@@ -259,8 +257,7 @@ function drawFullCombo(
   // A bar of light runs up the lanes first, the last note's hit still ringing.
   const sweep = easeOutCubic(Math.min(1, t * 3.4));
   if (sweep < 1) light.rect(cx - half, bottom - height * sweep, width, 3).fill({ color: GOLD, alpha: 1 - sweep });
-  const fine = pointLayerFor(light, dotTexture());
-  const stars = pointLayerFor(light, flareTexture());
+  const points = pointLayerFor(light, dotTexture());
   for (let index = 0; index < RISING_LIGHTS * amount; index += 1) {
     const { from, delay, life, reach, size, phase, hue } = risingLight(index);
     const age = (t - delay) / life;
@@ -268,10 +265,9 @@ function drawFullCombo(
     // Quick off the line, slower as it climbs, and bending with its neighbours in one long wave.
     const y = bottom - height * reach * (1 - (1 - age) ** 2);
     const x = cx + half * (from + 0.04 * Math.sin(phase + age * 6) + 0.07 * Math.sin(y / 60 + t * 9) * age);
-    const color = moteColor(0.04 + 0.86 * hue, 0.75 * (1 - age) ** 3 + 0.15);
+    const color = pointColor(0.04 + 0.86 * hue, 0.75 * (1 - age) ** 3 + 0.15);
     const alpha = (1 - age) ** 1.1 * fade;
-    if (size > 0.35) stars.point(x, y, 10 + 22 * size, color, alpha);
-    else fine.point(x, y, 1.8 + 4 * size, color, alpha);
+    points.point(x, y, 1.6 + 2.4 * size, color, alpha);
   }
   const form = easeOutCubic(Math.min(1, t / 0.24));
   const word = label(draw, 'FULL COMBO', cx, Math.round(top + height * 0.4), {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { SPARK_SECONDS, burstSparks, sparkMotionInto, type Spark } from './sparks.ts';
+import { SPARK_SECONDS, burstSparks, sparkMotionInto, sparkShare, type Spark } from './sparks.ts';
 
 const SEED = 0.37;
 const at = (spark: Spark, seconds: number) => sparkMotionInto({ x: 0, y: 0, vx: 0, vy: 0 }, spark, seconds);
@@ -54,5 +54,14 @@ describe('sparkMotionInto', () => {
       expect(-at(spark, 0.1).y).toBeGreaterThan(-(at(spark, 0.3).y - at(spark, 0.1).y));
       expect(at(spark, SPARK_SECONDS).vy).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('sparkShare', () => {
+  it('gives a lone burst all it wants and a storm an even share of the budget', () => {
+    expect(sparkShare(130, 1, 900)).toBe(130);
+    expect(sparkShare(130, 30, 900)).toBe(30);
+    expect(sparkShare(130, 0, 900)).toBe(130);
+    expect(sparkShare(-4, 1, 900)).toBe(0);
   });
 });
