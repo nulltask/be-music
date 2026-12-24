@@ -12,12 +12,17 @@ import {
   type BeMusicFolderLamps,
   type LibraryChart,
 } from '@be-music/player-skin-sdk';
-import { addHitArea, type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
+import {
+  addHitArea,
+  canStartFocusedEntry,
+  listScope,
+  type PixiSelectFrame,
+  type SkinTextOptions,
+} from '../pixi-kit/index.ts';
 import { drawGlassSurface } from './glass.ts';
 import { drawReticle } from './draw.ts';
-import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
+import { drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
 import { drawFolderLampPanel } from './select-folder.ts';
-import { listScope } from './select-scope.ts';
 import { SYN_AMBER, SYN_DIM, SYN_DISPLAY_FONT, SYN_MIST, SYN_TEXT_FONT, SYN_VOID, SYN_WHITE } from './style.ts';
 import type { SynesthesiaText } from './copy.ts';
 

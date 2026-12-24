@@ -41,7 +41,12 @@ import {
   type ResultTrackRow,
 } from '@be-music/player-skin-sdk';
 import { resolveResultGrid, type ResultGrid } from './result-grid.ts';
-import type { PixiResultFrame, PixiResultSkin, SkinTextOptions } from '../pixi-kit/index.ts';
+import {
+  resolveGraphLine,
+  type PixiResultFrame,
+  type PixiResultSkin,
+  type SkinTextOptions,
+} from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { synesthesiaText, type SynesthesiaText } from './copy.ts';
 
@@ -652,11 +657,9 @@ function glass(graphics: Graphics, x: number, y: number, w: number, h: number, r
 }
 
 /**
- * Polyline drawn up to `progress` of its horizontal span, stroked twice (bloom + filament) with a glowing head. The
- * graphs sample on every judgment, so samples a few milliseconds apart (a judgment and an empty POOR) sit within a
- * fraction of a pixel: those are thinned out first, as a near-zero-length segment breaks the stroke's joins into stray
- * fans on the bloom. The joins are round: a gauge that drops and climbs back within a few pixels turns the line by
- * nearly 180°, and a miter join there juts far past the curve.
+ * Polyline drawn up to `progress` of its horizontal span (see `resolveGraphLine`), stroked twice (bloom + filament) with
+ * a glowing head. The joins are round: a gauge that drops and climbs back within a few pixels turns the line by nearly
+ * 180°, and a miter join there juts far past the curve.
  */
 export function filament(
   graphics: Graphics,
@@ -670,45 +673,11 @@ export function filament(
 ): void {
   graphics.rect(x, y + h, w, 1).fill({ color: SYN_DIM, alpha: 0.3 });
   if (points.length === 0 || progress <= 0) return;
-  const clamp = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0);
-  const path: number[] = [];
-  let previous = points[0]!;
-  path.push(x + clamp(previous.x) * w, y + (1 - clamp(previous.y)) * h);
-  for (let index = 1; index < points.length; index += 1) {
-    const point = points[index]!;
-    if (clamp(point.x) > progress) {
-      const span = clamp(point.x) - clamp(previous.x);
-      const t = span > 0 ? (progress - clamp(previous.x)) / span : 0;
-      path.push(x + progress * w, y + (1 - (clamp(previous.y) + (clamp(point.y) - clamp(previous.y)) * t)) * h);
-      break;
-    }
-    path.push(x + clamp(point.x) * w, y + (1 - clamp(point.y)) * h);
-    previous = point;
-  }
-  const line = thinPolyline(path, 1);
-  if (line.length < 4) line.push(line[0]! + 0.5, line[1]!);
+  const line = resolveGraphLine({ x, y, w, h }, points, progress);
   graphics.poly(line, false).stroke({ color, width: 5, alpha: 0.12, join: 'round' });
   graphics.poly(line, false).stroke({ color, width: 1.5, alpha: 0.95, join: 'round' });
   const headX = line[line.length - 2]!;
   const headY = line[line.length - 1]!;
   graphics.circle(headX, headY, 6).fill({ color, alpha: 0.2 });
   graphics.circle(headX, headY, 2).fill({ color: SYN_WHITE, alpha: 1 });
-}
-
-/**
- * The polyline `[x0, y0, x1, y1, …]` without the points closer than `minGap` to the last point kept. The first and last
- * points stay: the last replaces a kept point too close to it, so the line still ends where it did.
- */
-export function thinPolyline(path: readonly number[], minGap: number): number[] {
-  if (path.length <= 4) return [...path];
-  const line = [path[0]!, path[1]!];
-  const near = (x: number, y: number) => Math.hypot(x - line[line.length - 2]!, y - line[line.length - 1]!) < minGap;
-  for (let index = 2; index < path.length - 2; index += 2) {
-    if (!near(path[index]!, path[index + 1]!)) line.push(path[index]!, path[index + 1]!);
-  }
-  const lastX = path[path.length - 2]!;
-  const lastY = path[path.length - 1]!;
-  if (line.length > 2 && near(lastX, lastY)) line.length -= 2;
-  line.push(lastX, lastY);
-  return line;
 }
