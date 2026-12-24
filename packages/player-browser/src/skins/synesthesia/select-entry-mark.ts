@@ -1,5 +1,6 @@
+import type { PixiSelectFrame } from '../pixi-kit/index.ts';
 import type { LibraryEntry } from '@be-music/player-skin-sdk';
-import type { Container, Graphics } from 'pixi.js';
+import { type Container, Graphics } from 'pixi.js';
 import { addSynesthesiaText } from './figures.ts';
 import { SYN_DISPLAY_FONT, SYN_MIST, SYN_WHITE } from './style.ts';
 
@@ -24,13 +25,40 @@ const AVAILABILITY_MARKS = {
   unsupported: { label: 'NOT SUPPORTED', color: 0xff9b9b, width: 97 },
 };
 
-export function drawSelectEntryIcon(
-  row: Graphics,
-  entry: Exclude<LibraryEntry, { kind: 'chart' }>,
-  x: number,
-  y: number,
-): void {
-  const style = { color: SYN_MIST, width: 1.3, cap: 'round', join: 'round' } as const;
+const style = { color: SYN_MIST, width: 1.3, cap: 'round', join: 'round' } as const;
+
+export class SelectEntryIcons {
+  private readonly loaders: Graphics[] = [];
+
+  reset(): void {
+    this.loaders.length = 0;
+  }
+
+  tick(nowMs: number, effects: PixiSelectFrame['effects']): void {
+    if (!this.loaders.length) return;
+    const period = effects === 'reduced' ? 2000 : 1000;
+    const angle = effects === 'off' ? 0 : ((nowMs % period) / period) * Math.PI * 2;
+    for (const loader of this.loaders) loader.rotation = angle;
+  }
+
+  draw(layer: Container, row: Graphics, entry: Exclude<LibraryEntry, { kind: 'chart' }>, x: number, y: number): void {
+    if (entry.kind === 'folder' && entry.folder.kind === 'loading') {
+      // Only the ring turns. Keep its origin at the center so the row and its label stay still.
+      const loader = new Graphics()
+        .moveTo(6, 0)
+        .arc(0, 0, 6, 0, Math.PI * 1.6)
+        .stroke(style);
+      loader.position.set(x, y);
+      loader.alpha = row.alpha;
+      layer.addChild(loader);
+      this.loaders.push(loader);
+      return;
+    }
+    drawStaticIcon(row, entry, x, y);
+  }
+}
+
+function drawStaticIcon(row: Graphics, entry: Exclude<LibraryEntry, { kind: 'chart' }>, x: number, y: number): void {
   if (entry.kind === 'course') {
     row
       .moveTo(x - 4, y + 6)
@@ -92,13 +120,6 @@ export function drawSelectEntryIcon(
     row
       .moveTo(x - 6, y)
       .lineTo(x + 6, y)
-      .stroke(style);
-  } else if (entry.folder.kind === 'loading') {
-    // The bar listed while more of a folder is read: an open ring, as the Registry draws a loader (Lucide's
-    // loader-circle).
-    row
-      .moveTo(x + 6, y)
-      .arc(x, y, 6, 0, Math.PI * 1.6)
       .stroke(style);
   } else if (entry.folder.kind === 'difficulty-table') {
     row.roundRect(x - 6, y - 5, 12, 10, 1).stroke(style);

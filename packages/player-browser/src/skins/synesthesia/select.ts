@@ -77,7 +77,7 @@ import {
 } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
-import { drawSelectEntryArrow, drawSelectEntryIcon, drawSelectEntryMark } from './select-entry-mark.ts';
+import { drawSelectEntryArrow, SelectEntryIcons, drawSelectEntryMark } from './select-entry-mark.ts';
 import { drawBarLamp, drawBestRecordPanel, drawRivalLamp, focusedScoreboard, LampLights } from './select-record.ts';
 import { drawFolderLampPanel, focusedFolder } from './select-folder.ts';
 import { listScope } from './select-scope.ts';
@@ -272,6 +272,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private lastTickMs: number | undefined;
   private effects: PixiSelectFrame['effects'] = 'full';
   private activeCard: { x: number; y: number; w: number; h: number } | undefined;
+  private readonly entryIcons = new SelectEntryIcons();
   /** This rebuild's clear lamps, flickering and cycling in `tick`. */
   private readonly lampLights = new LampLights();
 
@@ -289,6 +290,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         : input;
     this.ensureBuilt(frame.designWidth, frame.designHeight);
     this.activeCard = undefined;
+    this.entryIcons.reset();
     this.lampLights.reset();
     this.glass.clear();
     const portrait = frame.designHeight > frame.designWidth;
@@ -353,6 +355,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     launchAt?: number,
     audio?: BeMusicAudioFrame,
   ): void {
+    this.entryIcons.tick(nowMs, this.effects);
     this.lampLights.tick(nowMs, this.effects === 'off');
     // Ambient motion: frozen with effects off, half speed when reduced.
     const rate = this.effects === 'off' ? 0 : this.effects === 'reduced' ? 0.5 : 1;
@@ -953,10 +956,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const orbColor = chartEntry ? levelColor(Math.min(1, Number.parseFloat(level) / 12 || 0)) : SYN_MIST;
     if (entry.kind === 'chart') {
       row.circle(rowX + PORTRAIT_ROW_LEVEL_X, midY, 12).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
-    } else {
-      drawSelectEntryIcon(row, entry, rowX + 19, midY);
     }
     frame.layer.addChild(row);
+    if (entry.kind !== 'chart') this.entryIcons.draw(frame.layer, row, entry, rowX + 19, midY);
     // The best clear lamp lights the bar's leading edge, rippling down the list.
     drawBarLamp(
       frame.layer,
@@ -1097,10 +1099,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const midY = y + (rowHeight - 4) / 2;
     if (entry.kind === 'chart') {
       row.circle(rowX + ROW_LEVEL_X, midY, 9).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
-    } else {
-      drawSelectEntryIcon(row, entry, rowX + 17, midY);
     }
     frame.layer.addChild(row);
+    if (entry.kind !== 'chart') this.entryIcons.draw(frame.layer, row, entry, rowX + 17, midY);
     // The best clear lamp lights the bar's leading edge, rippling down the list.
     drawBarLamp(
       frame.layer,
