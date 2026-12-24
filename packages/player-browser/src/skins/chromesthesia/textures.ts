@@ -58,11 +58,6 @@ export function dotTexture(): Texture {
   return paint('dot', 24, 24, (u, v) => clamp01((0.94 - Math.hypot(u, v)) * 9));
 }
 
-/** A star going off: four points with hollow sides, solid to the edge. */
-export function flareTexture(): Texture {
-  return paint('flare', 256, 256, (u, v) => clamp01((1 - Math.abs(u) ** 0.42 - Math.abs(v) ** 0.42) * 26));
-}
-
 /** A spark in flight to the right: pointed at its tail, thickest and brightest just behind its head. */
 export function needleTexture(): Texture {
   return paint('needle', 128, 16, (u, v) => {

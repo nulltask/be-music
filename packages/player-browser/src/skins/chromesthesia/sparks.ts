@@ -68,3 +68,11 @@ export function sparkMotionInto(out: SparkMotion, { vx, vy, drag }: Spark, secon
   out.y = fall * seconds + (vy - fall) * travelled;
   return out;
 }
+
+/**
+ * How many sparks each of `live` bursts gets when a lone one would throw `wanted`: all of them until together they
+ * would pass `budget`, then an even share, so a storm of hits costs no more than a chord.
+ */
+export function sparkShare(wanted: number, live: number, budget: number): number {
+  return Math.max(0, Math.min(Math.round(wanted), Math.floor(budget / Math.max(1, live))));
+}

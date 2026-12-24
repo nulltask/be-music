@@ -6,6 +6,7 @@ import {
   hexToLinear,
   linearToHex,
   mixLight,
+  pointColor,
   textHue,
   spectrumColor,
   spectrumHex,
@@ -57,6 +58,14 @@ describe('spectrumHex', () => {
   it('encodes the spectrum, lifted toward white', () => {
     expect(spectrumHex(0)).toBe(linearToHex(spectrumColor(0)));
     expect(spectrumHex(0.5, 1)).toBe(0xffffff);
+  });
+});
+
+describe('pointColor', () => {
+  it('holds hues and lifts to their range', () => {
+    expect(pointColor(-1, 0.5)).toBe(pointColor(0, 0.5));
+    expect(pointColor(2, 3)).toBe(pointColor(1, 1));
+    expect(pointColor(0.2, 0.5)).not.toBe(pointColor(0.8, 0.5));
   });
 });
 
