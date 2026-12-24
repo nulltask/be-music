@@ -14,7 +14,7 @@ Be-Music のブラウザー版を PixiJS で動かすパッケージです。ホ
 
 - dropped folder、ZIP、song / LR2 / beatoraja theme 混在 drop を扱う browser song library
 - 大きな audio / video file を lazy に扱い、case-insensitive に path lookup
-- select、gameplay、result（スキンが宣言していれば decide も）を描く built-in Be-Music Skin（既定の Synesthesia、Plain、Native（DOM + Canvas））
+- select、gameplay、result（スキンが宣言していれば decide も）を描く built-in Be-Music Skin（既定の Synesthesia、Chromesthesia、Plain、Native（DOM + Canvas））
 - タッチ主体の端末でのタッチ操作とタッチ用 gameplay layout、縦向きステージを持つスキンの縦画面表示、スキンごとの設定
 - LR2 の select / decide / gameplay / result skin を parse して PixiJS で描画
 - beatoraja の select / decide / gameplay / result skin を parse して PixiJS で描画

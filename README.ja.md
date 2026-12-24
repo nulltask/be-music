@@ -21,7 +21,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 ### スキン
 
 - LR2 スキンと beatoraja スキン (JSON / Lua) をそのまま読み込めます。
-- 組み込みスキンは Plain、Native (DOM + Canvas)、Synesthesia です。Synesthesia は曲の音域ごとの音量に合わせて動く 3D の演出です。
+- 組み込みスキンは Plain、Native (DOM + Canvas)、Synesthesia、Chromesthesia です。Synesthesia は曲の音域ごとの音量に合わせて動く 3D の演出です。Chromesthesia は、宇宙空間に漂う光の粒が海流のように流れ、音や打鍵、ポインターの動きに合わせて揺れます。
 
 ### リプレイ・記録・コース
 
