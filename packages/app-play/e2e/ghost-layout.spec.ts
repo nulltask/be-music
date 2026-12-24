@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, openWithLibrary, SONGS, test } from './support.ts';
 
-for (const skin of ['plain', 'native', 'synesthesia']) {
+for (const skin of ['plain', 'native', 'synesthesia', 'chromesthesia']) {
   test(`${skin} places a replay ghost opposite the player with a central BGA`, async ({ player }, info) => {
     const capture = process.env.BE_MUSIC_LAYOUT_CAPTURE;
     if (capture) await mkdir(capture, { recursive: true });

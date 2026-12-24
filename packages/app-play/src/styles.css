@@ -913,8 +913,8 @@ textarea {
 
 @media (orientation: landscape) {
   /*
-   * Synesthesia's select screen keeps the dock below its stage, clear of the options along the stage's bottom, even when
-   * the canvas fills the viewport. The strip belongs to the screen: a panel opening or closing never moves the stage.
+   * The select screens of Synesthesia and Chromesthesia keep the dock below the stage, clear of the options along its
+   * bottom, even when the canvas fills the viewport. The strip belongs to the screen: a panel opening or closing never moves the stage.
    */
   .shell:not(.no-chart) .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {
     .stage {
