@@ -95,6 +95,20 @@ describe('buildGhostTimeline', () => {
     );
     expect(timeline.notes[0]).toMatchObject({ seconds: 1, endSeconds: 2, longNoteMode: 1, settledAtSeconds: 2 });
   });
+
+  test('a long note whose tail a branch moved ends where it was played', () => {
+    const long: ReplayNote = { id: 0, channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 3_000_000, lnMode: 1 };
+    const timeline = buildGhostTimeline(
+      makeGhostReplay(
+        [{ ...long, playedEndTimeUs: 2_000_000 }],
+        [
+          { timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
+          { timeUs: 2_000_000, action: 'up', channels: ['11'], source: 0 },
+        ],
+      ),
+    );
+    expect(timeline.notes[0]).toMatchObject({ endSeconds: 2, settledAtSeconds: 2 });
+  });
 });
 
 describe('findGhostStepAt', () => {
