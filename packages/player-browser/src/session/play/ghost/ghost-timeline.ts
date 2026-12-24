@@ -140,11 +140,12 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
     }
     if (note.type !== 'normal' && note.type !== 'long') continue;
     const settled = settledAtUs.get(noteKey(note.channel, note.timeUs));
-    const long = note.type === 'long' && note.endTimeUs !== undefined && note.endTimeUs > note.timeUs;
+    const endTimeUs = note.playedEndTimeUs ?? note.endTimeUs;
+    const long = note.type === 'long' && endTimeUs !== undefined && endTimeUs > note.timeUs;
     notes.push({
       channel: note.channel,
       seconds: note.timeUs / 1_000_000,
-      ...(long ? { endSeconds: note.endTimeUs! / 1_000_000 } : {}),
+      ...(long ? { endSeconds: endTimeUs / 1_000_000 } : {}),
       ...(long && note.lnMode !== undefined ? { longNoteMode: note.lnMode } : {}),
       ...(settled !== undefined ? { settledAtSeconds: settled / 1_000_000 } : {}),
     });
