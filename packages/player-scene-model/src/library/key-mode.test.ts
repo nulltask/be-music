@@ -83,6 +83,13 @@ describe('resolveLibraryChartKeyMode', () => {
   });
 });
 
+test.each([4, 6, 8] as const)('lists a BMS chart that declares #%sK under its key count', (count) => {
+  const chart = makeChartWith('declared', 'Declared', { channels: ['11', '12'] });
+  chart.chart.bms.keyMode = count;
+  expect(resolveLibraryChartPlayVariant(chart)).toBe(`generic-${count}`);
+  expect(resolveLibraryChartKeyMode(chart)).toBe(count);
+});
+
 test.each([6, 8, 36, 70])('retains generic %s-key identity and declared count in a sparse library chart', (count) => {
   const chart = makeChartWith('generic', 'Generic', { channels: ['11'], modeHint: `generic-${count}keys` });
   expect(resolveLibraryChartPlayVariant(chart)).toBe(`generic-${count}`);
