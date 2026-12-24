@@ -1,4 +1,5 @@
 import { DEFAULT_TEXT_FONT } from '@be-music/player-skin-sdk';
+import { AZURE, DISPLAY_FONT, ROSE, VOID } from '../../skins/chromesthesia/style.ts';
 import { ACCENT, DANGER, FONT, PANEL } from '../../skins/plain/theme.ts';
 import { SYN_CYAN, SYN_DISPLAY_FONT, SYN_GLASS, SYN_MAGENTA } from '../../skins/synesthesia/style.ts';
 import { DEFAULT_BPM_CHANGE_WARNING_STYLE, type BPMChangeWarningStyle } from '../shared/bpm-change-warning.ts';
@@ -43,6 +44,18 @@ const STYLES: Readonly<Record<string, BPMChangeWarningStyle>> = {
     background: SYN_GLASS,
     backgroundAlpha: 0.75,
     borderWidth: 0.06,
+    radius: 0,
+  },
+  // Chromesthesia: light type on a solid pane of dark water, in the blue and rose of its FAST and SLOW.
+  chromesthesia: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '500',
+    letterSpacing: 0.04,
+    rising: AZURE,
+    falling: ROSE,
+    background: VOID,
+    backgroundAlpha: 0.78,
+    borderWidth: 0.05,
     radius: 0,
   },
 };

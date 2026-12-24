@@ -159,8 +159,17 @@ export interface PixiSelectRenderer {
    * to be rebuilt again next frame.
    */
   render(frame: PixiSelectFrame): boolean;
-  /** Per-frame, transform-only animation of the persistent layers. */
-  tick(nowMs: number, focusedChart: LibraryChart | undefined, launchAt?: number, audio?: BeMusicAudioFrame): void;
+  /**
+   * Per-frame, transform-only animation of the persistent layers. `pointer` is where the pointer is, in design px, for
+   * what lights up under it; `undefined` off the screen and on a touch screen.
+   */
+  tick(
+    nowMs: number,
+    focusedChart: LibraryChart | undefined,
+    launchAt?: number,
+    audio?: BeMusicAudioFrame,
+    pointer?: BeMusicSelectFrame['pointer'],
+  ): void;
   dispose(): void;
 }
 
