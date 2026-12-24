@@ -1,7 +1,6 @@
 /**
- * The swell that runs along the judgement line: a row of columns that a hit knocks down and that then rock, pass the
- * motion on to their neighbours and settle. The line the player reads stays where it is; the wave is the light that
- * moves around it.
+ * The surface under the lanes: a row of columns that a hit knocks down and that then rock, pass the motion on to their
+ * neighbours and settle. It lies well clear of the judgement line, which never moves.
  */
 
 /** Seconds of one integration step. */
@@ -16,8 +15,8 @@ const DAMPING = 5.2;
 const MAX_HEIGHT = 6;
 const REST = 0.01;
 
-export class LineWave {
-  /** Each column's height above the line, px (up is positive). */
+export class SurfaceWave {
+  /** Each column's height above its level, px (up is positive). */
   public readonly heights: Float32Array;
   private readonly speeds: Float32Array;
   private pending = 0;
@@ -33,7 +32,7 @@ export class LineWave {
   }
 
   /**
-   * A hit at `at` (0..1 along the line) as wide as `width` (0..1): the wave under it is knocked down at `speed` px per
+   * A hit at `at` (0..1 along the surface) as wide as `width` (0..1): the wave under it is knocked down at `speed` px per
    * second, and pushed up beside it, as much of it rising as sinks.
    */
   public hit(at: number, width: number, speed: number): void {
@@ -47,7 +46,7 @@ export class LineWave {
       speeds[index]! -= push;
       sunk -= push;
     }
-    // Whatever the edges cut off is spread over the whole line, so it never rises or sinks as a body.
+    // Whatever the edges cut off is spread over the whole surface, so it never rises or sinks as a body.
     const correction = sunk / heights.length;
     for (let index = 0; index < heights.length; index += 1) speeds[index]! -= correction;
     this.moving = true;
@@ -62,7 +61,7 @@ export class LineWave {
     }
   }
 
-  /** The wave's height at `at` (0..1 along it), px above the line. */
+  /** The wave's height at `at` (0..1 along it), px above its level. */
   public heightAt(at: number): number {
     const { heights } = this;
     const position = Math.max(0, Math.min(heights.length - 1, at * heights.length - 0.5));

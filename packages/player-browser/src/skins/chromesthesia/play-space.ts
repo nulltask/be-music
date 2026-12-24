@@ -3,20 +3,19 @@ import type { Container } from 'pixi.js';
 import { LightField } from './light-field.ts';
 import { DRIFT_FEEL, stepSpring, type Spring } from './spring.ts';
 import { LANE_LIGHTS } from './style.ts';
-import { LineWave } from './wave.ts';
+import type { Well } from './layout.ts';
+import { SurfaceWave } from './wave.ts';
 
 /**
- * What one play screen keeps between frames: the space behind everything, and the wave along the line
- * each bank of lanes ends in.
+ * What one play screen keeps between frames: the space behind everything, and the surface under each bank of lanes.
  * The chrome, the lanes and the hits are drawn by separate calls that share nothing but their screen, so it is kept by
  * the screen's root.
  */
 export interface PlaySpace {
   readonly field: LightField;
-  /** One wave per bank of lanes, left to right. */
-  readonly waves: LineWave[];
-  /** Where the wells under the lanes end: the hits' light goes no lower. */
-  wellBottom: number | undefined;
+  /** The wells the lanes stand in, and the surface at the foot of each. */
+  wells: readonly Well[];
+  readonly waves: SurfaceWave[];
   nowMs: number | undefined;
   /** Seconds since the last frame, 0 on the first one and across a pause or a seek. */
   dt: number;
@@ -37,8 +36,8 @@ export function playSpaceFor(node: Container): PlaySpace {
   if (!space) {
     space = {
       field: new LightField('play'),
+      wells: [],
       waves: [],
-      wellBottom: undefined,
       nowMs: undefined,
       dt: 0,
       speed: { value: 1, velocity: 0 },
@@ -58,9 +57,9 @@ export function advancePlaySpace(space: PlaySpace, nowMs: number, speed: number)
   stepSpring(space.speed, speed, space.dt, DRIFT_FEEL);
 }
 
-/** The wave of bank `run`, made on first use. */
-export function waveOf(space: PlaySpace, run: number): LineWave {
-  return (space.waves[run] ??= new LineWave());
+/** The surface of well `index`, made on first use. */
+export function waveOf(space: PlaySpace, index: number): SurfaceWave {
+  return (space.waves[index] ??= new SurfaceWave());
 }
 
 /** How hard each judgement strikes. */
@@ -69,23 +68,22 @@ const FORCE: Readonly<Record<string, number>> = { PERFECT: 1, GREAT: 0.8, GOOD: 
 const HOLD_RIPPLE_MS = 190;
 
 /**
- * Lets this frame's new hits stir the space: each knocks the line of its bank down under its lane, and sends a ripple of
- * its light through the whole screen. Held lanes keep the line trembling. `amount` is the effects level.
+ * Lets this frame's new hits stir the space: each knocks the surface down under its lane, and sends a ripple of its light
+ * through the whole screen. Held lanes keep the surface trembling. `amount` is the effects level.
  */
 export function stirPlaySpace(
   space: PlaySpace,
   bombs: readonly BeMusicBomb[],
   lanes: readonly BeMusicLaneFrame[],
-  runs: readonly { left: number; right: number }[],
   nowMs: number,
   amount: number,
 ): void {
   const heard = new Set<string>();
   const shake = (x: number, w: number, speed: number): void => {
-    const run = runs.findIndex(({ left, right }) => x >= left && x < right);
-    if (run < 0) return;
-    const { left, right } = runs[run]!;
-    waveOf(space, run).hit((x + w / 2 - left) / (right - left), (w * 0.8) / (right - left), speed);
+    const index = space.wells.findIndex((well) => x >= well.x && x < well.x + well.w);
+    if (index < 0) return;
+    const well = space.wells[index]!;
+    waveOf(space, index).hit((x + w / 2 - well.x) / well.w, (w * 0.8) / well.w, speed);
   };
   for (const { channel, seed, kind, x, w, y, judge } of bombs) {
     const key = `${channel}:${seed}`;

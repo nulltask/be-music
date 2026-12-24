@@ -10,7 +10,7 @@ import {
 } from '@be-music/player-skin-sdk';
 import { figure, formatCount, label, type HUDDraw, type Runtime } from './hud.ts';
 import { popScale } from './spring.ts';
-import { AQUA, AZURE, FAST_COLOR, STAR, GOLD, JUDGE_COLORS, PRISM, RED, SLOW_COLOR } from './style.ts';
+import { AQUA, FAST_COLOR, STAR, GOLD, JUDGE_COLORS, PRISM, RED, SLOW_COLOR, VOID } from './style.ts';
 
 /** Early, late, and on the note's time. */
 const DETAIL_COLORS = { fast: FAST_COLOR, slow: SLOW_COLOR, just: STAR } as const;
@@ -18,6 +18,8 @@ const DETAIL_LANES = { keys: 'KEY', scratch: 'SCR' } as const;
 /** Between the keys' and the scratch's timings when both are shown, and between the timing and the target's row. */
 const DETAIL_SPREAD = 84;
 const DETAIL_ROW = 13;
+/** The dark round the word and the combo, which keeps them readable over a note. */
+const SHADE = { color: VOID, alpha: 1, blur: 4, distance: 0 } as const;
 /** Ahead of the target, behind it, and level. */
 const DIFF_COLORS = { ahead: AQUA, behind: RED, even: STAR } as const;
 
@@ -76,7 +78,7 @@ function drawJudgement(
     anchorX: 0.5,
     maxWidth,
     scale: popScale(landed, 0.24 * amount),
-    dropShadow: { color, alpha: 0.9, blur: 9, distance: 0 },
+    dropShadow: SHADE,
   });
 
   // A play label (AUTO PLAY, REPLAY) takes the first row over the word.
@@ -107,7 +109,7 @@ function drawJudgement(
     anchorX: 0.5,
     maxWidth: Math.max(60, maxWidth - 40),
     scale: popScale(landed, (count % 100 === 0 ? 0.42 : 0.13) * amount),
-    dropShadow: { color: zone ? GOLD : AZURE, alpha: 0.75, blur: 9, distance: 0 },
+    dropShadow: SHADE,
   });
 }
 
