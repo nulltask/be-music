@@ -1,11 +1,11 @@
 import { expect, test } from 'vite-plus/test';
 import { Container, Graphics } from 'pixi.js';
-import { SelectEntryIcons } from './select-entry-mark.ts';
+import { SelectEntryIcons } from './select-entry-icons.ts';
 
 test('turns only the loading ring around its center until the list is rebuilt', () => {
   const layer = new Container();
   const row = layer.addChild(new Graphics());
-  const icons = new SelectEntryIcons();
+  const icons = new SelectEntryIcons(0xffffff);
   const folder = { label: 'Loading', charts: [] };
   icons.draw(layer, row, { kind: 'folder', folder }, 17, 21);
   expect(layer.children).toHaveLength(1);

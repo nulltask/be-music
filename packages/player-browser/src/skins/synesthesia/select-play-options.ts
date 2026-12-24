@@ -1,25 +1,7 @@
 import type { Graphics } from 'pixi.js';
-import {
-  CLASSIC_HI_SPEED_STEPS,
-  DEFAULT_PLAY_OPTIONS,
-  formatGaugeLabel,
-  formatPlayVariantLabel,
-  HISPEED_MAX,
-  HISPEED_MIN,
-  HISPEED_STEP,
-  type BeMusicSelectActions,
-} from '@be-music/player-skin-sdk';
-import { addHitArea, type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
+import { addHitArea, resolveQuickPlayOptions, type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
 import { SYN_DIM, SYN_DISPLAY_FONT, SYN_TEXT_FONT, SYN_VOID, SYN_WHITE } from './style.ts';
 
-interface QuickOption {
-  label: string;
-  value: string;
-  step?: (direction: -1 | 1) => void;
-  reset?: () => void;
-}
-
-const DOUBLE_MODES = new Set(['10 KEYS', '14 KEYS', '24d KEYS']);
 const ROW_HEIGHT = 29;
 export const LANDSCAPE_QUICK_OPTIONS_INSET = 39;
 
@@ -30,77 +12,7 @@ export function drawQuickPlayOptions(
   accent: number,
   portrait: boolean,
 ): void {
-  const { playOptions: options, actions, focusedChart } = frame;
-  const double = focusedChart !== undefined && DOUBLE_MODES.has(formatPlayVariantLabel(focusedChart));
-  const coverMode = options.hiddenSudden1P;
-  const sudden = options.laneCover && (coverMode === 'SUDDEN' || coverMode === 'HID+SUD');
-  const hidden = coverMode === 'HIDDEN' || coverMode === 'HID+SUD';
-  const measured = options.floatingHiSpeed || options.normalHiSpeedLevel > 0;
-  const cycle = (key: Parameters<BeMusicSelectActions['cyclePlayOption']>[0]) => ({
-    step: (direction: -1 | 1) => actions.cyclePlayOption(key, direction),
-    reset: () => actions.setPlayOption(key, DEFAULT_PLAY_OPTIONS[key]),
-  });
-  const stepHiSpeed = (direction: -1 | 1): void => {
-    if (options.floatingHiSpeed) {
-      actions.setPlayOption('hiSpeed', stepNumber(options.hiSpeed, direction * 0.5, 0.5, 10));
-    } else if (options.normalHiSpeedLevel > 0) {
-      actions.setPlayOption('normalHiSpeedLevel', stepNumber(options.normalHiSpeedLevel, direction, 1, 20));
-    } else if (options.classicHiSpeed) {
-      const steps = CLASSIC_HI_SPEED_STEPS;
-      const index = steps.indexOf(options.hiSpeed);
-      const next =
-        index < 0 ? (direction === 1 ? 0 : steps.length - 1) : (index + direction + steps.length) % steps.length;
-      actions.setPlayOption('hiSpeed', steps[next]!);
-    } else {
-      actions.setPlayOption('hiSpeed', stepNumber(options.hiSpeed, direction * HISPEED_STEP, HISPEED_MIN, HISPEED_MAX));
-    }
-  };
-  const setSudden = (enabled: boolean): void => {
-    if (enabled && !options.laneCover) actions.setPlayOption('laneCover', true);
-    actions.setPlayOption('hiddenSudden1P', enabled ? (hidden ? 'HID+SUD' : 'SUDDEN') : hidden ? 'HIDDEN' : 'OFF');
-  };
-  const items: QuickOption[] = [
-    {
-      label: double ? 'NOTES 1P' : 'NOTES',
-      value: options.random1P === 'OFF' ? 'NORMAL' : options.random1P,
-      ...cycle('random1P'),
-    },
-    { label: 'GAUGE', value: formatGaugeLabel(options.gauge1P) ?? '', ...cycle('gauge1P') },
-    {
-      label: 'HS-FIX',
-      value: options.hsFix,
-      ...(measured || options.classicHiSpeed ? {} : cycle('hsFix')),
-    },
-    {
-      label: options.floatingHiSpeed ? 'FLOATING HS' : 'HI-SPEED',
-      value:
-        options.normalHiSpeedLevel > 0 && !options.floatingHiSpeed
-          ? `LV ${options.normalHiSpeedLevel}`
-          : String(options.hiSpeed),
-      step: stepHiSpeed,
-      reset: () => {
-        if (options.normalHiSpeedLevel > 0 && !options.floatingHiSpeed)
-          actions.setPlayOption('normalHiSpeedLevel', DEFAULT_PLAY_OPTIONS.normalHiSpeedLevel);
-        actions.setPlayOption('hiSpeed', DEFAULT_PLAY_OPTIONS.hiSpeed);
-      },
-    },
-    { label: 'SUDDEN+', value: sudden ? 'ON' : 'OFF', step: () => setSudden(!sudden), reset: () => setSudden(false) },
-    {
-      label: 'COVER HEIGHT',
-      value: `${Math.round(options.shutter * 100)}%`,
-      step: (direction) => actions.setPlayOption('shutter', stepNumber(options.shutter, direction * 0.05, 0.05, 0.95)),
-      reset: () => actions.setPlayOption('shutter', DEFAULT_PLAY_OPTIONS.shutter),
-    },
-  ];
-  if (double)
-    items.push(
-      {
-        label: 'NOTES 2P',
-        value: options.random2P === 'OFF' ? 'NORMAL' : options.random2P,
-        ...cycle('random2P'),
-      },
-      { label: 'DP FLIP', value: options.dpFlip ? 'ON' : 'OFF', ...cycle('dpFlip') },
-    );
+  const items = resolveQuickPlayOptions(frame);
   const columns = portrait ? 4 : items.length;
   const width = (frame.designWidth - 32 - 6 * (columns - 1)) / columns;
   const top = frame.designHeight - (portrait ? 94 : LANDSCAPE_QUICK_OPTIONS_INSET);
@@ -144,10 +56,4 @@ export function drawQuickPlayOptions(
       addHitArea(resetX, y, controlWidth, ROW_HEIGHT, 'pointer', reset);
     }
   }
-}
-
-function stepNumber(value: number, step: number, min: number, max: number): number {
-  if (step > 0 && value >= max) return min;
-  if (step < 0 && value <= min) return max;
-  return Math.min(max, Math.max(min, value + step));
 }

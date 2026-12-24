@@ -63,9 +63,6 @@ import {
   browseEntryBadge,
   browseEntryCount,
   browseEntryTitle,
-  canStartCourse,
-  type BeMusicChartBestRecord,
-  type BestRecordSummary,
 } from '@be-music/player-skin-sdk';
 import {
   addHitArea,
@@ -73,14 +70,22 @@ import {
   type PixiSelectRenderer,
   type PixiSelectSkin,
   type SkinTextOptions,
+  SelectEntryIcons,
+  canStartFocusedEntry,
+  drawSelectEntryArrow,
+  entryBestRecord,
   fadeChildrenFrom,
+  focusedBestRecord,
+  focusedFolder,
+  focusedScoreboard,
+  isFaintEntry,
+  listScope,
 } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
-import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
-import { drawSelectEntryArrow, SelectEntryIcons, drawSelectEntryMark } from './select-entry-mark.ts';
-import { drawBarLamp, drawBestRecordPanel, drawRivalLamp, focusedScoreboard, LampLights } from './select-record.ts';
-import { drawFolderLampPanel, focusedFolder } from './select-folder.ts';
-import { listScope } from './select-scope.ts';
+import { drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
+import { drawSelectEntryMark } from './select-entry-mark.ts';
+import { drawBarLamp, drawBestRecordPanel, drawRivalLamp, LampLights } from './select-record.ts';
+import { drawFolderLampPanel } from './select-folder.ts';
 import {
   recordLaunchHandoff,
   resolveDecideLayout,
@@ -272,7 +277,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private lastTickMs: number | undefined;
   private effects: PixiSelectFrame['effects'] = 'full';
   private activeCard: { x: number; y: number; w: number; h: number } | undefined;
-  private readonly entryIcons = new SelectEntryIcons();
+  private readonly entryIcons = new SelectEntryIcons(SYN_MIST);
   /** This rebuild's clear lamps, flickering and cycling in `tick`. */
   private readonly lampLights = new LampLights();
 
@@ -305,17 +310,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         (portrait
           ? this.renderPortraitRow(frame, entry, entryIndex, slot, listWidth)
           : this.renderRow(frame, entry, entryIndex, slot, listWidth)) || needsFrame;
-      // A folder being read, a course with a stage missing, a table's chart not found and a chart out of reach or
-      // not supported are drawn faint.
-      const disabled =
-        entry.kind === 'folder'
-          ? entry.folder.disabled
-          : entry.kind === 'course'
-            ? !canStartCourse(entry.course)
-            : entry.chart.availability === 'unresolved' ||
-              entry.chart.availability === 'looking' ||
-              entry.chart.availability === 'unavailable' ||
-              entry.chart.availability === 'unsupported';
+      const disabled = isFaintEntry(entry);
       fadeChildrenFrom(frame.layer, from, disabled ? alpha * DISABLED_ROW_ALPHA : alpha);
     }
     const visible = this.activeCard !== undefined;
@@ -984,7 +979,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       });
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
     let factsW = chartEntry?.catalogStats === undefined ? 84 : 104;
-    if (entry.kind === 'folder' && entry.folder.disabled !== true) drawSelectEntryArrow(row, rowX + rowW - 12, midY);
+    if (entry.kind === 'folder' && entry.folder.disabled !== true)
+      drawSelectEntryArrow(row, rowX + rowW - 12, midY, SYN_WHITE);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 26 : 10);
     const factStyle = (fill: number, maxWidth: number = factsW): SkinTextOptions => ({
       size: 10,
@@ -1134,7 +1130,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         : facts.bpm === '—'
           ? facts.bpm
           : `${facts.bpm} BPM`;
-    if (entry.kind === 'folder' && entry.folder.disabled !== true) drawSelectEntryArrow(row, rowX + rowW - 13, midY);
+    if (entry.kind === 'folder' && entry.folder.disabled !== true)
+      drawSelectEntryArrow(row, rowX + rowW - 13, midY, SYN_WHITE);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 27 : 14);
     const metaNode = addSynesthesiaText(frame.layer, meta, factsRight, midY, {
       size: 9,
@@ -1244,23 +1241,6 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
     return slide > 0 || intro > 0;
   }
-}
-
-/** The player's best record on a bar's chart or course, when the host keeps one. */
-function entryBestRecord(frame: PixiSelectFrame, entry: LibraryEntry): BeMusicChartBestRecord | undefined {
-  if (entry.kind === 'chart') return frame.chartBestRecord(entry.chart);
-  if (entry.kind === 'course') return frame.courseBestRecord?.(entry.course);
-  return undefined;
-}
-
-/** The best record on the focused chart (with its rate and DJ Rank) or course, as the info card shows it. */
-function focusedBestRecord(frame: PixiSelectFrame): BestRecordSummary | undefined {
-  if (frame.focusedChart !== undefined) {
-    return describeBestRecord(frame.chartBestRecord(frame.focusedChart), frame.focusedChart.totalNotes);
-  }
-  return frame.focusedCourse !== undefined
-    ? describeBestRecord(frame.courseBestRecord?.(frame.focusedCourse))
-    : undefined;
 }
 
 /** Level light for `ratio` (0..1): electric blue for easy charts through magenta to ember for the hardest. */
