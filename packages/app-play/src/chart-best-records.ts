@@ -13,6 +13,7 @@ import {
 import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
 import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
 import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
+import { isPlaceholderChart } from './services/library-chart-fingerprint.ts';
 
 const STORAGE_KEY = 'be-music.chart-best-records';
 /**
@@ -65,8 +66,15 @@ export function rulesetRecords<T>(
 type RecordChart = Pick<LibraryChart, 'chartPath'> & Partial<Pick<LibraryChart, 'chart'>>;
 const recordProfiles = new WeakMap<LibraryChart['chart'], { path: string; prefix: string }>();
 
-// Legacy records contain no layout or timing evidence. Leave them intact under the original key.
+/** The {@link scoreProfile} of a chart not read yet, which {@link BestRecordKeyIndex} matches with any other. */
+export const UNREAD_SCORE_PROFILE = 'v1:?:';
+
+/**
+ * What a record key says of the way its chart is scored, before the chart's hash: empty for a chart scored as it always
+ * was. Legacy records contain no layout or timing evidence, so they stay under the key without a profile.
+ */
 export function scoreProfile({ chart, chartPath }: RecordChart): string {
+  if (chart !== undefined && isPlaceholderChart(chart)) return UNREAD_SCORE_PROFILE;
   if (!chart?.events || !chart.bms) return '';
   const cached = recordProfiles.get(chart);
   if (cached?.path === chartPath) return cached.prefix;
@@ -139,6 +147,79 @@ export function chartBestRecordKey(chartEntry: RecordChart, chartSHA256: string 
   const sourceKey =
     chartSHA256 !== undefined && chartSHA256.length > 0 ? `sha256:${chartSHA256}` : `path:${chartEntry.chartPath}`;
   return scoreProfile(chartEntry) + sourceKey;
+}
+
+/** The profile each chart hash of a record key carries (`''` for none, `?` for a chart not read yet), and the key without. */
+function splitScoreProfiles(key: string): { name: string; profiles: string[] } {
+  const profiles: string[] = [];
+  const name = key
+    .split(',')
+    .map((part) => {
+      const found = /(?:^|:)v1:([^:]+):/.exec(part);
+      profiles.push(found?.[1] ?? '');
+      return part.replace(/(^|:)v1:[^:]+:/, '$1');
+    })
+    .join(',');
+  return { name, profiles };
+}
+
+const countUnread = (profiles: readonly string[]): number => profiles.filter((profile) => profile === '?').length;
+
+/** How many of a record key's charts were not read as the key was made. */
+export function unreadScoreProfiles(key: string): number {
+  return key.includes(UNREAD_SCORE_PROFILE) ? countUnread(splitScoreProfiles(key).profiles) : 0;
+}
+
+/**
+ * Finds the stored key of a chart's or course's record when a chart of it was not read, either now (a Registry chart is
+ * listed before it loads) or as the record was kept (a course run that ended before its last stages loaded): such a chart
+ * matches every profile of its hash.
+ */
+export class BestRecordKeyIndex {
+  private readonly records: ReadonlyMap<string, unknown>;
+  private byName = new Map<string, { key: string; profiles: string[] }[]>();
+  /** The number of records indexed. Records are only added one by one or cleared, so another number means other keys. */
+  private indexed = 0;
+
+  public constructor(records: ReadonlyMap<string, unknown>) {
+    this.records = records;
+  }
+
+  /** Drops the index after a record moved to another key. */
+  public reset(): void {
+    this.byName = new Map();
+    this.indexed = 0;
+  }
+
+  /** The key `key`'s record is stored under, or `key` itself when there is none. */
+  public resolve(key: string): string {
+    // A path names a file of the library, which is read; its text may look like a profile.
+    if (this.records.has(key) || key.includes(':path:')) return key;
+    if (this.indexed !== this.records.size) this.build();
+    const { name, profiles } = splitScoreProfiles(key);
+    let best: { key: string; known: number; unread: number } | undefined;
+    for (const stored of this.byName.get(name) ?? []) {
+      if (!stored.profiles.every((profile, i) => profile === profiles[i] || profile === '?' || profiles[i] === '?'))
+        continue;
+      const unread = countUnread(stored.profiles);
+      const known = stored.profiles.filter((profile) => profile !== '').length - unread;
+      // A stored profile shows that the chart is scored in a revised way, so its record goes before a legacy one.
+      if (best === undefined || known > best.known || (known === best.known && unread < best.unread))
+        best = { key: stored.key, known, unread };
+    }
+    return best?.key ?? key;
+  }
+
+  private build(): void {
+    this.reset();
+    for (const key of this.records.keys()) {
+      const { name, profiles } = splitScoreProfiles(key);
+      const stored = this.byName.get(name);
+      if (stored === undefined) this.byName.set(name, [{ key, profiles }]);
+      else stored.push({ key, profiles });
+    }
+    this.indexed = this.records.size;
+  }
 }
 
 /**

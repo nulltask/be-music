@@ -24,6 +24,11 @@ export function seedPlaceholderChartFingerprint(chart: BeMusicJSON, fingerprint:
   placeholderFingerprints.set(chart, fingerprint);
 }
 
+/** Whether `chart` stands for a chart not read yet, so its content says nothing of the chart it names. */
+export function isPlaceholderChart(chart: BeMusicJSON): boolean {
+  return placeholderFingerprints.has(chart);
+}
+
 /**
  * The chart fingerprint of a library chart: the catalog's for a placeholder, else the fingerprint of the chart it
  * holds (computed once per chart and path). `undefined` for a chart that cannot be fingerprinted.

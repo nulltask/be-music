@@ -4,6 +4,7 @@ import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { describe, expect, test } from 'vite-plus/test';
 import { courseBestRecordKey, lookupCourseBestRecord, skipsCourseStageResult } from './course-result.ts';
+import { seedPlaceholderChartFingerprint } from './services/library-chart-fingerprint.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -54,6 +55,15 @@ describe('courseBestRecordKey', () => {
     records.set(key, { lamp: 'NORMAL' });
     expect(lookupCourseBestRecord(revised, records)?.lamp).toBe('NORMAL');
     expect(lookupCourseBestRecord(original, records)?.lamp).toBe('HARD');
+  });
+
+  test('marks the stages whose charts are not read yet', () => {
+    const entry = course();
+    seedPlaceholderChartFingerprint(entry.stages[1]!.chart!.chart, 'bmfp0:x');
+    delete entry.stages[2]!.chart;
+    expect(courseBestRecordKey(entry)).toBe(
+      courseBestRecordKey(course()).replace(`${MD5[1]},${MD5[2]}`, `v1:?:${MD5[1]},v1:?:${MD5[2]}`),
+    );
   });
 
   test('courseBestRecordKey keys a NONSTOP course by its connections and placement', () => {
