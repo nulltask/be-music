@@ -16,7 +16,9 @@ import {
   type FingerprintTimelineEvent,
   type FingerprintTotal,
   type FlatItems,
+  type FootPedalChannel,
   type LaneModeExtension,
+  type LaneModeSource,
 } from './fingerprint-items.ts';
 import type { KeyboardModeHint } from './keyboard-mode-hint.ts';
 import type { ChartPlayOptions } from './chart-play-options.ts';
@@ -57,7 +59,8 @@ export interface BeMusicPlayFingerprintDocument {
   v: typeof FINGERPRINT_VERSION;
   laneMode: ChartPlayVariant;
   conditionalReversals?: import('@be-music/chart-source').ConditionalReversalPath[];
-  footPedalChannel?: '17' | '26';
+  /** The channel that is the foot pedal, for a pedal chart. */
+  footPedalChannel?: FootPedalChannel;
   bpm: string;
   baseBPM: string | null;
   judge: FingerprintJudge;
@@ -72,6 +75,8 @@ export interface BeMusicPlayFingerprintDocument {
 export interface FingerprintLaneModeInputs {
   /** `".pms"`, or `null` for any other or unknown extension. */
   extension: LaneModeExtension;
+  /** The channels that are the foot pedal in an outcome whose lanes allow it; omitted when no outcome has a pedal. */
+  footPedal?: readonly FootPedalChannel[];
   player3: boolean;
   /** The explicit bmson keyboard or generic hint; omitted for hints that do not determine lane identity. */
   modeHint?: KeyboardModeHint | `generic-${number}keys`;
@@ -239,8 +244,8 @@ function sameKeys(left: readonly string[], right: readonly string[]): boolean {
   return true;
 }
 
-export function assemblePlayDocument(items: FlatItems, extension: LaneModeExtension): BeMusicPlayFingerprintDocument {
-  const lists = canonicalizeItems(items, extension);
+export function assemblePlayDocument(items: FlatItems, source: LaneModeSource): BeMusicPlayFingerprintDocument {
+  const lists = canonicalizeItems(items, source);
   const count = lists.maxMeasure + 1;
   const { header } = items;
   const measures: FingerprintMeasures = { count: String(count), lengths: formatLengths(items.lengths, count) };
@@ -250,11 +255,7 @@ export function assemblePlayDocument(items: FlatItems, extension: LaneModeExtens
   return {
     v: FINGERPRINT_VERSION,
     laneMode: lists.laneMode,
-    ...(extension === 'fp17'
-      ? { footPedalChannel: '17' as const }
-      : extension === 'fp26'
-        ? { footPedalChannel: '26' as const }
-        : {}),
+    ...(lists.footPedalChannel !== undefined ? { footPedalChannel: lists.footPedalChannel } : {}),
     bpm: formatRational(header.bpm),
     baseBPM:
       header.baseBPM === null || isRationalEqual(header.baseBPM, header.bpm) ? null : formatRational(header.baseBPM),

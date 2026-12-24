@@ -7,6 +7,7 @@ import {
   type ChartDiagnostic,
   type BeMusicJSON,
   type BeMusicSourceFormat,
+  type BMSControlFlowEntry,
 } from '@be-music/chart-source';
 import { buildBGATimelines, type BGATimelines } from './bga.ts';
 import { collectChartDiagnostics } from './chart-diagnostics.ts';
@@ -173,18 +174,32 @@ export function normalizeQwilightKeyboard(chart: BeMusicJSON): BeMusicJSON {
   const count = chart.bms.keyMode;
   if (chart.sourceFormat !== 'bms' || !count) return chart;
   const lanes = count === 4 ? '1245' : count === 6 ? '123589' : '61234589';
-  const events: BeMusicEvent[] = [];
-  for (const event of chart.events) {
-    const channel = normalizeChannel(event.channel);
-    if (!/^[1-6D-O][1-9]$/.test(channel)) {
-      events.push(event);
-      continue;
-    }
+  /** The packed channel; the channel itself for one that is no lane, `undefined` for a lane the keyboard leaves out. */
+  const pack = (raw: string): string | undefined => {
+    const channel = normalizeChannel(raw);
+    if (!/^[1-6D-O][1-9]$/.test(channel)) return raw;
     const slot = lanes.indexOf(channel[1]!);
-    if (slot < 0 || !'135DFHJLN'.includes(channel[0]!)) continue;
-    events.push({ ...event, channel: channel[0]! + String(slot + 1) });
-  }
-  const bms = { ...chart.bms };
+    if (slot < 0 || !'135DFHJLN'.includes(channel[0]!)) return undefined;
+    return channel[0]! + String(slot + 1);
+  };
+  const packEvents = (source: readonly BeMusicEvent[]): BeMusicEvent[] => {
+    const events: BeMusicEvent[] = [];
+    for (const event of source) {
+      const channel = pack(event.channel);
+      if (channel !== undefined) events.push(channel === event.channel ? event : { ...event, channel });
+    }
+    return events;
+  };
+  const events = packEvents(chart.events);
+  const bms = {
+    ...chart.bms,
+    // The lines inside `#RANDOM` / `#SWITCH` / `#CONDITIONAL` hold the same keyboard's lanes.
+    controlFlow: chart.bms.controlFlow.flatMap((entry): BMSControlFlowEntry[] => {
+      if (entry.kind !== 'object') return [entry];
+      const channel = pack(entry.channel);
+      return channel === undefined ? [] : [{ ...entry, channel, events: packEvents(entry.events) }];
+    }),
+  };
   delete bms.keyMode;
   return {
     ...chart,
@@ -244,7 +259,12 @@ export function detectFootPedal(
   }
   if (secondKey || secondZone) return undefined;
   if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
-  return zone && /fp|pedal/i.test(path ?? '') ? '17' : undefined;
+  return zone && hasFootPedalPath(path) ? '17' : undefined;
+}
+
+/** Whether a chart's file or folder name marks channel 17 as nanasi's foot pedal. */
+export function hasFootPedalPath(path: string | undefined): boolean {
+  return /fp|pedal/i.test(path ?? '');
 }
 
 /**

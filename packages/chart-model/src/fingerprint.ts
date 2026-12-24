@@ -10,7 +10,7 @@ import {
   bucketEvents,
   computeChartItems,
   flattenItems,
-  resolveLaneModeExtension,
+  resolveLaneModeSource,
   withEventTimes,
 } from './fingerprint-items.ts';
 import { sha256Hex } from '@be-music/shared-utils/hash';
@@ -65,7 +65,7 @@ export function createPlayFingerprintDocument(
   return withEventTimes(() => {
     const played = normalizeQwilightKeyboard(json);
     const items = flattenItems(computeChartItems(played, bucketEvents(played.events)));
-    const document = assemblePlayDocument(items, resolveLaneModeExtension(options.chartPath, json));
+    const document = assemblePlayDocument(items, resolveLaneModeSource(options.chartPath, played));
     const paths = conditionalReversalPaths(json);
     if (paths) document.conditionalReversals = paths;
     return document;
@@ -82,7 +82,7 @@ export function createChartFingerprintDocument(
   options: BeMusicFingerprintOptions,
 ): BeMusicFingerprintDocument {
   return withEventTimes(() => {
-    const document = buildChartModel(json, resolveLaneModeExtension(options.chartPath, json)).document;
+    const document = buildChartModel(json, options.chartPath).document;
     const paths = conditionalReversalPaths(json);
     if (paths && !('random' in document)) document.conditionalReversals = paths;
     return document;
