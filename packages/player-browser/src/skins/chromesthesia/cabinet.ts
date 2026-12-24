@@ -137,6 +137,9 @@ function drawGauges(draw: HUDDraw, cabinet: CabinetLayout, runtime: Runtime): vo
   // In double play the box between the keys shows the value, so the gauge's own line only names it.
   const showValue = second !== undefined || cabinet.center === undefined;
   const one = (state: GaugeState, bar: BeMusicRect, prefix: string): void => {
+    // It has no frame of its own, only enough glass that no star stands beside its figure like a decimal point.
+    const top = gaugeLabelY - 8;
+    glass(draw, { x: bar.x - 7, y: top, w: bar.w + 14, h: bar.y + bar.h + 4 - top }, { rim: 0 });
     label(draw, gaugeName(state, prefix), bar.x, gaugeLabelY, { maxWidth: showValue ? bar.w - 48 : bar.w });
     if (showValue) {
       const value = `${Math.floor(clampPercent(state.gauge))}%`;

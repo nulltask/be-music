@@ -156,16 +156,6 @@ ${POINT_WGSL}
 const NEAR: f32 = 26.0;
 const FAR: f32 = 1500.0;
 const FOCAL: f32 = 330.0;
-const FISH: f32 = 340.0;
-
-fn loopAt(school: f32, bearing: f32) -> vec3<f32> {
-  return vec3<f32>(
-    cos(bearing) * (470.0 + 150.0 * school),
-    150.0 * sin(bearing * 1.7 + school * 2.4) - 40.0 + 90.0 * school,
-    650.0 + 80.0 * school + 290.0 * sin(bearing),
-  );
-}
-
 @vertex
 fn mainVertex(@location(0) aPosition: vec2<f32>, @location(1) aSeed: vec4<f32>) -> PointOut {
   let s = aSeed;
@@ -177,24 +167,29 @@ fn mainVertex(@location(0) aPosition: vec2<f32>, @location(1) aSeed: vec4<f32>) 
   var depth: f32;
   var flown = 1.0;
   var pale = 0.0;
-  if (s.w < 0.34) {
-    let w = s.w / 0.34;
+  if (s.w < 0.44) {
+    let w = s.w / 0.44;
     depth = 1.0 - fract(s.z + field.uFlow.x);
     let z = mix(NEAR, FAR, depth);
     let home = (s.xy - 0.5) * vec2<f32>(1900.0, 1240.0);
-    let swell = vec2<f32>(sin(home.y * 0.0036 + z * 0.0031 - t * 0.55), cos(home.x * 0.0031 + z * 0.0037 - t * 0.47)) * 46.0
-      + vec2<f32>(sin(home.y * 0.011 + t * 0.71), cos(home.x * 0.012 - t * 0.63)) * 9.0;
-    world = vec3<f32>(home + swell, z);
+    world = vec3<f32>(home, z);
     let big = pow(w, 11.0);
     let twinkle = 0.62 + 0.38 * sin(t * (0.8 + 2.6 * hash(w)) + w * 50.0);
     light = field.uTone.z * (0.12 + 0.55 * pow(hash(w * 13.0), 3.0) + 2.4 * big) * twinkle * (1.0 + 0.8 * field.uDrive.z);
     let warm = step(0.93, hash(w * 17.0));
     hue = mix(field.uTone.x + (hash(w * 5.0) - 0.5) * field.uTone.y, 0.06 + 0.1 * hash(w * 3.0), warm);
     size = 0.5 + 0.8 * big + 0.4 * hash(w * 29.0);
-  } else if (s.w < 0.47) {
-    let w = (s.w - 0.34) / 0.13;
+  } else if (s.w < 0.74) {
+    let w = (s.w - 0.44) / 0.3;
     let z = 1200.0;
-    let spot = (s.xy * 1.16 - 0.08) * field.uStage.xy + (field.uVanish.xy - field.uStage.xy * 0.5) * 0.04;
+    var spot = (s.xy * 1.16 - 0.08) * field.uStage.xy;
+    if (w > 0.5) {
+      let loose = bell(vec2<f32>(s.y, fract(w * 7919.0)));
+      let reach = (s.x - 0.5) * 1.3 * (field.uStage.x / field.uStage.y + 0.4);
+      spot = field.uStage.xy * 0.5
+        + (vec2<f32>(0.89, 0.45) * reach + vec2<f32>(-0.45, 0.89) * loose.x * 0.13) * field.uStage.y;
+    }
+    spot += (field.uVanish.xy - field.uStage.xy * 0.5) * 0.04;
     world = vec3<f32>((spot - field.uVanish.xy) * z / FOCAL, z);
     let magnitude = pow(s.z, 9.0);
     light = field.uTone.z * (0.16 + 0.5 * w * w + 3.4 * magnitude) * (0.8 + 0.2 * sin(t * (1.0 + 3.0 * w) + s.x * 90.0));
@@ -203,8 +198,8 @@ fn mainVertex(@location(0) aPosition: vec2<f32>, @location(1) aSeed: vec4<f32>) 
     depth = 0.5;
     flown = 0.0;
     pale = 0.78;
-  } else if (s.w < 0.7) {
-    let w = (s.w - 0.47) / 0.23;
+  } else {
+    let w = (s.w - 0.74) / 0.26;
     let index = floor(s.x * 2.0);
     let inside = fract(s.x * 2.0);
     depth = 1.0 - fract(s.y + field.uFlow.z * (1.0 + 0.13 * index));
@@ -221,36 +216,6 @@ fn mainVertex(@location(0) aPosition: vec2<f32>, @location(1) aSeed: vec4<f32>) 
     light = field.uTone.w * (0.2 + 1.9 * level) * (0.25 + 0.75 * exp(-dot(loose, loose) * 0.7)) * (0.35 + 1.5 * pow(hash(s.y * 57.0), 5.0));
     hue = (2.0 + index * 7.0 + 3.0 * inside) / 15.0;
     size = 0.5 + 0.75 * pow(hash(s.y * 91.0), 3.0);
-  } else {
-    let w = (s.w - 0.7) / 0.3;
-    let fish = floor(s.x * FISH);
-    let school = wrap(fish, 2.0);
-    let bearing = school * 2.6 + t * (0.21 - 0.05 * school) - hash(fish * 3.1) * 0.95;
-    let on = loopAt(school, bearing);
-    let ahead = normalize(loopAt(school, bearing + 0.02) - on);
-    let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), ahead));
-    let up = cross(ahead, side);
-    let berth = bell(vec2<f32>(hash(fish * 7.3), hash(fish * 11.9))) * vec2<f32>(58.0, 36.0)
-      * (0.8 + 0.25 * sin(t * 0.43 + school * 2.0) + 0.35 * field.uDrive.x);
-    let reach = 12.0 + 9.0 * hash(fish * 5.7);
-    let along = s.y * 2.0 - 1.0;
-    let tail = 0.5 - 0.5 * along;
-    let girth = select(
-      0.3 * (-0.62 - along) * 2.6,
-      0.24 * sqrt(max(0.0, 1.0 - along * along)) * (0.75 + 0.25 * along),
-      along > -0.72,
-    );
-    let flick = 0.24 * tail * tail * sin(t * 8.0 + fish * 1.7 - tail * 2.6);
-    world = on + side * berth.x + up * berth.y + ahead * (along * reach)
-      + side * ((flick + girth * 0.4 * (w * 2.0 - 1.0)) * reach) + up * (girth * (s.z * 2.0 - 1.0) * reach);
-    depth = (world.z - NEAR) / (FAR - NEAR);
-    let flank = pow(abs(side.z), 5.0) * (0.6 + 0.4 * sin(fish * 2.3 + t * 1.1));
-    let band = wrap(fish, 16.0);
-    light = field.uTone.w * (0.22 + 0.75 * flank + 1.1 * bandLevel(band)) * (0.6 + 0.8 * hash(s.y * 77.0 + fish));
-    hue = mix(field.uTone.x + 0.12 * (hash(fish * 2.9) - 0.5), band / 15.0, clamp(0.25 + bandLevel(band), 0.0, 0.8));
-    size = 0.62;
-    flown = 0.0;
-    pale = 0.42 * flank;
   }
   let lean = field.uVanish.z * depth;
   let leant = vec2<f32>(cos(lean) * world.x - sin(lean) * world.y, sin(lean) * world.x + cos(lean) * world.y);
@@ -402,7 +367,7 @@ fn noise(p: vec2<f32>) -> f32 {
 }
 
 fn clouds(at: vec2<f32>) -> f32 {
-  var p = at;
+  var p = vec2<f32>(0.81 * at.x + 0.59 * at.y, -0.59 * at.x + 0.81 * at.y);
   var sum = 0.0;
   var share = 0.5;
   for (var octave = 0; octave < 4; octave += 1) {
@@ -427,8 +392,7 @@ fn mainFragment(in: ScreenOut) -> @location(0) vec4<f32> {
   let aspect = field.uStage.x / field.uStage.y;
   let p = (in.uv - 0.5) * vec2<f32>(aspect, 1.0);
   let centre = (field.uVanish.xy / field.uStage.xy - 0.5) * vec2<f32>(aspect, 1.0);
-  var q = p - centre;
-  q += 0.045 * vec2<f32>(sin(q.y * 3.1 - t * 0.36), cos(q.x * 2.7 - t * 0.31));
+  let q = p - centre;
   let slow = t * 0.021;
   let warp = vec2<f32>(clouds(q * 1.5 + vec2<f32>(0.0, slow)), clouds(q * 1.5 + vec2<f32>(5.2, -slow * 0.8)));
   var color = vec3<f32>(0.0004, 0.0007, 0.002);
@@ -451,7 +415,6 @@ const TRAIL_WGSL = /* wgsl */ `
 ${PIXI_WGSL}
 struct TrailUniforms {
   uStage: vec4<f32>,
-  uVanish: vec4<f32>,
   uTrail: vec4<f32>,
 }
 
@@ -474,11 +437,8 @@ fn lightAt(uv: vec2<f32>) -> vec3<f32> {
 
 @fragment
 fn mainFragment(in: ScreenOut) -> @location(0) vec4<f32> {
-  let stage = trail.uStage.xy;
   let texel = 1.0 / vec2<f32>(textureDimensions(uBefore));
-  let moved = textureSampleLevel(uFluid, uFluidSampler, in.uv, 0.0);
-  var origin = trail.uVanish.xy / stage;
-  origin += (in.uv - origin) * (1.0 - trail.uTrail.z) - moved.xy / stage * trail.uTrail.w;
+  let origin = in.uv - textureSampleLevel(uFluid, uFluidSampler, in.uv, 0.0).xy / trail.uStage.xy * trail.uTrail.z;
   var before = beforeAt(origin) * 0.92;
   before += (beforeAt(origin + vec2<f32>(texel.x, 0.0)) + beforeAt(origin - vec2<f32>(texel.x, 0.0))
     + beforeAt(origin + vec2<f32>(0.0, texel.y)) + beforeAt(origin - vec2<f32>(0.0, texel.y))) * 0.02;
@@ -573,13 +533,15 @@ fn mainFragment(in: ScreenOut) -> @location(0) vec4<f32> {
     lit = max(lit, look.z * inside);
   }
   let stirred = textureSampleLevel(uFluid, uFluidSampler, in.uv, 0.0);
-  let soft = textureSampleLevel(uGlow, uGlowSampler, in.uv, 0.0).rgb;
-  var color = textureSampleLevel(uDeep, uDeepSampler, in.uv, 0.0).rgb;
-  color += textureSampleLevel(uTrails, uTrailsSampler, in.uv, 0.0).rgb * scene.uGrade.z * (1.0 - 0.6 * glass);
-  color += soft * scene.uGrade.w;
-  color += textureSampleLevel(uLight, uLightSampler, in.uv, 0.0).rgb * scene.uGrade.y * (1.0 - glass);
-  color += spectrum(stirred.w) * stirred.z * 0.085;
-  color = mix(color, color * vec3<f32>(0.12, 0.14, 0.18) + vec3<f32>(0.0030, 0.0046, 0.0086), glass);
+  let points = textureSampleLevel(uLight, uLightSampler, in.uv, 0.0).rgb * scene.uGrade.y;
+  var held = points * 0.17;
+  held *= min(1.0, 0.09 / max(max(held.r, held.g), max(held.b, 1e-5)));
+  var color = textureSampleLevel(uDeep, uDeepSampler, in.uv, 0.0).rgb * (1.0 - 0.2 * glass);
+  color += textureSampleLevel(uTrails, uTrailsSampler, in.uv, 0.0).rgb * scene.uGrade.z * (1.0 - 0.85 * glass);
+  color += textureSampleLevel(uGlow, uGlowSampler, in.uv, 0.0).rgb * scene.uGrade.w * (1.0 - 0.5 * glass);
+  color += mix(points, held, glass);
+  color += spectrum(stirred.w) * stirred.z * 0.085 * (1.0 - 0.5 * glass);
+  color += vec3<f32>(0.0016, 0.0026, 0.0050) * glass;
   color += spectrum(scene.uTone.x) * (lit * 0.1 + rim * 0.2) + vec3<f32>(0.075, 0.09, 0.11) * rim;
   let toward = (in.uv - 0.5) * 2.0;
   color *= scene.uGrade.x * (1.0 - 0.42 * smoothstep(0.45, 2.0, dot(toward, toward)));

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { FluidField, packHalfFloats, toHalfFloat, type FluidSample } from './fluid.ts';
+import { FLUID_CHANNELS, FluidField, packHalfFloats, toHalfFloat } from './fluid.ts';
 
-const at = (fluid: FluidField, x: number, y: number): FluidSample =>
-  fluid.sample(x, y, { dx: 0, dy: 0, glow: 0, hue: 0 });
+/** The field in the cell under (`x`, `y`), stage px. */
+function at({ cells, columns, rows }: FluidField, x: number, y: number) {
+  const cell = Math.floor((y / 480) * rows) * columns + Math.floor((x / 854) * columns);
+  const [dx, dy, glow, hue] = cells.subarray(cell * FLUID_CHANNELS);
+  return { dx: dx!, dy: dy!, glow: glow!, hue: hue! };
+}
 
 function still(): FluidField {
   const fluid = new FluidField(64, 36);

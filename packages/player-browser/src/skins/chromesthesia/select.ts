@@ -321,7 +321,7 @@ function restingBody(width: number, height: number, seconds: number, amount: num
 /** The title of the screen on the left, and on the right where the list is and how much of it shows. */
 function drawHeader({ frame, shapes, root, accent, copy }: SelectDraw, plan: SelectPlan, width: number): void {
   const { headerH: h, portrait } = plan;
-  shapes.rect(0, 0, width, h).fill({ color: VOID, alpha: 0.86 });
+  shapes.rect(0, 0, width, h).fill({ color: VOID, alpha: 0.66 });
   shapes.rect(0, h, width, 1).fill({ color: accent, alpha: 0.45 });
   const margin = portrait ? 12 : 16;
   addText(root, 'MUSIC SELECT', margin, h / 2, { ...display(12), letterSpacing: 6 });

@@ -21,8 +21,8 @@ import { chromesthesiaSelectSkin } from './select.ts';
 import { AQUA, AZURE, CORAL, GOLD, ROSE, VOID } from './style.ts';
 
 /**
- * Chromesthesia — the spiritual successor to Synesthesia: open space that moves like a sea. Its dust, its schools of
- * light and the body at its heart all ride one current, stirred by every sound and every touch.
+ * Chromesthesia — the spiritual successor to Synesthesia: a flight through open space. Its stars, its streams of light
+ * and the body at its heart answer every sound, and every touch stirs them.
  */
 export const chromesthesiaSkin: BeMusicSkin = definePixiSkin({
   apiVersion: BE_MUSIC_SKIN_API_VERSION,
@@ -31,7 +31,7 @@ export const chromesthesiaSkin: BeMusicSkin = definePixiSkin({
   version: '1.0.0',
   author: { name: 'Be-Music', url: 'https://github.com/nulltask/be-music' },
   description:
-    'Open space that moves like a sea, where every sound has its colour and every hit, press and pointer move stirs the light.',
+    'A flight through open space, where every sound has its colour and every hit, press and pointer move stirs the light.',
   homepage: 'https://github.com/nulltask/be-music',
   license: 'MIT',
   fontLoads: ['400 16px "Orbitron"', '500 16px "Orbitron"', '300 12px "M PLUS 1p"', '500 12px "M PLUS 1p"'],
