@@ -65,6 +65,16 @@ describe('CourseMaker', () => {
     expect(changes).toContain('settings');
   });
 
+  test.each([4, 6, 8])('makes a course of charts that declare #%sK, apart from other key modes', async (keys) => {
+    const courses = maker();
+    const declared = ['a', 'b'].map((id) => chartEntry(id, `#${keys}K\n#00111:01\n#00112:01`));
+    courses.start('nonstop');
+    expect(await courses.append(declared[0]!)).toEqual({ ok: true });
+    expect(await courses.append(declared[1]!)).toEqual({ ok: true });
+    expect(await courses.append(SEVEN[2]!)).toEqual({ ok: false, reason: 'key-mode' });
+    expect(courses.finish()).toMatchObject({ keyMode: keys, stages: [{ title: 'A' }, { title: 'B' }] });
+  });
+
   test('cancels or trims a course being made, and keeps an empty one unsaved', async () => {
     const courses = maker();
     courses.start('grade');
@@ -258,6 +268,16 @@ describe('RANDOM MIX', () => {
     expect(named.difficulty).toBeUndefined();
     expect(createRandomMixCandidate(DOUBLE)).toMatchObject({ keyMode: 10, level: 0, estimatedDifficulty: 1 });
     expect(createRandomMixCandidate(DOUBLE).difficulty).toBeUndefined();
+  });
+
+  test('reads the key count a chart declares, whatever lanes it uses', () => {
+    const declared = chartEntry('k', '#4K\n#00111:01');
+    expect(createRandomMixChart(declared, 'a'.repeat(32)).keyMode).toBe(4);
+    expect(createRandomMixCandidate(declared).keyMode).toBe(4);
+    const hinted = chartEntry('m', '#00111:01');
+    hinted.chart.bmson.info = { ...hinted.chart.bmson.info, modeHint: 'beat-7k' };
+    expect(createRandomMixChart(hinted, 'b'.repeat(32)).keyMode).toBe(7);
+    expect(createRandomMixCandidate(hinted).keyMode).toBe(7);
   });
 
   test('saves a played RANDOM MIX as a course of the player own', () => {
