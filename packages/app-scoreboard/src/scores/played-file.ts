@@ -20,7 +20,7 @@ export interface PlayedFile {
 export function playedFileOf(replay: Pick<BeMusicReplay, 'chart' | 'inputs' | 'play'>): PlayedFile {
   const hashes = new Map(fileHashAliases(replay.chart).map((alias) => [alias.kind, alias.hash]));
   let endUs = 0;
-  for (const note of replay.chart.notes) endUs = Math.max(endUs, note.endTimeUs ?? note.timeUs);
+  for (const note of replay.chart.notes) endUs = Math.max(endUs, note.playedEndTimeUs ?? note.endTimeUs ?? note.timeUs);
   for (const input of replay.inputs) endUs = Math.max(endUs, input.timeUs);
   return {
     fileSha256: hashes.get('sha256') ?? null,
