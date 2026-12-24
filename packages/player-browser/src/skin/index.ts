@@ -46,6 +46,7 @@ export * from './be-music/index.ts';
 // cover the scene or the chart's variant. `BUILT_IN_BE_MUSIC_SKINS` is the default set, in picker order.
 export { BUILT_IN_BE_MUSIC_SKINS } from '../skins/built-in.ts';
 export { plainSkin } from '../skins/plain/index.ts';
+export { chromesthesiaSkin } from '../skins/chromesthesia/index.ts';
 export { synesthesiaSkin } from '../skins/synesthesia/index.ts';
 
 export { nativeSkin } from '../skins/native/index.ts';
