@@ -42,7 +42,6 @@ import {
   SYN_VOID,
   SYN_WHITE,
   sceneHue,
-  synGlowTexture,
 } from './style.ts';
 import {
   AUDIO_BAND_COUNT,
@@ -80,6 +79,7 @@ import {
   focusedScoreboard,
   isFaintEntry,
   listScope,
+  glowTexture,
 } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
@@ -585,7 +585,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
     if (this.built) return;
     this.built = true;
-    const glow = synGlowTexture();
+    const glow = glowTexture();
     const starLayer = this.starLayer;
     starLayer.blendMode = 'add';
     for (let index = 0; index < WARP_STAR_COUNT; index += 1) {
