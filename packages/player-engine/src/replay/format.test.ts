@@ -1119,6 +1119,20 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
 });
 
+test('the tail a #CONDITIONAL branch moved round-trips beside the default one, and only on a note with a tail', () => {
+  const replay = makeReplay();
+  const note = { id: 0, channel: '11', timeUs: 1_000_000, type: 'long' as const, endTimeUs: 3_000_000 };
+  replay.chart.notes = [{ ...note, playedEndTimeUs: 4_000_000 }];
+  expect(parseReplay(serializeReplay(replay)).chart.notes).toEqual(replay.chart.notes);
+  const withNote = (value: object) => ({ ...replay, chart: { ...replay.chart, notes: [value] } });
+  for (const bad of [
+    { ...note, playedEndTimeUs: 1.5 },
+    { ...note, playedEndTimeUs: '4' },
+    { ...note, endTimeUs: undefined, playedEndTimeUs: 4_000_000 },
+  ])
+    expect(() => parseReplay(withNote(bad))).toThrow(/playedEndTimeUs/);
+});
+
 test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {
   const replay = makeReplay();
   replay.play.longNoteSemantics = 1;

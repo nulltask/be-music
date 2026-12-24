@@ -6,6 +6,8 @@ Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditional
 
 Apply BPM and STOP changes across conditional blocks to later decisions, notes, sounds and beat position. Keep early hits and their long-note tails across branch switches so the same lane and beat cannot score twice.
 
+Judge a long note or FREE ZONE held into a branch that changes the tempo at its new end, in live play, AUTO and re-judging; the replay records that end as the note's `playedEndTimeUs`. Measure empty POORs against the notes of the branch taken.
+
 Refresh channel 99 text and the displayed play duration when a conditional choice changes the timeline.
 
 Evaluate nested BMS choices only on the selected path. Keep sibling notes and sounds out of play and preserve the default layout for replay verification.

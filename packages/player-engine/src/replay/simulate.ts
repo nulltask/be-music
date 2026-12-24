@@ -553,8 +553,8 @@ class ReplaySimulation {
         lane.mines.push({ timeUs: note.timeUs, damage: -(note.recovery ?? 0), applied: false, potion: true });
         continue;
       }
-      const isLong =
-        note.type === 'long' && typeof note.endTimeUs === 'number' && note.endTimeUs > note.timeUs ? true : false;
+      const endTimeUs = note.playedEndTimeUs ?? note.endTimeUs;
+      const isLong = note.type === 'long' && typeof endTimeUs === 'number' && endTimeUs > note.timeUs;
       const playedMode = isLong ? (note.lnMode ?? this.replay.chart.lnMode) : undefined;
       // An HLN is judged as an LN; only its gauge ticks set it apart.
       const longStyle: SimLongStyle | undefined = playedMode === 4 ? 1 : playedMode;
@@ -569,7 +569,7 @@ class ReplaySimulation {
         missDeadlineUs: note.timeUs + noteLateReachUs(this.config, noteWindows, longStyle),
       };
       if (isLong) {
-        simNote.endTimeUs = note.endTimeUs;
+        simNote.endTimeUs = endTimeUs;
         simNote.longStyle = longStyle;
         if (hasHellChargeTicks(playedMode)) simNote.hellTicks = true;
         if (playedMode === 4) simNote.freeRelease = true;

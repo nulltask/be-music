@@ -101,6 +101,12 @@ export interface ReplayNote {
   timeUs: number;
   /** Long-note / freezone tail. Present only when `type` is `'long'` or `'freezone'`. */
   endTimeUs?: number;
+  /**
+   * The tail as played, when a `#CONDITIONAL` branch taken after the head moved it to another time: the time to judge
+   * and draw the note by. {@link endTimeUs} then keeps the tail of the chart with its `#DEFAULT` branches, the chart the
+   * fingerprints are taken of.
+   */
+  playedEndTimeUs?: number;
   /** The mode a `type: 'long'` note was played in (1: LN / 2: CN / 3: HCN / 4: HLN), after the Long Note Override. */
   lnMode?: LongNoteMode;
   /** The mode the note had before the Long Note Override changed it ({@link ReplayPlay.longNoteOverride}). */
@@ -848,6 +854,14 @@ function parseNote(value: unknown, index: number): ReplayNote {
   }
   const endTimeUs = optionalFiniteNumber(record.endTimeUs, `chart.notes[${index}].endTimeUs`);
   if (endTimeUs !== undefined) note.endTimeUs = endTimeUs;
+  if (record.playedEndTimeUs !== undefined) {
+    if (endTimeUs === undefined || !Number.isSafeInteger(record.playedEndTimeUs)) {
+      throw new ReplayParseError(
+        `chart.notes[${index}].playedEndTimeUs: expected integer microseconds on a note with a tail`,
+      );
+    }
+    note.playedEndTimeUs = record.playedEndTimeUs as number;
+  }
   if (record.lnMode !== undefined) {
     if (!isLongNoteMode(record.lnMode)) {
       throw new ReplayParseError(`chart.notes[${index}].lnMode: expected 1 | 2 | 3 | 4`);

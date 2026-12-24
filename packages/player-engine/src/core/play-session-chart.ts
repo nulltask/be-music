@@ -1,7 +1,7 @@
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
-import { linkJudgedZones } from './judged-zones.ts';
+import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
 import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
 import {
   buildChartOptionTimeline,
@@ -536,20 +536,28 @@ export async function prepareSessionChart(
         playbackChart.dummyNotes ?? [],
       ]) {
         for (const note of notes) {
+          // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
+          const headJudged = index !== undefined && !('mine' in note) && conditional.earlyHeads?.has(note) === true;
           const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
-          if (beat >= from && (index === undefined || 'mine' in note || !conditional.earlyHeads?.has(note))) {
+          if (beat >= from && !headJudged) {
             note.beat = beat;
-            if (resize && 'endBeat' in note && note.endBeat !== undefined) {
-              const original = tails.get(note);
-              const pos = original !== undefined ? positions.get(original) : undefined;
-              if (pos) note.endBeat = resolver.measureToBeat(...pos);
-            }
             note.seconds = timing.beatToSeconds(note.beat);
-            if ('endBeat' in note && note.endBeat !== undefined) note.endSeconds = timing.beatToSeconds(note.endBeat);
+          }
+          // A long note can start before the block and end after it.
+          if ('endBeat' in note && note.endBeat !== undefined) {
+            const original = resize ? tails.get(note) : undefined;
+            const pos = original !== undefined ? positions.get(original) : undefined;
+            const endBeat = pos ? resolver.measureToBeat(...pos) : note.endBeat;
+            if (endBeat >= from) {
+              if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
+              note.endBeat = endBeat;
+              note.endSeconds = timing.beatToSeconds(endBeat);
+            }
           }
           end = Math.max(end, ('endSeconds' in note ? note.endSeconds : undefined) ?? note.seconds);
         }
       }
+      moveJudgedZoneNotes(playbackChart.scorableNotes);
       for (const trigger of backgroundTriggers) {
         if (resize) trigger.beat = resolver.eventToBeat(trigger.event);
         trigger.seconds = timing.eventToSeconds(trigger.event);

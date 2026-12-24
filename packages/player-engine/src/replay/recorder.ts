@@ -425,6 +425,11 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
             // The default layout remains available to the fingerprint verifier. A
             // changed shared head belongs to the first choice that left that path.
             if (!tag || tag.branch === owner?.defaultBranch) {
+              if (timeUs === entry.timeUs) {
+                // Only the tail lies behind the choice: the note is played either way, its head possibly before it.
+                entry.playedEndTimeUs = endTimeUs;
+                continue;
+              }
               if (owner && owner.branch !== undefined && owner.branch !== owner.defaultBranch) {
                 entry.conditional = { block: first, branch: anchor.defaultBranch };
                 continue;
