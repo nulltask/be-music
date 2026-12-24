@@ -8,10 +8,10 @@ import { SPECTRUM_STOPS, type LinearColor } from './color.ts';
  * - `current` places the particles in flight: the dust the camera flies through, the stars behind it, the currents that
  *   run past, and the schools that swim between.
  * - `medusa` places the body of light: a bell with spiral arms, a disc of stars round it, and tentacles.
- * - `spark` is both programs' fragment stage: one soft point, sharp or out of focus.
+ * - `spark` is both programs' fragment stage: one point with a sharp edge, drawn out into a comet when it moves.
  * - `deep` paints the sky behind the particles: a galaxy's band, and nebulae that heave like a slow sea.
  * - `trail` keeps the light the particles leave, carried along by the current while it fades.
- * - `blur` spreads the trail for the glow, one axis at a time.
+ * - `blur` spreads the trail for the faint glow round it, one axis at a time.
  * - `scene` puts the layers together with the panels over them, and brings the light into the screen's range.
  *
  * All light is linear RGB until `scene` encodes it.
@@ -66,7 +66,7 @@ ${FIELD_UNIFORMS_GLSL}
 out vec2 vLocal;
 out vec2 vAt;
 flat out float vHalf;
-flat out float vBokeh;
+flat out float vEdge;
 flat out vec3 vLight;
 
 ${SPECTRUM_GLSL}
@@ -95,14 +95,14 @@ vec2 bell(vec2 seed) {
   return sqrt(-2.0 * log(max(seed.x, 1e-4))) * vec2(cos(TAU * seed.y), sin(TAU * seed.y));
 }
 
-// Lays the quad of one point: \`at\` its centre, \`streak\` the way it travels while the shutter is open, \`radius\` how
-// far its light reaches, \`light\` how much it gives off, \`bokeh\` 0 for a point in focus and 1 for a disc.
-void place(vec2 at, vec2 streak, float radius, vec3 light, float bokeh) {
+// Lays the quad of one point: \`at\` its centre, \`streak\` the way it travels while the shutter is open, \`radius\` its
+// size, \`light\` how much it gives off.
+void place(vec2 at, vec2 streak, float radius, vec3 light) {
   vec4 moved = textureLod(uFluid, at / uStage.xy, 0.0);
   at += moved.xy;
   light *= 1.0 + 2.4 * moved.z;
   light = mix(light, spectrum(moved.w) * max(light.r, max(light.g, light.b)), clamp(moved.z * 0.55, 0.0, 0.7));
-  float grown = max(radius, uStage.w * 0.8);
+  float grown = max(radius, uStage.w * 1.1);
   float half_ = length(streak) * 0.5;
   vec2 along = half_ > 0.01 ? streak / (half_ * 2.0) : vec2(1.0, 0.0);
   vec2 across = vec2(-along.y, along.x);
@@ -115,7 +115,8 @@ void place(vec2 at, vec2 streak, float radius, vec3 light, float bokeh) {
   vLocal = vec2(aPosition.x * (grown + half_), aPosition.y * grown) / grown;
   vHalf = half_ / grown;
   vAt = world;
-  vBokeh = bokeh;
+  // Its edge is one texel soft, whatever its size.
+  vEdge = max(0.0, 1.0 - 1.4 * uStage.w / grown);
   vLight = light * share;
   if (max(vLight.r, max(vLight.g, vLight.b)) < 0.0012) gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
 }
@@ -125,7 +126,6 @@ const CURRENT_VERTEX_GLSL = `${POINT_VERTEX_GLSL}
 const float NEAR = 26.0;
 const float FAR = 1500.0;
 const float FOCAL = 330.0;
-const float FOCUS = 420.0;
 const float FISH = 340.0;
 
 // The way a school swims: a wide loop round the camera's path that never quite repeats.
@@ -159,7 +159,7 @@ void main() {
     light = uTone.z * (0.12 + 0.55 * pow(hash(w * 13.0), 3.0) + 2.4 * big) * twinkle * (1.0 + 0.8 * uDrive.z);
     float warm = step(0.93, hash(w * 17.0));
     hue = mix(uTone.x + (hash(w * 5.0) - 0.5) * uTone.y, 0.06 + 0.1 * hash(w * 3.0), warm);
-    size = 0.55 + 1.7 * big + 0.45 * hash(w * 29.0);
+    size = 0.5 + 0.8 * big + 0.4 * hash(w * 29.0);
   } else if (s.w < 0.47) {
     // The stars, too far away to move: most at the edge of sight, a few bright.
     float w = (s.w - 0.34) / 0.13;
@@ -230,15 +230,11 @@ void main() {
   vec2 streak = (at - uVanish.xy) * uFlow.y / world.z * flown;
   float longest = length(streak);
   if (longest > 90.0) streak *= 90.0 / longest;
-  float blur = min(9.0, abs(1.0 / world.z - 1.0 / FOCUS) * 620.0) * flown;
-  float sharp = size * (0.55 + 0.5 * min(scale, 3.0));
-  float radius = sharp + blur * step(world.z, FOCUS) + blur * 0.25;
-  float bokeh = smoothstep(2.2, 5.5, radius);
-  light *= pow(sharp / radius, 1.55);
-  bokeh *= 1.0 / (1.0 + 0.08 * longest);
+  // Every depth is in focus: near points are larger, never softer.
+  float radius = size * (0.6 + 0.42 * min(scale, 2.4));
   light *= (1.0 - smoothstep(0.84, 1.0, depth)) * smoothstep(0.0, 0.045, depth);
   vec3 color = mix(spectrum(hue), vec3(0.72, 0.82, 1.0), pale);
-  place(at, streak, radius * mix(1.7, 1.0, bokeh), color * light, bokeh);
+  place(at, streak, radius, color * light);
 }
 `;
 
@@ -336,11 +332,8 @@ void main() {
   vec2 at = uBody.xy + q.xy * uBody.z * near;
   vec2 streak = (at - uBody.xy) * gone * 0.16;
   float unit = uBody.z / 100.0;
-  float sharp = size * unit * 0.62 * near;
-  float radius = sharp + abs(q.z) * unit * 0.85 * near;
-  float bokeh = smoothstep(2.4, 6.0, radius);
-  light *= uBody.w * pow(sharp / radius, 1.45) * step(0.2, away) * (0.55 + 0.45 * clamp(near, 0.0, 1.6));
-  place(at, streak, radius * mix(1.8, 1.0, bokeh), spectrum(hue) * light, bokeh);
+  light *= uBody.w * step(0.2, away) * (0.55 + 0.45 * clamp(near, 0.0, 1.6));
+  place(at, streak, size * unit * 0.72 * near, spectrum(hue) * light);
 }
 `;
 
@@ -349,22 +342,21 @@ precision highp float;
 in vec2 vLocal;
 in vec2 vAt;
 flat in float vHalf;
-flat in float vBokeh;
+flat in float vEdge;
 flat in vec3 vLight;
 uniform vec4 uClip;
 out vec4 finalColor;
 
 void main() {
-  float d = length(vec2(max(abs(vLocal.x) - vHalf, 0.0), vLocal.y));
+  // A streak is a comet: widest and brightest at its head, which flies outward.
+  float head = clamp(vLocal.x / (vHalf + 1.0) * 0.5 + 0.5, 0.0, 1.0);
+  float flown = clamp(vHalf * 0.5, 0.0, 1.0);
+  float d = length(vec2(max(abs(vLocal.x) - vHalf, 0.0), vLocal.y / mix(1.0, 0.3 + 0.7 * head, flown)));
   if (d >= 1.0) discard;
-  float glow = max(0.0, exp(-d * d * 4.6) - 0.01);
-  // Out of focus, a point is a soft spot with no edge to it.
-  float disc = 0.72 * (1.0 - smoothstep(0.1, 1.0, d));
+  float solid = 1.0 - smoothstep(vEdge, 1.0, d);
+  float comet = mix(1.0, 0.08 + 1.5 * pow(head, 2.2), flown);
   vec2 inside = smoothstep(vec2(0.0), vec2(10.0), min(vAt - uClip.xy, uClip.zw - vAt));
-  // A streak is a comet: brightest at its head, which flies outward.
-  float along = vLocal.x / (vHalf + 1.0);
-  float comet = mix(1.0, 0.08 + 1.5 * pow(clamp(along * 0.5 + 0.5, 0.0, 1.0), 2.2), clamp(vHalf * 0.5, 0.0, 1.0));
-  finalColor = vec4(vLight * mix(glow, disc, vBokeh) * comet * inside.x * inside.y, 1.0);
+  finalColor = vec4(vLight * solid * comet * inside.x * inside.y, 1.0);
 }
 `;
 
@@ -435,16 +427,16 @@ void main() {
   vec2 band = vec2(0.89 * p.x + 0.45 * p.y, 0.89 * p.y - 0.45 * p.x) + (warp - 0.5) * 0.22;
   float lane = clouds(band * vec2(2.1, 5.2) + 9.0);
   float haze = exp(-band.y * band.y * 11.0) * (1.0 - 0.86 * smoothstep(0.44, 0.66, lane));
-  color += mix(spectrum(uTone.x), vec3(0.5, 0.52, 0.66), 0.45) * haze * (0.011 + 0.01 * uDrive.w);
+  color += mix(spectrum(uTone.x), vec3(0.5, 0.52, 0.66), 0.45) * haze * (0.007 + 0.005 * uDrive.w);
   // Nebulae, drifting out of the distance.
   float cloud = clouds(q * 1.9 + warp * 2.3 + vec2(-slow * 0.9, slow * 0.5) - uFlow.w);
   float body = smoothstep(0.44, 0.88, cloud);
-  color += spectrum(uTone.x + (warp.x - 0.5) * 0.9) * body * (0.012 + 0.038 * uDrive.w + 0.024 * uDrive.x);
+  color += spectrum(uTone.x + (warp.x - 0.5) * 0.9) * body * (0.007 + 0.014 * uDrive.w + 0.01 * uDrive.x);
   color += spectrum(0.02 + 0.3 * warp.y) * smoothstep(0.56, 0.95, warp.y * 0.6 + cloud * 0.55)
-    * (0.007 + 0.05 * uDrive.x);
+    * (0.005 + 0.02 * uDrive.x);
   // Light at the end of the way.
   float ahead = length(q * vec2(0.8, 1.1));
-  color += spectrum(uTone.x + 0.12) * exp(-ahead * ahead * 9.0) * (0.01 + 0.042 * uDrive.w) * uVanish.w;
+  color += spectrum(uTone.x + 0.12) * exp(-ahead * ahead * 9.0) * (0.004 + 0.014 * uDrive.w) * uVanish.w;
   finalColor = vec4(color, 1.0);
 }
 `;
@@ -467,9 +459,9 @@ void main() {
   vec4 moved = texture(uFluid, vUV);
   vec2 from = uVanish.xy / stage;
   from += (vUV - from) * (1.0 - uTrail.z) - moved.xy / stage * uTrail.w;
-  vec3 before = texture(uBefore, from).rgb * 0.6;
+  vec3 before = texture(uBefore, from).rgb * 0.92;
   before += (texture(uBefore, from + vec2(texel.x, 0.0)).rgb + texture(uBefore, from - vec2(texel.x, 0.0)).rgb
-    + texture(uBefore, from + vec2(0.0, texel.y)).rgb + texture(uBefore, from - vec2(0.0, texel.y)).rgb) * 0.1;
+    + texture(uBefore, from + vec2(0.0, texel.y)).rgb + texture(uBefore, from - vec2(0.0, texel.y)).rgb) * 0.02;
   vec2 quarter = texel * 0.25;
   vec3 now = (texture(uLight, vUV + quarter).rgb + texture(uLight, vUV - quarter).rgb
     + texture(uLight, vUV + vec2(quarter.x, -quarter.y)).rgb + texture(uLight, vUV + vec2(-quarter.x, quarter.y)).rgb)
