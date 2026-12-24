@@ -36,7 +36,7 @@ const COUNT_MAX_W = 150;
 const LAMP_RIPPLE = 0.07;
 /** The slab every bar is. */
 const SLAB = 0x071321;
-const SLAB_ALPHA = 0.88;
+const SLAB_ALPHA = 0.72;
 
 export interface RowDraw {
   readonly frame: PixiSelectFrame;

@@ -5,12 +5,12 @@ import { SPECTRUM_STOPS, type LinearColor } from './color.ts';
  * The light field's programs in GLSL, for a player rendering with WebGL. `light-field-wgsl.ts` holds the same programs
  * line for line in WGSL. What each one does:
  *
- * - `current` places the particles in flight: the dust the camera flies through, the stars behind it, the currents that
- *   run past, and the schools that swim between.
+ * - `current` places the particles in flight: the dust the camera flies through, the stars of the sky and of its galaxy
+ *   behind it, and the streams that run past.
  * - `medusa` places the body of light: a bell with spiral arms, a disc of stars round it, and tentacles.
  * - `spark` is both programs' fragment stage: one point with a sharp edge, drawn out into a comet when it moves.
- * - `deep` paints the sky behind the particles: a galaxy's band, and nebulae that heave like a slow sea.
- * - `trail` keeps the light the particles leave, carried along by the current while it fades.
+ * - `deep` paints the sky behind the particles: a galaxy's band, and drifting nebulae.
+ * - `trail` keeps the light the particles leave, stirred by the current while it fades.
  * - `blur` spreads the trail for the faint glow round it, one axis at a time.
  * - `scene` puts the layers together with the panels over them, and brings the light into the screen's range.
  *
@@ -126,14 +126,6 @@ const CURRENT_VERTEX_GLSL = `${POINT_VERTEX_GLSL}
 const float NEAR = 26.0;
 const float FAR = 1500.0;
 const float FOCAL = 330.0;
-const float FISH = 340.0;
-
-// The way a school swims: a wide loop round the camera's path that never quite repeats.
-vec3 loopAt(float school, float bearing) {
-  return vec3(cos(bearing) * (470.0 + 150.0 * school), 150.0 * sin(bearing * 1.7 + school * 2.4) - 40.0 + 90.0 * school,
-    650.0 + 80.0 * school + 290.0 * sin(bearing));
-}
-
 void main() {
   vec4 s = aSeed;
   float t = uStage.z;
@@ -145,26 +137,30 @@ void main() {
   // How much of the flight shows as a streak, and how near white the point is.
   float flown = 1.0;
   float pale = 0.0;
-  if (s.w < 0.34) {
-    // Dust, spread through all of space and lifted by one long swell after another; a few grains are big and warm.
-    float w = s.w / 0.34;
+  if (s.w < 0.44) {
+    // Dust, spread through all of space; a few grains are big and warm.
+    float w = s.w / 0.44;
     depth = 1.0 - fract(s.z + uFlow.x);
     float z = mix(NEAR, FAR, depth);
     vec2 home = (s.xy - 0.5) * vec2(1900.0, 1240.0);
-    vec2 swell = vec2(sin(home.y * 0.0036 + z * 0.0031 - t * 0.55), cos(home.x * 0.0031 + z * 0.0037 - t * 0.47)) * 46.0
-      + vec2(sin(home.y * 0.011 + t * 0.71), cos(home.x * 0.012 - t * 0.63)) * 9.0;
-    world = vec3(home + swell, z);
+    world = vec3(home, z);
     float big = pow(w, 11.0);
     float twinkle = 0.62 + 0.38 * sin(t * (0.8 + 2.6 * hash(w)) + w * 50.0);
     light = uTone.z * (0.12 + 0.55 * pow(hash(w * 13.0), 3.0) + 2.4 * big) * twinkle * (1.0 + 0.8 * uDrive.z);
     float warm = step(0.93, hash(w * 17.0));
     hue = mix(uTone.x + (hash(w * 5.0) - 0.5) * uTone.y, 0.06 + 0.1 * hash(w * 3.0), warm);
     size = 0.5 + 0.8 * big + 0.4 * hash(w * 29.0);
-  } else if (s.w < 0.47) {
-    // The stars, too far away to move: most at the edge of sight, a few bright.
-    float w = (s.w - 0.34) / 0.13;
+  } else if (s.w < 0.74) {
+    // The stars, too far away to move: most at the edge of sight, a few bright. Half of them crowd the galaxy's band.
+    float w = (s.w - 0.44) / 0.3;
     float z = 1200.0;
-    vec2 spot = (s.xy * 1.16 - 0.08) * uStage.xy + (uVanish.xy - uStage.xy * 0.5) * 0.04;
+    vec2 spot = (s.xy * 1.16 - 0.08) * uStage.xy;
+    if (w > 0.5) {
+      vec2 loose = bell(vec2(s.y, fract(w * 7919.0)));
+      float reach = (s.x - 0.5) * 1.3 * (uStage.x / uStage.y + 0.4);
+      spot = uStage.xy * 0.5 + (vec2(0.89, 0.45) * reach + vec2(-0.45, 0.89) * loose.x * 0.13) * uStage.y;
+    }
+    spot += (uVanish.xy - uStage.xy * 0.5) * 0.04;
     world = vec3((spot - uVanish.xy) * z / FOCAL, z);
     float magnitude = pow(s.z, 9.0);
     light = uTone.z * (0.16 + 0.5 * w * w + 3.4 * magnitude) * (0.8 + 0.2 * sin(t * (1.0 + 3.0 * w) + s.x * 90.0));
@@ -173,9 +169,9 @@ void main() {
     depth = 0.5;
     flown = 0.0;
     pale = 0.78;
-  } else if (s.w < 0.7) {
-    // Two currents, each three strands wound round a path that wanders past the camera.
-    float w = (s.w - 0.47) / 0.23;
+  } else {
+    // Two streams, each three strands wound round a path that wanders past the camera.
+    float w = (s.w - 0.74) / 0.26;
     float index = floor(s.x * 2.0);
     float inside = fract(s.x * 2.0);
     depth = 1.0 - fract(s.y + uFlow.z * (1.0 + 0.13 * index));
@@ -192,35 +188,6 @@ void main() {
     light = uTone.w * (0.2 + 1.9 * level) * (0.25 + 0.75 * exp(-dot(loose, loose) * 0.7)) * (0.35 + 1.5 * pow(hash(s.y * 57.0), 5.0));
     hue = (2.0 + index * 7.0 + 3.0 * inside) / 15.0;
     size = 0.5 + 0.75 * pow(hash(s.y * 91.0), 3.0);
-  } else {
-    // Two schools. A fish is a dart of points; it swims where the ones before it swam, so a turn runs down the school.
-    float w = (s.w - 0.7) / 0.3;
-    float fish = floor(s.x * FISH);
-    float school = mod(fish, 2.0);
-    float bearing = school * 2.6 + t * (0.21 - 0.05 * school) - hash(fish * 3.1) * 0.95;
-    vec3 on = loopAt(school, bearing);
-    vec3 ahead = normalize(loopAt(school, bearing + 0.02) - on);
-    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), ahead));
-    vec3 up = cross(ahead, side);
-    // They close up and spread again as they go, and the bass makes them start.
-    vec2 berth = bell(vec2(hash(fish * 7.3), hash(fish * 11.9))) * vec2(58.0, 36.0)
-      * (0.8 + 0.25 * sin(t * 0.43 + school * 2.0) + 0.35 * uDrive.x);
-    float reach = 12.0 + 9.0 * hash(fish * 5.7);
-    float along = s.y * 2.0 - 1.0;
-    float tail = 0.5 - 0.5 * along;
-    float girth = along > -0.72 ? 0.24 * sqrt(max(0.0, 1.0 - along * along)) * (0.75 + 0.25 * along) : 0.3 * (-0.62 - along) * 2.6;
-    float flick = 0.24 * tail * tail * sin(t * 8.0 + fish * 1.7 - tail * 2.6);
-    world = on + side * berth.x + up * berth.y + ahead * (along * reach)
-      + side * ((flick + girth * 0.4 * (w * 2.0 - 1.0)) * reach) + up * (girth * (s.z * 2.0 - 1.0) * reach);
-    depth = (world.z - NEAR) / (FAR - NEAR);
-    // Side on, its flank throws the light back: a turning school flashes.
-    float flank = pow(abs(side.z), 5.0) * (0.6 + 0.4 * sin(fish * 2.3 + t * 1.1));
-    float band = mod(fish, 16.0);
-    light = uTone.w * (0.22 + 0.75 * flank + 1.1 * bandLevel(band)) * (0.6 + 0.8 * hash(s.y * 77.0 + fish));
-    hue = mix(uTone.x + 0.12 * (hash(fish * 2.9) - 0.5), band / 15.0, clamp(0.25 + bandLevel(band), 0.0, 0.8));
-    size = 0.62;
-    flown = 0.0;
-    pale = 0.42 * flank;
   }
   // The camera leans into its turns.
   float lean = uVanish.z * depth;
@@ -393,6 +360,8 @@ float noise(vec2 p) {
 }
 
 float clouds(vec2 p) {
+  // Turned first, so the grid under the largest clouds never lines up with the screen's edges.
+  p = vec2(0.81 * p.x + 0.59 * p.y, -0.59 * p.x + 0.81 * p.y);
   float sum = 0.0;
   float share = 0.5;
   for (int octave = 0; octave < 4; octave += 1) {
@@ -418,8 +387,6 @@ void main() {
   vec2 p = (vUV - 0.5) * vec2(aspect, 1.0);
   vec2 centre = (uVanish.xy / uStage.xy - 0.5) * vec2(aspect, 1.0);
   vec2 q = p - centre;
-  // The whole sky heaves in slow swells.
-  q += 0.045 * vec2(sin(q.y * 3.1 - t * 0.36), cos(q.x * 2.7 - t * 0.31));
   float slow = t * 0.021;
   vec2 warp = vec2(clouds(q * 1.5 + vec2(0.0, slow)), clouds(q * 1.5 + vec2(5.2, -slow * 0.8)));
   vec3 color = vec3(0.0004, 0.0007, 0.002);
@@ -448,17 +415,13 @@ uniform sampler2D uLight;
 uniform sampler2D uBefore;
 uniform sampler2D uFluid;
 uniform vec4 uStage;
-uniform vec4 uVanish;
 uniform vec4 uTrail;
 out vec4 finalColor;
 
 void main() {
-  vec2 stage = uStage.xy;
   vec2 texel = 1.0 / vec2(textureSize(uBefore, 0));
-  // Light left behind drifts outward with the flight, and along with whatever stirs the current.
-  vec4 moved = texture(uFluid, vUV);
-  vec2 from = uVanish.xy / stage;
-  from += (vUV - from) * (1.0 - uTrail.z) - moved.xy / stage * uTrail.w;
+  // The light left behind stays where it was, but for whatever stirs the current: a star that stands still leaves no trail.
+  vec2 from = vUV - texture(uFluid, vUV).xy / uStage.xy * uTrail.z;
   vec3 before = texture(uBefore, from).rgb * 0.92;
   before += (texture(uBefore, from + vec2(texel.x, 0.0)).rgb + texture(uBefore, from - vec2(texel.x, 0.0)).rgb
     + texture(uBefore, from + vec2(0.0, texel.y)).rgb + texture(uBefore, from - vec2(0.0, texel.y)).rgb) * 0.02;
@@ -537,14 +500,17 @@ void main() {
     lit = max(lit, look.z * inside);
   }
   vec4 stirred = texture(uFluid, vUV);
-  vec3 soft = texture(uGlow, vUV).rgb;
-  vec3 color = texture(uDeep, vUV).rgb;
-  color += texture(uTrails, vUV).rgb * uGrade.z * (1.0 - 0.6 * glass);
-  color += soft * uGrade.w;
-  color += texture(uLight, vUV).rgb * uGrade.y * (1.0 - glass);
-  color += spectrum(stirred.w) * stirred.z * 0.085;
-  // A slab is solid: figures stand on a dark that hardly changes, with only a breath of the light behind it.
-  color = mix(color, color * vec3(0.12, 0.14, 0.18) + vec3(0.0030, 0.0046, 0.0086), glass);
+  // A slab is smoked glass: the colours of space show through it nearly whole, and its points stay sharp but dim, none
+  // bright enough to read as part of a figure.
+  vec3 points = texture(uLight, vUV).rgb * uGrade.y;
+  vec3 held = points * 0.17;
+  held *= min(1.0, 0.09 / max(max(held.r, held.g), max(held.b, 1e-5)));
+  vec3 color = texture(uDeep, vUV).rgb * (1.0 - 0.2 * glass);
+  color += texture(uTrails, vUV).rgb * uGrade.z * (1.0 - 0.85 * glass);
+  color += texture(uGlow, vUV).rgb * uGrade.w * (1.0 - 0.5 * glass);
+  color += mix(points, held, glass);
+  color += spectrum(stirred.w) * stirred.z * 0.085 * (1.0 - 0.5 * glass);
+  color += vec3(0.0016, 0.0026, 0.0050) * glass;
   color += spectrum(uTone.x) * (lit * 0.1 + rim * 0.2) + vec3(0.075, 0.09, 0.11) * rim;
   // The corners fall off into the dark.
   vec2 corner = (vUV - 0.5) * 2.0;

@@ -33,9 +33,9 @@ export interface FieldRect {
   h: number;
 }
 
-/** A slab of dark glass over the field, square-cornered, with one hairline round it. */
+/** A slab of smoked glass over the field, square-cornered, with one hairline round it. */
 export interface GlassPanel extends FieldRect {
-  /** How solid it is, 0..1: 1 for a panel that holds figures. */
+  /** How much of the slab is there, 0..1: 1 for a panel that holds figures, less while one comes or goes. */
   frost: number;
   /** Brightness of its edge, 0..1. */
   rim: number;
@@ -199,7 +199,7 @@ interface Targets {
 }
 
 /**
- * The space a screen floats in, drawn by the GPU: its sky, the particles that stream and swim through it, the light they
+ * The space a screen floats in, drawn by the GPU: its sky, the particles that stream through it, the light they
  * leave, and the panels over it. Add {@link view} behind the screen's chrome, call {@link update} once per frame,
  * and stir {@link fluid} with whatever the player does. The passes that prepare it run right before the frame is drawn.
  *
@@ -255,7 +255,7 @@ export class LightField {
       uPose: vec4(),
       uClip: vec4(),
     });
-    this.trail = new UniformGroup({ uStage: vec4(), uVanish: vec4(), uTrail: vec4() });
+    this.trail = new UniformGroup({ uStage: vec4(), uTrail: vec4() });
     this.blurs = Array.from({ length: 4 }, () => new UniformGroup({ uStage: vec4(), uBlur: vec4() }));
     this.composite = new UniformGroup({
       uStage: vec4(),
@@ -409,7 +409,6 @@ export class LightField {
     u.uClip!.set(
       clip ? [clip.x, clip.y, clip.x + clip.w, clip.y + clip.h] : [-FAR_AWAY, -FAR_AWAY, FAR_AWAY, FAR_AWAY],
     );
-    (this.trail.uniforms as FloatUniforms).uVanish!.set([vanish.x, vanish.y, 0, 0]);
     this.current.geometry.instanceCount = Math.round(CURRENT_POINTS * frame.amount);
     this.body.geometry.instanceCount = Math.round(BODY_POINTS * frame.amount);
     this.body.visible = body !== undefined && body.light > 0.002 && body.scale > 0.5;
@@ -458,7 +457,7 @@ export class LightField {
     const trail = this.trail.uniforms as FloatUniforms;
     trail.uStage!.set([width, height, seconds, 1]);
     // What a steady light adds up to is the light itself, however long it lingers and however long a frame takes.
-    trail.uTrail!.set([keep, 1 - keep, frame.still ? 0 : (frame.speed ?? 1) * frame.dt * 0.24, frame.dt * 2.2]);
+    trail.uTrail!.set([keep, 1 - keep, frame.dt * 2.2, 0]);
     this.trail.update();
     const trailResources = this.trailStep.shader!.resources;
     trailResources.uLight = targets.light.source;

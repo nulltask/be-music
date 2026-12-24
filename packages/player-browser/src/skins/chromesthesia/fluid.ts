@@ -49,14 +49,6 @@ export interface Splash {
   hue?: number;
 }
 
-/** The field at one point. */
-export interface FluidSample {
-  dx: number;
-  dy: number;
-  glow: number;
-  hue: number;
-}
-
 export class FluidField {
   public readonly columns: number;
   public readonly rows: number;
@@ -143,29 +135,6 @@ export class FluidField {
       this.pending -= STEP_SECONDS;
       this.advance(STEP_SECONDS);
     }
-  }
-
-  /** The field at (`x`, `y`), interpolated between the cells around it, into `out`. */
-  public sample(x: number, y: number, out: FluidSample): FluidSample {
-    const { columns, rows, cells } = this;
-    const column = Math.max(0, Math.min(columns - 1.001, (x / this.width) * columns - 0.5));
-    const row = Math.max(0, Math.min(rows - 1.001, (y / this.height) * rows - 0.5));
-    const left = Math.floor(column);
-    const top = Math.floor(row);
-    const tx = column - left;
-    const ty = row - top;
-    const a = (top * columns + left) * FLUID_CHANNELS;
-    const b = a + FLUID_CHANNELS;
-    const c = a + columns * FLUID_CHANNELS;
-    const d = c + FLUID_CHANNELS;
-    const mix = (channel: number): number =>
-      (cells[a + channel]! * (1 - tx) + cells[b + channel]! * tx) * (1 - ty) +
-      (cells[c + channel]! * (1 - tx) + cells[d + channel]! * tx) * ty;
-    out.dx = mix(0);
-    out.dy = mix(1);
-    out.glow = mix(2);
-    out.hue = mix(3);
-    return out;
   }
 
   private advance(dt: number): void {
