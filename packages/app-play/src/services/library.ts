@@ -1,3 +1,4 @@
+import { registryDownloadRows } from './registry-catalog-charts.ts';
 // The library the select screen lists: the charts of every drop, file pick and URL load (the collection store), and
 // the course folders matched against them: course files, difficulty tables (by URL or a dropped `header.json`) and
 // the player's own courses. A drop's theme files go to the theme loaders, its replays to the replay.
@@ -9,6 +10,7 @@ import {
   bindCourseStagePaths,
   createChartHashLookup,
   describeChartCollection,
+  isChartFilePath,
   isCourseFilePath,
   materializeDroppedFiles,
   readCourseFile,
@@ -18,27 +20,17 @@ import {
   splitDroppedChartAndThemeFiles,
   type BrowserDroppedFile,
   type BrowserChartCollection,
-  type ChartCacheKeyBook,
-  type ChartFileHashes,
   type CourseDefinitionGroup,
-  type LoadProgressOptions,
-  type CourseMaker,
   type LoadProgress,
 } from '@be-music/player-browser/collection';
 import { applyChartLevelEdits, readChartLevelEdits } from '../chart-level-edits.ts';
 import { createIndexedDBParsedChartCache, currentParsedChartBuildStamp } from './parsed-chart-database.ts';
-import type { SceneKind, SelectScene } from '@be-music/player-browser/host';
-import {
-  skinFamilyRegistry,
-  summarizeBeatorajaPlaySkins,
-  type BeatorajaThemeBundle,
-  type SkinFamilyId,
-} from '@be-music/player-browser/skin';
-import { summarizeLR2PlaySkins, type LR2PlaySkinMap, type LR2Skin } from '@be-music/skin-lr2';
+import { skinFamilyRegistry, summarizeBeatorajaPlaySkins, type SkinFamilyId } from '@be-music/player-browser/skin';
+import { summarizeLR2PlaySkins } from '@be-music/skin-lr2';
 import { discoverBeatorajaTheme } from '@be-music/skin-beatoraja';
 import { countLR2UnplayedStages, LR2_MAX_PLAYED_STAGES } from '@be-music/player-engine/course';
 import { COURSE_REPLAY_FILE_SUFFIX, REPLAY_FILE_SUFFIX } from '@be-music/player-engine/replay';
-import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import {
   createCachedCourseTableFetchText,
   describeCourseTableImportError,
@@ -53,16 +45,10 @@ import {
 import { describeMissingCourseStages, withTableSongTitles, type MissingCourseStage } from '../course-table-songs.ts';
 import type { CourseDefinition } from '@be-music/player-engine/course';
 import { navigationAfterDrop } from '../drop-navigation.ts';
-import {
-  applyLoadProgress,
-  hideLoadingOverlay,
-  showLoadingOverlay,
-  type LoadingOverlayElements,
-} from '../loading-overlay.ts';
-import type { PlayAppElements } from '../types.ts';
+import { applyLoadProgress, hideLoadingOverlay, showLoadingOverlay } from '../loading-overlay.ts';
 import { expandZipToFiles, fetchZipAsFile, fetchZipAsFiles, parseURLMediaParams } from '../url-load.ts';
 import { bemuseServerLabel, bemuseTrackVersionJSON, readStoredBemuseServerURLs } from '../bemuse-server.ts';
-import { limitedFetch, readStoredExternalSources } from './external-sources.ts';
+import { limitedFetch, readStoredExternalSources, previewStoredCatalogs } from './external-sources.ts';
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
@@ -78,6 +64,7 @@ import {
   releaseFingerprintMismatches,
   type RegistryReleaseFiles,
 } from './registry-releases.ts';
+import { LibraryMembership } from './library-membership.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
   composeLibraryFolders,
@@ -85,20 +72,22 @@ import {
   linkContextPath,
   linkedReleaseChart,
   REGISTRY_COURSE_LABELS,
-  withKeptCourses,
 } from './library-folders.ts';
-import type { PlayLink } from '../play-link.ts';
-import { releaseLoadFailure, type ReleaseLoadFailure } from './release-load-failure.ts';
+import type { PlayLink, ReleasePlayLink } from '../play-link.ts';
+import type { RegistryChartMiss, ReleaseLoadFailure } from './release-load-failure.ts';
+import { loadStartedChart, readRegistryReleases, runRegistryLoad, type RegistryLoad } from './registry-load.ts';
 import { RegistryKeptCharts, releaseChartRowIds } from './registry-kept-charts.ts';
 import { onPlayerLangChange, playerText } from '../player-copy.ts';
+import { DrawnCourses } from './drawn-courses.ts';
 import { RecentCourses } from './recent-courses.ts';
 import { findListedCourse, RegistryCourseStages } from './registry-course-stages.ts';
 import { indexedDBRegistryCourseStore } from './registry-course-store.ts';
+import { openLinkedCourse } from './registry-course-link.ts';
 import { RegistryCourses } from './registry-courses.ts';
 import { RegistrySearch } from './registry-search.ts';
 import {
   fetchRegistryCourse,
-  fetchSubscriptions,
+  subscriptionsToList,
   readLibraryCatalogs,
   type LibraryCatalog,
   type LibrarySubscription,
@@ -117,69 +106,11 @@ import { BemuseSongExtrasRegistry } from '../bemuse-song-extras.ts';
 import { isDroppedArchive, sortDroppedArchives } from './drop-archives.ts';
 
 import { LibraryRefresh } from './library-refresh.ts';
+import type { LibraryLoadOrigin, LibraryServiceOptions } from './library-options.ts';
+import { RivalCharts } from './rival-charts.ts';
+import { UnachievedCharts } from './unachieved-charts.ts';
 
 const dropLog = logger('drop');
-
-export interface LibraryServiceOptions {
-  /** The loading overlay a URL load shows and every load reports its progress on, and the shell (`.playing`). */
-  readonly elements: LoadingOverlayElements & Pick<PlayAppElements, 'shell'>;
-  /** A chart's file hashes, cached per chart (`RecordsService`): course stages are matched by them. */
-  readonly resolveChartHashes: (chartEntry: LibraryChart) => Promise<ChartFileHashes | undefined>;
-  /**
-   * Whether Bemuse server songs take their ReplayGain (Options → "Bemuse ReplayGain"); on when left out. After it
-   * changes, {@link LibraryService.refreshBemuseReplayGain} applies it to the charts already loaded.
-   */
-  readonly bemuseReplayGain?: () => boolean;
-  /** The course maker, whose saved courses are listed in their own folders. */
-  readonly courseMaker: Pick<CourseMaker, 'courses'>;
-  /** The select screen the router keeps, on the stage or off it; `undefined` before the first. */
-  readonly selectView: () => SelectScene | undefined;
-  /** The kind of screen on the stage; `undefined` between screens. */
-  readonly showing: () => SceneKind | undefined;
-  readonly setStatus: (text: string) => void;
-  /** Shows the select screen with the library as it is now. */
-  readonly showSelect: () => Promise<void>;
-  /** Takes the select screen off the stage while files load, when it is the one showing. */
-  readonly leaveSelect: () => Promise<boolean>;
-  /** Opens the select screen on `navigation` the next time it shows: a drop opens what it brought. */
-  readonly browseTo: (navigation: BrowseSnapshot) => void;
-  /** Starts replaying a dropped replay, once the drop's charts are listed. */
-  readonly startReplayReplayFromFile: (file: BrowserDroppedFile) => Promise<void>;
-  /** Loads a drop's LR2 theme files. */
-  readonly loadTheme: (files: File[]) => Promise<void>;
-  /** Loads a drop's beatoraja theme files. */
-  readonly loadBeatorajaTheme: (files: File[]) => Promise<void>;
-  /** The LR2 theme's play skins, per play variant, for the drop's log line. */
-  readonly playSkins: () => LR2PlaySkinMap;
-  /** The LR2 theme's select skin. */
-  readonly selectSkin: () => LR2Skin | undefined;
-  /** The LR2 theme's result skin. */
-  readonly resultSkin: () => LR2Skin | undefined;
-  /** The beatoraja theme. */
-  readonly beatorajaTheme: () => BeatorajaThemeBundle | undefined;
-  /** Confirms a detected skin before replacing any loaded theme; cancellation leaves charts importable. */
-  readonly confirmSkinDrop: (families: ReadonlySet<SkinFamilyId>) => Promise<SkinFamilyId | undefined>;
-  /** Applies the confirmed skin and releases the previous select scene before its replacement mounts. */
-  readonly applyDroppedSkin: (family: SkinFamilyId) => void | Promise<void>;
-}
-
-export interface LibraryLoadOrigin {
-  /** Refreshes an active select screen without interrupting other scenes. */
-  readonly startup?: boolean;
-  readonly showLibraryRoot?: boolean;
-  readonly entries?: readonly FileSystemEntry[];
-  /** A direct folder drop can dismiss the initial prompt once its chart or skin content is recognized. */
-  readonly droppedFolder?: { names: ReadonlySet<string>; onContent: () => void };
-  readonly readFiles?: (signal?: AbortSignal) => Promise<BrowserDroppedFile[]>;
-  /** The cache keys of the load's chart files, so the ones known unchanged are listed without being read. */
-  readonly chartKeys?: ChartCacheKeyBook;
-  readonly onChartCacheMiss?: LoadProgressOptions['onChartCacheMiss'];
-  readonly bemuseURL?: string;
-  /** Opens course and skin files after the first select screen, outside the cached chart restore. */
-  readonly readAuxiliaryAfter?: Promise<void>;
-  /** The load's charts are in the library: after the first load, and after each time they are read again. */
-  readonly onLoaded?: () => void;
-}
 
 function isReplayFile(file: BrowserDroppedFile): boolean {
   const name = file.name.toLowerCase();
@@ -190,6 +121,7 @@ type LibraryChartLoad = LibraryLoadOrigin & { files: BrowserDroppedFile[]; sourc
 
 /** The charts and courses the select screen lists, and the loads that add to them. */
 export class LibraryService {
+  private folderRevision = 0;
   /**
    * The library as last loaded: a new object whenever it changes, so the select screen tells a new library from a
    * redraw of the same one (`setLibrary`).
@@ -206,8 +138,13 @@ export class LibraryService {
   /** The Registry releases the Library loaded, so a refresh only adds the new ones. */
   private readonly registryLibraryReleases = new Set<string>();
   private readonly catalogCharts = new RegistryCatalogCharts();
+  public readonly membership = new LibraryMembership(() => this.relistCourseFolders());
   public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
   public readonly kept = new RegistryKeptCharts(this.catalogCharts, () => this.relistCourseFolders());
+  /** The charts the player and their Scoreboard rivals are compared on, a folder per rival. */
+  public readonly rivals: RivalCharts;
+  /** The charts of the library nobody achieved yet. */
+  public readonly unachieved: UnachievedCharts;
   /** The Registry chart a chart of a release opened by its link was loaded from, by its id (`releaseChartRowIds`). */
   private readonly recentIds = new Map<string, string>();
   private readonly legacyRegistryChartPaths = new Map<string, ReadonlyMap<string, string>>();
@@ -252,17 +189,18 @@ export class LibraryService {
     relist: () => this.relistCourseFolders().catch((error) => dropLog.warn('relist failed', error)),
     warn: (message, error) => dropLog.warn(message, error),
   });
+  /** The Registry releases that deliver the stages the Registry's courses and its tables' courses miss. */
+  private readonly registryStages = new RegistryCourseStages();
   /** The Registry Courses the player added, kept by issuer, Course ID and revision (select-library spec §7). */
   public readonly registryCourses = new RegistryCourses({
     store: indexedDBRegistryCourseStore,
+    stages: this.registryStages,
     origin: pageRegistryOrigin,
     fetchCourse: (origin, courseId) => fetchRegistryCourse(origin, courseId),
     relist: () => this.relistCourseFolders(),
     now: () => Date.now(),
     warn: (message, error) => dropLog.warn(message, error),
   });
-  /** The Registry releases that deliver the stages the courses of tables on the Registry miss. */
-  private readonly registryStages = new RegistryCourseStages();
   private readonly recentCourses = new RecentCourses({
     stages: this.registryStages,
     relist: () => this.relistCourseFolders(),
@@ -273,8 +211,7 @@ export class LibraryService {
    */
   private remoteRefreshedSince: number | undefined;
   /** Session-only draws, oldest first across every source folder. */
-  private keptRandomCourses: Array<{ folderLabel: string; course: LibraryCourse }> = [];
-  private nextDrawId = 0;
+  private readonly drawnCourses = new DrawnCourses();
   private readonly elements: LibraryServiceOptions['elements'];
   private readonly resolveChartHashes: LibraryServiceOptions['resolveChartHashes'];
   private readonly courseMaker: LibraryServiceOptions['courseMaker'];
@@ -298,6 +235,18 @@ export class LibraryService {
     this.elements = options.elements;
     this.resolveChartHashes = options.resolveChartHashes;
     this.courseMaker = options.courseMaker;
+    const lists = {
+      ruleset: options.judgeRuleset ?? (() => 'lr2'),
+      bestRecord: options.bestRecord ?? (() => undefined),
+      relist: () => void this.relistCourseFolders().catch((error) => dropLog.warn('relist failed', error)),
+      warn: (message: string, error: unknown) => dropLog.warn(message, error),
+    };
+    this.rivals = new RivalCharts({
+      ...lists,
+      catalog: this.catalogCharts,
+      charts: () => this.collection.charts,
+    });
+    this.unachieved = new UnachievedCharts(lists);
     this.bemuseSongs = new BemuseSongExtrasRegistry(options.bemuseReplayGain);
     this.selectView = options.selectView;
     this.showing = options.showing;
@@ -324,42 +273,24 @@ export class LibraryService {
     navigation: BrowseSnapshot | undefined,
     at: Date = new Date(),
   ): { course: LibraryCourse; remember: () => void } {
-    const folderLabel =
-      navigation?.folderPath.at(-1) ??
-      this.collection.courseFolders?.find((folder) => folder.courses?.some((course) => course.id === drawn.id))?.label;
-    const pad = (value: number): string => String(value).padStart(2, '0');
-    const suffix = `${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}_${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}`;
-    const { random: _random, ...fixed } = drawn;
-    let id: string;
-    do {
-      id = `be-music:drawn-random:${++this.nextDrawId}`;
-    } while (this.collection.courseFolders?.some((folder) => folder.courses?.some((entry) => entry.id === id)));
-    const course: LibraryCourse = {
-      ...fixed,
-      id,
-      definition: { ...drawn.definition, name: `${drawn.definition.name} ${suffix}`, release: false },
-    };
-    let remembered = false;
-    return {
-      course,
-      remember: () => {
-        if (remembered || folderLabel === undefined) return;
-        remembered = true;
-        const replacedIds = new Set(this.keptRandomCourses.map((entry) => entry.course.id));
-        this.keptRandomCourses.push({ folderLabel, course });
-        if (this.keptRandomCourses.length > 100) this.keptRandomCourses.shift();
-        this.appendKeptRandomCourses(replacedIds);
-      },
-    };
+    return this.drawnCourses.prepare(drawn, {
+      folders: this.collection.courseFolders,
+      navigation,
+      at,
+      list: (replacedIds) => this.listDrawnCourses(replacedIds),
+    });
   }
 
-  /** Reprojects the history after imports, maker edits and each draw; fixed bars retain their authored order. */
-  private appendKeptRandomCourses(
-    replacedIds: ReadonlySet<string> = new Set(this.keptRandomCourses.map((entry) => entry.course.id)),
-  ): void {
-    // A table's folder may sit in the Registry folder: its courses are found wherever it is.
-    const withKept = (folder: LibraryFolder) => withKeptCourses(folder, this.keptRandomCourses, replacedIds);
-    this.collection = { ...this.collection, courseFolders: this.collection.courseFolders?.map(withKept) };
+  /** Lists the draws again after imports, maker edits and each draw. */
+  private listDrawnCourses(replacedIds?: ReadonlySet<string>): void {
+    const courseFolders = this.drawnCourses.listIn(this.collection.courseFolders, replacedIds);
+    const categories = this.collection.categories;
+    const courses = this.drawnCourses.listIn(categories?.courses, replacedIds);
+    this.collection = {
+      ...this.collection,
+      courseFolders,
+      ...(courses ? { categories: { ...categories, courses } } : {}),
+    };
   }
 
   /**
@@ -385,7 +316,7 @@ export class LibraryService {
         this.refreshRegistryLibrary().then(async () => {
           this.kept.start();
           if (link === undefined) return;
-          link.read(await this.loadRegistryRelease(link.link.manifestURL, link.link));
+          link.read(await this.openPlayLink(link.link));
         }),
         ...bemuseServers.map((url) =>
           this.runBackgroundRefresh(async (signal) => {
@@ -533,7 +464,7 @@ export class LibraryService {
       );
       files.push(...sorted.expandedFiles);
       if (sorted.chartArchives.length > 0) {
-        await this.loadCharts(sorted.chartArchives, {}, signal);
+        await this.loadCharts(sorted.chartArchives, { addedAt: origin.addedAt }, signal);
         if (files.length === 0) {
           await showLibrary();
           if (this.collection.charts.length > 0) this.setStatus(describeChartCollection(this.collection));
@@ -607,6 +538,15 @@ export class LibraryService {
       tasks.push(this.loadBeatorajaTheme(themeFiles));
     }
     if (chartFiles.length > 0 || origin.readFiles !== undefined) {
+      if (
+        !origin.startup &&
+        !replayFiles.length &&
+        (origin.readFiles || origin.entries?.some((entry) => entry.isDirectory))
+      ) {
+        let count = 0;
+        const first = chartFiles.filter((file) => !isChartFilePath(file.name) || ++count <= 32);
+        if (count > 128) origin.firstBatch = splitDroppedChartAndThemeFiles(first).chartFiles;
+      }
       tasks.push(this.loadCharts(chartFiles, origin, signal));
     }
     const playContinues = this.showing() === 'play';
@@ -671,6 +611,9 @@ export class LibraryService {
       if (hasFolderChart || hasFolderSkin) droppedFolder.onContent();
     }
     if (!(playContinues && chartFiles.length === 0 && confirmedFamily !== undefined)) await showLibrary();
+    if (origin.firstBatch) {
+      void this.refreshCharts().catch((error: unknown) => dropLog.warn('folder import failed', error));
+    }
     if (replayFiles.length > 0) {
       await this.startReplayReplayFromFile(replayFiles[0]!);
     }
@@ -700,7 +643,7 @@ export class LibraryService {
    * to the song collection whole, another archive is expanded, and replays start once the archives are listed.
    */
   public async loadPickedFiles(files: File[]): Promise<void> {
-    await this.processIncomingFiles(files);
+    await this.processIncomingFiles(files, { addedAt: Date.now() });
   }
 
   /** Reads dropped `header.json` files that are difficulty-table headers into `courseGroups`; returns the ones read. */
@@ -892,11 +835,13 @@ export class LibraryService {
    */
   private async refreshCourseFolders(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
+    const revision = ++this.folderRevision;
     // Only a course with fixed stages finds its charts by hash. Without one, hashing every chart (reading each file
     // again) would only slow the drop down; a chart is still hashed when its record or replay needs it.
     const needsHashes =
       this.courseGroups.some((group) => group.courses.length > 0) ||
       this.courseMaker.courses.length > 0 ||
+      this.registryCourses.list().length > 0 ||
       this.recentCourses.hasCourses ||
       this.tableCharts.hasSongs;
     const hashed = needsHashes ? await hashCharts(this.collection.charts, this.resolveChartHashes) : [];
@@ -912,36 +857,43 @@ export class LibraryService {
           },
     );
     const recentCourses = this.recentCourses.resolve(lookup);
-    void this.lookUpRegistryStages([...listed, { label: '', charts: [], courses: recentCourses }]);
-    const { courseFolders, categories } = composeLibraryFolders({
-      charts: this.collection.charts,
-      ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
-      listed,
-      registryCourses: this.registryCourses.folders(lookup, REGISTRY_COURSE_LABELS),
-      madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
-      routes: this.registryRoutes,
-      ...this.kept.sources(),
-      recentCourses,
-      explore: this.explore.sources(),
-      ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
-      tableFolders: this.tableCharts.folders(
-        lookup,
-        new Map(listed.map((folder) => [folder.label, folder])),
-        playerText().selectCategories,
-      ),
-      copy: playerText().selectCategories,
-    });
+    const registryCourses = this.registryCourses.folders(lookup, REGISTRY_COURSE_LABELS);
+    // The stages the Registry's courses miss are looked up there, and the courses listed again once one is found.
+    void this.registryStages
+      .lookUp([...listed, ...registryCourses, { label: '', charts: [], courses: recentCourses }])
+      .then((found) => (found ? this.relistCourseFolders() : undefined))
+      .catch((error) => dropLog.warn('Registry course stage lookup failed', error));
+    const { courseFolders, categories } = await composeLibraryFolders(
+      {
+        charts: this.collection.charts,
+        ...(this.collection.bemuseServerFolders ? { bemuseServerFolders: this.collection.bemuseServerFolders } : {}),
+        listed,
+        registryCourses,
+        linkedCourses: this.recentCourses.linked(),
+        madeCourses: resolveCourseMakerFolders(this.courseMaker.courses, lookup),
+        routes: this.registryRoutes,
+        ...this.kept.sources(),
+        recentCourses,
+        ...this.membership.selection(this.collection.charts, this.chartLoads),
+        explore: this.explore.sources(),
+        rivals: this.rivals.folders(),
+        overtaken: this.rivals.overtaken(),
+        near: (own) => this.rivals.near(own),
+        unachieved: (charts) => this.unachieved.folder(charts),
+        ...(this.registrySearch.current() === undefined ? {} : { registrySearch: this.registrySearch.current() }),
+        tableFolders: this.tableCharts.folders(
+          lookup,
+          new Map(listed.map((folder) => [folder.label, folder])),
+          playerText().selectCategories,
+        ),
+        copy: playerText().selectCategories,
+      },
+      signal,
+    );
+    signal?.throwIfAborted();
+    if (revision !== this.folderRevision) return;
     this.collection = { ...this.collection, courseFolders, categories };
-    this.appendKeptRandomCourses();
-  }
-
-  /** Asks the Registry for the stages the listed courses miss, and lists the courses again once one is found there. */
-  private async lookUpRegistryStages(folders: readonly LibraryFolder[]): Promise<void> {
-    try {
-      if (await this.registryStages.lookUp(folders)) await this.relistCourseFolders();
-    } catch (error) {
-      dropLog.warn('course table: Registry stage lookup failed', error);
-    }
+    this.listDrawnCourses();
   }
 
   /** A course with its missing stages titled by its table's song list, once the list has arrived. */
@@ -1015,63 +967,90 @@ export class LibraryService {
    */
   public async loadRegistryRelease(
     manifestURL: string,
-    link: Omit<PlayLink, 'manifestURL'> = {},
+    link: Omit<ReleasePlayLink, 'manifestURL'> = {},
+  ): Promise<ReleaseLoadFailure | undefined> {
+    return this.openLinked('Release', async (load) => {
+      const [loaded] = await this.appendRegistryReleases([manifestURL], load);
+      if (loaded === undefined) return { kind: 'unsupported' };
+      // The screen opens on the link's chart, which a catalog may list, in the folder of the page it came from.
+      const chart = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts, link.chartId);
+      if (!chart && link.chartId) return { kind: 'not-found' };
+      if (chart !== undefined) {
+        this.noteRecentChart(chart);
+        const context = linkContextPath(link.from, this.linkContextNames, playerText().selectCategories);
+        const { artist } = loaded.release.manifest.track;
+        this.browseTo(linkedReleaseNavigation(artist, chart, context, this.recentIds.get(chart.id)));
+      }
+      await this.showSelect();
+      return undefined;
+    });
+  }
+
+  /**
+   * Opens a play link on the select screen: a release's chart (`?release=`) or a Registry Course (`?course=`), whose
+   * missing stages load when it starts. Returns why it did not open, if it failed to; a cancelled one gives no reason.
+   */
+  public openPlayLink(link: PlayLink): Promise<ReleaseLoadFailure | undefined> {
+    if (!('courseId' in link)) return this.loadRegistryRelease(link.manifestURL, link);
+    return this.openLinked('Course', async ({ signal, commit }) => {
+      const lists = { added: this.registryCourses, recent: this.recentCourses };
+      const navigation = await openLinkedCourse(link, lists, (url, init) => fetch(url, { ...init, signal }), commit);
+      await this.refreshCourseFolders();
+      this.browseTo(navigation);
+      await this.showSelect();
+      return undefined;
+    });
+  }
+
+  /** Runs `open` for a play link behind the loading overlay, with the select screen off the stage. */
+  private async openLinked(
+    what: 'Release' | 'Course',
+    open: (load: RegistryLoad) => Promise<ReleaseLoadFailure | undefined>,
   ): Promise<ReleaseLoadFailure | undefined> {
     showLoadingOverlay(this.elements);
     const leftSelect = await this.leaveSelect();
     try {
-      const loaded = await this.appendRegistryRelease(manifestURL);
-      if (loaded === undefined) return { kind: 'unsupported' };
-      // The screen opens on the link's chart, which a catalog may list, in the folder of the page it came from.
-      const chart = linkedReleaseChart(this.collection.charts, loaded, this.catalogCharts, link.chartId);
-      if (chart !== undefined) {
-        this.noteRecentChart(chart);
-        const context = linkContextPath(link.from, this.linkContextNames, playerText().selectCategories);
-        this.browseTo(linkedReleaseNavigation(loaded.release.manifest.track.artist, chart, context));
-      }
-      await this.showSelect();
-      return undefined;
-    } catch (error) {
-      const failure = releaseLoadFailure(error);
-      dropLog.error('Registry release load failed', error);
-      this.setStatus(`Release load failed: ${failure.detail}`);
-      return failure;
+      return await this.runRegistryLoad(what, open);
     } finally {
-      hideLoadingOverlay(this.elements);
       if (leftSelect && this.showing() === undefined) await this.showSelect();
     }
   }
 
+  private runRegistryLoad<T>(what: string, work: (load: RegistryLoad) => Promise<T>) {
+    return runRegistryLoad({ what, elements: this.elements, setStatus: (text) => this.setStatus(text) }, work);
+  }
+
   /**
    * Loads the Registry releases that deliver the stages `course` misses (`registryReleases`), each listed under its
-   * artist as a linked release is, and returns the course as it is listed now; `undefined` when a release fails to load.
+   * artist as a linked release is, and returns the course as it is listed now, or why a release failed to load;
+   * `undefined` when the player cancelled it, with none of them loaded.
    */
-  public async loadCourseReleases(course: LibraryCourse): Promise<LibraryCourse | undefined> {
-    showLoadingOverlay(this.elements);
-    try {
-      for (const manifestURL of course.registryReleases ?? []) await this.appendRegistryRelease(manifestURL);
+  public async loadCourseReleases(course: LibraryCourse): Promise<LibraryCourse | ReleaseLoadFailure | undefined> {
+    return this.runRegistryLoad('Release', async (load) => {
+      await this.appendRegistryReleases(course.registryReleases ?? [], load);
       return (
         findListedCourse(this.collection.courseFolders, course.id) ??
         this.recentCourses.list().find(({ id }) => id === course.id)
       );
-    } catch (error) {
-      dropLog.error('Registry release load failed', error);
-      this.setStatus(`Release load failed: ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
-    } finally {
-      hideLoadingOverlay(this.elements);
-    }
+    });
+  }
+
+  /** Reads the releases at `manifestURLs`, then adds them all: nothing is added when one fails or the player cancels. */
+  private async appendRegistryReleases(manifestURLs: readonly string[], load: RegistryLoad) {
+    this.setStatus('Fetching release…');
+    const releases = await readRegistryReleases(manifestURLs, load);
+    load.commit();
+    const loaded = [];
+    for (const release of releases) loaded.push(await this.appendRegistryRelease(release));
+    return loaded;
   }
 
   /**
-   * Reads a Registry release's files and adds its charts to the collection, listed under its artist: the profile this
-   * player supports, with every file checked against the manifest's hashes. `undefined` when it has no chart to play.
+   * Adds a Registry release's charts to the collection, under its artist. `undefined` when it has none to play.
    */
   private async appendRegistryRelease(
-    manifestURL: string,
+    release: RegistryReleaseFiles,
   ): Promise<{ release: RegistryReleaseFiles; sourceIds: ReadonlySet<string> } | undefined> {
-    this.setStatus('Fetching release…');
-    const release = await readRegistryReleaseFiles(manifestURL);
     for (const { path, reason } of release.skipped) dropLog.warn(`Registry release: skipped ${path}: ${reason}`);
     for (const warning of release.warnings) dropLog.info(`Registry release: ${warning}`);
     if (release.files.length === 0) {
@@ -1080,7 +1059,7 @@ export class LibraryService {
     }
     dropLog.info(`Registry release ${release.manifest.releaseId}: profile=${release.profileId}`);
     this.registryRoutes.addLinked(release, { tried: true });
-    await this.loadCharts(release.files);
+    await this.loadCharts(release.files, { registryRows: registryDownloadRows([release]) });
     const sourceIds = new Set(this.chartLoads.at(-1)?.sourceIds ?? []);
     const own = this.collection.charts.filter((chart) => sourceIds.has(chart.sourceId));
     for (const [id, rowId] of releaseChartRowIds(release, own)) this.recentIds.set(id, rowId);
@@ -1116,21 +1095,38 @@ export class LibraryService {
     return this.catalogCharts.needsLoading(chart);
   }
 
-  public async loadRegistryChart(chart: LibraryChart): Promise<boolean> {
-    try {
-      await this.catalogCharts.load(chart);
+  /** Reads a listed chart behind the loading overlay, or with nothing shown. Returns why it did not load, if so. */
+  public async loadRegistryChart(chart: LibraryChart, background = false): Promise<RegistryChartMiss | undefined> {
+    const read = async (signal?: AbortSignal) => {
+      await this.catalogCharts.load(chart, signal).catch((error) => {
+        this.kept.noteLoadFailure(chart, error);
+        throw error;
+      });
       this.collection = this.catalogCharts.withCollection(this.collection);
-      return true;
-    } catch (error) {
-      this.kept.noteLoadFailure(chart, error);
-      this.setStatus(`Could not load ${chart.title}. ${error instanceof Error ? error.message : String(error)}`);
-      return false;
+    };
+    return loadStartedChart(read, background ? undefined : (work) => this.runRegistryLoad('Chart', work));
+  }
+
+  public setOffline(offline: boolean): void {
+    this.catalogCharts.setOffline(offline);
+    for (const chart of this.collection.charts) {
+      if (!chart.bemuseServer) continue;
+      chart.availability = offline ? 'unavailable' : 'online';
+      if (offline) chart.unavailableReason = 'offline';
+      else delete chart.unavailableReason;
     }
+    if (this.collection.charts.length || this.explore.sources()) void this.relistCourseFolders();
+    if (!offline) void this.refreshRegistryLibrary();
+  }
+
+  public previewUpdates(signal: AbortSignal) {
+    return previewStoredCatalogs(this.registrySubscriptions, this.registryCatalogs, signal);
   }
 
   /** Loads what the Account's Registry subscriptions list now, in the background, and relists if anything was new. */
   public refreshRegistryLibrary(): Promise<void> {
-    return this.runBackgroundRefresh(async (signal) => {
+    void this.membership.sync();
+    return this.backgroundRefresh.runInTurn(async (signal) => {
       if (await this.loadRegistryLibrary(signal)) await this.showStartupLibrary();
     });
   }
@@ -1142,9 +1138,7 @@ export class LibraryService {
    * added.
    */
   private async loadRegistryLibrary(signal: AbortSignal): Promise<boolean> {
-    const subscriptions = await fetchSubscriptions();
-    if (subscriptions.ok) this.registrySubscriptions = subscriptions.value;
-    else if (subscriptions.failure !== 'unavailable') this.registrySubscriptions = [];
+    this.registrySubscriptions = await subscriptionsToList(this.registrySubscriptions);
     const external = readStoredExternalSources();
     const catalogs = await readLibraryCatalogs({
       subscriptions: this.registrySubscriptions,
@@ -1158,6 +1152,7 @@ export class LibraryService {
 
     const remote = catalogs.flatMap(({ issuer, entries }) => entries.map((entry) => ({ issuer, entry })));
     const files: BrowserDroppedFile[] = [];
+    const downloads: RegistryReleaseFiles[] = [];
     const routes = new Map<string, RegistryRoute[]>();
     for (const { issuer, source, entries } of catalogs) {
       for (const entry of entries) {
@@ -1171,7 +1166,9 @@ export class LibraryService {
               signal,
               expectedRelease: { issuer, releaseId: entry.releaseId, manifestDigest: entry.manifestDigest },
             });
+            downloads.push(release);
             files.push(...release.files);
+            this.membership.noteRelease(undefined, release);
             this.registryLibraryReleases.add(releaseKey);
             this.registryRoutes.setFolder(releaseKey, release.folder);
             this.legacyRegistryChartPaths.set(
@@ -1193,9 +1190,10 @@ export class LibraryService {
     for (const source of external.filter((item) => item.kind === 'manifest')) {
       if (this.registryLibraryReleases.has(source.url)) continue;
       try {
-        // The release's files come through the same fetcher, so only the manifest parser's size limit applies here.
         const release = await readRegistryReleaseFiles(source.url, { signal });
+        downloads.push(release);
         files.push(...release.files);
+        this.membership.noteRelease(source.url, release);
         this.registryLibraryReleases.add(source.url);
         this.registryRoutes.addLinked(release);
       } catch (error) {
@@ -1203,6 +1201,7 @@ export class LibraryService {
         dropLog.warn(`Library: ${source.url} could not be read`, error);
       }
     }
+    this.membership.list(catalogs);
     const relisted = this.registryRoutes.compose();
     if (files.length === 0) {
       // A subscription added or removed moves releases already loaded between the Registry's folders.
@@ -1210,7 +1209,7 @@ export class LibraryService {
       await this.changeCollection(() => this.refreshCourseFolders(signal));
       return true;
     }
-    await this.loadCharts(files, {}, signal);
+    await this.loadCharts(files, { registryRows: registryDownloadRows(downloads) }, signal);
     return true;
   }
 
@@ -1301,11 +1300,12 @@ export class LibraryService {
    * Reads the library's charts again, as LR2's and beatoraja's folder reload does: a dropped folder is walked again, so
    * charts added, changed or removed on disk since show up; picked files and archives are read again as they were. The
    * Bemuse servers' indexes and the difficulty tables are asked for again too, whatever their kept copies' age, and the
-   * tables' song lists already read are read again. The select screen then shows the new library. Without a load or a
-   * table to read again it only says so.
+   * tables' song lists already read are read again, and so is the Registry's library. The select screen then shows the
+   * new library. Without anything to read again it only says so.
    */
-  public reloadCharts(): Promise<void> {
-    return this.runBackgroundRefresh((signal) => this.reloadChartsWhenIdle(signal));
+  public async reloadCharts(): Promise<void> {
+    const reload = this.runBackgroundRefresh((signal) => this.reloadChartsWhenIdle(signal));
+    await Promise.all([reload, this.refreshRegistryLibrary()]);
   }
 
   private async reloadChartsWhenIdle(signal: AbortSignal): Promise<void> {
@@ -1314,7 +1314,7 @@ export class LibraryService {
       ...this.startupBemuseServerURLs,
       ...this.chartLoads.flatMap(({ bemuseURL }) => (bemuseURL === undefined ? [] : [bemuseURL])),
     ]);
-    if (this.chartLoads.length === 0 && tables.length === 0 && servers.size === 0) {
+    if (this.chartLoads.length === 0 && tables.length === 0 && servers.size + this.registryCatalogs.size === 0) {
       this.setStatus('No folders to reload');
       return;
     }
@@ -1392,7 +1392,7 @@ export class LibraryService {
       const { entries } = load;
       const readFiles =
         load.readFiles ?? (entries && (() => readDropEntries(entries, signal === undefined ? {} : { signal })));
-      if (!readFiles) {
+      if (!readFiles || load.firstBatch) {
         groups.push(load.files);
         continue;
       }
@@ -1425,6 +1425,7 @@ export class LibraryService {
           : {}),
       });
       sourceIds.push(store.collection.sources.slice(offset).map(({ id }) => id));
+      this.catalogCharts.bindDownloads(store.collection.charts, sourceIds[index]!, load.registryRows);
     }
     signal?.throwIfAborted();
     for (const [index, load] of loads.entries()) load.sourceIds = sourceIds[index]!;
@@ -1433,7 +1434,10 @@ export class LibraryService {
     this.applyChartSettings();
     // The player's own courses are listed again too, with any course files'.
     await this.refreshCourseFolders(signal);
-    for (const load of loads) load.onLoaded?.();
+    for (const load of loads) {
+      delete load.firstBatch;
+      load.onLoaded?.();
+    }
   }
 
   private loadCharts(files: BrowserDroppedFile[], origin: LibraryLoadOrigin = {}, signal?: AbortSignal): Promise<void> {
@@ -1452,11 +1456,7 @@ export class LibraryService {
     const before = new Set(this.collectionStore.collection.sources.map(({ id }) => id));
     const cached = origin.onChartCacheMiss !== undefined;
     if (!cached) this.setStatus('Loading charts...');
-    // Append rather than replace so a second / third folder drop adds to the existing collection instead of wiping the
-    // previous pack. The store re-prefixes source / song IDs so each drop's entries stay uniquely addressable. The
-    // very first drop is just `append onto an empty collection`, which produces the same result as `loadFromFiles`
-    // would have.
-    const next = await this.collectionStore.appendFromFiles(files, {
+    const next = await this.collectionStore.appendFromFiles(origin.firstBatch ?? files, {
       ...(cached
         ? { onChartCacheMiss: origin.onChartCacheMiss! }
         : {
@@ -1467,21 +1467,19 @@ export class LibraryService {
       ...(origin.chartKeys !== undefined ? { chartKeys: origin.chartKeys } : {}),
       ...(replacing === undefined ? {} : { replaceSourceIds: replacing.sourceIds }),
     });
-    this.collection = this.catalogCharts.withCollection({ ...this.collection, ...next });
     const sourceIds = next.sources
       .filter(({ id }) => !before.has(id) || replacing?.sourceIds.includes(id))
       .map(({ id }) => id);
+    this.catalogCharts.bindDownloads(next.charts, sourceIds, origin.registryRows);
+    this.collection = this.catalogCharts.withCollection({ ...this.collection, ...next });
     const loaded = { ...origin, files, sourceIds };
     if (replacing === undefined) this.chartLoads.push(loaded);
     else this.chartLoads[this.chartLoads.indexOf(replacing)] = loaded;
-    origin.onLoaded?.();
+    if (!origin.firstBatch) origin.onLoaded?.();
     if (cached) return;
     this.applyChartSettings();
-    // The store's collection has no course folders: list the course files' and the player's own (MY COURSES, MY
-    // NONSTOP, MY DAN) again, whichever path loaded the charts.
     await this.refreshCourseFolders(signal);
-    // Suppress the "0 charts loaded" reading — that text reads like a parse error to the user. The post-load status
-    // text is set by `processIncomingFiles` once both theme + songs land, so a mid-flight transient is plenty.
+    // Keep the transient startup message until at least one chart loads.
     if (this.collection.charts.length > 0) {
       this.setStatus(describeChartCollection(this.collection));
     }
@@ -1492,7 +1490,11 @@ export class LibraryService {
     this.bemuseSongs.apply(this.collection.charts);
     const bemuseSourceIds = new Set(this.chartLoads.flatMap((load) => (load.bemuseURL ? load.sourceIds : [])));
     for (const chart of this.collection.charts) {
-      if (bemuseSourceIds.has(chart.sourceId)) chart.bemuseServer = true;
+      if (bemuseSourceIds.has(chart.sourceId)) {
+        chart.bemuseServer = true;
+        chart.availability = globalThis.navigator?.onLine === false ? 'unavailable' : 'online';
+        if (chart.availability === 'unavailable') chart.unavailableReason = 'offline';
+      }
     }
   }
 }

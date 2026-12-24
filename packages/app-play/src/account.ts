@@ -1,3 +1,5 @@
+import { localOnly } from './local-only.ts';
+import { libraryOwner } from './services/library-owner.ts';
 import { playerText } from './player-copy.ts';
 
 /** The player's Scoreboard account as `GET /api/v0/me` reports it. */
@@ -49,19 +51,23 @@ export async function loadScoreboardAccount(doFetch: typeof fetch = fetch): Prom
  */
 export async function readScoreboardAccount(
   doFetch: typeof fetch = fetch,
-): Promise<{ account: ScoreboardAccount | undefined; reached: boolean; silentSignIn?: boolean }> {
+): Promise<{ account: ScoreboardAccount | undefined; reached: boolean; silentSignIn?: boolean; owner?: string }> {
   try {
+    if (localOnly) return { account: undefined, reached: false };
     const session = await doFetch('/api/auth/get-session', { credentials: 'same-origin' });
-    if (!session.ok || (await session.json()) === null)
+    const data: unknown = session.ok ? await session.json() : undefined;
+    if (!session.ok || data === null)
       return {
         account: undefined,
         reached: session.ok,
+        ...(session.ok ? { owner: libraryOwner(null)! } : {}),
         // `SILENT_SIGN_IN_HEADER` of `@be-music/service-auth-client`, which this browser bundle does not import.
         ...(session.headers.get('be-music-sign-in') === 'available' ? { silentSignIn: true } : {}),
       };
+    const owner = libraryOwner(data);
     const response = await doFetch('/api/v0/me', { credentials: 'same-origin' });
     return response.ok
-      ? { account: (await response.json()) as ScoreboardAccount, reached: true }
+      ? { account: (await response.json()) as ScoreboardAccount, reached: true, ...(owner ? { owner } : {}) }
       : { account: undefined, reached: response.status === 401 };
   } catch {
     return { account: undefined, reached: false };

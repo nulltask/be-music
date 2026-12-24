@@ -1,0 +1,401 @@
+import { sourceAddedAt } from './source-additions.ts';
+import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import { optionSettingsSync } from '../option-settings-sync.ts';
+import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-owner.ts';
+import { registryOrigin } from '../service-links.ts';
+import { parseRegistryChartRowId, registryChartRowId } from './registry-catalog-charts.ts';
+import type { LibraryCatalogEntries, SubscriptionRequest } from './registry-library.ts';
+
+const keyOf = (target: SubscriptionRequest) => target.type + ':' + target.id;
+
+const PATH = '/api/library-preferences';
+const containerId = /^(artist|team|package):[0-9a-f-]{36}$/;
+
+interface Preferences {
+  revision: number;
+  folders: string[];
+  excluded: string[];
+}
+
+/** Library choices on the built-in screen. Every subscribed catalog still supplies its source folders. */
+export class LibraryMembership {
+  private readonly folders = new Set<string>();
+  private readonly excluded = new Set<string>();
+  private readonly key = libraryKey('be-music.library-membership');
+  private catalogs: readonly LibraryCatalogEntries[] = [];
+  private readonly tracks = new Map<string, string>();
+  private readonly direct = new Set<string>();
+  private listed = new Set<string>();
+  private folderRows = new Set<string>();
+  private sourceModes = new Set(optionSettingsSync.folderOnlySourceURLs);
+  private readonly files = new Map<string, Set<string>>();
+  private readonly manifests = new Map<string, string>();
+  private readonly sourceRows = new Map<string, Set<string>>();
+  private readonly added = new Map<string, number>();
+  private readonly releaseDates = new Map<string, number>();
+  private readonly includedReleases = new Set<string>();
+
+  public refreshSourceModes(): void {
+    const next = new Set(optionSettingsSync.folderOnlySourceURLs);
+    if (next.size === this.sourceModes.size && [...next].every((url) => this.sourceModes.has(url))) return;
+    this.sourceModes = next;
+    this.list(this.catalogs);
+    this.relist();
+  }
+
+  // File-backed releases have local row IDs. Bind paths only within Registry loads.
+  public noteRelease(
+    url: string | undefined,
+    release: {
+      folder: string;
+      manifest: { issuer: string; releaseId: string; charts: readonly { sourcePath: string }[] };
+    },
+  ): void {
+    const key = release.manifest.issuer + ':' + release.manifest.releaseId;
+    this.files.set(key, new Set(release.manifest.charts.map((c) => release.folder + '/' + c.sourcePath)));
+    if (url) this.manifests.set(url, key);
+  }
+
+  public selection(
+    charts: readonly LibraryChart[],
+    loads: readonly {
+      addedAt?: number;
+      bemuseURL?: string;
+      sourceIds: readonly string[];
+      registryRows?: ReadonlyMap<string, string | undefined>;
+    }[],
+  ) {
+    const outside = new Set(this.outside());
+    const externalFolders: LibraryFolder[] = [];
+
+    const addedSources = new Map<string, number>();
+    const servers = new Set<string>();
+    const downloads = new Set<string>();
+    for (const load of loads) {
+      const date = load.bemuseURL ? sourceAddedAt(load.bemuseURL) : load.addedAt;
+      for (const id of load.sourceIds) {
+        if (date !== undefined) addedSources.set(id, date);
+        if (load.bemuseURL && this.sourceModes.has(load.bemuseURL)) servers.add(id);
+        if (load.registryRows) downloads.add(id);
+      }
+    }
+    if (!this.sourceModes.size && !addedSources.size && !this.files.size)
+      return { outside, externalFolders, addedAtByChart: this.added };
+    const addedAtByChart = new Map(this.added);
+    const byId = new Map<string, LibraryChart>();
+    const byPath = new Map<string, LibraryChart>();
+    for (const chart of charts) {
+      const date = addedSources.get(chart.sourceId);
+      if (date !== undefined) addedAtByChart.set(chart.id, date);
+      if (servers.has(chart.sourceId)) outside.add(chart.id);
+      if (downloads.has(chart.sourceId)) byPath.set(chart.chartPath, chart);
+      if (this.sourceRows.size) byId.set(chart.id, chart);
+    }
+    for (const [release, date] of this.releaseDates) {
+      for (const path of this.files.get(release) ?? []) {
+        const row = byPath.get(path);
+        if (row) addedAtByChart.set(row.id, Math.max(date, addedAtByChart.get(row.id) ?? 0));
+      }
+    }
+    const included = new Set(this.includedReleases);
+    const releases = new Map<string, Set<string>>();
+    for (const [url, key] of this.manifests) {
+      if (this.sourceModes.has(url)) releases.set(url, new Set([key]));
+      else included.add(key);
+    }
+    for (const { externalURL, issuer, entries } of this.catalogs) {
+      if (!externalURL || !this.sourceModes.has(externalURL)) continue;
+      releases.set(externalURL, new Set(entries.map((entry) => issuer + ':' + entry.releaseId)));
+    }
+    for (const url of this.sourceModes) {
+      const rows = new Set<LibraryChart>();
+      for (const id of this.sourceRows.get(url) ?? []) {
+        const row = byId.get(id);
+        if (row) rows.add(row);
+      }
+      for (const key of releases.get(url) ?? []) {
+        for (const path of this.files.get(key) ?? []) {
+          const row = byPath.get(path);
+          if (!row) continue;
+          rows.add(row);
+          if (!included.has(key)) outside.add(row.id);
+        }
+      }
+      if (rows.size) externalFolders.push({ label: url, charts: [...rows], ordered: true });
+    }
+    return { outside, externalFolders, addedAtByChart };
+  }
+
+  private readonly owner = currentLibraryOwner();
+  private readonly issuer = registryOrigin(globalThis.location?.hostname ?? 'localhost');
+  private revision = 0;
+  private base: Pick<Preferences, 'folders' | 'excluded'> | undefined = { folders: [], excluded: [] };
+  private dirty = false;
+  private edits = 0;
+  private queue = Promise.resolve();
+  private readonly listeners = new Set<() => void>();
+  private readonly relist: () => unknown;
+  public constructor(relist: () => unknown) {
+    this.relist = relist;
+    if (this.owner === UNVERIFIED_OWNER) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.key) ?? '{}') as Record<string, unknown>;
+      for (const [name, set] of [
+        ['folders', this.folders],
+        ['excluded', this.excluded],
+      ] as const) {
+        const ids = saved[name];
+        if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') set.add(id);
+      }
+      if (typeof saved.revision === 'number' && Number.isSafeInteger(saved.revision)) this.revision = saved.revision;
+      this.dirty =
+        saved.dirty === true || (saved.revision === undefined && (this.folders.size > 0 || this.excluded.size > 0));
+      const base = saved.base as Preferences | undefined;
+      if (
+        base &&
+        [base.folders, base.excluded].every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
+      )
+        this.base = base;
+      else if (this.revision)
+        this.base = this.dirty ? undefined : { folders: [...this.folders], excluded: [...this.excluded] };
+    } catch {
+      // All subscriptions retain their existing meaning when no preference can be read.
+    }
+  }
+
+  public folderOnly(target: SubscriptionRequest): boolean {
+    return this.folders.has(keyOf(target));
+  }
+
+  public setFolderOnly(target: SubscriptionRequest, value: boolean): void {
+    if (value) this.folders.add(keyOf(target));
+    else this.folders.delete(keyOf(target));
+    this.changed();
+    this.list(this.catalogs);
+    this.relist();
+  }
+
+  public list(catalogs: readonly LibraryCatalogEntries[]): void {
+    this.catalogs = catalogs;
+    this.tracks.clear();
+    this.direct.clear();
+    const included = new Set<string>();
+    const folders = new Set<string>();
+    this.sourceRows.clear();
+    this.includedReleases.clear();
+    this.added.clear();
+    this.releaseDates.clear();
+    const directReleases = new Set<string>();
+    for (const [url, key] of this.manifests)
+      if (!this.sourceModes.has(url)) {
+        directReleases.add(key);
+        const date = sourceAddedAt(url);
+        if (date) this.releaseDates.set(key, Math.max(date, this.releaseDates.get(key) ?? 0));
+      }
+    for (const { issuer, entries, subscription, externalURL, subscribedAt } of catalogs) {
+      const source = externalURL && this.sourceModes.has(externalURL) ? new Set<string>() : undefined;
+      if (source && externalURL) this.sourceRows.set(externalURL, source);
+      const rows = source || (subscription && this.folderOnly(subscription)) ? folders : included;
+      const date = externalURL ? sourceAddedAt(externalURL) : subscribedAt ? Date.parse(subscribedAt) : undefined;
+      for (const entry of entries) {
+        const release = issuer + ':' + entry.releaseId;
+        if (rows === included) {
+          this.includedReleases.add(release);
+          if (date && Number.isFinite(date))
+            this.releaseDates.set(release, Math.max(date, this.releaseDates.get(release) ?? 0));
+        }
+        for (const chart of entry.charts ?? []) {
+          const id = registryChartRowId(issuer, entry.releaseId, chart.chartId);
+          if (rows === included && date && Number.isFinite(date))
+            this.added.set(id, Math.max(date, this.added.get(id) ?? 0));
+          source?.add(id);
+          if (directReleases.has(release)) included.add(id);
+          else rows.add(id);
+          this.tracks.set(id, 'track:' + issuer + ':' + entry.trackId);
+          if (subscription?.type === 'chart' && subscription.id === chart.chartId) this.direct.add(id);
+        }
+      }
+    }
+    for (const id of included) folders.delete(id);
+    this.listed = included;
+    this.folderRows = folders;
+  }
+
+  public outside(): ReadonlySet<string> {
+    const outside = new Set(this.folderRows);
+    if (this.excluded.size) for (const id of this.listed) if (this.isExcluded(id)) outside.add(id);
+    return outside;
+  }
+
+  public canExclude(id: string): boolean {
+    return this.listed.has(id);
+  }
+
+  public isExcluded(id: string): boolean {
+    return (
+      this.excluded.has(id) || (this.trackExcluded(id) && !this.direct.has(id) && !this.excluded.has('include:' + id))
+    );
+  }
+
+  public trackExcluded(id: string): boolean {
+    const track = this.tracks.get(id);
+    return track !== undefined && this.excluded.has(track);
+  }
+
+  public setTrackExcluded(id: string, value: boolean): void {
+    const track = this.tracks.get(id);
+    if (!track) return;
+    if (value) this.excluded.add(track);
+    else this.excluded.delete(track);
+    for (const [row, key] of this.tracks) if (key === track) this.excluded.delete('include:' + row);
+    this.changed();
+    this.relist();
+  }
+
+  public setExcluded(id: string, value: boolean): void {
+    this.excluded.delete('include:' + id);
+    if (value) this.excluded.add(id);
+    else {
+      this.excluded.delete(id);
+      if (this.trackExcluded(id)) this.excluded.add('include:' + id);
+    }
+    this.changed();
+    this.relist();
+  }
+
+  public get pending(): boolean {
+    return this.dirty && !!this.owner?.startsWith('account-');
+  }
+
+  public onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private changed(): void {
+    this.edits++;
+    this.dirty = true;
+    this.save();
+    void this.sync();
+  }
+
+  private save(): void {
+    if (this.owner !== UNVERIFIED_OWNER) {
+      try {
+        localStorage.setItem(
+          this.key,
+          JSON.stringify({
+            folders: [...this.folders],
+            excluded: [...this.excluded],
+            revision: this.revision,
+            dirty: this.dirty,
+            base: this.base,
+          }),
+        );
+      } catch {
+        // Keep this visit's choices if storage is blocked.
+      }
+    }
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Serialize writes and retry offline changes on the next library refresh. */
+  public sync(): Promise<void> {
+    if (!this.owner?.startsWith('account-')) return Promise.resolve();
+    const owner = this.owner;
+    this.queue = this.queue
+      .then(() => this.exchange(owner))
+      .catch(() => {
+        // Preserve the local snapshot and pending flag on network or session failure.
+      });
+    return this.queue;
+  }
+
+  private async exchange(owner: string, retry = true): Promise<void> {
+    if (owner !== currentLibraryOwner()) return;
+    const edits = this.edits;
+    const shared = (id: string) =>
+      parseRegistryChartRowId(id.replace(/^include:/, ''))?.issuer === this.issuer ||
+      (id.startsWith('track:' + this.issuer + ':') && /^[0-9a-f-]{36}$/.test(id.slice(this.issuer.length + 7)));
+    const outgoing: Preferences = {
+      revision: this.revision,
+      folders: [...this.folders].filter((id) => containerId.test(id)),
+      excluded: [...this.excluded].filter(shared),
+    };
+    const send = (write: boolean) =>
+      fetch(PATH, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+        headers: { 'be-music-library-owner': owner, 'content-type': 'application/json' },
+        ...(write ? { method: 'PUT', body: JSON.stringify(outgoing) } : {}),
+      });
+    const writing = this.dirty;
+    let response = await send(writing);
+    const conflict = writing && response.status === 409;
+    if (conflict && owner === currentLibraryOwner()) response = await send(false);
+    if (!response.ok || owner !== currentLibraryOwner()) return;
+    const next = (await response.json()) as Preferences;
+    if (
+      !next ||
+      owner !== currentLibraryOwner() ||
+      !Number.isSafeInteger(next.revision) ||
+      next.revision < this.revision ||
+      !Array.isArray(next.folders) ||
+      !next.folders.every((id) => typeof id === 'string' && containerId.test(id)) ||
+      !Array.isArray(next.excluded) ||
+      !next.excluded.every((id) => typeof id === 'string' && shared(id))
+    )
+      return;
+    const sameChoices =
+      JSON.stringify(next.folders) === JSON.stringify(outgoing.folders) &&
+      JSON.stringify(next.excluded) === JSON.stringify(outgoing.excluded);
+    if (edits !== this.edits) {
+      // Only advance the base for our own acknowledged write. A queued edit will send the latest choices.
+      if (writing && !conflict && next.revision === outgoing.revision + 1 && sameChoices) {
+        this.base = next;
+        this.revision = next.revision;
+        this.save();
+      }
+      return;
+    }
+    // Replay only local changes since the last acknowledgement. Unchanged entries follow remote removals.
+    const merged =
+      conflict && this.base
+        ? {
+            folders: mergeChoices(this.base.folders, outgoing.folders, next.folders),
+            excluded: mergeChoices(this.base.excluded, outgoing.excluded, next.excluded),
+          }
+        : next;
+    this.base = next;
+    this.revision = next.revision;
+    this.dirty = merged.folders !== next.folders || merged.excluded !== next.excluded;
+    for (const id of outgoing.folders) this.folders.delete(id);
+    for (const id of outgoing.excluded) this.excluded.delete(id);
+    for (const id of merged.folders) this.folders.add(id);
+    for (const id of merged.excluded) this.excluded.add(id);
+    this.save();
+    if (!sameChoices) {
+      this.list(this.catalogs);
+      this.relist();
+    }
+    if (this.dirty && retry) await this.exchange(owner, false);
+  }
+}
+
+// A chart exclusion and an explicit inclusion represent opposite choices for one row.
+function mergeChoices(base: string[], local: string[], remote: string[]): string[] {
+  const choices = (ids: string[]) => new Map(ids.map((id) => [id.replace(/^include:/, ''), id]));
+  const before = choices(base),
+    after = choices(local),
+    result = choices(remote);
+  let changed = false;
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const value = after.get(key);
+    if (value === before.get(key) || result.get(key) !== before.get(key)) continue;
+    if (value === undefined) result.delete(key);
+    else result.set(key, value);
+    changed = true;
+  }
+  return changed ? [...result.values()] : remote;
+}

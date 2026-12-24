@@ -1,5 +1,6 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { CourseChartRecord, CourseDefinition, RandomCourseDefinition } from '@be-music/player-engine/course';
+import type { ScoreboardSort } from '../browse/list-options.ts';
 
 /*
  * The library a select screen browses: its charts, the folders they are grouped in and the courses. Types and fields
@@ -40,22 +41,30 @@ export interface LibraryChart {
     bpm?: { initial: number; min: number; max: number };
   };
   /**
-   * How a chart that is not one of the library's is played, when it is not: `trial`, a Be-Music Registry chart tried
+   * Whether the chart can be played, when it is not a file at hand: `online`, a chart of the library read from the
+   * Registry or a Bemuse server as it is played; `trial`, a Be-Music Registry chart tried
    * without adding it; `candidates`, a difficulty table's chart several Registry releases deliver, one of which the
    * player picks first; `looking`, a table's chart the Registry is being asked for; `unresolved`, a table's chart found
-   * nowhere; `unavailable`, a chart played lately the player can no longer reach (its folder is gone, or its release
-   * no longer delivered), listed by what was kept of it. Only a `trial` chart starts a play ({@link canStartChart}).
+   * nowhere; `unavailable`, a chart the player cannot reach, for its {@link unavailableReason}; `unsupported`, one that
+   * needs what this player lacks. Only an `online` or a `trial` chart starts a play ({@link canStartChart}).
    */
-  availability?: 'trial' | 'candidates' | 'looking' | 'unresolved' | 'unavailable';
+  availability?: 'online' | 'trial' | 'candidates' | 'looking' | 'unresolved' | 'unavailable' | 'unsupported';
+  /**
+   * Why an `unavailable` chart is: the folder it was played from is not open (`not-loaded`), its release is gone or
+   * private (`not-found`) or was taken down, or the server could not be reached, which may pass.
+   */
+  unavailableReason?: 'not-loaded' | 'not-found' | 'taken-down' | 'unreachable' | 'offline';
   chart: BeMusicJSON;
 }
 
 /**
  * Whether deciding `chart` starts a play: one of the library's or a Registry chart tried. A difficulty table's chart
- * still to pick, to find, or found nowhere does not; its host says what to do instead.
+ * still to pick, to find, or found nowhere does not, nor does one out of reach or not supported; its host says what to
+ * do instead.
  */
 export function canStartChart(chart: Pick<LibraryChart, 'availability'>): boolean {
-  return chart.availability === undefined || chart.availability === 'trial';
+  const { availability } = chart;
+  return availability === undefined || availability === 'online' || availability === 'trial';
 }
 
 /**
@@ -71,6 +80,14 @@ export function chartMusicKey(chart: Pick<LibraryChart, 'trackId' | 'sourceId' |
  * charts inside their source (falling back to the source label) and lists them in `charts`; a course folder (a course
  * file, or one group of a difficulty table's courses) lists courses instead; a folder of folders lists `folders`.
  */
+/** How many charts a folder lists and how many of them can be played ({@link LibraryFolder.count}). */
+export interface LibraryFolderCount {
+  readonly total: number;
+  readonly playable: number;
+  /** Whether more of them may turn out to be playable: the host has not looked every one up yet. */
+  readonly partial?: true;
+}
+
 export interface LibraryFolder {
   label: string;
   /** What the folder lists, when it is more than a folder of charts: the select screen marks these kinds. */
@@ -84,7 +101,10 @@ export interface LibraryFolder {
     | 'library'
     | 'favorites'
     | 'recent'
+    | 'challenge'
+    | 'rivals'
     | 'level'
+    | 'origins'
     | 'creators'
     | 'sources'
     | 'records'
@@ -107,11 +127,22 @@ export interface LibraryFolder {
   moreId?: string;
   /** The folder lists its entries in their own order whatever the sort, as a list read in parts (the newest first). */
   ordered?: true;
+  /** What the list says, on a disabled bar, when it has nothing to show and no search is on; otherwise it is empty. */
+  emptyLabel?: string;
+  /** What this folder says of some of its charts, by chart id: why it lists them ({@link LibraryEntry}'s `note`). */
+  chartNotes?: ReadonlyMap<string, string>;
+  /**
+   * The charts in the folder and the folders inside it, told apart from those that can be played, for a folder that also
+   * lists charts the library lacks, as a difficulty table does. Its bar shows it in place of its size.
+   */
+  count?: LibraryFolderCount;
   charts: readonly LibraryChart[];
   /** A course folder lists courses instead of charts. */
   courses?: readonly LibraryCourse[];
   /** A folder of folders lists these folder bars instead of charts or courses, each opened as a root folder is. */
   folders?: readonly LibraryFolder[];
+  /** All charts below a chart-only tree, so listing and search can skip opening its subfolders. */
+  descendantCharts?: readonly LibraryChart[];
 }
 
 /** One stage of a course in the library: the local chart it resolved to, if any. */
@@ -172,7 +203,7 @@ export function canStartCourse(course: LibraryCourse): boolean {
  */
 export type LibraryEntry =
   | { kind: 'folder'; folder: LibraryFolder }
-  | { kind: 'chart'; chart: LibraryChart }
+  | { kind: 'chart'; chart: LibraryChart; /** What the folder it is listed in says of it. */ note?: string }
   | { kind: 'course'; course: LibraryCourse };
 
 /**
@@ -198,6 +229,8 @@ export interface Library {
    * Registry's results, listed after the library's under bars of kind `section` (select-library spec §4.7).
    */
   readonly searchSections?: LibrarySearchSections;
+  /** The folder the host has an order for under the list's sort (a {@link ScoreboardSort}). */
+  readonly folderOrder?: LibraryFolderOrder;
   /**
    * A chart as a chart filter search (`?…`) sees it: its song columns, best record and song information. Without it
    * the search reads what the library entry holds (`libraryChartFilterRecord`). Give a new function when what it reads
@@ -206,17 +239,29 @@ export interface Library {
   readonly chartFilterRecord?: (chart: LibraryChart) => CourseChartRecord;
 }
 
+/** The order of one folder's charts under a sort that takes the Be-Music Scoreboard's records, as the host read them. */
+export interface LibraryFolderOrder {
+  readonly sort: ScoreboardSort;
+  /** The folder's `libraryFolderKey`. */
+  readonly folder: string;
+  /** By chart id, the lowest first. A chart without a key comes last. */
+  readonly keys: ReadonlyMap<string, number>;
+}
+
 /** A Be-Music Registry search for a text: the charts it found, while it runs, or that it failed. */
 export interface LibraryRegistrySearch {
   /** The text searched for, as typed: its results are listed while the search box holds the same query. */
   readonly query: string;
   readonly state: 'searching' | 'done' | 'failed';
+  /** Request the next page near the end of this search only. */
+  readonly moreId?: string;
   /** The charts found, in the Registry's order (rows to try, not the library's). */
   readonly charts: readonly LibraryChart[];
 }
 
 /** The labels of the search results' parts and of the Registry's state. */
 export interface LibrarySearchLabels {
+  readonly external?: string;
   readonly recent: string;
   readonly registry: string;
   readonly registrySearching: string;
@@ -226,10 +271,11 @@ export interface LibrarySearchLabels {
 
 /**
  * A text search's results beyond the library on the built-in screen: the library's charts come first, then the charts
- * outside it the player played lately, then the Registry's. A chart is listed once, in the first part that has it.
+ * in registered folders, recent plays and Registry results. A chart is listed once, in the first part that has it.
  */
 export interface LibrarySearchSections {
-  /** The charts of {@link Library.charts} that are not in the library (tried): searched among the recent ones only. */
+  readonly external?: readonly LibraryChart[];
+  /** The charts of {@link Library.charts} that are not in the library (tried): searched through registered folders and recent plays. */
   readonly outside: ReadonlySet<string>;
   /** The charts outside the library played or opened lately, newest first. */
   readonly recent: readonly LibraryChart[];

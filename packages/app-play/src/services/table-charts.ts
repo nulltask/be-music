@@ -2,15 +2,19 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import type { CourseChartLookup, TableFetchText } from '@be-music/player-engine/course';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import {
+  isPlayableListing,
   seedLibraryChartPlayVariant,
   type LibraryCategoryLabels,
   type LibraryChart,
   type LibraryFolder,
+  type LibraryFolderCount,
 } from '@be-music/player-scene-model';
 import { parseTableSongs, tableSongIndexOf, type TableSong, type TableSongIndex } from '../course-table-songs.ts';
-import { registryChartRowId } from './registry-catalog-charts.ts';
+import { narrowedEntryRowId, registryChartRowId } from './registry-catalog-charts.ts';
+import { releaseLoadFailure } from './release-load-failure.ts';
 import { resolveRegistryChart } from './registry-kept-charts.ts';
 import type { OfferedEntry } from './registry-offer.ts';
+import { TableChartPicks } from './table-chart-picks.ts';
 
 /*
  * The charts a difficulty table lists, on the built-in select screen (the select list spec, §4.4 and §6.5). A table's
@@ -36,6 +40,16 @@ export interface TableInfo {
 /** What the Registry was found to deliver for a table's chart, by the chart's key ({@link tableSongKey}). */
 type Lookup = { state: 'looking' } | { state: 'none' } | { state: 'found'; entries: readonly OfferedEntry[] };
 
+/**
+ * How many of a table's `charts` there are and how many can be played: the library's, and those the Registry delivers,
+ * one still to pick included. `partial` while the Registry has not been asked for every one.
+ */
+export function countTableCharts(charts: readonly Pick<LibraryChart, 'availability'>[]): LibraryFolderCount {
+  const playable = charts.filter(isPlayableListing).length;
+  const partial = charts.some((chart) => chart.availability === 'looking');
+  return { total: charts.length, playable, ...(partial ? { partial } : {}) };
+}
+
 /** The prefix of the id of a table's chart the library does not hold. */
 export const TABLE_CHART_ID_PREFIX = 'table:';
 
@@ -44,6 +58,9 @@ export const TABLE_SONGS_MORE_PREFIX = 'table-songs:';
 
 /** How many charts are asked for at a time. */
 const CONCURRENCY = 4;
+
+/** How long after the Registry did not answer for a chart it is asked again, when the chart's level is focused. */
+export const TABLE_LOOKUP_RETRY_MS = 30_000;
 
 /** How many of the releases that deliver a chart are offered to pick from. */
 const MAX_CANDIDATES = 5;
@@ -70,10 +87,6 @@ export function tableLevels(
   }
   return [...byLevel].filter(([, listed]) => listed.length > 0).map(([level, listed]) => ({ level, songs: listed }));
 }
-
-/** The row id of the entry's one chart, as the catalogs list it. */
-const rowIdOf = ({ issuer, entry }: OfferedEntry): string =>
-  registryChartRowId(issuer, entry.releaseId, entry.charts?.[0]?.chartId ?? '');
 
 /**
  * The releases that deliver a table's chart, each narrowed to the chart, newest first: `GET /v0/charts/resolve` by the
@@ -107,10 +120,30 @@ export async function findTableChartEntries(
       if (!newest.has(distribution)) newest.set(distribution, registryChartRowId(origin, release.id, chartId));
     }
     if (newest.size === 0) continue;
-    const found = await Promise.all([...newest.values()].slice(0, MAX_CANDIDATES).map((id) => resolve(id)));
-    return found.filter((entry) => entry !== undefined);
+    const found = await Promise.all(
+      [...newest.values()].slice(0, MAX_CANDIDATES).map((id) => resolve(id).catch(undefinedWhenGone)),
+    );
+    return found.filter((candidate): candidate is OfferedEntry => {
+      if (!candidate || candidate.issuer !== origin) return false;
+      const chart = candidate.entry.charts?.[0];
+      if (!chart || chart[key] !== value) return false;
+      // An MD5 fallback may recover a missing index entry, never a different SHA-256.
+      if (song.sha256 && chart.sha256 !== song.sha256) return false;
+      return (
+        newest.get(candidate.entry.distributionId) === narrowedEntryRowId(candidate) ||
+        (!newest.has(candidate.entry.distributionId) &&
+          newest.get(candidate.entry.releaseId) === narrowedEntryRowId(candidate))
+      );
+    });
   }
   return [];
+}
+
+/** A release that is gone by the time it is read delivers nothing; any other failure leaves the question open. */
+function undefinedWhenGone(error: unknown): undefined {
+  const { kind } = releaseLoadFailure(error);
+  if (kind !== 'not-found' && kind !== 'taken-down') throw error;
+  return undefined;
 }
 
 /** The play variants a table's key count names. */
@@ -171,6 +204,10 @@ export interface TableChartsDeps {
   readonly rowOf: (id: string) => LibraryChart | undefined;
   /** Lists the folders again, keeping the select screen where it was. */
   readonly relist: () => Promise<void>;
+  /** The releases the player picked, kept across visits. */
+  readonly picks?: TableChartPicks;
+  /** Milliseconds on any steady clock. */
+  readonly now?: () => number;
   readonly warn: (message: string, error: unknown) => void;
 }
 
@@ -182,14 +219,30 @@ export class TableCharts {
   private readonly reads = new Map<string, Promise<TableSong[]>>();
   private readonly songLists = new Map<string, { songs: TableSong[]; index: TableSongIndex }>();
   private readonly lookups = new Map<string, Lookup>();
-  /** The release the player picked for a chart several deliver, by the chart's key. */
-  private readonly chosen = new Map<string, string>();
+  /** When the Registry last did not answer for a chart, by the chart's key. */
+  private readonly failedAt = new Map<string, number>();
+  private readonly picks: TableChartPicks;
+  /** The songs the Registry's rows stand for, when several releases deliver them, by row id. */
+  private readonly pickedSongs = new Map<string, TableSong>();
   private readonly placeholders = new Map<string, LibraryChart>();
   /** The songs of the level each placeholder row is listed in, asked for together. */
   private readonly levelOf = new Map<string, readonly TableSong[]>();
 
+  private filtered = false;
+
+  public get playableOnly(): boolean {
+    return this.filtered;
+  }
+
+  public setPlayableOnly(on: boolean): void {
+    if (on === this.filtered) return;
+    this.filtered = on;
+    void this.deps.relist();
+  }
+
   public constructor(deps: TableChartsDeps) {
     this.deps = deps;
+    this.picks = deps.picks ?? new TableChartPicks();
   }
 
   /** Notes the table imported from `url`; its folder lists its levels once its song list is read. */
@@ -270,6 +323,11 @@ export class TableCharts {
    * is opened. Returns whether the id was a table's.
    */
   public more(id: string): boolean {
+    if (this.filtered && id.startsWith('table-level:')) {
+      const pending = this.placeholders.get(id.slice('table-level:'.length));
+      if (pending) void this.lookUp(pending);
+      return true;
+    }
     if (!id.startsWith(TABLE_SONGS_MORE_PREFIX)) return false;
     const dataURL = this.tables.get(id.slice(TABLE_SONGS_MORE_PREFIX.length))?.dataURL;
     if (dataURL !== undefined && !this.reads.has(dataURL)) {
@@ -289,6 +347,7 @@ export class TableCharts {
     labels: Pick<LibraryCategoryLabels, 'courses' | 'loading' | 'noLevel'>,
   ): LibraryFolder[] {
     this.levelOf.clear();
+    this.pickedSongs.clear();
     const folders: LibraryFolder[] = [];
     for (const [url, table] of this.tables) {
       const courseFolder = courses.get(table.label);
@@ -297,13 +356,24 @@ export class TableCharts {
           ? [{ label: labels.courses, courses: courseFolder.courses, charts: [] }]
           : [];
       const songList = table.dataURL === undefined ? undefined : this.songLists.get(table.dataURL);
-      const levels =
+      const allLevels =
         songList === undefined
           ? []
-          : tableLevels(songList.songs, table.levelOrder).map(({ level, songs }) => ({
-              label: level === '' ? labels.noLevel : `${table.symbol ?? ''}${level}`,
-              charts: songs.map((song) => this.rowOf(song, songs, table, lookup)),
-            }));
+          : tableLevels(songList.songs, table.levelOrder).map(({ level, songs }) => {
+              const charts = songs.map((song) => this.rowOf(song, songs, table, lookup));
+              const label = level === '' ? labels.noLevel : `${table.symbol ?? ''}${level}`;
+              return { label, charts, count: countTableCharts(charts) };
+            });
+      const levels = this.filtered
+        ? allLevels.map((level) => {
+            const pending = level.charts.find((chart) => chart.availability === 'looking');
+            return {
+              ...level,
+              charts: level.charts.filter(isPlayableListing),
+              ...(pending ? { moreId: 'table-level:' + pending.id } : {}),
+            };
+          })
+        : allLevels;
       const unread = table.dataURL !== undefined && songList === undefined;
       folders.push({
         label: table.label,
@@ -311,6 +381,7 @@ export class TableCharts {
         ordered: true,
         charts: [],
         folders: [...levels, ...courseFolders],
+        ...(levels.length > 0 ? { count: countTableCharts(allLevels.flatMap(({ charts }) => charts)) } : {}),
         ...(unread ? { moreId: `${TABLE_SONGS_MORE_PREFIX}${url}` } : {}),
         ...(unread && this.reads.has(table.dataURL!) ? { loading: { label: labels.loading } } : {}),
       });
@@ -326,15 +397,21 @@ export class TableCharts {
     lookup: CourseChartLookup<LibraryChart>,
   ): LibraryChart {
     const local =
-      (song.sha256 !== undefined ? lookup.bySHA256(song.sha256) : undefined) ??
-      (song.md5 !== undefined ? lookup.byMD5(song.md5) : undefined);
+      song.sha256 !== undefined
+        ? lookup.bySHA256(song.sha256)
+        : song.md5 !== undefined
+          ? lookup.byMD5(song.md5)
+          : undefined;
     if (local !== undefined) return local;
     const key = tableSongKey(song);
     const found = this.lookups.get(key);
     if (found?.state === 'found') {
-      const id = this.chosen.get(key) ?? (found.entries.length === 1 ? rowIdOf(found.entries[0]!) : undefined);
-      const row = id === undefined ? undefined : this.deps.rowOf(id);
-      if (row !== undefined) return row;
+      const entry = this.picks.of(key, found.entries);
+      const row = entry === undefined ? undefined : this.deps.rowOf(narrowedEntryRowId(entry));
+      if (row !== undefined) {
+        if (found.entries.length > 1) this.pickedSongs.set(row.id, song);
+        return row;
+      }
     }
     const id = `${TABLE_CHART_ID_PREFIX}${key}`;
     let row = this.placeholders.get(id);
@@ -354,34 +431,43 @@ export class TableCharts {
 
   /**
    * Asks the Registry for the charts of the level `chart` is listed in that the library does not hold and that were not
-   * asked for yet, as `chart` is focused; lists the level again once they are answered. A chart the Registry did not
-   * answer for is asked again the next time.
+   * asked for yet, as `chart` is focused; lists the level again once one is answered. A chart the Registry did not
+   * answer for is asked again on a focus after {@link TABLE_LOOKUP_RETRY_MS}: listing again focuses the chart again, so
+   * asking at once would not stop while the Registry is down.
    */
   public async lookUp(chart: LibraryChart): Promise<void> {
     const level = this.levelOf.get(chart.id);
     const origin = this.deps.origin();
     if (level === undefined || origin === undefined) return;
+    const now = this.deps.now ?? (() => performance.now());
+    const since = now() - TABLE_LOOKUP_RETRY_MS;
     const asked = new Map<string, TableSong>();
     for (const song of level) {
       const key = tableSongKey(song);
+      if ((this.failedAt.get(key) ?? -Infinity) > since) continue;
       if (!this.lookups.has(key) && this.placeholders.has(`${TABLE_CHART_ID_PREFIX}${key}`)) asked.set(key, song);
     }
     if (asked.size === 0) return;
     for (const key of asked.keys()) this.lookups.set(key, { state: 'looking' });
     const queue = [...asked];
+    let answered = false;
     const worker = async (): Promise<void> => {
       for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
         const [key, song] = next;
         try {
           const entries = await this.deps.find(song, origin);
+          answered = true;
+          this.failedAt.delete(key);
           this.lookups.set(key, entries.length === 0 ? { state: 'none' } : { state: 'found', entries });
         } catch (error) {
           this.lookups.delete(key);
+          this.failedAt.set(key, now());
           this.deps.warn(`difficulty table: Registry lookup failed for ${key}`, error);
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+    if (!answered) return;
     this.listEntries();
     await this.deps.relist();
   }
@@ -391,27 +477,28 @@ export class TableCharts {
     const entries: OfferedEntry[] = [];
     for (const [key, found] of this.lookups) {
       if (found.state !== 'found') continue;
-      const chosen = this.chosen.get(key);
-      const entry = found.entries.length === 1 ? found.entries[0] : found.entries.find((e) => rowIdOf(e) === chosen);
+      const entry = this.picks.of(key, found.entries);
       if (entry !== undefined) entries.push(entry);
     }
     this.deps.listEntries(entries);
   }
 
-  /** What a table's chart row the library does not hold stands for, or `undefined` for any other row. */
-  public choiceOf(chart: LibraryChart): TableChartChoice | undefined {
-    if (!chart.id.startsWith(TABLE_CHART_ID_PREFIX)) return undefined;
-    const song = this.levelOf
-      .get(chart.id)
-      ?.find((listed) => chart.id === `${TABLE_CHART_ID_PREFIX}${tableSongKey(listed)}`);
+  /**
+   * What a table's chart row the library does not hold stands for, the row of a release picked for it included, or
+   * `undefined` for any other row.
+   */
+  public choiceOf(chart: Pick<LibraryChart, 'id'>): TableChartChoice | undefined {
+    const song =
+      this.pickedSongs.get(chart.id) ??
+      this.levelOf.get(chart.id)?.find((listed) => chart.id === `${TABLE_CHART_ID_PREFIX}${tableSongKey(listed)}`);
     if (song === undefined) return undefined;
     const found = this.lookups.get(tableSongKey(song));
     return { song, entries: found?.state === 'found' ? found.entries : [] };
   }
 
-  /** Lists the release the player picked for a chart several deliver, in its place, to try. */
+  /** Lists the release the player picked for a chart several deliver, in its place, to try, on later visits too. */
   public async choose(song: TableSong, entry: OfferedEntry): Promise<void> {
-    this.chosen.set(tableSongKey(song), rowIdOf(entry));
+    this.picks.set(tableSongKey(song), entry);
     this.listEntries();
     await this.deps.relist();
   }

@@ -5,6 +5,7 @@
 import { resolveCourseEntry } from '@be-music/player-browser';
 import type { CourseChartLookup, CourseKind } from '@be-music/player-engine/course';
 import type { LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
+import type { RegistryCourseStages } from './registry-course-stages.ts';
 import type { RegistryCourseStore, SavedRegistryCourse } from './registry-course-store.ts';
 import type { LibraryAnswer, RegistryCourse } from './registry-library.ts';
 
@@ -32,6 +33,8 @@ export interface RegistryCoursesDeps {
   readonly fetchCourse: (origin: string, courseId: string) => Promise<LibraryAnswer<RegistryCourse>>;
   /** Lists the course folders again after a Course is added, removed or updated, or a newer revision is found. */
   readonly relist: () => Promise<void>;
+  /** Which courses the Registry is asked for the stages the library misses. */
+  readonly stages: Pick<RegistryCourseStages, 'addCourses' | 'withReleases'>;
   readonly now: () => number;
   readonly warn: (message: string, error: unknown) => void;
 }
@@ -41,6 +44,7 @@ export class RegistryCourses {
   private saved: SavedRegistryCourse[] = [];
   /** The Registry's current revision of a saved Course, when it is newer, by row ID. */
   private readonly newer = new Map<string, RegistryCourse>();
+  private read: Promise<void> | undefined;
   private started: Promise<void> | undefined;
   private readonly deps: RegistryCoursesDeps;
 
@@ -53,14 +57,21 @@ export class RegistryCourses {
    * Later calls return the first.
    */
   public start(): Promise<void> {
-    this.started ??= this.load().then(() => this.checkForUpdates());
+    this.started ??= this.loaded().then(() => this.checkForUpdates());
     return this.started;
+  }
+
+  /** Reads the saved Courses once and lists them. */
+  public loaded(): Promise<void> {
+    this.read ??= this.load();
+    return this.read;
   }
 
   private async load(): Promise<void> {
     try {
       const saved = await this.deps.store.readAll();
       this.saved = [...saved].sort((a, b) => b.addedAt - a.addedAt);
+      this.deps.stages.addCourses(this.saved.map(({ course }) => course));
     } catch (error) {
       this.deps.warn('Registry courses could not be read', error);
     }
@@ -92,6 +103,7 @@ export class RegistryCourses {
   public async add(issuer: string, course: RegistryCourse): Promise<void> {
     const saved: SavedRegistryCourse = { ...course, issuer, addedAt: this.deps.now() };
     await this.deps.store.put(saved);
+    this.deps.stages.addCourses([saved.course]);
     this.saved = [
       saved,
       ...this.saved.filter((other) => other.issuer !== issuer || other.courseId !== course.courseId),
@@ -142,7 +154,9 @@ export class RegistryCourses {
           label,
           charts: [],
           courses: courses.map((saved) =>
-            resolveCourseEntry(registryCourseRowId(saved.issuer, saved.courseId), saved.course, lookup),
+            this.deps.stages.withReleases(
+              resolveCourseEntry(registryCourseRowId(saved.issuer, saved.courseId), saved.course, lookup),
+            ),
           ),
         },
       ];

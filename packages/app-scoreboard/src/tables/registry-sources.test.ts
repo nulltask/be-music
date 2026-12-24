@@ -78,7 +78,7 @@ describe('Difficulty tables from the Registry', () => {
   test('reads the Registry’s URLs through its binding and every other URL as before', async () => {
     const { binding, paths } = servingRegistry();
     const elsewhere: string[] = [];
-    const fetcher = registryAwareFetch({ REGISTRY: binding }, ORIGIN, (async (input: RequestInfo | URL) => {
+    const fetcher = registryAwareFetch({ REGISTRY: binding }, ORIGIN, (async (input: string | URL) => {
       elsewhere.push(String(input));
       return new Response('elsewhere');
     }) as typeof fetch);

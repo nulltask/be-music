@@ -1,3 +1,4 @@
+import { libraryKey, readSourceSetting, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Importing the courses a difficulty table publishes in its header (`header.json`), from the table's URL. The fetch,
 // the stored URL list and the group merge live here; the Options dialog's Course folder only binds the controls, and the
 // library service (`services/library.ts`) refreshes the course folders.
@@ -89,8 +90,12 @@ export function parseStoredCourseTableURLs(raw: string | null | undefined): stri
 export function readStoredCourseTableURLs(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): string[] {
   if (storage === undefined) return [];
   try {
-    const urls = parseStoredCourseTableURLs(storage.getItem(COURSE_TABLE_URLS_STORAGE_KEY));
-    const removed = parseStoredCourseTableURLs(storage.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY));
+    const urls = parseStoredCourseTableURLs(
+      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs'),
+    );
+    const removed = parseStoredCourseTableURLs(
+      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs'),
+    );
     return (urls.length > 0 ? urls : [...DEFAULT_COURSE_TABLE_URLS]).filter((url) => !removed.includes(url));
   } catch {
     return [];
@@ -112,9 +117,10 @@ export function storeCourseTableURLs(
 ): string[] {
   const stored = parseStoredCourseTableURLs(JSON.stringify(urls));
   try {
-    storage?.setItem(COURSE_TABLE_URLS_STORAGE_KEY, JSON.stringify(stored));
+    if (currentLibraryOwner() === UNVERIFIED_OWNER) return stored;
+    storage?.setItem(libraryKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(stored));
     storage?.setItem(
-      REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
+      libraryKey(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
       JSON.stringify(removedDefaultCourseTableURLs(stored)),
     );
   } catch {

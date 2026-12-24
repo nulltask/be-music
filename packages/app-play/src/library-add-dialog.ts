@@ -1,4 +1,6 @@
 import { html, nothing, render } from 'lit';
+import { registryChartRowId } from './services/registry-catalog-charts.ts';
+import type { LibraryMembership } from './services/library-membership.ts';
 import { accountSignInPath } from './account.ts';
 import { playerLang } from './player-copy.ts';
 import { registryOrigin } from './service-links.ts';
@@ -45,6 +47,10 @@ const TEXT = {
       'Add the published revision to Courses in your library to join its Scoreboard ranking. You can play the course once the charts are in your library. A newer revision is offered when it comes out, never taken for you.',
     tableLead:
       'Add this table and its courses to Options → Difficulty tables. Be-Music Play loads the latest revision each time it starts.',
+    folderOnly: 'Keep only in its folder',
+    pending: 'Library changes have not synced yet.',
+    folderStatus:
+      'This subscription adds charts to its folder only. Other subscriptions can still add them to Library and Level.',
     follow: 'Add to library',
     following: 'In your library.',
     unfollow: 'Remove from library',
@@ -87,6 +93,10 @@ const TEXT = {
     courseLead:
       '公開されている版をライブラリの「コース」に追加すると、Scoreboard でこのコースのランキングに参加できます。プレイにはライブラリに各ステージの譜面が必要です。新しい版が出ても自動では入れ替えず、更新するかを選べます。',
     tableLead: 'コースと一緒に「オプション」の「難易度表」に追加します。起動時に毎回、最新版を読み込みます。',
+    folderOnly: 'フォルダだけに表示する',
+    pending: 'ライブラリの変更は未同期です。',
+    folderStatus:
+      'この登録ではフォルダだけに表示します。ほかの登録に含まれる譜面はライブラリやレベル別にも表示されます。',
     follow: 'ライブラリに追加',
     following: 'ライブラリにあります。',
     unfollow: 'ライブラリから外す',
@@ -114,6 +124,7 @@ const TEXT = {
 
 /** What the add dialog asks of the player, beside the Registry. */
 export interface LibraryAddActions {
+  readonly membership: LibraryMembership;
   /** After a follow or unfollow, so the library loads what changed. */
   subscriptionsChanged(): void;
   /** Keeps a Course's current revision in the library, in place of a revision kept before. */
@@ -123,7 +134,7 @@ export interface LibraryAddActions {
   /** Imports a difficulty table and remembers its URL; whether it imported. */
   addTable(tableURL: string): Promise<boolean>;
   hasTable(tableURL: string): boolean;
-  /** After the dialog closes; `inLibrary` when its target was followed or added, before or in the dialog. */
+  /** After the dialog closes; `inLibrary` when its target was in it or added to it, before or in the dialog. */
   closed(inLibrary: boolean): void;
 }
 
@@ -160,6 +171,7 @@ async function subscriptionTarget(
 ): Promise<Target | { failure: AddFailure; name?: string }> {
   let name: string;
   let detail: string;
+  let rowId: string | undefined;
   try {
     const catalog = await readCatalog(catalogURLOf(registryOrigin(location.hostname), request));
     name = catalog.target.name;
@@ -167,7 +179,10 @@ async function subscriptionTarget(
     const delivering = catalog.entries[0];
     if (request.type !== 'chart') detail = t.releases(catalog.entries.length);
     else if (delivering === undefined) return { failure: 'not-found', name };
-    else detail = delivering.artist;
+    else {
+      detail = delivering.artist;
+      rowId = registryChartRowId(catalog.issuer, delivering.releaseId, request.id);
+    }
   } catch {
     return { failure: 'not-found' };
   }
@@ -182,6 +197,7 @@ async function subscriptionTarget(
     async toggle(follow) {
       const answer = follow ? await putSubscription(request) : await deleteSubscription(request);
       if (!answer.ok) return answer.failure;
+      if (follow && rowId && actions.membership.isExcluded(rowId)) actions.membership.setExcluded(rowId, false);
       actions.subscriptionsChanged();
       return undefined;
     },
@@ -223,13 +239,18 @@ async function listTarget(
 
 /**
  * The confirmation an add link opens (`/library/add?type=…&id=…`, docs/registry-spec.md §3.5 and §3.7): it shows the
- * target, and only its button changes anything. An Artist, Team, Package or Track is followed through the
+ * target, and only its button changes anything. An Artist, Team, Package or Track is added through the
  * Account (signed out, the dialog sends the player through sign-in and back); a Course joins the library's Courses, and a
  * difficulty table the tables in Options.
  */
 export function openLibraryAddDialog(request: LibraryAddRequest, actions: LibraryAddActions): void {
   const t = TEXT[playerLang() === 'ja' ? 'ja' : 'en'];
   const subscription = isSubscriptionRequest(request);
+  const container =
+    subscription && (request.type === 'package' || request.type === 'artist' || request.type === 'team')
+      ? request
+      : undefined;
+  let folderOnly = container ? actions.membership.folderOnly(container) : false;
   const dialog = document.createElement('dialog');
   dialog.className = 'dialog library-add-dialog';
   dialog.setAttribute('aria-labelledby', 'library-add-heading');
@@ -237,7 +258,12 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
   let state: DialogState = { kind: 'loading' };
   let target: Target | undefined;
 
+  const stopMembership = actions.membership.onChange(() => {
+    if (container && state.kind === 'ready' && state.done) folderOnly = actions.membership.folderOnly(container);
+    draw();
+  });
   const close = () => {
+    stopMembership();
     dialog.close();
     dialog.remove();
     // Leave the add link, so a reload does not ask again.
@@ -254,6 +280,7 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
     set({ ...state, busy: true });
     const failure = await target.toggle(on);
     if (failure !== undefined) return set({ kind: 'failed', failure, name });
+    if (container) actions.membership.setFolderOnly(container, on && folderOnly);
     set({ ...state, done: on, busy: false, confirming: false });
   };
   const confirming = (on: boolean) => {
@@ -325,7 +352,27 @@ export function openLibraryAddDialog(request: LibraryAddRequest, actions: Librar
           : lead;
     return html`<p class="font-semibold">${name}</p>
       <p class="text-sm break-all">${detail}</p>
-      <p class="text-muted-foreground text-sm" role=${state.confirming ? 'alert' : nothing}>${status}</p>`;
+      ${
+        container && !state.confirming
+          ? html`<label
+              ><input
+                type="checkbox"
+                .checked=${folderOnly}
+                ?disabled=${state.busy}
+                @change=${(event: Event) => {
+                  folderOnly = (event.currentTarget as HTMLInputElement).checked;
+                  if (done) actions.membership.setFolderOnly(container, folderOnly);
+                  draw();
+                }}
+              />
+              ${t.folderOnly}</label
+            >`
+          : nothing
+      }
+      <p class="text-muted-foreground text-sm" role=${state.confirming ? 'alert' : nothing}>
+        ${container && folderOnly && !state.confirming ? t.folderStatus : status}
+        ${container && actions.membership.pending ? t.pending : nothing}
+      </p>`;
   }
 
   function footer() {

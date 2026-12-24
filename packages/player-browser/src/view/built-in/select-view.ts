@@ -286,7 +286,7 @@ export class BuiltInSelectView implements SelectView {
       ...(this.kit.lang !== undefined ? { lang: this.kit.lang } : {}),
       launchAt: frame.startedAtMs,
       playOptions: frame.playOptions,
-      playOptionChoices: PLAY_OPTION_CHOICES,
+      playOptionChoices: { ...PLAY_OPTION_CHOICES, sort: frame.sortChoices },
     });
     this.builtRevision = frame.revision;
     // The skin draws itself every tick; only a launch outro needs it built again each frame.
@@ -312,6 +312,7 @@ export class BuiltInSelectView implements SelectView {
     this.renderer = new BeMusicSelectBinding(this.kit.skin, {
       resolveChartBestRecord: (chartEntry) => this.frame?.records.chart(chartEntry),
       resolveCourseBestRecord: (course) => this.frame?.records.course(course),
+      resolveChartScoreboard: (chartEntry) => this.frame?.records.scoreboard?.(chartEntry),
       resolveDanRanks: () => this.frame?.records.danRanks?.() ?? [],
       chartImage: chartImages.lookup,
       settings: this.kit.settings,

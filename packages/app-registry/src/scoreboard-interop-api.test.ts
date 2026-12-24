@@ -1,7 +1,14 @@
-import type { ScoreboardChartsAPI } from '@be-music/registry-schema';
+import { validateCatalogEntries, type ScoreboardChartsAPI } from '@be-music/registry-schema';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
-import { chartTracks, coursesByFingerprint, publishedTables, TABLE_FILE_PATH } from './library/scoreboard-reads.ts';
+import {
+  chartEntries,
+  chartTracks,
+  coursesByFingerprint,
+  publishedTables,
+  TABLE_FILE_PATH,
+} from './library/scoreboard-reads.ts';
+import { issuerOf } from './prepare/run.ts';
 import { CHARTSET_RECHECK_MS, sameWork, sweepTrackChartsets } from './scoreboard/chartsets.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
@@ -118,6 +125,31 @@ describe('What the Scoreboard reads from the Registry', () => {
       },
     ]);
     expect(await chartTracks(env, 'not an array')).toEqual({});
+  });
+
+  test('gives the newest public Release of a chart as a catalog entry of that chart alone', async () => {
+    const as = 'interop-gil';
+    const chart = `${TEST_CHART}\n#00811:01`;
+    const older = await publishedRelease(as, 'Interop Entry Older', chart);
+    const newer = await publishedRelease(as, 'Interop Entry Newer', chart);
+    const unlisted = await publishedRelease(as, 'Interop Entry Unlisted', `${TEST_CHART}\n#00911:01`, 'unlisted');
+    expect(newer.fingerprint).toBe(older.fingerprint);
+    await env.DB.prepare('update releases set published_at = published_at + 1000 where id = ?').bind(newer.id).run();
+
+    const ctx = { env, now: Date.now };
+    const found = await chartEntries(ctx, [older.fingerprint, unlisted.fingerprint, 'nope']);
+    expect(Object.keys(found)).toEqual([older.fingerprint]);
+    const { issuer, entry } = found[older.fingerprint]!;
+    expect(issuer).toBe(issuerOf(env.PUBLIC_ORIGIN));
+    expect(entry).toMatchObject({ releaseId: newer.id, trackId: newer.trackId, title: 'Interop Entry Newer' });
+    expect(entry.charts?.map(({ chartFingerprint }) => chartFingerprint)).toEqual([older.fingerprint]);
+    // What the web player checks an entry with before it lists it.
+    expect(validateCatalogEntries([entry])).toMatchObject({ ok: true });
+
+    // Taking the newest down leaves the one before it.
+    await registry.request(`/v0/releases/${newer.id}/yank`, { method: 'POST', as, json: { reason: 'test' } });
+    expect((await chartEntries(ctx, [older.fingerprint]))[older.fingerprint]?.entry.releaseId).toBe(older.id);
+    expect(await chartEntries(ctx, 'not an array')).toEqual({});
   });
 
   test('names the published Courses with a course fingerprint', async () => {

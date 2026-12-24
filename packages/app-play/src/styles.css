@@ -184,6 +184,17 @@ textarea {
   flex: 1 1 auto;
   overflow-wrap: anywhere;
 }
+.library-source-list li > span {
+  flex-basis: 8rem;
+  min-inline-size: 0;
+}
+.library-source-list .source-folder-control {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.5rem;
+}
 .bemuse-server-form {
   display: flex;
   flex-wrap: wrap;
@@ -1736,8 +1747,8 @@ textarea {
    */
   width: min(80vw, 480px);
   /*
-   * Card has its own pointer-events so a future "Cancel" button
-   * inside it would be clickable; the parent overlay stays
+   * Card has its own pointer-events so the Cancel button
+   * inside it is clickable; the parent overlay stays
    * pointer-event-none so the user can still interact with the
    * background canvas in case loading runs in the background.
    */

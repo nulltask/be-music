@@ -200,3 +200,56 @@ describe('restoreBrowse over the cursors a select screen kept', () => {
     expect(restoreBrowse(library, { folderPath: ['gone'], cursors: [0, 0] }).restoredDepth).toBe(0);
   });
 });
+
+describe('restoring duplicate folder labels', () => {
+  test('follows a chart through renamed and reordered folders and keeps the parent cursor', () => {
+    const a = makeChart('a', 'Pack');
+    const b = makeChart('b', 'Pack');
+    const pack = { label: 'Pack', charts: [b] };
+    const group = { label: 'New', charts: [], folders: [pack] };
+    const library = {
+      charts: [a, b],
+      rootFolders: [{ label: 'New', charts: [], folders: [{ label: 'Pack', charts: [a] }] }, group],
+    };
+    const { state } = restoreBrowse(library, {
+      folderPath: ['Old', 'Pack'],
+      folderFilter: { text: '', source: 'Old', playableOnly: false },
+      cursors: [0, 0, 0],
+      focusKey: 'chart:b',
+    });
+    expect(state.path[0]).toBe(group);
+    expect(state.folderFilter).toBeUndefined();
+    expect(state.cursors).toEqual([1, 0, 0]);
+    expect(focusedChart(library, state)).toBe(b);
+  });
+
+  test('skips disabled duplicates and restores a course by id', () => {
+    const target = makeCourse('target');
+    const library = {
+      charts: [],
+      rootFolders: [
+        { ...makeCourseFolder('Dan', [target]), disabled: true as const },
+        makeCourseFolder('Dan', [makeCourse('other')]),
+        makeCourseFolder('Dan', [target]),
+      ],
+    };
+    const { state } = restoreBrowse(library, { folderPath: ['Dan'], cursors: [0, 0], focusKey: 'course:target' });
+    expect(focusedCourse(library, state)).toBe(target);
+    expect(state.cursors).toEqual([2, 0]);
+  });
+
+  test('keeps the saved sibling when the chart disappears and when restoring its folder bar', () => {
+    const library = {
+      charts: [],
+      rootFolders: [
+        { label: 'Pack', charts: [] },
+        { label: 'Pack', charts: [] },
+      ],
+    };
+    const { state } = restoreBrowse(library, { folderPath: ['Pack'], cursors: [1, 3], focusKey: 'chart:removed' });
+    expect(state.path[0]).toBe(library.rootFolders[1]);
+    expect(state.cursors).toEqual([1, 0]);
+    const parent = restoreBrowse(library, { folderPath: [], cursors: [1], focusKey: 'folder:Pack' });
+    expect(parent.state.cursors).toEqual([1]);
+  });
+});

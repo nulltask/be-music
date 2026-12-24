@@ -7,8 +7,6 @@ const TEXT = {
     packagesLead:
       'Create a Package that players can add to their library. Include your own releases or those you have permission to distribute. Each time you publish, you create an Edition that cannot be edited.',
     newPackage: 'New Package',
-    slug: 'Slug (in its URL)',
-    slugHint: 'Use 3–40 lowercase letters, digits or hyphens. Avoid consecutive hyphens. Leave blank to use the ID.',
     title: 'Title',
     description: 'Description',
     owner: 'Owner',
@@ -109,8 +107,6 @@ const TEXT = {
     packagesLead:
       '公開済みのリリースを集めて、プレイヤーがライブラリに追加できる一覧を作ります。載せられるのは自分のリリースと、配布者が許可したリリースです。公開するたびに新しい Edition ができ、公開後はその内容を変更できません。',
     newPackage: '新しいパッケージ',
-    slug: 'スラッグ（URL に使います）',
-    slugHint: '任意です。英小文字、数字、ハイフンで 3〜40 文字。ハイフンは続けられません。空欄なら ID を使います。',
     title: 'タイトル',
     description: '説明',
     owner: '所有者',

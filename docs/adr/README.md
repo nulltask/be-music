@@ -94,3 +94,6 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0061: Subscribe to one chart, and ask why something is in the library](./0061-registry-chart-subscriptions.md)
 - [0062: Keep a Registry Course by its ID and revision, apart from the player's own courses](./0062-registry-course-storage.md)
 - [0063: A judge ruleset never changes a long note's kind](./0063-long-note-kinds.md)
+- [0064: Keep favourites apart from the library](./0064-favorites-not-library-membership.md)
+- [0065: Offer only "Add to library", with no separate Follow](./0065-add-to-library-without-follow.md)
+- [0066: Separate Recent and Favorites by account](./0066-library-owner.md)

@@ -102,7 +102,7 @@ describe('PreviewStretchStore', () => {
     const results = await store.stretch(SPEC, [...requestsOf(BARS[0]!), ...requestsOf(BARS[3]!)]);
     // k0 was ready; bar 3's sample went to the stretcher alone.
     expect(stretchMocks.calls).toEqual([['k0'], ['k3']]);
-    expect(results.map((result) => (result?.buffer as unknown as { name: string }).name)).toEqual(['k0@0.8', 'k3@0.8']);
+    expect(results.map((result) => (result!.buffer as unknown as { name: string }).name)).toEqual(['k0@0.8', 'k3@0.8']);
     // A part of a long sample starts where it was cut.
     const [part] = await store.stretch(SPEC, [requestsOf(BARS[1]!)[1]!]);
     expect(part?.segmentStart).toBe(1.7);

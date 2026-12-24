@@ -1,3 +1,6 @@
+// The package ships no types, and an ambient module declaration cannot be imported: the reference brings it into every
+// program that compiles this file.
+// eslint-disable-next-line typescript/triple-slash-reference
 /// <reference path="./signalsmith-stretch.d.ts" />
 /**
  * Offline time stretching with Signalsmith Stretch (MIT; `signalsmith-stretch`, WASM in an AudioWorklet): the signal is

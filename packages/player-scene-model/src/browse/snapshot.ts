@@ -1,3 +1,4 @@
+import { isClearLamp, _____RANK_LABELS } from '@be-music/player-engine/ruleset';
 import type { Library, LibraryFolder } from '../library/entries.ts';
 import { libraryEntryKey } from '../library/entries.ts';
 import { libraryRootFolders } from '../library/folders.ts';
@@ -18,6 +19,14 @@ import {
  * under the cursor by its key. JSON-safe.
  */
 export interface BrowseSnapshot {
+  /** Recent built-in folder and category locations on this device, keyed by mode and destination. */
+  readonly folderPositions?: readonly (readonly [
+    string,
+    Pick<BrowseSnapshot, 'folderPath' | 'cursors' | 'focusKey'>,
+  ])[];
+  /** Built-in sort choices keyed by key mode and folder path. */
+  readonly folderSorts?: readonly (readonly [string, BrowseListOptions['sort']])[];
+  readonly folderFilter?: NonNullable<BrowseState['folderFilter']>;
   /** Labels of the open folders, root first. */
   readonly folderPath: readonly string[];
   /** The cursor at each depth, root first: `folderPath.length + 1` long, the last one the cursor in the list shown. */
@@ -27,6 +36,11 @@ export interface BrowseSnapshot {
    * listed, wherever the list moved it, before falling back to the saved cursor.
    */
   readonly focusKey?: string;
+  /**
+   * The key the same bar may be listed by instead, tried when no bar has {@link focusKey}: a linked Registry chart is
+   * listed as loaded on one screen and as the Registry's row on another. {@link captureBrowse} does not keep it.
+   */
+  readonly otherFocusKey?: string;
   readonly searchText?: string;
   /**
    * Look for the bar ({@link focusKey}) wherever the library lists it when it is not where {@link folderPath} leads, as
@@ -35,6 +49,13 @@ export interface BrowseSnapshot {
   readonly locate?: true;
   readonly list?: Partial<BrowseListOptions>;
   readonly favorites?: Partial<BrowseFavorites>;
+  /** Positions on the built-in screen for other key filters. Favourites and searches stay shared. */
+  readonly keyPositions?: readonly (Pick<
+    BrowseSnapshot,
+    'folderPath' | 'cursors' | 'focusKey' | 'list' | 'folderFilter'
+  > & {
+    readonly courseView?: true;
+  })[];
 }
 
 /** The snapshot of `state` over `library` ({@link restoreBrowse} takes it back). */
@@ -44,9 +65,14 @@ export function captureBrowse(library: Library, state: BrowseState): BrowseSnaps
     folderPath: state.path.map((folder) => folder.label),
     cursors: [...state.cursors],
     ...(focused !== undefined ? { focusKey: libraryEntryKey(focused) } : {}),
+    ...(state.folderFilter ? { folderFilter: state.folderFilter } : {}),
     searchText: state.searchText,
     list: { ...state.list },
-    favorites: { music: [...state.favorites.music], charts: [...state.favorites.charts] },
+    favorites: {
+      ...(state.favorites.courses ? { courses: [...state.favorites.courses] } : {}),
+      music: [...state.favorites.music],
+      charts: [...state.favorites.charts],
+    },
   };
 }
 
@@ -68,9 +94,36 @@ export interface BrowseRestore {
  * is found, the cursor is the one saved for the depth the walk stopped at, clamped: near where the player was.
  */
 export function restoreBrowse(library: Library, snapshot: BrowseSnapshot): BrowseRestore {
+  const { otherFocusKey, ...first } = snapshot;
+  if (otherFocusKey === undefined) return restoreBrowseBy(library, first);
+  const restored = restoreBrowseBy(library, first);
+  const focused = focusedEntry(library, restored.state);
+  if (focused !== undefined && libraryEntryKey(focused) === first.focusKey) return restored;
+  return restoreBrowseBy(library, { ...first, focusKey: otherFocusKey });
+}
+
+/** {@link restoreBrowse} by {@link BrowseSnapshot.focusKey} alone. */
+function restoreBrowseBy(library: Library, snapshot: BrowseSnapshot): BrowseRestore {
   const result = (found: BrowseRestore): BrowseRestore => ({ state: found.state, restoredDepth: found.restoredDepth });
   let restored = restoreBrowseAt(library, snapshot);
   if (restored.focused) return result(restored);
+  // A new result can move a chart to another lamp while the old folder still has the same cursor index.
+  // Prefer that chart within the same package (or within the global lamp folders) over the next chart.
+  if (restored.state.path[0]?.kind === 'records' && snapshot.focusKey?.startsWith('chart:') && !snapshot.searchText) {
+    const depth = restored.state.path[1]?.kind === 'package' ? 3 : 1;
+    const parent = restored.state.path[depth - 1];
+    if (parent?.folders) {
+      const roots = depth === 1 ? parent.folders.filter((folder) => folder.kind !== 'package') : parent.folders;
+      const found = locateLibraryEntry({ ...library, rootFolders: roots }, snapshot.focusKey);
+      if (found) {
+        const moved = restoreBrowseAt(library, {
+          ...snapshot,
+          folderPath: [...snapshot.folderPath.slice(0, depth), ...found],
+        });
+        if (moved.focused) return result(moved);
+      }
+    }
+  }
   const walked = restored.restoredDepth === snapshot.folderPath.length;
   if (!walked) {
     // The folders are not there (another skin family's tree): the same folder where the tree lists it now.
@@ -89,8 +142,10 @@ export function restoreBrowse(library: Library, snapshot: BrowseSnapshot): Brows
   // The bar is not where the folders lead (another tree, a link's guess): where the library lists it first.
   const folderPath = locateLibraryEntry(library, focusKey);
   if (folderPath === undefined) return result(restored);
+  // The chart moved outside its original folder. Its old source filter can hide it here.
+  const { folderFilter: _filter, ...position } = snapshot;
   const located = restoreBrowseAt(library, {
-    ...snapshot,
+    ...position,
     folderPath,
     cursors: Array.from({ length: folderPath.length + 1 }, () => 0),
   });
@@ -100,7 +155,7 @@ export function restoreBrowse(library: Library, snapshot: BrowseSnapshot): Brows
 /**
  * Where the library's tree lists the folder `folderPath` leads to, as labels from the root: the first folder, in list
  * order, with the same label whose path and `folderPath` end alike (one is the other with folders before it), as the
- * built-in screen's `Sources › Local › Pack` for the LR2 screen's `Pack` and back. `undefined` when there is none.
+ * built-in screen's `Added from › Folders and servers › Local › Pack` for the LR2 screen's `Pack` and back. `undefined` when there is none.
  */
 export function locateLibraryFolder(library: Library, folderPath: readonly string[]): readonly string[] | undefined {
   const target = folderPath.at(-1);
@@ -153,32 +208,84 @@ export function locateLibraryEntry(library: Library, key: string): readonly stri
 }
 
 function restoreBrowseAt(library: Library, snapshot: BrowseSnapshot): BrowseRestore & { readonly focused: boolean } {
-  let state = createBrowseState({
+  const state = createBrowseState({
     ...(snapshot.searchText !== undefined ? { searchText: snapshot.searchText } : {}),
     ...(snapshot.list !== undefined ? { list: snapshot.list } : {}),
     ...(snapshot.favorites !== undefined ? { favorites: snapshot.favorites } : {}),
   });
-  let folders: readonly LibraryFolder[] = libraryRootFolders(library);
-  for (const label of snapshot.folderPath) {
-    const folder = folders.find((candidate) => candidate.label === label);
-    if (folder === undefined || folder.disabled) break;
-    const index = browseEntries(library, state).findIndex(
-      (entry) => entry.kind === 'folder' && entry.folder.label === label,
-    );
-    const cursors = [...state.cursors];
-    cursors[cursors.length - 1] = Math.max(0, index);
-    state = { ...state, path: [...state.path, folder], cursors: [...cursors, 0] };
-    // Inside a chart or course folder there is no folder to walk into.
-    folders = folder.folders ?? [];
+  return walkSavedPath(library, snapshot, state, libraryRootFolders(library));
+}
+
+type WalkResult = BrowseRestore & { readonly focused: boolean };
+
+function walkSavedPath(
+  library: Library,
+  snapshot: BrowseSnapshot,
+  state: BrowseState,
+  folders: readonly LibraryFolder[],
+): WalkResult {
+  const depth = state.path.length;
+  const label = snapshot.folderPath[depth];
+  if (label !== undefined) {
+    const matches = folders.filter((folder) => !folder.disabled && folder.label === label);
+    if (matches.length) {
+      const entries = browseEntries(library, state);
+      // Try the saved row first for ties. A reordered sibling may now hold the saved chart or course.
+      const rows = new Map<LibraryFolder, number>();
+      for (const [row, entry] of entries.entries()) {
+        if (entry.kind === 'folder' && entry.folder.label === label) rows.set(entry.folder, row);
+      }
+      const saved = entries[snapshot.cursors[depth] ?? 0];
+      if (matches.length > 1 && saved?.kind === 'folder' && matches.includes(saved.folder)) {
+        matches.splice(matches.indexOf(saved.folder), 1);
+        matches.unshift(saved.folder);
+      }
+      let best: WalkResult | undefined;
+      for (const folder of matches) {
+        const index = rows.get(folder) ?? 0;
+        const next = {
+          ...state,
+          path: [...state.path, folder],
+          cursors: [...state.cursors.slice(0, depth), index, 0],
+        };
+        const found = walkSavedPath(library, snapshot, next, folder.folders ?? []);
+        if (found.focused) return found;
+        if (!best || found.restoredDepth > best.restoredDepth) best = found;
+      }
+      if (best) return best;
+    }
   }
   const restoredDepth = state.path.length;
+  const filter = snapshot.folderFilter;
+  const folder = state.path.at(-1);
+  if (
+    filter &&
+    typeof filter.text === 'string' &&
+    typeof filter.source === 'string' &&
+    typeof filter.playableOnly === 'boolean' &&
+    (filter.lamp === undefined || isClearLamp(filter.lamp)) &&
+    (filter.djLevel === undefined || _____RANK_LABELS.includes(filter.djLevel)) &&
+    [filter.minLevel, filter.maxLevel, filter.minBPM, filter.maxBPM, filter.minNotes, filter.maxNotes].every(
+      (value) => value === undefined || (Number.isFinite(value) && value >= 0),
+    ) &&
+    folder &&
+    !folder.folders &&
+    !folder.courses &&
+    restoredDepth === snapshot.folderPath.length &&
+    !state.searchText
+  )
+    state = { ...state, folderFilter: filter };
   const entries = browseEntries(library, state);
   const full = restoredDepth === snapshot.folderPath.length;
+  const savedIndex = snapshot.cursors[restoredDepth] ?? 0;
+  const saved = entries[savedIndex];
   const kept =
-    full && snapshot.focusKey !== undefined
-      ? entries.findIndex((entry) => libraryEntryKey(entry) === snapshot.focusKey)
-      : -1;
-  const cursor = kept >= 0 ? kept : clampIndex(snapshot.cursors[restoredDepth] ?? 0, entries.length);
+    !full || snapshot.focusKey === undefined
+      ? -1
+      : saved && libraryEntryKey(saved) === snapshot.focusKey
+        ? savedIndex
+        : entries.findIndex((entry) => libraryEntryKey(entry) === snapshot.focusKey);
+  const cursor = kept >= 0 ? kept : clampIndex(savedIndex, entries.length);
   if (cursor !== browseCursor(state)) {
     const cursors = [...state.cursors];
     cursors[cursors.length - 1] = cursor;

@@ -60,7 +60,7 @@ describe('bmson conditional_blocks', () => {
     expect(all.bmson.conditional).toBeUndefined();
     expect(all.bms.conditionalBlocks).toHaveLength(1);
     const tagged = all.events.filter((event) => event.conditional !== undefined);
-    expect(tagged.map((event) => event.conditional!.branch).sort()).toEqual([0, 1, 2, 2]);
+    expect(tagged.map((event) => event.conditional!.branch).sort((a, b) => a - b)).toEqual([0, 1, 2, 2]);
     expect(tagged.every((event) => event.measure === 4 && event.conditional!.block === 0)).toBe(true);
     // Without it the chart plays its default branches, untagged.
     const plain = resolveBMSControlFlowWithDraws(json, []);

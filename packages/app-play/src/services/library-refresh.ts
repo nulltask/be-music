@@ -1,6 +1,8 @@
 /** Runs background library reads while choosing a chart. An interrupted read starts again after play. */
 export class LibraryRefresh {
   private readonly active = new Set<AbortController>();
+  /** The last of the reads that take turns ({@link runInTurn}). */
+  private lastInTurn: Promise<unknown> = Promise.resolve();
   private paused: { untilResumed: Promise<void>; resume: () => void } | undefined;
 
   public pause(): void {
@@ -17,6 +19,13 @@ export class LibraryRefresh {
     const paused = this.paused;
     this.paused = undefined;
     paused?.resume();
+  }
+
+  /** Runs `work` as {@link run} does, once every earlier read in turn is over, so an older answer never lands last. */
+  public runInTurn<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const done = this.lastInTurn.then(() => this.run(work));
+    this.lastInTurn = done.catch(() => undefined);
+    return done;
   }
 
   public async run<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {

@@ -5,6 +5,8 @@ import { captureBrowse, restoreBrowse } from './snapshot.ts';
 import {
   browseCursor,
   browseEntries,
+  browseHiddenOfflineCount,
+  libraryFolderKey,
   browseFolder,
   browseWantsMore,
   createBrowseState,
@@ -40,6 +42,83 @@ function makeLibrary(): Library {
 function run(library: Library, state: BrowseState, ...commands: BrowseCommand[]): BrowseState {
   return commands.reduce((current, command) => reduceBrowse(library, current, command).state, state);
 }
+
+describe('folder filters', () => {
+  test('matches decimal chart levels above 12 without interpreting table labels as numbers', () => {
+    const library: Library = {
+      charts: ['13.5', '★14', '', '14+', '16', '15'].map((level, index) =>
+        makeChart(String(index), 'Pack/x', { playLevel: level }),
+      ),
+    };
+    const filter = { text: '', source: '', playableOnly: false, minLevel: 13.5, maxLevel: 15 };
+    const state = run(library, createBrowseState(), { type: 'open' }, { type: 'folder-filter', filter });
+    expect(labels(browseEntries(library, state))).toEqual(['0', '5']);
+    expect(restoreBrowse(library, captureBrowse(library, state)).state.folderFilter).toEqual(filter);
+  });
+
+  test('combines exact clear lamp and DJ level without treating missing records as NO PLAY', () => {
+    const library: Library = {
+      ...makeLibrary(),
+      chartFilterRecord: (chart) => (chart.id === 'a1' ? { score: { clear: 6, exscore: 178, notes: 100 } } : {}),
+    };
+    const opened = run(library, createBrowseState(), { type: 'open' });
+    const filter = { text: '', source: '', playableOnly: false, lamp: 'HARD', djLevel: 'AAA' } as const;
+    const matches = run(library, opened, { type: 'folder-filter', filter });
+    expect(labels(browseEntries(library, matches))).toEqual(['a1']);
+    for (const change of [{ djLevel: 'AA' }, { lamp: 'NORMAL' }, { lamp: 'NO_PLAY', djLevel: undefined }] as const) {
+      const next = run(library, opened, { type: 'folder-filter', filter: { ...filter, ...change } });
+      expect(browseEntries(library, next)).toEqual([]);
+    }
+  });
+
+  test('filters initial BPM and notes inclusively and keeps unknown totals out of bounded results', () => {
+    const library = makeLibrary();
+    library.charts[0]!.catalogStats = { bpm: { initial: 135.5, min: 80, max: 200 }, noteCount: 32 };
+    library.charts[1]!.availability = 'trial';
+    library.charts[1]!.totalNotes = 0;
+    const opened = run(library, createBrowseState(), { type: 'open' });
+    const filter = {
+      text: '',
+      source: '',
+      playableOnly: false,
+      minBPM: 135.5,
+      maxBPM: 135.5,
+      minNotes: 32,
+      maxNotes: 32,
+    };
+    const filtered = run(library, opened, { type: 'folder-filter', filter });
+    expect(browseEntries(library, filtered)).toHaveLength(1);
+    expect(focusedChart(library, filtered)?.id).toBe(library.charts[0]!.id);
+    expect(restoreBrowse(library, captureBrowse(library, filtered)).state.folderFilter).toEqual(filter);
+    const zero = run(library, opened, {
+      type: 'folder-filter',
+      filter: { text: '', source: '', playableOnly: false, maxNotes: 0 },
+    });
+    expect(labels(browseEntries(library, zero))).not.toContain('a2');
+  });
+
+  test('limits text, source and playability to the open chart folder, retaining focus and clearing conditions on exit', () => {
+    const library = makeLibrary();
+    library.charts[0]!.sourceLabel = 'Imported';
+    library.charts[1]!.sourceLabel = 'Imported';
+    library.charts[0]!.availability = 'unavailable';
+    const opened = run(library, createBrowseState(), { type: 'open' }, { type: 'jump', index: 1 });
+    const filter = { text: '', source: 'IMPORTED', playableOnly: true };
+    const filtered = run(library, opened, { type: 'folder-filter', filter });
+    expect(labels(browseEntries(library, filtered))).toEqual(['a2']);
+    expect(focusedChart(library, filtered)?.id).toBe('a2');
+    const restored = restoreBrowse(library, captureBrowse(library, filtered)).state;
+    expect(labels(browseEntries(library, restored))).toEqual(['a2']);
+    const empty = run(library, filtered, { type: 'folder-filter', filter: { ...filter, text: 'Hikari' } });
+    expect(browseEntries(library, empty)).toEqual([]);
+    expect(run(library, empty, { type: 'search', text: 'Hikari' }).folderFilter).toBeUndefined();
+    const reset = run(library, filtered, { type: 'folder-filter', filter: undefined });
+    expect(browseCursor(reset)).toBe(1);
+    const sibling = run(library, filtered, { type: 'close' }, { type: 'jump', index: 1 }, { type: 'open' });
+    expect(sibling.folderFilter).toBeUndefined();
+    expect(labels(browseEntries(library, sibling))).toEqual(['b1']);
+  });
+});
 
 describe('browse list', () => {
   const library = makeLibrary();
@@ -363,6 +442,21 @@ describe('list options', () => {
     expect(labels(browseEntries(library, byLevel))).toEqual(['seven-normal', 'seven-hyper', 'five-hyper']);
   });
 
+  test('puts a folder in the order the host read for it, under the sort it read it for only', () => {
+    const byRank = run(library, inPack, { type: 'list', options: { sort: 'RANK' } });
+    const before = labels(browseEntries(library, byRank));
+    expect(before).toEqual(labels(browseEntries(library, inPack)));
+    const ids = browseEntries(library, byRank).flatMap((entry) => (entry.kind === 'chart' ? [entry.chart.id] : []));
+    const keys = new Map(ids.map((id, index) => [id, -index]));
+    const folder = libraryFolderKey(byRank.path);
+    const read = { ...library, folderOrder: { sort: 'RANK' as const, folder, keys } };
+    expect(labels(browseEntries(read, byRank))).toEqual([...before].reverse());
+    const byRate = run(library, inPack, { type: 'list', options: { sort: 'CLEAR_RATE' } });
+    expect(labels(browseEntries(read, byRate))).toEqual(before);
+    const other = { ...library, folderOrder: { sort: 'RANK' as const, folder: 'elsewhere', keys } };
+    expect(labels(browseEntries(other, byRank))).toEqual(before);
+  });
+
   test('keeps the cursor on the focused bar when it is still listed', () => {
     const onZulu = run(library, inPack, { type: 'jump', index: 0 });
     const sorted = reduceBrowse(library, onZulu, { type: 'list', options: { sort: 'TITLE' } });
@@ -427,6 +521,36 @@ describe('createBrowseState', () => {
   });
 });
 
+describe('a folder that says something of its charts', () => {
+  const charts = [makeChart('a', 'Reg/a'), makeChart('b', 'Reg/b')];
+  const libraryOf = (listed: typeof charts): Library => ({
+    charts,
+    rootFolders: [
+      { label: 'Near', charts: listed, ordered: true, emptyLabel: 'None', chartNotes: new Map([['a', '1 to AAA']]) },
+    ],
+  });
+  const opened = (library: Library) => run(library, createBrowseState(), { type: 'open' });
+
+  test("puts its note on the chart's entry, in that folder only", () => {
+    const library = libraryOf(charts);
+    expect(browseEntries(library, opened(library))).toEqual([
+      { kind: 'chart', chart: charts[0], note: '1 to AAA' },
+      { kind: 'chart', chart: charts[1] },
+    ]);
+  });
+
+  test('says that it has nothing to list on a disabled bar, and goes back up', () => {
+    const library = libraryOf([]);
+    const state = opened(library);
+    expect(browseEntries(library, state)).toMatchObject([
+      { kind: 'folder', folder: { label: 'None', kind: 'section', disabled: true } },
+    ]);
+    expect(run(library, state, { type: 'open' }).path).toHaveLength(1);
+    expect(run(library, state, { type: 'close' }).path).toHaveLength(0);
+    expect(browseEntries(library, run(library, state, { type: 'search', text: 'zzz' }))).toEqual([]);
+  });
+});
+
 describe('a folder read in parts', () => {
   const charts = Array.from({ length: 15 }, (_, index) =>
     makeChart(`n${index}`, `Reg/n${index}`, { title: `${15 - index}` }),
@@ -456,6 +580,13 @@ describe('a folder read in parts', () => {
     // From the first bar up to the last: the next part is read at once.
     expect(browseWantsMore(library, run(library, top, { type: 'move', delta: -1 }))).toBe('newest');
     // A short list asks as soon as it is open; a nearer threshold waits.
+    const small = libraryOf(2);
+    const filtered = run(small, opened(small), {
+      type: 'folder-filter',
+      filter: { text: 'absent', source: '', playableOnly: false },
+    });
+    expect(browseWantsMore(small, filtered)).toBeUndefined();
+    expect(browseWantsMore(small, run(small, filtered, { type: 'folder-filter', filter: undefined }))).toBe('newest');
     expect(browseWantsMore(libraryOf(2), opened(libraryOf(2)))).toBe('newest');
     expect(browseWantsMore(library, run(library, top, { type: 'jump', index: 5 }), 3)).toBeUndefined();
   });
@@ -539,6 +670,22 @@ describe('the built-in search results beyond the library', () => {
   const searched = (library: Library, text: string) =>
     browseEntries(library, run(library, createBrowseState({ list: { sort: 'TITLE' } }), { type: 'search', text }));
 
+  test('prefers the library and registered sources over recent plays and duplicate remote results', () => {
+    const library = libraryWith({ query: 'freedom', state: 'done', charts: [free('r'), free('table')] });
+    const searchSections = { ...library.searchSections!, external: [free('a'), free('table'), tried, other] };
+    expect(labels(searched({ ...library, searchSections }, 'freedom'))).toEqual([
+      'a',
+      'b',
+      'Other sources and tables',
+      'table',
+      'tried',
+      'Recently played',
+      'kept',
+      'Be-Music Registry',
+      'r',
+    ]);
+  });
+
   test('lists the library first, then the charts outside it played lately, then the Registry', () => {
     const registry = { query: 'freedom', state: 'done' as const, charts: [free('r1'), free('a'), free('kept')] };
     const entries = searched(libraryWith(registry), 'freedom');
@@ -553,6 +700,19 @@ describe('the built-in search results beyond the library', () => {
     ).toMatchObject({
       kind: 'chart',
     });
+  });
+
+  test('requests only the active query near the end and retains earlier pages on failure', () => {
+    const registry = { query: 'freedom', state: 'done' as const, charts: [free('r1')], moreId: 'next' };
+    const library = libraryWith(registry);
+    const state = run(library, createBrowseState(), { type: 'search', text: 'freedom' });
+    expect(browseWantsMore(library, state, 1)).toBeUndefined();
+    expect(browseWantsMore(library, state, 10)).toBe('next');
+    expect(browseWantsMore(libraryWith({ ...registry, query: 'other' }), state)).toBeUndefined();
+    expect(labels(searched(libraryWith({ ...registry, state: 'failed' }), 'freedom')).slice(-2)).toEqual([
+      'r1',
+      'Failed',
+    ]);
   });
 
   test('puts the cursor on the first chart past a heading', () => {
@@ -579,5 +739,107 @@ describe('the built-in search results beyond the library', () => {
     expect(labels(searched(libraryWith(), '?title LIKE "%Freedom%"'))).not.toContain('Recently played');
     // Without a search, the root lists its folders.
     expect(labels(browseEntries(libraryWith(), createBrowseState()))).toEqual(['Library']);
+  });
+});
+
+test('leaving a source clears its scope without hiding other sources in Library', () => {
+  const local = makeChart('l', 'Local');
+  const remote = makeChart('r', 'Registry');
+  const charts = [local, remote];
+  const library: Library = {
+    charts,
+    rootFolders: [
+      { label: 'Sources', kind: 'sources', charts: [], folders: [{ label: 'Registry', charts: [remote] }] },
+      { label: 'Library', kind: 'library', charts },
+    ],
+  };
+  const source = run(library, createBrowseState(), { type: 'open' }, { type: 'open' });
+  expect(labels(browseEntries(library, source))).toEqual(['r']);
+  const all = run(library, source, { type: 'close' }, { type: 'close' }, { type: 'jump', index: 1 }, { type: 'open' });
+  expect(labels(browseEntries(library, all)).sort()).toEqual(['l', 'r']);
+});
+
+test('counts only offline charts that would return when clearing playability', () => {
+  const offline = { availability: 'unavailable', unavailableReason: 'offline' } as const;
+  const charts = [
+    makeChart('local', 'Pack'),
+    makeChart('remote', 'Pack', offline),
+    makeChart('other', 'Pack', { ...offline, sourceLabel: 'Different' }),
+    makeChart('withdrawn', 'Pack', { ...offline, unavailableReason: 'taken-down' }),
+    makeChart('unsupported', 'Pack', { availability: 'unsupported' }),
+  ];
+  const library = { charts };
+  const filter = { text: '', source: 'test', playableOnly: true };
+  const state = run(library, createBrowseState(), { type: 'open' }, { type: 'folder-filter', filter });
+  expect(labels(browseEntries(library, state))).toEqual(['local']);
+  expect(browseHiddenOfflineCount(library, state)).toBe(1);
+  const none = run(library, state, { type: 'folder-filter', filter: { ...filter, text: 'remote' } });
+  expect(browseEntries(library, none)).toHaveLength(0);
+  expect(browseHiddenOfflineCount(library, none)).toBe(1);
+  expect(browseHiddenOfflineCount(library, { ...none, retainedOrder: ['remote'] })).toBe(1);
+  const shown = run(library, state, { type: 'folder-filter', filter: { ...filter, playableOnly: false } });
+  expect(browseHiddenOfflineCount(library, shown)).toBe(0);
+  expect(labels(browseEntries(library, shown))).toContain('remote');
+  expect(browseHiddenOfflineCount(library, run(library, state, { type: 'search', text: 'remote' }))).toBe(0);
+});
+
+describe('offline chart priority', () => {
+  const offline = { availability: 'unavailable', unavailableReason: 'offline' } as const;
+  const charts = [
+    makeChart('C', 'Pack', offline),
+    makeChart('D', 'Pack'),
+    makeChart('A', 'Pack', offline),
+    makeChart('B', 'Pack'),
+  ];
+  const library = { charts };
+  const folder = { label: 'Pack', charts };
+  const view = (kind: LibraryFolder['kind'], leaf: LibraryFolder = folder) => ({
+    ...createBrowseState(),
+    path: [{ label: 'Root', charts: [], ...(kind ? { kind } : {}) }, leaf],
+    cursors: [0, 0, 0],
+  });
+
+  test.each(['library', 'level', 'origins', 'favorites', 'records'] as const)(
+    'lists local files first in %s without dropping remote entries',
+    (kind) => {
+      const state = view(kind);
+      expect(labels(browseEntries(library, state))).toEqual(['D', 'B', 'C', 'A']);
+      const sorted = run(library, state, { type: 'list', options: { sort: 'TITLE' } });
+      expect(labels(browseEntries(library, sorted))).toEqual(['B', 'D', 'A', 'C']);
+      expect(focusedChart(library, sorted)?.id).toBe('D');
+      const filtered = run(library, sorted, {
+        type: 'folder-filter',
+        filter: { text: '', source: '', playableOnly: true },
+      });
+      expect(labels(browseEntries(library, filtered))).toEqual(['B', 'D']);
+      expect(browseHiddenOfflineCount(library, filtered)).toBe(2);
+    },
+  );
+  test.each(['recent', 'difficulty-table', 'explore', 'rivals', undefined] as const)(
+    'preserves order in %s',
+    (kind) => {
+      expect(labels(browseEntries(library, view(kind)))).toEqual(['C', 'D', 'A', 'B']);
+    },
+  );
+  test('leaves ordered lists, tables, searches and scoreboard order alone', () => {
+    for (const state of [
+      view('origins', { ...folder, ordered: true }),
+      view('origins', { ...folder, kind: 'difficulty-table' }),
+      { ...view('library'), searchText: '.bms' },
+      run(library, view('library'), { type: 'list', options: { sort: 'RANK' } }),
+    ]) {
+      expect(labels(browseEntries(library, state))).toEqual(['C', 'D', 'A', 'B']);
+    }
+  });
+  test.each(['taken-down', 'unreachable'] as const)('does not treat %s releases as an offline session', (reason) => {
+    const other = charts.map((chart) =>
+      chart.availability === 'unavailable' ? { ...chart, unavailableReason: reason } : chart,
+    );
+    expect(labels(browseEntries({ charts: other }, view('library', { ...folder, charts: other })))).toEqual([
+      'C',
+      'D',
+      'A',
+      'B',
+    ]);
   });
 });

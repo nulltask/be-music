@@ -263,6 +263,9 @@ const generatedTestSetups: Partial<Record<(typeof workspacePackages)[number], st
 const clientTestPackages = new Set<string>(['app-registry']);
 /** Packages whose API tests start a workerd process (Miniflare) for real D1 and R2 bindings. */
 const workerdTestPackages = new Set<string>(['app-registry']);
+/** Packages with tests that start Miniflare, which leaves its temp folder behind; see the setup file. */
+const miniflareTestPackages = new Set<string>(['app-dashboard', 'app-registry', 'service-web-theme']);
+const miniflareTestSetup = 'scripts/test/own-temp-folder.ts';
 
 const workspaceProjects = workspacePackages.map((name) => ({
   extends: true as const,
@@ -275,6 +278,7 @@ const workspaceProjects = workspacePackages.map((name) => ({
     exclude: nodeTestExcludes,
     ...(generatedTestSetups[name] === undefined ? {} : { globalSetup: [generatedTestSetups[name]] }),
     ...(workerdTestPackages.has(name) ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),
+    ...(miniflareTestPackages.has(name) ? { setupFiles: [miniflareTestSetup] } : {}),
   },
 }));
 
@@ -297,6 +301,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Node 26 warns on every read of `globalThis.localStorage` without `--localstorage-file`; the browser code under test
+    // reads it to see whether storage exists. Turning Web Storage off leaves it undefined, as it already was, but quiet.
+    execArgv: ['--no-webstorage'],
     // Many engine tests wait on the wall clock (input scheduled in real time) rather than compute, so on CI's few cores
     // more workers than cores keep them overlapping instead of queueing behind each other.
     ...(process.env.CI === 'true' ? { maxWorkers: '200%' } : {}),
@@ -316,6 +323,7 @@ export default defineConfig({
           name: '@be-music/app-scoreboard',
           // The pages' stylesheet, icons and client script are generated, not kept in git.
           globalSetup: ['packages/app-scoreboard/src/test-support/global-setup.ts'],
+          setupFiles: [miniflareTestSetup],
           include: ['packages/app-scoreboard/src/**/*.test.ts', 'packages/app-scoreboard/client/**/*.test.ts'],
           exclude: nodeTestExcludes,
           // The API tests start a workerd process (Miniflare) for real D1 and R2 bindings.

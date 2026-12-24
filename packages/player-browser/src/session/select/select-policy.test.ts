@@ -1,12 +1,81 @@
-import { browseCursor, captureBrowse, createBrowseState } from '@be-music/player-scene-model';
+import {
+  browseEntries,
+  reduceBrowse,
+  browseCursor,
+  captureBrowse,
+  createBrowseState,
+} from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
-import { openLibrary, restoreSelectBrowse, SELECT_POLICIES } from './select-policy.ts';
+import { KeyPositions, openLibrary, restoreSelectBrowse, SELECT_POLICIES } from './select-policy.ts';
 import { makeChart, makeCollection, makeCourse, makeCourseFolder } from './test-support.ts';
 
 const LR2 = SELECT_POLICIES.lr2;
 const BEATORAJA = SELECT_POLICIES.beatoraja;
 
 describe('SELECT_POLICIES', () => {
+  it('stabilizes Discover while open, updates delivery status and uses the new order on re-entry', () => {
+    const folder = (ids: string[]) => ({
+      label: 'Discover',
+      kind: 'explore' as const,
+      charts: [],
+      folders: [{ label: 'New', ordered: true as const, charts: ids.map((id) => makeChart(id, 'Pack')) }],
+    });
+    const old = folder(['a', 'b', 'c']);
+    const fresh = folder(['d', 'b', 'a']);
+    fresh.folders[0]!.charts[1]!.availability = 'unavailable';
+    const current = { ...createBrowseState(), path: [old, old.folders[0]!], cursors: [0, 0, 1] };
+    const previous = { ...makeCollection([]), rootFolders: [old] };
+    const snapshot = captureBrowse(previous, current);
+    const library = { ...makeCollection([]), rootFolders: [fresh] };
+    const policy = SELECT_POLICIES['built-in'];
+    const { state } = restoreSelectBrowse(library, snapshot, current, policy, previous);
+    expect(browseEntries(library, state).map((e) => e.kind === 'chart' && e.chart.id)).toEqual(['a', 'b', 'd']);
+    expect(browseEntries(library, state)[browseCursor(state)]).toMatchObject({
+      chart: { id: 'b', availability: 'unavailable' },
+    });
+    const reentered = restoreSelectBrowse(library, snapshot, createBrowseState(), policy);
+    expect(reentered.state.path.at(-1)?.charts.map((c) => c.id)).toEqual(['d', 'b', 'a']);
+  });
+  it.each(['library', 'level', 'origins'] as const)(
+    'preserves visible %s order only until a manual sort or exit',
+    (kind) => {
+      const folder = (ids: string[]) => ({ label: 'Pack', kind, charts: ids.map((id) => makeChart(id, 'Pack')) });
+      const old = folder(['c', 'b']);
+      const fresh = folder(['a', 'b', 'c']);
+      const previous = { ...makeCollection(old.charts), rootFolders: [old] };
+      const library = { ...makeCollection(fresh.charts), rootFolders: [fresh] };
+      const current = { ...createBrowseState({ list: { sort: 'TITLE' } }), path: [old], cursors: [0, 1] };
+      const snapshot = captureBrowse(previous, current);
+      const { state } = restoreSelectBrowse(library, snapshot, current, SELECT_POLICIES['built-in'], previous);
+      const ids = (view: typeof state) => browseEntries(library, view).map((e) => e.kind === 'chart' && e.chart.id);
+      expect(ids(state)).toEqual(['b', 'c', 'a']);
+      expect(ids(state)[browseCursor(state)]).toBe('c');
+      const sorted = reduceBrowse(library, state, { type: 'list', options: { sort: 'OFF' } }).state;
+      expect(ids(sorted)).toEqual(['a', 'b', 'c']);
+      expect(ids(sorted)[browseCursor(sorted)]).toBe('c');
+      expect(reduceBrowse(library, state, { type: 'close' }).state.retainedOrder).toBeUndefined();
+    },
+  );
+  it('opens the related grades and restores the table level and chart on return', () => {
+    const level = { label: '★1', charts: [makeChart('chart', 'Pack')] };
+    const table = { label: 'Event', kind: 'difficulty-table' as const, charts: [], folders: [level] };
+    const tables = { label: 'Tables', kind: 'difficulty-table' as const, charts: [], folders: [table] };
+    const grades = { ...makeCourseFolder('Event', [makeCourse('Dan')]), kind: 'difficulty-table' as const };
+    const courses = { label: 'Courses', kind: 'courses' as const, charts: [], folders: [grades] };
+    const library = {
+      ...makeCollection(level.charts),
+      rootFolders: [{ label: 'Library', kind: 'library' as const, charts: level.charts }, tables, courses],
+    };
+    const music = { ...createBrowseState(), path: [tables, table, level], cursors: [1, 0, 0, 0] };
+    const positions = new KeyPositions();
+    expect(positions.toggle(library, music)).toMatchObject({ folderPath: ['Courses', 'Event'] });
+    const back = positions.toggle(library, { ...createBrowseState(), path: [courses, grades], cursors: [2, 0, 0] });
+    expect(back).toMatchObject({
+      folderPath: ['Tables', 'Event', '★1'],
+      focusKey: captureBrowse(library, music).focusKey,
+    });
+  });
+
   it('has the built-in screens follow LR2 over categories, and beatoraja leave at the root', () => {
     expect(SELECT_POLICIES['built-in']).toEqual({ ...LR2, openSingleFolder: false, layout: 'categories' });
     expect(LR2).toEqual({
@@ -86,4 +155,125 @@ describe('restoreSelectBrowse', () => {
     expect(again.restoredDepth).toBe(1);
     expect(browseCursor(again.state)).toBe(1);
   });
+});
+
+it('keeps separate sort choices for matching leaf names, skipping ordered folders and searches', () => {
+  const positions = new KeyPositions();
+  const folder = (label: string) => ({ label, charts: [] });
+  const state = { ...createBrowseState(), path: [folder('A'), folder('Songs')] };
+  const other = { ...state, path: [folder('B'), folder('Songs')] };
+  positions.rememberSort(state, 'TITLE');
+  positions.rememberSort(other, 'LEVEL');
+  positions.rememberSort({ ...state, searchText: 'query' }, 'ARTIST');
+  positions.rememberSort({ ...other, path: [folder('B'), { ...folder('Songs'), ordered: true }] }, 'ARTIST');
+  expect(positions.folderSort(state)).toBe('TITLE');
+  expect(positions.folderSort(other)).toBe('LEVEL');
+  for (let i = 0; i < 140; i++) positions.rememberSort({ ...state, path: [folder(String(i))] }, 'LEVEL');
+  expect(positions.snapshot().folderSorts).toHaveLength(128);
+  expect(positions.folderSort(state)).toBe('OFF');
+});
+
+it('keeps the focused chart during a disconnect and prioritizes local files on re-entry', () => {
+  const collection = (offline: boolean) => {
+    const remote = makeChart('A', 'Pack');
+    remote.availability = 'online';
+    if (offline) {
+      remote.availability = 'unavailable';
+      remote.unavailableReason = 'offline';
+    }
+    const charts = [remote, makeChart('B', 'Pack')];
+    return { ...makeCollection(charts), rootFolders: [{ kind: 'library' as const, label: 'Library', charts }] };
+  };
+  const previous = collection(false);
+  const library = collection(true);
+  const current = reduceBrowse(previous, createBrowseState(), { type: 'open' }).state;
+  const place = captureBrowse(previous, current);
+  const { state } = restoreSelectBrowse(library, place, current, SELECT_POLICIES['built-in'], previous);
+  expect(captureBrowse(library, state).focusKey).toBe('chart:A');
+  expect(browseCursor(state)).toBe(0);
+  const closed = reduceBrowse(library, state, { type: 'close' }).state;
+  const reopened = reduceBrowse(library, closed, { type: 'open' }).state;
+  expect(captureBrowse(library, reopened).focusKey).toBe('chart:B');
+  const online = collection(false);
+  const back = restoreSelectBrowse(
+    online,
+    captureBrowse(library, reopened),
+    reopened,
+    SELECT_POLICIES['built-in'],
+    library,
+  ).state;
+  expect(captureBrowse(online, back).focusKey).toBe('chart:B');
+  expect(browseCursor(back)).toBe(0);
+  const parent = reduceBrowse(online, back, { type: 'close' }).state;
+  const restored = reduceBrowse(online, parent, { type: 'open' }).state;
+  expect(captureBrowse(online, restored).focusKey).toBe('chart:A');
+});
+
+it('cycles through generic counts in the loaded library once each and drops them on refresh', () => {
+  const positions = new KeyPositions();
+  const rows = [70, 6, 6, 0, 71, 7].map((keys, i) => makeChart(String(i), 'pack', { modeHint: `generic-${keys}keys` }));
+  const library = makeCollection(rows);
+  expect(positions.nextFilter(library, 'KEYS_48', 1)).toBe('KEYS_6');
+  expect(positions.nextFilter(library, 'KEYS_6', 1)).toBe('KEYS_70');
+  expect(positions.nextFilter(library, 'KEYS_70', 1)).toBe('ALL');
+  expect(positions.nextFilter(library, 'ALL', -1)).toBe('KEYS_70');
+  expect(positions.nextFilter(makeCollection([]), 'KEYS_48', 1)).toBe('ALL');
+});
+
+it('separates sibling folders with identical labels after reordering', () => {
+  const positions = new KeyPositions();
+  const a = makeCourseFolder('Dan', [makeCourse('A')]);
+  const b = makeCourseFolder('Dan', [makeCourse('B')]);
+  const state = { ...createBrowseState(), path: [a] };
+  const other = { ...state, path: [b] };
+  const library = { charts: [], rootFolders: [a, b] };
+  positions.rememberSort(state, 'TITLE', library);
+  positions.rememberSort(other, 'LEVEL', library);
+  const restored = new KeyPositions(undefined, positions.snapshot().folderSorts);
+  library.rootFolders.reverse();
+  expect(restored.folderSort(other, library)).toBe('LEVEL');
+  expect(restored.folderSort(state, library)).toBe('TITLE');
+});
+
+it('isolates same-name packages even if both start with the same chart', () => {
+  const shared = makeChart('shared', 'pack');
+  const a = { label: 'Pack', charts: [shared, makeChart('a', 'pack')] };
+  const b = { label: 'Pack', charts: [shared, makeChart('b', 'pack')] };
+  const library = { charts: [], rootFolders: [a, b] };
+  const first = { ...createBrowseState(), path: [a] };
+  const second = { ...first, path: [b] };
+  const positions = new KeyPositions();
+  positions.rememberSort(first, 'TITLE', library);
+  positions.rememberSort(second, 'ARTIST', library);
+  library.rootFolders.reverse();
+  expect(positions.folderSort(first, library)).toBe('TITLE');
+  expect(positions.folderSort(second, library)).toBe('ARTIST');
+});
+
+it('restores nested category positions after restarting without reapplying the local filter', () => {
+  const a = makeChart('a', 'Pack');
+  const b = makeChart('b', 'Pack');
+  const child = { label: 'Pack', charts: [a, b] };
+  const sources = { label: 'Sources', kind: 'sources' as const, charts: [], folders: [child] };
+  const libraryRoot = { label: 'Library', kind: 'library' as const, charts: [a, b] };
+  const library = { charts: [a, b], rootFolders: [sources, libraryRoot] };
+  const positions = new KeyPositions();
+  const current = {
+    ...createBrowseState(),
+    path: [sources, child],
+    cursors: [0, 0, 1],
+    folderFilter: { text: '', source: '', playableOnly: false },
+  };
+  positions.category(library, current, 1);
+  const saved = positions.snapshot();
+  const next = new KeyPositions(undefined, undefined, saved.folderPositions);
+  const here = { ...createBrowseState(), path: [libraryRoot], cursors: [1, 0] };
+  expect(next.category(library, here, -1)).toEqual({
+    folderPath: ['Sources', 'Pack'],
+    cursors: [0, 0, 1],
+    focusKey: 'chart:b',
+  });
+  expect(next.category(library, { ...here, list: { ...here.list, keysFilter: 'KEYS_7' } }, -1)?.folderPath).toEqual([
+    'Sources',
+  ]);
 });

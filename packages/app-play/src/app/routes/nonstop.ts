@@ -21,6 +21,7 @@ import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import { prepareNonstopPlay, type PreparedNonstopPlay } from '../../nonstop-course.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
+import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import type { ReplayAutoSave } from '../../services/replays.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
@@ -57,6 +58,8 @@ export interface NonstopRouteDeps {
   /** `window.__beMusicTest`, when installed: the replay the run recorded. */
   readonly testHook: Pick<TestHookRecorder, 'recordReplay'> | undefined;
   readonly setStatus: (text: string) => void;
+  /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
+  readonly showChartLoadFailure: (failure: ReleaseLoadFailure, retry?: () => void) => void;
   readonly showSelect: () => Promise<void>;
   /** Shows the decide screen for the stitched song, which leads to `then.start` instead of playing it. */
   readonly showDecide: (
@@ -108,6 +111,7 @@ export class NonstopRoute {
   private readonly replayRecorder: NonstopRouteDeps['replayRecorder'];
   private readonly testHook: NonstopRouteDeps['testHook'];
   private readonly setStatus: NonstopRouteDeps['setStatus'];
+  private readonly showChartLoadFailure: NonstopRouteDeps['showChartLoadFailure'];
   private readonly showSelect: NonstopRouteDeps['showSelect'];
   private readonly showDecide: NonstopRouteDeps['showDecide'];
   private readonly playChart: NonstopRouteDeps['playChart'];
@@ -128,6 +132,7 @@ export class NonstopRoute {
     this.replayRecorder = deps.replayRecorder;
     this.testHook = deps.testHook;
     this.setStatus = deps.setStatus;
+    this.showChartLoadFailure = deps.showChartLoadFailure;
     this.showSelect = deps.showSelect;
     this.showDecide = deps.showDecide;
     this.playChart = deps.playChart;
@@ -158,7 +163,14 @@ export class NonstopRoute {
     const hashes = new Map<string, ChartFileHashes>();
     for (const stage of course.stages) {
       if (stage.chart === undefined) continue;
-      if (this.library.needsRegistryChart(stage.chart) && !(await this.library.loadRegistryChart(stage.chart))) return;
+      if (this.library.needsRegistryChart(stage.chart)) {
+        const failure = await this.library.loadRegistryChart(stage.chart);
+        if (failure === 'cancelled') return;
+        if (failure !== undefined) {
+          this.showChartLoadFailure(failure, () => void this.startNonstopCourse(course, options));
+          return;
+        }
+      }
       const found = await this.records.resolveChartHashes(stage.chart);
       if (found !== undefined) hashes.set(stage.chart.id, found);
     }

@@ -1,7 +1,12 @@
 import {
+  CLEAR_LAMP_COLORS,
+  browseEntryCount,
+  folderLampRows,
   canStartCourse,
   CLEAR_LAMP_SHORT_LABELS,
   describeBestRecord,
+  describeChartScoreboard,
+  describeChartUnavailability,
   describeCourseCard,
   describeDanRanks,
   formatPlayVariantLabel,
@@ -30,8 +35,8 @@ export const SELECT_OUTRO_MS = 300;
 
 const MARGIN = 16;
 const PANEL_W = 290;
-/** The landscape card's height: the chart's facts, the player's best on it, then PLAY and AUTO. */
-const PANEL_H = 348;
+/** The landscape card's height: the chart's facts, the player's best on it, the Scoreboard's lines, then PLAY and AUTO. */
+const PANEL_H = 366;
 
 /**
  * The select screen. Landscape: the focused chart's card and buttons on the left, the song list on the right. Portrait
@@ -107,7 +112,7 @@ function drawFocusedSong(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFram
       drawCardButtons(ctx, frame, x, y);
       return;
     }
-    text(ctx, 'Pick a folder', x + 16, y + 28, { size: 14, color: MUTED });
+    drawFolder(ctx, frame, x + 16, y, PANEL_W - 32);
     // PLAY and AUTO start nothing from a folder: drawn faint, with no hit area.
     drawCardButtons(ctx, frame, x, y, false);
     return;
@@ -123,7 +128,12 @@ function drawFocusedSong(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFram
     text(ctx, chartEntry.genre, x + 16, y + 22, { size: 10, color: MUTED, maxWidth: textW - chipW, nowMs });
   const titleW = chartEntry.genre ? textW : textW - chipW;
   text(ctx, chartEntry.title, x + 16, y + 28 + lift, { size: 18, weight: 800, maxWidth: titleW, nowMs });
-  text(ctx, chartEntry.artist ?? '', x + 16, y + 52 + lift, { size: 11, color: MUTED, maxWidth: textW, nowMs });
+  text(ctx, describeChartUnavailability(chartEntry) ?? chartEntry.artist ?? '', x + 16, y + 52 + lift, {
+    size: 11,
+    color: MUTED,
+    maxWidth: textW,
+    nowMs,
+  });
 
   // Three columns of facts; each value keeps to its column (a wide BPM range or gimmick list scrolls).
   const facts = resolveChartRowFacts(chartEntry);
@@ -148,8 +158,44 @@ function drawFocusedSong(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFram
     nowMs,
   });
   stat(ctx, 'PLAYS', String(record?.playCount ?? 0), x + 190, y + 236, wide);
+  scoreboardLines(ctx, frame, chartEntry, x + 16, y + 275, textW, 14);
 
   drawCardButtons(ctx, frame, x, y);
+}
+
+/**
+ * What the Scoreboard knows of the chart: the opponent and by how much the player leads or trails them, then the
+ * player's place and how many cleared it, `lineHeight` under it, or at the end of the same line for 0. The place stays
+ * blank until it is known.
+ */
+function scoreboardLines(
+  ctx: CanvasRenderingContext2D,
+  frame: BeMusicSelectFrame,
+  chartEntry: LibraryChart,
+  x: number,
+  y: number,
+  w: number,
+  lineHeight: number,
+): void {
+  const summary = describeChartScoreboard(frame.chartScoreboard?.(chartEntry), frame.chartBestRecord(chartEntry));
+  if (summary === undefined) return;
+  const standing = [summary.standing, summary.clearRate].filter((part) => part !== undefined).join(' · ');
+  const line = { size: 10, color: MUTED } as const;
+  let room = w;
+  if (lineHeight > 0) text(ctx, standing, x, y + lineHeight, { ...line, maxWidth: w });
+  else {
+    text(ctx, standing, x + w, y, { ...line, align: 'right' });
+    room -= ctx.measureText(standing).width + 12;
+  }
+  if (summary.rivalName === undefined) return;
+  // The name gives way to the score after it, never the other way round.
+  const score = { size: 10, weight: 700 } as const;
+  text(ctx, '', x, y, score);
+  const scoreW = ctx.measureText(summary.rivalScore!).width;
+  text(ctx, '', x, y, line);
+  const nameW = Math.min(ctx.measureText(summary.rivalName).width, Math.max(16, room - scoreW - 5));
+  text(ctx, summary.rivalName, x, y, { ...line, maxWidth: nameW });
+  text(ctx, summary.rivalScore!, x + nameW + 5, y, score);
 }
 
 /** PLAY and AUTO along the foot of the landscape card at (`x`, `y`); faint and inert when `enabled` is false. */
@@ -241,7 +287,7 @@ function drawPortraitCard(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFra
       button(ctx, frame, 'AUTO', auto.x, auto.y, auto.w, frame.actions.autoPlay, false, auto.h);
       return;
     }
-    text(ctx, 'Pick a folder', left, card.y + 28, { size: 14, color: MUTED });
+    drawFolder(ctx, frame, left, card.y, card.w - 32);
     // PLAY and AUTO start nothing from a folder: drawn faint, with no hit area.
     button(ctx, frame, 'PLAY', play.x, play.y, play.w, undefined, true, play.h);
     button(ctx, frame, 'AUTO', auto.x, auto.y, auto.w, undefined, false, auto.h);
@@ -265,7 +311,7 @@ function drawPortraitCard(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFra
   const judgeWidth = ctx.measureText(judgeRank).width;
   text(ctx, 'JUDGE', right - judgeWidth - 6, artistY, { size: 10, color: MUTED, align: 'right' });
   const judgeLeft = right - judgeWidth - 6 - ctx.measureText('JUDGE').width;
-  text(ctx, chartEntry.artist ?? '', left, artistY, {
+  text(ctx, describeChartUnavailability(chartEntry) ?? chartEntry.artist ?? '', left, artistY, {
     size: 12,
     color: MUTED,
     maxWidth: Math.max(40, judgeLeft - left - 12),
@@ -285,9 +331,39 @@ function drawPortraitCard(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFra
   lampStat(ctx, frame, record, c0, r2, fit);
   stat(ctx, 'RANK', record?.rank ?? '-', c1, r2, fit);
   stat(ctx, 'EX SCORE', describeExScore(record), c2, r2, fit);
+  scoreboardLines(ctx, frame, chartEntry, left, r2 + 35, textW, 0);
 
   button(ctx, frame, 'PLAY', play.x, play.y, play.w, frame.actions.play, true, play.h);
   button(ctx, frame, 'AUTO', auto.x, auto.y, auto.w, frame.actions.autoPlay, false, auto.h);
+}
+
+/** A focused folder in place of a song: its name, its size, and how many of its charts the player holds each lamp on. */
+function drawFolder(ctx: CanvasRenderingContext2D, frame: BeMusicSelectFrame, x: number, y: number, width: number) {
+  const { nowMs } = frame;
+  const entry = frame.entries[frame.selectedIndex];
+  if (entry?.kind !== 'folder' || entry.folder.kind === 'loading' || entry.folder.kind === 'section') {
+    text(ctx, 'Pick a folder', x, y + 28, { size: 14, color: MUTED });
+    return;
+  }
+  text(ctx, entry.folder.label, x, y + 28, { size: 18, weight: 800, maxWidth: width, nowMs });
+  text(ctx, describeFolderSize(entry.folder), x, y + 52, { size: 11, color: MUTED, maxWidth: width, nowMs });
+  const lamps = frame.folderLamps?.(entry.folder);
+  if (lamps === undefined) return;
+  // Two columns of a lamp's name, in its colour, and its count.
+  const rows = folderLampRows(lamps);
+  const perColumn = Math.ceil(rows.length / 2);
+  const columnW = (width - 16) / 2;
+  rows.forEach(({ lamp, label, count }, index) => {
+    const left = x + (index < perColumn ? 0 : columnW + 16);
+    const rowY = y + 86 + (index % perColumn) * 22;
+    const color = lamp === undefined || lamp === 'NO_PLAY' || count === 0 ? MUTED : css(CLEAR_LAMP_COLORS[lamp]);
+    text(ctx, label, left, rowY, { size: 11, color, maxWidth: columnW - 40 });
+    text(ctx, String(count), left + columnW, rowY, {
+      size: 12,
+      align: 'right',
+      ...(count === 0 ? { color: MUTED } : {}),
+    });
+  });
 }
 
 /** A focused course in place of a song: its name, its kind and stage count, and its stages (as many as fit). */
@@ -385,6 +461,12 @@ function drawList(
       ctx.fillRect(listX, y, 4, rowHeight - 2);
       ctx.globalAlpha /= light.alpha || 1;
     }
+    // The opponent's lamp on the Scoreboard, slimmer and shorter beside it.
+    const rivalLamp = entry.kind === 'chart' ? frame.chartScoreboard?.(entry.chart)?.rival?.lamp : undefined;
+    if (rivalLamp !== undefined && rivalLamp !== 'NO_PLAY') {
+      ctx.fillStyle = css(CLEAR_LAMP_COLORS[rivalLamp]);
+      ctx.fillRect(listX + 6, y + 6, 2, rowHeight - 14);
+    }
     // A course that cannot start (a stage missing) and a table's chart not found are drawn faint, as a disabled control
     // is.
     if (isFaintEntry(entry)) {
@@ -424,7 +506,7 @@ function drawRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 12, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY, { size: 12, weight: 700, maxWidth: w - 300, nowMs });
-  text(ctx, chartFactsLine(chartEntry, facts), x + w - 12, midY, {
+  text(ctx, chartFactsLine(entry, facts), x + w - 12, midY, {
     size: 11,
     color: dim,
     align: 'right',
@@ -466,7 +548,7 @@ function drawPortraitRow(
   const facts = resolveChartRowFacts(chartEntry);
   text(ctx, String(chartEntry.playLevel ?? '-'), x + 22, midY, { size: 13, weight: 800, align: 'center' });
   text(ctx, chartEntry.title, x + 44, midY - 8, { size: 13, weight: 700, maxWidth: textW, nowMs });
-  text(ctx, chartFactsLine(chartEntry, facts), x + 44, midY + 9, {
+  text(ctx, chartFactsLine(entry, facts), x + 44, midY + 9, {
     size: 10,
     color: dim,
     maxWidth: textW,
@@ -476,7 +558,7 @@ function drawPortraitRow(
 
 /**
  * Whether a bar is drawn faint: a folder being read, a course with a stage missing, a table's chart not found, a chart
- * played lately that can no longer be reached.
+ * out of reach or not supported.
  */
 function isFaintEntry(entry: LibraryEntry): boolean | undefined {
   if (entry.kind === 'folder') return entry.folder.disabled;
@@ -486,24 +568,40 @@ function isFaintEntry(entry: LibraryEntry): boolean | undefined {
 
 /** Whether a chart bar is drawn faint: one being looked up, or one the player cannot reach. */
 function isFaintChart({ availability }: LibraryChart): boolean {
-  return availability === 'unresolved' || availability === 'looking' || availability === 'unavailable';
+  return (
+    availability === 'unresolved' ||
+    availability === 'looking' ||
+    availability === 'unavailable' ||
+    availability === 'unsupported'
+  );
 }
 
-/** How a chart outside the library is played, in words (the select list spec, §8.1). */
+/** Whether a chart that is not a file at hand can be played, in words (the select list spec, §8.1). */
 const AVAILABILITY_LABELS = {
+  online: 'ONLINE',
   trial: 'TRIAL',
   candidates: 'PICK A RELEASE',
   looking: 'LOOKING…',
   unresolved: 'NOT FOUND',
   unavailable: 'UNAVAILABLE',
+  unsupported: 'NOT SUPPORTED',
 } as const;
 
-/** A chart bar's facts: its notes, length and BPM, after how it is played when it is not the library's. */
-function chartFactsLine(chartEntry: LibraryChart, facts: ReturnType<typeof resolveChartRowFacts>): string {
-  const line = `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`;
-  const { availability } = chartEntry;
+/**
+ * A chart bar's facts: its notes, length and BPM, or what its folder says of it (the card has the facts), after whether
+ * it can be played when it is not at hand.
+ */
+function chartFactsLine(
+  { chart, note }: Extract<LibraryEntry, { kind: 'chart' }>,
+  facts: ReturnType<typeof resolveChartRowFacts>,
+): string {
+  const line =
+    note ??
+    `${facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`}   ${facts.length}   ${facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`}`;
+  const { availability } = chart;
   if (availability === undefined) return line;
-  return availability === 'trial' ? `${AVAILABILITY_LABELS.trial}   ${line}` : AVAILABILITY_LABELS[availability];
+  const label = AVAILABILITY_LABELS[availability];
+  return availability === 'online' || availability === 'trial' ? `${label}   ${line}` : label;
 }
 
 /** The player's best lamp on a bar's chart or course, when the host keeps one. */
@@ -523,6 +621,9 @@ function describeFolderSize(folder: LibraryFolder): string {
   // A folder still being read says so, and its loading bar and the search results' headings count nothing.
   if (folder.kind === 'loading' || folder.kind === 'section') return '';
   if (folder.loading !== undefined) return folder.loading.label;
+  if (folder.count !== undefined) return browseEntryCount({ kind: 'folder', folder }) ?? '';
+  // A folder read once it is opened has no size to show yet.
+  if (folder.moreId !== undefined && browseEntryCount({ kind: 'folder', folder }) === '') return '';
   if (folder.folders !== undefined) return `${folder.folders.length} folders`;
   return folder.courses !== undefined ? `${folder.courses.length} courses` : `${folder.charts.length} charts`;
 }

@@ -62,14 +62,26 @@ export function resolve____RankIndexFromScore(score: Pick<ScoreSummary, 'total' 
 }
 
 export function resolve____RankIndexFromRate(rate: number): number {
-  if (rate >= 8 / 9) return 0;
-  if (rate >= 7 / 9) return 1;
-  if (rate >= 6 / 9) return 2;
-  if (rate >= 5 / 9) return 3;
-  if (rate >= 4 / 9) return 4;
-  if (rate >= 3 / 9) return 5;
-  if (rate >= 2 / 9) return 6;
-  return 7;
+  const index = ____RANK_MIN_RATES.findIndex((minimum) => rate >= minimum);
+  return index < 0 ? ____RANK_MIN_RATES.length : index;
+}
+
+/** The lowest score rate of each DJ Rank but the last, best first. */
+const ____RANK_MIN_RATES = [8 / 9, 7 / 9, 6 / 9, 5 / 9, 4 / 9, 3 / 9, 2 / 9] as const;
+
+/** The DJ Rank above the one `exScore` has, and the EX score points still missing; `undefined` at AAA or without notes. */
+export function resolveNext____Rank(
+  exScore: number,
+  total: number,
+): { rank: ____RankLabel; points: number } | undefined {
+  const index = resolve____RankIndexFromScore({ exScore, total });
+  if (index === undefined || index === 0) return undefined;
+  const rate = ____RANK_MIN_RATES[index - 1]!;
+  const highest = total * _____EX_SCORE_PER_PGREAT;
+  // The first whole EX score `computeScoreRate` puts in that rank, whichever way the product rounds.
+  let first = Math.floor(highest * rate);
+  while (first / highest < rate) first += 1;
+  return { rank: _____RANK_LABELS[index - 1]!, points: first - exScore };
 }
 
 export function resolve____RankLabel(exScore: number, total: number): string {

@@ -1098,6 +1098,7 @@ describe.concurrent('engine / simulator equivalence', () => {
     const triggered: string[] = [];
     let replay: BeMusicReplay | undefined;
     const summary = await manualPlay(json, {
+      writeOutput: () => undefined,
       speed: 16,
       leadInMs: 0,
       audio: true,

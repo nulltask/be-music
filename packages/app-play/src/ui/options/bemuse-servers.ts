@@ -1,3 +1,4 @@
+import { recordSourceAddition } from '../../services/source-additions.ts';
 // The Options dialog's list of Bemuse music servers, in the Library folder: the registered servers, each with a remove
 // button, and a field that adds one. A server added here loads at once; every registered server loads again each time
 // the player opens (`LibraryService.autoLoad`).
@@ -11,6 +12,8 @@ import {
 } from '../../bemuse-server.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
+import { optionSettingsSync } from '../../option-settings-sync.ts';
+import { sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** Bemuse's own server, offered as the field's example. */
@@ -27,7 +30,7 @@ export function mountBemuseServerManager(
     library: Pick<LibraryService, 'loadBemuseServers'>;
     setStatus: (text: string) => void;
     /** Publishes the settings, which carry the server list to the player's other browsers. */
-    saveSettings: () => void;
+    saveSettings: (mode?: { url: string; folderOnly: boolean }) => void;
   },
 ): void {
   let servers = readStoredBemuseServerURLs();
@@ -47,6 +50,7 @@ export function mountBemuseServerManager(
       return;
     }
     servers = storeBemuseServerURLs([...servers, indexURL]);
+    recordSourceAddition(indexURL, Date.now());
     saveSettings();
     update();
     void library.loadBemuseServers([indexURL]);
@@ -56,23 +60,27 @@ export function mountBemuseServerManager(
     const missing = DEFAULT_BEMUSE_SERVER_URLS.filter((url) => !servers.includes(url));
     if (missing.length === 0) return;
     servers = storeBemuseServerURLs([...servers, ...missing]);
+    for (const url of missing) recordSourceAddition(url, Date.now());
     saveSettings();
     update();
     void library.loadBemuseServers(missing);
   };
   const remove = (indexURL: string) => {
     servers = storeBemuseServerURLs(servers.filter((url) => url !== indexURL));
+    recordSourceAddition(indexURL, undefined);
     saveSettings();
     update();
   };
 
   function update(): void {
+    const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     render(
       html`
         <section aria-labelledby="bemuse-servers-heading">
           <h3 id="bemuse-servers-heading">${localized('bemuseServers')}</h3>
           <p>${localized('bemuseServersHint')}</p>
-          <ul class="remembered-folder-list">
+          ${sourceSyncStatus()}
+          <ul class="remembered-folder-list library-source-list">
             ${servers.map(
               (indexURL) => html`
                 <li>
@@ -85,6 +93,7 @@ export function mountBemuseServerManager(
                   >
                     ${localized('removeFolder')}
                   </button>
+                  ${sourceFolderControl(indexURL, folders.has(indexURL), saveSettings)}
                 </li>
               `,
             )}

@@ -1,4 +1,6 @@
+import { MAX_BINDING_FINGERPRINTS } from '@be-music/registry-schema';
 import * as v from 'valibot';
+import { RIVAL_CHART_VIEWS } from '../rival-charts.ts';
 import { PLAYED_RULESET_IDS, RESULT_OUTCOMES, RULESET_IDS } from '../rulesets.ts';
 
 /**
@@ -230,6 +232,145 @@ export const rivalsResponse = v.object({
   ),
   limit: described(v.pipe(v.number(), v.integer()), 'How many rivals I may have.'),
   allowRivals: described(v.boolean(), 'Whether other players may add me as a rival.'),
+});
+
+const chartBest = {
+  exScore: described(v.pipe(v.number(), v.integer()), 'Best EX score.'),
+  clearLamp,
+  missCount: described(v.pipe(v.number(), v.integer()), 'Fewest BP.'),
+};
+
+const chartFacts = {
+  chartFingerprint: described(v.string(), 'Chart fingerprint (`bmfp0:…`), the ranking key.'),
+  title: v.nullable(v.string()),
+  subtitle: v.nullable(v.string()),
+  artist: v.nullable(v.string()),
+  genre: v.nullable(v.string()),
+  playLevel: described(v.nullable(v.string()), 'The chart’s level as it writes it.'),
+  difficulty: described(v.nullable(v.number()), '1 BEGINNER to 5 INSANE.'),
+  laneMode: v.nullable(v.string()),
+  noteCount: v.pipe(v.number(), v.integer()),
+};
+
+const listedChart = v.object({
+  ...chartFacts,
+  mine: described(v.nullable(v.object(chartBest)), 'My unassisted bests; null when I have none.'),
+  rival: described(v.object({ ...player.entries, ...chartBest }), 'The rival and their unassisted bests.'),
+  at: v.optional(
+    epochMs(
+      'When the rival set the lamp (`rival-cleared`), last played the chart (`recent`) or passed me (`/me/overtaken`)',
+    ),
+  ),
+});
+
+/** What every list of charts reads by: the ruleset and the page. */
+export const chartPageQuery = v.object({
+  ruleset: rulesetSchema,
+  cursor: v.optional(described(v.pipe(v.string(), v.maxLength(1000)), 'The `nextCursor` of the page before.')),
+  limit: v.optional(
+    described(v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(1), v.maxValue(100)), 'Charts to return.'),
+    '50',
+  ),
+});
+
+export const rivalChartsQuery = v.object({
+  view: described(
+    v.picklist(RIVAL_CHART_VIEWS),
+    '`behind`: the rival’s EX score is the higher. `close`: the scores are within 1% of the maximum. `rival-cleared`: the rival cleared the chart and I have not. `recent`: the rival’s latest plays.',
+  ),
+  ...chartPageQuery.entries,
+});
+
+export const chartPageResponse = v.object({
+  items: v.array(listedChart),
+  nextCursor: described(v.nullable(v.string()), 'The cursor of the next page; null on the last.'),
+});
+
+const nearChart = v.object({
+  ...chartFacts,
+  mine: described(v.object(chartBest), 'My unassisted bests.'),
+  near: described(
+    v.variant('kind', [
+      v.object({
+        kind: v.literal('clear'),
+        gauge: described(v.number(), 'How much more gauge my best failed play needed to clear, in percent.'),
+      }),
+      v.object({
+        kind: v.literal('rank'),
+        rank: described(v.pipe(v.number(), v.integer()), 'The next place above mine.'),
+        points: described(v.pipe(v.number(), v.integer()), 'The EX score to add to share that place.'),
+      }),
+    ]),
+    'What I am just short of; a clear when both apply.',
+  ),
+});
+
+export const nearChartsResponse = v.object({
+  items: v.array(nearChart),
+  nextCursor: chartPageResponse.entries.nextCursor,
+});
+
+export const opponentsQuery = v.object({ ruleset: rulesetSchema });
+
+export const opponentsResponse = v.object({
+  opponents: v.array(
+    v.object({
+      ...player.entries,
+      anonymous: v.boolean(),
+      avatarUrl: v.string(),
+      exScore: described(v.pipe(v.number(), v.integer()), 'Their best EX score.'),
+      scoreId: described(v.string(), 'The play that set it; `GET /scores/{id}/replay` reads its replay.'),
+      clearLamp,
+      rival: described(v.boolean(), 'Whether I have them as a rival.'),
+      above: described(v.boolean(), 'Whether they hold the place above mine.'),
+    }),
+  ),
+});
+
+export const chartOffersBody = v.object({
+  chartFingerprints: described(
+    v.pipe(v.array(v.string()), v.maxLength(MAX_BINDING_FINGERPRINTS)),
+    'The charts to look up, by chart fingerprint.',
+  ),
+});
+
+export const chartOffersResponse = v.object({
+  available: described(v.boolean(), 'Whether the Registry answered. When false, `offers` is empty and says nothing.'),
+  offers: described(
+    v.record(v.string(), v.object({ issuer: v.string(), entry: v.looseObject({}) })),
+    'By chart fingerprint, the newest public Release that delivers the chart: the Registry that issued it and its catalog entry (`CatalogEntry` of `@be-music/registry-schema`), narrowed to the chart. A chart the Registry does not list is left out.',
+  ),
+});
+
+export const chartSummariesBody = v.object({
+  ruleset: rulesetSchema,
+  chartFingerprints: described(
+    v.pipe(v.array(v.string()), v.maxLength(MAX_BINDING_FINGERPRINTS)),
+    'The charts to summarize, by chart fingerprint.',
+  ),
+});
+
+const playerCount = (text: string) => described(v.pipe(v.number(), v.integer()), text);
+
+export const chartSummariesResponse = v.object({
+  charts: described(
+    v.record(
+      v.string(),
+      v.object({
+        players: playerCount('Players with an unassisted record, guests included.'),
+        clearedPlayers: playerCount('How many of them cleared the chart.'),
+        fullComboPlayers: playerCount('How many of them have a FULL COMBO or better.'),
+        myRank: v.optional(playerCount('My place by EX score among them; left out when I have no record.')),
+        rivals: v.optional(
+          described(
+            v.array(v.object({ ...player.entries, ...chartBest })),
+            'My rivals with the best EX scores, three at most. Only when signed in.',
+          ),
+        ),
+      }),
+    ),
+    'By chart fingerprint. A chart with no record is left out, and so is one not listed yet that I have no record on. Until a chart is listed, I alone am counted.',
+  ),
 });
 
 export const rivalSettingsBody = v.object({

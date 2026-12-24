@@ -8,9 +8,11 @@ import {
   type LibraryCourse,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
+import { REGISTRY_RELEASES_FOLDER } from './registry-releases.ts';
+import { StaleCursorError, type DirectoryProvider, type DirectoryQuery, type ListPage } from './paged-list.ts';
 import type { PlayerCopy } from '../player-copy.ts';
 import type { PlayLinkContext } from '../play-link.ts';
-import type { RegistryCatalogCharts } from './registry-catalog-charts.ts';
+import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
   REGISTRY_FOLDER_LABELS,
   registryFolder,
@@ -35,7 +37,11 @@ export function linkedReleaseChart(
   loaded: {
     readonly release: {
       readonly folder: string;
-      readonly manifest: { readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[] };
+      readonly manifest: {
+        issuer?: string;
+        releaseId?: string;
+        readonly charts: readonly { readonly chartId?: string; readonly sourcePath: string }[];
+      };
     };
     readonly sourceIds: ReadonlySet<string>;
   },
@@ -44,15 +50,20 @@ export function linkedReleaseChart(
 ): LibraryChart | undefined {
   const named = loaded.release.manifest.charts.find((chart) => chart.chartId === chartId);
   const own = charts.filter((chart) => loaded.sourceIds.has(chart.sourceId));
+  if (chartId !== undefined && !named) return undefined;
+  const { issuer, releaseId } = loaded.release.manifest;
   const sources = named === undefined ? loaded.release.manifest.charts : [named];
-  for (const { sourcePath } of sources) {
+  for (const { sourcePath, chartId: id } of sources) {
     const chartPath = `${loaded.release.folder}/${sourcePath}`;
-    const row = catalog.listedRowOf({ chartPath });
+    const row = catalog.listedRowOf(
+      { chartPath },
+      issuer && releaseId && id ? registryChartRowId(issuer, releaseId, id) : undefined,
+    );
     if (row !== undefined) return row;
     const found = own.find((chart) => chart.chartPath === chartPath);
     if (found !== undefined) return found;
   }
-  return own[0];
+  return named ? undefined : own[0];
 }
 
 /**
@@ -63,16 +74,19 @@ export function linkedReleaseChart(
 export function linkContextPath(
   from: PlayLinkContext | undefined,
   names: ReadonlyMap<string, string>,
-  copy: Pick<PlayerCopy['selectCategories'], 'packages' | 'creators'>,
+  copy: Pick<PlayerCopy['selectCategories'], 'origins' | 'packages' | 'creators'>,
 ): string[] | undefined {
   if (from === undefined || from.kind === 'table') return undefined;
   const name = names.get(`${from.kind}:${from.id}`);
   if (name === undefined) return undefined;
-  return [from.kind === 'package' ? copy.packages : copy.creators, name];
+  return [copy.origins, from.kind === 'package' ? copy.packages : copy.creators, name];
 }
 
 /** What {@link composeLibraryFolders} lists. */
 export interface LibraryFoldersInput {
+  readonly addedAtByChart?: ReadonlyMap<string, number>;
+  readonly outside?: ReadonlySet<string>;
+  readonly externalFolders?: readonly LibraryFolder[];
   readonly charts: readonly LibraryChart[];
   /** The Bemuse servers' folder labels, listed greyed out before their charts arrive. */
   readonly bemuseServerFolders?: readonly string[];
@@ -80,6 +94,11 @@ export interface LibraryFoldersInput {
   readonly listed: readonly LibraryFolder[];
   /** The Registry Courses added, by kind (`RegistryCourses.folders`). */
   readonly registryCourses: readonly LibraryFolder[];
+  /**
+   * The Registry Courses a link opened without adding them: only the LR2 and beatoraja screens list them here, as the
+   * built-in screen lists them in Recent.
+   */
+  readonly linkedCourses?: readonly LibraryCourse[];
   /** The player's own courses (`resolveCourseMakerFolders`). */
   readonly madeCourses: readonly LibraryFolder[];
   readonly routes: Pick<RegistryReleaseRoutes, 'byFolder' | 'memberByFolder' | 'triedFolders'>;
@@ -93,6 +112,14 @@ export interface LibraryFoldersInput {
   readonly kept?: LibraryCategorySources['kept'];
   /** What the Registry offers to try, listed apart from the library (`RegistryCatalogCharts.offeredCharts`). */
   readonly explore?: LibraryCategorySources['explore'];
+  /** The charts the player and their Scoreboard rivals are compared on, a folder per rival (`RivalCharts.folders`). */
+  readonly rivals?: LibraryCategorySources['rivals'];
+  /** The charts on which a rival passed the player (`RivalCharts.overtaken`). */
+  readonly overtaken?: LibraryCategorySources['overtaken'];
+  /** Adds what the Scoreboard says the player is near to Almost there (`RivalCharts.near`). */
+  readonly near?: LibraryCategorySources['near'];
+  /** The library's charts nobody cleared, full-comboed or played (`UnachievedCharts.folder`). */
+  readonly unachieved?: LibraryCategorySources['unachieved'];
   /** The select screen's Registry search, listed after a search's library results (`RegistrySearch`). */
   readonly registrySearch?: LibraryCategorySources['registrySearch'];
   /**
@@ -110,16 +137,23 @@ export interface LibraryFolders {
 }
 
 /** Composes the folders the select screens list beside the chart folders. See the module comment. */
-export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolders {
+export async function composeLibraryFolders(input: LibraryFoldersInput, signal?: AbortSignal): Promise<LibraryFolders> {
+  const sources = await sourceFolders(input.charts, input.bemuseServerFolders ?? [], input.copy, signal);
+  signal?.throwIfAborted();
   const tables = input.listed.filter((folder) => folder.kind === 'difficulty-table');
   const courseFiles = input.listed.filter((folder) => folder.kind !== 'difficulty-table');
   const registry = registryFolder({
     charts: input.charts,
     routes: input.routes.byFolder,
     tables,
-    courses: input.registryCourses,
+    courses: withLinkedCourses(input.registryCourses, input.linkedCourses ?? []),
   });
   const members = input.routes.memberByFolder;
+  const trialChartIds = triedChartIds(input.charts, input.routes.triedFolders);
+  for (const id of input.outside ?? []) trialChartIds.add(id);
+  sources.push(...(input.externalFolders ?? []));
+  const registered = input.charts.filter((chart) => isRegistryChart(chart) && !trialChartIds.has(chart.id));
+  if (registered.length) sources.push({ label: REGISTRY_RELEASES_FOLDER, charts: registered });
   return {
     courseFolders: [
       // The Registry folder lists the difficulty tables and the courses added from the Registry.
@@ -131,18 +165,43 @@ export function composeLibraryFolders(input: LibraryFoldersInput): LibraryFolder
       tables: input.tableFolders ?? tables,
       packages: registryRouteFolders(input.charts, members, 'package'),
       creators: registryRouteFolders(input.charts, members, 'artist'),
-      sources: sourceFolders(input.charts, input.bemuseServerFolders ?? [], input.copy),
-      courses: [...input.registryCourses, ...courseFiles, ...input.madeCourses],
-      trialChartIds: triedChartIds(input.charts, input.routes.triedFolders),
+      sources,
+      courses: [
+        ...input.registryCourses,
+        ...courseFiles,
+        ...input.madeCourses,
+        ...tables.filter((table) => table.courses?.length),
+      ],
+      trialChartIds,
+      addedAtByChart: input.addedAtByChart,
       recentChartIds: input.recentChartIds,
       ...(input.recentPlays === undefined ? {} : { recentPlays: input.recentPlays }),
       ...(input.recentCourses === undefined ? {} : { recentCourses: input.recentCourses }),
       ...(input.kept === undefined ? {} : { kept: input.kept }),
       ...(input.explore === undefined ? {} : { explore: input.explore }),
+      ...(input.rivals === undefined ? {} : { rivals: input.rivals }),
+      ...(input.overtaken === undefined ? {} : { overtaken: input.overtaken }),
+      ...(input.near === undefined ? {} : { near: input.near }),
+      ...(input.unachieved === undefined ? {} : { unachieved: input.unachieved }),
       ...(input.registrySearch === undefined ? {} : { registrySearch: input.registrySearch }),
       labels: input.copy,
     },
   };
+}
+
+/** `folders`, the Registry Courses added by kind, with the courses a link opened after those of their kind. */
+function withLinkedCourses(
+  folders: readonly LibraryFolder[],
+  linked: readonly LibraryCourse[],
+): readonly LibraryFolder[] {
+  if (linked.length === 0) return folders;
+  return Object.entries(REGISTRY_COURSE_LABELS).flatMap(([kind, label]) => {
+    const courses = [
+      ...(folders.find((folder) => folder.label === label)?.courses ?? []),
+      ...linked.filter(({ definition }) => definition.kind === kind),
+    ];
+    return courses.length === 0 ? [] : [{ label, charts: [], courses }];
+  });
 }
 
 /** Whether `chart` came from the Be-Music Registry: a catalog's row, or a release loaded in full. */
@@ -150,25 +209,190 @@ function isRegistryChart(chart: LibraryChart): boolean {
   return chart.id.startsWith('registry:') || releaseFolderOf(chart) !== undefined;
 }
 
-/**
- * The Sources category: the local folders and the Bemuse servers, each a folder of their chart folders as the LR2 and
- * beatoraja screens list them. The Registry's releases are listed by Package and creator instead.
- */
-export function sourceFolders(
+const SOURCE_PAGE_SIZE = 1024;
+let sourceGeneration = 0;
+
+/** Let input and cancellation run between batches, even when every chart is cached. */
+async function yieldSourceBatch(signal: AbortSignal): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (scheduler?.yield) await scheduler.yield();
+  else await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  signal.throwIfAborted();
+}
+
+interface SourcePage extends ListPage<LibraryChart> {
+  snapshotId: string;
+}
+
+/** A snapshot of loaded local and Bemuse rows. Keep row identity so later availability changes remain visible. */
+export class SourceDirectory implements DirectoryProvider<SourcePage> {
+  private readonly snapshotId = String(++sourceGeneration);
+  private readonly rows: readonly LibraryChart[];
+
+  public constructor(charts: readonly LibraryChart[]) {
+    this.rows = charts.slice();
+  }
+
+  public async list({ cursor, snapshotId }: DirectoryQuery, signal: AbortSignal): Promise<SourcePage> {
+    signal.throwIfAborted();
+    const offset = cursor === undefined ? 0 : Number(cursor);
+    if (
+      (snapshotId !== undefined && snapshotId !== this.snapshotId) ||
+      (cursor !== undefined &&
+        (snapshotId === undefined ||
+          String(offset) !== cursor ||
+          !Number.isSafeInteger(offset) ||
+          offset <= 0 ||
+          offset >= this.rows.length ||
+          offset % SOURCE_PAGE_SIZE !== 0))
+    )
+      throw new StaleCursorError('Invalid source directory position');
+    if (offset) await yieldSourceBatch(signal);
+    const end = offset + SOURCE_PAGE_SIZE;
+    const items = this.rows.slice(offset, end).filter((chart) => chart.bemuseServer || !isRegistryChart(chart));
+    return { items, snapshotId: this.snapshotId, ...(end < this.rows.length ? { nextCursor: String(end) } : {}) };
+  }
+}
+
+/** Added from keeps the local directory tree and groups Bemuse charts by server. */
+export async function sourceFolders(
   charts: readonly LibraryChart[],
   bemuseServerFolders: readonly string[],
-  copy: Pick<PlayerCopy['selectCategories'], 'localSources' | 'bemuseSources'>,
-): LibraryFolder[] {
-  const local = charts.filter((chart) => !chart.bemuseServer && !isRegistryChart(chart));
-  const bemuse = groupChartsByFolder(charts.filter((chart) => chart.bemuseServer));
-  const listed = new Set(bemuse.map(({ label }) => label));
-  for (const label of bemuseServerFolders) {
-    if (!listed.has(label)) bemuse.push({ label, kind: 'bemuse-server', charts: [], disabled: true });
+  copy: Pick<PlayerCopy['selectCategories'], 'localSources' | 'bemuseSources' | 'localTree'>,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<LibraryFolder[]> {
+  signal.throwIfAborted();
+  const directory = new SourceDirectory(charts);
+  const servers = bemuseServerFolders.slice();
+  const local: LibraryChart[] = [];
+  const remote: LibraryChart[] = [];
+  let position: DirectoryQuery = {};
+  for (;;) {
+    const page = await directory.list(position, signal);
+    signal.throwIfAborted();
+    for (const chart of page.items) (chart.bemuseServer ? remote : local).push(chart);
+    if (page.nextCursor === undefined) break;
+    position = { cursor: page.nextCursor, snapshotId: page.snapshotId };
   }
   return [
-    { label: copy.localSources, charts: [], folders: groupChartsByFolder(local) },
-    { label: copy.bemuseSources, kind: 'bemuse-server', charts: [], folders: bemuse },
+    sourceGroup(copy.localSources, local),
+    sourceGroup(copy.bemuseSources, remote, servers),
+    ...(local.some((chart) => chart.directoryLabel.includes('/'))
+      ? [await localTree(copy.localTree, local, signal)]
+      : []),
   ];
+}
+
+/** Category listing and search use the loaded rows. Group and sort only the source the player opens. */
+function sourceGroup(label: string, rows: LibraryChart[], servers?: readonly string[]): LibraryFolder {
+  let folders: LibraryFolder[] | undefined;
+  return {
+    label,
+    ...(servers ? { kind: 'bemuse-server' as const } : {}),
+    charts: [],
+    descendantCharts: rows,
+    get folders() {
+      if (folders) return folders;
+      folders = groupChartsByFolder(rows);
+      if (servers?.length) {
+        const listed = new Set(folders.map((folder) => folder.label));
+        for (const server of servers) {
+          if (!listed.has(server)) folders.push({ label: server, kind: 'bemuse-server', charts: [], disabled: true });
+        }
+      }
+      return folders;
+    },
+  };
+}
+
+const localOrder = new Intl.Collator('ja');
+
+interface LocalDirectory {
+  label: string;
+  pending?: { chart: LibraryChart; path: string; offset: number }[];
+  files?: LibraryChart[];
+}
+
+function localFiles(label: string, charts: LibraryChart[]): LibraryFolder {
+  let notes: Map<string, string> | undefined;
+  return {
+    label,
+    charts,
+    get chartNotes() {
+      return (notes ??= new Map(charts.map((chart) => [chart.id, chart.chartPath])));
+    },
+  };
+}
+
+/** Skip separators and standalone dots, keeping names like ".pack" and ".." intact. */
+function partStart(path: string, offset: number): number {
+  while (offset < path.length) {
+    if (path[offset] === '/') offset++;
+    else if (path[offset] === '.' && (offset + 1 === path.length || path[offset + 1] === '/')) offset++;
+    else break;
+  }
+  return offset;
+}
+
+/** Read one component and save the remaining path for when the player opens this directory. */
+function indexLocalChart(groups: Map<string, LocalDirectory>, chart: LibraryChart, path: string, offset: number): void {
+  const slash = path.indexOf('/', offset);
+  const label = offset === path.length ? chart.sourceLabel : path.slice(offset, slash < 0 ? path.length : slash);
+  let group = groups.get(label);
+  if (!group) {
+    group = { label };
+    groups.set(label, group);
+  }
+  const next = slash < 0 ? path.length : partStart(path, slash + 1);
+  if (next === path.length) (group.files ??= []).push(chart);
+  else (group.pending ??= []).push({ chart, path, offset: next });
+}
+
+function localListing(groups: Map<string, LocalDirectory>): LibraryFolder[] {
+  return [...groups.values()].sort((a, b) => localOrder.compare(a.label, b.label)).map(localFolder);
+}
+
+function localFolder(node: LocalDirectory): LibraryFolder {
+  if (!node.pending) return localFiles(node.label, node.files!);
+  let folders: LibraryFolder[] | undefined;
+  return {
+    label: node.label,
+    charts: [],
+    get folders() {
+      if (!folders) {
+        const groups = new Map<string, LocalDirectory>();
+        for (const { chart, path, offset } of node.pending!) indexLocalChart(groups, chart, path, offset);
+        folders = localListing(groups);
+        delete node.pending;
+        // Keep charts beside subfolders reachable through ".".
+        if (node.files) folders.unshift(localFiles('.', node.files));
+      }
+      return folders;
+    },
+  };
+}
+
+/** Index only the first level in cancellable batches. */
+async function localTree(label: string, charts: readonly LibraryChart[], signal: AbortSignal): Promise<LibraryFolder> {
+  const roots = new Map<string, LocalDirectory>();
+  for (const [index, chart] of charts.entries()) {
+    if (index && index % SOURCE_PAGE_SIZE === 0) await yieldSourceBatch(signal);
+    const path = chart.directoryLabel;
+    indexLocalChart(roots, chart, path, partStart(path, 0));
+  }
+  let folders: LibraryFolder[] | undefined;
+  return {
+    label,
+    charts: [],
+    descendantCharts: charts,
+    get folders() {
+      if (!folders) {
+        folders = localListing(roots);
+        roots.clear();
+      }
+      return folders;
+    },
+  };
 }
 
 /** The charts of the releases only tried, which the library leaves out. A catalog's row is always in it. */

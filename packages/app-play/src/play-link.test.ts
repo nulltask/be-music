@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parsePlayLink, parsePlayLinkContext, withoutPlayLink } from './play-link.ts';
+import { hasPlayLink, parsePlayLink, parsePlayLinkContext, withoutPlayLink } from './play-link.ts';
 
 const registry = 'https://registry.be-music.app';
 const release = '018bcfe5-6800-7000-8000-00000000000A';
@@ -25,6 +25,35 @@ describe('parsePlayLink', () => {
   test('is nothing without a release, or for one the player may not read', () => {
     expect(parsePlayLink('https://play.be-music.app/?chart=x', registry)).toBeUndefined();
     expect(parsePlayLink('https://play.be-music.app/?release=http://example.com/m.json', registry)).toBeUndefined();
+  });
+});
+
+describe('parsePlayLink for a course', () => {
+  test('reads a Course ID on the Registry, or the URL a Registry answers it at', () => {
+    expect(parsePlayLink(`https://play.be-music.app/?course=${release}&from=package:${release}`, registry)).toEqual({
+      issuer: registry,
+      courseId: release.toLowerCase(),
+    });
+    const url = encodeURIComponent(`https://registry.example/v0/courses/${chart}`);
+    expect(parsePlayLink(`https://play.be-music.app/?course=${url}`, registry)).toEqual({
+      issuer: 'https://registry.example',
+      courseId: chart,
+    });
+  });
+
+  test('opens the release when a link names both', () => {
+    expect(parsePlayLink(`https://play.be-music.app/?course=${chart}&release=${release}`, registry)).toHaveProperty(
+      'manifestURL',
+    );
+  });
+
+  test('is nothing for a value that names no course it may read', () => {
+    for (const course of ['dan.json', `http://registry.example/v0/courses/${chart}`, 'https://registry.example/x']) {
+      const href = `https://play.be-music.app/?course=${encodeURIComponent(course)}`;
+      expect(parsePlayLink(href, registry)).toBeUndefined();
+      expect(hasPlayLink(href)).toBe(true);
+    }
+    expect(hasPlayLink('https://play.be-music.app/?chart=x')).toBe(false);
   });
 });
 

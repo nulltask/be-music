@@ -1,3 +1,5 @@
+import { localOnly } from './local-only.ts';
+import { LOCAL_OWNER, readLibraryOwner, setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import { onPlayerLangChange } from './player-copy.ts';
 import { defineServiceUI } from '@be-music/service-web-theme/client';
 import { render } from 'lit';
@@ -31,6 +33,10 @@ import { liveTestHookState } from './services/test-hook.ts';
 import { registerServiceWorker, shouldRegisterServiceWorker } from './service-worker/register.ts';
 import './styles.css';
 
+// Template links stay inert until the device preference has been read.
+const fonts = document.querySelector<HTMLTemplateElement>('#online-fonts');
+if (!localOnly && fonts) document.head.append(fonts.content.cloneNode(true));
+
 let workerStorage: Storage | undefined;
 try {
   workerStorage = globalThis.localStorage;
@@ -47,6 +53,7 @@ configureBGAVideoWorkers({
 });
 // Loudness normalization measures a chart's mix once and keeps the result in IndexedDB.
 configureLoudnessMeasurementStore(createIndexedDBLoudnessStore());
+window.addEventListener('online', () => void optionSettingsSync.retryLibraryEdits());
 window.addEventListener('pagehide', (event) => {
   void optionSettingsSync.flush();
   if (!event.persisted) disposeBrowserWorkers();
@@ -91,6 +98,7 @@ installDialogShortcuts();
 
 // The installable app's offline shell (`service-worker/`): production builds only, and never under the test hook.
 if (
+  !localOnly &&
   shouldRegisterServiceWorker({
     production: import.meta.env.PROD,
     testHook: isTestHookEnabled(window.location.href, import.meta.env.DEV),
@@ -100,8 +108,13 @@ if (
   registerServiceWorker(navigator.serviceWorker);
 }
 
-void waitForDefaultUIFonts()
-  .then(() => optionSettingsSync.reconcile())
+void Promise.all([
+  waitForDefaultUIFonts(),
+  localOnly
+    ? setLibraryOwner(LOCAL_OWNER)
+    : readLibraryOwner().then((owner) => setLibraryOwner(owner ?? UNVERIFIED_OWNER)),
+])
+  .then(() => (localOnly ? undefined : optionSettingsSync.reconcile()))
   .finally(() => {
     setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
     // `window.__beMusicTest` for the end-to-end suite (`?e2e=1` or a development build; `test-hook.ts`).
@@ -117,6 +130,7 @@ void waitForDefaultUIFonts()
         loadingLabel: document.querySelector<HTMLDivElement>('#loading-label')!,
         loadingBarFill: document.querySelector<HTMLElement>('#loading-bar-fill')!,
         loadingCounter: document.querySelector<HTMLDivElement>('#loading-counter')!,
+        loadingCancel: document.querySelector<HTMLButtonElement>('#loading-cancel')!,
       },
       deviceProfile,
       testHook,

@@ -42,7 +42,9 @@ test('LR2 automatic judge timing steps 1 ms after ten late hits, is recorded and
   await player.setOption(['Play options'], 'Judge timing (ms)', 100);
   expect(
     await player.page.evaluate(
-      () => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.judgeTimingAutoAdjust,
+      () =>
+        JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings
+          .judgeTimingAutoAdjust,
     ),
   ).toBe('LR2-ON');
   await player.cursorTo((bar) => bar.title === 'LR2 auto timing', 'LR2 auto-timing chart');

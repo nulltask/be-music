@@ -1,3 +1,4 @@
+import { parseBMS } from '@be-music/chart-parser';
 import type { LibraryChart, LibraryEntry } from '@be-music/player-skin-sdk';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { defineBeMusicElements } from '../register.ts';
@@ -73,6 +74,11 @@ test('a folder’s icon names what it lists', async () => {
   ]);
 });
 
+test("shows what the folder says of a chart before the chart's artist", async () => {
+  const { rows } = await mount([{ kind: 'chart', chart: libraryChart('c', 'Third', 12), note: '1 to AAA' }]);
+  expect(rows()[0]!.querySelector('.text .muted')!.textContent).toBe('1 to AAA · Third artist');
+});
+
 test('arrow keys move the selection and wrap at either end', async () => {
   const { events, key } = await mount();
   key(0, 'ArrowUp');
@@ -132,4 +138,104 @@ test('disables every row while launching and says when nothing matches', async (
   await list.updateComplete;
   expect(rows()).toHaveLength(0);
   expect(list.shadowRoot!.textContent).toContain('No matching charts.');
+});
+
+test('lights the player’s lamp and the opponent’s on a chart’s row without moving its text', async () => {
+  const { list, rows } = await mount();
+  const left = () => rows()[2]!.querySelector('strong')!.getBoundingClientRect().left;
+  const height = () => rows()[2]!.getBoundingClientRect().height;
+  const before = [left(), height()];
+  expect(list.shadowRoot!.querySelector('.lamp')).toBeNull();
+  list.bestRecord = () => ({ lamp: 'EASY' });
+  list.scoreboard = () => ({ players: 2, clearedPlayers: 1, rival: { name: 'Ann', exScore: 9, lamp: 'HARD' } });
+  await list.updateComplete;
+  const lamps = [...list.shadowRoot!.querySelectorAll<HTMLElement>('.lamp')];
+  expect(lamps.map((lamp) => [lamp.className, lamp.dataset.lamp])).toEqual([
+    ['lamp', 'EASY'],
+    ['lamp rival', 'HARD'],
+  ]);
+  expect([left(), height()]).toEqual(before);
+});
+
+test('keeps a large list scrollable and targets absolute rows across window boundaries', async () => {
+  const entries = Array.from({ length: 30000 }, (_, i) => ({
+    kind: 'chart' as const,
+    chart: libraryChart(String(i), 'Track ' + i),
+  }));
+  const { list, rows, events } = await mount(entries);
+  const ul = list.shadowRoot!.querySelector('ul')!;
+  rows()[0]!.focus();
+  list.selectedIndex = 29999;
+  await list.updateComplete;
+  await list.updateComplete;
+  expect(rows().length).toBeLessThan(100);
+  expect(list.shadowRoot!.activeElement?.textContent).toContain('Track 29999');
+  expect(ul.scrollTop).toBeGreaterThan(0);
+  ul.scrollTop = ul.scrollHeight / 2;
+  ul.dispatchEvent(new Event('scroll'));
+  await list.updateComplete;
+  const middle = rows().find((row) => row.textContent.includes('Track 15000'))!;
+  middle.click();
+  expect(events.at(-1)).toEqual(['selection-change', { index: 15000 }]);
+  expect(rows().filter((row) => row.tabIndex === 0)).toHaveLength(1);
+  list.entries = ENTRIES;
+  list.selectedIndex = 0;
+  await list.updateComplete;
+  expect(rows()).toHaveLength(3);
+  expect(ul.scrollTop).toBe(0);
+});
+
+test('distinguishes local, remote and withdrawn rows and explains the offline state', async () => {
+  const { list, rows } = await mount([
+    { kind: 'chart', chart: libraryChart('l', 'Local') },
+    { kind: 'chart', chart: { ...libraryChart('r', 'Remote'), availability: 'online' } },
+    {
+      kind: 'chart',
+      chart: { ...libraryChart('o', 'Disconnected'), availability: 'unavailable', unavailableReason: 'offline' },
+    },
+    {
+      kind: 'chart',
+      chart: { ...libraryChart('w', 'Withdrawn'), availability: 'unavailable', unavailableReason: 'taken-down' },
+    },
+  ]);
+  expect(rows()[0]!.textContent).not.toContain('Online');
+  expect(rows()[1]!.textContent).toContain('Online');
+  expect(rows()[2]!.textContent).toContain('Connect to the internet');
+  expect(rows()[3]!.textContent).toContain('taken down');
+  list.lang = 'ja';
+  list.selectedIndex = 2;
+  await list.updateComplete;
+  expect(rows()[2]!.textContent).toContain('インターネット接続');
+});
+
+test('names the visible chart first and describes key mode, difficulty and both lamps without color', async () => {
+  const parsed = parseBMS('#TITLE Snowfall\n#DIFFICULTY 3\n#00118:01');
+  const chart = { ...libraryChart('s', 'Snowfall', 13.5), chart: parsed, chartPath: 's.bms' };
+  const { list, rows } = await mount([{ kind: 'chart', chart }]);
+  list.bestRecord = () => ({ lamp: 'HARD' });
+  list.scoreboard = () => ({ players: 2, clearedPlayers: 1, rival: { name: 'Ann', exScore: 9, lamp: 'EASY' } });
+  await list.updateComplete;
+  const label = rows()[0]!.textContent;
+  expect(label).toContain('Snowfall');
+  expect(label).toContain('7 KEYS · HYPER · Lamp HARD · Rival EASY');
+  list.lang = 'ja';
+  list.entries = [{ kind: 'chart', chart: { ...chart, availability: 'unresolved' } }];
+  await list.updateComplete;
+  expect(rows()[0]!.textContent).toContain('譜面が見つかりません');
+  expect(rows()[0]!.textContent).not.toContain('KEYS');
+});
+
+test('announces generic modes and distinguishes pending resolution from choosing a version', async () => {
+  const parsed = parseBMS('#TITLE Generic');
+  parsed.bmson.info.modeHint = 'generic-70keys';
+  const chart = { ...libraryChart('g', 'Generic'), chart: parsed, chartPath: 'g.bmson' };
+  const { rows } = await mount([
+    { kind: 'chart', chart },
+    { kind: 'chart', chart: { ...chart, id: 'c', availability: 'candidates' } },
+    { kind: 'chart', chart: { ...chart, id: 'p', availability: 'looking' } },
+  ]);
+  expect(rows()[0]!.textContent).toContain('70 KEYS');
+  expect(rows()[1]!.textContent).toContain('Choose a version');
+  expect(rows()[2]!.textContent).toContain('Searching');
+  expect(rows()[2]!.textContent).not.toContain('KEYS');
 });

@@ -13,7 +13,7 @@ Each Worker already bound the other for one call. The Registry asked the Scorebo
 Keep one service binding each way, through the entrypoints that exist, and widen them to what the public pages need:
 
 - **The Registry asks `ScoreboardCharts`** for chart fingerprints by file hash (`chartFingerprints`), the chartset (BMS Search's work) a listed chart is filed under (`chartsets`), and, for each chart it has a page for, how many have played it under LR2 (`chartSummaries`, zero until the chart is listed).
-- **The Scoreboard asks `RegistryLibrary`** for the public tracks that deliver a chart (`chartTracks`), the published Courses with a course fingerprint (`coursesByFingerprint`), the difficulty tables the Registry publishes (`publishedTables`), and those tables' files (`fetch`, limited to `/tables/{slug}/`, `header.json` and `data.json`), besides the subscriptions and `chartStatsPage`.
+- **The Scoreboard asks `RegistryLibrary`** for the public tracks that deliver a chart (`chartTracks`), the newest public Release of a chart as a catalog entry the web player can list (`chartEntries`), the published Courses with a course fingerprint (`coursesByFingerprint`), the difficulty tables the Registry publishes (`publishedTables`), and those tables' files (`fetch`, limited to `/tables/{slug}/`, `header.json` and `data.json`), besides the subscriptions and `chartStatsPage`.
 
 ```mermaid
 flowchart LR

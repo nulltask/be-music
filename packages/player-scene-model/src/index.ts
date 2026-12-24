@@ -19,7 +19,9 @@
 export * from './library/entries.ts';
 export * from './library/difficulty.ts';
 export * from './library/folders.ts';
+export * from './library/folder-lamps.ts';
 export * from './library/categories.ts';
+export * from './library/near-goals.ts';
 export * from './library/key-mode.ts';
 
 export * from './browse/list-options.ts';

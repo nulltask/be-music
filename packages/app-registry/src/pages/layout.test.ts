@@ -29,3 +29,26 @@ test.each([
     }
   }
 });
+
+test('draws one underline under the current link of each header row, for the page change to slide', () => {
+  const page = renderPage({ locale: 'ja', requestURL: 'https://registry.be-music.app/packages/x' }, '', html``);
+  const row = (marker: string) => page.split(marker)[1]!.split('</nav>')[0]!.replace(/\s+/g, ' ');
+  const scope = row('data-registry-scope');
+  expect(scope.match(/data-nav-underline="scope"/g)).toHaveLength(1);
+  expect(scope).toMatch(/aria-current="true"[^<]*>(?:(?!<\/a>).)*data-nav-underline="scope"/);
+  const sections = row('data-registry-sections');
+  expect(sections.match(/data-nav-underline="section"/g)).toHaveLength(1);
+  expect(sections).toMatch(/href="\/packages" aria-current="location"(?:(?!<\/a>).)*data-nav-underline="section"/);
+  // The menu for narrow screens marks its current link without an underline.
+  expect(row('id="registry-navigation"')).not.toContain('data-nav-underline');
+});
+
+test("names the service once in a page's title", () => {
+  const titleOf = (title: string) =>
+    renderPage({ locale: 'ja', requestURL: 'https://registry.be-music.app/' }, title, html``)
+      .split('<title>')[1]!
+      .split('</title>')[0]!
+      .replaceAll(/<!--.*?-->/g, '');
+  expect(titleOf('楽曲')).toBe('楽曲 · Be-Music Registry');
+  expect(titleOf('Be-Music Registry')).toBe('Be-Music Registry');
+});

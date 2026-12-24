@@ -16,6 +16,7 @@ import type {
 } from '@be-music/player-engine/course';
 import type {
   BeMusicAudioFrame,
+  BeMusicChartScoreboard,
   BeMusicCourseBestRecord,
   BeMusicChartBestRecord,
   BeMusicDanRank,
@@ -23,6 +24,7 @@ import type {
 import type {
   BrowseCommand,
   BrowseEvent,
+  BrowseSort,
   BrowseState,
   CourseView,
   HiSpeedCommand,
@@ -114,6 +116,11 @@ export interface SceneViewTiming {
 export interface SelectRecords {
   chart(chart: LibraryChart): BeMusicChartBestRecord | undefined;
   course(course: LibraryCourse): BeMusicCourseBestRecord | undefined;
+  /**
+   * What the Be-Music Scoreboard knows of a chart (`frame.chartScoreboard` of a Be-Music Skin), when the host asks it:
+   * it reads the charts `on.around` reports and gives the screen the same library again (`setLibrary`) as they arrive.
+   */
+  scoreboard?(chart: LibraryChart): BeMusicChartScoreboard | undefined;
   /** The player's dan rank per key mode (`frame.danRanks` of a Be-Music Skin), when the host keeps them. */
   danRanks?(): readonly BeMusicDanRank[];
   /**
@@ -179,6 +186,7 @@ export interface SelectFrame {
   readonly browse: BrowseState;
   /** The list shown (`browseEntries`) and the cursor in it (`browseCursor`). */
   readonly entries: readonly LibraryEntry[];
+  readonly hiddenOfflineCount?: number;
   readonly cursor: number;
   /**
    * Bumped whenever what the frame shows changed, besides the clock and the audio: a view rebuilds what it builds once
@@ -188,6 +196,8 @@ export interface SelectFrame {
   /** What happened since the last frame, oldest first. */
   readonly events: readonly SelectViewEvent[];
   readonly playOptions: PlayOptions;
+  /** The sorts the player can pick here (`PlayOptions.sort`). */
+  readonly sortChoices: readonly BrowseSort[];
   /** The option panel open (LR2's panels 1-9), or none. */
   readonly panel?: number;
   readonly records: SelectRecords;

@@ -1,3 +1,4 @@
+import { DeferredDroppedFile } from '../collection/dropped-file.ts';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { Texture, TextureSource } from 'pixi.js';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
@@ -5,6 +6,7 @@ import { keyBoundBGAResourceKey } from './key-bound-bga.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import {
   collectPlayBGAResources,
+  estimateBGADownloadBytes,
   loadPlayBGA,
   registerSubRegionBGATextures,
   resolvePoorBGAFallbackKey,
@@ -758,4 +760,19 @@ test('loads mapped NONSTOP bmson alternatives without source header metadata', a
   expect(mocks.loadTextureFromBytes.mock.calls.map((call) => call[0])).toEqual(
     expect.arrayContaining(['stage/image.png', 'stage/other.png']),
   );
+});
+
+test('estimates known BGA download bytes once per file without opening it', () => {
+  const chart = bmsChart({ '00': 'movie.mp4', '01': 'movie.mp4', '02': 'unused.png' });
+  chart.events = [{ measure: 1, channel: '04', position: [0, 1], value: '01' }];
+  const open = vi.fn();
+  const file = new DeferredDroppedFile({ name: 'movie.mp4', file: open }, 'movie.mp4', 4097);
+  mocks.resolveChartBGAAsset.mockReset().mockReturnValue({ entry: file });
+  try {
+    expect(estimateBGADownloadBytes({ chart, source: SOURCE, chartPath: 'chart.bms' })).toBe(4097);
+    expect(mocks.resolveChartBGAAsset.mock.calls.map((call) => call[2])).toEqual(['movie.mp4', 'movie.mp4']);
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    mocks.resolveChartBGAAsset.mockReset();
+  }
 });

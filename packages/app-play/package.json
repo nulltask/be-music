@@ -5,6 +5,7 @@
   "description": "Web player application for browsing charts, gameplay, and replays",
   "type": "module",
   "exports": {
+    "./external-url": "./src/services/external-url.ts",
     "./app-title": "./src/app-title.ts",
     "./service-origins": "./src/service-origins.ts"
   },

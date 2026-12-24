@@ -631,8 +631,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createCourseChartRecord', {
     run: () => {
-      const record = playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
-      record.level;
+      playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
     },
   });
   define('player-browser.drawBrowserRandomCourse', {
@@ -1102,7 +1101,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.PlayOptionMismatchError', {
     run: () => {
-      new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined).options;
+      new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined);
     },
   });
   define('player-browser.dropEntries', {
@@ -1129,6 +1128,24 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.resolveChartAsset', {
     run: () => {
       playerBrowserAPI.resolveChartAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
+    },
+  });
+  define('player-browser.estimateBGADownloadBytes', {
+    run: () => {
+      playerBrowserAPI.estimateBGADownloadBytes({
+        chart: BENCH_SONG.chart,
+        source: BENCH_SOURCE,
+        chartPath: BENCH_SONG.chartPath,
+      });
+    },
+  });
+  define('player-browser.playSampleRemoteBytes', {
+    run: () => {
+      playerBrowserAPI.playSampleRemoteBytes({
+        chart: BENCH_SONG.chart,
+        source: BENCH_SOURCE,
+        chartPath: BENCH_SONG.chartPath,
+      });
     },
   });
   define('player-browser.resolveChartAudioAsset', {
@@ -1164,6 +1181,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.effectiveControlKey', {
     run: () => {
       playerBrowserAPI.effectiveControlKey({ '1P-start': ['tab'] }, '1P-start');
+    },
+  });
+  define('player-browser.createGamepadMenuInput', {
+    run: () => {
+      playerBrowserAPI.createGamepadMenuInput().stop();
     },
   });
   define('player-browser.resolveControlButtons', {

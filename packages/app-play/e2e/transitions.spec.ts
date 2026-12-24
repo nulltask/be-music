@@ -18,6 +18,7 @@ test(
     await player.setOption(PLAY_OPTIONS, 'Auto play', true);
     await player.browseTo(COURSES, 'FIX GRADE');
     await player.key('Enter');
+    await player.page.locator('dialog.course-start-dialog button[value=start]').click();
     // Paused once stage 1 is under way, so a slow runner does not play the course on while the skin loads.
     let state = await player.keyWhen(
       (current) =>

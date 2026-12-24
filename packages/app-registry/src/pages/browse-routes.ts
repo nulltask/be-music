@@ -8,6 +8,7 @@ import {
   embedCatalogURL,
   embedReleaseURL,
   playChartURL,
+  playCourseURL,
   publisherPath,
   teamMemberArtists,
   trackPath,
@@ -122,7 +123,11 @@ export async function packageRowItems(
 
 /** Courses with the link that follows each one. */
 export const courseRowItems = (c: AppContext, courses: readonly CourseView[]) =>
-  courses.map((course) => ({ ...course, addURL: libraryAddURL(c, 'course', course.id) }));
+  courses.map((course) => ({
+    ...course,
+    addURL: libraryAddURL(c, 'course', course.id),
+    playURL: playCourseURL(c, course.id),
+  }));
 
 /** What a Publisher's page lists besides its tracks: its public Packages, Courses and difficulty tables. */
 async function publicationsOf(
@@ -269,176 +274,178 @@ export function mountBrowsePages(pages: Hono<AppEnv>): void {
     return seeOther(c, preview.playURL);
   });
 
-  pages.get('/packages/:slug', async (c) => {
-    const actor = await visitor(c);
-    const { package: pkg } = await loadPackageBySlug(c, actor, slugParam(c));
-    if (pkg.state !== 'published' || pkg.currentEdition === null) {
-      // An editor reaches an unpublished Package's page; send them to where it can be published.
-      return seeOther(c, `/packages/${pkg.id}/edit`);
-    }
-    const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
-    const releaseIds = entries.map((entry) => entry.releaseId);
-    const [archives, proxies] = await Promise.all([
-      releaseArchives(c, releaseIds),
-      proxyUploadedReleases(c, releaseIds),
-    ]);
-    const owners = new Map(
-      (
-        await c.env.DB.prepare(
-          `select id,slug from publishers where id in (select value from json_each(?)) and status='active'`,
-        )
-          .bind(JSON.stringify([...new Set(entries.map((e) => e.publisher.id))]))
-          .all<{ id: string; slug: string }>()
-      ).results.map((row) => [row.id, row.slug]),
-    );
-    return publicPage(c, actor, {
-      kind: 'package',
-      id: pkg.id,
-      name: pkg.title,
-      description: pkg.description,
-      owner: pkg.owner,
-      edition: pkg.currentEdition.revision,
-      library: await libraryStatus(c, actor, { kind: 'package', id: pkg.id }),
-      catalogURL: pkg.catalogURL!,
-      bemuseURL: pkg.bemuseURL!,
-      ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
-      entries: entries.map((entry): PublicEntry => ({
-        trackId: entry.trackId,
-        title: entry.title,
-        artist: entry.artist,
-        publisherName: entry.publisher.name,
-        ...(owners.has(entry.publisher.id)
-          ? { publisher: { ...entry.publisher, slug: owners.get(entry.publisher.id)! } }
-          : {}),
-        ...(entry.position === undefined ? {} : { position: entry.position }),
-        href: `/tracks/${entry.trackId}`,
-        addURL: libraryAddURL(c, 'track', entry.trackId),
-        tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `package:${pkg.id}` }),
-        archives: archives.get(entry.releaseId),
-        proxyUpload: proxies.has(entry.releaseId),
-        charts: summarizeCharts(entry.charts ?? []),
-      })),
-    });
-  });
+  pages.get('/packages/:slug', (c) => packagePage(c));
 
   for (const kind of ['artist', 'team'] as const) {
     const base = `/${kind}s/:slug`;
 
-    const profile = async (c: AppContext) => {
-      const slug = slugParam(c);
-      const publisher = await publisherOfPath(c, kind, slug);
-      if (publisher instanceof Response) return publisher;
-      const actor = await visitor(c);
-      const [entries, artist, members, teams, library, publications] = await Promise.all([
-        catalogEntries(c, { kind, id: publisher.id }),
-        kind === 'artist' ? loadPublicArtist(c, publisher.id) : undefined,
-        kind === 'team' ? teamMemberArtists(c, [publisher.id]) : undefined,
-        kind === 'artist'
-          ? c.env.DB.prepare(`select p.slug, p.display_name as name
-          from artists a join team_members tm on tm.account_sub=a.account_sub
-          join publishers p on p.id=tm.team_id
-          where a.publisher_id=? and p.kind='team' and p.status='active'
-          order by p.display_name collate nocase, p.slug`)
-              .bind(publisher.id)
-              .all<{ slug: string; name: string }>()
-          : undefined,
-        libraryStatus(c, actor, { kind, id: publisher.id }),
-        publicationsOf(c, publisher.id),
-      ]);
-      const releaseIds = entries.map((entry) => entry.releaseId);
-      const [archives, proxies] = await Promise.all([
-        releaseArchives(c, releaseIds),
-        proxyUploadedReleases(c, releaseIds),
-      ]);
-      return publicPage(c, actor, {
-        kind,
-        id: publisher.id,
-        name: publisher.name,
-        slug,
-        publications,
-        ...(teams === undefined ? {} : { teams: teams.results }),
-        ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
-        ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
-        library,
-        catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,
-        bemuseURL: `${origin(c)}/bemuse/${kind}s/${publisher.id}/index.json`,
-        entries: entries.map((entry): PublicEntry => ({
-          trackId: entry.trackId,
-          title: entry.title,
-          artist: entry.artist,
-          publisherName: entry.publisher.name,
-          href: trackPath({ kind, slug }, entry.trackId),
-          addURL: libraryAddURL(c, 'track', entry.trackId),
-          tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
-          archives: archives.get(entry.releaseId),
-          proxyUpload: proxies.has(entry.releaseId),
-          charts: summarizeCharts(entry.charts ?? []),
-        })),
-      });
-    };
+    const profile = (c: AppContext) => publisherProfilePage(c, kind);
     pages.get(base, profile);
     if (kind === 'artist') pages.get('/users/:slug', profile);
 
     // The Publisher's page lists its tracks.
     pages.get(`${base}/tracks`, (c) => c.redirect(`${publisherPath({ kind, slug: slugParam(c) })}#tracks`, 302));
 
-    pages.get(`${base}/tracks/:id`, async (c) => {
-      const slug = slugParam(c);
-      const track = await loadPublicTrack(c, idParam(c));
-      // One page per track: another Publisher's path, or an older handle, leads to it.
-      if (track.publisher.kind !== kind || track.publisher.slug !== slug) {
-        return c.redirect(trackPath(track.publisher, track.id), 302);
-      }
-      const actor = await visitor(c);
-      const frame = await frameFor(c, actor);
-      const fingerprints = [
-        ...new Set(track.releases.flatMap((release) => release.charts.map((chart) => chart.chartFingerprint))),
-      ];
-      const [baseRelease, canManage, chartSummaries, chartsets, proxies] = await Promise.all([
-        addOnBaseForTrack(c.env.DB, track.id),
-        actor === null || actor.anonymous ? undefined : publisherAllows(c, actor, track.publisher.id, 'publish'),
-        scoreboardChartSummaries(c.env, fingerprints),
-        scoreboardChartsets(c.env, fingerprints),
-        proxyUploadedReleases(
-          c,
-          track.releases.map((release) => release.id),
-        ),
-      ]);
-      const chartset = agreedChartset(chartsets, fingerprints);
-      const manage = canManage !== undefined;
-      const pending =
-        manage && baseRelease?.add_on_policy === 'approval' ? await pendingAddOns(c.env.DB, track.id) : [];
-      return page(
-        c,
-        frame,
-        track.title,
-        trackBody(frame.locale, {
-          issuer: c.env.AUTH_ISSUER,
-          track,
-          scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
-          chartSummaries,
-          ...(chartset === undefined ? {} : { chartset }),
-          library: await libraryStatus(c, actor, { kind: 'track', id: track.id }),
-          proxyUploads: proxies,
-          catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
-          ...(baseRelease === null
-            ? {}
-            : {
-                addOns: {
-                  policy: baseRelease.add_on_policy,
-                  manage,
-                  pending,
-                  termsVersion: termsVersionOf(c),
-                  publisherId: frame.context?.current.id,
-                },
-              }),
-          playURL: (releaseId: string, chartId?: string) =>
-            playChartURL(c, { releaseId, ...(chartId === undefined ? {} : { chartId }) }),
-          ...(track.releases[0] === undefined ? {} : { embedURL: embedReleaseURL(c, track.releases[0].manifestURL) }),
-        }),
-      );
-    });
+    pages.get(`${base}/tracks/:id`, (c) => publisherTrackPage(c, kind));
   }
+}
+
+/** A published Package's page; an editor of an unpublished one is sent to where it can be published. */
+async function packagePage(c: AppContext) {
+  const actor = await visitor(c);
+  const { package: pkg } = await loadPackageBySlug(c, actor, slugParam(c));
+  if (pkg.state !== 'published' || pkg.currentEdition === null) {
+    // An editor reaches an unpublished Package's page; send them to where it can be published.
+    return seeOther(c, `/packages/${pkg.id}/edit`);
+  }
+  const entries = await catalogEntries(c, { kind: 'package', id: pkg.id });
+  const releaseIds = entries.map((entry) => entry.releaseId);
+  const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
+  const owners = new Map(
+    (
+      await c.env.DB.prepare(
+        `select id,slug from publishers where id in (select value from json_each(?)) and status='active'`,
+      )
+        .bind(JSON.stringify([...new Set(entries.map((e) => e.publisher.id))]))
+        .all<{ id: string; slug: string }>()
+    ).results.map((row) => [row.id, row.slug]),
+  );
+  return publicPage(c, actor, {
+    kind: 'package',
+    id: pkg.id,
+    name: pkg.title,
+    description: pkg.description,
+    owner: pkg.owner,
+    edition: pkg.currentEdition.revision,
+    library: await libraryStatus(c, actor, { kind: 'package', id: pkg.id }),
+    catalogURL: pkg.catalogURL!,
+    bemuseURL: pkg.bemuseURL!,
+    ...(entries.length === 0 ? {} : { embedURL: embedCatalogURL(c, pkg.catalogURL!) }),
+    entries: entries.map((entry): PublicEntry => ({
+      trackId: entry.trackId,
+      title: entry.title,
+      artist: entry.artist,
+      publisherName: entry.publisher.name,
+      ...(owners.has(entry.publisher.id)
+        ? { publisher: { ...entry.publisher, slug: owners.get(entry.publisher.id)! } }
+        : {}),
+      ...(entry.position === undefined ? {} : { position: entry.position }),
+      href: `/tracks/${entry.trackId}`,
+      addURL: libraryAddURL(c, 'track', entry.trackId),
+      tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `package:${pkg.id}` }),
+      archives: archives.get(entry.releaseId),
+      proxyUpload: proxies.has(entry.releaseId),
+      charts: summarizeCharts(entry.charts ?? []),
+    })),
+  });
+}
+
+/** An Artist's or a Team's page with its tracks. */
+async function publisherProfilePage(c: AppContext, kind: 'artist' | 'team') {
+  const slug = slugParam(c);
+  const publisher = await publisherOfPath(c, kind, slug);
+  if (publisher instanceof Response) return publisher;
+  const actor = await visitor(c);
+  const [entries, artist, members, teams, library, publications] = await Promise.all([
+    catalogEntries(c, { kind, id: publisher.id }),
+    kind === 'artist' ? loadPublicArtist(c, publisher.id) : undefined,
+    kind === 'team' ? teamMemberArtists(c, [publisher.id]) : undefined,
+    kind === 'artist'
+      ? c.env.DB.prepare(`select p.slug, p.display_name as name
+          from artists a join team_members tm on tm.account_sub=a.account_sub
+          join publishers p on p.id=tm.team_id
+          where a.publisher_id=? and p.kind='team' and p.status='active'
+          order by p.display_name collate nocase, p.slug`)
+          .bind(publisher.id)
+          .all<{ slug: string; name: string }>()
+      : undefined,
+    libraryStatus(c, actor, { kind, id: publisher.id }),
+    publicationsOf(c, publisher.id),
+  ]);
+  const releaseIds = entries.map((entry) => entry.releaseId);
+  const [archives, proxies] = await Promise.all([releaseArchives(c, releaseIds), proxyUploadedReleases(c, releaseIds)]);
+  return publicPage(c, actor, {
+    kind,
+    id: publisher.id,
+    name: publisher.name,
+    slug,
+    publications,
+    ...(teams === undefined ? {} : { teams: teams.results }),
+    ...(artist === undefined ? {} : { description: artist.bio, links: artist.links }),
+    ...(members === undefined ? {} : { members: members.get(publisher.id) ?? [] }),
+    library,
+    catalogURL: `${origin(c)}/v0/catalogs/${kind}/${publisher.id}`,
+    bemuseURL: `${origin(c)}/bemuse/${kind}s/${publisher.id}/index.json`,
+    entries: entries.map((entry): PublicEntry => ({
+      trackId: entry.trackId,
+      title: entry.title,
+      artist: entry.artist,
+      publisherName: entry.publisher.name,
+      href: trackPath({ kind, slug }, entry.trackId),
+      addURL: libraryAddURL(c, 'track', entry.trackId),
+      tryURL: playChartURL(c, { releaseId: entry.releaseId, from: `creator:${publisher.id}` }),
+      archives: archives.get(entry.releaseId),
+      proxyUpload: proxies.has(entry.releaseId),
+      charts: summarizeCharts(entry.charts ?? []),
+    })),
+  });
+}
+
+/** A track's page under its Publisher; another Publisher's path, or an older handle, redirects to it. */
+async function publisherTrackPage(c: AppContext, kind: 'artist' | 'team') {
+  const slug = slugParam(c);
+  const track = await loadPublicTrack(c, idParam(c));
+  // One page per track: another Publisher's path, or an older handle, leads to it.
+  if (track.publisher.kind !== kind || track.publisher.slug !== slug) {
+    return c.redirect(trackPath(track.publisher, track.id), 302);
+  }
+  const actor = await visitor(c);
+  const frame = await frameFor(c, actor);
+  const fingerprints = [
+    ...new Set(track.releases.flatMap((release) => release.charts.map((chart) => chart.chartFingerprint))),
+  ];
+  const [baseRelease, canManage, chartSummaries, chartsets, proxies] = await Promise.all([
+    addOnBaseForTrack(c.env.DB, track.id),
+    actor === null || actor.anonymous ? undefined : publisherAllows(c, actor, track.publisher.id, 'publish'),
+    scoreboardChartSummaries(c.env, fingerprints),
+    scoreboardChartsets(c.env, fingerprints),
+    proxyUploadedReleases(
+      c,
+      track.releases.map((release) => release.id),
+    ),
+  ]);
+  const chartset = agreedChartset(chartsets, fingerprints);
+  const manage = canManage !== undefined;
+  const pending = manage && baseRelease?.add_on_policy === 'approval' ? await pendingAddOns(c.env.DB, track.id) : [];
+  return page(
+    c,
+    frame,
+    track.title,
+    trackBody(frame.locale, {
+      issuer: c.env.AUTH_ISSUER,
+      track,
+      scoreboardOrigin: scoreboardOrigin(c.env, c.req.url),
+      chartSummaries,
+      ...(chartset === undefined ? {} : { chartset }),
+      library: await libraryStatus(c, actor, { kind: 'track', id: track.id }),
+      proxyUploads: proxies,
+      catalogURL: `${origin(c)}/v0/catalogs/track/${track.id}`,
+      ...(baseRelease === null
+        ? {}
+        : {
+            addOns: {
+              policy: baseRelease.add_on_policy,
+              manage,
+              pending,
+              termsVersion: termsVersionOf(c),
+              publisherId: frame.context?.current.id,
+            },
+          }),
+      playURL: (releaseId: string, chartId?: string) =>
+        playChartURL(c, { releaseId, ...(chartId === undefined ? {} : { chartId }) }),
+      ...(track.releases[0] === undefined ? {} : { embedURL: embedReleaseURL(c, track.releases[0].manifestURL) }),
+    }),
+  );
 }
 
 /** The `q` and `cursor` of a list whose cursor is an ID, as the API's search takes them. */

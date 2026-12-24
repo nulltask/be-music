@@ -1,3 +1,5 @@
+import { courseMark } from './course-mark.ts';
+import type { BestRecord } from '@be-music/player-engine/records';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type { BrowseFavorites } from '../browse/state.ts';
 import {
@@ -8,6 +10,7 @@ import {
   type LibraryRegistrySearch,
   type LibrarySearchSections,
 } from './entries.ts';
+import { nearGoalFolder, type NearGoalLabels } from './near-goals.ts';
 
 /*
  * The built-in select screen's library, by category: the folders it lists at the root in place of the chart folders the
@@ -20,39 +23,46 @@ export const LIBRARY_CATEGORIES = [
   'library',
   'favorites',
   'recent',
+  'challenge',
+  'rivals',
   'level',
   'tables',
-  'packages',
-  'creators',
-  'sources',
-  'records',
   'courses',
+  'records',
+  'origins',
   'explore',
 ] as const;
 
 export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
 
 /** The names the categories and their fixed folders are listed by, in the player's language. */
-export interface LibraryCategoryLabels {
+export interface LibraryCategoryLabels extends NearGoalLabels {
   readonly library: string;
   readonly favorites: string;
   readonly favoriteCharts: string;
   readonly favoriteMusic: string;
   readonly recent: string;
+  readonly recentlyAdded?: string;
   readonly recentPlays: string;
   readonly recentCourses: string;
+  /** What the player's own records suggest playing next. */
+  readonly challenge: string;
+  /** The charts the player and each of their rivals are compared on. */
+  readonly rivals: string;
   readonly level: string;
   /** The level folder of the charts without a level. */
   readonly noLevel: string;
   readonly tables: string;
+  readonly courses: string;
+  readonly records: string;
+  /** How the library's charts came in: the Packages and creators added, and the folders and servers. */
+  readonly origins: string;
   readonly packages: string;
   readonly creators: string;
   readonly sources: string;
-  readonly records: string;
-  readonly courses: string;
-  /** Discover the Registry, and its starter set and newest releases. */
+  /** Discover the Registry, and its public Packages and newest releases. */
   readonly explore: string;
-  readonly exploreStarter: string;
+  readonly explorePackages: string;
   readonly exploreNewest: string;
   /** The bar a folder lists after its entries while more of them are read. */
   readonly loading: string;
@@ -60,6 +70,7 @@ export interface LibraryCategoryLabels {
   readonly searchRegistry: string;
   readonly searchRegistrySearching: string;
   readonly searchRegistryFailed: string;
+  readonly searchExternal?: string;
   readonly searchRegistryNone: string;
 }
 
@@ -69,18 +80,26 @@ export const DEFAULT_LIBRARY_CATEGORY_LABELS: LibraryCategoryLabels = {
   favoriteCharts: 'Charts',
   favoriteMusic: 'Music',
   recent: 'Recent',
+  recentlyAdded: 'Recently added',
   recentPlays: 'Recently played',
   recentCourses: 'Recent courses',
+  challenge: 'Challenges',
+  rivals: 'Rivals',
+  almostThere: 'Almost there',
+  nearRank: (rank, points) => `${points} to ${rank}`,
+  nearFullCombo: (bp) => `${bp} BP to FULL COMBO`,
+  nothingListed: 'No matching charts',
   level: 'Level',
   noLevel: 'Other',
   tables: 'Difficulty tables',
+  courses: 'Courses',
+  records: 'Records',
+  origins: 'Added from',
   packages: 'Packages',
   creators: 'Creators',
-  sources: 'Sources',
-  records: 'Records',
-  courses: 'Courses',
+  sources: 'Folders and servers',
   explore: 'Discover the Registry',
-  exploreStarter: 'Starter',
+  explorePackages: 'Packages',
   exploreNewest: 'New',
   loading: 'Loading…',
   searchRegistry: 'Be-Music Registry',
@@ -128,11 +147,19 @@ export interface LibraryCategoryOffer {
   readonly moreId?: string;
 }
 
+/** The Registry's public Packages (`LibraryCategorySources.explore`): those read so far, and how the list is read. */
+export interface LibraryPackagesOffer extends Omit<LibraryCategoryOffer, 'charts'> {
+  /** Each a folder of its own, by a label no other has; its charts are read once it is opened (`moreId`). */
+  readonly packages: readonly (LibraryCategoryOffer & { readonly label: string })[];
+}
+
 /**
  * What the host lists in the categories it knows the content of: the folders the Be-Music Registry and the player's
  * settings add, and the sources the charts came from. Every folder is listed as given.
  */
 export interface LibraryCategorySources {
+  /** Membership dates for known additions, in milliseconds since the epoch. */
+  readonly addedAtByChart?: ReadonlyMap<string, number>;
   /** The difficulty tables, each a folder of its levels and courses. */
   readonly tables?: readonly LibraryFolder[];
   /** One folder per Package or catalog added to the library. */
@@ -141,14 +168,29 @@ export interface LibraryCategorySources {
   readonly creators?: readonly LibraryFolder[];
   /** The sources the charts came from: the local folders, the Bemuse servers. */
   readonly sources?: readonly LibraryFolder[];
+  /** One folder per rival, in the player's order, of folders of the charts the two are compared on. */
+  readonly rivals?: readonly LibraryFolder[];
+  /** The charts on which a rival passed the player, listed first in Challenges. */
+  readonly overtaken?: LibraryFolder;
+  /**
+   * Adds the charts near a goal the host alone knows of after those the records on this device tell of (`own`,
+   * `undefined` with nothing played here), in the folder of both. The folder is left out when it answers `undefined`.
+   */
+  readonly near?: (own: LibraryFolder | undefined) => LibraryFolder | undefined;
+  /** The charts of the library (those only tried left out) nobody achieved yet, listed last in Challenges. */
+  readonly unachieved?: (library: readonly LibraryChart[]) => LibraryFolder | undefined;
   /** The course folders: the Registry's courses by kind, the dropped course files and the player's own. */
   readonly courses?: readonly LibraryFolder[];
   /**
-   * What the Be-Music Registry offers to try: the charts of its starter set and of its newest releases, in their
-   * order. They are listed here (and in Recent once played), never in the library, its levels, its records or a
+   * What the Be-Music Registry offers to try: its public Packages, a folder each, and the charts of its newest
+   * releases, in their order. They are listed here (and in Recent once played), never in the library, its levels, its records or a
    * search, and playing them adds nothing to the library.
    */
-  readonly explore?: { readonly starter?: LibraryCategoryOffer; readonly newest?: LibraryCategoryOffer };
+  readonly explore?: {
+    readonly packages?: LibraryPackagesOffer;
+    readonly newest?: LibraryCategoryOffer;
+    readonly folders?: readonly LibraryFolder[];
+  };
   /**
    * The charts tried without being added to the library (a Registry release opened by its own link): listed only where
    * the player reached them (Recent) and by a search, never in the library, its levels or its records.
@@ -165,8 +207,7 @@ export interface LibraryCategorySources {
   readonly recentCourses?: readonly LibraryCourse[];
   /**
    * The charts outside the library the player keeps because they favourited or played them (a Registry release tried
-   * from the offer or a link): listed in Favorites and Recent, never in the library, its levels, its records or a
-   * search.
+   * from the offer or a link): listed in Favorites and Recent. Played charts with a lamp also appear in Records.
    */
   readonly kept?: readonly LibraryChart[];
   /** The Be-Music Registry's results for the text searched for, listed after the library's (`searchSections`). */
@@ -179,43 +220,69 @@ export interface LibraryCategoryInput extends LibraryCategorySources {
   /** Every chart of the collection, in library order. */
   readonly charts: readonly LibraryChart[];
   readonly favorites: BrowseFavorites;
-  /** A chart's best clear lamp; `undefined` for a chart never played. */
-  readonly lampOf?: (chart: LibraryChart) => ClearLamp | undefined;
+  /** A chart's best record; `undefined` for a chart never played. */
+  readonly recordOf?: (chart: LibraryChart) => BestRecord | undefined;
 }
 
 const JAPANESE_COLLATOR = new Intl.Collator('ja', { numeric: true });
 
 /**
- * The built-in select screen's root folders: Library, Favorites, Recent, Level, Difficulty tables, Packages, Creators,
- * Sources, Records, Courses and Discover the Registry, in that order. The library is every chart but the ones tried
- * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Favorites and Recent list what the player
- * marked or played (tried charts included), and the rest are the host's folders as given. A category with nothing to
- * list is left out, but the library is always listed.
+ * The built-in select screen's root folders: Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables, Courses,
+ * Records, Added from and Discover the Registry, in that order. The library is every chart but the ones tried
+ * ({@link LibraryCategorySources.trialChartIds}); Level and Records group it, Challenges lists where a rival passed the
+ * player and its charts just short of a goal ({@link nearGoalFolder}), Favorites and Recent list what the player marked or played (tried charts included),
+ * and the rest are the host's folders as given: the Packages, the creators and the sources together in Added from. A
+ * category with nothing to list is left out, but the library is always listed.
  */
 export function buildLibraryCategories(input: LibraryCategoryInput): LibraryFolder[] {
   const labels = input.labels ?? DEFAULT_LIBRARY_CATEGORY_LABELS;
   const trial = input.trialChartIds;
   const library = trial === undefined || trial.size === 0 ? input.charts : input.charts.filter((c) => !trial.has(c.id));
+  const { recordOf } = input;
+  const reachable = reachableCharts(input);
+  const recent = recentCharts(input, reachable);
+  const recorded = [...library];
+  if (recordOf && (recent.length || trial?.size)) {
+    const seen = new Set(library.map(({ id }) => id));
+    const outside = [...recent, ...(trial ? input.charts.filter(({ id }) => trial.has(id)) : [])];
+    for (const chart of outside) {
+      if (seen.has(chart.id)) continue;
+      seen.add(chart.id);
+      const lamp = recordOf(chart)?.lamp;
+      if (lamp && lamp !== 'NO_PLAY') recorded.push(chart);
+    }
+  }
+  const listed = (folder: LibraryFolder | undefined) => (folder === undefined ? [] : [folder]);
+  const near = nearGoalFolder(library, recordOf, labels);
   const folders: Record<LibraryCategory, LibraryFolder | undefined> = {
     library: { label: labels.library, kind: 'library', charts: library },
-    favorites: favoritesFolder(input, labels),
-    recent: recentFolder(input, labels),
+    favorites: favoritesFolder(input, labels, reachable),
+    recent: recentFolder(input, labels, recent, library),
+    challenge: groupFolder(labels.challenge, 'challenge', [
+      ...listed(input.overtaken),
+      ...listed(input.near === undefined ? near : input.near(near)),
+      ...listed(input.unachieved?.(library)),
+    ]),
+    rivals: groupFolder(labels.rivals, 'rivals', input.rivals ?? []),
     level: groupFolder(labels.level, 'level', levelFolders(library, labels)),
     tables: groupFolder(labels.tables, 'difficulty-table', input.tables ?? []),
-    packages: groupFolder(labels.packages, 'package', input.packages ?? []),
-    creators: groupFolder(labels.creators, 'creators', input.creators ?? []),
-    sources: groupFolder(labels.sources, 'sources', input.sources ?? []),
-    records: groupFolder(labels.records, 'records', recordFolders(library, input.lampOf)),
     courses: groupFolder(labels.courses, 'courses', input.courses ?? []),
+    records: groupFolder(labels.records, 'records', [
+      ...recordFolders(recorded, recordOf && ((chart) => recordOf(chart)?.lamp)),
+      ...listed(packageRecords(input, labels)),
+    ]),
+    origins: groupFolder(labels.origins, 'origins', [
+      ...listed(groupFolder(labels.packages, 'package', input.packages ?? [])),
+      ...listed(groupFolder(labels.creators, 'creators', input.creators ?? [])),
+      ...listed(groupFolder(labels.sources, 'sources', input.sources ?? [])),
+    ]),
     explore: groupFolder(labels.explore, 'explore', [
-      offerFolder(labels.exploreStarter, input.explore?.starter, labels),
+      packagesOfferFolder(input.explore?.packages, labels),
       offerFolder(labels.exploreNewest, input.explore?.newest, labels),
+      ...(input.explore?.folders ?? []),
     ]),
   };
-  return LIBRARY_CATEGORIES.flatMap((category) => {
-    const folder = folders[category];
-    return folder === undefined ? [] : [folder];
-  });
+  return LIBRARY_CATEGORIES.flatMap((category) => listed(folders[category]));
 }
 
 /** A category of `folders`, or `undefined` when none of them lists anything. */
@@ -246,13 +313,26 @@ function offerFolder(
   };
 }
 
+/** The Registry's public Packages: a folder of Packages, each read as it is opened. */
+function packagesOfferFolder(offer: LibraryPackagesOffer | undefined, labels: LibraryCategoryLabels): LibraryFolder {
+  const folder = offerFolder(labels.explorePackages, offer && { ...offer, charts: [] }, labels);
+  const packages = (offer?.packages ?? []).map((item): LibraryFolder => ({
+    ...offerFolder(item.label, item, labels),
+    kind: 'package',
+  }));
+  return { ...folder, folders: packages };
+}
+
 function hasEntries(folder: LibraryFolder): boolean {
   return (
     folder.charts.length > 0 ||
     // A folder still being read is listed before its first entries arrive, and one read when it is opened before then.
     folder.loading !== undefined ||
     folder.moreId !== undefined ||
+    // One that says it has nothing to list stays, so that it does not go while the player looks at it.
+    folder.emptyLabel !== undefined ||
     (folder.courses?.length ?? 0) > 0 ||
+    (folder.descendantCharts?.length ?? 0) > 0 ||
     (folder.folders?.some(hasEntries) ?? false) ||
     // A Bemuse server's bar is listed before its charts arrive, greyed out.
     folder.disabled === true
@@ -260,12 +340,17 @@ function hasEntries(folder: LibraryFolder): boolean {
 }
 
 /**
- * Every chart the player can reach, by id: the collection's, then the Registry's offer and the kept charts that are
- * not in it. Favorites and Recent find their charts here, wherever the player marked or played them.
+ * Every chart the player can reach, by id: the collection's, then the Registry's offer, the charts of the rivals' lists and
+ * the kept charts that are not in it. Favorites and Recent find their charts here, wherever the player marked or played them.
  */
 function reachableCharts(input: LibraryCategoryInput): Map<string, LibraryChart> {
   const byId = new Map<string, LibraryChart>();
-  const others = [...(input.explore?.starter?.charts ?? []), ...(input.explore?.newest?.charts ?? [])];
+  const others = [
+    ...(input.explore?.packages?.packages.flatMap(({ charts }) => charts) ?? []),
+    ...(input.explore?.newest?.charts ?? []),
+    ...(input.explore?.folders?.flatMap((folder) => folder.charts) ?? []),
+    ...(input.rivals?.flatMap(({ folders }) => folders?.flatMap(({ charts }) => charts) ?? []) ?? []),
+  ];
   for (const chart of [...input.charts, ...others, ...(input.kept ?? [])])
     if (!byId.has(chart.id)) byId.set(chart.id, chart);
   return byId;
@@ -276,14 +361,31 @@ function reachableCharts(input: LibraryCategoryInput): Map<string, LibraryChart>
  * ({@link chartMusicKey}), each in a folder of its own. A chart outside the library is listed too: a favourite is the
  * player's mark, not a reason a chart is in the library.
  */
-function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
-  const byId = reachableCharts(input);
+function favoritesFolder(
+  input: LibraryCategoryInput,
+  labels: LibraryCategoryLabels,
+  byId: ReadonlyMap<string, LibraryChart>,
+): LibraryFolder | undefined {
   const charts = [...new Set(input.favorites.charts)].flatMap((id) => byId.get(id) ?? []);
   const musicKeys = new Set(input.favorites.music.flatMap((id) => byId.get(id) ?? []).map(chartMusicKey));
   const music = musicKeys.size === 0 ? [] : [...byId.values()].filter((chart) => musicKeys.has(chartMusicKey(chart)));
+  const marks = new Set(input.favorites.courses);
+  const courses: LibraryCourse[] = [];
+  function visit(folder: LibraryFolder): void {
+    for (const course of folder.courses ?? []) {
+      const key = courseMark(course);
+      if (key && marks.delete(key)) courses.push(course);
+    }
+    if (marks.size) folder.folders?.forEach(visit);
+  }
+  if (marks.size) {
+    for (const folder of [...(input.courses ?? []), ...(input.tables ?? [])]) visit(folder);
+    if (marks.size) visit({ label: '', charts: [], courses: input.recentCourses ?? [] });
+  }
   return groupFolder(labels.favorites, 'favorites', [
     { label: labels.favoriteCharts, charts },
     { label: labels.favoriteMusic, charts: music },
+    { label: labels.courses, charts: [], courses },
   ]);
 }
 
@@ -291,12 +393,26 @@ function favoritesFolder(input: LibraryCategoryInput, labels: LibraryCategoryLab
  * Recent: the charts played or opened lately, newest first, in the library or not; one the player can no longer reach
  * is listed by the row standing for it ({@link LibraryCategorySources.recentPlays}), else left out. The courses played lately follow in a folder of their own.
  */
-function recentFolder(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
-  const byId = reachableCharts(input);
+function recentCharts(input: LibraryCategoryInput, byId: ReadonlyMap<string, LibraryChart>): LibraryChart[] {
   const played = new Map((input.recentPlays ?? []).map((chart) => [chart.id, chart]));
-  const charts = [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? played.get(id) ?? []);
+  return [...new Set(input.recentChartIds ?? [])].flatMap((id) => byId.get(id) ?? played.get(id) ?? []);
+}
+
+function recentFolder(
+  input: LibraryCategoryInput,
+  labels: LibraryCategoryLabels,
+  charts: LibraryChart[],
+  library: readonly LibraryChart[],
+): LibraryFolder | undefined {
+  const dates = input.addedAtByChart;
+  const added = dates?.size
+    ? library
+        .filter((chart) => Number.isFinite(dates.get(chart.id)))
+        .sort((left, right) => dates.get(right.id)! - dates.get(left.id)!)
+    : [];
   return groupFolder(labels.recent, 'recent', [
-    { label: labels.recentPlays, charts },
+    { label: labels.recentPlays, charts, ordered: true },
+    { label: labels.recentlyAdded ?? 'Recently added', charts: added, ordered: true },
     { label: labels.recentCourses, charts: [], courses: input.recentCourses ?? [], ordered: true },
   ]);
 }
@@ -337,6 +453,30 @@ function compareLevels(left: string, right: string): number {
   return JAPANESE_COLLATOR.compare(left, right);
 }
 
+// Keep the source folders in their published order. Records provides a separate drill-down by lamp and level.
+function packageRecords(input: LibraryCategoryInput, labels: LibraryCategoryLabels): LibraryFolder | undefined {
+  const { recordOf, packages, trialChartIds } = input;
+  if (!recordOf || !packages?.length) return undefined;
+  const groups: LibraryFolder[] = [];
+  for (const folder of packages) {
+    const charts = folder.charts.filter((chart) => !trialChartIds?.has(chart.id));
+    if (!charts.length) continue;
+    const lamps = recordFolders(charts, (chart) => recordOf(chart)?.lamp);
+    const unplayed = lamps.find((lamp) => lamp.label === LAMP_FOLDER_LABELS.NO_PLAY)?.charts.length ?? 0;
+    const progress = String(charts.length - unplayed) + '/' + charts.length;
+    const folders = lamps.map((lamp) => ({
+      label: lamp.label,
+      charts: [],
+      folders: levelFolders(lamp.charts, labels).map((level) => ({
+        ...level,
+        chartNotes: new Map(level.charts.map((chart) => [chart.id, folder.label + ' · ' + progress] as const)),
+      })),
+    }));
+    groups.push({ label: folder.label, charts: [], folders });
+  }
+  return groupFolder(labels.packages, 'package', groups);
+}
+
 /** Records: one folder per clear lamp, worst first, each listing the charts whose best lamp it is. */
 export function recordFolders(
   charts: readonly LibraryChart[],
@@ -364,7 +504,17 @@ export function recordFolders(
 export function buildLibrarySearchSections(
   input: Pick<
     LibraryCategoryInput,
-    'charts' | 'trialChartIds' | 'recentChartIds' | 'recentPlays' | 'kept' | 'registrySearch' | 'labels'
+    | 'tables'
+    | 'sources'
+    | 'creators'
+    | 'packages'
+    | 'charts'
+    | 'trialChartIds'
+    | 'recentChartIds'
+    | 'recentPlays'
+    | 'kept'
+    | 'registrySearch'
+    | 'labels'
   >,
 ): LibrarySearchSections {
   const labels = input.labels ?? DEFAULT_LIBRARY_CATEGORY_LABELS;
@@ -379,12 +529,26 @@ export function buildLibrarySearchSections(
   for (const chart of input.recentPlays ?? []) {
     if (!byId.has(chart.id) && !library.has(chart.id)) byId.set(chart.id, chart);
   }
+  const external = new Map<string, LibraryChart>();
+  function collectCharts(charts: readonly LibraryChart[]): void {
+    for (const chart of charts) {
+      if (!library.has(chart.id) && !external.has(chart.id)) external.set(chart.id, chart);
+    }
+  }
+  function collect(folder: LibraryFolder): void {
+    collectCharts(folder.charts);
+    if (folder.descendantCharts) collectCharts(folder.descendantCharts);
+    else folder.folders?.forEach(collect);
+  }
+  for (const folders of [input.sources, input.packages, input.creators, input.tables]) folders?.forEach(collect);
   return {
+    external: [...external.values()],
     outside,
     recent: (input.recentChartIds ?? []).flatMap((id) => byId.get(id) ?? []),
     ...(input.registrySearch !== undefined ? { registry: input.registrySearch } : {}),
     labels: {
       recent: labels.recentPlays,
+      external: labels.searchExternal ?? 'Other sources and tables',
       registry: labels.searchRegistry,
       registrySearching: labels.searchRegistrySearching,
       registryFailed: labels.searchRegistryFailed,

@@ -96,6 +96,11 @@ describe('browse entry row text', () => {
     // A folder still being read says so in the host's words; its loading bar shows no count or badge.
     const reading = { label: 'New', charts: [chart], loading: { label: '読み込み中…' } };
     expect(browseEntryCount({ kind: 'folder', folder: reading }, 'ja')).toBe('読み込み中…');
+    // One read once it is opened shows no size until then, and its size while more of it can be read.
+    const unread = { label: 'Pack', charts: [], moreId: 'pack' };
+    expect(browseEntryCount({ kind: 'folder', folder: unread }, 'ja')).toBe('');
+    expect(browseEntryCount({ kind: 'folder', folder: { ...unread, folders: [] } }, 'ja')).toBe('');
+    expect(browseEntryCount({ kind: 'folder', folder: { ...unread, charts: [chart] } }, 'ja')).toBe('1 譜面');
     const bar = {
       kind: 'folder',
       folder: { label: '読み込み中…', kind: 'loading', disabled: true, charts: [] },
@@ -113,6 +118,15 @@ describe('browse entry row text', () => {
     expect(describeCourseCard(course, { lamp: 'EX_HARD', trophy: 'goldmedal' }, 'ja').detail).toBe(
       'DAN · 2 ステージ · 1 譜面なし · EX HARD · goldmedal',
     );
+  });
+
+  test('tells the charts of a difficulty table from those that can be played', () => {
+    const count = (value: { total: number; playable: number; partial?: true }, lang: 'en' | 'ja' = 'en') =>
+      browseEntryCount({ kind: 'folder', folder: { label: '★1', charts: [], folders: [], count: value } }, lang);
+    expect(count({ total: 40, playable: 12 })).toBe('40 charts · 12 playable');
+    expect(count({ total: 40, playable: 12, partial: true })).toBe('40 charts · 12+ playable');
+    expect(count({ total: 40, playable: 0, partial: true }, 'ja')).toBe('40 譜面 · 遊べる 0+');
+    expect(count({ total: 1, playable: 1 })).toBe('1 chart');
   });
 
   test('titles, counts and badges for charts, folders, course folders and courses', () => {

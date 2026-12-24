@@ -36,7 +36,7 @@ const lanes14: ChartExcerpt = {
 import { safeAreaViolation, X_DOMAIN_LABEL_ZONE } from '../src/pages/share-card-safe-area.ts';
 
 // A stand-in for canvas measurement: every character is 0.6 em wide.
-const measure = (text: string, size = 10) => [...text].length * size * 0.6;
+const measure = (text: string, size = 10) => Array.from(text).length * size * 0.6;
 
 describe('score card layout', () => {
   test('fitFontSize shrinks a long title until it fits, but not below the minimum', () => {

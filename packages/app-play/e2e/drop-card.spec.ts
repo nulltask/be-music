@@ -47,3 +47,20 @@ for (const skin of ['lr2', 'beatoraja'] as const) {
     await expect(card).toBeHidden();
   });
 }
+
+test('a first visit without catalog access offers local files and loads a folder', async ({ player, page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }));
+  await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: null }));
+  await page.route('https://registry.be-music.app/**', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { items: [], entries: [], issuer: 'https://registry.be-music.app' },
+    }),
+  );
+  await player.open({ 'be-music.lang': 'en' }, {}, { keepDropCard: true });
+  const card = page.locator('.drop-card');
+  await expect(card.getByRole('button', { name: 'Open folder' })).toBeVisible();
+  expect((await player.state()).library.charts).toBe(0);
+  await player.dropText('Local/first.bms', '#TITLE Local\n#BPM 120\n#00111:01\n');
+  await player.waitFor((state) => state.library.charts === 1, 'first local chart');
+});

@@ -28,6 +28,7 @@ describe('URL media auto-load helpers', () => {
   test('opensDropPromptAtLaunch skips the drop card for links that bring charts', () => {
     expect(opensDropPromptAtLaunch('http://localhost:5174/')).toBe(true);
     expect(opensDropPromptAtLaunch('http://localhost:5174/?skin=https%3A%2F%2Fassets.example%2Fskin.zip')).toBe(true);
+    expect(opensDropPromptAtLaunch('http://localhost:5174/?course=018bcfe5-6800-7000-8000-000000000001')).toBe(false);
     expect(opensDropPromptAtLaunch('http://localhost:5174/?release=https%3A%2F%2Fregistry.example%2Fm.json')).toBe(
       false,
     );

@@ -44,6 +44,7 @@ describe('chartMatchesKeysFilter', () => {
     expect(keysFilterKeyMode('ALL')).toBeUndefined();
     expect(keysFilterKeyMode('KEYS_9')).toBe(9);
     expect(keysFilterKeyMode('KEYS_48')).toBe(48);
+    expect(keysFilterKeyMode('KEYS_70')).toBe(70);
   });
 
   test('draws a RANDOM MIX in the filter key mode, 7 under ALL', () => {

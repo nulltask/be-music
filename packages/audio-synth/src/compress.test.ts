@@ -137,6 +137,12 @@ describe('ffmpegVorbisSampleEncoder', () => {
     expect(encode(new Float32Array(100), 44100)).toBeUndefined();
   });
 
+  test('keeps a sample FFmpeg fails on before it has read all of it', () => {
+    // More than a pipe holds, so writing it fails with EPIPE once the process is gone.
+    const encode = ffmpegVorbisSampleEncoder({ ffmpeg: process.execPath });
+    expect(encode(new Float32Array(1 << 20), 44100)).toBeUndefined();
+  });
+
   test('throws when FFmpeg cannot be started', () => {
     const encode = ffmpegVorbisSampleEncoder({ ffmpeg: '/nonexistent/ffmpeg' });
     expect(() => encode(new Float32Array(100), 44100)).toThrow();

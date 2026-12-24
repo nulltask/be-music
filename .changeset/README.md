@@ -16,10 +16,20 @@ Include completed features, bug fixes, performance improvements, and public runt
 2. Run `pnpm changeset` and record the changed package and bump type.
 3. Merge feature PR into `devel`
 
+## Tidying before a release
+
+Before releasing, tidy the unreleased changesets in a PR to `devel`, so the CHANGELOG states what changed since the last release:
+
+- Find the last release with `git log origin/main -i --grep='version packages' -1`. A feature whose commit is not an ancestor of that commit is unreleased.
+- Fold a fix of an unreleased feature into the entry that introduces the feature, and state the final behaviour there. Drop an entry that only fixes behaviour that never shipped, and reword an entry that compares with unreleased behaviour ("before", "no longer").
+- Keep a merged entry in the file that introduced the feature: the CHANGELOG cites the commit that added the file.
+- Remove changesets for packages no longer in the workspace; `changeset version` fails on them.
+- Check that `pnpm run release:status` succeeds. To preview the CHANGELOG, run `pnpm run release:version`, read `packages/*/CHANGELOG.md`, and discard the output.
+
 ## Release flow
 
 1. Run `pnpm release:version` in `devel`
-2. Commit each generated `packages/*/package.json` and `packages/*/CHANGELOG.md`
+2. Commit each generated `packages/*/package.json` and `packages/*/CHANGELOG.md` together as `chore: version packages`
 3. Create release PR for `devel -> main`
 4. When merging PRs, GitHub Releases are created individually for packages whose versions have increased.
 

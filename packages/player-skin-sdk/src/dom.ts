@@ -1,5 +1,5 @@
-import type { CourseView, PlayOptions, PlayState } from '@be-music/player-scene-model';
-import type { LibraryEntry, LibraryChart } from './chart.ts';
+import type { FolderFilter, CourseView, PlayOptions, PlayState } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord, BeMusicChartScoreboard, LibraryChart, LibraryEntry } from './chart.ts';
 import type { BeMusicResultData } from './result-data.ts';
 import type { BeMusicSkinSettingValues } from './settings.ts';
 import type {
@@ -44,12 +44,21 @@ export interface BeMusicDOMSelectFrame extends BeMusicDOMPresentation {
   readonly selectedIndex: number;
   readonly folderLabel: string | undefined;
   readonly searchQuery: string;
+  /** Present on hosts with folder-local chart filters. Null means no active conditions. */
+  readonly folderMenu?: boolean;
+  readonly folderFilter?: FolderFilter | null;
+  /** Matching charts hidden by the playability filter because they require a connection. */
+  readonly hiddenOfflineCount?: number;
   /** Why the chart filter expression searched for (`?…`) does not parse; the list is not filtered meanwhile. */
   readonly searchError?: string;
   readonly playOptions: Readonly<PlayOptions>;
   readonly playOptionChoices: BeMusicPlayOptionChoices;
   /** Whether the chart under the cursor has a README (a `.txt` file beside it); the host shows it in its own dialog. */
   readonly hasReadme: boolean;
+  /** As {@link BeMusicSelectFrame.chartBestRecord}; a new function whenever the records may have changed. */
+  readonly chartBestRecord?: (chart: LibraryChart) => BeMusicChartBestRecord | undefined;
+  /** As {@link BeMusicSelectFrame.chartScoreboard}; a new function whenever what it answers may have changed. */
+  readonly chartScoreboard?: (chart: LibraryChart) => BeMusicChartScoreboard | undefined;
   readonly launching: boolean;
 }
 
@@ -58,6 +67,7 @@ export interface BeMusicDOMSelectActions {
   activate(): void;
   back(): void;
   search(query: string): void;
+  filterFolder?(filter: FolderFilter | undefined): void;
   play(autoPlay?: boolean): void;
   setPlayOption<K extends keyof PlayOptions>(key: K, value: PlayOptions[K]): void;
   /** Opens the README of the chart under the cursor, or closes the one shown. */

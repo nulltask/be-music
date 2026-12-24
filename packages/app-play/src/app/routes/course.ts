@@ -64,6 +64,7 @@ import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
+import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import type { ReplayAutoSave } from '../../services/replays.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
@@ -80,7 +81,10 @@ export interface CourseRouteDeps {
   /** The course run in progress. */
   readonly courses: CourseRunService;
   /** The library: the charts a random course draws its stages from. */
-  readonly library: Pick<LibraryService, 'collection' | 'prepareDrawnCourse' | 'loadCourseReleases'>;
+  readonly library: Pick<
+    LibraryService,
+    'collection' | 'prepareDrawnCourse' | 'loadCourseReleases' | 'noteRecentCourse'
+  >;
   /** The chart hashes a random course's stage filters match, and the course's best record. */
   readonly records: Pick<
     RecordsService,
@@ -128,6 +132,9 @@ export interface CourseRouteDeps {
   readonly setStatus: (text: string) => void;
   /** Lists the stages a decided course is missing from the collection, with where to download them. */
   readonly showMissingCourseStages: (course: LibraryCourse) => void;
+  /** Tells why a stage the Registry delivers did not load; `retry` starts the course again. */
+  readonly reviewCourse?: (course: LibraryCourse) => boolean | Promise<boolean>;
+  readonly showCourseLoadFailure: (failure: ReleaseLoadFailure, retry: () => void) => void;
   /** Starts a NONSTOP course (`NonstopRoute`), with its decide screen when the course bar starts it. */
   readonly startNonstopCourse: (course: LibraryCourse, options: { decide?: boolean }) => Promise<void>;
   readonly showSelect: () => Promise<void>;
@@ -186,6 +193,8 @@ export class CourseRoute {
   private readonly selectNavigation: CourseRouteDeps['selectNavigation'];
   private readonly setStatus: CourseRouteDeps['setStatus'];
   private readonly showMissingCourseStages: CourseRouteDeps['showMissingCourseStages'];
+  private readonly reviewCourse: CourseRouteDeps['reviewCourse'];
+  private readonly showCourseLoadFailure: CourseRouteDeps['showCourseLoadFailure'];
   private readonly startNonstopCourse: CourseRouteDeps['startNonstopCourse'];
   private readonly showSelect: CourseRouteDeps['showSelect'];
   private readonly showDecide: CourseRouteDeps['showDecide'];
@@ -211,6 +220,8 @@ export class CourseRoute {
     this.selectNavigation = deps.selectNavigation;
     this.setStatus = deps.setStatus;
     this.showMissingCourseStages = deps.showMissingCourseStages;
+    this.reviewCourse = deps.reviewCourse;
+    this.showCourseLoadFailure = deps.showCourseLoadFailure;
     this.startNonstopCourse = deps.startNonstopCourse;
     this.showSelect = deps.showSelect;
     this.showDecide = deps.showDecide;
@@ -234,9 +245,14 @@ export class CourseRoute {
    * whose missing stages the Be-Music Registry delivers first loads their releases.
    */
   public async startCourse(entry: LibraryCourse, options: { autoPlay?: boolean } = {}): Promise<void> {
+    const plan = planCourseStart(entry);
+    if (plan.action !== 'unplayable' && this.reviewCourse) {
+      const answer = this.reviewCourse(entry);
+      if (!(typeof answer === 'boolean' ? answer : await answer)) return;
+    }
+    if (plan.action === 'stages' || plan.action === 'nonstop') this.library.noteRecentCourse(entry);
     // AUTO on a course bar plays every stage itself; PLAY follows the Options dialog's auto play.
     this.courses.start(options.autoPlay);
-    const plan = planCourseStart(entry);
     // A NEW COURSE bar starts making a course of its folder's kind; songs decided from now on join it.
     if (plan.action === 'make') {
       this.courseMaker.maker.start(plan.kind);
@@ -247,6 +263,10 @@ export class CourseRoute {
       // The Registry delivers the stages the course misses: load their releases, then start the course as listed now.
       const loaded = await this.library.loadCourseReleases(entry);
       if (loaded === undefined) return;
+      if (!('definition' in loaded)) {
+        this.showCourseLoadFailure(loaded, () => void this.startCourse(entry, options));
+        return;
+      }
       if (loaded.playable) await this.startCourse(loaded, options);
       else this.refuseCourse(loaded);
       return;

@@ -356,11 +356,13 @@ describe('toSessionKeyEvent', () => {
       metaKey: true,
     });
     // The control buttons the key is, by the default keys or the player's.
-    expect(toSessionKeyEvent('down', { ...event, code: 'KeyQ' } as KeyboardEvent).buttons).toEqual(['1P-start']);
+    expect(
+      toSessionKeyEvent('down', { ...(event as Partial<KeyboardEvent>), code: 'KeyQ' } as KeyboardEvent).buttons,
+    ).toEqual(['1P-start']);
     expect(
       toSessionKeyEvent(
         'down',
-        { ...event, code: 'KeyA' } as KeyboardEvent,
+        { ...(event as Partial<KeyboardEvent>), code: 'KeyA' } as KeyboardEvent,
         resolveControlButtons({ laneKeys: { beat: { '11': ['a'] } } }),
       ).buttons,
     ).toEqual(['1P-key1']);

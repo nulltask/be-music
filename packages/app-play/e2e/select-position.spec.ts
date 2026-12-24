@@ -1,4 +1,4 @@
-import { expect, test } from './support.ts';
+import { COURSES, SONGS, openWithLibrary, expect, test } from './support.ts';
 
 test('the select screen opens where the last visit left it', async ({ player }) => {
   const { page } = player;
@@ -69,9 +69,32 @@ test('the select screen opens where the last visit left it', async ({ player }) 
 
   await page.reload();
   const first = await player.waitFor((state) => state.scene.kind === 'select', 'the first select screen after reload');
-  // The built-in screen lists the folder under Sources › Local.
+  // The built-in screen lists the folder under Added from › Folders and servers › Local.
   expect(first.cursor?.folderPath.at(-1)).toBe('Second pack');
   expect(first.cursor?.bar).toMatchObject({ kind: 'chart', title: 'Second pack' });
-  const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('be-music.select-position'))) ?? 'null');
+  const saved = JSON.parse(
+    (await page.evaluate(() => localStorage.getItem('be-music.owner:guest:be-music.select-position'))) ?? 'null',
+  );
   expect(saved?.folderPath.at(-1)).toBe('Second pack');
+});
+
+test('switching to a favorite course and back keeps the music cursor', async ({ player }) => {
+  await openWithLibrary(player);
+  await player.browseTo(SONGS, 'Fixture B');
+  await player.key('F10');
+  await player.waitFor((s) => s.cursor?.folderPath[0] === 'Courses', 'the course category', 10000);
+  await player.browseTo(COURSES, 'FIX GRADE FAIL');
+  await player.key('F9');
+  await player.key('F10');
+  const music = await player.waitFor((s) => s.cursor?.folderPath.at(-1) === SONGS, 'the previous music folder', 10000);
+  expect(music.cursor?.bar?.title).toBe('Fixture B');
+  await player.key('F10');
+  const course = await player.waitFor(
+    (s) => s.cursor?.folderPath.at(-1) === COURSES,
+    'the previous course folder',
+    10000,
+  );
+  expect(course.cursor?.bar?.title).toBe('FIX GRADE FAIL');
+  const marked = await player.openPath(['Favorites', 'Courses']);
+  expect(marked.cursor?.bar?.title).toBe('FIX GRADE FAIL');
 });

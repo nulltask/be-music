@@ -89,8 +89,8 @@ async function bests() {
   const db = openDatabase(env.DB);
   const byKey = (a: unknown, b: unknown) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
   return {
-    charts: (await db.select().from(bestScore)).map(({ updatedAt: _, ...row }) => row).sort(byKey),
-    courses: (await db.select().from(courseBestScore)).map(({ updatedAt: _, ...row }) => row).sort(byKey),
+    charts: (await db.select().from(bestScore)).map((row) => ({ ...row, updatedAt: undefined })).sort(byKey),
+    courses: (await db.select().from(courseBestScore)).map((row) => ({ ...row, updatedAt: undefined })).sort(byKey),
   };
 }
 

@@ -2,6 +2,7 @@ import type { CourseDefinition } from '@be-music/player-engine/course';
 import type { BestRecord } from '@be-music/player-engine/records';
 import {
   DEFAULT_PLAY_OPTIONS,
+  SCOREBOARD_SORT_LIMIT,
   type LibraryChart,
   type SystemSound,
   type SystemSoundSet,
@@ -14,9 +15,11 @@ import type { GamepadMenuButton } from '../../runtime/gamepad-menu.ts';
 import { gamepadSessionKeyEvent, type SessionKeyEvent } from '../session-scene.ts';
 import { SELECT_POLICIES } from './select-policy.ts';
 import {
+  chartsAround,
   PANEL_HOLD_MS,
   RANKING_HOLD_MS,
   SelectSession,
+  type ScoreboardSortRequest,
   type SelectSessionEvents,
   type SelectSessionOptions,
 } from './select-session.ts';
@@ -299,6 +302,18 @@ describe('SelectSession chart filter search', () => {
     lamps = { b: 'FAILED', x: 'MAX' };
     session.refreshRecords();
     expect(titles(advance(10))).toEqual(['a', 'c']);
+  });
+
+  it('reads a chart again once its entry takes another parsed chart', () => {
+    const library = makeLibrary();
+    const { session, advance } = createSession({ library });
+    session.setSearch('?song.level = 42');
+    expect(titles(advance(10))).toEqual([]);
+    const chart = library.charts.find(({ id }) => id === 'a')!;
+    chart.chart = { ...chart.chart, metadata: { ...chart.chart.metadata, playLevel: 42 } };
+    chart.playLevel = 42;
+    session.refreshRecords();
+    expect(titles(advance(10))).toEqual(['a']);
   });
 
   it('reports an invalid expression and lists as if nothing were searched until it parses', () => {
@@ -904,6 +919,18 @@ describe('SelectSession lane and number keys', () => {
     expect(started).toEqual([{ entry: expect.any(String), autoPlay: true }]);
   });
 
+  it('cycles through keyboard filters on the built-in screen and preserves the LR2 wraparound', () => {
+    const playOptions = { keysFilter: 'KEYS_9' as const };
+    const builtin = createSession({ policy: SELECT_POLICIES['built-in'], playOptions });
+    const lr2 = createSession({ playOptions });
+    lr2.key('Digit3', '3');
+    expect(lr2.advance(1).playOptions.keysFilter).toBe('ALL');
+    for (const [i, filter] of ['KEYS_24', 'KEYS_48', 'ALL'].entries()) {
+      builtin.key('Digit3', '3');
+      expect(builtin.advance(i + 1).browse.list.keysFilter).toBe(filter);
+    }
+  });
+
   it('steps the sort and the key mode filter where the family keeps them', () => {
     const lr2 = createSession();
     lr2.key('Digit2', '2');
@@ -917,6 +944,73 @@ describe('SelectSession lane and number keys', () => {
     expect(beatoraja.advance(10).browse.list.sort).toBe('TITLE');
     beatoraja.key('Digit1', '1');
     expect(beatoraja.advance(10).browse.list.keysFilter).toBe('KEYS_7');
+  });
+
+  describe('the Scoreboard’s sorts', () => {
+    const BUILT_IN = SELECT_POLICIES['built-in'];
+    it('asks for the folder once, keeps its order meanwhile, then puts it in the order read', () => {
+      const wanted = vi.fn();
+      const scoreboardSorts = { available: () => ['RANK' as const], wanted };
+      const opened = createSession({ policy: BUILT_IN, scoreboardSorts });
+      // The Library, the first of the categories.
+      opened.intent({ type: 'activate' });
+      const before = titles(opened.advance(10));
+      expect(before).toHaveLength(4);
+      expect(opened.frame().sortChoices).toEqual(['OFF', 'LEVEL', 'TITLE', 'CLEAR', 'RANK']);
+      opened.intent({ type: 'browse', command: { type: 'jump', index: 1 } });
+      for (let step = 0; step < 4; step += 1) opened.key('Digit2', '2');
+      expect(opened.advance(10).playOptions.sort).toBe('RANK');
+      opened.advance(10);
+      expect(wanted).toHaveBeenCalledOnce();
+      expect(titles(opened.frame())).toEqual(before);
+
+      const { folder, charts, sort } = wanted.mock.calls[0]![0] as ScoreboardSortRequest;
+      const last = charts.at(-1)!;
+      opened.session.setFolderOrder({ sort, folder, keys: new Map([[last.id, 1]]) });
+      const sorted = opened.advance(10);
+      expect(titles(sorted)[0]).toBe(last.title);
+      // The cursor is on the bar it was on.
+      expect(focusedTitle(sorted)).toBe(before[1]);
+      expect(wanted).toHaveBeenCalledOnce();
+
+      // Opened again, the folder is asked about again; forgotten, at once.
+      opened.session.setFolderOrder(undefined);
+      expect(titles(opened.advance(10))).toEqual(before);
+      expect(wanted).toHaveBeenCalledTimes(2);
+      opened.intent({ type: 'browse', command: { type: 'close' } });
+      opened.advance(10);
+      opened.intent({ type: 'activate' });
+      opened.advance(10);
+      expect(wanted).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not offer them in a folder of too many charts, nor takes one from a skin there', () => {
+      const many = Array.from({ length: SCOREBOARD_SORT_LIMIT + 1 }, (_, index) => makeChart(`m${index}`, 'pack'));
+      const wanted = vi.fn();
+      const large = createSession({
+        library: makeCollection(many),
+        policy: BUILT_IN,
+        scoreboardSorts: { available: () => ['RANK' as const], wanted },
+      });
+      expect(large.frame().sortChoices).toContain('RANK');
+      large.intent({ type: 'activate' });
+      expect(large.advance(10).sortChoices).not.toContain('RANK');
+      large.intent({ type: 'set-play-option', key: 'sort', value: 'RANK' });
+      expect(large.advance(10).playOptions.sort).toBe('OFF');
+      expect(wanted).not.toHaveBeenCalled();
+    });
+
+    it('leaves the LR2 and beatoraja screens without them', () => {
+      for (const policy of [SELECT_POLICIES.lr2, SELECT_POLICIES.beatoraja]) {
+        const scoreboardSorts = { available: () => ['RANK' as const], wanted: vi.fn() };
+        const other = createSession({ policy, playOptions: { sort: 'RANK' }, scoreboardSorts });
+        expect(other.frame().playOptions.sort).toBe('OFF');
+        expect(other.frame().sortChoices).toEqual(['OFF', 'LEVEL', 'TITLE', 'CLEAR']);
+        other.session.setPlayOptions({ sort: 'RANK' });
+        expect(other.advance(10).playOptions.sort).toBe('OFF');
+        expect(scoreboardSorts.wanted).not.toHaveBeenCalled();
+      }
+    });
   });
 
   it('opens the search on 0', () => {
@@ -1159,6 +1253,91 @@ describe('SelectSession with a gamepad', () => {
 describe('the built-in screen’s categories', () => {
   const policy = SELECT_POLICIES['built-in'];
 
+  it('keeps a built-in folder sort independent of the root and restores it on the next visit', () => {
+    const { session, intent, advance } = createSession({ policy });
+    intent({ type: 'activate' });
+    expect(session.snapshot().folderPath).toEqual(['Library']);
+    session.setPlayOptions({ sort: 'TITLE' });
+    intent({ type: 'browse', command: { type: 'close' } });
+    expect(advance(1).playOptions.sort).toBe('OFF');
+    intent({ type: 'activate' });
+    expect(advance(2).playOptions.sort).toBe('TITLE');
+    const saved = session.snapshot();
+    const returned = createSession({ policy, browse: saved });
+    expect(returned.advance(1).playOptions.sort).toBe('TITLE');
+    returned.session.restore({ folderPath: [], cursors: [0] });
+    expect(returned.advance(2).playOptions.sort).toBe('OFF');
+  });
+
+  it('restores each key filter’s cursor and sort across a return from play', () => {
+    const { session, intent } = createSession({ policy });
+    intent({ type: 'activate' });
+    session.setPlayOptions({ sort: 'TITLE' });
+    intent({ type: 'browse', command: { type: 'jump', index: 2 } });
+    const all = session.snapshot();
+    session.setPlayOptions({ keysFilter: 'KEYS_7' });
+    session.setPlayOptions({ sort: 'LEVEL' });
+    session.restore({ folderPath: [], cursors: [0] });
+    // The root has its own choice, independent of the Library folder.
+    session.setPlayOptions({ sort: 'LEVEL' });
+    const returned = createSession({
+      policy,
+      browse: session.snapshot(),
+      playOptions: { keysFilter: 'KEYS_7', sort: 'LEVEL' },
+    });
+    returned.session.setPlayOptions({ keysFilter: 'ALL' });
+    expect(returned.session.snapshot()).toMatchObject({
+      ...all,
+      folderSorts: expect.arrayContaining([...all.folderSorts!, ['["KEYS_7","Library"]', 'LEVEL']]),
+    });
+    expect(returned.advance(1).playOptions.sort).toBe('TITLE');
+    returned.session.setPlayOptions({ keysFilter: 'KEYS_7' });
+    expect(returned.session.snapshot()).toMatchObject({ folderPath: [], list: { sort: 'LEVEL' } });
+  });
+
+  it('operates quick filters and returns to the selected chart from another category', () => {
+    const { session, advance, started } = createSession({
+      policy,
+      browse: { folderPath: ['Library'], cursors: [0, 1], focusKey: 'chart:b' },
+    });
+    const press = (
+      button:
+        | '1P-start'
+        | '1P-select'
+        | '1P-key1'
+        | '1P-key2'
+        | '1P-key3'
+        | '1P-key4'
+        | '1P-key5'
+        | '1P-key6'
+        | '1P-key7',
+    ) => {
+      const event = { ...keyEvent('Gamepad' + button, '', 0), buttons: [button] };
+      session.handleKey(event);
+      session.handleKey({ ...event, type: 'up' });
+    };
+    press('1P-start');
+    press('1P-select');
+    expect(advance(1).panel).toBe(9);
+    press('1P-key7');
+    expect(session.snapshot().folderPath[0]).not.toBe('Library');
+    press('1P-key1');
+    expect(session.snapshot().focusKey).toBe('chart:b');
+    press('1P-key3');
+    expect(session.snapshot().folderFilter?.playableOnly).toBe(true);
+    press('1P-key4');
+    expect(session.snapshot().folderFilter?.lamp).toBe('NO_PLAY');
+    press('1P-key5');
+    expect(session.snapshot().folderFilter?.djLevel).toBeDefined();
+    press('1P-key2');
+    expect(session.snapshot().folderFilter).toBeUndefined();
+    press('1P-key6');
+    expect(advance(1).playOptions.sort).not.toBe('OFF');
+    press('1P-select');
+    expect(advance(1).panel).toBeUndefined();
+    expect(started).toEqual([]);
+  });
+
   it('lists the library by category, and its records by lamp', () => {
     const records: SelectRecords = {
       chart: (chart) => (chart.id === 'a' ? ({ lamp: 'HARD' } as BestRecord) : undefined),
@@ -1207,6 +1386,125 @@ describe('the built-in screen’s categories', () => {
     expect(lr2).not.toHaveBeenCalled();
   });
 
+  it('reports offline rows in the active folder and drops the count when the filter clears', () => {
+    const remote = makeChart('Remote', 'Pack');
+    remote.availability = 'unavailable';
+    remote.unavailableReason = 'offline';
+    const local = makeChart('Local', 'Pack');
+    const { session, advance, intent } = createSession({ policy, library: makeCollection([remote, local]) });
+    session.restore({
+      folderPath: ['Library'],
+      cursors: [0, 0],
+      folderFilter: { text: '', source: 'Pack', playableOnly: true },
+    });
+    expect(advance(1).hiddenOfflineCount).toBe(1);
+    intent({ type: 'browse', command: { type: 'folder-filter', filter: undefined } });
+    expect(advance(2).hiddenOfflineCount).toBe(0);
+  });
+
+  it.each(['package', 'artist', 'team'] as const)(
+    'links a %s to the focused chart’s course and restores the filtered position',
+    (kind) => {
+      const a = makeChart('A', 'Pack');
+      const b = makeChart('B', 'Pack');
+      const other = makeChart('Other', 'Pack');
+      const origin = { kind, label: 'Pack', charts: [a, b] };
+      const grades = makeCourseFolder(
+        'Grades',
+        [other, a, b].map((chart) => makeCourse(chart.id, { stages: [{ title: 'same', chart }] })),
+      );
+      const library = {
+        ...makeCollection([a, b]),
+        categories: {
+          packages: kind === 'package' ? [origin] : [],
+          creators: kind !== 'package' ? [origin] : [],
+          courses: [grades],
+        },
+      };
+      const { session, key } = createSession({ policy, library });
+      const path = ['Added from', kind === 'package' ? 'Packages' : 'Creators', 'Pack'];
+      session.restore({
+        folderPath: path,
+        cursors: [0, 0, 0, 1],
+        focusKey: 'chart:B',
+        folderFilter: { text: '', source: 'Pack', playableOnly: true },
+      });
+      expect(session.snapshot().focusKey).toBe('chart:B');
+      expect(key('F10')).toBe(true);
+      expect(session.snapshot()).toMatchObject({ folderPath: ['Courses', 'Grades'], focusKey: 'course:B' });
+      const returned = createSession({ policy, library, browse: session.snapshot() });
+      returned.key('F10');
+      expect(returned.session.snapshot()).toMatchObject({
+        folderPath: path,
+        focusKey: 'chart:B',
+        folderFilter: { source: 'Pack' },
+      });
+    },
+  );
+
+  it.each(['', 'Beta'])('only uses visible siblings for related courses with filter "%s"', (text) => {
+    const a = makeChart('A', 'Pack');
+    const b = makeChart('Beta', 'Pack');
+    const library = {
+      ...makeCollection([a, b]),
+      categories: {
+        packages: [{ kind: 'package' as const, label: 'Pack', charts: [a, b] }],
+        courses: [
+          makeCourseFolder('Grades', [
+            makeCourse('Unknown', { stages: [{ title: 'Beta' }] }),
+            makeCourse('Related', { stages: [{ title: 'A', chart: a }] }),
+          ]),
+        ],
+      },
+    };
+    const { session, key } = createSession({ policy, library });
+    session.restore({
+      folderPath: ['Added from', 'Packages', 'Pack'],
+      cursors: [0, 0, 0, 1],
+      focusKey: 'chart:Beta',
+      folderFilter: { text, source: 'Pack', playableOnly: true },
+    });
+    expect(session.snapshot().focusKey).toBe('chart:Beta');
+    key('F10');
+    if (text) expect(session.snapshot().folderPath).toEqual(['Courses']);
+    else expect(session.snapshot().focusKey).toBe('course:Related');
+  });
+
+  it('switches between music and courses across a play', () => {
+    const library = {
+      ...makeCollection([]),
+      categories: { courses: [makeCourseFolder('Grades', [makeCourse('Dan')])] },
+    };
+    const { session, key } = createSession({ policy, library });
+    session.restore({ folderPath: ['Library'], cursors: [0, 0] });
+    session.setPlayOptions({ sort: 'TITLE' });
+    expect(key('F10')).toBe(true);
+    expect(session.snapshot().folderPath).toEqual(['Courses']);
+    session.restore({ folderPath: ['Courses', 'Grades'], cursors: [0, 0, 0] });
+    session.setPlayOptions({ sort: 'LEVEL' });
+    const returned = createSession({ policy, library, browse: session.snapshot(), playOptions: { sort: 'LEVEL' } });
+    returned.key('F10');
+    expect(returned.session.snapshot()).toMatchObject({ folderPath: ['Library'], list: { sort: 'TITLE' } });
+    returned.key('F10');
+    expect(returned.session.snapshot()).toMatchObject({ folderPath: ['Courses', 'Grades'], list: { sort: 'LEVEL' } });
+  });
+
+  it('marks a fixed course independently of its stages', () => {
+    const library = {
+      ...makeCollection([]),
+      categories: { courses: [makeCourseFolder('Grades', [makeCourse('Dan')])] },
+    };
+    const { session, key } = createSession({ policy, library });
+    session.restore({ folderPath: ['Courses', 'Grades'], cursors: [0, 0, 0] });
+    expect(key('F9')).toBe(true);
+    expect(session.snapshot().favorites?.courses).toHaveLength(1);
+    expect(session.snapshot().favorites?.charts).toEqual([]);
+    session.restore({ folderPath: ['Favorites', 'Courses'], cursors: [0, 0, 0] });
+    expect(session.focused()).toMatchObject({ kind: 'course', course: { id: 'Dan' } });
+    key('F9');
+    expect(session.snapshot().favorites?.courses).toEqual([]);
+  });
+
   it('keeps the favourites for the host and lists them at once', () => {
     const favorites = vi.fn();
     const { session, intent } = createSession({
@@ -1223,14 +1521,14 @@ describe('the built-in screen’s categories', () => {
     expect(session.focused()).toMatchObject({ kind: 'chart', chart: { id: 'b' } });
   });
 
-  /** An empty library with the Registry's offer: `starter` and `newest` charts, the newest read further. */
-  const offered = (starter: number, newest: number, reading: { starter?: boolean; newest?: boolean } = {}) => ({
+  /** An empty library with the Registry's offer: `packages` Packages and `newest` charts, the newest read further. */
+  const offered = (packages: number, newest: number, reading: { packages?: boolean; newest?: boolean } = {}) => ({
     ...makeCollection([]),
     categories: {
       explore: {
-        starter: {
-          charts: Array.from({ length: starter }, (_, i) => makeChart(`s${i}`, 'reg')),
-          loading: reading.starter,
+        packages: {
+          packages: Array.from({ length: packages }, (_, i) => ({ label: `Pack ${i}`, charts: [], moreId: `p${i}` })),
+          loading: reading.packages,
         },
         newest: {
           charts: Array.from({ length: newest }, (_, i) => makeChart(`n${i}`, 'reg')),
@@ -1241,15 +1539,31 @@ describe('the built-in screen’s categories', () => {
     },
   });
 
-  it('opens an empty library on the starter set, listed while it is read, and keeps the place as it arrives', () => {
-    const { session, advance } = createSession({ policy, library: offered(0, 0, { starter: true, newest: true }) });
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Starter' });
-    expect(focusedTitle(advance(16))).toBe('Starter');
+  it('opens an empty library on the Packages, listed while it is read, and keeps the place as it arrives', () => {
+    const { session, advance } = createSession({ policy, library: offered(0, 0, { packages: true, newest: true }) });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Packages' });
+    expect(focusedTitle(advance(16))).toBe('Packages');
     session.setLibrary(offered(3, 0, { newest: true }));
-    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Starter' });
+    expect(session.snapshot()).toMatchObject({ folderPath: ['Discover the Registry'], focusKey: 'folder:Packages' });
     // A library with charts in it opens on the root, as before.
     const { session: filled } = createSession({ policy });
     expect(filled.snapshot().folderPath).toEqual([]);
+  });
+
+  it('opens the first library on the root, unless the player has moved meanwhile', () => {
+    const empty = offered(3, 5);
+    const filled = { ...makeLibrary(), categories: empty.categories };
+    const favorites = { music: [], charts: ['b'] };
+    const { session: unmoved } = createSession({ policy, library: empty, favorites });
+    unmoved.setLibrary(filled);
+    expect(unmoved.snapshot()).toMatchObject({ folderPath: [], favorites });
+
+    const { session: moved } = createSession({ policy, library: empty });
+    const place = { folderPath: ['Discover the Registry', 'New'], focusKey: 'chart:n2' };
+    moved.restore({ ...place, cursors: [0, 1, 2] });
+    expect(moved.snapshot()).toMatchObject(place);
+    moved.setLibrary(filled);
+    expect(moved.snapshot()).toMatchObject(place);
   });
 
   it('asks the host for the next part as the cursor nears the end, once per place', () => {
@@ -1279,6 +1593,25 @@ describe('the built-in screen’s categories', () => {
     expect(session.frame(48).entries.at(-1)).toMatchObject({ folder: { kind: 'loading' } });
   });
 
+  it('asks for the charts of a Package once its folder is opened, and again when it is opened again', () => {
+    const more = vi.fn();
+    const { session, advance } = createSession({ policy, library: offered(2, 0), on: { more } });
+    advance(16);
+    expect(more).not.toHaveBeenCalled();
+    const open = () => {
+      session.restore({ folderPath: ['Discover the Registry', 'Packages', 'Pack 1'], cursors: [0, 0, 1, 0] });
+      advance(16);
+    };
+    open();
+    advance(16);
+    expect(more).toHaveBeenCalledExactlyOnceWith('p1');
+    // Its charts could not be read: opening it again asks again.
+    session.restore({ folderPath: ['Discover the Registry', 'Packages'], cursors: [0, 0, 1] });
+    advance(16);
+    open();
+    expect(more).toHaveBeenCalledTimes(2);
+  });
+
   it('carries a chart over from another family’s tree', () => {
     const { session } = createSession({
       policy,
@@ -1286,4 +1619,66 @@ describe('the built-in screen’s categories', () => {
     });
     expect(session.snapshot()).toMatchObject({ folderPath: ['Library'], focusKey: 'chart:c' });
   });
+});
+
+describe('the charts around the cursor', () => {
+  it('lists the nearest rows first and skips what is no chart', () => {
+    const entries = [
+      { kind: 'folder' as const, folder: { label: 'f', charts: [] } },
+      ...['a', 'b', 'c', 'd'].map((id) => ({ kind: 'chart' as const, chart: makeChart(id, 'pack') })),
+    ];
+    const around = (cursor: number, rows: number) => chartsAround(entries, cursor, rows).map(({ id }) => id);
+    expect(around(2, 1)).toEqual(['b', 'c', 'a']);
+    expect(around(0, 2)).toEqual(['a', 'b']);
+    expect(around(4, 9)).toEqual(['d', 'c', 'b', 'a']);
+    expect(chartsAround([], 0, 9)).toEqual([]);
+  });
+
+  it('reports them on the built-in screen when the cursor or the list changes, and not for a redraw', () => {
+    const around = vi.fn<NonNullable<SelectSessionEvents['around']>>();
+    const library = makeCollection(['a', 'b', 'c'].map((id) => makeChart(id, 'pack')));
+    const { session, advance } = createSession({ library, policy: SELECT_POLICIES['built-in'], on: { around } });
+    around.mockClear();
+    session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
+    advance(16);
+    expect(around).toHaveBeenCalledTimes(1);
+    advance(16);
+    session.setLibrary(library);
+    advance(16);
+    expect(around).toHaveBeenCalledTimes(1);
+    session.refreshRecords();
+    advance(16);
+    expect(around).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports nothing on an LR2 screen', () => {
+    const around = vi.fn();
+    const { advance } = createSession({ policy: SELECT_POLICIES.lr2, on: { around } });
+    advance(16);
+    expect(around).not.toHaveBeenCalled();
+  });
+});
+
+it('restores the last chart on re-entering Library', () => {
+  const { session, intent } = createSession({
+    policy: SELECT_POLICIES['built-in'],
+    browse: { folderPath: ['Library'], cursors: [0, 1], focusKey: 'chart:b' },
+  });
+  expect(session.snapshot().focusKey).toBe('chart:b');
+  intent({ type: 'browse', command: { type: 'close' } });
+  intent({ type: 'activate' });
+  expect(session.snapshot().folderPath).toEqual(['Library']);
+  expect(session.snapshot().focusKey).toBe('chart:b');
+});
+
+it('remembers a closed folder across sessions and follows its chart after reordering', () => {
+  const policy = SELECT_POLICIES['built-in'];
+  const first = createSession({ policy, browse: { folderPath: ['Library'], cursors: [0, 1], focusKey: 'chart:b' } });
+  first.intent({ type: 'browse', command: { type: 'close' } });
+  const browse = JSON.parse(JSON.stringify(first.session.snapshot()));
+  const library = makeCollection([makeChart('x', 'pack'), makeChart('a', 'pack'), makeChart('b', 'pack')], [], {});
+  const next = createSession({ policy, browse, library });
+  next.intent({ type: 'activate' });
+  expect(next.session.snapshot().focusKey).toBe('chart:b');
+  expect(next.session.snapshot().cursors.at(-1)).toBe(2);
 });

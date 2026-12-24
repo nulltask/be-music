@@ -11,6 +11,7 @@ import {
   type CourseStageRef,
 } from '@be-music/player-engine/course';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
+import { recentDatabase } from './library-owner.ts';
 import { RECENT_PLAYS_LIMIT, runRecentPlays } from './recent-plays.ts';
 import type { RegistryCourseStages } from './registry-course-stages.ts';
 
@@ -103,11 +104,11 @@ export interface RecentCourseStore {
 
 export const indexedDBRecentCourseStore: RecentCourseStore = {
   async readAll() {
-    if (typeof indexedDB === 'undefined') return [];
+    if (typeof indexedDB === 'undefined' || !recentDatabase()) return [];
     return parseRecentCourses(await runRecentPlays<unknown[]>('courses', 'readonly', (store) => store.getAll()));
   },
   async save(course, dropped) {
-    if (typeof indexedDB === 'undefined') return;
+    if (typeof indexedDB === 'undefined' || !recentDatabase()) return;
     await runRecentPlays('courses', 'readwrite', (store) => {
       for (const key of dropped) store.delete(key);
       return store.put(serializeRecentCourse(course), recentCourseKey(course.definition));
@@ -128,6 +129,8 @@ interface RecentCoursesDeps {
 export class RecentCourses {
   private courses: RecentCourse[] = [];
   private rows: LibraryCourse[] = [];
+  /** The rows of the courses a play link opened this session ({@link noteLinked}). */
+  private readonly linkedIds = new Set<string>();
   private readonly deps: RecentCoursesDeps;
   /** Settles once the courses kept from earlier visits are read. */
   public readonly loaded: Promise<void>;
@@ -160,6 +163,23 @@ export class RecentCourses {
   /** The courses as last matched to the library, newest first. */
   public list(): readonly LibraryCourse[] {
     return this.rows;
+  }
+
+  /**
+   * The courses a play link opened this session, as last matched to the library: the LR2 and beatoraja screens, which
+   * have no Recent, list them in the Registry folder.
+   */
+  public linked(): readonly LibraryCourse[] {
+    return this.rows.filter(({ id }) => this.linkedIds.has(id));
+  }
+
+  /** Notes the Registry Course `definition` as opened now by its link, and returns the ID of its row. */
+  public noteLinked(definition: CourseDefinition): string {
+    this.deps.stages.addCourses([definition]);
+    const id = `${RECENT_COURSE_ID_PREFIX}${recentCourseKey(definition)}`;
+    this.linkedIds.add(id);
+    this.note(resolveCourseEntry(id, definition, { bySHA256: () => undefined, byMD5: () => undefined }));
+    return id;
   }
 
   /** Matches the courses to the library's charts again and returns them. */

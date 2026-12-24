@@ -151,16 +151,24 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       reloadCharts: vi.fn(async () => {}),
       titleMissingCourseStages: vi.fn(async () => {}),
       noteRecentChart: vi.fn(),
-      noteRecentCourse: vi.fn(),
       explore: { more: vi.fn() } as unknown as SelectRouteDeps['library']['explore'],
       registrySearch: { search: vi.fn() } as unknown as SelectRouteDeps['library']['registrySearch'],
+      rivals: { more: vi.fn(() => false), focused: vi.fn() } as unknown as SelectRouteDeps['library']['rivals'],
+      unachieved: {
+        more: vi.fn(() => false),
+        focused: vi.fn(),
+      } as unknown as SelectRouteDeps['library']['unachieved'],
       tableCharts: {
         more: vi.fn(() => false),
         lookUp: vi.fn(),
         choiceOf: vi.fn(),
         choose: vi.fn(),
       } as unknown as SelectRouteDeps['library']['tableCharts'],
-      kept: { noteFavorites: vi.fn(), check: vi.fn() } as unknown as SelectRouteDeps['library']['kept'],
+      kept: {
+        noteFavorites: vi.fn(),
+        check: vi.fn(),
+        retry: vi.fn(() => false),
+      } as unknown as SelectRouteDeps['library']['kept'],
     },
     records: {
       lookupChartBestRecord: vi.fn<SelectRouteDeps['records']['lookupChartBestRecord']>(() => undefined),
@@ -222,9 +230,12 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     offerRegistryCourse: vi.fn(),
     openTableChart: vi.fn(),
     setStatus: vi.fn<SelectRouteDeps['setStatus']>(),
+    showChartLoadFailure: vi.fn<SelectRouteDeps['showChartLoadFailure']>(),
     unlockReplayOptions: vi.fn<SelectRouteDeps['unlockReplayOptions']>(),
     rememberHiSpeed: vi.fn<SelectRouteDeps['rememberHiSpeed']>(),
     showDecide: vi.fn<SelectRouteDeps['showDecide']>(async () => {}),
+    chartSummaries: { around: vi.fn(), lookup: vi.fn() },
+    scoreboardSorts: { available: () => [], wanted: vi.fn() },
     replaySlots: { exists: vi.fn(() => [false, false, false, false]), targetOf: vi.fn(() => undefined) },
     replaySlotsPanel: { showSelect: vi.fn() },
     startReplayFromSlot: vi.fn<SelectRouteDeps['startReplayFromSlot']>(() => true),
@@ -388,6 +399,17 @@ describe('SelectRoute: coming back to the select screen', () => {
     expect(lr2.options.browse).toEqual({ folderPath: ['left on built-in'] });
     expect(h.router.select).toBe(lr2);
     expect(h.router.current).toBe(lr2);
+  });
+
+  test('another family’s screen does not take a sort only the built-in screen has', async () => {
+    const h = harness();
+    h.deps.playOptions.update({ sort: 'RANK' });
+    await h.route.showSelect();
+    expect(h.made[0]!.options.playOptions!.sort).toBe('RANK');
+    h.setFamily('lr2');
+    await h.route.showSelect();
+    expect(h.made[1]!.options.playOptions!.sort).toBe('OFF');
+    expect(h.deps.guiState.sort).toBe('OFF');
   });
 
   test('a cursor kept already wins over the dropped screen’s own', async () => {
@@ -591,24 +613,39 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(h.deps.library.explore.more).toHaveBeenCalledWith('registry-newest');
   });
 
-  test('a course that can start is noted for Recent; one that misses stages is not', async () => {
-    const h = harness();
-    await h.route.showSelect();
-    const { on } = lastMade(h).options;
-    const ready = { ...course(), playable: true };
-    on.start({ kind: 'course', course: { ...ready, playable: false } }, { autoPlay: false });
-    expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
-    on.start({ kind: 'course', course: ready }, { autoPlay: false });
-    expect(h.deps.library.noteRecentCourse).toHaveBeenCalledWith(ready);
-  });
-
   test('a chart played lately that can no longer be reached says so and does not start', async () => {
     const h = harness();
     await h.route.showSelect();
     const gone = { ...chartEntry('gone'), title: 'Gone Song', availability: 'unavailable' as const };
     expect(lastMade(h).options.on.start({ kind: 'chart', chart: gone }, { autoPlay: false })).toBe(false);
-    expect(h.deps.setStatus).toHaveBeenLastCalledWith('Gone Song: can no longer be reached');
+    expect(h.deps.setStatus).toHaveBeenLastCalledWith('Gone Song: The folder it was played from is not open');
+    expect(h.deps.showChartLoadFailure).not.toHaveBeenCalled();
     expect(h.deps.library.noteRecentChart).not.toHaveBeenCalled();
+  });
+
+  test('a Registry chart that turned out gone as it was picked says why in the dialog', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const chart: LibraryChart = { ...chartEntry('gone'), availability: 'unavailable', unavailableReason: 'not-found' };
+    expect(lastMade(h).options.on.start({ kind: 'chart', chart }, { autoPlay: false })).toBe(false);
+    expect(h.deps.showChartLoadFailure).toHaveBeenCalledWith({ kind: 'not-found' });
+  });
+
+  test('a chart out of reach is tried again: it starts once it can be read, not while it is looked up', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { on } = lastMade(h).options;
+    const chart: LibraryChart = { ...chartEntry('far'), availability: 'unavailable', unavailableReason: 'unreachable' };
+    expect(on.start({ kind: 'chart', chart }, { autoPlay: false })).toBe(false);
+    expect(h.deps.library.kept.retry).toHaveBeenCalledWith(chart);
+    expect(h.deps.library.noteRecentChart).not.toHaveBeenCalled();
+    vi.mocked(h.deps.library.kept.retry).mockImplementation((row) => {
+      row.availability = 'online';
+      delete row.unavailableReason;
+      return true;
+    });
+    expect(on.start({ kind: 'chart', chart }, { autoPlay: false })).toBe(true);
+    expect(h.deps.library.noteRecentChart).toHaveBeenCalledWith(chart);
   });
 
   test('a focused course asks the library to title the stages it is missing; a chart does not', async () => {

@@ -579,7 +579,7 @@ function serializeBMSObjectLineEvents(
   }
 
   const resolution = chooseResolution(lineEvents);
-  const cells = new Array<string>(resolution).fill('00');
+  const cells = Array.from({ length: resolution }, () => '00');
   for (let eventIndex = 0; eventIndex < lineEvents.length; eventIndex += 1) {
     const { numerator, denominator } = resolveEventFraction(lineEvents[eventIndex]!);
     const scaled = Math.round((numerator * resolution) / denominator);

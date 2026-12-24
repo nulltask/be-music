@@ -17,6 +17,7 @@ import {
   resolvePlayOptions,
   resolvePlayOptionValue,
   SHUTTER_DEFAULT,
+  SORT_CYCLE,
 } from './choices.ts';
 import { DEFAULT_HISPEED, HISPEED_MAX, HISPEED_MIN } from './hi-speed.ts';
 import type { PlayOptions } from './options.ts';
@@ -68,6 +69,9 @@ describe('resolvePlayOptionValue', () => {
     expect(resolvePlayOptionValue('gauge1P', undefined)).toBeUndefined();
     // beatoraja's own sorts and key modes are not on the LR2 buttons a skin cycles.
     expect(resolvePlayOptionValue('sort', 'ARTIST')).toBeUndefined();
+    // The built-in screen's own, which LR2's cycle leaves out.
+    expect(resolvePlayOptionValue('sort', 'RANK')).toBe('RANK');
+    expect(SORT_CYCLE).toEqual(['OFF', 'LEVEL', 'TITLE', 'CLEAR']);
   });
 
   test('reads the automatic judge-timing modes, and the boolean stored before them', () => {
@@ -537,4 +541,13 @@ describe('source-qualified gauge picks (ADR 0019, #1171)', () => {
     // A value that is no gauge pick falls back too.
     expect(keepGaugePick('lr2:EX-HARD' as 'lr2:HARD', 'lr2')).toBe('GROOVE');
   });
+});
+
+test('accepts keyboard filters without changing the LR2 cycle', () => {
+  for (const filter of ['KEYS_24', 'KEYS_48', 'KEYS_1', 'KEYS_6', 'KEYS_70'])
+    expect(resolvePlayOptionValue('keysFilter', filter)).toBe(filter);
+  for (const invalid of ['KEYS_0', 'KEYS_71', 'KEYS_01', 'KEYS_6.5'])
+    expect(resolvePlayOptionValue('keysFilter', invalid)).toBeUndefined();
+  expect(resolvePlayOptionValue('keysFilter', 'KEYS_99')).toBeUndefined();
+  expect(cyclePlayOptionValue('keysFilter', 'KEYS_9', 1)).toBe('ALL');
 });

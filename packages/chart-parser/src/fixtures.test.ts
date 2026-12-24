@@ -418,7 +418,7 @@ describe('test/fixtures corpus', () => {
     // Sixteen slots at one BPM are sixteen sounds: six quarter notes, two half notes, four eighth notes, four drums.
     expect(plan.renders).toHaveLength(16);
     const drums = plan.renders.filter((render) => render.definition.drum);
-    expect(drums.map((render) => render.definition.note).sort()).toEqual([36, 38, 42, 49]);
+    expect(drums.map((render) => render.definition.note).sort((a, b) => a - b)).toEqual([36, 38, 42, 49]);
     expect(drums.every((render) => render.definition.gate === undefined)).toBe(true);
     // The drum kit is BGM: object data with spaces in it still places a hit on every beat.
     const kicks = resolved.sampleTriggers.filter((trigger) => trigger.sampleKey === 'D1');

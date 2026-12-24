@@ -188,21 +188,29 @@ export function registryOpenAPI(origin: string) {
           },
         },
       },
-      '/v0/discover/starter': {
+      '/v0/discover/packages': {
         get: {
-          summary: 'List the Packages offered as a starter set, in order',
+          summary: 'List the public Packages with their catalogs, newest first',
+          parameters: [query('cursor'), query('limit', { type: 'integer', minimum: 1, maximum: 100 })],
           responses: {
-            '200': success('Starter Packages', {
+            '200': success('Packages page', {
               type: 'object',
-              required: ['packages'],
+              required: ['items', 'nextCursor'],
               properties: {
-                packages: array({
+                items: array({
                   type: 'object',
-                  required: ['id', 'name', 'catalogURL'],
-                  properties: { id: uuid, name: text, catalogURL: text },
+                  required: ['id', 'title', 'owner', 'catalogURL'],
+                  properties: {
+                    id: uuid,
+                    title: text,
+                    owner: { type: 'object', required: ['name'], properties: { name: text } },
+                    catalogURL: text,
+                  },
                 }),
+                nextCursor: { type: ['string', 'null'] },
               },
             }),
+            '400': problem('Invalid query'),
           },
         },
       },

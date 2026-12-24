@@ -169,13 +169,13 @@ export const PLAYER_APP_TEMPLATE = html`
             Sound in silent mode: Safari / iOS only (\`navigator.audioSession\`),
             so hidden until \`mountStartSilentModeOption\`
             (silent-mode-playback.ts) fills the label and note in the
-            browser's language and shows it. The checkbox is the Debug
+            player's language and shows it. The checkbox is the Debug
             Menu's "Play in silent mode" setting.
           -->
             <section class="start-audio" id="start-silent-mode" aria-label=${localized('sound')} hidden>
               <label class="start-check">
                 <input class="input" type="checkbox" id="start-silent-mode-input" checked />
-                <span data-silent-mode-label>Play in silent mode</span>
+                <span data-silent-mode-label></span>
               </label>
               <p class="start-audio-note" data-silent-mode-note></p>
             </section>
@@ -483,6 +483,17 @@ export const PLAYER_APP_TEMPLATE = html`
           <div class="loading-label" id="loading-label"></div>
           <div class="progress loading-bar"><span class="loading-bar-fill" id="loading-bar-fill"></span></div>
           <div class="loading-counter" id="loading-counter"></div>
+          <button
+            class="btn self-center"
+            data-size="sm"
+            data-variant="outline"
+            id="loading-cancel"
+            data-be-music-gamepad
+            type="button"
+            hidden
+          >
+            ${localized(() => playerText().shell.cancel)}
+          </button>
         </div>
       </div>
       <!--

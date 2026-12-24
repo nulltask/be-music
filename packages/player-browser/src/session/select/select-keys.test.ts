@@ -249,3 +249,14 @@ describe('resolveSelectKeyAction on beatoraja’s extra keys', () => {
     expect(resolveSelectKeyAction(down('Digit8', '8'), LIST, 'lr2')).toBeUndefined();
   });
 });
+
+it('reserves two white keys on the built-in pad only and respects open option panels', () => {
+  const state = { panel: undefined, readTextOpen: false, categories: true };
+  const third = { ...down('Gamepad1P-key3'), buttons: ['1P-key3'] as const };
+  const fifth = { ...down('Gamepad1P-key5'), buttons: ['1P-key5'] as const };
+  expect(resolveSelectKeyAction(third, state)).toEqual({ type: 'favorite', list: 'charts' });
+  expect(resolveSelectKeyAction(fifth, state)).toEqual({ type: 'toggle-courses' });
+  expect(resolveSelectKeyAction(fifth, { ...state, categories: false })).toEqual({ type: 'activate' });
+  expect(resolveSelectKeyAction(third, { ...state, panel: 1 })).toMatchObject({ type: 'play-option' });
+  expect(resolveSelectKeyAction({ ...third, code: 'KeyX' }, state)).toEqual({ type: 'activate' });
+});

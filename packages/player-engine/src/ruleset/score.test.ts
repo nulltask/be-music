@@ -5,6 +5,7 @@ import {
   _____RANK_LABELS,
   resolveDisplayedPoor,
   resolve____RankIndexFromScore,
+  resolveNext____Rank,
   resolve____RankLabel,
   resolveLR2MoneyScore,
 } from './vocabulary.ts';
@@ -39,6 +40,24 @@ describe('the score vocabulary', () => {
     expect(resolve____RankIndexFromScore({ total: 100, exScore: 177 })).toBe(1);
     expect(resolve____RankIndexFromScore({ total: 100, exScore: 0 })).toBe(_____RANK_LABELS.indexOf('F'));
     expect(resolve____RankIndexFromScore({ total: 0, exScore: 0 })).toBeUndefined();
+  });
+
+  test('tells the next rank and the EX score points short of it', () => {
+    expect(resolveNext____Rank(177, 100)).toEqual({ rank: 'AAA', points: 1 });
+    expect(resolveNext____Rank(0, 100)).toEqual({ rank: 'E', points: 45 });
+    expect(resolveNext____Rank(178, 100)).toBeUndefined();
+    expect(resolveNext____Rank(0, 0)).toBeUndefined();
+    // The points always land on the first score of that rank, on exact ninths (900 notes) too.
+    for (const total of [1, 7, 100, 900, 1234]) {
+      for (let exScore = 0; exScore < total * 2; exScore += 1) {
+        const next = resolveNext____Rank(exScore, total);
+        if (next === undefined) continue;
+        expect(_____RANK_LABELS.indexOf(next.rank)).toBeLessThan(resolve____RankIndexFromScore({ total, exScore })!);
+        expect(resolve____RankIndexFromScore({ total, exScore: exScore + next.points - 1 })).toBe(
+          resolve____RankIndexFromScore({ total, exScore }),
+        );
+      }
+    }
   });
 
   test("LR2's money score is (4PG + 2GR + GD) x 50000 / notes, capped at 200000", () => {

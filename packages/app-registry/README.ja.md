@@ -63,7 +63,7 @@ scan は Worker または Workflow の中で動き、まだ Container は使い�
 - `POST /v0/releases/:id/yank` はリリースを取り下げます。manifest とファイルは 410 を返し、別のリリースを公開するまで Distribution の最新はなくなります。
 - `GET /v0/distributions/:id` は最新のリリースと履歴を返します。`GET /v0/distributions/:id/releases/:revision/manifest` は変更されない manifest を、その digest を ETag にして返します。非公開のリリースは Publisher の作者にだけ見せます。
 - `GET /releases/:releaseId/files/:sha256` と `/releases/:releaseId/bemuse/…` は、公開されたリリースのファイルを返します。返すのは manifest に載った blob だけで、HEAD、バイト範囲（206 と 416）、`If-None-Match`、CORS `*`、60 秒のキャッシュに対応します。リリースの状態はリクエストのたびに確かめます。`USER_CONTENT_DOMAIN`（`.env.cloudflare`）を設定すると、サービスとは別の登録可能ドメイン（`USER_CONTENT_ORIGIN`）で返します。そのホストはほかには何も返さず、Registry のホストはこれらを返さなくなります。本番では設定してください。設定しなければ Registry のホストが返します。
-- `GET /v0/charts/resolve?sha256=|md5=|fingerprint=` は、その譜面を配信する公開リリースを新しい順にすべて返します。`GET /v0/tracks?q=&cursor=&limit=` は公開された曲を、タイトル、アーティスト、ジャンルの部分一致（NFKC、大文字小文字を区別しない）で検索します。カーソルは公開日時とリリース ID です。`GET /v0/tracks/:id` は公開された曲とその譜面を返します。Be-Music Play の「Registry を探す」フォルダ向けに、`GET /v0/discover/new?cursor=&limit=` は新しい公開リリースを譜面の概要付きのカタログのエントリーとして返し、`GET /v0/discover/starter` は `STARTER_PACKAGES`（スラッグか ID をカンマか空白で区切る。プレビューは `bmssp-2021`）に並べたスターターのパッケージをその順に返します。公開されていないパッケージは除きます。
+- `GET /v0/charts/resolve?sha256=|md5=|fingerprint=` は、その譜面を配信する公開リリースを新しい順にすべて返します。`GET /v0/tracks?q=&cursor=&limit=` は公開された曲を、タイトル、アーティスト、ジャンルの部分一致（NFKC、大文字小文字を区別しない）で検索します。カーソルは公開日時とリリース ID です。`GET /v0/tracks/:id` は公開された曲とその譜面を返します。Be-Music Play の「Registry を探す」フォルダ向けに、`GET /v0/discover/new?cursor=&limit=` は新しい公開リリースを譜面の概要付きのカタログのエントリーとして返し、`GET /v0/discover/packages?cursor=&limit=` は公開パッケージを新しい順に、それぞれのカタログ URL 付きで返します。どちらも検索の回数制限の対象外です。
 - `POST /v0/reports` は、そのアカウントが見られるリリースについて通報します。本文は R2 に保存し、D1 には参照だけを残します。権利侵害の通報には通報者の `contact` が必要で、受け付けた時点でリリースを止めます。モデレーターが判断するまで、配信もカタログへの掲載もしません（仕様の §10.1）。
 
 カタログ、モデレーション、後片付けです（仕様の §3.6、§6.2、§8、§10）。
@@ -91,6 +91,7 @@ Package と購読です（仕様の §3.4、§3.5、§7）。
 - 「管理する」では、クリエイターを選んで楽曲（`/studio/tracks`）、パッケージ（`/studio/packages`）、コース（`/studio/courses`）、難易度表（`/studio/tables`）を作成・編集できます。`/tables` は `/difficulty-tables` へ移動します。`/packages/:id/edit` では、基本情報の編集、Publisher 自身のリリースや ID を指定したリリースの追加、エントリーの並べ替えと削除、Edition の公開、Package の取り下げができます。下書きのエントリーは Be-Music Play の埋め込みで再生できます。埋め込みの枠は `/packages/:id/preview-embed` を読み、そこが `/preview/packages/:token/catalog.json`（次の Edition が並べるエントリーのカタログ）への 1 時間有効なリンクに署名して、埋め込みへリダイレクトします。下書きが変わると、そのリンクは止まります（410）。作品の作者が Registry を使っていないときのために、Package の所有者の名義でその Package 向けの登録を始められます（`POST /packages/:id/drafts`、または `POST /v0/drafts` の `packageId`）。進行中の登録はこのページに並びます。登録の下書きのページからは Package に戻れ、公開したリリースは、Package が収録できるものならエントリーの末尾に加わります。
 - `/artists/:slug`、`/teams/:slug`、`/packages/:slug` は公開ページです。いま公開しているもの、楽曲ごとの「プレイ」リンク（リリースを Be-Music Play の選曲画面で開く `https://play…/?release=<リリース ID>&from=…`）、カタログの URL（Package のページは、全エントリーを Be-Music Play の埋め込み `https://play…/embed/?catalog=<カタログの URL>` で表示し、コピー用の iframe のコードも示します）、`https://play…/library/add?type=…&id=…` への「ライブラリに追加」リンクを表示します。このリンクはプレイヤーの確認画面を開くだけで、ログインしていなければそこでログインを求めます。すでにライブラリにあるアカウントには、ボタンを「ライブラリにあります」にして理由を示します（`src/library/contains.ts`）。アーティストのページには自己紹介とリンクも表示し、`/artists/:id` からもこのページに移動します。
 - `/artists/:slug/tracks/:trackId`（チームの楽曲は `/teams/:slug/tracks/:trackId`）は楽曲のページです。譜面のモード、レベル、BPM、ファイル、MD5 と、テストプレイのボタン、ライブラリに追加するボタンを表示します。`/tracks/:id` からもこのページに移動でき、この URL は Publisher のハンドルが変わっても変わりません。`/artists/:slug/tracks` は、楽曲が並ぶアーティストのページへ移動します。
+- ヘッダーの言語メニューが付ける `?lang=en` と `?lang=ja` は、そのページの言語を選びます。選んだ言語は cookie（`be-music-lang`）に残り、次のページからも使います。
 - 公開済みのリリースの draft ページでは、所有者がすべての公開 Package への掲載を許可したり、やめたりできます。
 
 プレイヤーは Scoreboard を通じて Account のサブスクリプションを扱います。`RegistryLibrary` エントリポイント（`src/library/entrypoint.ts`）が、Scoreboard がサインインさせた Account について、同じサブスクリプション操作を service binding で提供します。このエントリポイントは、譜面やコースの公開先と、取り込むべき難易度表も Scoreboard に伝え、その表のファイルを返します（[ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.ja.md)）。逆に、楽曲ページは各譜面の Scoreboard のランキングとプレイ人数を、コースページはコースのランキングを示し、ドラフトのページは Scoreboard の同じ作品の Track を候補として表示します。作品は 1 時間ごとの処理で記録します（`src/scoreboard/`）。Scoreboard へのリンクには `SCOREBOARD_ORIGIN` を使います。Accounts は Scoreboard 向けにしかトークンを発行しないため、プレイヤーが Account として Registry API を呼ぶことはありません。
@@ -101,7 +102,7 @@ Package と購読です（仕様の §3.4、§3.5、§7）。
 - `POST /v0/courses/:id/publish` は、各ステージの譜面 fingerprint をハッシュで探します。まず公開済みで非公開でないリリースの chart revision と、コースや表のために特定した譜面ファイルを、次に `SCOREBOARD` binding（`ScoreboardCharts` エントリポイント）を通じて Scoreboard のファイルハッシュの別名を探します。譜面が見つからないステージや、ハッシュが別々の譜面を指すステージがあると、コースは draft のままです（409 `chart-not-found`）。レーンオプションの制約がない段位認定も同様です（409 `invalid-course`）。公開のたびに、Scoreboard と同じコース fingerprint（`bmcourse0:…`）を持つ変わらないリビジョンができます。ノンストップのコースは、LR2 の配置での fingerprint も返します。
 - `GET /v0/courses?q=&fingerprint=&cursor=` は、公開コースをスラッグと名前、またはコース fingerprint で検索し、`GET /v0/courses/:id` は 1 件を返します。`GET /v0/courses/:id/export?format=lr2crs|beatoraja` は、最新のリビジョンを Be-Music Play が読み戻せる形で書き出します。LR2 には全ステージの MD5 が必要で、beatoraja にはノンストップのコースがありません。`POST /v0/courses/:id/yank` はコースを取り下げます。
 - `POST /v0/chart-identities` は、Registry にない譜面ファイル（multipart の `files`、32 個まで）を受け取り、それぞれの SHA-256、MD5、譜面 fingerprint、タイトル、アーティストを返して記録します。ファイルそのものやほかの内容は残しません。譜面として読めないファイルがあれば、リクエスト全体を断ります（422）。
-- `/courses` は公開コースの一覧で、アカウント自身のコースと作成フォームも表示します。`/courses/:id/edit` は編集と公開で、譜面ファイルからステージを追加でき、draft のままになった理由も表示します。`/courses/:slug` は公開ページで、ステージ、fingerprint、エクスポート、「Be-Music Play に追加」リンクを表示します。
+- `/courses` は公開コースの一覧で、アカウント自身のコースと作成フォームも表示します。`/courses/:id/edit` は編集と公開で、譜面ファイルからステージを追加でき、draft のままになった理由も表示します。`/courses/:slug` は公開ページで、ステージ、fingerprint、エクスポートのほか、ライブラリに追加せずに選曲画面でコースを開く「Be-Music Play でプレイ」リンク（`https://play…/?course=<コース ID>`）と、「コースを追加」リンクを表示します。一覧のコースの行にも、この 2 つのリンクがあります。
 
 難易度表です（仕様の §3.7、§7）。
 
@@ -109,6 +110,12 @@ Package と購読です（仕様の §3.4、§3.5、§7）。
 - `POST /v0/tables/:id/publish` は、リビジョンの `header.json` と `data.json` を R2 に書き、リビジョンを記録します。URL のないリリースの譜面には、その曲のページへのリンクが付きます。`/tables/{slug}/` は最新のリビジョンを、サインインなしで CORS 付きで配信します。`<meta name="bmstable" content="header.json">` を持ち、譜面をレベルごとに並べて「Be-Music Play に追加」リンクを置く HTML ページ、`header.json`（`name`、`symbol`、`data_url`、`level_order`、`course`）、`data.json` です。リリースが取り下げ、保留、限定公開、非公開になった譜面は、配信するデータからすぐ外れ、次の公開では受け付けません。`GET /v0/courses/:id` と `GET /v0/tables/:id` は CORS `*` で答えるので、プレイヤーは資格情報なしで公開されたコースや難易度表を読めます。
 - `GET /v0/tables?q=&cursor=` は公開されている表を検索し、`GET /v0/tables/:id` は 1 件を返します。`GET /v0/tables/:id/revisions` はすべての公開を一覧し、`…/revisions/:revision/data.json` は以前のリビジョンを返します。`POST /v0/tables/:id/yank` は表を取り下げます。
 - `/difficulty-tables` は公開されている表の一覧で、それぞれ `/tables/{slug}/` へリンクし、アカウント自身の表と作成フォームも表示します。`/tables/:id/edit` では、譜面をタブ区切りの行で編集し、リリースの譜面すべてや譜面ファイルの譜面を 1 つのレベルに追加し、表を公開し、リビジョンを確認できます。
+
+## Discover の掲載設定
+
+デプロイ時に、環境変数 DISCOVERY_EVENT_PACKAGES にイベントに関連する公開パッケージの ID をカンマで区切って指定します。掲載をやめるには設定を空にして再デプロイします。データベースの変更は不要です。
+
+Registry の更新前に D1 マイグレーション 0021 を適用します。新着とパッケージの一覧には別々の世代があります。次ページの取得には nextCursor をそのまま渡します。世代が変わった場合や旧形式のカーソルを渡した場合は HTTP 409 が返るため、先頭から更新します。旧版に戻す場合は追加したテーブルとトリガーを残せます。
 
 ## 準備
 

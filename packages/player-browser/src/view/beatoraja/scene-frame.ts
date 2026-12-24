@@ -52,12 +52,13 @@ interface BeatorajaStageView {
   readonly container: Container;
 }
 
-const SONG_TEXTS = new WeakMap<LibraryChart, BeatorajaChartTextInput>();
+const SONG_TEXTS = new WeakMap<LibraryChart, { chart: LibraryChart['chart']; text: BeatorajaChartTextInput }>();
 
-/** What a beatoraja skin's song texts read of a library chart (its sub-artist read off the chart once). */
+/** What a beatoraja skin's song texts read of a library chart (read once for each parsed chart its entry takes). */
 export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): BeatorajaChartTextInput | undefined {
   if (chartEntry === undefined) return undefined;
-  let text = SONG_TEXTS.get(chartEntry);
+  const kept = SONG_TEXTS.get(chartEntry);
+  let text = kept?.chart === chartEntry.chart ? kept.text : undefined;
   if (text === undefined) {
     text = {
       title: chartEntry.title,
@@ -67,7 +68,7 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
       subartist: extractChartSubartist(chartEntry.chart),
       directory: chartEntry.directoryLabel,
     };
-    SONG_TEXTS.set(chartEntry, text);
+    SONG_TEXTS.set(chartEntry, { chart: chartEntry.chart, text });
   }
   return text;
 }

@@ -230,9 +230,9 @@ describe('stored Bemuse servers', () => {
     expect(parseStoredBemuseServerURLs('{')).toEqual([]);
     expect(
       parseStoredBemuseServerURLs(
-        JSON.stringify(['https://a.example/server', 'https://a.example/server/index.json', 'nope', 3]),
+        JSON.stringify(['https://a.example.com/server', 'https://a.example.com/server/index.json', 'nope', 3]),
       ),
-    ).toEqual(['https://a.example/server/index.json']);
+    ).toEqual(['https://a.example.com/server/index.json']);
   });
 
   test('readStoredBemuseServerURLs starts with the default servers until the list is changed', () => {
@@ -253,16 +253,16 @@ describe('stored Bemuse servers', () => {
 
   test('storeBemuseServerURLs round-trips through storage', () => {
     const storage = memoryStorage();
-    expect(storeBemuseServerURLs(['https://a.example/s', 'https://b.example/'], storage)).toEqual([
-      'https://a.example/s/index.json',
-      'https://b.example/index.json',
+    expect(storeBemuseServerURLs(['https://a.example.com/s', 'https://b.example.com/'], storage)).toEqual([
+      'https://a.example.com/s/index.json',
+      'https://b.example.com/index.json',
     ]);
     expect(storage.getItem(BEMUSE_SERVER_URLS_STORAGE_KEY)).toBe(
-      JSON.stringify(['https://a.example/s/index.json', 'https://b.example/index.json']),
+      JSON.stringify(['https://a.example.com/s/index.json', 'https://b.example.com/index.json']),
     );
     expect(readStoredBemuseServerURLs(storage)).toEqual([
-      'https://a.example/s/index.json',
-      'https://b.example/index.json',
+      'https://a.example.com/s/index.json',
+      'https://b.example.com/index.json',
     ]);
   });
 
@@ -444,4 +444,17 @@ describe('index extras Be-Music keeps', () => {
     ).tracks;
     expect(bemuseTrackVersionJSON(otherMD5!)).not.toBe(bemuseTrackVersionJSON(withoutExtras!));
   });
+});
+
+test.each([
+  'http://music.example.com',
+  'https://localhost',
+  'https://user@music.example.com',
+  'https://music.example.com/?token=unused',
+])('keeps non-public Bemuse URLs out of settings (%s)', (url) => {
+  expect(bemuseServerIndexURL(url)).toBeUndefined();
+  const storage = memoryStorage();
+  expect(storeBemuseServerURLs([url], storage)).toEqual([]);
+  expect(readStoredBemuseServerURLs(storage)).toEqual([]);
+  expect(parseStoredBemuseServerURLs(JSON.stringify([url]), DEFAULT_BEMUSE_SERVER_URLS)).toEqual([]);
 });

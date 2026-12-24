@@ -1,5 +1,6 @@
+import type { PixiSelectFrame } from '../pixi-kit/index.ts';
 import type { LibraryEntry } from '@be-music/player-skin-sdk';
-import type { Container, Graphics } from 'pixi.js';
+import { type Container, Graphics } from 'pixi.js';
 import { addSynesthesiaText } from './figures.ts';
 import { SYN_DISPLAY_FONT, SYN_MIST, SYN_WHITE } from './style.ts';
 
@@ -10,25 +11,54 @@ const COURSE_MARKS = {
 };
 
 /**
- * How a chart outside the library is played, in words as well as colour (the select list spec, §8.1): a Registry chart
- * tried, a difficulty table's chart to pick a release for, one being looked up, one found nowhere, and a chart played
- * lately that can no longer be reached.
+ * Whether a chart that is not a file at hand can be played, in words as well as colour (the select list spec, §8.1): one
+ * of the library's read online, a Registry chart tried, a difficulty table's chart to pick a release for, one being
+ * looked up, one found nowhere, one out of reach, and one this player does not support.
  */
 const AVAILABILITY_MARKS = {
+  online: { label: 'ONLINE', color: 0x83dff0, width: 50 },
   trial: { label: 'TRIAL', color: 0x9be2cb, width: 46 },
   candidates: { label: 'PICK', color: 0xffbc80, width: 40 },
   looking: { label: 'LOOKING', color: 0xb9c3d6, width: 58 },
   unresolved: { label: 'NOT FOUND', color: 0xff9b9b, width: 71 },
   unavailable: { label: 'UNAVAILABLE', color: 0xff9b9b, width: 84 },
+  unsupported: { label: 'NOT SUPPORTED', color: 0xff9b9b, width: 97 },
 };
 
-export function drawSelectEntryIcon(
-  row: Graphics,
-  entry: Exclude<LibraryEntry, { kind: 'chart' }>,
-  x: number,
-  y: number,
-): void {
-  const style = { color: SYN_MIST, width: 1.3, cap: 'round', join: 'round' } as const;
+const style = { color: SYN_MIST, width: 1.3, cap: 'round', join: 'round' } as const;
+
+export class SelectEntryIcons {
+  private readonly loaders: Graphics[] = [];
+
+  reset(): void {
+    this.loaders.length = 0;
+  }
+
+  tick(nowMs: number, effects: PixiSelectFrame['effects']): void {
+    if (!this.loaders.length) return;
+    const period = effects === 'reduced' ? 2000 : 1000;
+    const angle = effects === 'off' ? 0 : ((nowMs % period) / period) * Math.PI * 2;
+    for (const loader of this.loaders) loader.rotation = angle;
+  }
+
+  draw(layer: Container, row: Graphics, entry: Exclude<LibraryEntry, { kind: 'chart' }>, x: number, y: number): void {
+    if (entry.kind === 'folder' && entry.folder.kind === 'loading') {
+      // Only the ring turns. Keep its origin at the center so the row and its label stay still.
+      const loader = new Graphics()
+        .moveTo(6, 0)
+        .arc(0, 0, 6, 0, Math.PI * 1.6)
+        .stroke(style);
+      loader.position.set(x, y);
+      loader.alpha = row.alpha;
+      layer.addChild(loader);
+      this.loaders.push(loader);
+      return;
+    }
+    drawStaticIcon(row, entry, x, y);
+  }
+}
+
+function drawStaticIcon(row: Graphics, entry: Exclude<LibraryEntry, { kind: 'chart' }>, x: number, y: number): void {
   if (entry.kind === 'course') {
     row
       .moveTo(x - 4, y + 6)
@@ -90,13 +120,6 @@ export function drawSelectEntryIcon(
     row
       .moveTo(x - 6, y)
       .lineTo(x + 6, y)
-      .stroke(style);
-  } else if (entry.folder.kind === 'loading') {
-    // The bar listed while more of a folder is read: an open ring, as the Registry draws a loader (Lucide's
-    // loader-circle).
-    row
-      .moveTo(x + 6, y)
-      .arc(x, y, 6, 0, Math.PI * 1.6)
       .stroke(style);
   } else if (entry.folder.kind === 'difficulty-table') {
     row.roundRect(x - 6, y - 5, 12, 10, 1).stroke(style);
