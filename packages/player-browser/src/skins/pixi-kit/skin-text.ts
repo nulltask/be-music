@@ -3,7 +3,7 @@ import { DEFAULT_TEXT_FONT, layoutTabularRun } from '@be-music/player-skin-sdk';
 import { measureGlyph, rememberStyle } from './hud-text.ts';
 import { fitTextToWidth } from './marquee.ts';
 import { textResolution } from './resolution.ts';
-import { alignCapCenter } from './text-metrics.ts';
+import { alignCapCenter, keepPerFace } from './text-metrics.ts';
 
 export interface SkinTextOptions {
   size?: number;
@@ -90,7 +90,7 @@ export function addSkinNumber(
   return group;
 }
 
-const SKIN_TEXT_STYLES = new Map<string, TextStyle>();
+const SKIN_TEXT_STYLES = keepPerFace(new Map<string, TextStyle>());
 
 /**
  * The shared `TextStyle` for `options`. Pixi keys a text's texture by its style *instance*, so screens rebuilt every

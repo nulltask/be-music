@@ -16,6 +16,7 @@ import { drawFreeZoneBand } from './free-zone-band.ts';
 import { ChildPool, LaggedDisposer } from './pools.ts';
 import { setTextResolution } from './resolution.ts';
 import { collectHitAreas, type PixiHitArea } from './skin-text.ts';
+import { skinFontRevision } from './text-metrics.ts';
 import type { PixiDecideSkin, PixiSelectFrame, PixiSelectRenderer, PixiSkinDefinition } from './types.ts';
 
 /** LR2's opacity for a dropped long note (`0x80` of `0xff`). */
@@ -350,6 +351,8 @@ class SelectScreen {
   private revision = -1;
   /** `frame.listScroll` the layer was last built with: a drag moves it every frame without moving the revision. */
   private listScroll = 0;
+  /** {@link skinFontRevision} the layer was last built with. */
+  private fonts = 0;
   private needsFrame = false;
   private hits: PixiHitArea[] = [];
 
@@ -359,12 +362,15 @@ class SelectScreen {
   }
 
   build(frame: BeMusicSelectFrame): Container {
+    const fonts = skinFontRevision();
     if (
+      fonts !== this.fonts ||
       frame.revision !== this.revision ||
       frame.listScroll !== this.listScroll ||
       this.needsFrame ||
       frame.launchAt !== undefined
     ) {
+      this.fonts = fonts;
       this.revision = frame.revision;
       this.listScroll = frame.listScroll;
       this.disposer.cycle(this.layer);
