@@ -59,7 +59,11 @@ const MODE_HINT_KEY_MODES: ReadonlyArray<readonly [string, KeyMode]> = [
   ['5k', 5],
 ];
 
-const PLAY_VARIANT_KEY_MODES: Readonly<Record<ChartPlayVariant, KeyMode>> = {
+const GENERIC_VARIANT_PREFIX = 'generic-';
+
+type GenericPlayVariant = Extract<ChartPlayVariant, `${typeof GENERIC_VARIANT_PREFIX}${number}`>;
+
+const PLAY_VARIANT_KEY_MODES: Readonly<Record<Exclude<ChartPlayVariant, GenericPlayVariant>, KeyMode>> = {
   '5': 5,
   '7': 7,
   '9': 9,
@@ -68,6 +72,10 @@ const PLAY_VARIANT_KEY_MODES: Readonly<Record<ChartPlayVariant, KeyMode>> = {
   '24': 24,
   '48': 48,
 };
+
+function isGenericPlayVariant(variant: ChartPlayVariant): variant is GenericPlayVariant {
+  return variant.startsWith(GENERIC_VARIANT_PREFIX);
+}
 
 /**
  * The key mode a library chart is listed under: the one a bmson chart's `mode_hint` names (`beat-7k`, `popn-9k`, …),
@@ -81,5 +89,9 @@ export function resolveLibraryChartKeyMode(entry: LibraryChart): KeyMode {
   for (const [needle, keyMode] of MODE_HINT_KEY_MODES) {
     if (hint.includes(needle)) return keyMode;
   }
-  return PLAY_VARIANT_KEY_MODES[resolveLibraryChartPlayVariant(entry)];
+  const variant = resolveLibraryChartPlayVariant(entry);
+  // A declared `#4K` / `#6K` / `#8K` BMS keyboard is a generic variant without a `mode_hint`.
+  return isGenericPlayVariant(variant)
+    ? Number(variant.slice(GENERIC_VARIANT_PREFIX.length))
+    : PLAY_VARIANT_KEY_MODES[variant];
 }
