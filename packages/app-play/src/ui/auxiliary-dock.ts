@@ -112,8 +112,8 @@ export function setAuxiliaryDockScreen(screen: AuxiliaryDockScreen, root?: Paren
 }
 
 /**
- * Lets the select skin reserve the strip below the stage for the dock (Synesthesia, whose own controls run along the
- * bottom of its stage). The reservation belongs to the screen, so opening or closing a panel never moves the stage.
+ * Lets the select skin reserve the strip below the stage for the dock (Synesthesia and Chromesthesia, whose own
+ * controls run along the bottom of their stage). The reservation belongs to the screen, so opening or closing a panel never moves the stage.
  */
 export function setAuxiliaryDockBelowStage(below: boolean, root?: ParentNode): void {
   dock(root)?.toggleAttribute('data-below-stage', below);

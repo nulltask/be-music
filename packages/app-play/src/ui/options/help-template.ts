@@ -568,7 +568,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
             play.
           </dd>
           <dt>Built-in skin</dt>
-          <dd>(Built-in tab) The built-in skin: Synesthesia, Plain or Native.</dd>
+          <dd>(Built-in tab) The built-in skin: Synesthesia, Chromesthesia, Plain or Native.</dd>
           <dt>Skin effects</dt>
           <dd>(Built-in tab) How much animation the built-in skins draw: Full, Reduced or Off.</dd>
           <dt>Skin settings</dt>

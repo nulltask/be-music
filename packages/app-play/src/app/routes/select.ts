@@ -294,8 +294,10 @@ export class SelectRoute {
         : undefined;
     const kit: SelectSceneKit =
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
-    // Synesthesia's own controls run along the bottom of its stage, so its screen keeps the dock below the stage.
-    setAuxiliaryDockBelowStage(kit.family === 'built-in' && kit.skin.id === 'synesthesia');
+    // These skins' own controls run along the bottom of their stage, so their screens keep the dock below the stage.
+    setAuxiliaryDockBelowStage(
+      kit.family === 'built-in' && (kit.skin.id === 'synesthesia' || kit.skin.id === 'chromesthesia'),
+    );
     // The panels that act on the bar under the cursor: its replay slots, adding a Registry chart to the library, and
     // updating or removing a Registry course.
     const showReplaySlots = (entry: LibraryEntry | undefined): void => {

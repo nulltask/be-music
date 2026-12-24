@@ -541,7 +541,7 @@ export const OPTIONS_HELP_JA = html`
           内蔵、LR2、beatoraja のどのスキンで描くか。読み込んでいなければドロップを求めます。プレイ中にも変えられます。
         </dd>
         <dt>Built-in skin</dt>
-        <dd>(Built-in タブ) 使う内蔵スキン。Synesthesia、Plain、Native。</dd>
+        <dd>(Built-in タブ) 使う内蔵スキン。Synesthesia、Chromesthesia、Plain、Native。</dd>
         <dt>Skin effects</dt>
         <dd>(Built-in タブ) 内蔵スキンの演出の量。Full、Reduced、Off。</dd>
         <dt>Skin settings</dt>
