@@ -152,26 +152,6 @@ export function renderChromesthesiaMine({ graphics, kind, x, w, y, nowMs, whiteL
 
 /** How opaque an LN's tail is: the end of the note, but not a thing to hit. */
 const LN_TAIL_ALPHA = 0.45;
-/** The body of a long note: a flat sheet of its light, and the two bright lines that bound it. */
-function drawSheet(
-  graphics: Graphics,
-  color: number,
-  strength: number,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-): void {
-  graphics.rect(x, y, w, h).fill({ color, alpha: 0.14 + 0.3 * strength });
-  const edge = { color: mixLight(color, 0xffffff, 0.35), alpha: 0.55 + 0.4 * strength };
-  graphics.rect(x, y, 1.5, h).fill(edge);
-  graphics.rect(x + w - 1.5, y, 1.5, h).fill(edge);
-}
-
-/** Glints running down a held note: their length, the space from one to the next (px) and their speed (px/s). */
-const GLINT_LENGTH = 12;
-const GLINT_SPACING = 58;
-const GLINT_SPEED = 120;
 
 export function renderChromesthesiaLongNote({
   graphics,
@@ -193,13 +173,12 @@ export function renderChromesthesiaLongNote({
   const height = resolveNoteHeight(width, whiteLaneWidth);
   const bodyTop = top - height;
   const bodyH = Math.max(1, bottom - top);
-  const held = state === 'held';
   // The line down the middle dies out when the player lets go early.
   const line = longNoteCentreLineAlpha(releasedElapsedMs);
   if (marks.hellCharge) {
     // How it stands shows in its colour, its strength and the way its filament runs, all at once.
     const look = resolveHellChargeLook(state, nowMs);
-    drawSheet(graphics, look.color, 0.3 + 0.7 * look.glow, x, bodyTop, width, bodyH);
+    graphics.rect(x, bodyTop, width, bodyH).fill({ color: look.color, alpha: 0.2 + 0.3 * look.glow });
     const zigzag = hellChargeZigzag(x, width, bodyTop, bodyTop + bodyH, { nowMs, flow: look.flow });
     if (line > 0 && zigzag.length >= 4) {
       graphics.moveTo(zigzag[0]!, zigzag[1]!);
@@ -207,12 +186,12 @@ export function renderChromesthesiaLongNote({
       graphics.stroke({ color: look.lineColor, width: 2, alpha: (0.55 + 0.45 * look.glow) * line });
     }
   } else {
-    drawSheet(graphics, light.body, held ? 0.75 : 0.35, x, bodyTop, width, bodyH);
+    // A flat sheet of its light with no outline, so the embers rising through it while it is held stand out.
+    graphics.rect(x, bodyTop, width, bodyH).fill({ color: light.body, alpha: 0.25 });
     if (line > 0) {
       const centre = x + width / 2;
       const color = mixLight(light.body, 0xffffff, 0.7);
-      graphics.rect(centre - 1, bodyTop, 2, bodyH).fill({ color, alpha: (held ? 0.85 : 0.5) * line });
-      if (held) drawGlints(graphics, centre, bodyTop, bodyTop + bodyH, nowMs);
+      graphics.rect(centre - 1, bodyTop, 2, bodyH).fill({ color, alpha: 0.55 * line });
     }
   }
   drawNote(graphics, light, x, bottom, width, height);
@@ -224,15 +203,5 @@ export function renderChromesthesiaLongNote({
     const chevron = backSpinChevron(x, width, top, height);
     graphics.poly(chevron).stroke({ color: VOID, width: 2, alpha: 0.9 });
     graphics.poly(chevron).fill(0xffffff);
-  }
-}
-
-/** Dashes of light running down a held note's filament into the line, so holding reads as something flowing. */
-function drawGlints(graphics: Graphics, centre: number, top: number, bottom: number, nowMs: number): void {
-  const travel = ((nowMs / 1000) * GLINT_SPEED) % GLINT_SPACING;
-  for (let y = bottom - GLINT_SPACING + travel; y > top - GLINT_LENGTH; y -= GLINT_SPACING) {
-    const from = Math.max(top, y);
-    const to = Math.min(bottom, y + GLINT_LENGTH);
-    if (to > from) graphics.rect(centre - 1.5, from, 3, to - from).fill(0xffffff);
   }
 }

@@ -9,12 +9,12 @@ import {
   type BeMusicSkinSettingValues,
 } from '@be-music/player-skin-sdk';
 import { Graphics, Texture, type Container, type Sprite } from 'pixi.js';
-import type { ChildPool, PixiBombsContext } from '../pixi-kit/index.ts';
+import { drawHoldEmbers, type ChildPool, type PixiBombsContext } from '../pixi-kit/index.ts';
 import { pointColor } from './color.ts';
 import { WELL_MARGIN, type Well } from './layout.ts';
 import { playSpaceFor, stirPlaySpace } from './play-space.ts';
 import { SPARK_SECONDS, burstSparks, sparkMotionInto, sparkShare, type Spark, type SparkMotion } from './sparks.ts';
-import { STAR, LANE_LIGHTS } from './style.ts';
+import { LANE_LIGHTS } from './style.ts';
 import { bladeTexture, needleTexture } from './textures.ts';
 
 export const BOMB_DURATION_MS = SPARK_SECONDS * 1000;
@@ -88,7 +88,7 @@ export function renderChromesthesiaBombs(context: PixiBombsContext): void {
   const space = layer ? playSpaceFor(layer) : undefined;
   if (layer && lanes.length > 0) maskToLanes(layer, lanes, runs, space?.wells);
   if (space) stirPlaySpace(space, bombs, lanes, nowMs, amount);
-  drawHolds(pool, lanes, nowMs);
+  drawHoldEmbers(pool, lanes, nowMs, enabled ? amount : 0, (kind) => LANE_LIGHTS[kind].glow);
   if (!enabled) {
     drawPlainFlashes(pool, bombs);
     return;
@@ -205,20 +205,6 @@ function drawHit(
     // Its head is where it is; the rest trails behind.
     node.anchor.set(0.95, 0.5);
     node.rotation = Math.atan2(vy, vx);
-  }
-}
-
-/** A held lane burns on the line: a hard bar of light with a blade flickering through it. */
-function drawHolds(pool: ChildPool, lanes: readonly BeMusicLaneFrame[], nowMs: number): void {
-  for (const lane of lanes) {
-    if (lane.holding !== true || lane.holdStartedAtMs === undefined) continue;
-    const ageMs = nowMs - lane.holdStartedAtMs;
-    const { hue } = LANE_LIGHTS[lane.kind];
-    const cx = lane.x + lane.w / 2;
-    const flicker = 0.5 + 0.5 * Math.sin(ageMs / 34);
-    // No thicker than the line, which stays readable under it.
-    sprite(pool, Texture.WHITE, cx, lane.bottom - 2, lane.w, 4, pointColor(hue, 0.3), 1);
-    sprite(pool, bladeTexture(), cx, lane.bottom - 2, lane.w * (1.5 + 0.4 * flicker), 3 + 2 * flicker, STAR, 1);
   }
 }
 

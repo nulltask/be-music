@@ -5,7 +5,7 @@ import { VOID, type LaneLight } from './style.ts';
 
 /**
  * Chromesthesia's few textures, painted once on a 2D canvas: the shapes a hit is made of, and the notes. Every shape has
- * a clean edge; nothing drawn over the lanes glows.
+ * a clean edge; over the lanes only a held note glows, with the kit's `glowTexture`.
  * Where there is no canvas (tests, benchmarks) each falls back to Pixi's 1x1 white.
  */
 
