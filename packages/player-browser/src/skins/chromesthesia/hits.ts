@@ -6,19 +6,20 @@ import {
   holdSparks,
   resolveLaneRuns,
   stageProgress,
-  easeOutCubic,
   type BeMusicBomb,
   type BeMusicLaneFrame,
   type BeMusicSkinChoiceSetting,
   type BeMusicSkinSettingValues,
 } from '@be-music/player-skin-sdk';
-import { Graphics, type Container, type Texture } from 'pixi.js';
+import { Graphics, Texture, type Container, type Sprite } from 'pixi.js';
 import { pointLayerFor, type ChildPool, type PixiBombsContext } from '../pixi-kit/index.ts';
 import type { FluidField, FluidSample } from './fluid.ts';
+import { WELL_MARGIN, type Well } from './layout.ts';
 import { playSpaceFor, stirPlaySpace } from './play-space.ts';
 import { BURST_SECONDS, moteColor, moteLight, motePositionInto, moteShare, burstMotes, type Mote } from './motes.ts';
+import { SPARK_SECONDS, burstSparks, sparkMotionInto, type Spark, type SparkMotion } from './sparks.ts';
 import { STAR, LANE_LIGHTS } from './style.ts';
-import { lightTexture, ringTexture, shaftTexture, starTexture } from './textures.ts';
+import { bladeTexture, dotTexture, flareTexture, needleTexture } from './textures.ts';
 
 export const BOMB_DURATION_MS = BURST_SECONDS * 1000;
 
@@ -46,10 +47,9 @@ export function particleMultiplier(settings: BeMusicSkinSettingValues | undefine
   }
 }
 
-/** Motes a lone hit throws, what each step of the combo adds, and the most all hits together show. */
-const MOTES = 130;
-const MOTES_PER_TIER = 22;
-const MOTE_BUDGET = 900;
+/** Sparks and motes a lone hit throws, what each step of the combo adds, and the most all hits together show. */
+const SPARKS = { lone: 34, perTier: 5, budget: 400 } as const;
+const MOTES = { lone: 84, perTier: 16, budget: 760 } as const;
 
 const MASKS = new WeakMap<Container, { mask: Graphics; shape: string }>();
 
@@ -58,7 +58,7 @@ function maskToLanes(
   layer: Container,
   lanes: readonly BeMusicLaneFrame[],
   runs: ReturnType<typeof resolveLaneRuns>,
-  wellBottom: number | undefined,
+  wells: readonly Well[] = [],
 ): void {
   let state = MASKS.get(layer);
   if (!state) {
@@ -68,29 +68,31 @@ function maskToLanes(
     MASKS.set(layer, state);
   }
   let top = Number.POSITIVE_INFINITY;
-  let bottom = wellBottom ?? Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
   for (const lane of lanes) {
     top = Math.min(top, lane.top);
-    if (wellBottom === undefined) bottom = Math.max(bottom, lane.bottom + 48);
+    bottom = Math.max(bottom, lane.bottom + 48);
   }
+  // The light goes as low as the wells do.
+  if (wells.length > 0) bottom = Math.max(...wells.map((well) => well.y + well.h));
   // A rebuilt mask is triangulated and uploaded again: only when the lanes have moved.
   const shape = [top, bottom, ...runs.flatMap(({ left, right }) => [left, right])].join();
   if (shape === state.shape) return;
   state.shape = shape;
   state.mask.clear();
   for (const { left, right } of runs) {
-    state.mask.rect(left - 4, top, right - left + 8, bottom - top).fill(0xffffff);
+    state.mask.rect(left - WELL_MARGIN, top, right - left + 2 * WELL_MARGIN, bottom - top).fill(0xffffff);
   }
 }
 
-/** Every hit still alight, and the glow of every held lane. */
+/** Every hit still alight, and every held lane. */
 export function renderChromesthesiaBombs(context: PixiBombsContext): void {
   const { layer, pool, bombs, combo, effects, settings, lanes = [], nowMs } = context;
   const runs = resolveLaneRuns(lanes);
   const { enabled, amount, screenWide } = effectProfile(effects);
   const space = layer ? playSpaceFor(layer) : undefined;
-  if (layer && lanes.length > 0) maskToLanes(layer, lanes, runs, space?.wellBottom);
-  if (space) stirPlaySpace(space, bombs, lanes, runs, nowMs, amount);
+  if (layer && lanes.length > 0) maskToLanes(layer, lanes, runs, space?.wells);
+  if (space) stirPlaySpace(space, bombs, lanes, nowMs, amount);
   drawHolds(pool, lanes, nowMs, amount);
   if (!enabled) {
     drawPlainFlashes(pool, bombs);
@@ -98,14 +100,11 @@ export function renderChromesthesiaBombs(context: PixiBombsContext): void {
   }
   const tier = Math.min(comboTier(combo ?? 0), screenWide ? 4 : 2);
   const multiplier = particleMultiplier(settings);
-  const count = moteShare(
-    (MOTES + MOTES_PER_TIER * tier) * amount * multiplier,
-    bombs.length,
-    MOTE_BUDGET * multiplier,
-  );
-  // Overlapping hits share the white of their flashes, so a storm of them keeps its colours.
-  const crowd = 1 / Math.sqrt(Math.max(1, bombs.length / 2));
-  for (const bomb of bombs) drawHit(pool, bomb, count, crowd, amount, space?.field.fluid);
+  const share = ({ lone, perTier, budget }: typeof SPARKS | typeof MOTES): number =>
+    moteShare((lone + perTier * tier) * amount * multiplier, bombs.length, budget * multiplier);
+  const sparks = share(SPARKS);
+  const motes = share(MOTES);
+  for (const bomb of bombs) drawHit(pool, bomb, sparks, motes, amount, space?.field.fluid);
 }
 
 function sprite(
@@ -117,7 +116,7 @@ function sprite(
   h: number,
   tint: number,
   alpha: number,
-): void {
+): Sprite {
   const node = pool.acquireSprite();
   node.texture = texture;
   node.anchor.set(0.5);
@@ -127,75 +126,120 @@ function sprite(
   node.position.set(x, y);
   node.tint = tint;
   node.alpha = alpha;
+  return node;
 }
 
-const BURSTS = new Map<number, Mote[]>();
+interface Burst {
+  motes: Mote[];
+  sparks: Spark[];
+}
+
+const BURSTS = new Map<number, Burst>();
 const BURST_LIMIT = 48;
 
-function motesOf(seed: number, count: number): Mote[] {
-  let motes = BURSTS.get(seed);
-  if (!motes) {
+/** The burst with `seed`, holding at least as many sparks and motes as asked for. */
+function burstOf(seed: number, sparks: number, motes: number): Burst {
+  let burst = BURSTS.get(seed);
+  if (!burst) {
     if (BURSTS.size >= BURST_LIMIT) BURSTS.delete(BURSTS.keys().next().value!);
-    motes = [];
-    BURSTS.set(seed, motes);
+    burst = { motes: [], sparks: [] };
+    BURSTS.set(seed, burst);
   }
-  return burstMotes(seed, count, motes);
+  burstSparks(seed, sparks, burst.sparks);
+  burstMotes(seed, motes, burst.motes);
+  return burst;
 }
 
 const AT = { x: 0, y: 0 };
 const FLOW: FluidSample = { dx: 0, dy: 0, glow: 0, hue: 0 };
+const MOTION: SparkMotion = { x: 0, y: 0, vx: 0, vy: 0 };
+
+/** Out fast and settling late, the way a shock front runs. */
+const easeOutExpo = (t: number): number => (t >= 1 ? 1 : (1 - 2 ** (-9 * t)) / (1 - 2 ** -9));
 
 /**
- * One hit: a star goes off. A front of light runs out from it, a shaft stands up in the lane, and the dust it throws
- * hangs there, carried by whatever current passes.
+ * One hit, over almost before it is seen: a star flashes on the line and is gone, a blade of light cuts out along the
+ * line, a shock ring snaps open, and a spray of sparks shoots up and curves back. The dust it leaves drifts off on
+ * whatever current passes. Every part has a hard edge and moves fastest on its first frame.
  */
 function drawHit(
   pool: ChildPool,
   { channel, kind, x, w, y, elapsedMs, seed, judge }: BeMusicBomb,
-  count: number,
-  crowd: number,
+  sparkCount: number,
+  moteCount: number,
   amount: number,
   fluid: FluidField | undefined,
 ): void {
   const seconds = elapsedMs / 1000;
   if (!(seconds >= 0) || seconds >= BURST_SECONDS) return;
-  const { hue, glow } = LANE_LIGHTS[kind];
+  const { hue } = LANE_LIGHTS[kind];
   const cx = x + w / 2;
   const cy = y - 2;
   // Narrow lanes burst almost as wide as a key's, so 48 KEY still feels like something was hit.
-  const unit = Math.max(17, Math.min(44, w));
+  const unit = Math.max(20, Math.min(46, w));
   const perfect = judge === 'PERFECT';
+  const force = perfect ? 1 : judge === 'GOOD' ? 0.62 : 0.84;
 
-  const flash = Math.max(0, 1 - seconds / 0.2) ** 2;
+  const flash = 1 - seconds / 0.13;
   if (flash > 0) {
-    const size = unit * (2.7 + 9 * seconds);
-    sprite(pool, lightTexture(), cx, cy, size * 1.3, size, moteColor(hue, 0.6), flash * crowd);
+    // Whole on the frame it is hit, at its largest a moment later, and then it closes on itself.
+    const size = unit * force * (0.8 + 0.2 * Math.min(1, seconds / 0.03)) * flash ** 0.8;
+    sprite(pool, flareTexture(), cx, cy, size * 8.4, size * 6.2, moteColor(hue, 0.08), 1);
+    sprite(pool, flareTexture(), cx, cy, size * 4.4, size * 3.6, STAR, 1);
   }
-  const shaft = Math.max(0, 1 - seconds / 0.3) ** 1.6;
-  if (shaft > 0) {
-    const height = unit * 4.4 * easeOutCubic(Math.min(1, seconds / 0.09));
-    sprite(pool, shaftTexture(), cx, cy - height / 2, w, height, glow, 0.6 * shaft * crowd);
-  }
-  const fronts = perfect && amount >= 1 ? 2 : 1;
-  for (let front = 0; front < fronts; front += 1) {
-    const age = stageProgress(elapsedMs, front * 60, 300 + front * 90);
-    if (age <= 0 || age >= 1) continue;
-    const width = unit * (0.7 + (2.6 + 1.3 * front) * easeOutCubic(age));
-    const tint = moteColor(hue + front * 0.1, 0.35);
-    sprite(pool, ringTexture(), cx, cy, width, width, tint, (1 - age) ** 2 * (0.7 - 0.25 * front) * crowd);
+  const cut = seconds / 0.22;
+  if (cut < 1) {
+    const reach = unit * force * (4 + 9 * easeOutExpo(cut));
+    sprite(pool, bladeTexture(), cx, cy, reach, 1 + 7 * (1 - cut) ** 2, moteColor(hue, 0.35), 1);
   }
 
   const anchor = pool.acquireGraphics();
   anchor.label = `chromesthesia/hit[ch=${channel}]`;
   anchor.blendMode = 'add';
-  const fine = pointLayerFor(anchor, lightTexture());
-  const stars = pointLayerFor(anchor, starTexture());
-  const motes = motesOf(seed, count);
-  const spread = perfect ? 0.2 : 0.09;
-  for (let index = 0; index < count; index += 1) {
+  const shock = stageProgress(elapsedMs, 0, perfect ? 230 : 190);
+  if (shock < 1) {
+    // It runs out over the line's own plane, so it is seen nearly edge on.
+    const reach = unit * force * (1.5 + 3 * easeOutExpo(shock));
+    anchor.ellipse(cx, cy, reach, reach * 0.22);
+    anchor.stroke({
+      color: moteColor(hue, 0.6 * (1 - shock) ** 2),
+      width: 0.6 + 1.7 * (1 - shock) ** 2,
+      alpha: 1 - shock,
+    });
+  }
+
+  const { sparks, motes } = burstOf(seed, sparkCount, moteCount);
+  const spread = perfect ? 0.16 : 0.07;
+  for (let index = 0; index < sparkCount && seconds < SPARK_SECONDS; index += 1) {
+    const spark = sparks[index]!;
+    const age = seconds / spark.life;
+    if (age >= 1) continue;
+    const { x: dx, y: dy, vx, vy } = sparkMotionInto(MOTION, spark, seconds);
+    // As long as the way it goes while the shutter is open, never reaching back past where it came from.
+    const length = Math.min(78, Math.max(5, Math.hypot(vx, vy) * unit * 0.055), 4 + Math.hypot(dx, dy) * unit * force);
+    const color = moteColor(hue + spark.tint * spread, 0.9 * Math.max(0, 1 - age * 3.2) + 0.1);
+    const node = sprite(
+      pool,
+      needleTexture(),
+      cx + dx * unit * force,
+      cy + dy * unit * force,
+      length,
+      (2.2 + 2.8 * spark.size) * (1 - age ** 2) + 0.6,
+      color,
+      Math.min(1, (1 - age) * 3),
+    );
+    // Its head is where it is; the rest trails behind.
+    node.anchor.set(0.95, 0.5);
+    node.rotation = Math.atan2(vy, vx);
+  }
+
+  const dust = pointLayerFor(anchor, dotTexture());
+  const glints = pointLayerFor(anchor, flareTexture());
+  for (let index = 0; index < moteCount; index += 1) {
     const mote = motes[index]!;
     const age = seconds / mote.life;
-    const alpha = moteLight(mote, age, seconds);
+    // It comes out of the flash as that closes.
+    const alpha = moteLight(mote, age, seconds) * Math.min(1, seconds / 0.07);
     if (alpha < 0.012) continue;
     motePositionInto(AT, mote, seconds);
     let px = cx + AT.x * unit;
@@ -208,34 +252,35 @@ function drawHit(
       py += FLOW.dy * carried;
     }
     // It leaves white and takes on its colour as it slows.
-    const color = moteColor(hue + mote.tint * spread, 0.85 * Math.max(0, 1 - seconds * 5) + 0.12);
-    if (mote.size > 0.42) stars.point(px, py, (9 + 15 * mote.size) * (1 - 0.4 * age), color, alpha);
-    else fine.point(px, py, (2.6 + 9 * mote.size) * (1 - 0.45 * age), color, alpha);
+    const color = moteColor(hue + mote.tint * spread, 0.85 * Math.max(0, 1 - seconds * 6) + 0.12);
+    if (mote.size > 0.42) glints.point(px, py, (6 + 8 * mote.size) * (1 - 0.5 * age), color, alpha);
+    else dust.point(px, py, (1.9 + 3 * mote.size) * (1 - 0.4 * age), color, alpha);
   }
 }
 
-/** Width (px) of a held note's mote where it can be seen: this much of it is kept inside the note. */
-const HOLD_MOTE = 6;
+/** Widest a held note's mote is drawn, px: this much of it is kept inside the note. */
+const HOLD_MOTE = 4;
 
 /**
- * A held lane glows on the line, breathing, and gives off dust that streams up through the note. It stays inside the note
+ * A held lane burns on the line, a hard bar of light with a blade flickering through it, and gives off dust that streams
+ * up through the note. It stays inside the note
  * and under its end, so the moment to let go stays easy to see.
  */
 function drawHolds(pool: ChildPool, lanes: readonly BeMusicLaneFrame[], nowMs: number, amount: number): void {
   for (const lane of lanes) {
     if (lane.holding !== true || lane.holdStartedAtMs === undefined) continue;
     const ageMs = nowMs - lane.holdStartedAtMs;
-    const { glow, hue } = LANE_LIGHTS[lane.kind];
+    const { hue } = LANE_LIGHTS[lane.kind];
     const cx = lane.x + lane.w / 2;
-    const breath = 0.72 + 0.2 * Math.sin(ageMs / 95);
-    const size = Math.max(16, lane.w);
-    sprite(pool, lightTexture(), cx, lane.bottom - 2, size * 2.6, size * 1.9, glow, breath);
-    sprite(pool, lightTexture(), cx, lane.bottom - 2, size * 1.4, size * 0.8, STAR, breath * 0.7);
+    const flicker = 0.5 + 0.5 * Math.sin(ageMs / 34);
+    // No thicker than the line, which stays readable under it.
+    sprite(pool, Texture.WHITE, cx, lane.bottom - 2, lane.w, 4, moteColor(hue, 0.3), 1);
+    sprite(pool, bladeTexture(), cx, lane.bottom - 2, lane.w * (1.5 + 0.4 * flicker), 3 + 2 * flicker, STAR, 1);
     if (amount <= 0) continue;
     const anchor = pool.acquireGraphics();
     anchor.label = `chromesthesia/hold[ch=${lane.channel}]`;
     anchor.blendMode = 'add';
-    const fine = pointLayerFor(anchor, lightTexture());
+    const dust = pointLayerFor(anchor, dotTexture());
     const rising = holdSparks(ageMs, holdSeed(lane.channel, lane.holdStartedAtMs), lane.w, {
       intervalMs: 24 / amount,
       lifeMs: 760,
@@ -243,21 +288,20 @@ function drawHolds(pool: ChildPool, lanes: readonly BeMusicLaneFrame[], nowMs: n
       maxRise: lane.holdTop === undefined ? undefined : lane.bottom - lane.holdTop - HOLD_MOTE / 2,
     });
     for (const { offsetX, rise, size: grain, alpha } of rising) {
-      const diameter = 2 + 1.8 * grain;
+      const diameter = Math.min(HOLD_MOTE, 0.8 + 0.8 * grain);
       // The whole stream bends together, like weed in a current.
       const sway = Math.sin(rise / 16 - ageMs / 190) * lane.w * 0.12;
-      const px = clampHoldSparkX(cx + offsetX * 0.8 + sway, Math.min(diameter, HOLD_MOTE), lane.x, lane.w);
-      fine.point(px, lane.bottom - rise, diameter * 2.2, moteColor(hue, 0.25 + 0.6 * alpha), Math.min(1, alpha * 1.3));
+      const px = clampHoldSparkX(cx + offsetX * 0.8 + sway, diameter, lane.x, lane.w);
+      dust.point(px, lane.bottom - rise, diameter, moteColor(hue, 0.25 + 0.6 * alpha), Math.min(1, alpha * 1.3));
     }
   }
 }
 
-/** Effects off: a small glow where the note was, and nothing that moves. */
+/** Effects off: a flat flash where the note was, and nothing that moves. */
 function drawPlainFlashes(pool: ChildPool, bombs: readonly BeMusicBomb[]): void {
   for (const { x, w, y, kind, elapsedMs } of bombs) {
     const left = 1 - elapsedMs / 180;
     if (left <= 0 || left > 1) continue;
-    const size = Math.max(14, w) * 2;
-    sprite(pool, lightTexture(), x + w / 2, y - 3, size, size, LANE_LIGHTS[kind].glow, 0.85 * left);
+    sprite(pool, Texture.WHITE, x + w / 2, y - 7, w, 14, moteColor(LANE_LIGHTS[kind].hue, 0.6), left);
   }
 }

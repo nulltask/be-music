@@ -62,11 +62,18 @@ describe('resolveWells', () => {
     expect(well!.x).toBeLessThan(layout.playfield.left);
     expect(well!.x + well!.w).toBeGreaterThan(layout.playfield.right);
     expect(well!.y + well!.h).toBeGreaterThan(keys.y + keys.h);
+    // The surface laps at the foot of the keys, over the floor.
+    expect(well!.surface).toBeGreaterThan(keys.y + keys.h);
+    expect(well!.surface).toBeLessThan(well!.y + well!.h);
   });
 
   it('runs to the foot of the portrait stage', () => {
-    const [well] = resolveWells(resolveGameplayLayout({ ...touch, laneChannels: [...SP7] }, tallStage));
+    const layout = resolveGameplayLayout({ ...touch, laneChannels: [...SP7] }, tallStage);
+    const [well] = resolveWells(layout);
     expect(well!.y + well!.h).toBe(tallStage.height);
+    // Its surface lies between the judgement line and the foot.
+    expect(well!.surface).toBeGreaterThan(layout.playfield.judgementY + 20);
+    expect(well!.surface).toBeLessThan(tallStage.height - 20);
   });
 });
 

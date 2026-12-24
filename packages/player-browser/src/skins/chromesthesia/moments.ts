@@ -19,7 +19,7 @@ import type { PlaySpace } from './play-space.ts';
 import { moteColor } from './motes.ts';
 import { popScale } from './spring.ts';
 import { AQUA, STAR, GOLD, ROSE, VOID } from './style.ts';
-import { lightTexture, poolTexture, quad, ringTexture, starTexture } from './textures.ts';
+import { dotTexture, flareTexture, quad } from './textures.ts';
 
 export const COMBO_MILESTONE_SETTING = {
   kind: 'toggle',
@@ -31,6 +31,8 @@ export const COMBO_MILESTONE_SETTING = {
 const MILESTONE_MS = 1400;
 const CLEAR_MS = 1200;
 const FULL_COMBO_MS = 2800;
+/** The dark round the words that form over the lanes. */
+const SHADE = { color: VOID, alpha: 1, blur: 5, distance: 0 } as const;
 const MILESTONE_COLORS = [GOLD, AQUA, ROSE] as const;
 /** Lights that rise from the line on a full combo, per bank. */
 const RISING_LIGHTS = 300;
@@ -92,7 +94,7 @@ export function drawMoments(
     bad,
     poor,
   });
-  const { enabled, amount, screenWide } = effectProfile(runtime.effects);
+  const { enabled, amount } = effectProfile(runtime.effects);
   if (!enabled) return;
   const light = draw.pool.acquireGraphics();
   light.label = 'chromesthesia/moments';
@@ -115,11 +117,24 @@ export function drawMoments(
     if (moments.fullComboAtMs === nowMs) {
       space.field.fluid.splash({ x: bank.cx, y: bank.bottom, radius: 130, push: 900 * amount, glow: 2, hue: 0.12 });
     }
-    drawFullCombo(draw, light, fullCombo, bank, amount, screenWide);
+    drawFullCombo(draw, light, fullCombo, bank, amount);
   }
 }
 
-/** READY comes into focus over a widening thread of light; START lands on the first beat and spreads into a ring. */
+/** A thin circle of light, `width` px across. */
+function ring(
+  light: Graphics,
+  x: number,
+  y: number,
+  width: number,
+  stroke: number,
+  color: number,
+  alpha: number,
+): void {
+  if (width > 0 && alpha > 0) light.circle(x, y, width / 2).stroke({ color, width: stroke, alpha });
+}
+
+/** READY draws together over a widening thread of light; START lands on the first beat and spreads into a ring. */
 function drawCountIn(draw: HUDDraw, light: Graphics, chartMs: number, { cx, wordY, half }: MomentLanes): void {
   if (chartMs < -2600 || chartMs > 900) return;
   const { accent } = draw;
@@ -129,29 +144,27 @@ function drawCountIn(draw: HUDDraw, light: Graphics, chartMs: number, { cx, word
   const reach = Math.min(1, half / 290);
   if (fade > 0) {
     const thread = 24 + (half - 34) * form;
-    quad(light, lightTexture(), accent, 0.7 * fade, cx - thread, wordY + 14, thread * 2, 18);
-    quad(light, lightTexture(), STAR, fade, cx - thread, wordY + 21.5, thread * 2, 3);
+    light.rect(cx - thread, wordY + 22, thread * 2, 1.5).fill({ color: accent, alpha: fade });
     const word = label(draw, 'READY', cx, wordY, {
       size: 26,
       fill: STAR,
       letterSpacing: (14 + 46 * (1 - form)) * reach,
       anchorX: 0.5,
-      dropShadow: { color: accent, alpha: 0.9, blur: 12, distance: 0 },
+      dropShadow: SHADE,
     });
     word.alpha = form * fade;
   }
   const start = stageProgress(chartMs, 0, 900);
   if (start <= 0 || start >= 1) return;
   const spread = easeOutCubic(start);
-  const width = half * 2.1 * spread;
-  quad(light, ringTexture(), accent, (1 - start) ** 1.8 * 0.55, cx - width / 2, wordY - width / 2, width, width);
+  ring(light, cx, wordY, half * 2.1 * spread, 1 + 3 * (1 - spread), accent, (1 - start) ** 1.4);
   const word = label(draw, 'START', cx, wordY, {
     size: 22,
     fill: STAR,
     letterSpacing: (16 + 22 * spread) * reach,
     anchorX: 0.5,
     scale: popScale(chartMs, 0.2),
-    dropShadow: { color: accent, alpha: 0.9, blur: 12, distance: 0 },
+    dropShadow: SHADE,
   });
   word.alpha = (1 - start) ** 0.8;
 }
@@ -168,13 +181,10 @@ function drawMilestone(draw: HUDDraw, light: Graphics, value: number, t: number,
   const size = (monitor ? 52 : 30) * fit;
   const color = MILESTONE_COLORS[Math.max(0, Math.floor(value / 100) - 1) % MILESTONE_COLORS.length]!;
   const alpha = Math.min(1, t / 0.08) * (1 - Math.max(0, (t - 0.65) / 0.35));
-  const glow = size * 4.4;
-  quad(light, lightTexture(), color, 0.75 * alpha, cx - glow / 2, cy - glow / 2, glow, glow);
-  for (let ring = 0; ring < 3; ring += 1) {
-    const age = stageProgress(t, ring * 0.1, 0.62);
+  for (let index = 0; index < 3; index += 1) {
+    const age = stageProgress(t, index * 0.1, 0.62);
     if (age <= 0 || age >= 1) continue;
-    const width = size * (1 + 3.4 * easeOutCubic(age));
-    quad(light, ringTexture(), color, (1 - age) ** 1.4 * 0.8, cx - width / 2, cy - width / 2, width, width);
+    ring(light, cx, cy, size * (1 + 3.4 * easeOutCubic(age)), 1 + 3 * (1 - age), color, (1 - age) ** 1.4);
   }
   const shade = { color: VOID, alpha: 0.9, blur: 8, distance: 0 };
   const glyphs = figure(draw, String(value), cx, cy, Math.round(size), {
@@ -203,7 +213,7 @@ function drawClear(draw: HUDDraw, light: Graphics, t: number, bar: BeMusicRect):
   light.rect(bar.x, bar.y, Math.max(1, head - bar.x), bar.h).fill({ color: GOLD, alpha: 0.14 * fade });
   const size = bar.h * 4;
   const x = Math.min(head, bar.x + bar.w - size / 4);
-  quad(light, lightTexture(), GOLD, fade, x - size / 2, middle - size / 2, size, size);
+  quad(light, flareTexture(), GOLD, fade, x - size / 2, middle - size / 2, size, size);
   const alpha = Math.min(1, t / 0.15) * fade;
   const word = label(draw, 'CLEAR LINE', bar.x + bar.w / 2, middle, {
     size: Math.min(12, bar.h),
@@ -242,15 +252,15 @@ function drawFullCombo(
   t: number,
   { cx, half, top, bottom }: MomentLanes,
   amount: number,
-  screenWide: boolean,
 ): void {
   const width = half * 2;
   const height = bottom - top;
   const fade = 1 - Math.max(0, (t - 0.8) / 0.2);
-  const bloom = Math.max(0, 1 - t * 3.2) ** 1.5 * (screenWide ? 0.8 : 0.4);
-  quad(light, poolTexture(), GOLD, bloom, cx - half, top, width, height);
-  const fine = pointLayerFor(light, lightTexture());
-  const stars = pointLayerFor(light, starTexture());
+  // A bar of light runs up the lanes first, the last note's hit still ringing.
+  const sweep = easeOutCubic(Math.min(1, t * 3.4));
+  if (sweep < 1) light.rect(cx - half, bottom - height * sweep, width, 3).fill({ color: GOLD, alpha: 1 - sweep });
+  const fine = pointLayerFor(light, dotTexture());
+  const stars = pointLayerFor(light, flareTexture());
   for (let index = 0; index < RISING_LIGHTS * amount; index += 1) {
     const { from, delay, life, reach, size, phase, hue } = risingLight(index);
     const age = (t - delay) / life;
@@ -261,7 +271,7 @@ function drawFullCombo(
     const color = moteColor(0.04 + 0.86 * hue, 0.75 * (1 - age) ** 3 + 0.15);
     const alpha = (1 - age) ** 1.1 * fade;
     if (size > 0.35) stars.point(x, y, 10 + 22 * size, color, alpha);
-    else fine.point(x, y, 4 + 14 * size, color, alpha);
+    else fine.point(x, y, 1.8 + 4 * size, color, alpha);
   }
   const form = easeOutCubic(Math.min(1, t / 0.24));
   const word = label(draw, 'FULL COMBO', cx, Math.round(top + height * 0.4), {
@@ -271,7 +281,7 @@ function drawFullCombo(
     maxWidth: width - 20,
     anchorX: 0.5,
     scale: popScale(t * FULL_COMBO_MS, 0.3),
-    dropShadow: { color: GOLD, alpha: 1, blur: 16, distance: 0 },
+    dropShadow: SHADE,
   });
   word.alpha = form * fade;
 }

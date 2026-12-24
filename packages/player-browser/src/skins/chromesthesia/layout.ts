@@ -49,8 +49,21 @@ export function resolvePortraitColumn(
   return { plate, score: { x, y: scoreY, w, h: tally.y - gap - scoreY }, tally };
 }
 
+/** The shaft a bank of lanes stands in. */
+export interface Well extends BeMusicRect {
+  /** The level of the water at its foot, clear of the judgement line. */
+  surface: number;
+}
+
+/** Room (px) between the outer lanes and the walls of their well. */
+export const WELL_MARGIN = 4;
+/** How far the surface lies over the floor of a well: its troughs stay clear of the gauge's name under it. */
+const SURFACE_LIFT = 2;
+/** How far under the judgement line the surface lies in a well with no floor on the stage, px. */
+const SURFACE_DEPTH = 38;
+
 /** The wells under the lanes: one for the playfield, or one per bank where the monitor stands between them. */
-export function resolveWells(layout: BeMusicGameplayLayout): BeMusicRect[] {
+export function resolveWells(layout: BeMusicGameplayLayout): Well[] {
   const { playfield, stage } = layout;
   const portrait = layout.orientation === 'portrait';
   const cabinet = !portrait && layout.mode === 'standard';
@@ -61,11 +74,12 @@ export function resolveWells(layout: BeMusicGameplayLayout): BeMusicRect[] {
     const { keys } = resolveCabinetLayout(layout);
     bottom = keys.y + keys.h + 4;
   }
-  const well = ({ left, right }: { left: number; right: number }): BeMusicRect => ({
-    x: left - 4,
+  const well = ({ left, right }: { left: number; right: number }): Well => ({
+    x: left - WELL_MARGIN,
     y: top,
-    w: right - left + 8,
+    w: right - left + 2 * WELL_MARGIN,
     h: bottom - top,
+    surface: portrait ? playfield.judgementY + SURFACE_DEPTH : bottom - SURFACE_LIFT,
   });
   if (cabinet && isSplitPlayfield(playfield)) {
     return Object.values(playfield.sides).flatMap((side) => (side ? [well(side)] : []));

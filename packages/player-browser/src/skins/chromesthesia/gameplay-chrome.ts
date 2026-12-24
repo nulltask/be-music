@@ -9,21 +9,22 @@ import {
 import type { Graphics } from 'pixi.js';
 import { addHUDText, type PixiChromeContext } from '../pixi-kit/index.ts';
 import { drawCabinet } from './cabinet.ts';
-import { spectrumHex } from './color.ts';
+import { mixLight, spectrumHex } from './color.ts';
 import { drawLoading } from './gauge.ts';
 import type { HUDDraw } from './hud.ts';
 import { drawJudgements } from './judgements.ts';
-import { resolveWells, resolveWordY } from './layout.ts';
+import { resolveWells, resolveWordY, type Well } from './layout.ts';
 import type { FieldBody, GlassPanel } from './light-field.ts';
 import { drawMoments } from './moments.ts';
 import { drawPortraitHUD, drawTouchHUD } from './open-hud.ts';
-import { advancePlaySpace, playSpaceFor } from './play-space.ts';
+import { advancePlaySpace, playSpaceFor, waveOf } from './play-space.ts';
 import { STAR, MIST, VOID, labelStyle } from './style.ts';
+import type { SurfaceWave } from './wave.ts';
 
 /**
  * The play screen around the lanes. Behind everything lies open space, rushing toward the player and stirred by every
- * hit; the wells the lanes fall in are cut into it, and the figures stand on solid slabs of dark glass laid over it. Without a BGA
- * the monitor is a window onto the body of light, which contracts with the music.
+ * hit; the wells the lanes stand in are cut into it, water moving at their feet, and the figures stand on solid slabs of
+ * dark glass laid over it. Without a BGA the monitor is a window onto the body of light, which contracts with the music.
  */
 export function renderChromesthesiaChrome({
   layer,
@@ -57,10 +58,8 @@ export function renderChromesthesiaChrome({
 
   const back = layerPool.acquireGraphics();
   back.label = 'chromesthesia/wells';
-  for (const well of resolveWells(layout)) {
-    drawWell(back, well, layout, accent);
-    space.wellBottom = well.y + well.h;
-  }
+  space.wells = resolveWells(layout);
+  for (const well of space.wells) drawWell(back, well, accent);
   if (monitor) {
     drawMonitorFrame(back, monitor, accent, cabinet ? 0 : 6);
     if (!live) {
@@ -83,6 +82,12 @@ export function renderChromesthesiaChrome({
   if (portrait) drawPortraitHUD(draw, runtime, layout);
   else if (cabinet) drawCabinet(draw, runtime, layout);
   else drawTouchHUD(draw, runtime, layout);
+  // In front of the keys: they stand in it.
+  space.wells.forEach((well, index) => {
+    const wave = waveOf(space, index);
+    wave.step(enabled ? space.dt : 0);
+    drawSurface(front, well, wave, accent, enabled ? nowMs / 1000 : undefined);
+  });
 
   const wordY = resolveWordY(layout);
   if (runtime.loading) {
@@ -139,26 +144,53 @@ function monitorBody({ x, y, w, h }: BeMusicRect, nowMs: number, amount: number)
 }
 
 /** The shaft the notes fall in: darkness between two threads of light. */
-function drawWell(
-  graphics: Graphics,
-  { x, y, w, h }: BeMusicRect,
-  layout: BeMusicGameplayLayout,
-  accent: number,
-): void {
+function drawWell(graphics: Graphics, { x, y, w, h }: Well, accent: number): void {
   graphics.rect(x, y, w, h).fill({ color: VOID, alpha: 0.8 });
-  for (const rail of [x - 1, x + w]) {
-    graphics.rect(rail - 2, y, 5, h).fill({ color: accent, alpha: 0.07 });
-    graphics.rect(rail, y, 1, h).fill({ color: accent, alpha: 0.6 });
-  }
-  // It has a floor and a rim only where they are on the stage.
-  if (y + h < layout.stage.height) graphics.rect(x - 1, y + h, w + 2, 1).fill({ color: accent, alpha: 0.65 });
+  for (const rail of [x - 1, x + w]) graphics.rect(rail, y, 1, h).fill({ color: accent, alpha: 0.7 });
+  // It has a rim only where that is on the stage.
   if (y > 0) graphics.rect(x - 1, y, w + 2, 1).fill({ color: accent, alpha: 0.5 });
 }
 
+/** The surface and its two reflections: how far under it each lies (px), how much of its motion it shows, its line. */
+const RIPPLES = [
+  { depth: 5, motion: 0.2, stroke: 1, alpha: 0.28 },
+  { depth: 2.5, motion: 0.5, stroke: 1, alpha: 0.5 },
+  { depth: 0, motion: 1, stroke: 1.5, alpha: 1 },
+] as const;
+
+/**
+ * The water at the foot of a well, seen from the side. It is never quite still, and every hit knocks it down under its
+ * lane. Without `seconds` (effects off) it is a level line.
+ */
+function drawSurface(
+  graphics: Graphics,
+  { x, w, surface }: Well,
+  wave: SurfaceWave,
+  accent: number,
+  seconds?: number,
+): void {
+  if (seconds === undefined) {
+    graphics.rect(x - 1, surface, w + 2, 1).fill({ color: accent, alpha: 0.7 });
+    return;
+  }
+  const steps = Math.max(16, Math.min(96, Math.round(w / 5)));
+  for (const { depth, motion, stroke, alpha } of RIPPLES) {
+    for (let step = 0; step <= steps; step += 1) {
+      const at = step / steps;
+      const idle = 0.8 * Math.sin(at * 11 + seconds * 1.7) + 0.5 * Math.sin(at * 23 - seconds * 2.6);
+      const lift = wave.heightAt(at) + idle;
+      // Like water, it dips less than it rises, which keeps it off the gauge below; and it is held at the rails.
+      const height = lift * (lift < 0 ? 0.6 : 1) * motion * Math.min(1, 12 * Math.min(at, 1 - at));
+      const y = surface + depth - height;
+      if (step === 0) graphics.moveTo(x - 0.5, y);
+      else graphics.lineTo(x - 0.5 + (w + 1) * at, y);
+    }
+    graphics.stroke({ color: depth === 0 ? mixLight(accent, STAR, 0.5) : accent, width: stroke, alpha, join: 'round' });
+  }
+}
+
 function drawMonitorFrame(graphics: Graphics, { x, y, w, h }: BeMusicRect, accent: number, margin: number): void {
-  const frame = [x - margin, y - margin, w + margin * 2, h + margin * 2] as const;
-  graphics.rect(...frame).stroke({ color: accent, width: 4, alpha: 0.08 });
-  graphics.rect(...frame).stroke({ color: accent, width: 1, alpha: 0.5 });
+  graphics.rect(x - margin, y - margin, w + margin * 2, h + margin * 2).stroke({ color: accent, width: 1, alpha: 0.6 });
 }
 
 /** How far the track has come: a bead sinking down the left rail, from the top of the well to the judgement line. */
@@ -169,7 +201,6 @@ function drawProgress({ graphics, accent }: HUDDraw, layout: BeMusicGameplayLayo
   const top = (layout.orientation === 'portrait' ? layout.playfield.top - 2 : 0) + 6;
   const y = top + (judgementY - top) * Math.min(1, progress);
   graphics.rect(x - 1, top, 2, y - top).fill({ color: STAR, alpha: 0.28 });
-  graphics.circle(x, y, 7).fill({ color: accent, alpha: 0.16 });
-  graphics.circle(x, y, 4.5).fill({ color: accent, alpha: 0.35 });
-  graphics.circle(x, y, 2.5).fill({ color: STAR, alpha: 1 });
+  graphics.circle(x, y, 4.5).fill(VOID).stroke({ color: accent, width: 1 });
+  graphics.circle(x, y, 2.5).fill(STAR);
 }

@@ -20,17 +20,23 @@ import {
   type PixiNoteContext,
 } from '../pixi-kit/index.ts';
 import { mixLight, spectrumHex } from './color.ts';
-import { playSpaceFor, waveOf } from './play-space.ts';
+import { WELL_MARGIN } from './layout.ts';
 import { STAR, INK, LANE_LIGHTS, VOID, type LaneLight } from './style.ts';
-import type { LineWave } from './wave.ts';
-import { NOTE_PAD, lightTexture, noteTexture, poolTexture, quad, ribbonTexture, shaftTexture } from './textures.ts';
+import { NOTE_PAD, noteTexture, quad, riseTexture } from './textures.ts';
 
-/** How far a key beam reaches up its lane, px. */
-const BEAM_HEIGHT = 250;
 /** Beds of the lanes: a white key's a little lighter, so the lanes read apart with nothing in them. */
 const WHITE_BED = 0x0c1a2b;
 const DARK_BED = 0x040a13;
+/** How strongly a pressed key tints its lane. The tint is flat, so a note reads the same anywhere in it. */
+const BEAM_ALPHA = 0.17;
+/** Thickness of the judgement line, and how far the beat's light rises from it, px. */
+const LINE_H = 4;
+const BEAT_H = 64;
 
+/**
+ * The lanes and the judgement line. Nothing in them glows, and the line never moves: its lower edge is where a note is
+ * due. Only the beat shows, as a flat band of light along the line.
+ */
 export function renderChromesthesiaLanes(context: PixiLanesContext): void {
   const { graphics, lanes, beatPhase, nowMs, combo, effects, audio } = context;
   if (lanes.length === 0) return;
@@ -49,26 +55,25 @@ export function renderChromesthesiaLanes(context: PixiLanesContext): void {
   const profile = effectProfile(effects);
   const tier = profile.enabled ? comboTier(combo ?? 0) : 0;
   const pulse = (1 - beatPhase) ** 2;
-  const space = playSpaceFor(graphics);
+  const light = Math.min(0.5, (0.05 + 0.27 * pulse) * (1 + 0.12 * tier + 0.4 * drive.bass));
   // The line warms as the run builds: blue at rest, violet, then rose and coral in the zone.
   const color = spectrumHex(0.74 - 0.13 * tier + 0.04 * Math.sin(nowMs / 1400), 0.35);
-  runs.forEach((run, index) => {
+  for (const run of runs) {
     // One bank's lanes share a judgement line; a side's LIFT raises its own.
     const y = lanes.reduce(
       (foot, lane) => (lane.x >= run.left && lane.x < run.right ? Math.max(foot, lane.bottom) : foot),
       top,
     );
-    const width = run.right - run.left;
-    const swell = Math.min(y - top, 34 + 84 * pulse * (0.7 + 0.3 * drive.bass + 0.08 * tier));
-    const light = Math.min(0.75, (0.09 + 0.34 * pulse) * (1 + 0.22 * tier + 0.7 * drive.bass));
-    quad(graphics, poolTexture(), color, light, run.left, y - 3 - swell, width, swell);
-    const wave = waveOf(space, index);
-    wave.step(profile.enabled ? space.dt : 0);
-    if (!wave.still) drawWave(graphics, wave, run.left, width, y - 2, color);
-    // What the player reads never moves: the line's lower edge is where a note is due.
-    graphics.rect(run.left, y - 3, width, 3).fill({ color: mixLight(color, STAR, 0.45), alpha: 0.85 });
-    graphics.rect(run.left, y - 2, width, 1).fill(0xffffff);
-  });
+    // From wall to wall, as bright at the outer lanes as in the middle.
+    const left = run.left - WELL_MARGIN;
+    const width = run.right - run.left + 2 * WELL_MARGIN;
+    const rise = Math.min(y - LINE_H - top, BEAT_H);
+    quad(graphics, riseTexture(), color, light, left, y - LINE_H - rise, width, rise);
+    // A dark hairline keeps the line's upper edge sharp against the beat, the notes and the hits.
+    graphics.rect(left, y - LINE_H - 1, width, 1).fill({ color: VOID, alpha: 0.9 });
+    graphics.rect(left, y - LINE_H, width, LINE_H).fill(mixLight(color, STAR, 0.3));
+    graphics.rect(left, y - LINE_H + 1, width, LINE_H - 2).fill(0xffffff);
+  }
 }
 
 function drawLane(graphics: Graphics, lane: BeMusicLaneFrame): void {
@@ -76,15 +81,8 @@ function drawLane(graphics: Graphics, lane: BeMusicLaneFrame): void {
   const { glow } = LANE_LIGHTS[kind];
   const height = Math.max(1, bottom - top);
   graphics.rect(x, top, w, height).fill({ color: kind === 'white' ? WHITE_BED : DARK_BED, alpha: 0.86 });
-  if (beam > 0) {
-    // Light standing in the lane: it thins out from the top as the key comes up.
-    const light = beam * beam * (3 - 2 * beam);
-    const reach = Math.min(height, BEAM_HEIGHT * (0.5 + 0.5 * light));
-    quad(graphics, shaftTexture(), glow, light * 0.85, x, bottom - reach, w, reach);
-    const foot = Math.min(height, 34);
-    quad(graphics, poolTexture(), 0xffffff, light * 0.42, x, bottom - foot, w, foot);
-  }
-  quad(graphics, shaftTexture(), glow, 0.55, x, top, 1, height);
+  if (beam > 0) graphics.rect(x, top, w, height).fill({ color: glow, alpha: BEAM_ALPHA * beam });
+  graphics.rect(x, top, 1, height).fill({ color: glow, alpha: 0.2 });
   drawKeySliver(graphics, lane, glow);
 }
 
@@ -97,22 +95,6 @@ function drawKeySliver(graphics: Graphics, { x, w, bottom, kind, beam }: BeMusic
   graphics.rect(x + 2, y + 9, Math.max(1, width - 2), 1).fill({ color: glow, alpha: 0.45 + 0.55 * beam });
   const arrow = wheelArrowPoints(kind, x + w / 2, y + 4.5, Math.min(3.5, (w - 2) / 3));
   if (arrow) graphics.poly(arrow).fill({ color: beam > 0.6 ? VOID : glow, alpha: 0.95 });
-}
-
-/** The line in motion: a bright thread over a soft one. */
-function drawWave(graphics: Graphics, wave: LineWave, left: number, width: number, y: number, color: number): void {
-  const steps = Math.max(12, Math.min(64, Math.round(width / 5)));
-  for (const [stroke, alpha, tint] of [
-    [5, 0.2, color],
-    [1.3, 0.9, STAR],
-  ] as const) {
-    graphics.moveTo(left, y - wave.heightAt(0));
-    for (let step = 1; step <= steps; step += 1) {
-      const at = step / steps;
-      graphics.lineTo(left + width * at, y - wave.heightAt(at));
-    }
-    graphics.stroke({ color: tint, width: stroke, alpha, join: 'round' });
-  }
 }
 
 /** A note standing on `y`, its bottom edge. Without a canvas to paint on, a plain bar. */
@@ -150,16 +132,17 @@ export function mineLinkLit(laneX: number, link: number, nowMs: number): boolean
 }
 
 /**
- * A mine is a note turned inside out: the same shape in the same rhythm, dark where a note is bright, in a red halo that
+ * A mine is a note turned inside out: the same shape in the same rhythm, dark where a note is bright, in a red frame that
  * throbs, with a filament that stutters. It must read as one thing at a glance: leave it alone.
  */
 export function renderChromesthesiaMine({ graphics, kind, x, w, y, nowMs, whiteLaneWidth }: PixiNoteContext): void {
   const width = Math.max(4, w);
   const height = resolveNoteHeight(width, whiteLaneWidth);
   const alarm = 0.5 + 0.5 * Math.sin((nowMs / 1000) * Math.PI * 4);
-  const halo = height * 5;
-  quad(graphics, lightTexture(), 0xff2440, 0.4 + 0.5 * alarm, x - 10, y - (height + halo) / 2, width + 20, halo);
   drawNote(graphics, LANE_LIGHTS[kind], x, y, width, height, 'mine');
+  // The frame stays inside the note's own place, clear of a note beside it.
+  graphics.rect(x, y - height, width, height);
+  graphics.stroke({ color: 0xff2440, width: 1.5, alpha: 0.35 + 0.65 * alarm, alignment: 1 });
   for (let link = 0; link * LINK_WIDTH < width - 2; link += 1) {
     if (!mineLinkLit(x, link, nowMs)) continue;
     const left = link * LINK_WIDTH + 1;
@@ -169,7 +152,24 @@ export function renderChromesthesiaMine({ graphics, kind, x, w, y, nowMs, whiteL
 
 /** How opaque an LN's tail is: the end of the note, but not a thing to hit. */
 const LN_TAIL_ALPHA = 0.45;
-/** Glints running down a held note: the space between them (px) and their speed (px/s). */
+/** The body of a long note: a flat sheet of its light, and the two bright lines that bound it. */
+function drawSheet(
+  graphics: Graphics,
+  color: number,
+  strength: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  graphics.rect(x, y, w, h).fill({ color, alpha: 0.14 + 0.3 * strength });
+  const edge = { color: mixLight(color, 0xffffff, 0.35), alpha: 0.55 + 0.4 * strength };
+  graphics.rect(x, y, 1.5, h).fill(edge);
+  graphics.rect(x + w - 1.5, y, 1.5, h).fill(edge);
+}
+
+/** Glints running down a held note: their length, the space from one to the next (px) and their speed (px/s). */
+const GLINT_LENGTH = 12;
 const GLINT_SPACING = 58;
 const GLINT_SPEED = 120;
 
@@ -197,24 +197,17 @@ export function renderChromesthesiaLongNote({
   // The line down the middle dies out when the player lets go early.
   const line = longNoteCentreLineAlpha(releasedElapsedMs);
   if (marks.hellCharge) {
-    // How it stands shows in its colour, its glow and the way its filament runs, all at once.
+    // How it stands shows in its colour, its strength and the way its filament runs, all at once.
     const look = resolveHellChargeLook(state, nowMs);
-    if (look.glow > 0) {
-      graphics.rect(x - 3, bodyTop, width + 6, bodyH).fill({ color: look.color, alpha: 0.26 * look.glow });
-    }
-    quad(graphics, ribbonTexture(look.color), 0xffffff, 0.5 + 0.5 * look.glow, x, bodyTop, width, bodyH);
+    drawSheet(graphics, look.color, 0.3 + 0.7 * look.glow, x, bodyTop, width, bodyH);
     const zigzag = hellChargeZigzag(x, width, bodyTop, bodyTop + bodyH, { nowMs, flow: look.flow });
     if (line > 0 && zigzag.length >= 4) {
       graphics.moveTo(zigzag[0]!, zigzag[1]!);
       for (let index = 2; index < zigzag.length; index += 2) graphics.lineTo(zigzag[index]!, zigzag[index + 1]!);
       graphics.stroke({ color: look.lineColor, width: 2, alpha: (0.55 + 0.45 * look.glow) * line });
     }
-    if (look.glow > 0) {
-      const halo = height * 5;
-      quad(graphics, lightTexture(), look.color, look.glow, x - 10, bottom - (height + halo) / 2, width + 20, halo);
-    }
   } else {
-    quad(graphics, ribbonTexture(light.body), 0xffffff, held ? 1 : 0.72, x, bodyTop, width, bodyH);
+    drawSheet(graphics, light.body, held ? 0.75 : 0.35, x, bodyTop, width, bodyH);
     if (line > 0) {
       const centre = x + width / 2;
       const color = mixLight(light.body, 0xffffff, 0.7);
@@ -234,12 +227,12 @@ export function renderChromesthesiaLongNote({
   }
 }
 
-/** Light running down a held note's filament into the line, so holding reads as something flowing. */
+/** Dashes of light running down a held note's filament into the line, so holding reads as something flowing. */
 function drawGlints(graphics: Graphics, centre: number, top: number, bottom: number, nowMs: number): void {
   const travel = ((nowMs / 1000) * GLINT_SPEED) % GLINT_SPACING;
-  for (let y = bottom - GLINT_SPACING + travel; y > top - 14; y -= GLINT_SPACING) {
+  for (let y = bottom - GLINT_SPACING + travel; y > top - GLINT_LENGTH; y -= GLINT_SPACING) {
     const from = Math.max(top, y);
-    const to = Math.min(bottom, y + 26);
-    if (to > from) quad(graphics, lightTexture(), 0xffffff, 0.9, centre - 4, from, 8, to - from);
+    const to = Math.min(bottom, y + GLINT_LENGTH);
+    if (to > from) graphics.rect(centre - 1.5, from, 3, to - from).fill(0xffffff);
   }
 }
