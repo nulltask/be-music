@@ -398,6 +398,7 @@ describe('captureOptionSettings', () => {
       courseTableURLs: ['https://example.com/courses.json'],
       removedDefaultCourseTableURLs: ['https://stellabms.xyz/st/table.html'],
       bemuseServerURLs: ['https://example.com/server/index.json'],
+      folderOnlySourceURLs: ['https://example.com/catalog.json'],
       externalSources: [{ url: 'https://example.com/catalog.json', kind: 'catalog' }],
       favorites: { music: ['registry:https://registry.example:r:c'], charts: ['local-a'] },
       replaySlotAutoSave1: 'always',
@@ -721,4 +722,9 @@ test('7-to-9 pattern and scratch type persist through settings parsing and GUI r
   const state = { sevenToNinePattern: 0, sevenToNineType: 0 } as PlayerGUIState;
   overlayOptionSettings(state, document!.settings);
   expect(state).toMatchObject({ sevenToNinePattern: 6, sevenToNineType: 2 });
+});
+
+test.each(['KEYS_24', 'KEYS_48', 'KEYS_6', 'KEYS_70'])('restores the %s filter from saved options', (keysFilter) => {
+  const doc = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { keysFilter } }));
+  expect(doc?.settings.keysFilter).toBe(keysFilter);
 });

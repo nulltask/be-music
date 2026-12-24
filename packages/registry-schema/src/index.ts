@@ -95,6 +95,7 @@ export {
   type LibraryResult,
   type LibraryReason,
   type LibrarySubscription,
+  type RegistryChartEntry,
   type RegistryChartStatsPage,
   type RegistryChartTrack,
   type RegistryCourseLink,

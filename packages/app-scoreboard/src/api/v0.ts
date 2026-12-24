@@ -18,6 +18,7 @@ import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/de
 import { submitScore } from '../scores/submit.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
+import { mountChartRoutes } from './v0-charts.ts';
 import { mountRivalRoutes } from './v0-rivals.ts';
 import { mountTableRoutes } from './v0-tables.ts';
 import { mountEventRoutes } from './v0-events.ts';
@@ -85,6 +86,24 @@ export function createV0API(options: { now: () => number; newId: () => string; c
     '/openapi.json',
     openAPIRouteHandler(v0, { documentation: OPENAPI_DOCUMENTATION, exclude: ['/openapi.json'] }),
   );
+
+  mountAccountRoutes(v0, { now });
+  mountScoreSubmissionRoute(v0, { now, newId, chartsetLookup });
+  mountScoreRoutes(v0, { now });
+  mountChartRankingRoutes(v0);
+  mountCourseRoutes(v0, { now, newId });
+  mountLibraryRoutes(v0);
+  mountRivalRoutes(v0, { now });
+  mountChartRoutes(v0);
+  mountTableRoutes(v0);
+  mountEventRoutes(v0, { now, newId });
+
+  return v0;
+}
+
+/** Mounts the signed-in account's routes: the account, its totals, its handle and display name, and its icon. */
+function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/me',
@@ -229,6 +248,14 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       return c.json(account);
     },
   );
+}
+
+/** Mounts `POST /scores`, which takes a play's replay and its fingerprint documents. */
+function mountScoreSubmissionRoute(
+  v0: Hono<AppEnv>,
+  options: { now: () => number; newId: () => string; chartsetLookup: ChartsetLookup },
+): void {
+  const { now, newId, chartsetLookup } = options;
 
   v0.post(
     '/scores',
@@ -331,6 +358,11 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       return c.json(rest, status === 'accepted' ? 201 : 200);
     },
   );
+}
+
+/** Mounts the routes of one stored play: reading it, hiding it, its share card and its replay. */
+function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/scores/:id',
@@ -439,7 +471,10 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       });
     },
   );
+}
 
+/** Mounts a chart's ranking and my rank on it. */
+function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
   v0.get(
     '/charts/:chartFingerprint/scoreboard',
     describeRoute({
@@ -500,12 +535,4 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       return c.json(mine);
     },
   );
-
-  mountCourseRoutes(v0, { now, newId });
-  mountLibraryRoutes(v0);
-  mountRivalRoutes(v0, { now });
-  mountTableRoutes(v0);
-  mountEventRoutes(v0, { now, newId });
-
-  return v0;
 }

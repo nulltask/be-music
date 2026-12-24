@@ -162,6 +162,28 @@ interface NoteWindowState {
   beat: number;
 }
 
+type TUINoteKeyPrefix = 'main' | 'landmine' | 'invisible';
+
+/** The lane grid one `render` call fills, with the frame values its placement steps share. */
+interface TUIGridContext {
+  frame: TUIFrame;
+  scrollBeat: number;
+  scrollWindowBeats: number;
+  rowCount: number;
+  laneCount: number;
+  cells: string[][];
+  sourceChannels: string[][];
+  measureLineRows: Set<number>;
+  nextVisibleNoteRows: Map<string, number>;
+  combo: number;
+}
+
+interface KittyBGAPlacement {
+  row: number;
+  column: number;
+  image: BGAKittyImage;
+}
+
 const MAX_SCROLL_LOOKAHEAD_BEATS = _____MEASURE_BEATS * 64;
 const DEFAULT_VISIBLE_NOTES_LIMIT = 8192;
 const DEFAULT_LANDMINE_NOTES_PER_CELL = 2;
@@ -504,11 +526,43 @@ export class PlayerTUI {
       displayHighSpeed,
       frame.chartOptions?.hiSpeed !== undefined,
     );
-    const grid = Array.from({ length: rowCount }, () => Array.from({ length: laneCount }, () => LANE_FILL_SYMBOL));
-    const gridSourceChannels = Array.from({ length: rowCount }, () => Array.from({ length: laneCount }, () => ''));
-    const measureLineRows = new Set<number>();
-    const laneHighlightRatios = new Map<number, number>();
+    const grid: TUIGridContext = {
+      frame,
+      scrollBeat,
+      scrollWindowBeats,
+      rowCount,
+      laneCount,
+      cells: Array.from({ length: rowCount }, () => Array.from({ length: laneCount }, () => LANE_FILL_SYMBOL)),
+      sourceChannels: Array.from({ length: rowCount }, () => Array.from({ length: laneCount }, () => '')),
+      measureLineRows: new Set<number>(),
+      nextVisibleNoteRows: new Map<string, number>(),
+      combo: 0,
+    };
 
+    this.placeMeasureLines(grid);
+    this.placeAllNotes(grid);
+    const { laneHighlightRatios, activeInputKeyChannels } = this.resolveLaneHighlights(frame, scrollBeat, now);
+
+    const lines = this.buildStatusLines(frame, {
+      scrollBeat,
+      now,
+      currentFPS,
+      displayHighSpeed,
+      randomPatternSummary,
+    });
+    const kittyBGAPlacement = this.appendLaneBlockLines(lines, grid, {
+      now,
+      showLaneChannels,
+      laneHighlightRatios,
+      activeInputKeyChannels,
+    });
+    this.writeRenderedFrame(lines, kittyBGAPlacement);
+    this.lastRenderedBeat = scrollBeat;
+  }
+
+  /** Draws the upcoming measure lines into the empty lane grid. */
+  private placeMeasureLines(grid: TUIGridContext): void {
+    const { scrollBeat, scrollWindowBeats, rowCount, laneCount, cells, measureLineRows } = grid;
     const lastVisibleBeat = this.scrollDistanceMapper.firstBeatBeyondDistance(scrollBeat, scrollWindowBeats);
     for (const boundaryBeat of this.options.measureBoundariesBeats ?? []) {
       if (!isUpcomingBeat(scrollBeat, boundaryBeat) || boundaryBeat > lastVisibleBeat) {
@@ -521,213 +575,248 @@ export class PlayerTUI {
       const row = distanceToRow(distance, rowCount, scrollWindowBeats);
       measureLineRows.add(row);
       for (let lane = 0; lane < laneCount; lane += 1) {
-        if (grid[row][lane] === LANE_FILL_SYMBOL) {
-          grid[row][lane] = MEASURE_LINE_SYMBOL;
+        if (cells[row][lane] === LANE_FILL_SYMBOL) {
+          cells[row][lane] = MEASURE_LINE_SYMBOL;
         }
       }
     }
+  }
 
-    const nextVisibleNoteRows = new Map<string, number>();
-    // Chart-authored HIDDEN / CHANGE-HS / Y wave (#843, #931) on the grid: a note's distance, and whether it shows.
-    const combo = Math.max(this.leftJudgeComboDisplay.combo, this.rightJudgeComboDisplay.combo);
-    const placeChartNote = (distance: number, note: TUINote, keyPrefix: string) =>
-      keyPrefix === 'invisible'
-        ? { distance, visible: true }
-        : placeTUIChartNote(frame.chartOptions, {
-            distance,
-            windowBeats: scrollWindowBeats,
-            channel: note.channel,
-            beat: note.beat,
-            seconds: frame.currentSeconds,
-            combo,
-          });
-    const renderNoteCollection = (
-      notes: TUINote[],
-      keyPrefix: 'main' | 'landmine' | 'invisible',
-      state: NoteWindowState,
-      visibleNotesLimit: number,
-    ): void => {
-      const { start: noteStartIndex, end: noteEndIndex } = this.resolveNoteWindow(
-        notes,
-        scrollBeat,
-        scrollWindowBeats,
-        state,
-        visibleNotesLimit,
-      );
-
-      for (let noteIndex = noteStartIndex; noteIndex < noteEndIndex; noteIndex += 1) {
-        const note = notes[noteIndex]!;
-        // A note of a `#CONDITIONAL` branch the play is not taking.
-        if (note.conditionalHidden === true) continue;
-        const noteKey = `${keyPrefix}:${noteIndex}`;
-        const previousRow = this.visibleNoteRows.get(noteKey);
-        const keepVisible =
-          typeof note.visibleUntilBeat === 'number' &&
-          Number.isFinite(note.visibleUntilBeat) &&
-          note.visibleUntilBeat > scrollBeat;
-        const crossedJudgeLineSinceLastFrame =
-          note.judged &&
-          Number.isFinite(this.lastRenderedBeat) &&
-          note.beat + BEAT_EPSILON >= this.lastRenderedBeat &&
-          note.beat <= scrollBeat + BEAT_EPSILON;
-        // "Keep until it crosses the judge line" is a forward-scroll rule: once the LR2 reversal mirrors the
-        // scroll, consumed notes must stay hidden (LR2 removes them from its draw list; the web scenes hide them
-        // too) instead of re-emerging from the judge line and receding.
-        const keepJudgedUntilJudgeLine =
-          note.judged &&
-          !keepVisible &&
-          frame.displayBeat === undefined &&
-          Number.isFinite(note.beat) &&
-          (note.beat + BEAT_EPSILON >= scrollBeat || crossedJudgeLineSinceLastFrame);
-        if (note.judged && !keepVisible && !keepJudgedUntilJudgeLine) {
-          continue;
-        }
-        const lane = this.laneIndex.get(this.resolveRenderLaneChannel(note.channel));
-        if (lane === undefined) {
-          continue;
-        }
-
-        if (note.mine) {
-          const distance = this.scrollDistanceMapper.distanceBetween(scrollBeat, note.beat);
-          const minePlacement = placeChartNote(
-            normalizeNoteApproachDistance(distance, scrollBeat, note.beat),
-            note,
-            keyPrefix,
-          );
-          const visibleDistance = minePlacement.distance;
-          if (!minePlacement.visible || !isDistanceWithinWindow(visibleDistance, scrollWindowBeats)) {
-            continue;
-          }
-          const row = distanceToNoteRow(visibleDistance, rowCount, scrollWindowBeats, previousRow);
-          const placedRow = setLaneCell(
-            grid,
-            gridSourceChannels,
-            row,
-            lane,
-            MINE_NOTE_SYMBOL,
-            note.channel,
-            this.freeZoneSourceChannels,
-            true,
-          );
-          nextVisibleNoteRows.set(noteKey, placedRow);
-          continue;
-        }
-
-        const headPlacement = placeChartNote(
-          normalizeNoteApproachDistance(
-            this.scrollDistanceMapper.distanceBetween(scrollBeat, note.beat),
-            scrollBeat,
-            note.beat,
-          ),
-          note,
-          keyPrefix,
-        );
-        // A long note follows its head's HIDDEN visibility, as in the browser playfield.
-        if (!headPlacement.visible) continue;
-        let headSymbol = note.invisible ? INVISIBLE_NOTE_HEAD_SYMBOL : NOTE_HEAD_SYMBOL;
-        if (typeof note.endBeat === 'number' && Number.isFinite(note.endBeat) && note.endBeat > note.beat) {
-          headSymbol = note.invisible ? INVISIBLE_LONG_NOTE_HEAD_SYMBOL : LONG_NOTE_HEAD_SYMBOL;
-          const longBodySymbol = note.invisible ? INVISIBLE_LONG_NOTE_BODY_SYMBOL : LONG_NOTE_BODY_SYMBOL;
-          const longTailSymbol = note.invisible ? INVISIBLE_LONG_NOTE_TAIL_SYMBOL : LONG_NOTE_TAIL_SYMBOL;
-          const bodyStartBeat = Math.max(note.beat, scrollBeat);
-          const bodyEndBeat = note.endBeat;
-          const bodyStartDistance = this.scrollDistanceMapper.distanceBetween(scrollBeat, bodyStartBeat);
-          const bodyEndDistance = this.scrollDistanceMapper.distanceBetween(scrollBeat, bodyEndBeat);
-          const normalizedBodyStart = placeChartNote(
-            normalizeNoteApproachDistance(bodyStartDistance, scrollBeat, bodyStartBeat),
-            note,
-            keyPrefix,
-          ).distance;
-          const normalizedBodyEnd = placeChartNote(
-            normalizeNoteApproachDistance(bodyEndDistance, scrollBeat, bodyEndBeat),
-            note,
-            keyPrefix,
-          ).distance;
-          const hasBodyStart = Number.isFinite(normalizedBodyStart);
-          const hasBodyEnd = Number.isFinite(normalizedBodyEnd);
-
-          const bodyStartInWindow = isDistanceWithinWindow(normalizedBodyStart, scrollWindowBeats);
-          const bodyEndInWindow = isDistanceWithinWindow(normalizedBodyEnd, scrollWindowBeats);
-          if (bodyStartInWindow || bodyEndInWindow) {
-            const bodyVisibleFrom = clamp(hasBodyStart ? normalizedBodyStart : normalizedBodyEnd, 0, scrollWindowBeats);
-            const bodyVisibleTo = clamp(hasBodyEnd ? normalizedBodyEnd : normalizedBodyStart, 0, scrollWindowBeats);
-            const startRow = distanceToNoteRow(bodyVisibleFrom, rowCount, scrollWindowBeats);
-            const endRow = distanceToNoteRow(bodyVisibleTo, rowCount, scrollWindowBeats);
-            const from = Math.min(startRow, endRow);
-            const to = Math.max(startRow, endRow);
-            for (let row = from; row <= to; row += 1) {
-              if (row < 0 || row >= rowCount) {
-                continue;
-              }
-              setLaneCell(
-                grid,
-                gridSourceChannels,
-                row,
-                lane,
-                longBodySymbol,
-                note.channel,
-                this.freeZoneSourceChannels,
-              );
-            }
-          }
-
-          const tailDistance = this.scrollDistanceMapper.distanceBetween(scrollBeat, note.endBeat);
-          const tailVisibleDistance = placeChartNote(
-            normalizeNoteApproachDistance(tailDistance, scrollBeat, note.endBeat),
-            note,
-            keyPrefix,
-          ).distance;
-          if (isDistanceWithinWindow(tailVisibleDistance, scrollWindowBeats)) {
-            const tailRow = distanceToNoteRow(tailVisibleDistance, rowCount, scrollWindowBeats);
-            if (tailRow >= 0 && tailRow < rowCount) {
-              setLaneCell(
-                grid,
-                gridSourceChannels,
-                tailRow,
-                lane,
-                longTailSymbol,
-                note.channel,
-                this.freeZoneSourceChannels,
-                true,
-              );
-            }
-          }
-        }
-
-        const headVisibleDistance = headPlacement.distance;
-        if (!isDistanceWithinWindow(headVisibleDistance, scrollWindowBeats)) {
-          continue;
-        }
-        const row = distanceToNoteRow(headVisibleDistance, rowCount, scrollWindowBeats, previousRow);
-        const placedRow = setLaneCell(
-          grid,
-          gridSourceChannels,
-          row,
-          lane,
-          headSymbol,
-          note.channel,
-          this.freeZoneSourceChannels,
-          true,
-        );
-        nextVisibleNoteRows.set(noteKey, placedRow);
-      }
-    };
-
-    renderNoteCollection(
+  /** Places the landmine, invisible and main notes on the grid and keeps their rows for the next frame. */
+  private placeAllNotes(grid: TUIGridContext): void {
+    const { frame, rowCount, laneCount } = grid;
+    grid.combo = Math.max(this.leftJudgeComboDisplay.combo, this.rightJudgeComboDisplay.combo);
+    this.placeNoteCollection(
+      grid,
       frame.landmineNotes ?? [],
       'landmine',
       this.landmineNoteWindowState,
       this.resolveLandmineNotesLimit(rowCount, laneCount),
     );
-    renderNoteCollection(
+    this.placeNoteCollection(
+      grid,
       frame.invisibleNotes ?? [],
       'invisible',
       this.invisibleNoteWindowState,
       this.resolveInvisibleNotesLimit(rowCount, laneCount),
     );
-    renderNoteCollection(frame.notes, 'main', this.primaryNoteWindowState, this.resolveVisibleNotesLimit());
-    this.visibleNoteRows = nextVisibleNoteRows;
+    this.placeNoteCollection(grid, frame.notes, 'main', this.primaryNoteWindowState, this.resolveVisibleNotesLimit());
+    this.visibleNoteRows = grid.nextVisibleNoteRows;
+  }
 
+  /** Chart-authored HIDDEN / CHANGE-HS / Y wave (#843, #931) on the grid: a note's distance, and whether it shows. */
+  private placeChartNote(grid: TUIGridContext, distance: number, note: TUINote, keyPrefix: TUINoteKeyPrefix) {
+    return keyPrefix === 'invisible'
+      ? { distance, visible: true }
+      : placeTUIChartNote(grid.frame.chartOptions, {
+          distance,
+          windowBeats: grid.scrollWindowBeats,
+          channel: note.channel,
+          beat: note.beat,
+          seconds: grid.frame.currentSeconds,
+          combo: grid.combo,
+        });
+  }
+
+  /** Places the visible notes of one note collection on the grid. */
+  private placeNoteCollection(
+    grid: TUIGridContext,
+    notes: TUINote[],
+    keyPrefix: TUINoteKeyPrefix,
+    state: NoteWindowState,
+    visibleNotesLimit: number,
+  ): void {
+    const { frame, scrollBeat, scrollWindowBeats, rowCount } = grid;
+    const { start: noteStartIndex, end: noteEndIndex } = this.resolveNoteWindow(
+      notes,
+      scrollBeat,
+      scrollWindowBeats,
+      state,
+      visibleNotesLimit,
+    );
+
+    for (let noteIndex = noteStartIndex; noteIndex < noteEndIndex; noteIndex += 1) {
+      const note = notes[noteIndex]!;
+      // A note of a `#CONDITIONAL` branch the play is not taking.
+      if (note.conditionalHidden === true) continue;
+      const noteKey = `${keyPrefix}:${noteIndex}`;
+      const previousRow = this.visibleNoteRows.get(noteKey);
+      const keepVisible =
+        typeof note.visibleUntilBeat === 'number' &&
+        Number.isFinite(note.visibleUntilBeat) &&
+        note.visibleUntilBeat > scrollBeat;
+      const crossedJudgeLineSinceLastFrame =
+        note.judged &&
+        Number.isFinite(this.lastRenderedBeat) &&
+        note.beat + BEAT_EPSILON >= this.lastRenderedBeat &&
+        note.beat <= scrollBeat + BEAT_EPSILON;
+      // "Keep until it crosses the judge line" is a forward-scroll rule: once the LR2 reversal mirrors the
+      // scroll, consumed notes must stay hidden (LR2 removes them from its draw list; the web scenes hide them
+      // too) instead of re-emerging from the judge line and receding.
+      const keepJudgedUntilJudgeLine =
+        note.judged &&
+        !keepVisible &&
+        frame.displayBeat === undefined &&
+        Number.isFinite(note.beat) &&
+        (note.beat + BEAT_EPSILON >= scrollBeat || crossedJudgeLineSinceLastFrame);
+      if (note.judged && !keepVisible && !keepJudgedUntilJudgeLine) {
+        continue;
+      }
+      const lane = this.laneIndex.get(this.resolveRenderLaneChannel(note.channel));
+      if (lane === undefined) {
+        continue;
+      }
+
+      if (note.mine) {
+        const distance = this.scrollDistanceMapper.distanceBetween(scrollBeat, note.beat);
+        const minePlacement = this.placeChartNote(
+          grid,
+          normalizeNoteApproachDistance(distance, scrollBeat, note.beat),
+          note,
+          keyPrefix,
+        );
+        const visibleDistance = minePlacement.distance;
+        if (!minePlacement.visible || !isDistanceWithinWindow(visibleDistance, scrollWindowBeats)) {
+          continue;
+        }
+        const row = distanceToNoteRow(visibleDistance, rowCount, scrollWindowBeats, previousRow);
+        const placedRow = setLaneCell(
+          grid.cells,
+          grid.sourceChannels,
+          row,
+          lane,
+          MINE_NOTE_SYMBOL,
+          note.channel,
+          this.freeZoneSourceChannels,
+          true,
+        );
+        grid.nextVisibleNoteRows.set(noteKey, placedRow);
+        continue;
+      }
+
+      const headPlacement = this.placeChartNote(
+        grid,
+        normalizeNoteApproachDistance(
+          this.scrollDistanceMapper.distanceBetween(scrollBeat, note.beat),
+          scrollBeat,
+          note.beat,
+        ),
+        note,
+        keyPrefix,
+      );
+      // A long note follows its head's HIDDEN visibility, as in the browser playfield.
+      if (!headPlacement.visible) continue;
+      let headSymbol = note.invisible ? INVISIBLE_NOTE_HEAD_SYMBOL : NOTE_HEAD_SYMBOL;
+      if (typeof note.endBeat === 'number' && Number.isFinite(note.endBeat) && note.endBeat > note.beat) {
+        headSymbol = note.invisible ? INVISIBLE_LONG_NOTE_HEAD_SYMBOL : LONG_NOTE_HEAD_SYMBOL;
+        this.placeLongNoteBodyAndTail(grid, note, note.endBeat, lane, keyPrefix);
+      }
+
+      const headVisibleDistance = headPlacement.distance;
+      if (!isDistanceWithinWindow(headVisibleDistance, scrollWindowBeats)) {
+        continue;
+      }
+      const row = distanceToNoteRow(headVisibleDistance, rowCount, scrollWindowBeats, previousRow);
+      const placedRow = setLaneCell(
+        grid.cells,
+        grid.sourceChannels,
+        row,
+        lane,
+        headSymbol,
+        note.channel,
+        this.freeZoneSourceChannels,
+        true,
+      );
+      grid.nextVisibleNoteRows.set(noteKey, placedRow);
+    }
+  }
+
+  /** Draws a long note's body and tail cells; its head is placed by the caller. */
+  private placeLongNoteBodyAndTail(
+    grid: TUIGridContext,
+    note: TUINote,
+    endBeat: number,
+    lane: number,
+    keyPrefix: TUINoteKeyPrefix,
+  ): void {
+    const { scrollBeat, scrollWindowBeats, rowCount } = grid;
+    const longBodySymbol = note.invisible ? INVISIBLE_LONG_NOTE_BODY_SYMBOL : LONG_NOTE_BODY_SYMBOL;
+    const longTailSymbol = note.invisible ? INVISIBLE_LONG_NOTE_TAIL_SYMBOL : LONG_NOTE_TAIL_SYMBOL;
+    const bodyStartBeat = Math.max(note.beat, scrollBeat);
+    const bodyEndBeat = endBeat;
+    const bodyStartDistance = this.scrollDistanceMapper.distanceBetween(scrollBeat, bodyStartBeat);
+    const bodyEndDistance = this.scrollDistanceMapper.distanceBetween(scrollBeat, bodyEndBeat);
+    const normalizedBodyStart = this.placeChartNote(
+      grid,
+      normalizeNoteApproachDistance(bodyStartDistance, scrollBeat, bodyStartBeat),
+      note,
+      keyPrefix,
+    ).distance;
+    const normalizedBodyEnd = this.placeChartNote(
+      grid,
+      normalizeNoteApproachDistance(bodyEndDistance, scrollBeat, bodyEndBeat),
+      note,
+      keyPrefix,
+    ).distance;
+    const hasBodyStart = Number.isFinite(normalizedBodyStart);
+    const hasBodyEnd = Number.isFinite(normalizedBodyEnd);
+
+    const bodyStartInWindow = isDistanceWithinWindow(normalizedBodyStart, scrollWindowBeats);
+    const bodyEndInWindow = isDistanceWithinWindow(normalizedBodyEnd, scrollWindowBeats);
+    if (bodyStartInWindow || bodyEndInWindow) {
+      const bodyVisibleFrom = clamp(hasBodyStart ? normalizedBodyStart : normalizedBodyEnd, 0, scrollWindowBeats);
+      const bodyVisibleTo = clamp(hasBodyEnd ? normalizedBodyEnd : normalizedBodyStart, 0, scrollWindowBeats);
+      const startRow = distanceToNoteRow(bodyVisibleFrom, rowCount, scrollWindowBeats);
+      const endRow = distanceToNoteRow(bodyVisibleTo, rowCount, scrollWindowBeats);
+      const from = Math.min(startRow, endRow);
+      const to = Math.max(startRow, endRow);
+      for (let row = from; row <= to; row += 1) {
+        if (row < 0 || row >= rowCount) {
+          continue;
+        }
+        setLaneCell(
+          grid.cells,
+          grid.sourceChannels,
+          row,
+          lane,
+          longBodySymbol,
+          note.channel,
+          this.freeZoneSourceChannels,
+        );
+      }
+    }
+
+    const tailDistance = this.scrollDistanceMapper.distanceBetween(scrollBeat, endBeat);
+    const tailVisibleDistance = this.placeChartNote(
+      grid,
+      normalizeNoteApproachDistance(tailDistance, scrollBeat, endBeat),
+      note,
+      keyPrefix,
+    ).distance;
+    if (isDistanceWithinWindow(tailVisibleDistance, scrollWindowBeats)) {
+      const tailRow = distanceToNoteRow(tailVisibleDistance, rowCount, scrollWindowBeats);
+      if (tailRow >= 0 && tailRow < rowCount) {
+        setLaneCell(
+          grid.cells,
+          grid.sourceChannels,
+          tailRow,
+          lane,
+          longTailSymbol,
+          note.channel,
+          this.freeZoneSourceChannels,
+          true,
+        );
+      }
+    }
+  }
+
+  /** Expires lane flashes and holds, and resolves each lane's highlight and the lit input keys. */
+  private resolveLaneHighlights(
+    frame: TUIFrame,
+    scrollBeat: number,
+    now: number,
+  ): { laneHighlightRatios: Map<number, number>; activeInputKeyChannels: Set<string> } {
+    const laneHighlightRatios = new Map<number, number>();
     for (const [channel, until] of this.laneFlashUntil.entries()) {
       if (until <= now) {
         this.laneFlashUntil.delete(channel);
@@ -777,7 +866,21 @@ export class PlayerTUI {
         activeInputKeyChannels.add(channel);
       }
     }
+    return { laneHighlightRatios, activeInputKeyChannels };
+  }
 
+  /** Builds the header lines above the lane block: chart, timing, measure, score and audio readouts. */
+  private buildStatusLines(
+    frame: TUIFrame,
+    status: Readonly<{
+      scrollBeat: number;
+      now: number;
+      currentFPS: number | undefined;
+      displayHighSpeed: number;
+      randomPatternSummary: string | undefined;
+    }>,
+  ): string[] {
+    const { scrollBeat, now, currentFPS, displayHighSpeed, randomPatternSummary } = status;
     const lines: string[] = [];
     // Tempo events behind the LR2 reversal never fire (the pump is frozen), so the BPM readout holds the value at
     // the reversal instead of stepping through them on the true clock.
@@ -834,10 +937,28 @@ export class PlayerTUI {
       lines.push(`AUDIO VOICES ${voiceCount}  FILES ${formatActiveAudioFiles(frame.activeAudioFiles ?? [])}`);
     }
     lines.push('');
+    return lines;
+  }
+
+  /**
+   * Appends the lane block (grid rows, judge/combo line, input keys, BGA) and the gauge and help lines to `lines`.
+   * Returns where the Kitty BGA image goes, when the BGA is drawn as a Kitty image.
+   */
+  private appendLaneBlockLines(
+    lines: string[],
+    grid: TUIGridContext,
+    block: Readonly<{
+      now: number;
+      showLaneChannels: boolean;
+      laneHighlightRatios: Map<number, number>;
+      activeInputKeyChannels: Set<string>;
+    }>,
+  ): KittyBGAPlacement | undefined {
+    const { frame } = grid;
     const laneLines: string[] = [];
     const genericKeys = this.options.laneDisplayMode.endsWith(' KEY GENERIC');
     const colorChannels = genericKeys ? this.laneChannels.map(() => '11') : this.laneChannels;
-    if (showLaneChannels) {
+    if (block.showLaneChannels) {
       laneLines.push(
         renderLaneRow(
           this.options.lanes.map((lane) => lane.channel),
@@ -851,63 +972,25 @@ export class PlayerTUI {
     // Chart-authored playfield options (#931): REVERSE flips the grid (the judge row on top), HIDJUDGE blanks the judge
     // line and DARK hides the BGA. LINEMOVE, M-SUDDEN and the per-note sprite effects have no grid meaning.
     const chartPlayfield = resolveChartPlayfieldVisual(frame.chartOptions, frame.currentSeconds);
-    const judgeRowIndex = Math.max(0, grid.length - 1);
     const playfieldIndicatorStartIndex = laneLines.length;
-    for (let displayRow = 0; displayRow < grid.length; displayRow += 1) {
-      const rowIndex = resolveTUIReversedRow(displayRow, grid.length, chartPlayfield.reverse);
-      const row = grid[rowIndex]!;
-      if (rowIndex === judgeRowIndex) {
-        laneLines.push(
-          renderJudgeRow(
-            row,
-            colorChannels,
-            this.laneWidths,
-            this.options.splitAfterIndex,
-            this.options.noteHeight,
-            laneHighlightRatios,
-            genericKeys ? colorChannels : gridSourceChannels[rowIndex],
-          ),
-        );
-        continue;
-      }
-      if (measureLineRows.has(rowIndex)) {
-        laneLines.push(
-          renderMeasureRow(
-            row,
-            colorChannels,
-            this.laneWidths,
-            this.options.splitAfterIndex,
-            this.options.noteHeight,
-            laneHighlightRatios,
-            genericKeys ? colorChannels : gridSourceChannels[rowIndex],
-          ),
-        );
-        continue;
-      }
-      laneLines.push(
-        renderLaneRow(
-          row,
-          colorChannels,
-          this.laneWidths,
-          this.options.splitAfterIndex,
-          this.options.noteHeight,
-          laneHighlightRatios,
-          genericKeys ? colorChannels : gridSourceChannels[rowIndex],
-        ),
-      );
-    }
+    this.appendGridRows(laneLines, grid, {
+      reverse: chartPlayfield.reverse,
+      colorChannels,
+      genericKeys,
+      laneHighlightRatios: block.laneHighlightRatios,
+    });
     const playfieldIndicatorEndIndex = Math.max(playfieldIndicatorStartIndex, laneLines.length - 1);
 
     const judgeComboLabels = chartPlayfield.hideJudge
       ? { single: '', left: '', right: '' }
-      : this.resolveJudgeComboLabels(now);
+      : this.resolveJudgeComboLabels(block.now);
     laneLines.push(renderJudgeComboLine(judgeComboLabels, this.laneWidths, this.options.splitAfterIndex));
 
     const [blackKeyRow, whiteAndScratchKeyRow] = renderInputKeyRows(
       genericKeys ? this.options.lanes.map((lane) => ({ ...lane, tone: 'white' as const })) : this.options.lanes,
       this.laneWidths,
       this.options.splitAfterIndex,
-      activeInputKeyChannels,
+      block.activeInputKeyChannels,
       this.options.laneDisplayMode.startsWith('9 KEY'),
     );
     laneLines.push(blackKeyRow);
@@ -922,13 +1005,7 @@ export class PlayerTUI {
       hasLaneSplit(this.options.splitAfterIndex, this.laneWidths.length),
     );
     const laneBlockStartRow = lines.length + 1;
-    let kittyBGAPlacement:
-      | {
-          row: number;
-          column: number;
-          image: BGAKittyImage;
-        }
-      | undefined;
+    let kittyBGAPlacement: KittyBGAPlacement | undefined;
     if (this.terminalImageProtocol === 'kitty' && frame.bgaKittyImage && !chartPlayfield.hideBGA) {
       const renderedKittyBGA = renderLaneBlockWithKittyPadding(laneLinesWithProgress, frame.bgaKittyImage.cellWidth);
       lines.push(...renderedKittyBGA.lines);
@@ -954,7 +1031,70 @@ export class PlayerTUI {
     lines.push(
       `Space: pause/resume  Shift+R: restart  ${HIGH_SPEED_MODIFIER_LABEL}+odd/even lane: HS -/+  Ctrl+C/Esc: quit`,
     );
+    return kittyBGAPlacement;
+  }
 
+  /** Renders the grid rows top to bottom (or flipped by REVERSE), styling the judge row and the measure lines. */
+  private appendGridRows(
+    laneLines: string[],
+    grid: TUIGridContext,
+    rows: Readonly<{
+      reverse: boolean;
+      colorChannels: string[];
+      genericKeys: boolean;
+      laneHighlightRatios: Map<number, number>;
+    }>,
+  ): void {
+    const { cells, sourceChannels, measureLineRows } = grid;
+    const { colorChannels, genericKeys, laneHighlightRatios } = rows;
+    const judgeRowIndex = Math.max(0, cells.length - 1);
+    for (let displayRow = 0; displayRow < cells.length; displayRow += 1) {
+      const rowIndex = resolveTUIReversedRow(displayRow, cells.length, rows.reverse);
+      const row = cells[rowIndex]!;
+      if (rowIndex === judgeRowIndex) {
+        laneLines.push(
+          renderJudgeRow(
+            row,
+            colorChannels,
+            this.laneWidths,
+            this.options.splitAfterIndex,
+            this.options.noteHeight,
+            laneHighlightRatios,
+            genericKeys ? colorChannels : sourceChannels[rowIndex],
+          ),
+        );
+        continue;
+      }
+      if (measureLineRows.has(rowIndex)) {
+        laneLines.push(
+          renderMeasureRow(
+            row,
+            colorChannels,
+            this.laneWidths,
+            this.options.splitAfterIndex,
+            this.options.noteHeight,
+            laneHighlightRatios,
+            genericKeys ? colorChannels : sourceChannels[rowIndex],
+          ),
+        );
+        continue;
+      }
+      laneLines.push(
+        renderLaneRow(
+          row,
+          colorChannels,
+          this.laneWidths,
+          this.options.splitAfterIndex,
+          this.options.noteHeight,
+          laneHighlightRatios,
+          genericKeys ? colorChannels : sourceChannels[rowIndex],
+        ),
+      );
+    }
+  }
+
+  /** Pads the frame to the terminal width and writes the changed lines plus the Kitty BGA overlay. */
+  private writeRenderedFrame(lines: string[], kittyBGAPlacement: KittyBGAPlacement | undefined): void {
     const columns = this.terminalColumns ?? process.stdout.columns ?? 120;
     const paddedLines = lines.map((line) => padVisibleWidth(line, columns));
     const renderedLineCount = Math.max(this.previousRenderedLines.length, paddedLines.length);
@@ -966,6 +1106,24 @@ export class PlayerTUI {
     }
     const needsFullRefresh = this.needsFullRefresh;
     const needsFullFrameWrite = needsFullRefresh || this.previousRenderedLines.length === 0;
+    const overlaySequence = this.buildKittyBGAOverlaySequence(kittyBGAPlacement, needsFullRefresh);
+    const frameSequence = this.buildFrameWriteSequence(paddedLines, {
+      clearBeforeWrite: needsFullRefresh,
+      writeFullFrame: needsFullFrameWrite,
+    });
+    const output = `${frameSequence}${overlaySequence}`;
+    if (output.length > 0) {
+      process.stdout.write(output);
+    }
+    this.previousRenderedLines = paddedLines;
+    this.needsFullRefresh = false;
+  }
+
+  /** Builds the Kitty graphics commands that place, swap or delete the BGA image, and updates its bookkeeping. */
+  private buildKittyBGAOverlaySequence(
+    kittyBGAPlacement: KittyBGAPlacement | undefined,
+    needsFullRefresh: boolean,
+  ): string {
     let overlaySequence = '';
     if (kittyBGAPlacement) {
       const placementToken =
@@ -1011,17 +1169,7 @@ export class PlayerTUI {
       this.activeKittyBGAImageIndex = 0;
       this.kittyBGAVisible = false;
     }
-    const frameSequence = this.buildFrameWriteSequence(paddedLines, {
-      clearBeforeWrite: needsFullRefresh,
-      writeFullFrame: needsFullFrameWrite,
-    });
-    const output = `${frameSequence}${overlaySequence}`;
-    if (output.length > 0) {
-      process.stdout.write(output);
-    }
-    this.previousRenderedLines = paddedLines;
-    this.needsFullRefresh = false;
-    this.lastRenderedBeat = scrollBeat;
+    return overlaySequence;
   }
 
   private buildFrameWriteSequence(

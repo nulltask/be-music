@@ -1,3 +1,4 @@
+import { RECENT_DATABASE, recentDatabase, visibleLibraryKey } from './library-owner.ts';
 // What the player keeps in this browser, read for the local data viewer: its `localStorage` keys, its IndexedDB
 // databases and the browser's storage estimate. Reading never writes: databases are opened at their current version and
 // only the ones the browser lists are opened, so the viewer creates nothing.
@@ -14,6 +15,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.render-resolution': 'Render resolution',
   'be-music.compressor-tuning': 'Audio compressor tuning',
   'be-music.volumes': 'Volumes',
+  'be-music.lang': 'The language picked in the header or Help',
   'be-music.built-in-skin': 'The built-in skin',
   'be-music.skin-settings': 'Skin settings',
   'be-music.skin-effects': 'Skin effects',
@@ -24,6 +26,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.play-in-silent-mode': 'Play sound with the device in silent mode',
   'be-music.silent-mode-hint-seen': 'The silent-mode hint was shown',
   'be-music.worker-count': 'Background worker count',
+  'be-music.overtaken-seen': 'The latest rival record the Overtaken folder showed, to mark newer ones NEW',
   'be-music.withdrawn-registry-charts': 'Kept Registry charts whose release is no longer delivered',
   'be-music.start-account-state': 'The account state the start card last showed, to shape its loading placeholder',
 };
@@ -146,7 +149,7 @@ export function listLocalStorage(storage: Pick<Storage, 'length' | 'key' | 'getI
   const entries: LocalStorageEntry[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (key === null) continue;
+    if (key === null || !visibleLibraryKey(key)) continue;
     const value = storage.getItem(key) ?? '';
     const description = describeLocalStorageKey(key);
     entries.push({ key, value, bytes: utf8Bytes(key) + utf8Bytes(value), ...(description ? { description } : {}) });
@@ -187,7 +190,7 @@ export function viewStoredValue(value: unknown): StoredValueView {
 
 /** What a database, or one of its stores, holds, for the player's own. */
 export function describeDatabase(name: string, store?: string): string | undefined {
-  const database = DATABASES[name];
+  const database = DATABASES[name === recentDatabase() ? RECENT_DATABASE : name];
   return store === undefined ? database?.description : database?.stores[store];
 }
 
@@ -219,6 +222,7 @@ export async function readIndexedDB(factory: IDBFactory, limit = 200): Promise<S
   const listed = typeof factory.databases === 'function' ? await factory.databases() : [];
   const result: StoredDatabase[] = [];
   for (const info of sortDatabases(listed.flatMap((info) => (info.name ? [{ ...info, name: info.name }] : [])))) {
+    if (info.name.startsWith(RECENT_DATABASE) && info.name !== recentDatabase()) continue;
     const db = await openExisting(factory, info.name);
     if (db === undefined) continue;
     try {

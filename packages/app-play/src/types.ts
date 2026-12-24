@@ -45,6 +45,7 @@ export interface PlayAppElements {
   loadingLabel: HTMLDivElement;
   loadingBarFill: HTMLElement;
   loadingCounter: HTMLDivElement;
+  loadingCancel: HTMLButtonElement;
 }
 
 /**

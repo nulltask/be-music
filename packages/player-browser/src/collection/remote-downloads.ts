@@ -25,7 +25,7 @@ export function createRemoteDownloads(): RemoteDownloads {
     add(bytes) {
       if (!Number.isFinite(bytes) || bytes <= 0) return;
       loadedBytes += bytes;
-      for (const listener of [...listeners]) listener();
+      for (const listener of Array.from(listeners)) listener();
     },
     subscribe(listener) {
       listeners.add(listener);

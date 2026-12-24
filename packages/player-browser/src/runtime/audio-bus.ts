@@ -409,28 +409,7 @@ export function buildAudioBus(
   // doesn't use them so the next `setMode` call can splice them back in without re-creating Web Audio nodes (cheap, but
   // recreating would also reset their internal envelope state which wastes any "warm" gain reduction the mode switch
   // could otherwise preserve).
-  // Without overrides each compressor just starts from a copy of its factory tuning (no merge pass).
-  const overrides = options.initialCompressorParams;
-  const initialParams = (base: CompressorParams, patch: Partial<CompressorParams> | undefined): CompressorParams =>
-    patch ? mergeCompressorParams(base, patch) : { ...base };
-  const compressorParams: Record<TunableCompressor, CompressorParams> = {
-    key: initialParams(KEY_BUS_COMPRESSOR_PARAMS, overrides?.key),
-    bgm: initialParams(BGM_BUS_COMPRESSOR_PARAMS, overrides?.bgm),
-    master: initialParams(MASTER_BUS_COMPRESSOR_PARAMS, overrides?.master),
-    legacy: initialParams(LEGACY_COMPRESSOR_PARAMS, overrides?.legacy),
-  };
-  const keyComp = createCompressor(audioContext, compressorParams.key);
-  const bgmComp = createCompressor(audioContext, compressorParams.bgm);
-  const masterComp = createCompressor(audioContext, compressorParams.master);
-  // Legacy mode reuses a single compressor with the original pre-split params. Distinct node from the master so
-  // swapping modes doesn't have to mutate AudioParam values mid-chart.
-  const legacyComp = createCompressor(audioContext, compressorParams.legacy);
-  const compressorNodes: Record<TunableCompressor, DynamicsCompressorNode> = {
-    key: keyComp,
-    bgm: bgmComp,
-    master: masterComp,
-    legacy: legacyComp,
-  };
+  const { compressorParams, compressorNodes } = createBusCompressors(audioContext, options.initialCompressorParams);
   // The low-latency engine's nodes, created once its worklet module has loaded into the context.
   let lowLatencyNodes: Record<TunableCompressor, AudioWorkletNode> | undefined;
   let requestedEngine: CompressorEngine = options.initialEngine ?? 'low-latency';
@@ -461,6 +440,15 @@ export function buildAudioBus(
   // `makeup → masterGain → tap` is wired once and never re-disconnected; modes that use makeup (legacy / split) just
   // connect their last compressor to makeup and let the rest of the chain ride.
   makeup.connect(masterGain);
+  const routingNodes: AudioBusRoutingNodes = {
+    keyMixer,
+    bgmMixer,
+    keyCompressorInput,
+    bgmCompressorInput,
+    compressorNodes,
+    makeup,
+    masterGain,
+  };
 
   /** `#VOLWAV` and the loudness normalization gain: the master-gain stage applies their product. */
   let chartMasterGain = 1;
@@ -520,58 +508,10 @@ export function buildAudioBus(
   let ready: Promise<void> = applyEngine();
 
   /**
-   * Rebuilds every downstream edge based on the current `activeMode` + `stages`. Source-side connections (TO `keyMixer`
-   * / `bgmMixer`) stay untouched because `disconnect()` only removes a node's **outgoing** edges, and we never
-   * disconnect on the source-side mixers' inputs.
+   * Rebuilds every downstream edge based on the current `activeMode` + `stages` ({@link routeAudioBus}).
    */
   function applyRouting(): void {
-    keyMixer.disconnect();
-    bgmMixer.disconnect();
-    keyCompressorInput.disconnect();
-    bgmCompressorInput.disconnect();
-    for (const node of Object.values(compressorNodes)) node.disconnect();
-    if (lowLatencyNodes !== undefined) for (const node of Object.values(lowLatencyNodes)) node.disconnect();
-    const active = activeCompressors();
-    if (activeMode === 'off') {
-      // Bypass every compressor + makeup — but route through the master-gain (#VOLWAV) and shared `tap` nodes anyway so
-      // the recorder (and any other tap-side consumer) sees the signal. `tap.gain = 1.0` keeps this transparent for the
-      // audible path; only `#VOLWAV` modulates volume here.
-      keyMixer.connect(masterGain);
-      bgmMixer.connect(masterGain);
-      return;
-    }
-    if (activeMode === 'legacy') {
-      // keyMixer + bgmMixer → input trim → legacyComp → makeup → destination. Stage toggles are intentionally ignored
-      // here — legacy is a single-comp architecture, "disable key only" doesn't map onto its topology. The flags
-      // persist so toggling back to split mode picks them up.
-      keyMixer.connect(keyCompressorInput);
-      bgmMixer.connect(bgmCompressorInput);
-      keyCompressorInput.connect(active.legacy);
-      bgmCompressorInput.connect(active.legacy);
-      active.legacy.connect(makeup);
-      return;
-    }
-    // 'split' — 3-stage architecture with per-stage bypass.
-    //
-    // `stages.key` — engage `keyComp` (else key input-trim skips ahead) `stages.bgm` — engage `bgmComp` (else BGM
-    // input-trim skips ahead) `stages.master` — engage `masterComp` (else key/BGM tails meet at `makeup`)
-    //
-    // The branch graph stays the same shape; only which intermediate node each path threads through changes.
-    // Sample-source mixers never see the difference.
-    keyMixer.connect(keyCompressorInput);
-    bgmMixer.connect(bgmCompressorInput);
-    const keyTail: AudioNode = stages.key ? active.key : keyCompressorInput;
-    const bgmTail: AudioNode = stages.bgm ? active.bgm : bgmCompressorInput;
-    if (stages.key) keyCompressorInput.connect(active.key);
-    if (stages.bgm) bgmCompressorInput.connect(active.bgm);
-    if (stages.master) {
-      keyTail.connect(active.master);
-      bgmTail.connect(active.master);
-      active.master.connect(makeup);
-    } else {
-      keyTail.connect(makeup);
-      bgmTail.connect(makeup);
-    }
+    routeAudioBus(routingNodes, lowLatencyNodes, activeCompressors(), activeMode, stages);
   }
 
   return {
@@ -634,19 +574,7 @@ export function buildAudioBus(
       return { ...compressorParams[compressor] };
     },
     setMasterGain(value: number): void {
-      // Sanitize pathological inputs — `#VOLWAV` is documented as `0..ZZ` (linear-scale BMS units, 100 = unity, > 100
-      // boosts the chart above unity), but a malformed chart could emit NaN / Infinity / negative numbers that would
-      // otherwise propagate into a Web Audio AudioParam and produce silent failure or a runtime exception. Non-finite →
-      // unity (no surprise scaling); negative-finite → 0 (silence is the safer interpretation of a negative gain).
-      let sanitized: number;
-      if (!Number.isFinite(value)) {
-        sanitized = 1.0;
-      } else if (value < 0) {
-        sanitized = 0;
-      } else {
-        sanitized = value;
-      }
-      chartMasterGain = sanitized;
+      chartMasterGain = sanitizeMasterGain(value);
       applyMasterStageGain();
     },
     getMasterGain(): number {
@@ -660,24 +588,7 @@ export function buildAudioBus(
       return normalizationGain;
     },
     fadeOutAudibleTo(targetGain: number, durationMs: number): void {
-      // Re-anchor the ramp at the current value so chained fade-out calls don't snap back to the previous setpoint.
-      // `cancelScheduledValues` discards any in-flight ramp, then `setValueAtTime(currentValue, now)` pins the curve to
-      // the present audible level before linearly tweening to the target — chosen `linearRampToValueAtTime` over
-      // `exponentialRampToValueAtTime` because the screen overlay animates linearly, and we want the visible / audible
-      // fades to feel synchronized rather than the audio dying off ahead of the screen.
-      const now = audioContext.currentTime;
-      const param = exitFadeGain.gain;
-      const safeTarget = Number.isFinite(targetGain) ? Math.max(0, targetGain) : 0;
-      const safeDurationSeconds = Number.isFinite(durationMs) ? Math.max(0, durationMs) / 1000 : 0;
-      param.cancelScheduledValues(now);
-      param.setValueAtTime(param.value, now);
-      if (safeDurationSeconds <= 0) {
-        // Zero / negative duration → snap immediately. Avoids `linearRampToValueAtTime` being called with `endTime ===
-        // now` which the spec leaves implementation-defined.
-        param.setValueAtTime(safeTarget, now);
-        return;
-      }
-      param.linearRampToValueAtTime(safeTarget, now + safeDurationSeconds);
+      fadeGainTo(audioContext, exitFadeGain.gain, targetGain, durationMs);
     },
     resetFadeGain(): void {
       const now = audioContext.currentTime;
@@ -695,10 +606,10 @@ export function buildAudioBus(
         bgmMixer.disconnect();
         keyCompressorInput.disconnect();
         bgmCompressorInput.disconnect();
-        keyComp.disconnect();
-        bgmComp.disconnect();
-        masterComp.disconnect();
-        legacyComp.disconnect();
+        compressorNodes.key.disconnect();
+        compressorNodes.bgm.disconnect();
+        compressorNodes.master.disconnect();
+        compressorNodes.legacy.disconnect();
         makeup.disconnect();
         masterGain.disconnect();
         tap.disconnect();
@@ -709,6 +620,144 @@ export function buildAudioBus(
       }
     },
   };
+}
+
+/** The nodes {@link routeAudioBus} rewires between the source mixers and the master-gain stage. */
+interface AudioBusRoutingNodes {
+  readonly keyMixer: GainNode;
+  readonly bgmMixer: GainNode;
+  readonly keyCompressorInput: GainNode;
+  readonly bgmCompressorInput: GainNode;
+  readonly compressorNodes: Record<TunableCompressor, DynamicsCompressorNode>;
+  readonly makeup: GainNode;
+  readonly masterGain: GainNode;
+}
+
+/**
+ * Rebuilds every downstream edge of a bus for `mode` + `stages`, through the `active` compressors. Source-side
+ * connections (TO `keyMixer` / `bgmMixer`) stay untouched because `disconnect()` only removes a node's **outgoing**
+ * edges, and we never disconnect on the source-side mixers' inputs.
+ */
+function routeAudioBus(
+  nodes: AudioBusRoutingNodes,
+  lowLatencyNodes: Record<TunableCompressor, AudioWorkletNode> | undefined,
+  active: Record<TunableCompressor, AudioNode>,
+  mode: CompressorMode,
+  stages: CompressorStages,
+): void {
+  nodes.keyMixer.disconnect();
+  nodes.bgmMixer.disconnect();
+  nodes.keyCompressorInput.disconnect();
+  nodes.bgmCompressorInput.disconnect();
+  for (const node of Object.values(nodes.compressorNodes)) node.disconnect();
+  if (lowLatencyNodes !== undefined) for (const node of Object.values(lowLatencyNodes)) node.disconnect();
+  if (mode === 'off') {
+    // Bypass every compressor + makeup — but route through the master-gain (#VOLWAV) and shared `tap` nodes anyway so
+    // the recorder (and any other tap-side consumer) sees the signal. `tap.gain = 1.0` keeps this transparent for the
+    // audible path; only `#VOLWAV` modulates volume here.
+    nodes.keyMixer.connect(nodes.masterGain);
+    nodes.bgmMixer.connect(nodes.masterGain);
+    return;
+  }
+  if (mode === 'legacy') {
+    // keyMixer + bgmMixer → input trim → legacyComp → makeup → destination. Stage toggles are intentionally ignored
+    // here — legacy is a single-comp architecture, "disable key only" doesn't map onto its topology. The flags
+    // persist so toggling back to split mode picks them up.
+    nodes.keyMixer.connect(nodes.keyCompressorInput);
+    nodes.bgmMixer.connect(nodes.bgmCompressorInput);
+    nodes.keyCompressorInput.connect(active.legacy);
+    nodes.bgmCompressorInput.connect(active.legacy);
+    active.legacy.connect(nodes.makeup);
+    return;
+  }
+  // 'split' — 3-stage architecture with per-stage bypass.
+  //
+  // `stages.key` — engage `keyComp` (else key input-trim skips ahead) `stages.bgm` — engage `bgmComp` (else BGM
+  // input-trim skips ahead) `stages.master` — engage `masterComp` (else key/BGM tails meet at `makeup`)
+  //
+  // The branch graph stays the same shape; only which intermediate node each path threads through changes.
+  // Sample-source mixers never see the difference.
+  nodes.keyMixer.connect(nodes.keyCompressorInput);
+  nodes.bgmMixer.connect(nodes.bgmCompressorInput);
+  const keyTail: AudioNode = stages.key ? active.key : nodes.keyCompressorInput;
+  const bgmTail: AudioNode = stages.bgm ? active.bgm : nodes.bgmCompressorInput;
+  if (stages.key) nodes.keyCompressorInput.connect(active.key);
+  if (stages.bgm) nodes.bgmCompressorInput.connect(active.bgm);
+  if (stages.master) {
+    keyTail.connect(active.master);
+    bgmTail.connect(active.master);
+    active.master.connect(nodes.makeup);
+  } else {
+    keyTail.connect(nodes.makeup);
+    bgmTail.connect(nodes.makeup);
+  }
+}
+
+/** Moves an exit fade gain toward `targetGain` over `durationMs` (`AudioBusHandle.fadeOutAudibleTo`). */
+function fadeGainTo(audioContext: BaseAudioContext, param: AudioParam, targetGain: number, durationMs: number): void {
+  // Re-anchor the ramp at the current value so chained fade-out calls don't snap back to the previous setpoint.
+  // `cancelScheduledValues` discards any in-flight ramp, then `setValueAtTime(currentValue, now)` pins the curve to
+  // the present audible level before linearly tweening to the target — chosen `linearRampToValueAtTime` over
+  // `exponentialRampToValueAtTime` because the screen overlay animates linearly, and we want the visible / audible
+  // fades to feel synchronized rather than the audio dying off ahead of the screen.
+  const now = audioContext.currentTime;
+  const safeTarget = Number.isFinite(targetGain) ? Math.max(0, targetGain) : 0;
+  const safeDurationSeconds = Number.isFinite(durationMs) ? Math.max(0, durationMs) / 1000 : 0;
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(param.value, now);
+  if (safeDurationSeconds <= 0) {
+    // Zero / negative duration → snap immediately. Avoids `linearRampToValueAtTime` being called with `endTime ===
+    // now` which the spec leaves implementation-defined.
+    param.setValueAtTime(safeTarget, now);
+    return;
+  }
+  param.linearRampToValueAtTime(safeTarget, now + safeDurationSeconds);
+}
+
+/** A chart master gain (`#VOLWAV`) safe for an `AudioParam`. */
+function sanitizeMasterGain(value: number): number {
+  // Sanitize pathological inputs — `#VOLWAV` is documented as `0..ZZ` (linear-scale BMS units, 100 = unity, > 100
+  // boosts the chart above unity), but a malformed chart could emit NaN / Infinity / negative numbers that would
+  // otherwise propagate into a Web Audio AudioParam and produce silent failure or a runtime exception. Non-finite →
+  // unity (no surprise scaling); negative-finite → 0 (silence is the safer interpretation of a negative gain).
+  let sanitized: number;
+  if (!Number.isFinite(value)) {
+    sanitized = 1.0;
+  } else if (value < 0) {
+    sanitized = 0;
+  } else {
+    sanitized = value;
+  }
+  return sanitized;
+}
+
+/**
+ * The bus's compressors, from their factory tuning with `overrides` merged over it: the per-bus ones plus the master,
+ * and the legacy one.
+ */
+function createBusCompressors(
+  audioContext: AudioContext,
+  overrides: Partial<Record<TunableCompressor, Partial<CompressorParams>>> | undefined,
+): {
+  compressorParams: Record<TunableCompressor, CompressorParams>;
+  compressorNodes: Record<TunableCompressor, DynamicsCompressorNode>;
+} {
+  // Without overrides each compressor just starts from a copy of its factory tuning (no merge pass).
+  const initialParams = (base: CompressorParams, patch: Partial<CompressorParams> | undefined): CompressorParams =>
+    patch ? mergeCompressorParams(base, patch) : { ...base };
+  const compressorParams: Record<TunableCompressor, CompressorParams> = {
+    key: initialParams(KEY_BUS_COMPRESSOR_PARAMS, overrides?.key),
+    bgm: initialParams(BGM_BUS_COMPRESSOR_PARAMS, overrides?.bgm),
+    master: initialParams(MASTER_BUS_COMPRESSOR_PARAMS, overrides?.master),
+    legacy: initialParams(LEGACY_COMPRESSOR_PARAMS, overrides?.legacy),
+  };
+  const keyComp = createCompressor(audioContext, compressorParams.key);
+  const bgmComp = createCompressor(audioContext, compressorParams.bgm);
+  const masterComp = createCompressor(audioContext, compressorParams.master);
+  // Legacy mode reuses a single compressor with the original pre-split params. Distinct node from the master so
+  // swapping modes doesn't have to mutate AudioParam values mid-chart.
+  const legacyComp = createCompressor(audioContext, compressorParams.legacy);
+  return { compressorParams, compressorNodes: { key: keyComp, bgm: bgmComp, master: masterComp, legacy: legacyComp } };
 }
 
 function createCompressor(audioContext: AudioContext, params: CompressorParams): DynamicsCompressorNode {

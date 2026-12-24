@@ -1,13 +1,19 @@
+import { localOnly } from '../local-only.ts';
+import { reviewCourse } from '../ui/course-start-dialog.ts';
+import { parseRegistryChartRowId, registryChartRowId } from '../services/registry-catalog-charts.ts';
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
+import { ChartSummaries } from '../services/chart-summaries.ts';
+import { ScoreboardSorts } from '../services/scoreboard-sorts.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
+import { revalidateOnReturn } from '../services/registry-revalidation.ts';
 import { pageRegistryOrigin } from '../services/registry-offer.ts';
 import { createChartDiagnosticsPanel } from '../ui/chart-diagnostics.ts';
 import { openLibraryAddDialog } from '../library-add-dialog.ts';
 import { createReplayLinkDialog } from '../replay-link-dialog.ts';
 import { registryOrigin } from '../service-links.ts';
-import { parsePlayLink, withoutPlayLink, type PlayLink } from '../play-link.ts';
-import { createReleaseLinkDialog } from '../release-link-dialog.ts';
+import { hasPlayLink, parsePlayLink, withoutPlayLink, type PlayLink } from '../play-link.ts';
+import { createReleaseLinkDialog, showLoadFailure } from '../release-link-dialog.ts';
 import type { ReleaseLoadFailure } from '../services/release-load-failure.ts';
 import {
   fetchScoreReplay,
@@ -18,7 +24,6 @@ import {
 } from '../services/replay-link.ts';
 import { parseLibraryAddURL, type LibraryAddRequest } from '../services/registry-library.ts';
 import { readStoredCourseTableURLs } from '../course-table-import.ts';
-import type { CourseDefinition } from '@be-music/player-engine/course';
 import { setAuxiliaryDockScreen } from '../ui/auxiliary-dock.ts';
 import { promptRandomMixConditions } from '../ui/random-mix-dialog.ts';
 import { promptRandomMixSave } from '../ui/random-mix-save-dialog.ts';
@@ -288,6 +293,33 @@ export class PlayApp {
     warn: (message, error) => gamereplay.warn(message, error),
     recorder: REPLAY_RECORDER,
     bestEXScore: (chartEntry) => this.records.peekChartBestRecord(chartEntry)?.exScore,
+    accountRead: (account) => {
+      this.library.rivals.setPlayer(account?.handle);
+      this.library.unachieved.setPlayer(account?.handle);
+      this.scoreboardSorts.setPlayer(account?.handle);
+      this.chartSummaries.setPlayer(account?.handle);
+    },
+    submitted: () => {
+      this.library.rivals.submitted();
+      this.library.unachieved.submitted();
+      this.scoreboardSorts.submitted();
+      this.chartSummaries.submitted();
+    },
+  });
+  /** What the Scoreboard knows of the charts around the select screen's cursor. */
+  private readonly chartSummaries = new ChartSummaries({
+    ruleset: () => this.guiState.judgeRuleset,
+    opponentIn: (path) => this.library.rivals.opponentIn(path),
+    redraw: () => this.selectView?.setLibrary(this.library.collection),
+    warn: (message, error) => gamereplay.warn(message, error),
+  });
+  /** The built-in select screen's orders by the Scoreboard's records. */
+  private readonly scoreboardSorts = new ScoreboardSorts({
+    ruleset: () => this.guiState.judgeRuleset,
+    ownEXScore: (chart) => this.records.peekChartBestRecord(chart)?.exScore,
+    order: (order) => this.selectView?.setFolderOrder(order),
+    say: (text) => this.status.set(text),
+    warn: (message, error) => gamereplay.warn(message, error),
   });
   /**
    * The play options in force, the full set: fed by the select screen (`on.playOptions`) and the Options dialog
@@ -418,43 +450,7 @@ export class PlayApp {
       builtIn: this.builtIn,
       guiState: this.guiState,
     });
-    this.library = new LibraryService({
-      elements,
-      resolveChartHashes: (chartEntry) => this.records.resolveChartHashes(chartEntry),
-      bemuseReplayGain: () => this.guiState.bemuseReplayGain,
-      courseMaker: this.courseMaker.maker,
-      selectView: () => this.selectView,
-      showing: () => this.router.current?.identity.kind,
-      setStatus: (text) => this.status.set(text),
-      showSelect: () => this.showSelect(),
-      leaveSelect: () => this.leaveSelect(),
-      browseTo: (navigation) => {
-        this.lastSelectNavigation = navigation;
-      },
-      startReplayReplayFromFile: (file) => this.replayRoute.startReplayReplayFromFile(file),
-      loadTheme: (files) => this.lr2.loadTheme(files, false),
-      loadBeatorajaTheme: (files) => this.beatoraja.loadBeatorajaTheme(files, false),
-      playSkins: () => this.lr2.playSkins,
-      selectSkin: () => this.lr2.selectSkin,
-      resultSkin: () => this.lr2.resultSkin,
-      beatorajaTheme: () => this.beatoraja.beatorajaTheme,
-      confirmSkinDrop: (families) => {
-        const preferred = this.pendingSkinSystem;
-        this.pendingSkinSystem = undefined;
-        const policy = this.guiState.confirmDroppedSkin
-          ? 'ask'
-          : this.guiState.skipDroppedSkin
-            ? 'keep-current'
-            : 'apply';
-        return confirmSkinDrop(families, preferred, policy, (apply) => {
-          this.guiState.confirmDroppedSkin = false;
-          this.guiState.skipDroppedSkin = !apply;
-          this.optionsDialog.confirmDroppedSkinController?.refresh();
-          this.optionsDialog.scheduleSettingsSave();
-        });
-      },
-      applyDroppedSkin: (family) => this.applyDroppedSkin(family),
-    });
+    this.library = new LibraryService(this.libraryDeps(elements));
     this.dropTarget = new DropTarget({
       elements,
       leaveSelect: () => this.leaveSelect(),
@@ -488,6 +484,7 @@ export class PlayApp {
       replayRecorder: REPLAY_RECORDER,
       testHook: this.testHook,
       setStatus: (text) => this.status.set(text),
+      showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: () => this.showSelect(),
       showDecide: (chartEntry, overrides, then) => this.decideRoute.showDecide(chartEntry, overrides, then),
       playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
@@ -513,6 +510,11 @@ export class PlayApp {
       setStatus: (text) => this.status.set(text),
       showMissingCourseStages: (course) =>
         showMissingCourseStages(course, (missing) => this.library.findMissingCourseStages(missing)),
+      reviewCourse: (course) =>
+        this.router.current?.identity.family === 'built-in'
+          ? reviewCourse(course, this.library.collection.sources)
+          : true,
+      showCourseLoadFailure: (failure, retry) => this.showCourseLoadFailure(failure, retry),
       startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
       showSelect: () => this.showSelect(),
       showDecide: (chartEntry, overrides, then) => this.decideRoute.showDecide(chartEntry, overrides, then),
@@ -526,13 +528,87 @@ export class PlayApp {
     this.optionsDialog = new OptionsDialog(this.optionsDialogDeps());
     this.fpsOverlay.setShown(this.guiState.showFPS);
     this.beatorajaSkinOptions = new BeatorajaSkinOptionsPanel(this.beatorajaSkinOptionsDeps());
-    this.selectRoute = new SelectRoute({
+    this.selectRoute = new SelectRoute(this.selectRouteDeps(elements));
+    this.decideRoute = new DecideRoute(this.decideRouteDeps(elements));
+    this.resultRoute = new ResultRoute(this.resultRouteDeps());
+    this.playRoute = new PlayRoute(this.playRouteDeps(elements, deviceProfile));
+    this.replayRoute = new ReplayRoute({
+      library: this.library,
+      records: this.records,
+      setStatus: (text) => this.status.set(text),
+      setPlayStatus: (text) => this.status.setPlay(text),
+      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
+      showSelect: () => this.showSelect(),
+      startCourseReplay: (course, courseLog) => this.courseRoute.startCourseReplay(course, courseLog),
+      startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
+      showMissingReplayCharts,
+      replaySlots: this.replaySlots,
+    });
+    this.shell = new PlayerShell({
+      sceneHost: this.sceneHost,
+      elements,
+      search: this.search,
+      deviceProfile,
+      gameplayView: () => this.gameplayView,
+      showing: () => this.router.current?.identity.kind,
+      launching: () => this.selectView?.launching() === true,
+    });
+  }
+
+  /** The library service's reach into the app: records, the select screen, the themes and the skin-drop prompts. */
+  private libraryDeps(elements: PlayAppElements): ConstructorParameters<typeof LibraryService>[0] {
+    return {
+      elements,
+      resolveChartHashes: (chartEntry) => this.records.resolveChartHashes(chartEntry),
+      judgeRuleset: () => this.guiState.judgeRuleset,
+      bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
+      bemuseReplayGain: () => this.guiState.bemuseReplayGain,
+      courseMaker: this.courseMaker.maker,
+      selectView: () => this.selectView,
+      showing: () => this.router.current?.identity.kind,
+      setStatus: (text) => this.status.set(text),
+      showSelect: () => this.showSelect(),
+      leaveSelect: () => this.leaveSelect(),
+      browseTo: (navigation) => {
+        this.lastSelectNavigation = navigation;
+      },
+      startReplayReplayFromFile: (file) => this.replayRoute.startReplayReplayFromFile(file),
+      loadTheme: (files) => this.lr2.loadTheme(files, false),
+      loadBeatorajaTheme: (files) => this.beatoraja.loadBeatorajaTheme(files, false),
+      playSkins: () => this.lr2.playSkins,
+      selectSkin: () => this.lr2.selectSkin,
+      resultSkin: () => this.lr2.resultSkin,
+      beatorajaTheme: () => this.beatoraja.beatorajaTheme,
+      confirmSkinDrop: (families) => {
+        const preferred = this.pendingSkinSystem;
+        this.pendingSkinSystem = undefined;
+        const policy = this.guiState.confirmDroppedSkin
+          ? 'ask'
+          : this.guiState.skipDroppedSkin
+            ? 'keep-current'
+            : 'apply';
+        return confirmSkinDrop(families, preferred, policy, (apply) => {
+          this.guiState.confirmDroppedSkin = false;
+          this.guiState.skipDroppedSkin = !apply;
+          this.optionsDialog.confirmDroppedSkinController?.refresh();
+          this.optionsDialog.scheduleSettingsSave();
+        });
+      },
+      applyDroppedSkin: (family) => this.applyDroppedSkin(family),
+    };
+  }
+
+  /** What the select route works with: the services, the panels, and the actions that start a chart, a replay or a course. */
+  private selectRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof SelectRoute>[0] {
+    return {
       controls: () => controlSettingsOf(this.guiState),
       showExitMenu,
       closeWindow: () => requestPlayerWindowClose(window, () => this.status.set(playerText().shell.windowCloseBlocked)),
       router: this.router,
       elements,
       library: this.library,
+      chartSummaries: this.chartSummaries,
+      scoreboardSorts: this.scoreboardSorts,
       records: this.records,
       courses: this.courses,
       courseRoute: this.courseRoute,
@@ -549,14 +625,14 @@ export class PlayApp {
       beatorajaSkinOptions: this.beatorajaSkinOptions,
       playStatusShown: () => this.status.playShown,
       setStatus: (text) => this.status.set(text),
+      showChartLoadFailure: (failure) => this.showChartLoadFailure(failure),
       showChartDiagnostics: (chart, path) => this.chartDiagnostics.show(chart, path),
       unlockReplayOptions: () => this.unlockReplayOptions(),
       rememberHiSpeed: (value, source) => this.playRoute.rememberHiSpeed(value, source),
       showDecide: (chartEntry, overrides) => this.decideRoute.showDecide(chartEntry, overrides),
       preloadOnLaunch: (chartEntry, overrides) => this.decideRoute.preloadOnLaunch(chartEntry, overrides),
       pickPracticeBars: async (chartEntry) => {
-        if (this.library.needsRegistryChart(chartEntry) && !(await this.library.loadRegistryChart(chartEntry)))
-          return false;
+        if (!(await this.loadChartOrTell(chartEntry))) return false;
         this.practiceBarsDialog ??= new PracticeBarsDialog({
           audio: this.audio,
           memory: this.practiceBars,
@@ -591,13 +667,30 @@ export class PlayApp {
       replaySlots: this.replaySlots,
       replaySlotsPanel: this.replaySlotsPanel,
       openTableChart: (choice, pick) => openTableChartDialog(choice, pick),
-      offerLibraryAdd: (chart) =>
-        this.libraryAddPanel.show(chart && libraryAddOffer(chart, this.library, pageRegistryOrigin())),
+      offerLibraryAdd: (chart) => {
+        const offer = chart && libraryAddOffer(chart, this.library, pageRegistryOrigin());
+        if (!offer) {
+          const ref = chart && parseRegistryChartRowId(chart.id);
+          const { membership, explore } = this.library;
+          return this.libraryAddPanel.show(
+            chart && ref && membership.canExclude(chart.id)
+              ? { id: chart.id, ref, title: chart.title, explore, membership }
+              : undefined,
+          );
+        }
+        const { issuer, releaseId, chartId } = offer.ref;
+        const id = registryChartRowId(issuer, releaseId, chartId);
+        this.libraryAddPanel.show({ ...offer, ...this.releasePickOf(chart), id, explore: this.library.explore });
+      },
       offerRegistryCourse: (course) =>
         this.registryCoursePanel.show(course && this.library.registryCourses.offerOf(course)),
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
-    });
-    this.decideRoute = new DecideRoute({
+    };
+  }
+
+  /** What the decide route works with: the services, recording, and the play route it hands the stage to. */
+  private decideRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof DecideRoute>[0] {
+    return {
       controls: () => controlSettingsOf(this.guiState),
       router: this.router,
       selectRoute: this.selectRoute,
@@ -617,12 +710,17 @@ export class PlayApp {
       showChartDiagnostics: (chart, path) => this.chartDiagnostics.show(chart, path),
       setPlayStatus: (text) => this.status.setPlay(text),
       lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
+      showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: () => this.showSelect(),
       playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
       buildPlayScene: (chartEntry, kit, overrides) => this.playRoute.buildPlayScene(chartEntry, kit, overrides),
       latchPlay: (view) => this.playRoute.latchPlay(view),
-    });
-    this.resultRoute = new ResultRoute({
+    };
+  }
+
+  /** What the result route works with: the records, the course run, the themes, replay saving and the replay slots. */
+  private resultRouteDeps(): ConstructorParameters<typeof ResultRoute>[0] {
+    return {
       controls: () => controlSettingsOf(this.guiState),
       router: this.router,
       library: this.library,
@@ -654,8 +752,15 @@ export class PlayApp {
         panel: this.replaySlotsPanel,
       },
       setStatus: (text) => this.status.set(text),
-    });
-    this.playRoute = new PlayRoute({
+    };
+  }
+
+  /** What the play route works with: the services, the ghost and ranking sources, recording and the Options dialog. */
+  private playRouteDeps(
+    elements: PlayAppElements,
+    deviceProfile: DeviceProfile,
+  ): ConstructorParameters<typeof PlayRoute>[0] {
+    return {
       router: this.router,
       selectRoute: this.selectRoute,
       elements,
@@ -698,34 +803,14 @@ export class PlayApp {
       setPlayStatus: (text) => this.status.setPlay(text),
       lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
       unlockReplayOptions: () => this.unlockReplayOptions(),
+      showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
       showSelect: () => this.showSelect(),
       practiceRange: (chartEntry) => this.practiceBars.rangeFor(chartEntry.id),
       practiceSkipped: (chartEntry) => this.practiceBars.skipsPractice(chartEntry.id),
       practiceNoteShare: (chartEntry) => this.practiceBars.noteShareFor(chartEntry.id),
       showPlayOptionMismatch,
       setPlayOptions: (changes) => this.setPlayOptions(changes),
-    });
-    this.replayRoute = new ReplayRoute({
-      library: this.library,
-      records: this.records,
-      setStatus: (text) => this.status.set(text),
-      setPlayStatus: (text) => this.status.setPlay(text),
-      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
-      showSelect: () => this.showSelect(),
-      startCourseReplay: (course, courseLog) => this.courseRoute.startCourseReplay(course, courseLog),
-      startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
-      showMissingReplayCharts,
-      replaySlots: this.replaySlots,
-    });
-    this.shell = new PlayerShell({
-      sceneHost: this.sceneHost,
-      elements,
-      search: this.search,
-      deviceProfile,
-      gameplayView: () => this.gameplayView,
-      showing: () => this.router.current?.identity.kind,
-      launching: () => this.selectView?.launching() === true,
-    });
+    };
   }
 
   /** What the Options dialog reaches of the app: the settings and services, readers of the app's state, and its actions. */
@@ -821,6 +906,7 @@ export class PlayApp {
     watchHelpExpanded((open) => modalPause.setOpen('help', open));
     this.optionsDialog.watchExpanded((open) => {
       setPlayerHeaderSettingsOpen(open);
+      if (open) this.optionsDialog.refreshSortChoices();
       modalPause.setOpen('settings', open);
     });
     document.querySelector('#fullscreen-exit')?.addEventListener('click', () => runPlayerHeaderAction('fullscreen'));
@@ -843,7 +929,7 @@ export class PlayApp {
       startRefresh = resolve;
     });
     const initialSelectReady = Promise.allSettled([
-      this.library.restoreStartupCache(),
+      localOnly ? Promise.resolve() : this.library.restoreStartupCache(),
       this.dropTarget.restoreFolder(refreshAfter),
     ]).then(async () => {
       await this.library
@@ -919,11 +1005,25 @@ export class PlayApp {
       }
     });
 
+    if (localOnly) {
+      this.library.setOffline(true);
+      return;
+    }
+    window.addEventListener('offline', () => this.library.setOffline(true));
+    window.addEventListener('online', () => this.library.setOffline(false));
+    if (navigator.onLine === false) this.library.setOffline(true);
     // Restore the remote library once the select screen is up. Local folders load independently.
     const libraryLoaded = this.library.autoLoad(
       window.location.href,
       initialSelectReady,
       this.readPlayLink(initialSelectReady),
+    );
+    void libraryLoaded.then(() =>
+      revalidateOnReturn(
+        document,
+        () => this.library.refreshRegistryLibrary(),
+        (error) => console.warn('Library refresh failed', error),
+      ),
     );
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
@@ -939,17 +1039,19 @@ export class PlayApp {
   }
 
   /**
-   * The play link (`?release=<release ID | manifest URL>&chart=…&from=…`) the library opens once it is listed. It leaves
-   * the address once read, so a reload does not load it again; a release that did not open says why. A chart it opens
-   * outside the library stays in Recent, where the select screen offers to add it (`ui/library-add-panel.ts`).
+   * The play link (`?release=<release ID | manifest URL>&chart=…&from=…`, `?course=<course ID | course URL>`) the
+   * library opens once it is listed. It leaves the address once read, so a reload does not load it again; a release or
+   * course that did not open says why. What it opens outside the library stays in Recent, where the select screen offers
+   * to add a chart (`ui/library-add-panel.ts`).
    */
   private readPlayLink(ready: Promise<void>): Parameters<LibraryService['autoLoad']>[2] {
     const leaveLink = () => history.replaceState(history.state, '', withoutPlayLink(window.location.href));
     const link = parsePlayLink(window.location.href, registryOrigin(window.location.hostname));
     if (link === undefined) {
-      if (new URL(window.location.href).searchParams.has('release')) {
+      if (hasPlayLink(window.location.href)) {
+        const course = !new URL(window.location.href).searchParams.has('release');
         leaveLink();
-        void ready.then(() => this.showReleaseLinkFailure({ kind: 'invalid-link' }));
+        void ready.then(() => this.showReleaseLinkFailure({ kind: 'invalid-link' }, undefined, course));
       }
       return undefined;
     }
@@ -962,20 +1064,60 @@ export class PlayApp {
     };
   }
 
-  /** Tells why a play link's release did not open, and opens it again on Try again. */
-  private showReleaseLinkFailure(failure: ReleaseLoadFailure, link?: PlayLink): void {
+  /** Tells why a play link's release or course did not open, and opens it again on Try again. */
+  private showReleaseLinkFailure(
+    failure: ReleaseLoadFailure,
+    link?: PlayLink,
+    course = link !== undefined && 'courseId' in link,
+  ): void {
     const dialog = createReleaseLinkDialog({
       retry: () => {
         if (link === undefined) return;
-        dialog.show({ kind: 'loading' });
-        void this.library.loadRegistryRelease(link.manifestURL, link).then((again) => {
-          if (again === undefined) dialog.hide();
-          else dialog.show({ kind: 'failed', failure: again });
+        // Out of the way of the loading overlay, which shows the progress and can cancel the load.
+        dialog.hide();
+        void this.library.openPlayLink(link).then((again) => {
+          if (again !== undefined) dialog.show(again);
         });
       },
       closed: () => undefined,
+      text: () => (course ? playerText().courseLink : playerText().releaseLink),
     });
-    dialog.show({ kind: 'failed', failure });
+    dialog.show(failure);
+  }
+
+  /** Picking another release for a difficulty table's chart several releases deliver, when `chart` is one picked. */
+  private releasePickOf(chart: LibraryChart): { pickRelease?: () => void } {
+    const { tableCharts } = this.library;
+    const choice = tableCharts.choiceOf(chart);
+    if (choice === undefined) return {};
+    return { pickRelease: () => openTableChartDialog(choice, (entry) => void tableCharts.choose(choice.song, entry)) };
+  }
+
+  /** Tells why a course's stage did not load from the Registry, and starts the course again on Try again. */
+  private showCourseLoadFailure(failure: ReleaseLoadFailure, retry: () => void): void {
+    showLoadFailure(failure, { retry, text: () => playerText().courseStageLoad });
+  }
+
+  /** Tells why a Registry chart started on a screen did not load. */
+  private showChartLoadFailure(
+    failure: ReleaseLoadFailure,
+    actions: { retry?: (() => void) | undefined; closed?: () => void } = {},
+  ): void {
+    showLoadFailure(failure, { ...actions, text: () => playerText().chartLoad });
+  }
+
+  /** Loads a Registry chart not read yet, as often as the player tries again. Returns whether it is there to play. */
+  private async loadChartOrTell(chart: LibraryChart): Promise<boolean> {
+    while (this.library.needsRegistryChart(chart)) {
+      const failure = await this.library.loadRegistryChart(chart);
+      if (failure === undefined) return true;
+      if (failure === 'cancelled') return false;
+      const again = await new Promise<boolean>((resolve) => {
+        this.showChartLoadFailure(failure, { retry: () => resolve(true), closed: () => resolve(false) });
+      });
+      if (!again) return false;
+    }
+    return true;
   }
 
   /** Offers the replay of a Scoreboard play, on its chart from the library or the Registry. */
@@ -1018,6 +1160,7 @@ export class PlayApp {
     const courses = this.library.registryCourses;
     const issuer = registryOrigin(location.hostname);
     openLibraryAddDialog(request, {
+      membership: this.library.membership,
       subscriptionsChanged: () => void this.library.refreshRegistryLibrary(),
       addCourse: (course) => courses.add(issuer, course),
       hasCourse: (course) =>
@@ -1086,6 +1229,10 @@ export class PlayApp {
 
   /** Redraws the select screen in place with the records of the current judge ruleset, after it changed. */
   private refreshSelectRecords(): void {
+    this.library.rivals.rulesetChanged();
+    this.library.unachieved.rulesetChanged();
+    this.scoreboardSorts.rulesetChanged();
+    this.chartSummaries.rulesetChanged();
     this.selectView?.setLibrary(this.library.collection);
   }
 

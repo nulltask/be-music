@@ -55,7 +55,9 @@ test('Options save immediately across reloads and reset cancels pending publicat
   await player.waitFor((state) => state.scene.kind === 'select', 'initial select');
   await player.setOption(['Play options'], 'Auto play', true);
   expect(
-    await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.autoPlay),
+    await player.page.evaluate(
+      () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.autoPlay,
+    ),
   ).toBe(true);
   await player.page.reload();
   await player.waitFor((state) => state.scene.kind === 'select', 'select after reload');
@@ -65,7 +67,9 @@ test('Options save immediately across reloads and reset cancels pending publicat
   player.page.once('dialog', (dialog) => void dialog.accept());
   await Promise.all([player.page.waitForEvent('load'), player.pressOption(['Advanced'], 'Reset settings and reload')]);
   await player.waitFor((state) => state.scene.kind === 'select', 'select after reset');
-  await expect.poll(() => player.page.evaluate(() => localStorage.getItem('be-music.option-settings'))).toBeNull();
+  await expect
+    .poll(() => player.page.evaluate(() => localStorage.getItem('be-music.owner:guest:be-music.option-settings')))
+    .toBeNull();
   expect(await player.readOption(['Play options'], 'Auto play')).toBe(false);
   expect(await player.page.evaluate(() => localStorage.getItem('be-music.chart-best-records'))).toBe('keep');
   expect(methods).toContain('DELETE');
@@ -104,6 +108,7 @@ for (const hasCurrentCourses of [false, true]) {
       await write('be-music-demo', oldCourses);
       if (hasCurrent) await write('be-music', currentCourses);
       // A former player's storage has no current document; the first visit above may have made one.
+      localStorage.removeItem('be-music.owner:guest:be-music.option-settings');
       localStorage.removeItem('be-music.option-settings');
       localStorage.setItem(
         'be-music-demo.option-settings',

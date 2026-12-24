@@ -6,6 +6,12 @@ The Player delivery Worker on Cloudflare Workers: Static Assets for the built pl
 
 See [Services and environments](../../docs/services.md).
 
+## Library preferences
+
+`GET /api/library-preferences` reads the signed-in account's revision and its `folders` and `excluded` arrays or an empty snapshot at revision zero. The `revision` field is a number. `PUT` sends the current revision and both arrays as JSON, up to 64 KiB. Both calls require the matching `be-music-library-owner` header. Writes require the same origin. The session determines the account. A successful write increments the revision even when clearing both arrays. On HTTP 409, read the current snapshot again and check the account before applying it.
+
+Roll out in preview first. Compare old subscription targets with the migrated rows by account, target and timestamp. Verify that a chart hidden on one browser can be restored on another. Keep the local copy and the separate R2 object during rollback. Set `LIBRARY_PREFERENCES_SYNC=off` for the affected deployment to pause reads and writes with HTTP 503. Older clients can still save Options. After restoring the previous Worker or re-enabling sync, refresh the library and check the revision. Play retries independent changes once against the latest revision. For signed-in Options writes, the optional `be-music-settings-base` header carries the last acknowledged timestamp. A stale timestamp returns HTTP 409 so Play can reapply favorite edits.
+
 ## Deployment
 
 Pushes to `main` and `devel` deploy every service to production and the preview (`.github/workflows/deploy.yml`). To deploy the Player by hand:

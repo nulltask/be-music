@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryEntry } from '../library/entries.ts';
 import { makeChart, makeCourse } from '../test-support/library.ts';
-import { sortLibraryEntries } from './sort.ts';
+import { sortEntriesByKeys, sortLibraryEntries } from './sort.ts';
 
 const charts = (...list: LibraryChart[]): LibraryEntry[] => list.map((chart) => ({ kind: 'chart', chart }));
 const ids = (entries: readonly LibraryEntry[]): string[] =>
@@ -35,6 +35,17 @@ describe('sortLibraryEntries', () => {
     expect(ids(sortLibraryEntries(list, 'LASTPLAY'))).toEqual(['a', 'b', 'c', 'd']);
   });
 
+  test('leaves the Scoreboard’s sorts to the keys the host read, charts without one last and ties as they were', () => {
+    expect(ids(sortLibraryEntries(list, 'RANK'))).toEqual(['a', 'b', 'c', 'd']);
+    const keys = new Map([
+      ['d', -2],
+      ['a', 5],
+      ['c', 5],
+    ]);
+    expect(ids(sortEntriesByKeys(list, keys))).toEqual(['d', 'a', 'c', 'b']);
+    expect(ids(sortEntriesByKeys(list, new Map()))).toEqual(['a', 'b', 'c', 'd']);
+  });
+
   test('sorts by title case-insensitively, and CLEAR by title until records feed it', () => {
     expect(ids(sortLibraryEntries(list, 'TITLE'))).toEqual(['b', 'a', 'd', 'c']);
     expect(ids(sortLibraryEntries(list, 'CLEAR'))).toEqual(['b', 'a', 'd', 'c']);
@@ -44,11 +55,32 @@ describe('sortLibraryEntries', () => {
     expect(ids(sortLibraryEntries(list, 'LEVEL'))).toEqual(['b', 'c', 'a', 'd']);
   });
 
-  test('sorts by artist and genre with a missing one first, by BPM and by note count', () => {
-    expect(ids(sortLibraryEntries(list, 'ARTIST'))).toEqual(['b', 'd', 'c', 'a']);
-    expect(ids(sortLibraryEntries(list, 'GENRE'))).toEqual(['b', 'd', 'c', 'a']);
-    expect(ids(sortLibraryEntries(list, 'BPM'))).toEqual(['d', 'b', 'c', 'a']);
+  test('sorts by artist and genre with missing values last, by BPM and by note count', () => {
+    expect(ids(sortLibraryEntries(list, 'ARTIST'))).toEqual(['c', 'a', 'b', 'd']);
+    expect(ids(sortLibraryEntries(list, 'GENRE'))).toEqual(['c', 'a', 'b', 'd']);
+    expect(ids(sortLibraryEntries(list, 'BPM'))).toEqual(['b', 'c', 'a', 'd']);
     expect(ids(sortLibraryEntries(list, 'NOTES'))).toEqual(['d', 'b', 'c', 'a']);
+  });
+
+  test('uses the same catalog values as filters and distinguishes unknown counts from zero', () => {
+    const rows = charts(
+      { ...a, availability: 'online', totalNotes: 0, bpm: NaN, title: ' ', playLevel: '1+' },
+      b,
+      { ...c, catalogStats: { noteCount: 0, bpm: { initial: 90, min: 90, max: 90 } } },
+      { ...d, totalNotes: 0 },
+    );
+    expect(ids(sortLibraryEntries(rows, 'NOTES'))).toEqual(['c', 'd', 'b', 'a']);
+    expect(
+      ids(
+        sortEntriesByKeys(
+          rows,
+          new Map([
+            ['a', NaN],
+            ['b', 1],
+          ]),
+        ),
+      ),
+    ).toEqual(['b', 'a', 'c', 'd']);
   });
 
   test('sorts folder bars by label under any order but OFF, and keeps course bars in their order', () => {

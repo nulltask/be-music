@@ -84,6 +84,7 @@ export const CONTROL_ACTION_IDS = [
   'select.same-folder',
   'select.readme',
   'select.favorite-song',
+  'select.toggle-courses',
   'select.favorite-chart',
   'select.next-replay',
   'select.replay',
@@ -328,10 +329,16 @@ export const CONTROL_ACTIONS: readonly ControlActionDefinition[] = [
     defaults: { beatoraja: [code('F8')] },
   },
   {
+    id: 'select.toggle-courses',
+    screen: 'select',
+    label: 'Switch between music and courses',
+    defaults: { lr2: [code('F10')] },
+  },
+  {
     id: 'select.favorite-chart',
     screen: 'select',
-    label: 'Favorite chart',
-    defaults: { beatoraja: [code('F9')] },
+    label: 'Favorite chart or course',
+    defaults: both([code('F9')]),
   },
   {
     id: 'select.next-replay',

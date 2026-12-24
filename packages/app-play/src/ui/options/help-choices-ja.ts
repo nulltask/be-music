@@ -1,3 +1,4 @@
+import { SUPPORTED_KEYS_FILTERS, BUILT_IN_KEYS_FILTER_CYCLE } from '@be-music/player-scene-model';
 import type { OptionHelpChoice, OptionHelpChoices } from './help-choices.ts';
 
 // The union of every ruleset's gauges: the help drops the ones the list does not offer under the rules in force.
@@ -462,6 +463,12 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['LEVEL', 'レベルの低い順に並べます。同じレベルはタイトル順です。'],
       ['TITLE', 'タイトル順に並べます。'],
       ['CLEAR', 'クリアランプ順。記録が並び順に反映されるまでは、タイトル順に並べます。'],
+      [
+        'RIVAL_DIFF',
+        '自分の EX スコアから、その譜面で最もスコアの高いライバルの EX スコアを引いた差の順。大きく負けている譜面から並べます。',
+      ],
+      ['RANK', 'Scoreboard での自分の順位の順。上位の譜面から並べます。'],
+      ['CLEAR_RATE', '遊んだ人のうちクリアした人の割合の順。割合の高い譜面から並べます。'],
     ],
     'Key filter': [
       ['ALL', 'すべてのキーモードを並べます。'],
@@ -470,6 +477,13 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['KEYS_10', '10 鍵 (DP) の譜面だけを並べます。'],
       ['KEYS_14', '14 鍵 (DP) の譜面だけを並べます。'],
       ['KEYS_9', '9 鍵の譜面だけを並べます。'],
+      ['KEYS_24', '24 鍵の譜面だけを並べます。'],
+      ['KEYS_48', '48 鍵（DP）の譜面だけを並べます。'],
+      [
+        SUPPORTED_KEYS_FILTERS.slice(BUILT_IN_KEYS_FILTER_CYCLE.length),
+        '選んだ鍵数の譜面だけを並べます。',
+        'generic-Nkeys',
+      ],
     ],
     'Difficulty filter': [
       ['ALL', 'すべての難易度を並べます。'],

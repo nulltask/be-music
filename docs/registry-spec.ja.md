@@ -228,20 +228,20 @@ PackageはCompilationと呼んでいた（0.0-draft.4まで）。Registryは、�
 
 ### 3.5 Playerのライブラリ登録と購読（規範）
 
-Be-Music Play（`play.be-music.app`）にLibrary（Following / Discover / External）を実装する。既存のライブラリ（フォルダ、Bemuseサーバ、library chart）と同じ選曲画面に統合し、別の選曲画面を作らない。Registry公開ページ（`/artists/{slug}`、`/teams/{slug}`、`/packages/{slug}`、楽曲のページ `/artists/{slug}/tracks/{id}` または `/teams/{slug}/tracks/{id}`。`/tracks/{id}` からも楽曲のページに移動する）とPlayer内検索に「ライブラリに追加」ボタンを設置。Registryは公開中のものを `/artists`、`/tracks`、`/packages`、`/courses`、`/difficulty-tables` で一覧・検索できるようにする。`/courses` と `/difficulty-tables` は、各コースのページ（`/courses/{slug}`）と各表の閲覧用ページ（`/difficulty-tables/{slug}`）へリンクする。これらのページは、ステージまたはレベルごとの譜面を一覧し、Registryがホストしている譜面には楽曲のページとそのリリースを開くBe-Music Playへのリンクを付け、コースや表をBe-Music Playに追加するボタンを置く。slugの代わりにコースや表のIDを指定しても同じページに移動する。プレイヤーに追加する表のURLは `/tables/{slug}/` のままである（§3.7）。`/artists` はアーティストと並べてチームも一覧し、各チームにはメンバーのアバターを並べる。チームのページは各メンバーのアーティストページへリンクする。アバターは、Accounts がアーティストの handle に対して配信するもの（`/profiles/{handle}/avatar`）を使う。アーティストの slug は handle の写しである。ログインしたAccountには、すでにライブラリにあるときにその旨と理由を「ライブラリにあります（Artist『…』）」のようにボタンに示す。理由には、そこに入れている購読（楽曲そのもの、そのアーティストやチーム、現在のEditionに楽曲を収録するPackage）をすべて挙げる。隣の「プレイ」リンクは、何も追加せずにプレイヤーの選曲画面でその譜面を開く（`?release=&chart=&from=`、[Be-Music Play](./player-browser.ja.md) を参照）。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
+Be-Music Play（`play.be-music.app`）は、プレイヤーがRegistryから追加したものを、フォルダやBemuseサーバと並べてライブラリに出す。選曲画面は既存のものを使い、別の画面を作らない。公開者の新作を追う方法は「ライブラリに追加」だけで、Follow は別に設けない（[ADR 0065](./adr/0065-add-to-library-without-follow.ja.md)）。Registry公開ページ（`/artists/{slug}`、`/teams/{slug}`、`/packages/{slug}`、楽曲のページ `/artists/{slug}/tracks/{id}` または `/teams/{slug}/tracks/{id}`。`/tracks/{id}` からも楽曲のページに移動する）とPlayer内検索に「ライブラリに追加」ボタンを設置。Registryは公開中のものを `/artists`、`/tracks`、`/packages`、`/courses`、`/difficulty-tables` で一覧・検索できるようにする。`/courses` と `/difficulty-tables` は、各コースのページ（`/courses/{slug}`）と各表の閲覧用ページ（`/difficulty-tables/{slug}`）へリンクする。これらのページは、ステージまたはレベルごとの譜面を一覧し、Registryがホストしている譜面には楽曲のページとそのリリースを開くBe-Music Playへのリンクを付け、コースや表をBe-Music Playに追加するボタンを置く。slugの代わりにコースや表のIDを指定しても同じページに移動する。プレイヤーに追加する表のURLは `/tables/{slug}/` のままである（§3.7）。`/artists` はアーティストと並べてチームも一覧し、各チームにはメンバーのアバターを並べる。チームのページは各メンバーのアーティストページへリンクする。アバターは、Accounts がアーティストの handle に対して配信するもの（`/profiles/{handle}/avatar`）を使う。アーティストの slug は handle の写しである。ログインしたAccountには、すでにライブラリにあるときにその旨と理由を「ライブラリにあります（Artist『…』）」のようにボタンに示す。理由には、そこに入れている購読（楽曲そのもの、そのアーティストやチーム、現在のEditionに楽曲を収録するPackage）をすべて挙げる。隣の「プレイ」リンクは、何も追加せずにプレイヤーの選曲画面でその譜面を開く（`?release=&chart=&from=`、[Be-Music Play](./player-browser.ja.md) を参照）。外部サイト・SNSでも普通のHTTPSリンクで配布できる。ネイティブアプリ・拡張機能・独自URIスキーム不要。
 
-選曲画面では、プレイヤーが追加したものを最上位の **Be-Music Registry** フォルダ 1 つにまとめて見せる。Registry の全件は並べない。中には種類ごとのフォルダを置き、中身があるものだけを出す。**アーティスト**（フォローしたアーティストやチームごとのフォルダ。フォローした Track はその公開者のフォルダ、リンクで直接開いたリリースはそのアーティストのフォルダに入る）、**Package**（フォローした Package や外部カタログごとのフォルダ）、**Difficulty Table**（Registry から追加したものも Options のものも含むすべての難易度表）、**Course**、**Dan**、**Non Stop**（Registry の Course を種類ごとに。プレイヤーが自分で作った MY COURSES、MY DAN、MY NONSTOP とは分ける）。フォローを外したリリースは、これらのフォルダから消える。同じ譜面ファイル（SHA-256 が同じもの）を複数のリリースが配布しているとき、たとえば楽曲を登録し直したときは、フォルダには一番新しいリリースのものだけを 1 つ並べる。
+選曲画面では、プレイヤーが追加したものを最上位の **Be-Music Registry** フォルダ 1 つにまとめて見せる。Registry の全件は並べない。中には種類ごとのフォルダを置き、中身があるものだけを出す。**アーティスト**（ライブラリに追加したアーティストやチームごとのフォルダ。追加した Track はその公開者のフォルダ、リンクで直接開いたリリースはそのアーティストのフォルダに入る）、**Package**（追加した Package や外部カタログごとのフォルダ）、**Difficulty Table**（Registry から追加したものも Options のものも含むすべての難易度表）、**Course**、**Dan**、**Non Stop**（Registry の Course を種類ごとに。プレイヤーが自分で作った MY COURSES、MY DAN、MY NONSTOP とは分ける）。ライブラリから外したリリースは、これらのフォルダから消える。同じ譜面ファイル（SHA-256 が同じもの）を複数のリリースが配布しているとき、たとえば楽曲を登録し直したときは、フォルダには一番新しいリリースのものだけを 1 つ並べる。
 
-これは LR2 スキンと beatoraja スキンの選曲画面である。標準の画面は代わりにライブラリを分類で並べる（[一覧](./scene-model.ja.md#ライブラリ)）。アーティストとチームはクリエイターに、Package と外部カタログはパッケージに、難易度表と Registry の Course はそれぞれの分類に入る。リンクで直接開いたリリースや、コースの足りないステージのために読み込んだリリースは試遊の扱いで、最近と検索には出るがライブラリには入れない。ライブラリのカタログが並べる譜面をリンクでも読み込んだときは、カタログの行として 1 つだけ並べる。その行の id（`registry:{issuer}:{releaseId}:{chartId}`）はマニフェストのダイジェストを含まないので、リリースのメタデータが更新されても、お気に入りやカーソルの位置は外れない。
+これは LR2 スキンと beatoraja スキンの選曲画面である。標準の画面は代わりにライブラリを分類で並べる（[一覧](./scene-model.ja.md#ライブラリ)）。追加元の下で、アーティストとチームはクリエイターに、Package と外部カタログはパッケージに入る。難易度表と Registry の Course はそれぞれの分類に入る。リンクで直接開いたリリースや、コースの足りないステージのために読み込んだリリースは試遊の扱いで、最近と検索には出るがライブラリには入れない。ライブラリのカタログが並べる譜面をリンクでも読み込んだときは、カタログの行として 1 つだけ並べる。その行の id（`registry:{issuer}:{releaseId}:{chartId}`）はマニフェストのダイジェストを含まないので、リリースのメタデータが更新されても、お気に入りやカーソルの位置は外れない。
 
 ```text
 https://play.be-music.app/library/add?type=artist&id={uuid}
 https://play.be-music.app/library/add?type=team&id={uuid}
 https://play.be-music.app/library/add?type=package&id={uuid}
 https://play.be-music.app/library/add?type=track&id={uuid}
+https://play.be-music.app/library/add?type=chart&id={uuid}
 https://play.be-music.app/library/add?type=course&id={uuid}
 https://play.be-music.app/library/add?type=table&id={uuid}
-https://play.be-music.app/library/add?type=external&url={encodedHttpsUrl}
 ```
 
 ```mermaid
@@ -254,7 +254,7 @@ sequenceDiagram
   U->>P: Add link / Search / Paste URL
   P->>A: Resolve target (read only)
   A-->>P: Display metadata and availability
-  U->>P: Confirm Follow/Add
+  U->>P: Confirm Add to library
   Note over P,A: Sign in if necessary; restore pending intent
   P->>A: PUT subscription (access token)
   A->>D: Insert or return existing subscription
@@ -266,14 +266,14 @@ sequenceDiagram
   P->>R: Fetch selected assets
 ```
 
-- GETのaddリンクで自動的に購読を作らない。対象情報を表示し明示的操作で更新する。未サインイン時はサインイン後に同じ追加確認へ戻す。redirect先は内部許可パスのみ。重複登録は冪等、フォロー解除は対象を指定して削除する。ゲストはローカルファイル再生と公開テストプレイを継続できるが、永続購読にはAccount（guest を含む）を使う（v0の方針）。PlayerはRegistry APIを、Scoreboardと同様にAccountsのアクセストークン（Registry を audience とする）で呼ぶ。
-- アーティスト購読は本人名義の検索可能な公開Distributionの最新リリース、チーム購読はチーム名義の同等リリース、Track購読は当該Trackの公開Distributionの最新リリース、Package購読は最新Editionの固定収録を表示する。譜面購読（`chart`、論理的な譜面のID）は、その譜面のDistributionの最新リリースをその譜面に絞って表示する。最新リリースがその譜面を含まなくなると何も表示しない（[ADR 0061](./adr/0061-registry-chart-subscriptions.ja.md)）。`GET /v0/me/library/contains?type=&id=` は、対象がAccountのライブラリにある理由として、それをもたらす購読をすべて返す。譜面は、譜面自身の購読、その楽曲がライブラリにある理由、または現在のEditionでその譜面を選んでいるPackageによってライブラリに入る。チームメンバーの個人曲は自動的に含めない。Packageに含まれる外部アーティストを自動フォローしない。
-- Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じリリース/Chartを取得した場合、全譜面の一覧では `(issuer, releaseId, chartId)` をキーに重複排除し、所属アーティスト・チーム・Packageをバッジ・フィルタとして保持する。同じChart SHA-256やchart fingerprintでも素材またはリリースが異なるものは自動統合しない。作品集の固定旧版とアーティストの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
-- 購読直後・Player起動時・foreground復帰時・手動Refresh時に再検証し、プレイ中はリストや譜面を差し替えない。初期は表示中60秒間隔（設定値）でも変更を検知する。ETag/304を使い、カタログの変更はページングで取得する。WebSocketは不要。新規追加、更新、利用不可を表示する。オフライン時は前回取得時刻とstale状態を表示し、停止状態を確認できないキャッシュを新規オンライン配信と扱わない。
+- GETのaddリンクで自動的に購読を作らない。対象情報を表示し明示的操作で更新する。未サインイン時はサインイン後に同じ追加確認へ戻す。redirect先は内部許可パスのみ。重複登録は冪等、ライブラリから外す操作は対象を指定して削除する。ゲストはローカルファイル再生と公開テストプレイを継続できるが、永続購読にはAccount（guest を含む）を使う（v0の方針）。PlayerはRegistry APIを、Scoreboardと同様にAccountsのアクセストークン（Registry を audience とする）で呼ぶ。
+- アーティスト購読は本人名義の検索可能な公開Distributionの最新リリース、チーム購読はチーム名義の同等リリース、Track購読は当該Trackの公開Distributionの最新リリース、Package購読は最新Editionの固定収録を表示する。譜面購読（`chart`、論理的な譜面のID）は、その譜面のDistributionの最新リリースをその譜面に絞って表示する。最新リリースがその譜面を含まなくなると何も表示しない（[ADR 0061](./adr/0061-registry-chart-subscriptions.ja.md)）。`GET /v0/me/library/contains?type=&id=` は、対象がAccountのライブラリにある理由として、それをもたらす購読をすべて返す。譜面は、譜面自身の購読、その楽曲がライブラリにある理由、または現在のEditionでその譜面を選んでいるPackageによってライブラリに入る。チームメンバーの個人曲は自動的に含めない。Packageに含まれる外部アーティストをライブラリに自動で追加しない。
+- Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じリリース/Chartを取得した場合、どの一覧でも `(issuer, releaseId, chartId)` をキーに重複排除し、譜面はそれをもたらすアーティスト・チーム・Packageそれぞれのフォルダに入る。同じChart SHA-256やchart fingerprintでも素材またはリリースが異なるものは自動統合しない。作品集の固定旧版とアーティストの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
+- 購読直後・Player起動時・ページに戻ったとき・フォルダの手動再読み込み時に再検証し、プレイ中はリストや譜面を差し替えない。一定間隔での確認はしない。見ている最中のリストがひとりでに変わらないようにするためである。ETag/304を使い、カタログの変更はページングで取得する。WebSocketは不要。セッション切れで購読のAPIが拒否されたときは、セッションを更新してからもう一度呼ぶ。読めなかったカタログは前回の内容を残し、なくなったカタログ（404、410）は何も並べない。リリースの配信が止まった譜面はその旨を示し、開始しない。
 - カタログとメタデータだけを登録時に取得し、キー音・BGA等は選曲時に必要分を取得する。キャッシュは既存の Cache Storage 方式（`services/remote-cache.ts`、`bemuse-chunk-store.ts`）に倣い、容量制限とLRU、利用者による削除を用意する。購読解除はプレイ履歴・スコア・他の購読経由の曲を削除しない。公開停止された曲は新規取得を拒否し履歴からは削除しない。購入・限定公開アクセスの権利は購読で付与しない。
 - 外部URL（External）は公開ページURL、native catalog/manifest、Bemuse catalog/manifestを認識する。Registryの公開ページは自サービスの固定origin/パスからIDを解決する。外部ソースは既存の Bemuse サーバURL・難易度表URLと同じく Options の設定ドキュメント（アカウントで同期済み）に保存し、Registry に別のテーブル・APIを作らない。外部ソースはRegistryの楽曲として再公開しない。
 - 外部URLの取得は Player が行い、Registry は代理取得しない。Player は既存の方式（直接fetch、CORSで拒否されたときだけ `/__url-load-proxy`）を使う。直接取得では credentials omit、size/time limit、schema validation を行う。ローカル/プライベートネットワーク宛、非HTTPS、資格情報入りURL、秘密トークン入りURLを登録しない。未知の形式は明示する。
-- Playerのテストプレイと「Play now」は購読不要。アーティスト・チーム・Packageの公開ページから直接プレイできる。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
+- テストプレイに購読は要らない。楽曲・Package・コース・難易度表の公開ページの「プレイ」リンクは選曲画面でその譜面を開き、プレイヤーがそこから開始する。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
 
 ### 3.6 カタログ仕様（BMS Library Catalog v0.0.0）
 
@@ -986,8 +986,8 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/bemuse/artists/:id/index.json` / `/bemuse/teams/:id/index.json` / `/bemuse/packages/:id/index.json` | 主体・PackageごとのBemuse互換カタログ                                                                                                                                     |
 | GET            | `/v0/tracks?q=&cursor=&limit=`                                                                        | 公開楽曲検索、タグ・作者・モード等で絞り込み                                                                                                                              |
 | GET            | `/v0/tracks/:trackId`                                                                                 | 公開楽曲詳細、利用可能なdistributionと譜面                                                                                                                                |
-| GET            | `/v0/discover/new?cursor=&limit=`                                                                     | 新しい公開リリースをカタログのエントリーとして新しい順に返す。プレイヤーの「Registry を探す」フォルダ用                                                                   |
-| GET            | `/v0/discover/starter`                                                                                | 運営が指定したスターターのパッケージ（`STARTER_PACKAGES`）と、そのカタログ URL                                                                                            |
+| GET            | `/v0/discover/new?cursor=&limit=&snapshotId=`                                                         | 新しい公開リリースをカタログのエントリーとして新しい順に返す。プレイヤーの「Registry を探す」フォルダ用                                                                   |
+| GET            | `/v0/discover/packages?cursor=&limit=&snapshotId=`                                                    | 公開パッケージを新しい順に、それぞれのカタログ URL 付きで返す。同じフォルダ用                                                                                             |
 | POST           | `/tracks/:trackId/add-on-policy`                                                                      | 作者画面で差分の受付方法を設定する（`closed` / `approval` / `open`）                                                                                                      |
 | POST           | `/drafts/:id/add-on-policy`                                                                           | 公開済みの登録の楽曲で差分の受付方法を設定する。未公開の登録は設定（`addOnPolicy`）に持ち、公開時に楽曲へ反映する                                                         |
 | POST           | `/tracks/:trackId/add-ons/:draftId/review`                                                            | 作者画面で準備済みの差分を承認するか見送る                                                                                                                                |
@@ -1029,6 +1029,8 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | PUT            | `/v0/{releases,packages,courses,tables}/:id/visibility`                                               | 公開後の公開範囲の変更。非公開にすることも、戻すこともできる（§3.3）                                                                                                      |
 | POST           | `/v0/reports`                                                                                         | 権利侵害・不正登録等の通報                                                                                                                                                |
 | GET            | `/bemuse/index.json`                                                                                  | 公開かつ互換判定済みの楽曲カタログ                                                                                                                                        |
+
+`/v0/discover/new` と `/v0/discover/packages` は、`nextCursor` が null の最終ページを含め、各ページに公開一覧の世代を示す `snapshotId` を返します。新着と公開パッケージの世代は別々です。次のページを取得するときは、同じ一覧の `snapshotId` をそのまま `cursor` と一緒に送れます。世代やカーソルが古い場合は HTTP 409（`catalog-changed`）を返します。表示中の一覧は更新まで保持し、更新時は両パラメーターを省いて先頭ページから取得します。過去の世代は取得できません。
 
 外部ソース（Bemuse サーバ・外部カタログのURL）の登録APIは設けない。Player の Options の設定ドキュメントに保存する（§3.5）。
 

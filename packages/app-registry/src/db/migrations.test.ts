@@ -47,7 +47,8 @@ describe('0003_rename_organization_to_team', () => {
            (id, organization_id, invitee_account_sub, role, token_hash, invited_by_account_sub, created_at, expires_at)
            values ('i-1', 'p-org', 'sub-carol', 'admin', 'hash', 'sub-alice', 4, 5)`,
         `insert into subscriptions (account_sub, target_kind, target_id, created_at)
-           values ('sub-bob', 'organization', 'p-org', 6), ('sub-bob', 'artist', 'p-artist', 7)`,
+           values ('sub-bob', 'organization', 'p-org', 6), ('sub-bob', 'artist', 'p-artist', 7),
+                  ('sub-bob', 'compilation', 'pack', 8), ('sub-bob', 'track', 'music', 9)`,
         `insert into catalog_generations (target_kind, target_id, generation, snapshot_key, updated_at) values
            ('organization', 'p-org', 3, 'catalogs/a', 8), ('bemuse-organization', 'p-org', 1, 'catalogs/b', 8),
            ('artist', 'p-artist', 2, null, 8)`,
@@ -73,7 +74,9 @@ describe('0003_rename_organization_to_team', () => {
     ]);
     expect(await all('select target_kind, target_id from subscriptions order by target_kind')).toEqual([
       { target_kind: 'artist', target_id: 'p-artist' },
+      { target_kind: 'compilation', target_id: 'pack' },
       { target_kind: 'team', target_id: 'p-org' },
+      { target_kind: 'track', target_id: 'music' },
     ]);
     expect(
       await all('select target_kind, generation, snapshot_key from catalog_generations order by target_kind'),
@@ -95,6 +98,20 @@ describe('0003_rename_organization_to_team', () => {
         .prepare(`insert into team_members (team_id, account_sub, role, joined_at) values ('nobody', 's', 'owner', 1)`)
         .run(),
     ).rejects.toThrow();
+
+    const later = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql') && name >= '0004').sort();
+    for (const file of later) await applyMigration(db, file);
+    expect(
+      await all(
+        "select target_kind, target_id, created_at from subscriptions where account_sub = 'sub-bob' order by created_at",
+      ),
+    ).toEqual([
+      { target_kind: 'team', target_id: 'p-org', created_at: 6 },
+      { target_kind: 'artist', target_id: 'p-artist', created_at: 7 },
+      { target_kind: 'package', target_id: 'pack', created_at: 8 },
+      { target_kind: 'track', target_id: 'music', created_at: 9 },
+    ]);
+    expect(await all('pragma foreign_key_check')).toEqual([]);
   });
 });
 
@@ -278,3 +295,66 @@ describe('0018_visibility_private', () => {
     expect(await found('difficulty_tables', 'insane')).toEqual([]);
   });
 });
+
+test('resumes from a restored legacy subscription snapshot and compares all account targets through 0021', async () => {
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: 'export default {}',
+      compatibilityDate: '2026-10-01',
+      d1Databases: ['DB'],
+    }),
+  );
+  try {
+    const db = (await mf.getD1Database('DB')) as unknown as D1Database;
+    const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql') && name < '0022').sort();
+    for (const file of files.filter((name) => name < '0003')) await applyMigration(db, file);
+    // Repeat each target in different accounts. A count alone cannot detect a change of owner.
+    await db
+      .prepare(`with recursive n(i) as (select 0 union all select i+1 from n where i<9999)
+      insert into subscriptions(account_sub,target_kind,target_id,created_at)
+      select printf('user-%d',i/100), case i%4 when 0 then 'artist' when 1 then 'organization' when 2 then 'compilation' else 'track' end,
+        printf('target-%d',i%100),1000+i from n`)
+      .run();
+    await db.prepare('create table legacy_snapshot as select * from subscriptions').run();
+    await db.batch([
+      db.prepare('delete from subscriptions'),
+      db.prepare('insert into subscriptions select * from legacy_snapshot'),
+    ]);
+    await db.prepare('create table checkpoints (name text primary key)').run();
+    const pending = files.filter((name) => name >= '0003');
+    async function resume(failAt?: string) {
+      const applied = new Set(
+        (await db.prepare('select name from checkpoints').all<{ name: string }>()).results.map((row) => row.name),
+      );
+      let count = 0;
+      for (const file of pending) {
+        if (applied.has(file)) continue;
+        const sql = await readFile(join(MIGRATIONS_DIR, file), 'utf8');
+        const batch = sql
+          .split('--> statement-breakpoint')
+          .filter((item) => item.trim())
+          .map((item) => db.prepare(item));
+        batch.push(db.prepare('insert into checkpoints values (?)').bind(file));
+        // An interrupted migration must roll back the schema change and its checkpoint together.
+        if (file === failAt) batch.push(db.prepare('insert into checkpoints values (?)').bind(file));
+        await db.batch(batch);
+        count++;
+      }
+      return count;
+    }
+    const failAt = pending.find((name) => name.startsWith('0019'))!;
+    await expect(resume(failAt)).rejects.toThrow();
+    expect(await db.prepare('select count(*) n from subscriptions').first('n')).toBe(10000);
+    expect(await resume()).toBe(pending.length - pending.indexOf(failAt));
+    expect(await resume()).toBe(0);
+    const shadow = `select account_sub,case target_kind when 'organization' then 'team' when 'compilation' then 'package' else target_kind end,target_id,created_at from legacy_snapshot`;
+    const live = 'select account_sub,target_kind,target_id,created_at from subscriptions';
+    for (const diff of [shadow + ' except ' + live, live + ' except ' + shadow]) {
+      expect(await db.prepare('select count(*) n from (' + diff + ')').first('n')).toBe(0);
+    }
+    expect((await db.prepare('pragma foreign_key_check').all()).results).toEqual([]);
+  } finally {
+    await mf.dispose();
+  }
+}, 30000);

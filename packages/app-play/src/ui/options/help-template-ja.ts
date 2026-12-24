@@ -749,7 +749,12 @@ export const OPTIONS_HELP_JA = html`
       </p>
       <dl class="help-menu-items">
         <dt>Sort</dt>
-        <dd>内蔵スキンと LR2 スキンの選曲画面での一覧の並び順。</dd>
+        <dd>
+          内蔵スキンと LR2 スキンの選曲画面での一覧の並び順。RIVAL_DIFF、RANK、CLEAR_RATE
+          は内蔵スキンだけのもので、フォルダの Scoreboard
+          の記録を読み終えてから並べ、情報のない譜面は最後に置きます。2,000
+          譜面を超えるフォルダでは選べません。ログインしていないときに選べるのは CLEAR_RATE だけです。
+        </dd>
         <dt>Key filter</dt>
         <dd>内蔵スキンと LR2 スキンの選曲画面に並べるキーモード。</dd>
         <dt>Difficulty filter</dt>

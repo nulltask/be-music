@@ -8,7 +8,7 @@ import {
 } from '../services/folder-handle.ts';
 import type { FolderListing } from '../services/folder-listing.ts';
 import type { FolderSnapshot, FolderSnapshotStore } from '../services/folder-snapshots.ts';
-import type { LibraryLoadOrigin } from '../services/library.ts';
+import type { LibraryLoadOrigin } from '../services/library-options.ts';
 import type { RememberedFolder } from '../services/remembered-folder.ts';
 
 // The remembered folders' own store and the browser's pickers: the folders are handed in by each test.

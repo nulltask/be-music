@@ -111,7 +111,7 @@ describe('submitToScoreboard', () => {
 
   function fakeFetch(responses: Array<(url: string, init?: RequestInit) => Response>) {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, init });
       const next = responses.shift();
@@ -213,7 +213,7 @@ describe('submitToScoreboard', () => {
 describe('fetchScoreboardTopReplay', () => {
   function routes(table: Record<string, () => Response>) {
     const urls: string[] = [];
-    const fetchImpl = (async (input: RequestInfo | URL) => {
+    const fetchImpl = (async (input: string | URL) => {
       const url = String(input);
       urls.push(url);
       const route = Object.entries(table).find(([prefix]) => url.startsWith(prefix));
@@ -459,7 +459,7 @@ describe('course submissions', () => {
       () => new Response(JSON.stringify(accepted), { status: 201 }),
     ];
     const bodies: unknown[] = [];
-    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
       if (String(input) === '/api/v0/course-scores') {
         const stream = (init!.body as Blob).stream().pipeThrough(new DecompressionStream('gzip'));
         bodies.push(JSON.parse(await new Response(stream).text()));

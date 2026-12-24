@@ -22,6 +22,7 @@ import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import { allowsLiveTempo, describePlayingStatus } from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import type { LibraryService } from '../../services/library.ts';
+import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
@@ -75,7 +76,7 @@ export interface DecideRouteDeps {
     'select' | 'begin' | 'isCurrent' | 'leave' | 'show' | 'prepare'
   >;
   /** The select route: where its screen was, for its next showing to come back to. */
-  readonly selectRoute: Pick<SelectRoute, 'lastSelectNavigation'>;
+  readonly selectRoute: Pick<SelectRoute, 'lastSelectNavigation' | 'endAutoPlaylist'>;
   /** The page: the shell's `playing` class. */
   readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library: the chart's asset source. */
@@ -105,6 +106,8 @@ export interface DecideRouteDeps {
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
   readonly lockReplayOptionsForPlay: (liveTempo?: boolean, chartEntry?: LibraryChart) => void;
+  /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
+  readonly showChartLoadFailure: (failure: ReleaseLoadFailure, retry?: () => void) => void;
   readonly showSelect: () => Promise<void>;
   /** Plays a chart with no decide screen: one with none, or a play made again after its load failed. */
   readonly playChart: (
@@ -147,6 +150,7 @@ export class DecideRoute {
   private readonly showChartDiagnostics: DecideRouteDeps['showChartDiagnostics'];
   private readonly setPlayStatus: DecideRouteDeps['setPlayStatus'];
   private readonly lockReplayOptionsForPlay: DecideRouteDeps['lockReplayOptionsForPlay'];
+  private readonly showChartLoadFailure: DecideRouteDeps['showChartLoadFailure'];
   private readonly showSelect: DecideRouteDeps['showSelect'];
   private readonly playChart: DecideRouteDeps['playChart'];
   private readonly buildPlayScene: DecideRouteDeps['buildPlayScene'];
@@ -176,6 +180,7 @@ export class DecideRoute {
     this.showChartDiagnostics = deps.showChartDiagnostics;
     this.setPlayStatus = deps.setPlayStatus;
     this.lockReplayOptionsForPlay = deps.lockReplayOptionsForPlay;
+    this.showChartLoadFailure = deps.showChartLoadFailure;
     this.showSelect = deps.showSelect;
     this.playChart = deps.playChart;
     this.buildPlayScene = deps.buildPlayScene;
@@ -198,7 +203,7 @@ export class DecideRoute {
     const generation = ++this.launchGeneration;
     this.launchPreload = undefined;
     if (this.library.needsRegistryChart(chartEntry)) {
-      void this.library.loadRegistryChart(chartEntry);
+      void this.library.loadRegistryChart(chartEntry, true);
       return;
     }
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
@@ -250,9 +255,21 @@ export class DecideRoute {
     overrides: { autoPlay?: boolean; practice?: boolean } = {},
     then?: DecideContinuation,
   ): Promise<void> {
-    if (this.library.needsRegistryChart(chartEntry) && !(await this.library.loadRegistryChart(chartEntry))) {
-      await this.showSelect();
-      return;
+    if (this.library.needsRegistryChart(chartEntry)) {
+      const failure = await this.library.loadRegistryChart(chartEntry);
+      if (failure !== undefined) {
+        then?.cancel?.();
+        // The run of AUTO plays ends, so nothing starts behind the dialog or after a cancel.
+        this.selectRoute.endAutoPlaylist();
+        await this.showSelect();
+        if (failure === 'cancelled') return;
+        // A course is started anew from its own bar.
+        this.showChartLoadFailure(
+          failure,
+          then === undefined ? () => void this.showDecide(chartEntry, overrides) : undefined,
+        );
+        return;
+      }
     }
     const start = then?.start ?? (() => this.playChart(chartEntry, overrides));
     // Family dispatch for the decide splash. Note this is decoupled from the gameplay family pick: a user can be

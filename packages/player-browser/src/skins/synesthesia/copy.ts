@@ -1,4 +1,4 @@
-import type { BeMusicLang } from '@be-music/player-skin-sdk';
+import type { BeMusicLang, BeMusicSelectSort } from '@be-music/player-skin-sdk';
 
 /**
  * Synesthesia's words, by language: the sentences and counts it draws. The labels styled as display type (`MUSIC
@@ -12,6 +12,8 @@ export interface SynesthesiaText {
   readonly searchPlaceholder: string;
   /** How many bars the list shows, out of the library's charts. */
   readonly shown: (shown: number, total: number) => string;
+  /** The list's order, when it is not the library's. */
+  readonly sorted: Readonly<Record<Exclude<BeMusicSelectSort, 'OFF'>, string>>;
   /** What the list shows (`listScope`). */
   readonly scope: Readonly<Record<'SEARCH RESULTS' | 'CHARTS' | 'FOLDERS', string>>;
   /** The root of the breadcrumb. */
@@ -27,6 +29,19 @@ const TEXT: Readonly<Record<BeMusicLang, SynesthesiaText>> = {
     noChartSelected: 'No chart selected',
     searchPlaceholder: 'Title / artist / genre',
     shown: (shown, total) => `${shown} shown / ${total} charts`,
+    sorted: {
+      LEVEL: 'By level',
+      TITLE: 'By title',
+      CLEAR: 'By clear',
+      ARTIST: 'By artist',
+      GENRE: 'By genre',
+      BPM: 'By BPM',
+      NOTES: 'By notes',
+      LASTPLAY: 'By last play',
+      RIVAL_DIFF: 'By difference from the rival',
+      RANK: 'By place',
+      CLEAR_RATE: 'By clear rate',
+    },
     scope: { 'SEARCH RESULTS': 'SEARCH RESULTS', CHARTS: 'CHARTS', FOLDERS: 'FOLDERS' },
     library: 'Library',
     search: (query) => `Search: ${query}`,
@@ -37,6 +52,19 @@ const TEXT: Readonly<Record<BeMusicLang, SynesthesiaText>> = {
     noChartSelected: '譜面が選ばれていません',
     searchPlaceholder: 'タイトル / アーティスト / ジャンル',
     shown: (shown, total) => `${shown} 件を表示 / 全 ${total} 譜面`,
+    sorted: {
+      LEVEL: 'レベル順',
+      TITLE: 'タイトル順',
+      CLEAR: 'クリア順',
+      ARTIST: 'アーティスト順',
+      GENRE: 'ジャンル順',
+      BPM: 'BPM 順',
+      NOTES: 'ノーツ数順',
+      LASTPLAY: '最後に遊んだ順',
+      RIVAL_DIFF: 'ライバルとの差の順',
+      RANK: '順位順',
+      CLEAR_RATE: 'クリア率順',
+    },
     scope: { 'SEARCH RESULTS': '検索結果', CHARTS: '一覧', FOLDERS: 'フォルダ' },
     library: 'ライブラリ',
     search: (query) => `検索: ${query}`,

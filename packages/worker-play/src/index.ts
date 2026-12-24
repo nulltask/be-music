@@ -24,8 +24,8 @@ import { serveAvatar } from './avatars.ts';
 import { serveBucketFile, soundFontBucketKey, SOUND_FONT_PREFIX } from './bucket-files.ts';
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
-import { isScoreboardPath } from './scoreboard-paths.ts';
-import { handlePlayerSettings, PLAYER_SETTINGS_PATH } from './player-settings.ts';
+import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
+import { handlePlayerSettings, PLAYER_SETTINGS_PATH, LIBRARY_PREFERENCES_PATH } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
 import { withSearchIndexing } from './search-indexing.ts';
 import { serveURLLoadProxy } from './url-load-proxy.ts';
@@ -39,6 +39,7 @@ interface Env extends OIDCEnv {
   ACCOUNTS: Fetcher;
   /** `preview` or `production` (`app-environment.ts`). */
   PLAY_ENVIRONMENT?: string;
+  LIBRARY_PREFERENCES_SYNC?: string;
 }
 
 const FFMPEG_PREFIX = '/ffmpeg-core/';
@@ -137,9 +138,15 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   // Options dialog settings. Handled here, not forwarded: the Scoreboard does not keep them. The device cookie and
   // the R2 copy survive Safari deleting script-written storage.
-  if (pathname === PLAYER_SETTINGS_PATH) {
+  if (pathname === PLAYER_SETTINGS_PATH || pathname === LIBRARY_PREFERENCES_PATH) {
     const session = await readSession(request, env);
-    return handlePlayerSettings(request, env.FFMPEG_CORE, session?.identity.sub);
+    return handlePlayerSettings(
+      request,
+      env.FFMPEG_CORE,
+      session?.identity.sub,
+      Date.now(),
+      env.LIBRARY_PREFERENCES_SYNC !== 'off',
+    );
   }
   // The browser only calls this origin. Strip browser credentials and forward the server-held API token.
   if (isScoreboardPath(pathname)) {
@@ -147,6 +154,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       return new Response('Invalid origin', { status: 403 });
     const session = await readSession(request, env);
     const headers = new Headers(request.headers);
+    const mismatch = librarySessionError(pathname, headers.get('be-music-library-owner'), session?.identity.sub);
+    if (mismatch)
+      return Response.json(
+        { error: 'session-changed' },
+        { status: mismatch, headers: { 'cache-control': 'no-store' } },
+      );
+    headers.delete('be-music-library-owner');
     headers.delete('cookie');
     headers.delete('authorization');
     if (session) headers.set('authorization', `Bearer ${session.accessToken}`);

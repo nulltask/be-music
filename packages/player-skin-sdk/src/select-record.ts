@@ -1,5 +1,5 @@
-import { computeScoreRate, resolve____RankLabel } from '@be-music/player-engine/ruleset';
-import type { BeMusicChartBestRecord, BeMusicClearLamp } from './chart.ts';
+import { CLEAR_LAMPS, computeScoreRate, resolve____RankLabel } from '@be-music/player-engine/ruleset';
+import type { BeMusicChartBestRecord, BeMusicClearLamp, BeMusicFolderLamps } from './chart.ts';
 
 /** How a select screen names each clear lamp: `HARD CLEAR`, `FULL COMBO`, `NO PLAY`. */
 export const CLEAR_LAMP_LABELS: Readonly<Record<BeMusicClearLamp, string>> = {
@@ -15,6 +15,28 @@ export const CLEAR_LAMP_LABELS: Readonly<Record<BeMusicClearLamp, string>> = {
   PERFECT: 'PERFECT',
   MAX: 'MAX',
 };
+
+/** A row of a folder's lamps ({@link folderLampRows}); one without a `lamp` counts the charts that cannot be played. */
+export interface FolderLampRow {
+  lamp: BeMusicClearLamp | undefined;
+  label: string;
+  count: number;
+}
+
+/**
+ * The rows a select card lists a folder's lamps in (`frame.folderLamps`): the charts that cannot be played when there
+ * are any, then every lamp from `NO PLAY` up to `MAX`, the ones at 0 included so the rows keep their places. The counts
+ * add up to the folder's total.
+ */
+export function folderLampRows({ total, playable, lamps }: BeMusicFolderLamps): FolderLampRow[] {
+  const rows: FolderLampRow[] = CLEAR_LAMPS.map((lamp) => ({
+    lamp,
+    label: CLEAR_LAMP_SHORT_LABELS[lamp],
+    count: lamps[lamp],
+  }));
+  if (total > playable) rows.unshift({ lamp: undefined, label: 'NOT PLAYABLE', count: total - playable });
+  return rows;
+}
 
 /** Each clear lamp's short name, for a column already captioned as the clear: `HARD`, `EX HARD`, `FULL COMBO`. */
 export const CLEAR_LAMP_SHORT_LABELS: Readonly<Record<BeMusicClearLamp, string>> = {

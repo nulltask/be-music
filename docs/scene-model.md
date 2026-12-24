@@ -46,13 +46,24 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   release opened by its own link); Favorites lists the charts marked and every chart of the music marked
   (`chartMusicKey`: the catalog's track, else the chart's directory, never its title); Recent lists the charts played or
   opened lately; Level groups the library by `#PLAYLEVEL` as written (`levelFolders`) and Records by best clear lamp
-  (`recordFolders`). Difficulty tables, Packages, Creators, Sources and Courses list the host's folders as given
-  (`LibraryCategorySources`). The categories come in that order, each only when it lists something, Library always.
-- **Charts outside the library.** A chart's `availability` says how one that is not the library's is played: `trial`, a
-  Registry chart tried; `candidates`, a difficulty table's chart several Registry releases deliver; `looking`, one the
-  Registry is being asked for; `unresolved`, one found nowhere. `canStartChart` is `true` for a chart of the library
-  and for a `trial`; deciding any other chart has no outro, and `startSystemSound` plays the cancel cue for it, or none
-  for `candidates`, whose releases the host shows.
+  (`recordFolders`). Records includes recent trials with a lamp. NO PLAY covers the library alone. Challenges lists the host's Overtaken folder, where a rival passed the player
+  (`LibraryCategorySources.overtaken`), then Almost there. That one lists the library's charts whose best is just short of a goal, the
+  nearest first whatever the sort (`nearGoalFolder`): the next DJ rank, within 1% of the highest EX score, or else a
+  FULL COMBO, on a cleared chart with at most 3 BP. Each chart's bar says which goal and what is missing
+  (`LibraryFolder.chartNotes`, a chart entry's `note`), and a list with none says so (`emptyLabel`). A best record keeps
+  no final gauge, so how near a play came to another clear lamp is unknown; the host adds what it knows of that after
+  these charts (`LibraryCategorySources.near`). Last comes the host's folder of the library's charts nobody achieved
+  (`LibraryCategorySources.unachieved`). The limits are Be-Music's own. Rivals, Difficulty tables and Courses
+  list the host's folders as given (`LibraryCategorySources`), and so does Added from, which holds the Packages, the Creators,
+  and the Folders and servers. The root lists Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables,
+  Courses, Records, Added from and Discover the Registry in that order, each only when it lists something, Library always.
+- **Availability.** A chart's `availability` says whether one that is not a file at hand can be played: `online`, a chart
+  of the library read from a server as it is played; `trial`, a Registry chart tried; `candidates`, a difficulty
+  table's chart several Registry releases deliver; `looking`, one the Registry is being asked for; `unresolved`, one
+  found nowhere; `unavailable`, one out of reach, for its `unavailableReason`; `unsupported`, one that needs what the
+  player lacks. A chart at hand has none. `canStartChart` is `true` for a chart at hand, an `online` one and a `trial`;
+  deciding any other chart has no outro, and `startSystemSound` plays the cancel cue for it, or none for `candidates`,
+  whose releases the host shows.
 - **Key mode.** `resolveLibraryChartPlayVariant` is the chart's play variant (the lane-mode rule of `@be-music/chart-model`,
   cached per chart; a library loader seeds it with `seedLibraryChartPlayVariant`). `resolveLibraryChartKeyMode` is the
   key mode a key-mode filter lists it under: the one a bmson `mode_hint` names, else the play variant.
@@ -110,6 +121,12 @@ key mode (a course that names none, and a NEW COURSE bar, stay listed). Folder b
 are LR2's (`OFF`, `LEVEL`, `TITLE`, `CLEAR`) and beatoraja's (`ARTIST`, `GENRE`, `BPM`, `NOTES`, `LASTPLAY`); folders
 sort by label, courses keep their order, and the sort is stable. `CLEAR` sorts by title and `LASTPLAY` keeps the
 library's order until records feed the sort.
+
+The built-in screen adds three sorts that take the Be-Music Scoreboard's records (`SCOREBOARD_SORTS`): `RIVAL_DIFF`,
+`RANK` and `CLEAR_RATE`. The model does not read them: the host gives one folder's order as a number per chart
+(`Library.folderOrder`, `sortEntriesByKeys`), naming the folder by `libraryFolderKey`. Until it does, and in any other
+folder, the list keeps the library's order; charts without a number come last. LR2's cycle (`SORT_CYCLE`) and
+beatoraja's leave them out.
 
 A search that starts with `?` is a chart filter expression instead (`parseBrowseSearch`): the text after the `?` is
 the SQL `WHERE` clause beatoraja's random courses use, with an optional `ORDER BY` / `LIMIT`
@@ -177,7 +194,7 @@ family's select screen follows the model now.
 | Fields the search matches            | Title, subtitle, artist, genre, file label; folder label; course name | Title, subtitle, artist, genre                                           | The built-in / LR2 set                                                                |
 | Search inside a course folder        | Filters the courses by name                                           | Not filtered                                                             | Filters (LR2)                                                                         |
 | Search text                          | Trimmed and lower-cased                                               | Lower-cased                                                              | Trimmed and lower-cased; the text is kept as typed for display                        |
-| Sorts                                | Off, level, title, clear                                              | Default, title, artist, genre, level, BPM, notes, last play              | Both                                                                                  |
+| Sorts                                | Off, level, title, clear                                              | Default, title, artist, genre, level, BPM, notes, last play              | Both; the built-in screen adds the Scoreboard's                                       |
 | Root folders under a sort            | Sorted by label                                                       | Not sorted                                                               | Sorted by label (LR2)                                                                 |
 | Text order                           | Runtime locale, case-insensitive                                      | Japanese locale                                                          | Runtime locale, case-insensitive                                                      |
 | Level order                          | `parseFloat`, missing last, equal levels by title                     | `parseInt`, missing last, stable                                         | `parseFloat`, missing last, equal levels by title                                     |

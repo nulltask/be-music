@@ -35,7 +35,12 @@ const stretchMocks = vi.hoisted(() => ({
   // A stretched sample is `rate` times shorter, marked so a test can tell it from the decoded one.
   stretchAudioBuffers: vi.fn(async (_context: unknown, buffers: readonly AudioBuffer[], rate: number) =>
     buffers.map(
-      (buffer) => ({ ...buffer, duration: buffer.duration / rate, stretched: true }) as unknown as AudioBuffer,
+      (buffer) =>
+        ({
+          ...(buffer as Partial<AudioBuffer>),
+          duration: buffer.duration / rate,
+          stretched: true,
+        }) as unknown as AudioBuffer,
     ),
   ),
 }));
@@ -653,7 +658,7 @@ describe('ChartPreviewEngine.playWindow', () => {
     chart.resources.wav = { AA: 'song.wav' };
     const { audioContext, output, sources } = makePreviewAudioMocks();
     const song = {
-      ...makeMockAudioBuffer(60),
+      ...(makeMockAudioBuffer(60) as Partial<AudioBuffer>),
       length: 60 * 44_100,
       getChannelData: vi.fn(() => new Float32Array(60 * 44_100)),
     } as unknown as AudioBuffer;

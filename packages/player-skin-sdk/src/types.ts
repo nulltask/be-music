@@ -12,12 +12,15 @@ import type { BeMusicPlayOptions } from './play-options.ts';
 import type { BeMusicResultData, GaugeHistorySample, ScoreHistorySample } from './result-data.ts';
 import type { BeMusicSkinSetting, BeMusicSkinSettingValues } from './settings.ts';
 import type {
+  BeMusicChartScoreboard,
   BeMusicCourseBestRecord,
   BeMusicDanRank,
+  BeMusicFolderLamps,
   BeMusicChartImageKind,
   BeMusicChartBestRecord,
   LibraryChart,
   LibraryCourse,
+  LibraryFolder,
   LibraryEntry,
 } from './chart.ts';
 
@@ -1010,10 +1013,23 @@ export interface BeMusicSelectFrame {
   /** The player's best record on `song`, or `undefined` when the host keeps none (or it was never played). */
   chartBestRecord(chartEntry: LibraryChart): BeMusicChartBestRecord | undefined;
   /**
+   * What the Be-Music Scoreboard knows of a chart, or `undefined` while it is not known: a chart without records, one
+   * not asked for yet (the host asks for the charts around the cursor once it rests), or no connection. It can arrive
+   * while the list is on screen, with a new {@link revision}, so keep its place free and move nothing for it.
+   * {@link describeChartScoreboard} gives the texts. Absent from hosts that predate it.
+   */
+  chartScoreboard?(chartEntry: LibraryChart): BeMusicChartScoreboard | undefined;
+  /**
    * The player's best record on `course` (a course bar), or `undefined` when the host keeps none, the course was never
    * played, or it is a random course or a NEW COURSE bar. Absent from hosts that predate it.
    */
   courseBestRecord?(course: LibraryCourse): BeMusicCourseBestRecord | undefined;
+  /**
+   * How many of `folder`'s charts (and of the folders' inside it) the player holds each clear lamp on, or `undefined`
+   * for a folder without charts; {@link folderLampRows} gives the rows a card lists them in. Counted once per
+   * `revision`. Absent from hosts that predate it.
+   */
+  folderLamps?(folder: LibraryFolder): BeMusicFolderLamps | undefined;
   /**
    * The player's dan rank in each key mode they hold one in, fewest keys first, under the judge ruleset whose records
    * the screen shows. Empty before any GRADE course is cleared; absent from hosts that keep none.

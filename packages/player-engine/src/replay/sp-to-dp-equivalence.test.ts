@@ -59,6 +59,7 @@ test('AUTO keeps the source scratch configuration for layout reproduction indepe
   const json = parseBMS('#BPM 240\n#00116:01\n#00111:0001\n#00113:000001');
   let recorded: BeMusicReplay | undefined;
   await autoPlay(json, {
+    writeOutput: () => undefined,
     audio: false,
     tui: false,
     speed: 16,

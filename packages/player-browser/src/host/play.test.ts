@@ -705,6 +705,7 @@ describe('createPlayScene with a beatoraja kit', () => {
     // A log of the two-lane chart as played on MIRROR: lane 1's note on lane 2 and lane 2's on lane 1.
     let recorded: BeMusicReplay | undefined;
     await autoPlay(TWO_LANE_CHART, {
+      writeOutput: () => undefined,
       speed: 64,
       leadInMs: 0,
       audio: false,

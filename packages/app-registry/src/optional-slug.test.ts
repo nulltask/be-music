@@ -56,22 +56,21 @@ describe.each(KINDS)('$path without a slug', ({ path, table = path, fields }) =>
     expect((await create('bad', { slug: 'a--b' })).status).toBe(422);
   });
 
-  test('the form uses the ID when the field is empty', async () => {
+  test('the form asks for no slug and uses the ID', async () => {
     const ownerPublisherId = await registry.artistOf('slug-form');
-    const response = await post(`/${path}`, 'slug-form', { ownerPublisherId, slug: ' ', ...fields });
+    const response = await post(`/${path}`, 'slug-form', { ownerPublisherId, ...fields });
     expect(response.status).toBe(303);
     const id = response.headers.get('location')!.split('/')[2]!;
     expect((await stored(id))?.slug).toBe(id);
     const page = await (await registry.request(`/studio/${path}`, { as: 'slug-form' })).text();
-    const input = /<input[^>]*name="slug"[^>]*aria-describedby="slug-hint"[^>]*>/.exec(page)![0];
-    expect(input).not.toContain('required');
+    expect(page).not.toMatch(/<input[^>]*name="slug"/);
   });
 });
 
 describe('Teams without a slug', () => {
   test('use the ID, which a search does not match, and return to it when the slug is cleared', async () => {
     await registry.artistOf('slug-team');
-    const response = await post('/teams', 'slug-team', { slug: '', displayName: 'Nameless' });
+    const response = await post('/teams', 'slug-team', { displayName: 'Nameless' });
     expect(response.status).toBe(303);
     const manage = response.headers.get('location')!;
     const id = manage.split('/')[2]!;
@@ -83,6 +82,8 @@ describe('Teams without a slug', () => {
     expect(await found(id)).toEqual([]);
     expect(await found('nameless')).toEqual([id]);
     expect(await (await registry.request(manage, { as: 'slug-team' })).text()).not.toContain(`@${id}`);
+    // Neither the Teams page's form nor the header's new-Team dialog asks for a slug.
+    expect(await (await registry.request('/teams', { as: 'slug-team' })).text()).not.toMatch(/<input[^>]*name="slug"/);
 
     await post(`/teams/${id}/settings`, 'slug-team', { slug: 'named-team', displayName: 'Nameless' });
     expect(await slug()).toBe('named-team');

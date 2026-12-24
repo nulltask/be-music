@@ -1039,6 +1039,27 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
     autoScratch: play.autoScratch === true,
     gauge,
   };
+  parsePlaySettings(play, parsed);
+  parsePlayScrollModifier(play, parsed);
+  parsePlayLaneModifiers(play, parsed);
+  parsePlayNoteModifiers(play, parsed);
+  if (play.options !== undefined) parsed.options = parseReplayOptionState(play.options);
+  if (play.optionChanges !== undefined) parsed.optionChanges = parseReplayOptionChanges(play.optionChanges);
+  if (play.native !== undefined) {
+    const native = expectRecord(play.native, 'play.native');
+    const copied: Record<string, string | number | boolean | null> = {};
+    for (const [key, raw] of Object.entries(native)) {
+      if (raw === null || typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
+        copied[key] = raw;
+      }
+    }
+    parsed.native = copied;
+  }
+  return parsed;
+}
+
+/** The play's input, judge, gauge, course, tempo and view settings, parsed into `parsed`. */
+function parsePlaySettings(play: Record<string, unknown>, parsed: ReplayPlay): void {
   if (play.analogScratch !== undefined) parsed.analogScratch = parseReplayAnalogScratch(play.analogScratch);
   if (play.randomLane !== undefined) {
     const randomLane = expectRecord(play.randomLane, 'play.randomLane');
@@ -1133,6 +1154,10 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
     }
     parsed.customJudge = judge;
   }
+}
+
+/** The play's scroll modifier (`play.scrollModifier` and its section, rate and effective timeline), parsed into `parsed`. */
+function parsePlayScrollModifier(play: Record<string, unknown>, parsed: ReplayPlay): void {
   if (play.scrollModifier !== undefined) {
     if (
       play.scrollModifier !== 'OFF' &&
@@ -1185,6 +1210,10 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
       throw new ReplayParseError('play.scrollModifierChanged: expected boolean');
     parsed.scrollModifierChanged = play.scrollModifierChanged;
   }
+}
+
+/** The play's chart play options and its 7to9, battle and LR2 EXTRA lane modifiers, parsed into `parsed`. */
+function parsePlayLaneModifiers(play: Record<string, unknown>, parsed: ReplayPlay): void {
   if (play.playerChartPlayOptions !== undefined)
     parsed.playerChartPlayOptions = parsePlayerChartPlayOptions(play.playerChartPlayOptions);
   if (play.mineModifier !== undefined) {
@@ -1285,6 +1314,10 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
     if (tempo <= 0) throw new ReplayParseError('play.lr2ExtraTempo: expected positive tempo');
     parsed.lr2ExtraTempo = tempo;
   }
+}
+
+/** The play's extra-note, long-note and auto-scratch modifiers, parsed into `parsed`. */
+function parsePlayNoteModifiers(play: Record<string, unknown>, parsed: ReplayPlay): void {
   if (play.extraNoteDepth !== undefined) {
     parsed.extraNoteDepth = expectNonNegativeInteger(play.extraNoteDepth, 'play.extraNoteDepth');
     if (parsed.extraNoteDepth > 100) throw new ReplayParseError('play.extraNoteDepth: expected 0..100');
@@ -1337,19 +1370,6 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
       parsed[key] = play[key];
     }
   }
-  if (play.options !== undefined) parsed.options = parseReplayOptionState(play.options);
-  if (play.optionChanges !== undefined) parsed.optionChanges = parseReplayOptionChanges(play.optionChanges);
-  if (play.native !== undefined) {
-    const native = expectRecord(play.native, 'play.native');
-    const copied: Record<string, string | number | boolean | null> = {};
-    for (const [key, raw] of Object.entries(native)) {
-      if (raw === null || typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
-        copied[key] = raw;
-      }
-    }
-    parsed.native = copied;
-  }
-  return parsed;
 }
 
 const COURSE_KINDS: ReadonlySet<string> = new Set(['grade', 'expert', 'nonstop']);

@@ -16,6 +16,8 @@ export interface Env {
   REGISTRY_ENVIRONMENT?: string;
   AUTH_ISSUER?: string;
   PUBLIC_ORIGIN?: string;
+  /** Public event packages, by comma-separated package ID. */
+  DISCOVERY_EVENT_PACKAGES?: string;
   /**
    * The HTTPS origin that serves published files (docs/registry-spec.md section 4.6), routed to the delivery handler
    * of this Worker. Unset, the Registry's own host serves them under `/releases/`.
@@ -34,11 +36,6 @@ export interface Env {
   BLOB_RELAY?: import('./storage/relay.ts').BlobRelayNamespace;
   /** The Workflow that runs jobs (`src/jobs/workflow.ts`); without it a job runs in the Worker that queued it. */
   JOB_WORKFLOW?: Workflow<import('./jobs/workflow.ts').JobWorkflowParams>;
-  /**
-   * The Packages Be-Music Play offers as a starter set (`GET /v0/discover/starter`): their slugs or IDs, comma-separated,
-   * in the order listed. Unset, there is none.
-   */
-  STARTER_PACKAGES?: string;
   /** The Accounts (OIDC `sub`, comma-separated) that moderate reports and take Releases down. */
   MODERATOR_SUBS?: string;
   /**

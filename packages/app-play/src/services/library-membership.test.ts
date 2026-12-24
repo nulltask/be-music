@@ -1,0 +1,115 @@
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import { LibraryMembership } from './library-membership.ts';
+import { libraryKey, setLibraryOwner } from './library-owner.ts';
+import { registryOrigin } from '../service-links.ts';
+
+const uuid = '12345678-1234-1234-1234-123456789abc';
+const row = 'registry:' + registryOrigin(globalThis.location?.hostname ?? 'localhost') + ':' + uuid + ':' + uuid;
+const pack = { type: 'package', id: uuid } as const;
+const empty = { folders: [], excluded: [], revision: 0 };
+afterEach(() => {
+  setLibraryOwner(undefined);
+  vi.unstubAllGlobals();
+});
+
+describe('library preference synchronization', () => {
+  function setup() {
+    const map = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => map.get(key),
+      setItem: (key: string, value: string) => map.set(key, value),
+    });
+    setLibraryOwner('account-alice');
+    let data = empty as { folders: string[]; excluded: string[]; revision: number };
+    const remote = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(new Headers(init.headers).get('be-music-library-owner')).toBe('account-alice');
+      if (init.method === 'PUT') {
+        const body = JSON.parse(init.body as string);
+        if (body.revision !== data.revision) return new Response(null, { status: 409 });
+        data = { ...body, revision: data.revision + 1 };
+      }
+      return Response.json(data);
+    });
+    vi.stubGlobal('fetch', remote);
+    return { remote, map, data: () => data };
+  }
+  test('restores choices on another device and rejects a stale resurrection', async () => {
+    const { map, data } = setup();
+    const first = new LibraryMembership(vi.fn());
+    first.setExcluded(row, true);
+    first.setFolderOnly(pack, true);
+    await first.sync();
+    expect(data().excluded).toEqual([row]);
+    map.clear();
+    const second = new LibraryMembership(vi.fn());
+    await second.sync();
+    expect(second.folderOnly(pack)).toBe(true);
+    expect(second.isExcluded(row)).toBe(true);
+    first.setExcluded(row, false);
+    await first.sync();
+    second.setFolderOnly(pack, false);
+    await second.sync();
+    expect(second.isExcluded(row)).toBe(false);
+    expect(data().excluded).toEqual([]);
+    expect(second.pending).toBe(false);
+    expect(data().folders).toEqual([]);
+    expect(second.folderOnly(pack)).toBe(false);
+  });
+  test('retries persisted edits and never uploads paths or other issuers', async () => {
+    const { remote, data, map } = setup();
+    const local = new LibraryMembership(vi.fn());
+    remote.mockRejectedValueOnce(new Error('offline'));
+    local.setExcluded(row, true);
+    await Promise.resolve();
+    expect(local.pending).toBe(true);
+    expect(map.get(libraryKey('be-music.library-membership'))).toContain('"dirty":true');
+    const next = new LibraryMembership(vi.fn());
+    next.setExcluded('local:path', true);
+    next.setExcluded('registry:https://external.example:' + uuid + ':' + uuid, true);
+    await next.sync();
+    expect(data().excluded).toEqual([row]);
+    expect(next.isExcluded('local:path')).toBe(true);
+    expect(next.pending).toBe(false);
+  });
+  test('does not apply a delayed response after an account switch', async () => {
+    const { remote } = setup();
+    const before = new LibraryMembership(vi.fn());
+    remote.mockImplementationOnce(async () => {
+      setLibraryOwner('account-bob');
+      return Response.json({ ...empty, revision: 1, excluded: [row] });
+    });
+    await before.sync();
+    expect(before.isExcluded(row)).toBe(false);
+    expect(new LibraryMembership(vi.fn()).isExcluded(row)).toBe(false);
+  });
+
+  test('sends an edit made during a write against its acknowledged revision', async () => {
+    const { remote } = setup();
+    const membership = new LibraryMembership(vi.fn());
+    const writes: number[] = [];
+    remote.mockImplementation(async (_url, init) => {
+      if (init.method !== 'PUT') return Response.json({ ...empty, revision: 2 });
+      const body = JSON.parse(init.body as string);
+      writes.push(body.revision);
+      if (body.revision === 0) membership.setExcluded(row, false);
+      return Response.json({ ...body, revision: body.revision + 1 });
+    });
+    membership.setExcluded(row, true);
+    await Promise.resolve();
+    await membership.sync();
+    expect(writes).toEqual([0, 1]);
+    expect(membership.isExcluded(row)).toBe(false);
+    expect(membership.pending).toBe(false);
+  });
+
+  test('keeps guest, unverified and local-only choices off the network', async () => {
+    const { remote } = setup();
+    for (const owner of ['guest', 'unverified', 'local-only']) {
+      setLibraryOwner(owner);
+      const membership = new LibraryMembership(vi.fn());
+      membership.setExcluded(row, true);
+      await membership.sync();
+    }
+    expect(remote).not.toHaveBeenCalled();
+  });
+});

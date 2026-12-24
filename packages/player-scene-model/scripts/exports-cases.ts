@@ -69,6 +69,16 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.canStartChart(BENCH_CHARTS[3]!);
     },
   });
+  define('player-scene-model.isPlayableListing', {
+    run: () => {
+      sceneModelAPI.isPlayableListing(BENCH_CHARTS[3]!);
+    },
+  });
+  define('player-scene-model.countFolderLamps', {
+    run: () => {
+      sceneModelAPI.countFolderLamps({ charts: BENCH_CHARTS }, () => 'HARD');
+    },
+  });
   define('player-scene-model.canStartCourse', {
     run: () => {
       sceneModelAPI.canStartCourse(BENCH_COURSE);
@@ -95,8 +105,23 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
         charts: BENCH_CHARTS,
         favorites: { music: [BENCH_CHARTS[0]!.id], charts: [BENCH_CHARTS[1]!.id] },
         recentChartIds: [BENCH_CHARTS[2]!.id],
-        lampOf: () => 'HARD',
+        recordOf: () => ({ lamp: 'HARD' }),
       });
+    },
+  });
+  define('player-scene-model.nearGoalFolder', {
+    run: () => {
+      sceneModelAPI.nearGoalFolder(BENCH_CHARTS, () => ({ lamp: 'HARD', exScore: 100, missCount: 2 }), {
+        almostThere: 'Almost there',
+        nearRank: (rank, points) => `${points} to ${rank}`,
+        nearFullCombo: (bp) => `${bp} BP`,
+        nothingListed: 'Nothing',
+      });
+    },
+  });
+  define('player-scene-model.nearGoalOf', {
+    run: () => {
+      sceneModelAPI.nearGoalOf({ lamp: 'HARD', exScore: 1770, missCount: 2 }, 1000);
     },
   });
   define('player-scene-model.buildLibrarySearchSections', {
@@ -237,6 +262,24 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.sortLibraryEntries(BENCH_ENTRIES, 'LEVEL');
     },
   });
+  const benchKeys = new Map(
+    BENCH_ENTRIES.flatMap((entry, index) => (entry.kind === 'chart' ? [[entry.chart.id, -index] as const] : [])),
+  );
+  define('player-scene-model.sortEntriesByKeys', {
+    run: () => {
+      sceneModelAPI.sortEntriesByKeys(BENCH_ENTRIES, benchKeys);
+    },
+  });
+  define('player-scene-model.isScoreboardSort', {
+    run: () => {
+      sceneModelAPI.isScoreboardSort('CLEAR_RATE');
+    },
+  });
+  define('player-scene-model.libraryFolderKey', {
+    run: () => {
+      sceneModelAPI.libraryFolderKey(BENCH_IN_FOLDER.path);
+    },
+  });
   define('player-scene-model.createBrowseState', {
     run: () => {
       sceneModelAPI.createBrowseState({ list: { sort: 'TITLE' } });
@@ -250,6 +293,14 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.browseFolder', {
     run: () => {
       sceneModelAPI.browseFolder(BENCH_IN_FOLDER);
+    },
+  });
+  define('player-scene-model.browseHiddenOfflineCount', {
+    run: () => {
+      sceneModelAPI.browseHiddenOfflineCount(BENCH_LIBRARY, {
+        ...BENCH_IN_FOLDER,
+        folderFilter: { text: '', source: '', playableOnly: true },
+      });
     },
   });
   define('player-scene-model.browseEntries', {

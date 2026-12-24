@@ -44,6 +44,7 @@ import {
   planWebProfiles,
   startWebConversions,
   type WebConversionRun,
+  type WebConversions,
 } from './web-profiles.ts';
 import { OPEN_BUNDLES, runOpenGroups } from './open-groups.ts';
 import { releaseStaging } from './release-staging.ts';
@@ -51,7 +52,7 @@ import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
 import { convertWebSoundFonts, soundFontSources, type WebSoundFontConversions } from './web-sound-fonts.ts';
 import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
-import { storedBlobReader } from './stored-blobs.ts';
+import { storedBlobReader, type StoredBlobReader } from './stored-blobs.ts';
 import { blobKey } from '../storage/blob-key.ts';
 
 export { blobKey };
@@ -480,6 +481,185 @@ function uploadedFilesOf(report: ScanReport): ScanReport {
 
 const ownBlob = (asset: { blob?: { url: string } }) => asset.blob?.url.startsWith('files/') === true;
 
+/** Loads a draft's settings and scan, checks the rights it declared and returns the input of its manifest. */
+async function resolvePrepareInput(runner: JobRunner, job: ClaimedJob, random: () => string) {
+  const context = await loadDraftContext(runner, job);
+  if (context.reportKey === null) throw new PermanentJobError('The draft has no scan of its current files.');
+  const reportObject = await runner.env.STAGING?.get(context.reportKey);
+  if (reportObject === null || reportObject === undefined) throw new Error('The scan report is missing.');
+  const report = (await reportObject.json()) as ScanReport;
+  const uploaded = uploadedFilesOf(report);
+  const rights: Rights = {
+    ...context.config.rights,
+    webPlayback: context.config.rights?.webPlayback ?? false,
+    originalDownload: context.config.rights?.originalDownload ?? false,
+    derivatives: context.config.rights?.derivatives ?? false,
+    bemuseDistribution: context.addOnReleaseId === null && (context.config.rights?.bemuseDistribution ?? false),
+  };
+  if (context.declarationUses === null) throw new PermanentJobError('Declare the rights before preparing.');
+  const missing = missingRightsUses({ uses: context.declarationUses }, rights);
+  if (missing.length > 0) throw new PermanentJobError(`Declare these uses first: ${missing.join(', ')}.`);
+  const defaults = trackDefaults(report);
+  const base =
+    context.addOnReleaseId === null ? null : await addOnBaseForRelease(runner.env.DB, context.addOnReleaseId);
+  if (context.addOnReleaseId !== null && base === null)
+    throw new PermanentJobError('The main BMS is no longer available.');
+  const track =
+    base === null
+      ? (context.config.track ?? {})
+      : {
+          title: base.title,
+          artist: base.artist,
+          genre: base.genre ?? undefined,
+        };
+  const genre = track.genre ?? defaults.genre;
+  const trackNames = {
+    title: track.title ?? defaults.title,
+    artist: track.artist ?? defaults.artist,
+    ...(genre ? { genre } : {}),
+  };
+  const manifestInput: ManifestInput = {
+    issuer: issuerOf(runner.env.PUBLIC_ORIGIN),
+    distributionId: context.distributionId ?? random(),
+    trackId: base?.track_id ?? random(),
+    releaseId: random(),
+    revision: 1,
+    publishedAt: new Date(runner.now()).toISOString(),
+    publisher: context.publisher,
+    track: trackNames,
+    rights,
+    report,
+    chartIds: new Map(report.charts.map((chart) => [chart.path, random()])),
+  };
+  return { report, uploaded, rights, trackNames, manifestInput };
+}
+
+/**
+ * Starts the ZIPs and the Bemuse export, which take the blobs stored before and nothing of each other, so they are
+ * made at once, while the videos still convert (docs/registry-spec.md sections 4.4 and 6).
+ */
+function startArchivesAndBemuse(
+  runner: JobRunner,
+  job: ClaimedJob,
+  input: {
+    report: ScanReport;
+    uploaded: ScanReport;
+    rights: Rights;
+    trackNames: ManifestInput['track'];
+    chartIds: ManifestInput['chartIds'];
+    settled: readonly ProfilePlan[];
+    members: ReturnType<typeof bundleMembers>;
+    stages: ReturnType<typeof sequencedProgress>;
+    blobs: StoredBlobReader;
+    crc32s: Map<string, number> | undefined;
+    web: WebConversions | undefined;
+  },
+) {
+  const { report, uploaded, rights, trackNames, settled, members, stages, blobs, crc32s, web } = input;
+  const archiveSteps = [
+    { done: 0, total: 0 },
+    { done: 0, total: 0 },
+  ];
+  const archiveProgress =
+    (index: number): ProgressReporter =>
+    (_stage, done, total) => {
+      archiveSteps[index] = { done, total };
+      return stages.report(
+        'archive',
+        archiveSteps.reduce((sum, steps) => sum + steps.done, 0),
+        archiveSteps.reduce((sum, steps) => sum + steps.total, 0),
+      );
+    };
+  // The download profile's files under their new extensions, where the originals may be downloaded too.
+  const download = settled.find((plan) => plan.id === 'native-web')?.converted;
+  const archives = Promise.all([
+    rights.originalDownload
+      ? storeOriginalArchive(runner, job, {
+          report: uploaded,
+          blobKey: members.key,
+          progress: archiveProgress(0),
+          stored: blobs,
+          ...(crc32s === undefined ? {} : { crc32s }),
+        })
+      : undefined,
+    rights.originalDownload && rights.derivatives && download !== undefined && download.size > 0
+      ? storeCompactArchive(runner, job, {
+          sourceFiles: uploaded.files,
+          converted: download,
+          blobKey: members.key,
+          progress: archiveProgress(1),
+          stored: blobs,
+          ...(crc32s === undefined ? {} : { crc32s }),
+        })
+      : undefined,
+  ]).finally(() => stages.finish('archive'));
+  const bemuseRun: Promise<BemuseExportResult | undefined> = (
+    report.inherited === undefined
+      ? exportBemuse(runner, job, {
+          report,
+          chartIds: input.chartIds,
+          rights,
+          track: trackNames,
+          blobKey: members.key,
+          progress: stages.report,
+          stored: blobs,
+          ...(web === undefined ? {} : { vorbisSounds: web.vorbisSounds }),
+        })
+      : Promise.resolve(undefined)
+  ).finally(() => stages.finish('bemuse'));
+  return { archives, bemuseRun };
+}
+
+/** What a finished preparation reports beside its manifest. */
+function summarizePreparation(input: {
+  prepared: ReturnType<typeof buildManifest>;
+  report: ScanReport;
+  bundles: number;
+  web: WebConversions | undefined;
+  webVideos: WebVideoConversions | undefined;
+  webSoundFonts: WebSoundFontConversions | undefined;
+  originalArchive: { size: number } | undefined;
+  compactArchive: { size: number } | undefined;
+  bemuse: BemuseExportResult | undefined;
+}): PrepareSummary {
+  const { prepared, report, bundles, web, webVideos, webSoundFonts, originalArchive, compactArchive, bemuse } = input;
+  return {
+    profiles: prepared.manifest.profiles.map((profile) => profile.id),
+    charts: prepared.manifest.charts.length,
+    blobs: report.files.length,
+    bytes: report.summary.bytes,
+    bundles,
+    ...(web === undefined && webVideos === undefined && webSoundFonts === undefined
+      ? {}
+      : {
+          converted: {
+            sounds: new Set([...(web?.sounds.keys() ?? []), ...(web?.vorbisSounds.keys() ?? [])]).size,
+            images: new Set([...(web?.images.keys() ?? []), ...(web?.pngImages.keys() ?? [])]).size,
+            videos: webVideos?.videos.size ?? 0,
+            soundFonts: webSoundFonts?.soundFonts.size ?? 0,
+            kept: (web?.kept ?? 0) + (webVideos?.kept ?? 0) + (webSoundFonts?.kept ?? 0),
+            sourceBytes: (web?.sourceBytes ?? 0) + (webVideos?.sourceBytes ?? 0) + (webSoundFonts?.sourceBytes ?? 0),
+            convertedBytes:
+              (web?.convertedBytes ?? 0) + (webVideos?.convertedBytes ?? 0) + (webSoundFonts?.convertedBytes ?? 0),
+          },
+        }),
+    excludedCharts: prepared.excludedCharts,
+    ...(originalArchive === undefined ? {} : { originalArchive: { bytes: originalArchive.size } }),
+    ...(compactArchive === undefined ? {} : { compactArchive: { bytes: compactArchive.size } }),
+    ...(bemuse === undefined
+      ? {}
+      : {
+          bemuse: {
+            charts: bemuse.chartIds.length,
+            chunks: bemuse.chunks,
+            bytes: bemuse.bytes,
+            excludedCharts: bemuse.excludedCharts,
+            ...(bemuse.skipped === undefined ? {} : { skipped: bemuse.skipped }),
+          },
+        }),
+  };
+}
+
 /**
  * Prepares a scanned draft for publishing (docs/registry-spec.md sections 4 and 5): stores its files as blobs,
  * writes the manifest of the release it would become, and moves the draft to READY. The rights its settings ask for
@@ -491,54 +671,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
   let summary: PrepareSummary;
   let key: string;
   try {
-    const context = await loadDraftContext(runner, job);
-    if (context.reportKey === null) throw new PermanentJobError('The draft has no scan of its current files.');
-    const reportObject = await runner.env.STAGING?.get(context.reportKey);
-    if (reportObject === null || reportObject === undefined) throw new Error('The scan report is missing.');
-    const report = (await reportObject.json()) as ScanReport;
-    const uploaded = uploadedFilesOf(report);
-    const rights: Rights = {
-      ...context.config.rights,
-      webPlayback: context.config.rights?.webPlayback ?? false,
-      originalDownload: context.config.rights?.originalDownload ?? false,
-      derivatives: context.config.rights?.derivatives ?? false,
-      bemuseDistribution: context.addOnReleaseId === null && (context.config.rights?.bemuseDistribution ?? false),
-    };
-    if (context.declarationUses === null) throw new PermanentJobError('Declare the rights before preparing.');
-    const missing = missingRightsUses({ uses: context.declarationUses }, rights);
-    if (missing.length > 0) throw new PermanentJobError(`Declare these uses first: ${missing.join(', ')}.`);
-    const defaults = trackDefaults(report);
-    const base =
-      context.addOnReleaseId === null ? null : await addOnBaseForRelease(runner.env.DB, context.addOnReleaseId);
-    if (context.addOnReleaseId !== null && base === null)
-      throw new PermanentJobError('The main BMS is no longer available.');
-    const track =
-      base === null
-        ? (context.config.track ?? {})
-        : {
-            title: base.title,
-            artist: base.artist,
-            genre: base.genre ?? undefined,
-          };
-    const genre = track.genre ?? defaults.genre;
-    const trackNames = {
-      title: track.title ?? defaults.title,
-      artist: track.artist ?? defaults.artist,
-      ...(genre ? { genre } : {}),
-    };
-    const manifestInput: ManifestInput = {
-      issuer: issuerOf(runner.env.PUBLIC_ORIGIN),
-      distributionId: context.distributionId ?? random(),
-      trackId: base?.track_id ?? random(),
-      releaseId: random(),
-      revision: 1,
-      publishedAt: new Date(runner.now()).toISOString(),
-      publisher: context.publisher,
-      track: trackNames,
-      rights,
-      report,
-      chartIds: new Map(report.charts.map((chart) => [chart.path, random()])),
-    };
+    const { report, uploaded, rights, trackNames, manifestInput } = await resolvePrepareInput(runner, job, random);
     // Built once before any file is stored, so a draft that cannot make a valid manifest fails at once.
     let prepared = buildManifest(manifestInput);
     const progress = progressReporter(runner, job);
@@ -647,59 +780,20 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     });
     const blobs = storedBlobReader({ bucket: runner.env.ARTIFACTS!, blobKey, r2, cache });
     blobs.add(stored.values());
-    // The ZIPs and the Bemuse export take the blobs stored above and nothing of each other, so they are made at once,
-    // while the videos still convert (docs/registry-spec.md sections 4.4 and 6).
-    const archiveSteps = [
-      { done: 0, total: 0 },
-      { done: 0, total: 0 },
-    ];
-    const archiveProgress =
-      (index: number): ProgressReporter =>
-      (_stage, done, total) => {
-        archiveSteps[index] = { done, total };
-        return stages.report(
-          'archive',
-          archiveSteps.reduce((sum, steps) => sum + steps.done, 0),
-          archiveSteps.reduce((sum, steps) => sum + steps.total, 0),
-        );
-      };
-    // The download profile's files under their new extensions, where the originals may be downloaded too.
-    const download = settled.find((plan) => plan.id === 'native-web')?.converted;
-    const archives = Promise.all([
-      rights.originalDownload
-        ? storeOriginalArchive(runner, job, {
-            report: uploaded,
-            blobKey: members.key,
-            progress: archiveProgress(0),
-            stored: blobs,
-            ...(crc32s === undefined ? {} : { crc32s }),
-          })
-        : undefined,
-      rights.originalDownload && rights.derivatives && download !== undefined && download.size > 0
-        ? storeCompactArchive(runner, job, {
-            sourceFiles: uploaded.files,
-            converted: download,
-            blobKey: members.key,
-            progress: archiveProgress(1),
-            stored: blobs,
-            ...(crc32s === undefined ? {} : { crc32s }),
-          })
-        : undefined,
-    ]).finally(() => stages.finish('archive'));
-    const bemuseRun: Promise<BemuseExportResult | undefined> = (
-      report.inherited === undefined
-        ? exportBemuse(runner, job, {
-            report,
-            chartIds: manifestInput.chartIds,
-            rights,
-            track: trackNames,
-            blobKey: members.key,
-            progress: stages.report,
-            stored: blobs,
-            ...(web === undefined ? {} : { vorbisSounds: web.vorbisSounds }),
-          })
-        : Promise.resolve(undefined)
-    ).finally(() => stages.finish('bemuse'));
+    // The ZIPs and the Bemuse export start while the videos still convert.
+    const { archives, bemuseRun } = startArchivesAndBemuse(runner, job, {
+      report,
+      uploaded,
+      rights,
+      trackNames,
+      chartIds: manifestInput.chartIds,
+      settled,
+      members,
+      stages,
+      blobs,
+      crc32s,
+      web,
+    });
     const [[originalArchive, compactArchive], bemuse, webVideos, webSoundFonts] = await Promise.all([
       archives,
       bemuseRun,
@@ -728,41 +822,17 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
     await runner.env.ARTIFACTS!.put(key, JSON.stringify(prepared.manifest), {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
     });
-    summary = {
-      profiles: prepared.manifest.profiles.map((profile) => profile.id),
-      charts: prepared.manifest.charts.length,
-      blobs: report.files.length,
-      bytes: report.summary.bytes,
+    summary = summarizePreparation({
+      prepared,
+      report,
       bundles,
-      ...(web === undefined && webVideos === undefined && webSoundFonts === undefined
-        ? {}
-        : {
-            converted: {
-              sounds: new Set([...(web?.sounds.keys() ?? []), ...(web?.vorbisSounds.keys() ?? [])]).size,
-              images: new Set([...(web?.images.keys() ?? []), ...(web?.pngImages.keys() ?? [])]).size,
-              videos: webVideos?.videos.size ?? 0,
-              soundFonts: webSoundFonts?.soundFonts.size ?? 0,
-              kept: (web?.kept ?? 0) + (webVideos?.kept ?? 0) + (webSoundFonts?.kept ?? 0),
-              sourceBytes: (web?.sourceBytes ?? 0) + (webVideos?.sourceBytes ?? 0) + (webSoundFonts?.sourceBytes ?? 0),
-              convertedBytes:
-                (web?.convertedBytes ?? 0) + (webVideos?.convertedBytes ?? 0) + (webSoundFonts?.convertedBytes ?? 0),
-            },
-          }),
-      excludedCharts: prepared.excludedCharts,
-      ...(originalArchive === undefined ? {} : { originalArchive: { bytes: originalArchive.size } }),
-      ...(compactArchive === undefined ? {} : { compactArchive: { bytes: compactArchive.size } }),
-      ...(bemuse === undefined
-        ? {}
-        : {
-            bemuse: {
-              charts: bemuse.chartIds.length,
-              chunks: bemuse.chunks,
-              bytes: bemuse.bytes,
-              excludedCharts: bemuse.excludedCharts,
-              ...(bemuse.skipped === undefined ? {} : { skipped: bemuse.skipped }),
-            },
-          }),
-    };
+      web,
+      webVideos,
+      webSoundFonts,
+      originalArchive,
+      compactArchive,
+      bemuse,
+    });
   } catch (error) {
     const failure = error instanceof ManifestProblem ? new PermanentJobError(error.message, error.issues) : error;
     return failJobAttempt(runner, job, failure);

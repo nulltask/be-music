@@ -93,6 +93,7 @@ async function nonstopRun(untilUs?: number, sources: readonly BeMusicJSON[] = SO
   const stitched = prepared.course;
   let recorded: BeMusicReplay | undefined;
   await manualPlay(stitched.chart, {
+    writeOutput: () => undefined,
     speed: 16,
     leadInMs: 0,
     audio: false,

@@ -31,7 +31,11 @@ export function ffmpegVorbisSampleEncoder(options: FFmpegSoundBankOptions = {}):
       input: new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength),
       maxBuffer: 1 << 30,
     });
-    if (result.error !== undefined) throw result.error;
+    if (result.error !== undefined) {
+      // FFmpeg refused the sample and exited before it had read all of it.
+      if ((result.error as NodeJS.ErrnoException).code === 'EPIPE') return undefined;
+      throw result.error;
+    }
     return result.status === 0 && result.stdout.length > 0 ? new Uint8Array(result.stdout) : undefined;
   };
 }

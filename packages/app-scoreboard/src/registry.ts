@@ -1,4 +1,9 @@
-import { askBinding, type RegistryChartTrack, type RegistryCourseLink } from '@be-music/registry-schema';
+import {
+  askBinding,
+  type RegistryChartEntry,
+  type RegistryChartTrack,
+  type RegistryCourseLink,
+} from '@be-music/registry-schema';
 import { configuredServiceOrigins, serviceOrigins } from '@be-music/service-web-theme';
 import type { Env } from './env.ts';
 
@@ -32,6 +37,28 @@ export function registryChartTracks(
       ? undefined
       : async () => (await registry.chartTracks!([chartFingerprint]))[chartFingerprint] ?? [],
     [],
+  );
+}
+
+/** What the Registry says of where it delivers charts. */
+export interface RegistryChartEntries {
+  /** False when it cannot say: no binding, one that predates the call, or no answer. */
+  available: boolean;
+  /** Catalog entries by chart fingerprint; a chart the Registry does not list is left out. */
+  entries: Record<string, RegistryChartEntry>;
+}
+
+/** Where the Registry delivers each chart, as catalog entries (`RegistryLibrary.chartEntries`). */
+export function registryChartEntries(
+  env: Pick<Env, 'REGISTRY'>,
+  chartFingerprints: string[],
+): Promise<RegistryChartEntries> {
+  const registry = env.REGISTRY;
+  return askBinding<RegistryChartEntries>(
+    registry?.chartEntries === undefined
+      ? undefined
+      : async () => ({ available: true, entries: await registry.chartEntries!(chartFingerprints) }),
+    { available: false, entries: {} },
   );
 }
 

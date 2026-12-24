@@ -1,4 +1,4 @@
-import { resolveChart, resolveChartLongNoteMode, type LongNoteMode, type ResolvedChart } from '@be-music/chart-model';
+import { resolveChart, resolveChartLongNoteMode, type ResolvedChart } from '@be-music/chart-model';
 import { type BeMusicJSON } from '@be-music/chart-source';
 import { isConditionalAlternative } from '../core/conditional-branches.ts';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';

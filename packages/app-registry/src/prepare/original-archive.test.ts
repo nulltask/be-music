@@ -97,7 +97,9 @@ describe('the original archive', () => {
       yield new Uint8Array(4);
     });
     await expect(async () => {
-      for await (const _ of chunks) _;
+      for await (const _ of chunks) {
+        // Drains the stream.
+      }
     }).rejects.toThrow('has 4 bytes, not 10');
   });
 

@@ -833,192 +833,22 @@ function resolveRulesetTables(
     };
   };
 
-  if (rulesetId === 'lr2') {
-    // LR2 judges every note once, so its TOTAL, gauge recovery and HARD damage scale by the judgments: a CN or HCN, which
-    // LR2 itself does not have, counts as the two judgments it yields.
-    const noteCount = countJudgmentUnits(chart.notes);
-    // PRACTICE's TOTAL is used as is; without one, the whole chart's (its notes before the range was cut).
-    const effectiveTotal = practice
-      ? (practice.total ??
-        resolveEffectiveTotal(
-          'lr2',
-          { ...chart, notes: practice.sourceNotes },
-          countJudgmentUnits(practice.sourceNotes),
-        ))
-      : resolveEffectiveTotal('lr2', chart, noteCount);
-    // PRACTICE's JUDGERANK replaces the chart's rank for the whole play, `#EXRANKxx` changes included.
-    const practiceRank = practice?.judgeRank;
-    const timeline = practiceRank !== undefined ? [] : (chart.judgeRank.timeline ?? []);
-    const initialStage =
-      chart.sourceFormat === 'bmson' ? chart.judgeRank.stageRanks?.find((change) => change.timeUs === 0) : undefined;
-    // `#DEFEXRANK` / `#EXRANKxx` scale the `#RANK 2` windows (#1190); bmson `judge_rank` and `#RANK` sit on LR2's
-    // percent axis.
-    const exRankTables = (value: number): RulesetWindowTables =>
-      lr2WindowTables(resolveBMSJudgeWindowsMsForExRankValue(value, overrideBadMs));
-    const stageTablesOf = (rank: number, table: string): RulesetWindowTables =>
-      table === 'bms-exrank' || table === 'bms-exrank-change'
-        ? exRankTables(rank)
-        : resolveLR2WindowTables(
-            table === 'bmson' ? bmsExRankValueToJudgeRankPercent(rank) : resolveBMSRankJudgeRankPercent(rank),
-            overrideBadMs,
-          );
-    const defExRank = chart.sourceFormat === 'bmson' ? undefined : chart.judgeRank.sourceExRank;
-    // GAMBOL fixes the windows whatever the chart's rank: LR2 sets them after the rank's own, as the chart opens and at
-    // each NONSTOP rank object. LR2 has no `#EXRANKxx`, so a fixed window ignores those changes too.
-    const gambolTables = (table: 'opening' | 'nonstop'): RulesetWindowTables =>
-      constrain(lr2WindowTables(resolveLR2GambolWindowsMs(gambol!, table, overrideBadMs)));
-    const staticTables =
-      gambol !== undefined
-        ? gambolTables('opening')
-        : constrain(
-            practiceRank !== undefined
-              ? resolveLR2WindowTables(practiceRank, overrideBadMs)
-              : initialStage !== undefined
-                ? stageTablesOf(initialStage.rank, initialStage.table)
-                : typeof defExRank === 'number' && Number.isFinite(defExRank) && defExRank > 0
-                  ? exRankTables(defExRank)
-                  : resolveLR2WindowTables(chart.judgeRank.percent, overrideBadMs),
-          );
-    const timelineTables = [
-      ...(gambol !== undefined ? [] : timeline).map((change) => ({
-        timeUs: change.timeUs,
-        tables: constrain(exRankTables(change.exRankValue)),
-      })),
-      // A stitched NONSTOP chart's later stages (`RulesetStageRank`); stable after the `#EXRANKxx` changes on a tie.
-      ...(practiceRank !== undefined ? [] : (chart.judgeRank.stageRanks ?? [])).map((change) => ({
-        timeUs: change.timeUs,
-        tables:
-          gambol !== undefined
-            ? gambolTables(change.table === 'lr2-nonstop' ? 'nonstop' : 'opening')
-            : constrain(
-                change.table === 'lr2-nonstop'
-                  ? lr2WindowTables(resolveLR2NonstopRankWindowsMs(change.rank, overrideBadMs))
-                  : stageTablesOf(change.rank, change.table),
-              ),
-      })),
-    ].sort((left, right) => left.timeUs - right.timeUs);
-    const initialGauge = practice
-      ? startPracticeGauge(resolveLR2Gauge(practice.gauge, effectiveTotal, noteCount), practice)
-      : (courseGauge(effectiveTotal, noteCount) ?? resolveLR2Gauge(gaugeId, effectiveTotal, noteCount));
-    return {
-      id: 'lr2/0',
-      rulesetId: 'lr2',
-      windows: staticTables,
-      windowsAt: (timeUs) => {
-        let active = staticTables;
-        for (const change of timelineTables) {
-          if (change.timeUs <= timeUs) {
-            active = change.tables;
-          } else {
-            break;
-          }
-        }
-        return active;
-      },
-      selection: 'lowest',
-      multiBad: true,
-      ignoreLateBadOnLNHead: true,
-      lnEarlyRelease: 'head-unless-beyond-good',
-      pressDuringLongNote: 'rejudge-head-or-empty-poor',
-      longNoteReleaseMarginUs: { note: 0, scratch: 0 },
-      headBadSkipsTail: false,
-      scratchHoldsBySource: false,
-      comboBreaksOnEmptyPoor: false,
-      mineTrigger: 'press-ahead-or-hold',
-      hcnTick: DEFAULT_LONG_NOTE_TICK,
-      gaugeSource,
-      gauge: initialGauge,
-      ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, noteCount), noteCount),
-      noteCount,
-      effectiveTotal,
-      ...borrowedGauges(noteCount),
-      moneyScore: true,
-      emptyPoorCountsInPoorDisplay: true,
-    };
-  }
-
-  if (rulesetId === 'beatoraja') {
-    const noteCount = countJudgmentUnits(chart.notes);
-    const effectiveTotal = practice
-      ? resolvePracticeTotal(chart, noteCount, practice)
-      : resolveEffectiveTotal('beatoraja', chart, noteCount);
-    const customize = (tables: RulesetWindowTables): RulesetWindowTables =>
-      options.customJudge === undefined ? tables : applyCustomJudgeTables(tables, options.customJudge);
-    // Legacy BMS NONSTOP stage ranks apply only to LR2. Mixed bmson courses explicitly carry each stage's units.
-    // Stage-owned `#EXRANKxx` changes (`bms-exrank-change`) stay with LR2, as beatoraja ignores `A0` in a chart alone.
-    const stageTables =
-      chart.sourceFormat === 'bmson'
-        ? (chart.judgeRank.stageRanks ?? [])
-            .filter((change) => change.table !== 'bms-exrank-change')
-            .map((change) => ({
-              timeUs: change.timeUs,
-              tables: constrain(
-                customize(
-                  resolveBeatorajaWindowTables({
-                    ...chart,
-                    sourceFormat: change.table === 'bmson' ? 'bmson' : 'bms',
-                    judgeRank: {
-                      percent: chart.judgeRank.percent,
-                      ...(change.table === 'bmson' || change.table === 'bms-exrank'
-                        ? { sourceExRank: change.rank }
-                        : { sourceRank: change.rank }),
-                    },
-                  }),
-                ),
-              ),
-            }))
-        : [];
-    const tables =
-      stageTables.find((change) => change.timeUs === 0)?.tables ??
-      constrain(customize(resolveBeatorajaWindowTables(chart, practice?.judgeRank)));
-    const mode = resolveBeatorajaMode(chart.laneMode);
-    const initialGauge = practice
-      ? resolvePracticeGauge(practice, effectiveTotal, noteCount, chart.laneMode)
-      : (courseGauge(effectiveTotal) ?? resolveBeatorajaGauge(gaugeId, effectiveTotal, noteCount, chart.laneMode));
-    // FIVEKEYS / PMS break combo on an empty POOR (JudgeProperty combo[MS] = false).
-    const comboBreaksOnEmptyPoor = mode === BEATORAJA_MODES.FIVEKEYS || mode === BEATORAJA_MODES.PMS;
-    return {
-      id: 'beatoraja/0',
-      rulesetId: 'beatoraja',
-      windows: tables,
-      windowsAt: (timeUs) => {
-        let active = tables;
-        for (const change of stageTables) {
-          if (change.timeUs > timeUs) break;
-          active = change.tables;
-        }
-        return active;
-      },
-      selection: options.judgeAlgorithm ?? 'combo',
-      multiBad: false,
-      ignoreLateBadOnLNHead: false,
-      lnEarlyRelease: 'worse-of-head-and-tail',
-      pressDuringLongNote: 'ignore',
-      // JudgeManager: only the key margin takes the CUSTOM JUDGE rate (`nreleasemargin`).
-      longNoteReleaseMarginUs: {
-        note: Math.trunc(
-          ((mode === BEATORAJA_MODES.PMS ? 200_000 : 0) * (options.customJudge?.longNoteMargin ?? 100)) / 100,
-        ),
-        scratch: 0,
-      },
-      headBadSkipsTail: false,
-      scratchHoldsBySource: true,
-      comboBreaksOnEmptyPoor,
-      mineTrigger: 'hold',
-      hcnTick: DEFAULT_LONG_NOTE_TICK,
-      gaugeSource,
-      gauge: initialGauge,
-      ...shiftGauges(initialGauge, effectiveTotal, (id) =>
-        resolveBeatorajaGauge(id, effectiveTotal, noteCount, chart.laneMode),
-      ),
-      noteCount,
-      effectiveTotal,
-      ...borrowedGauges(noteCount),
-      moneyScore: false,
-      emptyPoorCountsInPoorDisplay: false,
-    };
-  }
-
+  const ctx: RulesetTablesContext = {
+    chart,
+    options,
+    baseNotes,
+    practice,
+    gaugeId,
+    gaugeSource,
+    overrideBadMs,
+    gambol,
+    constrain,
+    courseGauge,
+    shiftGauges,
+    borrowedGauges,
+  };
+  if (rulesetId === 'lr2') return resolveLR2RulesetTables(ctx);
+  if (rulesetId === 'beatoraja') return resolveBeatorajaRulesetTables(ctx);
   if (rulesetId === 'plugout') {
     // Long notes count twice: the tail is a judgment of its own (0x43c050), and TOTAL's default counts it too.
     const played = withoutRulesetNotes(withoutRulesetNotes(chart, options.autoScratchNotes), options.uncountedNotes);
@@ -1040,6 +870,225 @@ function resolveRulesetTables(
     });
   }
 
+  return resolve____RulesetTables(ctx);
+}
+
+/** What `resolveRulesetTables` hands each ruleset's branch: the play's resolved gauge pick and its shared helpers. */
+interface RulesetTablesContext {
+  chart: RulesetChartFacts;
+  options: ResolveRulesetOptions;
+  /** The chart's notes before a ruleset counts its judgments. */
+  baseNotes: number;
+  practice: PracticeRules | undefined;
+  gaugeId: string;
+  gaugeSource: RulesetId;
+  overrideBadMs: number | undefined;
+  gambol: ResolveRulesetOptions['lr2Gambol'];
+  constrain: (tables: RulesetWindowTables) => RulesetWindowTables;
+  courseGauge: (total: number, notes?: number) => GaugeSpec | undefined;
+  shiftGauges: (
+    initialGauge: GaugeSpec,
+    total: number,
+    singleGaugeOf: (id: string) => GaugeSpec,
+    notes?: number,
+  ) => Pick<RulesetConfig, 'gaugeBank' | 'gaugeFallback'>;
+  borrowedGauges: (
+    notes: number,
+  ) =>
+    | (Pick<RulesetConfig, 'gauge' | 'gaugeBank' | 'gaugeFallback' | 'effectiveTotal'> & { gaugeSource: RulesetId })
+    | undefined;
+}
+
+/** LR2's windows, gauges and judging rules for a play (`resolveRulesetTables`). */
+function resolveLR2RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
+  const { chart, practice, gaugeId, gaugeSource, overrideBadMs, gambol, constrain, courseGauge } = ctx;
+  const { shiftGauges, borrowedGauges } = ctx;
+  // LR2 judges every note once, so its TOTAL, gauge recovery and HARD damage scale by the judgments: a CN or HCN, which
+  // LR2 itself does not have, counts as the two judgments it yields.
+  const noteCount = countJudgmentUnits(chart.notes);
+  // PRACTICE's TOTAL is used as is; without one, the whole chart's (its notes before the range was cut).
+  const effectiveTotal = practice
+    ? (practice.total ??
+      resolveEffectiveTotal('lr2', { ...chart, notes: practice.sourceNotes }, countJudgmentUnits(practice.sourceNotes)))
+    : resolveEffectiveTotal('lr2', chart, noteCount);
+  // PRACTICE's JUDGERANK replaces the chart's rank for the whole play, `#EXRANKxx` changes included.
+  const practiceRank = practice?.judgeRank;
+  const timeline = practiceRank !== undefined ? [] : (chart.judgeRank.timeline ?? []);
+  const initialStage =
+    chart.sourceFormat === 'bmson' ? chart.judgeRank.stageRanks?.find((change) => change.timeUs === 0) : undefined;
+  // `#DEFEXRANK` / `#EXRANKxx` scale the `#RANK 2` windows (#1190); bmson `judge_rank` and `#RANK` sit on LR2's
+  // percent axis.
+  const exRankTables = (value: number): RulesetWindowTables =>
+    lr2WindowTables(resolveBMSJudgeWindowsMsForExRankValue(value, overrideBadMs));
+  const stageTablesOf = (rank: number, table: string): RulesetWindowTables =>
+    table === 'bms-exrank' || table === 'bms-exrank-change'
+      ? exRankTables(rank)
+      : resolveLR2WindowTables(
+          table === 'bmson' ? bmsExRankValueToJudgeRankPercent(rank) : resolveBMSRankJudgeRankPercent(rank),
+          overrideBadMs,
+        );
+  const defExRank = chart.sourceFormat === 'bmson' ? undefined : chart.judgeRank.sourceExRank;
+  // GAMBOL fixes the windows whatever the chart's rank: LR2 sets them after the rank's own, as the chart opens and at
+  // each NONSTOP rank object. LR2 has no `#EXRANKxx`, so a fixed window ignores those changes too.
+  const gambolTables = (table: 'opening' | 'nonstop'): RulesetWindowTables =>
+    constrain(lr2WindowTables(resolveLR2GambolWindowsMs(gambol!, table, overrideBadMs)));
+  const staticTables =
+    gambol !== undefined
+      ? gambolTables('opening')
+      : constrain(
+          practiceRank !== undefined
+            ? resolveLR2WindowTables(practiceRank, overrideBadMs)
+            : initialStage !== undefined
+              ? stageTablesOf(initialStage.rank, initialStage.table)
+              : typeof defExRank === 'number' && Number.isFinite(defExRank) && defExRank > 0
+                ? exRankTables(defExRank)
+                : resolveLR2WindowTables(chart.judgeRank.percent, overrideBadMs),
+        );
+  const timelineTables = [
+    ...(gambol !== undefined ? [] : timeline).map((change) => ({
+      timeUs: change.timeUs,
+      tables: constrain(exRankTables(change.exRankValue)),
+    })),
+    // A stitched NONSTOP chart's later stages (`RulesetStageRank`); stable after the `#EXRANKxx` changes on a tie.
+    ...(practiceRank !== undefined ? [] : (chart.judgeRank.stageRanks ?? [])).map((change) => ({
+      timeUs: change.timeUs,
+      tables:
+        gambol !== undefined
+          ? gambolTables(change.table === 'lr2-nonstop' ? 'nonstop' : 'opening')
+          : constrain(
+              change.table === 'lr2-nonstop'
+                ? lr2WindowTables(resolveLR2NonstopRankWindowsMs(change.rank, overrideBadMs))
+                : stageTablesOf(change.rank, change.table),
+            ),
+    })),
+  ].sort((left, right) => left.timeUs - right.timeUs);
+  const initialGauge = practice
+    ? startPracticeGauge(resolveLR2Gauge(practice.gauge, effectiveTotal, noteCount), practice)
+    : (courseGauge(effectiveTotal, noteCount) ?? resolveLR2Gauge(gaugeId, effectiveTotal, noteCount));
+  return {
+    id: 'lr2/0',
+    rulesetId: 'lr2',
+    windows: staticTables,
+    windowsAt: (timeUs) => {
+      let active = staticTables;
+      for (const change of timelineTables) {
+        if (change.timeUs <= timeUs) {
+          active = change.tables;
+        } else {
+          break;
+        }
+      }
+      return active;
+    },
+    selection: 'lowest',
+    multiBad: true,
+    ignoreLateBadOnLNHead: true,
+    lnEarlyRelease: 'head-unless-beyond-good',
+    pressDuringLongNote: 'rejudge-head-or-empty-poor',
+    longNoteReleaseMarginUs: { note: 0, scratch: 0 },
+    headBadSkipsTail: false,
+    scratchHoldsBySource: false,
+    comboBreaksOnEmptyPoor: false,
+    mineTrigger: 'press-ahead-or-hold',
+    hcnTick: DEFAULT_LONG_NOTE_TICK,
+    gaugeSource,
+    gauge: initialGauge,
+    ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveLR2Gauge(id, effectiveTotal, noteCount), noteCount),
+    noteCount,
+    effectiveTotal,
+    ...borrowedGauges(noteCount),
+    moneyScore: true,
+    emptyPoorCountsInPoorDisplay: true,
+  };
+}
+
+/** beatoraja's windows, gauges and judging rules for a play (`resolveRulesetTables`). */
+function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
+  const { chart, options, practice, gaugeId, gaugeSource, constrain, courseGauge, shiftGauges, borrowedGauges } = ctx;
+  const noteCount = countJudgmentUnits(chart.notes);
+  const effectiveTotal = practice
+    ? resolvePracticeTotal(chart, noteCount, practice)
+    : resolveEffectiveTotal('beatoraja', chart, noteCount);
+  const customize = (tables: RulesetWindowTables): RulesetWindowTables =>
+    options.customJudge === undefined ? tables : applyCustomJudgeTables(tables, options.customJudge);
+  // Legacy BMS NONSTOP stage ranks apply only to LR2. Mixed bmson courses explicitly carry each stage's units.
+  // Stage-owned `#EXRANKxx` changes (`bms-exrank-change`) stay with LR2, as beatoraja ignores `A0` in a chart alone.
+  const stageTables =
+    chart.sourceFormat === 'bmson'
+      ? (chart.judgeRank.stageRanks ?? [])
+          .filter((change) => change.table !== 'bms-exrank-change')
+          .map((change) => ({
+            timeUs: change.timeUs,
+            tables: constrain(
+              customize(
+                resolveBeatorajaWindowTables({
+                  ...chart,
+                  sourceFormat: change.table === 'bmson' ? 'bmson' : 'bms',
+                  judgeRank: {
+                    percent: chart.judgeRank.percent,
+                    ...(change.table === 'bmson' || change.table === 'bms-exrank'
+                      ? { sourceExRank: change.rank }
+                      : { sourceRank: change.rank }),
+                  },
+                }),
+              ),
+            ),
+          }))
+      : [];
+  const tables =
+    stageTables.find((change) => change.timeUs === 0)?.tables ??
+    constrain(customize(resolveBeatorajaWindowTables(chart, practice?.judgeRank)));
+  const mode = resolveBeatorajaMode(chart.laneMode);
+  const initialGauge = practice
+    ? resolvePracticeGauge(practice, effectiveTotal, noteCount, chart.laneMode)
+    : (courseGauge(effectiveTotal) ?? resolveBeatorajaGauge(gaugeId, effectiveTotal, noteCount, chart.laneMode));
+  // FIVEKEYS / PMS break combo on an empty POOR (JudgeProperty combo[MS] = false).
+  const comboBreaksOnEmptyPoor = mode === BEATORAJA_MODES.FIVEKEYS || mode === BEATORAJA_MODES.PMS;
+  return {
+    id: 'beatoraja/0',
+    rulesetId: 'beatoraja',
+    windows: tables,
+    windowsAt: (timeUs) => {
+      let active = tables;
+      for (const change of stageTables) {
+        if (change.timeUs > timeUs) break;
+        active = change.tables;
+      }
+      return active;
+    },
+    selection: options.judgeAlgorithm ?? 'combo',
+    multiBad: false,
+    ignoreLateBadOnLNHead: false,
+    lnEarlyRelease: 'worse-of-head-and-tail',
+    pressDuringLongNote: 'ignore',
+    // JudgeManager: only the key margin takes the CUSTOM JUDGE rate (`nreleasemargin`).
+    longNoteReleaseMarginUs: {
+      note: Math.trunc(
+        ((mode === BEATORAJA_MODES.PMS ? 200_000 : 0) * (options.customJudge?.longNoteMargin ?? 100)) / 100,
+      ),
+      scratch: 0,
+    },
+    headBadSkipsTail: false,
+    scratchHoldsBySource: true,
+    comboBreaksOnEmptyPoor,
+    mineTrigger: 'hold',
+    hcnTick: DEFAULT_LONG_NOTE_TICK,
+    gaugeSource,
+    gauge: initialGauge,
+    ...shiftGauges(initialGauge, effectiveTotal, (id) =>
+      resolveBeatorajaGauge(id, effectiveTotal, noteCount, chart.laneMode),
+    ),
+    noteCount,
+    effectiveTotal,
+    ...borrowedGauges(noteCount),
+    moneyScore: false,
+    emptyPoorCountsInPoorDisplay: false,
+  };
+}
+
+/** That-Which-Must-Not-Be-Named's windows, gauges and judging rules for a play (`resolveRulesetTables`). */
+function resolve____RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
+  const { chart, baseNotes, practice, gaugeId, gaugeSource, constrain, courseGauge, shiftGauges, borrowedGauges } = ctx;
   const noteCount = countJudgmentUnits(chart.notes);
   const effectiveTotal = resolveEffectiveTotal('____', chart, baseNotes);
   const ____Tables = constrain(_____WINDOWS);

@@ -13,9 +13,12 @@ import {
   parseLibraryAddURL,
   putSubscription,
   readCatalog,
+  previewCatalogUpdates,
   readLibraryCatalogs,
   registryCourseDefinition,
   registryCourseOf,
+  subscriptionsToList,
+  type LibrarySubscription,
 } from './registry-library.ts';
 
 const ID = '018bcfe5-6800-7000-8000-000000000010';
@@ -78,6 +81,22 @@ describe('parseLibraryAddURL', () => {
   });
 });
 
+test.each(['', '..', '../other', '%2f', 'id?x', 'id#x', 'id\\other'])(
+  'rejects an unsafe target %j before sending a request',
+  async (id) => {
+    const target = { type: 'track', id } as const;
+    let calls = 0;
+    const send = async () => {
+      calls++;
+      return new Response();
+    };
+    expect(() => catalogURLOf('https://registry.example', target)).toThrow('Invalid catalog target');
+    expect((await putSubscription(target, send)).ok).toBe(false);
+    expect((await deleteSubscription(target, send)).ok).toBe(false);
+    expect(calls).toBe(0);
+  },
+);
+
 describe('library reasons', () => {
   test('ask the player origin why a target is in the library, keeping well-formed reasons', async () => {
     const urls: string[] = [];
@@ -109,11 +128,45 @@ describe('library reasons', () => {
 });
 
 describe('subscription calls', () => {
+  test('waits for an earlier add before removing the same target without blocking another target', async () => {
+    const calls: string[] = [];
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const send = async (url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') return json({ revision: 12 });
+      expect(new Headers(init?.headers).get('be-music-subscription-revision')).toBe('12');
+      calls.push(init!.method!);
+      if (init?.method === 'PUT') await held;
+      return json({});
+    };
+    const target = { type: 'artist', id: ID } as const;
+    const add = putSubscription(target, send);
+    const remove = deleteSubscription(target, send);
+    await deleteSubscription({ ...target, type: 'package' }, send);
+    expect(calls).toEqual(['PUT', 'DELETE']);
+    finish();
+    await Promise.all([add, remove]);
+    expect(calls).toEqual(['PUT', 'DELETE', 'DELETE']);
+  });
+
+  test('never retries a conflict with a fresh revision', async () => {
+    const calls: string[] = [];
+    const result = await putSubscription({ type: 'artist', id: ID }, async (_url, init) => {
+      calls.push(init!.method!);
+      return init?.method === 'GET' ? json({ revision: 4 }) : json({}, 409);
+    });
+    expect(result.ok).toBe(false);
+    expect(calls).toEqual(['GET', 'PUT']);
+  });
+
   test('say why they failed', async () => {
     const calls: string[] = [];
     const answer =
       (status: number, body: unknown = {}) =>
       async (url: string, init?: RequestInit) => {
+        if (init?.method === 'GET' && url.endsWith('/' + ID)) return json({ revision: 0 });
         calls.push(`${init?.method} ${url}`);
         return json(body, status);
       };
@@ -141,9 +194,49 @@ describe('subscription calls', () => {
     expect(calls.map((call) => call.replace('http://localhost', ''))).toEqual([
       'GET /api/v0/library/subscriptions',
       `PUT /api/v0/library/subscriptions/artist/${ID}`,
+      // Refused, it asks whether the session can be renewed before it says to sign in.
+      'undefined /api/auth/get-session',
       `PUT /api/v0/library/subscriptions/artist/${ID}`,
       `DELETE /api/v0/library/subscriptions/artist/${ID}`,
     ]);
+  });
+
+  test('call again once when the session had ended and is renewed, and not when the player signed out', async () => {
+    const run = async (signedIn: boolean) => {
+      const paths: string[] = [];
+      const answer = await fetchSubscriptions(async (url) => {
+        const { pathname } = new URL(url, 'http://localhost');
+        paths.push(pathname);
+        if (pathname === '/api/auth/get-session') return json(signedIn ? { user: { id: ID } } : null);
+        return paths.length === 1 ? json({}, 401) : json({ items: [] });
+      });
+      return { answer, paths };
+    };
+    const list = '/api/v0/library/subscriptions';
+    const session = '/api/auth/get-session';
+    expect(await run(true)).toEqual({ answer: { ok: true, value: [] }, paths: [list, session, list] });
+    expect(await run(false)).toEqual({
+      answer: { ok: false, failure: 'sign-in-required' },
+      paths: [list, session],
+    });
+  });
+
+  test('keep what the library lists until the player has signed out', async () => {
+    const listed = [{ type: 'artist', id: ID }] as unknown as LibrarySubscription[];
+    const refused = (session: () => Response) => async (url: string) =>
+      new URL(url, 'http://localhost').pathname === '/api/auth/get-session' ? session() : json({}, 401);
+    const ended = () => new Response('null', { headers: { 'be-music-sign-in': 'available' } });
+    expect(await subscriptionsToList(listed, async () => json({ items: [] }))).toEqual([]);
+    expect(await subscriptionsToList(listed, async () => json({}, 503))).toBe(listed);
+    expect(await subscriptionsToList(listed, async () => json({}, 403))).toEqual([]);
+    expect(
+      await subscriptionsToList(
+        listed,
+        refused(() => json(null)),
+      ),
+    ).toEqual([]);
+    // Still signed in to Accounts, but the renewal brought no session (this test has no document to run it in).
+    expect(await subscriptionsToList(listed, refused(ended))).toBe(listed);
   });
 });
 
@@ -328,6 +421,36 @@ describe('readLibraryCatalogs', () => {
     subscribedAt: '',
   };
 
+  test('previews changed and failed catalogs without changing the current listing', async () => {
+    const original = await readCatalog(subscribed, async () => json(page([entry(1)], 1)));
+    const read = new Map([
+      [subscribed, original],
+      [external, original],
+    ]);
+    const input = {
+      subscriptions: [subscription],
+      externalURLs: [external],
+      read,
+      signal: new AbortController().signal,
+      fetch: async () => json(page([entry(2)], 1)),
+      externalFetch: async () => json({}, 500),
+    };
+    expect(await previewCatalogUpdates(input)).toEqual({ changed: 1, total: 2, failed: 1 });
+    expect(read.get(subscribed)).toBe(original);
+    expect(read.get(external)).toBe(original);
+    expect(
+      await previewCatalogUpdates({
+        ...input,
+        fetch: async () => json(page([entry(1)], 1)),
+        externalFetch: async () => json({}, 410),
+      }),
+    ).toEqual({ changed: 1, total: 2, failed: 0 });
+    expect(read.size).toBe(2);
+    await expect(previewCatalogUpdates({ ...input, signal: AbortSignal.abort() })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
+
   test("reads the subscriptions' catalogs, then the external ones, and learns each creator's name", async () => {
     const contextNames = new Map<string, string>();
     const catalogs = await readLibraryCatalogs({
@@ -340,6 +463,8 @@ describe('readLibraryCatalogs', () => {
       fetch: async () => json(page([entry(1)], 1)),
       externalFetch: async () => json(page([entry(2)], 1)),
     });
+    expect(catalogs.map((item) => item.subscribedAt)).toEqual([subscription.subscribedAt, undefined]);
+    expect(catalogs.map((item) => item.externalURL)).toEqual([undefined, external]);
     expect(catalogs.map(({ name, entries }) => [name, entries[0]?.title])).toEqual([
       ['Ann (added)', 'Song 1'],
       ['Ann', 'Song 2'],
@@ -361,6 +486,27 @@ describe('readLibraryCatalogs', () => {
     await readLibraryCatalogs({ ...options, fetch: async () => json(page([entry(1)], 1)) });
     const kept = await readLibraryCatalogs({ ...options, fetch: async () => json({}, 500) });
     expect(kept.map(({ entries }) => entries.length)).toEqual([1]);
+    for (const status of [404, 409, 410, 500]) {
+      const incomplete = await readLibraryCatalogs({
+        ...options,
+        fetch: async (url) => (String(url).includes('cursor=') ? json({}, status) : json(page([entry(2)], 2, '2.200'))),
+      });
+      expect(incomplete[0]?.entries.map(({ releaseId }) => releaseId)).toEqual([entry(1).releaseId]);
+    }
+    const wrongTarget = await readLibraryCatalogs({
+      ...options,
+      fetch: async () => json({ ...page([entry(2)], 2), target: { type: 'artist', id: uuid(2), name: 'Other' } }),
+    });
+    expect(wrongTarget[0]?.entries[0]?.releaseId).toBe(entry(1).releaseId);
+    let calls = 0;
+    const restart = await readLibraryCatalogs({
+      ...options,
+      fetch: async () => {
+        calls += 1;
+        return calls === 1 ? json(page([entry(2)], 2, 'next')) : json({}, calls === 2 ? 409 : 404);
+      },
+    });
+    expect(restart[0]?.entries[0]?.releaseId).toBe(entry(1).releaseId);
     const gone = await readLibraryCatalogs({ ...options, fetch: async () => json({}, 404) });
     expect(gone).toEqual([]);
     expect(read.size).toBe(0);

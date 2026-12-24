@@ -41,6 +41,33 @@ void bootstrap().catch((error) => {
   throw error;
 });
 
+interface UIInitResult {
+  enabled: boolean;
+  port?: MessagePort;
+  bgaPlaybackEndSeconds?: number;
+}
+
+interface PendingUIInit {
+  resolve: (result: UIInitResult) => void;
+  reject: (error: Error) => void;
+  onProgress: CreatePlayerUIRuntimeContext['onBGALoadProgress'];
+}
+
+interface PendingUIAck {
+  resolve: () => void;
+  reject: (error: Error) => void;
+}
+
+/** The worker's side of the bridge to the main thread: the bridged input and the UI requests awaiting an answer. */
+interface GameplayWorkerBridge {
+  abortController: AbortController;
+  bridgedInputContext: CreatePlayerInputRuntimeContext | undefined;
+  nextUIRequestId: number;
+  pendingUIInit: Map<number, PendingUIInit>;
+  pendingUIStop: Map<number, PendingUIAck>;
+  pendingUIDispose: Map<number, PendingUIAck>;
+}
+
 async function bootstrap(): Promise<void> {
   if (!port) {
     throw new Error('Gameplay worker parent port is unavailable');
@@ -50,260 +77,30 @@ async function bootstrap(): Promise<void> {
     tui: Boolean(initData.playOptions.tui),
   });
 
-  const abortController = new AbortController();
-  let bridgedInputContext: CreatePlayerInputRuntimeContext | undefined;
-  let nextUIRequestId = 0;
-
-  const pendingUIInit = new Map<
-    number,
-    {
-      resolve: (result: { enabled: boolean; port?: MessagePort; bgaPlaybackEndSeconds?: number }) => void;
-      reject: (error: Error) => void;
-      onProgress: CreatePlayerUIRuntimeContext['onBGALoadProgress'];
-    }
-  >();
-  const pendingUIStop = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
-  const pendingUIDispose = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
+  const bridge: GameplayWorkerBridge = {
+    abortController: new AbortController(),
+    bridgedInputContext: undefined,
+    nextUIRequestId: 0,
+    pendingUIInit: new Map(),
+    pendingUIStop: new Map(),
+    pendingUIDispose: new Map(),
+  };
 
   port.on('message', (message: NodeGameplayWorkerInboundMessage) => {
-    if (message.kind === 'abort') {
-      if (!abortController.signal.aborted) {
-        abortController.abort(resolveAbortReason(message.reason));
-      }
-      return;
-    }
-    if (message.kind === 'input-commands') {
-      postLog('info', 'input-runtime.bridge.commands', {
-        count: message.commands.length,
-        commands: message.commands.map((command) => command.kind).join(','),
-      });
-      for (const command of message.commands) {
-        bridgedInputContext?.inputSignals.pushCommand(command);
-      }
-      return;
-    }
-    if (message.kind === 'ui-init-result') {
-      const pending = pendingUIInit.get(message.requestId);
-      if (!pending) {
-        return;
-      }
-      pendingUIInit.delete(message.requestId);
-      if (typeof message.error === 'string' && message.error.length > 0) {
-        pending.reject(deserializeUIInitError(message.error, message.errorName));
-        return;
-      }
-      pending.resolve({
-        enabled: message.enabled,
-        port: message.port,
-        bgaPlaybackEndSeconds: message.bgaPlaybackEndSeconds,
-      });
-      return;
-    }
-    if (message.kind === 'ui-bga-load-progress') {
-      const pending = pendingUIInit.get(message.requestId);
-      pending?.onProgress(message.progress);
-      return;
-    }
-    const pendingAcks = message.kind === 'ui-stop-result' ? pendingUIStop : pendingUIDispose;
-    const pending = pendingAcks.get(message.requestId);
-    if (!pending) {
-      return;
-    }
-    pendingAcks.delete(message.requestId);
-    if (typeof message.error === 'string' && message.error.length > 0) {
-      pending.reject(new Error(message.error));
-      return;
-    }
-    pending.resolve();
+    handleMainThreadMessage(bridge, message);
   });
 
-  const createInputRuntime = (context: CreatePlayerInputRuntimeContext): PlayerInputRuntime => {
-    bridgedInputContext = context;
-    postWorkerMessage({
-      kind: 'input-init',
-      runtime: {
-        mode: context.mode,
-        inputTokenToChannelsEntries: [...context.inputTokenToChannels.entries()].map(([token, channels]) => [
-          token,
-          [...channels],
-        ]),
-      },
-    });
-    let started = false;
-    let stopped = false;
+  const createInputRuntime = (context: CreatePlayerInputRuntimeContext): PlayerInputRuntime =>
+    createBridgedInputRuntime(bridge, context);
 
-    return {
-      // The main thread's input runtime reads the keys; it knew before the play whether they report their releases.
-      ...(initData.inputReportsKeyReleases === true ? { reportsKeyReleases: true } : {}),
-      start: () => {
-        if (started || stopped) {
-          return;
-        }
-        started = true;
-        postWorkerMessage({ kind: 'input-start' });
-      },
-      stop: () => {
-        if (stopped) {
-          return;
-        }
-        stopped = true;
-        postWorkerMessage({ kind: 'input-stop' });
-      },
-    };
-  };
-
-  const createUIRuntime = async (context: CreatePlayerUIRuntimeContext) => {
-    const initRequestId = nextUIRequestId;
-    nextUIRequestId += 1;
-    postLog('debug', 'ui.init.requested', {
-      requestId: initRequestId,
-      mode: context.mode,
-    });
-    const uiInitResult = await requestUIInit(initRequestId, context, pendingUIInit);
-    postLog('info', 'ui.init.resolved', {
-      requestId: initRequestId,
-      enabled: uiInitResult.enabled,
-      bgaPlaybackEndSeconds: uiInitResult.bgaPlaybackEndSeconds,
-    });
-    if (!uiInitResult.enabled) {
-      postWorkerMessage({
-        kind: 'output',
-        text: 'TUI is unavailable in this environment. Falling back to text output.\n',
-      });
-      return {
-        tuiEnabled: false,
-        start: () => undefined,
-        stop: () => Promise.resolve(),
-        dispose: () => Promise.resolve(),
-        triggerPoor: () => undefined,
-        clearPoor: () => undefined,
-      };
-    }
-    if (!uiInitResult.port) {
-      throw new Error('UI bridge port is unavailable');
-    }
-    const bridgePort = uiInitResult.port;
-
-    const buildUIFramePatch = createUIFramePatchBuilder();
-    const postUIMessage = (
-      message:
-        | { kind: 'start' }
-        | { kind: 'frame'; frame: ReturnType<typeof buildUIFramePatch> }
-        | { kind: 'commands'; commands: ReturnType<CreatePlayerUIRuntimeContext['uiSignals']['drainCommands']> }
-        | { kind: 'set-paused'; value: boolean }
-        | { kind: 'set-high-speed'; value: number }
-        | { kind: 'set-judge-combo'; state: ReturnType<CreatePlayerUIRuntimeContext['stateSignals']['getJudgeCombo']> }
-        | { kind: 'trigger-poor'; seconds: number }
-        | { kind: 'clear-poor' },
-    ): void => {
-      bridgePort.postMessage(message);
-    };
-    const createUIFrameMessage = (
-      frame: ReturnType<CreatePlayerUIRuntimeContext['uiSignals']['getFrame']>,
-    ): { kind: 'frame'; frame: ReturnType<typeof buildUIFramePatch> } => ({
-      kind: 'frame',
-      frame: buildUIFramePatch(frame),
-    });
-
-    let disposed = false;
-    let stopPromise: Promise<void> | undefined;
-    let disposePromise: Promise<void> | undefined;
-
-    const deferredUIFlush = createDeferredUIFlush(({ commands, frame }) => {
-      if (commands) {
-        const queuedCommands = context.uiSignals.drainCommands();
-        if (queuedCommands.length > 0) {
-          postUIMessage({ kind: 'commands', commands: queuedCommands });
-        }
-      }
-      if (frame) {
-        postUIMessage(createUIFrameMessage(context.uiSignals.getFrame()));
-      }
-    });
-
-    const stopFrameEffect = effect(() => {
-      context.uiSignals.frameTick();
-      deferredUIFlush.markFrameDirty();
-    });
-
-    const stopCommandEffect = effect(() => {
-      context.uiSignals.commandTick();
-      deferredUIFlush.markCommandsDirty();
-    });
-
-    const stopPausedEffect = effect(() => {
-      postUIMessage({ kind: 'set-paused', value: context.stateSignals.paused() });
-    });
-
-    const stopHighSpeedEffect = effect(() => {
-      postUIMessage({ kind: 'set-high-speed', value: context.stateSignals.highSpeed() });
-    });
-
-    const stopJudgeComboEffect = effect(() => {
-      context.stateSignals.judgeComboTick();
-      postUIMessage({ kind: 'set-judge-combo', state: context.stateSignals.getJudgeCombo() });
-    });
-
-    return {
-      tuiEnabled: true,
-      playbackEndSeconds: uiInitResult.bgaPlaybackEndSeconds,
-      start: () => {
-        if (disposed) {
-          return;
-        }
-        postLog('info', 'ui.start.posted');
-        postUIMessage({ kind: 'start' });
-      },
-      stop: () => {
-        if (disposed) {
-          return Promise.resolve();
-        }
-        if (stopPromise) {
-          return stopPromise;
-        }
-        const requestId = nextUIRequestId;
-        nextUIRequestId += 1;
-        stopPromise = requestUILifecycleAck('ui-stop', requestId, pendingUIStop);
-        return stopPromise;
-      },
-      dispose: () => {
-        if (disposePromise) {
-          return disposePromise;
-        }
-        disposed = true;
-        bridgePort.close();
-        deferredUIFlush.dispose();
-        stopFrameEffect();
-        stopCommandEffect();
-        stopPausedEffect();
-        stopHighSpeedEffect();
-        stopJudgeComboEffect();
-        const requestId = nextUIRequestId;
-        nextUIRequestId += 1;
-        disposePromise = requestUILifecycleAck('ui-dispose', requestId, pendingUIDispose);
-        return disposePromise;
-      },
-      triggerPoor: (seconds: number) => {
-        if (disposed) {
-          return;
-        }
-        postUIMessage({ kind: 'trigger-poor', seconds });
-      },
-      clearPoor: () => {
-        if (disposed) {
-          return;
-        }
-        postUIMessage({ kind: 'clear-poor' });
-      },
-    };
-  };
+  const createUIRuntime = (context: CreatePlayerUIRuntimeContext) => createBridgedUIRuntime(bridge, context);
 
   try {
     const playOptions = {
       ...initData.playOptions,
       ...(initData.randomDraws !== undefined ? { randomDraws: initData.randomDraws } : {}),
       ...(initData.conditionalChart !== undefined ? { conditionalChart: initData.conditionalChart } : {}),
-      signal: abortController.signal,
+      signal: bridge.abortController.signal,
       createInputRuntime,
       createUIRuntime: initData.playOptions.tui ? createUIRuntime : undefined,
       writeOutput: (text: string): void => {
@@ -371,19 +168,259 @@ async function bootstrap(): Promise<void> {
   }
 }
 
+/** Routes a main-thread message: abort, bridged input commands, or the answer to a pending UI request. */
+function handleMainThreadMessage(bridge: GameplayWorkerBridge, message: NodeGameplayWorkerInboundMessage): void {
+  if (message.kind === 'abort') {
+    if (!bridge.abortController.signal.aborted) {
+      bridge.abortController.abort(resolveAbortReason(message.reason));
+    }
+    return;
+  }
+  if (message.kind === 'input-commands') {
+    postLog('info', 'input-runtime.bridge.commands', {
+      count: message.commands.length,
+      commands: message.commands.map((command) => command.kind).join(','),
+    });
+    for (const command of message.commands) {
+      bridge.bridgedInputContext?.inputSignals.pushCommand(command);
+    }
+    return;
+  }
+  if (message.kind === 'ui-init-result') {
+    const pending = bridge.pendingUIInit.get(message.requestId);
+    if (!pending) {
+      return;
+    }
+    bridge.pendingUIInit.delete(message.requestId);
+    if (typeof message.error === 'string' && message.error.length > 0) {
+      pending.reject(deserializeUIInitError(message.error, message.errorName));
+      return;
+    }
+    pending.resolve({
+      enabled: message.enabled,
+      port: message.port,
+      bgaPlaybackEndSeconds: message.bgaPlaybackEndSeconds,
+    });
+    return;
+  }
+  if (message.kind === 'ui-bga-load-progress') {
+    const pending = bridge.pendingUIInit.get(message.requestId);
+    pending?.onProgress(message.progress);
+    return;
+  }
+  const pendingAcks = message.kind === 'ui-stop-result' ? bridge.pendingUIStop : bridge.pendingUIDispose;
+  const pending = pendingAcks.get(message.requestId);
+  if (!pending) {
+    return;
+  }
+  pendingAcks.delete(message.requestId);
+  if (typeof message.error === 'string' && message.error.length > 0) {
+    pending.reject(new Error(message.error));
+    return;
+  }
+  pending.resolve();
+}
+
+/** Creates the play's input runtime, which the main thread's input runtime drives over the bridge. */
+function createBridgedInputRuntime(
+  bridge: GameplayWorkerBridge,
+  context: CreatePlayerInputRuntimeContext,
+): PlayerInputRuntime {
+  bridge.bridgedInputContext = context;
+  postWorkerMessage({
+    kind: 'input-init',
+    runtime: {
+      mode: context.mode,
+      inputTokenToChannelsEntries: [...context.inputTokenToChannels.entries()].map(([token, channels]) => [
+        token,
+        [...channels],
+      ]),
+    },
+  });
+  let started = false;
+  let stopped = false;
+
+  return {
+    // The main thread's input runtime reads the keys; it knew before the play whether they report their releases.
+    ...(initData.inputReportsKeyReleases === true ? { reportsKeyReleases: true } : {}),
+    start: () => {
+      if (started || stopped) {
+        return;
+      }
+      started = true;
+      postWorkerMessage({ kind: 'input-start' });
+    },
+    stop: () => {
+      if (stopped) {
+        return;
+      }
+      stopped = true;
+      postWorkerMessage({ kind: 'input-stop' });
+    },
+  };
+}
+
+/** Asks the main thread for the UI worker and returns the play's UI runtime, or a text-output fallback. */
+async function createBridgedUIRuntime(bridge: GameplayWorkerBridge, context: CreatePlayerUIRuntimeContext) {
+  const initRequestId = bridge.nextUIRequestId;
+  bridge.nextUIRequestId += 1;
+  postLog('debug', 'ui.init.requested', {
+    requestId: initRequestId,
+    mode: context.mode,
+  });
+  const uiInitResult = await requestUIInit(initRequestId, context, bridge.pendingUIInit);
+  postLog('info', 'ui.init.resolved', {
+    requestId: initRequestId,
+    enabled: uiInitResult.enabled,
+    bgaPlaybackEndSeconds: uiInitResult.bgaPlaybackEndSeconds,
+  });
+  if (!uiInitResult.enabled) {
+    postWorkerMessage({
+      kind: 'output',
+      text: 'TUI is unavailable in this environment. Falling back to text output.\n',
+    });
+    return {
+      tuiEnabled: false,
+      start: () => undefined,
+      stop: () => Promise.resolve(),
+      dispose: () => Promise.resolve(),
+      triggerPoor: () => undefined,
+      clearPoor: () => undefined,
+    };
+  }
+  if (!uiInitResult.port) {
+    throw new Error('UI bridge port is unavailable');
+  }
+  return connectBridgedUIRuntime(bridge, context, uiInitResult.port, uiInitResult.bgaPlaybackEndSeconds);
+}
+
+/** Forwards the play's UI signals over the UI worker's bridge port and returns the UI runtime that controls it. */
+function connectBridgedUIRuntime(
+  bridge: GameplayWorkerBridge,
+  context: CreatePlayerUIRuntimeContext,
+  bridgePort: MessagePort,
+  playbackEndSeconds: number | undefined,
+) {
+  const buildUIFramePatch = createUIFramePatchBuilder();
+  const postUIMessage = (
+    message:
+      | { kind: 'start' }
+      | { kind: 'frame'; frame: ReturnType<typeof buildUIFramePatch> }
+      | { kind: 'commands'; commands: ReturnType<CreatePlayerUIRuntimeContext['uiSignals']['drainCommands']> }
+      | { kind: 'set-paused'; value: boolean }
+      | { kind: 'set-high-speed'; value: number }
+      | { kind: 'set-judge-combo'; state: ReturnType<CreatePlayerUIRuntimeContext['stateSignals']['getJudgeCombo']> }
+      | { kind: 'trigger-poor'; seconds: number }
+      | { kind: 'clear-poor' },
+  ): void => {
+    bridgePort.postMessage(message);
+  };
+  const createUIFrameMessage = (
+    frame: ReturnType<CreatePlayerUIRuntimeContext['uiSignals']['getFrame']>,
+  ): { kind: 'frame'; frame: ReturnType<typeof buildUIFramePatch> } => ({
+    kind: 'frame',
+    frame: buildUIFramePatch(frame),
+  });
+
+  let disposed = false;
+  let stopPromise: Promise<void> | undefined;
+  let disposePromise: Promise<void> | undefined;
+
+  const deferredUIFlush = createDeferredUIFlush(({ commands, frame }) => {
+    if (commands) {
+      const queuedCommands = context.uiSignals.drainCommands();
+      if (queuedCommands.length > 0) {
+        postUIMessage({ kind: 'commands', commands: queuedCommands });
+      }
+    }
+    if (frame) {
+      postUIMessage(createUIFrameMessage(context.uiSignals.getFrame()));
+    }
+  });
+
+  const stopFrameEffect = effect(() => {
+    context.uiSignals.frameTick();
+    deferredUIFlush.markFrameDirty();
+  });
+
+  const stopCommandEffect = effect(() => {
+    context.uiSignals.commandTick();
+    deferredUIFlush.markCommandsDirty();
+  });
+
+  const stopPausedEffect = effect(() => {
+    postUIMessage({ kind: 'set-paused', value: context.stateSignals.paused() });
+  });
+
+  const stopHighSpeedEffect = effect(() => {
+    postUIMessage({ kind: 'set-high-speed', value: context.stateSignals.highSpeed() });
+  });
+
+  const stopJudgeComboEffect = effect(() => {
+    context.stateSignals.judgeComboTick();
+    postUIMessage({ kind: 'set-judge-combo', state: context.stateSignals.getJudgeCombo() });
+  });
+
+  return {
+    tuiEnabled: true,
+    playbackEndSeconds,
+    start: () => {
+      if (disposed) {
+        return;
+      }
+      postLog('info', 'ui.start.posted');
+      postUIMessage({ kind: 'start' });
+    },
+    stop: () => {
+      if (disposed) {
+        return Promise.resolve();
+      }
+      if (stopPromise) {
+        return stopPromise;
+      }
+      const requestId = bridge.nextUIRequestId;
+      bridge.nextUIRequestId += 1;
+      stopPromise = requestUILifecycleAck('ui-stop', requestId, bridge.pendingUIStop);
+      return stopPromise;
+    },
+    dispose: () => {
+      if (disposePromise) {
+        return disposePromise;
+      }
+      disposed = true;
+      bridgePort.close();
+      deferredUIFlush.dispose();
+      stopFrameEffect();
+      stopCommandEffect();
+      stopPausedEffect();
+      stopHighSpeedEffect();
+      stopJudgeComboEffect();
+      const requestId = bridge.nextUIRequestId;
+      bridge.nextUIRequestId += 1;
+      disposePromise = requestUILifecycleAck('ui-dispose', requestId, bridge.pendingUIDispose);
+      return disposePromise;
+    },
+    triggerPoor: (seconds: number) => {
+      if (disposed) {
+        return;
+      }
+      postUIMessage({ kind: 'trigger-poor', seconds });
+    },
+    clearPoor: () => {
+      if (disposed) {
+        return;
+      }
+      postUIMessage({ kind: 'clear-poor' });
+    },
+  };
+}
+
 function requestUIInit(
   requestId: number,
   context: CreatePlayerUIRuntimeContext,
-  pendingUIInit: Map<
-    number,
-    {
-      resolve: (result: { enabled: boolean; port?: MessagePort; bgaPlaybackEndSeconds?: number }) => void;
-      reject: (error: Error) => void;
-      onProgress: CreatePlayerUIRuntimeContext['onBGALoadProgress'];
-    }
-  >,
-): Promise<{ enabled: boolean; port?: MessagePort; bgaPlaybackEndSeconds?: number }> {
-  return new Promise<{ enabled: boolean; port?: MessagePort; bgaPlaybackEndSeconds?: number }>((resolve, reject) => {
+  pendingUIInit: Map<number, PendingUIInit>,
+): Promise<UIInitResult> {
+  return new Promise<UIInitResult>((resolve, reject) => {
     pendingUIInit.set(requestId, {
       resolve,
       reject,
@@ -400,7 +437,7 @@ function requestUIInit(
 function requestUILifecycleAck(
   kind: 'ui-stop' | 'ui-dispose',
   requestId: number,
-  pending: Map<number, { resolve: () => void; reject: (error: Error) => void }>,
+  pending: Map<number, PendingUIAck>,
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     pending.set(requestId, { resolve, reject });

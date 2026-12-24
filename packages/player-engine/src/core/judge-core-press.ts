@@ -130,6 +130,9 @@ function forEachReachableNote(
   }
 }
 
+/** A note a press resolves against, with its ruleset judgment and, for a judged FREE ZONE's inner note, its zone. */
+type PressCandidate = { note: TimedPlayableNote; judge: RulesetJudgeIndex; zone?: JudgedZoneState };
+
 /**
  * The note a press resolves against, chosen by the ruleset's own selection algorithm among the notes it reaches
  * ({@link forEachReachableNote}). With none, the press falls through to the lane keysound / empty-POOR path instead of
@@ -139,7 +142,7 @@ function selectPressCandidate(
   state: JudgeCoreState,
   nowSec: number,
   candidateChannels: ReadonlySet<string>,
-): { note: TimedPlayableNote; judge: RulesetJudgeIndex; zone?: JudgedZoneState } | undefined {
+): PressCandidate | undefined {
   const { ruleset } = state.config;
   const inputTimeUs = Math.round(nowSec * 1e6);
   if (state.judgedZones !== undefined) {
@@ -314,7 +317,6 @@ export function handleLanePress(
   code?: string,
 ): void {
   const { config } = state;
-  const { ruleset } = config;
   // Replay press event — recorded BEFORE any judging so the log stays a raw input replay.
   emit({
     kind: 'record-input',
@@ -423,31 +425,60 @@ export function handleLanePress(
       // The press is part of a long note's sustain, not a phantom press.
       return;
     }
-    const fallback =
-      state.plugoutLaneSounds !== undefined
-        ? resolvePlugoutLaneSound(state, judgedChannels, judgeSec)
-        : findLaneSoundCandidate(
-            config.laneSoundNotes,
-            judgedChannels,
-            judgeSec,
-            maxJudgeEarlyReachSeconds(config, judgeSec),
-          );
-    if (fallback) {
-      for (const event of fallback.soundEvents ?? [fallback.event])
-        emit({ kind: 'sound', source: 'lane-fallback', event, seconds: nowSec, channel: fallback.channel });
-      // plugout plays the chain after any press that sounds the note, an empty one included (0x43bcd0).
-      if (fallback.chainSounds)
-        emit({ kind: 'chain-sounds', sounds: fallback.chainSounds, seconds: nowSec, channel: fallback.channel });
-    }
-    if (zonePress === 'silent' || !hasEmptyPoorReferenceNote(state, judgedChannels, judgeSec)) {
-      // No note in the ruleset's miss window, or a press inside a judged FREE ZONE — the press is harmless: only the
-      // lane keysound plays.
-      return;
-    }
-    chargeEmptyPoor(state, nowSec, emit);
+    playUnjudgedPress(state, judgedChannels, judgeSec, nowSec, zonePress === 'silent', emit);
     return;
   }
+  judgeSelectedPress(state, selected, judgeSec, nowSec, emit, source);
+}
 
+/**
+ * A press that judges no note: the lane keysound plays, and an empty POOR is charged when a note sits in the ruleset's
+ * miss window outside a judged FREE ZONE (`insideZone`).
+ */
+function playUnjudgedPress(
+  state: JudgeCoreState,
+  judgedChannels: ReadonlySet<string>,
+  judgeSec: number,
+  nowSec: number,
+  insideZone: boolean,
+  emit: JudgeCoreEffectSink,
+): void {
+  const { config } = state;
+  const fallback =
+    state.plugoutLaneSounds !== undefined
+      ? resolvePlugoutLaneSound(state, judgedChannels, judgeSec)
+      : findLaneSoundCandidate(
+          config.laneSoundNotes,
+          judgedChannels,
+          judgeSec,
+          maxJudgeEarlyReachSeconds(config, judgeSec),
+        );
+  if (fallback) {
+    for (const event of fallback.soundEvents ?? [fallback.event])
+      emit({ kind: 'sound', source: 'lane-fallback', event, seconds: nowSec, channel: fallback.channel });
+    // plugout plays the chain after any press that sounds the note, an empty one included (0x43bcd0).
+    if (fallback.chainSounds)
+      emit({ kind: 'chain-sounds', sounds: fallback.chainSounds, seconds: nowSec, channel: fallback.channel });
+  }
+  if (insideZone || !hasEmptyPoorReferenceNote(state, judgedChannels, judgeSec)) {
+    // No note in the ruleset's miss window, or a press inside a judged FREE ZONE — the press is harmless: only the
+    // lane keysound plays.
+    return;
+  }
+  chargeEmptyPoor(state, nowSec, emit);
+}
+
+/** A press that resolves against `selected`: plays its keysound and judges it, starting a long note's hold on its head. */
+function judgeSelectedPress(
+  state: JudgeCoreState,
+  selected: PressCandidate,
+  judgeSec: number,
+  nowSec: number,
+  emit: JudgeCoreEffectSink,
+  source: InputSource | undefined,
+): void {
+  const { config } = state;
+  const { ruleset } = config;
   const candidate = selected.note;
   if (!markScorableJudged(state, candidate)) {
     return;

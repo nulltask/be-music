@@ -1,3 +1,4 @@
+import { SUPPORTED_KEYS_FILTERS, BUILT_IN_KEYS_FILTER_CYCLE } from '@be-music/player-scene-model';
 /**
  * One choice of a list in the Options help: the option texts it covers, what picking it does, and the name shown
  * instead of those texts when it covers a group.
@@ -481,6 +482,9 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['LEVEL', 'By play level, lowest first, then by title.'],
       ['TITLE', 'By title.'],
       ['CLEAR', 'By clear lamp; until the records feed the sort, it orders by title.'],
+      ['RIVAL_DIFF', 'By your EX score less your best rival’s, the charts you trail most on first.'],
+      ['RANK', 'By your place on the Scoreboard, the best first.'],
+      ['CLEAR_RATE', 'By the share of players who cleared the chart, the highest first.'],
     ],
     'Key filter': [
       ['ALL', 'Lists every key mode.'],
@@ -489,6 +493,13 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['KEYS_10', 'Lists 10KEY (double play) charts only.'],
       ['KEYS_14', 'Lists 14KEY (double play) charts only.'],
       ['KEYS_9', 'Lists 9KEY charts only.'],
+      ['KEYS_24', 'Lists 24-key charts only.'],
+      ['KEYS_48', 'Lists 48-key (double play) charts only.'],
+      [
+        SUPPORTED_KEYS_FILTERS.slice(BUILT_IN_KEYS_FILTER_CYCLE.length),
+        'Lists charts with the selected key count.',
+        'generic-Nkeys',
+      ],
     ],
     'Difficulty filter': [
       ['ALL', 'Lists every difficulty.'],

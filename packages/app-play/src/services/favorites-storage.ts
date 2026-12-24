@@ -1,3 +1,4 @@
+import { libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 // The player's favourites, kept across visits: the charts and the music they marked on the select screen, by chart id
 // (`BrowseFavorites`). A favourite is a mark of the player's own, not a reason a chart is in the library.
 import type { BrowseFavorites } from '@be-music/player-scene-model';
@@ -7,6 +8,8 @@ export const FAVORITES_STORAGE_KEY = 'be-music.favorites';
 
 const NO_FAVORITES: BrowseFavorites = { music: [], charts: [] };
 
+let sessionFavorites = NO_FAVORITES;
+
 /** Stored favourites, or none when the value is missing or not favourites. */
 export function parseStoredFavorites(raw: string | null | undefined): BrowseFavorites {
   if (raw === null || raw === undefined || raw === '') return NO_FAVORITES;
@@ -15,8 +18,8 @@ export function parseStoredFavorites(raw: string | null | undefined): BrowseFavo
     if (typeof value !== 'object' || value === null) return NO_FAVORITES;
     const ids = (list: unknown): string[] =>
       Array.isArray(list) ? [...new Set(list.filter((id): id is string => typeof id === 'string' && id !== ''))] : [];
-    const { music, charts } = value as Record<string, unknown>;
-    return { music: ids(music), charts: ids(charts) };
+    const { music, charts, courses } = value as Record<string, unknown>;
+    return { ...(Array.isArray(courses) ? { courses: ids(courses) } : {}), music: ids(music), charts: ids(charts) };
   } catch {
     return NO_FAVORITES;
   }
@@ -24,8 +27,9 @@ export function parseStoredFavorites(raw: string | null | undefined): BrowseFavo
 
 /** The favourites kept, or none when storage is blocked. */
 export function readStoredFavorites(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): BrowseFavorites {
+  if (currentLibraryOwner() === UNVERIFIED_OWNER) return sessionFavorites;
   try {
-    return parseStoredFavorites(storage?.getItem(FAVORITES_STORAGE_KEY));
+    return parseStoredFavorites(storage?.getItem(libraryKey(FAVORITES_STORAGE_KEY)));
   } catch {
     return NO_FAVORITES;
   }
@@ -36,8 +40,15 @@ export function storeFavorites(
   favorites: BrowseFavorites,
   storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
 ): void {
+  if (currentLibraryOwner() === UNVERIFIED_OWNER) {
+    sessionFavorites = favorites;
+    return;
+  }
   try {
-    storage?.setItem(FAVORITES_STORAGE_KEY, JSON.stringify({ music: favorites.music, charts: favorites.charts }));
+    storage?.setItem(
+      libraryKey(FAVORITES_STORAGE_KEY),
+      JSON.stringify({ music: favorites.music, charts: favorites.charts, courses: favorites.courses }),
+    );
   } catch {
     // Private mode or a full quota.
   }
@@ -49,4 +60,25 @@ function defaultStorage(): Storage | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Apply only marks changed on this device, preserving independent edits and removals. */
+export function mergeFavoriteEdits(
+  base: BrowseFavorites,
+  edited: BrowseFavorites,
+  latest: BrowseFavorites,
+): BrowseFavorites {
+  const merge = (key: keyof BrowseFavorites) => {
+    const before = new Set(base[key]);
+    const after = new Set(edited[key]);
+    const result = new Set(latest[key]);
+    for (const id of before) if (!after.has(id)) result.delete(id);
+    for (const id of after) if (!before.has(id)) result.add(id);
+    return [...result];
+  };
+  return {
+    music: merge('music'),
+    charts: merge('charts'),
+    ...(base.courses || edited.courses || latest.courses ? { courses: merge('courses') } : {}),
+  };
 }

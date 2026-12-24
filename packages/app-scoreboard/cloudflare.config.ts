@@ -51,6 +51,8 @@ export default defineConfig(({ mode }) => {
         // Service-owned binary data; avatars are served by Accounts on the Dashboard host.
         BLOBS: bindings.r2({ name: `scoreboard${suffix}` }),
         SUBMIT_LIMITER: bindings.rateLimit({ namespace: preview ? '2001' : '1001', simple: { limit: 10, period: 60 } }),
+        // The web player's chart lists: scrolling reads a page at a time, so far more often than it submits.
+        LIST_LIMITER: bindings.rateLimit({ namespace: preview ? '2002' : '1002', simple: { limit: 120, period: 60 } }),
         RIVAL_LIMIT: bindings.text('100'),
         // Accounts runs in the Dashboard Worker (ADR 0039). Sign-in and token verification reach the issuer through it,
         // not the public network, so they work while the preview hosts are behind Cloudflare Access.

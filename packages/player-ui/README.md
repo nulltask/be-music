@@ -40,8 +40,8 @@ React and Vue are peer dependencies of their respective wrappers. The skin SDK h
 | `be-music-gauge-panel`       | `data: BeMusicGaugeData`, optional `compact`                                                     |
 | `be-music-timing-graph`      | `data: BeMusicTimingData`                                                                        |
 | `be-music-play-settings`     | `data: BeMusicSettingsData`                                                                      |
-| `be-music-chart-list`        | `entries`, `selectedIndex`, `disabled`                                                           |
-| `be-music-chart-details`     | `entry`, `launching`, `readmeAvailable`                                                          |
+| `be-music-chart-list`        | `entries`, `selectedIndex`, `disabled`, `bestRecord`, `scoreboard`                               |
+| `be-music-chart-details`     | `entry`, `launching`, `readmeAvailable`, `bestRecord`, `scoreboard`                              |
 | `be-music-readme-dialog`     | `text` (open while set), `heading`, `subheading`, `hint`                                         |
 | `be-music-play-options`      | `options`, `choices`, `disabled`                                                                 |
 | `be-music-select-screen`     | `frame: BeMusicDOMSelectFrame`                                                                   |

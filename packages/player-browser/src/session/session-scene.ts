@@ -79,7 +79,8 @@ function isEditableKeyTarget(target: EventTarget | null): boolean {
 /** A modal dialog or a focused text field takes the pads from the stage, as it takes the keys. */
 function defaultShouldSkipGamepad(): boolean {
   if (typeof document === 'undefined') return false;
-  if (isEditableKeyTarget(document.activeElement)) return true;
+  if (isEditableKeyTarget(document.activeElement) || document.querySelector('[data-be-music-gamepad]:not([hidden])'))
+    return true;
   try {
     return document.querySelector('dialog:modal') !== null;
   } catch {

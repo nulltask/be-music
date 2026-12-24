@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { FetchNetworkError, FetchStatusError } from './bemuse-fetch.ts';
 import { RegistryReleaseError } from './registry-releases.ts';
-import { isRetryableFailure, releaseLoadFailure } from './release-load-failure.ts';
+import { chartLoadFailureOf, isRetryableFailure, releaseLoadFailure } from './release-load-failure.ts';
 
 describe('releaseLoadFailure', () => {
   test("tells a release that is missing or private from one taken down, by the Registry's answer", () => {
@@ -27,4 +27,13 @@ describe('releaseLoadFailure', () => {
     expect(isRetryableFailure({ kind: 'not-found' })).toBe(false);
     expect(isRetryableFailure({ kind: 'unsupported' })).toBe(false);
   });
+});
+
+test('a listed chart the Registry no longer gives, or this player cannot play, is a failure to tell', () => {
+  for (const reason of ['not-found', 'taken-down'] as const) {
+    expect(chartLoadFailureOf({ availability: 'unavailable', unavailableReason: reason })).toEqual({ kind: reason });
+  }
+  expect(chartLoadFailureOf({ availability: 'unsupported' })).toEqual({ kind: 'unsupported' });
+  expect(chartLoadFailureOf({ availability: 'unavailable', unavailableReason: 'not-loaded' })).toBeUndefined();
+  expect(chartLoadFailureOf({ availability: 'online' })).toBeUndefined();
 });

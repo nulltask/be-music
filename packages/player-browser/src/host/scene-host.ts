@@ -346,7 +346,10 @@ export class PixiSceneHost {
     const ticker = this.app.ticker as Application['ticker'] | undefined;
     if (ticker === undefined || on === this.rendering) return;
     this.rendering = on;
+    // The listener must be the one `TickerPlugin` added, so `remove` finds it: `app.render` called on `app`.
+    // eslint-disable-next-line typescript/unbound-method
     if (on) ticker.add(this.app.render, this.app, UPDATE_PRIORITY.LOW);
+    // eslint-disable-next-line typescript/unbound-method
     else ticker.remove(this.app.render, this.app);
   }
 

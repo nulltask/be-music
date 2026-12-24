@@ -126,6 +126,7 @@ describe('replay #RANDOM draws on the web paths', () => {
   ): Promise<BeMusicReplay> {
     let replay: BeMusicReplay | undefined;
     await autoPlay(chart, {
+      writeOutput: () => undefined,
       speed: 64,
       leadInMs: 0,
       audio: false,

@@ -5,7 +5,8 @@ import type { SceneKind, SelectScene } from '@be-music/player-browser/host';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
-import { LibraryService, type LibraryServiceOptions } from './library.ts';
+import { LibraryService } from './library.ts';
+import type { LibraryServiceOptions } from './library-options.ts';
 import { LIBRARY_SUBSCRIPTIONS_PATH } from './registry-library.ts';
 
 // The loading overlay draws with Lit, which needs a DOM: a load here only reports its progress to it.
@@ -91,11 +92,14 @@ function stubFetch(pages: Record<string, string>): ReturnType<typeof vi.fn> {
   return fetch;
 }
 
-/** The URLs `fetch` was asked for, leaving out the Library's subscriptions, which a signed-out test never has. */
+/** The URLs `fetch` was asked for, leaving out the Library's subscriptions and session, which a signed-out test lacks. */
 function requestedURLs(fetch: ReturnType<typeof vi.fn>): string[] {
   return fetch.mock.calls
     .map(([url]) => url as string)
-    .filter((url) => new URL(url).pathname !== LIBRARY_SUBSCRIPTIONS_PATH);
+    .filter((url) => {
+      const { pathname } = new URL(url, 'http://localhost');
+      return pathname !== LIBRARY_SUBSCRIPTIONS_PATH && pathname !== '/api/auth/get-session';
+    });
 }
 
 /** The URL a `/__url-load-proxy?url=` request carries, else the URL itself. */
@@ -182,9 +186,14 @@ describe('LibraryService difficulty tables', () => {
     const { library, statuses, shown, folders } = harness();
     await library.reloadCharts();
     expect(statuses).not.toContain('No folders to reload');
-    expect(fetch.mock.calls.map(([url]) => proxiedURL(url as string))).toEqual([TABLE_PAGE, TABLE_HEADER]);
+    expect(requestedURLs(fetch).map(proxiedURL)).toEqual([TABLE_PAGE, TABLE_HEADER]);
     // Asked as revalidations, so an unchanged table comes back as a 304.
-    expect(fetch.mock.calls.every(([, init]) => (init as RequestInit | undefined)?.cache === 'no-cache')).toBe(true);
+    const tables = fetch.mock.calls.filter(([url]) => [TABLE_PAGE, TABLE_HEADER].includes(proxiedURL(url as string)));
+    expect(tables.map(([, init]) => (init as RequestInit | undefined)?.cache)).toEqual(['no-cache', 'no-cache']);
+    // The Registry's library is read again with them.
+    expect(fetch.mock.calls.map(([url]) => url as string)).toContainEqual(
+      expect.stringContaining(LIBRARY_SUBSCRIPTIONS_PATH),
+    );
     expect(folders()).toContain('Insane');
     expect(shown).toHaveLength(1);
   });
@@ -593,6 +602,7 @@ describe('LibraryService kept random courses', () => {
       sources: [],
       charts: [],
       errors: [],
+      categories: { courses: [{ label: 'MY COURSES', charts: [], courses: [drawn] }] },
       courseFolders: [
         { label: 'MY COURSES', charts: [], courses: [drawn] },
         { label: 'MY DAN', charts: [], courses: [drawn] },
@@ -615,6 +625,7 @@ describe('LibraryService kept random courses', () => {
     first.remember();
     second.remember();
     expect(library.collection.courseFolders![0]!.courses).toEqual([drawn, first.course, second.course]);
+    expect(library.collection.categories?.courses?.[0]?.courses).toEqual([drawn, first.course, second.course]);
     expect(library.collection.courseFolders![1]!.courses).toEqual([drawn]);
     expect(drawn.definition.name).toBe('Random');
     expect(drawn.definition.release).toBe(true);
@@ -681,6 +692,24 @@ describe('the folder reload', () => {
     } as unknown as FileSystemEntry;
   }
   const bms = (title: string) => `#PLAYER 1\n#TITLE ${title}\n#BPM 120\n#00111:01\n`;
+
+  test('opens the first charts before completing a large folder and keeps their paths and ids', async () => {
+    const { library } = harness();
+    const files = Array.from({ length: 130 }, (_, i) => dropped('Pack/Set/' + i + '/chart.bms', bms('track ' + i)));
+    const readFiles = vi.fn(async () => files);
+    const onLoaded = vi.fn();
+    await library.processIncomingFiles(files, { readFiles, onLoaded });
+    const first = library.collection.charts;
+    expect(first).toHaveLength(32);
+    expect(first[0]?.chartPath).toBe('Pack/Set/0/chart.bms');
+    expect(onLoaded).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    expect(library.collection.charts).toHaveLength(130);
+    expect(library.collection.charts[0]?.id).toBe(first[0]?.id);
+    expect(readFiles).not.toHaveBeenCalled();
+    await library.refreshCharts();
+    expect(readFiles).toHaveBeenCalledTimes(1);
+  });
 
   test('walks a dropped folder again, so charts added on disk since show up', async () => {
     const { library, shown } = harness();
@@ -776,4 +805,17 @@ describe('the folder reload', () => {
     await library.reloadCharts();
     expect(statuses).toContain('No folders to reload');
   });
+});
+
+test('a slower source listing cannot overwrite a later library refresh', async () => {
+  const { library } = harness();
+  const chart = (id: string) => ({ id, chartPath: id + '.bms', directoryLabel: id, sourceLabel: id }) as LibraryChart;
+  library.collection = { ...library.collection, charts: Array.from({ length: 1025 }, (_, i) => chart('old' + i)) };
+  const pending = library.refreshMadeCourses();
+  library.collection = { ...library.collection, charts: [chart('new')] };
+  await library.refreshMadeCourses();
+  const latest = library.collection.categories;
+  expect(latest?.sources?.[0]?.folders?.[0]?.label).toBe('new');
+  await pending;
+  expect(library.collection.categories).toBe(latest);
 });

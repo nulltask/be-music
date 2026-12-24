@@ -1,11 +1,20 @@
 import {
   bindingFingerprints,
+  type RegistryChartEntry,
   type RegistryChartTrack,
   type RegistryCourseLink,
   type RegistryPublishedTable,
 } from '@be-music/registry-schema';
-import { LISTED_RELEASE } from '../catalogs/build.ts';
+import {
+  catalogEntryOf,
+  fillLegacyChartSummaries,
+  LISTED_COLUMNS,
+  LISTED_RELEASE,
+  type CatalogContext,
+  type ListedRow,
+} from '../catalogs/build.ts';
 import type { Env } from '../env.ts';
+import { issuerOf } from '../prepare/run.ts';
 
 /** The most tracks one chart names: the page links them, so a handful is plenty. */
 export const MAX_TRACKS_PER_CHART = 5;
@@ -58,6 +67,41 @@ export async function chartTracks(
       chartTitle: text(metadata.title),
       chartSubtitle: text(metadata.subtitle),
     });
+  }
+  return found;
+}
+
+/**
+ * The newest public Release that delivers each chart (ADR 0055), as a catalog lists it and narrowed to that chart, by
+ * chart fingerprint: the first Release `GET /v0/charts/resolve` names for it, with what the web player needs to list
+ * and play the chart. A chart the Registry does not list, or whose Release gives no summary of it, is left out.
+ */
+export async function chartEntries(
+  ctx: CatalogContext,
+  fingerprints: unknown,
+): Promise<Record<string, RegistryChartEntry>> {
+  const asked = bindingFingerprints(fingerprints);
+  if (asked.length === 0) return {};
+  const rows = await ctx.env.DB.prepare(
+    `select * from (
+       select ${LISTED_COLUMNS}, cr.chart_fingerprint, json_array(cr.chart_id) as selected_chart_ids_json,
+         row_number() over (
+           partition by cr.chart_fingerprint order by r.published_at desc, r.id desc, cr.chart_id
+         ) as place
+       from chart_revisions cr join release_charts rc on rc.chart_revision_id = cr.id
+         join releases r on r.id = rc.release_id join distributions d on d.id = r.distribution_id
+         join tracks t on t.id = d.track_id join publishers p on p.id = d.publisher_id
+       where cr.chart_fingerprint in (select value from json_each(?)) and p.status = 'active' and ${LISTED_RELEASE}
+     ) where place = 1`,
+  )
+    .bind(JSON.stringify(asked))
+    .all<ListedRow & { chart_fingerprint: string }>();
+  await fillLegacyChartSummaries(ctx, rows.results);
+  const issuer = issuerOf(ctx.env.PUBLIC_ORIGIN);
+  const found: Record<string, RegistryChartEntry> = {};
+  for (const row of rows.results) {
+    const entry = catalogEntryOf(ctx.env, row);
+    if (entry.charts?.length === 1) found[row.chart_fingerprint] = { issuer, entry };
   }
   return found;
 }

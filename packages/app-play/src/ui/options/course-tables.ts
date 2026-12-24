@@ -8,8 +8,10 @@ import {
   readStoredCourseTableURLs,
   storeCourseTableURLs,
 } from '../../course-table-import.ts';
+import { registryOrigin } from '../../service-links.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
+import { sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** A table's name before it has imported this session: its host and path, which tell tables on one host apart. */
@@ -27,10 +29,12 @@ export function courseTableURLLabel(url: string): string {
 export function mountCourseTableManager(
   root: HTMLElement,
   {
+    localOnly,
     library,
     setStatus,
     saveSettings,
   }: {
+    localOnly: boolean;
     library: Pick<
       LibraryService,
       'importCourseTables' | 'removeCourseTable' | 'courseTableLabel' | 'onCourseTablesChange'
@@ -90,7 +94,8 @@ export function mountCourseTableManager(
         <section aria-labelledby="course-tables-heading">
           <h3 id="course-tables-heading">${localized('courseTables')}</h3>
           <p>${localized('courseTablesHint')}</p>
-          <ul class="remembered-folder-list">
+          ${sourceSyncStatus()}
+          <ul class="remembered-folder-list library-source-list">
             ${tables.map(
               (url) => html`
                 <li>
@@ -129,6 +134,7 @@ export function mountCourseTableManager(
                 </button>`
               : null
           }
+          ${localOnly ? null : html`<a class="underline" href=${registryOrigin(location.hostname) + '/studio/courses'} target="_blank" rel="noopener noreferrer">${localized('publishCourse')}</a>`}
         </section>
       `,
       root,

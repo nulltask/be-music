@@ -13,7 +13,18 @@ import {
   setRivalOrder,
   unblockPlayer,
 } from '../rivals.ts';
-import { blocksResponse, errorResponse, rivalSettingsBody, rivalsResponse } from './schemas.ts';
+import { decodeChartCursor, listRivalCharts } from '../rival-charts.ts';
+import { listOvertaken, OVERTAKEN_DAYS } from '../overtaken.ts';
+import { limitListReads, rateLimited } from './list-limit.ts';
+import {
+  blocksResponse,
+  chartPageQuery,
+  chartPageResponse,
+  errorResponse,
+  rivalChartsQuery,
+  rivalSettingsBody,
+  rivalsResponse,
+} from './schemas.ts';
 
 const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
   description,
@@ -23,6 +34,17 @@ const json = (description: string, schema: Parameters<typeof resolver>[0]) => ({
 const signInRequired = json('No session: sign in first (anonymously is enough).', errorResponse(['sign-in-required']));
 const noPlayer = json('No player has this handle.', errorResponse(['not-found']));
 const noStore = { 'cache-control': 'private, no-store' };
+/** A player's rivals with the rival limit and whether others may add them, as the rival routes answer. */
+const rivalsOf = async (
+  c: { get: (key: 'db') => AppEnv['Variables']['db']; env: AppEnv['Bindings'] },
+  userId: string,
+) => {
+  const [rivals, allowRivals] = await Promise.all([
+    listRivals(c.get('db'), userId),
+    loadAllowRivals(c.get('db'), userId),
+  ]);
+  return { rivals, limit: resolveRivalLimit(c.env.RIVAL_LIMIT), allowRivals };
+};
 
 /**
  * The rival routes of the version 0 API (docs/scoreboard.md section 9): a player's rivals, the setting that lets
@@ -31,16 +53,14 @@ const noStore = { 'cache-control': 'private, no-store' };
 export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
   const { now } = options;
 
-  const rivalsOf = async (
-    c: { get: (key: 'db') => AppEnv['Variables']['db']; env: AppEnv['Bindings'] },
-    userId: string,
-  ) => {
-    const [rivals, allowRivals] = await Promise.all([
-      listRivals(c.get('db'), userId),
-      loadAllowRivals(c.get('db'), userId),
-    ]);
-    return { rivals, limit: resolveRivalLimit(c.env.RIVAL_LIMIT), allowRivals };
-  };
+  mountRivalListRoutes(v0, { now });
+  mountRivalComparisonRoutes(v0, { now });
+  mountBlockRoutes(v0, { now });
+}
+
+/** Mounts my rivals: reading them, their settings and order, adding and removing one. */
+function mountRivalListRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/me/rivals',
@@ -130,6 +150,82 @@ export function mountRivalRoutes(v0: Hono<AppEnv>, options: { now: () => number 
       return found ? c.body(null, 204) : c.json({ error: 'not-found' }, 404);
     },
   );
+}
+
+/** Mounts the chart lists that compare me with my rivals: one rival's charts and where a rival passed me. */
+function mountRivalComparisonRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
+
+  v0.get(
+    '/me/rivals/:handle/charts',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Charts compared with one of my rivals',
+      description:
+        'From the unassisted bests of both under one ruleset. A chart that is not public yet is listed only when I have played it.',
+      responses: {
+        200: json('A page of charts.', chartPageResponse),
+        400: json('The query is invalid.', errorResponse(['invalid-cursor'])),
+        401: signInRequired,
+        404: json('No rival of mine has this handle.', errorResponse(['not-found'])),
+        429: rateLimited,
+      },
+    }),
+    validator('query', rivalChartsQuery),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401, noStore);
+      const limited = await limitListReads(c, userId);
+      if (limited !== undefined) return limited;
+      const { view, ruleset, cursor, limit } = c.req.valid('query');
+      const after = cursor === undefined ? undefined : decodeChartCursor(cursor);
+      if (cursor !== undefined && after === undefined) return c.json({ error: 'invalid-cursor' }, 400, noStore);
+      const page = await listRivalCharts(c.get('db'), userId, c.req.param('handle'), {
+        view,
+        ruleset,
+        limit,
+        ...(after === undefined ? {} : { after }),
+      });
+      return page === undefined ? c.json({ error: 'not-found' }, 404, noStore) : c.json(page, 200, noStore);
+    },
+  );
+
+  v0.get(
+    '/me/overtaken',
+    describeRoute({
+      tags: ['Rivals'],
+      summary: 'Charts on which a rival passed me',
+      description: `Where a rival leads me now and first beat my present best after I set it, in the last ${OVERTAKEN_DAYS} days. Each chart once, the latest first, with the best of the rivals who passed me. From unassisted bests under one ruleset.`,
+      responses: {
+        200: json('A page of charts.', chartPageResponse),
+        400: json('The query is invalid.', errorResponse(['invalid-cursor'])),
+        401: signInRequired,
+        429: rateLimited,
+      },
+    }),
+    validator('query', chartPageQuery),
+    async (c) => {
+      const userId = c.get('userId');
+      if (userId === undefined) return c.json({ error: 'sign-in-required' }, 401, noStore);
+      const limited = await limitListReads(c, userId);
+      if (limited !== undefined) return limited;
+      const { ruleset, cursor, limit } = c.req.valid('query');
+      const after = cursor === undefined ? undefined : decodeChartCursor(cursor);
+      if (cursor !== undefined && after === undefined) return c.json({ error: 'invalid-cursor' }, 400, noStore);
+      const page = await listOvertaken(c.get('db'), userId, {
+        ruleset,
+        limit,
+        now: now(),
+        ...(after === undefined ? {} : { after }),
+      });
+      return c.json(page, 200, noStore);
+    },
+  );
+}
+
+/** Mounts the players I block: listing, blocking and lifting a block. */
+function mountBlockRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/me/blocks',

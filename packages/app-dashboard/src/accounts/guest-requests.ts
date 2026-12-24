@@ -5,7 +5,7 @@ import type { Database } from './db/client.ts';
 import { onAccountKept } from './profiles.ts';
 import { session as sessionTable, user } from './schema.ts';
 
-const AUTHORIZE_PATH = '/api/auth/oauth2/authorize';
+export const AUTHORIZE_PATH = '/api/auth/oauth2/authorize';
 const REGISTRATION_OPTIONS_PATH = '/api/auth/passkey/generate-register-options';
 const REGISTRATION_PATH = '/api/auth/passkey/verify-registration';
 const PROVIDER_CALLBACK_PREFIX = '/api/auth/callback/';

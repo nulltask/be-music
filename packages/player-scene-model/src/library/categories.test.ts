@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
+import type { BestRecord } from '@be-music/player-engine/records';
 import { browseEntries, createBrowseState, reduceBrowse } from '../browse/state.ts';
 import { captureBrowse, locateLibraryEntry, locateLibraryFolder, restoreBrowse } from '../browse/snapshot.ts';
 import { makeChart, makeCourse, makeCourseFolder } from '../test-support/library.ts';
@@ -24,6 +25,53 @@ describe('buildLibraryCategories', () => {
     expect(labels(buildLibraryCategories({ charts, favorites: NO_FAVORITES }))).toEqual([LABELS.library, LABELS.level]);
   });
 
+  test('follows a chart to its new lamp instead of focusing the next failed chart after play', () => {
+    const charts = ['a', 'b'].map((id) => makeChart(id, 'Pack', { playLevel: 12 }));
+    const library = {
+      charts,
+      rootFolders: buildLibraryCategories({
+        charts,
+        packages: [{ label: 'Event', charts }],
+        favorites: NO_FAVORITES,
+        recordOf: (chart) => ({ lamp: chart.id === 'a' ? 'HARD' : 'FAILED', missCount: 1 }),
+      }),
+    };
+    for (const path of [
+      [LABELS.records, 'FAILED'],
+      [LABELS.records, LABELS.packages, 'Event', 'FAILED', '12'],
+    ]) {
+      const { state } = restoreBrowse(library, {
+        folderPath: path,
+        cursors: Array(path.length + 1).fill(0),
+        focusKey: 'chart:a',
+      });
+      expect(captureBrowse(library, state)).toMatchObject({
+        folderPath: path.map((label) => (label === 'FAILED' ? 'HARD CLEAR' : label)),
+        focusKey: 'chart:a',
+      });
+    }
+  });
+
+  test('limits lamp and level progress to the included charts of each package', () => {
+    const charts = ['done', 'new', 'other', 'excluded'].map((id, i) =>
+      makeChart(id, 'Pack/' + id, { playLevel: i === 2 ? 11 : 12 }),
+    );
+    const root = buildLibraryCategories({
+      charts,
+      favorites: NO_FAVORITES,
+      trialChartIds: new Set(['excluded']),
+      packages: [{ label: 'Event', charts }],
+      recordOf: (chart) => (chart.id === 'done' ? { lamp: 'HARD', missCount: 0 } : undefined),
+    });
+    const records = root.find((folder) => folder.kind === 'records')!;
+    const event = records.folders!.find((folder) => folder.kind === 'package')!.folders![0]!;
+    const unplayed = event.folders!.find((folder) => folder.label === 'NO PLAY')!;
+    expect(labels(unplayed.folders)).toEqual(['11', '12']);
+    const level = unplayed.folders![1]!;
+    expect(level.charts).toEqual([charts[1]]);
+    expect(level.chartNotes?.get('new')).toBe('Event · 1/3');
+  });
+
   test('lists the categories in their fixed order', () => {
     const chart = makeChart('a', 'Pack/A', { playLevel: 3 });
     const folder = (label: string): LibraryFolder => ({ label, charts: [chart] });
@@ -31,40 +79,97 @@ describe('buildLibraryCategories', () => {
       charts: [chart],
       favorites: { music: [], charts: ['a'] },
       recentChartIds: ['a'],
+      rivals: [{ label: 'Ann', charts: [], folders: [folder('Behind')] }],
       tables: [folder('Insane')],
       packages: [folder('Starter')],
       creators: [folder('nulltask')],
       sources: [folder('Local')],
       courses: [makeCourseFolder('MY DAN', [makeCourse('dan')])],
       explore: { newest: { charts: [makeChart('new', 'Be-Music Registry/N')] } },
-      lampOf: () => 'HARD',
+      recordOf: () => ({ lamp: 'HARD', missCount: 2 }),
     });
     expect(labels(root)).toEqual([
       LABELS.library,
       LABELS.favorites,
       LABELS.recent,
+      LABELS.challenge,
+      LABELS.rivals,
       LABELS.level,
       LABELS.tables,
-      LABELS.packages,
-      LABELS.creators,
-      LABELS.sources,
-      LABELS.records,
       LABELS.courses,
+      LABELS.records,
+      LABELS.origins,
       LABELS.explore,
     ]);
     expect(root.map((category) => category.kind)).toEqual([
       'library',
       'favorites',
       'recent',
+      'challenge',
+      'rivals',
       'level',
       'difficulty-table',
-      'package',
-      'creators',
-      'sources',
-      'records',
       'courses',
+      'records',
+      'origins',
       'explore',
     ]);
+    const inside = (kind: LibraryFolder['kind']) => root.find((folder) => folder.kind === kind)?.folders;
+    expect(labels(inside('origins'))).toEqual([LABELS.packages, LABELS.creators, LABELS.sources]);
+    expect(inside('origins')?.map((folder) => folder.kind)).toEqual(['package', 'creators', 'sources']);
+    expect(labels(inside('challenge'))).toEqual([LABELS.almostThere]);
+    expect(inside('challenge')?.[0]?.charts.length).toBeGreaterThan(0);
+  });
+
+  test('lists where a rival passed the player first in Challenges, before anything was played', () => {
+    const overtaken: LibraryFolder = { label: 'Overtaken', charts: [], moreId: 'more' };
+    const input = { charts: [makeChart('a', 'A')], favorites: NO_FAVORITES, overtaken };
+    const challenge = (given: Parameters<typeof buildLibraryCategories>[0]) =>
+      buildLibraryCategories(given).find(({ kind }) => kind === 'challenge')?.folders;
+    expect(challenge(input)).toEqual([overtaken]);
+    const recordOf = (): BestRecord => ({ lamp: 'EASY', missCount: 1 });
+    expect(labels(challenge({ ...input, recordOf }))).toEqual(['Overtaken', LABELS.almostThere]);
+  });
+
+  test('hands the charts near a goal to the host, which adds its own', () => {
+    const chart = makeChart('a', 'A');
+    const added = makeChart('b', 'B');
+    const input = { charts: [chart], favorites: NO_FAVORITES };
+    const near = vi.fn((own: LibraryFolder | undefined): LibraryFolder | undefined =>
+      own === undefined ? undefined : { ...own, charts: [...own.charts, added] },
+    );
+    const challenge = (given: Parameters<typeof buildLibraryCategories>[0]) =>
+      buildLibraryCategories(given).find(({ kind }) => kind === 'challenge')?.folders;
+    expect(challenge({ ...input, near })).toBeUndefined();
+    expect(near).toHaveBeenCalledWith(undefined);
+    const recordOf = (): BestRecord => ({ lamp: 'EASY', missCount: 1 });
+    expect(challenge({ ...input, near, recordOf })?.[0]?.charts).toEqual([chart, added]);
+  });
+
+  test('lists what nobody achieved last in Challenges, from the library without the charts only tried', () => {
+    const [kept, tried] = [makeChart('kept', 'A'), makeChart('tried', 'B')];
+    const folder: LibraryFolder = { label: 'Not yet achieved', charts: [], folders: [{ label: 'x', charts: [kept] }] };
+    const unachieved = vi.fn(() => folder);
+    const root = buildLibraryCategories({
+      charts: [kept, tried],
+      trialChartIds: new Set(['tried']),
+      favorites: NO_FAVORITES,
+      recordOf: (): BestRecord => ({ lamp: 'EASY', missCount: 1 }),
+      unachieved,
+    });
+    expect(unachieved).toHaveBeenCalledWith([kept]);
+    expect(labels(root.find(({ kind }) => kind === 'challenge')?.folders)).toEqual([LABELS.almostThere, folder.label]);
+  });
+
+  test("finds a chart tried from a rival's list in Favorites and Recent, and nowhere else", () => {
+    const tried = makeChart('tried', 'Be-Music Registry/B', { playLevel: 2 });
+    const rival: LibraryFolder = { label: 'Ann', charts: [], folders: [{ label: 'Behind', charts: [tried] }] };
+    const input = { charts: [], favorites: { music: [], charts: ['tried'] }, recentChartIds: ['tried'] };
+    const root = buildLibraryCategories({ ...input, rivals: [rival] });
+    expect(root.map(({ kind }) => kind)).toEqual(['library', 'favorites', 'recent', 'rivals']);
+    expect(root[0]?.charts).toEqual([]);
+    // Without rivals there is no such category.
+    expect(buildLibraryCategories({ ...input, rivals: [] }).map(({ kind }) => kind)).toEqual(['library']);
   });
 
   test('lists the courses played lately in a folder of their own in Recent, in their order', () => {
@@ -89,7 +194,31 @@ describe('buildLibraryCategories', () => {
     expect(recent).toEqual([gone, here]);
   });
 
-  test('keeps a tried chart out of the library, its levels and its records, but lists it in Recent', () => {
+  test('lists trial lamps once and reserves NO PLAY for the library', () => {
+    const owned = makeChart('owned', 'Local');
+    const trial = makeChart('trial', 'Registry');
+    const tried = makeChart('tried', 'Registry');
+    const unplayed = makeChart('unplayed', 'Registry');
+    const folders = buildLibraryCategories({
+      charts: [owned, trial],
+      trialChartIds: new Set(['trial']),
+      kept: [trial, tried, unplayed],
+      recentChartIds: ['trial', 'tried', 'unplayed', 'owned'],
+      favorites: NO_FAVORITES,
+      recordOf: ({ id }) => ({ lamp: id === 'trial' ? 'FAILED' : id === 'tried' ? 'HARD' : 'NO_PLAY' }) as BestRecord,
+    });
+    expect(
+      folders
+        .find(({ kind }) => kind === 'records')
+        ?.folders?.map(({ label, charts }) => [label, charts.map(({ id }) => id)]),
+    ).toEqual([
+      ['NO PLAY', ['owned']],
+      ['FAILED', ['trial']],
+      ['HARD CLEAR', ['tried']],
+    ]);
+  });
+
+  test('keeps a tried chart without a record out of the library, its levels and its records, but lists it in Recent', () => {
     const kept = makeChart('kept', 'Pack/A', { playLevel: 1 });
     const tried = makeChart('tried', 'Be-Music Registry/B', { playLevel: 2 });
     const root = buildLibraryCategories({
@@ -97,7 +226,7 @@ describe('buildLibraryCategories', () => {
       favorites: NO_FAVORITES,
       trialChartIds: new Set(['tried']),
       recentChartIds: ['tried'],
-      lampOf: () => undefined,
+      recordOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['kept']);
@@ -113,25 +242,40 @@ describe('buildLibraryCategories', () => {
     const root = buildLibraryCategories({
       charts: [kept],
       favorites: NO_FAVORITES,
-      explore: { starter: { charts: [starter] }, newest: { charts: newest } },
+      explore: {
+        packages: {
+          packages: [
+            { label: 'Pack', charts: [starter] },
+            { label: 'Unread', charts: [], moreId: 'package:unread' },
+          ],
+        },
+        newest: { charts: newest },
+      },
       recentChartIds: ['new-2'],
-      lampOf: () => undefined,
+      recordOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     const explore = byKind.get('explore');
-    expect(labels(explore?.folders)).toEqual([LABELS.exploreStarter, LABELS.exploreNewest]);
+    expect(labels(explore?.folders)).toEqual([LABELS.explorePackages, LABELS.exploreNewest]);
+    // A folder per Package, one not read yet too: it is read once opened.
+    expect(explore?.folders?.[0]?.folders).toEqual([
+      { label: 'Pack', kind: 'package', ordered: true, charts: [starter] },
+      { label: 'Unread', kind: 'package', ordered: true, charts: [], moreId: 'package:unread' },
+    ]);
     expect(explore?.folders?.[1]?.charts.map((chart) => chart.id)).toEqual(['new-1', 'new-2']);
     // The offer is not the library: neither the library nor its levels and records list it.
     expect(byKind.get('library')?.charts.map((chart) => chart.id)).toEqual(['kept']);
     expect(labels(byKind.get('level')?.folders)).toEqual(['1']);
     expect(byKind.get('recent')?.folders?.[0]?.charts.map((chart) => chart.id)).toEqual(['new-2']);
-    // Without a starter set, only the newest releases are listed.
-    const withoutStarter = buildLibraryCategories({
+    // Without a Package, only the newest releases are listed.
+    const withoutPackages = buildLibraryCategories({
       charts: [],
       favorites: NO_FAVORITES,
-      explore: { starter: { charts: [] }, newest: { charts: newest } },
+      explore: { packages: { packages: [] }, newest: { charts: newest } },
     });
-    expect(labels(withoutStarter.find((folder) => folder.kind === 'explore')?.folders)).toEqual([LABELS.exploreNewest]);
+    expect(labels(withoutPackages.find((folder) => folder.kind === 'explore')?.folders)).toEqual([
+      LABELS.exploreNewest,
+    ]);
   });
 
   test("lists the offer's parts while they are read, in their own order, and the part read further", () => {
@@ -139,11 +283,11 @@ describe('buildLibraryCategories', () => {
     const root = buildLibraryCategories({
       charts: [],
       favorites: NO_FAVORITES,
-      explore: { starter: { charts: [], loading: true }, newest: { charts: newest, moreId: 'newest' } },
+      explore: { packages: { packages: [], loading: true }, newest: { charts: newest, moreId: 'newest' } },
     });
-    const [starter, newer] = root.find((folder) => folder.kind === 'explore')?.folders ?? [];
-    // Read but not arrived yet, the starter set is listed, saying so.
-    expect(starter).toMatchObject({ label: LABELS.exploreStarter, charts: [], loading: { label: LABELS.loading } });
+    const [packages, newer] = root.find((folder) => folder.kind === 'explore')?.folders ?? [];
+    // Read but not arrived yet, the Packages are listed, saying so.
+    expect(packages).toMatchObject({ label: LABELS.explorePackages, charts: [], loading: { label: LABELS.loading } });
     expect(newer).toMatchObject({ label: LABELS.exploreNewest, ordered: true, moreId: 'newest' });
     expect(newer?.loading).toBeUndefined();
   });
@@ -177,7 +321,7 @@ describe('buildLibraryCategories', () => {
       explore: { newest: { charts: [offered] } },
       kept: [kept, sibling],
       recentChartIds: ['kept', 'owned', 'offered'],
-      lampOf: () => undefined,
+      recordOf: () => undefined,
     });
     const byKind = new Map(root.map((folder) => [folder.kind, folder]));
     const favorites = byKind.get('favorites')?.folders;
@@ -208,7 +352,7 @@ describe('buildLibraryCategories', () => {
       // A difficulty table whose song list is read when its folder is opened.
       tables: [{ label: 'Table', kind: 'difficulty-table', charts: [], folders: [], moreId: 'table-songs:t' }],
     });
-    expect(labels(root)).toEqual([LABELS.library, LABELS.tables, LABELS.sources]);
+    expect(labels(root)).toEqual([LABELS.library, LABELS.tables, LABELS.origins]);
   });
 });
 
@@ -263,7 +407,7 @@ describe('the categories as a library root', () => {
     expect(browseEntries(library, state).map((entry) => (entry.kind === 'folder' ? entry.folder.label : ''))).toEqual([
       LABELS.library,
       LABELS.level,
-      LABELS.sources,
+      LABELS.origins,
     ]);
   });
 
@@ -287,19 +431,23 @@ describe('the categories as a library root', () => {
   });
 
   test('opens a folder from another tree where this one lists it', () => {
-    // A dropped folder, or a position saved on the LR2 screen: the chart folder Pack, under Sources here.
-    expect(locateLibraryFolder(library, ['Pack'])).toEqual([LABELS.sources, 'Pack']);
+    // A dropped folder, or a position saved on the LR2 screen: the chart folder Pack, under Added from here.
+    expect(locateLibraryFolder(library, ['Pack'])).toEqual([LABELS.origins, LABELS.sources, 'Pack']);
     expect(locateLibraryFolder(library, ['Other', 'Pack'])).toBeUndefined();
     expect(locateLibraryFolder(library, [])).toBeUndefined();
     const dropped = restoreBrowse(library, { folderPath: ['Pack'], cursors: [0, 1] }).state;
-    expect(dropped.path.map((folder) => folder.label)).toEqual([LABELS.sources, 'Pack']);
+    expect(dropped.path.map((folder) => folder.label)).toEqual([LABELS.origins, LABELS.sources, 'Pack']);
     expect(captureBrowse(library, dropped).focusKey).toBe('chart:a');
     const focused = restoreBrowse(library, { folderPath: ['Pack'], cursors: [0, 0], focusKey: 'chart:a' }).state;
-    expect(focused.path.map((folder) => folder.label)).toEqual([LABELS.sources, 'Pack']);
+    expect(focused.path.map((folder) => folder.label)).toEqual([LABELS.origins, LABELS.sources, 'Pack']);
     expect(captureBrowse(library, focused).focusKey).toBe('chart:a');
     // And back: the LR2 tree lists Pack at its root.
     const lr2: Library = { charts };
-    const back = restoreBrowse(lr2, { folderPath: [LABELS.sources, 'Pack'], cursors: [0, 0, 0], focusKey: 'chart:a' });
+    const back = restoreBrowse(lr2, {
+      folderPath: [LABELS.origins, LABELS.sources, 'Pack'],
+      cursors: [0, 0, 0, 0],
+      focusKey: 'chart:a',
+    });
     expect(back.state.path.map((folder) => folder.label)).toEqual(['Pack']);
   });
 
@@ -313,6 +461,34 @@ describe('the categories as a library root', () => {
 });
 
 describe('buildLibrarySearchSections', () => {
+  test('searches indexed source charts without opening their folders', () => {
+    const owned = makeChart('owned', 'Pack');
+    const trial = makeChart('trial', 'Pack');
+    const source = {
+      label: 'Pack',
+      charts: [],
+      descendantCharts: [owned, trial, trial],
+      get folders(): never {
+        throw new Error('Opened an indexed folder');
+      },
+    };
+    const input = { charts: [owned], favorites: NO_FAVORITES, sources: [source] };
+    expect(buildLibrarySearchSections(input).external).toEqual([trial]);
+    expect(labels(buildLibraryCategories(input))).toContain(LABELS.origins);
+  });
+
+  test('includes nested registered folders once and leaves out unregistered discovery offers', () => {
+    const owned = makeChart('owned', 'Pack');
+    const outside = makeChart('trial', 'Pack');
+    const table = makeChart('table', 'Table');
+    const sections = buildLibrarySearchSections({
+      charts: [owned, outside],
+      trialChartIds: new Set(['trial']),
+      packages: [{ label: 'Pack', charts: [owned, outside] }],
+      tables: [{ label: 'Table', charts: [], folders: [{ label: 'Level', charts: [outside, table] }] }],
+    });
+    expect(sections.external).toEqual([outside, table]);
+  });
   test('lists the charts outside the library played lately, newest first, with the Registry search', () => {
     const inLibrary = makeChart('lib', 'Pack');
     const tried = makeChart('tried', 'Reg');
@@ -341,4 +517,23 @@ describe('buildLibrarySearchSections', () => {
     });
     expect(withGone.recent).toEqual([gone]);
   });
+});
+
+test('Recently added lists current members by known date without changing play history or ties', () => {
+  const charts = ['a', 'b', 'c', 'd', 'trial', 'unknown'].map((id) => makeChart(id, 'Pack'));
+  const input = { charts, favorites: NO_FAVORITES, recentChartIds: ['trial', 'a'], trialChartIds: new Set(['trial']) };
+  const addedAtByChart = new Map([
+    ['a', 1],
+    ['b', 2],
+    ['c', 2],
+    ['trial', 3],
+    ['unknown', NaN],
+  ]);
+  const recent = buildLibraryCategories({ ...input, addedAtByChart }).find((folder) => folder.kind === 'recent')!;
+  expect(recent.folders?.map((folder) => [folder.label, folder.charts.map((chart) => chart.id)])).toEqual([
+    ['Recently played', ['trial', 'a']],
+    ['Recently added', ['b', 'c', 'a']],
+  ]);
+  expect(recent.folders?.[1]?.ordered).toBe(true);
+  expect(buildLibraryCategories(input).find((folder) => folder.kind === 'recent')?.folders).toHaveLength(1);
 });

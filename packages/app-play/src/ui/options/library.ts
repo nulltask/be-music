@@ -1,3 +1,5 @@
+import { optionSettingsSync } from '../../option-settings-sync.ts';
+import { localOnly } from '../../local-only.ts';
 import { optionDefault } from '../../option-defaults.ts';
 import { paneOptions, selectBinding } from '../../pane-controls.ts';
 import { onPlayerLangChange, playerLang } from '../../player-copy.ts';
@@ -33,6 +35,7 @@ const REPLAY_AUTO_SAVE_LABELS: Record<string, ReplayAutoSaveRule> = {
 export function buildLibraryFolder(this: OptionsDialog): void {
   // Where charts come from, one tab each (`librarySources`): folders and files on this device, Bemuse music servers,
   // difficulty tables.
+  optionSettingsSync.onSourceSyncChange(() => this.library.membership.refreshSourceModes());
   const folderManager = document.createElement('div');
   folderManager.dataset.rememberedFolderManager = '';
   this.place('localFolders').addElement(folderManager);
@@ -45,7 +48,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   mountBemuseServerManager(bemuseServers, {
     library: this.library,
     setStatus: (text) => this.setStatus(text),
-    saveSettings: () => this.scheduleSettingsSave(),
+    saveSettings: (mode) => this.scheduleSettingsSave(mode),
   });
   // Bemuse's own volume for each server song (its `replaygain`). Read as a play starts, so it is locked while one runs.
   this.trackPlayOption(
@@ -60,6 +63,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   const courseTables = document.createElement('div');
   this.place('courseTables').addElement(courseTables);
   mountCourseTableManager(courseTables, {
+    localOnly,
     library: this.library,
     setStatus: (text) => this.setStatus(text),
     saveSettings: () => this.scheduleSettingsSave(),
@@ -70,7 +74,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   mountExternalSourceManager(externalSources, {
     library: this.library,
     setStatus: (text) => this.setStatus(text),
-    saveSettings: () => this.scheduleSettingsSave(),
+    saveSettings: (mode) => this.scheduleSettingsSave(mode),
     openLibraryAdd: (request) => this.deps.openLibraryAdd(request),
   });
 

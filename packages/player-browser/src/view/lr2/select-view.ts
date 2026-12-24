@@ -848,29 +848,12 @@ export class LR2SelectView implements SelectView {
   // ---------------------------------------------------------------------------------------------------------------------
 
   /**
-   * Picks the right scene-graph layer for a chrome element based on its CSV-stream declaration order vs the bar
-   * layout's. The routing rule mirrors LR2's "later declarations paint on top": elements declared after `#SRC_BAR_BODY`
-   * go to `skinForegroundLayer` (drawn on top of the song-list bars); everything else stays on `skinLayer` behind the
-   * bars.
-   *
-   * Falls back to `skinLayer` for skins without a bar list (no `barLayout.declarationOrder`) — every chrome element is
-   * effectively "before bars" because there are no bars.
-   */
-  private pickChromeLayer(declarationOrder: number): Container {
-    const barOrder = this.kit.skin.barLayout.declarationOrder;
-    if (barOrder !== undefined && declarationOrder > barOrder) {
-      return this.skinForegroundLayer;
-    }
-    return this.skinLayer;
-  }
-
-  /**
    * Returns the cached, declaration-order-sorted entry list for `skin`. Rebuilds on the first call after a skin swap
    * (detected by reference identity against {@link sortedChromeSkinRef}) — the LR2 skin shape is immutable per
    * `setSkin`, so reference equality is a sufficient invalidation key.
    *
-   * The build merges every chrome-element kind into one array, records each entry's pre-resolved layer choice via
-   * {@link pickChromeLayer}, and stable-sorts by `declarationOrder` so the final paint order on each Pixi container
+   * The build merges every chrome-element kind into one array, records each entry's pre-resolved layer choice, and
+   * stable-sorts by `declarationOrder` so the final paint order on each Pixi container
    * matches the CSV's left-to-right declaration sequence.
    */
   private ensureSortedChromeEntries(skin: LR2Skin): readonly SortedSelectChromeEntry[] {

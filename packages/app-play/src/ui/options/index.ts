@@ -1,10 +1,11 @@
+import { recordSourceAddition } from '../../services/source-additions.ts';
 // The player's Options dialog: its tabs and folders, the controllers the app reaches after building them, and the locks
 // a play puts on them. The tabs, folders and pages, and where each option goes among them, are `options-layout.json`'s
 // (`layout.ts`); each option is built in a module of its own (`play-options.ts`, `tempo.ts`, …) with the dialog as
 // `this`, which places it by its id (`place`). The dialog reaches the app only through `OptionsDialogDeps`, which the
 // app (`app/app.ts`) builds.
 import { readStoredFavorites } from '../../services/favorites-storage.ts';
-import { pickLiveDisplayPlayOptions } from '@be-music/player-scene-model';
+import { pickLiveDisplayPlayOptions, SORT_CYCLE } from '@be-music/player-scene-model';
 import type { BeatorajaSkinConfig, BeatorajaSkinHeader } from '@be-music/skin-beatoraja';
 import type { LR2DiscoveredTheme } from '@be-music/skin-lr2';
 import type { TunableCompressor } from '@be-music/player-browser/audio';
@@ -133,9 +134,13 @@ export interface OptionsDialogDeps {
     | 'courseTableLabel'
     | 'onCourseTablesChange'
     | 'loadFromURL'
+    | 'membership'
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'explore'
+    | 'tableCharts'
+    | 'previewUpdates'
     | 'refreshRegistryLibrary'
   >;
   /** The records service, whose best records "Clear best records" empties. */
@@ -232,9 +237,13 @@ export class OptionsDialog {
     | 'courseTableLabel'
     | 'onCourseTablesChange'
     | 'loadFromURL'
+    | 'membership'
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'explore'
+    | 'tableCharts'
+    | 'previewUpdates'
     | 'refreshRegistryLibrary'
   >;
   public readonly records: Pick<RecordsService, 'chartBestRecords'>;
@@ -309,6 +318,7 @@ export class OptionsDialog {
   public quickOptionsPanel: OptionFolder | undefined;
   public quickRandom1PController: OptionBinding<PlayOptions['random1P']> | undefined;
   public quickGaugeController: OptionBinding<GaugePick> | undefined;
+  public sortController: OptionBinding<PlayOptions['sort']> | undefined;
   public quickHsFixController: OptionBinding<PlayOptions['hsFix']> | undefined;
   public quickHiSpeedController: PaneBinding | undefined;
   public bottomShiftableGaugeController: OptionBinding<PlayOptions['bottomShiftableGauge']> | undefined;
@@ -612,19 +622,27 @@ export class OptionsDialog {
    * Writes every Options dialog setting locally immediately; remote publishing is debounced for slider changes.
    * Status and the FPS graph are not settings and do not come through here.
    */
-  public scheduleSettingsSave(): void {
+  public scheduleSettingsSave(mode?: { url: string; folderOnly: boolean }): void {
     const courseTableURLs = readStoredCourseTableURLs();
+    const bemuseServerURLs = readStoredBemuseServerURLs();
+    const externalSources = readStoredExternalSources();
+    const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
+    if (mode?.folderOnly) folders.add(mode.url);
+    else if (mode && folders.delete(mode.url)) recordSourceAddition(mode.url, Date.now());
+    const active = [...bemuseServerURLs, ...externalSources.map((source) => source.url)];
     const document = captureOptionSettings(this.guiState, {
+      folderOnlySourceURLs: active.filter((url) => folders.has(url)),
       compressorTuning: this.compressorTunings,
       skinSettings: this.skinSettings,
       courseTableURLs,
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
-      bemuseServerURLs: readStoredBemuseServerURLs(),
-      externalSources: readStoredExternalSources(),
+      bemuseServerURLs,
+      externalSources,
       favorites: readStoredFavorites(),
       workerCount: getBrowserWorkerCount(),
     });
     optionSettingsSync.save(document);
+    if (mode) this.library.membership.refreshSourceModes();
   }
   /**
    * Options read when a play starts, which are disabled while one runs (`lockReplayOptionsForPlay`); returns the
@@ -736,8 +754,17 @@ export class OptionsDialog {
     const migrated = migrateOptionValue(value, this.guiState.judgeRuleset) as T;
     return choices.includes(migrated) ? migrated : ('OFF' as T);
   }
+  /** Offers the sorts the select screen has where the player is, with the one in force. */
+  public refreshSortChoices(): void {
+    if (this.sortController === undefined) return;
+    const choices = this.selectView?.sortChoices() ?? SORT_CYCLE;
+    const { sort } = this.guiState;
+    this.sortController.options = paneOptions(choices.includes(sort) ? choices : [...choices, sort]);
+  }
+
   /** Repaints the "Play options" controllers after an external write (the LR2 select panel's edits). */
   public refreshRulesetChoices(): void {
+    this.refreshSortChoices();
     // Options that only transform the chart or the view are offered under every judge ruleset (#774): HS-FIX CONSTANT,
     // the measured hi-speed modes, automatic display timing, scroll and mine modifiers, both EXTRAs, 7-to-9, the battle
     // chart constructions and the source-specific lane options.
@@ -896,6 +923,7 @@ export class OptionsDialog {
     }
   }
   public refreshPlayOptionControllers(): void {
+    this.refreshSortChoices();
     for (const controller of this.playOptionControllers) {
       controller.refresh?.();
     }

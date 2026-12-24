@@ -158,6 +158,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
         course,
         remember: vi.fn(),
       })),
+      noteRecentCourse: vi.fn(),
       loadCourseReleases: vi.fn<CourseRouteDeps['library']['loadCourseReleases']>(async () => undefined),
       collection: { sources: [], charts: [chartEntry('a'), chartEntry('b')], errors: [] } as BrowserChartCollection,
     },
@@ -178,7 +179,9 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
     replayRecorder: { name: 'be-music-web' },
     selectNavigation: () => AT_COURSE_BAR,
     setStatus: vi.fn<CourseRouteDeps['setStatus']>(),
+    reviewCourse: vi.fn(async () => true),
     showMissingCourseStages: vi.fn<CourseRouteDeps['showMissingCourseStages']>(),
+    showCourseLoadFailure: vi.fn<CourseRouteDeps['showCourseLoadFailure']>(),
     startNonstopCourse: vi.fn<CourseRouteDeps['startNonstopCourse']>(async () => {}),
     showSelect: vi.fn<CourseRouteDeps['showSelect']>(async () => {}),
     showDecide: vi.fn<CourseRouteDeps['showDecide']>(async () => {}),
@@ -201,6 +204,19 @@ async function startFirstStage(h: ReturnType<typeof harness>, course = grade(), 
 }
 
 describe('CourseRoute: starting a course', () => {
+  test('only a confirmed playable course is noted for Recent', async () => {
+    const h = harness();
+    const ready = grade();
+    await h.route.startCourse({ ...ready, playable: false });
+    expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
+    h.deps.reviewCourse.mockResolvedValueOnce(false);
+    await h.route.startCourse(ready);
+    expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
+    expect(h.deps.showDecide).not.toHaveBeenCalled();
+    await h.route.startCourse(ready);
+    expect(h.deps.library.noteRecentCourse).toHaveBeenCalledWith(ready);
+  });
+
   test('a course bar starts its run on the decide screen, which plays the first stage with the course’s AUTO', async () => {
     const h = harness();
     await h.route.startCourse(grade(), { autoPlay: true });
@@ -266,6 +282,23 @@ describe('CourseRoute: starting a course', () => {
     expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
   });
 
+  test('cancelling the resolved course after confirming its download starts no stage', async () => {
+    const h = harness();
+    const request = grade(['a'], {
+      playable: false,
+      stages: [{ title: 'a' }],
+      registryReleases: ['https://registry.test/m.json'],
+    });
+    const resolved = grade();
+    h.deps.library.loadCourseReleases.mockResolvedValueOnce(resolved);
+    h.deps.reviewCourse.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await h.route.startCourse(request);
+    expect(h.deps.reviewCourse).toHaveBeenNthCalledWith(2, resolved);
+    expect(h.deps.showDecide).not.toHaveBeenCalled();
+    expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
+    expect(h.courses.active).toBeUndefined();
+  });
+
   test('a Registry course still missing a stage once loaded lists it; one that fails to load starts nothing', async () => {
     const h = harness();
     const onRegistry = grade(['a'], {
@@ -284,6 +317,23 @@ describe('CourseRoute: starting a course', () => {
     expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
     expect(h.courses.active).toBeUndefined();
     expect(h.deps.showDecide).not.toHaveBeenCalled();
+  });
+
+  test('a Registry course whose stage fails to load says why, and starts on a retry that loads it', async () => {
+    const h = harness();
+    const onRegistry = grade(['a'], {
+      playable: false,
+      stages: [{ title: 'a' }],
+      registryReleases: ['https://registry.test/m.json'],
+    });
+    h.deps.library.loadCourseReleases.mockResolvedValueOnce({ kind: 'network' });
+    await h.route.startCourse(onRegistry);
+    expect(h.courses.active).toBeUndefined();
+    const [failure, retry] = h.deps.showCourseLoadFailure.mock.calls[0]!;
+    expect(failure).toEqual({ kind: 'network' });
+    h.deps.library.loadCourseReleases.mockResolvedValueOnce(grade());
+    retry();
+    await vi.waitFor(() => expect(h.courses.active?.course.id).toBe('dan#0'));
   });
 
   test('a RANDOM MIX bar asks for its conditions first; cancelling starts nothing but keeps the edits', async () => {

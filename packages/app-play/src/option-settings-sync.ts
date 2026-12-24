@@ -1,3 +1,7 @@
+import { DEFAULT_BEMUSE_SERVER_URLS } from './bemuse-server.ts';
+import { DEFAULT_COURSE_TABLE_URLS, removedDefaultCourseTableURLs } from './course-table-import.ts';
+import { mergeFavoriteEdits } from './services/favorites-storage.ts';
+import { LOCAL_OWNER, libraryKey, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 // Local edits are synchronous. Remote operations run in order; resets retain a durable retry marker and the server
 // retains only a version barrier, so an older request cannot recreate settings that were reset.
 import {
@@ -12,6 +16,8 @@ import { clearPlayerSettings, type PlayerStorage } from './player-storage.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const RESET_PENDING_KEY = 'be-music.settings-reset-pending';
+const BASE_KEY = 'be-music.settings-acknowledged';
+const emptyFavorites = { music: [], charts: [] };
 const REQUEST_TIMEOUT_MS = 2500;
 
 function defaultStorage(): Storage | undefined {
@@ -26,6 +32,62 @@ function sameDocument(left: OptionSettingsDocument | undefined, right: OptionSet
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+type Settings = OptionSettingsDocument['settings'];
+
+function sources(settings: Settings, fallback?: Settings) {
+  const tables = settings.courseTableURLs ?? fallback?.courseTableURLs;
+  const removed =
+    settings.removedDefaultCourseTableURLs ?? (settings.courseTableURLs ? [] : fallback?.removedDefaultCourseTableURLs);
+  return {
+    folderOnlySourceURLs: settings.folderOnlySourceURLs ?? fallback?.folderOnlySourceURLs ?? [],
+    externalSources: settings.externalSources ?? fallback?.externalSources ?? [],
+    bemuseServerURLs: settings.bemuseServerURLs ?? fallback?.bemuseServerURLs ?? [...DEFAULT_BEMUSE_SERVER_URLS],
+    courseTableURLs: (tables?.length ? tables : DEFAULT_COURSE_TABLE_URLS).filter((url) => !removed?.includes(url)),
+  };
+}
+
+// Keep remote order and replay only local edits since the acknowledged revision.
+function mergeURLs<T extends string | { url: string }>(base: T[], local: T[], remote: T[]): T[] {
+  const key = (item: T) => (typeof item === 'string' ? item : item.url);
+  const before = new Map(base.map((item) => [key(item), item]));
+  const current = new Set(local.map(key));
+  const merged = new Map(remote.map((item) => [key(item), item]));
+  for (const url of before.keys()) if (!current.has(url)) merged.delete(url);
+  for (const item of local) {
+    const url = key(item);
+    if (!before.has(url) || (merged.has(url) && JSON.stringify(before.get(url)) !== JSON.stringify(item)))
+      merged.set(url, item);
+  }
+  return [...merged.values()];
+}
+
+function mergeSourceEdits(base: Settings, local: Settings, remote: Settings) {
+  const from = sources(base);
+  const here = sources(local, base);
+  const there = sources(remote, base);
+  const edits: Settings = {};
+  if (local.externalSources || remote.externalSources || from.externalSources.length)
+    edits.externalSources = mergeURLs(from.externalSources, here.externalSources, there.externalSources);
+  if (base.bemuseServerURLs || local.bemuseServerURLs || remote.bemuseServerURLs)
+    edits.bemuseServerURLs = mergeURLs(from.bemuseServerURLs, here.bemuseServerURLs, there.bemuseServerURLs);
+  if ([base, local, remote].some((settings) => settings.courseTableURLs || settings.removedDefaultCourseTableURLs)) {
+    edits.courseTableURLs = mergeURLs(from.courseTableURLs, here.courseTableURLs, there.courseTableURLs);
+    edits.removedDefaultCourseTableURLs = removedDefaultCourseTableURLs(edits.courseTableURLs);
+  }
+  if (base.folderOnlySourceURLs || local.folderOnlySourceURLs || remote.folderOnlySourceURLs) {
+    const active = new Set([
+      ...(edits.bemuseServerURLs ?? there.bemuseServerURLs),
+      ...(edits.externalSources ?? there.externalSources).map((source) => source.url),
+    ]);
+    edits.folderOnlySourceURLs = mergeURLs(
+      from.folderOnlySourceURLs,
+      here.folderOnlySourceURLs,
+      there.folderOnlySourceURLs,
+    ).filter((url) => active.has(url));
+  }
+  return edits;
+}
+
 /** One owner for immediate browser persistence and ordered, debounced remote publication. */
 export class OptionSettingsSync {
   private readonly storage: PlayerStorage | undefined;
@@ -34,7 +96,7 @@ export class OptionSettingsSync {
   private clock = 0;
   private generation = 0;
   private resetting = false;
-  private pending: OptionSettingsDocument | undefined;
+  private pending: { fallback?: OptionSettingsDocument } | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<void> = Promise.resolve();
 
@@ -47,9 +109,19 @@ export class OptionSettingsSync {
   /** Persists immediately, even when the page closes before the remote debounce expires. */
   public save(document: OptionSettingsDocument): void {
     if (this.resetting) return;
+    const base = this.base();
+    if (
+      currentLibraryOwner()?.startsWith('account-') &&
+      (!base || (!base.settings.externalSources && this.local()?.updatedAt === base.updatedAt))
+    ) {
+      this.acknowledge(this.local() ?? { version: 0, updatedAt: 0, settings: {} });
+    }
     const saved = { ...document, updatedAt: this.nextTimestamp(document.updatedAt) };
     writeOptionSettings(saved, this.storage);
-    this.pending = saved;
+    if (currentLibraryOwner() === LOCAL_OWNER) return;
+    // Only keep a fallback when browser storage was unavailable. A persisted
+    // document that disappears before publication may have been reset in another tab.
+    this.pending = this.local() ? {} : { fallback: saved };
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 300);
   }
@@ -58,26 +130,28 @@ export class OptionSettingsSync {
   public flush(): Promise<void> {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
-    const document = this.pending;
+    const pending = this.pending;
     this.pending = undefined;
     const generation = this.generation;
-    if (document)
+    if (pending)
       void this.enqueue(async () => {
         if (generation !== this.generation || this.resetting) return;
-        if (!(await this.retryReset())) return;
-        const outgoing = this.local() ?? document;
-        const stored = await this.request('PUT', outgoing);
-        if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), outgoing)) {
-          this.apply(stored);
-        }
+        const reset = this.resetPending();
+        if (!(await this.retryReset(reset)) || generation !== this.generation || this.resetting) return;
+        const local = this.local();
+        if (reset && (!local || local.updatedAt <= reset.updatedAt)) return;
+        const outgoing = local ?? pending.fallback;
+        if (outgoing) await this.publish(outgoing);
       });
     return this.queue;
   }
 
   /** Reconciles before constructing the UI. A request never overwrites an edit made while it was in flight. */
   public async reconcile(): Promise<void> {
+    if (currentLibraryOwner() === UNVERIFIED_OWNER || currentLibraryOwner() === LOCAL_OWNER) return;
     await this.enqueue(async () => {
-      if (this.resetting || !(await this.retryReset())) return;
+      if (this.resetting) return;
+      if (!(await this.retryReset()) || this.resetting) return;
       let local = this.local();
       if (!local && hasLegacyOptionSettings(this.storage)) {
         local = optionSettingsFromLegacy(this.storage, this.nextTimestamp(this.now()));
@@ -87,6 +161,7 @@ export class OptionSettingsSync {
       let response: Response;
       try {
         response = await this.doFetch(PLAYER_SETTINGS_PATH, {
+          headers: this.ownerHeaders(),
           credentials: 'same-origin',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
@@ -94,12 +169,13 @@ export class OptionSettingsSync {
         const remote = response.status === 204 ? undefined : parseOptionSettingsDocument(await response.text());
         if (remote) this.clock = Math.max(this.clock, remote.updatedAt);
         if (generation !== this.generation || this.resetting || !sameDocument(this.local(), local)) return;
-        if (remote && (!local || remote.updatedAt > local.updatedAt)) this.apply(remote);
+        if (remote?.deleted && this.base() && remote.updatedAt !== this.base()?.updatedAt) this.apply(remote);
+        else if (remote && local && !remote.deleted && this.libraryEditsPending && this.base()) {
+          await this.publish(local);
+        } else if (remote && (!local || remote.updatedAt > local.updatedAt)) this.apply(remote);
         else if (local && (!remote || local.updatedAt > remote.updatedAt)) {
-          const stored = await this.request('PUT', local);
-          if (stored && generation === this.generation && !this.resetting && sameDocument(this.local(), local))
-            this.apply(stored);
-        }
+          await this.publish(local);
+        } else if (remote) this.acknowledge(remote);
       } catch {
         // Offline: the immediate local copy remains authoritative for this visit.
       }
@@ -120,8 +196,9 @@ export class OptionSettingsSync {
     this.timer = undefined;
     this.pending = undefined;
     clearPlayerSettings(this.storage);
+    if (currentLibraryOwner() === LOCAL_OWNER) return;
     try {
-      this.storage?.setItem(RESET_PENDING_KEY, JSON.stringify(reset));
+      this.storage?.setItem(libraryKey(RESET_PENDING_KEY), JSON.stringify(reset));
     } catch {
       // Blocked storage cannot retain a retry marker, but still resets the current visit.
     }
@@ -130,13 +207,96 @@ export class OptionSettingsSync {
     });
   }
 
+  private base(): OptionSettingsDocument | undefined {
+    if (!currentLibraryOwner()?.startsWith('account-')) return undefined;
+    try {
+      return parseOptionSettingsDocument(this.storage?.getItem(libraryKey(BASE_KEY)));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private acknowledge(document: OptionSettingsDocument): void {
+    if (!currentLibraryOwner()?.startsWith('account-')) return;
+    try {
+      this.storage?.setItem(
+        libraryKey(BASE_KEY),
+        JSON.stringify({
+          ...document,
+          settings: {
+            favorites: document.settings.favorites,
+            folderOnlySourceURLs: document.settings.folderOnlySourceURLs,
+            externalSources: document.settings.externalSources ?? [],
+            bemuseServerURLs: document.settings.bemuseServerURLs,
+            courseTableURLs: document.settings.courseTableURLs,
+            removedDefaultCourseTableURLs: document.settings.removedDefaultCourseTableURLs,
+          },
+        }),
+      );
+    } catch {
+      /* Blocked storage cannot retain a checkpoint. */
+    }
+  }
+
+  public get favoritesPending(): boolean {
+    if (!currentLibraryOwner()?.startsWith('account-')) return false;
+    return (
+      JSON.stringify(this.local()?.settings.favorites ?? emptyFavorites) !==
+      JSON.stringify(this.base()?.settings.favorites ?? emptyFavorites)
+    );
+  }
+
+  private get libraryEditsPending(): boolean {
+    return this.favoritesPending || this.sourcesPending;
+  }
+
+  private readonly sourceListeners = new Set<(pending: boolean) => void>();
+
+  public onSourceSyncChange(listener: (pending: boolean) => void): () => void {
+    this.sourceListeners.add(listener);
+    return () => this.sourceListeners.delete(listener);
+  }
+
+  public get folderOnlySourceURLs(): readonly string[] {
+    return this.local()?.settings.folderOnlySourceURLs ?? [];
+  }
+
+  public get sourcesPending(): boolean {
+    const base = this.base()?.settings;
+    const local = this.local()?.settings;
+    // Older checkpoints only tracked favorites.
+    return !!base?.externalSources && !!local && JSON.stringify(sources(local, base)) !== JSON.stringify(sources(base));
+  }
+
+  public retryLibraryEdits(): Promise<void> {
+    if (this.pending) return this.flush();
+    const reset = this.resetPending();
+    if (reset && !this.resetting) {
+      // Boot may also have been offline. Recheck inside the queue so repeated online
+      // events cannot send the same reset again after it has been acknowledged.
+      return this.enqueue(async () => {
+        if (this.resetting || !sameDocument(this.resetPending(), reset)) return;
+        if (!(await this.retryReset(reset)) || this.resetting) return;
+        const local = this.local();
+        if (local && local.updatedAt > reset.updatedAt) await this.publish(local);
+      });
+    }
+    if (!this.resetting && this.libraryEditsPending) this.pending = {};
+    return this.flush();
+  }
+
+  private ownerHeaders(): Record<string, string> {
+    const owner = currentLibraryOwner();
+    return owner ? { 'be-music-library-owner': owner } : {};
+  }
+
   private local(): OptionSettingsDocument | undefined {
     return readStoredOptionSettings(this.storage);
   }
 
   private resetPending(): OptionSettingsDocument | undefined {
     try {
-      const document = parseOptionSettingsDocument(this.storage?.getItem(RESET_PENDING_KEY));
+      const document = parseOptionSettingsDocument(this.storage?.getItem(libraryKey(RESET_PENDING_KEY)));
       return document?.deleted ? document : undefined;
     } catch {
       return undefined;
@@ -154,9 +314,16 @@ export class OptionSettingsSync {
   }
 
   private enqueue(operation: () => Promise<void>): Promise<void> {
-    this.queue = this.queue.then(operation).catch(() => {
-      /* A failed request must not block later local edits or reset. */
-    });
+    this.queue = this.queue
+      .then(operation)
+      .finally(() => {
+        if (!this.sourceListeners.size) return;
+        const pending = this.sourcesPending;
+        for (const listener of this.sourceListeners) listener(pending);
+      })
+      .catch(() => {
+        /* A failed request must not block later local edits or reset. */
+      });
     return this.queue;
   }
 
@@ -164,12 +331,16 @@ export class OptionSettingsSync {
     this.clock = Math.max(this.clock, document.updatedAt);
     if (document.deleted) clearPlayerSettings(this.storage);
     else writeOptionSettings(document, this.storage);
+    this.acknowledge(document);
   }
 
   private async retryReset(document = this.resetPending()): Promise<boolean> {
     if (!document) return true;
     const stored = await this.request('DELETE', document);
-    if (!stored?.deleted) return false;
+    // A different tab may have reset again while the request was in flight.
+    // Do not revive a queued save or advance the checkpoint past that reset.
+    if (!stored?.deleted || !sameDocument(this.resetPending(), document)) return false;
+    this.acknowledge(stored);
     const local = this.local();
     if (local && local.updatedAt > document.updatedAt) {
       // Edits made after an offline reset must remain causally newer than the acknowledged remote reset.
@@ -177,26 +348,108 @@ export class OptionSettingsSync {
     }
     try {
       // A newer reset from another tab still needs its own acknowledgement.
-      if (sameDocument(this.resetPending(), document)) this.storage?.removeItem(RESET_PENDING_KEY);
+      if (sameDocument(this.resetPending(), document)) this.storage?.removeItem(libraryKey(RESET_PENDING_KEY));
     } catch {
       /* Retry again next visit if storage is blocked. */
     }
     return true;
   }
 
+  private async publish(outgoing: OptionSettingsDocument): Promise<void> {
+    const generation = this.generation;
+    const base = this.base();
+    const stored = await this.request('PUT', outgoing, base);
+    if (!stored || generation !== this.generation || this.resetting) return;
+    const current = this.local();
+    if (sameDocument(current, outgoing)) {
+      this.apply(stored);
+      return;
+    }
+    if (
+      !currentLibraryOwner()?.startsWith('account-') ||
+      stored.deleted ||
+      !current ||
+      current.deleted ||
+      current.updatedAt <= outgoing.updatedAt ||
+      !sameDocument(base, this.base())
+    )
+      return;
+
+    // A second edit can undo the first while its PUT is in flight. Compare it against
+    // the accepted write, including any other browser's changes from a conflict retry.
+    if (!sameDocument(stored, outgoing)) {
+      const favorites = mergeFavoriteEdits(
+        outgoing.settings.favorites ?? emptyFavorites,
+        current.settings.favorites ?? outgoing.settings.favorites ?? emptyFavorites,
+        stored.settings.favorites ?? emptyFavorites,
+      );
+      const edits = mergeSourceEdits(outgoing.settings, current.settings, stored.settings);
+      writeOptionSettings(
+        {
+          ...current,
+          updatedAt: this.nextTimestamp(stored.updatedAt + 1),
+          settings: { ...current.settings, ...edits, favorites },
+        },
+        this.storage,
+      );
+    }
+    this.acknowledge(stored);
+  }
+
   private async request(
     method: 'PUT' | 'DELETE',
     document: OptionSettingsDocument,
+    base = this.base(),
+    retry = true,
   ): Promise<OptionSettingsDocument | undefined> {
+    if (currentLibraryOwner() === UNVERIFIED_OWNER || currentLibraryOwner() === LOCAL_OWNER) return undefined;
     try {
+      const owner = currentLibraryOwner();
+      const conditional = method === 'PUT' && owner?.startsWith('account-');
       const response = await this.doFetch(PLAYER_SETTINGS_PATH, {
         method,
         credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...this.ownerHeaders(),
+          ...(conditional ? { 'be-music-settings-base': String(base?.updatedAt ?? -1) } : {}),
+        },
         body: JSON.stringify(document),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         keepalive: true,
       });
+      if (owner !== currentLibraryOwner()) return undefined;
+      if (conditional && response.status === 409 && retry && !this.resetting) {
+        const read = await this.doFetch(PLAYER_SETTINGS_PATH, {
+          headers: this.ownerHeaders(),
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (!read.ok) return undefined;
+        const remote = parseOptionSettingsDocument(await read.text());
+        if (!remote || owner !== currentLibraryOwner() || this.resetting) return undefined;
+        if (remote.deleted) return remote;
+        const favorites = mergeFavoriteEdits(
+          base?.settings.favorites ?? emptyFavorites,
+          document.settings.favorites ?? base?.settings.favorites ?? emptyFavorites,
+          remote.settings.favorites ?? emptyFavorites,
+        );
+        const settings = remote.updatedAt >= document.updatedAt ? remote.settings : document.settings;
+        const edits = base?.settings.externalSources
+          ? mergeSourceEdits(base.settings, document.settings, remote.settings)
+          : {};
+        return this.request(
+          'PUT',
+          {
+            version: 0,
+            updatedAt: this.nextTimestamp(remote.updatedAt + 1),
+            settings: { ...settings, ...edits, favorites },
+          },
+          remote,
+          false,
+        );
+      }
       if (!response.ok) return undefined;
       const stored = parseOptionSettingsDocument(await response.text());
       if (stored) this.clock = Math.max(this.clock, stored.updatedAt);

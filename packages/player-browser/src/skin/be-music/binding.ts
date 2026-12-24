@@ -7,9 +7,11 @@ import {
   resolveStageOrientation,
   wideStage,
 } from '@be-music/player-skin-sdk';
+import { countFolderLamps, type LibraryFolder } from '@be-music/player-scene-model';
 import { logger } from '../../logger.ts';
 import { PIXI_HOST_TARGET, rendersOnPixiHost, type PixiHostTarget } from '../../skins/pixi-kit/host-render.ts';
 import { resolveHoldTops } from './hold-top.ts';
+import type { BeMusicFolderLamps } from '@be-music/player-skin-sdk';
 import type {
   BeMusicBGAFrame,
   BeMusicBomb,
@@ -54,6 +56,7 @@ const NO_SONG_IMAGE: BeMusicChartImageLookup = () => undefined;
 /** Hosts that keep no play records report every song as never played. */
 const NO_SONG_RECORD = (): BeMusicChartBestRecord | undefined => undefined;
 const NO_COURSE_RECORD = (): BeMusicCourseBestRecord | undefined => undefined;
+const NO_SCOREBOARD = (): undefined => undefined;
 const NO_DAN_RANKS = (): readonly BeMusicDanRank[] => [];
 
 /**
@@ -455,6 +458,8 @@ export type BeMusicSelectSceneFrame = Omit<
   | 'pointer'
   | 'chartBestRecord'
   | 'courseBestRecord'
+  | 'chartScoreboard'
+  | 'folderLamps'
   | 'danRanks'
   | 'chartImage'
   | 'settings'
@@ -477,8 +482,12 @@ export class BeMusicSelectBinding {
   private settings: BeMusicSkinSettingValues;
   private readonly chartBestRecord: BeMusicSelectFrame['chartBestRecord'];
   private readonly courseBestRecord: NonNullable<BeMusicSelectFrame['courseBestRecord']>;
+  private readonly chartScoreboard: NonNullable<BeMusicSelectFrame['chartScoreboard']>;
   private readonly danRanks: () => readonly BeMusicDanRank[];
   private readonly chartImage: BeMusicChartImageLookup;
+  /** `frame.folderLamps` of this revision, by folder. */
+  private lampCounts = new WeakMap<LibraryFolder, BeMusicFolderLamps | undefined>();
+  private lampCountsRevision = 0;
   /** `frame.listScroll`: how far the list is pulled past its resting place, in design pixels (see `setListScroll`). */
   private listScroll = 0;
   /** The pointer in design pixels, replaced (not mutated) when it moves so a skin may keep last frame's. */
@@ -493,7 +502,7 @@ export class BeMusicSelectBinding {
 
   /**
    * `resolveChartBestRecord` looks up the player's best record on a song for `frame.chartBestRecord`; without one every song
-   * reads as never played; `resolveCourseBestRecord` does the same for a course bar (`frame.courseBestRecord`), and `resolveDanRanks` gives the player's dan ranks (`frame.danRanks`, none without it). `chartImage` resolves song images for `frame.chartImage` (call {@link invalidate} when one
+   * reads as never played; `resolveCourseBestRecord` does the same for a course bar (`frame.courseBestRecord`), `resolveChartScoreboard` what the Scoreboard knows of a chart (`frame.chartScoreboard`), and `resolveDanRanks` gives the player's dan ranks (`frame.danRanks`, none without it). `chartImage` resolves song images for `frame.chartImage` (call {@link invalidate} when one
    * arrives); without one every image reads as unavailable. `settings` are the player's stored values for the skin's
    * settings; without them the skin draws with its defaults.
    * `renderer` is the player's Pixi renderer: a Pixi-kit skin draws through it.
@@ -503,6 +512,7 @@ export class BeMusicSelectBinding {
     options: {
       resolveChartBestRecord?: BeMusicSelectFrame['chartBestRecord'];
       resolveCourseBestRecord?: BeMusicSelectFrame['courseBestRecord'];
+      resolveChartScoreboard?: BeMusicSelectFrame['chartScoreboard'];
       resolveDanRanks?: () => readonly BeMusicDanRank[];
       chartImage?: BeMusicChartImageLookup;
       settings?: BeMusicStoredSkinSettings;
@@ -514,6 +524,7 @@ export class BeMusicSelectBinding {
     this.outroMs = skin.select.outroMs ?? 0;
     this.chartBestRecord = options.resolveChartBestRecord ?? NO_SONG_RECORD;
     this.courseBestRecord = options.resolveCourseBestRecord ?? NO_COURSE_RECORD;
+    this.chartScoreboard = options.resolveChartScoreboard ?? NO_SCOREBOARD;
     this.danRanks = options.resolveDanRanks ?? NO_DAN_RANKS;
     this.chartImage = options.chartImage ?? NO_SONG_IMAGE;
     this.settings = resolveBeMusicSkinSettings(skin, options.settings);
@@ -561,6 +572,20 @@ export class BeMusicSelectBinding {
     this.listScroll = value;
   }
 
+  private readonly folderLamps = (folder: LibraryFolder): BeMusicFolderLamps | undefined => {
+    if (this.lampCountsRevision !== this.revision) {
+      this.lampCounts = new WeakMap();
+      this.lampCountsRevision = this.revision;
+    }
+    if (!this.lampCounts.has(folder)) {
+      this.lampCounts.set(
+        folder,
+        countFolderLamps(folder, (chart) => this.chartBestRecord(chart)?.lamp),
+      );
+    }
+    return this.lampCounts.get(folder);
+  };
+
   /** Draws the skin with the latest state, the current time, and what is playing. */
   tick(
     nowMs: number,
@@ -585,6 +610,8 @@ export class BeMusicSelectBinding {
       pointer,
       chartBestRecord: this.chartBestRecord,
       courseBestRecord: this.courseBestRecord,
+      chartScoreboard: this.chartScoreboard,
+      folderLamps: this.folderLamps,
       danRanks: this.danRanks(),
       chartImage: this.chartImage,
       settings: this.settings,

@@ -15,6 +15,8 @@ export type {
   LibraryCourseStage,
   LibraryEntry,
   LibraryFolder,
+  LibraryFolderCount,
+  FolderLampCounts as BeMusicFolderLamps,
 } from '@be-music/player-scene-model';
 
 /** Chart artwork a host can hand a skin: loading, banner, background, or pre-play title image. */
@@ -33,6 +35,25 @@ export type BeMusicClearLamp = ClearLamp;
  * keeps it by.
  */
 export type BeMusicChartBestRecord = BestRecord;
+
+/**
+ * What the Be-Music Scoreboard knows of a chart under the judge ruleset the host plays on: how many players have a
+ * record on it and cleared it, where the player ranks, and one opponent to compare with.
+ */
+export interface BeMusicChartScoreboard {
+  /** Players with a ranked record on the chart. */
+  players: number;
+  /** Those of {@link players} who cleared it. */
+  clearedPlayers: number;
+  /** The player's place among {@link players}, absent without a ranked record of theirs or without an account. */
+  myRank?: number;
+  /** The rival the host compares the player with on this chart, absent when none has a record on it. */
+  rival?: {
+    name: string;
+    exScore: number;
+    lamp: BeMusicClearLamp;
+  };
+}
 
 /**
  * The player's best record on a course, as a host keeps it: the course's best lamp, EX score, max combo and BP over its

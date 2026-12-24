@@ -1138,6 +1138,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.resolveChartGaugeType({ gameLevel: 'DANGER', extra: 'HARD' }, '____');
     },
   });
+  define('player-engine.ruleset.resolveGaugeClearPercent', {
+    run() {
+      rulesetAPI.resolveGaugeClearPercent('beatoraja', 'NORMAL', '7K');
+    },
+  });
   define('player-engine.ruleset.isQualifiedOptionName', {
     run() {
       rulesetAPI.isQualifiedOptionName('S-RANDOM');
@@ -1439,6 +1444,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.ruleset.resolve____RankIndexFromScore', {
     run: () => {
       rulesetAPI.resolve____RankIndexFromScore({ total: 1000, exScore: 1650 });
+    },
+  });
+  define('player-engine.ruleset.resolveNext____Rank', {
+    run: () => {
+      rulesetAPI.resolveNext____Rank(1650, 1000);
     },
   });
   define('player-engine.ruleset.resolve____RankLabel', {

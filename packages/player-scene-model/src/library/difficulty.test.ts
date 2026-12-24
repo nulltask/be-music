@@ -15,6 +15,14 @@ describe('resolveLibraryChartDifficulty', () => {
     expect(resolveLibraryChartDifficulty(chart)).toEqual({ value: 3, basis: 'names' });
   });
 
+  test('estimates again once the entry takes another parsed chart', () => {
+    const chart = makeChart('song', 'pack');
+    chart.chart.metadata.subtitle = '[HYPER]';
+    expect(resolveLibraryChartDifficultyValue(chart)).toBe(3);
+    chart.chart = { ...chart.chart, metadata: { ...chart.chart.metadata, subtitle: '[ANOTHER]' } };
+    expect(resolveLibraryChartDifficultyValue(chart)).toBe(4);
+  });
+
   test('falls back to the note count when the names give none', () => {
     expect(resolveLibraryChartDifficulty(makeChart('song', 'pack', { totalNotes: 1500 }))).toEqual({
       value: 4,

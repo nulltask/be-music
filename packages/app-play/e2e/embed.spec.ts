@@ -441,6 +441,8 @@ test('missing course files and missing stage charts show an error instead of pla
 test('a play shows how much has loaded until its samples are in', async ({ page }, info) => {
   // Hold the samples back, as a large track or a slow download does.
   await page.addInitScript(() => {
+    // Called below on the context it was taken from.
+    // eslint-disable-next-line typescript/unbound-method
     const decode = BaseAudioContext.prototype.decodeAudioData;
     const held = new Promise<void>((resolve) => Object.assign(window, { releaseSamples: resolve }));
     BaseAudioContext.prototype.decodeAudioData = async function (...args) {

@@ -61,13 +61,13 @@ describe('loadScoreboardAccount', () => {
   test('reads /api/v0/me, and reports no account without a session or a server', async () => {
     const account = { handle: 'h', displayName: 'D', anonymous: false, passkeys: 1 };
     const requested: string[] = [];
-    const ok = (async (input: RequestInfo | URL) => {
+    const ok = (async (input: string | URL) => {
       requested.push(String(input));
       return String(input).endsWith('/get-session')
         ? new Response(JSON.stringify({ user: { id: 'u' } }))
         : new Response(JSON.stringify(account));
     }) as typeof fetch;
-    const signedOut = (async (input: RequestInfo | URL) => {
+    const signedOut = (async (input: string | URL) => {
       requested.push(String(input));
       return new Response('null');
     }) as typeof fetch;
@@ -84,9 +84,14 @@ describe('loadScoreboardAccount', () => {
 
   test('says when a silent sign-in would pick up a sign-in on another host', async () => {
     const hinted = (async () => new Response('null', { headers: { 'be-music-sign-in': 'available' } })) as typeof fetch;
-    expect(await readScoreboardAccount(hinted)).toEqual({ account: undefined, reached: true, silentSignIn: true });
+    expect(await readScoreboardAccount(hinted)).toEqual({
+      account: undefined,
+      reached: true,
+      owner: 'guest',
+      silentSignIn: true,
+    });
     const plain = (async () => new Response('null')) as typeof fetch;
-    expect(await readScoreboardAccount(plain)).toEqual({ account: undefined, reached: true });
+    expect(await readScoreboardAccount(plain)).toEqual({ account: undefined, reached: true, owner: 'guest' });
     expect(silentSignInPath('/?music=a#x')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2F%3Fmusic%3Da%23x');
   });
 });
@@ -198,13 +203,17 @@ describe('readScoreboardAccount', () => {
   test('tells a signed-out answer from a Scoreboard that did not answer', async () => {
     const account = { handle: 'h', displayName: 'D', anonymous: true, passkeys: 0 };
     const respond = (session: Response, me?: Response) =>
-      (async (input: RequestInfo | URL) =>
+      (async (input: string | URL) =>
         String(input).endsWith('/get-session') ? session : (me ?? new Response('null'))) as typeof fetch;
     expect(await readScoreboardAccount(respond(new Response('{}'), new Response(JSON.stringify(account))))).toEqual({
       account,
       reached: true,
     });
-    expect(await readScoreboardAccount(respond(new Response('null')))).toEqual({ account: undefined, reached: true });
+    expect(await readScoreboardAccount(respond(new Response('null')))).toEqual({
+      account: undefined,
+      reached: true,
+      owner: 'guest',
+    });
     expect(await readScoreboardAccount(respond(new Response('{}'), new Response('', { status: 401 })))).toEqual({
       account: undefined,
       reached: true,

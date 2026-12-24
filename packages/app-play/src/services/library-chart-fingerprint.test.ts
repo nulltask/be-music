@@ -2,7 +2,11 @@ import { computeChartFingerprint } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { libraryChartFingerprint, seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
+import {
+  libraryChartFingerprint,
+  rowChartFingerprint,
+  seedPlaceholderChartFingerprint,
+} from './library-chart-fingerprint.ts';
 
 describe('libraryChartFingerprint', () => {
   test('fingerprints a read chart from its content and path', () => {
@@ -31,5 +35,18 @@ describe('libraryChartFingerprint', () => {
     const read = parseBMS('#BPM 150\n#00111:01010101\n');
     Object.assign(entry, { chart: read });
     expect(libraryChartFingerprint(entry)).toBe(computeChartFingerprint(read, { chartPath: entry.chartPath }));
+  });
+});
+
+describe('rowChartFingerprint', () => {
+  test('names no chart for a row standing for one nobody has, unless its catalog names it', () => {
+    const chart = createEmptyJSON('bms');
+    const row = { chart, chartPath: 'a.bms' };
+    expect(rowChartFingerprint({ ...row, availability: 'looking' })).toBeUndefined();
+    expect(rowChartFingerprint({ ...row, availability: 'unavailable' })).toBeUndefined();
+    expect(rowChartFingerprint(row)).toBe(libraryChartFingerprint(row));
+    seedPlaceholderChartFingerprint(chart, 'bmfp0:catalog');
+    expect(rowChartFingerprint({ ...row, availability: 'unavailable' })).toBe('bmfp0:catalog');
+    expect(rowChartFingerprint({ ...row, availability: 'trial' })).toBe('bmfp0:catalog');
   });
 });

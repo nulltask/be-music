@@ -10,6 +10,8 @@ export function autoPlay(json: BeMusicJSON, options: PlayerOptions = {}): Promis
   return runAutoPlay(json, {
     createAudioSession: createNodeAudioSession,
     loadAudioSampleDurations: loadNodeAudioSampleDurations,
+    // The play's log goes to stdout unless a test reads it.
+    writeOutput: () => undefined,
     ...options,
   });
 }
@@ -17,6 +19,8 @@ export function manualPlay(json: BeMusicJSON, options: PlayerOptions = {}): Prom
   return runManualPlay(json, {
     createAudioSession: createNodeAudioSession,
     loadAudioSampleDurations: loadNodeAudioSampleDurations,
+    // The play's log goes to stdout unless a test reads it.
+    writeOutput: () => undefined,
     ...options,
   });
 }

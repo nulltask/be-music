@@ -7,12 +7,13 @@ import {
   PLAYER_RELEASE_CAPABILITIES,
   playerReleaseCapabilities,
   readRegistryReleaseFiles,
+  readRegistryReleaseSummary,
   registryReleaseFolder,
   releaseFingerprintMismatches,
   verifyReleaseFileBytes,
 } from './registry-releases.ts';
 
-const MANIFEST_URL = 'https://registry.example/v0/releases/r/manifest.json';
+const MANIFEST_URL = 'https://registry.example.com/v0/releases/r/manifest.json';
 const encode = (text: string) => new TextEncoder().encode(text);
 const CHART = encode('#TITLE Example\n#WAV01 kick.wav\n');
 const KICK = encode('RIFF-kick');
@@ -30,7 +31,7 @@ function manifest(): BMSReleaseManifestV0 {
   const chartId = '018bcfe5-6800-7000-8000-000000000001';
   return {
     schemaVersion: '0.0.0',
-    issuer: 'https://registry.example',
+    issuer: 'https://registry.example.com',
     distributionId: '018bcfe5-6800-7000-8000-000000000002',
     trackId: '018bcfe5-6800-7000-8000-000000000003',
     releaseId: '018bcfe5-6800-7000-8000-0000000000aa',
@@ -111,10 +112,10 @@ function fakeRegistry(
 ) {
   const routes: Record<string, Uint8Array> = {
     [MANIFEST_URL]: encode(JSON.stringify(document)),
-    'https://registry.example/v0/releases/r/files/chart': CHART,
-    'https://registry.example/v0/releases/r/files/kick': KICK,
-    'https://registry.example/v0/releases/r/files/snare': SNARE,
-    'https://registry.example/v0/releases/r/bundles/audio': BUNDLE,
+    'https://registry.example.com/v0/releases/r/files/chart': CHART,
+    'https://registry.example.com/v0/releases/r/files/kick': KICK,
+    'https://registry.example.com/v0/releases/r/files/snare': SNARE,
+    'https://registry.example.com/v0/releases/r/bundles/audio': BUNDLE,
     ...options.overrides,
   };
   const requested: string[] = [];
@@ -166,6 +167,49 @@ describe('BundleReader', () => {
 });
 
 describe('readRegistryReleaseFiles', () => {
+  test.each(['http://example.com/data', 'https://127.0.0.1/file', 'https://cdn.example.com/blob?access_token=private'])(
+    'refuses an invalid URL before a release or proxy request for %s',
+    async (url) => {
+      const registry = fakeRegistry(manifest());
+      const options = { fetch: registry.fetch, pageHref: 'https://play.be-music.app/' };
+      await expect(readRegistryReleaseFiles(url, options)).rejects.toMatchObject({ kind: 'invalid' });
+      await expect(readRegistryReleaseSummary(url, options)).rejects.toMatchObject({ kind: 'invalid' });
+      expect(registry.requested).toEqual([]);
+    },
+  );
+
+  test('validates resolved bundle URLs before requesting even the chart', async () => {
+    const document = manifest();
+    document.profiles[1]!.bundles![0]!.blob.url = 'https://127.0.0.1/audio';
+    const registry = fakeRegistry(document);
+    await expect(
+      readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL }),
+    ).rejects.toMatchObject({ kind: 'invalid' });
+    expect(registry.requested).toEqual([MANIFEST_URL]);
+  });
+
+  test('stops oversized manifests before parsing, proxy retry or chart requests', async () => {
+    for (const read of [readRegistryReleaseSummary, readRegistryReleaseFiles]) {
+      const fetch = vi.fn(
+        async () => new Response('{}', { headers: { 'content-length': String(8 * 1024 * 1024 + 1) } }),
+      );
+      await expect(read(MANIFEST_URL, { fetch, pageHref: 'https://play.be-music.app/' })).rejects.toThrow(
+        /larger than/,
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test('keeps credentials and the referrer out of manifest, chart and deferred asset requests', async () => {
+    const registry = fakeRegistry(manifest());
+    const fetch = vi.fn(registry.fetch);
+    const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch, capabilities: ALL });
+    await bytesOf(release.files[1]!);
+    expect(fetch.mock.calls).toHaveLength(3);
+    for (const [, init] of fetch.mock.calls)
+      expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
+  });
+
   test('lists the optimized profile and fetches a bundle whole, once for all of its slices', async () => {
     const registry = fakeRegistry(manifest());
     const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL });
@@ -179,11 +223,11 @@ describe('readRegistryReleaseFiles', () => {
     expect(release.chartFingerprints).toEqual(new Map([[`${release.folder}/song/7key.bms`, FINGERPRINT]]));
     expect(release.skipped).toEqual([]);
     // Assets are fetched only as the library opens them.
-    expect(registry.requested).toEqual([MANIFEST_URL, 'https://registry.example/v0/releases/r/files/chart']);
+    expect(registry.requested).toEqual([MANIFEST_URL, 'https://registry.example.com/v0/releases/r/files/chart']);
     const [kick, snare] = await Promise.all([bytesOf(release.files[1]!), bytesOf(release.files[2]!)]);
     expect(kick).toEqual(KICK);
     expect(snare).toEqual(SNARE);
-    expect(registry.requested.slice(2)).toEqual(['https://registry.example/v0/releases/r/bundles/audio']);
+    expect(registry.requested.slice(2)).toEqual(['https://registry.example.com/v0/releases/r/bundles/audio']);
   });
 
   test('lists a .bmd chart’s SoundFont at the path the chart names, with the bytes the profile delivers', async () => {
@@ -216,8 +260,8 @@ describe('readRegistryReleaseFiles', () => {
     ];
     const registry = fakeRegistry(sample, {
       overrides: {
-        'https://registry.example/v0/releases/r/files/chart': chartBytes,
-        'https://registry.example/v0/releases/r/files/sfe': sfe,
+        'https://registry.example.com/v0/releases/r/files/chart': chartBytes,
+        'https://registry.example.com/v0/releases/r/files/sfe': sfe,
       },
     });
     const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL });
@@ -252,7 +296,7 @@ describe('readRegistryReleaseFiles', () => {
     const body = new Uint8Array(128);
     body.set(BUNDLE);
     document.profiles[1]!.bundles![0]!.blob = descriptor(body, 'bundles/audio', 'application/octet-stream');
-    const bundleURL = 'https://registry.example/v0/releases/r/bundles/audio';
+    const bundleURL = 'https://registry.example.com/v0/releases/r/bundles/audio';
     const registry = fakeRegistry(document, { overrides: { [bundleURL]: body }, ignoreRange });
     const release = await readRegistryReleaseFiles(MANIFEST_URL, {
       fetch: registry.fetch,
@@ -278,7 +322,7 @@ describe('readRegistryReleaseFiles', () => {
 
   test('asks the Registry first even when its origin was learned to need the proxy', async () => {
     const registry = fakeRegistry(manifest());
-    localStorageStub?.setItem('be-music.bemuse-proxied-origins', JSON.stringify(['https://registry.example']));
+    localStorageStub?.setItem('be-music.bemuse-proxied-origins', JSON.stringify(['https://registry.example.com']));
     await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, pageHref: 'https://play.example/' });
     expect(registry.requested[0]).toBe(MANIFEST_URL);
   });
@@ -296,8 +340,8 @@ describe('readRegistryReleaseFiles', () => {
   test('leaves out a chart whose bytes do not match and refuses an asset that does not', async () => {
     const registry = fakeRegistry(manifest(), {
       overrides: {
-        'https://registry.example/v0/releases/r/files/chart': encode('#TITLE Other\n#WAV01 kick.wav\n'),
-        'https://registry.example/v0/releases/r/bundles/audio': new Uint8Array([...KICK, ...encode('RIFF-SNARE')]),
+        'https://registry.example.com/v0/releases/r/files/chart': encode('#TITLE Other\n#WAV01 kick.wav\n'),
+        'https://registry.example.com/v0/releases/r/bundles/audio': new Uint8Array([...KICK, ...encode('RIFF-SNARE')]),
       },
     });
     const release = await readRegistryReleaseFiles(MANIFEST_URL, { fetch: registry.fetch, capabilities: ALL });
@@ -306,6 +350,21 @@ describe('readRegistryReleaseFiles', () => {
     ]);
     expect(release.files.map((file) => file.name)).toEqual(['kick.wav', 'snare.wav']);
     await expect(bytesOf(release.files[1]!)).rejects.toThrow('SHA-256 does not match');
+  });
+
+  test('requires web playback rights even when original downloads are allowed', async () => {
+    const release = manifest();
+    const server = fakeRegistry({
+      ...release,
+      rights: { ...release.rights, webPlayback: false, originalDownload: true },
+    });
+    await expect(readRegistryReleaseSummary(MANIFEST_URL, { fetch: server.fetch })).rejects.toMatchObject({
+      kind: 'taken-down',
+    });
+    await expect(
+      readRegistryReleaseFiles(MANIFEST_URL, { fetch: server.fetch, capabilities: ALL }),
+    ).rejects.toMatchObject({ kind: 'taken-down' });
+    expect(server.requested).toEqual([MANIFEST_URL, MANIFEST_URL]);
   });
 
   test('says why a manifest is refused', async () => {
