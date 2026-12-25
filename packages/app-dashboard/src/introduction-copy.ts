@@ -13,6 +13,12 @@ export interface ServiceCopy {
   screenshotAlt: string;
 }
 
+/** What the Registry offers to one group of its users. */
+export interface RegistryAudience {
+  heading: string;
+  items: readonly Item[];
+}
+
 export interface IntroductionCopy {
   title: string;
   description: string;
@@ -25,8 +31,10 @@ export interface IntroductionCopy {
   services: {
     play: ServiceCopy;
     scoreboard: ServiceCopy;
-    /** `items` are the steps of publishing, in order. */
-    registry: ServiceCopy & { also: string };
+    /** The two audiences stand side by side, so both have the same number of items. */
+    registry: Omit<ServiceCopy, 'items'> & {
+      audiences: readonly [players: RegistryAudience, authors: RegistryAudience];
+    };
   };
   common: readonly [account: Item, source: Item];
   sourceLink: string;
@@ -52,28 +60,28 @@ const ja: IntroductionCopy = {
         'Be-Music Play のプレイ画面。左にスクラッチと 7 鍵のレーン、中央にスコアグラフ、右に曲名と判定の内訳が並ぶ。',
       items: [
         {
-          title: 'フォルダや ZIP のまま読み込む',
-          text: 'BMS、BME、BML、PMS、bmson に対応しています。ファイルはブラウザの中だけで処理し、サーバーには送りません。',
+          title: '手元の譜面をそのまま読み込む',
+          text: 'BMS、BME、BML、PMS、bmson のフォルダや ZIP を開けます。ファイルはサーバーに送りません。',
         },
         {
-          title: '5 鍵から 48 鍵まで',
+          title: '譜面がなくても始められる',
+          text: 'Registry で公開されている楽曲を、選曲画面から探してそのまま遊べます。',
+        },
+        {
+          title: '5 鍵から 48 鍵、PC からスマートフォンまで',
           text: '5、7、9、10、14、24、48 鍵の譜面を、キーボード、コントローラー、タッチ操作で遊べます。',
         },
         {
-          title: 'スマートフォンとタブレット',
-          text: '縦画面用のレイアウトがあります。ホーム画面に追加すると、アプリとして開けます。',
+          title: 'LR2・beatoraja の環境を持ち込む',
+          text: 'スキンとコースファイルを読み込めます。判定ルールとゲージも、それぞれのものを選べます。',
         },
         {
-          title: 'LR2・beatoraja のスキン',
-          text: '配布されているスキンを読み込めます。内蔵スキンも用意しています。',
+          title: '苦手な小節をくり返し練習',
+          text: '譜面を見ながら小節を選び、その範囲だけをくり返し遊べます。テンポを落とすこともできます。',
         },
         {
-          title: '3 つの判定ルール',
-          text: 'LR2、beatoraja、名前を言ってはいけないあのゲームから選べます。ゲージは判定ルールとは別に選べます。',
-        },
-        {
-          title: 'リプレイと録画',
-          text: 'プレイをリプレイに残して見返せます。MP4 か WebM の動画に録画することもできます。',
+          title: 'ゴーストと競う',
+          text: '自己ベストやライバル、Scoreboard 1\u00a0位のリプレイを相手に遊べます。',
         },
       ],
     },
@@ -85,46 +93,75 @@ const ja: IntroductionCopy = {
       items: [
         {
           title: 'リプレイから採点',
-          text: '送られたリプレイをサーバーで判定し直して、スコアを計算します。',
+          text: '送られたリプレイをサーバーで判定し直し、LR2、beatoraja、名前を言ってはいけないあのゲームの 3\u00a0つのルールでランキングに載せます。',
         },
         {
-          title: 'ルールごとのランキング',
-          text: '1 回のプレイを、LR2、beatoraja、名前を言ってはいけないあのゲームの 3\u00a0つのルールで採点します。',
+          title: '抜かれたらわかる',
+          text: 'ライバルに自己ベストを抜かれた譜面と点差が、Play の選曲画面に並びます。',
         },
         {
-          title: 'リプレイの公開',
-          text: 'ランキングに載っているプレイは、リプレイを再生したりダウンロードしたりできます。',
+          title: 'あと少しの譜面がわかる',
+          text: 'クリアまでのゲージの差や、1\u00a0つ上の順位までの点差を、Play の選曲画面に表示します。',
         },
         {
-          title: 'ライバル',
-          text: 'ライバルに登録したプレイヤーと、同じ譜面のスコアを見比べられます。',
+          title: '難易度表の進み具合',
+          text: '難易度表のレベルごとに、クリアランプの内訳を見られます。',
         },
         {
-          title: 'コースと段位認定',
-          text: '続けて遊んだコースや段位認定の成績も記録します。',
+          title: '仲間内のイベント',
+          text: '譜面と期間を決めて、リンクを知っている人だけが参加できるランキングを開けます。',
         },
       ],
     },
     registry: {
-      lead: '自分の BMS を公開できます。アップロードから公開まで、ブラウザだけで済みます。',
+      lead: 'BMS の楽曲を見つけて遊べます。作者は、アップロードから公開までをブラウザだけで済ませられます。',
       open: 'Registry を開く',
       screenshotAlt:
         'Registry の楽曲のページ。曲名の下に、プレイ、ダウンロード、ライブラリへの追加のボタンと、譜面のプレビューがある。',
-      items: [
+      audiences: [
         {
-          title: 'アップロードする',
-          text: '譜面、音声、画像を、フォルダか ZIP のまま選びます。中断しても続きから送れます。',
+          heading: 'プレイヤー向け',
+          items: [
+            {
+              title: '聴いてから遊べる',
+              text: '楽曲のページで譜面のプレビューを再生できます。気に入ったら、そのまま Play で遊べます。',
+            },
+            {
+              title: '新作が届く',
+              text: 'アーティストやチームをライブラリに追加すると、新しい楽曲も Play の選曲画面に並びます。',
+            },
+            {
+              title: 'コースや難易度表も探せる',
+              text: '公開されているパッケージ、コース、段位認定、難易度表を Play に追加できます。',
+            },
+            {
+              title: 'ダウンロードもできる',
+              text: '作者が許可した楽曲は、ZIP でダウンロードできます。',
+            },
+          ],
         },
         {
-          title: '内容を確かめる',
-          text: 'Registry が譜面を調べ、足りないファイルがあれば知らせます。公開する前に Play でテストプレイできます。',
-        },
-        {
-          title: '公開する',
-          text: '楽曲のページができ、訪れた人が試聴したり Play で遊んだりできます。許可すれば、元のファイルもダウンロードできます。',
+          heading: '作者向け',
+          items: [
+            {
+              title: '公開前に確かめられる',
+              text: '足りないファイルがあれば知らせます。公開する前に Play でテストプレイできます。',
+            },
+            {
+              title: '変換は任せられる',
+              text: '許可すると、音声や画像をブラウザ向けの軽い形式に変換します。譜面ファイルは書き換えません。',
+            },
+            {
+              title: '許可する範囲を決められる',
+              text: 'ダウンロードや変換を許可するかを、楽曲ごとに選べます。公開範囲はあとから変えられます。',
+            },
+            {
+              title: '遊ばれ方がわかる',
+              text: '譜面ごとのクリア率や、ゲージが尽きた位置の統計を Scoreboard で見られます。',
+            },
+          ],
         },
       ],
-      also: '楽曲を集めたパッケージ、コース、段位認定、難易度表も公開できます。チームを作ると、作品を共同で管理できます。',
     },
   },
   common: [
@@ -187,28 +224,28 @@ const en: IntroductionCopy = {
         'The Be-Music Play screen: the turntable and seven key lanes on the left, a score graph in the middle, the track title and judge counts on the right.',
       items: [
         {
-          title: 'Load a folder or a ZIP',
-          text: 'Play reads BMS, BME, BML, PMS and bmson. Your files stay in the browser and are never uploaded.',
+          title: 'Load the charts you have',
+          text: 'Open a folder or a ZIP of BMS, BME, BML, PMS or bmson charts. Your files are never uploaded.',
         },
         {
-          title: 'From 5 keys to 48',
+          title: 'Start without any charts',
+          text: 'Find the tracks published on the Registry from the selection screen and play them right away.',
+        },
+        {
+          title: 'From 5 keys to 48, desktop to phone',
           text: 'Play 5, 7, 9, 10, 14, 24 and 48-key charts with a keyboard, a controller or touch.',
         },
         {
-          title: 'Phones and tablets',
-          text: 'There is a layout for portrait screens. Add Play to your home screen to open it as an app.',
+          title: 'Bring your LR2 or beatoraja setup',
+          text: 'Load your skins and course files, and choose the judge rules and gauges of either.',
         },
         {
-          title: 'LR2 and beatoraja skins',
-          text: 'Load the skins people already share, or use a built-in one.',
+          title: 'Practice the bars you miss',
+          text: 'Pick bars on the chart and loop them, at a slower tempo if you like.',
         },
         {
-          title: 'Three judge rules',
-          text: 'Choose LR2, beatoraja or That-Which-Must-Not-Be-Named. You choose the gauge separately.',
-        },
-        {
-          title: 'Replays and recording',
-          text: 'Keep a replay of a play and watch it again, or record the play as an MP4 or WebM video.',
+          title: 'Race a ghost',
+          text: 'Play against the replay of your own best, a rival or the top of the Scoreboard.',
         },
       ],
     },
@@ -220,46 +257,75 @@ const en: IntroductionCopy = {
       items: [
         {
           title: 'Scored from the replay',
-          text: 'The server judges the replay you send again and calculates the score from it.',
+          text: 'The server judges the replay you send again and ranks it under three rules: LR2, beatoraja and That-Which-Must-Not-Be-Named.',
         },
         {
-          title: 'A ranking for each rule',
-          text: 'Each play is scored under three rules: LR2, beatoraja and That-Which-Must-Not-Be-Named.',
+          title: 'Know when you are passed',
+          text: "Play's selection screen lists the charts on which a rival passed your best, and by how many points.",
         },
         {
-          title: 'Replays anyone can watch',
-          text: 'Every play in the rankings has a replay to watch or download.',
+          title: 'See what is within reach',
+          text: 'The same screen lists the charts on which you are just short of a clear or of the next place.',
         },
         {
-          title: 'Rivals',
-          text: 'Add players as rivals and compare your scores on the same charts.',
+          title: 'Progress on difficulty tables',
+          text: 'See the clear lamps you have on each level of a difficulty table.',
         },
         {
-          title: 'Courses and dan certifications',
-          text: 'Results of courses and dan certifications are recorded too.',
+          title: 'Events among friends',
+          text: 'Pick the charts and the dates, then share a link. Only people who have it can join the ranking.',
         },
       ],
     },
     registry: {
-      lead: 'Publish your own BMS. You do everything from upload to release in the browser.',
+      lead: 'Find BMS tracks and play them. Authors do everything from upload to release in the browser.',
       open: 'Open the Registry',
       screenshotAlt:
         "A track's page on the Registry: buttons to play it, download it and add it to a library, above a preview of the chart.",
-      items: [
+      audiences: [
         {
-          title: 'Upload the files',
-          text: 'Choose the charts, audio and images as a folder or a ZIP. An interrupted upload continues where it stopped.',
+          heading: 'For players',
+          items: [
+            {
+              title: 'Listen before you play',
+              text: "A track's page plays a preview of its charts, and one button opens them in Play.",
+            },
+            {
+              title: 'New releases come to you',
+              text: 'Add an artist or a team to your library, and their new tracks appear in Play too.',
+            },
+            {
+              title: 'Courses and tables too',
+              text: 'Add published packages, courses, dan certifications and difficulty tables to Play.',
+            },
+            {
+              title: 'Downloads',
+              text: 'Download a track as a ZIP if its author allows it.',
+            },
+          ],
         },
         {
-          title: 'Check the result',
-          text: 'The Registry reads the charts and lists missing files. You can try the charts in Play before you publish.',
-        },
-        {
-          title: 'Publish',
-          text: 'The track gets its own page, where visitors can listen to it and play it. They can download the original files if you allow it.',
+          heading: 'For authors',
+          items: [
+            {
+              title: 'Check before you publish',
+              text: 'The Registry lists missing files, and you can try the charts in Play first.',
+            },
+            {
+              title: 'Conversion is done for you',
+              text: 'If you allow it, audio and images are converted to lighter formats for browsers. Your chart files stay as they are.',
+            },
+            {
+              title: 'You decide what is allowed',
+              text: 'Allow downloads and conversion for each track. You can change who sees it later.',
+            },
+            {
+              title: 'See how your charts are played',
+              text: 'The Scoreboard shows the clear rate of each chart and where gauges ran out.',
+            },
+          ],
         },
       ],
-      also: 'You can also publish packages of tracks, courses, dan certifications and difficulty tables, and manage them together as a team.',
     },
   },
   common: [
