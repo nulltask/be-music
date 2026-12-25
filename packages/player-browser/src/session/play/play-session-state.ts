@@ -156,7 +156,6 @@ export class PlaySessionState extends PlayPresentation {
    */
   invisibleNotes: TimedPlayableNote[] = [];
   maxLongNoteBeatSpan = 0;
-  chartLastNoteEndSeconds = 0;
   chartDurationSeconds = 0;
   laneChannels: string[] = [];
   /**
