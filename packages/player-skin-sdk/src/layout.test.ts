@@ -33,6 +33,24 @@ describe('resolveGameplayLayout', () => {
     expect(layout.bga!.x).toBeGreaterThan(layout.playfield.right);
   });
 
+  it('gives the 9 KEY lanes the colours of their buttons, and no other lane one', () => {
+    const nine = ['11', '12', '13', '14', '15', '22', '23', '24', '25'];
+    const lanes = resolveGameplayLayout({ laneChannels: nine, playVariant: '9' }, wideStage).lanes;
+    expect([...lanes].sort((a, b) => a.x - b.x).map((lane) => lane.button)).toEqual([
+      'white',
+      'yellow',
+      'green',
+      'blue',
+      'red',
+      'blue',
+      'green',
+      'yellow',
+      'white',
+    ]);
+    const seven = resolveGameplayLayout({ laneChannels: ['16', '11', '12'], playVariant: '7' }, wideStage).lanes;
+    expect(seven.some((lane) => 'button' in lane)).toBe(false);
+  });
+
   it('puts the 24 KEY wheel on the outer edge as wheel-up / wheel-down lanes, as wide as a scratch', () => {
     const keys = Array.from('123456789ABCDEFGHIJKLMNO', (lane) => `1${lane}`);
     // Channels arrive in any order; the layout places the wheel left of the 1P keys.

@@ -1,8 +1,9 @@
 import { drawLabel } from '../../../stage/draw-label.ts';
 /** The mines of the shared playfield: one mine with the skin's cell, the Be-Music Skin, or a caution-striped bar. */
 
+import { resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
-import { drawCautionMine } from '../../../skins/pixi-kit/mine.ts';
+import { CAUTION_MINE_HEIGHT, drawCautionMine } from '../../../skins/pixi-kit/mine.ts';
 import { resolveInvertedTexture } from '../../../stage/inverted-texture.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
 import type { PlayfieldContext } from './context.ts';
@@ -36,10 +37,12 @@ export function renderMineNote(
     return;
   }
   const binding = ctx.skinBinding;
+  const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
   if (binding?.drawsMines) {
     binding.addMine({
       ...(alpha !== 1 ? { alpha } : {}),
       ...(potion ? { potion: true as const } : {}),
+      ...(button !== undefined ? { button } : {}),
       kind: resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant),
       x: lane.x,
       w: lane.w,
@@ -49,5 +52,7 @@ export function renderMineNote(
   }
   const graphic = ctx.noteLayerPool.acquireGraphics();
   graphic.label = drawLabel(ctx, 'mine-fallback', laneIndex, channel);
-  drawCautionMine(graphic, lane.x, lane.w, y, potion);
+  // A Be-Music Skin centres its 9 KEY notes on the judgement position, so a mine beside them is centred too.
+  const mineY = binding && button !== undefined ? y + CAUTION_MINE_HEIGHT / 2 : y;
+  drawCautionMine(graphic, lane.x, lane.w, mineY, potion);
 }

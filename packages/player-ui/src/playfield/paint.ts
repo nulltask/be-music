@@ -1,14 +1,20 @@
 import {
   backSpinChevron,
+  BUTTON_NOTE_LOOKS,
+  buttonNoteBody,
+  fillButtonNote,
+  fillRoundBar,
   FREE_ZONE_LOOK,
   hellChargeZigzag,
   layoutTabularRun,
   longNoteCentreLineAlpha,
   releaseTriangle,
+  resolveButtonNoteHeight,
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
   type BeMusicLaneKind,
+  type BeMusicNote,
   type BeMusicRect,
 } from '@be-music/player-skin-sdk';
 import type {
@@ -211,9 +217,19 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
   ctx.globalAlpha = 1;
   for (const note of data.longNotes) {
     // A note is as tall as a share of its lane's width (every note as a white key's), standing on its bottom edge.
-    const noteHeight = resolveNoteHeight(note.w, data.whiteLaneWidth);
-    const bodyTop = note.top - noteHeight;
+    const { button } = note;
+    const noteHeight = capHeight(note, data.whiteLaneWidth);
+    // A round cap is centred on its judgement position, a flat one stands on it. The body runs between two round caps
+    // along their curves, and the centre line only between them.
+    const capBottom = button ? noteHeight / 2 : 0;
+    const bodyTop = button ? note.top : note.top - noteHeight;
     const bodyHeight = Math.max(1, note.bottom - note.top);
+    const lineTop = bodyTop + capBottom;
+    const lineHeight = button ? Math.max(0, bodyHeight - noteHeight) : bodyHeight;
+    const fillBody = (): void => {
+      if (button) fillPolygon(ctx, buttonNoteBody(note.x, note.w, note.top, note.bottom, noteHeight));
+      else ctx.fillRect(note.x, bodyTop, note.w, bodyHeight);
+    };
     // The kinds apart by shape (`resolveLongNoteMarks`): an HCN's centre line zigzags, a BSS's tail carries a chevron and
     // a tail judged on the release a solid triangle.
     const marks = resolveLongNoteMarks(note);
@@ -225,21 +241,23 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
       if (look.glow > 0) {
         ctx.globalAlpha = 0.3 * look.glow * capAlpha;
         ctx.fillRect(note.x - 3, bodyTop, note.w + 6, bodyHeight);
-        ctx.fillRect(note.x - 3, note.bottom - noteHeight - 3, note.w + 6, noteHeight + 6);
+        const glow = [note.x - 3, note.bottom + capBottom - noteHeight - 3, note.w + 6, noteHeight + 6] as const;
+        if (button) fillRoundBar(ctx, ...glow);
+        else ctx.fillRect(...glow);
       }
       ctx.globalAlpha = (0.2 + 0.3 * look.glow) * capAlpha;
-      ctx.fillRect(note.x, bodyTop, note.w, bodyHeight);
+      fillBody();
     } else {
-      ctx.fillStyle = NOTE_COLORS[note.kind];
+      ctx.fillStyle = button ? hexColor(BUTTON_NOTE_LOOKS[button].face) : NOTE_COLORS[note.kind];
       ctx.globalAlpha = (note.state === 'dropped' ? 0.15 : 0.35) * (note.alpha ?? 1);
-      ctx.fillRect(note.x, bodyTop, note.w, bodyHeight);
+      fillBody();
     }
     // A centre line down the body, the long-note shape every built-in skin shares; let go early, it fades out. An HCN's
     // zigzags, flowing into the judgement line while it charges, back up while it drains, and still otherwise.
     const line =
       (note.state === 'dropped' ? 0.3 : 0.6) * (note.alpha ?? 1) * longNoteCentreLineAlpha(note.releasedElapsedMs);
     if (look) {
-      const points = hellChargeZigzag(note.x, note.w, bodyTop, bodyTop + bodyHeight, {
+      const points = hellChargeZigzag(note.x, note.w, lineTop, lineTop + lineHeight, {
         nowMs: data.nowMs,
         flow: look.flow,
       });
@@ -255,24 +273,17 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     } else {
       ctx.fillStyle = '#ffffff';
       ctx.globalAlpha = line;
-      ctx.fillRect(note.x + note.w / 2 - 1, bodyTop, 2, bodyHeight);
+      ctx.fillRect(note.x + note.w / 2 - 1, lineTop, 2, lineHeight);
     }
-    ctx.fillStyle = NOTE_COLORS[note.kind];
-    ctx.globalAlpha = capAlpha;
-    ctx.fillRect(note.x, note.bottom - noteHeight, note.w, noteHeight);
-    if (!marks.judgedTail) ctx.globalAlpha *= 0.4;
-    ctx.fillRect(note.x, note.top - noteHeight, note.w, noteHeight);
+    paintCap(ctx, note, note.bottom, noteHeight, capAlpha);
+    paintCap(ctx, note, note.top, noteHeight, marks.judgedTail ? capAlpha : capAlpha * 0.4);
     if (marks.backSpin || marks.release) {
       ctx.globalAlpha = capAlpha;
       ctx.fillStyle = '#ffffff';
       const points = marks.backSpin
         ? backSpinChevron(note.x, note.w, note.top, noteHeight)
-        : releaseTriangle(note.x, note.w, note.top, noteHeight, data.whiteLaneWidth);
-      ctx.beginPath();
-      ctx.moveTo(points[0]!, points[1]!);
-      for (let index = 2; index < points.length; index += 2) ctx.lineTo(points[index]!, points[index + 1]!);
-      ctx.closePath();
-      ctx.fill();
+        : releaseTriangle(note.x, note.w, note.top + capBottom, noteHeight, data.whiteLaneWidth);
+      fillPolygon(ctx, points);
     }
     ctx.globalAlpha = 1;
   }
@@ -281,16 +292,14 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     const noteHeight = resolveNoteHeight(note.w, data.whiteLaneWidth);
     ctx.fillStyle = INVISIBLE_NOTE_COLOR;
     ctx.globalAlpha = 0.35 * (note.alpha ?? 1);
-    ctx.fillRect(note.x, note.y - noteHeight, note.w, noteHeight);
+    const y = barBottom(note, noteHeight);
+    ctx.fillRect(note.x, y - noteHeight, note.w, noteHeight);
     ctx.globalAlpha = note.alpha ?? 1;
-    ctx.fillRect(note.x, note.y - noteHeight, note.w, 1);
-    ctx.fillRect(note.x, note.y - 1, note.w, 1);
+    ctx.fillRect(note.x, y - noteHeight, note.w, 1);
+    ctx.fillRect(note.x, y - 1, note.w, 1);
   }
   for (const note of data.notes) {
-    const noteHeight = resolveNoteHeight(note.w, data.whiteLaneWidth);
-    ctx.globalAlpha = note.alpha ?? 1;
-    ctx.fillStyle = NOTE_COLORS[note.kind];
-    ctx.fillRect(note.x, note.y - noteHeight, note.w, noteHeight);
+    paintCap(ctx, note, note.y, capHeight(note, data.whiteLaneWidth), note.alpha ?? 1);
   }
   // A mine reads as something to avoid: a red bar with a dark core, unlike any playable note. A KaleidBeat potion is
   // the same bar in inverted colours, as KaleidBeat draws a potion with no image of its own.
@@ -299,11 +308,48 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     const colors = mine.potion ? POTION_COLORS : MINE_COLORS;
     ctx.globalAlpha = mine.alpha ?? 1;
     ctx.fillStyle = colors.edge;
-    ctx.fillRect(mine.x, mine.y - noteHeight, mine.w, noteHeight);
+    const y = barBottom(mine, noteHeight);
+    ctx.fillRect(mine.x, y - noteHeight, mine.w, noteHeight);
     ctx.fillStyle = colors.core;
-    ctx.fillRect(mine.x + 2, mine.y - noteHeight + 2, Math.max(0, mine.w - 4), Math.max(0, noteHeight - 4));
+    ctx.fillRect(mine.x + 2, y - noteHeight + 2, Math.max(0, mine.w - 4), Math.max(0, noteHeight - 4));
   }
   ctx.globalAlpha = 1;
+}
+
+/** Fills the polygon `[x0, y0, x1, y1, ...]` in the context's own fill style. */
+function fillPolygon(ctx: BeMusicPlayfieldPaintContext, points: readonly number[]): void {
+  ctx.beginPath();
+  ctx.moveTo(points[0]!, points[1]!);
+  for (let index = 2; index < points.length; index += 2) ctx.lineTo(points[index]!, points[index + 1]!);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** The height of a note's bar: a 9 KEY note's round one is taller than the flat bar of the other modes. */
+function capHeight({ button, w }: Pick<BeMusicNote, 'button' | 'w'>, whiteLaneWidth: number | undefined): number {
+  return button ? resolveButtonNoteHeight(w, whiteLaneWidth) : resolveNoteHeight(w, whiteLaneWidth);
+}
+
+/** The bottom edge of a flat bar for a mine or an invisible note: `y`, or in 9 KEY centred on it like the notes. */
+function barBottom({ button, y }: Pick<BeMusicNote, 'button' | 'y'>, noteHeight: number): number {
+  return button ? y + Math.round(noteHeight / 2) : y;
+}
+
+/** One note, or one end of a long note: a flat bar standing on `y`, or in 9 KEY a round one centred on it. */
+function paintCap(
+  ctx: BeMusicPlayfieldPaintContext,
+  { button, kind, x, w }: Pick<BeMusicNote, 'button' | 'kind' | 'x' | 'w'>,
+  y: number,
+  noteHeight: number,
+  alpha: number,
+): void {
+  if (button) {
+    fillButtonNote(ctx, button, x, w, y, noteHeight, alpha);
+    return;
+  }
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = NOTE_COLORS[kind];
+  ctx.fillRect(x, y - noteHeight, w, noteHeight);
 }
 
 /** The lane covers' fill, their faint stripes and the line along the edge the notes come from. */
