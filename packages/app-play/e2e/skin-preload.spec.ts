@@ -56,9 +56,10 @@ test('leaving select requests closing the window and keeps select if the browser
       document.documentElement.dataset.closeRequested = 'true';
     };
   });
+  // The dropped chart is folders deep in the built-in list; Escape asks to leave only from its root.
+  await player.toRoot();
+  await expect(player.page.getByRole('button', { name: 'Close window', exact: true })).toHaveCount(0);
   await player.key('Escape');
-  if ((await player.page.getByRole('button', { name: 'Close window', exact: true }).count()) === 0)
-    await player.key('Escape');
   await expect(player.page.getByRole('button', { name: 'Close window', exact: true })).toBeVisible();
   await player.page.screenshot({ path: info.outputPath('close-window-confirmation.png') });
   await player.page.getByRole('button', { name: 'Close window', exact: true }).click();
