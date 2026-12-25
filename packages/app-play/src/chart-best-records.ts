@@ -12,7 +12,7 @@ import {
 } from '@be-music/player-engine/records';
 import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
 import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
-import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
+import { resolveLibraryChartPlayVariant, resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
 import { isPlaceholderChart } from './services/library-chart-fingerprint.ts';
 
 const STORAGE_KEY = 'be-music.chart-best-records';
@@ -81,7 +81,8 @@ export function scoreProfile({ chart, chartPath }: RecordChart): string {
   if (cached?.path === chartPath) return cached.prefix;
   if (!chart.events || !chart.bms) return '';
   const variant = resolveLibraryChartPlayVariant({ chart, chartPath });
-  const pedal = detectFootPedal(chart, variant, chartPath);
+  // As the variant, the pedal is the one the song list shows: a `#DEFAULT` branch can bring it in.
+  const pedal = detectFootPedal(resolveListedChart(chart), variant, chartPath);
   const conditional =
     chart.bms.conditionalBlocks?.length ||
     chart.bmson?.conditional?.blocks.length ||
