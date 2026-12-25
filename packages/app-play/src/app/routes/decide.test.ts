@@ -1,3 +1,4 @@
+import { parseChart } from '@be-music/chart-parser/core';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { AudioService } from '@be-music/player-browser/audio';
@@ -562,6 +563,21 @@ describe('DecideRoute: loading the play from the moment the chart is picked', ()
     await vi.waitFor(() => expect(play.start).toHaveBeenCalledOnce());
     expect(h.router.current).toBe(play);
     expect(h.deps.playChart).not.toHaveBeenCalled();
+  });
+
+  test('the play and the decide screen get every #CONDITIONAL branch of the chart', async () => {
+    const h = await harness();
+    const chart = parseChart(
+      ['#CONDITIONAL 1', '#WHEN COMBO>=1', '#00111:01', '#DEFAULT', '#00112:01', '#ENDCONDITIONAL'].join('\n'),
+      'bms',
+    );
+    h.route.preloadOnLaunch({ ...chartEntry('a'), chart });
+    await vi.waitFor(() => expect(h.plays).toHaveLength(1));
+    const drawn = vi.mocked(h.deps.buildPlayScene).mock.calls[0]![2].preResolved!;
+    expect(drawn.chart.events.map((event) => event.channel)).toEqual(['12']);
+    expect(drawn.conditionalChart?.events.map((event) => event.channel)).toEqual(['11', '12']);
+    await h.route.showDecide({ ...chartEntry('a'), chart });
+    expect(h.decides[0]!.options.resolved).toBe(drawn);
   });
 
   test('a decide screen for another chart, or without the launch’s AUTO, loads its own play', async () => {
