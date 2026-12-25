@@ -749,8 +749,8 @@ function buildReplayChart(
 
 /**
  * Chart and play fingerprints (`bmfp0:…`) of the play. Their lane-mode input is the source chart's path, or its
- * extension, which the engine passes as `laneModeExtension`; without either, a 9 KEY play stands in for `.pms` (it is 9 KEY exactly when the
- * chart is `.pms` or its content says so).
+ * extension, which the engine passes as `laneModeExtension`; without either, a 9 KEY play stands in for `.pms` (it is
+ * 9 KEY exactly when the chart is `.pms` or its content says so).
  *
  * The source chart rebuilds both whatever the host did to its working copy (a DP flip baked into the chart JSON, the
  * control flow resolved away), provided `play.randomDraws` were drawn for its control flow. Without a usable source the
