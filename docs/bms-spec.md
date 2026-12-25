@@ -365,7 +365,7 @@ Header and object interpretation follows the support tables above and this docum
 - On macOS, use left/right `Option` instead of left/right `Ctrl` for reverse scratch
 - On terminals that do not support kitty, fall back to existing input, and side-specific input of reverse scratch is not guaranteed.
 - HIGH-SPEED operation is performed with `Alt/Option` + lane input (decelerate on odd lanes, accelerate on even lanes)
-- The song selection screen preview gives priority to `#PREVIEW`, and if it is not specified, it will generate a fallback from the first pronunciation of the score.
+- The song selection screen preview gives priority to `#PREVIEW`, and if it is not specified or its file cannot be played, it will generate a fallback from the first pronunciation of the score.
 - Rendering of the song selection screen preview is interrupted when the focus moves, but if it is the same `#PREVIEW` (same real file) or the same fallback signature, it will continue playing (fallback ignores performance channel arrangement differences)
 - In single song mode (and one score directory), you can wait for the result in `Enter` / `Esc` and replay it in `r`.
 - Result transition is executed after waiting for the draining of the audio being played, instead of a fixed waiting time.
