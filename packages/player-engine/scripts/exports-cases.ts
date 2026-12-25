@@ -1704,6 +1704,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.isReplayNotePlayed(benchConditionalNote, benchConditionalBlocks);
     },
   });
+  define('player-engine.replay.resolveReplayArrangedNotes', {
+    run: () => {
+      replayAPI.resolveReplayArrangedNotes({ notes: [] });
+    },
+  });
   define('player-engine.replay.isReplayDefaultNote', {
     run: () => {
       replayAPI.isReplayDefaultNote(benchConditionalNote, benchConditionalBlocks);

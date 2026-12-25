@@ -905,6 +905,9 @@ function recordSelectedNotes(
   options: ReplayRecorderOptions,
   branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
 ): void {
+  // A playback lays its notes out before any branch is taken, so it needs them as they stood then.
+  const arranged = chart.notes.map((note) => ({ ...note }));
+  let changed = false;
   // Encode early hits as unconditional heads and remove the displaced alternatives.
   if (options.conditional?.earlyHeads?.size) {
     const omitted = new Set<ReplayNote>();
@@ -913,6 +916,7 @@ function recordSelectedNotes(
       if (!entry) continue;
       if (action === 'keep') delete entry.conditional;
       else if (action === 'omit') omitted.add(entry);
+      changed = true;
     }
     chart.notes = chart.notes.filter((note) => !omitted.has(note));
     chart.notes.forEach((note, index) => {
@@ -931,6 +935,7 @@ function recordSelectedNotes(
             ? secondsToMicroseconds(note.endSeconds)
             : entry.endTimeUs;
         if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) continue;
+        changed = true;
         const tag = entry.conditional;
         const owner = tag ? blocks[tag.block] : undefined;
         // The default layout remains available to the fingerprint verifier. A
@@ -957,4 +962,5 @@ function recordSelectedNotes(
       });
     }
   }
+  if (changed) chart.arrangedNotes = arranged;
 }

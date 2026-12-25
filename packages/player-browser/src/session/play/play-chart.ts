@@ -44,7 +44,11 @@ import {
   type ChartPlaySelection,
   type PreparedPlaybackChartData,
 } from '@be-music/player-engine';
-import { hasNativeLongNotes, resolveChartPlayProgram } from '@be-music/player-engine/replay';
+import {
+  hasNativeLongNotes,
+  resolveChartPlayProgram,
+  resolveReplayArrangedNotes,
+} from '@be-music/player-engine/replay';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
   applySevenToNine,
@@ -369,7 +373,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     // lane transforms the recorded channels go onto the freshly prepared notes. A mismatch means the loaded chart is
     // not the one the replay was recorded against — a prepare failure rather than replaying garbage.
     applySevenToNine(prepared, sevenToNine);
-    const arranged = applyReplayArrangement(arrangement.chart.notes, prepared);
+    const arranged = applyReplayArrangement(resolveReplayArrangedNotes(arrangement.chart), prepared);
     if (!arranged.ok) throw new Error(`replay replay chart mismatch: ${arranged.reason}`);
   } else {
     ctx.randomSeeds = arrangeChartLanes(prepared, {
@@ -586,12 +590,13 @@ function resolvePlaybackPreparation(
   const { options } = ctx;
   const play = arrangement?.play;
   const chartNotes = chartPlayProgram?.options.notes;
+  const recordedNotes = arrangement && resolveReplayArrangedNotes(arrangement.chart);
   // A recorded copy's 2P side (a duplicated BATTLE, a chart NOTES COPY) is rebuilt from the 1P side's placements.
   const modifierNotes =
     arrangement !== undefined &&
     (isDuplicatedBattle(play!.battleMode ?? 'OFF') || chartNotes === 'COPY' || chartNotes === 'DBLCOPY')
-      ? arrangement.chart.notes.filter((note) => !(note.sourceChannel ?? note.channel).startsWith('2'))
-      : arrangement?.chart.notes;
+      ? recordedNotes!.filter((note) => !(note.sourceChannel ?? note.channel).startsWith('2'))
+      : recordedNotes;
   const common = {
     laneModeExtension: extractChartExtension(ctx.chart?.chartPath),
     laneKeys: options.laneKeys,
@@ -672,7 +677,7 @@ function resolvePlaybackPreparation(
         }
       : {}),
     // A replay rebuilds its 2P mines only when it recorded them.
-    twoPlayerMines: arrangement!.chart.notes.some(
+    twoPlayerMines: recordedNotes!.some(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
