@@ -3,7 +3,7 @@
 // themselves come from `@be-music/skin-beatoraja/scene`; this file only reads the chart.
 
 import type { BeatorajaChartTraits, BeatorajaPlayChartFacts } from '@be-music/skin-beatoraja/scene';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { resolveChartBPMRange } from '../bpm-range.ts';
 import type { BeatorajaChartNoteDistribution } from './note-distribution.ts';
 import { beatorajaEventBeat, computeBeatorajaMeasureBaseBeats } from './timing.ts';
@@ -11,9 +11,10 @@ import { beatorajaEventBeat, computeBeatorajaMeasureBaseBeats } from './timing.t
 /**
  * The traits of a chart a play skin gates chrome on: long notes (any `5x` / `6x` channel), BPM changes (`03` / `08`),
  * STOPs (`09`), text (`99`), BGA (a `#BMP` table), and the stage file, banner and back image the header names. Read off
- * the channels, as the play scene has always read them.
+ * the channels, as the play scene has always read them. A play held at one BPM (`steadyBPM`, scroll REMOVE) has no BPM
+ * changes and no STOPs, as beatoraja reads these ops off the modified chart.
  */
-export function beatorajaPlayChartTraits(chart: BeMusicJSON): BeatorajaChartTraits {
+export function beatorajaPlayChartTraits(chart: BeMusicJSON, steadyBPM?: number): BeatorajaChartTraits {
   let longNote = false;
   let bpmChange = false;
   let stop = false;
@@ -32,8 +33,8 @@ export function beatorajaPlayChartTraits(chart: BeMusicJSON): BeatorajaChartTrai
   const meta = chart.metadata;
   return {
     longNote,
-    bpmChange,
-    stop,
+    bpmChange: bpmChange && steadyBPM === undefined,
+    stop: stop && steadyBPM === undefined,
     text,
     bga: Object.keys(chart.resources?.bmp ?? {}).length > 0,
     stageFile: Boolean(meta.stageFile),
@@ -45,10 +46,14 @@ export function beatorajaPlayChartTraits(chart: BeMusicJSON): BeatorajaChartTrai
 /**
  * The beat of each side's last note: 1P on the `1x` and `5x` channels, 2P on `2x` and `6x` (BGM, mines and invisible
  * objects do not count, so the end of the notes is the last note to play). A side without notes is left out and never
- * reaches its end.
+ * reaches its end. `eventToBeat` places an event in the beats the play runs in, which scroll REMOVE moves; without it
+ * they are the chart's own.
  */
-export function computeBeatorajaLastNoteBeats(chart: BeMusicJSON): { 1?: number; 2?: number } {
-  const measureBaseBeat = computeBeatorajaMeasureBaseBeats(chart);
+export function computeBeatorajaLastNoteBeats(
+  chart: BeMusicJSON,
+  eventToBeat?: (event: BeMusicEvent) => number,
+): { 1?: number; 2?: number } {
+  const measureBaseBeat = eventToBeat === undefined ? computeBeatorajaMeasureBaseBeats(chart) : [];
   const last: { 1?: number; 2?: number } = {};
   for (const event of chart.events ?? []) {
     if (event.value === '00' || event.value === '') continue;
@@ -57,8 +62,8 @@ export function computeBeatorajaLastNoteBeats(chart: BeMusicJSON): { 1?: number;
     const head = channel[0];
     const side = head === '1' || head === '5' ? 1 : head === '2' || head === '6' ? 2 : undefined;
     if (side === undefined) continue;
-    const beat = beatorajaEventBeat(event, measureBaseBeat);
-    if (beat === undefined) continue;
+    const beat = eventToBeat === undefined ? beatorajaEventBeat(event, measureBaseBeat) : eventToBeat(event);
+    if (beat === undefined || !Number.isFinite(beat)) continue;
     const previous = last[side];
     if (previous === undefined || beat > previous) last[side] = beat;
   }
@@ -69,17 +74,30 @@ const NO_CHART: BeatorajaPlayChartFacts = { bpm: 0, minBPM: 0, maxBPM: 0 };
 
 /**
  * The tempo facts a play skin's numbers read: the header BPM and `#PLAYLEVEL`, the main BPM and the tempo changes of
- * the note distribution, and the tempo map's lowest and highest BPM (resolved only when a skin asks for them).
+ * the note distribution, and the tempo map's lowest and highest BPM (resolved only when a skin asks for them). A play
+ * held at one BPM (`steadyBPM`, scroll REMOVE) reads that BPM everywhere, as beatoraja's `LaneRenderer` does.
  */
 export function beatorajaPlayChartFacts(
   chart: BeMusicJSON | undefined,
   distribution: Pick<BeatorajaChartNoteDistribution, 'mainBPM' | 'bpmSegments'> | undefined,
+  steadyBPM?: number,
 ): BeatorajaPlayChartFacts {
   if (chart === undefined) return NO_CHART;
+  const playLevel = chart.metadata.playLevel !== undefined ? { playLevel: chart.metadata.playLevel } : {};
+  if (steadyBPM !== undefined) {
+    return {
+      bpm: steadyBPM,
+      mainBPM: steadyBPM,
+      minBPM: steadyBPM,
+      maxBPM: steadyBPM,
+      bpmSegments: [{ timeMs: 0, bpm: steadyBPM }],
+      ...playLevel,
+    };
+  }
   return {
     bpm: chart.metadata.bpm,
     ...(distribution !== undefined ? { mainBPM: distribution.mainBPM, bpmSegments: distribution.bpmSegments } : {}),
-    ...(chart.metadata.playLevel !== undefined ? { playLevel: chart.metadata.playLevel } : {}),
+    ...playLevel,
     get minBPM(): number {
       return resolveChartBPMRange(chart).min;
     },
