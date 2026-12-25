@@ -28,6 +28,8 @@ export interface PlayerUIFrameSummary {
   maxCombo?: number;
   /** Whether the play is a full combo so far, where the counts cannot tell (`PlayerSummary.fullCombo`). */
   fullCombo?: boolean;
+  /** How many judgments a play with `#CONDITIONAL` blocks has to make (`PlayerSummary.playedNoteCount`). */
+  playedNoteCount?: number;
   gauge?: PlayerGaugeSummary;
   /** A course stage's course-wide combo and max combo (`PlayerSummary.course`). */
   course?: { combo: number; maxCombo: number };

@@ -559,6 +559,12 @@ export interface PlayerSummary {
    * Absent otherwise, and in older results: the counts decide.
    */
   fullCombo?: boolean;
+  /**
+   * How many judgments the play has to make, on a chart with `#CONDITIONAL` blocks: `total`, which counts the `#DEFAULT`
+   * branches, with the notes of the branches taken in their place (live during the play; a block not evaluated counts as
+   * its `#DEFAULT` branch). The notes left unjudged are counted against it. Absent otherwise, and in older results.
+   */
+  playedNoteCount?: number;
 
   /** The highest combo of the play so far; see {@link combo}. */
   maxCombo?: number;
