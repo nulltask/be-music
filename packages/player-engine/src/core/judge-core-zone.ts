@@ -2,6 +2,7 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
 import { countsAsZoneHit, isJudgedZoneOpen, judgedZoneDueUs, judgedZoneJudge } from '../ruleset/judged-zone.ts';
 import type { JudgeSelectionCandidate } from '../ruleset/selection.ts';
+import { awaitsConditionalBlock } from './conditional-play.ts';
 import {
   applyResolvedManualJudge,
   judgeWindowsFor,
@@ -63,18 +64,28 @@ export function refreshJudgedZoneTimes(state: JudgeCoreState): void {
 
 /** The microsecond a zone's note is judged once time has moved past (`judgedZoneDueUs`). */
 export function resolveJudgedZoneDueUs(zone: JudgedZoneState): number {
-  return judgedZoneDueUs(zone.endUs, zone.closeUs, zone.pendingInnerDeadlinesUs);
+  const pending = zone.inner.some(isHidden)
+    ? zone.pendingInnerDeadlinesUs.filter((_, index) => !isHidden(zone.inner[index]!))
+    : zone.pendingInnerDeadlinesUs;
+  return judgedZoneDueUs(zone.endUs, zone.closeUs, pending);
+}
+
+/** Whether a note is off the lane, in a `#CONDITIONAL` branch not taken. */
+function isHidden(note: TimedPlayableNote): boolean {
+  return note.conditionalHidden === true;
 }
 
 /**
  * Visits each inner note a press at `nowSec` reaches on a lane `accepts` takes, with the judgment it would get against
- * the windows of its lane, in zone order and then time order.
+ * the windows of its lane, in zone order and then time order. `awaited` visits the notes a `#CONDITIONAL` block ahead
+ * decides, by the note or by its zone, instead of the ones in play.
  */
 export function forEachReachableZoneInnerNote(
   state: JudgeCoreState,
   nowSec: number,
   accepts: (channel: string) => boolean,
   visit: (note: TimedPlayableNote, zone: JudgedZoneState, selection: JudgeSelectionCandidate) => void,
+  awaited = false,
 ): void {
   const zones = state.judgedZones;
   if (zones === undefined) return;
@@ -84,10 +95,11 @@ export function forEachReachableZoneInnerNote(
   for (let index = state.judgedZoneCursor; index < zones.length; index += 1) {
     const zone = zones[index]!;
     if (zone.startUs - nowUs > reachUs) break;
-    if (zone.note.judged) continue;
+    if (zone.note.judged && !awaited) continue;
     for (let at = 0; at < zone.inner.length; at += 1) {
       const note = zone.inner[at]!;
       if (zone.pendingInnerDeadlinesUs[at] === Number.NEGATIVE_INFINITY || !accepts(note.channel)) continue;
+      if (awaited ? awaitedZoneBlock(state, zone, note) === undefined : isHidden(note)) continue;
       const windows = judgeWindowsFor(config, note.channel, nowSec);
       const dmUs = judgeDeltaUs(note.seconds, nowSec);
       const judge = classifyRulesetJudge(dmUs, windows);
@@ -95,6 +107,23 @@ export function forEachReachableZoneInnerNote(
       visit(note, zone, { noteTimeUs: Math.round(note.seconds * 1e6), dmUs, judge, windows });
     }
   }
+}
+
+/**
+ * The `#CONDITIONAL` block ahead that decides whether an inner note is in play, whatever it is now: the note's own, or
+ * its zone's. `undefined` when none does.
+ */
+export function awaitedZoneBlock(
+  state: JudgeCoreState,
+  zone: JudgedZoneState,
+  note: TimedPlayableNote,
+): number | undefined {
+  const { conditional } = state.config;
+  if (conditional === undefined) return undefined;
+  const awaited = [note, zone.note].find((entry) =>
+    awaitsConditionalBlock(conditional, state.conditionalCursor, entry),
+  );
+  return awaited?.event.conditional?.block;
 }
 
 /** The zone a press on `channels` at `judgeSec` falls in: the first one, by start, that is open and not judged yet. */
@@ -116,7 +145,8 @@ export function findOpenJudgedZone(
 
 /**
  * A press hit an inner note: it sounds and leaves the lane, the zone is pressed, and a GOOD or better counts towards
- * the zone. Nothing is judged here.
+ * the zone. Nothing is judged here. `waited` is what a press that waited for a `#CONDITIONAL` block did when it happened:
+ * it flashed its lane, and may have sounded the note.
  */
 export function hitZoneInnerNote(
   zone: JudgedZoneState,
@@ -124,13 +154,15 @@ export function hitZoneInnerNote(
   judge: RulesetJudgeIndex,
   nowSec: number,
   emit: JudgeCoreEffectSink,
+  waited?: { readonly sounded: TimedPlayableNote | undefined },
 ): void {
   zone.pressed = true;
   zone.pendingInnerDeadlinesUs[zone.inner.indexOf(note)] = Number.NEGATIVE_INFINITY;
   if (countsAsZoneHit(judge)) zone.hits += 1;
   note.judged = true;
   const channel = note.channel;
-  emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
+  if (waited === undefined) emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
+  if (waited?.sounded === note) return;
   for (const event of note.soundEvents ?? [note.event])
     emit({ kind: 'sound', source: 'manual-note', event, seconds: nowSec, channel });
   if (note.chainSounds) emit({ kind: 'chain-sounds', sounds: note.chainSounds, seconds: nowSec, channel });
@@ -148,7 +180,7 @@ export function settlePressedJudgedZone(
 ): boolean {
   const zone = state.judgedZoneByNote?.get(note);
   if (zone === undefined) return false;
-  const judge = judgedZoneJudge(zone.pressed, zone.hits, zone.inner.length);
+  const judge = judgedZoneJudge(zone.pressed, zone.hits, zone.inner.filter((inner) => !isHidden(inner)).length);
   if (judge === 4 || !markScorableJudged(state, note)) return false;
   applyResolvedManualJudge(
     state,
@@ -179,7 +211,7 @@ export function retireZoneInnerNotes(state: JudgeCoreState, nowSec: number, emit
       const atUs = auto ? toJudgeUs(note.seconds) : zone.innerDeadlinesUs[zone.retireCursor]!;
       if (atUs >= nowUs) break;
       zone.retireCursor += 1;
-      if (note.judged) continue;
+      if (note.judged || isHidden(note)) continue;
       note.judged = true;
       if (!auto) continue;
       emit({ kind: 'ui', command: { kind: 'flash-lane', channel: note.channel } });

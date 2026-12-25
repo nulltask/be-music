@@ -207,4 +207,46 @@ describe('a judged FREE ZONE', () => {
       expect((await play(lines, both, ruleset)).summary).toMatchObject({ perfect: 1, great: 0, poor: 0 });
     }
   });
+
+  describe.each(RULESETS)('over a block that picks its inner notes, under %s', (ruleset) => {
+    /** A zone from measure 1 to measure 3, and the block at measure 2 inside it. */
+    const over = (branch: readonly string[], fallback: readonly string[], condition = 'COMBO>=0') => [
+      '#001SG:01',
+      '#CONDITIONAL 2',
+      `#WHEN ${condition}`,
+      ...branch,
+      '#DEFAULT',
+      ...fallback,
+      '#ENDCONDITIONAL',
+      '#003SG:01',
+      '#00412:01',
+    ];
+    const zone = (perfect: number, great: number) => ({ perfect: perfect + 1, great, poor: 0 });
+    const last = tap(4000, '12');
+
+    test('needs the inner notes of the branch taken only', async () => {
+      const lines = over(['#00216:0001'], ['#00216:01010101']);
+      expect((await play(lines, [...tap(2500, '16'), ...last], ruleset)).summary).toMatchObject(zone(1, 0));
+      expect((await play(lines, [...tap(1500, '16'), ...last], ruleset)).summary).toMatchObject(zone(0, 1));
+    });
+
+    test('needs a press alone when the branch taken holds none', async () => {
+      const script = [...tap(1500, '16'), ...last];
+      expect((await play(over([], ['#00216:01']), script, ruleset)).summary).toMatchObject(zone(1, 0));
+      const untaken = over(['#00216:01'], [], 'COMBO>=99');
+      expect((await play(untaken, script, ruleset)).summary).toMatchObject(zone(1, 0));
+    });
+
+    test('counts a press just before the block for the inner note of the branch taken, sounded once', async () => {
+      const script = [...tap(1985, '16'), ...last];
+      for (const lines of [over(['#00216:02'], []), over(['#00216:02'], ['#00216:01'])]) {
+        const { summary, audio } = await play(lines, script, ruleset);
+        expect(summary).toMatchObject(zone(1, 0));
+        expect(audio.filter((line) => line.includes('16:0'))).toHaveLength(1);
+      }
+      // The default's note leaves with its branch.
+      const left = await play(over(['#00216:0001'], ['#00216:01']), script, ruleset);
+      expect(left.summary).toMatchObject(zone(0, 1));
+    });
+  });
 });
