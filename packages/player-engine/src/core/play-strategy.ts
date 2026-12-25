@@ -55,6 +55,8 @@ export interface PlayJudge {
   beforeFinish?(): void;
   /** Applies the end-of-play rules. */
   finish(): void;
+  /** Judges the inputs still waiting for a `#CONDITIONAL` block when the play is aborted. */
+  abort?(): void;
   /** The chart second the judge had settled through, recorded when the play is aborted. */
   settledThroughSeconds(): number;
 }

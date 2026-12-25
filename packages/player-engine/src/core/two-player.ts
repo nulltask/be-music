@@ -116,6 +116,7 @@ export function createTwoPlayerJudge(strategy: JudgeStrategy, session: PlaySessi
     isClosed: () => judges.every((judge) => judge.isClosed()),
     beforeFinish: () => each((judge) => judge.beforeFinish?.()),
     finish: () => each((judge) => judge.finish()),
+    abort: () => each((judge) => judge.abort?.()),
     settledThroughSeconds: () => Math.max(...judges.map((judge) => judge.settledThroughSeconds())),
   };
 }

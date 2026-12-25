@@ -1,5 +1,6 @@
 import { anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
 import { awaitsConditionalBlock } from './conditional-play.ts';
+import { reopenRetiredLandmines } from './judge-core-advance.ts';
 import {
   forEachReachableNote,
   handleLanePress,
@@ -116,7 +117,11 @@ export function pressAnyKey(state: JudgeCoreState, input: LanePressInput, emit: 
       channels,
       keys,
       ...(route.note !== undefined ? { claims: route.note } : {}),
-      judge: (sink) => pressAnyKey(state, resumed, sink),
+      judge: (sink) => {
+        // The press held no lane while it waited: the mines crossed since are checked again on the lane it goes to.
+        reopenRetiredLandmines(state, input.nowSec);
+        pressAnyKey(state, resumed, sink);
+      },
     });
     return;
   }

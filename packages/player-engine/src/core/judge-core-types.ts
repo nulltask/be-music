@@ -178,7 +178,9 @@ export interface JudgeCoreState {
   readonly pendingAutoScratchLongNotes: PendingAutoLongNoteState[];
   readonly autoScratchNotes: TimedPlayableNote[];
   /** Per-lane sorted note times — the reference notes a phantom press is measured against for an empty POOR. */
-  readonly scorableNoteSecondsByChannel: ReadonlyMap<string, number[]>;
+  scorableNoteSecondsByChannel: ReadonlyMap<string, readonly number[]>;
+  /** Per lane, the reference notes a `#CONDITIONAL` block ahead decides: {@link scorableNoteSecondsByChannel} leaves them out. */
+  undecidedNotesByChannel: ReadonlyMap<string, readonly TimedPlayableNote[]>;
   autoScratchCursor: number;
   scorableMissCursor: number;
   landmineExpireCursor: number;
@@ -293,6 +295,8 @@ export type JudgeCoreInput =
       /** The physical input, only recorded (`ReplayInputEvent.code`). */
       code?: string;
     }
+  /** The play is aborted (ESC): the inputs still waiting for a `#CONDITIONAL` block are judged on the notes in play. */
+  | { kind: 'abort' }
   /**
    * The play ended: anything still unjudged is charged as POOR at `totalSeconds` — except, past an LR2 negative-BPM
    * reversal, the notes the frozen pump never reached, which empty the gauge instead.

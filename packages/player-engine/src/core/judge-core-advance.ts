@@ -263,6 +263,23 @@ export function processLandminePassage(
 }
 
 /**
+ * Puts the mines and potions that left the line at or after chart second `sinceSeconds` without going off back to be
+ * checked, for a press at that second which had no lane until now (ANY KEY).
+ */
+export function reopenRetiredLandmines(state: JudgeCoreState, sinceSeconds: number): void {
+  const { config, landminePhases } = state;
+  const sinceUs = toJudgeUs(sinceSeconds);
+  for (const landmine of config.landmineNotes) {
+    if (landminePhases.get(landmine) !== 3 || landmine.conditionalHidden === true) continue;
+    if (itemDeadlineUs(config, landmine.seconds) < sinceUs) continue;
+    landminePhases.delete(landmine);
+    landmine.judged = false;
+    state.remainingLandmineNotes += 1;
+  }
+  state.landmineExpireCursor = 0;
+}
+
+/**
  * Where a scan of `notes` from `cursor` starts to see the notes the `#CONDITIONAL` blocks ahead decide too: the cursor
  * skips the ones that wait for their branch.
  */
