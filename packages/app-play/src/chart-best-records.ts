@@ -74,10 +74,12 @@ export const UNREAD_SCORE_PROFILE = 'v1:?:';
  * was. Legacy records contain no layout or timing evidence, so they stay under the key without a profile.
  */
 export function scoreProfile({ chart, chartPath }: RecordChart): string {
-  if (chart !== undefined && isPlaceholderChart(chart)) return UNREAD_SCORE_PROFILE;
-  if (!chart?.events || !chart.bms) return '';
+  if (chart === undefined) return '';
+  if (isPlaceholderChart(chart)) return UNREAD_SCORE_PROFILE;
+  // Before any other field of the chart: a library chart unpacks its events and parses its headers when they are read.
   const cached = recordProfiles.get(chart);
   if (cached?.path === chartPath) return cached.prefix;
+  if (!chart.events || !chart.bms) return '';
   const variant = resolveLibraryChartPlayVariant({ chart, chartPath });
   const pedal = detectFootPedal(chart, variant, chartPath);
   const conditional =
@@ -144,9 +146,12 @@ export function chartCopiesItself(chartEntry: LibraryChart): boolean {
  * path inside the dropped library.
  */
 export function chartBestRecordKey(chartEntry: RecordChart, chartSHA256: string | undefined): string {
-  const sourceKey =
-    chartSHA256 !== undefined && chartSHA256.length > 0 ? `sha256:${chartSHA256}` : `path:${chartEntry.chartPath}`;
-  return scoreProfile(chartEntry) + sourceKey;
+  return scoreProfile(chartEntry) + chartSourceKey(chartEntry, chartSHA256);
+}
+
+/** A {@link chartBestRecordKey} without its {@link scoreProfile}: which chart it is, whatever way it is scored. */
+export function chartSourceKey(chartEntry: Pick<LibraryChart, 'chartPath'>, chartSHA256: string | undefined): string {
+  return chartSHA256 !== undefined && chartSHA256.length > 0 ? `sha256:${chartSHA256}` : `path:${chartEntry.chartPath}`;
 }
 
 /** The profile each chart hash of a record key carries (`''` for none, `?` for a chart not read yet), and the key without. */
@@ -161,6 +166,14 @@ function splitScoreProfiles(key: string): { name: string; profiles: string[] } {
     })
     .join(',');
   return { name, profiles };
+}
+
+/** A chart record's key without its {@link scoreProfile}: its ruleset, slot and {@link chartSourceKey}. */
+function chartRecordName(key: string): string {
+  const path = key.indexOf(':path:');
+  // The text of a path may look like a profile, so only what stands before it is read.
+  if (path >= 0) return key.slice(0, path).replace(/:v1:[^:]+$/, '') + key.slice(path);
+  return splitScoreProfiles(key).name;
 }
 
 const countUnread = (profiles: readonly string[]): number => profiles.filter((profile) => profile === '?').length;
@@ -178,6 +191,8 @@ export function unreadScoreProfiles(key: string): number {
 export class BestRecordKeyIndex {
   private readonly records: ReadonlyMap<string, unknown>;
   private byName = new Map<string, { key: string; profiles: string[] }[]>();
+  /** The {@link chartRecordName} of every record. */
+  private chartNames = new Set<string>();
   /** The number of records indexed. Records are only added one by one or cleared, so another number means other keys. */
   private indexed = 0;
 
@@ -188,7 +203,18 @@ export class BestRecordKeyIndex {
   /** Drops the index after a record moved to another key. */
   public reset(): void {
     this.byName = new Map();
+    this.chartNames = new Set();
     this.indexed = 0;
+  }
+
+  /**
+   * Whether a chart has a record at all, however it is scored. `name` is its ruleset and {@link chartSourceKey}
+   * (`rulesetRecordKey`). A select screen looks up every chart of the library, and most have no record: this tells them
+   * apart without reading the chart, which its {@link scoreProfile} needs.
+   */
+  public hasChart(name: string): boolean {
+    if (this.indexed !== this.records.size) this.build();
+    return this.chartNames.has(name);
   }
 
   /** The key `key`'s record is stored under, or `key` itself when there is none. */
@@ -213,6 +239,7 @@ export class BestRecordKeyIndex {
   private build(): void {
     this.reset();
     for (const key of this.records.keys()) {
+      this.chartNames.add(chartRecordName(key));
       const { name, profiles } = splitScoreProfiles(key);
       const stored = this.byName.get(name);
       if (stored === undefined) this.byName.set(name, [{ key, profiles }]);
