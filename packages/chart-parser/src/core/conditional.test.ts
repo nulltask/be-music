@@ -158,6 +158,46 @@ test('keeps conditional measure lengths separate in Be-Music JSON', () => {
   expect(resolveBMSControlFlowWithDraws(source, []).measures).toEqual([{ index: 1, length: 2 }]);
 });
 
+test('a branch keeps the length of a measure that begins before its block', async () => {
+  const { computeChartFingerprint, computePlayFingerprint } = await import('@be-music/chart-model');
+  const lines = (length: string) => [
+    '#00302:0.5',
+    '#CONDITIONAL 2.5',
+    '#WHEN AUTO==1',
+    '#00102:4',
+    '#DEFAULT',
+    ...(length ? [`#00102:${length}`, `#00202:${length}`] : []),
+    '#00302:2',
+    '#CONDITIONAL 1',
+    '#DEFAULT',
+    // The nested block is evaluated with the block around it, at measure 2.5.
+    ...(length ? [`#00202:${length}`] : []),
+    '#00402:3',
+    '#ENDCONDITIONAL',
+    '#ENDCONDITIONAL',
+    '#00111:01',
+    '#00411:01',
+  ];
+  const source = parseBMS(lines('0.25').join('\n'));
+  const lengths = [
+    { index: 3, length: 2 },
+    { index: 4, length: 3 },
+  ];
+  const byDefault = resolveBMSControlFlowWithDraws(source, []);
+  expect(byDefault.measures).toEqual(lengths);
+  expect(resolveUndrawnControlFlow(source).measures).toEqual(lengths);
+  const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
+  expect(all.bms.conditionalBlocks?.map((block) => block.measureLengths)).toEqual([
+    [{ branch: 1, index: 3, length: 2 }],
+    [{ branch: 0, index: 4, length: 3 }],
+  ]);
+  // The chart is the one without the ignored lines, to both fingerprints.
+  const options = { chartPath: undefined };
+  const expected = computeChartFingerprint(parseBMS(lines('').join('\n')), options);
+  expect(computeChartFingerprint(source, options)).toEqual(expected);
+  expect(computePlayFingerprint(byDefault, options)).toEqual(expected);
+});
+
 test('binds reversal times to each path, preserves the table through JSON and omits incomplete tables', async () => {
   const { conditionalReversalPaths, readConditionalReversalPaths, computeChartFingerprint, computePlayFingerprint } =
     await import('@be-music/chart-model');
