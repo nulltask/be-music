@@ -16,7 +16,7 @@ Be-Music のサービス用の非公開スタイルと共通の Lit ビューで
 
 `progressTemplate({ value, max, label })` は全サービス共通の、Basecoat の進捗バー（`.progress`）です。ネイティブの `<progress>` はブラウザごとに見た目が違い、テーマにも従わないので、その代わりに淡いトラックと塗りの span で描きます。`aria-valuenow` と `aria-valuemax` を持つ `progressbar` で、`label` をアクセシブルな名前にします。`0..max` の外の値や、数えるものがないバーもトラックからはみ出しません。`resolveProgress` は純関数の部分で、ルートエントリーから公開しています。
 
-`renderServiceFooter` は Dashboard、Accounts、Play、Scoreboard、Registry のフッタです。Dashboard、Play、Scoreboard、Registry へリンクし、今いるサービスだけはテキストにします。Accounts へは Dashboard から入ります。その後に、そのサイト独自の内容、著作権表示（`© 2026 Be-Music Dev Team · MIT License`）、`renderBuildInfo` が続きます。ページのホスト名を渡すと、プレビューのサイトはプレビューの姉妹サイトへリンクします。不明なホストは、プレイヤーと同じく本番を使います。
+`renderServiceFooter` は Dashboard、Accounts、Play、Scoreboard、Registry のフッタです。Dashboard、Play、Scoreboard、Registry へリンクし、今いるサービスだけはテキストにします。Accounts へは Dashboard から入ります。Dashboard へのリンクは、ヘッダーのサービス切り替えも含めて、そのホストの `/dashboard` を開きます。トップページは Be-Music の紹介です。その後に、そのサイト独自の内容、著作権表示（`© 2026 Be-Music Dev Team · MIT License`）、`renderBuildInfo` が続きます。ページのホスト名を渡すと、プレビューのサイトはプレビューの姉妹サイトへリンクします。不明なホストは、プレイヤーと同じく本番を使います。
 
 そのビルド行には `renderBuildInfo({ builtAt, revision })` を使います。ビルド時に固定した ISO 日時と、ソースの revision を 8 桁で表示し、完全な revision は title に残します。日時はサーバーが UTC で書き、ブラウザーが閲覧者のタイムゾーンで表示します。ビルド処理が実際のチェックアウトから取得し、リクエスト処理では日時を生成しません。
 

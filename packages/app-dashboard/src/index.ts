@@ -15,6 +15,8 @@ import { publicProfile } from './accounts/profile-http.ts';
 import { createProfile, needsOnboarding } from './accounts/profiles.ts';
 import { openDatabase } from './accounts/db/client.ts';
 import { DASHBOARD_JS } from './dashboard-client.generated.ts';
+import { imageResponse } from './images.ts';
+import { renderIntroduction } from './introduction.ts';
 import { registryLink, renderDashboard, type DashboardAccount } from './page.ts';
 
 /**
@@ -35,63 +37,105 @@ export function registryOrigin(env: Pick<Env, 'REGISTRY_ORIGIN'>, hostname: stri
   return registryLink(hostname);
 }
 
-async function dashboard(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
+/** The signed-in reader as the pages show them, with the account's `sub`. Creates the profile of a new account. */
+async function readAccount(
+  request: Request,
+  env: Env,
+): Promise<{ id: string; account: DashboardAccount; onboarding: boolean } | undefined> {
   const session = await createAuth(env).api.getSession({ headers: request.headers });
-  let account: DashboardAccount | undefined;
-  const registry = registryOrigin(env, url.hostname);
-  if (session) {
-    try {
-      const db = openDatabase(env.DB);
-      await createProfile(db, session.user.id, session.user.isAnonymous === true);
-      // A new account is welcomed first, then comes back here.
-      if (await needsOnboarding(db, session.user.id))
-        return new Response(null, {
-          status: 302,
-          headers: { location: '/welcome?next=%2F', 'cache-control': 'no-store' },
-        });
-      const profile = await publicProfile(env, session.user.id);
-      if (!profile) throw new Error('Profile unavailable');
-      account = {
-        handle: profile.handle,
-        displayName: profile.displayName,
-        anonymous: session.user.isAnonymous === true,
-        avatarURL: profile.avatarURL,
-      };
-    } catch {
-      return new Response('Account profile temporarily unavailable', {
-        status: 503,
-        headers: { 'cache-control': 'no-store', 'retry-after': '30' },
-      });
-    }
-  }
-  const chosen = url.searchParams.get('lang');
-  return new Response(
-    renderDashboard({
-      buildInfo: env.BUILD_TIMESTAMP
-        ? { builtAt: env.BUILD_TIMESTAMP, revision: env.BUILD_REVISION ?? 'unknown' }
-        : undefined,
-      account,
-      ...(account === undefined ? {} : { accountId: session!.user.id }),
-      hostname: url.hostname,
-      showDonateLink: env.SHOW_DONATE_LINK === 'true',
-      locale: resolveLocale({
-        query: chosen ?? undefined,
-        cookie: localeFromCookie(request.headers.get('cookie')),
-        acceptLanguage: request.headers.get('accept-language') ?? undefined,
-      }),
-      requestURL: request.url,
-      links: { play: env.PLAY_ORIGIN, scoreboard: env.SCOREBOARD_ORIGIN, donate: env.DONATE_ORIGIN, registry },
-    }),
-    {
-      headers: {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'private, no-store',
-        vary: 'cookie, accept-language',
-        ...(isLocale(chosen) ? { 'set-cookie': localeSetCookie(chosen, url.protocol === 'https:') } : {}),
-        'content-security-policy': `default-src 'none'; script-src 'self'; connect-src ${new URL(registry).origin} ${new URL(env.SCOREBOARD_ORIGIN).origin}; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
-      },
+  if (!session) return undefined;
+  const { id, isAnonymous } = session.user;
+  const db = openDatabase(env.DB);
+  await createProfile(db, id, isAnonymous === true);
+  const onboarding = await needsOnboarding(db, id);
+  const profile = await publicProfile(env, id);
+  if (!profile) throw new Error('Profile unavailable');
+  return {
+    id,
+    account: {
+      handle: profile.handle,
+      displayName: profile.displayName,
+      anonymous: isAnonymous === true,
+      avatarURL: profile.avatarURL,
     },
+    onboarding,
+  };
+}
+
+/** What both pages take from the request and the deployment. */
+function pageInput(request: Request, env: Env) {
+  const url = new URL(request.url);
+  const chosen = url.searchParams.get('lang');
+  return {
+    buildInfo: env.BUILD_TIMESTAMP
+      ? { builtAt: env.BUILD_TIMESTAMP, revision: env.BUILD_REVISION ?? 'unknown' }
+      : undefined,
+    showDonateLink: env.SHOW_DONATE_LINK === 'true',
+    locale: resolveLocale({
+      query: chosen ?? undefined,
+      cookie: localeFromCookie(request.headers.get('cookie')),
+      acceptLanguage: request.headers.get('accept-language') ?? undefined,
+    }),
+    requestURL: request.url,
+    links: {
+      play: env.PLAY_ORIGIN,
+      scoreboard: env.SCOREBOARD_ORIGIN,
+      donate: env.DONATE_ORIGIN,
+      registry: registryOrigin(env, url.hostname),
+    },
+  };
+}
+
+/** An HTML page of this host. `policy` adds what the page needs to the content security policy. */
+function pageResponse(request: Request, body: string, policy = ''): Response {
+  const url = new URL(request.url);
+  const chosen = url.searchParams.get('lang');
+  return new Response(body, {
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-store',
+      vary: 'cookie, accept-language',
+      ...(isLocale(chosen) ? { 'set-cookie': localeSetCookie(chosen, url.protocol === 'https:') } : {}),
+      'content-security-policy': `default-src 'none'; ${policy}style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+    },
+  });
+}
+
+/**
+ * The top page: what Be-Music is, for everyone. A profile that cannot be read only leaves the account out of its header.
+ */
+async function introduction(request: Request, env: Env): Promise<Response> {
+  const reader = await readAccount(request, env).catch(() => undefined);
+  return pageResponse(request, renderIntroduction({ ...pageInput(request, env), account: reader?.account }));
+}
+
+async function dashboard(request: Request, env: Env): Promise<Response> {
+  let reader: Awaited<ReturnType<typeof readAccount>>;
+  try {
+    reader = await readAccount(request, env);
+  } catch {
+    return new Response('Account profile temporarily unavailable', {
+      status: 503,
+      headers: { 'cache-control': 'no-store', 'retry-after': '30' },
+    });
+  }
+  // A new account is welcomed first, then comes back here.
+  if (reader?.onboarding === true)
+    return new Response(null, {
+      status: 302,
+      headers: { location: '/welcome?next=%2Fdashboard', 'cache-control': 'no-store' },
+    });
+  const input = pageInput(request, env);
+  const connect = [input.links.registry, input.links.scoreboard].map((link) => new URL(link).origin).join(' ');
+  return pageResponse(
+    request,
+    renderDashboard({
+      ...input,
+      hostname: new URL(request.url).hostname,
+      account: reader?.account,
+      ...(reader === undefined ? {} : { accountId: reader.id }),
+    }),
+    `script-src 'self'; connect-src ${connect}; `,
   );
 }
 
@@ -105,7 +149,7 @@ function endAccountsSession(request: Request, env: Env): Promise<Response> {
   );
 }
 
-/** The Dashboard's sign-out form: ends the Accounts session through Better Auth and returns to the Dashboard. */
+/** The sign-out form of this host's pages: ends the Accounts session through Better Auth and returns to the top page. */
 async function signOut(request: Request, env: Env): Promise<Response> {
   if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Invalid origin', { status: 403 });
   const response = await endAccountsSession(request, env);
@@ -114,10 +158,14 @@ async function signOut(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 303, headers });
 }
 
-/** The Dashboard host's routes: the Dashboard itself, then Accounts. */
+/** The Dashboard host's routes: the introduction of Be-Music, the Dashboard, then Accounts. */
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/' && request.method === 'GET') {
+    await provisionClients(env);
+    return introduction(request, env);
+  }
+  if (url.pathname === '/dashboard' && request.method === 'GET') {
     await provisionClients(env);
     return dashboard(request, env);
   }
@@ -130,6 +178,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     return new Response(DASHBOARD_JS, {
       headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },
     });
+  }
+  if (request.method === 'GET') {
+    const image = imageResponse(url.pathname);
+    if (image !== undefined) return image;
   }
   return handleAccounts(request, env);
 }

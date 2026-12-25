@@ -218,7 +218,8 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 | ブラウザは、キー音と BGM を別々のコンプレッサーに通し、最後に 1 つのリミッターに通す。ターミナルは、リミッターを切ったとき BGM だけを下げる。                    | Be-Music 独自のミックス。                                                    | 選択 | [`audio-bus.ts`][audio-bus]、[`session.ts`][node-session]   |
 | 見つからないファイルは、書かれた名前を最初に、次に別の拡張子で探す。Be-Music 独自なのは順序だけで、web プレイヤーは `.opus` と `.webp` を先に試す。              | LR2 は `.ogg` と `.wav` を試す。beatoraja は書かれた名前を最初には試さない。 | 選択 | [`collection.ts`][collection]                               |
 | 見つからない動画は、譜面のフォルダと親フォルダで別の動画の拡張子を探し、そのあと静止画として探す。                                                               | LR2 は画像だけを試す。beatoraja は動画、次に画像を試す。                     | 選択 | [`collection.ts`][collection] `resolveChartBGAAsset`        |
-| プレビュー用のファイルがなければ、ブラウザは譜面そのものを 30 秒鳴らし、最後の 3 秒でフェードアウトする。                                                        | LR2 は何も鳴らさない。                                                       | 拡張 | [`preview.ts`][preview]                                     |
+| プレビュー用のファイルがないか再生できなければ、ブラウザは譜面そのものを 30 秒鳴らし、最後の 3 秒でフェードアウトする。                                          | LR2 は何も鳴らさない。                                                       | 拡張 | [`preview.ts`][preview]                                     |
+| このプレビューと PRACTICE の小節の試聴は、プレイと同じ音で鳴らす（スロットの効果、`97` / `98` の音量、bmson のスライス、合成音）。                               | LR2 にはどちらもない。                                                       | 拡張 | [`preview-voices.ts`][preview-voices]                       |
 
 ## 10. BGA
 
@@ -322,6 +323,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [audio-bus]: ../packages/player-browser/src/runtime/audio-bus.ts
 [collection]: ../packages/player-browser/src/collection/collection.ts
 [preview]: ../packages/player-browser/src/chart/preview.ts
+[preview-voices]: ../packages/player-browser/src/chart/preview-voices.ts
 [draw-window]: ../packages/player-browser/src/chart/note-draw-window.ts
 [control-buttons]: ../packages/player-browser/src/session/controls/control-buttons.ts
 [quit-hold]: ../packages/player-browser/src/session/play/quit-hold.ts

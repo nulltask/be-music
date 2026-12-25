@@ -16,7 +16,9 @@ import {
   type BuildInfo,
   type Locale,
   type ServiceAccountMenu,
+  type ServiceAccountMenuLink,
 } from '@be-music/service-web-theme';
+import { IMAGES } from './images.generated.ts';
 
 /** The public profile combined with the Accounts session's guest status. */
 export interface DashboardAccount {
@@ -51,7 +53,6 @@ const TEXT = {
     signedOut: 'ログインしていません。',
     play: 'プレイする',
     scoreboard: 'ランキングを見る',
-    note: 'このページは仮のダッシュボードです。',
   },
   en: {
     title: 'Be-Music Dashboard',
@@ -61,7 +62,6 @@ const TEXT = {
     signedOut: 'Not signed in.',
     play: 'Play',
     scoreboard: 'Scoreboard',
-    note: 'This is a temporary dashboard.',
   },
 } as const;
 
@@ -130,26 +130,26 @@ function registryCard(locale: Locale, links: { registry: string; play: string },
 }
 
 /**
- * The Dashboard's account menu: the player's Scoreboard page, then Account settings and the Dashboard's sign-out form.
+ * The account menu on this host: the Dashboard when the page is another one (`dashboard`), the player's Scoreboard
+ * page, then Account settings and the sign-out form.
  */
-function dashboardAccountMenu(
+export function dashboardAccountMenu(
   locale: Locale,
   account: DashboardAccount | undefined,
   scoreboard: string,
+  options: { dashboard?: boolean } = {},
 ): ServiceAccountMenu {
-  return {
-    links:
-      account === undefined || account.handle === ''
-        ? []
-        : [
-            {
-              kind: 'player',
-              label: locale === 'ja' ? 'Scoreboard の自分のページ' : 'Your Scoreboard page',
-              href: new URL(`/players/${encodeURIComponent(account.handle)}`, scoreboard).href,
-            },
-          ],
-    signOut: { formAction: '/sign-out' },
-  };
+  const ja = locale === 'ja';
+  const links: ServiceAccountMenuLink[] = [];
+  if (options.dashboard === true)
+    links.push({ kind: 'dashboard', label: ja ? 'ダッシュボード' : 'Dashboard', href: '/dashboard' });
+  if (account !== undefined && account.handle !== '')
+    links.push({
+      kind: 'player',
+      label: ja ? 'Scoreboard の自分のページ' : 'Your Scoreboard page',
+      href: new URL(`/players/${encodeURIComponent(account.handle)}`, scoreboard).href,
+    });
+  return { links, signOut: { formAction: '/sign-out' } };
 }
 
 /** The Scoreboard card, with an empty root the page's script fills with the summary of `accountId`. */
@@ -202,7 +202,11 @@ export function renderDashboard(input: {
   const footer = serviceFooterTemplate({
     ...services,
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
-    siteHTML: renderHTML(html`Be-Music${donate}`),
+    siteHTML: renderHTML(
+      html`<a class=${SERVICE_FOOTER_LINK_CLASS} href="/"
+          >${input.locale === 'ja' ? 'Be-Music について' : 'About Be-Music'}</a
+        >${donate}`,
+    ),
     buildInfo: input.buildInfo,
     locale: input.locale,
   });
@@ -229,6 +233,7 @@ export function renderDashboard(input: {
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="robots" content="noindex" />
           <title>${t.title}</title>
+          <link rel="icon" type="image/svg+xml" href=${IMAGES.favicon.path} />
           <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
         </head>
         <body class="bg-background text-foreground min-h-svh antialiased">
@@ -237,12 +242,12 @@ export function renderDashboard(input: {
             services,
             locale: input.locale,
             title: 'Be-Music Dashboard',
-            homeHref: '/',
+            homeHref: '/dashboard',
             playHref: links.play,
             accountHref,
             account: input.account,
             accountMenu: dashboardAccountMenu(input.locale, input.account, links.scoreboard),
-            requestURL: input.requestURL ?? '/',
+            requestURL: input.requestURL ?? '/dashboard',
           })}
           <main class="mx-auto max-w-5xl px-4 pt-8 pb-12" id="main">
             <div class="mb-6">

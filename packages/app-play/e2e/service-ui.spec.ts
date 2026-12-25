@@ -263,7 +263,10 @@ for (const method of ['google', 'discord'] as const) {
     await expect(page.locator('#status')).toContainText('<img src=x> provider error');
     await expect(page.locator('#status img')).toHaveCount(0);
     expect(requests).toEqual([method]);
-    await expect(page.locator(`[data-auth-action="${method}"]`)).toBeEnabled();
+    // The page offers the provider twice, to sign up and to sign in; the failed request leaves both usable.
+    const actions = page.locator(`[data-auth-action="${method}"]`);
+    await expect(actions).toHaveCount(2);
+    for (const action of await actions.all()) await expect(action).toBeEnabled();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-auth-ready', 'true');
     await page.waitForLoadState('networkidle');

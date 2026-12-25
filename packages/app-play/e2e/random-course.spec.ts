@@ -19,8 +19,7 @@ test('keeps a successful random course draw and replays its fixed stages', async
   const select = await player.waitFor((s) => s.scene.kind === 'select', 'the retained course bar');
   expect(select.cursor?.bar?.title).toBe(name);
   expect(select.cursor?.bar?.course?.random).toBeFalsy();
-  await player.key('Enter');
-  await player.page.locator('dialog.course-start-dialog button[value=start]').click();
+  await player.startCourse();
   const replayed = await player.waitFor((s) => s.scene.kind === 'play', 'the fixed draw to play again');
   expect(replayed.play?.title).toBe('Fixture A');
   expect(replayed.play?.course?.name).toBe(name);

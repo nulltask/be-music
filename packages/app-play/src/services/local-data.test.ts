@@ -1,5 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { libraryKey, setLibraryOwner } from './library-owner.ts';
 import {
   describeDatabase,
   describeLocalStorageKey,
@@ -17,6 +18,8 @@ function storage(entries: Record<string, string>): Pick<Storage, 'length' | 'key
   const keys = Object.keys(entries);
   return { length: keys.length, key: (index) => keys[index] ?? null, getItem: (key) => entries[key] ?? null };
 }
+
+afterEach(() => setLibraryOwner(undefined));
 
 describe('local data viewer', () => {
   test('formats byte counts in powers of 1024', () => {
@@ -58,6 +61,25 @@ describe('local data viewer', () => {
     expect(describeLocalStorageKey('be-music.chart-best-records')).toBe(
       'Best records of each chart, per judge ruleset',
     );
+  });
+
+  test("says what the current owner's keys hold, and leaves other owners' keys out", () => {
+    setLibraryOwner('guest');
+    const own = libraryKey('be-music.option-settings');
+    const unknown = libraryKey('be-music.unknown');
+    const entries = listLocalStorage(
+      storage({
+        [own]: '{"a":1}',
+        [unknown]: '',
+        'be-music.owner:account-alice:be-music.option-settings': '{"a":2}',
+        'be-music.hi-speed': '2.5',
+      }),
+    );
+    expect(entries.map(({ key, description }) => [key, description])).toEqual([
+      ['be-music.hi-speed', 'Initial hi-speed for the next play'],
+      [own, 'Every Options dialog setting'],
+      [unknown, undefined],
+    ]);
   });
 
   test('shows a localStorage value as pretty JSON when it is an object, else as text', () => {

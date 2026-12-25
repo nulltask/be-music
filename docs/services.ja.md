@@ -11,7 +11,7 @@ Be-Music のアカウントでログインします。
 
 | サービス   | 本番のホスト              | 役割                                                                                                                 |
 | ---------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Dashboard  | `be-music.app`            | ログインしたユーザーのホーム。各サービスへ移動できる                                                                 |
+| Dashboard  | `be-music.app`            | トップは Be-Music の紹介。`/dashboard` はログインしたユーザーのホームで、各サービスへ移動できる                      |
 | Accounts   | `be-music.app`            | ログイン、アカウント、パスキー。ほかのすべてのサービスが使う OIDC プロバイダー。Dashboard の Worker の一部           |
 | Player     | `play.be-music.app`       | ブラウザで動くプレイヤー（今は `be-music.app`）                                                                      |
 | Scoreboard | `scoreboard.be-music.app` | ランキング（今は `be-music.app/scoreboard`）                                                                         |
@@ -200,7 +200,7 @@ flowchart LR
 
 - **対象**：`onboarded_at` が空のプロフィール。最後の段階に着いたとき、またはそこで「あとで」を選んだときに時刻を記録します（`POST /api/profile/onboarded`）。ウェルカムより前からあるプロフィールは迎え済みとして扱います（マイグレーション `0003`）。
 - **ゲストアカウントを保存すると**もう一度迎えます。仮の名前 `Anonymous` は Scoreboard と同じく `Player` に変え、`onboarded_at` を空に戻して、保存したアカウントに名前を付けられるようにします（`onAccountKept`）。
-- **入り口**：ログインページのスクリプトは、アプリのサインイン要求（`oauth_query`）を続ける前に新しいアカウントを `/welcome` へ送ります。認可コードはウェルカムのあとで作られます。`/account` と Dashboard の `/` もウェルカムへリダイレクトします。`next` はこのホスト上のパスだけを受け付けます。
+- **入り口**：ログインページのスクリプトは、アプリのサインイン要求（`oauth_query`）を続ける前に新しいアカウントを `/welcome` へ送ります。認可コードはウェルカムのあとで作られます。`/account` と `/dashboard` もウェルカムへリダイレクトします。トップページはリダイレクトしません。`next` はこのホスト上のパスだけを受け付けます。
 - **パスキーで始める**（ログインページ）は、ゲストアカウントを作ってすぐにパスキーを登録します。プレイヤーにゲストの段階を見せずに、パスキーでアカウントを始められます。パスキーを作成できなかったときは、いまはゲストアカウントであることをウェルカムで知らせます。
 
 ### 3.1 ユーザーの所有と移行
@@ -255,7 +255,7 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 
 | サービス   | 今                                                                                     |
 | ---------- | -------------------------------------------------------------------------------------- |
-| Dashboard  | `dashboard` / `dashboard-preview`。セッションとリンクを表示する仮のページ              |
+| Dashboard  | `dashboard` / `dashboard-preview`。Be-Music の紹介（`/`）と Dashboard（`/dashboard`）  |
 | Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
 | Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
 | Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |

@@ -69,9 +69,83 @@ async function signInAsGuest(): Promise<Response> {
   return response;
 }
 
+describe('top page', () => {
+  test('introduces Be-Music to signed-out visitors', async () => {
+    const response = await worker.fetch(
+      new Request(env.AUTH_ORIGIN, { headers: { 'accept-language': 'ja,en;q=0.5' } }),
+      env,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    // The page runs no script and reads no other origin.
+    expect(response.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    );
+    const html = await response.text();
+    expect(html).toContain('<html lang="ja">');
+    expect(html).toContain('BMS を遊ぶ、競う、公開する');
+    expect(html).toContain('href="https://play.example/"');
+    expect(html).not.toContain('<script');
+  });
+
+  test('stays open to a new account, which the Dashboard would welcome first', async () => {
+    const cookie = cookies(await signInAsGuest());
+    const response = await worker.fetch(new Request(env.AUTH_ORIGIN, { headers: { cookie } }), env);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('id="account-menu"');
+    expect(html).toMatch(/href="\/dashboard"\s+data-account-menu="dashboard"/);
+  });
+
+  test('leaves the account out of the header when the profile cannot be read', async () => {
+    const cookie = cookies(await signInAsGuest());
+    const broken = {
+      ...env,
+      DB: new Proxy(env.DB, {
+        get(target, key) {
+          if (key === 'prepare')
+            return (sql: string) => {
+              if (/profile/i.test(sql)) throw new Error('D1 unavailable');
+              return target.prepare(sql);
+            };
+          const value: unknown = Reflect.get(target, key);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      }),
+    };
+    const page = await worker.fetch(new Request(env.AUTH_ORIGIN, { headers: { cookie } }), broken);
+    expect(page.status).toBe(200);
+    expect(await page.text()).not.toContain('id="account-menu"');
+    const dashboard = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/dashboard`, { headers: { cookie } }), broken);
+    expect(dashboard.status).toBe(503);
+  });
+
+  test('keeps the language a visitor chooses', async () => {
+    const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/?lang=ja`), env);
+    expect(response.headers.getSetCookie().some((cookie) => cookie.includes('=ja'))).toBe(true);
+    expect(await response.text()).toContain('<html lang="ja">');
+  });
+
+  test('serves the images its pages name, for good', async () => {
+    const html = await (await worker.fetch(new Request(env.AUTH_ORIGIN), env)).text();
+    const paths = new Set(html.match(/\/assets\/[\w.]+\.(?:webp|svg)/g));
+    expect(paths.size).toBe(3);
+    for (const path of paths) {
+      const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}${path}`), env);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get('content-type')).toBe(path.endsWith('.svg') ? 'image/svg+xml' : 'image/webp');
+      expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const head = new TextDecoder('latin1').decode(bytes.subarray(0, 12));
+      expect(head).toMatch(path.endsWith('.svg') ? /^<svg/ : /^RIFF.{4}WEBP$/s);
+    }
+    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/assets/play960.0.webp`), env)).status).toBe(404);
+  });
+});
+
 describe('Dashboard host', () => {
   test('shows the dashboard to signed-out visitors', async () => {
-    const response = await worker.fetch(new Request(env.AUTH_ORIGIN), env);
+    const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/dashboard`), env);
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('data-state="signed-out"');
@@ -85,9 +159,9 @@ describe('Dashboard host', () => {
 
   test('welcomes a new account before showing the Dashboard', async () => {
     const cookie = cookies(await signInAsGuest());
-    const response = await worker.fetch(new Request(env.AUTH_ORIGIN, { headers: { cookie } }), env);
+    const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/dashboard`, { headers: { cookie } }), env);
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('/welcome?next=%2F');
+    expect(response.headers.get('location')).toBe('/welcome?next=%2Fdashboard');
   });
 
   test('reads the Accounts session directly and shows the profile', async () => {
@@ -100,7 +174,7 @@ describe('Dashboard host', () => {
       }),
       env,
     );
-    const response = await worker.fetch(new Request(env.AUTH_ORIGIN, { headers: { cookie } }), env);
+    const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/dashboard`, { headers: { cookie } }), env);
     const html = await response.text();
     expect(html).toContain('data-state="anonymous"');
     expect(html).toContain('href="/account"');
