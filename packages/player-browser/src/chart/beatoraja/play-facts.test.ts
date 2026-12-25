@@ -80,4 +80,12 @@ describe('beatorajaPlayChartFacts', () => {
       playLevel: 11,
     });
   });
+
+  it('hands on the scroll rate by chart time in ms, also in a play held at one BPM', () => {
+    const chart = chartOf('#00111:01');
+    const rateAtSeconds = (seconds: number): number => seconds * 2;
+    for (const steadyBPM of [undefined, 120])
+      expect(beatorajaPlayChartFacts(chart, undefined, steadyBPM, rateAtSeconds).scrollRateAt?.(1500)).toBe(3);
+    expect(beatorajaPlayChartFacts(chart, undefined).scrollRateAt).toBeUndefined();
+  });
 });
