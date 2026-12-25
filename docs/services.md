@@ -11,7 +11,7 @@ Be-Music account.
 
 | Service    | Production host           | What it does                                                                                               |
 | ---------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Dashboard  | `be-music.app`            | The signed-in user's home, linking to every service                                                        |
+| Dashboard  | `be-music.app`            | The top page introduces Be-Music; `/dashboard` is the signed-in user's home, linking to every service      |
 | Accounts   | `be-music.app`            | Sign-in, accounts, passkeys; the OIDC provider every other service uses. Part of the Dashboard Worker      |
 | Player     | `play.be-music.app`       | The browser player                                                                                         |
 | Scoreboard | `scoreboard.be-music.app` | Rankings                                                                                                   |
@@ -200,7 +200,7 @@ flowchart LR
 
 - **Who sees it**: a profile whose `onboarded_at` is empty. Reaching the last step, or leaving it for later there, records the time (`POST /api/profile/onboarded`). Profiles that existed before the welcome count as welcomed (migration `0003`).
 - **Keeping a guest account** welcomes it again: the placeholder name `Anonymous` becomes `Player`, as the Scoreboard renames it, and `onboarded_at` is cleared so the player can name the account they now keep (`onAccountKept`).
-- **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and the Dashboard's `/` redirect there too. `next` is a path on this host only.
+- **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and `/dashboard` redirect there too, while the top page stays open. `next` is a path on this host only.
 - **Start with a passkey** on the sign-in page makes a guest account and registers a passkey for it at once, so a passkey can start an account without a guest step the player sees. If the passkey is not created, the welcome says that the account is a guest for now.
 
 ### 3.1 Identity ownership and migration
@@ -256,14 +256,14 @@ configuration:
 
 ## 6. Deployment
 
-| Service    | Today                                                                                  |
-| ---------- | -------------------------------------------------------------------------------------- |
-| Dashboard  | `dashboard` / `dashboard-preview`, a temporary page showing the session and links      |
-| Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                |
-| Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build) |
-| Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                     |
-| Registry   | `registry` / `registry-preview` (`packages/app-registry`), not deployed yet            |
-| Donate     | `donate` / `donate-preview`, OIDC login and public financial data                      |
+| Service    | Today                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| Dashboard  | `dashboard` / `dashboard-preview`: the introduction (`/`) and the Dashboard (`/dashboard`) |
+| Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                    |
+| Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build)     |
+| Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                         |
+| Registry   | `registry` / `registry-preview` (`packages/app-registry`), not deployed yet                |
+| Donate     | `donate` / `donate-preview`, OIDC login and public financial data                          |
 
 The monorepo Workers deploy with `cf` from `cloudflare.config.ts`; Donate uses Wrangler in its private content repository. `.github/workflows/deploy.yml` deploys `main` to
 production and `devel` to the preview. All of them run in the Be-Music Cloudflare account, which bills only Be-Music.

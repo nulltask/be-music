@@ -4,7 +4,11 @@
 
 非公開の Be-Music サービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）です。専用の D1 を持つ 1 つの Cloudflare Worker として動き、ほかのサービスは [`@be-music/service-auth-client`](../service-auth-client/README.ja.md) を通じてここでログインします。
 
-ダッシュボードのページは各サービスへリンクします。Scoreboard と Registry のカードには、サインイン中のアカウントのそれぞれの要約が出ます。要約はページのスクリプト（`/assets/dashboard.js`）がブラウザーで各サービスから読みます。読めなくてもページは動きます（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
+トップページ（`/`）は、ログインしているかどうかに関係なく、Be-Music とそのサービスを紹介します。`src/introduction.ts` が描画し、文言は `src/introduction-copy.ts` に日本語と英語で置いています。スクリプトは使いません。図は BMS のソース 1 小節ぶん（`src/chart-lines.ts`）で、[`@be-music/service-web-theme`](../service-web-theme/README.ja.md) の `introduction.css` が動かします。検索エンジンに登録を許すのは `be-music.app` だけです。
+
+Worker には静的アセットがありません。`build:client` が `assets/` の画像とアプリのアイコンを `src/images.generated.ts` に書き出し、Worker が内容のハッシュを名前に含むパスで配信します。画面写真は、Play の Synesthesia スキンでデモ用の譜面をオートプレイしたものです。差し替えるときは `play-1920.webp`（1920 × 1080）と `play-960.webp`（960 × 540）を書き出します。
+
+ダッシュボードのページ（`/dashboard`）は各サービスへリンクします。Scoreboard と Registry のカードには、サインイン中のアカウントのそれぞれの要約が出ます。要約はページのスクリプト（`/assets/dashboard.js`）がブラウザーで各サービスから読みます。読めなくてもページは動きます（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
 
 [サービスと環境](../../docs/services.ja.md) と [ADR 0039](../../docs/adr/0039-accounts-in-dashboard.ja.md) を参照してください。
 
@@ -12,9 +16,9 @@
 
 `pnpm --filter @be-music/app-dashboard run <script>` で実行します。
 
-| スクリプト                                     | 用途                                                 |
-| ---------------------------------------------- | ---------------------------------------------------- |
-| `deploy` / `deploy:preview`                    | クライアントを build して Worker をデプロイ          |
-| `db:migrate:production` / `db:migrate:preview` | D1 のマイグレーションを適用                          |
-| `secrets:production` / `secrets:preview`       | Worker のシークレットを登録                          |
-| `build:client`                                 | ブラウザ用クライアントを build（`prepare` でも実行） |
+| スクリプト                                     | 用途                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| `deploy` / `deploy:preview`                    | クライアントを build して Worker をデプロイ                |
+| `db:migrate:production` / `db:migrate:preview` | D1 のマイグレーションを適用                                |
+| `secrets:production` / `secrets:preview`       | Worker のシークレットを登録                                |
+| `build:client`                                 | ブラウザ用クライアントと画像を build（`prepare` でも実行） |
