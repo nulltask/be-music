@@ -3,6 +3,8 @@ import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  collectBmsWAVPlaybackModifiers,
+  collectBmsWAVVolumeMultipliers,
   eventToBeat,
   isBmsBGMVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
@@ -17,6 +19,7 @@ import {
   parseBmsWAVCmd,
   planBMDSynthesis,
   resolveBMSLongNotes,
+  resolveBmsWAVResources,
   resolveChart,
   resolveChartPlayVariant,
   resolveLNOBJLongNotes,
@@ -474,7 +477,7 @@ describe('test/fixtures corpus', () => {
         const json = await parseChartFile(resolve(song, chart));
         const source = await readFile(resolve(song, chart), 'utf8');
         for (const file of [
-          ...Object.values(json.resources.wav).filter((value) => extname(value) === '.ogg'),
+          ...Object.values(resolveBmsWAVResources(json)).filter((value) => extname(value) === '.ogg'),
           ...Object.values(json.resources.bmp),
           ...[...source.matchAll(/^#[A-Z]+ (\S+\.(?:png|ogg))\s*$/gm)].map((match) => match[1]!),
         ]) {
@@ -587,11 +590,47 @@ describe('test/fixtures corpus', () => {
     test('swings: every second sixteenth of the hi-hats comes 2 ticks late', async () => {
       const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
       const hats = resolved.sampleTriggers.filter(
-        (trigger) => /^hat[123]\.ogg$/.test(trigger.samplePath ?? '') && Math.floor(trigger.beat / 4) === 25,
+        (trigger) => trigger.samplePath === 'hat.ogg' && Math.floor(trigger.beat / 4) === 25,
       );
       // Ticks from the start of the bar, 48 to a beat.
       const ticks = [...new Set(hats.map((trigger) => Math.round((trigger.beat - 100) * 48)))].sort((a, b) => a - b);
       expect(ticks).toEqual([0, 14, 38, 48, 62, 86, 96, 110, 134, 144, 158, 182]);
+    });
+
+    test('cuts its bass line out of three long notes with #WAVCMD', async () => {
+      const json = await parse();
+      const modifiers = collectBmsWAVPlaybackModifiers(json);
+      const roots: Record<string, number> = { 'bass_low.ogg': 32, 'bass_mid.ogg': 38, 'bass_high.ogg': 47 };
+      const bass = Object.entries(json.resources.wav).filter(([, file]) => file in roots);
+      const pitches = bass.map(([slot, file]) => roots[file]! + modifiers.get(slot)!.semitones!);
+      const scale = [29, 30, 32, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 46, 48, 49, 51];
+      expect([...new Set(pitches)].sort((a, b) => a - b)).toEqual(scale);
+
+      // A note lasts as long at every pitch: about 0.2 seconds when it is struck, 0.7 when it is held.
+      const lengths = bass.map(([slot]) => modifiers.get(slot)!.durationSeconds!);
+      expect(lengths.every((seconds) => Math.abs(seconds - 0.21) < 0.02 || Math.abs(seconds - 0.7) < 0.02)).toBe(true);
+    });
+
+    test('plays the chords and each repeat of the echo with #EXWAV', async () => {
+      const json = await parse();
+      const files = resolveBmsWAVResources(json);
+      const modifiers = collectBmsWAVPlaybackModifiers(json);
+      const volumes = collectBmsWAVVolumeMultipliers(json);
+      const chords = Object.keys(files).filter((slot) => /^(?:stab_low|stab_high|ring)\.ogg$/.test(files[slot]!));
+      // The file on E flat plays C and F too, and the ones on A flat play G flat and B flat.
+      const frequencies = new Set(chords.map((slot) => modifiers.get(slot)?.frequencyHz ?? 44100));
+      expect([...frequencies].sort((a, b) => a - b)).toEqual([37084, 39289, 44100, 49501]);
+
+      // The first echo of the song: seven repeats, three sixteenths apart, that hop from side to side and fade.
+      const resolved = resolveChart(resolveBMSControlFlow(json, { random: () => 0 }));
+      const repeats = resolved.sampleTriggers
+        .filter(({ sampleKey }) => files[sampleKey]?.startsWith('echo_') === true)
+        .slice(0, 7);
+      expect(repeats.map(({ beat }) => beat)).toEqual([0.75, 1.5, 2.25, 3, 3.75, 4.5, 5.25]);
+      const sides = repeats.map(({ sampleKey }) => Math.sign(modifiers.get(sampleKey)!.pan!));
+      expect(sides).toEqual([1, -1, 1, -1, 1, -1, 1]);
+      const levels = repeats.map(({ sampleKey }) => volumes.get(sampleKey)!);
+      expect(levels).toEqual([...levels].sort((a, b) => b - a));
     });
 
     const branched = ['hyper', 'another'];
