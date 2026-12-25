@@ -553,7 +553,11 @@ export interface PlayerSummary {
    * engine's summaries always carry it; it is optional so a summary a host builds itself need not.
    */
   combo?: number;
-  /** Final combo eligibility when empty POOR can break combo; absent in legacy/count-only results. */
+  /**
+   * Whether the play is a full combo, where the counts against `total` cannot tell: a mode whose empty POOR breaks combo
+   * (once one happened), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes (live during the play).
+   * Absent otherwise, and in older results: the counts decide.
+   */
   fullCombo?: boolean;
 
   /** The highest combo of the play so far; see {@link combo}. */

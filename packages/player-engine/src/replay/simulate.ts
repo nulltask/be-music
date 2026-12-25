@@ -479,9 +479,8 @@ class ReplaySimulation {
       },
     };
     if (this.minePoor > 0) result.minePoor = this.minePoor;
-    if (this.config.comboBreaksOnEmptyPoor && this.counts[JUDGE_EMPTY_POOR]! > 0) {
-      result.fullCombo = this.config.noteCount > 0 && this.combo === this.config.noteCount;
-    }
+    const fullCombo = this.fullComboVerdict();
+    if (fullCombo !== undefined) result.fullCombo = fullCombo;
 
     if (this.gauge.failedMidPlay) {
       result.gauge.failedMidPlay = true;
@@ -501,6 +500,31 @@ class ReplaySimulation {
       );
     }
     return result;
+  }
+
+  /** Whether the play is a full combo, where the counts cannot tell ({@link ReplayRulesetResult.fullCombo}). */
+  private fullComboVerdict(): boolean | undefined {
+    const comboBroke = this.config.comboBreaksOnEmptyPoor && this.counts[JUDGE_EMPTY_POOR]! > 0;
+    const { conditionalBlocks, notes } = this.replay.chart;
+    if (conditionalBlocks === undefined) {
+      return comboBroke ? this.config.noteCount > 0 && this.combo === this.config.noteCount : undefined;
+    }
+    // The engine's rule (`isConditionalFullCombo`): every note the play played is judged, all of them GOOD or better,
+    // and no block the play never evaluated could have brought in more.
+    const hits = this.counts[JUDGE_PGREAT]! + this.counts[JUDGE_GREAT]! + this.counts[JUDGE_GOOD]!;
+    return (
+      hits > 0 &&
+      this.counts[JUDGE_BAD] === 0 &&
+      this.counts[JUDGE_MISS_POOR] === this.minePoor &&
+      (!comboBroke || this.combo === hits) &&
+      !this.hasOutstandingNotes() &&
+      !notes.some(
+        (note) =>
+          (note.type === 'normal' || note.type === 'long') &&
+          !isReplayDefaultNote(note, conditionalBlocks) &&
+          conditionalBlocks[note.conditional!.block]?.branch === undefined,
+      )
+    );
   }
 
   private hasOutstandingNotes(): boolean {

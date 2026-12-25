@@ -540,7 +540,11 @@ export interface ReplayRulesetResult {
    * (beatoraja CN/HCN, That-Which-Must-Not-Be-Named CN) count a long note's head and tail as two judgments, LN styles as one.
    */
   noteCount: number;
-  /** Final combo eligibility when empty POOR can break combo; absent in legacy/count-only results. */
+  /**
+   * Whether the play is a full combo, where the counts against `noteCount` cannot tell: a mode whose empty POOR breaks
+   * combo (once one happened), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise,
+   * and in older results: the counts decide.
+   */
   fullCombo?: boolean;
   maxCombo: number;
   /** LR2 mine hits included in judge.poor, excluded from the judged-note count. */
