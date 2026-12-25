@@ -1857,6 +1857,45 @@ describe('BeatorajaPlayBridge — scroll REMOVE', () => {
   });
 });
 
+describe('BeatorajaPlayBridge — the path of a `#CONDITIONAL` play', () => {
+  // The branch taken doubles the tempo from beat 4 on, scrolls at half the rate and ends the notes at beat 6.
+  const chart = parseBMS(['#BPM 120', '#00011:01', '#00211:01'].join('\n'));
+  const path = parseBMS(
+    ['#BPM 120', '#BPM01 240', '#SCROLL01 0.5', '#00011:01', '#00108:01', '#001SC:01', '#00111:0001'].join('\n'),
+  );
+  const { MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION } = BEATORAJA_NUM;
+  const scrollOf = (source: BeMusicJSON) => resolveBeatorajaPlayScroll(source, { resolvedPlayChart: undefined });
+
+  it('takes the current BPM and the note duration from the path, and the main BPM from the chart', () => {
+    const { bridge, frame } = createHarness({ chart, scroll: scrollOf(chart) });
+    const read = (ids: readonly number[]) => ids.map((id) => bridge.resolveNumberValue(id));
+    frame({ currentSeconds: 2.5, currentBeat: 6 });
+    // A lane of four beats at hi-speed 2.
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+    bridge.followPath(path, scrollOf(path));
+    frame({ currentSeconds: 1.5, currentBeat: 3 });
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+    frame({ currentSeconds: 2.25, currentBeat: 5 });
+    // Twice the tempo at half the scroll rate.
+    expect(read([NOWBPM, DURATION])).toEqual([240, 1000]);
+    expect(read([MAINBPM, MINBPM, MAXBPM])).toEqual([120, 120, 120]);
+    bridge.followPath(chart, scrollOf(chart));
+    frame({ currentSeconds: 2.5, currentBeat: 5 });
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+  });
+
+  it('ends the notes at the last note of the path', () => {
+    const harness = createHarness({ chart, scroll: scrollOf(chart) });
+    harness.bridge.followPath(path, scrollOf(path));
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2.4, currentBeat: 5.6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2.5, currentBeat: 6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(1000);
+  });
+});
+
 describe('BeatorajaPlayBridge — white and green numbers on a chart that scrolls', () => {
   // 120 BPM, a measure every two seconds: SCROLL 0.5, 0, -1 and 0.5 again, then SPEED from 1 at 8 s to 2 at 10 s.
   const chart = parseBMS(
