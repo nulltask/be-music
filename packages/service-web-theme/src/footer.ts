@@ -119,6 +119,23 @@ export function configuredServiceOrigins(configured: ConfiguredServiceOrigins): 
   return result;
 }
 
+/** The Dashboard's page on its host, whose top page introduces Be-Music. */
+const DASHBOARD_PATH = 'dashboard';
+
+/**
+ * Where each service's link goes: the configured origins, then those next to `hostname`. Every service opens at its
+ * top page except the Dashboard, whose host shows the introduction of Be-Music there.
+ */
+export function serviceHrefs(input: Pick<ServiceFooterInput, 'hostname' | 'origins'>): Record<ServiceName, string> {
+  const hrefs = serviceOrigins(input.hostname ?? '');
+  for (const name of SERVICE_NAMES) {
+    const origin = input.origins?.[name];
+    if (origin !== undefined && origin !== '') hrefs[name] = origin;
+  }
+  hrefs.dashboard = `${hrefs.dashboard.replace(/\/$/, '')}/${DASHBOARD_PATH}`;
+  return hrefs;
+}
+
 /** Absolute origins of the four services next to `hostname`, each with a trailing slash. */
 export function serviceOrigins(hostname: string): Record<ServiceName, string> {
   const site = serviceSite(hostname);
