@@ -2,7 +2,12 @@ import { resolvePlayChart } from './play-chart.ts';
 import { test, expect } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import { verifyReplayChart } from '../replay/chart-verification.ts';
-import { createPlayFingerprintDocument, computePlayFingerprint, resolveChart } from '@be-music/chart-model';
+import {
+  createPlayFingerprintDocument,
+  computeChartFingerprint,
+  computePlayFingerprint,
+  resolveChart,
+} from '@be-music/chart-model';
 import { preparePlaybackChart } from './bootstrap.ts';
 import { observePlay, tap } from './characterization/harness.ts';
 import { simulateReplay, parseReplay, serializeReplay } from '../replay/index.ts';
@@ -106,3 +111,114 @@ test.each(['17', '26'])(
     }
   },
 );
+
+test.each([
+  [undefined, '11', false, '5 KEY DP'],
+  [1, '11', false, '5 KEY DP'],
+  [2, '11', false, '5 KEY DP'],
+  [3, '11', false, 'FOOTPEDAL'],
+  [1, '19', false, '14 KEY DP'],
+  [3, '19', false, 'FOOTPEDAL'],
+  [3, '11', true, '5 KEY DP'],
+] as const)('KaleidBeat 1.0.4 PLAYER %s, key %s, additional 2P key %s', async (player, key, second, mode) => {
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      player ? '#PLAYER ' + player : '',
+      '#002' + key + ':01',
+      '#00326:01',
+      '#00416:01',
+      second ? '#00421:01' : '',
+      '#00511:01',
+      '#00612:01',
+    ].join('\n'),
+  );
+  const { chart } = resolvePlayChart(source, { chartCompatibility: 'kaleidbeat-1.0.4', conditionalBranches: true });
+  const prepared = preparePlaybackChart(resolveChart(chart));
+  expect(prepared.laneDisplayMode).toBe(mode);
+  expect(prepared.laneBindings.find((lane) => lane.channel === '26')).toMatchObject(
+    mode === 'FOOTPEDAL' ? { side: '1P', isScratch: false } : { side: '2P', isScratch: true },
+  );
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { preparedChart: prepared },
+    script: [
+      ...tap(2000, key),
+      ...tap(3000, '26'),
+      ...tap(4000, second ? ['16', '21'] : ['16']),
+      ...tap(5000, '11'),
+      ...tap(6000, '12'),
+    ],
+  });
+  expect(played.summary?.perfect).toBe(second ? 6 : 5);
+  const replay = parseReplay(serializeReplay(played.replay!));
+  expect(replay.chart.laneMode).toBe(mode);
+  const document = createPlayFingerprintDocument(chart, { chartPath: 'song.bms' });
+  expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+  for (const ruleset of ['lr2', 'beatoraja'] as const)
+    expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(played.summary?.perfect);
+  if (!second) {
+    expect(resolveChart(source).footPedalChannel).toBe('26');
+    expect(
+      computePlayFingerprint(chart, { chartPath: 'song.bms' }) ===
+        computePlayFingerprint(source, { chartPath: 'song.bms' }),
+    ).toBe(mode === 'FOOTPEDAL');
+  }
+});
+
+test('a pedal on 17 stays one in the branches of a conditional block, and a FREE ZONE stays a FREE ZONE', () => {
+  const text = (body: string) =>
+    ['#BPM 240', '#WAV01 a.wav', '#00111:01', '#00116:01', '#00118:01', ...body.split(' ')].join('\n');
+  const inBranch = (body: string, path: string) => {
+    const { chart, conditionalChart } = resolvePlayChart(
+      parseBMS(text(body).replace('CONDITIONAL', 'CONDITIONAL 3').replace('WHEN', 'WHEN COMBO>=0')),
+      { conditionalBranches: true },
+    );
+    // The browser hands the preparation the extension only.
+    const prepared = preparePlaybackChart(resolveChart(chart, { chartPath: path }), {
+      laneModeExtension: '.bms',
+      conditionalChart: conditionalChart!,
+    });
+    return {
+      lane: prepared.laneDisplayMode,
+      notes: prepared.scorableNotes.filter((note) => note.event.conditional?.branch === 0).map((note) => note.channel),
+      longNotes: prepared.scorableNotes.filter((note) => note.endSeconds !== undefined).length,
+    };
+  };
+  const branch = '#CONDITIONAL #WHEN #00317:01 #DEFAULT #00311:01 #ENDCONDITIONAL';
+  expect(inBranch(`#00217:01 ${branch}`, 'FP/song.bms')).toEqual({ lane: 'FOOTPEDAL', notes: ['17'], longNotes: 0 });
+  // The lanes are those of the default chart, which has no pedal here.
+  expect(inBranch(branch, 'FP/song.bms').lane).toBe('7 KEY SP');
+  expect(inBranch(branch, 'FP/song.bms')).toEqual(inBranch(branch, 'song.bms'));
+});
+
+test.each([
+  [
+    'the branch without the pedal',
+    { body: '#RANDOM 2 #IF 1 #00217:01 #ENDIF #IF 2 #00212:01 #ENDIF', draw: 0.9 },
+    '5 KEY SP',
+  ],
+  ['a battle that drops the pedal lane', { body: '#00217:01', battleMode: 'BATTLE-AS' }, '5 KEY DP'],
+] as const)('fingerprints %s by the path of its chart', async (_name, play, laneMode) => {
+  const path = 'FP/song.bms';
+  const source = parseBMS(
+    ['#BPM 240', '#WAV01 a.wav', '#00111:01', '#00116:01', play.body.replaceAll(' #', '\n#')].join('\n'),
+  );
+  const { chart, randomDraws } = resolvePlayChart(source, { random: () => ('draw' in play ? play.draw : 0) });
+  const prepared = preparePlaybackChart(resolveChart(chart, { chartPath: path, randomDraws }), {
+    laneModeExtension: '.bms',
+    ...('battleMode' in play ? { battleMode: play.battleMode } : {}),
+  });
+  const { replay } = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { preparedChart: prepared, randomDraws, recordReplay: { sourceChart: source, chartPath: path } },
+    script: tap(1000, '11'),
+  });
+  expect(replay!.chart.laneMode).toBe(laneMode);
+  expect(replay!.chart.chartFingerprint).toBe(computeChartFingerprint(source, { chartPath: path }));
+  expect(replay!.chart.playFingerprint).toBe(computePlayFingerprint(chart, { chartPath: path }));
+  expect(JSON.stringify(replay)).not.toContain(path);
+});
