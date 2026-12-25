@@ -10,7 +10,7 @@ Judge a long note or FREE ZONE held into a branch that changes the tempo at its 
 
 Refresh channel 99 text and the displayed play duration when a conditional choice changes the timeline.
 
-Evaluate nested BMS choices only on the selected path. Keep sibling notes and sounds out of play and preserve the default layout for replay verification.
+Evaluate nested BMS choices only on the selected path, and close a nested block when its parent takes another branch. Keep sibling notes and sounds out of play and preserve the default layout for replay verification.
 
 Recalculate subsequent decisions, notes and sounds after a branch changes measure lengths. Apply the LR2 unset-slot duration to negative STOP declarations.
 
@@ -34,6 +34,14 @@ BGA transitions no longer flash the previous image when a frame clock rounds dow
 
 With the KaleidBeat 1.0.4 profile, channel 26 stays on the second side unless `#PLAYER 3` and the lane arrangement qualify it as a pedal.
 
-Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch.
+Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, or whether a mine or potion is there to go off.
 
 Set off the mines a branch brings sooner than the default tempo had them. Record a shared note hit early, before a branch that changes the tempo, at the time it was hit, so re-judging the replay hits it too.
+
+End a play when the branches taken end, as the same chart without the block would. `resolveConditionalBranches` (`@be-music/player-engine/display`) gives the branch in play of each block, and `PreparedPlaybackChartData.onConditionalTimeline` passes them with the new timeline.
+
+Record `chart.arrangedNotes`, the notes as the play laid them out, when a branch moved, replaced or left out any, so that a playback and a retry can match them with the chart (`resolveReplayArrangedNotes`).
+
+Judge a FREE ZONE by the inner notes of the branch taken, and keep the tail of a long note let go before the block where it was judged.
+
+Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay.
