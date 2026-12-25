@@ -4,6 +4,7 @@ import { compareJudgedNotes } from './note-order.ts';
 import {
   advanceConditionalPlay,
   conditionalPlayValues,
+  followConditionalPlay,
   startConditionalPlay,
   type ConditionalPlay,
 } from './conditional-play.ts';
@@ -62,6 +63,8 @@ export interface AutoJudgeConfig {
   reversalSeconds?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
   conditional?: ConditionalPlay;
+  /** See `JudgeCoreConfig.leadConditional`. */
+  leadConditional?: (seconds: number) => void;
 }
 
 export interface AutoJudgeState {
@@ -177,24 +180,15 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
  * Evaluates the `#CONDITIONAL` blocks AUTO play has reached and switches their notes.
  */
 function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): void {
-  const conditional = state.config.conditional;
+  const { conditional, leadConditional } = state.config;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
   const cursor = state.conditionalCursor;
-  state.conditionalCursor = advanceConditionalPlay(
-    conditional,
-    state.config,
-    state.conditionalCursor,
-    nowSec,
-    () => conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
-    {
-      wake(note) {
-        note.judged = false;
-      },
-      retire(note) {
-        note.judged = true;
-      },
-    },
-  );
+  state.conditionalCursor =
+    leadConditional !== undefined
+      ? followConditionalPlay(conditional, cursor, nowSec, leadConditional)
+      : advanceConditionalPlay(conditional, state.config, cursor, nowSec, () =>
+          conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
+        );
   if (state.conditionalCursor === cursor) return;
   refreshPendingAutoLongNotes(state.pendingLongNotes);
   // The branch's tempo can change the order of the notes: the cursors pass those already judged again.

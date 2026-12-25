@@ -35,8 +35,14 @@ export interface PlayJudge {
    * reaches there (the loop resets the score and the notes' marks first, `play-seek.ts`), and the keysounds the judge plays that
    * still ring there start partway. Returns the judgments it rebuilt and the long notes held across `seconds`. Absent:
    * the strategy cannot seek.
+   *
+   * `alongside` seeks the 2P player's judge of a two-player play. A strategy whose rebuild judges inputs runs it before
+   * its own rebuild, passing the step that takes that rebuild to a chart second, so both pass a `#CONDITIONAL` block at
+   * one time; a strategy that does not call it seeks first.
    */
-  seek?(seconds: number): PlayJudgeSeek;
+  seek?(seconds: number, alongside?: (advanceTo: (seconds: number) => void) => void): PlayJudgeSeek;
+  /** Judges up to chart second `seconds`, ahead of the tick: the 2P player's judge reached a `#CONDITIONAL` block there. */
+  advanceTo?(seconds: number): void;
   /**
    * Hands the lanes to AUTO (`enabled`) or back to the player at chart second `nowSec`, in place: the score, the gauge,
    * the combo and the marks on the notes stay, and the long notes in flight are finished by whoever has the lanes.

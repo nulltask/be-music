@@ -88,6 +88,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       return (active ? active.point : session.resolvedChart.reversal)?.seconds;
     },
     ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
+    ...(session.leadConditional !== undefined ? { leadConditional: session.leadConditional } : {}),
   };
   let autoJudge = createAutoJudgeState(config, session.score);
   const empty: readonly PlayerHCNLaneState[] = [];
@@ -195,6 +196,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       judgedThroughSeconds = tick.nowSec;
     },
     seek,
+    advanceTo: (seconds) => step({ kind: 'advance', nowSec: seconds }),
     judgedThroughSeconds: (tick) => tick.nowSec,
     isSettled: () => noteKeysounds.done && isAutoJudgeSettled(autoJudge),
     isClosed: () => false,

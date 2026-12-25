@@ -52,6 +52,16 @@ export interface ConditionalPlay {
   /** The note count `RATE` is measured against: the chart's notes with its `#DEFAULT` branches. */
   readonly noteCount: number;
   /**
+   * A two-player play: the 1P player's judge evaluates the blocks for both, by its own values, and the 2P player's
+   * takes the same branches ({@link followConditionalPlay}).
+   */
+  sides?: {
+    /** The notes both judges read: the whole chart's lists, then each side's. */
+    readonly lists: readonly [ConditionalPlayNotes, ...ConditionalPlayNotes[]];
+    /** The 1P player's own {@link ConditionalPlay.noteCount}. */
+    readonly noteCount: number;
+  };
+  /**
    * The notes judged before a block at or before them switched. A branch's tempo leaves them where they were judged
    * (`hold`); a `#DEFAULT` one also stays in the layout of the branch taken (`keep`), in place of that branch's note
    * there (`omit`).
@@ -97,14 +107,12 @@ export function createConditionalPlay(
 ): ConditionalPlay | undefined {
   if (blocks === undefined || blocks.length === 0) return undefined;
   const playBlocks = resolveConditionalPlayBlocks(blocks, resolved);
-  let noteCount = 0;
-  for (const note of scorableNotes) if (!isDormantConditionalTag(note.event.conditional, playBlocks)) noteCount += 1;
   return {
     blocks: playBlocks,
     startSeconds: playBlocks.map((block) => block.seconds),
     lamp: options.lamp ?? 0,
     auto: options.auto,
-    noteCount,
+    noteCount: countDefaultNotes(scorableNotes, playBlocks),
     selections: playBlocks.map(() => undefined),
     ...(options.forcedSelections !== undefined ? { forcedSelections: options.forcedSelections } : {}),
   };
@@ -122,14 +130,15 @@ export function isDormantConditionalTag(
 
 /** The values a condition reads, from the judge's summary and combo. */
 export function conditionalPlayValues(
-  conditional: Pick<ConditionalPlay, 'lamp' | 'auto' | 'noteCount'>,
+  conditional: Pick<ConditionalPlay, 'lamp' | 'auto' | 'noteCount' | 'sides'>,
   summary: JudgeCoreSummary,
   combo: number,
   maxCombo: number,
 ): ConditionalPlayState {
+  const noteCount = conditional.sides?.noteCount ?? conditional.noteCount;
   return {
     SCORE: summary.exScore,
-    RATE: conditional.noteCount > 0 ? (summary.exScore / (conditional.noteCount * 2)) * 100 : 0,
+    RATE: noteCount > 0 ? (summary.exScore / (noteCount * 2)) * 100 : 0,
     COMBO: combo,
     MAXCOMBO: maxCombo,
     PGREAT: summary.perfect,
@@ -186,6 +195,23 @@ export function startConditionalPlay(conditional: ConditionalPlay, notes: Condit
   return taken;
 }
 
+/** The notes a play on `conditional` counts at its start: those of the `#DEFAULT` branches. */
+function countDefaultNotes(notes: readonly TimedPlayableNote[], blocks: readonly ConditionalPlayBlock[]): number {
+  return notes.reduce((count, note) => count + (isDormantConditionalTag(note.event.conditional, blocks) ? 0 : 1), 0);
+}
+
+/** Makes `conditional` the blocks of a two-player play on `chart`, whose players judge `sides` ({@link ConditionalPlay.sides}). */
+export function shareConditionalPlay(
+  conditional: ConditionalPlay,
+  chart: ConditionalPlayNotes,
+  sides: readonly [ConditionalPlayNotes, ConditionalPlayNotes],
+): void {
+  conditional.sides = {
+    lists: [chart, ...sides],
+    noteCount: countDefaultNotes(sides[0].scorableNotes, conditional.blocks),
+  };
+}
+
 /**
  * The block that closed block `index`: the outermost ancestor that took another branch than the one `index` is in, or
  * `undefined` while `index` can still be evaluated. A closed block takes none of its branches, from the second its
@@ -225,14 +251,6 @@ export function awaitsConditionalBlock(
   return block !== undefined && note.seconds >= block.seconds;
 }
 
-/** What switching a block's notes does to the judge's own bookkeeping. */
-export interface ConditionalSwitchHooks {
-  /** A note of the branch taken comes into play: it was judged and is not anymore. */
-  wake(note: TimedPlayableNote | TimedLandmineNote, list: 'scorable' | 'landmine' | 'invisible'): void;
-  /** A `#DEFAULT` note leaves play: mark it judged as nothing. Returns nothing; a judged note is left alone. */
-  retire(note: TimedPlayableNote | TimedLandmineNote, list: 'scorable' | 'landmine' | 'invisible'): void;
-}
-
 /**
  * Evaluates the blocks whose evaluation the judge has reached at `nowSec`, from `cursor` on, and switches their notes.
  * Returns the new cursor. `values` reads the judge's values at this point.
@@ -243,8 +261,8 @@ export function advanceConditionalPlay(
   cursor: number,
   nowSec: number,
   values: () => ConditionalPlayState,
-  hooks: ConditionalSwitchHooks,
 ): number {
+  const chartNotes = conditional.sides?.lists[0] ?? notes;
   let next = cursor;
   while (next < conditional.blocks.length) {
     // An ancestor that took another branch already closed the block.
@@ -260,7 +278,8 @@ export function advanceConditionalPlay(
       conditional.forcedSelections?.[next] ??
       selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ??
       block.defaultBranch;
-    switchConditionalBlocks(conditional, notes, takeConditionalBranch(conditional, next, branch), block.seconds, hooks);
+    const switched = takeConditionalBranch(conditional, next, branch);
+    switchConditionalBlocks(conditional, chartNotes, switched, block.seconds);
     if (branch !== block.defaultBranch) {
       conditional.revision = (conditional.revision ?? 0) + 1;
       retimeConditionalNotes(conditional, notes, next);
@@ -270,11 +289,38 @@ export function advanceConditionalPlay(
   return next;
 }
 
+/**
+ * The new cursor of a two-player play's 2P judge at `nowSec`: it passes the blocks the 1P player's judge took a branch of
+ * ({@link ConditionalPlay.sides}). `lead` brings that judge to a block it has not reached, such as when only the 2P
+ * player pressed a key since the last tick.
+ */
+export function followConditionalPlay(
+  conditional: ConditionalPlay,
+  cursor: number,
+  nowSec: number,
+  lead: (seconds: number) => void,
+): number {
+  let next = cursor;
+  while (next < conditional.blocks.length) {
+    const block = conditional.blocks[next]!;
+    if (conditional.selections[next] === undefined) {
+      if (conditional.reversal?.point && block.seconds > conditional.reversal.point.seconds)
+        return conditional.blocks.length;
+      if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
+      lead(block.seconds);
+    } else if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
+    next += 1;
+  }
+  return next;
+}
+
 /** Puts the notes on the clock of the branches taken, from block `index` on or from the start, and back in time order. */
 function retimeConditionalNotes(conditional: ConditionalPlay, notes: ConditionalPlayNotes, index?: number): void {
   conditional.rebuildTiming?.(index);
-  orderNotesByTime(notes);
-  rewindDummyNotes(notes.dummyNotes);
+  for (const list of conditional.sides?.lists ?? [notes]) {
+    orderNotesByTime(list);
+    rewindDummyNotes(list.dummyNotes);
+  }
 }
 
 /**
@@ -304,25 +350,22 @@ function switchConditionalBlocks(
   notes: ConditionalPlayNotes,
   switched: ReadonlyMap<number, number>,
   seconds: number,
-  hooks: ConditionalSwitchHooks,
 ): void {
   if (switched.size === 0) return;
   const leaves = (tag: BeMusicConditionalTag | undefined): boolean =>
     tag !== undefined && switched.has(tag.block) && tag.branch === conditional.blocks[tag.block]!.defaultBranch;
   const enters = (tag: BeMusicConditionalTag | undefined): boolean =>
     tag !== undefined && switched.get(tag.block) === tag.branch;
-  const visit = (
-    note: TimedPlayableNote | TimedLandmineNote,
-    list: 'scorable' | 'landmine' | 'invisible' | undefined,
-  ): void => {
+  // A note that leaves play counts as judged, as nothing; the notes drawn only (`judges` false) are not judged.
+  const visit = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.seconds < seconds) return;
     const tag = note.event.conditional;
     if (enters(tag)) {
       delete note.conditionalHidden;
-      if (list !== undefined) hooks.wake(note, list);
+      if (judges) note.judged = false;
     } else if (leaves(tag)) {
       note.conditionalHidden = true;
-      if (list !== undefined) hooks.retire(note, list);
+      if (judges) note.judged = true;
     }
   };
   // A press inside the early window can precede the switch. Keep its original tail too.
@@ -356,12 +399,12 @@ function switchConditionalBlocks(
       conditional.earlyHeads!.set(note, 'omit');
       continue;
     }
-    visit(note, 'scorable');
+    visit(note, true);
   }
-  for (const note of notes.landmineNotes) visit(note, 'landmine');
-  for (const note of notes.invisibleNotes) visit(note, 'invisible');
-  for (const note of notes.dummyNotes ?? []) visit(note, undefined);
-  for (const note of zoneInnerNotes) visit(note, undefined);
+  for (const note of notes.landmineNotes) visit(note, true);
+  for (const note of notes.invisibleNotes) visit(note, true);
+  for (const note of notes.dummyNotes ?? []) visit(note, false);
+  for (const note of zoneInnerNotes) visit(note, false);
 }
 
 /**

@@ -108,17 +108,11 @@ describe('conditional play', () => {
     expect(alternative.conditionalHidden).toBe(true);
     expect(defaultNote.conditionalHidden).toBeUndefined();
 
-    const woken: TimedPlayableNote[] = [];
-    const retired: TimedPlayableNote[] = [];
-    const hooks = {
-      wake: (target: TimedPlayableNote) => woken.push(target),
-      retire: (target: TimedPlayableNote) => retired.push(target),
-    };
-    expect(advanceConditionalPlay(conditional, notes, 0, 1.999999, () => values(1), hooks as never)).toBe(0);
-    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1), hooks as never)).toBe(1);
+    expect(advanceConditionalPlay(conditional, notes, 0, 1.999999, () => values(1))).toBe(0);
+    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1))).toBe(1);
     expect(conditional.selections).toEqual([0]);
-    expect(woken).toEqual([alternative]);
-    expect(retired).toEqual([defaultNote]);
+    // The branch's note is left to judge, the default's no longer; the others stand.
+    expect(notes.scorableNotes.map((target) => target.judged === true)).toEqual([true, false, false, true, false]);
     expect(alternative.conditionalHidden).toBeUndefined();
     expect(defaultNote.conditionalHidden).toBe(true);
     // Before the block's time, the default note stays and the other branch's never plays.
@@ -154,18 +148,21 @@ describe('conditional play', () => {
       landmineNotes: [],
       invisibleNotes: [],
     };
-    const retired: TimedPlayableNote[] = [];
-    const hooks = { wake: () => expect.unreachable(), retire: (target: TimedPlayableNote) => retired.push(target) };
     startConditionalPlay(conditional, notes);
-    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1), hooks as never)).toBe(3);
+    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1))).toBe(3);
     expect(conditional.selections).toEqual([0, 2, 2, undefined]);
     expect(conditional.blocks.map((block) => block.seconds)).toEqual([2, 2, 2, 5]);
     expect([1, 2, 3].map((index) => closingConditionalBlock(conditional, index))).toEqual([0, 0, undefined]);
     expect([0, 1, 3].map((index) => isConditionalBlockAhead(conditional, 1, index))).toEqual([false, false, true]);
-    expect(retired).toEqual([between, child, grandchild]);
+    expect([passed, between, child, grandchild].map((target) => target.judged === true)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
     expect(passed.conditionalHidden).toBeUndefined();
 
-    expect(advanceConditionalPlay(conditional, notes, 3, 5, () => values(1), hooks as never)).toBe(4);
+    expect(advanceConditionalPlay(conditional, notes, 3, 5, () => values(1))).toBe(4);
     expect(conditional.selections).toEqual([0, 2, 2, 0]);
     resetConditionalPlay(conditional, notes);
     expect(conditional.blocks.map((block) => block.seconds)).toEqual([2, 4, 6, 5]);
@@ -174,12 +171,11 @@ describe('conditional play', () => {
 
   test('a replay takes its recorded branch, and a condition that holds nowhere leaves the default', () => {
     const notes: ConditionalPlayNotes = { scorableNotes: [], landmineNotes: [], invisibleNotes: [] };
-    const hooks = { wake: () => {}, retire: () => {} };
     const forced = play({ forcedSelections: [0] });
-    advanceConditionalPlay(forced, notes, 0, 2, () => values(0), hooks);
+    advanceConditionalPlay(forced, notes, 0, 2, () => values(0));
     expect(forced.selections).toEqual([0]);
     const evaluated = play();
-    advanceConditionalPlay(evaluated, notes, 0, 2, () => values(0), hooks);
+    advanceConditionalPlay(evaluated, notes, 0, 2, () => values(0));
     expect(evaluated.selections).toEqual([1]);
   });
 

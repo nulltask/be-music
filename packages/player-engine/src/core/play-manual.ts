@@ -82,6 +82,7 @@ export function createPlayJudgeCore(
       endOnFailure: session.endOnFailure,
       ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
       ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
+      ...(session.leadConditional !== undefined ? { leadConditional: session.leadConditional } : {}),
     },
     session.score,
   );
@@ -236,6 +237,10 @@ function createManualJudge(session: PlaySession): PlayJudge {
     finish: () => (auto ?? coreJudge).finish(),
     abort: () => (auto ?? coreJudge).abort?.(),
     settledThroughSeconds: () => (auto ?? coreJudge).settledThroughSeconds(),
+    advanceTo: (seconds) => {
+      if (auto !== undefined) auto.advanceTo!(seconds);
+      else step({ kind: 'advance', nowSec: seconds, nowMs: seconds * judgeCore.config.judgeMsPerChartSecond });
+    },
     setAutoPlay,
     seek: (seconds) => {
       // AUTO rebuilds its judgments from the start, as an AUTO play does.

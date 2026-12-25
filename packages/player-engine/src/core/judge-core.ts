@@ -1,6 +1,7 @@
 import {
   abandonConditionalBlocks,
   advanceJudgeConditionalBlocks,
+  countRemainingNotes,
   readEmptyPoorNotes,
 } from './judge-core-conditional.ts';
 import { createJudgedZoneStates } from './judge-core-zone.ts';
@@ -64,12 +65,6 @@ export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge
 export { resolveAnyKeyPressRoute } from './judge-core-any-key.ts';
 export { hasPressCandidate } from './judge-core-press.ts';
 
-function countUnjudged(notes: readonly { judged?: boolean }[]): number {
-  let count = 0;
-  for (const note of notes) if (note.judged !== true) count += 1;
-  return count;
-}
-
 /** Builds the initial judge state of a play. */
 export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreScore): JudgeCoreState {
   // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge. This
@@ -104,9 +99,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     hcnPassing: new Map(),
     invisibleExpireCursor: 0,
     // The notes not judged yet: all of them, but for a core that takes the lanes over partway (`PlayJudge.setAutoPlay`).
-    remainingScorableNotes: countUnjudged(config.scorableNotes),
-    remainingLandmineNotes: countUnjudged(config.landmineNotes),
-    remainingInvisibleNotes: countUnjudged(config.invisibleNotes),
+    ...countRemainingNotes(config),
     ...(config.ruleset.laneSound === 'plugout' ? { plugoutLaneSounds: createPlugoutLaneSoundState() } : {}),
     ...(judgedZones !== undefined
       ? { judgedZones, judgedZoneByNote: new Map(judgedZones.map((zone) => [zone.note, zone])) }
