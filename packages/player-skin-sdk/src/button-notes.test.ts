@@ -2,6 +2,8 @@ import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   BUTTON_NOTE_LOOKS,
+  buttonKeyCircle,
+  buttonLaneColor,
   buttonNoteBars,
   buttonNoteBody,
   fillButtonNote,
@@ -45,6 +47,39 @@ describe('resolveButtonColor', () => {
     expect(resolveButtonColor(0, '9')).toBeUndefined();
     expect(resolveButtonColor(-1, '9')).toBeUndefined();
     expect(resolveButtonColor(10, '9')).toBeUndefined();
+  });
+});
+
+describe('buttonLaneColor', () => {
+  const channels = (color: number) => [color >> 16, (color >> 8) & 0xff, color & 0xff];
+
+  it("tints the skin's lane colour with the button's, and stays dark enough for the notes", () => {
+    for (const [color, { face }] of Object.entries(BUTTON_NOTE_LOOKS)) {
+      const bed = channels(0x152031);
+      const lane = channels(buttonLaneColor(color as keyof typeof BUTTON_NOTE_LOOKS, 0x152031));
+      channels(face).forEach((value, index) => {
+        expect(lane[index]).toBe(Math.round(bed[index]! + (value - bed[index]!) * 0.15));
+        expect(lane[index]).toBeLessThan(90);
+      });
+    }
+  });
+
+  it('gives each button colour its own lane', () => {
+    const lanes = Object.keys(BUTTON_NOTE_LOOKS).map((color) =>
+      buttonLaneColor(color as keyof typeof BUTTON_NOTE_LOOKS, 0x050201),
+    );
+    expect(new Set(lanes).size).toBe(lanes.length);
+  });
+});
+
+describe('buttonKeyCircle', () => {
+  it('is the largest circle that fits the lane and the strip, a pixel clear of its neighbours', () => {
+    expect(buttonKeyCircle(100, 24, 200, 40)).toEqual({ x: 112, y: 220, radius: 11 });
+    expect(buttonKeyCircle(100, 40, 200, 20)).toEqual({ x: 120, y: 210, radius: 9 });
+  });
+
+  it('never shrinks to nothing', () => {
+    expect(buttonKeyCircle(0, 1, 0, 1).radius).toBe(1);
   });
 });
 

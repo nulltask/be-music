@@ -195,6 +195,21 @@ describe('readBeatorajaResult', () => {
     expect(reading.timings).toEqual([{ deltaMs: -12, kind: 'PERFECT' }]);
   });
 
+  it('plots the BPM the play ran at: flat after scroll REMOVE, else the changes the chart writes', () => {
+    const playChart = parseChart(['#BPM 60', '#00111:01', '#00203:F0', '#00211:01'].join('\n'), 'bms');
+    const curveOf = (result: PlayResult) => readBeatorajaResult(result, playChart, SKIN).bpmCurve;
+    const written = curveOf(RESULT);
+    expect(new Set(written.map((point) => point.y))).toEqual(new Set([0, 1]));
+    expect(curveOf({ ...RESULT, scrollModifier: 'REMOVE' })).toEqual([
+      { x: 0, y: 1 },
+      { x: 1, y: 1 },
+    ]);
+    // ADD changes the SCROLL values and keeps the BPM changes.
+    expect(curveOf({ ...RESULT, scrollModifier: 'ADD' })).toEqual(written);
+    // A replay played back brings no replay of its own, only what it ran with.
+    expect(curveOf({ ...RESULT, fromReplay: true, scrollModifier: 'REMOVE' })).toHaveLength(2);
+  });
+
   it('reads nothing of the chart without the chart as played', () => {
     const reading = readBeatorajaResult(RESULT, undefined, SKIN);
     expect(reading.input).not.toHaveProperty('chartTotal');

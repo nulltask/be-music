@@ -10,13 +10,9 @@ import { clamp } from '@be-music/shared-utils/core';
 // once per chart by the caller (`view/beatoraja/play-view.ts`) and handed to the skin view via the
 // `resolveBPMGraphPoints` resolver. Without this resolver the bpmgraph hides itself.
 
+import { createBeatResolver } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import {
-  beatorajaEventBeat,
-  computeBeatorajaMeasureLayout,
-  hasBeatorajaEventValue,
-  resolveBeatorajaBPMEventValue,
-} from './timing.ts';
+import { computeBeatorajaMeasureLayout, hasBeatorajaEventValue, resolveBeatorajaBPMEventValue } from './timing.ts';
 
 /** Polyline point in normalized destination-box coordinates. */
 export interface BPMCurvePoint {
@@ -28,9 +24,13 @@ export interface BPMCurvePoint {
 
 /**
  * Build the step polyline. Returns `[]` when the chart has no BPM data — the caller hides the
- * graph in that case.
+ * graph in that case. `holdsBPM` plots a play held at the chart's first BPM (scroll REMOVE): the
+ * line is flat, as for a constant-BPM song.
  */
-export function computeBeatorajaBPMCurve(chart: BeMusicJSON): ReadonlyArray<BPMCurvePoint> {
+export function computeBeatorajaBPMCurve(
+  chart: BeMusicJSON,
+  options: { readonly holdsBPM?: boolean } = {},
+): ReadonlyArray<BPMCurvePoint> {
   const layout = computeBeatorajaMeasureLayout(chart);
   if (layout.measureBaseBeat.length === 0) return [];
 
@@ -38,22 +38,20 @@ export function computeBeatorajaBPMCurve(chart: BeMusicJSON): ReadonlyArray<BPMC
   const totalBeats = layout.totalBeats;
   if (totalBeats <= 0) return [];
 
-  const measureBaseBeat = layout.measureBaseBeat;
+  const { eventToBeat } = createBeatResolver(chart);
 
   // Walk events in beat order, collecting BPM changes. The chart's `metadata.bpm` is the initial
   // BPM (channel `03` / `08` events override it from their event beat onward).
   const initialBPM = chart.metadata.bpm > 0 ? chart.metadata.bpm : 130;
   const segments: { beat: number; bpm: number }[] = [{ beat: 0, bpm: initialBPM }];
-  for (const event of chart.events ?? []) {
+  for (const event of options.holdsBPM === true ? [] : (chart.events ?? [])) {
     if (!hasBeatorajaEventValue(event.value)) continue;
     if (event.channel !== '03' && event.channel !== '08') continue;
-    const beat = beatorajaEventBeat(event, measureBaseBeat);
-    if (beat === undefined) continue;
     const raw = resolveBeatorajaBPMEventValue(event.channel, event.value, chart.resources.bpm);
     // Negative `#BPMxx` (channel 08, the LR2 reverse-scroll gimmick) integrates at |BPM| — the timeline never
     // runs backwards — so the graph plots the magnitude. Zero / non-finite slots still drop out.
     if (raw === undefined || !Number.isFinite(raw) || raw === 0) continue;
-    segments.push({ beat, bpm: Math.abs(raw) });
+    segments.push({ beat: eventToBeat(event), bpm: Math.abs(raw) });
   }
   segments.sort((a, b) => a.beat - b.beat);
 

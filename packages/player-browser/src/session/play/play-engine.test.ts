@@ -355,6 +355,22 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(play.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
   });
 
+  test("the full combo event follows the engine's verdict where it gives one", () => {
+    // A branch longer than the default's: the combo reaches the note count with notes still to come.
+    const longer = createPlay({ total: 2 });
+    longer.step(1, { counts: { total: 2, perfect: 2, fullCombo: false } }, [{ judge: 'PERFECT', combo: 2 }]);
+    expect(longer.events).not.toContain('full-combo');
+    longer.step(2, { counts: { total: 2, perfect: 3, fullCombo: true } }, [{ judge: 'PERFECT', combo: 3 }]);
+    longer.step(3, { counts: { total: 2, perfect: 3, fullCombo: true } });
+    expect(longer.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
+    // A branch without notes, taken after the last judgment.
+    const shorter = createPlay({ total: 4 });
+    shorter.step(1, { counts: { total: 4, perfect: 2, fullCombo: false } }, [{ judge: 'PERFECT', combo: 2 }]);
+    expect(shorter.events).not.toContain('full-combo');
+    shorter.step(2, { counts: { total: 4, perfect: 2, fullCombo: true } });
+    expect(shorter.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
+  });
+
   test('the result is read off the play state, its graphs ending at the playhead', () => {
     const play = createPlay({ total: 4 });
     play.step(1, { exScore: 2, gauge: 22, counts: { perfect: 1 } }, [{ judge: 'PERFECT', combo: 1, deltaMs: 5 }]);

@@ -1,6 +1,7 @@
 import {
   backSpinChevron,
   BUTTON_NOTE_LOOKS,
+  buttonLaneColor,
   buttonNoteBody,
   fillButtonNote,
   fillRoundBar,
@@ -180,16 +181,22 @@ function imageSize(image: CanvasImageSource): { width: number; height: number; i
 export function paintLanes(ctx: BeMusicPlayfieldPaintContext, { lanes }: BeMusicLanesData): void {
   for (const lane of lanes) {
     const height = lane.bottom - lane.top;
-    ctx.fillStyle = lane.kind === 'white' ? '#202d40' : '#152031';
+    // In 9 KEY the lane, its beam and its hold take the colour of the lane's button, as its notes do.
+    const face = lane.button && hexColor(BUTTON_NOTE_LOOKS[lane.button].face);
+    ctx.fillStyle = lane.button
+      ? hexColor(buttonLaneColor(lane.button, 0x152031))
+      : lane.kind === 'white'
+        ? '#202d40'
+        : '#152031';
     ctx.fillRect(lane.x, lane.top, lane.w, height);
     if (lane.beam > 0) {
-      ctx.fillStyle = NOTE_COLORS[lane.kind];
+      ctx.fillStyle = face ?? NOTE_COLORS[lane.kind];
       ctx.globalAlpha = lane.beam * 0.3;
       ctx.fillRect(lane.x, lane.top, lane.w, height);
       ctx.globalAlpha = 1;
     }
     if (lane.holding) {
-      ctx.fillStyle = '#abcaff';
+      ctx.fillStyle = face ?? '#abcaff';
       ctx.fillRect(lane.x, lane.bottom - 4, lane.w, 4);
     }
   }

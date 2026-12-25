@@ -269,8 +269,9 @@ flowchart LR
   judgment's chart-time fraction. The result adds a last sample where the play ended.
 - **Combo.** The combo the engine publishes, the longest kept as the max combo; a frame's combo, max combo and course
   combo, when it carries them, are the engine's own and win. A final summary that is a full combo (every note GOOD or
-  better, none BAD or POOR) makes the max combo every note, as the combo never broke. A course stage runs the course
-  combo on from the one carried in (`reduceCourseCombo`).
+  better, none BAD or POOR) makes the max combo every note, as the combo never broke. Where the summary carries its own
+  verdict (`fullCombo`), that decides, and the max combo is the notes hit: a `#CONDITIONAL` branch may hold more or fewer
+  than the total. A course stage runs the course combo on from the one carried in (`reduceCourseCombo`).
 - **Seek.** The engine rebuilds a play that seeks from the chart's start to the second sought and sends what it reached
   (`PlaySeekSnapshot`: the summary, the combo, the max combo and every judgment before the second, each with its chart
   second and the gauge and EX score right after it). The `seek` event makes the state that one: the graphs from their
@@ -322,9 +323,9 @@ flowchart LR
 
 `PlayResult` is the one payload every result screen reads, for a single play, a course stage, a whole EXPERT / GRADE
 course run and a NONSTOP run (`run`: `single`, `stage`, `course`, `nonstop`): the score and the gauge's verdict, the
-clear lamp by the one clear-lamp rule, the graphs, the timed judgments and their early / late counts, the replay, and
-the course a stage or a run belongs to (`course`, a course view). `@be-music/player-skin-sdk` exports it as
-`BeMusicResultData`.
+clear lamp by the one clear-lamp rule, the graphs, the timed judgments and their early / late counts, the replay, the
+scroll modifier the play ran with (`scrollModifier`), and the course a stage or a run belongs to (`course`, a course
+view). `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score

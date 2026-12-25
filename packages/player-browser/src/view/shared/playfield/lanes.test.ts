@@ -69,6 +69,20 @@ function drawLanes(
 const beamOf = (lanes: readonly BeMusicLaneFrame[], channel: string): number | undefined =>
   lanes.find((lane) => lane.channel === channel)?.beam;
 
+describe("the shared playfield's 9 KEY lanes", () => {
+  const COLORS = ['white', 'yellow', 'green', 'blue', 'red', 'blue', 'green', 'yellow', 'white'];
+
+  test.each([true, false])("name their buttons' colours from left to right (PMS layout: %s)", (pms) => {
+    const lanes = drawLanes('9', {}, 0, lanesOf('9', pms));
+    expect([...lanes].sort((a, b) => a.x - b.x).map((lane) => lane.button)).toEqual(COLORS);
+  });
+
+  test('are the only ones to', () => {
+    for (const variant of ['5', '7', '10', '14', '24', '48'] as const)
+      for (const lane of drawLanes(variant, {})) expect(lane).not.toHaveProperty('button');
+  });
+});
+
 describe("the shared playfield's key beams", () => {
   test("raises each side's lanes and beams with its own LIFT", () => {
     const normal = drawLanes('14', { pressed: ['11', '21'] });

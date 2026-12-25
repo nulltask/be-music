@@ -59,6 +59,7 @@ import { flipDPChart } from '../../chart/beatoraja/dp-flip.ts';
 import { computeBeatorajaChartMarkers } from '../../chart/beatoraja/markers.ts';
 import {
   computeBeatorajaChartNoteDistribution,
+  holdBeatorajaDistributionBPM,
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -84,7 +85,11 @@ import type {
 import { resolveBeatorajaOptionRef } from './option-refs.ts';
 import { BeatorajaPlayBridge, type BeatorajaPlayEngineInput } from './play-bridge.ts';
 import { BeatorajaPlayStage, type BeatorajaPlayBGA, type BeatorajaPlayChartLayout } from './play-stage.ts';
-import { createBeatorajaLaneTimelines, createBeatorajaScrollMapper } from './play/scroll-placement.ts';
+import {
+  resolveBeatorajaPlayScroll,
+  type BeatorajaPlayScroll,
+  type BeatorajaPreparedScroll,
+} from './play/scroll-placement.ts';
 import { countJudgePlates, readJudgeComboMetrics } from './play/skin-metrics.ts';
 import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs } from './scene-frame.ts';
 
@@ -144,21 +149,13 @@ function resolveSkinConfigOps(
 }
 
 /** What the beatoraja play view reads of the running play: the play session's members of these names. */
-export interface BeatorajaPlayRuntime extends ConditionalTimeline {
+export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPreparedScroll {
   readonly conditionalChart?: BeMusicJSON;
   /** The scratch lanes AUTO SCRATCH plays; empty when it is off. */
   readonly autoScratchChannels: ReadonlySet<string>;
   readonly chart: LibraryChart | undefined;
   /** The chart as the play plays it (its `#RANDOM` branches drawn), before DP FLIP. */
   readonly resolvedChart: BeMusicJSON | undefined;
-  readonly resolvedPlayChart:
-    | {
-        readonly timing?: import('@be-music/chart-model').TimingResolver;
-        readonly reversal?: BeatorajaPlayChartLayout['reversal'];
-        readonly scroll?: readonly import('@be-music/chart-model').ScrollTimelinePoint[];
-        readonly speed?: readonly import('@be-music/chart-model').SpeedTimelinePoint[];
-      }
-    | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
   /** The foot pedal's channel when the play is a nanasi pedal chart's (FOOTPEDAL). */
   readonly footPedalChannel?: string;
@@ -363,24 +360,25 @@ export class BeatorajaPlayView implements PlayView {
       enabled: play.options?.visualConstant === true || chartDeclaredOptions(play.resolvedChart).constant,
       noSpeed: play.options?.hiSpeedLocked,
     });
-    const scroll = { ignoreSpeed: constant.enabled };
-    const scrollMapper = createBeatorajaScrollMapper(chart, scroll);
-    const laneTimelines = scrollMapper !== undefined ? createBeatorajaLaneTimelines(chart) : undefined;
+    const scrollOptions = { ignoreSpeed: constant.enabled };
+    const scroll = resolveBeatorajaPlayScroll(chart, play, scrollOptions);
     const timeMarkers = normalizeBeatorajaNote(skin.note).time.length > 0;
     const resolvedPlay = play.resolvedPlayChart;
     const guideEvents = resolvedPlay?.timing
       ? collectBPMGuideEvents(resolvedPlay.timing, resolvedPlay.scroll, resolvedPlay.speed)
       : [];
+    const distribution = computeBeatorajaChartNoteDistribution(chart);
     this.prepared = {
       chart,
-      analysis: computeBeatorajaChartNoteDistribution(chart),
+      analysis:
+        scroll.steadyBPM === undefined ? distribution : holdBeatorajaDistributionBPM(distribution, scroll.steadyBPM),
       bpmCurve: computeBeatorajaBPMCurve(chart),
       layout: {
         variant: play.chartPlayVariant,
         footPedalChannel: play.footPedalChannel,
-        scrollMapper,
-        timelineBeats: laneTimelines?.beats,
-        beatToSeconds: laneTimelines?.beatToSeconds ?? play.resolvedPlayChart?.timing?.beatToSeconds,
+        scrollMapper: scroll.scrollMapper,
+        timelineBeats: scroll.timelineBeats,
+        beatToSeconds: scroll.beatToSeconds,
         beatAtSeconds: play.resolvedPlayChart?.timing
           ? createBeatAtSecondsResolverFromTimingResolver(play.resolvedPlayChart.timing)
           : undefined,
@@ -391,6 +389,7 @@ export class BeatorajaPlayView implements PlayView {
             timeIntervalSec: timeMarkers ? 1 : undefined,
             totalSeconds: undefined,
           }),
+          group: scroll.barLines,
           bpm: guideEvents.filter((event) => event.kind === 'bpm').map((event) => event.beat),
           stop: guideEvents.filter((event) => event.kind === 'stop').map((event) => event.beat),
         },
@@ -398,14 +397,18 @@ export class BeatorajaPlayView implements PlayView {
         autoPlay: this.options.autoPlay === true,
       },
     };
+    const bridge = this.createBridge(chart, scroll);
+    this.bridge = bridge;
     if (play.conditionalChart) {
-      const layout = this.prepared.layout;
-      this.prepared = {
-        ...this.prepared,
-        layout: { ...layout, activeLayout: followConditionalTimeline(layout, play, scroll) },
-      };
+      const { layout } = this.prepared;
+      const activeLayout = followConditionalTimeline(layout, play, (active) => {
+        const path = this.options.dpFlip === true ? flipDPChart(active.source) : active.source;
+        const pathPlay = { resolvedPlayChart: active, preparedChart: play.preparedChart };
+        const pathScroll = resolveBeatorajaPlayScroll(path, pathPlay, scrollOptions);
+        return pathScroll;
+      });
+      this.prepared = { ...this.prepared, layout: { ...layout, activeLayout } };
     }
-    this.bridge = this.createBridge(chart);
     this.buildStage();
     log.info('beatoraja play prepared', {
       variant: play.chartPlayVariant,
@@ -426,7 +429,7 @@ export class BeatorajaPlayView implements PlayView {
     if (motions !== undefined) this.bridge.setPmCharaMotionDurationsMs(motions.motionDurationsMs.map((ms) => ms ?? 1));
   }
 
-  private createBridge(chart: BeMusicJSON): BeatorajaPlayBridge {
+  private createBridge(chart: BeMusicJSON, scroll: BeatorajaPlayScroll): BeatorajaPlayBridge {
     const { skin, skinConfig } = this.kit.kit;
     // The LIFT and HIDDEN+ move across the lane's height: the skin's lane cover slider range.
     const laneHeight = normalizeBeatorajaSliders((skin as { slider?: unknown }).slider).find(
@@ -446,6 +449,7 @@ export class BeatorajaPlayView implements PlayView {
       baseOps: resolveSkinConfigOps(skinConfig, this.options.course),
       autoPlay: this.options.autoPlay === true,
       chart,
+      scroll,
       skinHeaderName: skin.name,
       skinHeaderAuthor: skin.author,
       directoryLabel: this.play.chart?.directoryLabel,

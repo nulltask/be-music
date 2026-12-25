@@ -106,7 +106,7 @@ later fix to any ruleset re-scores every previously recorded play without re-rec
 
 `results.*.minePoor` counts LR2 mine hits already included in `judge.poor`. They never consume judgment notes or break combo. Course BP subtracts them from the judged-note count, then includes each hit once as POOR. The live summary and result score carry the same optional field. Re-simulate older caches and rebuild historical derived records to apply the corrected beta3 mine rules.
 
-`results.*.fullCombo` optionally records final combo eligibility after an empty POOR in beatoraja FIVEKEYS/PMS. Every note must still be GOOD or better. The engine and simulator derive this from the running combo, so an empty POOR before the first note permits a later full combo. Legacy caches without the field use judgment counts; re-simulate them to apply the corrected mode rule. Course results preserve the eligibility and still require the course combo to cover every note.
+`results.*.fullCombo` records whether the play is a full combo where the judgment counts cannot tell, and then decides the lamp; it is absent otherwise. Every note must still be GOOD or better. Two kinds of play carry it. The first is a play with an empty POOR in beatoraja FIVEKEYS/PMS: the engine and simulator derive the verdict from the running combo, so an empty POOR before the first note permits a later full combo. The second is a play of a chart with `#CONDITIONAL` blocks, whose branches may hold more or fewer notes than `noteCount`: the verdict is whether every note the play judges was hit. Legacy caches without the field use judgment counts; re-simulate them to apply the current rule. Course results preserve the verdict and still require the course combo to cover every note played.
 
 ### Input sources
 
@@ -179,6 +179,17 @@ event's `pressedAt` on the wall clock, and never earlier than the input it drain
 the audio clock, which moves a render quantum at a time, while the wall clock moves smoothly, so an input drained just
 after another could otherwise read older than it. Inputs reach the engine in the order they happened, so the floor only
 takes out that jitter: a short tap no longer records its release before its press.
+
+A press and a release are judged at the instant the replay records for them. An input can reach the engine after a tick
+that ran past the input's own instant, and that tick may already have settled a miss, a Hell Charge tick or the end of a
+FREE ZONE. The engine keeps what it settled, and judges and records the input one microsecond after the last of those
+judgments. If the tick settled nothing in between, the input keeps its own instant. Re-judging therefore applies inputs
+and judgments in the order the play did. The input moves by no more than the delay it arrived with, usually a few
+milliseconds. Neither reference undoes a settled judgment or waits for a late input: LR2 judges an input at the time of
+the loop that polls it
+([OpenLR2 `LR2f.cpp` L12613–L12629](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L12613-L12629)),
+and beatoraja judges it at its own time but never judges a note twice
+([`JudgeManager.java` L346–L401](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L346-L401)).
 
 Every log also carries a top-level **`recorder`** that identifies the software that recorded it:
 `{ name, version, build, engine, platform }`. The host declares the application fields through
@@ -450,6 +461,7 @@ replays the old ones, so its numbers can change. The cache is never authoritativ
 - **`lr2/0`, `beatoraja/0`, `____/0`** Development revision (see above). Since `/1`, mines follow the ruleset's rule: LR2beta3 now uses strict ahead-only GREAT on key-down, held crossing and one POOR/BP per mine; `____`, which has no mines, imports LR2's policy on its own GREAT window (it replaced a provisional symmetric-PGREAT, gauge-only model, whose results are not kept); under `beatoraja` only a key down as the mine crosses detonates it (engine). Negative-BPM charts follow LR2's reverse scroll: inputs past the reversal are judged on the mirrored clock, mines there stay frozen, and a run left with notes unjudged is FAILED. Under `lr2` the DEATH gauge follows LR2: no recovery, and an empty POOR costs nothing. Under `lr2`, a BMS chart's `#DEFEXRANK` (`chart.judgeRank.sourceExRank`) and `#EXRANKxx` scale the `#RANK 2` windows instead of being interpolated between LR2's ranks; `chart.judgeRank.percent` is no longer what those charts are judged by.
 - **Long-note kinds** (every `/0`). A play records `play.longNoteSemantics: 1`: each note's `lnMode` is the kind it was judged as, under every ruleset. A replay without it was played while `lr2` made every long note an LN, and `____` and `plugout` made every one a CN or HCN. It is read through that conversion, so its results stay as they were (`withJudgedLongNotes`, [ADR 0063](./adr/0063-long-note-kinds.md)). `hasLegacyLongNoteStructure` tells whether a result counts other judgments than a play today. A reader from before this ignores the field and would still convert the notes.
 - **`#CONDITIONAL` note counts** (every `/0`). Re-judging counts only the `#DEFAULT` branches for the note count and TOTAL, as the live play does. It counted every branch before, which made the gauge of such a replay recover too little.
+- **`#CONDITIONAL` full combos** (every `/0`). A play of a chart with `#CONDITIONAL` blocks is a full combo when every note it judges is GOOD or better, live and re-judged. The hits were compared with the note count before, so a branch longer than `#DEFAULT` could give a full combo in spite of a miss, and a shorter one could never give one. A result stored without `fullCombo` keeps its lamp until it is re-judged.
 - **`plugout/0`** First revision: plugout4 -ARCADE EDITION-'s windows, charge long notes, gauges, course gauges, score and lamps ([ADR 0044](./adr/0044-plugout-ruleset.md)).
 
 ## Effective chart display options

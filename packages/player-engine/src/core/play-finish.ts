@@ -26,7 +26,8 @@ export function finishPlay(
   if (interruptedReason === 'ctrl-c' || interruptedReason === 'restart') {
     throw new PlayerInterruptedError(interruptedReason);
   }
-  if (session.ruleset.comboBreaksOnEmptyPoor && summary.emptyPoor > 0) {
+  // A play with `#CONDITIONAL` blocks keeps its own verdict (`createSessionScores`).
+  if (session.conditional === undefined && session.ruleset.comboBreaksOnEmptyPoor && summary.emptyPoor > 0) {
     summary.fullCombo = summary.total > 0 && session.score.scoreTracker.combo === summary.total;
   }
   const aborted = interruptedReason === 'escape';

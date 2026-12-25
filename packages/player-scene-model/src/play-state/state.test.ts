@@ -107,6 +107,17 @@ describe('combo', () => {
     });
     expect(state.maxCombo).toBe(3);
   });
+  test('a full combo by its own verdict holds the notes played, more or fewer than the total', () => {
+    const finish = (perfect: number, poor: number, fullCombo: boolean): number =>
+      run(createPlayState(), judge('PERFECT', 3, 1), {
+        type: 'finish',
+        summary: { total: 5, perfect, great: 0, good: 0, bad: 0, poor, fullCombo },
+      }).maxCombo;
+    expect(finish(7, 0, true)).toBe(7);
+    expect(finish(4, 0, true)).toBe(4);
+    expect(finish(5, 2, false)).toBe(3);
+  });
+
   test('reads a full combo as every note once the play is over, even when combos went unpublished', () => {
     const state = run(createPlayState(), judge('PERFECT', 3, 1), {
       type: 'finish',

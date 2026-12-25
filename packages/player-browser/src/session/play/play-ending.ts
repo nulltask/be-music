@@ -8,7 +8,7 @@
 
 import type { SecondPlayerState } from './play-state.ts';
 import type { TimingResolver } from '@be-music/chart-model';
-import type { PlayerSummary } from '@be-music/player-engine';
+import type { PlayerSummary, PreparedPlaybackChartData } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
@@ -148,6 +148,8 @@ export interface PlayEndingContext {
   /** The replay the play plays back, when it is one. */
   readonly options: { readonly replay?: BeMusicReplay | undefined; readonly autoPlay?: boolean | undefined };
   readonly practice?: boolean;
+  /** The chart as prepared for the engine, which says the scroll modifier it was prepared with. */
+  readonly preparedChart?: Pick<PreparedPlaybackChartData, 'scrollModifierApplied'> | undefined;
   playClock(): number;
   currentSeconds(): number;
   resolveChartDurationSeconds(): number;
@@ -255,6 +257,9 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     ...(ctx.replay !== undefined ? { replay: ctx.replay } : {}),
     ...(ctx.options.replay !== undefined ? { fromReplay: true } : {}),
     ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
+    ...(ctx.preparedChart?.scrollModifierApplied !== undefined
+      ? { scrollModifier: ctx.preparedChart.scrollModifierApplied }
+      : {}),
   });
   const second = ctx.secondPlayer;
   return {
@@ -286,6 +291,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
             slow: ctx.slowCount,
             exScore: ctx.score.exScore,
             noteCount: ctx.score.total,
+            ...(ctx.score.fullCombo !== undefined ? { fullCombo: ctx.score.fullCombo } : {}),
             maxCombo: ctx.playState.maxCombo,
             gauge: {
               type: gauge.type ?? 'GROOVE',

@@ -1,7 +1,7 @@
+import { createBeatResolver, resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  beatorajaEventBeat,
   collectBeatorajaChartTimedEntries,
   collectBeatorajaChartTimingEntries,
   computeBeatorajaMeasureLayout,
@@ -44,12 +44,27 @@ describe('beatoraja timing helpers', () => {
     });
   });
 
-  it('computes event beats using the existing standard-measure intra-position approximation', () => {
-    const measureBaseBeat = [0, 2, 6];
+  it.each([
+    { name: 'half-length', length: 0.5, beats: [1, 5, 7] },
+    { name: 'standard', length: 1, beats: [1, 6, 9] },
+    { name: '6/4', length: 1.5, beats: [1, 7, 11] },
+  ])('places events of a $name measure where the shared resolver does', ({ length, beats }) => {
+    const chart = chartWith({
+      metadata: { title: '', bpm: 120 },
+      resources: { bpm: { AA: 180 }, stop: { BB: 96 } },
+      measures: [{ index: 1, length }],
+      events: [
+        { measure: 0, channel: '08', position: [1, 4], value: 'AA' },
+        { measure: 1, channel: '09', position: [1, 2], value: 'BB' },
+        { measure: 2, channel: '11', position: [1, 4], value: '01' },
+      ],
+    });
+    const { eventToBeat } = resolveChart(chart).beatResolver;
+    const entries = collectBeatorajaChartTimedEntries(chart, eventToBeat, (event) => event.value);
 
-    expect(beatorajaEventBeat({ measure: 2, position: [1, 2] }, measureBaseBeat)).toBe(8);
-    expect(beatorajaEventBeat({ measure: 2, position: [1, 0] }, measureBaseBeat)).toBe(6);
-    expect(beatorajaEventBeat({ measure: 9, position: [0, 1] }, measureBaseBeat)).toBeUndefined();
+    expect(entries.map((entry) => entry.beat)).toEqual(beats);
+    expect(entries.map((entry) => entry.beat)).toEqual(chart.events.map(eventToBeat));
+    expect(collectBeatorajaChartTimingEntries(chart).map((entry) => entry.beat)).toEqual(beats.slice(0, 2));
   });
 
   it('filters empty event values consistently', () => {
@@ -121,10 +136,9 @@ describe('beatoraja timing helpers', () => {
         { measure: 0, channel: '08', position: [1, 2], value: 'AA' },
       ],
     });
-    const measureBaseBeat = computeBeatorajaMeasureLayout(chart).measureBaseBeat;
 
     expect(
-      collectBeatorajaChartTimedEntries(chart, measureBaseBeat, (event) =>
+      collectBeatorajaChartTimedEntries(chart, createBeatResolver(chart).eventToBeat, (event) =>
         event.channel === '11' ? { channel: event.channel, value: event.value } : undefined,
       ),
     ).toEqual([
