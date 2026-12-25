@@ -105,6 +105,13 @@ describe('playResultFromPlayState', () => {
     );
   });
 
+  test('keeps the scroll modifier the play ran with, and none for a play without one', () => {
+    const facts = { chart: chartEntry, score, seconds: 100 };
+    expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'REMOVE' }).scrollModifier).toBe('REMOVE');
+    expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'OFF' })).not.toHaveProperty('scrollModifier');
+    expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('scrollModifier');
+  });
+
   test('carries the run and the course a stage belongs to, and the play time apart from the chart time', () => {
     const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'song' }], stageIndex: 0 };
     const result = playResultFromPlayState(played(), {
