@@ -4,7 +4,7 @@
 
 The private Be-Music service dashboard and the Accounts service: the OIDC provider for sign-in, passkeys, and linked providers. It runs as one Cloudflare Worker with its own D1, and every other service signs in through it with [`@be-music/service-auth-client`](../service-auth-client/README.md).
 
-The top page (`/`) introduces Be-Music and its services to everyone, signed in or not. `src/introduction.ts` renders it, `src/introduction-copy.ts` holds its text in Japanese and English, and it runs no script. Its figure is one measure of BMS source (`src/chart-lines.ts`), animated by `introduction.css` in [`@be-music/service-web-theme`](../service-web-theme/README.md). Search engines may index it on `be-music.app` only.
+The top page (`/`) introduces Be-Music and its services to everyone, signed in or not. `src/introduction.ts` renders it, `src/introduction-copy.ts` holds its text in Japanese and English, and it runs no script. Search engines may index it on `be-music.app` only.
 
 The Worker has no static assets: `build:client` writes the images of `assets/` and the app icon into `src/images.generated.ts`, and the Worker serves each at a path named after its content hash. The screenshot is Play's Synesthesia skin with a demo chart on auto play. To replace it, write `play-1920.webp` (1920 × 1080) and `play-960.webp` (960 × 540).
 

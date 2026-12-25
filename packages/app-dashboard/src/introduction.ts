@@ -15,7 +15,6 @@ import {
   type BuildInfo,
   type Locale,
 } from '@be-music/service-web-theme';
-import { INTRODUCTION_CHART, readChartLines, REST } from './chart-lines.ts';
 import { IMAGES } from './images.generated.ts';
 import { INTRODUCTION_COPY, type IntroductionCopy } from './introduction-copy.ts';
 import { dashboardAccountMenu, type DashboardAccount } from './page.ts';
@@ -24,34 +23,6 @@ const SOURCE_URL = 'https://github.com/nulltask/be-music';
 
 /** The host search engines may index. Previews and other deployments show the same page. */
 const PUBLIC_HOSTNAME = 'be-music.app';
-
-const CHART_LINES = readChartLines(INTRODUCTION_CHART);
-
-/**
- * One measure of BMS source whose sounds turn into notes as the judge line passes them. The stylesheet
- * (`introduction.css` in service-web-theme) plays it once; without motion every note is already lit.
- */
-function chartFigure(copy: IntroductionCopy) {
-  return html`<figure class="mt-12">
-    <div class="intro-chart max-sm:-mx-4" role="img" aria-label=${copy.chartLabel}>
-      ${CHART_LINES.map(
-        (line) =>
-          html`<div class="intro-chart-line" data-lane=${line.lane}>
-            <span class="intro-chart-label">${line.label}</span>
-            ${line.objects.map((object, column) =>
-              object === REST
-                ? html`<span class="intro-chart-cell">${object}</span>`
-                : html`<span class="intro-chart-cell"
-                    ><span class="intro-chart-note" style=${`--column:${column}`}>${object}</span></span
-                  >`,
-            )}
-          </div>`,
-      )}
-      <div class="intro-chart-sweep"></div>
-    </div>
-    <figcaption class="text-muted-foreground mt-3 text-sm">${copy.chartCaption}</figcaption>
-  </figure>`;
-}
 
 /** A service's name, what it is for and its button, beside or above its features. */
 function serviceIntroduction(input: { id: string; name: string; lead: string; open: string; href: string }) {
@@ -172,7 +143,6 @@ export function renderIntroduction(input: {
             <p class="mt-6 max-w-2xl text-lg text-pretty">${copy.lead}</p>
             <div class="mt-8">${actions}</div>
             <p class="text-muted-foreground mt-3 text-sm">${copy.cost}</p>
-            ${chartFigure(copy)}
 
             <section class=${SECTION_CLASS} aria-labelledby="play-heading">
               ${serviceIntroduction({ id: 'play', name: 'Play', href: links.play, ...copy.services.play })}
@@ -184,7 +154,6 @@ export function renderIntroduction(input: {
                   sizes="(min-width: 64rem) 62rem, 100vw"
                   width="1920"
                   height="1080"
-                  loading="lazy"
                   decoding="async"
                   alt=${copy.services.play.screenshotAlt}
                 />

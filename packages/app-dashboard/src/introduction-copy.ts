@@ -21,8 +21,6 @@ export interface IntroductionCopy {
   signUp: string;
   dashboard: string;
   cost: string;
-  chartLabel: string;
-  chartCaption: string;
   services: {
     play: ServiceCopy & { screenshotAlt: string; screenshotCaption: string };
     scoreboard: ServiceCopy;
@@ -45,9 +43,6 @@ const ja: IntroductionCopy = {
   signUp: '新規登録・ログイン',
   dashboard: 'ダッシュボードを開く',
   cost: '無料で使えます。遊ぶだけならアカウントも要りません。',
-  chartLabel: '7 鍵の BMS 譜面 1 小節ぶん。上からスクラッチと鍵盤 1 から 7 の行が並び、音のある位置がノーツになる。',
-  chartCaption:
-    'BMS の譜面はテキストファイルです。1 行に鍵盤 1 つの 1 小節ぶんを書き、2 文字で音 1 つを表します。00 は休みです。',
   services: {
     play: {
       lead: '手元の譜面を、インストールせずにブラウザで遊べます。',
@@ -180,10 +175,6 @@ const en: IntroductionCopy = {
   signUp: 'Sign up or sign in',
   dashboard: 'Open the Dashboard',
   cost: 'Free to use. You do not need an account to play.',
-  chartLabel:
-    'One measure of a 7-key BMS chart. The rows are the turntable and keys 1 to 7, and each position with a sound becomes a note.',
-  chartCaption:
-    'A BMS chart is a text file. Each line is one key for one measure, and each pair of characters is one sound. 00 is a rest.',
   services: {
     play: {
       lead: 'Play the charts you have in your browser, with nothing to install.',
