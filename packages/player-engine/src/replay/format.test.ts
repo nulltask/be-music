@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
+  resolveReplayConditionalBranch,
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
   parseReplay,
@@ -10,6 +11,8 @@ import {
   resolveReplayFilename,
   serializeReplay,
   type BeMusicReplay,
+  type ReplayConditionalBlock,
+  type ReplayNote,
 } from './format.ts';
 
 function makeReplay(): BeMusicReplay {
@@ -1129,6 +1132,42 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
     parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ timeUs: 0, defaultBranch: -1 }] } }),
   ).toThrow(/defaultBranch/);
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
+});
+
+test('replay chart: a two-player play keeps the branches of each player', () => {
+  const replay = makeReplay();
+  const note = (id: number, channel: string, branch: number): ReplayNote => ({
+    id,
+    channel,
+    type: 'normal',
+    timeUs: 2_500_000,
+    conditional: { block: 0, branch },
+  });
+  replay.chart.notes = [note(0, '11', 0), note(1, '11', 1), note(2, '21', 0), note(3, '21', 1)];
+  const played = (block: ReplayConditionalBlock): boolean[] => {
+    replay.chart.conditionalBlocks = [block];
+    const { chart } = parseReplay(serializeReplay(replay));
+    expect(chart.conditionalBlocks).toEqual([block]);
+    return chart.notes.map((entry) => isReplayNotePlayed(entry, chart.conditionalBlocks));
+  };
+  const block = { timeUs: 2_000_000, defaultBranch: 1 };
+  expect(played({ ...block, branch: 0, secondPlayer: { branch: 1 } })).toEqual([true, false, false, true]);
+  expect(played({ ...block, branch: 1, secondPlayer: { branch: 0 } })).toEqual([false, true, true, false]);
+  // The 2P player never reached the block: their side keeps the default, whatever the 1P player took.
+  expect(played({ ...block, branch: 0, secondPlayer: {} })).toEqual([true, false, false, true]);
+  // Without the 2P player's own branch, one branch stands for every lane (an older replay, or a double-play one).
+  expect(played({ ...block, branch: 0 })).toEqual([true, false, true, false]);
+  expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '16')).toBe(0);
+  expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '26')).toBe(1);
+  expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: {} }, '26')).toBeUndefined();
+  for (const [secondPlayer, message] of [
+    [1, /secondPlayer/],
+    [{ branch: -1 }, /secondPlayer\.branch/],
+  ] as const) {
+    expect(() =>
+      parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ ...block, secondPlayer }] } }),
+    ).toThrow(message);
+  }
 });
 
 test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {

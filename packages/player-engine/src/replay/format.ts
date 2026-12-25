@@ -144,6 +144,21 @@ export interface ReplayConditionalBlock {
   defaultBranch: number;
   /** The branch the play took; absent when the play ended before the block was evaluated. */
   branch?: number;
+  /**
+   * In a two-player play, the block as the 2P player played it; `branch` is then the 1P player's. Absent in other plays,
+   * and in replays recorded before each player had their own branches, whose `branch` stands for both.
+   */
+  secondPlayer?: { branch?: number };
+}
+
+/**
+ * The branch `block` took for the player of the lane `channel`; `undefined` when the play never evaluated it for them.
+ */
+export function resolveReplayConditionalBranch(
+  block: Pick<ReplayConditionalBlock, 'branch' | 'secondPlayer'>,
+  channel: string,
+): number | undefined {
+  return block.secondPlayer !== undefined && channel.startsWith('2') ? block.secondPlayer.branch : block.branch;
 }
 
 /** Whether `note` is part of the chart with its `#DEFAULT` branches, the chart the fingerprints are taken of. */
@@ -157,10 +172,11 @@ export function isReplayDefaultNote(
 
 /**
  * Whether the play played `note`: every note outside a `#CONDITIONAL` branch, a `#DEFAULT` note before its block's time,
- * and from its time on a note of the branch the block took (the default when the play never evaluated it).
+ * and from its time on a note of the branch the block took for the player of the note's lane (the default when the play
+ * never evaluated it).
  */
 export function isReplayNotePlayed(
-  note: Pick<ReplayNote, 'conditional' | 'timeUs'>,
+  note: Pick<ReplayNote, 'channel' | 'conditional' | 'timeUs'>,
   blocks: readonly ReplayConditionalBlock[] | undefined,
 ): boolean {
   const tag = note.conditional;
@@ -168,7 +184,7 @@ export function isReplayNotePlayed(
   const block = blocks?.[tag.block];
   if (block === undefined) return false;
   if (note.timeUs < block.timeUs) return tag.branch === block.defaultBranch;
-  return tag.branch === (block.branch ?? block.defaultBranch);
+  return tag.branch === (resolveReplayConditionalBranch(block, note.channel) ?? block.defaultBranch);
 }
 
 export type ReplayInputAction = 'down' | 'up';
@@ -792,6 +808,10 @@ function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[] {
       defaultBranch: expectIndex(record.defaultBranch, `${path}.defaultBranch`),
     };
     if (record.branch !== undefined) block.branch = expectIndex(record.branch, `${path}.branch`);
+    if (record.secondPlayer !== undefined) {
+      const { branch } = expectRecord(record.secondPlayer, `${path}.secondPlayer`);
+      block.secondPlayer = branch !== undefined ? { branch: expectIndex(branch, `${path}.secondPlayer.branch`) } : {};
+    }
     return block;
   });
 }

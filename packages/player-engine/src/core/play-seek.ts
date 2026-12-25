@@ -127,7 +127,9 @@ export function applySeek(
   session.resetScore();
   resetPlayNotes(session.playbackChart);
   // The rebuilt judge takes the `#CONDITIONAL` blocks again as it passes them.
-  if (session.conditional !== undefined) resetConditionalPlay(session.conditional, session.playbackChart);
+  for (const conditional of [session.conditional, session.secondPlayer?.conditional]) {
+    if (conditional !== undefined) resetConditionalPlay(conditional, session.playbackChart);
+  }
   const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
   session.bmsonBGA?.reset(rebuilt.bmsonBGAInputs);
   session.chartText?.reset(rebuilt.chartTextInputs);
