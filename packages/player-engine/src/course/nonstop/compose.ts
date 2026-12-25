@@ -16,6 +16,7 @@ import {
   parseBmsWAVCmd,
   volWAVToLinearGain,
   type ResolvedChart,
+  type ResolvedNote,
   type BGAOpacityTimelines,
   type KeyBoundBGACue,
   type BmsonBGAEventCue,
@@ -568,9 +569,9 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
   const bmson = placeNonstopBmsonBGA(chartIndex, placements[index]!, window, index, bmp);
   if (!bmson) return { ok: false, reason: 'id-space', stage: index };
   bmsonBGA.push(...bmson);
-  if (state.keepZones && !claimStageZones(state, index))
-    return { ok: false, reason: 'overlapping-free-zones', stage: index };
-  if (!addStageObjects(chartIndex, push, wav, bmp, asBmson, state.keepZones))
+  const zones = state.keepZones ? claimStageZones(state, index) : new Set<ResolvedNote>();
+  if (zones === undefined) return { ok: false, reason: 'overlapping-free-zones', stage: index };
+  if (!addStageObjects(chartIndex, push, wav, bmp, asBmson, zones))
     return { ok: false, reason: 'id-space', stage: index };
   if (state.perStageRules) {
     const failure = placeStageRules(state, index, wav, wavResources);
@@ -581,16 +582,26 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
 }
 
 /**
- * Records where stage `index`'s judged FREE ZONEs end; `false` when one starts before an earlier one on its lane ends.
- * SG / SI pair consecutive endpoints, so interleaving two intervals would silently change both judgments.
+ * The judged FREE ZONEs of stage `index` the stitched chart keeps, whose ends it records; `undefined` when two of them
+ * overlap on a lane. SG / SI pair consecutive endpoints, so interleaving two intervals would silently change both
+ * judgments. At a seam the later stage gives way, as its notes do ({@link convertSeamNotes}): a zone that starts before
+ * the earlier stages' last one on its lane ends is left out, and the taps inside it play as plain notes.
  */
-function claimStageZones({ resolved, zoneEnds, stitchedSeconds }: StitchState, index: number): boolean {
+function claimStageZones(
+  { resolved, zoneEnds, stitchedSeconds }: StitchState,
+  index: number,
+): ReadonlySet<ResolvedNote> | undefined {
+  const kept = new Set<ResolvedNote>();
+  const ends = new Map<string, number>();
   for (const note of resolved[index]!.notes) {
     if (!note.judgedZone || note.endSeconds === undefined) continue;
-    if (stitchedSeconds(index, note.seconds) < (zoneEnds.get(note.channel) ?? -Infinity)) return false;
-    zoneEnds.set(note.channel, stitchedSeconds(index, note.endSeconds));
+    const start = stitchedSeconds(index, note.seconds);
+    if (start < (ends.get(note.channel) ?? -Infinity)) return undefined;
+    ends.set(note.channel, stitchedSeconds(index, note.endSeconds));
+    if (start >= (zoneEnds.get(note.channel) ?? -Infinity)) kept.add(note);
   }
-  return true;
+  for (const note of kept) zoneEnds.set(note.channel, ends.get(note.channel)!);
+  return kept;
 }
 
 /**
@@ -955,7 +966,7 @@ function addStageObjects(
   wav: (key: string) => string | undefined,
   bmp: (key: string) => string | undefined,
   asBmson: boolean,
-  keepZones: boolean,
+  zones: ReadonlySet<ResolvedNote>,
 ): boolean {
   let ok = true;
   if (chart.sourceFormat === 'lrx') return addLRXStageObjects(chart, push, wav, bmp);
@@ -986,7 +997,7 @@ function addStageObjects(
   for (const note of chart.notes) {
     if (note.judgedZone === true) {
       // A beat on the fixed course grid need not last a stage beat. Place both resolved endpoints.
-      if (keepZones && note.endSeconds !== undefined) {
+      if (zones.has(note) && note.endSeconds !== undefined) {
         const channel = note.channel === '17' ? 'SG' : 'SI';
         add(note.seconds, channel, '01');
         add(note.endSeconds, channel, '01');
