@@ -283,6 +283,15 @@ describe('BeatorajaNoteLayer invisible objects', () => {
     expect(marker!.visible).toBe(false);
     layer.update(frame, 1, new Set(), undefined, true);
     expect(marker!.visible).toBe(true);
+    // Nor does a note of a `#CONDITIONAL` branch that is not in play.
+    layer.update(
+      { ...frame, invisibleNotes: [{ ...frame.invisibleNotes[0]!, conditionalHidden: true }] },
+      1,
+      new Set(),
+      undefined,
+      true,
+    );
+    expect(marker!.visible).toBe(false);
     // Invalid channels never create inspection markers.
     layer.update(
       { ...frame, invisibleNotes: [{ ...frame.invisibleNotes[0]!, channel: 'ZZ' }] },
