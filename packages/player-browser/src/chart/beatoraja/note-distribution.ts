@@ -10,13 +10,9 @@
 // and `bpmgraph` destinations. Caches at the host level keyed by `song.id` — the analysis
 // is pure-data and stable for the chart's lifetime.
 
-import { resolveChart, resolveChartMainBPM } from '@be-music/chart-model';
+import { createBeatResolver, resolveChart, resolveChartMainBPM } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import {
-  collectBeatorajaChartTimedEntries,
-  computeBeatorajaMeasureBaseBeats,
-  resolveBeatorajaInitialBPM,
-} from './timing.ts';
+import { collectBeatorajaChartTimedEntries, resolveBeatorajaInitialBPM } from './timing.ts';
 
 /**
  * Note distribution category indices. Mirrors `SkinNoteDistributionGraph.JGRAPH[0]` —
@@ -115,19 +111,6 @@ export function holdBeatorajaDistributionBPM(
  * (`resolveChartMainBPM`), which `SkinBPMGraph` counts the same way.
  */
 export function computeBeatorajaChartNoteDistribution(chart: BeMusicJSON): BeatorajaChartNoteDistribution {
-  const measureBaseBeat = computeBeatorajaMeasureBaseBeats(chart);
-  if (measureBaseBeat.length === 0) {
-    return {
-      buckets: [],
-      maxCount: 20,
-      totalMs: 0,
-      bpmSegments: [],
-      mainBPM: chart.metadata.bpm > 0 ? chart.metadata.bpm : 130,
-      minBPM: chart.metadata.bpm > 0 ? chart.metadata.bpm : 130,
-      maxBPM: chart.metadata.bpm > 0 ? chart.metadata.bpm : 130,
-    };
-  }
-
   // LN object table — channels `1X..2X` notes whose value matches an `lnObjs` entry close
   // an LN that opened earlier on the same lane. We track open LN states per lane while
   // walking events.
@@ -135,7 +118,7 @@ export function computeBeatorajaChartNoteDistribution(chart: BeMusicJSON): Beato
 
   // Build a unified entry list keyed by beat. Note events carry channel + value so we
   // can classify them (scratch vs. key, normal vs. LN, mine).
-  const entries = collectBeatorajaChartTimedEntries(chart, measureBaseBeat, (event) =>
+  const entries = collectBeatorajaChartTimedEntries(chart, createBeatResolver(chart).eventToBeat, (event) =>
     isNoteChannel(event.channel) ? { channel: event.channel, value: event.value } : undefined,
   );
 

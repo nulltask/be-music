@@ -50,6 +50,13 @@ describe('computeBeatorajaLastNoteBeats', () => {
     expect(computeBeatorajaLastNoteBeats(chartOf('#00101:01', '#002D1:01'))).toEqual({});
   });
 
+  it('places the last notes by the length of their measure', () => {
+    expect(computeBeatorajaLastNoteBeats(chartOf('#00102:0.5', '#00202:1.5', '#00111:0001', '#00226:0001'))).toEqual({
+      1: 5,
+      2: 9,
+    });
+  });
+
   it('places the notes in the beats the play runs in', () => {
     const chart = chartOf('#00111:0100', '#00226:0001');
     expect(computeBeatorajaLastNoteBeats(chart, (event) => event.measure * 10)).toEqual({ 1: 10, 2: 20 });
