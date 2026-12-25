@@ -192,7 +192,7 @@ test('service switcher uses configured destinations and preview siblings with lo
   expect(menu).toContain('▶︎');
   expect(menu).toContain('href="https://player.example/"');
   expect(menu).toContain('href="https://registry.preview.be-music.app/" aria-current="true"');
-  expect(menu).toContain('href="https://preview.be-music.app/"');
+  expect(menu).toContain('href="https://preview.be-music.app/dashboard"');
   expect(menu).toContain('href="https://scoreboard.preview.be-music.app/"');
   expect(menu).toContain('ブラウザで譜面をプレイ');
   const english = compact(serviceSwitcherTemplate({ locale: 'en' }));
