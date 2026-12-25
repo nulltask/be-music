@@ -9,12 +9,14 @@ import {
   resolveLanePlayLabel,
   LOADING_WORD,
   resolveLaneRuns,
+  type BeMusicButtonColor,
   type BeMusicGameplayFrame,
   type BeMusicGameplayRuntime,
   type BeMusicNote,
   type BeMusicSurface,
   backSpinChevron,
   BUTTON_NOTE_LOOKS,
+  buttonLaneColor,
   buttonNoteBody,
   fillButtonNote,
   fillRoundBar,
@@ -106,14 +108,17 @@ export function drawGameplay({ context: ctx, width, height }: BeMusicSurface<'2d
 /** How far down the lanes the judgement word sits on the cabinet layout: low, just above the judgement line. */
 const CABINET_JUDGE_SHARE = 0.68;
 
+/** The dark a 9 KEY lane's button colour is tinted into (`LANE_FILL`'s darker one). */
+const BUTTON_LANE_BED = 0x16161a;
+
 /** Lane backgrounds, a light column for each held key, and the judgement line. */
 function drawLanes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): void {
   for (const lane of frame.lanes) {
-    ctx.fillStyle = LANE_FILL[lane.kind];
+    ctx.fillStyle = lane.button ? css(buttonLaneColor(lane.button, BUTTON_LANE_BED)) : LANE_FILL[lane.kind];
     ctx.fillRect(lane.x, lane.top, lane.w, lane.bottom - lane.top);
     if (lane.beam > 0) {
-      // One gradient serves every lane; how bright the beam is comes from the alpha.
-      ctx.fillStyle = beamGradient(ctx, lane.top, lane.bottom);
+      // One gradient serves every lane of a colour; how bright the beam is comes from the alpha.
+      ctx.fillStyle = beamGradient(ctx, lane.top, lane.bottom, lane.button);
       ctx.globalAlpha = lane.beam;
       ctx.fillRect(lane.x, lane.top, lane.w, lane.bottom - lane.top);
       ctx.globalAlpha = 1;
@@ -161,19 +166,34 @@ function fillPolygon(ctx: CanvasRenderingContext2D, points: readonly number[]): 
   ctx.fill();
 }
 
+/** The key beam's colour in every mode but 9 KEY. */
+const BEAM_COLOR = 0x3d7bff;
+
 const BEAM_GRADIENTS = new WeakMap<
   CanvasRenderingContext2D,
-  { top: number; bottom: number; gradient: CanvasGradient }
+  Map<number, { top: number; bottom: number; gradient: CanvasGradient }>
 >();
 
-/** The key-beam gradient (clear at the top, blue at the judgement line), made once per context and lane height. */
-function beamGradient(ctx: CanvasRenderingContext2D, top: number, bottom: number): CanvasGradient {
-  const cached = BEAM_GRADIENTS.get(ctx);
+/**
+ * The key-beam gradient (clear at the top, blue at the judgement line, in 9 KEY the lane's button colour), made once per
+ * context, colour and lane height.
+ */
+function beamGradient(
+  ctx: CanvasRenderingContext2D,
+  top: number,
+  bottom: number,
+  button: BeMusicButtonColor | undefined,
+): CanvasGradient {
+  const color = button ? BUTTON_NOTE_LOOKS[button].face : BEAM_COLOR;
+  let gradients = BEAM_GRADIENTS.get(ctx);
+  if (!gradients) BEAM_GRADIENTS.set(ctx, (gradients = new Map()));
+  const cached = gradients.get(color);
   if (cached && cached.top === top && cached.bottom === bottom) return cached.gradient;
+  const rgb = `${color >> 16}, ${(color >> 8) & 0xff}, ${color & 0xff}`;
   const gradient = ctx.createLinearGradient(0, top, 0, bottom);
-  gradient.addColorStop(0, 'rgba(61, 123, 255, 0)');
-  gradient.addColorStop(1, 'rgba(61, 123, 255, 0.45)');
-  BEAM_GRADIENTS.set(ctx, { top, bottom, gradient });
+  gradient.addColorStop(0, `rgba(${rgb}, 0)`);
+  gradient.addColorStop(1, `rgba(${rgb}, 0.45)`);
+  gradients.set(color, { top, bottom, gradient });
   return gradient;
 }
 
@@ -302,7 +322,7 @@ function drawHolds(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
     const y = lane.bottom;
     const ageMs = frame.nowMs - lane.holdStartedAtMs;
     const centerX = lane.x + lane.w / 2;
-    ctx.fillStyle = HOLD_GLOW;
+    ctx.fillStyle = lane.button ? css(BUTTON_NOTE_LOOKS[lane.button].face) : HOLD_GLOW;
     ctx.globalAlpha = 0.55 + 0.25 * Math.sin(ageMs / 90);
     ctx.fillRect(lane.x, y - 3, lane.w, 6);
     ctx.fillStyle = '#ffffff';
@@ -321,7 +341,7 @@ function drawHolds(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
 /** Largest spark Plain draws (`holdSparks`' largest, 3.5 px, at 1.6x). */
 const PLAIN_SPARK_MAX = 3.5 * 1.6;
 
-/** The held lane's glow on the judgement line: the key beam's blue, brighter. */
+/** The held lane's glow on the judgement line: the key beam's blue, brighter. In 9 KEY it is the button's colour. */
 const HOLD_GLOW = 'rgb(120, 170, 255)';
 
 /** Each hit draws a ring that widens and fades over the effect's lifetime. */
