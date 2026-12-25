@@ -1,3 +1,4 @@
+import { collectZoneInnerNotes } from './judged-zones.ts';
 import {
   selectConditionalBranch,
   type ConditionalBranch,
@@ -164,6 +165,7 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   for (const note of notes.landmineNotes) reset(note, true);
   for (const note of notes.invisibleNotes) reset(note, true);
   for (const note of notes.dummyNotes ?? []) reset(note, false);
+  for (const note of collectZoneInnerNotes(notes.scorableNotes)) reset(note, false);
 }
 
 /**
@@ -324,6 +326,11 @@ function switchConditionalBlocks(
       (conditional.earlyHeads ??= new Map()).set(note, 'hold');
     }
   }
+  // The inner notes of a judged FREE ZONE are judged with their zone, not as notes of their own.
+  const zoneInnerNotes = collectZoneInnerNotes(notes.scorableNotes);
+  for (const note of zoneInnerNotes) {
+    if (judgedEarly(note)) (conditional.earlyHeads ??= new Map()).set(note, 'hold');
+  }
   for (const note of notes.landmineNotes) {
     const block = note.event.conditional?.block;
     if (judgedEarly(note) && (block === undefined || !switched.has(block))) {
@@ -341,6 +348,7 @@ function switchConditionalBlocks(
   for (const note of notes.landmineNotes) visit(note, 'landmine');
   for (const note of notes.invisibleNotes) visit(note, 'invisible');
   for (const note of notes.dummyNotes ?? []) visit(note, undefined);
+  for (const note of zoneInnerNotes) visit(note, undefined);
 }
 
 /**

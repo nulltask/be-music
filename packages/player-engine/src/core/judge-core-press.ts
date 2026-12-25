@@ -1,5 +1,10 @@
 import { breakTrackedCombo } from './scoring.ts';
-import { findOpenJudgedZone, forEachReachableZoneInnerNote, hitZoneInnerNote } from './judge-core-zone.ts';
+import {
+  awaitedZoneBlock,
+  findOpenJudgedZone,
+  forEachReachableZoneInnerNote,
+  hitZoneInnerNote,
+} from './judge-core-zone.ts';
 import { resolveZonePress } from '../ruleset/judged-zone.ts';
 import { notePlugoutLaneJudged, notePlugoutLaneReleased, resolvePlugoutLaneSound } from './plugout-lane-sound.ts';
 import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
@@ -156,13 +161,17 @@ function selectPressCandidate(
 ): PressCandidate | undefined {
   const { ruleset } = state.config;
   const inputTimeUs = Math.round(nowSec * 1e6);
-  if (state.judgedZones !== undefined && !awaited) {
+  if (state.judgedZones !== undefined) {
     // The inner notes of a judged FREE ZONE are picked among the lane's notes, by the ruleset's own selection.
     const candidates: PressCandidate[] = [];
     const accepts = (channel: string): boolean => candidateChannels.has(channel);
-    forEachReachableNote(state, nowSec, accepts, (note, selection) => candidates.push({ note, selection }));
-    forEachReachableZoneInnerNote(state, nowSec, accepts, (note, zone, selection) =>
-      candidates.push({ note, selection, zone }),
+    forEachReachableNote(state, nowSec, accepts, (note, selection) => candidates.push({ note, selection }), awaited);
+    forEachReachableZoneInnerNote(
+      state,
+      nowSec,
+      accepts,
+      (note, zone, selection) => candidates.push({ note, selection, zone }),
+      awaited,
     );
     // Stable, so the ascending order the selection algorithms assume holds across the two scans.
     candidates.sort((left, right) => left.selection.noteTimeUs - right.selection.noteTimeUs);
@@ -205,22 +214,30 @@ function selectPressCandidate(
  * Whether a press at `judgeSec` waits for a `#CONDITIONAL` block still ahead: the note it would resolve against,
  * `selected` aside, is one that block has yet to bring into play. The press is then judged at its own instant once the
  * block has picked its branch, as re-judging the replay judges it. A note in play at the same instant takes the press at
- * once, and so does one the wait would miss.
+ * once, and so does one the wait would miss. A press inside a judged FREE ZONE (`inZone`) waits only for an inner note:
+ * a zone never ends before its inner notes, but may end before a block it holds none of.
  */
 function waitsForBranch(
   state: JudgeCoreState,
   judgeSec: number,
   channels: ReadonlySet<string>,
   selected: PressCandidate | undefined,
+  inZone: boolean,
 ): boolean {
   const { config } = state;
   const { conditional, ruleset } = config;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return false;
+  if (selected?.zone !== undefined && awaitedZoneBlock(state, selected.zone, selected.note) !== undefined) return true;
   const awaited = selectPressCandidate(state, judgeSec, channels, true);
-  if (awaited === undefined || selected === undefined) return awaited !== undefined;
+  if (awaited === undefined || (inZone && awaited.zone === undefined)) return false;
+  if (selected === undefined) return true;
   const awaitedUs = awaited.selection.noteTimeUs;
   const selectedUs = selected.selection.noteTimeUs;
-  const blockUs = toJudgeUs(conditional.blocks[awaited.note.event.conditional!.block]!.seconds);
+  const block =
+    awaited.zone === undefined
+      ? awaited.note.event.conditional!.block
+      : awaitedZoneBlock(state, awaited.zone, awaited.note)!;
+  const blockUs = toJudgeUs(conditional.blocks[block]!.seconds);
   if (awaitedUs === selectedUs || resolveMissDeadlineUs(config, selected.note) < blockUs) return false;
   // The selection takes its candidates in time order.
   const inputTimeUs = Math.round(judgeSec * 1e6);
@@ -508,14 +525,13 @@ function judgeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCore
   // A judged FREE ZONE: a press inside it marks it pressed, an inner note it hits goes to the zone, and it charges no
   // empty POOR and no BAD on a tap outside the zone's inner notes (`resolveZonePress`).
   const open = state.judgedZones === undefined ? undefined : findOpenJudgedZone(state, judgedChannels, judgeSec);
-  // A press inside a judged FREE ZONE belongs to the zone, which may end before the block.
-  if (open === undefined && waitsForBranch(state, judgeSec, judgedChannels, selected)) {
+  if (open !== undefined) open.pressed = true;
+  if (waitsForBranch(state, judgeSec, judgedChannels, selected, open !== undefined)) {
     waitForBranch(state, { ...press, channels: judgedChannels, pressesLongNote }, emit);
     return;
   }
   let zonePress: 'inner' | 'silent' | 'judge' = 'judge';
   if (state.judgedZones !== undefined) {
-    if (open !== undefined) open.pressed = true;
     zonePress = resolveZonePress(
       open !== undefined,
       selected === undefined
@@ -528,7 +544,7 @@ function judgeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCore
       selected?.selection.judge,
     );
     if (zonePress === 'inner') {
-      hitZoneInnerNote(selected!.zone!, selected!.note, selected!.selection.judge, nowSec, emit);
+      hitZoneInnerNote(selected!.zone!, selected!.note, selected!.selection.judge, nowSec, emit, press.waited);
       return;
     }
   }
