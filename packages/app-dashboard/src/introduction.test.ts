@@ -32,6 +32,13 @@ describe('renderIntroduction', () => {
     expect(main.match(/<h1/g)).toHaveLength(1);
   });
 
+  test('shows the screenshot of Play in its section', () => {
+    const main = mainOf(renderIntroduction());
+    const section = main.slice(main.indexOf('aria-labelledby="play-heading"'));
+    expect(section.slice(0, section.indexOf('</section>'))).toContain(`src="${IMAGES.play960.path}"`);
+    expect(main.split(`src="${IMAGES.play960.path}"`)).toHaveLength(2);
+  });
+
   test('shows the pages of the services in the language of the reader and in both colour schemes', () => {
     for (const locale of ['ja', 'en'] as const) {
       const main = mainOf(renderIntroduction({ locale }));
