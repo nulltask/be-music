@@ -608,9 +608,11 @@ export const BUILT_IN_FOLDER_PARENTS = {
 function folderParents(state: TestHookState, label: string): readonly (readonly string[])[] {
   if (state.scene.family !== 'built-in') return [[]];
   const { local, bemuse, courses } = BUILT_IN_FOLDER_PARENTS;
-  if (state.library.courseFolders.includes(label)) return [courses, [], local, bemuse];
-  if (label.startsWith('Bemuse ')) return [bemuse, [], local, courses];
-  return [[], local, bemuse, courses];
+  const { cursor } = state;
+  if (cursor?.bar?.kind === 'folder' && cursor.bar.title === label) return [cursor.folderPath];
+  if (state.library.courseFolders.includes(label)) return [courses, local, bemuse, []];
+  if (label.startsWith('Bemuse ')) return [bemuse, local, courses, []];
+  return [local, bemuse, courses, []];
 }
 
 /** The first bar at the root of the built-in select screen's list. */
