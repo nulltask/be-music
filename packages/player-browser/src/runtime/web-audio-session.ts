@@ -442,7 +442,7 @@ function sliceRateOf(stageMixer: WebAudioStageMixer | undefined, sampleKey: stri
  * Puts an LRX note's stereo balance between a voice and `bus`: the far channel attenuated, the near one left alone.
  * Returns the node the voice connects to and the balance nodes, or `bus` itself when the balance is centred.
  */
-function connectStereoBalance(
+export function connectStereoBalance(
   audioContext: BaseAudioContext,
   bus: AudioNode,
   pan: number,

@@ -1,0 +1,11 @@
+/* The top page of be-music.app (app-dashboard's introduction.ts). */
+
+/* A plus that turns into a cross while its answer is open. */
+.intro-disclosure {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 1.5px no-repeat,
+    linear-gradient(currentColor 0 0) center / 1.5px 100% no-repeat;
+}

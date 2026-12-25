@@ -244,7 +244,7 @@ LRX is the chart format of plugout4 -ARCADE EDITION- (2012), whose player lavals
 **Sound parameters**
 
 - **plugout4 -ARCADE EDITION-** `vol` (gain `vol/127`), `pan` (`(pan − 64)/64`), `frq` (rate `frq/44100`), `atk` / `rls` (fade-in / fade-out ms), `ost` / `len` (start / length ms) (0x4dc880). `rev` (the editor's "Reverse") changes nothing: only a chain note's queued playback keeps it (0x4dc7f0), and the queue never passes it on when it plays the note (0x4dd5b6)
-- **Be-Music** Each note plays with its own gain, balance (the far channel attenuated), rate, window and linear ramps, in every player and the offline renderer; `len` / `atk` / `rls` stretch by plugout's integer `44100 / frq` factor, kept at 1 above 44100 Hz. The select-screen preview applies gain and rate only. `rev` is not played: plugout passes it only to chain notes. `rev` is kept as `lrx.reverse` and, as in plugout, plays nothing reversed
+- **Be-Music** Each note plays with its own gain, balance (the far channel attenuated), rate, window and linear ramps, in every player and the offline renderer; `len` / `atk` / `rls` stretch by plugout's integer `44100 / frq` factor, kept at 1 above 44100 Hz. The select-screen preview and the PRACTICE bar auditions play it the same way. `rev` is not played: plugout passes it only to chain notes. `rev` is kept as `lrx.reverse` and, as in plugout, plays nothing reversed
 
 **Mixer groups**
 
@@ -342,12 +342,6 @@ These are the places where an LRX chart under the `plugout` ruleset does not pla
 - **plugout4 -ARCADE EDITION-** Every transform is drawn
 - **Be-Music** Only the web player composites `lrx.bga`. Other hosts show the BMS planes the cues were converted to, without crop, placement, tint, blend, rotation or keyframes
 - **Why** The compositor needs WebGL
-
-**Select-screen preview**
-
-- **plugout4 -ARCADE EDITION-** Not traced
-- **Be-Music** Plays each sound with its gain and rate only
-- **Why** The preview is a short loop, not a play
 
 **Screens and data outside play**
 

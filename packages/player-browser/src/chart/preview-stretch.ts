@@ -24,6 +24,7 @@ export interface PreviewStretchBar {
 
 /** A sample a bar audition sounds stretched: the whole of it, or (`segment`) the part the bar sounds. */
 export interface PreviewStretchRequest {
+  /** Names the sample: its path, or a slot's own key (`decodedSampleKey`) once the slot's effects changed it. */
   readonly path: string;
   readonly source: AudioBuffer;
   readonly segment?: PreviewStretchSegment;
