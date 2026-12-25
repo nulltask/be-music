@@ -24,6 +24,7 @@ function createReplayJudge(session: PlaySession): PlayJudge {
     isSettled: () => coreJudge.isSettled(),
     isClosed: () => coreJudge.isClosed(),
     finish: () => coreJudge.finish(),
+    abort: () => coreJudge.abort?.(),
     seek: (seconds) => {
       judgeCore = createPlayJudgeCore(session, 1000);
       coreJudge = judgeCoreJudge(session, judgeCore);

@@ -38,6 +38,7 @@ export function finishPlay(
     Math.round(stoppedAt * 1e6) >= Math.round(reversal.seconds * 1e6) &&
     (!session.replay || options.replayExitedReversal === true);
   if (exitedReversal) judge.finish();
+  else if (aborted) judge.abort?.();
   const reason = aborted ? 'escape' : endedOnFailure ? 'failed' : 'complete';
   const endSeconds = exitedReversal || outcome.completedAtReversal ? stoppedAt : totalSeconds;
   if (!session.uiEnabled) {

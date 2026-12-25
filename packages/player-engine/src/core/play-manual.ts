@@ -91,7 +91,7 @@ export function createPlayJudgeCore(
 export function judgeCoreJudge(
   session: PlaySession,
   judgeCore: JudgeCoreState,
-): Pick<PlayJudge, 'isSettled' | 'isClosed' | 'finish' | 'settledThroughSeconds'> {
+): Pick<PlayJudge, 'isSettled' | 'isClosed' | 'finish' | 'abort' | 'settledThroughSeconds'> {
   const empty: readonly PlayerHCNLaneState[] = [];
   session.readHCNLanes = (seconds) => {
     if (judgeCore.hcnPassing.size === 0 && judgeCore.pendingAutoScratchLongNotes.length === 0) return empty;
@@ -118,6 +118,7 @@ export function judgeCoreJudge(
     isClosed: () => isJudgingClosed(judgeCore),
     finish: () =>
       runJudgeCoreStep(judgeCore, { kind: 'finish', totalSeconds: session.totalSeconds }, session.applyJudgeEffect),
+    abort: () => runJudgeCoreStep(judgeCore, { kind: 'abort' }, session.applyJudgeEffect),
     settledThroughSeconds: () => judgeCore.advancedThroughSeconds,
   };
 }
@@ -233,6 +234,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
     isSettled: () => (auto ?? coreJudge).isSettled(),
     isClosed: () => (auto ?? coreJudge).isClosed(),
     finish: () => (auto ?? coreJudge).finish(),
+    abort: () => (auto ?? coreJudge).abort?.(),
     settledThroughSeconds: () => (auto ?? coreJudge).settledThroughSeconds(),
     setAutoPlay,
     seek: (seconds) => {

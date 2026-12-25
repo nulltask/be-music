@@ -1,4 +1,8 @@
-import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
+import {
+  abandonConditionalBlocks,
+  advanceJudgeConditionalBlocks,
+  readEmptyPoorNotes,
+} from './judge-core-conditional.ts';
 import { createJudgedZoneStates } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
@@ -71,17 +75,6 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
   // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge. This
   // also puts the notes on the starting clock, which the times read below depend on.
   const conditionalCursor = config.conditional === undefined ? 0 : startConditionalPlay(config.conditional, config);
-  const scorableNoteSecondsByChannel = new Map<string, number[]>();
-  for (const note of config.scorableNotes) {
-    // A judged FREE ZONE's note is no reference for an empty POOR: no press is judged against it.
-    if (note.zone !== undefined) continue;
-    const noteTimes = scorableNoteSecondsByChannel.get(note.channel);
-    if (noteTimes) {
-      noteTimes.push(note.seconds);
-    } else {
-      scorableNoteSecondsByChannel.set(note.channel, [note.seconds]);
-    }
-  }
   const judgedZones = createJudgedZoneStates(config);
   const state: JudgeCoreState = {
     config,
@@ -103,7 +96,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     autoScratchNotes: config.autoScratch
       ? config.scorableNotes.filter((note) => (config.autoScratchChannels ?? config.scratchChannels).has(note.channel))
       : [],
-    scorableNoteSecondsByChannel,
+    ...readEmptyPoorNotes(config, conditionalCursor),
     autoScratchCursor: 0,
     scorableMissCursor: 0,
     landmineExpireCursor: 0,
@@ -204,6 +197,9 @@ export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, e
       handleLaneRelease(state, keyed, emit);
       return;
     }
+    case 'abort':
+      abandonConditionalBlocks(state, emit);
+      return;
     case 'finish':
       finishJudgeState(state, input.totalSeconds, emit);
       return;

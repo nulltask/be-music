@@ -1,7 +1,9 @@
+import { parseBMS } from '@be-music/chart-parser/core';
 import { describe, expect, test } from 'vite-plus/test';
 import { playConditional } from './characterization/conditional.ts';
-import { tap, type ScriptStep } from './characterization/harness.ts';
+import { command, observePlay, tap, type ScriptStep } from './characterization/harness.ts';
 import type { PlayerOptions } from './engine-types.ts';
+import { resolvePlayChart } from './play-chart.ts';
 
 /*
  * Presses just before a `#CONDITIONAL` block picks its branch: at BPM 240 a measure lasts one second, and the block
@@ -172,4 +174,135 @@ test('an LR2 BAD goes on to the note of the branch taken', async () => {
   const lines = ['#00111:00000001', ...taken('#00211:02')];
   const { counts } = await play(lines, tap(1904, '11', 36), 'lr2');
   expect(counts).toEqual({ ...NONE, bad: 1, good: 1 });
+});
+
+describe.each(RULESETS)('a press inside a judged FREE ZONE just before a block under %s', (ruleset) => {
+  // The zone is on the scratch lane from 1.5 s, and ends at 1.96875 s, before the block at 2 s.
+  const zone = ['#001SG:' + '00'.repeat(16) + '01' + '00'.repeat(14) + '01'];
+
+  test('takes the scratch note of the branch taken, and still counts for the zone', async () => {
+    const { counts } = await play([...zone, ...taken('#00216:02')], tap(1960, '16', 45), ruleset);
+    expect(counts).toEqual({ ...NONE, pgreat: 1, great: 1 });
+  });
+
+  test('is silent when the branch taken has no note', async () => {
+    const lines = [...zone, '#CONDITIONAL 2', '#WHEN COMBO>=9', '#00216:02', '#DEFAULT', '#ENDCONDITIONAL'];
+    const { counts } = await play(lines, tap(1960, '16', 45), ruleset);
+    expect(counts).toEqual({ ...NONE, pgreat: 1 });
+  });
+});
+
+describe.each([
+  // LR2 counts a mine as a POOR. The press sets it off ahead of the line, before the branch's note refills the gauge.
+  ['lr2', { poor: 1, gauge: 100 }],
+  // beatoraja only takes gauge, as the mine crosses the line.
+  ['beatoraja', { poor: 0, gauge: 96 }],
+] as const)('an ANY KEY press that a mine crosses while it waits under %s', (ruleset, { poor, gauge }) => {
+  // The mine is at 1.96875 s, and the branch's note on its lane at 2 s.
+  const lines = ['#001D2:' + '00'.repeat(31) + '04', ...taken('#00212:02')];
+
+  test('sets the mine off on the lane it goes to', async () => {
+    const { counts, summary } = await play(lines, tap(1940, '15', 100), ruleset, { anyKey: true });
+    expect(counts).toMatchObject({ poor });
+    expect(summary.minePoor ?? 0).toBe(poor);
+    expect(summary.gauge!.current).toBe(gauge);
+  });
+
+  test('leaves the mine alone when its key came up first', async () => {
+    // The press is too early for the mine to go off ahead of the line.
+    const { summary } = await play(lines, tap(1900, '15', 40), ruleset, { anyKey: true });
+    expect(summary.minePoor ?? 0).toBe(0);
+    expect(summary.gauge!.current).toBe(100);
+  });
+});
+
+describe.each(RULESETS)('a press waiting for a block when the play is aborted under %s', (ruleset) => {
+  test('is judged on the notes in play', async () => {
+    const lines = [
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=9',
+      '#00211:01',
+      '#DEFAULT',
+      '#00211:0001000000000000',
+      '#ENDCONDITIONAL',
+    ];
+    const escape = command(1990, { kind: 'interrupt', reason: 'escape' });
+    const { counts, replay } = await play(lines, [{ atMs: 1975, down: ['11'] }, escape], ruleset);
+    expect(replay.play.aborted).toBe(true);
+    // 150 ms early.
+    expect(counts).toEqual({ ...NONE, bad: 1 });
+    // Watching the replay ends the same way.
+    const { chart, conditionalChart } = resolvePlayChart(parseBMS(['#BPM 240', '#RANK 3', ...lines].join('\n')), {
+      conditionalBranches: true,
+    });
+    const watched = await observePlay({
+      driver: 'manual',
+      chart,
+      options: {
+        conditionalChart,
+        judgeRuleset: ruleset,
+        replayInputs: replay.inputs,
+        replayAbortedAtUs: replay.play.abortedAtUs,
+      },
+    });
+    expect(watched.summary).toMatchObject({ bad: 1, poor: 0 });
+  });
+});
+
+describe.each([
+  // How early a press still charges an empty POOR: a second under LR2, half a second under beatoraja.
+  ['lr2', 1200],
+  ['beatoraja', 1600],
+] as const)('a press near no note but those of a block under %s', (ruleset, atMs) => {
+  const press = tap(atMs, '11', 40);
+  const block = (condition: string, branch: string[], other: string[]) => [
+    '#CONDITIONAL 2',
+    '#WHEN ' + condition,
+    ...branch,
+    '#DEFAULT',
+    ...other,
+    '#ENDCONDITIONAL',
+    '#00412:01',
+  ];
+
+  test('charges no empty POOR when the branch taken has no note there', async () => {
+    const { counts } = await play(block('COMBO>=9', ['#00211:01'], []), press, ruleset);
+    expect(counts).toEqual({ ...NONE, poor: 1 });
+  });
+
+  test('charges no empty POOR for a note of the default that the branch replaces', async () => {
+    const { counts } = await play(block('COMBO>=0', ['#00213:01'], ['#00211:01']), press, ruleset);
+    expect(counts).toEqual({ ...NONE, poor: 2 });
+  });
+
+  test('charges one when the branch taken has a note there, once it is taken', async () => {
+    const { counts, judges } = await play(block('COMBO>=0', ['#00211:01'], []), press, ruleset);
+    expect(counts).toEqual({ ...NONE, poor: 2, emptyPoor: 1 });
+    expect(Number.parseFloat(judges[1]!)).toBeGreaterThanOrEqual(2000);
+  });
+
+  test('charges one at once when every branch has a note there', async () => {
+    const { counts, judges } = await play(
+      block('COMBO>=0', ['#00211:01'], ['#00211:00010000000000000000000000000000']),
+      press,
+      ruleset,
+    );
+    expect(counts).toEqual({ ...NONE, poor: 2, emptyPoor: 1 });
+    expect(Number.parseFloat(judges[1]!)).toBeLessThan(2000);
+  });
+
+  test('does not hold up the later presses of the lane', async () => {
+    // Its own note is out of reach of the first press, and would be missed before the block.
+    const lines = [
+      '#00111:' + '00'.repeat(ruleset === 'lr2' ? 21 : 27) + '01' + '00'.repeat(ruleset === 'lr2' ? 10 : 4),
+    ];
+    const noteMs = ruleset === 'lr2' ? 1656 : 1844;
+    const early = tap(noteMs - 300, '11', 40);
+    const { counts } = await play(
+      [...lines, ...block('COMBO>=9', ['#00211:01'], [])],
+      [...early, ...tap(noteMs, '11', 40)],
+      ruleset,
+    );
+    expect(counts).toEqual({ ...NONE, pgreat: 1, poor: 1, emptyPoor: 1 });
+  });
 });
