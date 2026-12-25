@@ -24,7 +24,7 @@ import {
   toUILongNoteMode,
 } from './judge-rules.ts';
 import {
-  advanceJudgeState,
+  advanceJudgeStateThrough,
   detonateLandminesOnPress,
   finalizeActiveLongNote,
   laneHoldHistory,
@@ -735,7 +735,7 @@ export function handleLaneRelease(
     }
   }
   if (settleNow) {
-    advanceJudgeState(state, input.nowSec, input.nowMs, emit);
+    advanceJudgeStateThrough(state, input.nowSec, input.nowMs, emit);
   }
 }
 
