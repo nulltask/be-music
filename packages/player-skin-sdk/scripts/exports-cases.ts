@@ -310,6 +310,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.backSpinChevron(100, 48, 200, 12);
     },
   });
+  define('player-skin-sdk.releaseTriangle', {
+    run: () => {
+      skinSdkAPI.releaseTriangle(100, 48, 200, 12, 48);
+    },
+  });
   define('player-skin-sdk.holdSeed', {
     run: () => {
       skinSdkAPI.holdSeed('11', 123_456);

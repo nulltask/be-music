@@ -291,7 +291,9 @@ class GameplayScreen {
         nowMs,
         whiteLaneWidth,
         mode: note.mode,
+        judgedTail: note.judgedTail,
         backSpinScratch: note.backSpinScratch,
+        releaseTail: note.releaseTail,
         state: note.state,
         releasedElapsedMs: note.releasedElapsedMs,
       });
