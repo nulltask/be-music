@@ -71,6 +71,11 @@ export interface PlayfieldRuntime {
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly resolvedPlayChart: ResolvedChart | undefined;
+  /**
+   * The chart on the path its `#CONDITIONAL` blocks have picked so far, once the engine reports one: where the bar
+   * lines and tempo differ from {@link resolvedPlayChart}, the play follows this.
+   */
+  readonly activePlayChart?: ResolvedChart;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
   readonly chartConstant: ChartConstantLatch;
   readonly laneChannels: string[];
@@ -295,7 +300,6 @@ export interface PlayfieldContext extends LaneGeometryContext {
       }
     | undefined;
   readonly goneDrawObjects: GoneDrawObjects;
-  measureBeatCache: { chartId: string | undefined; beats: number[] };
   measureLineRuns: { signature: number; runs: SideLaneRun[] } | undefined;
   readonly audioFrame: AudioFeatures | undefined;
 }

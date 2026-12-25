@@ -184,6 +184,8 @@ export interface PlayChartContext {
   chart: LibraryChart | undefined;
   resolvedChart: BeMusicJSON | undefined;
   resolvedPlayChart: ResolvedChart | undefined;
+  /** The chart on the path its `#CONDITIONAL` blocks have picked so far. */
+  activePlayChart: ResolvedChart | undefined;
   randomDraws: RandomDraws | undefined;
   /** The chart with every KaleidBeat `#CONDITIONAL` branch, when it has blocks the play takes (`resolvePlayChart`). */
   conditionalChart?: BeMusicJSON | undefined;
@@ -383,6 +385,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   }
   const resolvedPlay = prepared.resolvedChart;
   ctx.resolvedPlayChart = resolvedPlay;
+  ctx.activePlayChart = undefined;
   adoptChartLayout(ctx, prepared);
   adoptChartTimelines(ctx, resolved, resolvedPlay);
   ctx.chartDurationSeconds = Math.max(ctx.chartLastNoteEndSeconds, ctx.autoSampleTriggers.at(-1)?.seconds ?? 0);
@@ -415,6 +418,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     )
       ctx.hasBGA = true;
     prepared.onConditionalTimeline = (active) => {
+      ctx.activePlayChart = active;
       ctx.timingResolver = active.timing;
       ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing);
       ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);

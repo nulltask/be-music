@@ -260,6 +260,7 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.beatAtSeconds!(2)).toBeCloseTo(6);
   expect(play.scrollMapper).toBeDefined();
   expect(play.bgaTimeline.base).toMatchObject([{ bmpKey: '01', seconds: 3 }]);
+  expect(play.activePlayChart).toBe(selected);
   refresh(resolveChart(play.resolvedChart!));
   expect(play.beatAtSeconds!(2)).toBeCloseTo(8);
   expect(play.scrollMapper).toBeUndefined();
