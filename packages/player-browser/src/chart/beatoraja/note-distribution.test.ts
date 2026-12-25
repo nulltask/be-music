@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
-import { computeBeatorajaChartNoteDistribution, NOTE_DISTRIBUTION_CATEGORIES } from './note-distribution.ts';
+import {
+  computeBeatorajaChartNoteDistribution,
+  holdBeatorajaDistributionBPM,
+  NOTE_DISTRIBUTION_CATEGORIES,
+} from './note-distribution.ts';
 
 function makeChart(
   events: ReadonlyArray<{ measure?: number; channel: string; value?: string; pos?: [number, number] }>,
@@ -187,5 +191,25 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(out.buckets).toEqual([]);
     expect(out.maxCount).toBe(20);
     expect(out.totalMs).toBe(0);
+  });
+});
+
+describe('holdBeatorajaDistributionBPM', () => {
+  it('drops the BPM changes and STOPs, and keeps every note at its time', () => {
+    const distribution = computeBeatorajaChartNoteDistribution(
+      makeChart(
+        [
+          { channel: '08', value: 'XX', measure: 1 },
+          { channel: '09', value: 'XX', measure: 1 },
+          { channel: '11', measure: 2 },
+        ],
+        120,
+        { bpm: { XX: 240 }, stop: { XX: 192 } },
+      ),
+    );
+    const held = holdBeatorajaDistributionBPM(distribution, 120);
+    expect(held).toMatchObject({ bpmSegments: [{ timeMs: 0, bpm: 120 }], mainBPM: 120, minBPM: 120, maxBPM: 120 });
+    expect(held.buckets).toBe(distribution.buckets);
+    expect(held.totalMs).toBe(distribution.totalMs);
   });
 });

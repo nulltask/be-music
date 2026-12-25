@@ -1,5 +1,6 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import {
+  BUTTON_NOTE_LOOKS,
   formatScoreDiff,
   resolveCabinetLayout,
   resolveScratchAngle,
@@ -90,8 +91,9 @@ export function renderGameplayCabinet({
           html`<span
             class="key"
             data-kind=${lane.kind}
+            data-button=${lane.button ?? nothing}
             ?data-active=${(r.keyBeams?.[lane.channel ?? ''] ?? 0) > 0}
-            style=${`--scratch-angle:${resolveScratchAngle(r.chartBeat ?? 0, r.scratchInputs?.[lane.channel ?? ''], r.nowMs)}rad;left:${((lane.x - keys.x) / keys.w) * 100}%;width:${(lane.w / keys.w) * 100}%`}
+            style=${`--scratch-angle:${resolveScratchAngle(r.chartBeat ?? 0, r.scratchInputs?.[lane.channel ?? ''], r.nowMs)}rad;left:${((lane.x - keys.x) / keys.w) * 100}%;width:${(lane.w / keys.w) * 100}%${lane.button ? `;--button-color:#${BUTTON_NOTE_LOOKS[lane.button].face.toString(16).padStart(6, '0')}` : ''}`}
           ></span>`,
       )}
     </div>

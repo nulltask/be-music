@@ -686,18 +686,16 @@ export function handleLaneRelease(
     emit({
       kind: 'record-input',
       action: 'up',
-      seconds: input.recordSec,
+      seconds: input.nowSec,
       source: input.source,
       channels: recordedChannels,
       ...(input.inferred === true ? { inferred: true } : {}),
       ...(input.code !== undefined ? { code: input.code } : {}),
     });
   }
-  // The release's own instant (a live driver drains it later than it happened; the replay records the instant).
-  const releaseMs = input.nowMs - (input.nowSec - input.recordSec) * state.config.judgeMsPerChartSecond;
   let settleNow = false;
   for (const channel of input.channels) {
-    recordLaneUp(laneHoldHistory(state, channel), input.tokens, releaseMs);
+    recordLaneUp(laneHoldHistory(state, channel), input.tokens, input.nowMs);
     setHCNGaining(state, channel, toJudgeUs(input.nowSec), emit);
     const hold = state.activeLongNotes.get(channel);
     if (
@@ -734,6 +732,7 @@ export function handleLaneRelease(
       settleNow ||= marginMs === 0;
     }
   }
+  // What fell due before the release has settled (`settleBeforeInput`): only the released long notes are left.
   if (settleNow) {
     advanceJudgeState(state, input.nowSec, input.nowMs, emit);
   }
