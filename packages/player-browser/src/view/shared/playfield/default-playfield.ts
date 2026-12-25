@@ -32,18 +32,20 @@ const TONES: Record<BeMusicLaneKind, LaneTone> = {
   scratch: SCRATCH_TONE,
   'wheel-up': SCRATCH_TONE,
   'wheel-down': SCRATCH_TONE,
+  pedal: { top: 0xe0ff9a, body: 0xa8e62e, bottom: 0x5a8a10, cap: 0x161c0a, capLit: 0xc4f25a },
 };
 
 const NOTE_HEIGHT = 10;
 export const DEFAULT_BOMB_DURATION_MS = 150;
 
-/** Laser colour per lane: a cool white, an electric blue, and the poster red. */
+/** Laser colour per lane: a cool white, an electric blue, the poster red, and a lime for the foot pedal. */
 const BEAM_COLORS: Record<BeMusicLaneKind, number> = {
   white: 0xe8ecff,
   black: 0x2f7bff,
   scratch: 0xff1430,
   'wheel-up': 0xff1430,
   'wheel-down': 0xff1430,
+  pedal: 0x9be82a,
 };
 
 /** Bed of the white-key lanes, a step lighter than the ink well the other lanes show. */

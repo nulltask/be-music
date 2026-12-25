@@ -70,6 +70,35 @@ export interface FixedLaneWidths {
   white: number;
   /** Even-numbered keys (2 / 4 / 6), and a generic keyboard's black keys. */
   black: number;
+  /** The foot pedal of a nanasi pedal chart; as wide as a white key without one. */
+  pedal?: number;
+}
+
+/** Width of the foot pedal's lane in the standard layout: wider than any key, narrower than the scratch. */
+export const FOOT_PEDAL_LANE_WIDTH = 30;
+
+/**
+ * The play variant a chart's lanes are laid out for. A nanasi pedal chart (one with a `footPedalChannel`) is played on
+ * seven keys, a scratch and the pedal, whatever variant its channels alone suggest: a pedal on `26` reads as 14 KEY.
+ */
+export function resolveLanePlayVariant(
+  playVariant: ChartPlayVariant | undefined,
+  footPedalChannel?: string,
+): ChartPlayVariant | undefined {
+  return footPedalChannel === undefined ? playVariant : '7';
+}
+
+/**
+ * The play side `channel`'s lane is on: 2P for the `2x` channels of a double-play chart. 9 KEY and the generic keyboards
+ * are one side though they use `2x` channels, and so is a pedal chart (see {@link resolveLanePlayVariant}).
+ */
+export function resolveLaneSide(
+  channel: string | undefined,
+  playVariant?: ChartPlayVariant,
+  footPedalChannel?: string,
+): '1P' | '2P' {
+  if (footPedalChannel !== undefined || playVariant === '9' || playVariant?.startsWith('generic-')) return '1P';
+  return channel?.startsWith('2') === true ? '2P' : '1P';
 }
 
 /** Left edge and per-side width of the skinless playfield, mirroring LR2's default 7K skin. */
@@ -121,6 +150,8 @@ export interface FallbackLaneLayoutRect {
   x: number;
   w: number;
   isScratch: boolean;
+  /** Set on the foot pedal's lane. */
+  isPedal?: true;
   side: '1P' | '2P';
 }
 
@@ -128,6 +159,8 @@ export interface ResolveFallbackLaneLayoutOptions {
   channels?: readonly string[];
   laneCount?: number;
   playVariant?: ChartPlayVariant;
+  /** The foot pedal's channel in a nanasi pedal chart: its lane goes right of the keys. */
+  footPedalChannel?: string;
   x: number;
   w: number;
   gap?: number;
@@ -164,18 +197,23 @@ export interface SkinlessLaneLayout {
 /**
  * Lane rects for the skinless / built-in playfield: the variant's span, with double play extending one side's width to
  * the right. Every built-in skin and the core lane renderer share this, so chrome and notes line up.
+ * A nanasi pedal chart (`footPedalChannel`) is a 7 KEY side with the pedal's lane right of the keys.
  */
 export function resolveSkinlessLaneLayout(
   channels: readonly string[] | undefined,
   laneCount: number | undefined,
-  playVariant?: ChartPlayVariant,
+  chartPlayVariant?: ChartPlayVariant,
+  footPedalChannel?: string,
 ): SkinlessLaneLayout {
+  const playVariant = resolveLanePlayVariant(chartPlayVariant, footPedalChannel);
   const span = resolveFallbackPlayfieldSpan(playVariant);
-  const fixedWidths = resolveFixedLaneWidths(playVariant);
+  const keyWidths = resolveFixedLaneWidths(playVariant);
+  const fixedWidths = keyWidths && { ...keyWidths, pedal: FOOT_PEDAL_LANE_WIDTH };
   const lanes = resolveFallbackLaneLayout({
     channels,
     laneCount,
     playVariant,
+    footPedalChannel,
     x: span.x,
     w: span.w,
     preserveSideWidth: shouldPreserveFallbackSideWidth(channels, playVariant),
@@ -220,6 +258,9 @@ export function shouldPreserveFallbackSideWidth(
 }
 
 export function resolveFallbackLaneLayout(options: ResolveFallbackLaneLayoutOptions): FallbackLaneLayoutRect[] {
+  const { footPedalChannel } = options;
+  const playVariant = resolveLanePlayVariant(options.playVariant, footPedalChannel);
+  const isPedal = (channel: string | undefined) => channel !== undefined && channel === footPedalChannel;
   const fallbackLaneCount = Math.max(1, Math.trunc(options.laneCount ?? 8));
   const channels =
     options.channels && options.channels.length > 0
@@ -227,16 +268,19 @@ export function resolveFallbackLaneLayout(options: ResolveFallbackLaneLayoutOpti
       : (Array.from({ length: fallbackLaneCount }) as Array<string | undefined>);
   const gap = Math.max(0, options.gap ?? FALLBACK_LANE_GAP);
   const scratchFlags = channels.map((channel) =>
-    channel === undefined ? false : isScratchLaneForVariant(channel, options.playVariant),
+    channel === undefined || isPedal(channel) ? false : isScratchLaneForVariant(channel, playVariant),
   );
-  const sideFlags = channels.map((channel) => resolveFallbackLaneSide(channel, options.playVariant));
-  const displayOrder = resolveFallbackLaneDisplayOrder(channels, scratchFlags, options.playVariant);
+  const sideFlags = channels.map((channel) => resolveLaneSide(channel, playVariant, footPedalChannel));
+  const displayOrder = resolveFallbackLaneDisplayOrder(channels, scratchFlags, playVariant);
+  if (footPedalChannel !== undefined) {
+    // The pedal closes the bank: scratch, keys, pedal.
+    displayOrder.sort((a, b) => Number(isPedal(channels[a])) - Number(isPedal(channels[b])));
+  }
   const hasBothSides = sideFlags.includes('1P') && sideFlags.includes('2P');
   const sideGap = Math.max(0, options.sideGap ?? (hasBothSides ? FALLBACK_DP_SIDE_GAP : 0));
   // The keyboard modes' wheel lanes stand in for the scratch on the outer edge, so they are as wide as one.
   const laneWeights = channels.map((channel, index) =>
-    scratchFlags[index] ||
-    (channel !== undefined && resolveWheelLaneDirection(channel, options.playVariant) !== undefined)
+    scratchFlags[index] || (channel !== undefined && resolveWheelLaneDirection(channel, playVariant) !== undefined)
       ? FALLBACK_SCRATCH_LANE_WEIGHT
       : 1,
   );
@@ -259,10 +303,20 @@ export function resolveFallbackLaneLayout(options: ResolveFallbackLaneLayoutOpti
     if (priorSide !== undefined) {
       x += priorSide === side ? gap : sideGap;
     }
-    const w = fixedWidths
-      ? resolveFixedLaneWidth(fixedWidths, channels[index], scratchFlags[index]!, options.playVariant)
-      : unit * laneWeights[index]!;
-    rects[index] = { channel: channels[index], x, w, isScratch: scratchFlags[index]!, side };
+    const pedal = isPedal(channels[index]);
+    const w = !fixedWidths
+      ? unit * laneWeights[index]!
+      : pedal
+        ? (fixedWidths.pedal ?? fixedWidths.white)
+        : resolveFixedLaneWidth(fixedWidths, channels[index], scratchFlags[index]!, playVariant);
+    rects[index] = {
+      channel: channels[index],
+      x,
+      w,
+      isScratch: scratchFlags[index]!,
+      ...(pedal ? { isPedal: true } : {}),
+      side,
+    };
     x += w;
     priorSide = side;
   }
@@ -279,10 +333,6 @@ function resolveFixedLaneWidth(
   if (playVariant?.startsWith('generic-')) return widths[resolveGenericKeyTone(channel, playVariant)];
   const slot = channel === undefined ? -1 : resolveCoreSideKeySlot(channel, playVariant);
   return slot > 0 && slot % 2 === 0 ? widths.black : widths.white;
-}
-
-function resolveFallbackLaneSide(channel: string | undefined, playVariant?: ChartPlayVariant): '1P' | '2P' {
-  return playVariant !== '9' && !playVariant?.startsWith('generic-') && channel?.startsWith('2') === true ? '2P' : '1P';
 }
 
 function resolveTotalInterLaneGap(
@@ -341,13 +391,16 @@ function resolveGenericKeyTone(channel: string | undefined, playVariant: ChartPl
  * no LR2 rect): That-Which-Must-Not-Be-Named / pop'n keys alternate by it, odd keys white and even keys black, as the play-mode table's key
  * tones do. The 24 / 48-key keyboard modes take the table's piano colours instead, repeating every octave, and their
  * wheel lanes (`1P` / `1Q`, `2P` / `2Q`) are `'wheel-up'` / `'wheel-down'`. A generic keyboard of up to 8 keys takes the
- * table's mirrored tones, and a larger one is all white.
+ * table's mirrored tones, and a larger one is all white. The lane on `footPedalChannel` is the `'pedal'`, whatever its
+ * channel is in the variant's layout.
  */
 export function resolveBeMusicLaneKind(
   channel: string,
   laneIndex: number,
   playVariant: ChartPlayVariant | undefined,
+  footPedalChannel?: string,
 ): BeMusicLaneKind {
+  if (channel === footPedalChannel) return 'pedal';
   if (playVariant?.startsWith('generic-')) return resolveGenericKeyTone(channel, playVariant);
   if (isScratchLaneForVariant(channel, playVariant)) return 'scratch';
   if (playVariant === '24' || playVariant === '48') {

@@ -64,6 +64,7 @@ import {
   SYN_DISPLAY_FONT,
   SYN_EMBER,
   SYN_FLARE,
+  SYN_LIME,
   SYN_MAGENTA,
   SYN_MIST,
   SYN_RED,
@@ -460,6 +461,7 @@ const IMPULSE_COLORS: Record<BeMusicLaneKind, number> = {
   scratch: SYN_MAGENTA,
   'wheel-up': SYN_MAGENTA,
   'wheel-down': SYN_MAGENTA,
+  pedal: SYN_LIME,
 };
 
 /**

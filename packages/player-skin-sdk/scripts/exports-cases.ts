@@ -408,6 +408,16 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveFixedLaneWidths('generic-6');
     },
   });
+  define('player-skin-sdk.resolveLanePlayVariant', {
+    run: () => {
+      skinSdkAPI.resolveLanePlayVariant('14', '26');
+    },
+  });
+  define('player-skin-sdk.resolveLaneSide', {
+    run: () => {
+      skinSdkAPI.resolveLaneSide('21', '14');
+    },
+  });
   define('player-skin-sdk.isCompactGenericVariant', {
     run: () => {
       skinSdkAPI.isCompactGenericVariant('generic-6');

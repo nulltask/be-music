@@ -4,6 +4,7 @@ import type { Graphics } from 'pixi.js';
 import { isChannelOnSide } from '../../../chart/lane-sides.ts';
 import type { BeMusicLaneCoverStyle } from '@be-music/player-skin-sdk';
 import { resolveCoverStripes, type CoverRect } from './cover-pattern.ts';
+import type { PlayfieldLaneRect } from '../../types.ts';
 import type { PlayfieldContext } from './context.ts';
 
 /**
@@ -11,7 +12,8 @@ import type { PlayfieldContext } from './context.ts';
  * {@link BeMusicLaneCoverStyle}: each side's {@link resolveLaneCovers} cover (the
  * `shutter` fraction at the top, the bottom or both ends, nothing while LANE COVER is off, or what a replay shows),
  * over the union of that side's lanes' top/bottom from `laneX`, so the mask exactly covers the lane area however the
- * theme laid the lanes out (single-side, DP, etc.).
+ * theme laid the lanes out (single-side, DP, etc.). A foot pedal's lane standing apart from its side (on the second
+ * scratch of a double-play skin) is covered on its own, not across the gap.
  */
 export function renderShutter(ctx: PlayfieldContext, mask?: Graphics): void {
   mask?.clear();
@@ -20,56 +22,65 @@ export function renderShutter(ctx: PlayfieldContext, mask?: Graphics): void {
   if (ctx.skinBinding?.drawsLaneCover && !mask) return;
   if (ctx.play.laneX.size === 0) return;
   for (const cover of ctx.play.resolveLaneCovers()) {
-    paintSideShutter(
-      ctx,
-      collectSideBounds(ctx, cover.side),
-      cover.sudden,
-      cover.hidden,
-      ctx.drawsLift ? cover.lift : 0,
-      mask,
-    );
+    for (const bounds of collectSideBounds(ctx.play, cover.side)) {
+      paintSideShutter(ctx, bounds, cover.sudden, cover.hidden, ctx.drawsLift ? cover.lift : 0, mask);
+    }
   }
 }
 
-function collectSideBounds(
-  ctx: PlayfieldContext,
+interface CoverBounds {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** The areas `side`'s covers go over: its lanes', and the foot pedal's own when that lane stands apart from them. */
+export function collectSideBounds(
+  play: Pick<PlayfieldContext['play'], 'laneX' | 'footPedalChannel'>,
   side: '1P' | '2P',
-):
-  | {
-      left: number;
-      right: number;
-      top: number;
-      bottom: number;
-    }
-  | undefined {
+): CoverBounds[] {
+  const pedal = play.footPedalChannel;
+  const lanes = laneBounds([...play.laneX].filter(([channel]) => channel !== pedal && isChannelOnSide(channel, side)));
+  const pedalLane = laneBounds(
+    [...play.laneX].filter(([channel]) => channel === pedal && isChannelOnSide(channel, side, pedal)),
+  );
+  if (!lanes || !pedalLane) return [lanes, pedalLane].filter((bounds) => bounds !== undefined);
+  const gap = Math.max(pedalLane.left - lanes.right, lanes.left - pedalLane.right);
+  if (gap >= pedalLane.right - pedalLane.left) return [lanes, pedalLane];
+  return [
+    {
+      left: Math.min(lanes.left, pedalLane.left),
+      right: Math.max(lanes.right, pedalLane.right),
+      top: Math.min(lanes.top, pedalLane.top),
+      bottom: Math.max(lanes.bottom, pedalLane.bottom),
+    },
+  ];
+}
+
+function laneBounds(lanes: ReadonlyArray<readonly [string, PlayfieldLaneRect]>): CoverBounds | undefined {
   let left = Number.POSITIVE_INFINITY;
   let right = Number.NEGATIVE_INFINITY;
   let top = Number.POSITIVE_INFINITY;
   let bottom = Number.NEGATIVE_INFINITY;
-  let any = false;
-  for (const [channel, lane] of ctx.play.laneX) {
-    const onSide = isChannelOnSide(channel, side);
-    if (!onSide) continue;
-    any = true;
+  for (const [, lane] of lanes) {
     left = Math.min(left, lane.x);
     right = Math.max(right, lane.x + lane.w);
     top = Math.min(top, lane.top);
     bottom = Math.max(bottom, lane.baseBottom ?? lane.bottom);
   }
-  if (!any) return undefined;
   if (!Number.isFinite(left) || !Number.isFinite(right) || bottom - top <= 0) return undefined;
   return { left, right, top, bottom };
 }
 
 function paintSideShutter(
   ctx: PlayfieldContext,
-  bounds: { left: number; right: number; top: number; bottom: number } | undefined,
+  bounds: CoverBounds,
   sudden: number,
   hidden: number,
   lift: number,
   mask?: Graphics,
 ): void {
-  if (!bounds) return;
   const style = ctx.skinBinding?.laneCoverStyle ?? DEFAULT_LANE_COVER_STYLE;
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;

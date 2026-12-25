@@ -796,6 +796,7 @@ export class PlaySession extends PlaySessionState {
     this.bpmGuideEvents = [];
     this.bgaTimeline = { base: [], layer: [], poor: [] };
     this.laneChannels = [];
+    this.footPedalChannel = undefined;
     this.laneX.clear();
     this.poorBGAFallbackKey = undefined;
     this.poorBGAFallbackUntilSeconds = Number.POSITIVE_INFINITY;

@@ -17,7 +17,7 @@ import {
   judgmentParticleMultiplier,
 } from './burst-budget.ts';
 import { drawReticle, sharedShapeBatch } from './draw.ts';
-import { SYN_GLOW_SIZE, synGlowTexture } from './style.ts';
+import { SYN_GLOW_SIZE, SYN_LIME, synGlowTexture } from './style.ts';
 import {
   audioDrive,
   type BeMusicBomb,
@@ -69,6 +69,7 @@ const LIGHTS: Record<BeMusicLaneKind, LaneLight> = {
   scratch: SCRATCH_LIGHT,
   'wheel-up': SCRATCH_LIGHT,
   'wheel-down': SCRATCH_LIGHT,
+  pedal: { body: 0xb6f03c, glow: SYN_LIME, hue: 0.22 },
 };
 
 export const SYNESTHESIA_BOMB_DURATION_MS = 620;

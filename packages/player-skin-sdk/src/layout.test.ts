@@ -33,6 +33,20 @@ describe('resolveGameplayLayout', () => {
     expect(layout.bga!.x).toBeGreaterThan(layout.playfield.right);
   });
 
+  it.each([
+    ['26', '14'],
+    ['17', '7'],
+  ] as const)('lays a foot pedal chart on %s out as one side, its BGA clear of the pedal', (pedal, variant) => {
+    const layout = resolveGameplayLayout(
+      { laneChannels: [...SP, pedal], playVariant: variant, footPedalChannel: pedal },
+      wideStage,
+    );
+    expect(layout.lanes.find((lane) => lane.channel === pedal)).toMatchObject({ kind: 'pedal', side: '1P' });
+    expect(layout.lanes.filter((lane) => lane.kind === 'scratch').map((lane) => lane.channel)).toEqual(['16']);
+    expect(layout.playfield.sides['2P']).toBeUndefined();
+    expect(layout.bga!.x).toBeGreaterThan(layout.playfield.right);
+  });
+
   it('puts the 24 KEY wheel on the outer edge as wheel-up / wheel-down lanes, as wide as a scratch', () => {
     const keys = Array.from('123456789ABCDEFGHIJKLMNO', (lane) => `1${lane}`);
     // Channels arrive in any order; the layout places the wheel left of the 1P keys.

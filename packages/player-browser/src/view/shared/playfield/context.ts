@@ -75,6 +75,11 @@ export interface PlayfieldRuntime {
   readonly chartConstant: ChartConstantLatch;
   readonly laneChannels: string[];
   readonly chartPlayVariant: ChartPlayVariant;
+  /**
+   * The foot pedal's channel when the play is a nanasi pedal chart's (FOOTPEDAL): `laneChannels` are then seven keys, the
+   * pedal and the scratch, whatever {@link chartPlayVariant} the chart's channels alone suggest.
+   */
+  readonly footPedalChannel?: string;
   /** The play variant of the chart a battle mode converted (`chartPlayVariant` is the converted one's). */
   readonly battleSourceVariant?: ChartPlayVariant;
   readonly laneX: Map<string, PlayfieldLaneRect>;

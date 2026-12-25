@@ -1,7 +1,7 @@
 import { drawLabel } from '../../../stage/draw-label.ts';
 /** The mines of the shared playfield: one mine with the skin's cell, the Be-Music Skin, or a caution-striped bar. */
 
-import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind } from '../../../skin/be-music/play-lane.ts';
 import { drawCautionMine } from '../../../skins/pixi-kit/mine.ts';
 import { resolveInvertedTexture } from '../../../stage/inverted-texture.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
@@ -40,7 +40,7 @@ export function renderMineNote(
     binding.addMine({
       ...(alpha !== 1 ? { alpha } : {}),
       ...(potion ? { potion: true as const } : {}),
-      kind: resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant),
+      kind: resolvePlayLaneKind(ctx.play, channel, laneIndex),
       x: lane.x,
       w: lane.w,
       y,
