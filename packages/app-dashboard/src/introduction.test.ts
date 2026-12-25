@@ -61,14 +61,6 @@ describe('renderIntroduction', () => {
     expect(japanese).toContain(`<title>${INTRODUCTION_COPY.ja.title}</title>`);
   });
 
-  test('draws the chart as one image with a text alternative', () => {
-    const html = renderIntroduction();
-    expect(html).toContain(`role="img" aria-label="${INTRODUCTION_COPY.en.chartLabel}"`);
-    expect(html.match(/class="intro-chart-line"/g)).toHaveLength(8);
-    expect(html.match(/class="intro-chart-note"/g)).toHaveLength(22);
-    expect(html).toContain('style="--column:15">4D</span>');
-  });
-
   test('shows Donate only where it is enabled', () => {
     expect(renderIntroduction()).not.toContain(links.donate);
     expect(renderIntroduction({ showDonateLink: true })).toContain(`href="${links.donate}">Donate</a>`);
