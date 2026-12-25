@@ -8,6 +8,7 @@ import {
   createScrollTimeline,
   createSpeedTimeline,
   resolveChart,
+  type ResolvedChart,
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
@@ -31,11 +32,18 @@ export function createBeatorajaScrollMapper(
 ): ScrollDistanceMapperLike | undefined {
   const beatResolver = createBeatResolver(chart);
   const scroll = createScrollTimeline(chart, beatResolver);
-  const speed = options.ignoreSpeed === true ? [] : createSpeedTimeline(chart, beatResolver);
-  if (!changesScrollRate(scroll, speed)) {
-    return undefined;
-  }
-  return createScrollDistanceMapper(scroll, speed, { invalidDistance: 0 });
+  return mapBeatorajaScroll({ scroll, speed: createSpeedTimeline(chart, beatResolver) }, options);
+}
+
+/** {@link createBeatorajaScrollMapper} from a resolved chart's own timelines: the path a `#CONDITIONAL` play took. */
+export function mapBeatorajaScroll(
+  chart: Pick<ResolvedChart, 'scroll' | 'speed'>,
+  options: { readonly ignoreSpeed?: boolean } = {},
+): ScrollDistanceMapperLike | undefined {
+  const speed = options.ignoreSpeed === true ? [] : chart.speed;
+  return changesScrollRate(chart.scroll, speed)
+    ? createScrollDistanceMapper(chart.scroll, speed, { invalidDistance: 0 })
+    : undefined;
 }
 
 /** The chart's lane timelines as beatoraja's `LaneRenderer` walks them. */
