@@ -109,7 +109,8 @@ A play that passes is stored as `L5` when it also holds L4. These plays cannot b
 - a play with an option that builds another chart: EXTRA NOTE, 7 to 9, BATTLE and its variants, SP TO DP, LR2's ADD NOTES, LOUDNESS, ADD LONGNOTES and EXTRA MODE, and a player's NOTES COPY. All of them rank apart from unassisted plays or are stored unranked. Other assisted plays (AUTO SCRATCH, a judge override) are compared;
 - a NONSTOP course run, whose chart the server rebuilds from the stage charts instead (section 6.1);
 - a chart whose NOTES option the play applied ([ADR 0035](./adr/0035-chart-authored-notes-options.md));
-- a chart with a negative BPM or STOP, whose progression the document does not fix.
+- a chart with a negative BPM or STOP, whose progression the document does not fix;
+- a play that reversed in a `#CONDITIONAL` branch when the document leaves out its `conditionalReversals`, or when the reversal depends on a nested block the play did not reach. The notes, mines, judge rank and TOTAL are still compared.
 
 These gaps remain:
 
@@ -195,7 +196,7 @@ with its own rankings per ruleset, and never as single-chart plays.
 - **What the client sends.** The course replay (`be-music-course-replay`), gzipped, with the play document (and,
   for a chart the server does not know yet, the chart document) of each stage it played, to
   `POST /api/v0/course-scores`. It adds the **stage chart** (`stageCharts`: the parsed chart as loaded, `#RANDOM` still
-  in, and whether it is a `.pms` file) of every stage the server rebuilds itself: each stage the run never reached,
+  in, whether it is a `.pms` file, and `pedal` when its file or folder name marks channel `17` as a foot pedal) of every stage the server rebuilds itself: each stage the run never reached,
   and every stage of a NONSTOP run (which sends no documents). Fingerprint documents cannot give a stage's note count
   or be stitched, so these stages need the chart itself; the server only reads it to verify the run and never stores
   it. The idempotency, rate limit, sign-in and size limits are those of single plays; the submission id hashes the
