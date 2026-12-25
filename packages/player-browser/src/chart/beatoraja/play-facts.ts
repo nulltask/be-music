@@ -3,10 +3,10 @@
 // themselves come from `@be-music/skin-beatoraja/scene`; this file only reads the chart.
 
 import type { BeatorajaChartTraits, BeatorajaPlayChartFacts } from '@be-music/skin-beatoraja/scene';
+import { createBeatResolver } from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { resolveChartBPMRange } from '../bpm-range.ts';
 import type { BeatorajaChartNoteDistribution } from './note-distribution.ts';
-import { beatorajaEventBeat, computeBeatorajaMeasureBaseBeats } from './timing.ts';
 
 /**
  * The traits of a chart a play skin gates chrome on: long notes (any `5x` / `6x` channel), BPM changes (`03` / `08`),
@@ -51,9 +51,8 @@ export function beatorajaPlayChartTraits(chart: BeMusicJSON, steadyBPM?: number)
  */
 export function computeBeatorajaLastNoteBeats(
   chart: BeMusicJSON,
-  eventToBeat?: (event: BeMusicEvent) => number,
+  eventToBeat: (event: BeMusicEvent) => number = createBeatResolver(chart).eventToBeat,
 ): { 1?: number; 2?: number } {
-  const measureBaseBeat = eventToBeat === undefined ? computeBeatorajaMeasureBaseBeats(chart) : [];
   const last: { 1?: number; 2?: number } = {};
   for (const event of chart.events ?? []) {
     if (event.value === '00' || event.value === '') continue;
@@ -62,8 +61,8 @@ export function computeBeatorajaLastNoteBeats(
     const head = channel[0];
     const side = head === '1' || head === '5' ? 1 : head === '2' || head === '6' ? 2 : undefined;
     if (side === undefined) continue;
-    const beat = eventToBeat === undefined ? beatorajaEventBeat(event, measureBaseBeat) : eventToBeat(event);
-    if (beat === undefined || !Number.isFinite(beat)) continue;
+    const beat = eventToBeat(event);
+    if (!Number.isFinite(beat)) continue;
     const previous = last[side];
     if (previous === undefined || beat > previous) last[side] = beat;
   }
