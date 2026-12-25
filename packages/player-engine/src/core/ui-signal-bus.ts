@@ -90,6 +90,8 @@ export interface PlayerUIFrameNote {
   /** A KaleidBeat potion, drawn with the mines (`mine` is set too). */
   potion?: boolean;
   invisible?: boolean;
+  /** A KaleidBeat dummy note, long note, mine or potion: drawn, never judged. */
+  dummy?: boolean;
   /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking: never drawn. */
   conditionalHidden?: true;
   /**
