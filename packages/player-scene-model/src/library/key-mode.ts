@@ -1,6 +1,7 @@
 import { resolveGenericBmsonKeyCount, resolveChartPlayVariant, type ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LibraryChart } from './entries.ts';
+import { resolveListedChart } from './listed-chart.ts';
 
 /**
  * Play variant per chart object. Select screens filter the whole library by key mode, and library charts keep their
@@ -14,9 +15,9 @@ const PLAY_VARIANT_BY_CHART = new WeakMap<BeMusicJSON, { chartPath: string; vari
  * layout: `@be-music/chart-model`'s `resolveChartPlayVariant` (the lane-mode rule the engine and the CLI use too) fed with the
  * chart's path (for the `.pms` extension rule), events and `#PLAYER`, cached per chart.
  *
- * `chart` defaults to the parsed chart, which is what the select screen sees before any `#RANDOM` roll. A gameplay
- * scene passes the chart it resolved for the play instead, so lanes added by the chosen `#RANDOM` / `#SWITCH` branch
- * count toward the variant.
+ * `chart` defaults to the parsed chart, read as the select screen lists it before any `#RANDOM` roll
+ * ({@link resolveListedChart}). A gameplay scene passes the chart it resolved for the play instead, so lanes added by
+ * the chosen `#RANDOM` / `#SWITCH` branch count toward the variant.
  */
 export function resolveLibraryChartPlayVariant(
   entry: Pick<LibraryChart, 'chartPath' | 'chart'>,
@@ -24,12 +25,13 @@ export function resolveLibraryChartPlayVariant(
 ): ChartPlayVariant {
   const cached = PLAY_VARIANT_BY_CHART.get(chart);
   if (cached !== undefined && cached.chartPath === entry.chartPath) return cached.variant;
+  const listed = resolveListedChart(chart);
   const variant = resolveChartPlayVariant({
     chartPath: entry.chartPath,
-    events: chart.events,
-    bms: chart.bms,
-    bmson: chart.bmson,
-    lrx: chart.lrx,
+    events: listed.events,
+    bms: listed.bms,
+    bmson: listed.bmson,
+    lrx: listed.lrx,
   });
   PLAY_VARIANT_BY_CHART.set(chart, { chartPath: entry.chartPath, variant });
   return variant;
