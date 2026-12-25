@@ -18,6 +18,7 @@ import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
 import { PROCESSED_NOTE_ALPHA } from '../../shared/playfield/processed-note.ts';
 import { createGenericLaneRects } from './generic-lane-rects.ts';
 import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
+import { resolvePedalSkinLane } from '../../../chart/pedal-lane.ts';
 import { Container, Graphics, Sprite, type Texture, TilingSprite } from 'pixi.js';
 import { resolveConstantAlpha, type ConstantVisibility } from '@be-music/player-scene-model';
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
@@ -86,14 +87,11 @@ export function resolveBeatorajaNoteLane(
   pedal?: { channel: string; type: number },
 ): number | undefined {
   if (pedal) {
-    if (pedal.type === 19 || pedal.type === 4) {
-      if (channel === pedal.channel) return 7;
-      if (channel === '16') return 8;
-      const key = resolveSideKeySlot(channel, '7');
-      return key > 0 ? key - 1 : undefined;
-    }
-    if (channel === pedal.channel) return pedal.type === 3 ? 11 : 15;
-    variant = pedal.type === 3 ? '10' : '14';
+    const lane = resolvePedalSkinLane(channel, pedal.channel, pedal.type);
+    if (lane === undefined) return undefined;
+    if (lane.layout === '9') return lane.slot - 1;
+    const keys = lane.layout === '10' ? 5 : 7;
+    return (lane.side === 2 ? keys + 1 : 0) + (lane.slot === 0 ? keys : lane.slot - 1);
   }
   const slot = resolveSideKeySlot(channel, variant);
   if (slot < 0) return undefined;

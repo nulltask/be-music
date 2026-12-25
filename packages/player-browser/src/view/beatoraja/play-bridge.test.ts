@@ -650,6 +650,34 @@ describe('BeatorajaPlayBridge — judgments', () => {
     expect(harness.bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_3P)).toBe(9);
   });
 
+  it.each([
+    ['17', '7'],
+    ['26', '14'],
+  ] as const)("lights a pedal chart's lanes where the skin draws them (pedal %s)", (channel, chartPlayVariant) => {
+    const lit = (skinType: number, judgePlates: number, played: string) => {
+      const harness = createHarness({ chartPlayVariant, footPedal: { channel, skinType, judgePlates } });
+      harness.judge({ judge: 'PERFECT', combo: 6, channel: played });
+      return {
+        bombs: [1, 2].flatMap((side) =>
+          [0, 1, 7, 8, 9].flatMap((lane) =>
+            harness.bridge.getTimerStart(bombTimerId(side as 1 | 2, lane)!) !== undefined ? [`${side}P ${lane}`] : [],
+          ),
+        ),
+        plates: [SYNTHETIC_NUM_JUDGE_COMBO_1P, SYNTHETIC_NUM_JUDGE_COMBO_2P, SYNTHETIC_NUM_JUDGE_COMBO_3P].map((ref) =>
+          harness.bridge.resolveNumberValue(ref),
+        ),
+      };
+    };
+    // A FOOTPEDAL skin, with one judge plate and with the three of 9 KEY.
+    expect(lit(19, 1, channel)).toEqual({ bombs: ['1P 8'], plates: [6, 0, 0] });
+    expect(lit(19, 1, '16')).toEqual({ bombs: ['1P 9'], plates: [6, 0, 0] });
+    expect(lit(4, 3, channel)).toEqual({ bombs: ['1P 8'], plates: [0, 0, 6] });
+    expect(lit(4, 3, '11')).toEqual({ bombs: ['1P 1'], plates: [6, 0, 0] });
+    // A 14KEYS skin: the pedal is the 2P scratch, judged on the player's own plate.
+    expect(lit(2, 2, channel)).toEqual({ bombs: ['2P 0'], plates: [6, 0, 0] });
+    expect(lit(2, 2, '16')).toEqual({ bombs: ['1P 0'], plates: [6, 0, 0] });
+  });
+
   it('keeps each plate its own combo when two judgments land in one frame', () => {
     // The judge event carries its own combo, so a DP chord judged in one frame shows each side's.
     const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '14', baseOps: new Set() });

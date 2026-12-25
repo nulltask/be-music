@@ -21,6 +21,7 @@ import {
 } from '@be-music/skin-lr2/state';
 import { resolveSideRelativeLaneIndex } from '@be-music/player-engine/lanes';
 import type { ChartPlayVariant } from '@be-music/chart-model';
+import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
 import type { PlayViewEvent } from '../types.ts';
 import {
@@ -47,6 +48,7 @@ const FULL_COMBO_FALLBACK_MS = 3000;
 export interface LR2PlayTimerSource {
   readonly chart: unknown;
   readonly chartPlayVariant: ChartPlayVariant;
+  readonly footPedalChannel?: string;
   readonly disposed: boolean;
   /**
    * The key beams the session keeps by channel, and the fades it started: the key-on bank (100-119) read through each
@@ -77,6 +79,8 @@ export class LR2PlayTimers {
   private readonly lnHoldSpans = new Map<number, number>();
   private readonly gaugeSpans = new Map<number, number>();
   private fullComboSpan = FULL_COMBO_FALLBACK_MS;
+  /** The skin's `#INFORMATION` type, which says where a pedal chart's lanes go. */
+  private skinType: number | undefined;
   /** When each long-note hold timer (70-89) began fading after its release, on the play clock. */
   private readonly lnHoldFadeOutStart = new Map<number, number>();
   private gaugeRiseTimeout: TimerHandle | undefined;
@@ -88,8 +92,12 @@ export class LR2PlayTimers {
     this.play = play;
   }
 
-  /** Takes the skin's timer spans: the key-beam, bomb, long-note hold, gauge and full-combo animation lengths. */
+  /**
+   * Takes the skin's timer spans, the key-beam, bomb, long-note hold, gauge and full-combo animation lengths, and the
+   * type it numbers its lanes by.
+   */
   public setSpans(skin: LR2Skin): void {
+    this.skinType = skin.informationType;
     this.fullComboSpan = computeFullComboDurationMs(skin);
     this.keyOffTimers.clear();
     for (const image of skin.images) {
@@ -104,8 +112,20 @@ export class LR2PlayTimers {
     replace(this.gaugeSpans, computeGaugeTimerDurationsMs(skin));
   }
 
-  /** `channel`'s lane as LR2's lane timer banks address it: its index on its side and the play variant. */
+  /**
+   * `channel`'s lane as LR2's lane timer banks address it: its index on its side and the play variant. A pedal chart's
+   * lanes are the ones the skin draws its notes in (`resolvePedalSkinLane`).
+   */
   public lane(channel: string): LR2Lane {
+    const pedal = this.play.footPedalChannel;
+    if (pedal !== undefined) {
+      const lane = resolvePedalSkinLane(channel, pedal, this.skinType);
+      return {
+        channel: lane?.side === 2 ? '26' : channel,
+        laneIndex: lane?.slot ?? -1,
+        playVariant: lane?.layout ?? '14',
+      };
+    }
     const playVariant = this.play.chartPlayVariant;
     return { channel, laneIndex: resolveSideRelativeLaneIndex(channel, playVariant), playVariant };
   }

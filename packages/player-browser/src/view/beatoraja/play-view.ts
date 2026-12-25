@@ -85,7 +85,7 @@ import { resolveBeatorajaOptionRef } from './option-refs.ts';
 import { BeatorajaPlayBridge, type BeatorajaPlayEngineInput } from './play-bridge.ts';
 import { BeatorajaPlayStage, type BeatorajaPlayBGA, type BeatorajaPlayChartLayout } from './play-stage.ts';
 import { createBeatorajaLaneTimelines, createBeatorajaScrollMapper } from './play/scroll-placement.ts';
-import { readJudgeComboMetrics } from './play/skin-metrics.ts';
+import { countJudgePlates, readJudgeComboMetrics } from './play/skin-metrics.ts';
 import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs } from './scene-frame.ts';
 
 const log = logger('beatoraja-gameplay');
@@ -153,7 +153,6 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline {
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly resolvedPlayChart:
     | {
-        readonly footPedalChannel?: '17' | '26';
         readonly timing?: import('@be-music/chart-model').TimingResolver;
         readonly reversal?: BeatorajaPlayChartLayout['reversal'];
         readonly scroll?: readonly import('@be-music/chart-model').ScrollTimelinePoint[];
@@ -161,6 +160,8 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline {
       }
     | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
+  /** The foot pedal's channel when the play is a nanasi pedal chart's (FOOTPEDAL). */
+  readonly footPedalChannel?: string;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
   readonly chartConstant: ChartConstantLatch;
   /** The camera the BGA frame shows in place of the chart's BGA (`PlayScene.setBGACamera`). */
@@ -375,7 +376,7 @@ export class BeatorajaPlayView implements PlayView {
       bpmCurve: computeBeatorajaBPMCurve(chart),
       layout: {
         variant: play.chartPlayVariant,
-        footPedalChannel: resolvedPlay?.footPedalChannel,
+        footPedalChannel: play.footPedalChannel,
         scrollMapper,
         timelineBeats: laneTimelines?.beats,
         beatToSeconds: laneTimelines?.beatToSeconds ?? play.resolvedPlayChart?.timing?.beatToSeconds,
@@ -432,6 +433,15 @@ export class BeatorajaPlayView implements PlayView {
     )?.range;
     const bridge = new BeatorajaPlayBridge({
       chartPlayVariant: this.play.chartPlayVariant,
+      ...(this.play.footPedalChannel !== undefined
+        ? {
+            footPedal: {
+              channel: this.play.footPedalChannel,
+              skinType: Number(skin.type),
+              judgePlates: countJudgePlates(skin),
+            },
+          }
+        : {}),
       baseOps: resolveSkinConfigOps(skinConfig, this.options.course),
       autoPlay: this.options.autoPlay === true,
       chart,

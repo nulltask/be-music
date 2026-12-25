@@ -29,7 +29,7 @@ import {
   type NoteDrawWindow,
 } from '../../../chart/note-draw-window.ts';
 import { PIXELS_PER_BEAT } from '../../../stage/design.ts';
-import { isScratch, resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
+import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../judge-area.ts';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultNote } from './default-playfield.ts';
@@ -222,7 +222,9 @@ function renderJudgeAreaAndGuides(
     const scrollScales = new Map<object, number>();
     renderJudgeArea({
       lanes: Array.from(ctx.play.laneX, ([channel, lane]) => {
-        const area = { x: lane.x, w: lane.w, top: lane.top, bottom: lane.bottom, scratch: isScratch(channel) };
+        // Only the lanes judged as scratches: not a foot pedal on 26, nor a key on 16 of a keyboard without a scratch.
+        const scratch = resolvePlayLaneKind(ctx.play, channel) === 'scratch';
+        const area = { x: lane.x, w: lane.w, top: lane.top, bottom: lane.bottom, scratch };
         scrollScales.set(area, lane.scrollScale ?? 1);
         return area;
       }),
