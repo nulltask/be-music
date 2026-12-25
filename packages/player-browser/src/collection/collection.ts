@@ -548,10 +548,12 @@ export async function loadChartCollectionFromFiles(
   const items = sources.flatMap((source, index) => chartPathsBySource[index]!.map((path) => ({ source, path })));
   const loadedCharts: Array<LibraryChart | undefined> = Array.from({ length: items.length });
   const parseErrors: Array<BrowserChartCollection['errors'][number] | undefined> = Array.from({ length: items.length });
+  /** The difficulty patches of the load, with the hash of the chart each names (`ParseChartTaskResult.targetHash`). */
+  const patches = new Map<LibraryChart, string>();
   /** Lists a parsed chart: the library entry kept for as long as the chart is in the collection. */
   const listChart = (
     index: number,
-    { chart, scored, packed, strings, deferred, md5 }: ParseChartTaskResult,
+    { chart, scored, packed, strings, deferred, md5, targetHash }: ParseChartTaskResult,
     key: string | undefined,
   ): void => {
     const { source, path } = items[index]!;
@@ -586,6 +588,7 @@ export async function loadChartCollectionFromFiles(
     // The file's hashes are in hand: its cache key starts with its SHA-256, and its MD5 came with the parse.
     const hashes = chartFileHashesOfCacheKey(key, md5);
     if (hashes !== undefined) seedChartFileHashes(chart, hashes);
+    if (targetHash !== undefined) patches.set(libraryChart, targetHash);
   };
   const reportParsed = (path: string): void => {
     parsedSoFar += 1;
@@ -668,7 +671,7 @@ export async function loadChartCollectionFromFiles(
     onProgress?.({ phase: 'parsing', current: chartCount, total: chartCount });
   }
 
-  if (charts.some((entry) => entry.chart.bms.targetHash)) await linkCollectionPatches(loadedCharts, items, signal);
+  if (patches.size > 0) await linkCollectionPatches(loadedCharts, items, patches, signal);
   return { sources, charts, errors };
 }
 
@@ -679,6 +682,7 @@ const patchTargets = new WeakMap<BrowserAssetSource, Map<string, string>>();
 async function linkCollectionPatches(
   loadedCharts: readonly (LibraryChart | undefined)[],
   items: readonly { source: BrowserAssetSource }[],
+  patches: ReadonlyMap<LibraryChart, string>,
   signal?: AbortSignal,
 ): Promise<void> {
   const groups = new Map<BrowserAssetSource, LibraryChart[]>();
@@ -689,17 +693,17 @@ async function linkCollectionPatches(
     if (group) group.push(entry);
     else groups.set(source, [entry]);
   }
-  for (const [source, group] of groups) await linkPatchTargets(source, group, signal);
+  for (const [source, group] of groups) await linkPatchTargets(source, group, patches, signal);
   signal?.throwIfAborted();
 }
 
 async function linkPatchTargets(
   source: BrowserAssetSource,
   charts: LibraryChart[],
+  patches: ReadonlyMap<LibraryChart, string>,
   signal?: AbortSignal,
 ): Promise<void> {
-  const patches = charts.filter((entry) => /^[a-f0-9]{64}$/iu.test(entry.chart.bms.targetHash ?? ''));
-  if (!patches.length) return;
+  if (!charts.some((entry) => patches.has(entry))) return;
   const byHash = new Map<string, string | null>();
   for (const { chart, chartPath } of charts) {
     signal?.throwIfAborted();
@@ -709,9 +713,10 @@ async function linkPatchTargets(
     byHash.set(hash, byHash.has(hash) ? null : chartPath);
   }
   const targets = new Map<string, string>();
-  for (const patch of patches) {
-    const target = byHash.get(patch.chart.bms.targetHash!.toLowerCase());
-    if (target && target !== patch.chartPath) targets.set(patch.chartPath, target);
+  for (const chart of charts) {
+    const hash = patches.get(chart);
+    const target = hash === undefined ? undefined : byHash.get(hash);
+    if (target && target !== chart.chartPath) targets.set(chart.chartPath, target);
   }
   patchTargets.set(source, targets);
 }
