@@ -24,6 +24,7 @@ import { dirname, normalizePath } from '@be-music/shared-utils/core';
 import {
   resolveLibraryChartDifficultyValue,
   resolveLibraryChartPlayVariant,
+  resolveListedChart,
   type LibraryChart,
   type LibraryCourse,
   type LibraryFolder,
@@ -290,7 +291,7 @@ export function createCourseChartRecord(
     ...(chartEntry.genre !== undefined ? { genre: chartEntry.genre } : {}),
   };
   let resolved: ResolvedChart | undefined;
-  const resolve = (): ResolvedChart => (resolved ??= resolveChart(chart));
+  const resolve = (): ResolvedChart => (resolved ??= resolveChart(resolveListedChart(chart)));
   const lazy = <K extends keyof CourseChartRecord>(key: K, read: () => NonNullable<CourseChartRecord[K]>): void => {
     let value: CourseChartRecord[K] | undefined;
     Object.defineProperty(record, key, { enumerable: true, get: () => (value ??= read()) });
@@ -305,7 +306,7 @@ export function createCourseChartRecord(
     const last = resolve().sortedEvents.at(-1);
     return last === undefined ? 0 : Math.trunc(resolve().timing.eventToSeconds(last) * 1000);
   });
-  lazy('feature', () => songFeatureBits(chart, resolve()));
+  lazy('feature', () => songFeatureBits(resolveListedChart(chart), resolve()));
   lazy('information', () => songInformation(chartEntry, resolve()));
   if (bestRecord !== undefined) {
     Object.defineProperty(record, 'score', {
