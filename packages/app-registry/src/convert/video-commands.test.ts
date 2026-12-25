@@ -4,10 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_SOUND_FONT } from '@be-music/audio-synth';
 import { describe, expect, test } from 'vite-plus/test';
-import { conversionArgs, SOUND_FONT_SFE_RECIPE, WEB_VP9_RECIPE } from './recipes.ts';
+import { conversionArgs, PREVIEW_OGG_RECIPE, SOUND_FONT_SFE_RECIPE, WEB_VP9_RECIPE } from './recipes.ts';
 import {
   detachedStartCommand,
   parseVideoSize,
+  PREVIEW_COMMAND_PATH,
+  previewReadyCommand,
+  previewStartCommand,
   SOUND_FONT_COMMAND_PATH,
   soundFontKeepCommand,
   soundFontStartCommand,
@@ -37,6 +40,7 @@ describe('videoWorkPaths', () => {
       progress: `/tmp/video-web-vp9-1-${sha}/progress`,
       duration: `/tmp/video-web-vp9-1-${sha}/duration`,
       keep: `/tmp/video-web-vp9-1-${sha}/keep.txt`,
+      work: `/tmp/video-web-vp9-1-${sha}/work`,
     });
     expect(videoWorkPaths(WEB_VP9_RECIPE, sha, 'wmv')).toMatchObject({ directory: paths.directory });
   });
@@ -163,6 +167,37 @@ describe('the SoundFont command', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the preview command', () => {
+  const paths = videoWorkPaths(PREVIEW_OGG_RECIPE, sha, 'bms');
+
+  test('runs the bundled command in Node on the input file, under a time limit, in the background', () => {
+    const command = previewStartCommand(paths, 600);
+    expect(command.slice(0, 2)).toEqual(['sh', '-c']);
+    expect(command[2]).not.toContain('/tmp/');
+    expect(command[2]).toMatch(/&$/);
+    expect(command.slice(3)).toEqual([
+      'sh',
+      paths.exit,
+      paths.log,
+      paths.started,
+      'timeout',
+      '600',
+      'node',
+      PREVIEW_COMMAND_PATH,
+      paths.input,
+      paths.output,
+      '4',
+      paths.work,
+    ]);
+    expect(paths.output.endsWith('/out.ogg')).toBe(true);
+    expect(detachedStartCommand(PREVIEW_OGG_RECIPE, paths, 600)).toEqual(command);
+  });
+
+  test('is looked for before it is started, so an older image is not taken for a chart that fails', () => {
+    expect(previewReadyCommand()).toEqual(['test', '-f', PREVIEW_COMMAND_PATH]);
   });
 });
 

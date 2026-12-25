@@ -9,6 +9,7 @@ import type {
   BeMusicGuideLabelStyle,
   BeMusicLaneCoverStyle,
   BeMusicLaneFrame,
+  BeMusicButtonColor,
   BeMusicLaneKind,
   BeMusicLongNoteState,
   BeMusicResultFrame,
@@ -90,10 +91,12 @@ export interface PixiLanesContext {
 export interface PixiNoteContext {
   graphics: Graphics;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the button the note is for (`BeMusicNote.button`). */
+  button?: BeMusicButtonColor;
   /** Lane rect x / width. Skins choose their own inset. */
   x: number;
   w: number;
-  /** Just-timing y: the note's bottom edge. */
+  /** Just-timing y: the note's bottom edge, or in 9 KEY (`button`) its middle. */
   y: number;
   nowMs: number;
   /** The playfield's white-key lane width, which every note takes its height from (`resolveNoteHeight`). */
@@ -103,6 +106,8 @@ export interface PixiNoteContext {
 export interface PixiLongNoteContext {
   graphics: Graphics;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the button the note is for (`BeMusicNote.button`). */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   /** Tail just-timing y (upper). */
@@ -117,8 +122,12 @@ export interface PixiLongNoteContext {
    * `'hcn'` judge the release too. Lets a skin draw an LN's tail apart from a tail that is judged.
    */
   mode?: 'ln' | 'cn' | 'hcn';
+  /** False when nothing is judged at the tail (`BeMusicLongNote.judgedTail`): an LN or an HLN. */
+  judgedTail?: boolean;
   /** A back-spin scratch, whose tail is judged on a reverse spin (`BeMusicLongNote.backSpinScratch`). */
   backSpinScratch?: boolean;
+  /** The tail is judged on the release (`BeMusicLongNote.releaseTail`). */
+  releaseTail?: boolean;
   /** Where the long note is in its life (`BeMusicLongNote.state`): a held hell charge note is charging. */
   state?: BeMusicLongNoteState;
   /** Milliseconds since the player let go early and the note was judged dropped (`BeMusicLongNote.releasedElapsedMs`). */

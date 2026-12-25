@@ -228,10 +228,15 @@ export type BeMusicImage = CanvasImageSource;
  */
 export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down';
 
+/** The colour of a 9 KEY button. */
+export type BeMusicButtonColor = 'white' | 'yellow' | 'green' | 'blue' | 'red';
+
 /** One lane of the gameplay layout, in design pixels. */
 export interface BeMusicLayoutLane {
   channel: string | undefined;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   side: BeMusicSide;
   x: number;
   w: number;
@@ -615,6 +620,11 @@ export interface BeMusicNote {
   x: number;
   w: number;
   y: number;
+  /**
+   * In 9 KEY, the colour of the button this note is for (`resolveButtonColor`); omitted in every other mode. The built-in
+   * skins centre such a note on its judgement position instead of standing it there.
+   */
+  button?: BeMusicButtonColor;
   /** True when autoplay (or auto-scratch) will hit this note. */
   autoplay?: boolean;
 }
@@ -635,6 +645,8 @@ export interface BeMusicMine {
    * image, and the built-in skins do the same.
    */
   potion?: true;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   kind: BeMusicLaneKind;
   x: number;
   w: number;
@@ -649,6 +661,8 @@ export interface BeMusicMine {
 export interface BeMusicInvisibleNote {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
   alpha?: number;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   kind: BeMusicLaneKind;
   x: number;
   w: number;
@@ -663,6 +677,8 @@ export interface BeMusicLongNote {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
   alpha?: number;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   top: number;
@@ -673,11 +689,22 @@ export interface BeMusicLongNote {
    */
   mode?: BeMusicLongNoteMode;
   /**
+   * False when nothing is judged at the tail: on an LN, and on a KaleidBeat HLN, which reads `'hcn'` since it ticks like
+   * one. Omitted, the `mode` says. The built-in skins draw such a tail cap faint.
+   */
+  judgedTail?: boolean;
+  /**
    * True when the long note is a back-spin scratch (BSS): a charge note (`'cn'` / `'hcn'`) on a scratch lane, whose tail
    * is judged on a spin the other way rather than on the release (`isBackSpinScratchLongNote`). The built-in skins mark
    * its tail cap with a chevron (`backSpinChevron`); `resolveLongNoteMarks` gathers the marks of every kind.
    */
   backSpinScratch?: boolean;
+  /**
+   * True when the tail is judged on the release: a charge note (`'cn'` / `'hcn'`) to let go of at its end. Not set on a
+   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins stand a
+   * solid triangle on its tail cap (`releaseTriangle`).
+   */
+  releaseTail?: boolean;
   /**
    * Where the long note is in its life (see {@link BeMusicLongNoteState}). LR2 draws a dropped long note at half alpha
    * until it goes; the built-in skins do the same. A hell charge note reads `'held'` while it fills the gauge and

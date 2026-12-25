@@ -7,9 +7,8 @@
  * BGA transcode uses to hand frames to the WebCodecs encoder.
  *
  * `credentialless` rather than `require-corp`: the page loads cross-origin resources that send no
- * `Cross-Origin-Resource-Policy` (Google Fonts, avatars on the providers' CDNs), and `credentialless` lets those load
- * without cookies instead of blocking them. A browser that does not know `credentialless` ignores the header and simply
- * stays unisolated.
+ * `Cross-Origin-Resource-Policy` (avatars on the providers' CDNs), and `credentialless` lets those load without cookies
+ * instead of blocking them. A browser that does not know `credentialless` ignores the header and simply stays unisolated.
  */
 export const CROSS_ORIGIN_ISOLATION_HEADERS: Readonly<Record<string, string>> = {
   'cross-origin-opener-policy': 'same-origin',

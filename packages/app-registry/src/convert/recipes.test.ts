@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   BEMUSE_OGG_RECIPE,
   DETACHED_RECIPE_IDS,
+  PREVIEW_OGG_RECIPE,
   SOUND_FONT_SFE_RECIPE,
   conversionArgs,
   conversionBatchArgs,
@@ -237,6 +238,18 @@ describe('SOUND_FONT_SFE_RECIPE', () => {
     expect(SOUND_FONT_SFE_RECIPE.parameters['quality']).toBe(DEFAULT_SOUND_FONT.vorbisQuality);
     expect(SOUND_FONT_SFE_RECIPE.outputExtension).toBe('sfe');
     expect(CONVERSION_RECIPES['soundfont-sfe-vorbis-2']).toBe(SOUND_FONT_SFE_RECIPE);
-    expect(DETACHED_RECIPE_IDS).toEqual(new Set(['web-vp9-1', 'soundfont-sfe-vorbis-2']));
+    expect(DETACHED_RECIPE_IDS).toEqual(new Set(['web-vp9-1', 'soundfont-sfe-vorbis-2', 'preview-ogg-1']));
+  });
+});
+
+describe('PREVIEW_OGG_RECIPE', () => {
+  test('writes 30 seconds of Ogg Vorbis, in the video Container', () => {
+    expect(PREVIEW_OGG_RECIPE).toMatchObject({
+      outputExtension: 'ogg',
+      mediaType: 'audio/ogg',
+      parameters: { codec: 'libvorbis', quality: 4, seconds: 30 },
+    });
+    expect(CONVERSION_RECIPES['preview-ogg-1']).toBe(PREVIEW_OGG_RECIPE);
+    expect(DETACHED_RECIPE_IDS.has(PREVIEW_OGG_RECIPE.recipeId)).toBe(true);
   });
 });

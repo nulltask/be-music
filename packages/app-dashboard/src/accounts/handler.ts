@@ -104,7 +104,7 @@ export async function handleAccounts(request: Request, env: Env): Promise<Respon
       linkedDiscord,
       linkedGoogle,
       notice: accountNotice(url.searchParams.get('error'), locale),
-      apps: { dashboard: '/', ...(JSON.parse(env.OIDC_CLIENTS) as Record<string, string>) },
+      apps: { dashboard: '/dashboard', ...(JSON.parse(env.OIDC_CLIENTS) as Record<string, string>) },
     };
     const body =
       url.pathname === '/welcome'

@@ -5,6 +5,7 @@ import { html, render, nothing } from 'lit';
 import {
   canStartChart,
   resolveLibraryChartKeyMode,
+  resolveListedChart,
   type LibraryChart,
   type LibraryCourse,
 } from '@be-music/player-scene-model';
@@ -16,7 +17,7 @@ import { releaseFolderOf } from '../services/registry-folders.ts';
 function stageDuration(chart: LibraryChart, remote: boolean): number | undefined {
   let ms = chart.catalogStats?.durationMs;
   if (ms === undefined && !remote && canStartChart(chart)) {
-    const resolved = resolveChart(chart.chart);
+    const resolved = resolveChart(resolveListedChart(chart.chart));
     const last = resolved.sortedEvents.at(-1);
     if (last) ms = resolved.timing.eventToSeconds(last) * 1000;
   }

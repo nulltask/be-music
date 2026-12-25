@@ -5,6 +5,8 @@
  * Its ID changes whenever its output would, so a stored result is reused only for the same recipe and source.
  */
 
+import { PREVIEW_SECONDS } from './preview-section.ts';
+
 /**
  * The toolchain every recipe runs on: the prebuilt FFmpeg the Container image pins (`container/Dockerfile`), the LGPL
  * build of BtbN/FFmpeg-Builds, which has no GPL or nonfree components.
@@ -122,10 +124,29 @@ export const SOUND_FONT_SFE_RECIPE: ConversionRecipe = {
   parameters: { container: 'sfe', codec: 'libvorbis', quality: 5, keep: 'chart-notes' },
 };
 
+/** What the preview recipe runs on: the image's FFmpeg, and Node running the bundle of `container/render-preview.ts`. */
+export const PREVIEW_TOOLCHAIN = `${FFMPEG_TOOLCHAIN}; node v26.13.1; @be-music/chart-audio-renderer`;
+
+/**
+ * The preview of a release whose charts name none (section 5.3.4): one chart rendered with its sounds, every note hit,
+ * and cut to its loudest 30 seconds from a measure line (`preview-section.ts`), or the whole of a shorter song. It is
+ * Ogg Vorbis, the format charts ship their own previews in, at the quality whose nominal rate is 128 kbit/s. Unlike the
+ * other recipes it reads a chart and all of its sounds (`preview-input.ts`), so it is recorded under all of them
+ * (`previewConversionKey`). It runs in the video Container, which holds a whole song in memory.
+ */
+export const PREVIEW_OGG_RECIPE: ConversionRecipe = {
+  recipeId: 'preview-ogg-1',
+  toolchain: PREVIEW_TOOLCHAIN,
+  outputExtension: 'ogg',
+  mediaType: 'audio/ogg',
+  parameters: { codec: 'libvorbis', quality: 4, seconds: PREVIEW_SECONDS, section: 'loudest-from-measure' },
+};
+
 /** Recipes the video Container runs detached (`video-commands.ts`) and the keysound Container refuses. */
 export const DETACHED_RECIPE_IDS: ReadonlySet<string> = new Set([
   WEB_VP9_RECIPE.recipeId,
   SOUND_FONT_SFE_RECIPE.recipeId,
+  PREVIEW_OGG_RECIPE.recipeId,
 ]);
 
 export const CONVERSION_RECIPES: Readonly<Record<string, ConversionRecipe>> = {
@@ -135,6 +156,7 @@ export const CONVERSION_RECIPES: Readonly<Record<string, ConversionRecipe>> = {
   [WEB_WEBP_RECIPE.recipeId]: WEB_WEBP_RECIPE,
   [WEB_VP9_RECIPE.recipeId]: WEB_VP9_RECIPE,
   [SOUND_FONT_SFE_RECIPE.recipeId]: SOUND_FONT_SFE_RECIPE,
+  [PREVIEW_OGG_RECIPE.recipeId]: PREVIEW_OGG_RECIPE,
 };
 
 /** The largest input the Container converts in one call: keysounds and images, whose bytes travel over RPC. */
@@ -145,6 +167,9 @@ export const MAX_CONVERSION_INPUT_BYTES = 32 * 1024 * 1024;
  * (6 GiB on the video instance); a larger font is delivered as it is.
  */
 export const MAX_SOUND_FONT_INPUT_BYTES = 512 * 1024 * 1024;
+
+/** The largest chart and sounds, together, a preview is rendered from: they stream into the video Container. */
+export const MAX_PREVIEW_INPUT_BYTES = 512 * 1024 * 1024;
 
 /** The largest video converted. It streams from storage into the video Container, whose disk holds it and its result. */
 export const MAX_VIDEO_INPUT_BYTES = 1024 * 1024 * 1024;

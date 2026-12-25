@@ -283,7 +283,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   const {
     chart: branchResolved,
     randomDraws,
-    conditionalChart,
+    conditionalChart: branchChart,
   } = preResolved ??
   resolvePlayChart(chartEntry.chart, {
     ...(arrangement?.play.randomDraws !== undefined ? { randomDraws: arrangement.play.randomDraws } : {}),
@@ -291,6 +291,9 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   });
   // A chart's conditional LONGMODE must be known before filling the user's default.
   const resolved = resolvePlayerLongNoteChart(ctx, branchResolved, arrangement?.chart.lnMode);
+  // The other branches' notes are resolved on this chart, so it takes the same mode.
+  const conditionalChart =
+    branchChart !== undefined ? resolvePlayerLongNoteChart(ctx, branchChart, arrangement?.chart.lnMode) : undefined;
   ctx.resolvedChart = resolved;
   ctx.randomDraws = randomDraws;
   ctx.conditionalChart = conditionalChart;

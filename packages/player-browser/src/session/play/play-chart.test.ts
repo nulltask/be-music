@@ -1,8 +1,9 @@
+import { DecideSession } from '../decide/decide-session.ts';
 import { PlaySession } from './play-session.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
-import { preparePlaybackChart } from '@be-music/player-engine';
+import { preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
 import { createReplayRecorder } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
@@ -177,21 +178,7 @@ test.each([
   expect(play.notes.find((note) => note.event.channel === '16')?.channel).toBe('16');
 });
 
-test('a #CONDITIONAL chart plays its #DEFAULT content and prepares the other branches too', () => {
-  const json = parseChart(
-    [
-      '#BPM 240',
-      '#00111:01',
-      '#WAV01 a.wav',
-      '#CONDITIONAL 2',
-      '#WHEN MISS>=1',
-      '#00211:01',
-      '#DEFAULT',
-      '#00212:01',
-      '#ENDCONDITIONAL',
-    ].join('\n'),
-    'bms',
-  );
+describe('a #CONDITIONAL chart', () => {
   const entry: LibraryChart = {
     id: 'conditional',
     sourceId: 'conditional',
@@ -202,16 +189,92 @@ test('a #CONDITIONAL chart plays its #DEFAULT content and prepares the other bra
     fileLabel: 'conditional.bmc',
     title: 'Conditional',
     totalNotes: 2,
-    chart: json,
+    chart: parseChart(
+      [
+        '#BPM 240',
+        '#WAV01 a.wav',
+        '#RANDOM 2',
+        '#IF 1',
+        '#00111:01',
+        '#ENDIF',
+        '#IF 2',
+        '#00113:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#CONDITIONAL 2',
+        '#WHEN MISS>=1',
+        '#00211:01',
+        '#DEFAULT',
+        '#00212:01',
+        '#ENDCONDITIONAL',
+      ].join('\n'),
+      'bms',
+    ),
   };
-  const play = new PlaySession({ judgeRuleset: 'lr2' });
-  play.chart = entry;
-  prepareChart(play, entry);
-  expect(play.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
-  // The play runs on the `#DEFAULT` content; the engine keeps the other branch's note dormant as the play starts.
-  expect(play.resolvedChart?.events.filter((event) => event.measure === 2).map((event) => event.channel)).toEqual([
-    '12',
-  ]);
-  const branchNotes = play.preparedChart!.notes.filter((note) => note.beat >= 8);
-  expect(branchNotes.map((note) => note.channel)).toEqual(['11', '12']);
+  const prepare = (options: ConstructorParameters<typeof PlaySession>[0] = {}, chart = entry): PlaySession => {
+    const play = new PlaySession({ judgeRuleset: 'lr2', ...options });
+    play.chart = chart;
+    prepareChart(play, chart);
+    return play;
+  };
+  const channelsOf = (play: PlaySession, measure: number) =>
+    play.resolvedChart?.events.filter((event) => event.measure === measure).map((event) => event.channel);
+  const expectBranchesReady = (play: PlaySession): void => {
+    expect(play.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    // The play runs on the `#DEFAULT` content; the engine keeps the other branch's note dormant as the play starts.
+    expect(channelsOf(play, 2)).toEqual(['12']);
+    const branchNotes = play.preparedChart!.notes.filter((note) => note.beat >= 8);
+    expect(branchNotes.map((note) => note.channel)).toEqual(['11', '12']);
+  };
+
+  test('plays its #DEFAULT content and prepares the other branches too', () => {
+    expectBranchesReady(prepare());
+  });
+
+  test('LN MODE decides the undefined long notes of every branch, a mode the chart names winning', () => {
+    const lines = ['#BPM 240', '#LNTYPE 1', '#WAV01 a.wav', '#00151:0101', '#CONDITIONAL 2', '#WHEN COMBO>=1'];
+    const block = [...lines, '#00251:0101', '#DEFAULT', '#00252:0101', '#ENDCONDITIONAL'];
+    const kindsOf = (text: string[], options: ConstructorParameters<typeof PlaySession>[0]) => {
+      const chart = { ...entry, chart: parseChart(text.join('\n'), 'bms') };
+      const kinds = [undefined, resolvePlayChart(chart.chart, { conditionalBranches: true })].map((preResolved) => {
+        const play = prepare({ ...options, ...(preResolved !== undefined ? { preResolved } : {}) }, chart);
+        return play.preparedChart!.notes.map((note) => [note.channel, note.longNoteMode]);
+      });
+      // A play started from the decide screen's chart and one that resolves its own are the same.
+      expect(kinds[0]).toEqual(kinds[1]);
+      return kinds[0];
+    };
+    for (const [longNoteMode, kind] of [
+      ['LN', 1],
+      ['CN', 2],
+      ['HCN', 3],
+    ] as const) {
+      expect(kindsOf(block, { longNoteMode })).toEqual([
+        ['11', kind],
+        ['11', kind],
+        ['12', kind],
+      ]);
+    }
+    expect(kindsOf(['#LNMODE 3', ...block], { longNoteMode: 'CN' })?.map(([, kind]) => kind)).toEqual([3, 3, 3]);
+  });
+
+  test('prepares the other branches as well when the decide screen resolved it, on the #RANDOM branch it drew', () => {
+    for (const [roll, channel] of [
+      [0, '11'],
+      [0.9, '13'],
+    ] as const) {
+      const decide = new DecideSession({
+        chart: entry,
+        sounds: {},
+        audio: { playJingle: async () => true, stopOwned: () => undefined },
+        timing: { inputDelayMs: 0, fadeOutMs: 0 },
+        random: () => roll,
+        on: { continue: () => undefined, cancel: () => undefined },
+      });
+      const play = prepare({ preResolved: decide.resolved });
+      expectBranchesReady(play);
+      expect(play.randomDraws).toBe(decide.resolved.randomDraws);
+      expect(channelsOf(play, 1)).toEqual([channel]);
+    }
+  });
 });

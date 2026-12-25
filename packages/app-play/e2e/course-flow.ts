@@ -44,9 +44,7 @@ function playingStage(player: Player, course: string, stage: number): Promise<Te
 /** Starts the course `title` from its bar, with AUTO or as a manual play. */
 async function startCourse(player: Player, setup: FamilyCase, title: string, auto: boolean): Promise<void> {
   await player.browseTo(COURSES, title);
-  if (auto) await setup.startAuto(player);
-  else await player.key('Enter');
-  if (setup.family === 'built-in') await player.page.locator('dialog.course-start-dialog button[value=start]').click();
+  await player.startCourse(auto ? () => setup.startAuto(player) : undefined);
   await player.waitFor((state) => state.scene.kind === 'decide' || state.scene.kind === 'play', `${title} to start`);
 }
 

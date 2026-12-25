@@ -119,7 +119,7 @@ Be-Music は KaleidBeat に従います。ED-rian 自体は読んでおらず、
 
 ダミーのオブジェクトは描くだけで、判定しません。
 
-- ダミーノートとダミーのロングノートはスキンのノート画像で描き、判定線で消えます。ダミーの地雷とポーションは発動しません。
+- ダミーノートとダミーのロングノートはスキンのノート画像で描き、判定線で消えます。地雷とポーションを含むダミーは、どれも 40% の不透明度で描きます。これは Be-Music 独自の選択で、KaleidBeat は本物とまったく同じに描きます。ダミーの地雷とポーションは発動しません。
 - ノート数に数えず、判定を変えず、音も鳴らしません。
 - レーンオプションは、不可視ノートと同じく、そのレーンのノートと一緒にダミーを動かします。
 - 地雷オプションの REMOVE はダミーの地雷を取り除きます。LR2 の EXTRA モードは、地雷と同じくダミーをすべて取り除きます。
@@ -227,6 +227,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 
 - 条件は、変数、演算子（`>`、`>=`、`<`、`<=`、`==`、`!=`）、数値でできています。変数は `SCORE`（EX スコア）、`RATE`（スコアレートの %）、`COMBO`、`MAXCOMBO`、判定数、`MISS`（BP）、`GAUGE`（%）、`LAMP`（自己ベストのクリアランプ）、`AUTO`（オートなら 1）です。**[C]** Be-Music は判定数を `PGREAT`、`GREAT`、`GOOD`、`BAD`、`POOR` として読み、変数の大文字と小文字は区別しません。**[I]**
 - TOTAL、ゲージ、スコアの理論値、ノーツ数は、`#DEFAULT` の分岐を採った譜面から求めます。全分岐のキー音を事前に読み込みます。リプレイには採った分岐を記録します。**[C]**
+- 曲一覧と Registry のスキャンが出すノーツ数と長さも、`#DEFAULT` の分岐を採った譜面から求めます。`#IF` や `#SWITCH` の中にあるブロックは draw で決まるので、含めません。**[I]**
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。別のブロックの分岐の中にあるブロックは、そのブロックの `#DEFAULT` の分岐の中でだけ有効で、オブジェクトはいちばん内側のブロックに属します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。

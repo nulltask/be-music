@@ -15,6 +15,7 @@ import {
   type BuildInfo,
   type Locale,
 } from '@be-music/service-web-theme';
+import { IMAGES } from '../images.generated.ts';
 
 const TEXT = {
   en: {
@@ -495,7 +496,7 @@ function accountsDocument(
 ): string {
   const locale = input.locale ?? 'en';
   const t = TEXT[locale];
-  const home = input.apps?.dashboard ?? '/';
+  const home = input.apps?.dashboard ?? '/dashboard';
   const donate =
     input.showDonateLink && input.apps?.donate
       ? html`<a class=${LINK_CLASS} href=${new URL('/api/auth/sign-in', input.apps.donate).href}>${t.donate}</a>`
@@ -527,6 +528,7 @@ function accountsDocument(
           <title>
             ${page.requestPath === '/account' && page.account ? `${t.yourAccount} | Be-Music Dashboard` : 'Be-Music Accounts'}
           </title>
+          <link rel="icon" type="image/svg+xml" href=${IMAGES.favicon.path} />
           <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
         </head>
         <body
@@ -678,7 +680,7 @@ export function renderWelcomePage(input: {
               apps.scoreboard === undefined ? undefined : new URL('/api/auth/sign-in', apps.scoreboard).href,
               w.goScoreboard,
             )}
-            ${go(apps.dashboard ?? '/', w.goDashboard)}
+            ${go(apps.dashboard ?? '/dashboard', w.goDashboard)}
           </div>`
     }
   </section>`;

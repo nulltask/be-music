@@ -20,6 +20,10 @@ import { drawReticle, sharedShapeBatch } from './draw.ts';
 import {
   audioDrive,
   type BeMusicBomb,
+  type BeMusicButtonColor,
+  BUTTON_NOTE_LOOKS,
+  buttonNoteBars,
+  buttonNoteBody,
   type BeMusicLaneKind,
   comboTier,
   effectProfile,
@@ -28,6 +32,8 @@ import {
   backSpinChevron,
   hellChargeZigzag,
   longNoteCentreLineAlpha,
+  releaseTriangle,
+  resolveButtonNoteHeight,
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
@@ -176,8 +182,12 @@ export function renderSynesthesiaLanes({
   }
 }
 
-export function renderSynesthesiaNote({ graphics, kind, x, w, y, whiteLaneWidth }: PixiNoteContext): void {
+export function renderSynesthesiaNote({ graphics, kind, button, x, w, y, whiteLaneWidth }: PixiNoteContext): void {
   const bodyW = Math.max(4, w);
+  if (button) {
+    drawButtonNote(graphics, x, y, bodyW, resolveButtonNoteHeight(bodyW, whiteLaneWidth), button);
+    return;
+  }
   drawNote(graphics, x, y, bodyW, resolveNoteHeight(bodyW, whiteLaneWidth), LIGHTS[kind]);
 }
 
@@ -199,9 +209,19 @@ export function mineFilamentLit(laneX: number, segment: number, nowMs: number): 
  * A mine: shaped like a note so it reads in the same rhythm, but bright crimson in a throbbing red halo, with a broken,
  * flickering filament where a note carries its clean white one — a note that has gone wrong, to be left alone.
  */
-export function renderSynesthesiaMine({ graphics, x, w, y, nowMs, whiteLaneWidth }: PixiNoteContext): void {
+export function renderSynesthesiaMine({
+  graphics,
+  button,
+  x,
+  w,
+  y: judgeY,
+  nowMs,
+  whiteLaneWidth,
+}: PixiNoteContext): void {
   const bodyW = Math.max(4, w);
   const noteHeight = resolveNoteHeight(bodyW, whiteLaneWidth);
+  // In 9 KEY a mine is centred on its judgement position, like the notes beside it.
+  const y = button ? judgeY + Math.round(noteHeight / 2) : judgeY;
   // A red halo that throbs like a warning light (twice a second), so the mine stands out of the lane at a glance.
   const alarm = 0.5 + 0.5 * Math.sin((nowMs / 1000) * Math.PI * 4);
   graphics
@@ -224,25 +244,37 @@ export function renderSynesthesiaMine({ graphics, x, w, y, nowMs, whiteLaneWidth
 export function renderSynesthesiaLongNote({
   graphics,
   kind,
+  button,
   x,
   w,
   top,
   bottom,
   nowMs,
   mode,
+  judgedTail,
   backSpinScratch,
+  releaseTail,
   state,
   releasedElapsedMs,
   whiteLaneWidth,
 }: PixiLongNoteContext): void {
   const light = LIGHTS[kind];
-  const marks = resolveLongNoteMarks({ mode, backSpinScratch });
+  const marks = resolveLongNoteMarks({ mode, judgedTail, backSpinScratch, releaseTail });
   const bodyX = x;
   const bodyW = Math.max(4, w);
   // A note is as tall as a share of its lane's width (every note as a white key's), standing on its bottom edge.
-  const noteHeight = resolveNoteHeight(bodyW, whiteLaneWidth);
-  const bodyTop = top - noteHeight;
+  const noteHeight = button ? resolveButtonNoteHeight(bodyW, whiteLaneWidth) : resolveNoteHeight(bodyW, whiteLaneWidth);
+  // A round cap is centred on its judgement position, a flat one stands on it. The body runs between two round caps
+  // along their curves, and the filament only between them.
+  const capBottom = button ? noteHeight / 2 : 0;
+  const bodyTop = button ? top : top - noteHeight;
   const bodyH = Math.max(1, bottom - top);
+  const lineTop = bodyTop + capBottom;
+  const lineH = button ? Math.max(0, bodyH - noteHeight) : bodyH;
+  const traceBody = (): Graphics =>
+    button
+      ? graphics.poly(buttonNoteBody(bodyX, bodyW, top, bottom, noteHeight, 1))
+      : graphics.rect(bodyX + 1, bodyTop, bodyW - 2, bodyH);
   // A hell charge note shows how it stands (`resolveHellChargeLook`): its colour, its glow and its zigzag filament's
   // motion change together — HELL violet with a still zigzag before it is reached, a bright orange glow with the zigzag
   // flowing into the line while it charges, a dim red with the zigzag flowing back up while it drains.
@@ -250,19 +282,19 @@ export function renderSynesthesiaLongNote({
   if (look) {
     if (look.glow > 0)
       graphics.rect(bodyX - 3, bodyTop, bodyW + 6, bodyH).fill({ color: look.color, alpha: 0.3 * look.glow });
-    graphics.rect(bodyX + 1, bodyTop, bodyW - 2, bodyH).fill({ color: look.color, alpha: 0.16 + 0.3 * look.glow });
+    traceBody().fill({ color: look.color, alpha: 0.16 + 0.3 * look.glow });
   } else {
     // A beam of light between head and tail: a translucent core with a bright centre filament.
-    graphics.rect(bodyX + 1, bodyTop, bodyW - 2, bodyH).fill({ color: light.body, alpha: 0.22 });
+    traceBody().fill({ color: button ? BUTTON_NOTE_LOOKS[button].face : light.body, alpha: 0.22 });
   }
   // Let go early, the filament fades out with the hold.
   const line = longNoteCentreLineAlpha(releasedElapsedMs);
   if (!look && line > 0) {
-    graphics.rect(bodyX + bodyW / 2 - 1, bodyTop, 2, bodyH).fill({ color: 0xffffff, alpha: 0.55 * line });
+    graphics.rect(bodyX + bodyW / 2 - 1, lineTop, 2, lineH).fill({ color: 0xffffff, alpha: 0.55 * line });
   }
   if (look) {
     // A hell charge note's filament zigzags: white-hot while it charges, a light tint of its colour otherwise.
-    const zigzag = hellChargeZigzag(bodyX, bodyW, bodyTop, bodyTop + bodyH, { nowMs, flow: look.flow });
+    const zigzag = hellChargeZigzag(bodyX, bodyW, lineTop, lineTop + lineH, { nowMs, flow: look.flow });
     if (line > 0 && zigzag.length >= 4) {
       graphics.moveTo(zigzag[0]!, zigzag[1]!);
       for (let index = 2; index < zigzag.length; index += 2) graphics.lineTo(zigzag[index]!, zigzag[index + 1]!);
@@ -274,24 +306,32 @@ export function renderSynesthesiaLongNote({
     }
     // The head on the judgement line glows with the note: brightest while charging, gone once it is over.
     if (look.glow > 0) {
-      graphics
-        .rect(bodyX - 4, bottom - noteHeight - 4, bodyW + 8, noteHeight + 8)
-        .fill({ color: look.color, alpha: 0.45 * look.glow });
+      const glow = [bodyX - 4, bottom + capBottom - noteHeight - 4, bodyW + 8, noteHeight + 8] as const;
+      (button ? graphics.roundRect(...glow, glow[3] / 2) : graphics.rect(...glow)).fill({
+        color: look.color,
+        alpha: 0.45 * look.glow,
+      });
     }
   }
-  drawNote(graphics, bodyX, bottom, bodyW, noteHeight, light);
-  // An LN's tail is not judged, so it is drawn translucent: where to let go, not a note to hit. A CN / HCN tail is
-  // judged on release and keeps the full cap.
-  drawNote(graphics, bodyX, top, bodyW, noteHeight, light, marks.judgedTail ? 1 : LN_TAIL_ALPHA);
-  if (marks.backSpin) {
-    // A back-spin scratch: a dark-rimmed white chevron on the tail cap, pointing back up the lane — spin it back there.
-    const chevron = backSpinChevron(bodyX, bodyW, top, noteHeight);
-    graphics.poly(chevron).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
-    graphics.poly(chevron).fill(0xffffff);
+  if (button) drawButtonNote(graphics, bodyX, bottom, bodyW, noteHeight, button);
+  else drawNote(graphics, bodyX, bottom, bodyW, noteHeight, light);
+  // An LN's or an HLN's tail is not judged, so it is drawn translucent: where to let go, not a note to hit. A CN / HCN
+  // tail is judged on release and keeps the full cap.
+  const tailAlpha = marks.judgedTail ? 1 : LN_TAIL_ALPHA;
+  if (button) drawButtonNote(graphics, bodyX, top, bodyW, noteHeight, button, tailAlpha);
+  else drawNote(graphics, bodyX, top, bodyW, noteHeight, light, tailAlpha);
+  if (marks.backSpin || marks.release) {
+    // How the tail is taken, dark-rimmed white over the tail cap: a hollow chevron pointing back up the lane on a
+    // back-spin scratch — spin it back there — and a solid triangle where the release is judged — let go there.
+    const tailMark = marks.backSpin
+      ? backSpinChevron(bodyX, bodyW, top, noteHeight)
+      : releaseTriangle(bodyX, bodyW, top + capBottom, noteHeight, whiteLaneWidth);
+    graphics.poly(tailMark).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
+    graphics.poly(tailMark).fill(0xffffff);
   }
 }
 
-/** How opaque an LN's tail cap is: clearly the end of the note, but quieter than a cap to hit. */
+/** How opaque a tail cap nothing is judged at (an LN's, an HLN's) is: clearly the end of the note, but quieter than a cap to hit. */
 const LN_TAIL_ALPHA = 0.4;
 
 /** A flat bar with a white filament on top and a dark rim — a plain rectangle that reads at a glance. */
@@ -312,6 +352,30 @@ function drawNote(
   // rim, so a blue or magenta note reads as tall as a white one (whose body is already as bright as its edges).
   graphics.rect(x, y - noteHeight, w, 2).fill({ color: 0xffffff, alpha: 0.6 * alpha });
   graphics.rect(x, y - 1, w, 1).fill({ color: 0xffffff, alpha: 0.35 * alpha });
+}
+
+/**
+ * A 9 KEY note centred on `y`: the round, glossy bar in its button's colour, lifted off the lane by the same dark rim as
+ * a flat one.
+ */
+function drawButtonNote(
+  graphics: Graphics,
+  x: number,
+  y: number,
+  w: number,
+  noteHeight: number,
+  button: BeMusicButtonColor,
+  alpha = 1,
+): void {
+  // A note the player fades comes with a translucent `graphics` of its own.
+  const translucent = alpha * graphics.alpha < 1;
+  const rimHeight = noteHeight + 2;
+  graphics
+    .roundRect(x - 1, y - rimHeight / 2, w + 2, rimHeight, rimHeight / 2)
+    .fill({ color: 0x05010a, alpha: 0.9 * alpha });
+  for (const bar of buttonNoteBars(button, x, w, y, noteHeight, translucent)) {
+    graphics.roundRect(bar.x, bar.y, bar.w, bar.h, bar.h / 2).fill({ color: bar.color, alpha: bar.alpha * alpha });
+  }
 }
 
 /** Sparks per hit at combo tier 0; each tier adds {@link BURST_PARTICLES_PER_TIER}. */

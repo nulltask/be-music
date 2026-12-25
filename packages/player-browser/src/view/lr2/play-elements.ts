@@ -295,6 +295,32 @@ export function collectLR2BGATargets(ctx: LR2PlayElementsContext, out: Playfield
 }
 
 /**
+ * The rects of the texts, numbers and bar graphs the skin shows this frame, in skin pixels. The chart's text keeps clear
+ * of those over the BGA. A number takes its whole field and a text its longest width, so the rects do not depend on the
+ * values.
+ */
+export function collectLR2BGAReadouts(ctx: LR2PlayElementsContext): { x: number; y: number; w: number; h: number }[] {
+  const { skin, lr2State } = ctx;
+  const rects: { x: number; y: number; w: number; h: number }[] = [];
+  const add = (element: Parameters<typeof evaluateLR2ElementDst>[1], cells = 1, anchor = 0) => {
+    if (!isLR2DestinationVisible(ctx, element.destination)) return;
+    const dst = evaluateLR2ElementDst(ctx, element);
+    // A title shown while the chart loads fades out and stays, transparent.
+    if (!(dst.alpha > 0)) return;
+    const { x, y, w, h } = normalizeRect(dst);
+    rects.push({ x: x - w * anchor, y, w: w * cells, h });
+  };
+  for (const number of skin.numbers) {
+    if (lr2State?.number(number.source.num) !== undefined) add(number, Math.max(1, number.source.padding));
+  }
+  for (const bargraph of skin.bargraphs) add(bargraph);
+  for (const text of skin.texts) {
+    if (lr2State?.text(text.st)) add(text, 1, text.alignment === 'center' ? 0.5 : text.alignment === 'right' ? 1 : 0);
+  }
+  return rects;
+}
+
+/**
  * Draws the skin for this frame into the skin and overlay layers, scaled to fit a stage of `width` x `height`, and
  * puts the BGA layer on the same transform. Images draw in two passes so the judgement line lands between the static
  * frame and the timer-driven overlays (bombs 50-69, long-note holds 70-89, key beams 100-139), which punch through it.

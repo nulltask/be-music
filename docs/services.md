@@ -11,7 +11,7 @@ Be-Music account.
 
 | Service    | Production host           | What it does                                                                                               |
 | ---------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Dashboard  | `be-music.app`            | The signed-in user's home, linking to every service                                                        |
+| Dashboard  | `be-music.app`            | The top page introduces Be-Music; `/dashboard` is the signed-in user's home, linking to every service      |
 | Accounts   | `be-music.app`            | Sign-in, accounts, passkeys; the OIDC provider every other service uses. Part of the Dashboard Worker      |
 | Player     | `play.be-music.app`       | The browser player                                                                                         |
 | Scoreboard | `scoreboard.be-music.app` | Rankings                                                                                                   |
@@ -200,7 +200,7 @@ flowchart LR
 
 - **Who sees it**: a profile whose `onboarded_at` is empty. Reaching the last step, or leaving it for later there, records the time (`POST /api/profile/onboarded`). Profiles that existed before the welcome count as welcomed (migration `0003`).
 - **Keeping a guest account** welcomes it again: the placeholder name `Anonymous` becomes `Player`, as the Scoreboard renames it, and `onboarded_at` is cleared so the player can name the account they now keep (`onAccountKept`).
-- **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and the Dashboard's `/` redirect there too. `next` is a path on this host only.
+- **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and `/dashboard` redirect there too, while the top page stays open. `next` is a path on this host only.
 - **Start with a passkey** on the sign-in page makes a guest account and registers a passkey for it at once, so a passkey can start an account without a guest step the player sees. If the passkey is not created, the welcome says that the account is a guest for now.
 
 ### 3.1 Identity ownership and migration
@@ -256,14 +256,14 @@ configuration:
 
 ## 6. Deployment
 
-| Service    | Today                                                                                  |
-| ---------- | -------------------------------------------------------------------------------------- |
-| Dashboard  | `dashboard` / `dashboard-preview`, a temporary page showing the session and links      |
-| Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                |
-| Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build) |
-| Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                     |
-| Registry   | `registry` / `registry-preview` (`packages/app-registry`), not deployed yet            |
-| Donate     | `donate` / `donate-preview`, OIDC login and public financial data                      |
+| Service    | Today                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| Dashboard  | `dashboard` / `dashboard-preview`: the introduction (`/`) and the Dashboard (`/dashboard`) |
+| Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                    |
+| Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build)     |
+| Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                         |
+| Registry   | `registry` / `registry-preview` (`packages/app-registry`), not deployed yet                |
+| Donate     | `donate` / `donate-preview`, OIDC login and public financial data                          |
 
 The monorepo Workers deploy with `cf` from `cloudflare.config.ts`; Donate uses Wrangler in its private content repository. `.github/workflows/deploy.yml` deploys `main` to
 production and `devel` to the preview. All of them run in the Be-Music Cloudflare account, which bills only Be-Music.
@@ -275,7 +275,7 @@ The services link to each other through the origins their bindings carry, not by
 
 The Player is an installable web app with a service worker ([player-browser.md](./player-browser.md#installing-the-player)). The `play` Worker serves the service worker (`/sw.js`) with `Cache-Control: no-cache` and the web app manifest (`/manifest.webmanifest`) with `application/manifest+json`, whatever the Static Assets defaults are (`packages/worker-play/src/pwa-assets.ts`). The service worker never caches the Worker's own routes (`/api/*`, `/__url-load-proxy`), so sign-in, player settings and the Scoreboard API always reach the Worker; it keeps the ffmpeg core from R2 once a transcode has loaded it, and the default SoundFont from R2 once a `.bmd` chart has loaded it.
 
-Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (`packages/worker-play/src/cross-origin-isolation.ts`; the dev server sends the same), so the player is cross-origin isolated. Isolation makes the browser coarsen `performance.now()` and input event timestamps less (Chromium: 5 µs instead of 100 µs), so key presses are judged and recorded in replays more finely, and gives the BGA transcode `SharedArrayBuffer`. `credentialless` rather than `require-corp` keeps cross-origin resources that send no `Cross-Origin-Resource-Policy` (Google Fonts, avatars on the providers' CDNs) loading, without cookies. Sign-in navigates the whole page, so `same-origin` opener isolation does not affect it. A browser without `credentialless` support (Safari) ignores the header and runs unisolated, as before.
+Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (`packages/worker-play/src/cross-origin-isolation.ts`; the dev server sends the same), so the player is cross-origin isolated. Isolation makes the browser coarsen `performance.now()` and input event timestamps less (Chromium: 5 µs instead of 100 µs), so key presses are judged and recorded in replays more finely, and gives the BGA transcode `SharedArrayBuffer`. `credentialless` rather than `require-corp` keeps cross-origin resources that send no `Cross-Origin-Resource-Policy` (avatars on the providers' CDNs) loading, without cookies. Sign-in navigates the whole page, so `same-origin` opener isolation does not affect it. A browser without `credentialless` support (Safari) ignores the header and runs unisolated, as before.
 
 The Registry's deployment, rollback and incident procedures are in [Registry operations](./registry-operations.md).
 

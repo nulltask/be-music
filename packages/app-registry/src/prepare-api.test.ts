@@ -8,6 +8,7 @@ import type { Env } from './env.ts';
 import { archiveStream, buildOriginalArchive, readArchiveIndex } from './prepare/archive-run.ts';
 import { PREVIEW_TTL_MS } from './prepare/preview.ts';
 import { blobKey } from './prepare/run.ts';
+import type { ScanReport } from './scan/analyze.ts';
 import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 import { sha256Hex, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 
@@ -152,6 +153,29 @@ describe('prepare', () => {
     });
     expect(summary).toMatchObject({ profiles: ['native-web'], charts: 1, blobs: 2, excludedCharts: [] });
     expect(await env.ARTIFACTS!.head(blobKey(sha256Hex('RIFF')))).not.toBeNull();
+  });
+
+  test('publishes the count of a scan made before #CONDITIONAL blocks counted under the algorithm of its time', async () => {
+    const chart = `${CHART}\n#CONDITIONAL 2\n#DEFAULT\n#00211:0101\n#ENDCONDITIONAL`;
+    const files = { 'song/a.bms': chart, 'song/kick.wav': 'RIFF' };
+    const noteCountOf = async (as: string, scannedBefore: boolean) => {
+      const { id, generation } = await scannedDraft(as, uses, files);
+      if (scannedBefore) {
+        const job = await env.DB.prepare(`select report_key from jobs where draft_id = ? and kind = 'scan'`)
+          .bind(id)
+          .first<{ report_key: string }>();
+        const report = await (await env.STAGING!.get(job!.report_key))!.json<ScanReport>();
+        report.charts[0]!.stats = { bpmMin: 130, bpmMax: 130, notes: 2, durationSeconds: 2 };
+        await env.STAGING!.put(job!.report_key, JSON.stringify(report));
+      }
+      await declare(as, id);
+      await prepare(as, id, generation);
+      await registry.runBackground();
+      const { manifest } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as }));
+      return manifest.charts[0].noteCount;
+    };
+    expect(await noteCountOf('prep-old', true)).toEqual({ value: 2, algorithm: 'be-music-unconditional-v0' });
+    expect(await noteCountOf('prep-new', false)).toEqual({ value: 4, algorithm: 'be-music-unconditional-v1' });
   });
 
   test('gathers small sounds into a bundle the preview serves', async () => {
@@ -658,7 +682,10 @@ describe('the web videos', () => {
     return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
   }
   const callsSince = (before: number) =>
-    registry.state.videoCalls.slice(before).map((call) => `${call.inputExtension} ${call.state}`);
+    registry.state.videoCalls
+      .slice(before)
+      .filter((call) => call.recipeId === 'web-vp9-1')
+      .map((call) => `${call.inputExtension} ${call.state}`);
   // A small file is delivered as a slice of a bundle, which names the same hash and type as a blob does.
   const blobOf = (profile: any, path: string) => {
     const asset = profile.assets.find((a: any) => a.sourcePath === path);
@@ -806,6 +833,89 @@ describe('the web videos', () => {
     );
     expect(registry.state.videoCalls.length).toBe(before);
     expect(none.summary.converted).toBeUndefined();
+  });
+});
+
+describe('the preview of a release', () => {
+  const web = { ...uses, derivatives: true };
+  const chart = '#TITLE Song\n#ARTIST Ann\n#WAV01 hat.ogg\n#00111:01';
+  const tag = (input: string) => `preview-ogg-1:${sha256Hex(input).slice(0, 8)}`;
+
+  async function prepared(as: string, rights: typeof web, files: Record<string, string>) {
+    const { id, generation } = await scannedDraft(as, rights, files);
+    await declare(as, id, rights);
+    await prepare(as, id, generation);
+    await registry.runBackground();
+    const { manifest, summary } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as }));
+    return { id, generation, manifest, summary } as { id: string; generation: number; manifest: any; summary: any };
+  }
+  const previewCallsSince = (before: number) =>
+    registry.state.videoCalls
+      .slice(before)
+      .filter((call) => call.recipeId === 'preview-ogg-1')
+      .map((call) => `${call.sourceSha256} ${call.state}`);
+
+  test('is made of the chart with the most notes when no chart has #PREVIEW, and is delivered', async () => {
+    const hard = chart.replace('#00111:01', '#00111:01010101');
+    const files = { 'song/a.bms': chart, 'song/hard.bms': hard, 'song/hat.ogg': 'OggS:preview-hat' };
+    const before = registry.state.videoCalls.length;
+    const { id, generation, manifest, summary } = await prepared('preview-ann', web, files);
+    expect(previewCallsSince(before)).toEqual([`${sha256Hex(hard)} running`, `${sha256Hex(hard)} done`]);
+    const text = tag(hard);
+    const preview = { sha256: sha256Hex(text), size: text.length, mediaType: 'audio/ogg' };
+    expect(manifest.presentation).toEqual({ preview: { ...preview, url: `files/${preview.sha256}` } });
+    expect(manifest.charts.every((item: any) => item.presentation === undefined)).toBe(true);
+    expect(summary.preview).toEqual({ bytes: text.length });
+
+    // The author's preview link serves it before the release is out.
+    const link = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'preview-ann' }));
+    const base = new URL(link.manifestURL as string).pathname.replace(/manifest\.json$/, '');
+    const served = await registry.request(`${base}files/${preview.sha256}`);
+    expect(served.headers.get('content-type')).toBe('audio/ogg');
+    expect(await served.text()).toBe(text);
+
+    // Prepared again, it is not made again.
+    const again = registry.state.videoCalls.length;
+    await prepare('preview-ann', id, generation);
+    await registry.runBackground();
+    expect(previewCallsSince(again)).toEqual([]);
+    const second = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as: 'preview-ann' }));
+    expect(second.manifest.presentation.preview).toMatchObject(preview);
+  });
+
+  test('is made for a chart whose #PREVIEW names no file of the draft', async () => {
+    const { manifest } = await prepared('preview-bob', web, {
+      'song/a.bms': `${chart}\n#PREVIEW gone.wav`,
+      'song/hat.ogg': 'OggS:preview-hat',
+    });
+    expect(manifest.presentation.preview).toMatchObject({ mediaType: 'audio/ogg' });
+  });
+
+  test('is the file one chart names, for the charts that name none, and nothing is made', async () => {
+    const before = registry.state.videoCalls.length;
+    const { manifest, summary } = await prepared('preview-cat', web, {
+      'song/a.bms': `${chart}\n#PREVIEW demo.ogg`,
+      'song/b.bms': `${chart}\n#PLAYLEVEL 2`,
+      'song/hat.ogg': 'OggS:preview-hat',
+      'song/demo.ogg': 'OggS:demo',
+    });
+    expect(previewCallsSince(before)).toEqual([]);
+    expect(summary.preview).toBeUndefined();
+    const [named, unnamed] = manifest.charts;
+    expect(named.presentation.preview).toMatchObject({ mediaType: 'audio/ogg' });
+    expect(unnamed.presentation).toBeUndefined();
+    expect(manifest.presentation.preview).toEqual(named.presentation.preview);
+  });
+
+  test('is left out when the chart cannot be rendered or derivatives are not allowed', async () => {
+    const files = { 'song/a.bms': `${chart}\n#COMMENT corrupt`, 'song/hat.ogg': 'OggS:preview-hat' };
+    const failed = await prepared('preview-dan', web, files);
+    expect(failed.manifest.presentation).toBeUndefined();
+    expect(failed.summary.preview).toBeUndefined();
+    const before = registry.state.videoCalls.length;
+    const { manifest } = await prepared('preview-eve', uses, files);
+    expect(previewCallsSince(before)).toEqual([]);
+    expect(manifest.presentation).toBeUndefined();
   });
 });
 

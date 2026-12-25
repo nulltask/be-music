@@ -154,7 +154,9 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   readonly replay?: BeMusicReplay;
   /**
    * The chart's `#RANDOM` / `#SWITCH` branches as the decide screen drew them (`DecideScene.resolved`), so the play
-   * plays the branches the screen showed. Without it the play draws its own; a replay plays its log's.
+   * plays the branches the screen showed. Without it the play draws its own; a replay plays its log's. A host
+   * that resolves the chart itself keeps the `#CONDITIONAL` branches (`resolvePlayChart` with `conditionalBranches`);
+   * without them the play takes `#DEFAULT` only.
    */
   readonly preResolved?: ResolvedPlayChart;
   /**

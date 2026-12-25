@@ -135,7 +135,7 @@ describe('native catalogs', () => {
         sourcePath: expect.stringMatching(/\.bms$/),
         mode: expect.any(String),
         bpm: expect.objectContaining({ initial: expect.any(Number) }),
-        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v0' },
+        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v1' },
       }),
     ]);
     const generation = catalog.revision;
@@ -173,6 +173,18 @@ describe('native catalogs', () => {
     expect(media.preview).toMatchObject({ mediaType: 'audio/wav', sha256: sha256Hex('RIFFpreview') });
     expect(await (await registry.request(media.preview.url)).text()).toBe('RIFFpreview');
     expect(await (await registry.request(media.banner.url)).text()).toBe('PNGbanner');
+  });
+
+  test('lists the preview made for a chart that names none', async () => {
+    const { release } = await published('cat-made-preview', {
+      rights: { originalDownload: false, webPlayback: true, derivatives: true, bemuseDistribution: false },
+    });
+    const manifest = await json(await registry.request(new URL(release.manifestURL).pathname));
+    const { preview } = manifest.presentation;
+    expect(preview.mediaType).toBe('audio/ogg');
+    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
+    expect(catalog.entries[0].charts[0].presentation).toEqual({ preview });
+    expect(await (await registry.request(preview.url)).text()).toMatch(/^preview-ogg-1:/);
   });
 
   test('fills catalog summaries for releases published before the summary was stored', async () => {
