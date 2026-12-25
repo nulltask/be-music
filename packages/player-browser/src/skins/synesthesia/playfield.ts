@@ -33,6 +33,7 @@ import {
   backSpinChevron,
   hellChargeZigzag,
   longNoteCentreLineAlpha,
+  releaseTriangle,
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
@@ -232,13 +233,15 @@ export function renderSynesthesiaLongNote({
   bottom,
   nowMs,
   mode,
+  judgedTail,
   backSpinScratch,
+  releaseTail,
   state,
   releasedElapsedMs,
   whiteLaneWidth,
 }: PixiLongNoteContext): void {
   const light = LIGHTS[kind];
-  const marks = resolveLongNoteMarks({ mode, backSpinScratch });
+  const marks = resolveLongNoteMarks({ mode, judgedTail, backSpinScratch, releaseTail });
   const bodyX = x;
   const bodyW = Math.max(4, w);
   // A note is as tall as a share of its lane's width (every note as a white key's), standing on its bottom edge.
@@ -282,18 +285,19 @@ export function renderSynesthesiaLongNote({
     }
   }
   drawNote(graphics, bodyX, bottom, bodyW, noteHeight, light);
-  // An LN's tail is not judged, so it is drawn translucent: where to let go, not a note to hit. A CN / HCN tail is
-  // judged on release and keeps the full cap.
+  // An LN's or an HLN's tail is not judged, so it is drawn translucent: where to let go, not a note to hit. A CN / HCN
+  // tail is judged on release and keeps the full cap.
   drawNote(graphics, bodyX, top, bodyW, noteHeight, light, marks.judgedTail ? 1 : LN_TAIL_ALPHA);
-  if (marks.backSpin) {
-    // A back-spin scratch: a dark-rimmed white chevron on the tail cap, pointing back up the lane — spin it back there.
-    const chevron = backSpinChevron(bodyX, bodyW, top, noteHeight);
-    graphics.poly(chevron).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
-    graphics.poly(chevron).fill(0xffffff);
+  if (marks.backSpin || marks.release) {
+    // How the tail is taken, dark-rimmed white over the tail cap: a hollow chevron pointing back up the lane on a
+    // back-spin scratch — spin it back there — and a solid triangle where the release is judged — let go there.
+    const tailMark = (marks.backSpin ? backSpinChevron : releaseTriangle)(bodyX, bodyW, top, noteHeight);
+    graphics.poly(tailMark).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
+    graphics.poly(tailMark).fill(0xffffff);
   }
 }
 
-/** How opaque an LN's tail cap is: clearly the end of the note, but quieter than a cap to hit. */
+/** How opaque a tail cap nothing is judged at (an LN's, an HLN's) is: clearly the end of the note, but quieter than a cap to hit. */
 const LN_TAIL_ALPHA = 0.4;
 
 /** A flat bar with a white filament on top and a dark rim — a plain rectangle that reads at a glance. */
