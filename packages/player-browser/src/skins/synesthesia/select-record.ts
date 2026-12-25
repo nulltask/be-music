@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import {
   CLEAR_LAMP_COLORS,
+  describeChartScoreboard,
   resolveClearLampLight,
   type BeMusicClearLamp,
   type BeMusicSelectFrame,
@@ -170,6 +171,15 @@ export function drawRivalLamp(
   const lamp = entry.kind === 'chart' ? frame.chartScoreboard?.(entry.chart)?.rival?.lamp : undefined;
   if (lamp === undefined || lamp === 'NO_PLAY') return;
   row.rect(x, y + 6, 2, h - 12).fill({ color: CLEAR_LAMP_COLORS[lamp] });
+}
+
+/** What the Scoreboard knows of the chart under the cursor, in words for the card. */
+export function focusedScoreboard(
+  frame: Pick<BeMusicSelectFrame, 'chartScoreboard' | 'chartBestRecord' | 'focusedChart' | 'lang'>,
+): ChartScoreboardSummary | undefined {
+  const chart = frame.focusedChart;
+  if (chart === undefined) return undefined;
+  return describeChartScoreboard(frame.chartScoreboard?.(chart), frame.chartBestRecord(chart), frame.lang);
 }
 
 /** The best-record strip's height on the focused-song card: the player's best on two lines, the Scoreboard's on one. */

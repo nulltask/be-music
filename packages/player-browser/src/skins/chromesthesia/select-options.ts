@@ -1,4 +1,5 @@
-import { resolveQuickPlayOptions, type SkinTextOptions } from '../pixi-kit/index.ts';
+import { type SkinTextOptions } from '../pixi-kit/index.ts';
+import { resolveQuickPlayOptions } from './select-model.ts';
 import type { SelectDraw } from './select-card.ts';
 import { OPTION_GAP, OPTION_H, type SelectPlan } from './select-layout.ts';
 import { AZURE, DIM, STAR, TEXT_FONT } from './style.ts';

@@ -5,7 +5,7 @@ import { VOID, type LaneLight } from './style.ts';
 
 /**
  * Chromesthesia's few textures, painted once on a 2D canvas: the shapes a hit is made of, and the notes. Every shape has
- * a clean edge; over the lanes only a held note glows, with the kit's `glowTexture`.
+ * a clean edge but {@link glowTexture}, for the light of a held note.
  * Where there is no canvas (tests, benchmarks) each falls back to Pixi's 1x1 white.
  */
 
@@ -85,6 +85,28 @@ export function spillTexture(): Texture {
     4,
     (u) => (0.75 * Math.exp((-1 - u) * 5) + 0.25 * Math.exp((-1 - u) * 1.4)) * (1 - u) * 0.5,
   );
+}
+
+/** The opacity of {@link glowTexture} from its middle to its rim, as `[distance, opacity]`. */
+const GLOW_FALLOFF = [
+  [0, 1],
+  [0.24, 0.95],
+  [0.42, 0.5],
+  [0.7, 0.12],
+  [1, 0],
+] as const;
+
+/** A light: a hot, wide core, so a small one still reads as a spark, falling off into a soft halo. */
+export function glowTexture(): Texture {
+  return paint('glow', 64, 64, (u, v) => {
+    const distance = Math.hypot(u, v);
+    const next = GLOW_FALLOFF.findIndex(([at]) => at >= distance);
+    if (next < 0) return 0;
+    if (next === 0) return 1;
+    const [near, nearOpacity] = GLOW_FALLOFF[next - 1]!;
+    const [far, farOpacity] = GLOW_FALLOFF[next]!;
+    return nearOpacity + ((farOpacity - nearOpacity) * (distance - near)) / (far - near);
+  });
 }
 
 /** Room (px) a note's texture leaves round the note for its rim. */

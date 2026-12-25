@@ -1,8 +1,8 @@
 import type { LibraryEntry } from '@be-music/player-skin-sdk';
 import { type Container, Graphics } from 'pixi.js';
-import type { PixiSelectFrame } from './types.ts';
+import type { PixiSelectFrame } from '../pixi-kit/index.ts';
 
-/** The marks and icons that tell a select list's bars apart, shared by the built-in Pixi skins. */
+/** The marks and icons that tell a select list's bars apart. */
 
 /** A short tag before a bar's title. */
 export interface SelectEntryMark {

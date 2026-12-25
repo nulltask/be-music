@@ -1,8 +1,9 @@
 import type { BeMusicLaneFrame } from '@be-music/player-skin-sdk';
 import { Container, type Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
+import { ChildPool } from '../pixi-kit/index.ts';
 import { drawHoldEmbers } from './hold-embers.ts';
-import { ChildPool } from './pools.ts';
+import { LANE_LIGHTS } from './style.ts';
 
 const HELD: BeMusicLaneFrame = {
   channel: '11',
@@ -21,7 +22,7 @@ function draw(lanes: readonly BeMusicLaneFrame[], amount: number, nowMs = 2000):
   const layer = new Container();
   const pool = new ChildPool(layer);
   pool.begin();
-  drawHoldEmbers(pool, lanes, nowMs, amount, () => 0x74d8ff);
+  drawHoldEmbers(pool, lanes, nowMs, amount);
   pool.end();
   // The pool parents its sprites to a host container of its own.
   return layer.children.flatMap((host) => host.children).filter((child) => child.visible) as Sprite[];
@@ -37,7 +38,7 @@ describe('drawHoldEmbers', () => {
     const [halo] = draw([HELD], 0);
     expect(halo!.x).toBe(120);
     expect(halo!.y).toBe(398);
-    expect(halo!.tint).toBe(0x74d8ff);
+    expect(halo!.tint).toBe(LANE_LIGHTS.white.glow);
   });
 
   it('keeps the embers inside the note and under its end', () => {

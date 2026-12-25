@@ -112,7 +112,11 @@ describe('resolveQuickPlayOptions', () => {
       'COVER HEIGHT',
     ]);
     const events = ['11', '18', '21', '28'].map((channel) => ({ measure: 0, position: [0, 1], channel, value: '01' }));
-    const double = { ...chart('dp'), chartPath: 'dp.bms', chart: { events, bms: {} } } as unknown as LibraryChart;
+    const double = {
+      ...chart('dp'),
+      chartPath: 'dp.bms',
+      chart: { events, bms: { controlFlow: [] } },
+    } as unknown as LibraryChart;
     expect(resolve({}, double).options.map(({ label }) => label)).toEqual([
       'NOTES 1P',
       'GAUGE',

@@ -5,7 +5,6 @@
 
 import { Container, Graphics, Sprite, type ColorSource } from 'pixi.js';
 import type { BeMusicEffectLevel, LibraryChart } from '@be-music/player-skin-sdk';
-import { glowTexture } from '../pixi-kit/index.ts';
 import { drawReticle, sharedShapeBatch } from './draw.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { resolveTitleLockBox, resolveWarpStarSpeed, type DecideLayout, type LaunchWarpPose } from './launch-warp.ts';
@@ -20,7 +19,17 @@ import {
   type Projected,
   type Vec3,
 } from './space.ts';
-import { SYN_CYAN, SYN_DEEP, SYN_EMBER, SYN_MAGENTA, SYN_MIST, SYN_TEXT_FONT, SYN_VOID, SYN_WHITE } from './style.ts';
+import {
+  SYN_CYAN,
+  SYN_DEEP,
+  SYN_EMBER,
+  SYN_MAGENTA,
+  SYN_MIST,
+  SYN_TEXT_FONT,
+  SYN_VOID,
+  SYN_WHITE,
+  synGlowTexture,
+} from './style.ts';
 
 /** Stars drifting past while browsing, and the denser field the launch warp dashes through. */
 export const STAR_COUNT = 320;
@@ -139,7 +148,7 @@ export class WarpStarField {
   public constructor(travel = 0) {
     this.travel = travel;
     this.view.label = 'synesthesia-decide/space';
-    const glow = glowTexture();
+    const glow = synGlowTexture();
     this.starLayer.blendMode = 'add';
     for (let index = 0; index < WARP_STAR_COUNT; index += 1) {
       const star = new Sprite(glow);

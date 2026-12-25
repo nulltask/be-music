@@ -13,9 +13,9 @@ import {
   type Projected,
   type Vec3,
 } from './space.ts';
-import { SYN_CYAN, SYN_MAGENTA, SYN_WHITE } from './style.ts';
+import { SYN_CYAN, SYN_MAGENTA, SYN_WHITE, synGlowTexture } from './style.ts';
 import { hash01 } from '@be-music/player-skin-sdk';
-import { pointLayerFor, glowTexture } from '../pixi-kit/index.ts';
+import { pointLayerFor } from '../pixi-kit/index.ts';
 
 /**
  * Shared Synesthesia drawing: hairline frames with lock-on corners (a rhythm-shooter targeting reticle) and projected point
@@ -160,7 +160,7 @@ export class ShapeBatch {
    */
   public glow(graphics: Graphics, color: number, alpha: number, cx: number, cy: number, size: number): void {
     if (!this.points || alpha <= 0.004 || size <= 0) return;
-    pointLayerFor(graphics, glowTexture()).point(cx, cy, size, color, Math.min(1, alpha));
+    pointLayerFor(graphics, synGlowTexture()).point(cx, cy, size, color, Math.min(1, alpha));
   }
 
   public line(

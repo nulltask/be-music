@@ -1,8 +1,34 @@
 import type { Container, Graphics } from 'pixi.js';
-import { CLEAR_LAMP_COLORS, folderLampRows, type BeMusicFolderLamps } from '@be-music/player-skin-sdk';
+import {
+  CLEAR_LAMP_COLORS,
+  browseEntryCount,
+  folderLampRows,
+  type BeMusicFolderLamps,
+  type BeMusicSelectFrame,
+} from '@be-music/player-skin-sdk';
 import type { SkinTextOptions } from '../pixi-kit/index.ts';
 import { drawReticle } from './draw.ts';
 import { SYN_DIM, SYN_DISPLAY_FONT, SYN_MIST, SYN_VOID, SYN_WHITE } from './style.ts';
+
+/** The folder under the cursor as the info card shows it: its name, its size, and the player's lamps in it. */
+export interface FocusedFolder {
+  title: string;
+  detail: string;
+  lamps: BeMusicFolderLamps | undefined;
+}
+
+/** The focused folder, or `undefined` on a chart or a course, and on a bar that only says something. */
+export function focusedFolder(
+  frame: Pick<BeMusicSelectFrame, 'entries' | 'selectedIndex' | 'lang' | 'folderLamps'>,
+): FocusedFolder | undefined {
+  const entry = frame.entries[frame.selectedIndex];
+  if (entry?.kind !== 'folder' || entry.folder.kind === 'loading' || entry.folder.kind === 'section') return undefined;
+  return {
+    title: entry.folder.label,
+    detail: browseEntryCount(entry, frame.lang) ?? '',
+    lamps: frame.folderLamps?.(entry.folder),
+  };
+}
 
 /** The panel's height: the space a chart's facts take on the info card. */
 export const FOLDER_LAMP_PANEL_H = 138;

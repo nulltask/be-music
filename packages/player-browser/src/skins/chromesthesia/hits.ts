@@ -9,7 +9,8 @@ import {
   type BeMusicSkinSettingValues,
 } from '@be-music/player-skin-sdk';
 import { Graphics, Texture, type Container, type Sprite } from 'pixi.js';
-import { drawHoldEmbers, type ChildPool, type PixiBombsContext } from '../pixi-kit/index.ts';
+import { type ChildPool, type PixiBombsContext } from '../pixi-kit/index.ts';
+import { drawHoldEmbers } from './hold-embers.ts';
 import { pointColor } from './color.ts';
 import { WELL_MARGIN, type Well } from './layout.ts';
 import { playSpaceFor, stirPlaySpace } from './play-space.ts';
@@ -88,7 +89,7 @@ export function renderChromesthesiaBombs(context: PixiBombsContext): void {
   const space = layer ? playSpaceFor(layer) : undefined;
   if (layer && lanes.length > 0) maskToLanes(layer, lanes, runs, space?.wells);
   if (space) stirPlaySpace(space, bombs, lanes, nowMs, amount);
-  drawHoldEmbers(pool, lanes, nowMs, enabled ? amount : 0, (kind) => LANE_LIGHTS[kind].glow);
+  drawHoldEmbers(pool, lanes, nowMs, enabled ? amount : 0);
   if (!enabled) {
     drawPlainFlashes(pool, bombs);
     return;

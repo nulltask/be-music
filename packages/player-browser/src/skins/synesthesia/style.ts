@@ -1,3 +1,4 @@
+import { Texture } from 'pixi.js';
 import type { HUDTextOptions } from '../pixi-kit/index.ts';
 
 /**
@@ -34,6 +35,37 @@ export function sceneHue(seconds: number, beatPhase = 0): number {
   const drift = 0.075 + 0.025 * Math.sin(seconds * 0.11);
   return drift + 0.015 * (1 - beatPhase) ** 2;
 }
+
+let glowTexture: Texture | undefined;
+
+/**
+ * Soft radial glow sprite (white core falling off to transparent), generated once on a 2D canvas and tinted per use.
+ * Falls back to Pixi's 1x1 white texture where no DOM canvas exists (headless benchmarks).
+ */
+export function synGlowTexture(): Texture {
+  if (glowTexture) return glowTexture;
+  if (typeof document === 'undefined') return Texture.WHITE;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) return Texture.WHITE;
+  const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  // A hot, wide core so small sprites still read as sparks, falling off into a soft halo.
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.24, 'rgba(255,255,255,0.95)');
+  gradient.addColorStop(0.42, 'rgba(255,255,255,0.5)');
+  gradient.addColorStop(0.7, 'rgba(255,255,255,0.12)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+  glowTexture = Texture.from(canvas);
+  return glowTexture;
+}
+
+/** Radius (px) of the visible glow for a sprite of `displaySize` px — the texture fades out well before its edge. */
+export const SYN_GLOW_SIZE = 64;
 
 /** The HUD's small label type: dim, wide Orbitron. */
 export function labelStyle(): HUDTextOptions {
