@@ -11,7 +11,6 @@ export interface ServiceCopy {
   open: string;
   items: readonly Item[];
   screenshotAlt: string;
-  screenshotCaption: string;
 }
 
 export interface IntroductionCopy {
@@ -51,7 +50,6 @@ const ja: IntroductionCopy = {
       open: 'Play を開く',
       screenshotAlt:
         'Be-Music Play のプレイ画面。左にスクラッチと 7 鍵のレーン、中央にスコアグラフ、右に曲名と判定の内訳が並ぶ。',
-      screenshotCaption: '内蔵スキン Synesthesia で、デモ用の譜面をオートプレイした画面です。',
       items: [
         {
           title: 'フォルダや ZIP のまま読み込む',
@@ -84,7 +82,6 @@ const ja: IntroductionCopy = {
       open: 'Scoreboard を開く',
       screenshotAlt:
         'Scoreboard の譜面ごとのランキング。順位、クリアランプ、プレイヤー名、BP、EX スコアとランクが 1 行ずつ並ぶ。',
-      screenshotCaption: 'デモ用のスコアを登録したランキングです。',
       items: [
         {
           title: 'リプレイから採点',
@@ -113,7 +110,6 @@ const ja: IntroductionCopy = {
       open: 'Registry を開く',
       screenshotAlt:
         'Registry の楽曲のページ。曲名の下に、プレイ、ダウンロード、ライブラリへの追加のボタンと、譜面のプレビューがある。',
-      screenshotCaption: 'デモ用の楽曲のページです。プレビューで譜面と音を確かめられます。',
       items: [
         {
           title: 'アップロードする',
@@ -189,7 +185,6 @@ const en: IntroductionCopy = {
       open: 'Open Play',
       screenshotAlt:
         'The Be-Music Play screen: the turntable and seven key lanes on the left, a score graph in the middle, the track title and judge counts on the right.',
-      screenshotCaption: 'A demo chart on auto play in Synesthesia, one of the built-in skins.',
       items: [
         {
           title: 'Load a folder or a ZIP',
@@ -222,7 +217,6 @@ const en: IntroductionCopy = {
       open: 'Open the Scoreboard',
       screenshotAlt:
         "A chart's ranking on the Scoreboard: each row has a position, clear lamp, player, bad and poor count, EX score and rank.",
-      screenshotCaption: 'A ranking with demo scores.',
       items: [
         {
           title: 'Scored from the replay',
@@ -251,7 +245,6 @@ const en: IntroductionCopy = {
       open: 'Open the Registry',
       screenshotAlt:
         "A track's page on the Registry: buttons to play it, download it and add it to a library, above a preview of the chart.",
-      screenshotCaption: 'The page of a demo track. The preview plays the chart with its sound.',
       items: [
         {
           title: 'Upload the files',

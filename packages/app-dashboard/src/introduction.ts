@@ -48,21 +48,18 @@ function serviceHead(input: { id: string; name: string; lead: string; open: stri
 /** A page of a service, in the reader's language and colour scheme. */
 function pageScreenshot(input: { page: 'scoreboard' | 'registry'; locale: Locale; height: number; copy: ServiceCopy }) {
   const image = (scheme: 'light' | 'dark') => IMAGES[`${input.page}-${input.locale}-${scheme}`].path;
-  return html`<figure>
-    <picture>
-      <source srcset=${image('dark')} media="(prefers-color-scheme: dark)" />
-      <img
-        class="block h-auto w-full border"
-        src=${image('light')}
-        width="1460"
-        height=${input.height}
-        loading="lazy"
-        decoding="async"
-        alt=${input.copy.screenshotAlt}
-      />
-    </picture>
-    <figcaption class="text-muted-foreground mt-3 text-sm">${input.copy.screenshotCaption}</figcaption>
-  </figure>`;
+  return html`<picture>
+    <source srcset=${image('dark')} media="(prefers-color-scheme: dark)" />
+    <img
+      class="block h-auto w-full border"
+      src=${image('light')}
+      width="1460"
+      height=${input.height}
+      loading="lazy"
+      decoding="async"
+      alt=${input.copy.screenshotAlt}
+    />
+  </picture>`;
 }
 
 function pageHead(copy: IntroductionCopy, locale: Locale, page: URL) {
@@ -174,21 +171,16 @@ export function renderIntroduction(input: {
               <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="play-heading">
                 ${serviceHead({ id: 'play', name: 'Play', href: links.play, ...copy.services.play })}
                 <div class="lg:pt-1.5">
-                  <figure>
-                    <img
-                      class="block h-auto w-full"
-                      src=${IMAGES.play960.path}
-                      srcset=${`${IMAGES.play960.path} 960w, ${IMAGES.play1920.path} 1920w`}
-                      sizes="(min-width: 64rem) 44.5rem, 100vw"
-                      width="1920"
-                      height="1080"
-                      decoding="async"
-                      alt=${copy.services.play.screenshotAlt}
-                    />
-                    <figcaption class="text-muted-foreground mt-3 text-sm">
-                      ${copy.services.play.screenshotCaption}
-                    </figcaption>
-                  </figure>
+                  <img
+                    class="block h-auto w-full"
+                    src=${IMAGES.play960.path}
+                    srcset=${`${IMAGES.play960.path} 960w, ${IMAGES.play1920.path} 1920w`}
+                    sizes="(min-width: 64rem) 44.5rem, 100vw"
+                    width="1920"
+                    height="1080"
+                    decoding="async"
+                    alt=${copy.services.play.screenshotAlt}
+                  />
                   <dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2 mt-10">
                     ${copy.services.play.items.map(
                       (item) =>
@@ -210,7 +202,7 @@ export function renderIntroduction(input: {
                 })}
                 <div class="lg:pt-1.5">
                   ${pageScreenshot({ page: 'scoreboard', locale: input.locale, height: 820, copy: copy.services.scoreboard })}
-                  <dl class="mt-6 divide-y border-y">
+                  <dl class="mt-4 divide-y border-b">
                     ${copy.services.scoreboard.items.map(
                       (item) =>
                         html`<div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[12rem_1fr]">
@@ -237,7 +229,7 @@ export function renderIntroduction(input: {
                     )}
                   </ol>
                   ${pageScreenshot({ page: 'registry', locale: input.locale, height: 1322, copy: copy.services.registry })}
-                  <p class="mt-6 border-t pt-6 text-sm leading-relaxed">${copy.services.registry.also}</p>
+                  <p class="mt-6 text-sm leading-relaxed">${copy.services.registry.also}</p>
                 </div>
               </section>
 
