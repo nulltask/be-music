@@ -27,7 +27,7 @@ test('plays a mixed BMS/bmson NONSTOP course and refuses LR2 placement', async (
   );
   await player.openFolder('Mixed');
   await player.setOption(['Play options'], 'Auto play', true);
-  await player.key('Enter');
+  await player.startCourse();
   await player.waitFor(
     (state) => state.scene.kind === 'play' && state.play?.title === 'Mixed NONSTOP',
     'mixed NONSTOP play',
@@ -37,7 +37,7 @@ test('plays a mixed BMS/bmson NONSTOP course and refuses LR2 placement', async (
   await player.leaveResult();
   await player.waitFor((state) => state.scene.kind === 'select', 'course selection');
   await player.setOption(['Course'], 'NONSTOP placement', 'lr2');
-  await player.key('Enter');
+  await player.startCourse();
   const refused = await player.waitFor((state) => state.status.includes('bmson'), 'LR2 placement refusal');
   expect(refused.scene.kind).toBe('select');
 });
