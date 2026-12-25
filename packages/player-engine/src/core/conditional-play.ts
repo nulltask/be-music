@@ -204,6 +204,19 @@ export function isConditionalBlockAhead(
   return index >= cursor && conditional.selections[index] === undefined;
 }
 
+/** Whether a block still ahead of a judge at `cursor` decides if `note` is in play. */
+export function awaitsConditionalBlock(
+  conditional: Pick<ConditionalPlay, 'blocks' | 'selections'> | undefined,
+  cursor: number,
+  note: Pick<TimedPlayableNote | TimedLandmineNote, 'event' | 'seconds'>,
+): boolean {
+  const index = note.event.conditional?.block;
+  if (conditional === undefined || index === undefined || !isConditionalBlockAhead(conditional, cursor, index))
+    return false;
+  const block = conditional.blocks[index];
+  return block !== undefined && note.seconds >= block.seconds;
+}
+
 /** What switching a block's notes does to the judge's own bookkeeping. */
 export interface ConditionalSwitchHooks {
   /** A note of the branch taken comes into play: it was judged and is not anymore. */

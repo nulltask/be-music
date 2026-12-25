@@ -13,8 +13,7 @@ import {
   isSingleJudgmentLongNoteMode,
 } from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import { selectAnyKeyLane, type AnyKeyCandidate } from './any-key.ts';
-import { isConditionalBlockAhead } from './conditional-play.ts';
+import { awaitsConditionalBlock } from './conditional-play.ts';
 import {
   isLongPlayableNote,
   judgeDeltaUs,
@@ -90,7 +89,7 @@ function isBeyondScanReach(note: TimedPlayableNote, inputTimeUs: number, reachSe
  * scan radius but outside its own windows is not visited, nor an LR2 long-note head a late press would BAD.
  * `awaited` visits the notes a `#CONDITIONAL` block ahead can still bring into play instead.
  */
-function forEachReachableNote(
+export function forEachReachableNote(
   state: JudgeCoreState,
   nowSec: number,
   accepts: (channel: string) => boolean,
@@ -136,13 +135,9 @@ function forEachReachableNote(
 
 /** Whether `note` is off the lane only until a `#CONDITIONAL` block still ahead takes its branch. */
 function awaitsBranch(state: JudgeCoreState, note: TimedPlayableNote): boolean {
-  if (note.conditionalHidden !== true) return false;
-  const { conditional } = state.config;
-  const index = note.event.conditional?.block;
-  if (conditional === undefined || index === undefined) return false;
-  if (!isConditionalBlockAhead(conditional, state.conditionalCursor, index)) return false;
-  const block = conditional.blocks[index];
-  return block !== undefined && note.seconds >= block.seconds;
+  return (
+    note.conditionalHidden === true && awaitsConditionalBlock(state.config.conditional, state.conditionalCursor, note)
+  );
 }
 
 /** A note a press resolves against, with its ruleset judgment and, for a judged FREE ZONE's inner note, its zone. */
@@ -232,35 +227,6 @@ function waitsForBranch(
   return awaitedUs < selectedUs
     ? !preferJudgeCandidate(ruleset.selection, awaited.selection, selected.selection, inputTimeUs)
     : preferJudgeCandidate(ruleset.selection, selected.selection, awaited.selection, inputTimeUs);
-}
-
-/**
- * The lanes an ANY KEY press on `channels` at chart second `nowSec` goes to (#751): the lane of the nearest unjudged
- * note it reaches on any lane but an auto-played one or one whose long note is still held ({@link selectAnyKeyLane}),
- * or the keys' own lanes when it reaches none. With no note in play to take, the notes a `#CONDITIONAL` block ahead can
- * still bring into play count too, and the press waits for the block on that lane. Reads the state only.
- */
-export function resolveAnyKeyPressChannels(
-  state: JudgeCoreState,
-  channels: ReadonlySet<string>,
-  nowSec: number,
-): ReadonlySet<string> {
-  const { config } = state;
-  const autoChannels = config.autoScratch ? (config.autoScratchChannels ?? config.scratchChannels) : undefined;
-  const nearestLane = (awaited: boolean): string | undefined => {
-    const candidates: AnyKeyCandidate[] = [];
-    forEachReachableNote(
-      state,
-      toJudgeClock(config, nowSec),
-      (channel) => !state.activeLongNotes.has(channel) && autoChannels?.has(channel) !== true,
-      (note, selection) =>
-        candidates.push({ channel: note.channel, noteTimeUs: selection.noteTimeUs, dmUs: selection.dmUs }),
-      awaited,
-    );
-    return selectAnyKeyLane(candidates);
-  };
-  const lane = nearestLane(false) ?? (config.conditional === undefined ? undefined : nearestLane(true));
-  return lane === undefined ? channels : new Set([lane]);
 }
 
 /**
@@ -354,63 +320,121 @@ export function hasPressCandidate(state: JudgeCoreState, channels: ReadonlySet<s
 
 const NO_CHANNELS: readonly string[] = [];
 
-/**
- * A press on `candidateChannels`. `recordedChannels` are the lanes the replay records for it: the keys' own lanes, which
- * differ from the lanes judged only when ANY KEY routed the press. `tokens` are the keys the lanes are held by (the
- * source's key, when there is one). `source` is the physical input the press came from (`input-source.ts`): a scratch
- * long note remembers the source that hit its head. `spin` is the way a scratch press turned the turntable, for
- * display, and `code` the physical input the replay records.
- */
-export function handleLanePress(
-  state: JudgeCoreState,
-  candidateChannels: ReadonlySet<string>,
-  tokens: readonly string[],
-  nowMs: number,
-  nowSec: number,
-  emit: JudgeCoreEffectSink,
-  recordedChannels: ReadonlySet<string> = candidateChannels,
-  source?: InputSource,
-  spin?: ScratchSpin,
-  code?: string,
-): void {
-  const { config } = state;
-  // Replay press event — recorded BEFORE any judging so the log stays a raw input replay.
+/** A press as its driver hands it over. */
+export interface LanePressInput {
+  /** The lanes pressed. */
+  readonly channels: ReadonlySet<string>;
+  /**
+   * The lanes the replay records: the keys' own lanes, which differ from the lanes judged only when ANY KEY routed the
+   * press.
+   */
+  readonly recordedChannels: ReadonlySet<string>;
+  /** The keys the lanes are held by (the source's key, when there is one). */
+  readonly tokens: readonly string[];
+  readonly nowMs: number;
+  readonly nowSec: number;
+  /**
+   * The physical input the press came from (`input-source.ts`): a scratch long note remembers the source that hit its
+   * head.
+   */
+  readonly source?: InputSource;
+  /** The way a scratch press turned the turntable, for display. */
+  readonly spin?: ScratchSpin;
+  /** The physical input the replay records. */
+  readonly code?: string;
+  /** The press waited for a `#CONDITIONAL` block: it is recorded, and its lane sounded, already. */
+  readonly waited?: WaitedPress;
+}
+
+/** What happened with a press before the `#CONDITIONAL` block it waited for. */
+export interface WaitedPress {
+  /** The note its lane sounded. */
+  readonly sounded: TimedPlayableNote | undefined;
+}
+
+/** Records a press before any judging, so the replay stays a raw input log. */
+export function recordLanePress(input: LanePressInput, emit: JudgeCoreEffectSink): void {
   emit({
     kind: 'record-input',
     action: 'down',
-    seconds: nowSec,
-    source,
-    channels: recordedChannels,
-    ...(spin !== undefined ? { spin } : {}),
-    ...(code !== undefined ? { code } : {}),
+    seconds: input.nowSec,
+    source: input.source,
+    channels: input.recordedChannels,
+    ...(input.spin !== undefined ? { spin: input.spin } : {}),
+    ...(input.code !== undefined ? { code: input.code } : {}),
   });
+}
 
-  for (const mappedChannel of candidateChannels) {
-    emit({ kind: 'ui', command: { kind: 'flash-lane', channel: mappedChannel } });
+/** A press on `input.channels`. */
+export function handleLanePress(state: JudgeCoreState, input: LanePressInput, emit: JudgeCoreEffectSink): void {
+  const { config } = state;
+  const { channels, nowMs, nowSec, source, waited } = input;
+  if (waited === undefined) recordLanePress(input, emit);
+
+  for (const channel of channels) {
+    emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
   }
 
   // Record the press before settling any crossings. LR2 also accepts an early GREAT press, the Be-Music AC
   // extension accepts a press on either side within PGREAT, and beatoraja only checks the held key at crossing.
   // A ruleset's own detonation never consumes the press, so regular note judgment still runs.
-  for (const channel of candidateChannels) {
-    recordLaneDown(laneHoldHistory(state, channel), tokens, nowMs);
+  for (const channel of channels) {
+    recordLaneDown(laneHoldHistory(state, channel), input.tokens, nowMs);
   }
   processLandminePassage(state, nowSec, nowMs, emit);
-  // Under KaleidBeat's STRICTMINE a mine or potion ahead takes the press of its lane.
-  const absorbedChannels = detonateLandminesOnPress(state, candidateChannels, nowSec, emit);
   // A key going down on a lane with a passing Hell Charge note makes it gain.
-  for (const channel of candidateChannels) {
+  for (const channel of channels) {
     setHCNGaining(state, channel, toJudgeUs(nowSec), emit);
   }
 
   // Past an LR2 negative-BPM reversal the press is judged on the mirrored clock (#134; see `toJudgeClock`): note
   // selection, timing deltas, windows, the lane keysound and the empty-POOR reach all read `judgeSec`, while the
   // judgments, logs, gauge history and UI cues keep the true `nowSec`.
-  judgeLanePress(
+  takeLanePress(
     state,
-    { channels: candidateChannels, absorbedChannels, judgeSec: toJudgeClock(config, nowSec), nowSec, source },
+    {
+      channels,
+      absorbedChannels: undefined,
+      judgeSec: toJudgeClock(config, nowSec),
+      nowSec,
+      source,
+      ...(waited !== undefined ? { waited } : {}),
+    },
     emit,
   );
+}
+
+/** Gives a press to the mines and potions of its lanes, then to their notes. */
+function takeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCoreEffectSink): void {
+  if (state.config.ruleset.strictMine === true) {
+    // An item takes the press or leaves it to a note, so what is ahead on the lane has to be decided first.
+    const landmines = isLaneWaiting(state, press.channels)
+      ? undefined
+      : detonateLandminesOnPress(state, press.channels, press.nowSec, emit);
+    if (landmines === undefined || landmines.undecided === true) {
+      waitForBranch(state, press, emit, takeLanePress);
+      return;
+    }
+    judgeLanePress(state, { ...press, absorbedChannels: landmines.absorbed }, emit);
+    return;
+  }
+  detonateDecidedLandmines(state, press.channels, press.nowSec, emit);
+  judgeLanePress(state, press, emit);
+}
+
+/** Sets off the mines a press at `nowSec` reaches, each once it is known to be in play. The press judges its notes anyway. */
+function detonateDecidedLandmines(
+  state: JudgeCoreState,
+  pressed: ReadonlySet<string>,
+  nowSec: number,
+  emit: JudgeCoreEffectSink,
+): void {
+  if (detonateLandminesOnPress(state, pressed, nowSec, emit).undecided !== true) return;
+  const channels = new Set(pressed);
+  state.waitingInputs.push({
+    channels: new Set(),
+    judge: (sink) => detonateDecidedLandmines(state, channels, nowSec, sink),
+  });
 }
 
 /** What a press is judged by, once its lanes are down and the mines are settled. */
@@ -424,7 +448,7 @@ interface LanePress {
   /** The press is also part of a long note's sustain on another of its lanes. */
   readonly pressesLongNote?: boolean;
   /** The press waited for a `#CONDITIONAL` block, and what its lane sounded when it happened. */
-  readonly waited?: { readonly sounded: TimedPlayableNote | undefined };
+  readonly waited?: WaitedPress;
 }
 
 /** Judges a press on the long notes and notes of its lanes, or leaves it waiting for a `#CONDITIONAL` block. */
@@ -528,13 +552,23 @@ function judgeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCore
 /** Whether an input on one of `channels` is waiting for a `#CONDITIONAL` block. */
 function isLaneWaiting(state: JudgeCoreState, channels: ReadonlySet<string>): boolean {
   for (const waiting of state.waitingInputs) {
+    // An ANY KEY press is on no lane until it is routed.
+    if (waiting.keys !== undefined) continue;
     for (const channel of channels) if (waiting.channels.has(channel)) return true;
   }
   return false;
 }
 
-/** Leaves `press` waiting for the next `#CONDITIONAL` block. Its lane sounds as it happens, as for any press. */
-function waitForBranch(state: JudgeCoreState, press: LanePress, emit: JudgeCoreEffectSink): void {
+/**
+ * Leaves `press` waiting for the next `#CONDITIONAL` block, to go on with `resume` then. Its lane sounds as it happens,
+ * as for any press.
+ */
+function waitForBranch(
+  state: JudgeCoreState,
+  press: LanePress,
+  emit: JudgeCoreEffectSink,
+  resume: typeof judgeLanePress = judgeLanePress,
+): void {
   // The driver may reuse the set it handed over.
   const channels = new Set(press.channels);
   const waited = press.waited ?? { sounded: playLaneSound(state, channels, press.judgeSec, press.nowSec, emit) };
@@ -542,13 +576,13 @@ function waitForBranch(state: JudgeCoreState, press: LanePress, emit: JudgeCoreE
     channels,
     judge: (sink) => {
       for (const channel of channels) state.heldChannels.add(channel);
-      judgeLanePress(state, { ...press, channels, waited }, sink);
+      resume(state, { ...press, channels, waited }, sink);
     },
   });
 }
 
 /** Plays the lane keysound of a press that judges no note, and returns the note it is the sound of. */
-function playLaneSound(
+export function playLaneSound(
   state: JudgeCoreState,
   judgedChannels: ReadonlySet<string>,
   judgeSec: number,

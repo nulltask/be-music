@@ -6,7 +6,7 @@ import { AnyKeyRoutes, anyKeyRouteKeys, preferAnyKeyCandidate, selectAnyKeyLane 
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
 import {
   createJudgeCoreState,
-  resolveAnyKeyPressChannels,
+  resolveAnyKeyPressRoute,
   stepJudgeCore,
   type JudgeCoreEffect,
   type JudgeCoreState,
@@ -167,7 +167,7 @@ describe('ANY KEY in the judge core', () => {
 
   test('skips auto-played lanes and falls back to the key’s own lane with nothing in reach', () => {
     const state = createCore({ autoScratch: true });
-    expect(resolveAnyKeyPressChannels(state, new Set(['11']), 3)).toEqual(new Set(['11']));
-    expect(resolveAnyKeyPressChannels(state, new Set(['11']), 1.49)).toEqual(new Set(['14']));
+    expect(resolveAnyKeyPressRoute(state, new Set(['11']), 3).channels).toEqual(new Set(['11']));
+    expect(resolveAnyKeyPressRoute(state, new Set(['11']), 1.49).channels).toEqual(new Set(['14']));
   });
 });

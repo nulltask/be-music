@@ -5,7 +5,8 @@ import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
 import { advanceJudgeState, finishJudgeState, nextTimedJudgmentUs } from './judge-core-advance.ts';
 import { markScorableJudged, markLandmineJudged, markInvisibleJudged } from './judge-core-score.ts';
-import { handleLanePress, handleLaneRelease, resolveAnyKeyPressChannels } from './judge-core-press.ts';
+import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
+import { handleLanePress, handleLaneRelease, type LanePressInput } from './judge-core-press.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys } from './any-key.ts';
 import {
   createInputSourceLookup,
@@ -51,7 +52,8 @@ export {
   toJudgeClock,
 } from './judge-core-score.ts';
 export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge-core-advance.ts';
-export { hasPressCandidate, resolveAnyKeyPressChannels } from './judge-core-press.ts';
+export { resolveAnyKeyPressRoute } from './judge-core-any-key.ts';
+export { hasPressCandidate } from './judge-core-press.ts';
 
 function countUnjudged(notes: readonly { judged?: boolean }[]): number {
   let count = 0;
@@ -145,27 +147,24 @@ export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, e
     case 'advance':
       advanceJudgeState(state, input.nowSec, input.nowMs, emit);
       return;
-    case 'press':
+    case 'press': {
       advanceJudgeConditionalBlocks(state, input.nowSec, emit);
       if (input.spin !== undefined)
         emit({ kind: 'ui', command: { kind: 'scratch-spin', channels: [...input.channels], spin: input.spin } });
-      if (state.config.anyKey === true) {
-        pressAnyKey(state, input, emit);
-        return;
-      }
-      handleLanePress(
-        state,
-        input.channels,
-        inputKeys(input.tokens, input.source),
-        input.nowMs,
-        input.nowSec,
-        emit,
-        input.channels,
-        input.source,
-        input.spin,
-        input.code,
-      );
+      const press: LanePressInput = {
+        channels: input.channels,
+        recordedChannels: input.channels,
+        tokens: inputKeys(input.tokens, input.source),
+        nowMs: input.nowMs,
+        nowSec: input.nowSec,
+        ...(input.source !== undefined ? { source: input.source } : {}),
+        ...(input.spin !== undefined ? { spin: input.spin } : {}),
+        ...(input.code !== undefined ? { code: input.code } : {}),
+      };
+      if (state.config.anyKey === true) pressAnyKey(state, press, emit);
+      else handleLanePress(state, press, emit);
       return;
+    }
     case 'hold':
       holdLanes(
         state,
@@ -179,13 +178,7 @@ export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, e
     case 'release': {
       const keyed = { ...input, tokens: inputKeys(input.tokens, input.source) };
       if (state.config.anyKey === true) {
-        const keys = anyKeyRouteKeys(keyed.tokens, input.channels);
-        handleLaneRelease(
-          state,
-          { ...keyed, channels: state.anyKeyRoutes.release(keys, input.channels) },
-          emit,
-          input.channels,
-        );
+        releaseAnyKey(state, keyed, emit);
         return;
       }
       handleLaneRelease(state, keyed, emit);
@@ -210,35 +203,6 @@ function holdLanes(
       emit({ kind: 'ui', command: { kind: 'press-lane', channel } });
     }
   }
-}
-
-/**
- * An ANY KEY press (#751): routed to the lane of the nearest note in reach (`resolveAnyKeyPressChannels`), which its keys
- * then hold down until they come up. The key's own `hold` may arrive before the press (a replay) or after it (live
- * input), so the press holds the routed lane itself and a `hold` holds only lanes its keys were already routed to. The
- * replay records the keys' own lanes, so a simulation routes the press again.
- */
-function pressAnyKey(
-  state: JudgeCoreState,
-  input: Extract<JudgeCoreInput, { kind: 'press' }>,
-  emit: JudgeCoreEffectSink,
-): void {
-  const lanes = resolveAnyKeyPressChannels(state, input.channels, input.nowSec);
-  const keys = inputKeys(input.tokens, input.source);
-  state.anyKeyRoutes.route(anyKeyRouteKeys(keys, input.channels), lanes);
-  holdLanes(state, lanes, false, emit);
-  handleLanePress(
-    state,
-    lanes,
-    keys,
-    input.nowMs,
-    input.nowSec,
-    emit,
-    input.channels,
-    input.source,
-    input.spin,
-    input.code,
-  );
 }
 
 /** {@link runJudgeCoreStep} collecting the effects into an array — `step(state, input) → effects`. */
