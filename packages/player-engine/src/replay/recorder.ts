@@ -158,8 +158,9 @@ export interface ReplayRecorderPlaySettings {
  * the MD5 of the same bytes, the key LR2 and LR2IR use.
  * `sourceChart` is the chart as loaded, before `#RANDOM` / `#SWITCH` resolution and before any lane option; hosts that
  * resolve control flow or rewrite lanes on the chart themselves pass it so the fingerprints describe the chart, not
- * their working copy. Without it the engine uses the chart it was given. `recorder` identifies the host application;
- * the engine version is added by the recorder itself.
+ * their working copy. Without it the engine uses the chart it was given. `chartPath` is that chart's path as the host
+ * fingerprints it: the fingerprints read the lane mode and nanasi's foot pedal from it, and nothing else does.
+ * `recorder` identifies the host application; the engine version is added by the recorder itself.
  */
 export type ReplayRecordingOptions = Pick<
   ReplayRecorderPlaySettings,
@@ -168,6 +169,7 @@ export type ReplayRecordingOptions = Pick<
   chartSHA256?: string;
   chartMD5?: string;
   sourceChart?: BeMusicJSON;
+  chartPath?: string;
   recorder?: Omit<ReplayRecorderInfo, 'engine'>;
   /** Record each input source's device name (`ReplayRecorderOptions.includeDeviceNames`). Off by default. */
   includeDeviceNames?: boolean;
@@ -184,6 +186,11 @@ export interface ReplayRecorderOptions {
   chartSHA256?: string;
   /** MD5 (lowercase hex) of the source chart file bytes, when the host computed one. */
   chartMD5?: string;
+  /**
+   * The source chart's path (`ReplayRecordingOptions.chartPath`), the fingerprints' lane-mode and pedal input. Without
+   * it the recorder goes by {@link laneModeExtension} and the lane mode played.
+   */
+  chartPath?: string;
   /**
    * The chart file's extension (`PlayerOptions.laneModeExtension`), the fingerprint's lane-mode input. Without it the
    * recorder infers `.pms` from a 9 KEY lane mode.
@@ -741,8 +748,8 @@ function buildReplayChart(
 }
 
 /**
- * Chart and play fingerprints (`bmfp0:…`) of the play. Their lane-mode input is the chart's extension, which the
- * engine passes as `laneModeExtension`; without it, a 9 KEY play stands in for `.pms` (it is 9 KEY exactly when the
+ * Chart and play fingerprints (`bmfp0:…`) of the play. Their lane-mode input is the source chart's path, or its
+ * extension, which the engine passes as `laneModeExtension`; without either, a 9 KEY play stands in for `.pms` (it is 9 KEY exactly when the
  * chart is `.pms` or its content says so).
  *
  * The source chart rebuilds both whatever the host did to its working copy (a DP flip baked into the chart JSON, the
@@ -756,9 +763,10 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
   playFingerprint?: string;
 } {
   const chartPath =
-    options.chart.laneDisplayMode === 'FOOTPEDAL'
+    options.chartPath ??
+    (options.chart.laneDisplayMode === 'FOOTPEDAL'
       ? 'pedal.bms'
-      : (options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined));
+      : (options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined)));
   const draws = options.play.randomDraws ?? [];
   const source = options.sourceChart;
   const played = source !== undefined ? tryResolveSource(source, draws) : undefined;
