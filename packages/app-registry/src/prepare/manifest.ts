@@ -224,7 +224,7 @@ export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' |
       ? {}
       : {
           durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
-          noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v0' },
+          noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v1' },
         }),
   };
 }

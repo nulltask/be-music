@@ -11,6 +11,7 @@ import {
   MAX_CHART_BYTES,
   MAX_CHARTS,
   MAX_SCAN_CHART_BYTES,
+  chartModeOf,
   chartStatsOf,
 } from './analyze.ts';
 
@@ -54,6 +55,37 @@ describe('chartStatsOf', () => {
   test('reports a chart of one tempo with that tempo at both ends', () => {
     const stats = chartStatsOf(parseBMSBytes(encode(SEVEN_KEY)), 'song/7key.bme')!;
     expect([stats.bpmMin, stats.bpmMax, stats.notes]).toEqual([150, 150, 4]);
+  });
+
+  test('measures the #DEFAULT branches of #CONDITIONAL blocks, and nothing a #RANDOM draw decides', () => {
+    const plain = ['#BPM 240', '#WAV01 a.wav', '#00111:01010101', '#00211:01010101'];
+    const block = [
+      '#CONDITIONAL 4',
+      '#WHEN MISS>=1',
+      '#00411:01010101',
+      '#DEFAULT',
+      '#00418:0101',
+      '#00951:01000001',
+      '#ENDCONDITIONAL',
+    ];
+    const text = [...plain, ...block].join('\n');
+    const chart = parseBMSBytes(encode(text));
+    const stats = chartStatsOf(chart, 'a.bms')!;
+    expect(stats.notes).toBe(11);
+    expect(stats.durationSeconds).toBeCloseTo(9.75, 6);
+    expect(chartModeOf(chart, 'a.bms')).toBe('7');
+
+    const file = chartFile('a.bms', text);
+    const report = analyzeDraftFiles({
+      generation: 1,
+      files: [file.file],
+      chartBytes: new Map([[file.file.path, file.bytes]]),
+    });
+    expect(report.charts[0]).toMatchObject({ mode: '7', stats, features: ['random', 'long-notes'] });
+
+    const drawn = parseBMSBytes(encode([...plain, '#RANDOM 1', '#IF 1', ...block, '#ENDIF', '#ENDRANDOM'].join('\n')));
+    expect(chartStatsOf(drawn, 'a.bms')).toMatchObject({ notes: 8, durationSeconds: 2.75 });
+    expect(chartModeOf(drawn, 'a.bms')).toBe('5');
   });
 });
 
