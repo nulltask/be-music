@@ -206,7 +206,7 @@ flowchart TD
 - A scratch press from the zone's start until a note at its end could no longer be pressed (the end plus the ruleset's late BAD reach) marks the zone as pressed. So does a press that hits one of its inner notes from outside that span.
 - The ruleset picks the note a press hits among the lane's notes and the inner notes together. An inner note hit GOOD or better counts towards the zone; one hit BAD is used up without counting.
 - Inside the zone, a press that reaches no note charges no empty POOR, and a press that would be a BAD on a tap that is not an inner note is not judged and leaves that tap in place. Any other judgment on a note outside the inner notes is applied as usual.
-- The zone is judged once its end has passed and every inner note has been hit or can no longer be pressed, and no later than the end plus the late BAD reach.
+- The zone is judged once its end has passed and every inner note has been hit or can no longer be pressed, and no later than the end plus the late BAD reach. After its end a zone therefore takes a press only while an inner note is still pending; once it has been judged, the lane is judged as if the zone were not there.
 - Full AUTO judges the zone a PGREAT at its end. On an AUTO SCRATCH lane the zone is played and counted as that ruleset counts AUTO SCRATCH notes, and the inner notes only sound.
 - Lane options, DP FLIP and BATTLE move the column and the scratch lane with their sides; a tap that a lane option moved off the scratch lane is judged on its own again.
 

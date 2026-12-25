@@ -259,13 +259,17 @@ describe('judge core', () => {
     expect(state.activeLongNotes.size).toBe(0);
   });
 
-  test.each(['beatoraja', '____'] as const)('%s does not reuse a BAD press', (ruleset) => {
+  test.each([
+    ['beatoraja', 100],
+    ['____', 150],
+  ] as const)('%s does not reuse a BAD press', (ruleset, lateMs) => {
+    // The offset is a BAD under the ruleset, and the next tap lies right under the press.
     const json = chart([
       { measure: 1, channel: '11', position: [0, 1000], value: '01' },
-      { measure: 1, channel: '11', position: [150, 1000], value: '02' },
+      { measure: 1, channel: '11', position: [lateMs, 1000], value: '02' },
     ]);
     const state = createCore(json, ruleset);
-    stepJudgeCore(state, press(1.15, '11'));
+    stepJudgeCore(state, press(1 + lateMs / 1000, '11'));
     expect(state.config.scorableNotes.filter((note) => note.judged)).toHaveLength(1);
     expect(state.summary.bad + state.summary.perfect).toBe(1);
   });
@@ -403,8 +407,9 @@ describe('judge core', () => {
           cursor += 1;
           const channels = new Set(['12']);
           if (action === 'down') {
-            runJudgeCoreStep(state, { kind: 'hold', channels }, sink);
+            // The manual strategy sends a key's press, then the hold.
             runJudgeCoreStep(state, { kind: 'press', channels, tokens, nowSec: ms / 1000, nowMs: ms }, sink);
+            runJudgeCoreStep(state, { kind: 'hold', channels }, sink);
           } else {
             // A release is drained at the frame; the replay keeps its own instant.
             const release = { kind: 'release', channels, tokens, nowSec: frameMs / 1000, nowMs: frameMs } as const;

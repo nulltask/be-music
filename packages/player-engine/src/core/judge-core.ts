@@ -2,7 +2,12 @@ import { createJudgedZoneStates } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
-import { advanceJudgeState, finishJudgeState, nextTimedJudgmentUs } from './judge-core-advance.ts';
+import {
+  advanceJudgeState,
+  advanceJudgeStateThrough,
+  finishJudgeState,
+  nextTimedJudgmentUs,
+} from './judge-core-advance.ts';
 import { markScorableJudged, markLandmineJudged, markInvisibleJudged } from './judge-core-score.ts';
 import { handleLanePress, handleLaneRelease, resolveAnyKeyPressChannels } from './judge-core-press.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys } from './any-key.ts';
@@ -136,13 +141,24 @@ function inputKeys(tokens: readonly string[] | undefined, source: InputSource | 
   return source === undefined ? (tokens ?? []) : [inputSourceKey(source)];
 }
 
+/**
+ * Settles the timed judgments due before a key event at `atSec`, which come first in time: a live play drains the event
+ * after its last `advance`, so a miss, a tick or a FREE ZONE's end can lie between the two. A replay has already
+ * advanced to the event, and an event stamped before the last `advance` finds them settled.
+ */
+function settleBeforeInput(state: JudgeCoreState, atSec: number, emit: JudgeCoreEffectSink): void {
+  if (atSec <= state.advancedThroughSeconds) return;
+  advanceJudgeStateThrough(state, atSec, atSec * state.config.judgeMsPerChartSecond, emit);
+}
+
 /** Applies one input to the state, delivering the effects to `emit` in the order they happen. */
 export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, emit: JudgeCoreEffectSink): void {
   switch (input.kind) {
     case 'advance':
-      advanceJudgeState(state, input.nowSec, input.nowMs, emit);
+      advanceJudgeStateThrough(state, input.nowSec, input.nowMs, emit);
       return;
     case 'press':
+      settleBeforeInput(state, input.nowSec, emit);
       if (input.spin !== undefined)
         emit({ kind: 'ui', command: { kind: 'scratch-spin', channels: [...input.channels], spin: input.spin } });
       if (state.config.anyKey === true) {
@@ -173,6 +189,7 @@ export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, e
       );
       return;
     case 'release': {
+      settleBeforeInput(state, input.recordSec, emit);
       const keyed = { ...input, tokens: inputKeys(input.tokens, input.source) };
       if (state.config.anyKey === true) {
         const keys = anyKeyRouteKeys(keyed.tokens, input.channels);
