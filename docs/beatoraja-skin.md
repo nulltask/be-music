@@ -197,7 +197,10 @@ skin parser.
 
 The play and result number tables share one score table (`resolveBeatorajaScoreNumber`): the score and its rates, the
 combo, the judgment counts and their early / late split, the gauge and the chart TOTAL. The play adds the hi-speed, the
-lane covers, the white and green numbers (`resolveWhiteNumber`), the BPM at the playhead, time and the clock; the result
+lane covers, the white and green numbers (`resolveWhiteNumber`), the BPM at the playhead, time and the clock. As in
+beatoraja, only the current white and green numbers (312 / 313) follow the `#SCROLL` and `#SPEED` in effect, after the
+play's scroll modifier, and they read 0 while `#SCROLL` is zero or negative; the variants (1312-1327) use the BPM and
+the hi-speed alone ([§2.10](./format-compat-bms.md#210-scroll-and-speed)). The result
 adds the timing mean and deviation and reads every number it does not cover as 0. The select screen does not use the
 score table: it reads the focused chart's facts, 0 for the play's main live numbers (the score, EX score, rate, combos,
 gauge and judgment counts), and nothing for the rest. The decide screen does not use the score table: it reads the chart's

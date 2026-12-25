@@ -36,6 +36,8 @@ import {
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
 } from '@be-music/skin-beatoraja';
+import { prepareChart } from '../../session/play/play-chart.ts';
+import { PlaySession } from '../../session/play/play-session.ts';
 import { playViewEventFromMoment } from '../../session/play/play-view-events.ts';
 import type { PlayViewEvent } from '../types.ts';
 import {
@@ -44,6 +46,7 @@ import {
   type BeatorajaPlayEngineInput,
   type BeatorajaPlaySummaryInput,
 } from './play-bridge.ts';
+import { resolveBeatorajaPlayScroll } from './play/scroll-placement.ts';
 
 /** No covers on 1P, as a beatoraja play starts. */
 const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 };
@@ -1509,7 +1512,8 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
     const white = harness.bridge.resolveNumberValue(312);
     const green = harness.bridge.resolveNumberValue(313);
     expect(white).toBe(1846);
-    expect(green).toBe(Math.round((1846 * 3) / 5));
+    // `getCurrentDuration() * 3 / 5` on Java ints: 1107.6 drops its fraction.
+    expect(green).toBe(1107);
   });
 
   it("returns 0 when the chart's BPM is 0 / missing (defensive guard)", () => {
@@ -1816,5 +1820,68 @@ describe('BeatorajaPlayBridge — scroll REMOVE', () => {
     harness.advance(500);
     harness.frame({ currentSeconds: 3, currentBeat: 6 });
     expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(500);
+  });
+});
+
+describe('BeatorajaPlayBridge — white and green numbers on a chart that scrolls', () => {
+  // 120 BPM, a measure every two seconds: SCROLL 0.5, 0, -1 and 0.5 again, then SPEED from 1 at 8 s to 2 at 10 s.
+  const chart = parseBMS(
+    [
+      '#BPM 120',
+      '#SCROLL01 0.5',
+      '#SCROLL02 0',
+      '#SCROLL03 -1',
+      '#SPEED01 1',
+      '#SPEED02 2',
+      '#00111:01',
+      '#001SC:01',
+      '#002SC:02',
+      '#003SC:03',
+      '#004SC:01',
+      '#004SP:01',
+      '#005SP:02',
+      '#00611:01',
+    ].join('\n'),
+  );
+  const { DURATION, DURATION_GREEN, DURATION_LANECOVER_ON } = BEATORAJA_NUM;
+  const whiteNumbers = (
+    options: ConstructorParameters<typeof PlaySession>[0],
+    scrollOptions: { readonly ignoreSpeed?: boolean } = {},
+  ) => {
+    const play = new PlaySession({ judgeRuleset: 'beatoraja', ...options });
+    play.chart = {
+      id: 'scroll',
+      sourceId: 'scroll',
+      sourceLabel: 'Scroll',
+      sourceKind: 'directory',
+      chartPath: 'scroll.bms',
+      directoryLabel: '',
+      fileLabel: 'scroll.bms',
+      title: 'Scroll',
+      totalNotes: 2,
+      chart,
+    };
+    prepareChart(play, play.chart);
+    const harness = createHarness({ chart, scroll: resolveBeatorajaPlayScroll(chart, play, scrollOptions) });
+    return [1, 3, 5, 7, 9, 11].map((currentSeconds) => {
+      harness.frame({ currentSeconds, currentBeat: currentSeconds * 2 });
+      const white = harness.bridge.resolveNumberValue(DURATION)!;
+      expect(harness.bridge.resolveNumberValue(DURATION_GREEN)).toBe(Math.trunc((white * 3) / 5));
+      expect(harness.bridge.resolveNumberValue(DURATION_LANECOVER_ON)).toBe(1000);
+      return white;
+    });
+  };
+
+  it('follows the SCROLL and SPEED in effect, 0 while the chart stands still or runs backwards', () => {
+    // A lane of four beats at hi-speed 2 is 1000 ms.
+    expect(whiteNumbers({})).toEqual([1000, 2000, 0, 0, 1333, 1000]);
+  });
+
+  it('drops the SCROLL that scroll REMOVE removes, and keeps the SPEED as beatoraja does', () => {
+    expect(whiteNumbers({ scrollModifier: 'REMOVE' })).toEqual([1000, 1000, 1000, 1000, 667, 500]);
+  });
+
+  it('leaves SPEED out while Visual CONSTANT draws the lane', () => {
+    expect(whiteNumbers({}, { ignoreSpeed: true })).toEqual([1000, 2000, 0, 0, 2000, 2000]);
   });
 });
