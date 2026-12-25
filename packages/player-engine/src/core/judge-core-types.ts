@@ -173,8 +173,16 @@ export interface JudgeCoreState {
   readonly laneHolds: Map<string, LaneHoldHistory>;
   /** ANY KEY: the lane each pressed key was routed to (empty without {@link JudgeCoreConfig.anyKey}). */
   readonly anyKeyRoutes: AnyKeyRoutes;
-  /** The latest instant (true clock, seconds) the timed judgments were advanced to — an ESC abort stops there. */
+  /**
+   * The instant (true clock, seconds) the judge stands at — an ESC abort stops there. A key event delivered late moves
+   * it back to the event, since nothing was settled in between ({@link settledThroughSeconds}).
+   */
   advancedThroughSeconds: number;
+  /**
+   * The first microsecond (in seconds) after the last timed judgment a live play settled, the earliest instant its next
+   * key event is judged and recorded at (`resolveInputSeconds`). A replay never applies an event late and leaves it.
+   */
+  settledThroughSeconds: number;
   readonly pendingAutoScratchLongNotes: PendingAutoLongNoteState[];
   readonly autoScratchNotes: readonly TimedPlayableNote[];
   /** Per-lane sorted note times — the reference notes a phantom press is measured against for an empty POOR. */
@@ -259,8 +267,8 @@ export type JudgeCoreInput =
       source?: InputSource;
     }
   /**
-   * Keys came up. `recordSec` is the instant the replay records for the release. `inferred`: the driver inferred it
-   * from input without releases (the replay marks it), so no lane cue shows it.
+   * Keys came up at `nowSec`, where the release is judged and recorded. `inferred`: the driver inferred it from input
+   * without releases (the replay marks it), so no lane cue shows it.
    */
   | {
       kind: 'release';
@@ -268,7 +276,6 @@ export type JudgeCoreInput =
       tokens: readonly string[];
       nowSec: number;
       nowMs: number;
-      recordSec: number;
       inferred?: boolean;
       /** The physical input that came up (see `press`). */
       source?: InputSource;

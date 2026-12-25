@@ -216,6 +216,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
     judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo);
     judgeCore.combo = handover.combo;
     judgeCore.advancedThroughSeconds = handover.fromSeconds;
+    judgeCore.settledThroughSeconds = handover.fromSeconds;
     // The long notes AUTO was holding end by themselves, as AUTO SCRATCH's do.
     for (const held of handover.longNotes) {
       insertPendingAutoLongNote(judgeCore.pendingAutoScratchLongNotes, held.note, held.endSeconds);
@@ -284,17 +285,16 @@ function createManualJudge(session: PlaySession): PlayJudge {
         });
         const releasedChannels = mapInputChannels(command.releaseTokens);
         if (releasedChannels.size > 0) {
-          const releaseNowMs = clock.nowMs();
+          // The release is judged and recorded at the key event's own instant, like a press.
+          const releasedAtMs = stampMs(clock.nowMs(), command.pressedAt);
           const releaseSource = command.source ?? keyboardInputSource(command.releaseTokens);
           step({
             kind: 'release',
             channels: releasedChannels,
             tokens: command.releaseTokens,
             ...(releaseSource !== undefined ? { source: releaseSource } : {}),
-            nowSec: tempoClock.chartSecondsAt(releaseNowMs),
-            nowMs: tempoClock.initialTempoMsAt(releaseNowMs),
-            // The replay records the release at the key event's own instant, like a press.
-            recordSec: tempoClock.chartSecondsAt(stampMs(releaseNowMs, command.pressedAt)),
+            nowSec: tempoClock.chartSecondsAt(releasedAtMs),
+            nowMs: tempoClock.initialTempoMsAt(releasedAtMs),
             ...(command.code !== undefined ? { code: command.code } : {}),
           });
         }
@@ -305,7 +305,8 @@ function createManualJudge(session: PlaySession): PlayJudge {
       }
       // The runtime adapter (web / node) stamps the OS-level key event as `pressedAt`; moving the playback clock back by
       // the wall-clock delta judges the press at the player's true timing instead of the engine's drain time (see
-      // `resolveJudgeNowMsFromPressedAt` for the bounds), and no earlier than the command drained before it.
+      // `resolveJudgeNowMsFromPressedAt` for the bounds), and no earlier than the command drained before it. The judge
+      // core moves it past the timed judgments it has settled since (`resolveInputSeconds`).
       const pressedAtMs = stampMs(clock.nowMs(), command.pressedAt);
       const nowSec = tempoClock.chartSecondsAt(pressedAtMs);
       if (!uiEnabled) {

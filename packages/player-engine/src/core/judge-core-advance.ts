@@ -1067,9 +1067,15 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
       // The mirrored judge clock never reaches a tail past the LR2 reversal.
       continue;
     }
-    consider(toJudgeUs(hold.endSeconds));
     if (isChargeLongNoteMode(hold.mode)) {
+      // Passing a charge tail settles nothing but plugout's held scratch: the release judges it, until its late window
+      // closes.
+      if (config.ruleset.heldChargeTail !== undefined && config.scratchChannels.has(channel)) {
+        consider(toJudgeUs(hold.endSeconds));
+      }
       consider(resolveChargeTailDeadlineUs(state, channel, hold));
+    } else {
+      consider(toJudgeUs(hold.endSeconds));
     }
   }
   for (const passing of state.hcnPassing.values()) {
@@ -1117,19 +1123,28 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
   return next;
 }
 
-/** Settles the timed judgments due after `afterUs` and through `throughUs`, one instant per step, in time order. */
+/**
+ * Settles the timed judgments due after `afterUs` and through `throughUs`, one instant per step, in time order, and
+ * keeps the step of the last one for the key events delivered after it ({@link JudgeCoreState.settledThroughSeconds}).
+ */
 function settleTimedJudgments(
   state: JudgeCoreState,
   afterUs: number,
   throughUs: number,
   emit: JudgeCoreEffectSink,
 ): void {
+  // The first step also takes what was due before `afterUs`: a long note whose head was pressed after its tail passed.
+  let dueUs = nextTimedJudgmentUs(state, Number.NEGATIVE_INFINITY);
   for (let judgedThroughUs = afterUs; ;) {
-    const stepUs = nextTimedJudgmentUs(state, judgedThroughUs) + 1;
-    if (!Number.isFinite(stepUs) || stepUs > throughUs) return;
+    const stepUs = Math.max(dueUs, judgedThroughUs) + 1;
+    if (!Number.isFinite(stepUs)) return;
+    // The caller's closing advance settles an overdue judgment that has no step of its own left.
+    if (stepUs <= throughUs || dueUs < judgedThroughUs) state.settledThroughSeconds = stepUs / 1e6;
+    if (stepUs > throughUs) return;
     const stepSec = stepUs / 1e6;
     advanceJudgeState(state, stepSec, stepSec * state.config.judgeMsPerChartSecond, emit);
     judgedThroughUs = stepUs;
+    dueUs = nextTimedJudgmentUs(state, judgedThroughUs);
   }
 }
 
