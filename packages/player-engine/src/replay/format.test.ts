@@ -3,6 +3,7 @@ import {
   isReplayDefaultNote,
   isReplayNotePlayed,
   resolveReplayArrangedNotes,
+  resolveReplayNotesEndUs,
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
   parseReplay,
@@ -1150,6 +1151,22 @@ test('the tail a #CONDITIONAL branch moved round-trips beside the default one, a
     { ...note, playedEndTimeUs: 999_999 },
   ])
     expect(() => parseReplay(withNote(bad))).toThrow(/playedEndTimeUs/);
+});
+
+test('the notes of a replay end where the last note played does', () => {
+  const tap = { id: 0, channel: '11', type: 'normal' as const };
+  const long = { ...tap, type: 'long' as const, timeUs: 1_000_000, endTimeUs: 3_000_000 };
+  const branches = [0, 1].map((branch) => ({
+    ...tap,
+    timeUs: 5_000_000 + branch * 1e6,
+    conditional: { block: 0, branch },
+  }));
+  expect(resolveReplayNotesEndUs({ notes: [] })).toBeUndefined();
+  expect(resolveReplayNotesEndUs({ notes: [{ ...tap, timeUs: 2_000_000 }, long] })).toBe(3_000_000);
+  expect(resolveReplayNotesEndUs({ notes: [long, { ...long, playedEndTimeUs: 4_000_000 }] })).toBe(4_000_000);
+  const block = { timeUs: 5_000_000, defaultBranch: 0 };
+  expect(resolveReplayNotesEndUs({ notes: branches, conditionalBlocks: [block] })).toBe(5_000_000);
+  expect(resolveReplayNotesEndUs({ notes: branches, conditionalBlocks: [{ ...block, branch: 1 }] })).toBe(6_000_000);
 });
 
 test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {
