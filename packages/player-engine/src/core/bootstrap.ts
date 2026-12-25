@@ -184,7 +184,10 @@ export interface PreparedPlaybackChartData {
   shadowedNotes?: TimedPlayableNote[];
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
-  /** Refresh host timelines after a branch switch or seek. */
+  /**
+   * Refresh host timelines after a branch switch or seek. `branches` holds the branch in play of each `#CONDITIONAL`
+   * block, as `resolveConditionalBranches` gives it.
+   */
   onConditionalTimeline?: (active: ResolvedChart, branches: readonly (number | undefined)[]) => void;
   conditionalTimeline?: BeMusicJSON;
   conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
