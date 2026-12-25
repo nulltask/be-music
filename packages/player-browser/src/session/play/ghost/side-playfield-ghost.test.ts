@@ -260,6 +260,25 @@ describe('SidePlayfieldGhost', () => {
     expect(live.maxLongNoteBeatSpan).toBe(2);
   });
 
+  test('places the ghost by the notes in play, not by those of another #CONDITIONAL branch', () => {
+    // At 2 s and 3 s, the notes of the branch the play is not taking are on a clock of their own.
+    const hidden = [liveNote(2), liveNote(3)].map((note) => ({
+      ...note,
+      beat: note.beat * 4,
+      conditionalHidden: true as const,
+    }));
+    const mine = { ...liveNote(2.5), mine: true as const };
+    const field = buildGhostField(timeline(), {
+      notes: [liveNote(1), ...hidden],
+      mineNotes: [{ ...mine, beat: 40, conditionalHidden: true }, mine] as never,
+      timingResolver: { beatToSeconds: (beat) => beat / 2 },
+      conditionalChart: { bms: { conditionalBlocks: [] } } as never,
+      activePlayChart: {} as never,
+    });
+    expect(field.notes.map((note) => Number(note.beat.toFixed(6)))).toEqual([2, 4, 6]);
+    expect(field.mines[0]!.beat).toBeCloseTo(5);
+  });
+
   test('follows the live chart’s clock when a #CONDITIONAL branch replaces it', () => {
     const side = resolveGhostSide(SEVEN_KEY, '7')!;
     const clock = (beatsPerSecond: number) => ({ beatToSeconds: (beat: number) => beat / beatsPerSecond });

@@ -76,6 +76,8 @@ export interface PlayfieldRuntime {
    * lines and tempo differ from {@link resolvedPlayChart}, the play follows this.
    */
   readonly activePlayChart?: ResolvedChart;
+  /** The chart with every `#CONDITIONAL` branch still in it, when it has blocks. */
+  readonly conditionalChart?: BeMusicJSON | undefined;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
   readonly chartConstant: ChartConstantLatch;
   readonly laneChannels: string[];
