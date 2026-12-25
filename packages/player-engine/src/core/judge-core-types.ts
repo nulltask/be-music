@@ -213,7 +213,12 @@ export interface JudgeCoreState {
  * other lanes in the meantime come first.
  */
 export interface WaitingLaneInput {
+  /** The lanes whose later inputs wait behind it. Under ANY KEY, the keys' own lanes. */
   readonly channels: ReadonlySet<string>;
+  /** ANY KEY: the keys of a press the block has yet to route, or of their release (`anyKeyRouteKeys`). */
+  readonly keys?: readonly string[];
+  /** ANY KEY: the note the press sounded for, which a later press leaves to it. */
+  readonly claims?: TimedPlayableNote;
   /** Judges the input at its own instant. Called once the block has picked its branch. */
   readonly judge: (emit: JudgeCoreEffectSink) => void;
 }

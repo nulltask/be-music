@@ -1,8 +1,10 @@
 import { retireDummyNotes } from './dummy-notes.ts';
+import { awaitsConditionalBlock } from './conditional-play.ts';
 import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
 import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
+import { lowerBoundBySeconds } from '../judging.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import { judgeWindowLateReachUs } from '../ruleset/judge.ts';
 import { addHCNPassing, hasHellChargeTicks, HCNTickCounter, isChargeLongNoteMode } from '../ruleset/long-note.ts';
@@ -261,34 +263,63 @@ export function processLandminePassage(
 }
 
 /**
+ * Where a scan of `notes` from `cursor` starts to see the notes the `#CONDITIONAL` blocks ahead decide too: the cursor
+ * skips the ones that wait for their branch.
+ */
+function undecidedScanStart(
+  state: JudgeCoreState,
+  notes: readonly (TimedLandmineNote | TimedPlayableNote)[],
+  cursor: number,
+): number {
+  const next = state.config.conditional?.blocks[state.conditionalCursor];
+  return next === undefined ? cursor : Math.min(cursor, lowerBoundBySeconds(notes, next.seconds));
+}
+
+/** What the mines and potions did with a press ({@link detonateLandminesOnPress}). */
+export interface LandminePress {
+  /** The lanes whose press a mine or potion took: the press judges no note on them. */
+  readonly absorbed?: ReadonlySet<string>;
+  /**
+   * A mine or potion the press would set off is one a `#CONDITIONAL` block ahead decides: ask again once it has. Under
+   * STRICTMINE nothing went off yet; otherwise the mines in play did.
+   */
+  readonly undecided?: true;
+}
+
+const NO_LANDMINE_PRESS: LandminePress = {};
+const UNDECIDED_LANDMINE_PRESS: LandminePress = { undecided: true };
+
+/**
  * LR2beta3 key-down detonates only ahead of the line, strictly inside GREAT; That-Which-Must-Not-Be-Named imports the rule on its own
  * GREAT window. Detonation never consumes the press: note judgment still runs.
  *
  * A chart that declares KaleidBeat's `#OPTION STRICTMINE` runs {@link absorbPressOnStrictItems} instead, under every
- * ruleset. Returns the lanes whose press a mine or potion took: the press judges no note on them.
+ * ruleset.
  */
 export function detonateLandminesOnPress(
   state: JudgeCoreState,
   channels: ReadonlySet<string>,
   nowSec: number,
   emit: JudgeCoreEffectSink,
-): ReadonlySet<string> | undefined {
+): LandminePress {
   const { config } = state;
   const strictMine = config.ruleset.strictMine === true;
   if (config.ruleset.mineTrigger === 'hold' && !strictMine) {
-    return undefined;
+    return NO_LANDMINE_PRESS;
   }
   const reversalSeconds = config.reversalSeconds;
   if (reversalSeconds !== undefined && toJudgeUs(nowSec) > toJudgeUs(reversalSeconds)) {
     // The press leg is dead past the reversal (#134); a press at the reversal itself still counts.
-    return undefined;
+    return NO_LANDMINE_PRESS;
   }
   if (strictMine) {
     return absorbPressOnStrictItems(state, channels, nowSec, emit);
   }
   const landmineNotes = config.landmineNotes;
   const nowUs = toJudgeUs(nowSec);
-  for (let index = state.landmineExpireCursor; index < landmineNotes.length; index += 1) {
+  let undecided = false;
+  const start = undecidedScanStart(state, landmineNotes, state.landmineExpireCursor);
+  for (let index = start; index < landmineNotes.length; index += 1) {
     const landmine = landmineNotes[index]!;
     if (reversalSeconds !== undefined && landmine.seconds >= reversalSeconds) {
       // The early reach must not detonate mines positioned behind the reversal (#134).
@@ -299,15 +330,20 @@ export function detonateLandminesOnPress(
       break;
     }
     // A potion is taken only by holding through it unless the chart declares STRICTMINE, and a dummy by nothing.
-    if (landmine.judged || landmine.potion === true || landmine.dummy === true || !channels.has(landmine.channel)) {
+    if (landmine.potion === true || landmine.dummy === true || !channels.has(landmine.channel)) {
+      continue;
+    }
+    const awaited = awaitsConditionalBlock(config.conditional, state.conditionalCursor, landmine);
+    if (landmine.judged && !awaited) {
       continue;
     }
     // Read the window in force at the press (`#EXRANK` can change it).
     if (mineUs >= nowUs && mineUs - nowUs < windowTablesAt(config, nowSec).note.judges[1][1]) {
-      detonateLandmine(state, landmine, nowSec, emit);
+      if (awaited) undecided = true;
+      else detonateLandmine(state, landmine, nowSec, emit);
     }
   }
-  return undefined;
+  return undecided ? UNDECIDED_LANDMINE_PRESS : NO_LANDMINE_PRESS;
 }
 
 /** How far ahead of a press KaleidBeat looks for the mine or potion that takes it. */
@@ -324,19 +360,20 @@ function absorbPressOnStrictItems(
   channels: ReadonlySet<string>,
   nowSec: number,
   emit: JudgeCoreEffectSink,
-): ReadonlySet<string> | undefined {
+): LandminePress {
   const { config } = state;
   const landmineNotes = config.landmineNotes;
   const reversalSeconds = config.reversalSeconds;
   const nowUs = toJudgeUs(nowSec);
   let fronts: Map<string, TimedLandmineNote> | undefined;
-  for (let index = state.landmineExpireCursor; index < landmineNotes.length; index += 1) {
+  const start = undecidedScanStart(state, landmineNotes, state.landmineExpireCursor);
+  for (let index = start; index < landmineNotes.length; index += 1) {
     const landmine = landmineNotes[index]!;
     if (reversalSeconds !== undefined && landmine.seconds >= reversalSeconds) break;
     const mineUs = toJudgeUs(landmine.seconds);
     if (mineUs - STRICT_ITEM_REACH_US > nowUs) break;
     if (
-      landmine.judged ||
+      (landmine.judged && !awaitsConditionalBlock(config.conditional, state.conditionalCursor, landmine)) ||
       landmine.dummy === true ||
       (mineUs < nowUs && itemDeadlineUs(config, landmine.seconds) <= nowUs) ||
       !channels.has(landmine.channel) ||
@@ -347,28 +384,45 @@ function absorbPressOnStrictItems(
     }
     (fronts ??= new Map()).set(landmine.channel, landmine);
   }
-  if (fronts === undefined) return undefined;
-  let absorbed: Set<string> | undefined;
-  const greatUs = windowTablesAt(config, nowSec).note.judges[1][1];
+  if (fronts === undefined) return NO_LANDMINE_PRESS;
+  const taking: TimedLandmineNote[] = [];
   for (const [channel, front] of fronts) {
-    if (hasWaitingNoteAtOrBefore(state, channel, front.seconds)) continue;
-    (absorbed ??= new Set()).add(channel);
+    const waiting = findWaitingNoteAtOrBefore(state, channel, front.seconds);
+    if (waiting === 'in-play') continue;
+    if (waiting === 'undecided' || awaitsConditionalBlock(config.conditional, state.conditionalCursor, front))
+      return UNDECIDED_LANDMINE_PRESS;
+    taking.push(front);
+  }
+  if (taking.length === 0) return NO_LANDMINE_PRESS;
+  const greatUs = windowTablesAt(config, nowSec).note.judges[1][1];
+  for (const front of taking) {
     if (toJudgeUs(front.seconds) - nowUs < greatUs) {
       detonateLandmine(state, front, nowSec, emit);
     }
   }
-  return absorbed;
+  return { absorbed: new Set(taking.map((front) => front.channel)) };
 }
 
-/** Whether `channel` has an unjudged note at or before `seconds`. */
-function hasWaitingNoteAtOrBefore(state: JudgeCoreState, channel: string, seconds: number): boolean {
-  const notes = state.config.scorableNotes;
-  for (let index = state.scorableMissCursor; index < notes.length; index += 1) {
-    const note = notes[index]!;
-    if (note.seconds > seconds) return false;
-    if (!note.judged && note.zone === undefined && note.channel === channel) return true;
+/**
+ * Whether `channel` has an unjudged note at or before `seconds`: one in play whatever comes, or only one that a
+ * `#CONDITIONAL` block ahead decides.
+ */
+function findWaitingNoteAtOrBefore(
+  state: JudgeCoreState,
+  channel: string,
+  seconds: number,
+): 'in-play' | 'undecided' | undefined {
+  const { conditional, scorableNotes } = state.config;
+  let found: 'undecided' | undefined;
+  const start = undecidedScanStart(state, scorableNotes, state.scorableMissCursor);
+  for (let index = start; index < scorableNotes.length; index += 1) {
+    const note = scorableNotes[index]!;
+    if (note.seconds > seconds) break;
+    if (note.zone !== undefined || note.channel !== channel) continue;
+    if (awaitsConditionalBlock(conditional, state.conditionalCursor, note)) found = 'undecided';
+    else if (!note.judged) return 'in-play';
   }
-  return false;
+  return found;
 }
 
 function markExpiredInvisibleNotes(state: JudgeCoreState, referenceSeconds: number): void {

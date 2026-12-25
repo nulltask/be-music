@@ -1101,7 +1101,7 @@ class ReplaySimulation {
   }
 
   /**
-   * The lanes an ANY KEY press goes to, as the engine's judge core routes it (`resolveAnyKeyPressChannels`): the lane of
+   * The lanes an ANY KEY press goes to, as the engine's judge core routes it (`resolveAnyKeyPressRoute`): the lane of
    * the nearest unjudged note it reaches on any lane but an auto-played one or one whose long note is held, or the
    * keys' own lanes when it reaches none. Its keys hold the lane until they come up.
    */
