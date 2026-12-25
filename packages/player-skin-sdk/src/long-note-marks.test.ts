@@ -151,4 +151,16 @@ describe('long-note marks', () => {
     expect(wide[4]! - wide[0]!).toBe(24);
     expect(wide[1]).toBeLessThan(200 - 21);
   });
+
+  test('the release triangle is as large on every lane as on a black key when the white lane width is known', () => {
+    const width = (points: number[]): number => points[4]! - points[0]!;
+    // The arcade lanes: scratch 41, white 24, black 19.
+    const black = releaseTriangle(0, 19, 200, 5);
+    for (const lane of [41, 24, 19]) {
+      const mark = releaseTriangle(0, lane, 200, 5, 24);
+      expect(width(mark)).toBeCloseTo(width(black));
+      expect(mark[1]! - mark[3]!).toBeCloseTo(black[1]! - black[3]!);
+      expect(mark[2]).toBe(lane / 2);
+    }
+  });
 });
