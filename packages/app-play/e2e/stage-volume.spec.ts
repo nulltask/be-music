@@ -68,7 +68,7 @@ test('NONSTOP keeps fractional VOLWAV times WAVCMD gain on both stage voices', a
   );
   await player.openFolder('Volumes');
   await player.setOption(['Play options'], 'Auto play', true);
-  await player.key('Enter');
+  await player.startCourse();
   const result = await player.waitForResult(0);
   expect(result.results[0]!.judged.pgreat).toBe(4);
   const gains = await player.page.evaluate(

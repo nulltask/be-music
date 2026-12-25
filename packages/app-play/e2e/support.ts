@@ -532,6 +532,17 @@ export class Player {
     return this.cursorTo((bar) => bar.title === title, `"${title}" in ${folder}`);
   }
 
+  /**
+   * Starts the fixed course under the cursor with `press` (Enter by default). The built-in select screens open a dialog
+   * to review the stages first, so there it also presses Start; the LR2 and beatoraja ones start at once.
+   */
+  async startCourse(press = () => this.key('Enter')): Promise<void> {
+    // Read before the press: a course started from another family's select screen may play on a built-in one.
+    const { family } = (await this.state()).scene;
+    await press();
+    if (family === 'built-in') await this.page.locator('dialog.course-start-dialog button[value=start]').click();
+  }
+
   /** The number of results shown so far, to wait for the next one. */
   async resultCount(): Promise<number> {
     return (await this.state()).results.length;
