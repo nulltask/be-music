@@ -315,6 +315,45 @@ describe('DecideSession', () => {
     expect(random).not.toHaveBeenCalled();
   });
 
+  it('shows the #DEFAULT content of a #CONDITIONAL chart and keeps every branch for the play', () => {
+    const chart = parseChart(
+      [
+        '#RANDOM 2',
+        '#IF 1',
+        '#00111:01',
+        '#ENDIF',
+        '#IF 2',
+        '#00112:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#CONDITIONAL 2',
+        '#WHEN COMBO>=1',
+        '#00213:01',
+        '#DEFAULT',
+        '#00214:01',
+        '#ENDCONDITIONAL',
+      ].join('\n'),
+      'bms',
+    );
+    const random = vi.fn(() => 0.9);
+    const session = new DecideSession({
+      chart: { ...CHART, chart },
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      random,
+      on: { continue: () => undefined, cancel: () => undefined },
+    });
+    const channels = (json: typeof chart | undefined) => json?.events.map((event) => event.channel);
+    expect(channels(session.resolved.chart)).toEqual(['12', '14']);
+    // Every branch, on the `#RANDOM` branch the screen drew.
+    expect(session.resolved.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    expect(channels(session.resolved.conditionalChart)).toEqual(['12', '13', '14']);
+    expect(random).toHaveBeenCalledTimes(1);
+    session.enter(0);
+    expect(session.frame(0).playChart).toBe(session.resolved.chart);
+  });
+
   it("draws the chart's #RANDOM branches once, for the screen and the play alike", () => {
     const chart = parseChart(
       ['#RANDOM 2', '#IF 1', '#00111:01', '#ENDIF', '#IF 2', '#00112:01', '#ENDIF', '#ENDRANDOM'].join('\n'),

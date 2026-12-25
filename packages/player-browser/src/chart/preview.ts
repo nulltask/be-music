@@ -1,7 +1,6 @@
 import {
   firesBeforeTempoReversal,
   isInvisibleNoteChannel,
-  resolveBmsWAVResources,
   resolveChart,
   resolveReferencedBmsWAVResources,
   usesMonophonicWAVPlayback,
@@ -10,19 +9,29 @@ import {
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { runWithConcurrency } from '@be-music/shared-utils/core';
+import { runWithConcurrency, type SampleSliceEnvelope } from '@be-music/shared-utils/core';
 import { chartFolderKey } from '../collection/chart-asset-key.ts';
 import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection.ts';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
 import { MIXER_HEADROOM_GAIN_LINEAR } from '../runtime/audio-bus.ts';
 import { decodeAudioBytes } from '../runtime/audio-decode.ts';
-import type { ChartSampleCache, ChartSampleLease } from '../runtime/chart-sample-cache.ts';
+import type { CachedChartSample, ChartSampleCache, ChartSampleLease } from '../runtime/chart-sample-cache.ts';
 import type { TimeStretchAlgorithm } from '../runtime/time-stretch.ts';
+import { prepareWAVPlaybackBuffer, readNativeAudioSampleRate } from '../runtime/wav-playback.ts';
+import { connectStereoBalance, decodedSampleKey, scheduleSliceEnvelope } from '../runtime/web-audio-session.ts';
 import { fallbackPreviewKey, previewFileKey } from './preview-continue.ts';
 import { orderPreviewDecodePaths, PREVIEW_DECODE_AHEAD_CONCURRENCY } from './preview-decode.ts';
-import { loadBMDSynthSamples } from './bmd-synthesis.ts';
+import { loadBMDSynthSamples, type BMDSynthSamples } from './bmd-synthesis.ts';
 import { PreviewStretchStore } from './preview-stretch.ts';
+import {
+  previewVoiceRate,
+  resolvePreviewSounds,
+  resolvePreviewVoice,
+  type PreviewSample,
+  type PreviewSounds,
+  resolveChartWindowCarryOver,
+} from './preview-voices.ts';
 
 /**
  * Sample-amplitude threshold below which we treat audio as silent for the leading-silence trim. Mirrors
@@ -89,6 +98,8 @@ export interface ChartPreviewTarget {
 interface PreviewSourceHandle {
   source: AudioBufferSourceNode;
   gain: GainNode;
+  /** What stands between the source and `gain`: its slice's ramps, an LRX note's balance. */
+  shaping: readonly AudioNode[];
   /** The source's resting level ({@link resolveChartPreviewLevel}), which the window-end fade starts from. */
   level: number;
   stopping: boolean;
@@ -132,8 +143,15 @@ export interface ChartPreviewEngineOptions {
 /** The chart a window preview last sounded, with its triggers and decodes, kept for the next window of it. */
 interface WindowCache {
   readonly target: ChartPreviewTarget;
+  readonly resolved: ResolvedChart;
   readonly triggers: readonly TimedSampleTrigger[];
-  readonly buffers: Map<string, Promise<AudioBuffer | undefined>>;
+  readonly sounds: PreviewSounds;
+  /** The decodes, by path. */
+  readonly decodes: Map<string, Promise<CachedChartSample | undefined>>;
+  /** What each slot plays: its path's decode, or one of its own with the slot's `#WAVCMD` / `#EXWAV` effects. */
+  readonly slots: Map<string, Promise<WindowSlotSample | undefined>>;
+  /** A `.bmd` chart's synthesized sounds, at the tempo the windows last asked for. */
+  synthesis: WindowSynthesis | undefined;
   /** Samples stretched for a keep-pitch window, the bar first and the rest of the chart in the background. */
   readonly stretcher: PreviewStretchStore;
   /** The file each sample path resolves to first: what the sample cache keeps its decode under, as a play does. */
@@ -142,6 +160,46 @@ interface WindowCache {
   lease: ChartSampleLease | undefined;
   /** Bumped to stop decoding ahead ({@link ChartPreviewEngine.prepareWindows}); a run goes on while it is current. */
   decodeAheadRun: number;
+}
+
+interface WindowSlotSample {
+  /** Names the sound among the chart's: its path, or the slot's own key once the slot's effects changed it. */
+  readonly id: string;
+  readonly buffer: AudioBuffer;
+}
+
+interface WindowSynthesis {
+  /** `LoadBMDSynthSamplesOptions.bpmScale`: the play tempo when the pitch is kept, else 1. */
+  readonly bpmScale: number;
+  samples: Promise<BMDSynthSamples | undefined>;
+  /** Set once there are sounds: not for a chart without any, or while the SoundFont fails to load. */
+  ready: boolean;
+  /** A window that plays waits for the sounds: they are made even when the tempo changes meanwhile. */
+  awaited: boolean;
+}
+
+/** What a window of the chart sounds ({@link ChartPreviewEngine.playWindow}). */
+interface WindowPlan {
+  readonly triggers: readonly TimedSampleTrigger[];
+  /** Started before the window, and maybe still sounding at its start. */
+  readonly carried: readonly TimedSampleTrigger[];
+  readonly synthesized: BMDSynthSamples | undefined;
+  /** The decoded sounds, by slot. */
+  readonly sources: ReadonlyMap<string, WindowSlotSample>;
+  /** What of each to stretch to keep the pitch. */
+  readonly requests: readonly {
+    readonly key: string;
+    readonly path: string;
+    readonly source: AudioBuffer;
+    readonly segment?: WindowStretchSegment;
+  }[];
+}
+
+/** Starts the voices of one preview ({@link ChartPreviewEngine}'s `createVoices`). */
+interface PreviewVoices {
+  /** Starts `trigger`'s `sample` at `when`, partway as it is at chart second `fromSeconds` when that is given. */
+  start(trigger: TimedSampleTrigger, sample: PreviewSample, when: number, fromSeconds?: number): void;
+  readonly started: number;
 }
 
 /**
@@ -174,10 +232,13 @@ export function resolveChartPreviewPath(chart: BeMusicJSON): string | undefined 
  * 1. **`#PREVIEW` present** — the chart shipped a preview audio file. We resolve it through {@link
  *    resolveChartAudioAsset} (case-insensitive + codec fallback), decode once, and play it on a looped `BufferSource`.
  *
- * 2. **`#PREVIEW` absent** — fall back to playing the chart "in place": collect every AUTO PLAY-audible
- *    `TimedSampleTrigger` whose `seconds` fall inside the fallback duration window, decode just those WAVs (a small
- *    subset of the chart's full `#WAVxx` table), and schedule each as a one-shot at `audioContext.currentTime +
- *    trigger.seconds`. Stops scheduling further triggers once the user moves cursor.
+ * 2. **`#PREVIEW` absent, or no file of it plays** — fall back to playing the chart "in place": collect every AUTO
+ *    PLAY-audible `TimedSampleTrigger` whose `seconds` fall inside the fallback duration window, decode just those WAVs
+ *    (a small subset of the chart's full `#WAVxx` table), and schedule each as a one-shot at `audioContext.currentTime +
+ *    trigger.seconds`. Each sounds as a play sounds it (`chart/preview-voices.ts`).
+ *
+ * Both read the chart as the song list shows it (`resolveListedChart`), so what the `#DEFAULT` branches of a
+ * `#CONDITIONAL` block sound is in the preview, as it is in a play that starts.
  *
  * Lifecycle:
  *
@@ -204,6 +265,8 @@ export class ChartPreviewEngine {
    * keeps it playing.
    */
   private previewKey: string | undefined;
+  /** The `#PREVIEW` file that last turned out missing or unplayable: a chart naming it previews as one without. */
+  private unplayablePreviewKey: string | undefined;
   /** The source playing a `#PREVIEW` file, once it started: what moves to another chart's level. */
   private previewFileHandle: PreviewSourceHandle | undefined;
   /**
@@ -252,33 +315,34 @@ export class ChartPreviewEngine {
    *
    * Idempotent: focusing the same target twice in a row only arms one timer.
    */
-  public focus(target: ChartPreviewTarget | undefined): void {
+  public focus(focused: ChartPreviewTarget | undefined): void {
     if (this.disposed) return;
-    if (sameTarget(this.currentTarget, target) && !this.windowStarted) {
+    if (sameTarget(this.currentTarget, focused) && !this.windowStarted) {
       return;
     }
+    const target = focused === undefined ? undefined : listedTarget(focused);
     // Another chart that sounds the same preview (the charts of a track mostly do): it plays on, a file at the new level.
     // A target the host has not parsed yet has no chart to read.
     const focusedChart = target?.chart.chart as BeMusicJSON | undefined;
     const previewPath = focusedChart === undefined ? undefined : resolveChartPreviewPath(focusedChart);
     const fileKey = focusedChart === undefined ? undefined : previewFileKey(target!.chart, previewPath);
+    const playsFile = fileKey !== undefined && fileKey !== this.unplayablePreviewKey;
     if (
       target !== undefined &&
       this.currentTarget !== undefined &&
       !this.windowStarted &&
       this.previewKey !== undefined
     ) {
-      const continues =
-        fileKey !== undefined
-          ? fileKey === this.previewKey
-          : previewPath === undefined && this.fallbackKeyOf(target) === this.previewKey;
+      const continues = playsFile
+        ? fileKey === this.previewKey
+        : (previewPath === undefined || fileKey !== undefined) && this.fallbackKeyOf(target) === this.previewKey;
       if (continues) {
         this.currentTarget = target;
-        if (fileKey !== undefined) this.retunePreviewFile(target);
+        if (playsFile) this.retunePreviewFile(target);
         return;
       }
     }
-    this.previewKey = fileKey;
+    this.previewKey = playsFile ? fileKey : undefined;
     this.previewFileHandle = undefined;
     this.windowStarted = false;
     const sequence = ++this.activeSequence;
@@ -315,17 +379,17 @@ export class ChartPreviewEngine {
     this.currentTarget = undefined;
     this.forgetPreviewFile();
     this.windowStarted = true;
-    void this.playWindowNow(target, window, sequence);
+    void this.playWindowNow(listedTarget(target), window, sequence);
   }
 
   /**
    * Gets the window previews of `target` ready to sound at `settings`' tempo (the bar picker opening, or its tempo
    * changing). In the background, every sample the chart sounds is decoded, nearest `aroundSeconds` first (taken from
-   * the sample cache when a play decoded it, and kept there for the play); with the pitch kept at another tempo, what
-   * each of `bars` sounds is also stretched, nearest `aroundSeconds` first and a sample at a time. A window that plays
-   * always goes ahead of both. A new tempo or stretcher starts the stretching over; a tempo that keeps the pitch at 1,
-   * or a pitch that follows the tempo, stops it. `undefined` settings (the picker closing) stop both and keep what was
-   * decoded and stretched.
+   * the sample cache when a play decoded it, and kept there for the play), and a `.bmd` chart's sounds are synthesized;
+   * with the pitch kept at another tempo, what each of `bars` sounds is also stretched, nearest `aroundSeconds` first and
+   * a sample at a time. A window that plays always goes ahead of the decoding and the stretching. A new tempo or
+   * stretcher starts the stretching over; a tempo that keeps the pitch at 1, or a pitch that follows the tempo, stops
+   * it. `undefined` settings (the picker closing) stop everything and keep what was done.
    */
   public prepareWindows(
     target: ChartPreviewTarget,
@@ -339,15 +403,18 @@ export class ChartPreviewEngine {
       if (cached !== undefined && sameTarget(cached.target, target)) {
         cached.stretcher.prepare(undefined);
         cached.decodeAheadRun += 1;
+        // Sounds that are not there yet are tried again the next time the picker opens.
+        if (cached.synthesis?.ready !== true) cached.synthesis = undefined;
       }
       return;
     }
-    const cache = this.windowCacheFor(target);
+    const cache = this.windowCacheFor(listedTarget(target));
     this.claimSamples(cache);
     this.decodeAhead(cache, aroundSeconds ?? 0);
-    const rate =
-      settings.tempo !== undefined && Number.isFinite(settings.tempo) && settings.tempo > 0 ? settings.tempo : 1;
-    if (rate === 1 || settings.keepPitch !== true) {
+    const rate = resolveWindowTempo(settings);
+    const stretching = rate !== 1 && settings.keepPitch === true;
+    void this.synthesizeWindows(cache, stretching ? rate : 1);
+    if (!stretching) {
       cache.stretcher.prepare(undefined);
       return;
     }
@@ -401,10 +468,11 @@ export class ChartPreviewEngine {
     if (chartFolderKey(playing.chart) !== chartFolderKey(target.chart)) return undefined;
     const chart = target.chart.chart as BeMusicJSON | undefined;
     if (chart === undefined) return undefined;
+    const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
     return fallbackPreviewKey(
       target.chart,
-      collectChartPreviewTriggers(chart, this.fallbackDurationSeconds),
-      resolveBmsWAVResources(chart),
+      collectResolvedPreviewTriggers(resolved, this.fallbackDurationSeconds),
+      resolvePreviewSounds(resolved),
       resolveChartPreviewLevel(chart),
     );
   }
@@ -443,22 +511,36 @@ export class ChartPreviewEngine {
     }
   }
 
-  private attachSource(source: AudioBufferSourceNode, level: number): PreviewSourceHandle | undefined {
+  /**
+   * Connects `source` to the output at `level`, through an LRX note's balance (`pan`) and, with `ramps`, a gain of its own
+   * for its slice's ramps: `level`'s gain carries the preview's fades.
+   */
+  private attachSource(
+    source: AudioBufferSourceNode,
+    level: number,
+    shape: { readonly pan?: number; readonly ramps?: (param: AudioParam) => void } = {},
+  ): PreviewSourceHandle | undefined {
+    const shaping: AudioNode[] = [];
     let gain: GainNode;
     try {
       gain = this.audioContext.createGain();
       gain.gain.value = level;
-      source.connect(gain);
       gain.connect(this.output);
-    } catch {
-      try {
-        source.disconnect();
-      } catch {
-        // Disconnect is best-effort — failure just means there is nothing useful to tear down.
+      const { output, balance } = connectStereoBalance(this.audioContext, gain, shape.pan ?? 0);
+      if (balance !== undefined) shaping.push(...balance);
+      if (shape.ramps === undefined) source.connect(output);
+      else {
+        const ramp = this.audioContext.createGain();
+        shaping.push(ramp);
+        source.connect(ramp);
+        ramp.connect(output);
+        shape.ramps(ramp.gain);
       }
+    } catch {
+      disconnectQuietly(source);
       return undefined;
     }
-    const handle: PreviewSourceHandle = { source, gain, level, stopping: false };
+    const handle: PreviewSourceHandle = { source, gain, shaping, level, stopping: false };
     this.activeSources.add(handle);
     return handle;
   }
@@ -528,16 +610,7 @@ export class ChartPreviewEngine {
 
   private finishSource(handle: PreviewSourceHandle): void {
     const wasActive = this.activeSources.delete(handle);
-    try {
-      handle.source.disconnect();
-    } catch {
-      // Disconnect is idempotent + safe to silence.
-    }
-    try {
-      handle.gain.disconnect();
-    } catch {
-      // Same.
-    }
+    for (const node of [handle.source, ...handle.shaping, handle.gain]) disconnectQuietly(node);
     if (wasActive && this.activeSources.size === 0) {
       // The preview played out (a fallback ends; a file that does not loop): a chart sounding the same starts it again.
       if (this.playbackActive) this.forgetPreviewFile();
@@ -564,20 +637,24 @@ export class ChartPreviewEngine {
   private async startPreview(target: ChartPreviewTarget, sequence: number): Promise<void> {
     if (this.isStale(sequence)) return;
     const previewPath = resolveChartPreviewPath(target.chart.chart);
-    if (previewPath !== undefined) {
-      await this.playPreviewFile(target, previewPath, sequence);
-      return;
-    }
-    await this.playInPlace(target, sequence);
+    if (previewPath !== undefined && (await this.playPreviewFile(target, previewPath, sequence))) return;
+    if (this.isStale(sequence)) return;
+    // The chart focused now, which may be another of the track that names the same file.
+    await this.playInPlace(this.currentTarget ?? target, sequence);
   }
 
-  private async decodeChartAudio(
+  /**
+   * Decodes `path` from the first of its files that plays, with the file's own sample rate when `sounds` needs it.
+   * `undefined` when none does, or once `isCancelled`.
+   */
+  private async decodeSample(
     target: ChartPreviewTarget,
     path: string,
-    sequence: number,
-  ): Promise<AudioBuffer | undefined> {
+    sounds: PreviewSounds | undefined,
+    isCancelled: () => boolean,
+  ): Promise<CachedChartSample | undefined> {
     const attempted = new Set<BrowserAssetEntry>();
-    while (!this.isStale(sequence)) {
+    while (!isCancelled()) {
       const entry = resolveChartAudioAsset(target.source, target.chart.chartPath, path, {
         pathPrefix: target.chart.chart.bms.pathWAV,
         ...(attempted.size ? { excludedEntries: attempted } : {}),
@@ -586,10 +663,15 @@ export class ChartPreviewEngine {
       attempted.add(entry);
       try {
         const bytes = await loadAssetBytes(entry);
-        if (this.isStale(sequence)) return undefined;
+        if (isCancelled()) return undefined;
         if (!bytes) continue;
         const buffer = await decodeAudioBytes(this.audioContext, bytes);
-        return this.isStale(sequence) ? undefined : buffer;
+        // An unreadable header only loses the rate an `#EXWAV` frequency is relative to, as in a play.
+        const nativeSampleRate = sounds?.nativeRatePaths.has(path)
+          ? await readNativeAudioSampleRate(bytes).catch(() => undefined)
+          : undefined;
+        if (isCancelled()) return undefined;
+        return nativeSampleRate === undefined ? { buffer } : { buffer, nativeSampleRate };
       } catch {
         // A missing or unsupported candidate may still have a playable alternate codec.
       }
@@ -597,13 +679,28 @@ export class ChartPreviewEngine {
     return undefined;
   }
 
-  private async playPreviewFile(target: ChartPreviewTarget, previewPath: string, sequence: number): Promise<void> {
-    const buffer = await this.decodeChartAudio(target, previewPath, sequence);
+  /** What the slot `key` plays of its file's decode `decoded`: itself, or a buffer with the slot's effects. */
+  private slotBuffer(key: string, decoded: CachedChartSample, sounds: PreviewSounds): AudioBuffer {
+    const modifiers = sounds.modifiers.get(key);
+    return modifiers === undefined
+      ? decoded.buffer
+      : prepareWAVPlaybackBuffer(this.audioContext, decoded.buffer, modifiers, decoded.nativeSampleRate);
+  }
+
+  /** Plays the preview file, or returns `false` when none of its files plays. */
+  private async playPreviewFile(target: ChartPreviewTarget, previewPath: string, sequence: number): Promise<boolean> {
+    const isStale = (): boolean => this.isStale(sequence);
+    const fileKey = previewFileKey(target.chart, previewPath);
+    const buffer = (await this.decodeSample(target, previewPath, undefined, isStale))?.buffer;
     if (!buffer) {
-      // Nothing to keep playing: a chart naming the same file tries it again.
-      if (!this.isStale(sequence)) this.forgetPreviewFile();
-      return;
+      if (!isStale()) {
+        this.forgetPreviewFile();
+        this.unplayablePreviewKey = fileKey;
+      }
+      return false;
     }
+    if (this.unplayablePreviewKey === fileKey) this.unplayablePreviewKey = undefined;
+    this.previewKey = fileKey;
     // LR2 / packages/player-engine both trim leading silence from the preview rendering so the user hears the first audible
     // sample the moment the focus delay elapses, not several hundred milliseconds of "did anything happen?" silence
     // baked into the source file. Web Audio's `start(when, offset)` is exactly the right tool: skip past the silent
@@ -620,11 +717,11 @@ export class ChartPreviewEngine {
         // `loopEnd = 0` means "end of buffer", which is what we want.
       }
     } catch {
-      return;
+      return true;
     }
     // The chart focused now, which may be another of the track than the one that armed the preview.
     const handle = this.attachSource(source, resolveChartPreviewLevel((this.currentTarget ?? target).chart.chart));
-    if (!handle) return;
+    if (!handle) return true;
     source.onended = (): void => {
       this.finishSource(handle);
     };
@@ -633,10 +730,11 @@ export class ChartPreviewEngine {
     } catch {
       this.finishSource(handle);
       this.forgetPreviewFile();
-      return;
+      return true;
     }
     this.previewFileHandle = handle;
     this.emitPlaybackStart(target);
+    return true;
   }
 
   private windowCacheFor(target: ChartPreviewTarget): WindowCache {
@@ -646,8 +744,7 @@ export class ChartPreviewEngine {
     cached?.stretcher.dispose();
     if (cached !== undefined) cached.decodeAheadRun += 1;
     const chart = target.chart.chart;
-    const triggers = collectChartPreviewTriggers(chart, Number.MAX_VALUE);
-    const buffers = new Map<string, Promise<AudioBuffer | undefined>>();
+    const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
     const files = new Map<string, BrowserAssetEntry>();
     if (this.sampleCache !== undefined) {
       // As a play of the chart claims the cache (`loadPlaySamples`): the first file of every path some event names.
@@ -660,12 +757,15 @@ export class ChartPreviewEngine {
     }
     const fresh: WindowCache = {
       target,
-      triggers,
-      buffers,
-      stretcher: new PreviewStretchStore(
-        this.audioContext,
-        async (bar, spec) => (await this.planWindow(fresh, bar, spec.rate, true)).requests,
-      ),
+      resolved,
+      triggers: collectResolvedPreviewTriggers(resolved, Number.MAX_VALUE),
+      sounds: resolvePreviewSounds(resolved),
+      decodes: new Map(),
+      slots: new Map(),
+      synthesis: undefined,
+      stretcher: new PreviewStretchStore(this.audioContext, async (bar, spec) => [
+        ...(await this.planWindow(fresh, bar, spec.rate, true)).requests,
+      ]),
       files,
       lease: undefined,
       decodeAheadRun: 0,
@@ -694,11 +794,7 @@ export class ChartPreviewEngine {
   /** Decodes every sample `cache`'s chart sounds, nearest `aroundSeconds` first, until the next run or stop. */
   private decodeAhead(cache: WindowCache, aroundSeconds: number): void {
     const run = ++cache.decodeAheadRun;
-    const paths = orderPreviewDecodePaths(
-      cache.triggers,
-      resolveBmsWAVResources(cache.target.chart.chart),
-      aroundSeconds,
-    );
+    const paths = orderPreviewDecodePaths(cache.triggers, cache.sounds.wavResources, aroundSeconds);
     void runWithConcurrency(paths, PREVIEW_DECODE_AHEAD_CONCURRENCY, async (path) => {
       if (this.disposed || this.windowCache !== cache || cache.decodeAheadRun !== run) return;
       await this.decodeWindowSample(cache, path);
@@ -709,101 +805,125 @@ export class ChartPreviewEngine {
    * Decodes a sample once per chart for the window previews; a failed decode is kept as `undefined`. A decode the
    * sample cache holds is taken from it, and a new one is kept in it.
    */
-  private decodeWindowSample(cache: WindowCache, path: string): Promise<AudioBuffer | undefined> {
-    let decoded = cache.buffers.get(path);
+  private decodeWindowSample(cache: WindowCache, path: string): Promise<CachedChartSample | undefined> {
+    let decoded = cache.decodes.get(path);
     if (decoded === undefined) {
       // The decode outlives the window that asked for it: the next window of the chart reuses it.
       decoded = this.decodeSharedWindowSample(cache, path);
-      cache.buffers.set(path, decoded);
+      cache.decodes.set(path, decoded);
     }
     return decoded;
   }
 
-  private async decodeSharedWindowSample(cache: WindowCache, path: string): Promise<AudioBuffer | undefined> {
+  private async decodeSharedWindowSample(cache: WindowCache, path: string): Promise<CachedChartSample | undefined> {
     const file = cache.files.get(path);
     const kept = file === undefined ? undefined : cache.lease?.get(file);
-    if (kept !== undefined) return kept.buffer;
-    const buffer = await this.decodeChartAudioUnsequenced(cache.target, path);
-    if (buffer !== undefined && file !== undefined) cache.lease?.set(file, { buffer });
-    return buffer;
+    // As a play does: a decode kept without the file's own rate is made again when a slot needs it.
+    if (kept !== undefined && (!cache.sounds.nativeRatePaths.has(path) || kept.nativeSampleRate !== undefined))
+      return kept;
+    const decoded = await this.decodeSample(cache.target, path, cache.sounds, () => this.disposed);
+    if (decoded !== undefined && file !== undefined) cache.lease?.set(file, decoded);
+    return decoded;
   }
 
-  private async decodeChartAudioUnsequenced(
-    target: ChartPreviewTarget,
-    path: string,
-  ): Promise<AudioBuffer | undefined> {
-    if (this.disposed) return undefined;
-    const attempted = new Set<BrowserAssetEntry>();
-    for (;;) {
-      const entry = resolveChartAudioAsset(target.source, target.chart.chartPath, path, {
-        pathPrefix: target.chart.chart.bms.pathWAV,
-        ...(attempted.size ? { excludedEntries: attempted } : {}),
-      });
-      if (entry === undefined || attempted.has(entry)) return undefined;
-      attempted.add(entry);
-      try {
-        const bytes = await loadAssetBytes(entry);
-        if (!bytes) continue;
-        return await decodeAudioBytes(this.audioContext, bytes);
-      } catch {
-        // A missing or unsupported candidate may still have a playable alternate codec.
-      }
+  /** What the slot `key` plays in the window previews, made once per chart. */
+  private windowSlot(cache: WindowCache, key: string): Promise<WindowSlotSample | undefined> {
+    let slot = cache.slots.get(key);
+    if (slot === undefined) {
+      slot = this.makeWindowSlot(cache, key);
+      cache.slots.set(key, slot);
     }
+    return slot;
+  }
+
+  private async makeWindowSlot(cache: WindowCache, key: string): Promise<WindowSlotSample | undefined> {
+    const path = cache.sounds.wavResources[key];
+    if (typeof path !== 'string') return undefined;
+    const decoded = await this.decodeWindowSample(cache, path);
+    if (decoded === undefined) return undefined;
+    const buffer = this.slotBuffer(key, decoded, cache.sounds);
+    return { id: buffer === decoded.buffer ? path : decodedSampleKey(path, key), buffer };
   }
 
   /**
-   * What a window of the chart sounds: the triggers in it, those carried into it, their decoded samples by sample key,
-   * and with `rate` stretching the pitch kept, what of each to stretch (a sample that has finished before the window
-   * sounds nothing in it and is left out; of a long one, only the part the window sounds).
+   * A `.bmd` chart's synthesized sounds for its windows at `bpmScale`, as a play renders them: at the play tempo when the
+   * pitch is kept. Another tempo drops the last one's.
+   */
+  private synthesizeWindows(
+    cache: WindowCache,
+    bpmScale: number,
+    awaited = false,
+  ): Promise<BMDSynthSamples | undefined> {
+    let synthesis = cache.synthesis;
+    if (synthesis?.bpmScale !== bpmScale) {
+      const fresh: WindowSynthesis = { bpmScale, samples: Promise.resolve(undefined), ready: false, awaited };
+      cache.synthesis = synthesis = fresh;
+      fresh.samples = loadBMDSynthSamples({
+        audioContext: this.audioContext,
+        resolved: cache.resolved,
+        source: cache.target.source,
+        chartPath: cache.target.chart.chartPath,
+        bpmScale,
+        isCancelled: () => this.disposed || this.windowCache !== cache || (cache.synthesis !== fresh && !fresh.awaited),
+      }).then(
+        (samples) => {
+          fresh.ready = samples !== undefined;
+          return samples;
+        },
+        () => undefined,
+      );
+    }
+    if (awaited) synthesis.awaited = true;
+    return synthesis.samples;
+  }
+
+  /**
+   * What a window of the chart sounds: the triggers in it, those carried into it, their sounds, and with the pitch kept
+   * at another tempo (`stretching` to `rate`), what of each to stretch (a sample that has finished before the window
+   * sounds nothing in it and is left out; of a long one, only the part the window sounds). `awaited` when the window
+   * plays now, not in the background.
    */
   private async planWindow(
     cache: WindowCache,
     window: Pick<ChartPreviewWindow, 'startSeconds' | 'endSeconds'>,
     rate: number,
     stretching: boolean,
-  ): Promise<{
-    triggers: TimedSampleTrigger[];
-    carried: TimedSampleTrigger[];
-    sources: Map<string, { readonly path: string; readonly buffer: AudioBuffer }>;
-    requests: {
-      readonly key: string;
-      readonly path: string;
-      readonly source: AudioBuffer;
-      readonly segment?: WindowStretchSegment;
-    }[];
-  }> {
+    awaited = false,
+  ): Promise<WindowPlan> {
     const chart = cache.target.chart.chart;
+    const synthesized = await this.synthesizeWindows(cache, stretching ? rate : 1, awaited);
     const triggers = selectChartWindowTriggers(cache.triggers, window);
-    const monophonic = (sampleKey: string): boolean => usesMonophonicWAVPlayback(chart, sampleKey);
     // What started before the window and may still sound at its start, as a play that seeks there starts it partway.
-    const carried = selectChartWindowCarryOvers(cache.triggers, window, monophonic);
-    const sources = new Map<string, { readonly path: string; readonly buffer: AudioBuffer }>();
-    if (triggers.length === 0 && carried.length === 0) return { triggers, carried, sources, requests: [] };
-    const wavResources = resolveBmsWAVResources(chart);
-    await Promise.all(
-      [...new Set([...carried, ...triggers].map((trigger) => trigger.sampleKey))].map(async (key) => {
-        const path = wavResources[key];
-        if (typeof path !== 'string') return;
-        const buffer = await this.decodeWindowSample(cache, path);
-        if (buffer !== undefined) sources.set(key, { path, buffer });
-      }),
+    const carried = selectChartWindowCarryOvers(
+      cache.triggers,
+      window,
+      (sampleKey) => usesMonophonicWAVPlayback(chart, sampleKey),
+      (trigger) => previewVoiceKey(trigger, synthesized),
     );
-    if (!stretching) return { triggers, carried, sources, requests: [] };
+    const sources = new Map<string, WindowSlotSample>();
     const byKey = new Map<string, TimedSampleTrigger[]>();
     for (const trigger of [...carried, ...triggers]) {
+      if (synthesized?.byEvent.has(trigger.event)) continue;
       const list = byKey.get(trigger.sampleKey);
       if (list === undefined) byKey.set(trigger.sampleKey, [trigger]);
       else list.push(trigger);
     }
-    const requests = [...sources].flatMap(([key, { path, buffer }]) => {
+    await Promise.all(
+      [...byKey.keys()].map(async (key) => {
+        const slot = await this.windowSlot(cache, key);
+        if (slot !== undefined) sources.set(key, slot);
+      }),
+    );
+    if (!stretching) return { triggers, carried, synthesized, sources, requests: [] };
+    const requests = [...sources].flatMap(([key, { id, buffer }]) => {
       const needs = windowSampleNeeds(byKey.get(key) ?? [], window, rate, buffer.duration).filter(
         (need) => need.endSeconds > need.startSeconds,
       );
       if (needs.length === 0) return [];
       const segment = resolveWindowStretchSegment(needs, buffer.duration);
-      return [{ key, path, source: buffer, ...(segment !== undefined ? { segment } : {}) }];
+      return [{ key, path: id, source: buffer, ...(segment !== undefined ? { segment } : {}) }];
     });
-    return { triggers, carried, sources, requests };
+    return { triggers, carried, synthesized, sources, requests };
   }
 
   private async playWindowNow(target: ChartPreviewTarget, window: ChartPreviewWindow, sequence: number): Promise<void> {
@@ -811,15 +931,18 @@ export class ChartPreviewEngine {
     const cache = this.windowCacheFor(target);
     // The play tempo: chart seconds pass `rate` times as fast. A keep-pitch window plays stretched samples at rate 1, a
     // pitch-following one plays the samples `rate` times as fast.
-    const rate = window.tempo !== undefined && Number.isFinite(window.tempo) && window.tempo > 0 ? window.tempo : 1;
+    const rate = resolveWindowTempo(window);
     const stretching = rate !== 1 && window.keepPitch === true;
-    const { triggers, carried, sources, requests } = await this.planWindow(cache, window, rate, stretching);
-    const monophonic = (sampleKey: string): boolean => usesMonophonicWAVPlayback(chart, sampleKey);
+    const { triggers, carried, synthesized, sources, requests } = await this.planWindow(
+      cache,
+      window,
+      rate,
+      stretching,
+      true,
+    );
     if (triggers.length === 0 && carried.length === 0) return;
-    const buffers = new Map<string, AudioBuffer>();
-    /** The samples played stretched: where the part stretched starts in each, and the sample's own length. */
-    const stretchedKeys = new Map<string, { readonly segmentStart: number; readonly sourceDuration: number }>();
-    if (!stretching) for (const [key, { buffer }] of sources) buffers.set(key, buffer);
+    const samples = new Map<string, PreviewSample>();
+    if (!stretching) for (const [key, { buffer }] of sources) samples.set(key, { buffer });
     else {
       const spec = { rate, algorithm: window.stretchAlgorithm ?? 'wsola' } as const;
       // The bar goes ahead of the background, which then carries on nearest this bar.
@@ -827,87 +950,106 @@ export class ChartPreviewEngine {
       const stretched = await cache.stretcher.stretch(spec, requests);
       requests.forEach(({ key, source }, index) => {
         const part = stretched[index];
-        if (part === undefined) {
-          buffers.set(key, source);
-          return;
-        }
-        buffers.set(key, part.buffer);
-        stretchedKeys.set(key, { segmentStart: part.segmentStart, sourceDuration: source.duration });
+        samples.set(
+          key,
+          part === undefined
+            ? { buffer: source }
+            : { buffer: part.buffer, atTempo: { sourceSeconds: source.duration, segmentStart: part.segmentStart } },
+        );
       });
     }
     if (this.isStale(sequence)) return;
+    const sampleOf = (trigger: TimedSampleTrigger): PreviewSample | undefined => {
+      const buffer = synthesized?.byEvent.get(trigger.event);
+      if (buffer === undefined) return samples.get(trigger.sampleKey);
+      return stretching ? { buffer, atTempo: { sourceSeconds: buffer.duration * rate, segmentStart: 0 } } : { buffer };
+    };
     const startAt = this.audioContext.currentTime + 0.02;
     const span = Math.max(0, window.endSeconds - window.startSeconds) / rate;
-    const { fadeStartAt, endAt } = resolvePreviewFallbackFade(
-      startAt,
-      span + CHART_PREVIEW_WINDOW_FADE_OUT_SECONDS,
-      CHART_PREVIEW_WINDOW_FADE_OUT_SECONDS,
-    );
+    const voices = this.createVoices(chart, cache.sounds, synthesized, {
+      tempo: rate,
+      ...resolvePreviewFallbackFade(
+        startAt,
+        span + CHART_PREVIEW_WINDOW_FADE_OUT_SECONDS,
+        CHART_PREVIEW_WINDOW_FADE_OUT_SECONDS,
+      ),
+    });
+    for (const trigger of carried) {
+      const sample = sampleOf(trigger);
+      if (sample !== undefined) voices.start(trigger, sample, startAt, window.startSeconds);
+    }
+    for (const trigger of triggers) {
+      const sample = sampleOf(trigger);
+      if (sample !== undefined)
+        voices.start(trigger, sample, startAt + Math.max(0, trigger.seconds - window.startSeconds) / rate);
+    }
+    if (voices.started > 0) this.emitPlaybackStart(target);
+  }
+
+  /**
+   * The voices of one preview of `chart`, started in the chart's order as a play starts them: a slot (or a synthesized
+   * sound's voice) that has one voice cuts the sound before it, and the notes that share one slice of a bmson sample at
+   * the same time sound it once. They fade out from `fadeStartAt` and end at `endAt`.
+   */
+  private createVoices(
+    chart: BeMusicJSON,
+    sounds: PreviewSounds,
+    synthesized: BMDSynthSamples | undefined,
+    timing: { readonly tempo: number; readonly fadeStartAt: number; readonly endAt: number },
+  ): PreviewVoices {
     const level = resolveChartPreviewLevel(chart);
-    let scheduledCount = 0;
-    const activeBySlot = new Map<string, PreviewSourceHandle>();
-    const schedule = (
-      trigger: TimedSampleTrigger,
-      buffer: AudioBuffer,
-      when: number,
-      sampleOffsetSeconds: number,
-      sampleDurationSeconds: number | undefined,
-    ): void => {
-      // A stretched sample is `rate` times shorter: its offset and slice scale with it; a sped-up one keeps them, the
-      // buffer's own time.
-      const stretchedPart = stretchedKeys.get(trigger.sampleKey);
-      const stretched = stretchedPart !== undefined;
-      const offsetSeconds = stretched
-        ? Math.max(0, sampleOffsetSeconds - stretchedPart.segmentStart) / rate
-        : sampleOffsetSeconds;
-      const durationSeconds =
-        sampleDurationSeconds === undefined || !stretched ? sampleDurationSeconds : sampleDurationSeconds / rate;
+    const activeByVoice = new Map<string, PreviewSourceHandle>();
+    const sliceStarts = new Map<string, number>();
+    let started = 0;
+    const start: PreviewVoices['start'] = (trigger, sample, when, fromSeconds) => {
+      const { sampleSliceId } = trigger;
+      if (sampleSliceId !== undefined && sliceStarts.get(sampleSliceId) === when) return;
+      const voice = resolvePreviewVoice(trigger, sample, timing.tempo, fromSeconds);
+      if (voice === undefined) return;
+      const { offsetSeconds, lengthSeconds, envelope, playbackRate } = voice;
       let source: AudioBufferSourceNode;
-      // An LRX note's own rate and gain; its balance and ramps are left to play.
-      const voiceRate = previewVoiceRate(trigger);
       try {
         source = this.audioContext.createBufferSource();
-        source.buffer = buffer;
-        const sourceRate = (stretched ? 1 : rate) * voiceRate;
-        if (sourceRate !== 1) source.playbackRate.value = sourceRate;
+        source.buffer = sample.buffer;
+        if (playbackRate !== 1) source.playbackRate.value = playbackRate;
       } catch {
         return;
       }
-      const handle = this.attachSource(source, level * (trigger.sampleGain ?? 1));
+      const handle = this.attachSource(source, level * sounds.gainOf(trigger), {
+        pan: trigger.samplePan,
+        ...(hasRamps(envelope)
+          ? { ramps: (param) => scheduleSliceEnvelope(param, when, lengthSeconds, envelope, playbackRate) }
+          : {}),
+      });
       if (!handle) return;
+      const voiceKey = previewVoiceKey(trigger, synthesized);
       source.onended = (): void => {
-        if (activeBySlot.get(trigger.sampleKey) === handle) activeBySlot.delete(trigger.sampleKey);
+        if (activeByVoice.get(voiceKey) === handle) activeByVoice.delete(voiceKey);
         this.finishSource(handle);
       };
       try {
-        const activeSameSlot = activeBySlot.get(trigger.sampleKey);
-        if (monophonic(trigger.sampleKey) && activeSameSlot) this.stopSourceAt(activeSameSlot, when);
-        if (durationSeconds !== undefined) source.start(when, offsetSeconds, durationSeconds);
+        const previous = activeByVoice.get(voiceKey);
+        if (previous !== undefined && usesMonophonicWAVPlayback(chart, trigger.sampleKey))
+          this.stopSourceAt(previous, when);
+        // A cut slice rings on past its end while it fades out.
+        if (lengthSeconds !== undefined) source.start(when, offsetSeconds, lengthSeconds + envelope.fadeOut);
         else source.start(when, offsetSeconds);
-        this.fadeOutAtWindowEnd(handle, fadeStartAt, endAt);
-        scheduledCount += 1;
-        activeBySlot.set(trigger.sampleKey, handle);
+        this.fadeOutAtWindowEnd(handle, timing.fadeStartAt, timing.endAt);
+        started += 1;
+        activeByVoice.set(voiceKey, handle);
+        if (sampleSliceId !== undefined) sliceStarts.set(sampleSliceId, when);
       } catch {
+        // `start` rejects on negative offsets / out-of-range values that can sneak in for malformed bmson slice
+        // metadata. Keep going — one bad trigger shouldn't mute the rest of the preview.
         this.finishSource(handle);
       }
     };
-    for (const trigger of carried) {
-      const buffer = buffers.get(trigger.sampleKey);
-      if (!buffer) continue;
-      // In the sample's own time: a chart second of it has played per chart second, sped up or stretched alike.
-      const sampleDuration = stretchedKeys.get(trigger.sampleKey)?.sourceDuration ?? buffer.duration;
-      const part = resolveChartWindowCarryOver(trigger, sampleDuration, window.startSeconds);
-      if (part !== undefined) schedule(trigger, buffer, startAt, part.offsetSeconds, part.durationSeconds);
-    }
-    for (const trigger of triggers) {
-      const activeSameSlot = activeBySlot.get(trigger.sampleKey);
-      if (chart.sourceFormat === 'bmson' && trigger.event.bmson?.c === true && activeSameSlot) continue;
-      const buffer = buffers.get(trigger.sampleKey);
-      if (!buffer) continue;
-      const when = startAt + Math.max(0, trigger.seconds - window.startSeconds) / rate;
-      schedule(trigger, buffer, when, trigger.sampleOffsetSeconds ?? 0, trigger.sampleDurationSeconds);
-    }
-    if (scheduledCount > 0) this.emitPlaybackStart(target);
+    return {
+      start,
+      get started() {
+        return started;
+      },
+    };
   }
 
   private async playInPlace(target: ChartPreviewTarget, sequence: number): Promise<void> {
@@ -923,34 +1065,28 @@ export class ChartPreviewEngine {
       chartPath: target.chart.chartPath,
       isCancelled: () => this.isStale(sequence),
     }).catch(() => undefined);
-    // Unique #WAVxx slots referenced inside the preview window — the only WAVs we need to bother decoding for this
-    // preview.
-    // EXWAV can declare a slot's file without #WAVxx.
-    const wavResources = resolveBmsWAVResources(chart);
-    const sampleKeys = new Set<string>();
-    for (const trigger of triggers) {
-      if (typeof wavResources[trigger.sampleKey] === 'string') {
-        sampleKeys.add(trigger.sampleKey);
-      }
+    const sounds = resolvePreviewSounds(resolved);
+    // Only the slots the preview sounds, and each of their files once however many slots play it.
+    const slotsByPath = new Map<string, Set<string>>();
+    for (const { sampleKey } of triggers) {
+      const path = sounds.wavResources[sampleKey];
+      if (typeof path !== 'string') continue;
+      const slots = slotsByPath.get(path);
+      if (slots === undefined) slotsByPath.set(path, new Set([sampleKey]));
+      else slots.add(sampleKey);
     }
     const buffers = new Map<string, AudioBuffer>();
     await Promise.all(
-      [...sampleKeys].map(async (key) => {
-        if (this.isStale(sequence)) return;
-        const path = wavResources[key];
-        if (typeof path !== 'string') return;
-        const buffer = await this.decodeChartAudio(target, path, sequence);
-        if (buffer) buffers.set(key, buffer);
+      [...slotsByPath].map(async ([path, slots]) => {
+        const decoded = await this.decodeSample(target, path, sounds, () => this.isStale(sequence));
+        if (decoded === undefined) return;
+        for (const key of slots) buffers.set(key, this.slotBuffer(key, decoded, sounds));
       }),
     );
     const synthesizedSounds = await synthesized;
-    const synthByEvent = synthesizedSounds?.byEvent;
-    // A synthesized sound cuts the sound before it in its voice (the slot and the gate's length), not in its whole slot.
-    const slotOf = (trigger: TimedSampleTrigger): string =>
-      synthesizedSounds?.voiceByEvent.get(trigger.event) ?? trigger.sampleKey;
     if (this.isStale(sequence)) return;
     const bufferOf = (trigger: TimedSampleTrigger): AudioBuffer | undefined =>
-      synthByEvent?.get(trigger.event) ?? buffers.get(trigger.sampleKey);
+      synthesizedSounds?.byEvent.get(trigger.event) ?? buffers.get(trigger.sampleKey);
     // Charts often have a few seconds of silent intro (no events until measure 1+). Pinning the first DECODABLE trigger
     // to `t=0` removes that lead-in so the user hears the first hit as soon as the focus delay elapses, matching how
     // `packages/player-engine`'s CLI preview trims its rendered waveform. We pick the earliest trigger whose WAV actually
@@ -964,67 +1100,46 @@ export class ChartPreviewEngine {
       }
     }
     const startAt = this.audioContext.currentTime;
-    const { fadeStartAt, endAt } = resolvePreviewFallbackFade(
-      startAt,
-      this.fallbackDurationSeconds - leadOffsetSeconds,
-      CHART_PREVIEW_FALLBACK_FADE_OUT_SECONDS,
-    );
-    const level = resolveChartPreviewLevel(chart);
-    let scheduledCount = 0;
-    const activeBySlot = new Map<string, PreviewSourceHandle>();
+    const voices = this.createVoices(chart, sounds, synthesizedSounds, {
+      tempo: 1,
+      ...resolvePreviewFallbackFade(
+        startAt,
+        this.fallbackDurationSeconds - leadOffsetSeconds,
+        CHART_PREVIEW_FALLBACK_FADE_OUT_SECONDS,
+      ),
+    });
     for (const trigger of triggers) {
-      if (this.isStale(sequence)) return;
-      const slot = slotOf(trigger);
-      const activeSameSlot = activeBySlot.get(slot);
-      // bmson `c = true` mirrors AUTO PLAY: the event continues the previous instance of this sample slot instead of
-      // retriggering a fresh attack.
-      if (chart.sourceFormat === 'bmson' && trigger.event.bmson?.c === true && activeSameSlot) {
-        continue;
-      }
       const buffer = bufferOf(trigger);
-      if (!buffer) continue;
-      let source: AudioBufferSourceNode;
-      try {
-        source = this.audioContext.createBufferSource();
-        source.buffer = buffer;
-        const voiceRate = previewVoiceRate(trigger);
-        if (voiceRate !== 1) source.playbackRate.value = voiceRate;
-      } catch {
-        continue;
-      }
-      const handle = this.attachSource(source, level * (trigger.sampleGain ?? 1));
-      if (!handle) continue;
-      const offset = trigger.sampleOffsetSeconds ?? 0;
-      const when = startAt + Math.max(0, trigger.seconds - leadOffsetSeconds);
-      source.onended = (): void => {
-        if (activeBySlot.get(slot) === handle) {
-          activeBySlot.delete(slot);
-        }
-        this.finishSource(handle);
-      };
-      try {
-        if (usesMonophonicWAVPlayback(chart) && activeSameSlot) {
-          this.stopSourceAt(activeSameSlot, when);
-        }
-        if (typeof trigger.sampleDurationSeconds === 'number') {
-          source.start(when, offset, trigger.sampleDurationSeconds);
-        } else {
-          source.start(when, offset);
-        }
-        this.fadeOutAtWindowEnd(handle, fadeStartAt, endAt);
-        scheduledCount += 1;
-        activeBySlot.set(slot, handle);
-      } catch {
-        // `start` rejects on negative offsets / out-of-range values that can sneak in for malformed bmson slice
-        // metadata. Keep going — one bad trigger shouldn't mute the rest of the preview.
-        this.finishSource(handle);
-      }
+      if (buffer !== undefined)
+        voices.start(trigger, { buffer }, startAt + Math.max(0, trigger.seconds - leadOffsetSeconds));
     }
-    if (scheduledCount > 0) {
+    if (voices.started > 0) {
       // What it sounds, so a chart of the track that sounds the same lets it play on.
-      this.previewKey = fallbackPreviewKey(target.chart, triggers, wavResources, level);
+      this.previewKey = fallbackPreviewKey(target.chart, triggers, sounds, resolveChartPreviewLevel(chart));
       this.emitPlaybackStart(target);
     }
+  }
+}
+
+/** The voice a trigger plays in: its slot, or for a synthesized sound the slot and the gate's length (`bmdVoiceKey`). */
+function previewVoiceKey(trigger: TimedSampleTrigger, synthesized: BMDSynthSamples | undefined): string {
+  return synthesized?.voiceByEvent.get(trigger.event) ?? trigger.sampleKey;
+}
+
+function hasRamps(envelope: SampleSliceEnvelope): boolean {
+  return envelope.fadeIn > 0 || envelope.fadeOut > 0;
+}
+
+/** The tempo a window plays at; 1 when unset or unusable. */
+function resolveWindowTempo({ tempo }: Pick<ChartPreviewWindow, 'tempo'>): number {
+  return tempo !== undefined && Number.isFinite(tempo) && tempo > 0 ? tempo : 1;
+}
+
+function disconnectQuietly(node: AudioNode): void {
+  try {
+    node.disconnect();
+  } catch {
+    // Already disconnected, or never connected: nothing to tear down.
   }
 }
 
@@ -1074,47 +1189,27 @@ export function selectChartWindowTriggers(
 
 /**
  * Pure helper: the triggers of `triggers` (sorted by time) that start before `window` and may still sound at its start,
- * to be started partway ({@link resolveChartWindowCarryOver}) as a play that seeks there does. Under monophonic WAV
- * playback (BMS) a slot's later trigger cuts its earlier ones, so only each slot's last trigger before the window counts.
- * A bmson continuation (`c`) is left out: it sounds through the instance it continues.
+ * to be started partway (`resolveChartWindowCarryOver`) as a play that seeks there does. Under monophonic WAV playback
+ * (BMS) a voice's later trigger cuts its earlier ones, so only each voice's last trigger before the window counts; a
+ * voice is a slot unless `voiceOf` says otherwise. A slice that has ended by the window, as all but the last of a bmson
+ * sample cut into notes have, is left out.
  */
 export function selectChartWindowCarryOvers(
   triggers: readonly TimedSampleTrigger[],
   window: Pick<ChartPreviewWindow, 'startSeconds'>,
   monophonic: boolean | ((sampleKey: string) => boolean),
+  voiceOf: (trigger: TimedSampleTrigger) => string = (trigger) => trigger.sampleKey,
 ): TimedSampleTrigger[] {
   const startSeconds = window.startSeconds - 1e-6;
-  const before = triggers.filter((trigger) => trigger.seconds < startSeconds && trigger.event.bmson?.c !== true);
-  if (monophonic === false) return before;
-  const isMonophonic = monophonic === true ? () => true : monophonic;
-  const lastBySlot = new Map<string, TimedSampleTrigger>();
+  const isMonophonic = typeof monophonic === 'boolean' ? () => monophonic : monophonic;
+  const lastByVoice = new Map<string, TimedSampleTrigger>();
   const kept: TimedSampleTrigger[] = [];
-  for (const trigger of before) {
-    if (isMonophonic(trigger.sampleKey)) lastBySlot.set(trigger.sampleKey, trigger);
-    else kept.push(trigger);
+  for (const trigger of triggers) {
+    if (!(trigger.seconds < startSeconds)) continue;
+    if (isMonophonic(trigger.sampleKey)) lastByVoice.set(voiceOf(trigger), trigger);
+    else if (resolveChartWindowCarryOver(trigger, Infinity, window.startSeconds) !== undefined) kept.push(trigger);
   }
-  return [...kept, ...lastBySlot.values()].sort((left, right) => left.seconds - right.seconds);
-}
-
-/**
- * Pure helper: how to start `trigger`'s sample partway at `windowStartSeconds`, given the decoded sample's length: the
- * offset into the buffer and, for a bmson slice, how much of the slice is left. `undefined` once it has finished.
- */
-export function resolveChartWindowCarryOver(
-  trigger: Pick<TimedSampleTrigger, 'seconds' | 'sampleOffsetSeconds' | 'sampleDurationSeconds'>,
-  bufferDurationSeconds: number,
-  windowStartSeconds: number,
-): { offsetSeconds: number; durationSeconds?: number } | undefined {
-  const elapsed = windowStartSeconds - trigger.seconds;
-  if (!(elapsed > 0)) return undefined;
-  const sampleOffset = trigger.sampleOffsetSeconds ?? 0;
-  const length = trigger.sampleDurationSeconds ?? bufferDurationSeconds - sampleOffset;
-  // Less than a millisecond left is nothing to hear.
-  if (!(length - elapsed > 0.001)) return undefined;
-  const offsetSeconds = sampleOffset + elapsed;
-  return trigger.sampleDurationSeconds !== undefined
-    ? { offsetSeconds, durationSeconds: trigger.sampleDurationSeconds - elapsed }
-    : { offsetSeconds };
+  return [...kept, ...lastByVoice.values()].sort((left, right) => left.seconds - right.seconds);
 }
 
 /** A part of a sample, in its own seconds: `[startSeconds, endSeconds)`. */
@@ -1126,11 +1221,14 @@ export interface WindowStretchSegment {
 /**
  * Pure helper: the parts of one sample a window sounds, in the sample's own seconds, for each of its `triggers` (those
  * in the window and those carried into it): from where it starts sounding (its slice offset, and how far it played
- * before the window for one carried in) up to the window's end and its fade-out, at the play tempo `rate`, or its
- * slice's end.
+ * before the window for one carried in) up to the window's end and its fade-out, at the play tempo `rate` and an LRX
+ * note's own rate, or its slice's end and release.
  */
 export function windowSampleNeeds(
-  triggers: readonly Pick<TimedSampleTrigger, 'seconds' | 'sampleOffsetSeconds' | 'sampleDurationSeconds'>[],
+  triggers: readonly Pick<
+    TimedSampleTrigger,
+    'seconds' | 'sampleOffsetSeconds' | 'sampleDurationSeconds' | 'samplePlaybackRate' | 'sampleReleaseSeconds'
+  >[],
   window: Pick<ChartPreviewWindow, 'startSeconds' | 'endSeconds'>,
   rate: number,
   sampleDurationSeconds: number,
@@ -1139,10 +1237,16 @@ export function windowSampleNeeds(
   const tail = CHART_PREVIEW_WINDOW_FADE_OUT_SECONDS * rate;
   return triggers.map((trigger) => {
     const offset = trigger.sampleOffsetSeconds ?? 0;
+    const voiceRate = previewVoiceRate(trigger);
     const sliceEnd =
-      trigger.sampleDurationSeconds === undefined ? sampleDurationSeconds : offset + trigger.sampleDurationSeconds;
-    const startSeconds = offset + Math.max(0, window.startSeconds - trigger.seconds);
-    const endSeconds = Math.min(sliceEnd, offset + Math.max(0, window.endSeconds - trigger.seconds) + tail);
+      trigger.sampleDurationSeconds === undefined
+        ? sampleDurationSeconds
+        : offset + trigger.sampleDurationSeconds + (trigger.sampleReleaseSeconds ?? 0);
+    const startSeconds = offset + Math.max(0, window.startSeconds - trigger.seconds) * voiceRate;
+    const endSeconds = Math.min(
+      sliceEnd,
+      offset + (Math.max(0, window.endSeconds - trigger.seconds) + tail) * voiceRate,
+    );
     return { startSeconds, endSeconds: Math.max(startSeconds, endSeconds) };
   });
 }
@@ -1200,6 +1304,18 @@ export function resolvePreviewFallbackFade(
 /** How quickly the preview file kept playing moves to another chart's level: the time constant, in seconds. */
 const PREVIEW_FILE_RETUNE_SECONDS = 0.05;
 
+/**
+ * `target` with its chart as the song list shows it, or `target` itself when that is the chart it has. The listed chart is
+ * one object per library chart, so the window previews still find their chart by identity.
+ */
+function listedTarget(target: ChartPreviewTarget): ChartPreviewTarget {
+  // A target the host has not parsed yet has no chart to read.
+  const chart = target.chart.chart as BeMusicJSON | undefined;
+  if (chart === undefined) return target;
+  const listed = resolveListedChart(chart);
+  return listed === chart ? target : { ...target, chart: { ...target.chart, chart: listed } };
+}
+
 function sameTarget(a: ChartPreviewTarget | undefined, b: ChartPreviewTarget | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -1252,9 +1368,4 @@ export function findFirstAudibleOffsetSeconds(
     }
   }
   return 0;
-}
-
-/** A trigger's own playback rate (an LRX note's `frq`), 1 for any other. */
-function previewVoiceRate(trigger: Pick<TimedSampleTrigger, 'samplePlaybackRate'>): number {
-  return trigger.samplePlaybackRate !== undefined && trigger.samplePlaybackRate > 0 ? trigger.samplePlaybackRate : 1;
 }

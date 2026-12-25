@@ -1,4 +1,5 @@
 import type { Text } from 'pixi.js';
+import { textFontGeneration } from './font-arrival.ts';
 
 /**
  * Optical vertical alignment for built-in skin text.
@@ -55,44 +56,21 @@ const OFFSETS = new Map<string, number>();
 const PROVISIONAL = new Map<string, { offset: number; until: number }>();
 const PROVISIONAL_TTL_MS = 1000;
 let context: CanvasRenderingContext2D | null | undefined;
-
-/** Caches of what was measured or drawn with the faces at hand. */
-const FACE_CACHES = new Set<{ clear(): void }>([OFFSETS, PROVISIONAL]);
-let fontRevision = 0;
-let fontSource: FontFaceSet | undefined;
-
-function forgetFaces(): void {
-  fontRevision += 1;
-  for (const cache of FACE_CACHES) cache.clear();
-}
-
-/** Empties `cache` whenever a web font arrives, and returns it. */
-export function keepPerFace<T extends { clear(): void }>(cache: T): T {
-  FACE_CACHES.add(cache);
-  return cache;
-}
-
-/**
- * Counts the times web fonts have arrived. Text laid out before its face was there has the widths of a fallback, and Pixi
- * keeps both the widths and the raster for as long as the style lives, so letters stay cut off; whoever keeps text on
- * screen draws it again when this changes. A face may arrive at any time: a Japanese one comes in pieces, each fetched
- * when a glyph of it is first drawn.
- */
-export function skinFontRevision(): number {
-  const fonts = typeof document === 'undefined' ? undefined : document.fonts;
-  if (fonts && fonts !== fontSource && typeof fonts.addEventListener === 'function') {
-    fontSource?.removeEventListener('loadingdone', forgetFaces);
-    fonts.addEventListener('loadingdone', forgetFaces);
-    fontSource = fonts;
-  }
-  return fontRevision;
-}
+/** The font generation the cached offsets were measured in. */
+let offsetsGeneration = 0;
 
 /**
  * Cap-centre offset of `fontFamily` at `weight`, as a fraction of the font size. Cached once the face has loaded;
  * 0 where there is no DOM canvas (headless tests / benchmarks) or before the face is available.
  */
 export function capCenterOffsetEm(fontFamily: string, weight: string): number {
+  const generation = textFontGeneration(LINE_PROBE);
+  if (generation !== offsetsGeneration) {
+    // A face finishing its load invalidates every offset: one measured before the face was declared counts as loaded too.
+    offsetsGeneration = generation;
+    OFFSETS.clear();
+    PROVISIONAL.clear();
+  }
   const key = `${weight}|${fontFamily}`;
   const cached = OFFSETS.get(key);
   if (cached !== undefined) return cached;
@@ -100,7 +78,6 @@ export function capCenterOffsetEm(fontFamily: string, weight: string): number {
   const provisional = PROVISIONAL.get(key);
   if (provisional && provisional.until > now) return provisional.offset;
   if (typeof document === 'undefined') return 0;
-  skinFontRevision();
   if (context === undefined) context = document.createElement('canvas').getContext('2d');
   if (!context) return 0;
   const font = fontShorthand(weight, PROBE_SIZE, fontFamily);

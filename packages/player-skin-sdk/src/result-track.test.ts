@@ -48,7 +48,10 @@ describe('resolveResultTrackRows', () => {
     bpm: 149.6,
     totalNotes: 100,
     chartPath: 'song.bms',
-    chart: { events: [{ measure: 0, channel: '11', position: [0, 1], value: '01' }], bms: { player: 1 } },
+    chart: {
+      events: [{ measure: 0, channel: '11', position: [0, 1], value: '01' }],
+      bms: { player: 1, controlFlow: [] },
+    },
   } as unknown as BeMusicResultData['chart'];
 
   it('lists level, rounded tempo and the combo breaks', () => {

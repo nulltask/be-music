@@ -10,7 +10,7 @@ import {
   type Rights,
   type SourceFile,
 } from '@be-music/registry-schema';
-import type { ScanReport } from '../scan/analyze.ts';
+import { UNRECORDED_NOTE_COUNT_ALGORITHM, type ScanReport } from '../scan/analyze.ts';
 
 /**
  * The recipe of a profile that delivers the original assets as they are, when the draft does not allow downloading the
@@ -84,6 +84,11 @@ export interface ManifestInput {
   originalArchive?: BlobDescriptor;
   /** The ZIP of the download profile's files (`distributions.compactArchive`). */
   compactArchive?: BlobDescriptor;
+  /**
+   * The preview made for charts that name none (`release-preview.ts`). Without one, such a chart takes the first
+   * preview another chart names.
+   */
+  preview?: DeliveredFile;
   /** The profiles to write, in the order a player tries them; without any, the one `defaultProfilePlan` gives. */
   profiles?: readonly ProfilePlan[];
 }
@@ -208,7 +213,10 @@ export class ManifestProblem extends Error {
   }
 }
 
-/** The numeric selection metadata, shared by preparation and by updates to older releases. */
+/**
+ * The numeric selection metadata, shared by preparation and by updates to older releases. A draft can be prepared from a
+ * scan made before the note count changed, so the count carries the algorithm its scan recorded.
+ */
 export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' | 'stats'>) {
   return {
     ...(Number.isFinite(chart.bpm) && chart.bpm !== 0
@@ -224,7 +232,10 @@ export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' |
       ? {}
       : {
           durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
-          noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v0' },
+          noteCount: {
+            value: chart.stats.notes,
+            algorithm: chart.stats.noteCountAlgorithm ?? UNRECORDED_NOTE_COUNT_ALGORITHM,
+          },
         }),
   };
 }
@@ -386,6 +397,7 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
   };
   const profiles = plans.map(profileOf);
   const readme = sourceFiles.find((file) => file.role === 'readme');
+  const preview = releasePreview(delivered, input.preview);
   const bemuse =
     input.bemuse === undefined || input.bemuse.chartIds.length === 0
       ? undefined
@@ -418,7 +430,14 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     charts,
     profiles,
     ...(distributions === undefined ? {} : { distributions }),
-    ...(readme === undefined ? {} : { presentation: { readmePath: readme.path } }),
+    ...(readme === undefined && preview === undefined
+      ? {}
+      : {
+          presentation: {
+            ...(preview === undefined ? {} : { preview }),
+            ...(readme === undefined ? {} : { readmePath: readme.path }),
+          },
+        }),
   };
   const result = validateBMSReleaseManifest(manifest);
   if (!result.ok) {
@@ -428,6 +447,16 @@ export function buildManifest(input: ManifestInput): PreparedManifest {
     );
   }
   return { manifest, excludedCharts };
+}
+
+/**
+ * The preview of a release for its charts that name none: the one another chart names, or else the one `made` for
+ * them. Undefined when every chart has its own.
+ */
+function releasePreview(delivered: readonly Chart[], made: DeliveredFile | undefined): BlobDescriptor | undefined {
+  if (delivered.every((chart) => chart.presentation?.preview !== undefined)) return undefined;
+  const named = delivered.find((chart) => chart.presentation?.preview !== undefined)?.presentation?.preview;
+  return named ?? (made === undefined ? undefined : { ...made, url: blobURL(made.sha256) });
 }
 
 /** What the charts share of a name, for a track the author left unnamed: the first chart's value. */

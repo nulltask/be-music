@@ -510,15 +510,14 @@ export class Player {
 
   /**
    * Goes up to the root of the select screen, then into the folder `label`: at the root on the LR2 and beatoraja
-   * screens, under its category on the built-in one ({@link BUILT_IN_FOLDER_PARENTS}).
+   * screens, under its category on the built-in one ({@link folderParents}).
    */
   async openFolder(label: string): Promise<TestHookState> {
     const state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
     if (state.cursor?.folderPath.at(-1) === label) return state;
-    const paths = [[label], ...BUILT_IN_FOLDER_PARENTS.map((parents) => [...parents, label])];
-    for (const path of paths) {
+    for (const parents of folderParents(state, label)) {
       try {
-        return await this.openPath(path, true);
+        return await this.openPath([...parents, label], true);
       } catch {
         // Not under this parent: try the next.
       }
@@ -530,6 +529,17 @@ export class Player {
   async browseTo(folder: string, title: string): Promise<TestHookState> {
     await this.openFolder(folder);
     return this.cursorTo((bar) => bar.title === title, `"${title}" in ${folder}`);
+  }
+
+  /**
+   * Starts the fixed course under the cursor with `press` (Enter by default). The built-in select screens open a dialog
+   * to review the stages first, so there it also presses Start; the LR2 and beatoraja ones start at once.
+   */
+  async startCourse(press = () => this.key('Enter')): Promise<void> {
+    // Read before the press: a course started from another family's select screen may play on a built-in one.
+    const { family } = (await this.state()).scene;
+    await press();
+    if (family === 'built-in') await this.page.locator('dialog.course-start-dialog button[value=start]').click();
   }
 
   /** The number of results shown so far, to wait for the next one. */
@@ -585,11 +595,25 @@ export class Player {
 }
 
 /** Where the built-in select screen lists a folder the LR2 and beatoraja screens list at their root. */
-export const BUILT_IN_FOLDER_PARENTS = [
-  ['Added from', 'Folders and servers', 'Local'],
-  ['Added from', 'Folders and servers', 'Bemuse'],
-  ['Courses'],
-] as const;
+export const BUILT_IN_FOLDER_PARENTS = {
+  local: ['Added from', 'Folders and servers', 'Local'],
+  bemuse: ['Added from', 'Folders and servers', 'Bemuse'],
+  courses: ['Courses'],
+} as const;
+
+/**
+ * The folders to look for `label` under on the select screen `state` shows, likeliest first. A wrong guess is slow, not
+ * only wasted keys: in a list of one bar the cursor cannot move, so the walk waits its whole timeout before giving up.
+ */
+function folderParents(state: TestHookState, label: string): readonly (readonly string[])[] {
+  if (state.scene.family !== 'built-in') return [[]];
+  const { local, bemuse, courses } = BUILT_IN_FOLDER_PARENTS;
+  const { cursor } = state;
+  if (cursor?.bar?.kind === 'folder' && cursor.bar.title === label) return [cursor.folderPath];
+  if (state.library.courseFolders.includes(label)) return [courses, local, bemuse, []];
+  if (label.startsWith('Bemuse ')) return [bemuse, local, courses, []];
+  return [local, bemuse, courses, []];
+}
 
 /** The first bar at the root of the built-in select screen's list. */
 export const BUILT_IN_ROOT_TOP = 'Library';
@@ -611,8 +635,8 @@ export const PRESS_TIMING_LAUNCH_OPTIONS = {
   ],
 };
 
-/** The preview server's hosts, and the Google Fonts hosts `index.html` loads its fonts from so the pages draw as deployed. */
-const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+/** The preview server's hosts. */
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /**
  * Answers every request to any other host with 404, so no run reaches a public Bemuse server or difficulty table. A page's

@@ -31,11 +31,8 @@ import { waitForDefaultUIFonts } from './services/built-in-skins.ts';
 import { isTestHookEnabled, TestHookRecorder } from './test-hook.ts';
 import { liveTestHookState } from './services/test-hook.ts';
 import { registerServiceWorker, shouldRegisterServiceWorker } from './service-worker/register.ts';
+import './web-fonts.ts';
 import './styles.css';
-
-// Template links stay inert until the device preference has been read.
-const fonts = document.querySelector<HTMLTemplateElement>('#online-fonts');
-if (!localOnly && fonts) document.head.append(fonts.content.cloneNode(true));
 
 let workerStorage: Storage | undefined;
 try {

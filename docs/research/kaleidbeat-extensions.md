@@ -119,7 +119,7 @@ A potion is the opposite of a mine: it restores the gauge.
 
 A dummy object is drawn and never judged.
 
-- Dummy notes and dummy long notes use the skin's note images and leave at the judgment line. Dummy mines and dummy potions never fire.
+- Dummy notes and dummy long notes use the skin's note images and leave at the judgment line. Be-Music draws every dummy, mines and potions included, at 40% opacity, a choice of its own: KaleidBeat draws it just like the real object. Dummy mines and dummy potions never fire.
 - They are not counted, change no judgment and play no sound.
 - The lane options move them with the notes of their lane, as they move invisible objects.
 - The mine modifier REMOVE removes dummy mines. LR2's EXTRA mode removes every dummy, as it removes mines.
@@ -227,6 +227,7 @@ A block is evaluated when the play reaches its measure (`#CONDITIONAL 65.5`: the
 
 - A condition is a variable, an operator (`>`, `>=`, `<`, `<=`, `==`, `!=`) and a number. The variables are `SCORE` (EX score), `RATE` (score rate in %), `COMBO`, `MAXCOMBO`, the judgment counts, `MISS` (the BP), `GAUGE` (%), `LAMP` (the clear lamp of the player's best) and `AUTO` (1 under AUTO). **[C]** Be-Music reads the judgment counts as `PGREAT`, `GREAT`, `GOOD`, `BAD` and `POOR`, and a variable's case does not matter. **[I]**
 - TOTAL, the gauge, the maximum score and the note count come from the chart with the `#DEFAULT` branches. Every branch's keysounds are loaded beforehand. A replay records the branch taken. **[C]**
+- The note count and length that a song list and a Registry scan show also come from the chart with the `#DEFAULT` branches. A block inside an `#IF` or a `#SWITCH` depends on a draw and is left out there. **[I]**
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` keeps the objects of every branch, each tagged with its block and branch, and lists the blocks in `bms.conditionalBlocks`. Header lines in a branch are applied from the `#DEFAULT` branch only. A block inside another block's branch is reached only in that block's `#DEFAULT` branch, and an object belongs to the innermost block around it. A block whose measure cannot be read is evaluated at measure 0. A condition that cannot be read never holds. **[I]**
 - `parseConditionalCondition`, `evaluateConditionalCondition` and `selectConditionalBranch` (`@be-music/chart-model`) read and evaluate the conditions.
 - `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with its `#DEFAULT` branches and, in `conditionalChart`, the chart with every branch. A host that passes `conditionalChart` to the engine (`PlayerOptions.conditionalChart`) plays the branches; without it only `#DEFAULT` is played. The other branches' notes, mines, invisible objects and BGM are resolved on the chart their branch makes and wait, hidden and unjudged, until their block takes them.

@@ -1,4 +1,4 @@
-import { SERVICE_NAMES, SERVICE_LABELS, serviceOrigins, type ServiceFooterInput } from './footer.ts';
+import { SERVICE_NAMES, SERVICE_LABELS, serviceHrefs, type ServiceFooterInput } from './footer.ts';
 import { html, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
@@ -129,7 +129,7 @@ export function serviceSwitcherTemplate(
   input: Pick<ServiceFooterInput, 'hostname' | 'origins' | 'current'> & { locale: Locale },
 ): TemplateResult {
   const label = input.locale === 'ja' ? 'サービスを切り替える' : 'Switch services';
-  const links = { ...serviceOrigins(input.hostname ?? ''), ...input.origins };
+  const links = serviceHrefs(input);
   return popoverTemplate({
     id: 'service-switcher',
     label,

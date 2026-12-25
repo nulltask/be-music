@@ -187,7 +187,10 @@ export async function servePreviewManifest(c: AppContext, token: string): Promis
   return new Response(JSON.stringify(manifest), { headers: previewHeaders('application/json; charset=utf-8') });
 }
 
-/** A blob the preview's manifest delivers: a source file with a URL, or an asset or a bundle of a profile. */
+/**
+ * A blob the preview's manifest delivers: a source file with a URL, an asset or a bundle of a profile, or the preview
+ * sound or the banner of a chart or of the release.
+ */
 export async function servePreviewFile(c: AppContext, token: string, sha256: string): Promise<Response> {
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Problem(404, 'not-found', 'No such file.');
   const manifest = await previewManifest(c, token);
@@ -199,7 +202,7 @@ export async function servePreviewFile(c: AppContext, token: string, sha256: str
     manifest.profiles
       .flatMap((profile) => profile.bundles ?? [])
       .find((bundle) => bundle.blob.sha256 === sha256 && bundle.blob.url.startsWith('files/'))?.blob.mediaType ??
-    manifest.charts
+    [...manifest.charts, manifest]
       .flatMap(({ presentation }) => [presentation?.preview, presentation?.banner])
       .find((blob) => blob?.sha256 === sha256)?.mediaType;
   if (listed === undefined) throw new Problem(404, 'not-found', 'No such file.');

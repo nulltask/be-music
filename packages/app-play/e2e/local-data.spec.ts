@@ -25,7 +25,11 @@ test('the local data viewer lists localStorage keys and IndexedDB databases, and
   await expect(hiSpeed.locator('summary')).toContainText('Initial hi-speed for the next play');
   await hiSpeed.locator('summary').click();
   await expect(hiSpeed.locator('pre')).toHaveText('3.25');
-  await expect(dialog.locator('summary code', { hasText: /^be-music\.option-settings$/ })).toBeVisible();
+  // The settings belong to the library's owner, a guest here; the row still says what they are.
+  const settings = dialog.locator('details', {
+    has: page.locator('summary code', { hasText: /^be-music\.owner:guest:be-music\.option-settings$/ }),
+  });
+  await expect(settings.locator('summary')).toContainText('Every Options dialog setting');
 
   // The player's course database is listed with its store.
   const courses = dialog.locator('details[data-database="be-music"]');

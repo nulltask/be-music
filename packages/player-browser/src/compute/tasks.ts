@@ -1,6 +1,13 @@
 import { unzipSync } from 'fflate';
 import { countScoredNotes } from '@be-music/chart-model';
-import { decodeUTF8Text, parseBMSBytes, parseBmson, parseLRXBytes, parseN2SBytes } from '@be-music/chart-parser/core';
+import {
+  decodeUTF8Text,
+  parseBMSBytes,
+  parseBmson,
+  parseLRXBytes,
+  parseN2SBytes,
+  resolveUndrawnControlFlow,
+} from '@be-music/chart-parser/core';
 import { type BeMusicJSON } from '@be-music/chart-source';
 import { compactChartPreservation } from '../collection/chart-preservation.ts';
 import { md5HexOfBytes } from '../collection/md5.ts';
@@ -46,7 +53,11 @@ export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult
       : path.endsWith('.lrs')
         ? parseLRXBytes({ lrs: input.bytes, ...input.siblings })
         : parseBMSBytes(input.bytes, { bmd: path.endsWith('.bmd') });
-  const scored = countScoredNotes(chart, { chartPath: input.path, inferBmsLNTypeWhenMissing: false });
+  // The song list shows the `#DEFAULT` branches of `#CONDITIONAL` blocks, which every play starts from.
+  const scored = countScoredNotes(resolveUndrawnControlFlow(chart), {
+    chartPath: input.path,
+    inferBmsLNTypeWhenMissing: false,
+  });
   compactChartPreservation(chart);
   const strings = new PackedEventStrings();
   const packed = packEvents(chart.events, strings);

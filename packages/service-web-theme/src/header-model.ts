@@ -6,7 +6,7 @@ export type ServiceHeaderAccount = ServiceAccountIdentity;
 
 /** A service's own entry in the account menu, above Account settings. `kind` picks the icon. */
 export interface ServiceAccountMenuLink {
-  kind: 'player' | 'registrations' | 'settings' | 'teams';
+  kind: 'dashboard' | 'player' | 'registrations' | 'settings' | 'teams';
   label: string;
   href: string;
   /** Opens in another tab, preserving the current application. */
@@ -71,6 +71,8 @@ const MAXIMIZE_ICON =
 const MINIMIZE_ICON =
   '<svg class="lucide lucide-minimize" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
 
+const DASHBOARD_ICON =
+  '<svg class="lucide lucide-layout-dashboard" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>';
 const PLAYER_ICON =
   '<svg class="lucide lucide-user" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 const REGISTRATIONS_ICON =
@@ -83,6 +85,7 @@ const SIGN_OUT_ICON =
   '<svg class="lucide lucide-log-out" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>';
 
 const MENU_LINK_ICONS: Record<ServiceAccountMenuLink['kind'], string> = {
+  dashboard: DASHBOARD_ICON,
   player: PLAYER_ICON,
   registrations: REGISTRATIONS_ICON,
   settings: SETTINGS_ICON,

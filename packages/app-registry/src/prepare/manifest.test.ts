@@ -9,6 +9,7 @@ import {
   PASSTHROUGH_RECIPE,
   planBundles,
   planBundlesBeforeReplaced,
+  selectionStats,
   type ManifestInput,
 } from './manifest.ts';
 
@@ -80,6 +81,26 @@ const input = (rights: Partial<ManifestInput['rights']>): ManifestInput => ({
     ['song/a.bms', id(5)],
     ['song/b.bms', id(6)],
   ]),
+});
+
+describe('selectionStats', () => {
+  const stats = { bpmMin: 150, bpmMax: 150, notes: 4, durationSeconds: 2.4 };
+
+  test('names the algorithm the scan counted the notes with', () => {
+    const counted = { ...stats, noteCountAlgorithm: 'be-music-unconditional-v1' };
+    expect(selectionStats({ bpm: 150, stats: counted }).noteCount).toEqual({
+      value: 4,
+      algorithm: 'be-music-unconditional-v1',
+    });
+  });
+
+  test('a report made before the scan recorded one counted without #CONDITIONAL blocks', () => {
+    expect(selectionStats({ bpm: 150, stats })).toEqual({
+      bpm: { initial: 150, min: 150, max: 150 },
+      durationMs: 2400,
+      noteCount: { value: 4, algorithm: 'be-music-unconditional-v0' },
+    });
+  });
 });
 
 describe('buildManifest', () => {
@@ -175,6 +196,48 @@ describe('buildManifest', () => {
     expect(fallback!.assets[0]).toMatchObject({ blob: { sha256: sha(3), mediaType: 'audio/wav' } });
     // The source file stays the original either way.
     expect(manifest.sourceFiles.find((file) => file.path === 'song/kick.wav')).toMatchObject({ sha256: sha(3) });
+  });
+
+  describe('the preview of the release', () => {
+    const made = { sha256: sha(20), size: 480_000, mediaType: 'audio/ogg' };
+    const demo = { path: 'song/demo.wav', size: 5, sha256: sha(21), role: 'audio' as const };
+    /** The report with both charts delivered, `named` of which name a preview. */
+    const reportWith = (named: readonly string[]): ScanReport => ({
+      ...report,
+      files: [...report.files, demo],
+      charts: report.charts.map((chart) => ({
+        ...chart,
+        missingAudio: [],
+        resolutionComplete: true,
+        ...(named.includes(chart.path) ? { previewPath: demo.path } : {}),
+      })),
+    });
+    const presentationOf = (named: readonly string[], preview?: typeof made) => {
+      const { manifest } = buildManifest({
+        ...input({ derivatives: true }),
+        report: reportWith(named),
+        ...(preview === undefined ? {} : { preview }),
+      });
+      return manifest.presentation;
+    };
+
+    test('is the one made for charts that name none', () => {
+      expect(presentationOf([], made)).toEqual({
+        preview: { ...made, url: `files/${made.sha256}` },
+        readmePath: 'song/readme.txt',
+      });
+      expect(presentationOf([])).toEqual({ readmePath: 'song/readme.txt' });
+    });
+
+    test('is the one another chart names, before the one made', () => {
+      const named = { sha256: demo.sha256, size: 5, mediaType: 'audio/wav', url: `files/${demo.sha256}` };
+      expect(presentationOf(['song/b.bms'])?.preview).toEqual(named);
+      expect(presentationOf(['song/b.bms'], made)?.preview).toEqual(named);
+    });
+
+    test('is left out when every chart names its own', () => {
+      expect(presentationOf(['song/a.bms', 'song/b.bms'], made)?.preview).toBeUndefined();
+    });
   });
 
   test('refuses a release that cannot be played', () => {

@@ -7,6 +7,7 @@ import {
   SERVICE_FOOTER_COLUMNS_CLASS,
   SERVICE_FOOTER_LINK_CLASS,
   configuredServiceOrigins,
+  serviceHrefs,
   serviceOrigins,
   serviceSite,
 } from './footer.ts';
@@ -82,9 +83,29 @@ describe('configuredServiceOrigins', () => {
         play: 'https://play-preview.someone.workers.dev',
       }),
     });
-    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/">Dashboard</a>');
+    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/dashboard">Dashboard</a>');
     expect(html).not.toContain('Accounts');
     expect(html).toContain('href="https://play-preview.someone.workers.dev/">Play</a>');
+  });
+});
+
+describe('serviceHrefs', () => {
+  test('opens each service at its top page and the Dashboard at its own', () => {
+    expect(serviceHrefs({ hostname: 'play.be-music.app' })).toEqual({
+      dashboard: 'https://be-music.app/dashboard',
+      play: 'https://play.be-music.app/',
+      scoreboard: 'https://scoreboard.be-music.app/',
+      registry: 'https://registry.be-music.app/',
+    });
+  });
+
+  test('takes the configured origins, with or without a trailing slash', () => {
+    const origins = { play: 'https://play.example/', scoreboard: '' };
+    const hrefs = serviceHrefs({ hostname: 'be-music.app', origins });
+    expect(hrefs.play).toBe('https://play.example/');
+    expect(hrefs.scoreboard).toBe('https://scoreboard.be-music.app/');
+    for (const dashboard of ['https://dashboard.example', 'https://dashboard.example/'])
+      expect(serviceHrefs({ origins: { dashboard } }).dashboard).toBe('https://dashboard.example/dashboard');
   });
 });
 
@@ -95,7 +116,7 @@ describe('renderServiceFooter', () => {
     expect(html).toContain('<span aria-current="page">Registry</span>');
     expect(html).not.toContain('>Registry</a>');
     expect(html).toContain(
-      `<a class="${SERVICE_FOOTER_LINK_CLASS}" data-service="dashboard" href="https://preview.be-music.app/">Dashboard</a>`,
+      `<a class="${SERVICE_FOOTER_LINK_CLASS}" data-service="dashboard" href="https://preview.be-music.app/dashboard">Dashboard</a>`,
     );
     expect(html).toContain('href="https://play.preview.be-music.app/">Play</a>');
     expect(html).toContain('href="https://scoreboard.preview.be-music.app/">Scoreboard</a>');

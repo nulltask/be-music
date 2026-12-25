@@ -218,7 +218,8 @@ Details: [player specification — audio processing](./player-runtime.md#audio-p
 | The browser mixes keysounds and BGM through separate compressors and one limiter. The terminal lowers only the BGM when the limiter is off.                   | Be-Music's own mix.                                                         | Chooses | [`audio-bus.ts`][audio-bus], [`session.ts`][node-session]   |
 | A missing file is tried under other extensions, written name first. Only the order is Be-Music's: the web player tries `.opus` and `.webp` before the others. | LR2 tries `.ogg` and `.wav`; beatoraja does not try the written name first. | Chooses | [`collection.ts`][collection]                               |
 | A missing video is tried under the other video extensions in the chart's folder and its parent, and then as a still image.                                    | LR2 tries images only; beatoraja tries videos, then images.                 | Chooses | [`collection.ts`][collection] `resolveChartBGAAsset`        |
-| Without a preview file, the browser plays the chart itself for 30 seconds and fades out over the last 3.                                                      | LR2 stays silent.                                                           | Extends | [`preview.ts`][preview]                                     |
+| Without a preview file, or when it cannot be played, the browser plays the chart itself for 30 seconds and fades out over the last 3.                         | LR2 stays silent.                                                           | Extends | [`preview.ts`][preview]                                     |
+| That preview and a PRACTICE bar audition sound each note as a play does: slot effects, `97` / `98` volumes, bmson slices and synthesized sounds.              | LR2 has neither.                                                            | Extends | [`preview-voices.ts`][preview-voices]                       |
 
 ## 10. BGA
 
@@ -322,6 +323,7 @@ Details: [LR2 skin notes](./lr2-skin.md), [beatoraja skin notes](./beatoraja-ski
 [audio-bus]: ../packages/player-browser/src/runtime/audio-bus.ts
 [collection]: ../packages/player-browser/src/collection/collection.ts
 [preview]: ../packages/player-browser/src/chart/preview.ts
+[preview-voices]: ../packages/player-browser/src/chart/preview-voices.ts
 [draw-window]: ../packages/player-browser/src/chart/note-draw-window.ts
 [control-buttons]: ../packages/player-browser/src/session/controls/control-buttons.ts
 [quit-hold]: ../packages/player-browser/src/session/play/quit-hold.ts

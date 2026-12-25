@@ -738,7 +738,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const)
       await player.setOption(['Play options'], 'Auto play', true);
       await player.openFolder('Attack courses');
       await player.cursorTo((bar) => bar.title === title, 'attack course');
-      await player.key('Enter');
+      await player.startCourse();
       await player.waitForResult(0);
       expect((await player.lastReplay())?.play.gauge).toBe(gauge === 'G.ATTACK' ? 'GROOVE' : 'P-ATTACK');
       await player.leaveResult();

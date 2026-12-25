@@ -1,4 +1,5 @@
 import type { TimedSampleTrigger } from '@be-music/chart-model';
+import { parseChart } from '@be-music/chart-parser';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
@@ -16,7 +17,6 @@ import {
   LR2_PREVIEW_FOCUS_DELAY_MS,
   resolveChartPreviewLevel,
   resolveChartPreviewPath,
-  resolveChartWindowCarryOver,
   resolveWindowStretchSegment,
   windowSampleNeeds,
   resolvePreviewFallbackFade,
@@ -795,6 +795,56 @@ describe('ChartPreviewEngine.prepareWindows decoding ahead', () => {
   });
 });
 
+describe('ChartPreviewEngine with #CONDITIONAL blocks', () => {
+  /** 120 BPM: the bar line of measure 2 is at 4 s. The block's default doubles the BPM from there. */
+  const chart = parseChart(
+    [
+      '#BPM 120',
+      '#WAV01 bgm.wav',
+      '#WAV02 default.wav',
+      '#WAV03 missed.wav',
+      '#00101:01',
+      '#CONDITIONAL 2',
+      '#WHEN MISS>=1',
+      '#00211:03',
+      '#DEFAULT',
+      '#00203:F0',
+      '#00211:02',
+      '#00311:02',
+      '#ENDCONDITIONAL',
+    ].join('\n'),
+    'bms',
+  );
+  const decodedPaths = (): unknown[] => collectionMocks.resolveChartAudioAsset.mock.calls.map((call) => call[2]);
+
+  test('the fallback sounds the #DEFAULT branch, at its times, and no other', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 10 });
+
+    engine.focus(makePreviewTarget(chart));
+
+    // From the first sound, at 2 s: the default's at 4 s and, a bar of 240 BPM on, 5 s.
+    await vi.waitFor(() => expect(sources.map((source) => source.start.mock.calls[0]?.[0])).toEqual([0, 2, 3]));
+    expect(new Set(decodedPaths())).toEqual(new Set(['bgm.wav', 'default.wav']));
+  });
+
+  test('a window sounds the #DEFAULT branch, its samples decoded once per chart', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+    const target = makePreviewTarget(chart);
+
+    engine.prepareWindows(target, {});
+    engine.playWindow(target, { startSeconds: 4, endSeconds: 5 });
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    engine.playWindow(target, { startSeconds: 5, endSeconds: 6 });
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+
+    expect(sources.map((source) => source.start.mock.calls[0]?.[0])).toEqual([0.02, 0.02]);
+    expect(new Set(decodedPaths())).toEqual(new Set(['bgm.wav', 'default.wav']));
+    expect(vi.mocked(audioContext.decodeAudioData)).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('selectChartWindowTriggers', () => {
   const triggers = [0, 1.9999999, 2, 3.5, 4].map((seconds) => ({ seconds }) as TimedSampleTrigger);
 
@@ -810,15 +860,9 @@ describe('selectChartWindowTriggers', () => {
 });
 
 describe('selectChartWindowCarryOvers', () => {
-  const trigger = (seconds: number, sampleKey: string, continued = false) =>
-    ({ seconds, sampleKey, event: continued ? { bmson: { c: true } } : {} }) as unknown as TimedSampleTrigger;
-  const triggers = [
-    trigger(0, 'AA'),
-    trigger(1, 'BB'),
-    trigger(1.5, 'AA'),
-    trigger(2, 'CC'),
-    trigger(1.8, 'DD', true),
-  ].sort((left, right) => left.seconds - right.seconds);
+  const trigger = (seconds: number, sampleKey: string) =>
+    ({ seconds, sampleKey, event: {} }) as unknown as TimedSampleTrigger;
+  const triggers = [trigger(0, 'AA'), trigger(1, 'BB'), trigger(1.5, 'AA'), trigger(2, 'CC')];
 
   test('keeps each slot’s last trigger before the window when a retrigger cuts the slot', () => {
     expect(
@@ -851,9 +895,29 @@ describe('selectChartWindowCarryOvers', () => {
     ]);
   });
 
-  test('keeps every trigger before the window when samples overlap, but no bmson continuation', () => {
-    expect(selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, false).map((t) => t.seconds)).toEqual([
-      0, 1, 1.5,
+  test('cuts within a voice when a slot has several', () => {
+    const voiceOf = (t: TimedSampleTrigger): string => `${t.sampleKey}/${t.seconds < 1 ? 'long' : 'short'}`;
+    expect(
+      selectChartWindowCarryOvers(triggers, { startSeconds: 2 }, true, voiceOf).map((t) => [t.seconds, t.sampleKey]),
+    ).toEqual([
+      [0, 'AA'],
+      [1, 'BB'],
+      [1.5, 'AA'],
+    ]);
+  });
+
+  test('keeps every trigger before the window when samples overlap, but no slice that has ended', () => {
+    const slice = (seconds: number, continued: boolean) =>
+      ({
+        ...trigger(seconds, 'DD'),
+        sampleDurationSeconds: 0.5,
+        event: { bmson: { c: continued } },
+      }) as unknown as TimedSampleTrigger;
+    // The slices of one bmson sample, a new one each half second: only the last still sounds, a continued note's.
+    const slices = [slice(0.8, false), slice(1.3, true), slice(1.8, true)];
+    const all = [...triggers, ...slices].sort((left, right) => left.seconds - right.seconds);
+    expect(selectChartWindowCarryOvers(all, { startSeconds: 2 }, false).map((t) => t.seconds)).toEqual([
+      0, 1, 1.5, 1.8,
     ]);
   });
 });
@@ -882,6 +946,20 @@ describe('windowSampleNeeds', () => {
       windowSampleNeeds([{ seconds: 1, sampleOffsetSeconds: 30, sampleDurationSeconds: 11 }], window, 1, 120),
     ).toEqual([{ startSeconds: 39, endSeconds: 41 }]);
   });
+
+  test('sounds as much more of a sample as an LRX note’s own rate plays, and its release after its slice', () => {
+    expect(windowSampleNeeds([{ seconds: 8, sampleOffsetSeconds: 0, samplePlaybackRate: 2 }], window, 1, 60)).toEqual([
+      { startSeconds: 4, endSeconds: 8 + tail * 2 },
+    ]);
+    expect(
+      windowSampleNeeds(
+        [{ seconds: 11, sampleOffsetSeconds: 0, sampleDurationSeconds: 0.5, sampleReleaseSeconds: 0.25 }],
+        window,
+        1,
+        60,
+      ),
+    ).toEqual([{ startSeconds: 0, endSeconds: 0.75 }]);
+  });
 });
 
 describe('resolveWindowStretchSegment', () => {
@@ -908,26 +986,6 @@ describe('resolveWindowStretchSegment', () => {
     expect(resolveWindowStretchSegment([{ startSeconds: 0, endSeconds: 0.5 }], 3)).toBeUndefined();
     expect(resolveWindowStretchSegment([{ startSeconds: 0, endSeconds: 9 }], 10)).toBeUndefined();
     expect(resolveWindowStretchSegment([], 60)).toBeUndefined();
-  });
-});
-
-describe('resolveChartWindowCarryOver', () => {
-  test('starts a whole sample as far in as the window is past its trigger', () => {
-    expect(resolveChartWindowCarryOver({ seconds: 1, sampleOffsetSeconds: 0 }, 4, 2.5)).toEqual({ offsetSeconds: 1.5 });
-  });
-
-  test('starts a bmson slice partway with what is left of it', () => {
-    expect(
-      resolveChartWindowCarryOver({ seconds: 1, sampleOffsetSeconds: 10, sampleDurationSeconds: 3 }, 60, 2),
-    ).toEqual({ offsetSeconds: 11, durationSeconds: 2 });
-  });
-
-  test('drops a sample that has finished, or one that does not start before the window', () => {
-    expect(resolveChartWindowCarryOver({ seconds: 1, sampleOffsetSeconds: 0 }, 1, 2)).toBeUndefined();
-    expect(
-      resolveChartWindowCarryOver({ seconds: 1, sampleOffsetSeconds: 0, sampleDurationSeconds: 0.5 }, 9, 2),
-    ).toBeUndefined();
-    expect(resolveChartWindowCarryOver({ seconds: 2, sampleOffsetSeconds: 0 }, 4, 2)).toBeUndefined();
   });
 });
 

@@ -11,7 +11,7 @@ Be-Music のアカウントでログインします。
 
 | サービス   | 本番のホスト              | 役割                                                                                                                 |
 | ---------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Dashboard  | `be-music.app`            | ログインしたユーザーのホーム。各サービスへ移動できる                                                                 |
+| Dashboard  | `be-music.app`            | トップは Be-Music の紹介。`/dashboard` はログインしたユーザーのホームで、各サービスへ移動できる                      |
 | Accounts   | `be-music.app`            | ログイン、アカウント、パスキー。ほかのすべてのサービスが使う OIDC プロバイダー。Dashboard の Worker の一部           |
 | Player     | `play.be-music.app`       | ブラウザで動くプレイヤー（今は `be-music.app`）                                                                      |
 | Scoreboard | `scoreboard.be-music.app` | ランキング（今は `be-music.app/scoreboard`）                                                                         |
@@ -200,7 +200,7 @@ flowchart LR
 
 - **対象**：`onboarded_at` が空のプロフィール。最後の段階に着いたとき、またはそこで「あとで」を選んだときに時刻を記録します（`POST /api/profile/onboarded`）。ウェルカムより前からあるプロフィールは迎え済みとして扱います（マイグレーション `0003`）。
 - **ゲストアカウントを保存すると**もう一度迎えます。仮の名前 `Anonymous` は Scoreboard と同じく `Player` に変え、`onboarded_at` を空に戻して、保存したアカウントに名前を付けられるようにします（`onAccountKept`）。
-- **入り口**：ログインページのスクリプトは、アプリのサインイン要求（`oauth_query`）を続ける前に新しいアカウントを `/welcome` へ送ります。認可コードはウェルカムのあとで作られます。`/account` と Dashboard の `/` もウェルカムへリダイレクトします。`next` はこのホスト上のパスだけを受け付けます。
+- **入り口**：ログインページのスクリプトは、アプリのサインイン要求（`oauth_query`）を続ける前に新しいアカウントを `/welcome` へ送ります。認可コードはウェルカムのあとで作られます。`/account` と `/dashboard` もウェルカムへリダイレクトします。トップページはリダイレクトしません。`next` はこのホスト上のパスだけを受け付けます。
 - **パスキーで始める**（ログインページ）は、ゲストアカウントを作ってすぐにパスキーを登録します。プレイヤーにゲストの段階を見せずに、パスキーでアカウントを始められます。パスキーを作成できなかったときは、いまはゲストアカウントであることをウェルカムで知らせます。
 
 ### 3.1 ユーザーの所有と移行
@@ -255,7 +255,7 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 
 | サービス   | 今                                                                                     |
 | ---------- | -------------------------------------------------------------------------------------- |
-| Dashboard  | `dashboard` / `dashboard-preview`。セッションとリンクを表示する仮のページ              |
+| Dashboard  | `dashboard` / `dashboard-preview`。Be-Music の紹介（`/`）と Dashboard（`/dashboard`）  |
 | Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
 | Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
 | Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |
@@ -272,7 +272,7 @@ Be-Music の分だけです。`workers.dev` のサブドメインは `be-music.w
 
 Player は Service Worker を持つインストール可能な Web アプリです（[player-browser.ja.md](./player-browser.ja.md#プレイヤーのインストール)）。`play` Worker は Static Assets の既定にかかわらず、Service Worker（`/sw.js`）を `Cache-Control: no-cache` で、Web アプリマニフェスト（`/manifest.webmanifest`）を `application/manifest+json` で配信します（`packages/worker-play/src/pwa-assets.ts`）。Service Worker は Worker 自身のルート（`/api/*`、`/__url-load-proxy`）を一切キャッシュしないので、サインイン、プレイヤー設定、Scoreboard API は常に Worker に届きます。R2 の ffmpeg core は、transcode が一度読み込んだあとは Service Worker が保持します。R2 の既定の SoundFont も、`.bmd` 譜面が一度読み込んだあとは同じく保持します。
 
-`play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（Google Fonts、各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
+`play` Worker はすべてのレスポンスに `Cross-Origin-Opener-Policy: same-origin` と `Cross-Origin-Embedder-Policy: credentialless` を付けます（`packages/worker-play/src/cross-origin-isolation.ts`。開発サーバーも同じヘッダーを送ります）。これで player は cross-origin isolated になります。isolated なページでは、ブラウザーが `performance.now()` と入力イベントの時刻を粗くする度合いが小さくなり（Chromium では 100 µs ではなく 5 µs）、キー入力をより細かく判定してリプレイに記録できます。BGA の transcode も `SharedArrayBuffer` を使えます。`require-corp` ではなく `credentialless` にしているのは、`Cross-Origin-Resource-Policy` を送らないクロスオリジンのリソース（各プロバイダーの CDN にあるアバター）を、Cookie なしで読み込めるようにするためです。サインインはページ全体の遷移なので、`same-origin` の opener 分離の影響を受けません。`credentialless` に対応しないブラウザー（Safari）はこのヘッダーを無視し、これまでどおり isolated でないまま動きます。
 
 Registry のデプロイ、ロールバック、インシデント対応の手順は [Registry の運用](./registry-operations.ja.md)にあります。
 

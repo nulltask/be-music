@@ -3,6 +3,8 @@ import { getBuildInfo } from '../../scripts/release/build-info.ts';
 import { acknowledgementsPlugins } from './scripts/acknowledgements.ts';
 import { buildBasecoat } from './scripts/build-basecoat.ts';
 import { serviceWorkerPlugin } from './scripts/service-worker-plugin.ts';
+import { urlLoadProxyPlugin } from './scripts/url-load-proxy-plugin.ts';
+import { inlineAsset, webFontsPlugin } from './scripts/web-fonts.ts';
 import { resolveBeMusicCacheDir } from '../audio-sample/src/cache-dir.ts';
 import { DEFAULT_SOUND_FONT } from '../audio-synth/src/default-sound-font.ts';
 import { retitleHTML, retitleManifest } from './src/app-title.ts';
@@ -38,10 +40,6 @@ const ffmpegCoreESMDir = resolve(ffmpegCorePackageRoot, 'dist/esm');
 const ffmpegCoreVersion = (
   JSON.parse(readFileSync(resolve(ffmpegCorePackageRoot, 'package.json'), 'utf8')) as { version: string }
 ).version;
-const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
-// The same User-Agent the deployed proxy sends (`packages/worker-play/src/url-load-proxy.ts`), so the dev server meets
-// a host that refuses a request without one, or keys on it, the way production does.
-const URL_LOAD_PROXY_USER_AGENT = 'Be-Music URL proxy (+https://play.be-music.app)';
 
 // src/theme.css imports the Basecoat subset; write it before Tailwind reads the stylesheet.
 buildBasecoat();
@@ -50,11 +48,14 @@ const appPackageJSON = resolve(import.meta.dirname, 'package.json');
 const playerBrowserPackageJSON = resolve(repositoryDir, 'packages/player-browser/package.json');
 const acknowledgements = acknowledgementsPlugins({
   roots: [appPackageJSON, playerBrowserPackageJSON],
-  // On the page without being bundled modules: the stylesheet's frameworks (pulled in through CSS `@import`) and the
-  // ffmpeg core the player serves as files (`ffmpegCorePlugin`).
+  // On the page without being bundled modules: the stylesheet's frameworks (pulled in through CSS `@import`), the web
+  // fonts (stylesheets and font files, `src/web-fonts.ts`) and the ffmpeg core the player serves as files
+  // (`ffmpegCorePlugin`).
   extraPackages: [
     { name: 'tailwindcss', from: appPackageJSON },
     { name: 'basecoat-css', from: appPackageJSON },
+    { name: '@fontsource/m-plus-1p', from: appPackageJSON },
+    { name: '@fontsource/orbitron', from: appPackageJSON },
     { name: '@ffmpeg/core', from: playerBrowserPackageJSON },
   ],
   overridesDir: resolve(import.meta.dirname, 'licenses'),
@@ -203,76 +204,9 @@ function developmentTitlePlugin(): Plugin {
   };
 }
 
-function resolveURLLoadProxyTarget(rawURL: string | null): URL {
-  if (!rawURL) {
-    throw new Error('missing url query parameter');
-  }
-  const target = new URL(rawURL);
-  if (target.protocol !== 'https:') {
-    throw new Error('only https proxy targets are allowed');
-  }
-  if (target.username || target.password) {
-    throw new Error('proxy target credentials are not allowed');
-  }
-  return target;
-}
-
-function urlLoadProxyPlugin(): Plugin {
-  return {
-    name: 'be-music:url-load-proxy',
-    configureServer(server) {
-      server.middlewares.use(URL_LOAD_PROXY_PATH, (req, res) => {
-        void (async () => {
-          if (req.method !== 'GET' && req.method !== 'HEAD') {
-            res.statusCode = 405;
-            res.setHeader('Allow', 'GET, HEAD');
-            res.end('Method Not Allowed');
-            return;
-          }
-
-          let target: URL;
-          try {
-            const requestURL = new URL(req.url ?? '/', 'http://localhost');
-            target = resolveURLLoadProxyTarget(requestURL.searchParams.get('url'));
-          } catch (error) {
-            res.statusCode = 400;
-            res.end(error instanceof Error ? error.message : 'invalid proxy target');
-            return;
-          }
-
-          let upstream: Response;
-          try {
-            upstream = await fetch(target, {
-              method: req.method === 'HEAD' ? 'HEAD' : 'GET',
-              headers: { 'user-agent': URL_LOAD_PROXY_USER_AGENT },
-              redirect: 'follow',
-            });
-          } catch (error) {
-            res.statusCode = 502;
-            res.end(`failed to fetch ${target.href}: ${error instanceof Error ? error.message : String(error)}`);
-            return;
-          }
-
-          res.statusCode = upstream.status;
-          res.statusMessage = upstream.statusText;
-          res.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'application/octet-stream');
-          res.setHeader('Cache-Control', 'no-store');
-          res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-          if (req.method === 'HEAD') {
-            res.end();
-            return;
-          }
-          const data = Buffer.from(await upstream.arrayBuffer());
-          res.setHeader('Content-Length', String(data.byteLength));
-          res.end(data);
-        })();
-      });
-    },
-  };
-}
-
 export default defineConfig({
   plugins: [
+    webFontsPlugin(),
     tailwindcss(),
     ffmpegCorePlugin(ffmpegCoreESMDir),
     soundFontDevPlugin(),
@@ -292,6 +226,7 @@ export default defineConfig({
   },
   // The player, and the preview the embed page (`/embed/?track=…`) shows inside an iframe.
   build: {
+    assetsInlineLimit: inlineAsset,
     rolldownOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
@@ -328,8 +263,8 @@ export default defineConfig({
     },
     // Cross-origin isolation headers, the same as the deployed `play` Worker sends
     // (`worker-play/src/cross-origin-isolation.ts`): they give the page finer input timestamps and `SharedArrayBuffer`.
-    // `credentialless` lets cross-origin resources without a `Cross-Origin-Resource-Policy` header (Google Fonts,
-    // avatars on the providers' CDNs) load without cookies instead of being blocked.
+    // `credentialless` lets cross-origin resources without a `Cross-Origin-Resource-Policy` header (avatars on the
+    // providers' CDNs) load without cookies instead of being blocked.
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',

@@ -1,9 +1,10 @@
 import { CanvasTextMetrics, type Container, Text, TextStyle } from 'pixi.js';
 import { DEFAULT_TEXT_FONT, layoutTabularRun } from '@be-music/player-skin-sdk';
+import { textFontGeneration } from './font-arrival.ts';
 import { fitTextToWidth, stopMarquee } from './marquee.ts';
 import type { ChildPool } from './pools.ts';
 import { textResolution } from './resolution.ts';
-import { alignCapCenter, keepPerFace } from './text-metrics.ts';
+import { alignCapCenter } from './text-metrics.ts';
 
 /**
  * Per-frame HUD text for built-in skins. Nodes come from a {@link ChildPool} when one is given (so a 60 fps redraw
@@ -45,7 +46,7 @@ export function addHUDText(
   pool?: ChildPool,
 ): Text {
   const tintable = isTintable(opts);
-  return placeHUDText(layer, text, x, y, opts, pool, resolveTextStyle(opts, tintable), tintable);
+  return placeHUDText(layer, text, x, y, opts, pool, resolveTextStyle(text, opts, tintable), tintable);
 }
 
 function placeHUDText(
@@ -113,7 +114,7 @@ export function addHUDNumber(
   pool?: ChildPool,
 ): Text[] {
   const tintable = isTintable(opts);
-  const style = resolveTextStyle(opts, tintable);
+  const style = resolveTextStyle(text, opts, tintable);
   const run = layoutTabularRun(text, (char) => measureGlyph(char, style));
   const squeeze = opts.maxWidth !== undefined && run.width > opts.maxWidth ? opts.maxWidth / run.width : 1;
   const scale = opts.scale ?? 1;
@@ -140,7 +141,7 @@ export function addHUDNumber(
 
 /** The width {@link addHUDNumber} lays `text` out in (before any `maxWidth` squeeze or `scale`), for a box around it. */
 export function measureHUDNumber(text: string, opts: HUDTextOptions = {}): number {
-  const style = resolveTextStyle(opts, isTintable(opts));
+  const style = resolveTextStyle(text, opts, isTintable(opts));
   return layoutTabularRun(text, (char) => measureGlyph(char, style)).width;
 }
 
@@ -182,7 +183,8 @@ export function quantizeTextEffectAlpha(alpha: number): number {
   return Math.round(alpha * 20) / 20;
 }
 
-function resolveTextStyle(opts: HUDTextOptions, whiteFill = false): TextStyle {
+/** The shared `TextStyle` for `text` in `opts`: one per look, until faces arrive that draw the text differently. */
+function resolveTextStyle(text: string, opts: HUDTextOptions, whiteFill = false): TextStyle {
   const stroke = opts.stroke && { ...opts.stroke, color: quantizeTextEffectColor(opts.stroke.color) };
   const shadow = opts.dropShadow && {
     ...opts.dropShadow,
@@ -205,6 +207,7 @@ function resolveTextStyle(opts: HUDTextOptions, whiteFill = false): TextStyle {
     shadow?.blur ?? '',
     shadow?.distance ?? '',
     shadow?.angle ?? '',
+    textFontGeneration(text),
   ].join('|');
   let style = TEXT_STYLE_CACHE.get(key);
   if (!style) {
@@ -234,7 +237,7 @@ function resolveTextStyle(opts: HUDTextOptions, whiteFill = false): TextStyle {
   return style;
 }
 
-const TEXT_STYLE_CACHE = keepPerFace(new Map<string, TextStyle>());
+const TEXT_STYLE_CACHE = new Map<string, TextStyle>();
 
 /** Styles kept per cache: plenty for every look on screen, bounded when an effect animates a style every frame. */
 const STYLE_CACHE_LIMIT = 512;

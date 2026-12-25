@@ -127,7 +127,11 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
     this.playOptions = options.playOptions ?? DEFAULT_PLAY_OPTIONS;
     this.resolved =
       options.resolved ??
-      resolvePlayChart(options.chart.chart, options.random !== undefined ? { random: options.random } : {});
+      resolvePlayChart(options.chart.chart, {
+        ...(options.random !== undefined ? { random: options.random } : {}),
+        // The screen shows the `#DEFAULT` content; the play takes the other `#CONDITIONAL` branches from here.
+        conditionalBranches: true,
+      });
   }
 
   /** On the clock, when input opens. */
