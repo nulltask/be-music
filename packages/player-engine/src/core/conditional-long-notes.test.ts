@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parseBMS } from '@be-music/chart-parser';
-import { createPlayFingerprintDocument } from '@be-music/chart-model';
-import { verifyReplayChart } from '../replay/chart-verification.ts';
-import { parseReplay, serializeReplay, simulateReplay } from '../replay/index.ts';
-import { observePlay, tap, type ScriptStep } from './characterization/harness.ts';
+import { playConditional } from './characterization/conditional.ts';
+import { tap, type ScriptStep } from './characterization/harness.ts';
 import type { PlayerOptions } from './engine-types.ts';
-import { resolvePlayChart } from './play-chart.ts';
 
 /*
  * What a `#CONDITIONAL` block does to the notes around it when the branch taken changes the tempo: at BPM 240 a measure
@@ -17,37 +13,14 @@ const TEMPO_BLOCK = ['#CONDITIONAL 2', '#WHEN COMBO>=0', '#00208:01', '#DEFAULT'
 /** A second block with a tempo change, so the choices need a live clock. */
 const SECOND_BLOCK = ['#CONDITIONAL 6', '#WHEN COMBO>=0', '#00608:01', '#DEFAULT', '#ENDCONDITIONAL', '#00712:01'];
 
-async function play(
+function play(
   lines: readonly string[],
   script: ScriptStep[],
   judgeRuleset: (typeof RULESETS)[number] = 'lr2',
   driver: 'manual' | 'auto' = 'manual',
   options: Partial<PlayerOptions> = {},
 ) {
-  const source = parseBMS(['#BPM 240', '#WAV01 a.wav', ...lines].join('\n'));
-  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
-  const played = await observePlay({
-    driver,
-    chart,
-    options: { ...options, conditionalChart, judgeRuleset },
-    script,
-  });
-  const summary = played.summary!;
-  const replay = parseReplay(serializeReplay(played.replay!));
-  // Judging the replay again gives what the play gave.
-  const simulated = simulateReplay(replay, { ruleset: judgeRuleset });
-  expect(simulated.judge).toMatchObject({
-    pgreat: summary.perfect,
-    great: summary.great,
-    good: summary.good,
-    bad: summary.bad,
-    poor: summary.poor,
-    emptyPoor: summary.emptyPoor ?? 0,
-  });
-  expect(simulated.gauge).toEqual(replay.results!.native!.gauge);
-  const document = JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined })));
-  expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
-  return { summary, replay };
+  return playConditional({ lines, script, judgeRuleset, driver, options });
 }
 
 describe('a long note held into a tempo change', () => {

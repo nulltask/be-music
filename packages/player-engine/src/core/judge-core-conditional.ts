@@ -1,4 +1,4 @@
-import { advanceConditionalPlay, conditionalPlayValues } from './conditional-play.ts';
+import { advanceConditionalPlay, conditionalPlayValues, isConditionalBlockAhead } from './conditional-play.ts';
 import { markInvisibleJudged, markLandmineJudged, markScorableJudged, toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
 import { refreshJudgedZoneTimes } from './judge-core-zone.ts';
@@ -77,10 +77,18 @@ function refreshNoteTimes(state: JudgeCoreState): void {
   }
   refreshPendingAutoLongNotes(state.pendingAutoScratchLongNotes);
   for (const times of state.scorableNoteSecondsByChannel.values()) times.length = 0;
-  for (const note of state.config.scorableNotes) {
+  const { conditional, scorableNotes } = state.config;
+  for (const note of scorableNotes) {
     if (note.zone !== undefined) continue;
     // The notes a block already evaluated left out are not on the lane. A later block can still pick any of its own.
-    if (note.conditionalHidden && (note.event.conditional?.block ?? Infinity) < state.conditionalCursor) continue;
+    const block = note.event.conditional?.block;
+    if (
+      note.conditionalHidden &&
+      conditional !== undefined &&
+      block !== undefined &&
+      !isConditionalBlockAhead(conditional, state.conditionalCursor, block)
+    )
+      continue;
     state.scorableNoteSecondsByChannel.get(note.channel)?.push(note.seconds);
   }
   refreshJudgedZoneTimes(state);

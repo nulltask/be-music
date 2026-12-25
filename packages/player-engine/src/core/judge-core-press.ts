@@ -14,6 +14,7 @@ import {
 } from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
 import { selectAnyKeyLane, type AnyKeyCandidate } from './any-key.ts';
+import { isConditionalBlockAhead } from './conditional-play.ts';
 import {
   isLongPlayableNote,
   judgeDeltaUs,
@@ -136,9 +137,12 @@ function forEachReachableNote(
 /** Whether `note` is off the lane only until a `#CONDITIONAL` block still ahead takes its branch. */
 function awaitsBranch(state: JudgeCoreState, note: TimedPlayableNote): boolean {
   if (note.conditionalHidden !== true) return false;
+  const { conditional } = state.config;
   const index = note.event.conditional?.block;
-  const block = index === undefined ? undefined : state.config.conditional?.blocks[index];
-  return block !== undefined && index! >= state.conditionalCursor && note.seconds >= block.seconds;
+  if (conditional === undefined || index === undefined) return false;
+  if (!isConditionalBlockAhead(conditional, state.conditionalCursor, index)) return false;
+  const block = conditional.blocks[index];
+  return block !== undefined && note.seconds >= block.seconds;
 }
 
 /** A note a press resolves against, with its ruleset judgment and, for a judged FREE ZONE's inner note, its zone. */

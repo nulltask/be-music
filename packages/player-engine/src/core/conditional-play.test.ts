@@ -3,7 +3,9 @@ import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import {
   advanceConditionalPlay,
+  closingConditionalBlock,
   conditionalPlayValues,
+  isConditionalBlockAhead,
   isConditionalSoundPlayed,
   isDormantConditionalTag,
   resetConditionalPlay,
@@ -21,12 +23,16 @@ function note(seconds: number, conditional?: { block: number; branch: number }):
 }
 
 function play(overrides: Partial<ConditionalPlay> = {}): ConditionalPlay {
+  const blocks = overrides.blocks ?? [
+    { seconds: 2, branches: [{ when: 'MISS>=1' }, { default: true }], defaultBranch: 1 },
+  ];
   return {
-    blocks: [{ seconds: 2, branches: [{ when: 'MISS>=1' }, { default: true }], defaultBranch: 1 }],
+    blocks,
+    startSeconds: blocks.map((block) => block.seconds),
     lamp: 0,
     auto: false,
     noteCount: 3,
-    selections: [undefined],
+    selections: blocks.map(() => undefined),
     ...overrides,
   };
 }
@@ -124,6 +130,46 @@ describe('conditional play', () => {
     resetConditionalPlay(conditional, notes);
     expect(conditional.selections).toEqual([undefined]);
     expect(defaultNote.conditionalHidden).toBeUndefined();
+  });
+
+  test('a block closes with the branch of its parent that was not taken, from the second of the parent', () => {
+    const branches: ConditionalPlay['blocks'][number]['branches'] = [{ when: 'MISS>=1' }, { default: true }];
+    const conditional = play({
+      blocks: [
+        { seconds: 2, branches, defaultBranch: 1 },
+        // In the default of the first, and one in the default of that.
+        { seconds: 4, branches, defaultBranch: 1, parent: { block: 0, branch: 1 } },
+        { seconds: 6, branches, defaultBranch: 1, parent: { block: 1, branch: 1 } },
+        // In the branch taken: it still waits for its own second.
+        { seconds: 5, branches, defaultBranch: 2, parent: { block: 0, branch: 0 } },
+      ],
+    });
+    const passed = note(1, { block: 1, branch: 1 });
+    const between = note(3, { block: 1, branch: 1 });
+    const child = note(4, { block: 1, branch: 1 });
+    const grandchild = note(6, { block: 2, branch: 1 });
+    const never = note(6, { block: 2, branch: 0 });
+    const notes: ConditionalPlayNotes = {
+      scorableNotes: [passed, between, child, grandchild, never],
+      landmineNotes: [],
+      invisibleNotes: [],
+    };
+    const retired: TimedPlayableNote[] = [];
+    const hooks = { wake: () => expect.unreachable(), retire: (target: TimedPlayableNote) => retired.push(target) };
+    startConditionalPlay(conditional, notes);
+    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1), hooks as never)).toBe(3);
+    expect(conditional.selections).toEqual([0, 2, 2, undefined]);
+    expect(conditional.blocks.map((block) => block.seconds)).toEqual([2, 2, 2, 5]);
+    expect([1, 2, 3].map((index) => closingConditionalBlock(conditional, index))).toEqual([0, 0, undefined]);
+    expect([0, 1, 3].map((index) => isConditionalBlockAhead(conditional, 1, index))).toEqual([false, false, true]);
+    expect(retired).toEqual([between, child, grandchild]);
+    expect(passed.conditionalHidden).toBeUndefined();
+
+    expect(advanceConditionalPlay(conditional, notes, 3, 5, () => values(1), hooks as never)).toBe(4);
+    expect(conditional.selections).toEqual([0, 2, 2, 0]);
+    resetConditionalPlay(conditional, notes);
+    expect(conditional.blocks.map((block) => block.seconds)).toEqual([2, 4, 6, 5]);
+    expect(grandchild.conditionalHidden).toBeUndefined();
   });
 
   test('a replay takes its recorded branch, and a condition that holds nowhere leaves the default', () => {
