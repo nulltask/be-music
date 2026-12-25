@@ -561,6 +561,8 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
         {
           playVariant: resolvedChart.playVariant,
           chartPath: options.laneModeExtension,
+          // The branch reads channel 17 as the play does, whatever the extension alone says.
+          ...(resolvedChart.footPedalChannel === '17' ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
           randomDraws: resolvedChart.randomDraws,
         },
       );
