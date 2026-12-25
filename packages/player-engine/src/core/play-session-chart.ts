@@ -2,6 +2,7 @@ import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
 import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
+import { createConditionalPlayEnd } from './conditional-end.ts';
 import { closingConditionalBlock, createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
 import {
   buildChartOptionTimeline,
@@ -23,7 +24,7 @@ import {
 } from '@be-music/chart-model';
 import { normalizeObjectKey, type BeMusicJSON } from '@be-music/chart-source';
 import { resolveEffectiveBattleMode } from './battle-mode.ts';
-import { preparePlaybackChart, type PreparedPlaybackChartData } from './bootstrap.ts';
+import { preparePlaybackChart, resolveChartTextEndSeconds, type PreparedPlaybackChartData } from './bootstrap.ts';
 import { chartNotesCopies } from './chart-notes-options.ts';
 import { arrangeChartPlayLanes } from './chart-play-lanes.ts';
 import { resolveChartAddMineModifier, resolveChartPlayProgram } from './chart-play-options.ts';
@@ -359,7 +360,7 @@ export async function resolveSessionReversal(
  */
 export function resolveTextPlaybackEndSeconds(
   chartOptions: Pick<ChartOptionProgram, 'cues'>,
-  playbackChart: Pick<PreparedPlaybackChartData, 'fixedEnd' | 'resolvedChart'>,
+  playbackChart: { fixedEnd?: boolean; resolvedChart: Pick<ResolvedChart, 'reversal'> },
   options: Pick<PlayerOptions, 'practice' | 'chartTextStages'>,
 ): number {
   if (options.practice !== undefined || playbackChart.fixedEnd === true) return 0;
@@ -528,7 +529,6 @@ export async function prepareSessionChart(
       currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing);
       for (const [i, block] of conditional.blocks.entries())
         block.seconds = timing.beatToSeconds(beats[closingConditionalBlock(conditional, i) ?? i]!);
-      let end = 0;
       const from = index === undefined ? -Infinity : beats[index]!;
       for (const notes of [
         playbackChart.notes,
@@ -555,14 +555,12 @@ export async function prepareSessionChart(
               if (conditional.judgedTails?.has(note) !== true) note.endSeconds = timing.beatToSeconds(endBeat);
             }
           }
-          end = Math.max(end, ('endSeconds' in note ? note.endSeconds : undefined) ?? note.seconds);
         }
       }
       moveJudgedZoneNotes(playbackChart.scorableNotes);
       for (const trigger of backgroundTriggers) {
         if (resize) trigger.beat = resolver.eventToBeat(trigger.event);
         trigger.seconds = timing.eventToSeconds(trigger.event);
-        end = Math.max(end, trigger.seconds);
       }
       if (dynamicReversal) {
         conditional.reversal = { point: timing.reversal };
@@ -575,21 +573,22 @@ export async function prepareSessionChart(
         // Keep the picked objects and rest bars fixed in the score, even when their clock moves.
         const pos = positions.get(practiceEndBeat);
         const lastBeat = pos ? resolver.measureToBeat(...pos) : practiceEndBeat;
-        end = index === undefined ? playbackChart.totalSeconds : timing.beatToSeconds(lastBeat);
+        const end = index === undefined ? playbackChart.totalSeconds : timing.beatToSeconds(lastBeat);
+        conditional.endSeconds = index === undefined ? undefined : end;
         const shift = playbackChart.practicePreviewShift;
         if (shift) {
           shift.seconds = end - practiceLoopStartSeconds;
           shift.beats = lastBeat - currentBeat(practiceLoopStartSeconds);
         }
       }
-      if (rebuildOptions && !options.practice && !playbackChart.fixedEnd) {
-        const stop = timing.reversal?.seconds ?? Infinity;
-        for (const cue of compiledOptions.program.cues)
-          if (cue.timeUs / 1e6 <= stop) end = Math.max(end, cue.timeUs / 1e6);
-      }
-      conditional.endSeconds = index === undefined ? undefined : end;
     };
   }
+  if (conditional && !options.practice)
+    conditional.playEndSeconds = createSessionPlayEnd(
+      conditional,
+      { playbackChart, backgroundTriggers, volumeEvents, chartOptions: compiledOptions.program },
+      options,
+    );
   return {
     ...(conditional !== undefined ? { conditional } : {}),
     resolvedJSON,
@@ -605,6 +604,40 @@ export async function prepareSessionChart(
     practiceLoopStartSeconds,
     ...reversal,
   };
+}
+
+/** Where a play with `#CONDITIONAL` blocks ends, as `layOutPlaybackChart` and the session end any other chart. */
+function createSessionPlayEnd(
+  conditional: ConditionalPlay,
+  chart: Pick<SessionChart, 'playbackChart' | 'backgroundTriggers' | 'volumeEvents' | 'chartOptions'>,
+  options: PlayerOptions,
+): () => number {
+  const { playbackChart, chartOptions } = chart;
+  const { resolvedChart } = playbackChart;
+  // A play without a host-prepared chart also waits for its sounds (`realtimeAudioEndSeconds`).
+  const waitsForSounds = options.preparedChart === undefined && options.audio !== false;
+  const volumeEndSeconds = waitsForSounds ? (chart.volumeEvents.at(-1)?.seconds ?? 0) : 0;
+  const defaultTextEndSeconds = resolveChartTextEndSeconds(resolvedChart);
+  return createConditionalPlayEnd(conditional, {
+    notes: playbackChart.notes,
+    // As `ResolvedChart.lastNoteSeconds`, an invisible object counts.
+    objects: [
+      playbackChart.landmineNotes,
+      playbackChart.invisibleNotes,
+      waitsForSounds ? chart.backgroundTriggers : [],
+    ],
+    changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
+      event.conditional && (event.channel === '99' || event.channel === 'A6') ? [event.conditional] : [],
+    ),
+    changesEnd: () => {
+      const reversal = conditional.reversal ? conditional.reversal.point : resolvedChart.reversal;
+      return Math.max(
+        volumeEndSeconds,
+        conditional.textEndSeconds ?? defaultTextEndSeconds,
+        resolveTextPlaybackEndSeconds(chartOptions, { resolvedChart: { reversal } }, options),
+      );
+    },
+  });
 }
 
 function conditionalTailPositions(playbackChart: PreparedPlaybackChartData, resize: boolean, practiceEndBeat?: number) {

@@ -1,6 +1,6 @@
 import { applyBranchScroll } from './scroll-modifier.ts';
 import { BmsonBGAController } from './bmson-bga.ts';
-import { conditionalMeasures } from './conditional-branches.ts';
+import { conditionalMeasures, resolveConditionalBranches } from './conditional-branches.ts';
 import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { ChartTextController } from './chart-text.ts';
@@ -28,7 +28,7 @@ import { createNoopPlaybackStateLogger, createUIFramePublisher, type PlaybackSta
 import { judgeWindowLateReachUs, type RulesetConfig } from '../ruleset/index.ts';
 import type { JudgeCoreEffectSink, JudgeCoreScore } from './judge-core.ts';
 import type { ReplayRecorder } from '../replay/recorder.ts';
-import type { PreparedPlaybackChartData } from './bootstrap.ts';
+import { resolveChartTextEndSeconds, type PreparedPlaybackChartData } from './bootstrap.ts';
 import { createDebugActiveAudioEstimator } from './engine-audio.ts';
 import { createAudioPlaybackClockSource, type PlaybackClock, type PlaybackClockSource } from './engine-clock.ts';
 import { createJudgeEffectHandler } from './engine-effects.ts';
@@ -225,6 +225,7 @@ export async function createPlaySession(
     playbackChart,
     chartOptions,
     summary,
+    chart.conditional,
   );
   const { laneBindings, laneDisplayMode, inputTokenToChannels } = playbackChart;
   const { uiRuntime, totalSeconds, uiEnabled, activeStateSignals, audioSession } =
@@ -329,8 +330,11 @@ export async function createPlaySession(
     score,
     summary,
     get totalSeconds() {
-      if (options.practice) return chart.conditional?.endSeconds ?? totalSeconds;
-      return Math.max(totalSeconds, chart.conditional?.endSeconds ?? 0);
+      const { conditional } = chart;
+      if (options.practice) return conditional?.endSeconds ?? totalSeconds;
+      if (conditional?.playEndSeconds === undefined) return totalSeconds;
+      // The host's end can follow the branches taken too (its last sound, as the browser player's audio tail).
+      return Math.max(conditional.playEndSeconds(), uiRuntime?.playbackEndSeconds ?? 0);
     },
     speed,
     chartBaseSpeed,
@@ -387,6 +391,7 @@ function createSessionSignals(
   playbackChart: PreparedPlaybackChartData,
   chartOptions: ChartOptionProgram,
   summary: PlayerSummary,
+  conditional: ConditionalPlay | undefined,
 ): {
   highSpeed: number;
   stateSignals: PlayerStateSignals;
@@ -395,10 +400,9 @@ function createSessionSignals(
   playEndSeconds: number;
 } {
   const highSpeed = resolveHighSpeedMultiplier(options.highSpeed);
-  const playEndSeconds = Math.max(
-    playbackChart.totalSeconds,
-    resolveTextPlaybackEndSeconds(chartOptions, playbackChart, options),
-  );
+  const playEndSeconds =
+    conditional?.playEndSeconds?.() ??
+    Math.max(playbackChart.totalSeconds, resolveTextPlaybackEndSeconds(chartOptions, playbackChart, options));
   return {
     highSpeed,
     stateSignals: createPlayerStateSignals(highSpeed),
@@ -552,10 +556,8 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     const conditional = current()?.conditional;
     if (conditional && revision !== (conditional.revision ?? 0)) {
       revision = conditional.revision ?? 0;
-      const events = all.events.filter(
-        ({ conditional: tag }) =>
-          !tag || tag.branch === (conditional.selections[tag.block] ?? conditional.blocks[tag.block]!.defaultBranch),
-      );
+      const branches = resolveConditionalBranches(all.bms.conditionalBlocks, conditional.selections);
+      const events = all.events.filter(({ conditional: tag }) => !tag || tag.branch === branches[tag.block]);
       const active = resolveChart(
         { ...all, measures: conditionalMeasures(all, conditional.selections), events },
         {
@@ -567,13 +569,10 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
         },
       );
       if (chartText) {
-        const timeline = buildChartTextTimeline(active.source, active.timing);
-        chartText.replaceTimeline(timeline);
-        const last = timeline.cues.at(-1)?.seconds;
-        if (!options.practice && last !== undefined)
-          conditional.endSeconds = Math.max(conditional.endSeconds ?? 0, last);
+        chartText.replaceTimeline(buildChartTextTimeline(active.source, active.timing));
+        conditional.textEndSeconds = resolveChartTextEndSeconds(active);
       }
-      playbackChart.onConditionalTimeline?.(applyBranchScroll(active, playbackChart));
+      playbackChart.onConditionalTimeline?.(applyBranchScroll(active, playbackChart), branches);
     }
     publish(seconds, beat);
   };
