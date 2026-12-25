@@ -1,3 +1,4 @@
+import { fillButtonNote, fillRoundBar, type BeMusicButtonColor } from '@be-music/player-skin-sdk';
 import { Texture, type Graphics } from 'pixi.js';
 import { textResolution } from '../pixi-kit/index.ts';
 import { mixLight } from './color.ts';
@@ -125,8 +126,29 @@ const NOTE_LIMIT = 96;
  * rectangle cannot, so slow notes glide instead of stepping. Draw it {@link NOTE_PAD} px larger on every side.
  */
 export function noteTexture(light: LaneLight, w: number, h: number, look: NoteLook): Texture {
+  return paintedNote(`${look}|${light.body}`, w, h, (context) => paintNote(context, light, w, h, look));
+}
+
+/**
+ * A 9 KEY note `w` by `h` px, painted like {@link noteTexture}: the round, glossy bar in its button's colour, with the
+ * same dark rim. Being one texture, it fades as a whole.
+ */
+export function buttonNoteTexture(button: BeMusicButtonColor, w: number, h: number): Texture {
+  return paintedNote(button, w, h, (context) => {
+    context.fillStyle = css(VOID, 0.95);
+    fillRoundBar(context, -1, -1, w + 2, h + 2);
+    fillButtonNote(context, button, 0, w, h / 2, h);
+  });
+}
+
+function paintedNote(
+  look: string,
+  w: number,
+  h: number,
+  paintOn: (context: CanvasRenderingContext2D) => void,
+): Texture {
   const resolution = Math.max(1, textResolution());
-  const key = `${look}|${light.body}|${w.toFixed(2)}|${h}|${resolution.toFixed(3)}`;
+  const key = `${look}|${w.toFixed(2)}|${h}|${resolution.toFixed(3)}`;
   const cached = NOTES.get(key);
   if (cached) return cached;
   if (typeof document === 'undefined') return Texture.WHITE;
@@ -137,7 +159,7 @@ export function noteTexture(light: LaneLight, w: number, h: number, look: NoteLo
   if (!context) return Texture.WHITE;
   context.scale(canvas.width / (w + NOTE_PAD * 2), canvas.height / (h + NOTE_PAD * 2));
   context.translate(NOTE_PAD, NOTE_PAD);
-  paintNote(context, light, w, h, look);
+  paintOn(context);
   const texture = Texture.from(canvas);
   if (NOTES.size >= NOTE_LIMIT) NOTES.delete(NOTES.keys().next().value!);
   NOTES.set(key, texture);

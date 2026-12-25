@@ -286,7 +286,7 @@ flowchart TD
 
 ## Web fonts
 
-Synesthesia draws with Orbitron and M PLUS 1p. The player bundles both from the `@fontsource` packages (`packages/app-play/src/web-fonts.ts`) and serves them from its own origin, so they also show in local-only mode and offline. The `@font-face` rules are part of the page's stylesheet, which the browser reads before it runs the player: start-up waits up to 1.5 s for the faces the built-in skins list in `fontLoads` ([Fonts](./be-music-skin-release.md#fonts)), and `document.fonts.load` finds only faces already declared.
+Synesthesia and Chromesthesia draw with Orbitron and M PLUS 1p. The player bundles both from the `@fontsource` packages (`packages/app-play/src/web-fonts.ts`) and serves them from its own origin, so they also show in local-only mode and offline. The `@font-face` rules are part of the page's stylesheet, which the browser reads before it runs the player: start-up waits up to 1.5 s for the faces the built-in skins list in `fontLoads` ([Fonts](./be-music-skin-release.md#fonts)), and `document.fonts.load` finds only faces already declared.
 
 That wait covers the Latin characters. The browser fetches each Japanese slice when a text first needs it, and a slow network can outlast the wait, so text can be drawn before its face is there. When faces arrive, the Pixi kit (`skins/pixi-kit/font-arrival.ts`) gives the texts they can change a new style, which Pixi measures and rasterizes again. A slice without Latin characters leaves the figures and Latin labels alone.
 

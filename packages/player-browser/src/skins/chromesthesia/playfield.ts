@@ -1,15 +1,20 @@
 import {
   audioDrive,
   backSpinChevron,
+  BUTTON_NOTE_LOOKS,
+  buttonNoteBody,
   comboTier,
   effectProfile,
   hash01,
   hellChargeZigzag,
   longNoteCentreLineAlpha,
+  releaseTriangle,
+  resolveButtonNoteHeight,
   resolveHellChargeLook,
   resolveLaneRuns,
   resolveLongNoteMarks,
   resolveNoteHeight,
+  type BeMusicButtonColor,
   type BeMusicLaneFrame,
 } from '@be-music/player-skin-sdk';
 import { Texture, type Graphics } from 'pixi.js';
@@ -22,7 +27,7 @@ import {
 import { mixLight, spectrumHex } from './color.ts';
 import { WELL_MARGIN } from './layout.ts';
 import { STAR, INK, LANE_LIGHTS, VOID, type LaneLight } from './style.ts';
-import { NOTE_PAD, noteTexture, quad, riseTexture } from './textures.ts';
+import { buttonNoteTexture, NOTE_PAD, noteTexture, quad, riseTexture } from './textures.ts';
 
 /** Beds of the lanes: a white key's a little lighter, so the lanes read apart with nothing in them. */
 const WHITE_BED = 0x0c1a2b;
@@ -116,8 +121,30 @@ function drawNote(
   quad(graphics, texture, 0xffffff, alpha, x - NOTE_PAD, y - h - NOTE_PAD, w + NOTE_PAD * 2, h + NOTE_PAD * 2);
 }
 
-export function renderChromesthesiaNote({ graphics, kind, x, w, y, whiteLaneWidth }: PixiNoteContext): void {
+/** A 9 KEY note centred on `y`: a round bar in its button's colour. Without a canvas to paint on, a plain one. */
+function drawButtonNote(
+  graphics: Graphics,
+  button: BeMusicButtonColor,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  alpha = 1,
+): void {
+  const texture = buttonNoteTexture(button, w, h);
+  if (texture === Texture.WHITE) {
+    graphics.roundRect(x, y - h / 2, w, h, h / 2).fill({ color: BUTTON_NOTE_LOOKS[button].face, alpha });
+    return;
+  }
+  quad(graphics, texture, 0xffffff, alpha, x - NOTE_PAD, y - h / 2 - NOTE_PAD, w + NOTE_PAD * 2, h + NOTE_PAD * 2);
+}
+
+export function renderChromesthesiaNote({ graphics, kind, button, x, w, y, whiteLaneWidth }: PixiNoteContext): void {
   const width = Math.max(4, w);
+  if (button) {
+    drawButtonNote(graphics, button, x, y, width, resolveButtonNoteHeight(width, whiteLaneWidth));
+    return;
+  }
   drawNote(graphics, LANE_LIGHTS[kind], x, y, width, resolveNoteHeight(width, whiteLaneWidth));
 }
 
@@ -133,11 +160,14 @@ export function mineLinkLit(laneX: number, link: number, nowMs: number): boolean
 
 /**
  * A mine is a note turned inside out: the same shape in the same rhythm, dark where a note is bright, in a red frame that
- * throbs, with a filament that stutters. It must read as one thing at a glance: leave it alone.
+ * throbs, with a filament that stutters. It must read as one thing at a glance: leave it alone. It stays flat in 9 KEY,
+ * where the notes are round, but is centred on its judgement position like them.
  */
-export function renderChromesthesiaMine({ graphics, kind, x, w, y, nowMs, whiteLaneWidth }: PixiNoteContext): void {
-  const width = Math.max(4, w);
+export function renderChromesthesiaMine(context: PixiNoteContext): void {
+  const { graphics, kind, button, x, nowMs, whiteLaneWidth } = context;
+  const width = Math.max(4, context.w);
   const height = resolveNoteHeight(width, whiteLaneWidth);
+  const y = button ? context.y + Math.round(height / 2) : context.y;
   const alarm = 0.5 + 0.5 * Math.sin((nowMs / 1000) * Math.PI * 4);
   drawNote(graphics, LANE_LIGHTS[kind], x, y, width, height, 'mine');
   // The frame stays inside the note's own place, clear of a note beside it.
@@ -150,36 +180,50 @@ export function renderChromesthesiaMine({ graphics, kind, x, w, y, nowMs, whiteL
   }
 }
 
-/** How opaque an LN's tail is: the end of the note, but not a thing to hit. */
+/** How opaque a tail nothing is judged at (an LN's, an HLN's) is: the end of the note, but not a thing to hit. */
 const LN_TAIL_ALPHA = 0.45;
 
 export function renderChromesthesiaLongNote({
   graphics,
   kind,
+  button,
   x,
   w,
   top,
   bottom,
   nowMs,
   mode,
+  judgedTail,
   backSpinScratch,
+  releaseTail,
   state,
   releasedElapsedMs,
   whiteLaneWidth,
 }: PixiLongNoteContext): void {
   const light = LANE_LIGHTS[kind];
-  const marks = resolveLongNoteMarks({ mode, backSpinScratch });
+  const marks = resolveLongNoteMarks({ mode, judgedTail, backSpinScratch, releaseTail });
   const width = Math.max(4, w);
-  const height = resolveNoteHeight(width, whiteLaneWidth);
-  const bodyTop = top - height;
+  const height = button ? resolveButtonNoteHeight(width, whiteLaneWidth) : resolveNoteHeight(width, whiteLaneWidth);
+  // A flat cap stands on its judgement position and a round one is centred on it, so between round caps the body follows
+  // their curves, and the line down the middle only runs from one to the other.
+  const capBottom = button ? height / 2 : 0;
+  const bodyTop = button ? top : top - height;
   const bodyH = Math.max(1, bottom - top);
+  const lineTop = bodyTop + capBottom;
+  const lineH = button ? Math.max(0, bodyH - height) : bodyH;
+  const fillBody = (color: number, alpha: number): void => {
+    const body = button
+      ? graphics.poly(buttonNoteBody(x, width, top, bottom, height))
+      : graphics.rect(x, bodyTop, width, bodyH);
+    body.fill({ color, alpha });
+  };
   // The line down the middle dies out when the player lets go early.
   const line = longNoteCentreLineAlpha(releasedElapsedMs);
   if (marks.hellCharge) {
     // How it stands shows in its colour, its strength and the way its filament runs, all at once.
     const look = resolveHellChargeLook(state, nowMs);
-    graphics.rect(x, bodyTop, width, bodyH).fill({ color: look.color, alpha: 0.2 + 0.3 * look.glow });
-    const zigzag = hellChargeZigzag(x, width, bodyTop, bodyTop + bodyH, { nowMs, flow: look.flow });
+    fillBody(look.color, 0.2 + 0.3 * look.glow);
+    const zigzag = hellChargeZigzag(x, width, lineTop, lineTop + lineH, { nowMs, flow: look.flow });
     if (line > 0 && zigzag.length >= 4) {
       graphics.moveTo(zigzag[0]!, zigzag[1]!);
       for (let index = 2; index < zigzag.length; index += 2) graphics.lineTo(zigzag[index]!, zigzag[index + 1]!);
@@ -187,21 +231,29 @@ export function renderChromesthesiaLongNote({
     }
   } else {
     // A flat sheet of its light with no outline, so the embers rising through it while it is held stand out.
-    graphics.rect(x, bodyTop, width, bodyH).fill({ color: light.body, alpha: 0.25 });
+    const body = button ? BUTTON_NOTE_LOOKS[button].face : light.body;
+    fillBody(body, 0.25);
     if (line > 0) {
       const centre = x + width / 2;
-      const color = mixLight(light.body, 0xffffff, 0.7);
-      graphics.rect(centre - 1, bodyTop, 2, bodyH).fill({ color, alpha: 0.55 * line });
+      const color = mixLight(body, 0xffffff, 0.7);
+      graphics.rect(centre - 1, lineTop, 2, lineH).fill({ color, alpha: 0.55 * line });
     }
   }
-  drawNote(graphics, light, x, bottom, width, height);
-  // A CN's or HCN's end is judged and drawn like a note; an LN's only shows where to let go.
-  if (marks.judgedTail) drawNote(graphics, light, x, top, width, height);
-  else drawNote(graphics, light, x, top, width, height, 'tail', LN_TAIL_ALPHA);
-  if (marks.backSpin) {
-    // Spin it back here: a chevron pointing back up the lane.
-    const chevron = backSpinChevron(x, width, top, height);
-    graphics.poly(chevron).stroke({ color: VOID, width: 2, alpha: 0.9 });
-    graphics.poly(chevron).fill(0xffffff);
+  // A CN's or HCN's end is judged and drawn like a note; an LN's or HLN's only shows where to let go.
+  const tailAlpha = marks.judgedTail ? 1 : LN_TAIL_ALPHA;
+  if (button) {
+    drawButtonNote(graphics, button, x, bottom, width, height);
+    drawButtonNote(graphics, button, x, top, width, height, tailAlpha);
+  } else {
+    drawNote(graphics, light, x, bottom, width, height);
+    drawNote(graphics, light, x, top, width, height, marks.judgedTail ? 'note' : 'tail', tailAlpha);
+  }
+  if (marks.backSpin || marks.release) {
+    // Spin it back here: a hollow chevron pointing back up the lane. Let go here: a solid triangle over the tail.
+    const mark = marks.backSpin
+      ? backSpinChevron(x, width, top, height)
+      : releaseTriangle(x, width, top + capBottom, height, whiteLaneWidth);
+    graphics.poly(mark).stroke({ color: VOID, width: 2, alpha: 0.9 });
+    graphics.poly(mark).fill(0xffffff);
   }
 }
