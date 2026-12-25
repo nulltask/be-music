@@ -37,6 +37,7 @@ import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import type { Application, Texture } from 'pixi.js';
 import { loadAssetBytes, resolveChartImageAsset } from '../../collection/collection.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
+import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import type { LR2PlayKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
 import type { PlaySessionOptions } from '../../session/play/play-options.ts';
@@ -45,6 +46,7 @@ import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
 import { LR2TextureRetainer } from './texture-retainer.ts';
+import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
 import { loadSkinAssetTexture, loadTextureFromBytes } from '../../skin/lr2/textures.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
@@ -322,7 +324,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     );
     const overlayLanes = Array.from(this.play.laneX, ([channel, lane]) => ({
       ...lane,
-      side: this.play.chartPlayVariant === '9' || !channel.startsWith('2') ? ('1P' as const) : ('2P' as const),
+      side: resolvePlayLaneSide(this.play, channel),
     }));
     this.displayInfo.update(
       resolveDisplayAreaLabels({
@@ -433,13 +435,13 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
 
   /** The LR2 lane index of `channel` (`#SRC_NOTE` / `#DST_NOTE` index: 1P 0-9, 2P 10-19). */
   private laneIndex(channel: string): number {
-    const pedal = this.play.resolvedPlayChart?.footPedalChannel;
-    if (pedal) {
-      if (this.skin.informationType === 19 || this.skin.informationType === 4) {
-        const index = this.play.laneChannels.indexOf(channel);
-        return index < 0 ? -1 : index + 1;
-      }
-      if (channel === pedal) return 10;
+    // Asked for every lane and note each frame: read the play's own field, not the resolved chart's, which looks the
+    // whole chart over.
+    const pedal = this.play.footPedalChannel;
+    if (pedal !== undefined) {
+      const lane = resolvePedalSkinLane(channel, pedal, this.skin.informationType);
+      if (lane === undefined) return -1;
+      return lane.side === 2 ? 10 + lane.slot : lane.slot;
     }
     return resolveLR2LaneIndex(channel, this.play.chartPlayVariant);
   }
@@ -463,7 +465,9 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
         return;
       case 'lane':
         // A scratch press (a key, AUTO, or the auto scratch) kicks the turntable.
-        if (event.action !== 'release') this.turntable.impulse(event.channel, this.play.playClock());
+        if (event.action !== 'release' && event.channel !== this.play.footPedalChannel) {
+          this.turntable.impulse(event.channel, this.play.playClock());
+        }
         return;
       default:
         return;

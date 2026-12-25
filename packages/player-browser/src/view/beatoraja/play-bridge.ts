@@ -83,6 +83,7 @@ import {
 import { CHART_PLAYFIELD_IDENTITY, type ChartPlayfieldVisual, type ChartPlayVariant } from '@be-music/chart-model';
 import { DEFAULT_POOR_BGA_DISPLAY_SECONDS } from '@be-music/player-engine/display';
 import { resolveSideKeySlot } from '@be-music/player-engine/lanes';
+import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import {
   applyChartLaneCovers,
   LaneCoverTransition,
@@ -109,6 +110,8 @@ import type { PlayViewEvent } from '../types.ts';
 export interface BeatorajaPlayBridgeOptions {
   /** The chart's play variant (`ChartPlayVariant`): which lane each channel is on. */
   readonly chartPlayVariant: ChartPlayVariant;
+  /** The foot pedal of a nanasi pedal chart, with what decides its lanes on the skin: its type and its judge plates. */
+  readonly footPedal?: { readonly channel: string; readonly skinType: number; readonly judgePlates: number };
   /** The ops of the player's picks for the skin's options: lit for the whole play. */
   readonly baseOps: ReadonlySet<number>;
   /** The play is AUTO PLAY (`AUTOPLAY_ON`). */
@@ -265,6 +268,7 @@ export class BeatorajaPlayBridge {
   private readonly firedOnce = new Set<number>();
   private readonly renderContext: BeatorajaRenderContext;
   private readonly chartPlayVariant: ChartPlayVariant;
+  private readonly footPedal: BeatorajaPlayBridgeOptions['footPedal'];
   private readonly chart: BeMusicJSON | undefined;
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: BeatorajaPlayTextInput;
@@ -350,6 +354,7 @@ export class BeatorajaPlayBridge {
     this.coverTransition = new LaneCoverTransition(options.coverTransitionMs);
     this.pmCharaMotionDurationsMs = options.pmCharaMotionDurationsMs;
     this.chartPlayVariant = options.chartPlayVariant;
+    this.footPedal = options.footPedal;
     this.baseOps = options.baseOps;
     this.activeOps = new Set(options.baseOps);
     const skinSounds = options.skinSounds;
@@ -729,13 +734,29 @@ export class BeatorajaPlayBridge {
   private placementOf(channel: string): BeatorajaLanePlacement {
     let placement = this.placements.get(channel);
     if (placement === undefined) {
-      const slot = resolveSideKeySlot(channel, this.chartPlayVariant);
-      placement = this.chartPlayVariant.startsWith('generic-')
-        ? { side: 1, plate: 1, ...(slot >= 0 ? { lane: slot } : {}) }
-        : resolveBeatorajaLanePlacement(channel, this.chartPlayVariant, slot);
+      placement = this.footPedal === undefined ? this.keyboardPlacement(channel) : this.pedalPlacement(channel);
       this.placements.set(channel, placement);
     }
     return placement;
+  }
+
+  private keyboardPlacement(channel: string): BeatorajaLanePlacement {
+    const slot = resolveSideKeySlot(channel, this.chartPlayVariant);
+    return this.chartPlayVariant.startsWith('generic-')
+      ? { side: 1, plate: 1, ...(slot >= 0 ? { lane: slot } : {}) }
+      : resolveBeatorajaLanePlacement(channel, this.chartPlayVariant, slot);
+  }
+
+  /**
+   * A pedal chart's lane, where the skin draws its notes (`resolvePedalSkinLane`). One player plays it, so its judgments
+   * show on the first plate, but on a nine-lane skin with three plates they go to their lane's, as in 9 KEY.
+   */
+  private pedalPlacement(channel: string): BeatorajaLanePlacement {
+    const pedal = this.footPedal!;
+    const lane = resolvePedalSkinLane(channel, pedal.channel, pedal.skinType);
+    if (lane === undefined) return { side: 1, plate: 1 };
+    if (lane.layout === '9' && pedal.judgePlates >= 3) return resolveBeatorajaLanePlacement(channel, '9', lane.slot);
+    return { side: lane.side, plate: 1, lane: lane.slot };
   }
 
   private applyLaneAction(action: BeatorajaLaneAction, channel: string): void {

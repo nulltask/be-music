@@ -1,5 +1,4 @@
 import { mountOverflow } from './play/overflow.ts';
-import { isScratch } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../shared/judge-area.ts';
 import type { KeyBoundBGAFrame, BmsonBGAFrame } from '@be-music/player-engine/display';
 import type { BGAFeed } from '../../media/bga-camera.ts';
@@ -42,6 +41,7 @@ import type { BGACue, NonstopBGAStage, NonstopStageBGATimeline } from '../../cha
 import { BeatorajaPlaySkinView, type BeatorajaPlaySkinViewOptions } from './skin-view.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
+import { resolvePlayLaneKind } from '../../skin/be-music/play-lane.ts';
 import { BeatorajaBGALayer } from './play/bga.ts';
 import { resolveChartPlayfieldVisual } from '@be-music/chart-model';
 import { applyChartReverse } from '../shared/playfield/chart-note-visual.ts';
@@ -64,7 +64,7 @@ const GUIDE_LINE_KINDS: ReadonlySet<BPMGuideKind> = new Set(['scroll', 'speed'])
 export interface BeatorajaPlayChartLayout {
   readonly activeLayout?: () => BeatorajaPlayChartLayout;
   readonly variant: ChartPlayVariant;
-  readonly footPedalChannel?: '17' | '26';
+  readonly footPedalChannel?: string;
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
   readonly timelineBeats: ArrayLike<number> | undefined;
   readonly beatToSeconds: ((beat: number) => number) | undefined;
@@ -374,6 +374,7 @@ export class BeatorajaPlayStage {
       });
       // The guide layer sits under the notes: the lane dim and the judge area draw there, behind what scrolls.
       const laneDim = playback.laneDim ?? 0;
+      const lanePlay = { chartPlayVariant: layout.variant, footPedalChannel: layout.footPedalChannel };
       const laneAreas =
         playback.judgeArea !== undefined || laneDim > 0
           ? [...new Set(clock.notes.map((note) => note.channel))].flatMap((channel) =>
@@ -382,7 +383,7 @@ export class BeatorajaPlayStage {
                 w: lane.w,
                 top: lane.top,
                 bottom: lane.bottom,
-                scratch: isScratch(channel),
+                scratch: resolvePlayLaneKind(lanePlay, channel) === 'scratch',
               })),
             )
           : [];
