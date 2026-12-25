@@ -396,7 +396,8 @@ function publishJudge(
  * Raises the `full-combo` theme event (LR2 timers 48 = 1P, 49 = 2P) the moment the player's running combo equals the
  * chart's playable note count — i.e. every note has been hit GREAT-or-better and the chain never broke. Latches
  * `fullComboFired` so subsequent judges don't re-raise it (which would replay the skin's FC slide-in animation from
- * time=0).
+ * time=0). Where the engine gives its own verdict (`fullCombo`), that decides: on a chart with `#CONDITIONAL` blocks the
+ * branch taken may hold more or fewer notes than the count.
  *
  * AUTO mode also reaches this state on the very last note (every judge is auto-PERFECT, so combo === total at the
  * end) — the player specifically asked for the FC presentation to fire in AUTO too, which falls out for free since
@@ -408,8 +409,7 @@ function publishJudge(
 function maybeFireFullCombo(ctx: PlayEngineContext): void {
   if (ctx.fullComboFired) return;
   if (ctx.score.bad > 0 || ctx.score.poor > 0) return;
-  if (ctx.score.total <= 0) return;
-  if (ctx.playState.combo < ctx.score.total) return;
+  if (!(ctx.score.fullCombo ?? (ctx.score.total > 0 && ctx.playState.combo >= ctx.score.total))) return;
   ctx.fullComboFired = true;
   ctx.theme.moment({ kind: 'full-combo', at: ctx.playClock() });
   log.info('FULL COMBO');
@@ -834,6 +834,8 @@ export function drainSharedEngineSignals(ctx: PlayEngineContext): void {
     },
   );
   ctx.sharedEngineLastJudgeComboTick = result.lastJudgeComboTick;
+  // A `#CONDITIONAL` block that takes a branch without notes can end the notes after the last judgment.
+  if (ctx.score.fullCombo === true) maybeFireFullCombo(ctx);
 }
 
 /**
@@ -945,6 +947,7 @@ function applySecondPlayerSummary(ctx: PlayEngineContext, summary: Readonly<Play
     poor: resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay()),
     exScore: summary.exScore,
     score: summary.score,
+    ...(summary.fullCombo !== undefined ? { fullCombo: summary.fullCombo } : {}),
   };
   if (summary.gauge !== undefined) second.gauge = { ...summary.gauge };
   second.playState = reducePlayState(second.playState, {

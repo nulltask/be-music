@@ -199,7 +199,16 @@ export async function createPlaySession(
   const idBase = resolveBMSBase(resolvedJSON);
   const wavResources = resolvedJSON.resources.wav;
 
-  const rulesetInput = { resolvedJSON, playbackChart, options, replay, autoScratch, judgeRankChanges, chartJudge };
+  const rulesetInput = {
+    resolvedJSON,
+    playbackChart,
+    options,
+    replay,
+    autoScratch,
+    judgeRankChanges,
+    chartJudge,
+    ...(chart.conditional !== undefined ? { conditional: chart.conditional } : {}),
+  };
   const sessionRuleset = resolveSessionRuleset(rulesetInput);
   const { ruleset, twoPlayer, endOnFailure } = sessionRuleset;
   const { score, summary, resetScore, secondPlayer } = createSessionScores(rulesetInput, sessionRuleset);

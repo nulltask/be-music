@@ -26,6 +26,8 @@ export interface PlayerUIFrameSummary {
   combo?: number;
   /** The highest combo so far (`PlayerSummary.maxCombo`). */
   maxCombo?: number;
+  /** Whether the play is a full combo so far, where the counts cannot tell (`PlayerSummary.fullCombo`). */
+  fullCombo?: boolean;
   gauge?: PlayerGaugeSummary;
   /** A course stage's course-wide combo and max combo (`PlayerSummary.course`). */
   course?: { combo: number; maxCombo: number };

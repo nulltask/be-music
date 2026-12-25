@@ -66,6 +66,13 @@ describe('updateMoments', () => {
     expect(state.fullComboAtMs).toBe(2);
   });
 
+  it("follows the play's own full-combo verdict over the note count", () => {
+    const longer = updateMoments(createMomentState(), { ...base, judged: 300, fullCombo: false, nowMs: 2 });
+    expect(longer.fullComboAtMs).toBeUndefined();
+    const shorter = updateMoments(createMomentState(), { ...base, judged: 290, fullCombo: true, nowMs: 3 });
+    expect(shorter.fullComboAtMs).toBe(3);
+  });
+
   it('does not call a run with a POOR a full combo', () => {
     const state = updateMoments(createMomentState(), { ...base, judged: 300, poor: 1, nowMs: 2 });
     expect(state.fullComboAtMs).toBeUndefined();
