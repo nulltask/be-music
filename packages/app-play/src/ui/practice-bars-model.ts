@@ -1,16 +1,33 @@
-// What the PRACTICE bar picker (`practice-bars.ts`) works out without the page: the window a bar's audition sounds, the
+// What the PRACTICE bar picker (`practice-bars.ts`) works out without the page: the score it opens, the window a bar's audition sounds, the
 // line describing the bars picked, and the bars each chart was last practised on.
 
+import { resolveChart } from '@be-music/chart-model';
+import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ChartPreviewWindow } from '@be-music/player-browser/audio';
 import {
   chartScoreRangeTimes,
+  layoutChartScore,
   type ChartScoreBar,
   type ChartScoreBarRange,
   type ChartScoreLayout,
 } from '@be-music/player-ui';
-import { formatPracticeTime, type PracticeRange } from '@be-music/player-scene-model';
+import { formatPracticeTime, resolveListedChart, type PracticeRange } from '@be-music/player-scene-model';
 import { clampTempoPercent } from '../play-tempo-settings.ts';
 import type { PlayerCopy } from '../player-copy.ts';
+
+/**
+ * The score of `chart` the picker opens, as the song list shows the chart (`resolveListedChart`): its bars' times are
+ * those of a play on the `#DEFAULT` branches of its `#CONDITIONAL` blocks. `undefined` for a chart with no bar to pick or
+ * one that does not resolve.
+ */
+export function layoutPracticeScore(chart: BeMusicJSON): ChartScoreLayout | undefined {
+  try {
+    const layout = layoutChartScore(resolveChart(resolveListedChart(chart)), { omitEmptyFirstBar: true });
+    return layout.bars.length > 0 ? layout : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The chart seconds a bar's audition sounds: the bar, from its line up to the next one. */
 export function practiceBarWindow(bar: Pick<ChartScoreBar, 'startMs' | 'endMs'>): ChartPreviewWindow {

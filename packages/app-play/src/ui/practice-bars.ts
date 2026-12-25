@@ -1,5 +1,4 @@
 import { html, nothing, render } from 'lit';
-import { resolveChart } from '@be-music/chart-model';
 import type { AudioService } from '@be-music/player-browser/audio';
 import type { BrowserAssetSource } from '@be-music/player-browser/collection';
 import { practiceReadsJudgeRankAndTotal, type RulesetId } from '@be-music/player-engine/ruleset';
@@ -13,7 +12,6 @@ import {
 import {
   chartScoreRangeTimes,
   defineBeMusicElements,
-  layoutChartScore,
   type BeMusicUIEvent,
   type ChartScoreBarRange,
   type ChartScoreLayout,
@@ -25,6 +23,7 @@ import { optionLabel } from './options/labels.ts';
 import { practiceGaugeItems } from './options/play-option-items.ts';
 import {
   describePracticeBars,
+  layoutPracticeScore,
   practiceBarWindow,
   practiceBaseBPM,
   shouldPreviewPickedBar,
@@ -115,12 +114,7 @@ const LAYOUTS = new WeakMap<LibraryChart, ChartScoreLayout | null>();
 function layoutOf(chart: LibraryChart): ChartScoreLayout | undefined {
   let layout = LAYOUTS.get(chart);
   if (layout === undefined) {
-    try {
-      const laidOut = layoutChartScore(resolveChart(chart.chart), { omitEmptyFirstBar: true });
-      layout = laidOut.bars.length > 0 ? laidOut : null;
-    } catch {
-      layout = null;
-    }
+    layout = layoutPracticeScore(chart.chart) ?? null;
     LAYOUTS.set(chart, layout);
   }
   return layout ?? undefined;
