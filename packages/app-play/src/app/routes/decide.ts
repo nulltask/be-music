@@ -217,7 +217,7 @@ export class DecideRoute {
       if (kit === undefined || generation !== this.launchGeneration) return;
       const token = this.router.begin();
       // The decide screen shows the branches drawn here, and the play plays them.
-      const resolved = resolvePlayChart(chartEntry.chart);
+      const resolved = resolvePlayChart(chartEntry.chart, { conditionalBranches: true });
       const options: DecidePlayOverrides = { ...overrides, preResolved: resolved };
       const play = this.preloadGameplay(chartEntry, options, token);
       // A load nobody takes over fails quietly: the decide screen that takes it reports its failure.
