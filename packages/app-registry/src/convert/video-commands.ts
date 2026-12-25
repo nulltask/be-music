@@ -5,7 +5,7 @@
  * source's SHA-256, so a call after a restart of the job finds the conversion it started.
  */
 
-import { conversionArgs, SOUND_FONT_SFE_RECIPE, type ConversionRecipe } from './recipes.ts';
+import { conversionArgs, PREVIEW_OGG_RECIPE, SOUND_FONT_SFE_RECIPE, type ConversionRecipe } from './recipes.ts';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const SAFE_EXTENSION = /^[a-z0-9]{1,8}$/;
@@ -29,6 +29,8 @@ export interface VideoWorkPaths {
   duration: string;
   /** The sounds a trimmed SoundFont keeps playing, a `.bmd` sound definition a line. */
   keep: string;
+  /** Where the preview command unpacks the chart and its sounds. */
+  work: string;
 }
 
 /**
@@ -54,6 +56,7 @@ export function videoWorkPaths(
     progress: `${directory}/progress`,
     duration: `${directory}/duration`,
     keep: `${directory}/keep.txt`,
+    work: `${directory}/work`,
   };
 }
 
@@ -147,7 +150,42 @@ export const SOUND_FONT_COMMAND_PATH = '/usr/local/lib/be-music/compress-soundfo
  * progress, so a running font shows none.
  */
 export function soundFontStartCommand(paths: VideoWorkPaths, timeoutSeconds: number, trim = false): string[] {
-  const recipe = SOUND_FONT_SFE_RECIPE;
+  return nodeStartCommand(paths, timeoutSeconds, [
+    SOUND_FONT_COMMAND_PATH,
+    paths.input,
+    paths.output,
+    String(SOUND_FONT_SFE_RECIPE.parameters['quality']),
+    ...(trim ? [paths.keep] : []),
+  ]);
+}
+
+/** Where the image keeps the preview command (`container/Dockerfile`). */
+export const PREVIEW_COMMAND_PATH = '/usr/local/lib/be-music/render-preview.mjs';
+
+/**
+ * Fails where the image does not have the preview command: an instance that still runs the image of before a
+ * deployment, whose missing command must not be taken for a chart that cannot be rendered.
+ */
+export function previewReadyCommand(): string[] {
+  return ['test', '-f', PREVIEW_COMMAND_PATH];
+}
+
+/**
+ * Starts the preview recipe in the background, as `soundFontStartCommand` starts its own: Node runs the bundled
+ * `container/render-preview.ts` on the chart and sounds in the input file (`previewInput`).
+ */
+export function previewStartCommand(paths: VideoWorkPaths, timeoutSeconds: number): string[] {
+  return nodeStartCommand(paths, timeoutSeconds, [
+    PREVIEW_COMMAND_PATH,
+    paths.input,
+    paths.output,
+    String(PREVIEW_OGG_RECIPE.parameters['quality']),
+    paths.work,
+  ]);
+}
+
+/** Runs Node with `args` in the background, stopped after `timeoutSeconds`, its exit code in the exit file. */
+function nodeStartCommand(paths: VideoWorkPaths, timeoutSeconds: number, args: readonly string[]): string[] {
   const script =
     'exit_file="$1"; log_file="$2"; : > "$3"; shift 3; ' +
     '( "$@" > /dev/null 2> "$log_file"; echo $? > "$exit_file.tmp"; mv "$exit_file.tmp" "$exit_file" ) ' +
@@ -163,17 +201,13 @@ export function soundFontStartCommand(paths: VideoWorkPaths, timeoutSeconds: num
     'timeout',
     String(timeoutSeconds),
     'node',
-    SOUND_FONT_COMMAND_PATH,
-    paths.input,
-    paths.output,
-    String(recipe.parameters['quality']),
-    ...(trim ? [paths.keep] : []),
+    ...args,
   ];
 }
 
 /**
  * The command that starts `recipe` on the files of `paths`: the SoundFont command for its recipe, trimmed with `trim`,
- * FFmpeg otherwise.
+ * the preview command for its own, FFmpeg otherwise.
  */
 export function detachedStartCommand(
   recipe: ConversionRecipe,
@@ -181,9 +215,9 @@ export function detachedStartCommand(
   timeoutSeconds: number,
   trim = false,
 ): string[] {
-  return recipe.recipeId === SOUND_FONT_SFE_RECIPE.recipeId
-    ? soundFontStartCommand(paths, timeoutSeconds, trim)
-    : videoStartCommand(recipe, paths, timeoutSeconds);
+  if (recipe.recipeId === SOUND_FONT_SFE_RECIPE.recipeId) return soundFontStartCommand(paths, timeoutSeconds, trim);
+  if (recipe.recipeId === PREVIEW_OGG_RECIPE.recipeId) return previewStartCommand(paths, timeoutSeconds);
+  return videoStartCommand(recipe, paths, timeoutSeconds);
 }
 
 /**

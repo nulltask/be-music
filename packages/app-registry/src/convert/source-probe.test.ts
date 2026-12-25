@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { bmpText, wavText } from '../test-support/support.ts';
-import { bmpBitsPerPixel, soundChannels, soundDurationMs } from './source-probe.ts';
+import { bmpBitsPerPixel, rendererDecodesSound, soundChannels, soundDurationMs } from './source-probe.ts';
 
 const bytesOf = (text: string) => Uint8Array.from(text, (character) => character.charCodeAt(0));
 
@@ -33,6 +33,41 @@ describe('soundDurationMs', () => {
     expect(soundDurationMs(bytesOf('OggS' + 'x'.repeat(60)))).toBeUndefined();
     expect(soundDurationMs(bytesOf(wavText(100).replace('data', 'dat_')))).toBeUndefined();
     expect(soundDurationMs(new Uint8Array(0))).toBeUndefined();
+  });
+});
+
+describe('rendererDecodesSound', () => {
+  /** A WAVE file of `encoding` and `bits`, whose data chunk says it is `said` bytes long and holds four. */
+  const wave = (encoding: number, bits: number, said = 4) => {
+    const bytes = new Uint8Array(48);
+    bytes.set(bytesOf('RIFF\0\0\0\0WAVEfmt '));
+    bytes.set(bytesOf('data'), 36);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(16, 16, true);
+    view.setUint16(20, encoding, true);
+    view.setUint16(34, bits, true);
+    view.setUint32(40, said, true);
+    return bytes;
+  };
+
+  test('takes integer PCM, 32-bit float PCM, Ogg and MP3', () => {
+    for (const bits of [8, 16, 24, 32]) expect(rendererDecodesSound(wave(1, bits))).toBe(true);
+    expect(rendererDecodesSound(wave(3, 32))).toBe(true);
+    expect(rendererDecodesSound(bytesOf('OggS....'))).toBe(true);
+    expect(rendererDecodesSound(bytesOf('ID3\x04'))).toBe(true);
+    expect(rendererDecodesSound(new Uint8Array([0xff, 0xfb, 0x90, 0x00]))).toBe(true);
+  });
+
+  test('leaves the other encodings, a cut WAVE and other formats to FFmpeg', () => {
+    // ADPCM, 64-bit float, WAVE_FORMAT_EXTENSIBLE.
+    expect(rendererDecodesSound(wave(2, 4))).toBe(false);
+    expect(rendererDecodesSound(wave(3, 64))).toBe(false);
+    expect(rendererDecodesSound(wave(0xfffe, 16))).toBe(false);
+    expect(rendererDecodesSound(wave(1, 16, 400))).toBe(false);
+    expect(rendererDecodesSound(bytesOf('fLaC'))).toBe(false);
+    // AAC in ADTS has the sync word of an MPEG frame, with layer 0.
+    expect(rendererDecodesSound(new Uint8Array([0xff, 0xf1, 0x50, 0x80]))).toBe(false);
+    expect(rendererDecodesSound(new Uint8Array(0))).toBe(false);
   });
 });
 
