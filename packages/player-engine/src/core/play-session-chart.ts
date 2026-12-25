@@ -2,7 +2,7 @@ import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
 import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
-import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
+import { closingConditionalBlock, createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
 import {
   buildChartOptionTimeline,
   compileChartOptions,
@@ -526,7 +526,8 @@ export async function prepareSessionChart(
         compiledOptions.program.cues = program.cues;
       }
       currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing);
-      for (const [i, block] of conditional.blocks.entries()) block.seconds = timing.beatToSeconds(beats[i]!);
+      for (const [i, block] of conditional.blocks.entries())
+        block.seconds = timing.beatToSeconds(beats[closingConditionalBlock(conditional, i) ?? i]!);
       let end = 0;
       const from = index === undefined ? -Infinity : beats[index]!;
       for (const notes of [

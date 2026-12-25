@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { parseBMS } from '@be-music/chart-parser';
-import { parseReplay, serializeReplay, simulateReplay } from '../replay/index.ts';
-import { observePlay, tap, type ScriptStep } from './characterization/harness.ts';
+import { playConditional } from './characterization/conditional.ts';
+import { tap, type ScriptStep } from './characterization/harness.ts';
 import type { PlayerOptions } from './engine-types.ts';
-import { resolvePlayChart } from './play-chart.ts';
 
 /*
  * Presses just before a `#CONDITIONAL` block picks its branch: at BPM 240 a measure lasts one second, and the block
@@ -12,34 +10,13 @@ import { resolvePlayChart } from './play-chart.ts';
 
 const RULESETS = ['lr2', 'beatoraja'] as const;
 
-async function play(
+function play(
   lines: readonly string[],
   script: ScriptStep[],
   judgeRuleset: (typeof RULESETS)[number],
   options: Partial<PlayerOptions> = {},
 ) {
-  const source = parseBMS(['#BPM 240', '#RANK 3', '#WAV01 a.wav', '#WAV02 b.wav', ...lines].join('\n'));
-  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
-  const played = await observePlay({
-    driver: 'manual',
-    chart,
-    options: { ...options, conditionalChart, judgeRuleset },
-    script,
-  });
-  const summary = played.summary!;
-  const counts = {
-    pgreat: summary.perfect,
-    great: summary.great,
-    good: summary.good,
-    bad: summary.bad,
-    poor: summary.poor,
-    emptyPoor: summary.emptyPoor ?? 0,
-  };
-  const replay = parseReplay(serializeReplay(played.replay!));
-  const simulated = simulateReplay(replay, { ruleset: judgeRuleset });
-  expect(simulated.judge).toMatchObject(counts);
-  expect(simulated.gauge).toEqual(replay.results!.native!.gauge);
-  return { counts, judges: played.judges, audio: played.audio };
+  return playConditional({ lines: ['#RANK 3', ...lines], script, judgeRuleset, options });
 }
 
 const NONE = { pgreat: 0, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 };

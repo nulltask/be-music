@@ -894,8 +894,8 @@ function recordSelectedTimeline(
   chart.conditionalBlocks?.forEach((block, index) => {
     const branch = options.conditional?.selections[index];
     if (branch !== undefined) block.branch = branch;
-    if (options.conditional?.rebuildTiming)
-      block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+    // A branch's tempo moves the blocks after it, and an ancestor's choice closes a nested one with it.
+    if (options.conditional) block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
   });
 }
 
