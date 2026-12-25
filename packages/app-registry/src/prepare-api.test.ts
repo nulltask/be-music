@@ -8,6 +8,7 @@ import type { Env } from './env.ts';
 import { archiveStream, buildOriginalArchive, readArchiveIndex } from './prepare/archive-run.ts';
 import { PREVIEW_TTL_MS } from './prepare/preview.ts';
 import { blobKey } from './prepare/run.ts';
+import type { ScanReport } from './scan/analyze.ts';
 import { bmpText, createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 import { sha256Hex, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 
@@ -152,6 +153,29 @@ describe('prepare', () => {
     });
     expect(summary).toMatchObject({ profiles: ['native-web'], charts: 1, blobs: 2, excludedCharts: [] });
     expect(await env.ARTIFACTS!.head(blobKey(sha256Hex('RIFF')))).not.toBeNull();
+  });
+
+  test('publishes the count of a scan made before #CONDITIONAL blocks counted under the algorithm of its time', async () => {
+    const chart = `${CHART}\n#CONDITIONAL 2\n#DEFAULT\n#00211:0101\n#ENDCONDITIONAL`;
+    const files = { 'song/a.bms': chart, 'song/kick.wav': 'RIFF' };
+    const noteCountOf = async (as: string, scannedBefore: boolean) => {
+      const { id, generation } = await scannedDraft(as, uses, files);
+      if (scannedBefore) {
+        const job = await env.DB.prepare(`select report_key from jobs where draft_id = ? and kind = 'scan'`)
+          .bind(id)
+          .first<{ report_key: string }>();
+        const report = await (await env.STAGING!.get(job!.report_key))!.json<ScanReport>();
+        report.charts[0]!.stats = { bpmMin: 130, bpmMax: 130, notes: 2, durationSeconds: 2 };
+        await env.STAGING!.put(job!.report_key, JSON.stringify(report));
+      }
+      await declare(as, id);
+      await prepare(as, id, generation);
+      await registry.runBackground();
+      const { manifest } = await json(await registry.request(`/v0/drafts/${id}/prepared`, { as }));
+      return manifest.charts[0].noteCount;
+    };
+    expect(await noteCountOf('prep-old', true)).toEqual({ value: 2, algorithm: 'be-music-unconditional-v0' });
+    expect(await noteCountOf('prep-new', false)).toEqual({ value: 4, algorithm: 'be-music-unconditional-v1' });
   });
 
   test('gathers small sounds into a bundle the preview serves', async () => {
