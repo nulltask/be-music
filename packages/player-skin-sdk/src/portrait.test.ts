@@ -46,6 +46,12 @@ describe('supportsPortraitLayout', () => {
       expect(supportsPortraitLayout(undefined, variant)).toBe(false);
   });
 
+  it('takes the generic keyboards few enough keys to press with two thumbs', () => {
+    for (const variant of ['generic-4', 'generic-6', 'generic-8'] as const)
+      expect(supportsPortraitLayout(undefined, variant)).toBe(true);
+    expect(supportsPortraitLayout(undefined, 'generic-36')).toBe(false);
+  });
+
   it('decides by lane count without a play variant', () => {
     expect(supportsPortraitLayout(SP7)).toBe(true);
     expect(supportsPortraitLayout(PMS9)).toBe(true);
@@ -228,6 +234,16 @@ describe('resolvePortraitLaneLayout', () => {
     expect(lanes[0]!.w / lanes[1]!.w).toBeCloseTo(41 / 24);
     expect(lanes[2]!.w / lanes[1]!.w).toBeCloseTo(19 / 24);
     expect(judgementY).toBe(PORTRAIT_PLAYFIELD.judgementY.standard);
+  });
+
+  it('keeps a compact generic keyboard’s key widths in the standard layout', () => {
+    const channels = ['11', '12', '13', '14'];
+    const { lanes, left, right } = resolvePortraitLaneLayout(channels, 4, 'generic-4', 'standard', tallStage);
+    expect((left + right) / 2).toBeCloseTo(TALL_STAGE_WIDTH / 2);
+    expect(lanes[1]!.w / lanes[0]!.w).toBeCloseTo(33 / 42);
+    expect(lanes[2]!.w).toBeCloseTo(lanes[1]!.w);
+    expect(lanes[3]!.w).toBeCloseTo(lanes[0]!.w);
+    expect(right - left).toBeLessThan(PORTRAIT_PLAYFIELD.standardWidth);
   });
 
   it('scales with the portrait stage it is given', () => {

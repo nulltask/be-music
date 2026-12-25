@@ -1,15 +1,17 @@
-import { PLAY_MODE_LAYOUTS } from '@be-music/chart-model';
+import { MAX_COMPACT_GENERIC_KEYS, PLAY_MODE_LAYOUTS } from '@be-music/chart-model';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { describe, expect, it, test } from 'vite-plus/test';
 import {
   _____DP_SIDE_GAP,
   findWhiteLaneWidth,
+  isCompactGenericVariant,
   isScratchLaneForVariant,
   noteHeightForLane,
   resolveNoteHeight,
   resolveBeMusicLaneKind,
   resolveFallbackLaneLayout,
   resolveFallbackPlayfieldSpan,
+  resolveFixedLaneWidths,
   resolveSkinlessLaneLayout,
   shouldPreserveFallbackSideWidth,
   uses____LaneWidths,
@@ -329,7 +331,7 @@ describe('resolveSkinlessLaneLayout fixed That-Which-Must-Not-Be-Named widths', 
   });
 });
 
-test.each([6, 8, 36, 70])('draws a %s-key generic keyboard as equal normal keys on one continuous side', (count) => {
+test.each([9, 36, 70])('draws a %s-key generic keyboard as equal normal keys on one continuous side', (count) => {
   const variant = `generic-${count}` as const;
   const channels = PLAY_MODE_LAYOUTS[variant].lanes.map((lane) => lane.channel);
   const geometry = resolveSkinlessLaneLayout(channels, count, variant);
@@ -343,6 +345,52 @@ test.each([6, 8, 36, 70])('draws a %s-key generic keyboard as equal normal keys 
     if (index > 0) expect(rect.x).toBeCloseTo(geometry.lanes[index - 1]!.x + geometry.lanes[index - 1]!.w);
   }
   expect(geometry.lanes.at(-1)!.x + geometry.lanes.at(-1)!.w).toBeCloseTo(geometry.right);
+});
+
+describe('compact generic keyboards', () => {
+  const layoutOf = (count: number) => {
+    const variant = `generic-${count}` as const;
+    const channels = PLAY_MODE_LAYOUTS[variant].lanes.map((lane) => lane.channel);
+    return {
+      ...resolveSkinlessLaneLayout(channels, count, variant),
+      kinds: channels.map((channel) => resolveBeMusicLaneKind(channel, -1, variant)),
+    };
+  };
+
+  it.each([
+    [4, ['white', 'black', 'black', 'white'], [42, 33, 33, 42]],
+    [6, ['white', 'black', 'white', 'white', 'black', 'white'], [34, 27, 34, 34, 27, 34]],
+    [8, ['white', 'black', 'white', 'black', 'black', 'white', 'black', 'white'], [27, 21, 27, 21, 21, 27, 21, 27]],
+  ])('mirrors the tones and widths of %s keys across the middle of the field', (count, kinds, widths) => {
+    const layout = layoutOf(count);
+    expect(layout.kinds).toEqual(kinds);
+    expect(layout.lanes.map((lane) => lane.w)).toEqual(widths);
+    expect(layout.lanes.every((lane) => lane.side === '1P' && !lane.isScratch)).toBe(true);
+    for (let index = 1; index < count; index++) {
+      expect(layout.lanes[index]!.x).toBe(layout.lanes[index - 1]!.x + layout.lanes[index - 1]!.w);
+    }
+  });
+
+  it('stands where a 7 KEY side does and never gets wider than one', () => {
+    for (let count = 1; count <= MAX_COMPACT_GENERIC_KEYS; count++) {
+      const layout = layoutOf(count);
+      expect(resolveFallbackPlayfieldSpan(`generic-${count}`)).toEqual({ x: 33, w: 194 });
+      expect(layout.left).toBe(33);
+      expect(layout.right).toBe(33 + layout.lanes.reduce((sum, lane) => sum + lane.w, 0));
+      expect(layout.right).toBeLessThanOrEqual(227);
+    }
+    expect(resolveFallbackPlayfieldSpan(`generic-${MAX_COMPACT_GENERIC_KEYS + 1}`)).toEqual({ x: 12, w: 308 });
+  });
+
+  it('gives lane widths by kind to the modes that have them only', () => {
+    expect(resolveFixedLaneWidths('7')).toEqual({ scratch: 41, white: 24, black: 19 });
+    expect(resolveFixedLaneWidths('generic-4')).toMatchObject({ white: 42, black: 33 });
+    for (const variant of [undefined, '9', '24', '48', 'generic-9', 'generic-36'] as const) {
+      expect(resolveFixedLaneWidths(variant)).toBeUndefined();
+    }
+    expect(['generic-1', 'generic-8'].every((variant) => isCompactGenericVariant(variant as 'generic-1'))).toBe(true);
+    expect([undefined, '7', 'generic-9'].some((variant) => isCompactGenericVariant(variant as '7'))).toBe(false);
+  });
 });
 
 test('draws a note as tall as a share of its lane’s width, as the arcade cabinet does', () => {

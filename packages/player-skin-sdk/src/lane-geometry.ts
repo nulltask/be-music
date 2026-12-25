@@ -1,4 +1,10 @@
-import { PLAY_MODE_LAYOUTS, findPlayModeLane, type ChartPlayVariant, type PlayKeyTone } from '@be-music/chart-model';
+import {
+  MAX_COMPACT_GENERIC_KEYS,
+  PLAY_MODE_LAYOUTS,
+  findPlayModeLane,
+  type ChartPlayVariant,
+  type PlayKeyTone,
+} from '@be-music/chart-model';
 import {
   resolveSideKeySlot as resolveCoreSideKeySlot,
   resolveSideRelativeLaneIndex,
@@ -60,9 +66,9 @@ export function resolveNoteHeight(laneWidth: number, whiteLaneWidth?: number): n
 
 export interface FixedLaneWidths {
   scratch: number;
-  /** Odd-numbered keys (1 / 3 / 5 / 7). */
+  /** Odd-numbered keys (1 / 3 / 5 / 7), and a generic keyboard's white keys. */
   white: number;
-  /** Even-numbered keys (2 / 4 / 6). */
+  /** Even-numbered keys (2 / 4 / 6), and a generic keyboard's black keys. */
   black: number;
 }
 
@@ -77,6 +83,38 @@ const KEYBOARD_PLAYFIELD_SPANS: Record<'24' | '48', { x: number; w: number }> = 
   '24': { x: 12, w: 252 },
   '48': { x: 12, w: 308 },
 };
+
+/**
+ * How much wider than the 7 KEY ones the lanes of a compact generic keyboard get at most. At 1.75x a 4 KEY field is 150 px
+ * wide, about a 5 KEY side's 151 px, so what stands over the lanes (the judgement, the combo) has the room it is drawn for.
+ */
+const COMPACT_GENERIC_MAX_LANE_SCALE = 1.75;
+
+/**
+ * The compact generic keyboards (up to {@link MAX_COMPACT_GENERIC_KEYS} keys, such as 4 / 6 / 8 KEY) by play variant:
+ * each key's tone, and the widths that fill a 7 KEY side with the keys, a black one as much narrower than a white one as
+ * in 7 KEY. Resolved once, since every note asks for its lane's tone each frame.
+ */
+const COMPACT_GENERIC_KEYBOARDS: ReadonlyMap<
+  ChartPlayVariant,
+  { readonly tones: ReadonlyMap<string, PlayKeyTone>; readonly widths: Readonly<FixedLaneWidths> }
+> = new Map(
+  Array.from({ length: MAX_COMPACT_GENERIC_KEYS }, (_, index) => {
+    const layout = PLAY_MODE_LAYOUTS[`generic-${index + 1}`];
+    const tones = new Map(layout.lanes.map((lane) => [lane.channel, lane.tone ?? 'white'] as const));
+    const units = [...tones.values()].reduce((sum, tone) => sum + _____LANE_WIDTHS[tone], 0);
+    const scale = Math.min(COMPACT_GENERIC_MAX_LANE_SCALE, FALLBACK_PLAYFIELD_SPAN.w / units);
+    // Whole pixels, so every lane edge is as crisp as 7 KEY's.
+    const white = Math.floor(_____LANE_WIDTHS.white * scale);
+    const black = Math.floor(_____LANE_WIDTHS.black * scale);
+    return [layout.variant, { tones, widths: { scratch: white, white, black } }] as const;
+  }),
+);
+
+/** Whether `playVariant` is a generic keyboard of up to {@link MAX_COMPACT_GENERIC_KEYS} keys. */
+export function isCompactGenericVariant(playVariant?: ChartPlayVariant): boolean {
+  return playVariant !== undefined && COMPACT_GENERIC_KEYBOARDS.has(playVariant);
+}
 
 export interface FallbackLaneLayoutRect {
   channel: string | undefined;
@@ -110,7 +148,8 @@ export interface ResolveFallbackLaneLayoutOptions {
  * {@link resolveSkinlessLaneLayout}).
  */
 export function resolveFallbackPlayfieldSpan(playVariant?: ChartPlayVariant): { x: number; w: number } {
-  if (playVariant?.startsWith('generic-')) return KEYBOARD_PLAYFIELD_SPANS['48'];
+  if (playVariant?.startsWith('generic-') && !isCompactGenericVariant(playVariant))
+    return KEYBOARD_PLAYFIELD_SPANS['48'];
   return playVariant === '24' || playVariant === '48' ? KEYBOARD_PLAYFIELD_SPANS[playVariant] : FALLBACK_PLAYFIELD_SPAN;
 }
 
@@ -132,7 +171,7 @@ export function resolveSkinlessLaneLayout(
   playVariant?: ChartPlayVariant,
 ): SkinlessLaneLayout {
   const span = resolveFallbackPlayfieldSpan(playVariant);
-  const fixedWidths = uses____LaneWidths(playVariant) ? _____LANE_WIDTHS : undefined;
+  const fixedWidths = resolveFixedLaneWidths(playVariant);
   const lanes = resolveFallbackLaneLayout({
     channels,
     laneCount,
@@ -152,6 +191,17 @@ export function resolveSkinlessLaneLayout(
 /** Whether `playVariant` is an That-Which-Must-Not-Be-Named family (5 / 7 / 10 / 14 KEY), whose lanes use {@link _____LANE_WIDTHS}. */
 export function uses____LaneWidths(playVariant?: ChartPlayVariant): boolean {
   return playVariant === '5' || playVariant === '7' || playVariant === '10' || playVariant === '14';
+}
+
+/**
+ * The standard layout's lane widths of a play variant whose lanes have one by kind: {@link _____LANE_WIDTHS} for the 5 / 7 / 10 /
+ * 14 KEY modes, and wider keys in the same proportions for a compact generic keyboard. `undefined` for a variant whose
+ * lanes share the playfield out.
+ */
+export function resolveFixedLaneWidths(playVariant?: ChartPlayVariant): Readonly<FixedLaneWidths> | undefined {
+  if (playVariant === undefined) return undefined;
+  if (uses____LaneWidths(playVariant)) return _____LANE_WIDTHS;
+  return COMPACT_GENERIC_KEYBOARDS.get(playVariant)?.widths;
 }
 
 export function isScratchLaneForVariant(channel: string, playVariant?: ChartPlayVariant): boolean {
@@ -226,6 +276,7 @@ function resolveFixedLaneWidth(
   playVariant: ChartPlayVariant | undefined,
 ): number {
   if (isScratch) return widths.scratch;
+  if (playVariant?.startsWith('generic-')) return widths[resolveGenericKeyTone(channel, playVariant)];
   const slot = channel === undefined ? -1 : resolveCoreSideKeySlot(channel, playVariant);
   return slot > 0 && slot % 2 === 0 ? widths.black : widths.white;
 }
@@ -279,18 +330,25 @@ function resolveFallbackLaneDisplayOrder(
     .map((entry) => entry.index);
 }
 
+/** The tone of a generic keyboard's key: the play-mode table's for a compact keyboard, white for a larger one. */
+function resolveGenericKeyTone(channel: string | undefined, playVariant: ChartPlayVariant): PlayKeyTone {
+  if (channel === undefined) return 'white';
+  return COMPACT_GENERIC_KEYBOARDS.get(playVariant)?.tones.get(channel) ?? 'white';
+}
+
 /**
  * Visual class of a lane. `laneIndex` is the LR2 lane id (0 / 10 = scratch, 1..9 / 11..19 = keys, -1 when the lane has
  * no LR2 rect): That-Which-Must-Not-Be-Named / pop'n keys alternate by it, odd keys white and even keys black, as the play-mode table's key
  * tones do. The 24 / 48-key keyboard modes take the table's piano colours instead, repeating every octave, and their
- * wheel lanes (`1P` / `1Q`, `2P` / `2Q`) are `'wheel-up'` / `'wheel-down'`.
+ * wheel lanes (`1P` / `1Q`, `2P` / `2Q`) are `'wheel-up'` / `'wheel-down'`. A generic keyboard of up to 8 keys takes the
+ * table's mirrored tones, and a larger one is all white.
  */
 export function resolveBeMusicLaneKind(
   channel: string,
   laneIndex: number,
   playVariant: ChartPlayVariant | undefined,
 ): BeMusicLaneKind {
-  if (playVariant?.startsWith('generic-')) return 'white';
+  if (playVariant?.startsWith('generic-')) return resolveGenericKeyTone(channel, playVariant);
   if (isScratchLaneForVariant(channel, playVariant)) return 'scratch';
   if (playVariant === '24' || playVariant === '48') {
     const lane = findPlayModeLane(playVariant, channel);
