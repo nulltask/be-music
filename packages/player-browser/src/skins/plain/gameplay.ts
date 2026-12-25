@@ -237,10 +237,14 @@ function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
     ctx.fillRect(note.x, note.top - noteHeight, note.w, noteHeight);
     if (marks.backSpin || marks.release) {
       // How the tail is taken: a hollow chevron to spin back, a solid triangle to let go.
-      const tailMark = marks.backSpin ? backSpinChevron : releaseTriangle;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = '#ffffff';
-      fillPolygon(ctx, tailMark(note.x, note.w, note.top, noteHeight));
+      fillPolygon(
+        ctx,
+        marks.backSpin
+          ? backSpinChevron(note.x, note.w, note.top, noteHeight)
+          : releaseTriangle(note.x, note.w, note.top, noteHeight, whiteLaneWidth),
+      );
     }
     ctx.globalAlpha = 1;
   }
