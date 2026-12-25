@@ -341,6 +341,8 @@ function findUndecidedReferenceNote(
 ): 'certain' | 'undecided' | undefined {
   const { conditional } = state.config;
   if (conditional === undefined || state.undecidedNotesByChannel.size === 0) return undefined;
+  // A branch can move any note past its block out of reach, or change the notes there.
+  const movesNotes = conditionalClock(conditional).rebuildTiming !== undefined;
   const nearBranches = new Map<number, Set<number>>();
   for (const channel of channels) {
     const missWindow = judgeWindowsFor(state.config, channel, nowSec).ms;
@@ -348,15 +350,16 @@ function findUndecidedReferenceNote(
     for (const note of state.undecidedNotesByChannel.get(channel) ?? []) {
       const dmUs = judgeDeltaUs(note.seconds, nowSec);
       if (dmUs > missWindow[1]) break;
+      if (dmUs < missWindow[0]) continue;
+      if (movesNotes) return 'undecided';
       const tag = note.event.conditional;
-      if (dmUs < missWindow[0] || tag === undefined) continue;
+      if (tag === undefined) continue;
       const branches = nearBranches.get(tag.block);
       if (branches === undefined) nearBranches.set(tag.block, new Set([tag.branch]));
       else branches.add(tag.branch);
     }
   }
   if (nearBranches.size === 0) return undefined;
-  if (conditionalClock(conditional).rebuildTiming !== undefined) return 'undecided';
   for (const [index, near] of nearBranches) {
     const { parent, branches, defaultBranch } = conditional.blocks[index]!;
     if (parent === undefined && near.has(defaultBranch) && branches.every((_, branch) => near.has(branch)))

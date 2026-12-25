@@ -281,6 +281,22 @@ describe.each([
     expect(Number.parseFloat(judges[1]!)).toBeGreaterThanOrEqual(2000);
   });
 
+  test.each([
+    ['charges one when the tempo of the branch taken keeps a note in reach', '01', 1],
+    ['charges none when it moves the note out of reach', '02', 0],
+  ])('%s', async (_, bpm, emptyPoor) => {
+    // The note on the lane belongs to no branch: only the tempo of the block decides how far it is.
+    const note = '#00211:0001000000000000';
+    const lines = ['#BPM01 480', '#BPM02 15', '#CONDITIONAL 2', '#WHEN COMBO>=0', '#00208:' + bpm, '#DEFAULT'];
+    const early = tap(ruleset === 'lr2' ? 1160 : 1650, '11', 40);
+    // A second tempo choice puts the play on a live clock.
+    const second = ['#CONDITIONAL 6', '#WHEN COMBO>=9', '#00608:01', '#DEFAULT', '#ENDCONDITIONAL'];
+    for (const after of [[], second]) {
+      const { counts } = await play([...lines, '#ENDCONDITIONAL', ...after, note], early, ruleset);
+      expect(counts).toEqual({ ...NONE, poor: 1, emptyPoor });
+    }
+  });
+
   test('charges one at once when every branch has a note there', async () => {
     const { counts, judges } = await play(
       block('COMBO>=0', ['#00211:01'], ['#00211:00010000000000000000000000000000']),

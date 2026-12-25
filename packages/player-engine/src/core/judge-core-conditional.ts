@@ -1,4 +1,10 @@
-import { advanceConditionalPlay, awaitsConditionalBlock, conditionalPlayValues } from './conditional-play.ts';
+import {
+  advanceConditionalPlay,
+  awaitsConditionalBlock,
+  conditionalClock,
+  conditionalPlayValues,
+  nextConditionalSeconds,
+} from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
@@ -67,7 +73,10 @@ export function abandonConditionalBlocks(state: JudgeCoreState, emit: JudgeCoreE
   judgeWaitingInputs(state, emit);
 }
 
-/** The lanes' reference notes for an empty POOR: those in play, and those a block from `cursor` on decides. */
+/**
+ * The lanes' reference notes for an empty POOR: those in play, and those a block from `cursor` on decides, whether by
+ * its branch or by the tempo that moves them.
+ */
 export function readEmptyPoorNotes(
   { conditional, scorableNotes }: Pick<JudgeCoreConfig, 'conditional' | 'scorableNotes'>,
   cursor: number,
@@ -79,12 +88,19 @@ export function readEmptyPoorNotes(
     if (lane === undefined) byChannel.set(channel, [entry]);
     else lane.push(entry);
   };
+  const movedFromSeconds =
+    conditionalClock(conditional)?.rebuildTiming === undefined
+      ? undefined
+      : nextConditionalSeconds(conditional, cursor);
   for (const note of scorableNotes) {
     // A judged FREE ZONE's note is no reference for an empty POOR: no press is judged against it.
     if (note.zone !== undefined) continue;
     if (awaitsConditionalBlock(conditional, cursor, note)) add(undecided, note.channel, note);
     // The notes a block already evaluated left out are not on the lane.
-    else if (note.conditionalHidden !== true) add(inPlay, note.channel, note.seconds);
+    else if (note.conditionalHidden === true) continue;
+    else if (movedFromSeconds !== undefined && toJudgeUs(note.seconds) >= toJudgeUs(movedFromSeconds))
+      add(undecided, note.channel, note);
+    else add(inPlay, note.channel, note.seconds);
   }
   return { scorableNoteSecondsByChannel: inPlay, undecidedNotesByChannel: undecided };
 }
