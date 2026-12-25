@@ -1,3 +1,4 @@
+import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import type { BeMusicReplay, ReplayRulesetResult } from '@be-music/player-engine/replay';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { isRulesetId, resolveClearLamp, type ClearLamp, type ScoreSummary } from '@be-music/player-engine/ruleset';
@@ -65,6 +66,11 @@ export interface PlayResult {
    * mark it (LR2 op 33, beatoraja's `OPTION_AUTOPLAYON`); read it through {@link isAutoPlayResult}.
    */
   autoPlay?: boolean;
+  /**
+   * The scroll modifier the play ran with (a replay played back: the recorded one); absent when it had none. The chart
+   * keeps its own tempo, so a graph of it needs this: under REMOVE the play had no BPM changes and no STOPs.
+   */
+  scrollModifier?: ScrollModifier;
   /** The clear lamp (FAILED, the gauge cleared on, FULL COMBO, …). */
   lamp?: ClearLamp;
   /** The gauge the play ran on, as the ruleset names it (`GROOVE`, `HARD`, `EX-HARD`, …). */
@@ -159,6 +165,8 @@ export interface PlayResultFacts {
   fromReplay?: boolean;
   /** The play was a full AUTO play ({@link PlayResult.autoPlay}). */
   autoPlay?: boolean;
+  /** The scroll modifier the play ran with ({@link PlayResult.scrollModifier}). */
+  scrollModifier?: ScrollModifier;
   run?: PlayRunKind;
   course?: CourseView;
 }
@@ -202,6 +210,9 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(facts.practice !== true && facts.replay !== undefined ? { replay: facts.replay } : {}),
     ...(facts.fromReplay === true ? { fromReplay: true } : {}),
     ...(facts.autoPlay === true ? { autoPlay: true } : {}),
+    ...(facts.scrollModifier !== undefined && facts.scrollModifier !== 'OFF'
+      ? { scrollModifier: facts.scrollModifier }
+      : {}),
     lamp,
     ...(state.gaugeType !== undefined ? { gaugeType: state.gaugeType } : {}),
     ...(facts.run !== undefined ? { run: facts.run } : {}),
