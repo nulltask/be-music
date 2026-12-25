@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vite-plus/test';
@@ -22,7 +22,7 @@ import {
   resolveLNOBJLongNotes,
   type ChartPlayVariant,
 } from '../../chart-model/src/index.ts';
-import { parseChartFile, resolveBMSControlFlow } from './index.ts';
+import { parseChartFile, resolveBMSControlFlow, resolveBMSControlFlowWithDraws } from './index.ts';
 
 /**
  * Tests for the shared chart corpus in `test/fixtures`.
@@ -460,5 +460,162 @@ describe('test/fixtures corpus', () => {
     // The melody plays on the seven keys; the rest of the orchestra plays as BGM.
     const lanes = new Set(resolved.sampleTriggers.filter((trigger) => trigger.channel !== '01').map((t) => t.channel));
     expect([...lanes].sort()).toEqual(['11', '12', '13', '14', '15', '18', '19']);
+  });
+
+  test.each(['prismatic-toybox', 'coat-check'])(
+    '%s names only files that are in its folder, and uses all of them',
+    async (name) => {
+      const song = fixture(name);
+      const inFolder = await readdir(song);
+      const files = inFolder.filter((file) => extname(file) !== '.bmd');
+
+      const named = new Set<string>();
+      for (const chart of inFolder.filter((file) => extname(file) === '.bmd')) {
+        const json = await parseChartFile(resolve(song, chart));
+        const source = await readFile(resolve(song, chart), 'utf8');
+        for (const file of [
+          ...Object.values(json.resources.wav).filter((value) => extname(value) === '.ogg'),
+          ...Object.values(json.resources.bmp),
+          ...[...source.matchAll(/^#[A-Z]+ (\S+\.(?:png|ogg))\s*$/gm)].map((match) => match[1]!),
+        ]) {
+          named.add(file);
+        }
+      }
+      expect([...named].sort()).toEqual(files.sort());
+    },
+  );
+
+  describe('prismatic-toybox/prismatic-toybox.bmd', () => {
+    const song = fixture('prismatic-toybox');
+    const parse = () => parseChartFile(resolve(song, 'prismatic-toybox.bmd'));
+
+    test('mixes sound files with definitions that use every letter of a synthesizer note', async () => {
+      const json = await parse();
+      expect(json.bms.bmd).toBe(true);
+
+      const resolved = resolveChart(resolveBMSControlFlow(json, { random: () => 0 }));
+      const plan = planBMDSynthesis(resolved)!;
+      expect(plan.soundFont).toBeUndefined();
+      const played = resolved.sampleTriggers.filter((trigger) => !plan.renderByEvent.has(trigger.event));
+      expect(new Set(played.map((trigger) => trigger.samplePath))).toEqual(new Set(['ratchet.ogg', 'spring.ogg']));
+
+      const definitions = plan.renders.map((render) => render.definition);
+      expect(definitions.some((definition) => definition.drum)).toBe(true);
+      expect(definitions.some((definition) => (definition.bank ?? 0) > 0)).toBe(true);
+      expect(definitions.some((definition) => typeof definition.pan === 'number')).toBe(true);
+      expect(definitions.some((definition) => Array.isArray(definition.pan))).toBe(true);
+      expect(definitions.some((definition) => definition.pitchBend !== undefined)).toBe(true);
+      expect(definitions.some((definition) => definition.expression !== undefined)).toBe(true);
+      const controllers = new Set(definitions.flatMap((definition) => Object.keys(definition.controllers ?? {})));
+      expect([...controllers].sort()).toEqual(['1', '11', '7', '91', '93']);
+      // The vibrato curve is written for KaleidBeat; Be-Music leaves it out.
+      expect(Object.values(json.resources.wav).some((value) => / M\d+=/.test(value))).toBe(true);
+    });
+
+    test('holds the note kinds and the two conditional blocks its text announces', async () => {
+      const json = await parse();
+      const resolved = resolveChart(resolveBMSControlFlow(json, { random: () => 0 }));
+
+      const longNotes = resolved.notes.filter((note) => note.kind !== 'tap');
+      // LN, CN, HCN and HLN in one chart, some of them with a sound on release.
+      expect(new Set(longNotes.map((note) => note.lnMode))).toEqual(new Set([1, 2, 3, 4]));
+      expect(resolved.mines.length).toBeGreaterThan(0);
+      expect(resolved.potions.length).toBeGreaterThan(0);
+      expect(resolved.dummyNotes.length).toBeGreaterThan(0);
+      expect(resolved.invisibleNotes.length).toBeGreaterThan(0);
+
+      const all = resolveBMSControlFlowWithDraws(json, [], { conditionalBranches: true });
+      expect(all.bms.conditionalBlocks).toHaveLength(2);
+      // Every branch brings notes of its own, and no text: Be-Music shows the `#DEFAULT` text whichever branch plays.
+      expect(all.events.some((event) => event.channel === '99' && event.conditional !== undefined)).toBe(false);
+      for (const [block, { branches }] of all.bms.conditionalBlocks!.entries()) {
+        expect(branches).toHaveLength(4);
+        for (const branch of branches.keys()) {
+          const own = all.events.filter(
+            (event) => event.conditional?.block === block && event.conditional.branch === branch,
+          );
+          expect(own.some((event) => isPlayableChannel(event.channel))).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe('coat-check/coat-check-*.bmd', () => {
+    const parse = (mix = 'hyper') => parseChartFile(resolve(fixture('coat-check'), `coat-check-${mix}.bmd`));
+
+    test('is one song in four difficulties, each harder than the one before', async () => {
+      const charts = await Promise.all(['beginner', 'normal', 'hyper', 'another'].map(parse));
+      expect(charts.map((json) => json.metadata.difficulty)).toEqual([1, 2, 3, 4]);
+      expect(new Set(charts.map((json) => json.metadata.title))).toEqual(new Set(['Coat Check']));
+      expect(new Set(charts.map((json) => json.metadata.subtitle)).size).toBe(4);
+
+      const notes = charts.map((json) => resolveChart(resolveBMSControlFlow(json, { random: () => 0 })).notes);
+      const levels = charts.map((json) => Number(json.metadata.playLevel));
+      for (const harder of [1, 2, 3]) {
+        expect(levels[harder]).toBeGreaterThan(levels[harder - 1]!);
+        expect(notes[harder]!.length).toBeGreaterThan(notes[harder - 1]!.length);
+      }
+
+      const mostAtOnce = notes.map((list) => {
+        const chords = new Map<number, number>();
+        for (const { beat } of list) chords.set(beat, (chords.get(beat) ?? 0) + 1);
+        return Math.max(...chords.values());
+      });
+      expect(mostAtOnce.slice(0, 2)).toEqual([1, 2]);
+      // BEGINNER stays on the eighths, which the swing leaves alone.
+      expect(notes[0]!.every(({ beat }) => Number.isInteger(beat * 2))).toBe(true);
+    });
+
+    test('plays sound files and synthesizer definitions side by side', async () => {
+      const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
+      const plan = planBMDSynthesis(resolved)!;
+      expect(plan.soundFont).toBeUndefined();
+
+      const fromFile = resolved.sampleTriggers.filter((trigger) => !plan.renderByEvent.has(trigger.event));
+      expect(fromFile.every((trigger) => trigger.samplePath?.endsWith('.ogg'))).toBe(true);
+      // Both kinds sound on the keys as well as in the background.
+      const keys = resolved.sampleTriggers.filter((trigger) => trigger.channel !== '01');
+      expect(keys.some((trigger) => plan.renderByEvent.has(trigger.event))).toBe(true);
+      expect(keys.some((trigger) => !plan.renderByEvent.has(trigger.event))).toBe(true);
+      // The high strings all swell with a volume curve, and some lean into their note from a tone above.
+      const strings = plan.renders.map((render) => render.definition).filter(({ program }) => program === 48);
+      expect(strings.length).toBeGreaterThan(0);
+      expect(strings.every(({ expression }) => expression?.length === 3)).toBe(true);
+      expect(strings.some(({ pitchBend }) => pitchBend?.[0]?.[1] === 200 && pitchBend.at(-1)?.[1] === 0)).toBe(true);
+    });
+
+    test('swings: every second sixteenth of the hi-hats comes 2 ticks late', async () => {
+      const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
+      const hats = resolved.sampleTriggers.filter(
+        (trigger) => /^hat[123]\.ogg$/.test(trigger.samplePath ?? '') && Math.floor(trigger.beat / 4) === 25,
+      );
+      // Ticks from the start of the bar, 48 to a beat.
+      const ticks = [...new Set(hats.map((trigger) => Math.round((trigger.beat - 100) * 48)))].sort((a, b) => a - b);
+      expect(ticks).toEqual([0, 14, 38, 48, 62, 86, 96, 110, 134, 144, 158, 182]);
+    });
+
+    const branched = ['hyper', 'another'];
+    test.each(branched)('%s sounds the same in every branch of its last chorus, with other keys', async (mix) => {
+      const all = resolveBMSControlFlowWithDraws(await parse(mix), [], { conditionalBranches: true });
+      expect(all.bms.conditionalBlocks).toHaveLength(1);
+      const [block] = all.bms.conditionalBlocks!;
+      expect(block!.measure).toBe(49);
+      expect(block!.branches).toHaveLength(3);
+
+      // `zz` and `zy` end long notes and make no sound.
+      const branches = block!.branches.map((_, branch) =>
+        all.events.filter((event) => event.conditional?.branch === branch && !['zz', 'zy'].includes(event.value)),
+      );
+      const heard = branches.map((events) =>
+        events.map((event) => `${eventToBeat(all, event).toFixed(4)} ${event.value}`).sort(),
+      );
+      expect(heard[0]).toEqual(heard[2]);
+      expect(heard[1]).toEqual(heard[2]);
+
+      // A long combo gets the densest branch, a low gauge the lightest, and #DEFAULT lies between them.
+      const notes = branches.map((events) => events.filter((event) => isPlayableChannel(event.channel)).length);
+      expect(notes[0]).toBeGreaterThan(notes[2]!);
+      expect(notes[2]).toBeGreaterThan(notes[1]!);
+    });
   });
 });
