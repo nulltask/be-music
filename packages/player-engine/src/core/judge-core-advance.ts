@@ -874,7 +874,7 @@ export function advanceJudgeState(
 ): void {
   const { config } = state;
   state.advancedThroughSeconds = Math.max(state.advancedThroughSeconds, nowSec);
-  advanceJudgeConditionalBlocks(state, nowSec);
+  advanceJudgeConditionalBlocks(state, nowSec, emit);
   advancePlugoutHiddenSounds(state, nowSec);
 
   // Holds are judged on the judge clock: past an LR2 reversal it is the mirrored `t' = 2R - now`, which never reaches

@@ -113,6 +113,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
       : {}),
     judgedZoneCursor: 0,
     conditionalCursor,
+    waitingInputs: [],
   };
   const from = config.practiceFromSeconds;
   if (from !== undefined && Number.isFinite(from) && from > 0) {
@@ -145,7 +146,7 @@ export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, e
       advanceJudgeState(state, input.nowSec, input.nowMs, emit);
       return;
     case 'press':
-      advanceJudgeConditionalBlocks(state, input.nowSec);
+      advanceJudgeConditionalBlocks(state, input.nowSec, emit);
       if (input.spin !== undefined)
         emit({ kind: 'ui', command: { kind: 'scratch-spin', channels: [...input.channels], spin: input.spin } });
       if (state.config.anyKey === true) {

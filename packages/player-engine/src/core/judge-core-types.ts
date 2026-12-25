@@ -203,6 +203,19 @@ export interface JudgeCoreState {
   judgedZoneCursor: number;
   /** `#CONDITIONAL` blocks before this index are evaluated (`judge-core-conditional.ts`). */
   conditionalCursor: number;
+  /** The inputs waiting for the next `#CONDITIONAL` block, in the order they happened. */
+  waitingInputs: WaitingLaneInput[];
+}
+
+/**
+ * A press that may be early for a note a `#CONDITIONAL` block has yet to bring into play, or a later input on its
+ * lanes. Everything but its judgment (the record, the mines, the lane cues) happened with the input. The judgments of
+ * other lanes in the meantime come first.
+ */
+export interface WaitingLaneInput {
+  readonly channels: ReadonlySet<string>;
+  /** Judges the input at its own instant. Called once the block has picked its branch. */
+  readonly judge: (emit: JudgeCoreEffectSink) => void;
 }
 
 /** A judged FREE ZONE during a play: what the player did in it so far. */
