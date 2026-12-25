@@ -17,7 +17,14 @@ import {
   resolveChartPlayVariant,
   type ChartAssetLookup,
 } from '@be-music/chart-model';
-import { decodeBMSText, decodeUTF8Text, parseBMSBytes, parseBmson, parseN2SBytes } from '@be-music/chart-parser/core';
+import {
+  decodeBMSText,
+  decodeUTF8Text,
+  parseBMSBytes,
+  parseBmson,
+  parseN2SBytes,
+  resolveUndrawnControlFlow,
+} from '@be-music/chart-parser/core';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { md5HexOfBytes, sha256HexOfBytes } from '@be-music/shared-utils/hash';
 
@@ -117,11 +124,13 @@ export interface ChartStats {
 }
 
 /**
- * A chart's tempo range, scored notes and length, from its unconditional content as a song list sees it. `undefined`
- * when the chart cannot be resolved: the scan still reports the chart, without these.
+ * A chart's tempo range, scored notes and length, as a song list sees it before any `#RANDOM` draw: from its
+ * unconditional content and the `#DEFAULT` branches of its `#CONDITIONAL` blocks. `undefined` when the chart cannot be
+ * resolved: the scan still reports the chart, without these.
  */
-export function chartStatsOf(chart: BeMusicJSON, path: string): ChartStats | undefined {
+export function chartStatsOf(source: BeMusicJSON, path: string): ChartStats | undefined {
   try {
+    const chart = resolveUndrawnControlFlow(source);
     const resolved = resolveChart(chart, { chartPath: path });
     const tempos = createBPMTimeline(chart, resolved.timing)
       .map((point) => Math.abs(point.bpm))
@@ -180,9 +189,12 @@ export function parseChartBytes(format: ChartFormat, bytes: Uint8Array): { chart
   return { chart: parseBMSBytes(bytes, { bmd: format === 'bmd' }), encoding: decodeBMSText(bytes).encoding };
 }
 
-/** The play mode layout ID (`PlayModeLayoutId`) of a chart: `'9'` splits into PMS and BME by extension. */
+/**
+ * The play mode layout ID (`PlayModeLayoutId`) of a chart, from the lanes the content {@link chartStatsOf} counts is on:
+ * `'9'` splits into PMS and BME by extension.
+ */
 export function chartModeOf(chart: BeMusicJSON, path: string): string {
-  const variant = resolveChartPlayVariant({ ...chart, chartPath: path });
+  const variant = resolveChartPlayVariant({ ...resolveUndrawnControlFlow(chart), chartPath: path });
   if (variant === '9') return chartFormatOf(path) === 'pms' || chartFormatOf(path) === 'n2s' ? '9-pms' : '9-bme';
   return getPlayModeLayouts(variant)[0]?.id ?? variant;
 }
@@ -199,9 +211,10 @@ function chartFeatures(chart: BeMusicJSON, mode: string): { features: string[]; 
     features.push('random');
     capabilities.push('random');
   }
+  const listed = resolveUndrawnControlFlow(chart);
   if (
-    chart.events.some((event) => LONG_NOTE_CHANNEL.test(event.channel) || (event.bmson?.l ?? 0) > 0) ||
-    (chart.bms.lnObjs?.length ?? 0) > 0
+    listed.events.some((event) => LONG_NOTE_CHANNEL.test(event.channel) || (event.bmson?.l ?? 0) > 0) ||
+    (listed.bms.lnObjs?.length ?? 0) > 0
   ) {
     features.push('long-notes');
   }
