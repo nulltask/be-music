@@ -54,6 +54,24 @@ describe('computeBeatorajaBPMCurve', () => {
     ]);
   });
 
+  it.each([
+    { name: 'half-length', length: 0.5, x: 1 / 6 },
+    { name: '6/4', length: 1.5, x: 3 / 10 },
+  ])('steps in the middle of a $name measure for a change written there', ({ length, x }) => {
+    const chart = chartWith({
+      metadata: { bpm: 60, extras: {} },
+      measures: [
+        { index: 0, length },
+        { index: 1, length: 1 },
+      ],
+      events: [{ measure: 0, channel: '03', position: [1, 2], value: 'F0' }],
+    });
+    const curve = computeBeatorajaBPMCurve(chart);
+    expect(curve.map((point) => point.y)).toEqual([0, 0, 1, 1]);
+    expect(curve[1]!.x).toBeCloseTo(x);
+    expect(curve[2]!.x).toBeCloseTo(x);
+  });
+
   it('resolves channel 08 BPM-table references through chart.resources.bpm', () => {
     const chart = chartWith({
       metadata: { bpm: 100, extras: {} },
