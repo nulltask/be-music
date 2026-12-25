@@ -46,6 +46,8 @@ export interface ConditionalPlay {
    * there (`omit`).
    */
   earlyHeads?: Map<TimedPlayableNote | TimedLandmineNote, 'hold' | 'keep' | 'omit'>;
+  /** The long notes let go before their tail. A branch's tempo leaves the tail at the second it was judged against. */
+  judgedTails?: Set<TimedPlayableNote>;
   /**
    * The branch each block took, by block, filled in as the play evaluates them. A replay gives them instead
    * ({@link forcedSelections}).
@@ -146,8 +148,9 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
     block.seconds = conditional.startSeconds[index]!;
   });
   conditional.revision = (conditional.revision ?? 0) + 1;
-  conditional.rebuildTiming?.();
   conditional.earlyHeads?.clear();
+  conditional.judgedTails?.clear();
+  conditional.rebuildTiming?.();
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.event.conditional === undefined) return;
     if (isDormantConditionalTag(note.event.conditional, conditional.blocks)) {

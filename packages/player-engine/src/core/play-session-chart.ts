@@ -552,7 +552,7 @@ export async function prepareSessionChart(
             if (endBeat >= from) {
               if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
               note.endBeat = endBeat;
-              note.endSeconds = timing.beatToSeconds(endBeat);
+              if (conditional.judgedTails?.has(note) !== true) note.endSeconds = timing.beatToSeconds(endBeat);
             }
           }
           end = Math.max(end, ('endSeconds' in note ? note.endSeconds : undefined) ?? note.seconds);
