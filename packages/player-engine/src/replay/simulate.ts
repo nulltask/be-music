@@ -8,6 +8,7 @@ import { resolve____RankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts'
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
+  resolveReplayConditionalBranch,
   type BeMusicReplay,
   type ReplayInputEvent,
   type ReplayRulesetResult,
@@ -526,7 +527,7 @@ class ReplaySimulation {
         (note) =>
           (note.type === 'normal' || note.type === 'long') &&
           !isReplayDefaultNote(note, conditionalBlocks) &&
-          conditionalBlocks[note.conditional!.block]?.branch === undefined,
+          resolveReplayConditionalBranch(conditionalBlocks[note.conditional!.block] ?? {}, note.channel) === undefined,
       )
     );
   }

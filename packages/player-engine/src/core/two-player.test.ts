@@ -1,7 +1,10 @@
 import { simulateReplay } from '../replay/simulate.ts';
 import { expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
+import type { TimedPlayableNote } from '../playable-notes.ts';
+import type { PreparedPlaybackChartData } from './bootstrap.ts';
 import { observePlay } from './characterization/harness.ts';
+import { selectPlaybackChartSide } from './two-player.ts';
 
 // 120 BPM: the notes on key 1 are at 0.5 s and 1.0 s.
 const chart = (): ReturnType<typeof parseBMS> =>
@@ -73,4 +76,19 @@ test('LR2 BATTLE on a double-play chart gives each player one side (COUPLE)', as
   expect(play.outcome).toBe('completed');
   expect(play.summary?.total).toBe(2);
   expect(play.summary?.secondPlayer?.total).toBe(1);
+});
+
+test("a side's view of the chart holds its own notes, dummy notes included", () => {
+  const notes = ['11', '21', '16', '26'].map((channel) => ({ channel }) as TimedPlayableNote);
+  const lists = { notes, scorableNotes: notes, landmineNotes: [], invisibleNotes: notes, laneSoundNotes: notes };
+  const prepared = {
+    ...lists,
+    laneBindings: [],
+    inputTokenToChannels: new Map(),
+  } as Partial<PreparedPlaybackChartData>;
+  const side = selectPlaybackChartSide({ ...prepared, dummyNotes: notes } as PreparedPlaybackChartData, 2);
+  for (const list of [side.scorableNotes, side.invisibleNotes, side.dummyNotes!]) {
+    expect(list.map((note) => note.channel)).toEqual(['21', '26']);
+  }
+  expect(selectPlaybackChartSide(prepared as PreparedPlaybackChartData, 1)).not.toHaveProperty('dummyNotes');
 });

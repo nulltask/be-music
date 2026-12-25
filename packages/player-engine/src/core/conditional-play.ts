@@ -30,14 +30,17 @@ export interface ConditionalPlayBlock {
   readonly defaultBranch: number;
 }
 
-/** The `#CONDITIONAL` blocks of a play and what their conditions read besides the judge's own values. */
+/**
+ * The `#CONDITIONAL` blocks as one player plays them, and what their conditions read besides the judge's own values. In
+ * a two-player play each player has their own: they take their branches by their own values.
+ */
 export interface ConditionalPlay {
   readonly blocks: readonly ConditionalPlayBlock[];
   /** `LAMP`: the clear lamp of the player's best on the chart when play started (`PlayerOptions.conditionalLamp`). */
   readonly lamp: number;
   /** `AUTO`: the play is AUTO play. */
   readonly auto: boolean;
-  /** The note count `RATE` is measured against: the chart's notes with its `#DEFAULT` branches. */
+  /** The note count `RATE` is measured against: the player's notes with the `#DEFAULT` branches. */
   readonly noteCount: number;
   /**
    * The branch each block took, by block, filled in as the play evaluates them. A replay gives them instead
@@ -72,7 +75,10 @@ export function resolveConditionalPlayBlocks(
   });
 }
 
-/** The {@link ConditionalPlay} of a play on `resolved`, or `undefined` when `blocks` is empty. */
+/**
+ * The {@link ConditionalPlay} of the player whose notes are `scorableNotes`, on `resolved`, or `undefined` when `blocks`
+ * is empty.
+ */
 export function createConditionalPlay(
   blocks: ReadonlyArray<BMSConditionalBlock> | undefined,
   resolved: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
