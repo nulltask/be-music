@@ -265,8 +265,9 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     if (marks.backSpin || marks.release) {
       ctx.globalAlpha = capAlpha;
       ctx.fillStyle = '#ffffff';
-      const tailMark = marks.backSpin ? backSpinChevron : releaseTriangle;
-      const points = tailMark(note.x, note.w, note.top, noteHeight);
+      const points = marks.backSpin
+        ? backSpinChevron(note.x, note.w, note.top, noteHeight)
+        : releaseTriangle(note.x, note.w, note.top, noteHeight, data.whiteLaneWidth);
       ctx.beginPath();
       ctx.moveTo(points[0]!, points[1]!);
       for (let index = 2; index < points.length; index += 2) ctx.lineTo(points[index]!, points[index + 1]!);
