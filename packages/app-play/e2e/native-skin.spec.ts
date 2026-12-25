@@ -84,7 +84,10 @@ test('native collection fits a portrait screen and waits for IME composition to 
   });
   await expect(rows).toHaveCount(count);
   await search.evaluate((element) => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
-  await expect(rows).toHaveCount(1);
+  // The library's one match, then the Registry's part of the results.
+  await expect(rows.filter({ hasText: 'Fixture' })).toHaveCount(1);
+  await expect(rows.nth(0)).toContainText('Fixture A');
+  await expect(rows.nth(1)).toContainText('Be-Music Registry');
   expect(await screen.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await player.page.screenshot({ path: info.outputPath('native-portrait.png') });
 });
