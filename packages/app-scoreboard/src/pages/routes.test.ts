@@ -647,7 +647,7 @@ test('renders deployment metadata in the shared page footer', async () => {
   const footer = html.slice(html.lastIndexOf('<footer')).replace(/\s+>/g, '>');
   expect(footer).toContain('aria-current="page">Scoreboard</span>');
   expect(footer).not.toContain('>Scoreboard</a>');
-  expect(footer).toContain('href="https://be-music.app/">Dashboard</a>');
+  expect(footer).toContain('href="https://be-music.app/dashboard">Dashboard</a>');
   expect(footer).toContain('href="https://registry.be-music.app/">Registry</a>');
   expect(footer).not.toContain('>Accounts</a>');
   expect(footer).toContain('href="https://play.be-music.app/">Play</a>');
