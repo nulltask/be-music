@@ -1,5 +1,5 @@
 import { anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
-import { awaitsConditionalBlock } from './conditional-play.ts';
+import { awaitsConditionalBlock, nextConditionalBlock } from './conditional-play.ts';
 import { reopenRetiredLandmines } from './judge-core-advance.ts';
 import {
   forEachReachableNote,
@@ -62,7 +62,7 @@ export function resolveAnyKeyPressRoute(
   };
   const inPlay = reach(false);
   const best = nearest(inPlay);
-  const nextBlock = conditional?.blocks[conditionalCursor];
+  const nextBlock = nextConditionalBlock(conditional, conditionalCursor);
   if (nextBlock === undefined) {
     return { channels: best === undefined ? channels : new Set([best.channel]), note: best?.note, undecided: false };
   }

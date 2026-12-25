@@ -1698,7 +1698,12 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   const benchConditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
-  const benchConditionalNote = { timeUs: 2_500_000, conditional: { block: 0, branch: 0 } };
+  const benchConditionalNote = { channel: '11', timeUs: 2_500_000, conditional: { block: 0, branch: 0 } };
+  define('player-engine.replay.resolveReplayConditionalBranch', {
+    run: () => {
+      replayAPI.resolveReplayConditionalBranch(benchConditionalBlocks[0]!, '21');
+    },
+  });
   define('player-engine.replay.isReplayNotePlayed', {
     run: () => {
       replayAPI.isReplayNotePlayed(benchConditionalNote, benchConditionalBlocks);

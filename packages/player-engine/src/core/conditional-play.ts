@@ -27,7 +27,10 @@ export interface ConditionalPlayBlock {
   readonly defaultBranch: number;
 }
 
-/** The `#CONDITIONAL` blocks of a play and what their conditions read besides the judge's own values. */
+/**
+ * The `#CONDITIONAL` blocks as one player plays them, and what their conditions read besides the judge's own values. In
+ * a two-player play each player has their own: they take their branches by their own values.
+ */
 export interface ConditionalPlay {
   reversal?: { point: ResolvedChart['reversal']; deadline?: number };
   scrollModifierChanged?: boolean;
@@ -49,17 +52,22 @@ export interface ConditionalPlay {
   readonly lamp: number;
   /** `AUTO`: the play is AUTO play. */
   readonly auto: boolean;
-  /** The note count `RATE` is measured against: the chart's notes with its `#DEFAULT` branches. */
+  /** The note count `RATE` is measured against: the player's notes with the `#DEFAULT` branches. */
   readonly noteCount: number;
+  /** The second each block is due at on the clock of the branches taken, closed or not ({@link rebuildTiming}). */
+  clockSeconds?: readonly number[];
   /**
-   * A two-player play: the 1P player's judge evaluates the blocks for both, by its own values, and the 2P player's
-   * takes the same branches ({@link followConditionalPlay}).
+   * In a two-player play, on the 2P player's blocks: the 1P player's, whose branches the chart's clock follows, and how
+   * to bring the 1P judge to a chart second. A block moves the clock before the 2P player takes a branch of it.
    */
-  sides?: {
-    /** The notes both judges read: the whole chart's lists, then each side's. */
-    readonly lists: readonly [ConditionalPlayNotes, ...ConditionalPlayNotes[]];
-    /** The 1P player's own {@link ConditionalPlay.noteCount}. */
-    readonly noteCount: number;
+  clock?: { readonly play: ConditionalPlay; readonly reach: (seconds: number) => void };
+  /** In a two-player play, on the 1P player's blocks: what their clock moves besides the player's own notes. */
+  shared?: {
+    /** The 2P player's blocks and the notes they judge. */
+    readonly second: ConditionalPlay;
+    readonly secondNotes: ConditionalPlayNotes;
+    /** Every list of the notes: the whole chart's and each side's. */
+    readonly lists: readonly ConditionalPlayNotes[];
   };
   /**
    * The notes judged before a block at or before them switched. A branch's tempo leaves them where they were judged
@@ -98,7 +106,10 @@ export function resolveConditionalPlayBlocks(
   });
 }
 
-/** The {@link ConditionalPlay} of a play on `resolved`, or `undefined` when `blocks` is empty. */
+/**
+ * The {@link ConditionalPlay} of the player whose notes are `scorableNotes`, on `resolved`, or `undefined` when `blocks`
+ * is empty.
+ */
 export function createConditionalPlay(
   blocks: ReadonlyArray<BMSConditionalBlock> | undefined,
   resolved: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
@@ -130,12 +141,12 @@ export function isDormantConditionalTag(
 
 /** The values a condition reads, from the judge's summary and combo. */
 export function conditionalPlayValues(
-  conditional: Pick<ConditionalPlay, 'lamp' | 'auto' | 'noteCount' | 'sides'>,
+  conditional: Pick<ConditionalPlay, 'lamp' | 'auto' | 'noteCount'>,
   summary: JudgeCoreSummary,
   combo: number,
   maxCombo: number,
 ): ConditionalPlayState {
-  const noteCount = conditional.sides?.noteCount ?? conditional.noteCount;
+  const { noteCount } = conditional;
   return {
     SCORE: summary.exScore,
     RATE: noteCount > 0 ? (summary.exScore / (noteCount * 2)) * 100 : 0,
@@ -159,9 +170,8 @@ export function conditionalPlayValues(
  */
 export function resetConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): void {
   conditional.selections.fill(undefined);
-  conditional.blocks.forEach((block, index) => {
-    block.seconds = conditional.startSeconds[index]!;
-  });
+  // The clock of a two-player play can already stand past the start: the 1P judge is rebuilt before the 2P one.
+  timeConditionalBlocks(conditional, conditional.clock?.play.clockSeconds ?? conditional.startSeconds);
   conditional.revision = (conditional.revision ?? 0) + 1;
   conditional.earlyHeads?.clear();
   conditional.judgedTails?.clear();
@@ -200,16 +210,42 @@ function countDefaultNotes(notes: readonly TimedPlayableNote[], blocks: readonly
   return notes.reduce((count, note) => count + (isDormantConditionalTag(note.event.conditional, blocks) ? 0 : 1), 0);
 }
 
-/** Makes `conditional` the blocks of a two-player play on `chart`, whose players judge `sides` ({@link ConditionalPlay.sides}). */
-export function shareConditionalPlay(
-  conditional: ConditionalPlay,
+/**
+ * Puts the two players of a play on `chart`, who judge `sides`, on one clock: that of the branches the 1P player takes.
+ * `reach` brings the 1P judge to a chart second.
+ */
+export function shareConditionalClock(
+  [first, second]: readonly [ConditionalPlay, ConditionalPlay],
   chart: ConditionalPlayNotes,
   sides: readonly [ConditionalPlayNotes, ConditionalPlayNotes],
+  reach: (seconds: number) => void,
 ): void {
-  conditional.sides = {
-    lists: [chart, ...sides],
-    noteCount: countDefaultNotes(sides[0].scorableNotes, conditional.blocks),
-  };
+  first.shared = { second, secondNotes: sides[1], lists: [chart, ...sides] };
+  second.clock = { play: first, reach };
+}
+
+/** The blocks whose branches the chart's clock follows: the 1P player's in a two-player play. */
+export function conditionalClock(conditional: ConditionalPlay): ConditionalPlay;
+export function conditionalClock(conditional: ConditionalPlay | undefined): ConditionalPlay | undefined;
+export function conditionalClock(conditional: ConditionalPlay | undefined): ConditionalPlay | undefined {
+  return conditional?.clock?.play ?? conditional;
+}
+
+/** Whether the clock of `conditional` leaves `note` where it was judged ({@link ConditionalPlay.earlyHeads}). */
+export function keepsJudgedHead(conditional: ConditionalPlay, note: TimedPlayableNote | TimedLandmineNote): boolean {
+  return conditional.earlyHeads?.has(note) === true || conditional.shared?.second.earlyHeads?.has(note) === true;
+}
+
+/** Whether the clock of `conditional` leaves the tail of `note` where it was judged ({@link ConditionalPlay.judgedTails}). */
+export function keepsJudgedTail(conditional: ConditionalPlay, note: TimedPlayableNote): boolean {
+  return conditional.judgedTails?.has(note) === true || conditional.shared?.second.judgedTails?.has(note) === true;
+}
+
+/** Times the blocks of `conditional`, due at `seconds`: a closed one at the block that closed it. */
+export function timeConditionalBlocks(conditional: ConditionalPlay, seconds: readonly number[]): void {
+  conditional.blocks.forEach((block, index) => {
+    block.seconds = seconds[closingConditionalBlock(conditional, index) ?? index]!;
+  });
 }
 
 /**
@@ -238,6 +274,31 @@ export function isConditionalBlockAhead(
   return index >= cursor && conditional.selections[index] === undefined;
 }
 
+/** The player's own next block, for a judge at `cursor`: the first from there on that has yet to pick its branch. */
+export function nextConditionalBlock(
+  conditional: Pick<ConditionalPlay, 'blocks' | 'selections'> | undefined,
+  cursor: number,
+): ConditionalPlayBlock | undefined {
+  if (conditional === undefined) return undefined;
+  const { blocks, selections } = conditional;
+  for (let index = cursor; index < blocks.length; index += 1) if (selections[index] === undefined) return blocks[index];
+  return undefined;
+}
+
+/**
+ * The chart second a judge at `cursor` stops at next: that of its next block or, in a two-player play, of a block only
+ * the 1P player still has to evaluate, since its branch can move the clock.
+ */
+export function nextConditionalSeconds(conditional: ConditionalPlay | undefined, cursor = 0): number | undefined {
+  if (conditional === undefined) return undefined;
+  const { blocks, selections, clock } = conditional;
+  for (let index = cursor; index < blocks.length; index += 1) {
+    if (selections[index] === undefined) return blocks[index]!.seconds;
+    if (clock !== undefined && clock.play.selections[index] === undefined) return clock.play.blocks[index]!.seconds;
+  }
+  return undefined;
+}
+
 /** Whether a block still ahead of a judge at `cursor` decides if `note` is in play. */
 export function awaitsConditionalBlock(
   conditional: Pick<ConditionalPlay, 'blocks' | 'selections'> | undefined,
@@ -262,64 +323,74 @@ export function advanceConditionalPlay(
   nowSec: number,
   values: () => ConditionalPlayState,
 ): number {
-  const chartNotes = conditional.sides?.lists[0] ?? notes;
+  const { blocks, selections, clock } = conditional;
   let next = cursor;
-  while (next < conditional.blocks.length) {
+  while (next < blocks.length) {
     // An ancestor that took another branch already closed the block.
-    if (conditional.selections[next] !== undefined) {
+    const evaluates = selections[next] === undefined;
+    const clockAhead = clock !== undefined && clock.play.selections[next] === undefined;
+    if (!evaluates && !clockAhead) {
       next += 1;
       continue;
     }
-    const block = conditional.blocks[next]!;
-    if (conditional.reversal?.point && block.seconds > conditional.reversal.point.seconds)
-      return conditional.blocks.length;
-    if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
-    const branch =
-      conditional.forcedSelections?.[next] ??
-      selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ??
-      block.defaultBranch;
-    const switched = takeConditionalBranch(conditional, next, branch);
-    switchConditionalBlocks(conditional, chartNotes, switched, block.seconds);
-    if (branch !== block.defaultBranch) {
-      conditional.revision = (conditional.revision ?? 0) + 1;
-      retimeConditionalNotes(conditional, notes, next);
-    }
+    const { seconds } = evaluates ? blocks[next]! : clock!.play.blocks[next]!;
+    const reversal = conditionalClock(conditional).reversal?.point;
+    if (reversal && seconds > reversal.seconds) return blocks.length;
+    if (toJudgeUs(nowSec) < toJudgeUs(seconds)) break;
+    if (clockAhead) clock!.reach(seconds);
+    if (evaluates) evaluateConditionalBlock(conditional, notes, next, values);
     next += 1;
   }
   return next;
 }
 
-/**
- * The new cursor of a two-player play's 2P judge at `nowSec`: it passes the blocks the 1P player's judge took a branch of
- * ({@link ConditionalPlay.sides}). `lead` brings that judge to a block it has not reached, such as when only the 2P
- * player pressed a key since the last tick.
- */
-export function followConditionalPlay(
+/** Takes the branch block `index` picks by `values`, or the one a replay recorded, and switches the notes to it. */
+function evaluateConditionalBlock(
   conditional: ConditionalPlay,
-  cursor: number,
-  nowSec: number,
-  lead: (seconds: number) => void,
-): number {
-  let next = cursor;
-  while (next < conditional.blocks.length) {
-    const block = conditional.blocks[next]!;
-    if (conditional.selections[next] === undefined) {
-      if (conditional.reversal?.point && block.seconds > conditional.reversal.point.seconds)
-        return conditional.blocks.length;
-      if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
-      lead(block.seconds);
-    } else if (toJudgeUs(nowSec) < toJudgeUs(block.seconds)) break;
-    next += 1;
-  }
-  return next;
+  notes: ConditionalPlayNotes,
+  index: number,
+  values: () => ConditionalPlayState,
+): void {
+  const block = conditional.blocks[index]!;
+  const { seconds } = block;
+  const branch =
+    conditional.forcedSelections?.[index] ??
+    selectConditionalBranch({ measure: 0, branches: block.branches }, values()) ??
+    block.defaultBranch;
+  const switched = takeConditionalBranch(conditional, index, branch);
+  switchConditionalBlocks(conditional, notes, switched, seconds);
+  if (branch === block.defaultBranch) return;
+  conditional.revision = (conditional.revision ?? 0) + 1;
+  // The other player's notes judged before the clock moves stay where they were judged, too.
+  const { shared } = conditional;
+  if (shared !== undefined && conditional.rebuildTiming !== undefined)
+    holdJudgedNotes(shared.second, shared.secondNotes, seconds);
+  retimeConditionalNotes(conditional, notes, index);
 }
 
 /** Puts the notes on the clock of the branches taken, from block `index` on or from the start, and back in time order. */
 function retimeConditionalNotes(conditional: ConditionalPlay, notes: ConditionalPlayNotes, index?: number): void {
+  // Only the 1P player's branches move the clock of a two-player play.
+  if (conditional.clock !== undefined) return;
   conditional.rebuildTiming?.(index);
-  for (const list of conditional.sides?.lists ?? [notes]) {
+  for (const list of conditional.shared?.lists ?? [notes]) {
     orderNotesByTime(list);
     rewindDummyNotes(list.dummyNotes);
+  }
+}
+
+/** Whether `note`, at or after a block's `seconds`, was judged before that block switched. */
+function isJudgedEarly(note: TimedPlayableNote | TimedLandmineNote, seconds: number): boolean {
+  return note.seconds >= seconds && note.judged === true && note.conditionalHidden !== true;
+}
+
+/** Marks the notes judged ahead of `seconds`, where the clock is about to move, to stay where they were judged. */
+function holdJudgedNotes(conditional: ConditionalPlay, notes: ConditionalPlayNotes, seconds: number): void {
+  for (const list of [notes.scorableNotes, collectZoneInnerNotes(notes.scorableNotes), notes.landmineNotes]) {
+    for (const note of list) {
+      if (!isJudgedEarly(note, seconds) || conditional.earlyHeads?.has(note) === true) continue;
+      (conditional.earlyHeads ??= new Map()).set(note, 'hold');
+    }
   }
 }
 
@@ -370,9 +441,10 @@ function switchConditionalBlocks(
   };
   // A press inside the early window can precede the switch. Keep its original tail too.
   const occupied = new Set<string>();
-  const slot = (note: TimedPlayableNote) => note.channel + '/' + note.beat;
-  const judgedEarly = (note: TimedPlayableNote | TimedLandmineNote): boolean =>
-    note.seconds >= seconds && note.judged && !note.conditionalHidden;
+  // By its place in the chart: the beats of a two-player play can already be those of the 1P player's branch.
+  const slot = ({ channel, event: { measure, position } }: TimedPlayableNote) =>
+    `${channel}/${measure}/${position[0] / position[1]}`;
+  const judgedEarly = (note: TimedPlayableNote | TimedLandmineNote): boolean => isJudgedEarly(note, seconds);
   for (const note of notes.scorableNotes) {
     if (!judgedEarly(note)) continue;
     if (leaves(note.event.conditional)) {

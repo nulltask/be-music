@@ -1,4 +1,4 @@
-import type { ConditionalPlay } from './conditional-play.ts';
+import { conditionalClock, nextConditionalSeconds, type ConditionalPlay } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS } from './engine-clock.ts';
 
@@ -33,12 +33,13 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
 ): RealtimeAudioCursor<T> {
   let index = 0;
   let items = source;
-  let revision = conditional?.revision;
+  const clock = conditionalClock(conditional);
+  let revision = clock?.revision;
   // A branch at another tempo moves its own sounds past the ones of the other branches: the sounds still ahead go back
   // in time order.
   const reorder = (): void => {
-    if (conditional === undefined || revision === conditional.revision) return;
-    revision = conditional.revision;
+    if (clock === undefined || revision === clock.revision) return;
+    revision = clock.revision;
     const ahead = items.slice(index).sort((left, right) => left.seconds - right.seconds);
     items = [...items.slice(0, index), ...ahead];
   };
@@ -46,12 +47,14 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
     const reference = Math.max(0, clamp === undefined ? referenceSeconds : clamp(referenceSeconds));
     const safeReferenceSeconds = reference + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
     // Keep the first undecided sound in the queue, even within the audio clock's epsilon.
-    const pending = conditional?.selections.indexOf(undefined);
-    const boundary = pending === undefined ? undefined : conditional?.blocks[pending];
+    const boundary = nextConditionalSeconds(conditional);
     reorder();
     while (index < items.length) {
       const item = items[index]!;
-      if (item.seconds > safeReferenceSeconds || (boundary && toJudgeUs(item.seconds) >= toJudgeUs(boundary.seconds))) {
+      if (
+        item.seconds > safeReferenceSeconds ||
+        (boundary !== undefined && toJudgeUs(item.seconds) >= toJudgeUs(boundary))
+      ) {
         break;
       }
       visit(item, reference);

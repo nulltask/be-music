@@ -160,6 +160,44 @@ test('the end is worked out once for each choice', () => {
   expect(read()).toBe(12);
 });
 
+test('in a two-player play the notes, mines and invisible objects end with the branches of their own player', () => {
+  const resolved = {
+    beatResolver: { measureToBeat: (m: number) => m * 4 },
+    timing: { beatToSeconds: (b: number) => b },
+  };
+  const create = () =>
+    createConditionalPlay(
+      [{ measure: 1, branches: [{ when: 'COMBO>=0' }, { default: true }] }],
+      resolved as unknown as Parameters<typeof createConditionalPlay>[1],
+      [],
+      { auto: true },
+    )!;
+  const [first, second] = [create(), create()];
+  const object = (channel: string, seconds: number, branch: number) => ({
+    channel,
+    seconds,
+    event: { conditional: { block: 0, branch } },
+  });
+  type Content = Parameters<typeof createConditionalPlayEnd>[1];
+  const read = (content: { notes?: object[]; objects?: object[][]; sounds?: object[] }) =>
+    createConditionalPlayEnd(
+      first,
+      { notes: [], objects: [], changeTags: [], changesEnd: () => 0, ...content } as unknown as Content,
+      second,
+    )();
+  first.selections[0] = 1;
+  second.selections[0] = 0;
+  for (const place of [(item: object) => ({ notes: [item] }), (item: object) => ({ objects: [[item]] })]) {
+    expect(read(place(object('11', 9, 0)))).toBe(0);
+    expect(read(place(object('21', 9, 0)))).toBe(9);
+    expect(read(place(object('11', 9, 1)))).toBe(9);
+    expect(read(place(object('21', 9, 1)))).toBe(0);
+  }
+  // The background sounds are the 1P player's.
+  expect(read({ sounds: [object('01', 9, 0)] })).toBe(0);
+  expect(read({ sounds: [object('01', 9, 1)] })).toBe(9);
+});
+
 test.each([
   ['text', '#01099:01'],
   ['an option change', '#010A6:01'],

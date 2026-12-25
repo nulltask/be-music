@@ -1,6 +1,12 @@
 import type { ChartOptionProgram, ChartPlayOptionProgram, PlayerChartPlayOptions } from '@be-music/chart-model';
 import { parseChartOptionProgram, parseChartPlayOptionProgram } from './chart-options.ts';
 import {
+  isReplayNotePlayed,
+  parseConditionalBlocks,
+  parseConditionalTag,
+  type ReplayConditionalBlock,
+} from './conditional-blocks.ts';
+import {
   clampCustomJudgeRate,
   DEFAULT_BEATORAJA_CUSTOM_JUDGE,
   type BeatorajaCustomJudge,
@@ -60,6 +66,12 @@ import {
 } from './input-sources.ts';
 
 export { ReplayParseError } from './parse.ts';
+export {
+  isReplayDefaultNote,
+  isReplayNotePlayed,
+  resolveReplayConditionalBranch,
+  type ReplayConditionalBlock,
+} from './conditional-blocks.ts';
 export type { ReplayAnalogScratch, ReplayInputSource } from './input-sources.ts';
 export { parseReplayAnalogScratch, parseReplayInputSources } from './input-sources.ts';
 
@@ -137,44 +149,10 @@ export interface ReplayNote {
   zoneInner?: true;
   /**
    * A note of a KaleidBeat `#CONDITIONAL` branch: `block` indexes `chart.conditionalBlocks`, `branch` the block's
-   * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}).
+   * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}). `clock` marks a
+   * note of the 2P player that the tempo of the 1P player's branch moved: the 1P player's branch decides it.
    */
-  conditional?: { block: number; branch: number };
-}
-
-/** A KaleidBeat `#CONDITIONAL` block of a replay's chart. */
-export interface ReplayConditionalBlock {
-  /** Chart µs from which the branch taken replaces the default; before it the default branch's notes are played. */
-  timeUs: number;
-  /** The index of the block's `#DEFAULT` branch. */
-  defaultBranch: number;
-  /** The branch the play took; absent when the play ended before the block was evaluated. */
-  branch?: number;
-}
-
-/** Whether `note` is part of the chart with its `#DEFAULT` branches, the chart the fingerprints are taken of. */
-export function isReplayDefaultNote(
-  note: Pick<ReplayNote, 'conditional'>,
-  blocks: readonly ReplayConditionalBlock[] | undefined,
-): boolean {
-  const tag = note.conditional;
-  return tag === undefined || blocks?.[tag.block]?.defaultBranch === tag.branch;
-}
-
-/**
- * Whether the play played `note`: every note outside a `#CONDITIONAL` branch, a `#DEFAULT` note before its block's time,
- * and from its time on a note of the branch the block took (the default when the play never evaluated it).
- */
-export function isReplayNotePlayed(
-  note: Pick<ReplayNote, 'conditional' | 'timeUs'>,
-  blocks: readonly ReplayConditionalBlock[] | undefined,
-): boolean {
-  const tag = note.conditional;
-  if (tag === undefined) return true;
-  const block = blocks?.[tag.block];
-  if (block === undefined) return false;
-  if (note.timeUs < block.timeUs) return tag.branch === block.defaultBranch;
-  return tag.branch === (block.branch ?? block.defaultBranch);
+  conditional?: { block: number; branch: number; clock?: true };
 }
 
 /**
@@ -577,6 +555,13 @@ export interface ReplayRulesetResult {
    * and in older results: the counts decide.
    */
   fullCombo?: boolean;
+  /**
+   * How many judgments the play had to make, on a chart with `#CONDITIONAL` blocks: `noteCount`, which counts the
+   * `#DEFAULT` branches, with the notes of the branches taken in their place (a block never evaluated counts as its
+   * `#DEFAULT` branch). BP and an LR2 course's clear count the unjudged notes against it. Absent otherwise, and in older
+   * results.
+   */
+  playedNoteCount?: number;
   maxCombo: number;
   /** LR2 mine hits included in judge.poor, excluded from the judged-note count. */
   minePoor?: number;
@@ -794,7 +779,7 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   }
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   if (chart.conditionalLamp !== undefined)
-    parsed.conditionalLamp = expectIndex(chart.conditionalLamp, 'chart.conditionalLamp');
+    parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
   if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')
     throw new ReplayParseError('chart.bmd: expected a boolean');
   if (chart.bmd === true) parsed.bmd = true;
@@ -802,26 +787,6 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   if (chart.chartPlayOptions !== undefined)
     parsed.chartPlayOptions = parseChartPlayOptionProgram(chart.chartPlayOptions);
   return parsed;
-}
-
-function expectIndex(value: unknown, path: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
-    throw new ReplayParseError(`${path}: expected a non-negative integer`);
-  return value;
-}
-
-function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[] {
-  if (!Array.isArray(value)) throw new ReplayParseError('chart.conditionalBlocks: expected an array');
-  return value.map((entry, index) => {
-    const path = `chart.conditionalBlocks[${index}]`;
-    const record = expectRecord(entry, path);
-    const block: ReplayConditionalBlock = {
-      timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
-      defaultBranch: expectIndex(record.defaultBranch, `${path}.defaultBranch`),
-    };
-    if (record.branch !== undefined) block.branch = expectIndex(record.branch, `${path}.branch`);
-    return block;
-  });
 }
 
 function parseJudgeRankTimeline(value: unknown): ReplayJudgeRank['timeline'] {
@@ -955,11 +920,7 @@ function parseNote(value: unknown, path: string): ReplayNote {
     note.zoneInner = true;
   }
   if (record.conditional !== undefined) {
-    const tag = expectRecord(record.conditional, `${path}.conditional`);
-    note.conditional = {
-      block: expectIndex(tag.block, `${path}.conditional.block`),
-      branch: expectIndex(tag.branch, `${path}.conditional.branch`),
-    };
+    note.conditional = parseConditionalTag(record.conditional, `${path}.conditional`, note.channel);
   }
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')

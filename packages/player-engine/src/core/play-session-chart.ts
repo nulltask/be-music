@@ -2,8 +2,14 @@ import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
 import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
-import { createConditionalPlayEnd } from './conditional-end.ts';
-import { closingConditionalBlock, createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
+import { createConditionalPlayEnd, type ConditionalPlayContent } from './conditional-end.ts';
+import {
+  createConditionalPlay,
+  keepsJudgedHead,
+  keepsJudgedTail,
+  timeConditionalBlocks,
+  type ConditionalPlay,
+} from './conditional-play.ts';
 import {
   buildChartOptionTimeline,
   compileChartOptions,
@@ -41,6 +47,7 @@ import type { PlayerOptions } from './engine-types.ts';
 import { clampExtraNoteDepth } from './extra-note-modifier.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
+import { isTwoPlayerChart, selectPlaybackChartSide } from './two-player.ts';
 
 /**
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
@@ -394,8 +401,13 @@ export interface SessionChart {
   readonly practiceLoopStartSeconds: number;
   readonly reversalAnchor?: TempoReversalPoint;
   readonly reversalEndSeconds?: number;
-  /** The chart's KaleidBeat `#CONDITIONAL` blocks, when the host plays them (`PlayerOptions.conditionalChart`). */
+  /**
+   * The chart's KaleidBeat `#CONDITIONAL` blocks, when the host plays them (`PlayerOptions.conditionalChart`): the 1P
+   * player's in a two-player play.
+   */
   readonly conditional?: ConditionalPlay;
+  /** The blocks as the 2P player of a two-player play plays them. */
+  readonly conditional2P?: ConditionalPlay;
 }
 
 /**
@@ -478,16 +490,8 @@ export async function prepareSessionChart(
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   if (resolvedJSON.sourceFormat !== 'bmson')
     appendShadowedNoteTriggers(backgroundTriggers, resolvedChart, playbackChart.shadowedNotes);
-  const conditional = createConditionalPlay(
-    options.conditionalChart?.bms.conditionalBlocks,
-    resolvedChart,
-    playbackChart.scorableNotes,
-    {
-      auto: mode === 'auto',
-      ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
-      ...(options.conditionalSelections !== undefined ? { forcedSelections: options.conditionalSelections } : {}),
-    },
-  );
+  const conditionals = createSessionConditionalPlays(playbackChart, options, mode);
+  const { conditional, conditional2P } = conditionals;
   let beatAtSeconds = resolveBranchBeatClock(playbackChart, conditional, defaultBeat);
   if (conditional && all) {
     const blocks = all.bms.conditionalBlocks!;
@@ -529,8 +533,9 @@ export async function prepareSessionChart(
         compiledOptions.program.cues = program.cues;
       }
       currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing);
-      for (const [i, block] of conditional.blocks.entries())
-        block.seconds = timing.beatToSeconds(beats[closingConditionalBlock(conditional, i) ?? i]!);
+      conditional.clockSeconds = beats.map((beat) => timing.beatToSeconds(beat));
+      for (const play of [conditional, conditional2P])
+        if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
       const from = index === undefined ? -Infinity : beats[index]!;
       for (const notes of [
         playbackChart.notes,
@@ -540,7 +545,7 @@ export async function prepareSessionChart(
       ]) {
         for (const note of notes) {
           // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
-          const headJudged = index !== undefined && conditional.earlyHeads?.has(note) === true;
+          const headJudged = index !== undefined && keepsJudgedHead(conditional, note);
           const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
           if (beat >= from && !headJudged) {
             note.beat = beat;
@@ -554,7 +559,8 @@ export async function prepareSessionChart(
             if (endBeat >= from) {
               if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
               note.endBeat = endBeat;
-              if (conditional.judgedTails?.has(note) !== true) note.endSeconds = timing.beatToSeconds(endBeat);
+              if (index === undefined || !keepsJudgedTail(conditional, note))
+                note.endSeconds = timing.beatToSeconds(endBeat);
             }
           }
         }
@@ -594,11 +600,11 @@ export async function prepareSessionChart(
   if (conditional && !options.practice)
     conditional.playEndSeconds = createSessionPlayEnd(
       conditional,
-      { playbackChart, backgroundTriggers, volumeEvents, chartOptions: compiledOptions.program },
+      { playbackChart, backgroundTriggers, volumeEvents, chartOptions: compiledOptions.program, conditional2P },
       options,
     );
   return {
-    ...(conditional !== undefined ? { conditional } : {}),
+    ...conditionals,
     resolvedJSON,
     randomPatternSummary,
     playbackChart,
@@ -617,7 +623,7 @@ export async function prepareSessionChart(
 /** Where a play with `#CONDITIONAL` blocks ends, as `layOutPlaybackChart` and the session end any other chart. */
 function createSessionPlayEnd(
   conditional: ConditionalPlay,
-  chart: Pick<SessionChart, 'playbackChart' | 'backgroundTriggers' | 'volumeEvents' | 'chartOptions'>,
+  chart: Pick<SessionChart, 'playbackChart' | 'backgroundTriggers' | 'volumeEvents' | 'chartOptions' | 'conditional2P'>,
   options: PlayerOptions,
 ): NonNullable<ConditionalPlay['playEndSeconds']> {
   const { playbackChart, chartOptions } = chart;
@@ -626,15 +632,11 @@ function createSessionPlayEnd(
   const waitsForSounds = options.preparedChart === undefined && options.audio !== false;
   const volumeEndSeconds = waitsForSounds ? (chart.volumeEvents.at(-1)?.seconds ?? 0) : 0;
   const defaultTextEndSeconds = resolveChartTextEndSeconds(resolvedChart);
-  return createConditionalPlayEnd(conditional, {
+  const content: ConditionalPlayContent = {
     notes: playbackChart.notes,
     // As `ResolvedChart.lastNoteSeconds`, an invisible object counts.
-    objects: [
-      playbackChart.landmineNotes,
-      playbackChart.invisibleNotes,
-      waitsForSounds ? chart.backgroundTriggers : [],
-    ],
-    ...(waitsForSounds ? {} : { hostSounds: chart.backgroundTriggers }),
+    objects: [playbackChart.landmineNotes, playbackChart.invisibleNotes],
+    [waitsForSounds ? 'sounds' : 'hostSounds']: chart.backgroundTriggers,
     changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
       event.conditional && (event.channel === '99' || event.channel === 'A6') ? [event.conditional] : [],
     ),
@@ -646,7 +648,8 @@ function createSessionPlayEnd(
         resolveTextPlaybackEndSeconds(chartOptions, { resolvedChart: { reversal } }, options),
       );
     },
-  });
+  };
+  return createConditionalPlayEnd(conditional, content, chart.conditional2P);
 }
 
 function conditionalTailPositions(playbackChart: PreparedPlaybackChartData, resize: boolean, practiceEndBeat?: number) {
@@ -713,4 +716,39 @@ function resolveBranchBeatClock(
           }
         return defaultBeat(seconds);
       };
+}
+
+/** Each player's `#CONDITIONAL` blocks: they take their branches by their own values, over their own notes. */
+function createSessionConditionalPlays(
+  playbackChart: PreparedPlaybackChartData,
+  options: PlayerOptions,
+  mode: 'auto' | 'manual',
+): Pick<SessionChart, 'conditional' | 'conditional2P'> {
+  const create = (
+    chart: PreparedPlaybackChartData,
+    selections: PlayerOptions['conditionalSelections'],
+  ): ConditionalPlay | undefined =>
+    createConditionalPlay(
+      options.conditionalChart?.bms.conditionalBlocks,
+      playbackChart.resolvedChart,
+      chart.scorableNotes,
+      {
+        auto: mode === 'auto',
+        ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
+        ...(selections !== undefined ? { forcedSelections: selections } : {}),
+      },
+    );
+  const twoPlayer = isTwoPlayerChart(playbackChart);
+  const conditional = create(
+    twoPlayer ? selectPlaybackChartSide(playbackChart, 1) : playbackChart,
+    options.conditionalSelections,
+  );
+  if (conditional === undefined) return {};
+  if (!twoPlayer) return { conditional };
+  // A replay recorded before each player had their own branches gives one list for both.
+  const conditional2P = create(
+    selectPlaybackChartSide(playbackChart, 2),
+    options.conditionalSelections2P ?? options.conditionalSelections,
+  );
+  return { conditional, ...(conditional2P !== undefined ? { conditional2P } : {}) };
 }

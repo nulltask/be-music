@@ -4,6 +4,7 @@ import {
   isReplayNotePlayed,
   resolveReplayArrangedNotes,
   resolveReplayNotesEndUs,
+  resolveReplayConditionalBranch,
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
   parseReplay,
@@ -12,6 +13,8 @@ import {
   resolveReplayFilename,
   serializeReplay,
   type BeMusicReplay,
+  type ReplayConditionalBlock,
+  type ReplayNote,
 } from './format.ts';
 
 function makeReplay(): BeMusicReplay {
@@ -149,6 +152,18 @@ describe('replay format', () => {
       ),
     ).toThrow(/fullCombo: expected a boolean/);
     expect(parseReplay(serializeReplay(makeReplay())).results!.native).not.toHaveProperty('fullCombo');
+  });
+
+  test('preserves playedNoteCount, leaves an older result without it, and rejects anything but a count', () => {
+    const replay = makeReplay();
+    replay.results!.native!.playedNoteCount = 7;
+    expect(parseReplay(serializeReplay(replay)).results!.native!.playedNoteCount).toBe(7);
+    for (const invalid of [-1, 1.5, '7', null]) {
+      const value = JSON.parse(serializeReplay(replay));
+      value.results.native.playedNoteCount = invalid;
+      expect(() => parseReplay(value)).toThrow(/playedNoteCount: expected a non-negative integer/);
+    }
+    expect(parseReplay(serializeReplay(makeReplay())).results!.native).not.toHaveProperty('playedNoteCount');
   });
 
   test('serializeReplay → parseReplay round-trips every field', () => {
@@ -1167,6 +1182,71 @@ test('the notes of a replay end where the last note played does', () => {
   const block = { timeUs: 5_000_000, defaultBranch: 0 };
   expect(resolveReplayNotesEndUs({ notes: branches, conditionalBlocks: [block] })).toBe(5_000_000);
   expect(resolveReplayNotesEndUs({ notes: branches, conditionalBlocks: [{ ...block, branch: 1 }] })).toBe(6_000_000);
+});
+
+test('replay chart: a two-player play keeps the branches of each player', () => {
+  const replay = makeReplay();
+  const note = (id: number, channel: string, branch: number): ReplayNote => ({
+    id,
+    channel,
+    type: 'normal',
+    timeUs: 2_500_000,
+    conditional: { block: 0, branch },
+  });
+  replay.chart.notes = [note(0, '11', 0), note(1, '11', 1), note(2, '21', 0), note(3, '21', 1)];
+  const played = (block: ReplayConditionalBlock): boolean[] => {
+    replay.chart.conditionalBlocks = [block];
+    const { chart } = parseReplay(serializeReplay(replay));
+    expect(chart.conditionalBlocks).toEqual([block]);
+    return chart.notes.map((entry) => isReplayNotePlayed(entry, chart.conditionalBlocks));
+  };
+  const block = { timeUs: 2_000_000, defaultBranch: 1 };
+  expect(played({ ...block, branch: 0, secondPlayer: { branch: 1 } })).toEqual([true, false, false, true]);
+  expect(played({ ...block, branch: 1, secondPlayer: { branch: 0 } })).toEqual([false, true, true, false]);
+  // The 2P player never reached the block: their side keeps the default, whatever the 1P player took.
+  expect(played({ ...block, branch: 0, secondPlayer: {} })).toEqual([true, false, false, true]);
+  // Without the 2P player's own branch, one branch stands for every lane (an older replay, or a double-play one).
+  expect(played({ ...block, branch: 0 })).toEqual([true, false, true, false]);
+  expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '16')).toBe(0);
+  expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: { branch: 1 } }, '26')).toBe(1);
+  expect(resolveReplayConditionalBranch({ branch: 0, secondPlayer: {} }, '26')).toBeUndefined();
+  // A nested block that closed for the 2P player alone did so at its own time.
+  expect(played({ ...block, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } })).toEqual([
+    true,
+    false,
+    false,
+    true,
+  ]);
+  for (const [secondPlayer, message] of [
+    [1, /secondPlayer/],
+    [{ branch: -1 }, /secondPlayer\.branch/],
+    [{ timeUs: 'soon' }, /secondPlayer\.timeUs/],
+  ] as const) {
+    expect(() =>
+      parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ ...block, secondPlayer }] } }),
+    ).toThrow(message);
+  }
+});
+
+test("replay chart: the 1P player's branch decides the 2P notes its tempo moved", () => {
+  const replay = makeReplay();
+  replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 1 } }];
+  const withNote = (channel: string, branch: number, clock: unknown = true) => ({
+    ...replay,
+    chart: {
+      ...replay.chart,
+      notes: [{ id: 0, channel, type: 'normal', timeUs: 2_500_000, conditional: { block: 0, branch, clock } }],
+    },
+  });
+  const played = (channel: string, branch: number): boolean => {
+    const { chart } = parseReplay(serializeReplay(parseReplay(withNote(channel, branch))));
+    expect(chart.notes[0]!.conditional).toEqual({ block: 0, branch, clock: true });
+    return isReplayNotePlayed(chart.notes[0]!, chart.conditionalBlocks);
+  };
+  expect(played('21', 0)).toBe(true);
+  expect(played('21', 1)).toBe(false);
+  expect(() => parseReplay(withNote('11', 0))).toThrow(/conditional\.clock/);
+  expect(() => parseReplay(withNote('21', 0, 1))).toThrow(/conditional\.clock/);
 });
 
 test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {

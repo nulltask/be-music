@@ -85,8 +85,6 @@ export interface JudgeCoreConfig {
   practiceFromSeconds?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
   conditional?: ConditionalPlay;
-  /** The 2P judge of a two-player play: brings the 1P player's, which takes the branches for both, to a chart second. */
-  leadConditional?: (seconds: number) => void;
 }
 
 /** The play's running result — the same shape as the engine's public `PlayerSummary`. */

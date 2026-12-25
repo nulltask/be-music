@@ -1,6 +1,7 @@
 import { throwIfAborted } from '@be-music/shared-utils/core';
 import { formatSeconds } from '../utils.ts';
 import { maxJudgeReachSeconds } from './judge-core.ts';
+import { nextConditionalSeconds } from './conditional-play.ts';
 import { createInputWakeUp, type InputWakeUp } from './input-wakeup.ts';
 import {
   createPlaybackClock,
@@ -276,11 +277,10 @@ async function playChart(
     }
     // A branch sound cannot be queued ahead of its decision. Wake at the audible
     // boundary even between frames, accounting for time spent judging and publishing.
-    const choice = session.conditional;
-    const next = choice?.blocks[choice.selections.indexOf(undefined)];
+    const next = nextConditionalSeconds(session.secondPlayer?.conditional ?? session.conditional);
     let delay = TUI_FRAME_INTERVAL_MS;
-    if (next && next.seconds > tick.nowSec && next.seconds <= (reversal()?.seconds ?? Infinity)) {
-      const remaining = tempoClock.clockMsAt(next.seconds) - clock.nowMs();
+    if (next !== undefined && next > tick.nowSec && next <= (reversal()?.seconds ?? Infinity)) {
+      const remaining = tempoClock.clockMsAt(next) - clock.nowMs();
       delay = Math.min(delay, Math.max(1, remaining));
     }
     await waitPreciseOrInput(delay, wakeUp);

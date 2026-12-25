@@ -1,9 +1,4 @@
-import {
-  advanceConditionalPlay,
-  awaitsConditionalBlock,
-  conditionalPlayValues,
-  followConditionalPlay,
-} from './conditional-play.ts';
+import { advanceConditionalPlay, awaitsConditionalBlock, conditionalPlayValues } from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
@@ -19,15 +14,12 @@ import { refreshPendingAutoLongNotes, resolveLongNoteEndSeconds } from './judge-
  */
 export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
-  const { conditional, leadConditional } = config;
+  const { conditional } = config;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
   const cursor = state.conditionalCursor;
-  state.conditionalCursor =
-    leadConditional !== undefined
-      ? followConditionalPlay(conditional, cursor, nowSec, leadConditional)
-      : advanceConditionalPlay(conditional, config, cursor, nowSec, () =>
-          conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
-        );
+  state.conditionalCursor = advanceConditionalPlay(conditional, config, cursor, nowSec, () =>
+    conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
+  );
   if (state.conditionalCursor === cursor) return;
   Object.assign(state, countRemainingNotes(config));
   refreshNoteTimes(state);
