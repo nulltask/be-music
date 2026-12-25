@@ -34,6 +34,7 @@ import type { PlayerOptions } from './engine-types.ts';
 import { clampExtraNoteDepth } from './extra-note-modifier.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
+import { isTwoPlayerChart, selectPlaybackChartSide } from './two-player.ts';
 
 /**
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
@@ -381,8 +382,13 @@ export interface SessionChart {
   readonly practiceLoopStartSeconds: number;
   readonly reversalAnchor?: TempoReversalPoint;
   readonly reversalEndSeconds?: number;
-  /** The chart's KaleidBeat `#CONDITIONAL` blocks, when the host plays them (`PlayerOptions.conditionalChart`). */
+  /**
+   * The chart's KaleidBeat `#CONDITIONAL` blocks, when the host plays them (`PlayerOptions.conditionalChart`): the 1P
+   * player's in a two-player play.
+   */
   readonly conditional?: ConditionalPlay;
+  /** The blocks as the 2P player of a two-player play plays them. */
+  readonly conditional2P?: ConditionalPlay;
 }
 
 /**
@@ -448,18 +454,8 @@ export async function prepareSessionChart(
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   if (resolvedJSON.sourceFormat !== 'bmson')
     appendShadowedNoteTriggers(backgroundTriggers, resolvedChart, playbackChart.shadowedNotes);
-  const conditional = createConditionalPlay(
-    options.conditionalChart?.bms.conditionalBlocks,
-    resolvedChart,
-    playbackChart.scorableNotes,
-    {
-      auto: mode === 'auto',
-      ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
-      ...(options.conditionalSelections !== undefined ? { forcedSelections: options.conditionalSelections } : {}),
-    },
-  );
   return {
-    ...(conditional !== undefined ? { conditional } : {}),
+    ...createSessionConditionalPlays(playbackChart, options, mode),
     resolvedJSON,
     randomPatternSummary,
     playbackChart,
@@ -473,4 +469,39 @@ export async function prepareSessionChart(
     practiceLoopStartSeconds,
     ...reversal,
   };
+}
+
+/** Each player's `#CONDITIONAL` blocks: they take their branches by their own values, over their own notes. */
+function createSessionConditionalPlays(
+  playbackChart: PreparedPlaybackChartData,
+  options: PlayerOptions,
+  mode: 'auto' | 'manual',
+): Pick<SessionChart, 'conditional' | 'conditional2P'> {
+  const create = (
+    chart: PreparedPlaybackChartData,
+    selections: PlayerOptions['conditionalSelections'],
+  ): ConditionalPlay | undefined =>
+    createConditionalPlay(
+      options.conditionalChart?.bms.conditionalBlocks,
+      playbackChart.resolvedChart,
+      chart.scorableNotes,
+      {
+        auto: mode === 'auto',
+        ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
+        ...(selections !== undefined ? { forcedSelections: selections } : {}),
+      },
+    );
+  const twoPlayer = isTwoPlayerChart(playbackChart);
+  const conditional = create(
+    twoPlayer ? selectPlaybackChartSide(playbackChart, 1) : playbackChart,
+    options.conditionalSelections,
+  );
+  if (conditional === undefined) return {};
+  if (!twoPlayer) return { conditional };
+  // A replay recorded before each player had their own branches gives one list for both.
+  const conditional2P = create(
+    selectPlaybackChartSide(playbackChart, 2),
+    options.conditionalSelections2P ?? options.conditionalSelections,
+  );
+  return { conditional, ...(conditional2P !== undefined ? { conditional2P } : {}) };
 }

@@ -223,11 +223,12 @@ function resolveEngineChartOptions(ctx: PlayEngineContext): Partial<SharedEngine
 
 /**
  * The `LAMP` of a play's `#CONDITIONAL` conditions and, for a replay, the branches it took: a replay plays its recorded
- * branches with its recorded LAMP, a new play reads the host's.
+ * branches with its recorded LAMP, each player of a two-player play their own; a new play reads the host's.
  */
-function resolveConditionalPlayback(options: Pick<PlayEngineContext['options'], 'conditionalLamp' | 'replay'>): {
+export function resolveConditionalPlayback(options: Pick<PlayEngineContext['options'], 'conditionalLamp' | 'replay'>): {
   conditionalLamp?: number;
   conditionalSelections?: Array<number | undefined>;
+  conditionalSelections2P?: Array<number | undefined>;
 } {
   const chart = options.replay?.chart;
   if (chart === undefined)
@@ -236,6 +237,9 @@ function resolveConditionalPlayback(options: Pick<PlayEngineContext['options'], 
     ...(chart.conditionalLamp !== undefined ? { conditionalLamp: chart.conditionalLamp } : {}),
     ...(chart.conditionalBlocks !== undefined
       ? { conditionalSelections: chart.conditionalBlocks.map((block) => block.branch) }
+      : {}),
+    ...(chart.conditionalBlocks?.some((block) => block.secondPlayer !== undefined)
+      ? { conditionalSelections2P: chart.conditionalBlocks.map((block) => block.secondPlayer?.branch) }
       : {}),
   };
 }
