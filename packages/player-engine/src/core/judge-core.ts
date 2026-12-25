@@ -124,6 +124,8 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
   };
   const from = config.practiceFromSeconds;
   if (from !== undefined && Number.isFinite(from) && from > 0) {
+    // The blocks before the start pick their branches first: these decide which notes lie before it, and when.
+    advanceJudgeConditionalBlocks(state, from, () => {});
     for (const note of config.scorableNotes) {
       if (note.seconds < from) {
         markScorableJudged(state, note);
