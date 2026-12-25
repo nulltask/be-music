@@ -2,7 +2,12 @@ import { createJudgedZoneStates } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
-import { advanceJudgeState, finishJudgeState, nextTimedJudgmentUs } from './judge-core-advance.ts';
+import {
+  advanceJudgeState,
+  advanceJudgeStateThrough,
+  finishJudgeState,
+  nextTimedJudgmentUs,
+} from './judge-core-advance.ts';
 import { markScorableJudged, markLandmineJudged, markInvisibleJudged } from './judge-core-score.ts';
 import { handleLanePress, handleLaneRelease, resolveAnyKeyPressChannels } from './judge-core-press.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys } from './any-key.ts';
@@ -90,6 +95,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     laneHolds: new Map(),
     anyKeyRoutes: new AnyKeyRoutes(),
     advancedThroughSeconds: 0,
+    settledThroughSeconds: Number.NEGATIVE_INFINITY,
     pendingAutoScratchLongNotes: [],
     autoScratchNotes: config.autoScratch
       ? config.scorableNotes.filter((note) => (config.autoScratchChannels ?? config.scratchChannels).has(note.channel))
@@ -124,6 +130,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     for (const note of config.landmineNotes) if (note.seconds < from) markLandmineJudged(state, note);
     for (const note of config.invisibleNotes) if (note.seconds < from) markInvisibleJudged(state, note);
     state.advancedThroughSeconds = from;
+    state.settledThroughSeconds = from;
   }
   return state;
 }
@@ -136,11 +143,42 @@ function inputKeys(tokens: readonly string[] | undefined, source: InputSource | 
   return source === undefined ? (tokens ?? []) : [inputSourceKey(source)];
 }
 
+/**
+ * The instant a key event stamped `atSec` is judged and recorded at: its own, or right after the last timed judgment a
+ * live play already settled when that lies later. A key event can reach the engine after a tick that ran past its stamp.
+ * What the tick settled stays settled, as in LR2 and beatoraja, so the event comes after it here and in the replay.
+ */
+export function resolveInputSeconds(state: JudgeCoreState, atSec: number): number {
+  return Math.max(atSec, state.settledThroughSeconds);
+}
+
+/**
+ * Brings the judge to a key event before it is applied, and returns the event at the instant it is judged at
+ * ({@link resolveInputSeconds}). A live play drains an event after its last `advance`, so timed judgments due before it
+ * can still be open: they come first in time and settle here. An event stamped before that `advance` finds nothing
+ * settled in between, so the judge goes back to it, and what the event itself makes due is settled from there. A replay
+ * has already advanced to the event.
+ */
+function settleBeforeInput<Input extends { nowSec: number; nowMs: number }>(
+  state: JudgeCoreState,
+  input: Input,
+  emit: JudgeCoreEffectSink,
+): Input {
+  const msPerSecond = state.config.judgeMsPerChartSecond;
+  const atSec = resolveInputSeconds(state, input.nowSec);
+  if (atSec > state.advancedThroughSeconds) advanceJudgeStateThrough(state, atSec, atSec * msPerSecond, emit);
+  else state.advancedThroughSeconds = atSec;
+  return atSec === input.nowSec
+    ? input
+    : { ...input, nowSec: atSec, nowMs: input.nowMs + (atSec - input.nowSec) * msPerSecond };
+}
+
 /** Applies one input to the state, delivering the effects to `emit` in the order they happen. */
-export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, emit: JudgeCoreEffectSink): void {
+export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, emit: JudgeCoreEffectSink): void {
+  const input = step.kind === 'press' || step.kind === 'release' ? settleBeforeInput(state, step, emit) : step;
   switch (input.kind) {
     case 'advance':
-      advanceJudgeState(state, input.nowSec, input.nowMs, emit);
+      advanceJudgeStateThrough(state, input.nowSec, input.nowMs, emit);
       return;
     case 'press':
       if (input.spin !== undefined)
@@ -371,7 +409,6 @@ function processReplayEventsUntil(
           tokens,
           nowSec: eventSec,
           nowMs: eventMs,
-          recordSec: eventSec,
           ...(source !== undefined ? { source } : {}),
           ...(event.inferred === true ? { inferred: true } : {}),
           ...(event.code !== undefined ? { code: event.code } : {}),

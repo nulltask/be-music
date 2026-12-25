@@ -105,6 +105,7 @@ import {
 import type { BeatorajaSkinAudio } from '../../skin/beatoraja/audio.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
+import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 
 export interface BeatorajaPlayBridgeOptions {
   /** The chart's play variant (`ChartPlayVariant`): which lane each channel is on. */
@@ -122,6 +123,8 @@ export interface BeatorajaPlayBridgeOptions {
    * kinds and the judge-state graph's seconds. Without it every text renders empty.
    */
   readonly chart?: BeMusicJSON;
+  /** The play's scroll, which places the last notes and gives the BPM scroll REMOVE holds. Omitted: the chart's own. */
+  readonly scroll?: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'steadyBPM'>;
   /** The skin's name and author (texts 50 / 51). */
   readonly skinHeaderName?: string;
   readonly skinHeaderAuthor?: string;
@@ -266,6 +269,7 @@ export class BeatorajaPlayBridge {
   private readonly renderContext: BeatorajaRenderContext;
   private readonly chartPlayVariant: ChartPlayVariant;
   private readonly chart: BeMusicJSON | undefined;
+  private readonly steadyBPM: number | undefined;
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: BeatorajaPlayTextInput;
   private readonly play: PlayInput;
@@ -369,8 +373,9 @@ export class BeatorajaPlayBridge {
     };
     const chart = options.chart;
     this.chart = chart;
-    this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart) : undefined;
-    this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart) : {};
+    this.steadyBPM = options.scroll?.steadyBPM;
+    this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart, this.steadyBPM) : undefined;
+    this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart, options.scroll?.eventToBeat) : {};
     this.texts = {
       ...(chart !== undefined
         ? {
@@ -426,7 +431,7 @@ export class BeatorajaPlayBridge {
     const distribution = computeBeatorajaChartNoteDistribution(chart);
     const graph = createBeatorajaJudgeStateGraph(distribution);
     this.judgeState = graph && { ...graph, buckets: graph.buckets.map((bucket) => [...bucket]) };
-    return beatorajaPlayChartFacts(chart, distribution);
+    return beatorajaPlayChartFacts(chart, distribution, this.steadyBPM);
   }
 
   /**

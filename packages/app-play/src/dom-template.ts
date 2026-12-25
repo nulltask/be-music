@@ -64,7 +64,7 @@ export const PLAYER_APP_TEMPLATE = html`
       <div class="stage" id="stage">
         <!-- The initial card stays visible until dismissed. A drag shows the hint again. -->
         <div class="drop">
-          <div class="card drop-card px-8">
+          <div class="card drop-card">
             <button
               type="button"
               class="btn drop-card-close"
@@ -81,152 +81,155 @@ export const PLAYER_APP_TEMPLATE = html`
                 <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
               </svg>
             </button>
-            <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <!-- Scrolls on a screen too short for it; the close button above stays in the corner. -->
+            <div class="drop-card-body px-8">
+              <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true">
+                <!--
+                Stylized download arrow. The two halves animate
+                independently so the head bounces while the
+                shaft holds steady — feels lighter than a single
+                translateY.
+              -->
+                <path
+                  class="drop-icon-shaft"
+                  d="M24 6 L24 30"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                />
+                <path
+                  class="drop-icon-head"
+                  d="M14 22 L24 32 L34 22"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M10 38 L38 38"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  opacity="0.55"
+                />
+              </svg>
+              <div class="drop-title">${localized('dropTitle')}</div>
+              <div class="drop-subtitle">
+                <span>${localized('dropFolder')}</span>
+                <span class="drop-subtitle-sep" aria-hidden="true">·</span>
+                <span>${localized('dropLR2Skin')}</span>
+                <span class="drop-subtitle-sep" aria-hidden="true">·</span>
+                <span>${localized('dropBeatorajaSkin')}</span>
+              </div>
+              <div class="start-load-actions">
+                <button
+                  class="btn"
+                  @click=${() => document.querySelector('#songs')?.dispatchEvent(new Event('open-folder'))}
+                >
+                  ${localized('openFolder')}
+                </button>
+                <button
+                  class="btn"
+                  data-variant="outline"
+                  @click=${() => document.querySelector<HTMLInputElement>('#files')?.click()}
+                >
+                  ${localized('openZIP')}
+                </button>
+              </div>
+              <div data-remembered-folder-actions></div>
               <!--
-              Stylized download arrow. The two halves animate
-              independently so the head bounces while the
-              shaft holds steady — feels lighter than a single
-              translateY.
+              Scoreboard: whether this browser's plays are sent, and the
+              account they go to. Rendered by \`ScoreboardPanel\`
+              (scoreboard-ui.ts) from the account state; the checkbox is
+              the Options dialog's "Submit to Scoreboard" setting.
             -->
-              <path
-                class="drop-icon-shaft"
-                d="M24 6 L24 30"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-              />
-              <path
-                class="drop-icon-head"
-                d="M14 22 L24 32 L34 22"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M10 38 L38 38"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                opacity="0.55"
-              />
-            </svg>
-            <div class="drop-title">${localized('dropTitle')}</div>
-            <div class="drop-subtitle">
-              <span>${localized('dropFolder')}</span>
-              <span class="drop-subtitle-sep" aria-hidden="true">·</span>
-              <span>${localized('dropLR2Skin')}</span>
-              <span class="drop-subtitle-sep" aria-hidden="true">·</span>
-              <span>${localized('dropBeatorajaSkin')}</span>
-            </div>
-            <div class="start-load-actions">
-              <button
-                class="btn"
-                @click=${() => document.querySelector('#songs')?.dispatchEvent(new Event('open-folder'))}
-              >
-                ${localized('openFolder')}
-              </button>
-              <button
-                class="btn"
-                data-variant="outline"
-                @click=${() => document.querySelector<HTMLInputElement>('#files')?.click()}
-              >
-                ${localized('openZIP')}
-              </button>
-            </div>
-            <div data-remembered-folder-actions></div>
-            <!--
-            Scoreboard: whether this browser's plays are sent, and the
-            account they go to. Rendered by \`ScoreboardPanel\`
-            (scoreboard-ui.ts) from the account state; the checkbox is
-            the Options dialog's "Submit to Scoreboard" setting.
-          -->
-            <section class="start-scoreboard" id="start-scoreboard" aria-label=${localized('scoreboard')}>
-              <!-- One row: the checkbox, then the account's actions. Under it, one note: who the plays go to, and why. -->
-              <div class="start-scoreboard-row">
+              <section class="start-scoreboard" id="start-scoreboard" aria-label=${localized('scoreboard')}>
+                <!-- One row: the checkbox, then the account's actions. Under it, one note: who the plays go to, and why. -->
+                <div class="start-scoreboard-row">
+                  <label class="start-check">
+                    <input class="input" type="checkbox" id="start-submit" />
+                    <span>${localized('submitPlays')}</span>
+                  </label>
+                  <div class="start-account-actions" id="start-account-actions"></div>
+                </div>
+                <!-- \`loading\` until the account has been read, so a signed-in player never sees "Not signed in". -->
+                <p class="start-account" id="start-account" data-state="loading">
+                  <span class="start-account-label" id="start-account-label"></span
+                  ><span class="start-account-hint" id="start-account-hint"></span>
+                </p>
+                <be-music-status
+                  class="start-account-status"
+                  id="start-account-status"
+                  role="status"
+                  aria-live="polite"
+                ></be-music-status>
+              </section>
+              <!--
+              Sound in silent mode: Safari / iOS only (\`navigator.audioSession\`),
+              so hidden until \`mountStartSilentModeOption\`
+              (silent-mode-playback.ts) fills the label and note in the
+              player's language and shows it. The checkbox is the Debug
+              Menu's "Play in silent mode" setting.
+            -->
+              <section class="start-audio" id="start-silent-mode" aria-label=${localized('sound')} hidden>
                 <label class="start-check">
-                  <input class="input" type="checkbox" id="start-submit" />
-                  <span>${localized('submitPlays')}</span>
+                  <input class="input" type="checkbox" id="start-silent-mode-input" checked />
+                  <span data-silent-mode-label></span>
                 </label>
-                <div class="start-account-actions" id="start-account-actions"></div>
-              </div>
-              <!-- \`loading\` until the account has been read, so a signed-in player never sees "Not signed in". -->
-              <p class="start-account" id="start-account" data-state="loading">
-                <span class="start-account-label" id="start-account-label"></span
-                ><span class="start-account-hint" id="start-account-hint"></span>
-              </p>
-              <be-music-status
-                class="start-account-status"
-                id="start-account-status"
-                role="status"
-                aria-live="polite"
-              ></be-music-status>
-            </section>
-            <!--
-            Sound in silent mode: Safari / iOS only (\`navigator.audioSession\`),
-            so hidden until \`mountStartSilentModeOption\`
-            (silent-mode-playback.ts) fills the label and note in the
-            player's language and shows it. The checkbox is the Debug
-            Menu's "Play in silent mode" setting.
-          -->
-            <section class="start-audio" id="start-silent-mode" aria-label=${localized('sound')} hidden>
-              <label class="start-check">
-                <input class="input" type="checkbox" id="start-silent-mode-input" checked />
-                <span data-silent-mode-label></span>
-              </label>
-              <p class="start-audio-note" data-silent-mode-note></p>
-            </section>
-            <!--
-            Browser-compatibility check, folded: the summary gives the
-            verdict at a glance, opening it lists every probed feature
-            split into Required / Optional. Opened up front when a
-            required feature is missing. Populated once at boot from
-            \`checkBrowserCompat()\` (compat-panel.ts).
-          -->
-            <details class="compat-panel" id="compat-panel">
-              <summary class="compat-panel-header">
-                <span class="compat-panel-badge" id="compat-panel-badge" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" class="compat-panel-badge-icon" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" />
-                    <path
-                      class="compat-panel-badge-mark compat-panel-badge-mark--check"
-                      d="M7 12 L11 16 L17 9"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <path
-                      class="compat-panel-badge-mark compat-panel-badge-mark--cross"
-                      d="M8 8 L16 16 M16 8 L8 16"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </span>
-                <span class="compat-panel-eyebrow">${localized('systemCheck')}</span>
-                <span class="compat-panel-status" id="compat-panel-status"></span>
-                <span class="compat-panel-chevron" aria-hidden="true"></span>
-              </summary>
-              <div class="compat-panel-sections">
-                <section class="compat-panel-section">
-                  <h3 class="compat-panel-section-title">${localized('required')}</h3>
-                  <ul class="compat-panel-list" id="compat-panel-required"></ul>
-                </section>
-                <section class="compat-panel-section">
-                  <h3 class="compat-panel-section-title">${localized('optional')}</h3>
-                  <ul class="compat-panel-list" id="compat-panel-optional"></ul>
-                </section>
-              </div>
-            </details>
-            <!-- Public Beta, in both languages; Help shows the one it picked (help-modal.ts). -->
-            <div class="start-beta-notice">${publicBetaNoticeTemplate('both')}</div>
+                <p class="start-audio-note" data-silent-mode-note></p>
+              </section>
+              <!--
+              Browser-compatibility check, folded: the summary gives the
+              verdict at a glance, opening it lists every probed feature
+              split into Required / Optional. Opened up front when a
+              required feature is missing. Populated once at boot from
+              \`checkBrowserCompat()\` (compat-panel.ts).
+            -->
+              <details class="compat-panel" id="compat-panel">
+                <summary class="compat-panel-header">
+                  <span class="compat-panel-badge" id="compat-panel-badge" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" class="compat-panel-badge-icon" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" />
+                      <path
+                        class="compat-panel-badge-mark compat-panel-badge-mark--check"
+                        d="M7 12 L11 16 L17 9"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        class="compat-panel-badge-mark compat-panel-badge-mark--cross"
+                        d="M8 8 L16 16 M16 8 L8 16"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </span>
+                  <span class="compat-panel-eyebrow">${localized('systemCheck')}</span>
+                  <span class="compat-panel-status" id="compat-panel-status"></span>
+                  <span class="compat-panel-chevron" aria-hidden="true"></span>
+                </summary>
+                <div class="compat-panel-sections">
+                  <section class="compat-panel-section">
+                    <h3 class="compat-panel-section-title">${localized('required')}</h3>
+                    <ul class="compat-panel-list" id="compat-panel-required"></ul>
+                  </section>
+                  <section class="compat-panel-section">
+                    <h3 class="compat-panel-section-title">${localized('optional')}</h3>
+                    <ul class="compat-panel-list" id="compat-panel-optional"></ul>
+                  </section>
+                </div>
+              </details>
+              <!-- Public Beta, in both languages; Help shows the one it picked (help-modal.ts). -->
+              <div class="start-beta-notice">${publicBetaNoticeTemplate('both')}</div>
+            </div>
           </div>
         </div>
       </div>

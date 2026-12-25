@@ -1,4 +1,6 @@
 import {
+  BUTTON_NOTE_LOOKS,
+  buttonKeyCircle,
   firstScoreCaption,
   formatScoreDiff,
   namesPlayersOnScore,
@@ -19,7 +21,7 @@ import {
 import type { Container, Graphics } from 'pixi.js';
 import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
-import { drawFrame } from './draw.ts';
+import { drawButtonKey, drawFrame } from './draw.ts';
 import { drawSongInfoLayers } from './song-info.ts';
 import { clampPercent, drawGaugeCells } from './player-hud.ts';
 import {
@@ -118,7 +120,8 @@ function frame({ graphics, accent }: CabinetDraw, rect: BeMusicRect): void {
 
 /**
  * The keys and the turntable under the lanes' own caps (which light on a press): outlined key tops in each lane's
- * colour, the black keys set higher, and a disc under a scratch or wheel lane, rotating once every four chart beats.
+ * colour, the black keys set higher, and a disc under a scratch or wheel lane, rotating once every four chart beats. In
+ * 9 KEY a row of round buttons in their own colours.
  */
 function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayLayout, runtime: Runtime): void {
   const { graphics, pulse } = draw;
@@ -126,6 +129,11 @@ function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayL
   const height = rect.h;
   for (const lane of layout.lanes) {
     const lit = runtime.keyBeams?.[lane.channel ?? ''] ?? 0;
+    if (lane.button) {
+      const key = buttonKeyCircle(lane.x, lane.w, top, height);
+      drawButtonKey(graphics, key, BUTTON_NOTE_LOOKS[lane.button].face, lit);
+      continue;
+    }
     const color = lane.kind === 'white' ? SYN_EMBER : lane.kind === 'black' ? SYN_CYAN : SYN_MAGENTA;
     if (lane.kind === 'white' || lane.kind === 'black') {
       const inset = Math.min(2, lane.w / 6);

@@ -286,6 +286,20 @@ describe('playfield painters', () => {
     ]);
   });
 
+  it("tints a 9 KEY lane, its beam and its hold with the colour of the lane's button", () => {
+    const ctx = recorder();
+    paintLanes(ctx, {
+      lanes: [
+        { channel: '15', kind: 'white', button: 'red', x: 10, w: 20, top: 0, bottom: 100, beam: 0.5, holding: true },
+      ],
+    });
+    expect(ctx.calls).toEqual([
+      'fillRect 10,0,20,100 #382836 1',
+      'fillRect 10,0,20,100 #ff5252 0.15',
+      'fillRect 10,96,20,4 #ff5252 1',
+    ]);
+  });
+
   it('draws invisible notes as green bars under the notes', () => {
     const ctx = recorder();
     paintNotes(ctx, {

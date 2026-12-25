@@ -34,6 +34,11 @@ describe('beatorajaPlayChartTraits', () => {
       backBMP: false,
     });
   });
+
+  it('has no BPM change and no STOP in a play held at one BPM', () => {
+    const chart = chartOf('#00103:7F00', '#00109:0100', '#00151:0101');
+    expect(beatorajaPlayChartTraits(chart, 120)).toMatchObject({ bpmChange: false, stop: false, longNote: true });
+  });
 });
 
 describe('computeBeatorajaLastNoteBeats', () => {
@@ -51,6 +56,11 @@ describe('computeBeatorajaLastNoteBeats', () => {
       2: 9,
     });
   });
+
+  it('places the notes in the beats the play runs in', () => {
+    const chart = chartOf('#00111:0100', '#00226:0001');
+    expect(computeBeatorajaLastNoteBeats(chart, (event) => event.measure * 10)).toEqual({ 1: 10, 2: 20 });
+  });
 });
 
 describe('beatorajaPlayChartFacts', () => {
@@ -64,5 +74,17 @@ describe('beatorajaPlayChartFacts', () => {
     expect(facts.minBPM).toBe(60);
     expect(facts.maxBPM).toBe(240);
     expect(beatorajaPlayChartFacts(undefined, undefined)).toEqual({ bpm: 0, minBPM: 0, maxBPM: 0 });
+  });
+
+  it('reads the one BPM of a play held at it', () => {
+    const chart = chartOf('#PLAYLEVEL 11', '#00103:F0', '#00203:3C');
+    expect(beatorajaPlayChartFacts(chart, { mainBPM: 240, bpmSegments: [{ timeMs: 0, bpm: 240 }] }, 120)).toEqual({
+      bpm: 120,
+      mainBPM: 120,
+      minBPM: 120,
+      maxBPM: 120,
+      bpmSegments: [{ timeMs: 0, bpm: 120 }],
+      playLevel: 11,
+    });
   });
 });

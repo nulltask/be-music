@@ -217,12 +217,12 @@ export interface BeatorajaNoteLayerOptions {
   /** Optional override for the judgement-line Y. Defaults to the active lane rect's bottom edge. */
   judgementY?: number;
   /**
-   * The chart's `#SCROLL` / `#SPEED` distance integrator (`createBeatorajaScrollMapper`). When set, notes sit at their
+   * The play's `#SCROLL` / `#SPEED` distance integrator (`resolveBeatorajaPlayScroll`). When set, notes sit at their
    * scrolled distance and draw by beatoraja's `LaneRenderer` window, as in the core gameplay view; when omitted they
    * sit at their beat distance.
    */
   scrollMapper?: ScrollDistanceMapperLike;
-  /** Beats of the chart's lane timelines (`createBeatorajaLaneTimelines`), used with `scrollMapper`. */
+  /** Beats of the play's lane timelines (`resolveBeatorajaPlayScroll`), used with `scrollMapper`. */
   timelineBeats?: ArrayLike<number>;
   /** True when autoplay plays every lane: under LR2's rules a note then goes once its beat has passed, judged or not. */
   autoplay?: boolean;

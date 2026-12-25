@@ -163,6 +163,40 @@ test('arranges a landscape play as the cabinet, with the details behind Info', a
   expect(root.querySelector('.hud-extra')).not.toBeNull();
 });
 
+test("draws round keys in the buttons' colours under the 9 KEY lanes, and square ones under the others", async () => {
+  const laneChannels = ['11', '12', '13', '14', '15', '22', '23', '24', '25'];
+  const nine = frame(cabinetStage, {
+    layout: resolveGameplayLayout({ laneChannels, playVariant: '9' }, cabinetStage),
+    runtime: { playVariant: '9', keyBeams: { '15': 1 } },
+  });
+  const { root } = await mount(nine, true);
+  const keys = [...root.querySelectorAll<HTMLElement>('.key')];
+  expect(keys.map((key) => key.dataset.button)).toEqual([
+    'white',
+    'yellow',
+    'green',
+    'blue',
+    'red',
+    'blue',
+    'green',
+    'yellow',
+    'white',
+  ]);
+  for (const key of keys) {
+    const { backgroundColor, backgroundImage } = getComputedStyle(key);
+    expect(backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(backgroundImage).toContain('radial-gradient');
+  }
+  expect(getComputedStyle(keys[4]!).backgroundImage).toContain('rgb(255, 82, 82)');
+  expect(keys.map((key) => getComputedStyle(key).opacity === '1')).toEqual(laneChannels.map((lane) => lane === '15'));
+
+  const seven = await mount(frame(cabinetStage), true);
+  for (const key of seven.root.querySelectorAll<HTMLElement>('.key')) {
+    expect(key.dataset.button).toBeUndefined();
+    expect(getComputedStyle(key).backgroundImage).toBe('none');
+  }
+});
+
 test('keeps the column on a tall stage even as a cabinet', async () => {
   const { root } = await mount(frame(tallStage), true);
   expect(root.querySelector('.hud-heading')).not.toBeNull();

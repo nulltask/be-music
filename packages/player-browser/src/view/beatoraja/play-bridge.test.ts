@@ -4,6 +4,7 @@
  * come in as `engine`. Ported from the removed `BeatorajaRuntimeAdapter` tests (`skin/beatoraja/runtime-adapter.test.ts`).
  */
 
+import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerUICommand } from '@be-music/player-engine/signals';
 import {
@@ -27,6 +28,7 @@ import {
   SYNTHETIC_NUM_JUDGE_COMBO_1P,
   SYNTHETIC_NUM_JUDGE_COMBO_2P,
   SYNTHETIC_NUM_JUDGE_COMBO_3P,
+  TIMER_ENDOFNOTE_1P,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_PREVIEW,
@@ -1791,4 +1793,34 @@ it('generic keyboards borrow SP theme gates and keep second-bank judgments on th
   expect(harness.bridge.getTimerStart(judgeTimerId(2))).toBeUndefined();
   expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_PERFECT)).toBe(true);
   expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_PERFECT)).toBe(false);
+});
+
+describe('BeatorajaPlayBridge — scroll REMOVE', () => {
+  // 240 BPM from beat 4: the note at beat 8 comes at 3 seconds, which 120 BPM puts at beat 6.
+  const chart = parseBMS(['#BPM 120', '#BPM01 240', '#00108:01', '#00109:01', '#00211:01'].join('\n'));
+  const { MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION } = BEATORAJA_NUM;
+  const readouts = (harness: ReturnType<typeof createHarness>) =>
+    [MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION].map((id) => harness.bridge.resolveNumberValue(id));
+
+  it("shows the play's one BPM, and its note duration, in place of the chart's tempo map", () => {
+    const off = createHarness({ chart });
+    const removed = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    for (const harness of [off, removed]) harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
+    // A lane of four beats at hi-speed 2.
+    expect(readouts(off)).toEqual([240, 120, 240, 240, 500]);
+    expect(readouts(removed)).toEqual([120, 120, 120, 120, 1000]);
+    for (const op of [BEATORAJA_OP.HAS_BPMCHANGE, BEATORAJA_OP.HAS_BPMSTOP]) {
+      expect(off.bridge.hasOp(op)).toBe(true);
+      expect(removed.bridge.hasOp(op)).toBe(false);
+    }
+  });
+
+  it('ends the notes on the beat the play has the last note at', () => {
+    const harness = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
+    harness.advance(500);
+    harness.frame({ currentSeconds: 3, currentBeat: 6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(500);
+  });
 });

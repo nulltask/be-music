@@ -275,6 +275,7 @@ class GameplayScreen {
     skin.renderLanes({
       graphics: this.lanes,
       lanes: frame.lanes,
+      layout: frame.layout,
       beatPhase: frame.beatPhase,
       nowMs,
       combo,
