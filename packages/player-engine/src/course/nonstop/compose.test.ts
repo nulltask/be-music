@@ -738,6 +738,20 @@ test.each(['17', 'SF', 'SG'])('NONSTOP keeps %s boundaries in seconds and one sc
   expect(build(4).filter((note) => note.zoneInner || note.judgedZone)).toHaveLength(0);
 });
 
+test('a zone that starts inside the previous stage’s last zone gives way at the seam', () => {
+  // The seam is at measure 2, the last note's: the first stage's zone runs over the second stage's first zone.
+  const first = bms('#BPM 120', '#00211:01', '#00217:0001');
+  const second = bms('#BPM 120', '#00112:01', '#00117:0001000100000000', '#00116:0001000100000000', '#00212:01');
+  const result = stitchNonstopCourse([{ chart: first }, { chart: second }], { connections: ['cut'] });
+  if (!result.ok) throw new Error(result.reason);
+  const notes = resolveChart(result.chart).notes;
+  const seam = result.map.stages[1]!.windowStart;
+  const zones = notes.filter((note) => note.judgedZone).map((note) => [note.seconds - seam, note.endSeconds! - seam]);
+  expect(zones).toEqual([[expect.closeTo(1, 5), expect.closeTo(1.5, 5)]]);
+  // Both taps of the second stage are still there: one in the first stage's zone or on its own, none lost.
+  expect(notes.filter((note) => note.channel === '16')).toHaveLength(2);
+});
+
 test('NONSTOP reports overlapping independent zones before their endpoints can be re-paired', () => {
   const chart = bms('#BPM 120', '#00111:01', '#00217:01', '#002SF:0001000000000000', '#00311:01');
   expect(stitchNonstopCourse([{ chart }], { connections: [] })).toMatchObject({
