@@ -1,12 +1,13 @@
 // When the select screen's chart preview plays on as the cursor moves to another chart instead of starting over: the
 // charts must sound the same preview. One that names a `#PREVIEW` file plays that file, so the same file keeps it
 // playing. One that names none sounds its own first seconds in place (the fallback), so the same sounds keep it playing,
-// as the terminal player's `fallback-preview-signature` does: the samples' files, times, slices and voices, whatever
-// lanes the notes sit on, at the same level.
+// as the terminal player's `fallback-preview-signature` does: the samples' files, times, slices, effects, volumes and
+// voices, whatever lanes the notes sit on, at the same level.
 import { usesMonophonicWAVPlayback, type TimedSampleTrigger } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { chartAssetKey } from '../collection/chart-asset-key.ts';
+import type { PreviewSounds } from './preview-voices.ts';
 
 /** The `#PATH_WAV` prefix the audio lookup reads a chart's sounds under. */
 function soundPrefix(chart: BeMusicJSON): string | undefined {
@@ -29,23 +30,25 @@ const round = (value: number | undefined): string =>
 export function fallbackPreviewKey(
   chartEntry: LibraryChart,
   triggers: readonly TimedSampleTrigger[],
-  wavResources: Readonly<Record<string, string | undefined>>,
+  sounds: Pick<PreviewSounds, 'wavResources' | 'modifiers' | 'gainOf'>,
   level: number,
 ): string | undefined {
   if (triggers.length === 0) return undefined;
   const chart = chartEntry.chart;
   const prefix = soundPrefix(chart);
   const lines = triggers
-    .map((trigger) =>
-      [
+    .map((trigger) => {
+      const effects = sounds.modifiers.get(trigger.sampleKey);
+      return [
         round(trigger.seconds),
         trigger.sampleKey,
-        chartAssetKey(chartEntry, wavResources[trigger.sampleKey], prefix) ?? '-',
+        chartAssetKey(chartEntry, sounds.wavResources[trigger.sampleKey], prefix) ?? '-',
+        usesMonophonicWAVPlayback(chart, trigger.sampleKey) ? 'mono' : 'poly',
         round(trigger.sampleOffsetSeconds),
         round(trigger.sampleDurationSeconds),
         trigger.sampleSliceId ?? '',
         [
-          trigger.sampleGain,
+          sounds.gainOf(trigger),
           trigger.samplePan,
           trigger.samplePlaybackRate,
           trigger.sampleAttackSeconds,
@@ -53,15 +56,11 @@ export function fallbackPreviewKey(
         ]
           .map(round)
           .join('/'),
-        trigger.event.bmson?.c === true ? 'c' : '',
-      ].join('\u0001'),
-    )
+        [effects?.semitones, effects?.frequencyHz, effects?.rate, effects?.pan, effects?.durationSeconds]
+          .map(round)
+          .join('/'),
+      ].join('\u0001');
+    })
     .sort();
-  return [
-    'fallback',
-    chart.sourceFormat,
-    usesMonophonicWAVPlayback(chart) ? 'mono' : 'poly',
-    round(level),
-    ...lines,
-  ].join('\u0000');
+  return ['fallback', chart.sourceFormat, round(level), ...lines].join('\u0000');
 }
