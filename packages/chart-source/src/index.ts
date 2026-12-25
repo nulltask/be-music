@@ -403,8 +403,11 @@ export interface BMSExtensions {
   exRank: Record<string, string>;
   argb: Record<string, string>;
   player?: number;
-  /** Explicit 2P scratch interpretation after chart preparation. Absent for automatic pedal detection. */
-  channel26Role?: 'scratch';
+  /**
+   * What channel 26 is, when chart preparation settled it: the 2P scratch, or the foot pedal of a chart that is not in
+   * BMS format (a NONSTOP course stitched as bmson). Absent, the lanes of a BMS chart decide.
+   */
+  channel26Role?: 'scratch' | 'pedal';
   pathWAV?: string;
   baseBPM?: number;
   stp: string[];

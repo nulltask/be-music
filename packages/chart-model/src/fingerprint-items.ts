@@ -1213,7 +1213,8 @@ export function resolveLaneModeSource(chartPath: string | undefined, json: BeMus
  * or on one of its lines, and nothing outside control flow, which every outcome holds, rules the pedal out.
  */
 function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusicJSON): FootPedalChannel[] {
-  if (json.sourceFormat !== 'bms') return [];
+  const bms = json.sourceFormat === 'bms';
+  if (!bms && json.bms.channel26Role !== 'pedal') return [];
   const always = new Set<string>();
   for (const event of json.events) always.add(event.channel);
   const possible = new Set(always);
@@ -1225,7 +1226,8 @@ function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusic
   // A 2P key or a 2P FREE ZONE outside control flow makes every outcome a double-play chart.
   if (holds(always, /^[26][1-57-9]$/)) return [];
   const candidates: FootPedalChannel[] = [];
-  if (hasFootPedalPath(chartPath) && holds(possible, /^[15]7$/) && !holds(always, /^[26]6$/)) candidates.push('17');
+  if (bms && hasFootPedalPath(chartPath) && holds(possible, /^[15]7$/) && !holds(always, /^[26]6$/))
+    candidates.push('17');
   if (json.bms.channel26Role !== 'scratch' && holds(possible, /^[26]6$/) && holds(possible, /^[15][1-589]$/))
     candidates.push('26');
   return candidates;

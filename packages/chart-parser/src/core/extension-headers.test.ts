@@ -161,14 +161,15 @@ describe('#4K / #6K / #8K', () => {
     expect(json.metadata.extras).toEqual({});
   });
 
-  test('Be-Music JSON keeps the key mode and a prepared second scratch, and drops malformed ones', () => {
+  test('Be-Music JSON keeps the key mode and the prepared role of channel 26, and drops malformed ones', () => {
     const reread = (bms: object) => {
       const json = parseBMS('#8K\n#00111:01');
       return parseJSONDocument({ ...json, bms: { ...json.bms, ...bms } }).bms;
     };
     expect(reread({})).toMatchObject({ keyMode: 8 });
     expect(reread({ channel26Role: 'scratch' })).toMatchObject({ keyMode: 8, channel26Role: 'scratch' });
-    const malformed = reread({ keyMode: 5, channel26Role: 'pedal' });
+    expect(reread({ channel26Role: 'pedal' })).toMatchObject({ channel26Role: 'pedal' });
+    const malformed = reread({ keyMode: 5, channel26Role: 'key' });
     expect(malformed).not.toHaveProperty('keyMode');
     expect(malformed).not.toHaveProperty('channel26Role');
   });
