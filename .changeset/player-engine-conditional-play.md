@@ -2,7 +2,7 @@
 '@be-music/player-engine': minor
 ---
 
-Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, and a play given it (`PlayerOptions.conditionalChart`) evaluates each block at its chart position from the play's values (`conditionalLamp` supplies `LAMP`), plays the notes and sounds of the branch taken, and counts the chart with its `#DEFAULT` branches. The replay records each block and the branch it took (`chart.conditionalBlocks`, note `conditional` tags); re-judging, chart verification and replay playback (`conditionalSelections`) follow them, and `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played.
+Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, and a play given it (`PlayerOptions.conditionalChart`) evaluates each block at its chart position from the play's values (`conditionalLamp` supplies `LAMP`), plays the notes and sounds of the branch taken, and counts the chart with its `#DEFAULT` branches. The replay records each block and the branch it took (`chart.conditionalBlocks`, note `conditional` tags); re-judging, chart verification and replay playback (`conditionalSelections`) follow them, and `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played, and `resolveReplayNotesEndUs` when the last of them ends.
 
 Apply BPM and STOP changes across conditional blocks to later decisions, notes, sounds and beat position. Keep early hits and their long-note tails across branch switches so the same lane and beat cannot score twice.
 
@@ -34,14 +34,18 @@ BGA transitions no longer flash the previous image when a frame clock rounds dow
 
 With the KaleidBeat 1.0.4 profile, channel 26 stays on the second side unless `#PLAYER 3` and the lane arrangement qualify it as a pedal.
 
-Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, or whether a mine or potion is there to go off.
+Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, whether a mine or potion is there to go off, or whether the press charges an empty POOR. Presses inside a FREE ZONE wait as well, and those still waiting when the player gives up are judged against the notes in play.
 
 Set off the mines a branch brings sooner than the default tempo had them. Record a shared note hit early, before a branch that changes the tempo, at the time it was hit, so re-judging the replay hits it too.
 
-End a play when the branches taken end, as the same chart without the block would. `resolveConditionalBranches` (`@be-music/player-engine/display`) gives the branch in play of each block, and `PreparedPlaybackChartData.onConditionalTimeline` passes them with the new timeline.
+End a play when the branches taken end, as the same chart without the block would, but not before a block that can still bring in notes or background sound. `resolveConditionalBranches` (`@be-music/player-engine/display`) gives the branch in play of each block, and `PreparedPlaybackChartData.onConditionalTimeline` passes them with the new timeline.
 
 Record `chart.arrangedNotes`, the notes as the play laid them out, when a branch moved, replaced or left out any, so that a playback and a retry can match them with the chart (`resolveReplayArrangedNotes`).
 
 Judge a FREE ZONE by the inner notes of the branch taken, and keep the tail of a long note let go before the block where it was judged.
 
-Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay.
+Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay. A play that took a branch other than `#DEFAULT` is `unchecked` (`conditional`) too, because the document does not hold that branch's notes, and a `playedEndTimeUs` that no branch explains is a mismatch.
+
+Take one branch for both sides of a two-player play, by the 1P player's values.
+
+Seek past a block on the clock of the branch it takes, so that the branch's notes before the target do not come back as misses.
