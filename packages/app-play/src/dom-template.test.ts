@@ -58,6 +58,10 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(dropCard).toContain(
     '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータのためデータは予告なく削除されることがあります。</p>',
   );
+  // The card's content scrolls on a short screen, and the close button stays out of the scrolling part.
+  const dropCardBody = dropCard.indexOf('class="drop-card-body');
+  expect(dropCard.indexOf('drop-card-close')).toBeLessThan(dropCardBody);
+  expect(dropCard.indexOf('class="drop-title"')).toBeGreaterThan(dropCardBody);
   expect(footer).not.toContain('>beta</span>');
   expect(footer).not.toContain('>Beta</span>');
   expect(pageHTML).toContain('id="player-service-header"');
