@@ -409,6 +409,12 @@ importers:
       '@be-music/chart-writer':
         specifier: workspace:*
         version: link:../chart-writer
+      '@fontsource/m-plus-1p':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/orbitron':
+        specifier: 5.3.1
+        version: 5.3.1
       '@lit-labs/ssr':
         specifier: ^4.1.0
         version: 4.1.0(@types/node@26.6.5)
@@ -1762,6 +1768,12 @@ packages:
 
   '@fontsource-variable/inter-tight@5.3.1':
     resolution: {integrity: sha512-+MF6IfFFDb20tp/oy9Cux6tGv363Li5ctAYrEuSiJHvyTDF18fWzBKRDBfCpo1XYe9qYo3KA3zjJT0q6xP5X9g==}
+
+  '@fontsource/m-plus-1p@5.3.1':
+    resolution: {integrity: sha512-bh4JjW9gGdNgS4cTWmyMRNs8lvnJIp9R1YI9mBKMLVvI+vCT/95iQmx2CeGO4IhrIjnevTeVUyvMhg40HA2M5w==}
+
+  '@fontsource/orbitron@5.3.1':
+    resolution: {integrity: sha512-0dsV3MHJq9rI6MECGxD1h8ls/3U9vVUTcl/u7EhbhGmSe3LxxM472Fpheau7WCrmSvtmKldUgZO7B1yDv5sSGQ==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -5136,6 +5148,10 @@ snapshots:
   '@ffmpeg/util@0.12.2': {}
 
   '@fontsource-variable/inter-tight@5.3.1': {}
+
+  '@fontsource/m-plus-1p@5.3.1': {}
+
+  '@fontsource/orbitron@5.3.1': {}
 
   '@hexagon/base64@1.1.28': {}
 
