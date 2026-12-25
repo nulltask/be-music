@@ -125,3 +125,23 @@ test('scroll ADD restores the exact generated curve and parameters without rerol
     random.mockRestore();
   }
 });
+
+test('the result says the scroll modifier the play ran with, a replay’s recorded one over the option', () => {
+  const modifierOf = (options: ConstructorParameters<typeof PlaySession>[0]) =>
+    prepare({ judgeRuleset: 'beatoraja', ...options }).getResultData()!.scrollModifier;
+  expect(modifierOf({ scrollModifier: 'REMOVE' })).toBe('REMOVE');
+  expect(modifierOf({ scrollModifier: 'REMOVE', practice: true })).toBe('REMOVE');
+  expect(modifierOf({ scrollModifier: 'OFF' })).toBeUndefined();
+  const replayOf = (scrollModifier: 'OFF' | 'REMOVE') =>
+    parseReplay(
+      serializeReplay(
+        createReplayRecorder({
+          json: entry.chart,
+          chart: prepare({ judgeRuleset: 'beatoraja', scrollModifier }).preparedChart!,
+          play: { mode: 'manual', autoScratch: false, judgeRuleset: 'beatoraja', scrollModifier },
+        }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } }),
+      ),
+    );
+  expect(modifierOf({ scrollModifier: 'OFF', replay: replayOf('REMOVE') })).toBe('REMOVE');
+  expect(modifierOf({ scrollModifier: 'REMOVE', replay: replayOf('OFF') })).toBeUndefined();
+});
