@@ -67,6 +67,7 @@ async function play(
   expect(native.fullCombo).toBe(summary.fullCombo);
   expect(rejudged.fullCombo).toBe(summary.fullCombo);
   expect(rejudged.judge).toEqual(native.judge);
+  expect(rejudged.noteCount).toBe(native.noteCount);
   const lamp = resolveRulesetResultLamp(native, judgeRuleset);
   expect(resolveRulesetResultLamp(rejudged, judgeRuleset)).toBe(lamp);
   expect(recordPlayFromSummary(summary, native.maxCombo, judgeRuleset).lamp).toBe(lamp);
@@ -197,7 +198,7 @@ test("plugout's AUTO SCRATCH notes, which it does not count, do not hold a full 
     [...taps(1000, 2000), command(3200, { kind: 'interrupt', reason: 'escape' })],
     { autoScratch: true },
   );
-  expect(summary).toMatchObject({ perfect: 2, poor: 0, fullCombo: true });
+  expect(summary).toMatchObject({ total: 2, perfect: 2, poor: 0, fullCombo: true });
 });
 
 test('a chart without the blocks carries no verdict of its own', async () => {

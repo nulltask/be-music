@@ -13,6 +13,7 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { courseStageCarryCombo, courseStageRulesetOptions } from '../replay/rulesets.ts';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
 import { createInitialPlayerSummary, type PreparedPlaybackChartData } from './bootstrap.ts';
+import { isConditionalAlternative } from './conditional-branches.ts';
 import { isConditionalFullCombo } from './conditional-full-combo.ts';
 import type { ConditionalPlay } from './conditional-play.ts';
 import { reportResolvedRuleset } from './engine-preparation.ts';
@@ -89,14 +90,7 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
     rulesetChartFactsFromChart(resolvedJSON, factsChart, judgeRankChanges, options.stageRanks),
     options.judgeRuleset ?? 'lr2',
     {
-      ...(autoScratchChannels !== undefined && autoScratchChannels.size > 0
-        ? {
-            autoScratchNotes: countRulesetNotesOf(
-              factsChart.scorableNotes.filter((note) => autoScratchChannels.has(note.channel)),
-              resolvedChart.lnMode,
-            ),
-          }
-        : {}),
+      ...autoScratchNotesOption(resolvedJSON, factsChart.scorableNotes, autoScratchChannels, resolvedChart.lnMode),
       ...uncountedNotesOption(factsChart.scorableNotes, autoScratchChannels, resolvedChart.lnMode),
       ...(options.judgeAlgorithm !== undefined ? { judgeAlgorithm: options.judgeAlgorithm } : {}),
       bmsonTotalMode: options.bmsonTotalMode,
@@ -269,12 +263,11 @@ function createSecondPlayer(
 ): SecondPlayer {
   const gauge = chartGauge ?? options.gauge2P ?? selectedGauge;
   const side = selectPlaybackChartSide(playbackChart, 2);
-  const autoScratchNotes = side.scorableNotes.filter((note) => autoScratchChannels?.has(note.channel) === true);
   const ruleset = resolveRuleset(
     rulesetChartFactsFromChart(resolvedJSON, side, judgeRankChanges),
     options.judgeRuleset ?? 'lr2',
     {
-      ...(autoScratchNotes.length > 0 ? { autoScratchNotes: countRulesetNotesOf(autoScratchNotes, chartLNMode) } : {}),
+      ...autoScratchNotesOption(resolvedJSON, side.scorableNotes, autoScratchChannels, chartLNMode),
       ...uncountedNotesOption(side.scorableNotes, autoScratchChannels, chartLNMode),
       bmsonTotalMode: options.bmsonTotalMode,
       ...(gauge !== undefined ? { selectedGauge: gauge } : {}),
@@ -299,6 +292,23 @@ function createSecondPlayer(
     ),
     ...(gauge !== undefined ? { gauge } : {}),
   };
+}
+
+/**
+ * The notes AUTO SCRATCH plays, as a ruleset option. The chart is counted with its `#DEFAULT` branches, so the notes of
+ * a `#CONDITIONAL` block's other branches are none of them, as in a re-judged replay.
+ */
+function autoScratchNotesOption(
+  { bms }: BeMusicJSON,
+  notes: readonly TimedPlayableNote[],
+  autoScratchChannels: ReadonlySet<string> | undefined,
+  chartLNMode: ResolvedChart['lnMode'],
+): { autoScratchNotes?: ReturnType<typeof countRulesetNotesOf> } {
+  const played = notes.filter(
+    (note) =>
+      autoScratchChannels?.has(note.channel) === true && !isConditionalAlternative(note.event, bms.conditionalBlocks),
+  );
+  return played.length > 0 ? { autoScratchNotes: countRulesetNotesOf(played, chartLNMode) } : {};
 }
 
 /**
