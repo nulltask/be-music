@@ -312,7 +312,7 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-skin-sdk.releaseTriangle', {
     run: () => {
-      skinSdkAPI.releaseTriangle(100, 48, 200, 12);
+      skinSdkAPI.releaseTriangle(100, 48, 200, 12, 48);
     },
   });
   define('player-skin-sdk.holdSeed', {

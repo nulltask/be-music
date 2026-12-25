@@ -17,6 +17,7 @@
  * - **BSS**: a charge note on a scratch lane, whose tail is judged on a spin the other way, so a chevron pointing back
  *   up the lane sits on the tail cap ({@link backSpinChevron}) in place of the triangle. A hell-charge BSS zigzags too.
  */
+import { _____LANE_WIDTHS } from './lane-geometry.ts';
 import type { BeMusicLaneKind, BeMusicLongNote, BeMusicLongNoteMode, BeMusicLongNoteState } from './types.ts';
 
 /** The marks a long note carries: see the module comment. */
@@ -226,11 +227,15 @@ const RELEASE_TRIANGLE_GAP = 2;
  * The mark of a tail judged on the release: a solid triangle pointing up off the tail cap, over the centre line of a long
  * note in the lane run `x`..`x + w` whose tail cap's bottom edge is at `y` and which is `capHeight` tall. It always
  * stands clear above the cap, since a white key's cap is as white as the mark, and it is filled where a back-spin
- * scratch's {@link backSpinChevron} is hollow. Returned as a closed polygon `[x0, y0, x1, y1, x2, y2]` to fill.
+ * scratch's {@link backSpinChevron} is hollow. With `whiteLaneWidth` (`findWhiteLaneWidth`) it is the size a black key's
+ * lane gives it, in every lane, as `resolveNoteHeight` keeps the notes one height; without, its own lane sizes it.
+ * Returned as a closed polygon `[x0, y0, x1, y1, x2, y2]` to fill.
  */
-export function releaseTriangle(x: number, w: number, y: number, capHeight: number): number[] {
+export function releaseTriangle(x: number, w: number, y: number, capHeight: number, whiteLaneWidth?: number): number[] {
   const centre = x + w / 2;
-  const half = Math.max(3, Math.min(w * 0.3, 12));
+  const sizingWidth =
+    whiteLaneWidth === undefined ? w : (whiteLaneWidth * _____LANE_WIDTHS.black) / _____LANE_WIDTHS.white;
+  const half = Math.max(3, Math.min(sizingWidth * 0.3, 12));
   const base = y - capHeight - RELEASE_TRIANGLE_GAP;
   return [centre - half, base, centre, base - half * 0.8, centre + half, base];
 }
