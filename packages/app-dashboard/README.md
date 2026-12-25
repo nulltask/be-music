@@ -6,7 +6,9 @@ The private Be-Music service dashboard and the Accounts service: the OIDC provid
 
 The top page (`/`) introduces Be-Music and its services to everyone, signed in or not. `src/introduction.ts` renders it, `src/introduction-copy.ts` holds its text in Japanese and English, and it runs no script. Search engines may index it on `be-music.app` only.
 
-The Worker has no static assets: `build:client` writes the images of `assets/` and the app icon into `src/images.generated.ts`, and the Worker serves each at a path named after its content hash. The screenshot is Play's Synesthesia skin with a demo chart on auto play. To replace it, write `play-1920.webp` (1920 × 1080) and `play-960.webp` (960 × 540).
+The Worker has no static assets: `build:client` writes the images of `assets/` and the app icon into `src/images.generated.ts`, and the Worker serves each at a path named after its content hash. The screenshot of Play is its Synesthesia skin with a demo chart on auto play. To replace it, write `play-1920.webp` (1920 × 1080) and `play-960.webp` (960 × 540). `src/introduction-lanes.ts` draws its lanes and notes on above it, and `introduction.css` in `@be-music/service-web-theme` repeats its background at the sides, so a new screenshot needs their positions and colours measured again.
+
+The pictures of the Scoreboard and the Registry are their own pages with demo data, 730 pixels wide at twice the resolution. Each has a file for every language and colour scheme, such as `scoreboard-ja-dark.webp`.
 
 The Dashboard page (`/dashboard`) links each service. Its Scoreboard and Registry cards show the signed-in account's summary of each, which the page's script (`/assets/dashboard.js`) reads from the service in the browser; the page works without them ([ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.md)).
 

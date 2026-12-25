@@ -29,6 +29,17 @@ const IMAGES = [
   { key: 'favicon', file: '../app-play/public/favicon.svg', extension: 'svg', contentType: 'image/svg+xml' },
   { key: 'play1920', file: 'assets/play-1920.webp', extension: 'webp', contentType: 'image/webp' },
   { key: 'play960', file: 'assets/play-960.webp', extension: 'webp', contentType: 'image/webp' },
+  // The Scoreboard and Registry pages, in each language and colour scheme.
+  ...['scoreboard', 'registry'].flatMap((page) =>
+    ['ja', 'en'].flatMap((locale) =>
+      ['light', 'dark'].map((scheme) => ({
+        key: `${page}-${locale}-${scheme}`,
+        file: `assets/${page}-${locale}-${scheme}.webp`,
+        extension: 'webp',
+        contentType: 'image/webp',
+      })),
+    ),
+  ),
 ];
 
 const images = await Promise.all(

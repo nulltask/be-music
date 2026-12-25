@@ -16,7 +16,8 @@ import {
   type Locale,
 } from '@be-music/service-web-theme';
 import { IMAGES } from './images.generated.ts';
-import { INTRODUCTION_COPY, type IntroductionCopy } from './introduction-copy.ts';
+import { INTRODUCTION_COPY, type IntroductionCopy, type ServiceCopy } from './introduction-copy.ts';
+import { introductionLanes } from './introduction-lanes.ts';
 import { dashboardAccountMenu, type DashboardAccount } from './page.ts';
 
 const SOURCE_URL = 'https://github.com/nulltask/be-music';
@@ -24,17 +25,51 @@ const SOURCE_URL = 'https://github.com/nulltask/be-music';
 /** The host search engines may index. Previews and other deployments show the same page. */
 const PUBLIC_HOSTNAME = 'be-music.app';
 
-/** A service's name, what it is for and its button, beside or above its features. */
-function serviceIntroduction(input: { id: string; name: string; lead: string; open: string; href: string }) {
-  return html`<div class="flex flex-col items-start">
-    <h2 class="text-3xl font-semibold tracking-tight" id=${`${input.id}-heading`}>${input.name}</h2>
-    <p class="mt-3 max-w-xl text-lg">${input.lead}</p>
-    <a class="btn mt-6 no-underline" data-variant="outline" href=${input.href}>${input.open}</a>
-  </div>`;
+/** The page's column. The header and the footer use the same one. */
+const COLUMN_CLASS = 'mx-auto max-w-5xl px-4';
+
+/**
+ * A section's heading on the left and its contents on the right. The contents start where the Play screenshot's panels
+ * do, 545 of its 1920 pixels in, so one line runs down the page from the lanes.
+ */
+const SECTION_CLASS = 'grid lg:grid-cols-[26.425%_1fr] lg:gap-0';
+const SECTION_SPACE_CLASS = 'mt-24 sm:mt-32';
+/** The same line for the words beside the lanes. */
+const BESIDE_LANES_CLASS = 'md:ps-[26.425%]';
+
+/** A section's left side. It stays in view beside contents taller than the screen. */
+function sectionHead(contents: unknown) {
+  return html`<div class="flex flex-col items-start lg:sticky lg:top-24 lg:self-start lg:pe-10">${contents}</div>`;
 }
 
-const SECTION_CLASS = 'mt-20 border-t pt-10 sm:mt-28';
-const SPLIT_CLASS = 'grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16';
+/** A service's name, what it is for and its button. */
+function serviceHead(input: { id: string; name: string; lead: string; open: string; href: string }) {
+  return sectionHead(
+    html`<h2 class="text-3xl font-semibold tracking-tight" id=${`${input.id}-heading`}>${input.name}</h2>
+      <p class="mt-3 max-w-xl leading-relaxed">${input.lead}</p>
+      <a class="btn mt-6 no-underline" data-variant="outline" href=${input.href}>${input.open}</a>`,
+  );
+}
+
+/** A page of a service, in the reader's language and colour scheme. */
+function pageScreenshot(input: { page: 'scoreboard' | 'registry'; locale: Locale; height: number; copy: ServiceCopy }) {
+  const image = (scheme: 'light' | 'dark') => IMAGES[`${input.page}-${input.locale}-${scheme}`].path;
+  return html`<figure>
+    <picture>
+      <source srcset=${image('dark')} media="(prefers-color-scheme: dark)" />
+      <img
+        class="block h-auto w-full border"
+        src=${image('light')}
+        width="1460"
+        height=${input.height}
+        loading="lazy"
+        decoding="async"
+        alt=${input.copy.screenshotAlt}
+      />
+    </picture>
+    <figcaption class="text-muted-foreground mt-3 text-sm">${input.copy.screenshotCaption}</figcaption>
+  </figure>`;
+}
 
 function pageHead(copy: IntroductionCopy, locale: Locale, page: URL) {
   const absolute = (path: string) => new URL(path, page.origin).href;
@@ -62,26 +97,24 @@ function pageHead(copy: IntroductionCopy, locale: Locale, page: URL) {
 }
 
 function questions(copy: IntroductionCopy) {
-  return html`<section class=${SECTION_CLASS} aria-labelledby="faq-heading">
-    <div class=${SPLIT_CLASS}>
-      <h2 class="text-3xl font-semibold tracking-tight" id="faq-heading">${copy.faq.heading}</h2>
-      <div class="divide-y border-b">
-        ${copy.faq.items.map(
-          (item) =>
-            html`<details class="group">
-              <summary
-                class="w-full list-none justify-between gap-4 py-4 font-medium lg:group-first:pt-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                ${item.title}
-                <span
-                  class="intro-disclosure text-muted-foreground group-open:rotate-45 motion-safe:transition-transform"
-                  aria-hidden="true"
-                ></span>
-              </summary>
-              <p class="text-muted-foreground max-w-2xl pb-5 text-sm leading-relaxed">${item.text}</p>
-            </details>`,
-        )}
-      </div>
+  return html`<section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="faq-heading">
+    ${sectionHead(html`<h2 class="text-3xl font-semibold tracking-tight" id="faq-heading">${copy.faq.heading}</h2>`)}
+    <div class="divide-y border-b">
+      ${copy.faq.items.map(
+        (item) =>
+          html`<details class="group">
+            <summary
+              class="w-full list-none justify-between gap-4 py-4 font-medium lg:group-first:pt-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              ${item.title}
+              <span
+                class="intro-disclosure text-muted-foreground group-open:rotate-45 motion-safe:transition-transform"
+                aria-hidden="true"
+              ></span>
+            </summary>
+            <p class="text-muted-foreground max-w-2xl pb-5 text-sm leading-relaxed">${item.text}</p>
+          </details>`,
+      )}
     </div>
   </section>`;
 }
@@ -138,105 +171,126 @@ export function renderIntroduction(input: {
             accountMenu: dashboardAccountMenu(input.locale, input.account, links.scoreboard, { dashboard: true }),
             requestURL: input.requestURL,
           })}
-          <main class="mx-auto max-w-5xl px-4 pt-14 pb-24 [word-break:auto-phrase] sm:pt-20" id="main">
-            <h1 class="text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">${copy.heading}</h1>
-            <p class="mt-6 max-w-2xl text-lg text-pretty">${copy.lead}</p>
-            <div class="mt-8">${actions}</div>
-            <p class="text-muted-foreground mt-3 text-sm">${copy.cost}</p>
-
-            <section class=${SECTION_CLASS} aria-labelledby="play-heading">
-              ${serviceIntroduction({ id: 'play', name: 'Play', href: links.play, ...copy.services.play })}
-              <figure class="mt-10">
-                <img
-                  class="block h-auto w-full max-sm:-mx-4 max-sm:w-screen max-sm:max-w-none"
-                  src=${IMAGES.play960.path}
-                  srcset=${`${IMAGES.play960.path} 960w, ${IMAGES.play1920.path} 1920w`}
-                  sizes="(min-width: 64rem) 62rem, 100vw"
-                  width="1920"
-                  height="1080"
-                  decoding="async"
-                  alt=${copy.services.play.screenshotAlt}
-                />
-                <figcaption class="text-muted-foreground mt-3 text-sm">
-                  ${copy.services.play.screenshotCaption}
+          <main class="[word-break:auto-phrase]" id="main">
+            <div class="intro-stage">
+              <div class=${COLUMN_CLASS}>
+                <div class="relative">
+                  ${introductionLanes('notes')}
+                  <div class=${`relative pt-14 pb-32 md:pt-20 md:pb-16 ${BESIDE_LANES_CLASS}`}>
+                    <h1 class="text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+                      ${copy.heading}
+                    </h1>
+                    <p class="mt-6 max-w-2xl text-lg text-pretty">${copy.lead}</p>
+                    <div class="mt-8">${actions}</div>
+                    <p class="text-muted-foreground mt-3 text-sm">${copy.cost}</p>
+                  </div>
+                </div>
+              </div>
+              <figure class="bg-[#010000]">
+                <div class="intro-screen">
+                  <div class=${COLUMN_CLASS}>
+                    <img
+                      src=${IMAGES.play960.path}
+                      srcset=${`${IMAGES.play960.path} 960w, ${IMAGES.play1920.path} 1920w`}
+                      sizes="(min-width: 64rem) 65.3rem, (min-width: 48rem) 102vw, 212vw"
+                      width="1920"
+                      height="1080"
+                      decoding="async"
+                      fetchpriority="high"
+                      alt=${copy.services.play.screenshotAlt}
+                    />
+                  </div>
+                </div>
+                <figcaption class=${`${COLUMN_CLASS} pt-3 pb-6`}>
+                  <p class=${`text-muted-foreground text-sm ${BESIDE_LANES_CLASS}`}>
+                    ${copy.services.play.screenshotCaption}
+                  </p>
                 </figcaption>
               </figure>
-              <dl class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-                ${copy.services.play.items.map(
-                  (item) =>
-                    html`<div>
-                      <dt class="font-medium">${item.title}</dt>
-                      <dd class="text-muted-foreground mt-1 text-sm leading-relaxed">${item.text}</dd>
-                    </div>`,
-                )}
-              </dl>
-            </section>
+            </div>
 
-            <section class=${SECTION_CLASS} aria-labelledby="scoreboard-heading">
-              <div class=${SPLIT_CLASS}>
-                ${serviceIntroduction({
+            <div class=${COLUMN_CLASS}>
+              <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="play-heading">
+                ${serviceHead({ id: 'play', name: 'Play', href: links.play, ...copy.services.play })}
+                <dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:pt-1.5">
+                  ${copy.services.play.items.map(
+                    (item) =>
+                      html`<div>
+                        <dt class="font-medium">${item.title}</dt>
+                        <dd class="text-muted-foreground mt-1 text-sm leading-relaxed">${item.text}</dd>
+                      </div>`,
+                  )}
+                </dl>
+              </section>
+
+              <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="scoreboard-heading">
+                ${serviceHead({
                   id: 'scoreboard',
                   name: 'Scoreboard',
                   href: links.scoreboard,
                   ...copy.services.scoreboard,
                 })}
-                <dl class="divide-y border-b">
-                  ${copy.services.scoreboard.items.map(
-                    (item) =>
-                      html`<div class="grid gap-x-6 gap-y-1 py-4 lg:first:pt-1.5 sm:grid-cols-[12rem_1fr]">
-                        <dt class="font-medium">${item.title}</dt>
-                        <dd class="text-muted-foreground text-sm leading-6">${item.text}</dd>
-                      </div>`,
-                  )}
-                </dl>
-              </div>
-            </section>
+                <div class="lg:pt-1.5">
+                  ${pageScreenshot({ page: 'scoreboard', locale: input.locale, height: 820, copy: copy.services.scoreboard })}
+                  <dl class="mt-6 divide-y border-y">
+                    ${copy.services.scoreboard.items.map(
+                      (item) =>
+                        html`<div class="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[12rem_1fr]">
+                          <dt class="font-medium">${item.title}</dt>
+                          <dd class="text-muted-foreground text-sm leading-6">${item.text}</dd>
+                        </div>`,
+                    )}
+                  </dl>
+                </div>
+              </section>
 
-            <section class=${SECTION_CLASS} aria-labelledby="registry-heading">
-              <div class=${SPLIT_CLASS}>
-                ${serviceIntroduction({
-                  id: 'registry',
-                  name: 'Registry',
-                  href: links.registry,
-                  ...copy.services.registry,
-                })}
+              <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="registry-heading">
+                ${serviceHead({ id: 'registry', name: 'Registry', href: links.registry, ...copy.services.registry })}
                 <div>
-                  <ol class="grid gap-8 lg:pt-1.5">
+                  <ol class="mb-10 grid gap-x-8 gap-y-6 sm:grid-cols-3 lg:pt-1.5">
                     ${copy.services.registry.items.map(
                       (item, index) =>
-                        html`<li class="grid grid-cols-[1.5rem_1fr] gap-x-4">
-                          <span class="text-muted-foreground font-medium" aria-hidden="true">${index + 1}</span>
-                          <div>
-                            <h3 class="font-medium">${item.title}</h3>
-                            <p class="text-muted-foreground mt-1 text-sm leading-relaxed">${item.text}</p>
-                          </div>
+                        html`<li>
+                          <h3 class="font-medium">
+                            <span class="text-muted-foreground me-2" aria-hidden="true">${index + 1}</span>${item.title}
+                          </h3>
+                          <p class="text-muted-foreground mt-1 text-sm leading-relaxed">${item.text}</p>
                         </li>`,
                     )}
                   </ol>
-                  <p class="mt-8 border-t pt-6 text-sm leading-relaxed">${copy.services.registry.also}</p>
+                  ${pageScreenshot({ page: 'registry', locale: input.locale, height: 1322, copy: copy.services.registry })}
+                  <p class="mt-6 border-t pt-6 text-sm leading-relaxed">${copy.services.registry.also}</p>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <section class=${`${SECTION_CLASS} grid gap-10 md:grid-cols-2 md:gap-16`}>
               ${copy.common.map(
                 (item, index) =>
-                  html`<div>
-                    <h2 class="text-xl font-semibold tracking-tight">${item.title}</h2>
-                    <p class="text-muted-foreground mt-3 leading-relaxed">${item.text}</p>
-                    ${index === 1 ? html`<p class="mt-3"><a class="underline underline-offset-4" href=${SOURCE_URL}>${copy.sourceLink}</a></p>` : nothing}
-                  </div>`,
+                  html`<section
+                    class=${`${SECTION_CLASS} ${index === 0 ? SECTION_SPACE_CLASS : 'mt-12 sm:mt-14'} gap-3`}
+                  >
+                    ${sectionHead(html`<h2 class="text-xl font-semibold tracking-tight">${item.title}</h2>`)}
+                    <div class="max-w-2xl leading-relaxed lg:pt-0.5">
+                      <p>${item.text}</p>
+                      ${index === 1 ? html`<p class="mt-3"><a class="underline underline-offset-4" href=${SOURCE_URL}>${copy.sourceLink}</a></p>` : nothing}
+                    </div>
+                  </section>`,
               )}
-            </section>
+              ${questions(copy)}
+            </div>
 
-            ${questions(copy)}
-
-            <section class=${SECTION_CLASS} aria-labelledby="start-heading">
-              <h2 class="text-3xl font-semibold tracking-tight text-balance" id="start-heading">
-                ${copy.closing.heading}
-              </h2>
-              <p class="mt-3 mb-8 max-w-xl text-lg">${copy.closing.text}</p>
-              ${actions}
+            <section class=${`intro-stage ${SECTION_SPACE_CLASS}`} aria-labelledby="start-heading">
+              <div class=${COLUMN_CLASS}>
+                <div class="relative">
+                  ${introductionLanes('empty')}
+                  <div class=${`relative pt-14 pb-32 md:py-24 ${BESIDE_LANES_CLASS}`}>
+                    <h2 class="text-3xl font-semibold tracking-tight text-balance" id="start-heading">
+                      ${copy.closing.heading}
+                    </h2>
+                    <p class="mt-3 mb-8 max-w-xl text-lg">${copy.closing.text}</p>
+                    ${actions}
+                  </div>
+                </div>
+              </div>
             </section>
           </main>
           ${serviceFooterTemplate({
