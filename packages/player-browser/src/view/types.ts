@@ -353,6 +353,8 @@ export type PlayViewEvent =
       readonly side: PlaySide;
       readonly channel?: string;
       readonly deltaMs?: number;
+      /** The POOR is an empty one: a press on `channel` that judged no note. */
+      readonly emptyPoor?: true;
       /** The running combo after the judgment. */
       readonly combo?: number;
       readonly atMs: number;

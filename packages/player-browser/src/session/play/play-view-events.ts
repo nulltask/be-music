@@ -32,6 +32,7 @@ export function playViewEventFromMoment(event: PlayMoment): PlayViewEvent | unde
         side: event.side,
         ...(event.channel !== undefined ? { channel: event.channel } : {}),
         ...(event.deltaMs !== undefined ? { deltaMs: event.deltaMs } : {}),
+        ...(event.emptyPoor === true ? { emptyPoor: true } : {}),
         combo: event.combo,
         atMs: event.at,
       };

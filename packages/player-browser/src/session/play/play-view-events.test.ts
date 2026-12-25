@@ -35,6 +35,12 @@ describe('playViewEventFromMoment', () => {
       combo: 0,
       atMs: 50,
     });
+    const emptyPoor = { judge: 'POOR', side: '2P', channel: '21', emptyPoor: true, combo: 3 } as const;
+    expect(playViewEventFromMoment({ kind: 'judge', ...emptyPoor, at: 50 })).toEqual({
+      kind: 'judge',
+      ...emptyPoor,
+      atMs: 50,
+    });
     expect(playViewEventFromMoment({ kind: 'judge', side: '1P', at: 50, judge: 'READY', combo: 0 })).toBeUndefined();
   });
 
