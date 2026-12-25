@@ -19,7 +19,14 @@ Use these Be-Music presentation rules where native behavior is unspecified:
 - Negative-BPM reversal freezes selection and miss state at its reversal time and ignores later judgment inputs.
 - Without a practice-range override, the final executable text cue keeps the chart open until at least one chart second after its selection, including a final clear. This lets hosts present cues after the last note.
 
-Browser native, Canvas, LR2 and beatoraja views share a pointer-transparent overlay, with literal text rather than HTML. It wraps within 90% of the stage width and fits within 30% of its height. The terminal uses a reserved, width-clipped `TEXT` row; line breaks and terminal controls cannot alter its screen layout. These placements are Be-Music UI policy, not native-player layout parity.
+Browser native, Canvas, LR2 and beatoraja views show the text as a caption inside the skin's BGA frame, along its lower edge. Neither the chart formats nor the LR2 and beatoraja skin formats name a place for it. Skins set the BGA frame aside for the chart's own presentation, so a caption there keeps off the lanes, judgment, combo, score and title.
+
+- The caption is centred, wraps at the frame's width and grows upward from a fixed lower edge. It keeps to the lower half of the frame by shrinking its text to 80% at most; a longer text or a smaller frame uses the whole height. The gap under it clears the label a built-in monitor shows without a BGA.
+- Of several BGA frames, one the lanes do not cross comes first, then the largest, then the first authored. Where the lanes cross the only frame, such as a full-screen BGA, the caption takes its widest part beside them.
+- On LR2 and beatoraja skins the caption keeps clear of the texts, numbers and graphs the skin draws over its BGA. It stands above one that crosses the lower edge, and narrows for one at the side. The view reads them when a text appears, so a moving readout does not move the caption.
+- Without a frame, as in the landscape touch layout or on a skin that hides its BGA, the caption stands on the judgement line in the widest space beside the lanes. If the lanes fill the stage, it goes over their top.
+
+The frame is where the skin shows a BGA, so the caption stays there when the chart has none. One pure layout (`view/shared/chart-text-layout.ts`) gives the Canvas and DOM views the same lines at the same place. The overlay is pointer-transparent and shows literal text rather than HTML. The terminal uses a reserved, width-clipped `TEXT` row; line breaks and terminal controls cannot alter its screen layout. These placements are Be-Music UI policy, not native-player layout parity.
 
 ## Consequences
 

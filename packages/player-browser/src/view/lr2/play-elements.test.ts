@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { Texture } from 'pixi.js';
 import { loadLR2SkinFromSourceFiles } from '@be-music/skin-lr2';
-import { resolveLR2MeasureLines, type LR2PlayElementsContext } from './play-elements.ts';
+import { collectLR2BGAReadouts, resolveLR2MeasureLines, type LR2PlayElementsContext } from './play-elements.ts';
 
 function context(op = 0): LR2PlayElementsContext {
   const csv = [
@@ -26,5 +26,51 @@ describe('LR2 measure-line geometry', () => {
   });
   it('does not draw a line whose destination condition is inactive', () => {
     expect(resolveLR2MeasureLines(context(162))).toEqual([]);
+  });
+});
+
+describe('collectLR2BGAReadouts', () => {
+  function readouts(lines: string[], ops: number[] = []) {
+    const csv = ['#IMAGE,sheet.png', ...lines].join('\n');
+    const skin = loadLR2SkinFromSourceFiles(new Map([['skin/main.csv', new TextEncoder().encode(csv)]]))!;
+    return collectLR2BGAReadouts({
+      skin,
+      timers: { isActive: (timer: number) => timer === 0, elapsed: () => 1000 },
+      lr2State: {
+        ops: new Set(ops),
+        number: (num: number) => (num === 101 ? 46 : undefined),
+        text: (st: number) => (st === 10 ? 'Title' : ''),
+      },
+    } as unknown as LR2PlayElementsContext);
+  }
+
+  it('takes the whole field of a number and the aligned width of a text', () => {
+    expect(
+      readouts([
+        '#SRC_NUMBER,0,0,0,0,100,10,10,1,0,0,101,0,4',
+        '#DST_NUMBER,0,0,300,200,12,16,0,255,255,255,255,1,0,0,0,0,0,0,0,0',
+        '#SRC_TEXT,0,0,10,1,0',
+        '#DST_TEXT,0,0,400,40,200,24,0,255,255,255,255,1,0,0,0,0,0,0,0,0',
+      ]),
+    ).toEqual([
+      { x: 300, y: 200, w: 48, h: 16 },
+      { x: 300, y: 40, w: 200, h: 24 },
+    ]);
+  });
+
+  it('leaves out what the skin does not show: no value, an op or timer that is off, and a faded-out text', () => {
+    expect(
+      readouts([
+        '#SRC_NUMBER,0,0,0,0,100,10,10,1,0,0,102,0,4',
+        '#DST_NUMBER,0,0,300,200,12,16,0,255,255,255,255,1,0,0,0,0,0,0,0,0',
+        '#SRC_NUMBER,0,0,0,0,100,10,10,1,0,0,101,0,4',
+        '#DST_NUMBER,0,0,300,200,12,16,0,255,255,255,255,1,0,0,0,0,0,39,0,0',
+        '#SRC_NUMBER,0,0,0,0,100,10,10,1,0,0,101,0,4',
+        '#DST_NUMBER,0,0,300,200,12,16,0,255,255,255,255,1,0,0,0,0,40,0,0,0',
+        '#SRC_TEXT,0,0,10,1,0',
+        '#DST_TEXT,0,0,400,40,200,24,0,255,255,255,255,1,0,0,0,500,0,0,0,0',
+        '#DST_TEXT,0,500,400,40,200,24,0,0,255,255,255,1,0,0,0,500,0,0,0,0',
+      ]),
+    ).toEqual([]);
   });
 });

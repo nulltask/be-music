@@ -646,7 +646,16 @@ export class BeatorajaPlayView implements PlayView {
       host.app.renderer.resolution,
     );
     this.chartText.attachCanvas(stage.canvas);
-    this.chartText.show(frame.chartText ?? '', stage, host.app.screen, stage.canvas.alpha);
+    this.chartText.show({
+      text: frame.chartText ?? '',
+      stage: { width: stage.width, height: stage.height },
+      screen: host.app.screen,
+      opacity: stage.canvas.alpha,
+      resolution: host.app.renderer.resolution,
+      lanes: overlayLanes,
+      frames: () => stage.getBGAFrames(),
+      obstacles: () => stage.getBGAReadouts(),
+    });
     // LR2's EARTHQUAKE sways the whole play screen.
     const quake = resolveLR2Earthquake(
       resolveLR2ManiaVisual(frame.playOptions),

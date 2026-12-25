@@ -44,7 +44,15 @@ import { PlayLayers } from '../shared/play-layers.ts';
 import type { PlayChrome, PlayfieldRuntime } from '../shared/playfield/context.ts';
 import { uploadTextures } from '../shared/texture-upload.ts';
 import { playfieldTouchLanes, TouchLaneInput } from '../shared/touch-lane-input.ts';
-import type { IntentSink, PlayFrame, PlayIntent, PlayView, PlayViewTiming, PlayfieldSkin } from '../types.ts';
+import type {
+  IntentSink,
+  PlayFrame,
+  PlayfieldBGATarget,
+  PlayIntent,
+  PlayView,
+  PlayViewTiming,
+  PlayfieldSkin,
+} from '../types.ts';
 import {
   collectBGATargets,
   firstBGAVideoSize,
@@ -304,7 +312,19 @@ export class BuiltInPlayView
       resolveBuiltInBPMChangeWarningStyle(this.kit.skin.id),
       this.app.renderer.resolution,
     );
-    this.chartText.show(frame.chartText ?? '', this.playfieldSkin.stage, this.app.screen, this.designRoot.alpha);
+    this.chartText.show({
+      text: frame.chartText ?? '',
+      stage: this.playfieldSkin.stage,
+      screen: this.app.screen,
+      opacity: this.designRoot.alpha,
+      resolution: this.app.renderer.resolution,
+      lanes: overlayLanes,
+      frames: () => {
+        const frames: PlayfieldBGATarget[] = [];
+        this.playfieldSkin.bgaTargets(frames);
+        return frames;
+      },
+    });
     // LR2's EARTHQUAKE sways the whole play screen.
     const quake = resolveLR2Earthquake(
       resolveLR2ManiaVisual(frame.playOptions),
