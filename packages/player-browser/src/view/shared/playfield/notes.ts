@@ -31,6 +31,7 @@ import {
 import { PIXELS_PER_BEAT } from '../../../stage/design.ts';
 import { isScratch, resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../judge-area.ts';
+import { resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
 import { renderDefaultNote } from './default-playfield.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
@@ -296,14 +297,13 @@ function renderInvisibleNotes(
         sprite.height = cell.height;
         continue;
       }
+      const laneIndex = resolveLR2LaneIndex(invisible.channel, ctx.play.chartPlayVariant);
+      const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
       if (ctx.skinBinding?.drawsInvisibleNotes) {
         ctx.skinBinding.addInvisibleNote({
           ...(alpha !== 1 ? { alpha } : {}),
-          kind: resolveBeMusicLaneKind(
-            invisible.channel,
-            resolveLR2LaneIndex(invisible.channel, ctx.play.chartPlayVariant),
-            ctx.play.chartPlayVariant,
-          ),
+          ...(button !== undefined ? { button } : {}),
+          kind: resolveBeMusicLaneKind(invisible.channel, laneIndex, ctx.play.chartPlayVariant),
           x: lane.x,
           w: lane.w,
           y,
@@ -312,7 +312,9 @@ function renderInvisibleNotes(
       }
       const graphic = ctx.noteLayerPool.acquireGraphics();
       graphic.label = drawLabel(ctx, 'invisible-note-fallback', invisible.channel);
-      graphic.rect(lane.x + 2, y - 4, Math.max(4, lane.w - 4), 4).fill({ color: 0x33dd66, alpha: 0.7 * alpha });
+      // A Be-Music Skin centres its 9 KEY notes on the judgement position, so a mark beside them is centred too.
+      const markY = ctx.skinBinding && button !== undefined ? y + 2 : y;
+      graphic.rect(lane.x + 2, markY - 4, Math.max(4, lane.w - 4), 4).fill({ color: 0x33dd66, alpha: 0.7 * alpha });
     }
   }
 }
@@ -651,8 +653,10 @@ function renderSingleNote(
   const kind = resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant);
   const binding = ctx.skinBinding;
   if (binding) {
+    const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
     binding.addNote({
       kind,
+      ...(button !== undefined ? { button } : {}),
       x: lane.x - (size?.w ?? 0) / 2,
       w: Math.max(0, lane.w + (size?.w ?? 0)),
       y,
