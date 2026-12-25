@@ -8,7 +8,7 @@ The top page (`/`) introduces Be-Music and its services to everyone, signed in o
 
 The Worker has no static assets: `build:client` writes the images of `assets/` and the app icon into `src/images.generated.ts`, and the Worker serves each at a path named after its content hash. The screenshot of Play is its Synesthesia skin with a demo chart on auto play. To replace it, write `play-1920.webp` (1920 × 1080) and `play-960.webp` (960 × 540).
 
-The pictures of the Scoreboard and the Registry are their own pages with demo data, 730 pixels wide at twice the resolution. Each has a file for every language and colour scheme, such as `scoreboard-ja-dark.webp`.
+The pictures of the Scoreboard and the Registry are their own pages with demo data, 730 pixels wide at twice the resolution. Each has a file for every language and colour scheme, such as `scoreboard-ja-dark.webp`. The preview on the Registry's page is playing with its playback controls showing; they hide three seconds after the last input.
 
 The Dashboard page (`/dashboard`) links each service. Its Scoreboard and Registry cards show the signed-in account's summary of each, which the page's script (`/assets/dashboard.js`) reads from the service in the browser; the page works without them ([ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.md)).
 
