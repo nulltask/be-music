@@ -23,6 +23,7 @@ export * from './library/folder-lamps.ts';
 export * from './library/categories.ts';
 export * from './library/near-goals.ts';
 export * from './library/key-mode.ts';
+export * from './library/listed-chart.ts';
 
 export * from './browse/list-options.ts';
 export * from './browse/filter.ts';

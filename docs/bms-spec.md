@@ -331,8 +331,9 @@ Be-Music uses nanasigroove 1.552 as its compatibility reference for legacy `774:
 
 KaleidBeat adds its own commands to BMS, in `.bmc` files, and a dialect for synthesized charts, `.bmd`. Be-Music reads both, keeps every command in `bms`, and writes it back.
 
-- Played: `#CNOBJ`, `#HCNOBJ`, `#HLNOBJ` and `#LNMODE 4` (HLN); potion notes (`Fx` / `Gx`); dummy objects (`Hx`–`Ox`); `ST` bar lines; the FREE ZONE objects `SF`–`SI`; the `#OPTION` words `CONSTANT`, `FORECAST`, `DISPLAYINVISIBLE` and `STRICTMINE`; the `.bmd` sound definitions, synthesized with the chart's `#SOUNDFONT` or the default SoundFont; `#MAKER`, shown as the sub-artist when `#SUBARTIST` is absent.
-- Kept and not executed: `#CONDITIONAL` blocks (only the first `#DEFAULT` block plays), the chart's own loading images and system sounds, `#SONGSOUNDMODE`, `#BGAOVERFLOW` and `#TARGETHASH`.
+- Played: `#CNOBJ`, `#HCNOBJ`, `#HLNOBJ` and `#LNMODE 4` (HLN); potion notes (`Fx` / `Gx`); dummy objects (`Hx`–`Ox`); `ST` bar lines; the FREE ZONE objects `SF`–`SI`; the `#OPTION` words `CONSTANT`, `FORECAST`, `DISPLAYINVISIBLE` and `STRICTMINE`; the `.bmd` sound definitions, synthesized with the chart's `#SOUNDFONT` or the default SoundFont; `#MAKER`, shown as the sub-artist when `#SUBARTIST` is absent; `#CONDITIONAL` blocks, whose branch is picked during play; the chart's own loading images and system sounds, with `#SONGSOUNDMODE`; `#BGAOVERFLOW`.
+- A song list counts the notes and the length of a `#CONDITIONAL` block from its first `#DEFAULT` branch, and leaves out a block inside an `#IF` or a `#SWITCH`.
+- Kept and not used: `#TARGETHASH`.
 
 [KaleidBeat extensions](./research/kaleidbeat-extensions.md) lists each command with its source, the choices Be-Music made and the open questions.
 

@@ -1,3 +1,4 @@
+import { parseChart } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { BeatorajaSkinEntry } from '@be-music/skin-beatoraja';
 import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
@@ -167,6 +168,18 @@ describe('FamilyKits.resolvePlayKit', () => {
       kit: { family: 'lr2', skin: play7, invisibleNoteSkin: play9 },
     });
     expect(beatoraja.loadBeatorajaPlayKit).not.toHaveBeenCalled();
+  });
+
+  test("without a decide screen's draws, a lane used only in a #CONDITIONAL default counts", async () => {
+    const play7 = skin('play7');
+    const { kits } = fakes({ playSkins: { '5': skin('play5'), '7': play7 } });
+    const json = parseChart(
+      '#00111:01\n#CONDITIONAL 2\n#WHEN MISS>=1\n#00211:01\n#DEFAULT\n#00218:01\n#ENDCONDITIONAL',
+      'bms',
+    );
+    expect(await kits.resolvePlayKit({ ...chart(), chart: json }, {})).toEqual({
+      kit: { family: 'lr2', skin: play7 },
+    });
   });
 
   test("a course stage and a NONSTOP run play on the LR2 skin parsed again with the course's ops", async () => {

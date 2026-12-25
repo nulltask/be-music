@@ -11,7 +11,7 @@ import {
   computeBeatorajaChartNoteDistribution,
   type BeatorajaChartNoteDistribution,
 } from '../../../chart/beatoraja/note-distribution.ts';
-import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
+import { resolveListedChart, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
 import { logger } from '../../../logger.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../../media/textures.ts';
 import type { BeatorajaChartImages } from '../../../skin/beatoraja/chart-images.ts';
@@ -127,7 +127,7 @@ export class BeatorajaSelectChartImages {
   private analysisFor(chartEntry: LibraryChart): BeatorajaChartNoteDistribution {
     const cached = this.chartAnalysisCache.get(chartEntry.id);
     if (cached !== undefined) return cached;
-    const result = computeBeatorajaChartNoteDistribution(chartEntry.chart);
+    const result = computeBeatorajaChartNoteDistribution(resolveListedChart(chartEntry.chart));
     this.chartAnalysisCache.set(chartEntry.id, result);
     return result;
   }

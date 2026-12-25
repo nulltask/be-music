@@ -35,6 +35,20 @@ describe('resolveChartBPMRange', () => {
     expect(resolveChartBPMRange(chart)).toEqual({ min: 30, max: 150 });
   });
 
+  test('reads the #DEFAULT branch of a #CONDITIONAL block', () => {
+    const chart = bms([
+      '#BPM 150',
+      '#CONDITIONAL 1',
+      '#WHEN MISS>=1',
+      '#00103:FF',
+      '#DEFAULT',
+      '#00103:3C',
+      '#ENDCONDITIONAL',
+      '#00211:01',
+    ]);
+    expect(resolveChartBPMRange(chart)).toEqual({ min: 60, max: 150 });
+  });
+
   test('reads bmson bpm_events', () => {
     const chart = parseChart(
       JSON.stringify({

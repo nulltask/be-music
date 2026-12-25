@@ -9,6 +9,7 @@ import {
   PASSTHROUGH_RECIPE,
   planBundles,
   planBundlesBeforeReplaced,
+  selectionStats,
   type ManifestInput,
 } from './manifest.ts';
 
@@ -80,6 +81,26 @@ const input = (rights: Partial<ManifestInput['rights']>): ManifestInput => ({
     ['song/a.bms', id(5)],
     ['song/b.bms', id(6)],
   ]),
+});
+
+describe('selectionStats', () => {
+  const stats = { bpmMin: 150, bpmMax: 150, notes: 4, durationSeconds: 2.4 };
+
+  test('names the algorithm the scan counted the notes with', () => {
+    const counted = { ...stats, noteCountAlgorithm: 'be-music-unconditional-v1' };
+    expect(selectionStats({ bpm: 150, stats: counted }).noteCount).toEqual({
+      value: 4,
+      algorithm: 'be-music-unconditional-v1',
+    });
+  });
+
+  test('a report made before the scan recorded one counted without #CONDITIONAL blocks', () => {
+    expect(selectionStats({ bpm: 150, stats })).toEqual({
+      bpm: { initial: 150, min: 150, max: 150 },
+      durationMs: 2400,
+      noteCount: { value: 4, algorithm: 'be-music-unconditional-v0' },
+    });
+  });
 });
 
 describe('buildManifest', () => {

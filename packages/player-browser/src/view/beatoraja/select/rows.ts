@@ -22,7 +22,12 @@ import {
 import { joinBeatorajaText } from '@be-music/skin-beatoraja/scene';
 import { resolveLR2ChartFeatures } from '@be-music/skin-lr2/state';
 import { type Container, type FederatedPointerEvent, Sprite, Text, Texture } from 'pixi.js';
-import { canStartCourse, resolveLibraryChartDifficultyValue, type LibraryEntry } from '@be-music/player-scene-model';
+import {
+  canStartCourse,
+  resolveLibraryChartDifficultyValue,
+  resolveListedChart,
+  type LibraryEntry,
+} from '@be-music/player-scene-model';
 import type { BeatorajaFontCache } from '../../../skin/beatoraja/fonts.ts';
 import { createCroppedBeatorajaTexture } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaSceneKit } from '../../../skin/beatoraja/scene-kit.ts';
@@ -978,7 +983,7 @@ export class BeatorajaSelectRows {
     // doesn't expose it (it's not in the LR2 dst_option op gate set the LR2 helper was
     // built against). BMS landmine channels are `D1..D9` (1P) and `E1..E9` (2P).
     if (id.includes('mine') || id.includes('landmine')) {
-      return entry.chart.chart.events.some((event) => /^[de][1-9a-z]$/iu.test(event.channel));
+      return resolveListedChart(entry.chart.chart).events.some((event) => /^[de][1-9a-z]$/iu.test(event.channel));
     }
     return false;
   }

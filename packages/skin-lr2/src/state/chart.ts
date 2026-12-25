@@ -2,6 +2,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import {
   resolveLibraryChartDifficultyValue,
   resolveLibraryChartKeyMode,
+  resolveListedChart,
   type KeyMode,
   type LibraryChart,
 } from '@be-music/player-scene-model';
@@ -22,18 +23,19 @@ export interface LR2ChartFeatures {
 const FEATURES_BY_CHART = new WeakMap<BeMusicJSON, LR2ChartFeatures>();
 
 /**
- * The features of a chart LR2's chart ops report, read off its objects and control flow. Kept per chart, since a select
- * screen asks again on every frame.
+ * The features of a chart LR2's chart ops report, read off its objects as a list shows them (`resolveListedChart`) and
+ * off its own control flow. Kept per chart, since a select screen asks again on every frame.
  */
 export function resolveLR2ChartFeatures(chart: BeMusicJSON): LR2ChartFeatures {
   const cached = FEATURES_BY_CHART.get(chart);
   if (cached !== undefined) return cached;
+  const listed = resolveListedChart(chart);
   const features: LR2ChartFeatures = {
-    bga: chart.events.some((event) => /^(04|06|07|0a)$/iu.test(event.channel)),
+    bga: listed.events.some((event) => /^(04|06|07|0a)$/iu.test(event.channel)),
     longNote:
-      (chart.bms.lnObjs?.length ?? 0) > 0 ||
-      chart.events.some((event) => event.channel.startsWith('5') || event.channel.startsWith('6')),
-    bpmChange: chart.events.some((event) => event.channel === '03' || event.channel === '08'),
+      (listed.bms.lnObjs?.length ?? 0) > 0 ||
+      listed.events.some((event) => event.channel.startsWith('5') || event.channel.startsWith('6')),
+    bpmChange: listed.events.some((event) => event.channel === '03' || event.channel === '08'),
     random: chart.bms.controlFlow.some(
       (entry) => entry.kind === 'directive' && (entry.command === 'RANDOM' || entry.command === 'SETRANDOM'),
     ),
