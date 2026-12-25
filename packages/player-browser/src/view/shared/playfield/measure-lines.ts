@@ -7,7 +7,6 @@ import { drawLabel } from '../../../stage/draw-label.ts';
  * Be-Music Skin, or as a thin bar across each run of adjacent lanes.
  */
 
-import { resolveChart } from '@be-music/chart-model';
 import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
 import {
   isDrawnAtTime,
@@ -19,19 +18,12 @@ import { resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { PlayfieldContext } from './context.ts';
 import { resolveSideLaneRuns, type SideLaneRun } from './measure-line-runs.ts';
 
-function resolveMeasureBeats(ctx: PlayfieldContext): number[] {
-  const chartEntry = ctx.play.chart;
-  if (!chartEntry) {
-    return [];
-  }
-  if (ctx.measureBeatCache.chartId === chartEntry.id) {
-    return ctx.measureBeatCache.beats;
-  }
-  // The resolved chart's bar lines: one per measure start up to the last measure, using the chosen `#RANDOM` branch's
-  // `#xxx02` lengths, and none when a bmson chart opts out with `lines: []`.
-  const beats = [...(ctx.play.resolvedPlayChart ?? resolveChart(chartEntry.chart)).barLines];
-  ctx.measureBeatCache = { chartId: chartEntry.id, beats };
-  return beats;
+/**
+ * The bar lines of the path in play: one per measure start up to the last measure, using the `#xxx02` lengths of the
+ * `#RANDOM` and `#CONDITIONAL` branches chosen, and none when a bmson chart opts out with `lines: []`.
+ */
+function resolveMeasureBeats(ctx: PlayfieldContext): readonly number[] {
+  return (ctx.play.activePlayChart ?? ctx.play.resolvedPlayChart)?.barLines ?? [];
 }
 
 /**

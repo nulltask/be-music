@@ -95,6 +95,11 @@ export class PlaySessionState extends PlayPresentation {
    * keyframes, bar lines and BGA cues are what this scene and the engine play.
    */
   resolvedPlayChart: ResolvedChart | undefined;
+  /**
+   * The chart on the path its `#CONDITIONAL` blocks have picked so far, once the engine reports one: where the bar
+   * lines and tempo differ from {@link resolvedPlayChart}, the play follows this.
+   */
+  activePlayChart: ResolvedChart | undefined;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at, taken as the chart starts (`ChartConstantLatch`). */
   readonly chartConstant = new ChartConstantLatch();
   /** The `#RANDOM` / `#SWITCH` draws {@link resolvedChart} was resolved with; handed to the engine with it. */

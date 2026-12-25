@@ -678,7 +678,7 @@ export class BeatorajaPlayView implements PlayView {
     this.bpmChangeWarning.attachCanvas(stage.canvas);
     this.bpmChangeWarning.show({
       enabled: frame.playOptions.bpmChangeWarning || chartDeclaredOptions(play.resolvedChart).forecast,
-      timing: play.resolvedPlayChart?.timing,
+      timing: (play.activePlayChart ?? play.resolvedPlayChart)?.timing,
       seconds: frame.seconds,
       lanes: overlayLanes,
       stage: { width: stage.width, height: stage.height },
