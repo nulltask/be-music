@@ -868,6 +868,8 @@ function applyEngineSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSumm
   ctx.score.total = summary.total;
   if (summary.fullCombo !== undefined) ctx.score.fullCombo = summary.fullCombo;
   else delete ctx.score.fullCombo;
+  if (summary.playedNoteCount !== undefined) ctx.score.playedNoteCount = summary.playedNoteCount;
+  else delete ctx.score.playedNoteCount;
   ctx.score.perfect = summary.perfect;
   ctx.score.great = summary.great;
   ctx.score.good = summary.good;
@@ -948,6 +950,7 @@ function applySecondPlayerSummary(ctx: PlayEngineContext, summary: Readonly<Play
     exScore: summary.exScore,
     score: summary.score,
     ...(summary.fullCombo !== undefined ? { fullCombo: summary.fullCombo } : {}),
+    ...(summary.playedNoteCount !== undefined ? { playedNoteCount: summary.playedNoteCount } : {}),
   };
   if (summary.gauge !== undefined) second.gauge = { ...summary.gauge };
   second.playState = reducePlayState(second.playState, {
