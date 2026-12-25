@@ -1,4 +1,10 @@
-import { hasPressCandidate, type JudgeCoreEffect, type JudgeCoreInput, type JudgeCoreState } from './judge-core.ts';
+import {
+  hasPressCandidate,
+  resolveInputSeconds,
+  type JudgeCoreEffect,
+  type JudgeCoreInput,
+  type JudgeCoreState,
+} from './judge-core.ts';
 import { compareJudgeChannels } from './judge-core-score.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import { endsBackSpinScratch, inputSourceKey, type InputSource } from './input-source.ts';
@@ -74,7 +80,6 @@ export function createKeyStateInference(
   // The chart time of the latest inferred release: a press stamped earlier (a key event drained late) is taken there,
   // so the judge, and the replay, see the inputs in order.
   let releasedThroughSec = Number.NEGATIVE_INFINITY;
-  let releasedThroughMs = Number.NEGATIVE_INFINITY;
   const extend = (hold: InferredHold | undefined, nowSec: number, nowMs: number, graceMs: number): InferredHold => {
     const untilSec = nowSec + graceMs / state.config.judgeMsPerChartSecond;
     const untilMs = nowMs + graceMs;
@@ -118,13 +123,11 @@ export function createKeyStateInference(
         tokens,
         nowSec: hold.untilSec,
         nowMs: hold.untilMs,
-        recordSec: hold.untilSec,
         inferred: true,
         ...(source !== undefined ? { source } : {}),
       });
     }
     releasedThroughSec = Math.max(releasedThroughSec, hold.untilSec);
-    releasedThroughMs = Math.max(releasedThroughMs, hold.untilMs);
     onRelease?.(hold.untilSec, tokens);
   };
 
@@ -140,8 +143,8 @@ export function createKeyStateInference(
 
   return {
     press: (channels, tokens, pressSec, pressMs, source, spin) => {
-      const nowSec = Math.max(pressSec, releasedThroughSec);
-      const nowMs = Math.max(pressMs, releasedThroughMs);
+      const nowSec = Math.max(resolveInputSeconds(state, pressSec), releasedThroughSec);
+      const nowMs = pressMs + (nowSec - pressSec) * state.config.judgeMsPerChartSecond;
       releaseLapsedBefore(nowSec);
       const pressed = new Set<string>();
       for (const channel of channels) {

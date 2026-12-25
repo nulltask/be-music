@@ -7,7 +7,8 @@ import type { RulesetId } from './rulesets.ts';
 /**
  * A live play judges a frame at a time (every 1/60 s from the last key event), while re-judging its replay settles
  * every judgment at its own instant. These plays put several judgments into one frame, or a key event between a
- * deadline and the frame after it, where the order decides the gauge, the combo or the judgment.
+ * deadline and the frame after it, where the order decides the gauge, the combo or the judgment. A key event can also
+ * reach the engine after a frame that ran past its own instant.
  */
 
 function event(measure: number, channel: string, position: [number, number] = [0, 1], value = '01'): BeMusicEvent {
@@ -25,15 +26,21 @@ function chart(events: BeMusicEvent[], edit?: (json: BeMusicJSON) => void): BeMu
   return json;
 }
 
-const hellCharge = (json: BeMusicJSON): void => {
-  json.bms.lnType = 1;
-  json.bms.lnMode = 3;
-};
+type LNMode = 1 | 2 | 3 | 4;
+
+const longNotes =
+  (lnMode: LNMode) =>
+  (json: BeMusicJSON): void => {
+    json.bms.lnType = 1;
+    json.bms.lnMode = lnMode;
+  };
+
+const hellCharge = longNotes(3);
 
 const comparable = ({ judge, maxCombo, exScore, gauge }: ReplayRulesetResult) => ({ judge, maxCombo, exScore, gauge });
 
-/** Plays `script` live and returns the play's result, after checking that re-judging its replay gives the same. */
-async function playLive(json: BeMusicJSON, script: ScriptStep[], ruleset: RulesetId = 'lr2') {
+/** Plays `script` live, checks that re-judging its replay gives the same result, and returns it with the inputs. */
+async function recordLive(json: BeMusicJSON, script: ScriptStep[], ruleset: RulesetId = 'lr2') {
   const observation = await observePlay({
     driver: 'manual',
     chart: json,
@@ -44,7 +51,12 @@ async function playLive(json: BeMusicJSON, script: ScriptStep[], ruleset: Rulese
   expect(observation.outcome).toBe('completed');
   const native = observation.replay!.results!.native!;
   expect(comparable(observation.simulated![ruleset]!)).toEqual(comparable(native));
-  return native;
+  return { native, inputs: observation.replay!.inputs };
+}
+
+/** {@link recordLive}, for the plays whose result is all there is to check. */
+async function playLive(json: BeMusicJSON, script: ScriptStep[], ruleset: RulesetId = 'lr2') {
+  return (await recordLive(json, script, ruleset)).native;
 }
 
 describe('a live play settles its judgments in the order re-judging does', () => {
@@ -100,6 +112,71 @@ describe('a live play settles its judgments in the order re-judging does', () =>
   });
 });
 
+/**
+ * A key event that reaches the engine after a frame ran past its instant is judged and recorded there, or right after
+ * the last timed judgment the frame settled. The events here come 25 ms late, so a frame always lies in between.
+ */
+describe('a key event delivered late', () => {
+  const LATE_MS = 25;
+  const down = (atMs: number, lane: string): ScriptStep => ({ atMs: atMs + LATE_MS, down: [lane], pressedAtMs: atMs });
+  const up = (atMs: number, lane: string): ScriptStep => ({ atMs: atMs + LATE_MS, up: [lane], pressedAtMs: atMs });
+
+  test('keeps its own instant when nothing was settled since', async () => {
+    const { native, inputs } = await recordLive(chart([event(1, '11')]), [down(1000, '11'), up(1060, '11')]);
+    expect(native.judge).toMatchObject({ pgreat: 1, poor: 0 });
+    expect(inputs.map(({ timeUs }) => timeUs)).toEqual([1_000_000, 1_060_000]);
+  });
+
+  test.each([
+    ['lr2', 1890],
+    ['beatoraja', 1870],
+  ] as const)('a release ends a Charge note at its own instant under %s', async (ruleset, releaseMs) => {
+    const json = chart([event(1, '51'), event(2, '51')], longNotes(2));
+    const releasedAt = async (release: ScriptStep) => {
+      const { native, inputs } = await recordLive(json, [{ atMs: 1000, down: ['11'] }, release], ruleset);
+      expect(inputs).toHaveLength(2);
+      return { result: comparable(native), releasedUs: inputs[1]!.timeUs };
+    };
+    const onTime = await releasedAt({ atMs: releaseMs, up: ['11'] });
+    expect(await releasedAt(up(releaseMs, '11'))).toEqual(onTime);
+    // Where the late release is drained, a better window of the tail applies.
+    expect((await releasedAt({ atMs: releaseMs + LATE_MS, up: ['11'] })).result.judge).not.toEqual(onTime.result.judge);
+  });
+
+  test('a press stamped before a miss that already settled comes right after it', async () => {
+    // The tap at 1 s could still be hit at 1.195 s, but the frame past 1.2 s has missed it.
+    const json = chart([event(1, '11'), event(3, '11')]);
+    const onTime = await playLive(json, [...tap(1195, '11', 40), ...tap(3000, '11')]);
+    expect(onTime.judge).toMatchObject({ pgreat: 1, bad: 1, poor: 0 });
+    const { native, inputs } = await recordLive(json, [down(1195, '11'), up(1235, '11'), ...tap(3000, '11')]);
+    expect(native.judge).toMatchObject({ pgreat: 1, bad: 0, poor: 1 });
+    expect(inputs.map(({ timeUs }) => timeUs)).toEqual([1_200_001, 1_235_000, 3_000_000, 3_060_000]);
+  });
+
+  test('a release stamped before a Hell Charge tick that already settled comes right after it', async () => {
+    // Held from 1 s, the note gains a tick just past 1.2 s and another just past 1.4 s.
+    const json = chart([event(1, '58'), event(3, '58')], hellCharge);
+    const { inputs } = await recordLive(json, [{ atMs: 1000, down: ['18'] }, up(1395, '18')]);
+    expect(inputs.map(({ timeUs }) => timeUs)).toEqual([1_000_000, 1_400_002]);
+  });
+
+  test('a scratch stamped before the end of a FREE ZONE that already settled comes too late for it', async () => {
+    const json = chart([event(1, '11'), event(2, 'SG'), event(3, 'SG')]);
+    const { native, inputs } = await recordLive(json, [...tap(1000, '11'), down(2990, '16'), up(3050, '16')]);
+    expect(native.judge).toMatchObject({ pgreat: 1, poor: 1 });
+    expect(inputs.map(({ timeUs }) => timeUs)).toEqual([1_000_000, 1_060_000, 3_000_001, 3_050_000]);
+  });
+
+  test('a terminal press stamped before a miss that already settled comes right after it', async () => {
+    const { native, inputs } = await recordLive(chart([event(1, '11'), event(3, '11')]), [
+      { atMs: 1195 + LATE_MS, press: ['11'], pressedAtMs: 1195 },
+      { atMs: 3000, press: ['11'] },
+    ]);
+    expect(native.judge).toMatchObject({ pgreat: 1, bad: 0, poor: 1 });
+    expect(inputs[0]!.timeUs).toBe(1_200_001);
+  });
+});
+
 /** A seeded generator (mulberry32), so a failing play can be run again. */
 function createRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -111,8 +188,13 @@ function createRandom(seed: number): () => number {
   };
 }
 
-/** Taps on 11 to 13 with a fifth of them left out, over a Hell Charge note a measure let go early at random. */
-function randomHellChargePlay(seed: number): { json: BeMusicJSON; script: ScriptStep[] } {
+interface RandomPlay {
+  json: BeMusicJSON;
+  script: ScriptStep[];
+}
+
+/** Taps on 11 to 13 with a fifth of them left out, over a long note a measure let go early at random. */
+function randomLongNotePlay(seed: number, lnMode: LNMode): RandomPlay {
   const random = createRandom(seed);
   const events: BeMusicEvent[] = [];
   const script: ScriptStep[] = [];
@@ -135,11 +217,11 @@ function randomHellChargePlay(seed: number): { json: BeMusicJSON; script: Script
     const headMs = measure * 1000 + 100 + (random() - 0.5) * 60;
     hold('18', headMs, headMs + 50 + random() * 700);
   }
-  return { json: chart(events, hellCharge), script };
+  return { json: chart(events, longNotes(lnMode)), script };
 }
 
 /** A FREE ZONE a measure with random inner notes, scratched at random and often right around its end. */
-function randomFreeZonePlay(seed: number): { json: BeMusicJSON; script: ScriptStep[] } {
+function randomFreeZonePlay(seed: number): RandomPlay {
   const random = createRandom(seed);
   const events: BeMusicEvent[] = [];
   const script: ScriptStep[] = [];
@@ -159,21 +241,42 @@ function randomFreeZonePlay(seed: number): { json: BeMusicJSON; script: ScriptSt
   return { json: chart(events), script };
 }
 
+/** The same play with each key event reaching the engine up to 30 ms after it happened, in order. */
+function deliverLate({ json, script }: RandomPlay, seed: number): RandomPlay {
+  const random = createRandom(seed + 1000);
+  let deliveredMs = 0;
+  const late = [...script]
+    .sort((left, right) => left.atMs - right.atMs)
+    .map((step): ScriptStep => {
+      deliveredMs = Math.max(deliveredMs, step.atMs + random() * 30);
+      return { ...step, atMs: deliveredMs, pressedAtMs: step.atMs };
+    });
+  return { json, script: late };
+}
+
 describe.each(['lr2', 'beatoraja'] as const)('random plays re-judge to their live result under %s', (ruleset) => {
-  // Each test runs 20 plays, a fraction of a second in all: the timeout is for a loaded machine.
+  // Each test runs 20 plays, a second or so in all: the timeout is for a loaded machine.
   const seeds = Array.from({ length: 20 }, (_, index) => index + 1);
-
-  test('Hell Charge notes let go early among misses', { timeout: 30_000 }, async () => {
+  const playAll = async (createPlay: (seed: number) => RandomPlay): Promise<void> => {
     for (const seed of seeds) {
-      const { json, script } = randomHellChargePlay(seed);
+      const { json, script } = createPlay(seed);
       await playLive(json, script, ruleset);
     }
-  });
+  };
 
-  test('scratches around the end of a FREE ZONE', { timeout: 30_000 }, async () => {
-    for (const seed of seeds) {
-      const { json, script } = randomFreeZonePlay(seed);
-      await playLive(json, script, ruleset);
-    }
-  });
+  test('Hell Charge notes let go early among misses', { timeout: 30_000 }, () =>
+    playAll((seed) => randomLongNotePlay(seed, 3)),
+  );
+
+  test('scratches around the end of a FREE ZONE', { timeout: 30_000 }, () => playAll(randomFreeZonePlay));
+
+  test.each([1, 2, 3, 4] as const)(
+    'key events delivered late, with long notes of `#LNMODE %i` let go early among misses',
+    { timeout: 30_000 },
+    (lnMode) => playAll((seed) => deliverLate(randomLongNotePlay(seed, lnMode), seed)),
+  );
+
+  test('scratches delivered late around the end of a FREE ZONE', { timeout: 30_000 }, () =>
+    playAll((seed) => deliverLate(randomFreeZonePlay(seed), seed)),
+  );
 });
