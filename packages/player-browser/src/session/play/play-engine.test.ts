@@ -432,6 +432,10 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(play.ctx.score.fullCombo).toBe(false);
     applyFinalSummary(play.ctx, summary({ perfect: 4, exScore: 8 }, 30));
     expect(play.ctx.score).not.toHaveProperty('fullCombo');
+    applyFinalSummary(play.ctx, summary({ perfect: 4, exScore: 8, playedNoteCount: 7 }, 30));
+    expect(play.ctx.score.playedNoteCount).toBe(7);
+    applyFinalSummary(play.ctx, summary({ perfect: 4, exScore: 8 }, 30));
+    expect(play.ctx.score).not.toHaveProperty('playedNoteCount');
 
     expect(play.state().maxCombo).toBe(4);
     expect(play.state().combo).toBe(4);
@@ -477,6 +481,21 @@ describe('the BP a play records from its result', () => {
     expect(result.score.emptyPoor).toBe(3);
     expect(recordPlayFromResult(result).missCount).toBe(6);
     expect(courseStageRecordPlayFromResult(result).missCount).toBe(6);
+  });
+
+  test('counts the unjudged notes of the `#CONDITIONAL` branches played, in a record and in a course stage', () => {
+    // A shorter branch played to its end, and one with a note left.
+    for (const [playedNoteCount, missCount] of [
+      [6, 6],
+      [7, 7],
+    ] as const) {
+      const play = createPlay({ total: 9, courseCarryIn: { combo: 0, maxCombo: 0 } });
+      applyFinalSummary(play.ctx, summary({ ...counts, total: 9, fullCombo: false, playedNoteCount }, 30));
+      const result = getResultData(play.ctx)!;
+      expect(result.score.total).toBe(9);
+      expect(recordPlayFromResult(result).missCount).toBe(missCount);
+      expect(result.stageOutcome).toMatchObject({ noteCount: 9, playedNoteCount });
+    }
   });
 });
 

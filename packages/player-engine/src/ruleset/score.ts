@@ -9,6 +9,8 @@ export type JudgmentKind = 'PERFECT' | 'GREAT' | 'GOOD' | 'BAD' | 'POOR';
 export interface ScoreSummary {
   /** Whether the play is a full combo, where the counts cannot tell (`PlayerSummary.fullCombo`); absent otherwise. */
   fullCombo?: boolean;
+  /** How many judgments a play with `#CONDITIONAL` blocks has to make (`PlayerSummary.playedNoteCount`); absent otherwise. */
+  playedNoteCount?: number;
   total: number;
   perfect: number;
   great: number;

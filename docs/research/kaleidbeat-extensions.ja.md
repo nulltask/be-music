@@ -229,6 +229,8 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - TOTAL、ゲージ、スコアの理論値、ノーツ数は、`#DEFAULT` の分岐を採った譜面から求めます。全分岐のキー音を事前に読み込みます。リプレイには採った分岐を記録します。**[C]**
 - 曲一覧と Registry のスキャンが出すノーツ数と長さも、`#DEFAULT` の分岐を採った譜面から求めます。`#IF` や `#SWITCH` の中にあるブロックは draw で決まるので、含めません。**[I]**
 - フルコンボは、ノーツ数との一致ではなく、プレイが判定するノーツがすべて GOOD 以上かどうかで決めます。`#DEFAULT` よりノーツの多い分岐では、その分岐のノーツもすべて GOOD 以上でなければなりません。少ない分岐では、ノーツ数に届かなくてもフルコンボになります。ノーツを残して終わったプレイと、ノーツを増やす可能性のあるブロックを評価する前に終わったプレイは、フルコンボになりません。**[I]**
+- 判定されずに残ったノーツは、ノーツ数から判定数を引いた数ではなく、プレイが採った分岐のノーツで数えます。残ったノーツは BP に加わり、1 つでもあれば LR2 のコースはクリアになりません。評価しないまま終わったブロックは、`#DEFAULT` の分岐として数えます。**[I]**
+- 長い分岐で GOOD 以上の数がノーツ数を超えても、LR2 のマネースコアは 200000 で止まります。plugout の AUTO SCRATCH がノーツ数から除くのは、`#DEFAULT` の分岐のスクラッチだけです。**[I]**
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。別のブロックの分岐の中にあるブロックは、そのブロックの `#DEFAULT` の分岐の中でだけ有効で、オブジェクトはいちばん内側のブロックに属します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
