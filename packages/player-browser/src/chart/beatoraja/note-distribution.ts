@@ -95,6 +95,17 @@ export interface BeatorajaChartNoteDistribution {
 }
 
 /**
+ * The distribution of a play held at one BPM (scroll REMOVE): the notes keep their times, and the tempo has no changes
+ * and no STOPs.
+ */
+export function holdBeatorajaDistributionBPM(
+  distribution: BeatorajaChartNoteDistribution,
+  bpm: number,
+): BeatorajaChartNoteDistribution {
+  return { ...distribution, bpmSegments: [{ timeMs: 0, bpm }], mainBPM: bpm, minBPM: bpm, maxBPM: bpm };
+}
+
+/**
  * Walk a chart's events in beat-then-time order, accumulating wallclock seconds across
  * BPM changes and stops, and bucket every playable note into 1-second windows by
  * category. Returns the analysis bundle the bpmgraph + notes-graph renderers need.
