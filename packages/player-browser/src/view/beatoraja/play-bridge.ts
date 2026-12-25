@@ -123,8 +123,11 @@ export interface BeatorajaPlayBridgeOptions {
    * kinds and the judge-state graph's seconds. Without it every text renders empty.
    */
   readonly chart?: BeMusicJSON;
-  /** The play's scroll, which places the last notes and gives the BPM scroll REMOVE holds. Omitted: the chart's own. */
-  readonly scroll?: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'steadyBPM'>;
+  /**
+   * The play's scroll, which places the last notes, gives the BPM scroll REMOVE holds and scales the white and green
+   * numbers. Omitted: the chart's own beats and tempo, at a scroll rate of 1.
+   */
+  readonly scroll?: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'steadyBPM' | 'rateAtSeconds'>;
   /** The skin's name and author (texts 50 / 51). */
   readonly skinHeaderName?: string;
   readonly skinHeaderAuthor?: string;
@@ -270,6 +273,7 @@ export class BeatorajaPlayBridge {
   private readonly chartPlayVariant: ChartPlayVariant;
   private readonly chart: BeMusicJSON | undefined;
   private readonly steadyBPM: number | undefined;
+  private readonly rateAtSeconds: BeatorajaPlayScroll['rateAtSeconds'];
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: BeatorajaPlayTextInput;
   private readonly play: PlayInput;
@@ -374,6 +378,7 @@ export class BeatorajaPlayBridge {
     const chart = options.chart;
     this.chart = chart;
     this.steadyBPM = options.scroll?.steadyBPM;
+    this.rateAtSeconds = options.scroll?.rateAtSeconds;
     this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart, this.steadyBPM) : undefined;
     this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart, options.scroll?.eventToBeat) : {};
     this.texts = {
@@ -431,7 +436,7 @@ export class BeatorajaPlayBridge {
     const distribution = computeBeatorajaChartNoteDistribution(chart);
     const graph = createBeatorajaJudgeStateGraph(distribution);
     this.judgeState = graph && { ...graph, buckets: graph.buckets.map((bucket) => [...bucket]) };
-    return beatorajaPlayChartFacts(chart, distribution, this.steadyBPM);
+    return beatorajaPlayChartFacts(chart, distribution, this.steadyBPM, this.rateAtSeconds);
   }
 
   /**

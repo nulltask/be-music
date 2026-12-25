@@ -76,14 +76,19 @@ const NO_CHART: BeatorajaPlayChartFacts = { bpm: 0, minBPM: 0, maxBPM: 0 };
  * The tempo facts a play skin's numbers read: the header BPM and `#PLAYLEVEL`, the main BPM and the tempo changes of
  * the note distribution, and the tempo map's lowest and highest BPM (resolved only when a skin asks for them). A play
  * held at one BPM (`steadyBPM`, scroll REMOVE) reads that BPM everywhere, as beatoraja's `LaneRenderer` does.
+ * `rateAtSeconds` is the play's `#SCROLL` × `#SPEED` rate at a chart time, when it scrolls at anything but 1.
  */
 export function beatorajaPlayChartFacts(
   chart: BeMusicJSON | undefined,
   distribution: Pick<BeatorajaChartNoteDistribution, 'mainBPM' | 'bpmSegments'> | undefined,
   steadyBPM?: number,
+  rateAtSeconds?: (seconds: number) => number,
 ): BeatorajaPlayChartFacts {
   if (chart === undefined) return NO_CHART;
-  const playLevel = chart.metadata.playLevel !== undefined ? { playLevel: chart.metadata.playLevel } : {};
+  const shared = {
+    ...(chart.metadata.playLevel !== undefined ? { playLevel: chart.metadata.playLevel } : {}),
+    ...(rateAtSeconds !== undefined ? { scrollRateAt: (timeMs: number) => rateAtSeconds(timeMs / 1000) } : {}),
+  };
   if (steadyBPM !== undefined) {
     return {
       bpm: steadyBPM,
@@ -91,13 +96,13 @@ export function beatorajaPlayChartFacts(
       minBPM: steadyBPM,
       maxBPM: steadyBPM,
       bpmSegments: [{ timeMs: 0, bpm: steadyBPM }],
-      ...playLevel,
+      ...shared,
     };
   }
   return {
     bpm: chart.metadata.bpm,
     ...(distribution !== undefined ? { mainBPM: distribution.mainBPM, bpmSegments: distribution.bpmSegments } : {}),
-    ...playLevel,
+    ...shared,
     get minBPM(): number {
       return resolveChartBPMRange(chart).min;
     },
