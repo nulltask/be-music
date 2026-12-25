@@ -176,9 +176,10 @@ export function createKeyStateInference(
         ...(spin !== undefined ? { spin } : {}),
       });
       for (const channel of pressed) {
-        // A press that hits a long note's head holds it through the terminal's repeat delay.
+        // A press that hits a long note's head, or may turn out to, holds it through the terminal's repeat delay.
         const graceMs =
-          !heldBefore.has(channel) && state.activeLongNotes.has(channel)
+          !heldBefore.has(channel) &&
+          (state.activeLongNotes.has(channel) || state.waitingInputs.some((input) => input.channels.has(channel)))
             ? LONG_NOTE_INITIAL_HOLD_GRACE_MS
             : LONG_NOTE_REPEAT_HOLD_GRACE_MS;
         const hold = extend(holds.get(channel), nowSec, nowMs, graceMs);
