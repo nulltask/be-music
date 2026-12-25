@@ -325,6 +325,7 @@ class LazyResolvedChart implements ResolvedChart {
   private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
+  private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
   private judgedCache: ResolvedNoteLists | undefined;
   private diagnosticsCache: ChartDiagnostic[] | undefined;
   private readonly droppedStackedNotes: BeMusicEvent[] = [];
@@ -379,14 +380,22 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get footPedalChannel() {
-    if (this.recordedLaneMode !== undefined && this.recordedLaneMode !== 'FOOTPEDAL') return undefined;
-    return detectFootPedal(
-      this.recordedLaneMode === 'FOOTPEDAL'
-        ? { sourceFormat: this.source.sourceFormat, events: this.source.events }
-        : this.source,
-      this.playVariant,
-      this.recordedLaneMode === 'FOOTPEDAL' ? 'FP' : this.chartPath,
-    );
+    if (this.footPedalCache === undefined) {
+      const recorded = this.recordedLaneMode;
+      this.footPedalCache = {
+        channel:
+          recorded !== undefined && recorded !== 'FOOTPEDAL'
+            ? undefined
+            : detectFootPedal(
+                recorded === 'FOOTPEDAL'
+                  ? { sourceFormat: this.source.sourceFormat, events: this.source.events }
+                  : this.source,
+                this.playVariant,
+                recorded === 'FOOTPEDAL' ? 'FP' : this.chartPath,
+              ),
+      };
+    }
+    return this.footPedalCache.channel;
   }
 
   get layouts(): ReadonlyArray<PlayModeLayout> {
