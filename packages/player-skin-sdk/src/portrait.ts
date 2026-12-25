@@ -1,9 +1,10 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import {
   _____LANE_WIDTHS,
+  isCompactGenericVariant,
   isScratchLaneForVariant,
   resolveFallbackLaneLayout,
-  uses____LaneWidths,
+  resolveFixedLaneWidths,
   type FallbackLaneLayoutRect,
 } from './lane-geometry.ts';
 import { wideStage } from './stage.ts';
@@ -65,15 +66,17 @@ export function resolveStageOrientation(size: { width: number; height: number })
 }
 
 /**
- * Whether a chart can be played on a portrait stage: single play with at most 9 lanes (5 / 7 KEY, 9 KEY PMS). Double
- * play (10 / 14 KEY) would leave fingers lanes a third of a thumb wide and the keyboard modes (24 / 48 KEY) are played
- * on a controller, so those stay on the landscape stage. Without a play variant the lane count decides.
+ * Whether a chart can be played on a portrait stage: single play with at most 9 lanes (5 / 7 KEY, 9 KEY PMS, and generic
+ * keyboards of up to 8 keys). Double play (10 / 14 KEY) would leave fingers lanes a third of a thumb wide and the
+ * keyboard modes (24 / 48 KEY) are played on a controller, so those stay on the landscape stage. Without a play variant
+ * the lane count decides.
  */
 export function supportsPortraitLayout(
   laneChannels: readonly string[] | undefined,
   playVariant?: ChartPlayVariant,
 ): boolean {
-  if (playVariant !== undefined) return playVariant === '5' || playVariant === '7' || playVariant === '9';
+  if (playVariant !== undefined)
+    return playVariant === '5' || playVariant === '7' || playVariant === '9' || isCompactGenericVariant(playVariant);
   return (laneChannels?.length ?? 0) <= 9;
 }
 
@@ -225,19 +228,14 @@ export function resolvePortraitLaneLayout(
     const span = PORTRAIT_PLAYFIELD.standardWidth * sx;
     // 194 px: the LR2 7 KEY playfield the That-Which-Must-Not-Be-Named key widths add up to (a scratch, four white and three black keys).
     const k = span / (_____LANE_WIDTHS.scratch + 4 * _____LANE_WIDTHS.white + 3 * _____LANE_WIDTHS.black);
+    const widths = resolveFixedLaneWidths(playVariant);
     placed = resolveFallbackLaneLayout({
       channels,
       laneCount,
       playVariant,
       x: 0,
       w: span,
-      fixedWidths: uses____LaneWidths(playVariant)
-        ? {
-            scratch: _____LANE_WIDTHS.scratch * k,
-            white: _____LANE_WIDTHS.white * k,
-            black: _____LANE_WIDTHS.black * k,
-          }
-        : undefined,
+      fixedWidths: widths && { scratch: widths.scratch * k, white: widths.white * k, black: widths.black * k },
     });
   }
   const width = Math.max(0, ...placed.map((lane) => lane.x + lane.w));

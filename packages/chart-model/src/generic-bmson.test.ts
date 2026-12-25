@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test';
 import { parseBmson, parseChart } from '@be-music/chart-parser';
 import { stringifyBmson, stringifyBMS } from '@be-music/chart-writer';
 import {
+  MAX_COMPACT_GENERIC_KEYS,
   MAX_GENERIC_BMSON_KEYS,
   resolveGenericBmsonKeyCount,
   resolveBmsonModeHintLayout,
@@ -95,6 +96,24 @@ test.each([1, 6, 7, 8, 9, 10, 14, 24, 35, 36, 48, 70])(
     }
   },
 );
+
+test('colours the keys of a compact generic keyboard alike from both edges, and leaves larger ones white', () => {
+  const tones = (count: number) =>
+    getPlayModeLayouts(`generic-${count}`)[0]!
+      .lanes.map((lane) => (lane.tone === 'white' ? 'W' : 'B'))
+      .join('');
+  expect([1, 2, 3, 4, 5, 6, 7, 8].map(tones)).toEqual([
+    'W',
+    'WW',
+    'WBW',
+    'WBBW',
+    'WBWBW',
+    'WBWWBW',
+    'WBWBWBW',
+    'WBWBBWBW',
+  ]);
+  for (const count of [MAX_COMPACT_GENERIC_KEYS + 1, 36, 70]) expect(tones(count)).toBe('W'.repeat(count));
+});
 
 test('generic layout identity contributes to chart and play fingerprints even with identical sparse notes', () => {
   const a = chart(6),
