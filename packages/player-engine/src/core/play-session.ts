@@ -334,7 +334,8 @@ export async function createPlaySession(
       if (options.practice) return conditional?.endSeconds ?? totalSeconds;
       if (conditional?.playEndSeconds === undefined) return totalSeconds;
       // The host's end can follow the branches taken too (its last sound, as the browser player's audio tail).
-      return Math.max(conditional.playEndSeconds(), uiRuntime?.playbackEndSeconds ?? 0);
+      const hostEndSeconds = uiRuntime?.playbackEndSeconds;
+      return Math.max(conditional.playEndSeconds(hostEndSeconds !== undefined), hostEndSeconds ?? 0);
     },
     speed,
     chartBaseSpeed,

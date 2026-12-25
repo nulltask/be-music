@@ -13,6 +13,8 @@ export interface ConditionalPlayContent {
   readonly notes: readonly TimedPlayableNote[];
   /** The other objects the play waits for, by kind: mines, invisible objects and background sounds. */
   readonly objects: ReadonlyArray<ReadonlyArray<{ readonly event: BeMusicEvent; readonly seconds: number }>>;
+  /** The background sounds, when the host is the one to say when those in play end (its own audio tail). */
+  readonly hostSounds?: ConditionalPlayContent['objects'][number];
   /** The branches with text or option changes. */
   readonly changeTags: readonly BeMusicConditionalTag[];
   /** Where the text and the option changes of the branches taken hold the play open until. */
@@ -44,8 +46,12 @@ export function resolveConditionalObjectEnd(
 }
 
 /** Creates {@link ConditionalPlay.playEndSeconds}: worked out again after each choice. */
-export function createConditionalPlayEnd(conditional: ConditionalPlay, content: ConditionalPlayContent): () => number {
+export function createConditionalPlayEnd(
+  conditional: ConditionalPlay,
+  content: ConditionalPlayContent,
+): NonNullable<ConditionalPlay['playEndSeconds']> {
   let end = 0;
+  let soundChoiceEnd = 0;
   let revision: number | undefined;
   let decided = -1;
   const resolve = (): number => {
@@ -67,13 +73,21 @@ export function createConditionalPlayEnd(conditional: ConditionalPlay, content: 
       last = Math.max(last, resolveConditionalObjectEnd(conditional, tag, Infinity, 0));
     return last;
   };
-  return () => {
+  // The last block that can still bring in a sound: the host knows those in play only.
+  const resolveSoundChoice = (): number =>
+    (content.hostSounds ?? []).reduce(
+      (last, { event, seconds }) =>
+        Math.max(last, resolveConditionalObjectEnd(conditional, event.conditional, seconds, 0)),
+      0,
+    );
+  return (hostWaitsForSounds) => {
     const taken = conditional.selections.reduce<number>((count, branch) => count + (branch === undefined ? 0 : 1), 0);
     if (conditional.revision !== revision || taken !== decided) {
       revision = conditional.revision;
       decided = taken;
       end = resolve();
+      soundChoiceEnd = resolveSoundChoice();
     }
-    return Math.max(end, content.changesEnd());
+    return Math.max(end, hostWaitsForSounds === true ? soundChoiceEnd : 0, content.changesEnd());
   };
 }

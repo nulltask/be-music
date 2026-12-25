@@ -619,7 +619,7 @@ function createSessionPlayEnd(
   conditional: ConditionalPlay,
   chart: Pick<SessionChart, 'playbackChart' | 'backgroundTriggers' | 'volumeEvents' | 'chartOptions'>,
   options: PlayerOptions,
-): () => number {
+): NonNullable<ConditionalPlay['playEndSeconds']> {
   const { playbackChart, chartOptions } = chart;
   const { resolvedChart } = playbackChart;
   // A play without a host-prepared chart also waits for its sounds (`realtimeAudioEndSeconds`).
@@ -634,6 +634,7 @@ function createSessionPlayEnd(
       playbackChart.invisibleNotes,
       waitsForSounds ? chart.backgroundTriggers : [],
     ],
+    ...(waitsForSounds ? {} : { hostSounds: chart.backgroundTriggers }),
     changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
       event.conditional && (event.channel === '99' || event.channel === 'A6') ? [event.conditional] : [],
     ),

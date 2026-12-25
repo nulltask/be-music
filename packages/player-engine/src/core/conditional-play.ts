@@ -37,8 +37,11 @@ export interface ConditionalPlay {
   endSeconds?: number;
   /** The second the text of the branches taken holds a play open until; unset before any branch is taken. */
   textEndSeconds?: number;
-  /** Where the play ends by the branches taken so far (`conditional-end.ts`). */
-  playEndSeconds?: () => number;
+  /**
+   * Where the play ends by the branches taken so far (`conditional-end.ts`). A host that waits for its last sound
+   * (`hostWaitsForSounds`) also waits for the blocks that can still bring one in.
+   */
+  playEndSeconds?: (hostWaitsForSounds?: boolean) => number;
   readonly blocks: readonly ConditionalPlayBlock[];
   /** The blocks' own seconds on the chart's default clock, to start again from. */
   readonly startSeconds: readonly number[];
