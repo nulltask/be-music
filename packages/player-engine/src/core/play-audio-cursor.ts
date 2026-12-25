@@ -22,22 +22,33 @@ export interface RealtimeAudioCursor<T = unknown> {
 }
 
 /**
- * A cursor over `items` (sorted by `seconds`) that calls `fire` for each one due. `clamp` caps the reference time first
+ * A cursor over `source` (sorted by `seconds`) that calls `fire` for each one due. `clamp` caps the reference time first
  * (AUTO play's keysounds freeze at an LR2 negative-BPM reversal, #134).
  */
 export function createRealtimeAudioCursor<T extends { readonly seconds: number }>(
-  items: readonly T[],
+  source: readonly T[],
   fire: (item: T) => void,
   clamp?: (seconds: number) => number,
   conditional?: ConditionalPlay,
 ): RealtimeAudioCursor<T> {
   let index = 0;
+  let items = source;
+  let revision = conditional?.revision;
+  // A branch at another tempo moves its own sounds past the ones of the other branches: the sounds still ahead go back
+  // in time order.
+  const reorder = (): void => {
+    if (conditional === undefined || revision === conditional.revision) return;
+    revision = conditional.revision;
+    const ahead = items.slice(index).sort((left, right) => left.seconds - right.seconds);
+    items = [...items.slice(0, index), ...ahead];
+  };
   const walk = (referenceSeconds: number, visit: (item: T, reference: number) => void): void => {
     const reference = Math.max(0, clamp === undefined ? referenceSeconds : clamp(referenceSeconds));
     const safeReferenceSeconds = reference + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
     // Keep the first undecided sound in the queue, even within the audio clock's epsilon.
     const pending = conditional?.selections.indexOf(undefined);
     const boundary = pending === undefined ? undefined : conditional?.blocks[pending];
+    reorder();
     while (index < items.length) {
       const item = items[index]!;
       if (item.seconds > safeReferenceSeconds || (boundary && toJudgeUs(item.seconds) >= toJudgeUs(boundary.seconds))) {
@@ -53,6 +64,8 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
     },
     seek(referenceSeconds: number, passed?: (item: T, offsetSeconds: number) => void): void {
       index = 0;
+      items = source;
+      revision = undefined;
       walk(
         referenceSeconds,
         passed === undefined ? fire : (item, reference) => passed(item, Math.max(0, reference - item.seconds)),

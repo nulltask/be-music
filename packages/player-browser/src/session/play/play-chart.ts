@@ -363,10 +363,11 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
   ctx.notes = prepared.notes;
-  // The same notes, and past a seamless PRACTICE loop's end the next round's: drawn only.
+  // The same notes, and past a seamless PRACTICE loop's end the next round's: drawn only. The mines and the invisible
+  // notes are the engine's too, in the order they are drawn in.
   ctx.drawNotes = prepared.renderNotes;
-  ctx.mineNotes = prepared.landmineNotes;
-  ctx.invisibleNotes = prepared.invisibleNotes;
+  ctx.mineNotes = prepared.renderLandmineNotes;
+  ctx.invisibleNotes = prepared.renderInvisibleNotes;
   const sevenToNine = resolveSevenToNine(ctx.options, arrangement);
   if (arrangement !== undefined) {
     ctx.randomSeeds = resolveRecordedSeeds(arrangement);
