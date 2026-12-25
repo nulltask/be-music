@@ -38,7 +38,7 @@ import {
 
 import type { BeatorajaSceneKit } from '../../skin/beatoraja/scene-kit.ts';
 import type { BGACue, NonstopBGAStage, NonstopStageBGATimeline } from '../../chart/bga-timeline.ts';
-import { BeatorajaPlaySkinView, type BeatorajaPlaySkinViewOptions } from './skin-view.ts';
+import { BeatorajaPlaySkinView, type BeatorajaPlaySkinViewOptions, type BeatorajaViewRect } from './skin-view.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import { resolvePlayLaneKind } from '../../skin/be-music/play-lane.ts';
@@ -175,6 +175,16 @@ export class BeatorajaPlayStage {
 
   getDisplayAreaLanes(activeOps: ReadonlySet<number>, channels: readonly string[]) {
     return this.noteLayer.getDisplayAreaLanes(activeOps, channels);
+  }
+
+  /** The rects the skin shows its BGA in this frame, whether or not the chart has one. */
+  getBGAFrames(): readonly BeatorajaViewRect[] {
+    return this.stage.view.bgaFrames();
+  }
+
+  /** The rects of the texts, numbers and graphs the skin draws over its BGA this frame. */
+  getBGAReadouts(): readonly BeatorajaViewRect[] {
+    return this.stage.view.bgaReadouts();
   }
 
   /** The stage's root: the backdrop and the skin's canvas. */

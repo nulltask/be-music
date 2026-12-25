@@ -1,4 +1,5 @@
 import type { TimedSampleTrigger } from '@be-music/chart-model';
+import { parseChart } from '@be-music/chart-parser';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
@@ -792,6 +793,56 @@ describe('ChartPreviewEngine.prepareWindows decoding ahead', () => {
     const play = sampleCache.claim(key, entries.values());
     expect(play.reused).toBe(3);
     expect(play.get(bgmEntry)?.buffer).toBe(bgm);
+  });
+});
+
+describe('ChartPreviewEngine with #CONDITIONAL blocks', () => {
+  /** 120 BPM: the bar line of measure 2 is at 4 s. The block's default doubles the BPM from there. */
+  const chart = parseChart(
+    [
+      '#BPM 120',
+      '#WAV01 bgm.wav',
+      '#WAV02 default.wav',
+      '#WAV03 missed.wav',
+      '#00101:01',
+      '#CONDITIONAL 2',
+      '#WHEN MISS>=1',
+      '#00211:03',
+      '#DEFAULT',
+      '#00203:F0',
+      '#00211:02',
+      '#00311:02',
+      '#ENDCONDITIONAL',
+    ].join('\n'),
+    'bms',
+  );
+  const decodedPaths = (): unknown[] => collectionMocks.resolveChartAudioAsset.mock.calls.map((call) => call[2]);
+
+  test('the fallback sounds the #DEFAULT branch, at its times, and no other', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 10 });
+
+    engine.focus(makePreviewTarget(chart));
+
+    // From the first sound, at 2 s: the default's at 4 s and, a bar of 240 BPM on, 5 s.
+    await vi.waitFor(() => expect(sources.map((source) => source.start.mock.calls[0]?.[0])).toEqual([0, 2, 3]));
+    expect(new Set(decodedPaths())).toEqual(new Set(['bgm.wav', 'default.wav']));
+  });
+
+  test('a window sounds the #DEFAULT branch, its samples decoded once per chart', async () => {
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0 });
+    const target = makePreviewTarget(chart);
+
+    engine.prepareWindows(target, {});
+    engine.playWindow(target, { startSeconds: 4, endSeconds: 5 });
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    engine.playWindow(target, { startSeconds: 5, endSeconds: 6 });
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+
+    expect(sources.map((source) => source.start.mock.calls[0]?.[0])).toEqual([0.02, 0.02]);
+    expect(new Set(decodedPaths())).toEqual(new Set(['bgm.wav', 'default.wav']));
+    expect(vi.mocked(audioContext.decodeAudioData)).toHaveBeenCalledTimes(2);
   });
 });
 

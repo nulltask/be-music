@@ -846,6 +846,9 @@ importers:
       '@be-music/chart-model':
         specifier: workspace:*
         version: link:../chart-model
+      '@be-music/chart-parser':
+        specifier: workspace:*
+        version: link:../chart-parser
       '@be-music/chart-source':
         specifier: workspace:*
         version: link:../chart-source
@@ -855,10 +858,6 @@ importers:
       '@be-music/shared-utils':
         specifier: workspace:*
         version: link:../shared-utils
-    devDependencies:
-      '@be-music/chart-parser':
-        specifier: workspace:*
-        version: link:../chart-parser
 
   packages/player-skin-sdk:
     dependencies:

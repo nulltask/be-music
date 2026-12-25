@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseChart } from '../index.ts';
-import { resolveBMSControlFlow, resolveBMSControlFlowWithDraws } from './index.ts';
+import { resolveBMSControlFlow, resolveBMSControlFlowWithDraws, resolveUndrawnControlFlow } from './index.ts';
 import { parseBMS } from './parser.ts';
 
 const CHART = [
@@ -178,4 +178,66 @@ test('binds reversal times to each path, preserves the table through JSON and om
   expect(
     conditionalReversalPaths(parseBMS('#BPM 240\n#BPM01 -120\n' + Array(9).fill(block).join('\n'))),
   ).toBeUndefined();
+});
+
+describe('resolveUndrawnControlFlow', () => {
+  test('returns a chart without #CONDITIONAL as it is, one with #RANDOM included', () => {
+    for (const text of ['#00111:01', '#RANDOM 2\n#IF 1\n#00111:01\n#ENDIF\n#ENDRANDOM\n#00211:02']) {
+      const json = parseBMS(text);
+      expect(resolveUndrawnControlFlow(json)).toBe(json);
+    }
+  });
+
+  test('without a draw, gives the chart a play resolves to by default', () => {
+    const json = parseBMS(`${CHART}\n#CONDITIONAL 4\n#DEFAULT\n#BPM01 180\n#00402:0.5\n#00408:01\n#ENDCONDITIONAL`);
+    const before = structuredClone(json);
+    const listed = resolveUndrawnControlFlow(json);
+    expect(notes(listed)).toEqual(['1:11:01', '2:11:04', '3:11:05', '4:08:01']);
+    // Apart from the play's note about the branches it does not evaluate.
+    const { diagnostics: _diagnostics, ...played } = resolveBMSControlFlow(json);
+    expect(listed).toEqual(played);
+    expect(listed.bms.controlFlow).toEqual([]);
+    expect(resolveUndrawnControlFlow(listed)).toBe(listed);
+    // The library keeps, hashes and plays the source chart: it is left as it was, its blocks whole.
+    expect(json).toEqual(before);
+  });
+
+  test('leaves out what a draw decides, inside and around a block, and still reads as unresolved', () => {
+    const json = parseBMS(
+      [
+        '#00111:01',
+        '#RANDOM 2',
+        '#IF 1',
+        '#CONDITIONAL 2',
+        '#DEFAULT',
+        '#00211:02',
+        '#ENDCONDITIONAL',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#CONDITIONAL 3',
+        '#DEFAULT',
+        '#00311:03',
+        '#RANDOM 2',
+        '#IF 2',
+        '#00411:04',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#ENDCONDITIONAL',
+      ].join('\n'),
+    );
+    const listed = resolveUndrawnControlFlow(json);
+    expect(notes(listed)).toEqual(['1:11:01', '3:11:03']);
+    expect(listed.bms.controlFlow.filter((entry) => entry.kind === 'object')).toHaveLength(2);
+    expect(notes(resolveUndrawnControlFlow(listed))).toEqual(notes(listed));
+  });
+
+  test('keeps the #OPTION declarations outside the blocks once, in file order', () => {
+    const json = parseBMS(
+      ['#OPTION 774:A', '#CONDITIONAL 1', '#DEFAULT', '#OPTION 774:B', '#ENDCONDITIONAL', '#OPTION 774:C'].join('\n'),
+    );
+    expect(json.bms.optionHeadersInControlFlow).toBe(true);
+    const listed = resolveUndrawnControlFlow(json);
+    expect(listed.bms.options).toEqual(resolveBMSControlFlow(json).bms.options);
+    expect(listed.bms.optionHeadersInControlFlow).toBeUndefined();
+  });
 });

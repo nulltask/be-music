@@ -1,6 +1,6 @@
 import type { SkinFamilyId } from '@be-music/player-browser/skin';
 import type { BeatorajaThemeBundle } from '@be-music/player-browser/skin';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
 import { pickLR2PlaySkin, type LR2PlaySkinMap, type LR2Skin } from '@be-music/skin-lr2';
 import type { SkinFamilyOverride, SkinFamilySceneKind } from './types.ts';
 import { canPlayChartBeatoraja } from './chart-shape.ts';
@@ -58,7 +58,7 @@ export function availableFamiliesForScene(
   else if (
     scene === 'gameplay' &&
     chartEntry !== undefined &&
-    pickLR2PlaySkin(state.playSkins, chartEntry) !== undefined
+    pickLR2PlaySkin(state.playSkins, { ...chartEntry, chart: resolveListedChart(chartEntry.chart) }) !== undefined
   ) {
     available.add('lr2');
   }

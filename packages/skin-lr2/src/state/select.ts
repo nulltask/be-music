@@ -4,6 +4,7 @@ import {
   canStartCourse,
   resolveCourseView,
   resolveLibraryChartDifficultyValue,
+  resolveListedChart,
   type CourseView,
   type DifficultyFilter,
   type LibraryChart,
@@ -122,7 +123,10 @@ const NO_CHART_OPS: readonly number[] = [
   LR2_OP.KEYS_7,
 ];
 
-/** The chart ops of a focused chart: the bar, its key mode, features, judge rank, difficulty, images and lamp. */
+/**
+ * The chart ops of a focused chart: the bar, its key mode, features, judge rank, difficulty, images and lamp. The judge
+ * rank is the one a play starts with (`resolveListedChart`); the images are the chart's own, which every screen loads.
+ */
 function chartOps(chart: LibraryChart, readme: boolean, lamp: ClearLamp | undefined): number[] {
   const features = resolveLR2ChartFeatures(chart.chart);
   const metadata = chart.chart.metadata;
@@ -135,7 +139,7 @@ function chartOps(chart: LibraryChart, readme: boolean, lamp: ClearLamp | undefi
     readme ? LR2_OP.HAS_TEXT : LR2_OP.NO_TEXT,
     features.bpmChange ? LR2_OP.HAS_BPM_CHANGE : LR2_OP.NO_BPM_CHANGE,
     features.random ? LR2_OP.HAS_RANDOM : LR2_OP.NO_RANDOM,
-    resolveLR2JudgeRankOp(metadata.rank),
+    resolveLR2JudgeRankOp(resolveListedChart(chart.chart).metadata.rank),
     resolveLR2DifficultyOp(resolveLibraryChartDifficultyValue(chart)),
     metadata.stageFile ? LR2_OP.HAS_STAGEFILE : LR2_OP.NO_STAGEFILE,
     metadata.banner ? LR2_OP.HAS_BANNER : LR2_OP.NO_BANNER,

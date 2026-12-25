@@ -227,6 +227,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 
 - 条件は、変数、演算子（`>`、`>=`、`<`、`<=`、`==`、`!=`）、数値でできています。変数は `SCORE`（EX スコア）、`RATE`（スコアレートの %）、`COMBO`、`MAXCOMBO`、判定数、`MISS`（BP）、`GAUGE`（%）、`LAMP`（自己ベストのクリアランプ）、`AUTO`（オートなら 1）です。**[C]** Be-Music は判定数を `PGREAT`、`GREAT`、`GOOD`、`BAD`、`POOR` として読み、変数の大文字と小文字は区別しません。**[I]**
 - TOTAL、ゲージ、スコアの理論値、ノーツ数は、`#DEFAULT` の分岐を採った譜面から求めます。全分岐のキー音を事前に読み込みます。リプレイには採った分岐を記録します。**[C]**
+- 曲一覧と Registry のスキャンが出すノーツ数と長さも、`#DEFAULT` の分岐を採った譜面から求めます。`#IF` や `#SWITCH` の中にあるブロックは draw で決まるので、含めません。**[I]**
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。1.0.4 のローダーは入れ子の開始行に警告を出して無視します。Be-Music は親が選んだ枝の子だけを評価します。子の指定時刻が親と同じかそれ以前なら、親の確定直後に評価します。リプレイでは、無効な子の分岐番号に枝の総数を記録し、空の枝として扱います。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。

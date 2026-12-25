@@ -60,9 +60,11 @@ import type {
   PlayView,
   PlayViewEvent,
   PlayViewTiming,
+  PlayfieldBGATarget,
   PlayfieldSkin,
 } from '../types.ts';
 import {
+  collectLR2BGAReadouts,
   collectLR2BGATargets,
   drawLR2FallbackJudge,
   drawLR2PlaySkin,
@@ -345,7 +347,20 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       undefined,
       this.app.renderer.resolution,
     );
-    this.chartText.show(frame.chartText ?? '', this.playfieldSkin.stage, this.app.screen, this.designRoot.alpha);
+    this.chartText.show({
+      text: frame.chartText ?? '',
+      stage: this.playfieldSkin.stage,
+      screen: this.app.screen,
+      opacity: this.designRoot.alpha,
+      resolution: this.app.renderer.resolution,
+      lanes: overlayLanes,
+      frames: () => {
+        const frames: PlayfieldBGATarget[] = [];
+        this.playfieldSkin.bgaTargets(frames);
+        return frames;
+      },
+      obstacles: () => collectLR2BGAReadouts(this),
+    });
     // LR2's EARTHQUAKE sways the whole play screen.
     const quake = resolveLR2Earthquake(
       resolveLR2ManiaVisual(frame.playOptions),

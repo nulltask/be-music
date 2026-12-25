@@ -19,6 +19,11 @@ describe('resolveShownChartMainBPM', () => {
     expect(resolveShownChartMainBPM(chart)).toBe(120);
   });
 
+  test('counts the notes of a #DEFAULT branch', () => {
+    const block = ['#CONDITIONAL 2', '#DEFAULT', '#00103:B4', '#00211:010101', '#ENDCONDITIONAL'];
+    expect(resolveShownChartMainBPM(bms(['#BPM 120', '#00011:01', ...block]))).toBe(180);
+  });
+
   test('is undefined for a chart without notes, and for one that does not resolve', () => {
     expect(resolveShownChartMainBPM(bms(['#BPM 150']))).toBeUndefined();
     expect(resolveShownChartMainBPM({ metadata: {} } as unknown as BeMusicJSON)).toBeUndefined();
