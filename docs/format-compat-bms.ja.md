@@ -398,7 +398,7 @@ Toy Musical 3 は、同梱のプレイヤーであるナナシグルーヴ2 向�
 
 KaleidBeat は独自のヘッダーとチャンネルを定め、それを使う譜面には拡張子 `.bmc` を勧めています。`.bmd` は音を合成する譜面のための方言です。de jure の資料はなく、LR2 と beatoraja は読みません [I]。資料は KaleidBeat のマニュアルだけです [C]。
 
-Be-Music はすべての命令を保持し、次のものをプレイに反映します。`#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`、`#LNMODE 4`（HLN）、ポーションノート、ダミーのオブジェクト、`ST` の小節線、`SF`〜`SI` の FREE ZONE オブジェクト、`#OPTION` の 4 語、そして `.bmd` の音の定義です。音の定義は SoundFont で合成します（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。どれも LR2 と beatoraja のルールの隣に加えたもので、置き換えはしません。譜面が `STRICTMINE` を宣言しないかぎり、地雷は選択中の ruleset のとおりに起爆し、これらのチャンネルを使わない譜面のレーンモードは変わりません。`#CONDITIONAL`、譜面が用意するシステム音と画像、`#BGAOVERFLOW` は、保持するだけで実行しません。
+Be-Music はすべての命令を保持し、次のものをプレイに反映します。`#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`、`#LNMODE 4`（HLN）、ポーションノート、ダミーのオブジェクト、`ST` の小節線、`SF`〜`SI` の FREE ZONE オブジェクト、`#OPTION` の 4 語、`#CONDITIONAL` ブロック、譜面が用意するシステム音と画像、`#BGAOVERFLOW`、そして `.bmd` の音の定義です。音の定義は SoundFont で合成します（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。どれも LR2 と beatoraja のルールの隣に加えたもので、置き換えはしません。譜面が `STRICTMINE` を宣言しないかぎり、地雷は選択中の ruleset のとおりに起爆し、これらのチャンネルを使わない譜面のレーンモードは変わりません。
 
 命令ごとの表、Be-Music が選んだ挙動、未解決の点は [KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)にあります。
 
