@@ -1,5 +1,10 @@
-import { advanceConditionalPlay, awaitsConditionalBlock, conditionalPlayValues } from './conditional-play.ts';
-import { markInvisibleJudged, markLandmineJudged, markScorableJudged, toJudgeUs } from './judge-core-score.ts';
+import {
+  advanceConditionalPlay,
+  awaitsConditionalBlock,
+  conditionalPlayValues,
+  followConditionalPlay,
+} from './conditional-play.ts';
+import { toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { refreshJudgedZoneTimes } from './judge-core-zone.ts';
@@ -14,31 +19,17 @@ import { refreshPendingAutoLongNotes, resolveLongNoteEndSeconds } from './judge-
  */
 export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
-  const conditional = config.conditional;
+  const { conditional, leadConditional } = config;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
   const cursor = state.conditionalCursor;
-  state.conditionalCursor = advanceConditionalPlay(
-    conditional,
-    config,
-    state.conditionalCursor,
-    nowSec,
-    () => conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
-    {
-      wake(note, list) {
-        if (!note.judged) return;
-        note.judged = false;
-        if (list === 'scorable') state.remainingScorableNotes += 1;
-        else if (list === 'landmine') state.remainingLandmineNotes += 1;
-        else state.remainingInvisibleNotes += 1;
-      },
-      retire(note, list) {
-        if (list === 'scorable') markScorableJudged(state, note as Parameters<typeof markScorableJudged>[1]);
-        else if (list === 'landmine') markLandmineJudged(state, note as Parameters<typeof markLandmineJudged>[1]);
-        else markInvisibleJudged(state, note as Parameters<typeof markInvisibleJudged>[1]);
-      },
-    },
-  );
+  state.conditionalCursor =
+    leadConditional !== undefined
+      ? followConditionalPlay(conditional, cursor, nowSec, leadConditional)
+      : advanceConditionalPlay(conditional, config, cursor, nowSec, () =>
+          conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
+        );
   if (state.conditionalCursor === cursor) return;
+  Object.assign(state, countRemainingNotes(config));
   refreshNoteTimes(state);
   // The cursors skipped the woken notes while they were judged, and a branch's tempo can change the order of the notes.
   // They only save time: from the start they pass the judged notes again.
@@ -49,6 +40,19 @@ export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: num
   state.invisibleExpireCursor = 0;
   refreshPlugoutHiddenSounds(state);
   judgeWaitingInputs(state, emit);
+}
+
+/** The notes left to judge: those not judged yet, without the ones of the branches not in play. */
+export function countRemainingNotes(
+  config: Pick<JudgeCoreConfig, 'scorableNotes' | 'landmineNotes' | 'invisibleNotes'>,
+): Pick<JudgeCoreState, 'remainingScorableNotes' | 'remainingLandmineNotes' | 'remainingInvisibleNotes'> {
+  const count = (notes: readonly { judged?: boolean }[]): number =>
+    notes.reduce((left, note) => left + (note.judged === true ? 0 : 1), 0);
+  return {
+    remainingScorableNotes: count(config.scorableNotes),
+    remainingLandmineNotes: count(config.landmineNotes),
+    remainingInvisibleNotes: count(config.invisibleNotes),
+  };
 }
 
 /** Judges the inputs that waited for a block, in the order they happened. Each may wait again, for the next one. */
