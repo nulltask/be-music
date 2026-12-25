@@ -13,7 +13,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { chartFolderKey } from '../collection/chart-asset-key.ts';
 import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection.ts';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
 import { MIXER_HEADROOM_GAIN_LINEAR } from '../runtime/audio-bus.ts';
 import { decodeAudioBytes } from '../runtime/audio-decode.ts';
@@ -179,6 +179,9 @@ export function resolveChartPreviewPath(chart: BeMusicJSON): string | undefined 
  *    subset of the chart's full `#WAVxx` table), and schedule each as a one-shot at `audioContext.currentTime +
  *    trigger.seconds`. Stops scheduling further triggers once the user moves cursor.
  *
+ * Both read the chart as the song list shows it (`resolveListedChart`), so what the `#DEFAULT` branches of a
+ * `#CONDITIONAL` block sound is in the preview, as it is in a play that starts.
+ *
  * Lifecycle:
  *
  * - `focus(target)` cancels any pending / active playback, then schedules the next start on a `setTimeout` so a fast
@@ -252,11 +255,12 @@ export class ChartPreviewEngine {
    *
    * Idempotent: focusing the same target twice in a row only arms one timer.
    */
-  public focus(target: ChartPreviewTarget | undefined): void {
+  public focus(focused: ChartPreviewTarget | undefined): void {
     if (this.disposed) return;
-    if (sameTarget(this.currentTarget, target) && !this.windowStarted) {
+    if (sameTarget(this.currentTarget, focused) && !this.windowStarted) {
       return;
     }
+    const target = focused === undefined ? undefined : listedTarget(focused);
     // Another chart that sounds the same preview (the charts of a track mostly do): it plays on, a file at the new level.
     // A target the host has not parsed yet has no chart to read.
     const focusedChart = target?.chart.chart as BeMusicJSON | undefined;
@@ -315,7 +319,7 @@ export class ChartPreviewEngine {
     this.currentTarget = undefined;
     this.forgetPreviewFile();
     this.windowStarted = true;
-    void this.playWindowNow(target, window, sequence);
+    void this.playWindowNow(listedTarget(target), window, sequence);
   }
 
   /**
@@ -342,7 +346,7 @@ export class ChartPreviewEngine {
       }
       return;
     }
-    const cache = this.windowCacheFor(target);
+    const cache = this.windowCacheFor(listedTarget(target));
     this.claimSamples(cache);
     this.decodeAhead(cache, aroundSeconds ?? 0);
     const rate =
@@ -1199,6 +1203,18 @@ export function resolvePreviewFallbackFade(
 
 /** How quickly the preview file kept playing moves to another chart's level: the time constant, in seconds. */
 const PREVIEW_FILE_RETUNE_SECONDS = 0.05;
+
+/**
+ * `target` with its chart as the song list shows it, or `target` itself when that is the chart it has. The listed chart is
+ * one object per library chart, so the window previews still find their chart by identity.
+ */
+function listedTarget(target: ChartPreviewTarget): ChartPreviewTarget {
+  // A target the host has not parsed yet has no chart to read.
+  const chart = target.chart.chart as BeMusicJSON | undefined;
+  if (chart === undefined) return target;
+  const listed = resolveListedChart(chart);
+  return listed === chart ? target : { ...target, chart: { ...target.chart, chart: listed } };
+}
 
 function sameTarget(a: ChartPreviewTarget | undefined, b: ChartPreviewTarget | undefined): boolean {
   if (a === b) return true;
