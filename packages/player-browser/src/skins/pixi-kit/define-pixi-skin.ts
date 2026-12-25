@@ -12,6 +12,7 @@ import {
   type BeMusicSurface,
 } from '@be-music/player-skin-sdk';
 import { CAUTION_MINE_HEIGHT, drawCautionMine } from './mine.ts';
+import { fontGeneration } from './font-arrival.ts';
 import { drawFreeZoneBand } from './free-zone-band.ts';
 import { noteGraphicsAt } from './note-fade.ts';
 import { ChildPool, LaggedDisposer } from './pools.ts';
@@ -380,7 +381,8 @@ class GameplayScreen {
 
 /**
  * Select: the renderer's persistent back / front layers around a layer rebuilt whenever the select state changes, the
- * list is pulled (`frame.listScroll`), or while the renderer asks for it. Hit areas declared during the rebuild are handed to the player on every frame.
+ * list is pulled (`frame.listScroll`), web fonts arrive, or while the renderer asks for it. Hit areas declared during the
+ * rebuild are handed to the player on every frame.
  */
 class SelectScreen {
   private readonly renderer: PixiSelectRenderer;
@@ -392,6 +394,8 @@ class SelectScreen {
   /** `frame.listScroll` the layer was last built with: a drag moves it every frame without moving the revision. */
   private listScroll = 0;
   private needsFrame = false;
+  /** `fontGeneration()` the layer was last built in: a face that arrived since is drawn in by a rebuild. */
+  private fonts = 0;
   private hits: PixiHitArea[] = [];
 
   constructor(renderer: PixiSelectRenderer) {
@@ -400,14 +404,17 @@ class SelectScreen {
   }
 
   build(frame: BeMusicSelectFrame): Container {
+    const fonts = fontGeneration();
     if (
       frame.revision !== this.revision ||
       frame.listScroll !== this.listScroll ||
       this.needsFrame ||
+      fonts !== this.fonts ||
       frame.launchAt !== undefined
     ) {
       this.revision = frame.revision;
       this.listScroll = frame.listScroll;
+      this.fonts = fonts;
       this.disposer.cycle(this.layer);
       // The Pixi renderer declares its click targets through `addHitArea`; they are replayed into `frame.hit` below.
       const pixiFrame: PixiSelectFrame = { ...frame, layer: this.layer };
