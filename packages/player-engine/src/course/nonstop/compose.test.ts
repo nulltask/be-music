@@ -760,3 +760,23 @@ test('NONSTOP reports overlapping independent zones before their endpoints can b
     stage: 0,
   });
 });
+
+test.each([1, 2, 3])('NONSTOP keeps channel 26 a foot pedal with a stage of LNMODE %i', (lnMode) => {
+  const pedal = bms('#BPM 120', `#LNMODE ${lnMode}`, '#LNTYPE 1', '#00111:01', '#00126:0101', '#00351:0101');
+  const stitch = (...charts: ReturnType<typeof bms>[]) => {
+    const result = stitchNonstopCourse(
+      charts.map((chart) => ({ chart })),
+      { connections: ['cut'] },
+    );
+    if (!result.ok) throw new Error(result.reason);
+    return result.chart;
+  };
+  const chart = stitch(bms('#BPM 120', '#00118:01'), pedal);
+  expect(chart.sourceFormat).toBe(lnMode === 1 ? 'bms' : 'bmson');
+  expect(resolveChart(chart).footPedalChannel).toBe('26');
+  expect(resolveChartRulesetFacts(chart).laneMode).toBe('FOOTPEDAL');
+  // A 2P key in another stage makes the course a double-play one, whatever it is stitched as.
+  const double = stitch(bms('#BPM 120', '#00111:01', '#00121:01'), pedal);
+  expect(resolveChart(double).footPedalChannel).toBeUndefined();
+  expect(resolveChartRulesetFacts(double).laneMode).toMatch(/DP$/);
+});

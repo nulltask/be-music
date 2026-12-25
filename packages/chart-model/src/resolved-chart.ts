@@ -244,8 +244,8 @@ export function detectFootPedal(
   variant: ChartPlayVariant,
   path?: string,
 ): '17' | '26' | undefined {
-  if (chart.sourceFormat !== 'bms' || !['5', '7', '10', '14'].includes(variant) || /\.pms$/i.test(path ?? ''))
-    return undefined;
+  if (chart.sourceFormat !== 'bms' && chart.bms?.channel26Role !== 'pedal') return undefined;
+  if (!['5', '7', '10', '14'].includes(variant) || /\.pms$/i.test(path ?? '')) return undefined;
   let key = false,
     secondKey = false,
     secondScratch = false,
@@ -260,7 +260,7 @@ export function detectFootPedal(
   }
   if (secondKey || secondZone) return undefined;
   if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
-  return zone && hasFootPedalPath(path) ? '17' : undefined;
+  return zone && chart.sourceFormat === 'bms' && hasFootPedalPath(path) ? '17' : undefined;
 }
 
 /** Whether a chart's file or folder name marks channel 17 as nanasi's foot pedal. */
@@ -388,9 +388,8 @@ class LazyResolvedChart implements ResolvedChart {
           recorded !== undefined && recorded !== 'FOOTPEDAL'
             ? undefined
             : detectFootPedal(
-                recorded === 'FOOTPEDAL'
-                  ? { sourceFormat: this.source.sourceFormat, events: this.source.events }
-                  : this.source,
+                // A recorded pedal is one whatever the chart says of its channel 26.
+                recorded === 'FOOTPEDAL' ? { sourceFormat: 'bms', events: this.source.events } : this.source,
                 this.playVariant,
                 recorded === 'FOOTPEDAL' ? 'FP' : this.chartPath,
               ),

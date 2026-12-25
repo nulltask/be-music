@@ -471,6 +471,10 @@ function createStitchState(
             '48': 'keyboard-24k-double',
           } as const
         )[variant as '5' | '7' | '9' | '10' | '14' | '24' | '48'];
+    // A bmson chart has no foot pedal of its own: keep what channel 26 is in the BMS stages, as BMS output does.
+    if ((options.stitch ?? NONSTOP_STITCH_VERSION) >= 5 && resolved.some((stage) => stage.footPedalChannel === '26')) {
+      chart.bms.channel26Role = 'pedal';
+    }
     chart.bmson.info.totalUnit = resolved[totalStage < 0 ? stages.length - 1 : totalStage]!.total.unit;
   }
   chart.bms.base = 62;

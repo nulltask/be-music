@@ -281,3 +281,14 @@ test('recorded pedal and scratch modes take priority over live channel 26 detect
   expect(resolveChart(chart).footPedalChannel).toBeUndefined();
   expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
 });
+
+test('a bmson chart has a foot pedal only where its preparation says channel 26 is one', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01'), event(2, '17', '01')]);
+  chart.sourceFormat = 'bmson';
+  expect(detectFootPedal(chart, '14', 'FP.bmson')).toBeUndefined();
+  chart.bms.channel26Role = 'pedal';
+  expect(detectFootPedal(chart, '14')).toBe('26');
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+  chart.events = chart.events.filter(({ channel }) => channel !== '26');
+  expect(detectFootPedal(chart, '7', 'FP.bmson')).toBeUndefined();
+});
