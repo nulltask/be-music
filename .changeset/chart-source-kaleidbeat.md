@@ -8,4 +8,4 @@ Allow 8 as a declared BMS keyboard size in `bms.keyMode`.
 
 Keep the selection BPM in `bms.displayBPM`, separate from the playback tempo.
 
-Prepared charts can mark channel 26 as a second scratch with `bms.channel26Role`. Charts without this field retain automatic pedal detection.
+Prepared charts can mark channel 26 as a second scratch, or as the foot pedal of a chart that is not in BMS format, with `bms.channel26Role`. Charts without this field retain automatic pedal detection.

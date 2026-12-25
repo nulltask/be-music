@@ -15,3 +15,5 @@ Keep conditional choices available when the decide scene prepares the chart itse
 Measure the play's length, its audio tail and the wait before the result by the branches in play, so a play does not run on for the notes and sounds of a branch it did not take.
 
 Play back and retry a replay whose branches moved its notes, and keep drawing a long note that a branch lengthened on a chart with `#SCROLL` or `#SPEED`.
+
+Keep the BGA area when only a branch brings a BGA, leave out the invisible notes of a branch not in play, and place the ghost beside the playfield by the notes in play.
