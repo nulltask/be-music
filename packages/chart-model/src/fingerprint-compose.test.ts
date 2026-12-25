@@ -4,6 +4,7 @@ import { drawRandomOutcomes } from './control-flow.ts';
 import { matchChartDocumentOutcome } from './fingerprint-compose.ts';
 import { resolveChart } from './resolved-chart.ts';
 import {
+  computeChartFingerprint,
   createChartFingerprintDocument,
   createPlayFingerprintDocument,
   type BeMusicChartFingerprintDocument,
@@ -204,6 +205,46 @@ describe('matchChartDocumentOutcome', () => {
       footPedal: ['17', '26'],
       player3: false,
     });
+  });
+
+  test('names exactly the pedals the outcomes have', () => {
+    const lanes = ['17', '26', '12', '22', '27', '19', '1A'];
+    const player = ['#PLAYER 3', '#PLAYER 1'];
+    const contents = [[], ...lanes.map((lane) => [`#002${lane}:01`]), ['#00217:01', '#00226:01'], [player[0]!]];
+    const tops = [['#00111:01'], ['#00116:01'], ['#00111:01', '#00117:01'], ['#00111:01', '#00126:01']];
+    // Every 1P lane of a 9-key chart but the last, which a branch may bring.
+    tops.push(['11', '12', '13', '14', '15', '16', '17', '18'].map((lane) => `#001${lane}:01`));
+    for (const top of tops) {
+      for (const left of contents) {
+        for (const right of contents) {
+          const json = parseBMS(
+            ['#BPM 150', ...top, ...branch(left, right), ...branch(['#00313:01'], ['#00317:01'])].join('\n'),
+          );
+          const chartPath = 'FP/song.bms';
+          const pedals = new Set<string>();
+          for (const first of [0, 0.9]) {
+            for (const second of [0, 0.9]) {
+              const values = [first, second];
+              const draws = drawRandomOutcomes(json, () => values.shift() ?? 0);
+              const played = resolveChart(resolveBMSControlFlowWithDraws(json, draws), { chartPath });
+              if (played.footPedalChannel !== undefined) pedals.add(played.footPedalChannel);
+            }
+          }
+          const document = createChartFingerprintDocument(json, { chartPath }) as BeMusicChartFingerprintDocument;
+          expect(document.lanes.footPedal ?? [], [...top, '|', ...left, '|', ...right].join(' ')).toEqual(
+            [...pedals].sort(),
+          );
+        }
+      }
+    }
+  });
+
+  test('keeps the fingerprint of a double-play chart whose every outcome has a 2P key', () => {
+    const lines = ['#BPM 120', '#WAV01 a.wav', '#00111:01010101', '#00126:01000100'];
+    const json = parseBMS([...lines, ...branch(['#00121:01'], ['#00122:01'])].join('\n'));
+    expect(computeChartFingerprint(json, { chartPath: 'song/x.bms' })).toBe(
+      'bmfp0:5cb701610b3038a94a93d46f45b9c8e4ec08113a8d36409613a7964d604e8c9c',
+    );
   });
 
   test('composes a chart document written before foot pedals without one', () => {
