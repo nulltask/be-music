@@ -187,6 +187,7 @@ flowchart LR
   - `score`、`exScore`、`exScoreMax`、`combo`、`maxCombo`
   - 判定数（`perfect` 〜 `poor`、`fast`、`slow`）
   - `rank`、`totalNotes`
+  - `fullCombo`（ここまでがフルコンボかどうか。分岐のノーツ数が `totalNotes` と違うことのある、`#CONDITIONAL` ブロックを持つ譜面でだけ渡します）
 - **ゲージ:** `gauge`、`clearThreshold`、`gaugeLabel`、`gaugeSurvival`
 - **判定:** `lastJudge`、`judgeSides`（サイドごとの直近の判定とコンボ）
 - **プレイ状態:** `rulesetLabel`（有効な互換ルールセット: `lr2` / `beatoraja` / `____`）、`autoplay`、`hasBGA`、`loading`（音声デコードや BGA 変換の間は NOW LOADING を表示）、`progressRatio`、`chartMs`、`beatPhase`、`nowMs`

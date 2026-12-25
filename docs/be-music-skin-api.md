@@ -187,6 +187,7 @@ Every flag defaults to `false`, and the frame field it unlocks stays empty (or `
   - `score`, `exScore`, `exScoreMax`, `combo`, `maxCombo`
   - judgement counts (`perfect` … `poor`, `fast`, `slow`)
   - `rank`, `totalNotes`
+  - `fullCombo` (whether the play is a full combo so far; given only on a chart with `#CONDITIONAL` blocks, whose branches may hold more or fewer notes than `totalNotes`)
 - **Gauge:** `gauge`, `clearThreshold`, `gaugeLabel`, `gaugeSurvival`
 - **Judgements:** `lastJudge` and `judgeSides` (the latest judgement and combo per side)
 - **Play state:** `rulesetLabel` (the active compat ruleset: `lr2` / `beatoraja` / `____`), `autoplay`, `hasBGA`, `loading` (show NOW LOADING while audio decodes or a BGA transcodes), `progressRatio`, `chartMs`, `beatPhase`, `nowMs`
