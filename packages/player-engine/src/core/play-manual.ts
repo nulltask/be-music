@@ -14,6 +14,7 @@ import {
   type JudgeCoreInput,
   type JudgeCoreState,
 } from './judge-core.ts';
+import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
 import { resolveJudgeNowMsFromPressedAt } from './engine-clock.ts';
 import { formatJudgeWindowSet, printLaneMap, writeRuntimeEventLog } from './engine-trace.ts';
 import { createAutoJudge, type AutoPlayJudge } from './play-auto.ts';
@@ -238,6 +239,9 @@ function createManualJudge(session: PlaySession): PlayJudge {
       if (auto !== undefined) return auto.seek!(seconds);
       keyState.stop();
       judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo, seconds);
+      // The `#CONDITIONAL` blocks passed take their branches now rather than on the next tick, by the same values: the
+      // seek starts the sounds still ringing by them.
+      advanceJudgeConditionalBlocks(judgeCore, seconds);
       coreJudge = judgeCoreJudge(session, judgeCore);
       keyState = createKeyState();
       lastStampMs = Number.NEGATIVE_INFINITY;
