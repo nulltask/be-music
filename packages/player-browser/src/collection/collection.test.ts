@@ -812,6 +812,19 @@ test.each([false, true])('TARGETHASH locates one original chart for missing patc
   }
 });
 
+test('finding the patches of a collection leaves the deferred fields of its charts unread', async () => {
+  const original = '#BPM 120\n#00111:01';
+  const hash = await computeSHA256Hex(new TextEncoder().encode(original));
+  const { charts } = await loadChartCollectionFromFiles([
+    makeFile('Pack/Base/song.bms', original),
+    makeFile('Pack/Patch/hard.bms', `#TARGETHASH ${hash}\n#00112:01`),
+    makeFile('Other/song.bms', MINIMAL_BMS),
+  ]);
+  expect(charts).toHaveLength(3);
+  // Still the accessors `restoreDeferredChartFields` put there: the first read parses every field.
+  for (const { chart } of charts) expect(Object.getOwnPropertyDescriptor(chart, 'bms')?.get).toBeTypeOf('function');
+});
+
 test.each([false, true])(
   'BMC and BMD preserve source identity and SoundFont slots across local loads (ZIP %s)',
   async (zip) => {
