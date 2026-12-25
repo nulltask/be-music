@@ -99,6 +99,8 @@ export interface GhostField {
   readonly settleOrder: readonly number[];
   /** When each of `notes` was settled, by index. */
   readonly settledAt: readonly number[];
+  /** The live chart's timing the beats were found on; a `#CONDITIONAL` branch replaces it, and moves them. */
+  readonly timing: GhostFieldChart['timingResolver'];
 }
 
 /** Places `timeline`'s notes and mines on the ghost's lanes of the live chart `chart`. */
@@ -142,7 +144,7 @@ export function buildGhostField(timeline: GhostTimeline, chart: GhostFieldChart)
       mine: true,
     }))
     .sort((left, right) => left.beat - right.beat);
-  return { notes, mines, settleOrder, settledAt };
+  return { notes, mines, settleOrder, settledAt, timing: chart.timingResolver };
 }
 
 /** Merges two beat-ordered note arrays into one, `left` first on equal beats. */
@@ -162,9 +164,9 @@ export class SidePlayfieldGhost implements GhostPresentation {
   public readonly drawsOnPlayfield = true;
   private readonly timeline: GhostTimeline;
   private readonly side: GhostSide;
-  private readonly field: GhostField;
+  private field!: GhostField;
   private readonly target: SidePlayfieldGhostTarget;
-  private readonly maxLongNoteBeatSpan: number;
+  private maxLongNoteBeatSpan = 0;
   private seconds = Number.NEGATIVE_INFINITY;
   private settleCursor = 0;
   private judgmentCursor = 0;
@@ -187,24 +189,15 @@ export class SidePlayfieldGhost implements GhostPresentation {
     this.timeline = timeline;
     this.name = name;
     this.side = side;
-    this.field = field;
     this.target = target;
-    this.maxLongNoteBeatSpan = field.notes.reduce(
-      (max, note) => Math.max(max, (note.endBeat ?? note.beat) - note.beat),
-      0,
-    );
+    this.place(field);
     this.secondPlayer = this.resolveSecondPlayer(-1);
   }
 
   public update(seconds: number, nowMs: number): void {
     if (seconds < this.seconds) this.rewind();
     this.seconds = seconds;
-    const { notes } = this.field;
-    const { settleOrder, settledAt } = this.field;
-    while (this.settleCursor < settleOrder.length && settledAt[settleOrder[this.settleCursor]!]! <= seconds) {
-      notes[settleOrder[this.settleCursor]!]!.judged = true;
-      this.settleCursor += 1;
-    }
+    this.settle();
     const { inputs, judgments } = this.timeline;
     while (this.inputCursor < inputs.length && inputs[this.inputCursor]!.seconds <= seconds) {
       const input = inputs[this.inputCursor]!;
@@ -242,6 +235,8 @@ export class SidePlayfieldGhost implements GhostPresentation {
   }
 
   public present(play: PlayfieldRuntime): PlayfieldRuntime {
+    // The ghost's notes keep their seconds. Where those are on the lane follows the live chart's clock.
+    if (play.timingResolver !== this.field.timing) this.place(buildGhostField(this.timeline, play));
     if (this.merged?.liveNotes !== play.notes)
       this.merged = { notes: mergeByBeat(play.notes, this.field.notes), liveNotes: play.notes };
     let drawNotes = this.merged.notes;
@@ -264,6 +259,30 @@ export class SidePlayfieldGhost implements GhostPresentation {
       secondPlayer: this.secondPlayer,
       ghostSide: '2P',
     });
+  }
+
+  /** Takes `field`'s notes and mines, those the replay has settled by now judged. */
+  private place(field: GhostField): void {
+    this.field = field;
+    this.maxLongNoteBeatSpan = field.notes.reduce(
+      (max, note) => Math.max(max, (note.endBeat ?? note.beat) - note.beat),
+      0,
+    );
+    // The lists hold the previous notes, merged by the live notes' previous beats.
+    this.merged = undefined;
+    this.mergedDraw = undefined;
+    this.mergedMines = undefined;
+    this.settleCursor = 0;
+    this.settle();
+  }
+
+  /** Judges the notes the replay has settled by the current second. */
+  private settle(): void {
+    const { notes, settleOrder, settledAt } = this.field;
+    while (this.settleCursor < settleOrder.length && settledAt[settleOrder[this.settleCursor]!]! <= this.seconds) {
+      notes[settleOrder[this.settleCursor]!]!.judged = true;
+      this.settleCursor += 1;
+    }
   }
 
   /** Back to the chart's start: no note settled, no effect of the ghost's left on its lanes. */
