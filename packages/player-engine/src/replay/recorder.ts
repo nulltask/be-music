@@ -912,7 +912,7 @@ function recordSelectedNotes(
       const entry = branchHeads.get(note);
       if (!entry) continue;
       if (action === 'keep') delete entry.conditional;
-      else omitted.add(entry);
+      else if (action === 'omit') omitted.add(entry);
     }
     chart.notes = chart.notes.filter((note) => !omitted.has(note));
     chart.notes.forEach((note, index) => {

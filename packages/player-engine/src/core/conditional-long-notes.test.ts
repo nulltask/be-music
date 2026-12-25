@@ -123,6 +123,36 @@ describe('a long note held into a tempo change', () => {
   });
 });
 
+describe('the notes around a tempo change', () => {
+  /** Two choices, so the first needs a live clock. */
+  const change = (branch: readonly string[], fallback: readonly string[]) => [
+    '#BPM01 120',
+    '#CONDITIONAL 2',
+    '#WHEN COMBO>=0',
+    ...branch,
+    '#DEFAULT',
+    ...fallback,
+    '#ENDCONDITIONAL',
+    ...SECOND_BLOCK,
+  ];
+
+  test('mines the branch brings sooner go off on a key held through them', async () => {
+    // The mine is at 3 s on the default clock and at 2.5 s on the branch's.
+    const lines = change(['#002D1:00ZZ'], ['#00208:01']);
+    const script = [...tap(2100, '11', 800), ...tap(8000, '12')];
+    expect((await play(lines, script)).summary).toMatchObject({ perfect: 1, poor: 1, emptyPoor: 0 });
+  });
+
+  test('a shared note judged before the block stays where it was judged', async () => {
+    // Lane 11 at 2 s, and lane 12 at 2.125 s, which the branch moves to 2.25 s. The last note goes by.
+    const lines = ['#RANK 3', '#00211:01', '#00212:0001000000000000', ...change(['#00208:01'], [])];
+    for (const ruleset of RULESETS) {
+      const { summary } = await play(lines, [...tap(1990, '11'), ...tap(1995, '12')], ruleset);
+      expect(summary).toMatchObject({ perfect: 1, bad: 1, poor: 1, emptyPoor: 0 });
+    }
+  });
+});
+
 describe('the notes an empty POOR is measured against', () => {
   test('move with the tempo of the branch', async () => {
     // The tap at measure 4 is at 4 s on the default clock and at 6 s once the BPM is 120.
