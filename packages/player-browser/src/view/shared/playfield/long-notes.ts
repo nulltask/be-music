@@ -2,6 +2,7 @@ import { drawLabel } from '../../../stage/draw-label.ts';
 /** The long notes of the shared playfield: one long note's body and caps. */
 
 import { resolveLongNoteAlpha } from '../../../chart/note-draw-window.ts';
+import { resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
 import { renderDefaultLongNote } from './default-playfield.ts';
 import { resolveLongNoteTail } from './long-note-tail.ts';
@@ -60,9 +61,11 @@ export function renderLongNote(
     const binding = ctx.skinBinding;
     if (binding) {
       const mode = ctx.play.resolveLongNoteMode(note);
+      const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
       binding.addLongNote({
         ...(visibilityAlpha !== 1 ? { alpha: visibilityAlpha } : {}),
         kind,
+        ...(button !== undefined ? { button } : {}),
         x: lane.x,
         w: lane.w,
         top,

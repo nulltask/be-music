@@ -11,7 +11,7 @@ import {
   type BeMusicSkin,
   type BeMusicSurface,
 } from '@be-music/player-skin-sdk';
-import { drawCautionMine } from './mine.ts';
+import { CAUTION_MINE_HEIGHT, drawCautionMine } from './mine.ts';
 import { drawFreeZoneBand } from './free-zone-band.ts';
 import { noteGraphicsAt } from './note-fade.ts';
 import { ChildPool, LaggedDisposer } from './pools.ts';
@@ -298,6 +298,7 @@ class GameplayScreen {
       skin.renderLongNote({
         graphics,
         kind: note.kind,
+        button: note.button,
         x: note.x,
         w: note.w,
         top: note.top,
@@ -314,7 +315,16 @@ class GameplayScreen {
     }
     for (const note of frame.notes) {
       const graphics = noteGraphicsAt(notes, this.fadedNotePool, note.alpha);
-      skin.renderNote({ graphics, kind: note.kind, x: note.x, w: note.w, y: note.y, nowMs, whiteLaneWidth });
+      skin.renderNote({
+        graphics,
+        kind: note.kind,
+        button: note.button,
+        x: note.x,
+        w: note.w,
+        y: note.y,
+        nowMs,
+        whiteLaneWidth,
+      });
     }
     // Mines after the notes, so a mine sharing a beat with a note paints on top. Potions go to their inverted layer.
     const potions = this.potions;
@@ -324,8 +334,17 @@ class GameplayScreen {
         ? noteGraphicsAt(potions, this.fadedPotionPool, mine.alpha)
         : noteGraphicsAt(notes, this.fadedNotePool, mine.alpha);
       if (skin.renderMine)
-        skin.renderMine({ graphics, kind: mine.kind, x: mine.x, w: mine.w, y: mine.y, nowMs, whiteLaneWidth });
-      else drawCautionMine(graphics, mine.x, mine.w, mine.y);
+        skin.renderMine({
+          graphics,
+          kind: mine.kind,
+          button: mine.button,
+          x: mine.x,
+          w: mine.w,
+          y: mine.y,
+          nowMs,
+          whiteLaneWidth,
+        });
+      else drawCautionMine(graphics, mine.x, mine.w, mine.button ? mine.y + CAUTION_MINE_HEIGHT / 2 : mine.y);
     }
     this.fadedNotePool.end();
     this.fadedPotionPool.end();

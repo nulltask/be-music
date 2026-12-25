@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { resolveButtonNoteHeight } from './button-notes.ts';
+import { findWhiteLaneWidth } from './lane-geometry.ts';
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
   NARROW_STAGE_MAX_WIDTH,
@@ -535,4 +537,16 @@ describe('formatPacemakerLabel', () => {
     expect(formatPacemakerLabel('SCORE RATE 90%')).toBe('SCORE RATE 90%');
     expect(formatPacemakerLabel('IR RANK TOP 50%')).toBe('IR RANK TOP 50%');
   });
+});
+
+it('keeps the 9 KEY keys clear of the notes centred on the judgement line, and the panels below in place', () => {
+  const laneChannels = ['11', '12', '13', '14', '15', '22', '23', '24', '25'];
+  const layout = resolveGameplayLayout({ laneChannels, playVariant: '9' }, cabinetStage);
+  const { keys, gauge, score } = resolveCabinetLayout(layout);
+  const overhang = resolveButtonNoteHeight(layout.lanes[0]!.w, findWhiteLaneWidth(layout.lanes)) / 2;
+  expect(overhang).toBeGreaterThan(0);
+  expect(keys.y - layout.playfield.judgementY).toBe(2 + overhang);
+  const flat = resolveCabinetLayout({ ...layout, lanes: [] });
+  expect(keys.y + keys.h).toBe(flat.keys.y + flat.keys.h);
+  expect([gauge, score]).toEqual([flat.gauge, flat.score]);
 });
