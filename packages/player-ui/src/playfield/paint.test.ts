@@ -355,6 +355,27 @@ describe('playfield painters', () => {
     ]);
   });
 
+  it('draws the release triangle as large on every lane as on a black key', () => {
+    const ctx = recorder();
+    const cn = { top: 20, bottom: 60, mode: 'cn', releaseTail: true } as const;
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [
+        { ...cn, kind: 'white', x: 0, w: 24 },
+        { ...cn, kind: 'black', x: 24, w: 19 },
+      ],
+      notes: [],
+      mines: [],
+      whiteLaneWidth: 24,
+    });
+    const xs = ctx.calls
+      .filter((call) => /^(?:moveTo|lineTo) /u.test(call))
+      .map((call) => Number(call.split(' ')[1]!.split(',')[0]));
+    expect(xs).toHaveLength(6);
+    expect(xs[2]! - xs[0]!).toBeCloseTo(19 * 0.3 * 2);
+    expect(xs[5]! - xs[3]!).toBeCloseTo(19 * 0.3 * 2);
+  });
+
   it('draws a white centre line down a long note body', () => {
     const ctx = recorder();
     paintNotes(ctx, {
