@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Graphics } from 'pixi.js';
+import { BUTTON_NOTE_LOOKS, buttonLaneColor, type BeMusicGameplayLayout } from '@be-music/player-skin-sdk';
 import { mineFilamentLit, renderSynesthesiaLanes, synesthesiaBombCrossAngle } from './playfield.ts';
 
 describe('mineFilamentLit', () => {
@@ -69,6 +70,66 @@ describe('lane beam fill', () => {
       [40, 310, 24, 10],
       [40, 310, 24, 10],
     ]);
+  });
+});
+
+describe('9 KEY lanes', () => {
+  const lane = { channel: '15', kind: 'white', button: 'red', x: 40, w: 24, top: 20, bottom: 320 } as const;
+
+  /** What the red lane draws under the judgement line on a stage of `layout`, and its bed's colour. */
+  function draw(layout: { orientation: string; mode: string; stage: { height: number } }, beam = 0) {
+    const under: string[] = [];
+    const fills: { color?: number; alpha: number }[] = [];
+    const shape =
+      (name: string) =>
+      (...args: number[]) => {
+        if (args[1]! > lane.bottom) under.push(`${name} ${args.join()}`);
+        return graphics;
+      };
+    const graphics = {
+      rect: shape('rect'),
+      roundRect: shape('roundRect'),
+      circle: shape('circle'),
+      stroke: () => graphics,
+      fill: (style: { color?: number; alpha: number }) => {
+        fills.push(style);
+        return graphics;
+      },
+    } as unknown as Graphics;
+    renderSynesthesiaLanes({
+      graphics,
+      lanes: [{ ...lane, beam }],
+      layout: layout as unknown as BeMusicGameplayLayout,
+      beatPhase: 0,
+      nowMs: 0,
+      effects: 'off',
+    });
+    return { under: [...new Set(under)], fills };
+  }
+
+  it("tints the bed with the button's colour", () => {
+    const { fills } = draw({ orientation: 'landscape', mode: 'standard', stage: { height: 480 } });
+    expect(fills[0]).toEqual({ color: buttonLaneColor('red', 0x050201), alpha: 0.88 });
+  });
+
+  it('draws a round key under a portrait lane, clear of the notes on the line and inside the stage', () => {
+    const tall = { orientation: 'portrait', mode: 'touch', stage: { height: 480 } };
+    expect(draw(tall).under).toEqual(['circle 52,338,11', 'circle 52,338,10.5']);
+    expect(draw({ ...tall, stage: { height: 342 } }).under).toEqual(['circle 52,334,7', 'circle 52,334,6.5']);
+  });
+
+  it('draws a low bar with round ends in the landscape touch layout, and leaves the cabinet its own keys', () => {
+    expect(draw({ orientation: 'landscape', mode: 'touch', stage: { height: 360 } }).under).toEqual([
+      'roundRect 41,323,22,10,5',
+    ]);
+    expect(draw({ orientation: 'landscape', mode: 'standard', stage: { height: 480 } }).under).toEqual([]);
+  });
+
+  it("lights the key in the button's own colour while it is held", () => {
+    const touch = { orientation: 'landscape', mode: 'touch', stage: { height: 360 } };
+    const face = BUTTON_NOTE_LOOKS.red.face;
+    expect(draw(touch, 0).fills).toContainEqual({ color: face, alpha: 0.3 });
+    expect(draw(touch, 1).fills).toContainEqual({ color: face, alpha: 1 });
   });
 });
 
