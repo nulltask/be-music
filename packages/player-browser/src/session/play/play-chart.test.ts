@@ -395,6 +395,9 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   const selected = resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) });
   const mounted = play.bgaTimeline;
   const refresh = play.preparedChart!.onConditionalTimeline!;
+  // The engine reports the default path as the play starts: the BGA the branch may still bring keeps its place.
+  refresh(resolveChart(play.resolvedChart!), [1]);
+  expect(play.hasBGA).toBe(true);
   refresh(selected, [0]);
   expect(play.bgaTimeline).toBe(mounted);
   expect(play.beatAtSeconds!(2)).toBeCloseTo(6);

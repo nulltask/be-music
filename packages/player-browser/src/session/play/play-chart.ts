@@ -439,7 +439,10 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
       // The beatoraja layer retains the cue object it received when mounted.
       const mounted = ctx.bgaTimeline;
+      const hadBGA = ctx.hasBGA;
       adoptChartBGA(ctx, active.source, active);
+      // A branch still ahead may bring the only BGA.
+      ctx.hasBGA ||= hadBGA;
       delete mounted.opacity;
       ctx.bgaTimeline = Object.assign(mounted, ctx.bgaTimeline);
     };
