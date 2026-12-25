@@ -161,6 +161,18 @@ describe('#4K / #6K / #8K', () => {
     expect(json.metadata.extras).toEqual({});
   });
 
+  test('Be-Music JSON keeps the key mode and a prepared second scratch, and drops malformed ones', () => {
+    const reread = (bms: object) => {
+      const json = parseBMS('#8K\n#00111:01');
+      return parseJSONDocument({ ...json, bms: { ...json.bms, ...bms } }).bms;
+    };
+    expect(reread({})).toMatchObject({ keyMode: 8 });
+    expect(reread({ channel26Role: 'scratch' })).toMatchObject({ keyMode: 8, channel26Role: 'scratch' });
+    const malformed = reread({ keyMode: 5, channel26Role: 'pedal' });
+    expect(malformed).not.toHaveProperty('keyMode');
+    expect(malformed).not.toHaveProperty('channel26Role');
+  });
+
   test('other headers that start with a digit are still dropped', () => {
     const json = parseBMS(['#5K', '#4KEYS', '#00111:01'].join('\n'));
     expect(json.bms.keyMode).toBeUndefined();

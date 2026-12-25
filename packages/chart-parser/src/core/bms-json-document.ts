@@ -447,6 +447,9 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.player = Math.floor(player);
   }
 
+  if (raw.keyMode === 4 || raw.keyMode === 6 || raw.keyMode === 8) normalized.keyMode = raw.keyMode;
+  if (raw.channel26Role === 'scratch') normalized.channel26Role = raw.channel26Role;
+
   const pathWAV = raw.pathWAV ?? raw.pathWav ?? raw.path_wav;
   if (typeof pathWAV === 'string' && pathWAV.length > 0) {
     normalized.pathWAV = pathWAV;
