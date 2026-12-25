@@ -178,7 +178,7 @@
       "1712.000 GOOD combo=4 ch=12 delta=45.333333 gauge=100",
       "1847.000 GOOD combo=5 ch=12 delta=-69.666667 gauge=100",
       "2280.333 POOR combo=0 ch=12 delta=112.501333 gauge=94",
-      "2297.000 POOR combo=0 gauge=92",
+      "2297.000 POOR combo=0 ch=12 gauge=92",
       "2917.000 PERFECT combo=1 ch=12 delta=0.333333 gauge=100",
       "3179.000 PERFECT combo=2 ch=13 delta=12.333333 gauge=100",
       "3642.000 GREAT combo=3 ch=13 delta=-24.666667 gauge=100"
@@ -353,7 +353,7 @@
       "1716.667 GOOD combo=4 ch=12 delta=45.333333 gauge=100",
       "1850.000 GOOD combo=5 ch=12 delta=-69.666667 gauge=100",
       "2283.333 POOR combo=0 ch=12 delta=112.501333 gauge=94",
-      "2300.000 POOR combo=0 gauge=92",
+      "2300.000 POOR combo=0 ch=12 gauge=92",
       "2933.333 PERFECT combo=1 ch=12 delta=0.333333 gauge=100",
       "3183.333 PERFECT combo=2 ch=13 delta=12.333333 gauge=100",
       "3650.000 GREAT combo=3 ch=13 delta=-24.666667 gauge=100"

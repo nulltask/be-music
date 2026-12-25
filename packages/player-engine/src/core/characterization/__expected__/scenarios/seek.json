@@ -1112,7 +1112,7 @@
     "judges": [
       "0.000 READY combo=0 gauge=20",
       "500.000 GOOD combo=1 ch=11 delta=-100 gauge=27.272727",
-      "780.000 POOR combo=1 gauge=25.272727",
+      "780.000 POOR combo=1 ch=12 gauge=25.272727",
       "1316.667 POOR combo=0 ch=12 delta=200.001 gauge=19.272727",
       "1810.000 POOR combo=0 ch=11 delta=200.001 gauge=13.272727"
     ],
