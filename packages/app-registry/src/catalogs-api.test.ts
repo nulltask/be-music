@@ -175,6 +175,18 @@ describe('native catalogs', () => {
     expect(await (await registry.request(media.banner.url)).text()).toBe('PNGbanner');
   });
 
+  test('lists the preview made for a chart that names none', async () => {
+    const { release } = await published('cat-made-preview', {
+      rights: { originalDownload: false, webPlayback: true, derivatives: true, bemuseDistribution: false },
+    });
+    const manifest = await json(await registry.request(new URL(release.manifestURL).pathname));
+    const { preview } = manifest.presentation;
+    expect(preview.mediaType).toBe('audio/ogg');
+    const catalog = await json(await registry.request(`/v0/catalogs/track/${manifest.trackId}`));
+    expect(catalog.entries[0].charts[0].presentation).toEqual({ preview });
+    expect(await (await registry.request(preview.url)).text()).toMatch(/^preview-ogg-1:/);
+  });
+
   test('fills catalog summaries for releases published before the summary was stored', async () => {
     const { release } = await published('cat-old', titled('Older release'));
     const before = await registry.request(new URL(release.manifestURL).pathname);
