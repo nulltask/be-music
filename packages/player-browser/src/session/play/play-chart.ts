@@ -431,6 +431,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);
       ctx.scrollMapper = resolveScrollMapper(ctx.options, active);
       ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(active);
+      // A branch that lengthens a measure lengthens the long notes across it.
+      ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
       // The beatoraja layer retains the cue object it received when mounted.
       const mounted = ctx.bgaTimeline;
       adoptChartBGA(ctx, active.source, active);
@@ -683,16 +685,18 @@ function resolvePlaybackPreparation(
   };
 }
 
+/** The beats the longest long note of `notes` covers: how far behind the playhead a note still drawn can start. */
+function longestNoteBeatSpan(notes: PlayChartContext['notes']): number {
+  return notes.reduce((max, note) => (note.endBeat === undefined ? max : Math.max(max, note.endBeat - note.beat)), 0);
+}
+
 /**
  * The arranged chart's extent and lanes. The play lays out the whole keyboard of the chart's play variant (5 / 7 / 9 /
  * 10 / 14 / 24 / 48 KEY), not just the lanes the chart uses, so a sparse chart still plays on full lanes; the variant
  * also decides channel `17` (a lane in 9 KEY, FREE ZONE elsewhere).
  */
 function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChartData): void {
-  ctx.maxLongNoteBeatSpan = ctx.notes.reduce(
-    (max, note) => (note.endBeat === undefined ? max : Math.max(max, note.endBeat - note.beat)),
-    0,
-  );
+  ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
   const lastNoteEnd = ctx.notes.reduce((acc, note) => Math.max(acc, note.endSeconds ?? note.seconds), 0);
   ctx.chartLastNoteEndSeconds = ctx.mineNotes.reduce((end, mine) => Math.max(end, mine.seconds), lastNoteEnd);
   ctx.chartDurationSeconds = ctx.chartLastNoteEndSeconds;

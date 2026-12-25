@@ -407,6 +407,33 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.bgaTimeline.base).toEqual([]);
 });
 
+test('a branch that lengthens a measure lengthens the lookback for the long notes across it', () => {
+  const chart = parseChart(
+    '#BPM 120\n#WAV01 a.wav\n#CONDITIONAL 1\n#WHEN AUTO==1\n#00202:4\n#DEFAULT\n#ENDCONDITIONAL\n#00251:01\n#00351:01',
+    'bms',
+  );
+  const entry: LibraryChart = {
+    id: 'long',
+    sourceId: 'long',
+    sourceLabel: 'long',
+    sourceKind: 'directory',
+    chartPath: 'long.bms',
+    directoryLabel: '',
+    fileLabel: 'long.bms',
+    title: 'long',
+    totalNotes: 1,
+    chart,
+  };
+  const play = new PlaySession({ judgeRuleset: 'lr2' });
+  play.chart = entry;
+  prepareChart(play, entry);
+  expect(play.maxLongNoteBeatSpan).toBe(4);
+  // The engine moves the notes, then hands the timeline over.
+  play.notes[0]!.endBeat = play.notes[0]!.beat + 16;
+  play.preparedChart!.onConditionalTimeline!(resolveChart(play.resolvedChart!));
+  expect(play.maxLongNoteBeatSpan).toBe(16);
+});
+
 describe('a nanasi pedal chart', () => {
   const load = (path: string, body: string): PlaySession => {
     const chart = parseChart(`#BPM 120\n#WAV01 a.wav\n${body}`, 'bms');
