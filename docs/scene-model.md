@@ -322,9 +322,9 @@ flowchart LR
 
 `PlayResult` is the one payload every result screen reads, for a single play, a course stage, a whole EXPERT / GRADE
 course run and a NONSTOP run (`run`: `single`, `stage`, `course`, `nonstop`): the score and the gauge's verdict, the
-clear lamp by the one clear-lamp rule, the graphs, the timed judgments and their early / late counts, the replay, and
-the course a stage or a run belongs to (`course`, a course view). `@be-music/player-skin-sdk` exports it as
-`BeMusicResultData`.
+clear lamp by the one clear-lamp rule, the graphs, the timed judgments and their early / late counts, the replay, the
+scroll modifier the play ran with (`scrollModifier`), and the course a stage or a run belongs to (`course`, a course
+view). `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score

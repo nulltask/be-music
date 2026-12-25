@@ -28,9 +28,13 @@ export interface BPMCurvePoint {
 
 /**
  * Build the step polyline. Returns `[]` when the chart has no BPM data — the caller hides the
- * graph in that case.
+ * graph in that case. `holdsBPM` plots a play held at the chart's first BPM (scroll REMOVE): the
+ * line is flat, as for a constant-BPM song.
  */
-export function computeBeatorajaBPMCurve(chart: BeMusicJSON): ReadonlyArray<BPMCurvePoint> {
+export function computeBeatorajaBPMCurve(
+  chart: BeMusicJSON,
+  options: { readonly holdsBPM?: boolean } = {},
+): ReadonlyArray<BPMCurvePoint> {
   const layout = computeBeatorajaMeasureLayout(chart);
   if (layout.measureBaseBeat.length === 0) return [];
 
@@ -44,7 +48,7 @@ export function computeBeatorajaBPMCurve(chart: BeMusicJSON): ReadonlyArray<BPMC
   // BPM (channel `03` / `08` events override it from their event beat onward).
   const initialBPM = chart.metadata.bpm > 0 ? chart.metadata.bpm : 130;
   const segments: { beat: number; bpm: number }[] = [{ beat: 0, bpm: initialBPM }];
-  for (const event of chart.events ?? []) {
+  for (const event of options.holdsBPM === true ? [] : (chart.events ?? [])) {
     if (!hasBeatorajaEventValue(event.value)) continue;
     if (event.channel !== '03' && event.channel !== '08') continue;
     const beat = beatorajaEventBeat(event, measureBaseBeat);
