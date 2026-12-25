@@ -4,6 +4,7 @@ import {
   hellChargeZigzag,
   layoutTabularRun,
   longNoteCentreLineAlpha,
+  releaseTriangle,
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
@@ -213,7 +214,8 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     const noteHeight = resolveNoteHeight(note.w, data.whiteLaneWidth);
     const bodyTop = note.top - noteHeight;
     const bodyHeight = Math.max(1, note.bottom - note.top);
-    // The kinds apart by shape (`resolveLongNoteMarks`): an HCN's centre line zigzags, a BSS's tail carries a chevron.
+    // The kinds apart by shape (`resolveLongNoteMarks`): an HCN's centre line zigzags, a BSS's tail carries a chevron and
+    // a tail judged on the release a solid triangle.
     const marks = resolveLongNoteMarks(note);
     const capAlpha = (note.state === 'dropped' ? 0.5 : 1) * (note.alpha ?? 1);
     // A hell charge note shows how it stands: colour, glow and zigzag motion change together (`resolveHellChargeLook`).
@@ -260,10 +262,11 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     ctx.fillRect(note.x, note.bottom - noteHeight, note.w, noteHeight);
     if (!marks.judgedTail) ctx.globalAlpha *= 0.4;
     ctx.fillRect(note.x, note.top - noteHeight, note.w, noteHeight);
-    if (marks.backSpin) {
+    if (marks.backSpin || marks.release) {
       ctx.globalAlpha = capAlpha;
       ctx.fillStyle = '#ffffff';
-      const points = backSpinChevron(note.x, note.w, note.top, noteHeight);
+      const tailMark = marks.backSpin ? backSpinChevron : releaseTriangle;
+      const points = tailMark(note.x, note.w, note.top, noteHeight);
       ctx.beginPath();
       ctx.moveTo(points[0]!, points[1]!);
       for (let index = 2; index < points.length; index += 2) ctx.lineTo(points[index]!, points[index + 1]!);

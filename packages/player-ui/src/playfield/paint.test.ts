@@ -200,7 +200,7 @@ describe('playfield painters', () => {
     expect(ctx.globalAlpha).toBe(1);
   });
 
-  it('tells the long-note kinds apart by shape: an HCN zigzag and a BSS chevron', () => {
+  it('tells the long-note kinds apart by shape: an HCN zigzag, a BSS chevron and a release triangle', () => {
     const paint = (longNote: Parameters<typeof paintNotes>[1]['longNotes'][number]): string[] => {
       const ctx = recorder();
       paintNotes(ctx, { measureLines: [], notes: [], mines: [], longNotes: [longNote], nowMs: 0 });
@@ -218,10 +218,25 @@ describe('playfield painters', () => {
     expect(hcn).toContain('stroke');
     expect(hcn.filter((call) => call.startsWith('lineTo')).length).toBeGreaterThan(5);
     expect(hcn.some((call) => call.startsWith('fillRect 2,'))).toBe(false);
+    // HLN: an HCN with the faint tail cap of an LN, nothing being judged there.
+    const hln = paint({ ...base, mode: 'hcn', judgedTail: false });
+    expect(hln.slice(0, -1)).toEqual(hcn.slice(0, -1));
+    expect(hcn.at(-1)).toBe('fillRect 0,12,40,8 #ffa8b3 1');
+    expect(hln.at(-1)).toBe('fillRect 0,12,40,8 #ffa8b3 0.4');
     // BSS: a filled chevron polygon after the caps.
     expect(bss.slice(0, 4)).toEqual(cn);
     expect(bss.slice(4)).toEqual(expect.arrayContaining(['beginPath', 'closePath', 'fill #ffffff 1']));
     expect(bss.filter((call) => call.startsWith('lineTo'))).toHaveLength(5);
+    // A tail judged on the release: a filled triangle clear above the tail cap (12..20).
+    const release = paint({ ...base, kind: 'white', mode: 'cn', releaseTail: true });
+    expect(release.slice(4)).toEqual([
+      'beginPath',
+      'moveTo 8,10',
+      expect.stringMatching(/^lineTo 20,0\.[34]/u),
+      'lineTo 32,10',
+      'closePath',
+      'fill #ffffff 1',
+    ]);
   });
 
   it('shows how a hell charge note stands by colour, glow and zigzag motion together', () => {
