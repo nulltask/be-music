@@ -5,7 +5,12 @@ import { drawRandomOutcomes, resolveChart, type ResolvedChart } from '@be-music/
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { rulesetChartFactsFromChart, type RulesetChartFacts } from '../ruleset/index.ts';
-import { collectUniqueNoteChannels, isActiveFreeZoneChannel, resolveActiveFreeZoneChannels } from './bootstrap.ts';
+import {
+  collectUniqueNoteChannels,
+  createFootPedalLaneBindings,
+  isActiveFreeZoneChannel,
+  resolveActiveFreeZoneChannels,
+} from './bootstrap.ts';
 import { createLaneBindings, resolveLaneDisplayMode } from './lane-layout.ts';
 import { toTimedPlayableNote } from '../playable-notes.ts';
 import type { PlayerOptions, ResolvedPlayChart, ResolvePlayChartOptions } from './engine-types.ts';
@@ -66,13 +71,17 @@ export function resolveChartRulesetFacts(
     chartExtension: options.laneModeExtension,
     playVariant: resolved.playVariant,
   };
-  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, createLaneBindings(channels, laneOptions));
+  const pedal = resolved.footPedalChannel;
+  const laneBindings = pedal
+    ? createFootPedalLaneBindings(channels, pedal, laneOptions)
+    : createLaneBindings(channels, laneOptions);
+  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const notes = resolved.notes.map(toTimedPlayableNote);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
   linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
   return rulesetChartFactsFromChart(chart, {
     scorableNotes,
-    laneDisplayMode: resolveLaneDisplayMode(channels, laneOptions),
+    laneDisplayMode: pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneOptions),
     resolvedChart: resolved,
   });
 }
