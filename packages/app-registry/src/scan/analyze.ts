@@ -121,7 +121,18 @@ export interface ChartStats {
   bpmMax: number;
   notes: number;
   durationSeconds: number;
+  /**
+   * The algorithm that counted `notes`, as a manifest names it. Absent in a report made before the scan recorded it:
+   * {@link UNRECORDED_NOTE_COUNT_ALGORITHM}.
+   */
+  noteCountAlgorithm?: string;
 }
+
+/** What {@link chartStatsOf} counts (docs/registry-spec.md section 3.6). Rename it when a chart's count changes. */
+const NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v1';
+
+/** The algorithm of a report that names none, which left every `#CONDITIONAL` block out. */
+export const UNRECORDED_NOTE_COUNT_ALGORITHM = 'be-music-unconditional-v0';
 
 /**
  * A chart's tempo range, scored notes and length, as a song list sees it before any `#RANDOM` draw: from its
@@ -141,6 +152,7 @@ export function chartStatsOf(source: BeMusicJSON, path: string): ChartStats | un
       bpmMax: Math.max(...tempos),
       notes: countScoredNotes(chart, { chartPath: path }).notes,
       durationSeconds: Math.max(0, resolved.lastNoteSeconds),
+      noteCountAlgorithm: NOTE_COUNT_ALGORITHM,
     };
   } catch {
     return undefined;
