@@ -7,7 +7,13 @@ import {
   type BeMusicCourseReplay,
   type ReplayCourseStageEntry,
 } from '../replay/course.ts';
-import type { BeMusicReplay, ReplayCourseStage, ReplayRecorderInfo, ReplayRulesetResult } from '../replay/format.ts';
+import {
+  resolveReplayNotesEndUs,
+  type BeMusicReplay,
+  type ReplayCourseStage,
+  type ReplayRecorderInfo,
+  type ReplayRulesetResult,
+} from '../replay/format.ts';
 import { computeStageChartFingerprint, resolveReplayCourseInfo } from './course-replay.ts';
 import { isCourseStageFailed, isRulesetId, resolveRuleset } from '../ruleset/index.ts';
 import { courseGoesOnAfterGivingUp } from '../ruleset/course.ts';
@@ -338,10 +344,6 @@ export function resolveGivenUpPlaySeconds(replay: Partial<Pick<BeMusicReplay, 'p
   const abortedAtUs = replay.play?.abortedAtUs;
   if (abortedAtUs !== undefined) return Math.max(0, abortedAtUs) / 1e6;
   if (replay.play?.aborted === true) return undefined;
-  let lastUs: number | undefined;
-  for (const note of replay.chart?.notes ?? []) {
-    const endUs = note.playedEndTimeUs ?? note.endTimeUs ?? note.timeUs;
-    if (lastUs === undefined || endUs > lastUs) lastUs = endUs;
-  }
+  const lastUs = replay.chart && resolveReplayNotesEndUs(replay.chart);
   return lastUs !== undefined ? Math.max(0, lastUs) / 1e6 : undefined;
 }

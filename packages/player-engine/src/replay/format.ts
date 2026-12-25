@@ -177,6 +177,20 @@ export function isReplayNotePlayed(
   return tag.branch === (block.branch ?? block.defaultBranch);
 }
 
+/**
+ * Where the last note the play played ends, in chart microseconds: a long note at its tail as played. The notes of the
+ * `#CONDITIONAL` branches not taken count for nothing. `undefined` when it played none.
+ */
+export function resolveReplayNotesEndUs(chart: Pick<ReplayChart, 'notes' | 'conditionalBlocks'>): number | undefined {
+  let last: number | undefined;
+  for (const note of chart.notes) {
+    if (!isReplayNotePlayed(note, chart.conditionalBlocks)) continue;
+    const endUs = note.playedEndTimeUs ?? note.endTimeUs ?? note.timeUs;
+    if (last === undefined || endUs > last) last = endUs;
+  }
+  return last;
+}
+
 export type ReplayInputAction = 'down' | 'up';
 
 export interface ReplayInputEvent {
