@@ -452,7 +452,8 @@
         "type": "GROOVE",
         "survival": false,
         "failedMidPlay": false
-      }
+      },
+      "fullCombo": true
     }
   }
 ]
