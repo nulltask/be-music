@@ -1509,7 +1509,8 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
     const white = harness.bridge.resolveNumberValue(312);
     const green = harness.bridge.resolveNumberValue(313);
     expect(white).toBe(1846);
-    expect(green).toBe(Math.round((1846 * 3) / 5));
+    // `getCurrentDuration() * 3 / 5` on Java ints: 1107.6 drops its fraction.
+    expect(green).toBe(1107);
   });
 
   it("returns 0 when the chart's BPM is 0 / missing (defensive guard)", () => {
