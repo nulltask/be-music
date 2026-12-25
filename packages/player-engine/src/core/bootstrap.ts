@@ -726,7 +726,7 @@ function placePlaybackNotes(
 }
 
 /** The 7-key bindings of a foot pedal chart, with the pedal on its own key and the scratch lane last. */
-function createFootPedalLaneBindings(
+export function createFootPedalLaneBindings(
   channels: readonly string[],
   pedal: string,
   options: NonNullable<Parameters<typeof createLaneBindings>[1]>,
