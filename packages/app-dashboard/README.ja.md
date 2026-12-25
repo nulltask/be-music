@@ -8,7 +8,7 @@
 
 Worker には静的アセットがありません。`build:client` が `assets/` の画像とアプリのアイコンを `src/images.generated.ts` に書き出し、Worker が内容のハッシュを名前に含むパスで配信します。Play の画面写真は、Synesthesia スキンでデモ用の譜面をオートプレイしたものです。差し替えるときは `play-1920.webp`（1920 × 1080）と `play-960.webp`（960 × 540）を書き出します。
 
-Scoreboard と Registry の画像は、実際のページをデモ用のデータで表示し、幅 730 ピクセル、2 倍の解像度で撮ったものです。`scoreboard-ja-dark.webp` のように、言語と配色ごとにファイルがあります。
+Scoreboard と Registry の画像は、実際のページをデモ用のデータで表示し、幅 730 ピクセル、2 倍の解像度で撮ったものです。`scoreboard-ja-dark.webp` のように、言語と配色ごとにファイルがあります。Registry のページのプレビューは、再生中で、再生 UI が見えている状態で撮ります。再生 UI は、最後の入力から 3 秒で隠れます。
 
 ダッシュボードのページ（`/dashboard`）は各サービスへリンクします。Scoreboard と Registry のカードには、サインイン中のアカウントのそれぞれの要約が出ます。要約はページのスクリプト（`/assets/dashboard.js`）がブラウザーで各サービスから読みます。読めなくてもページは動きます（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
 
