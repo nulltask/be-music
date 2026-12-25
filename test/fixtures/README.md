@@ -18,6 +18,8 @@ resolution. Add a chart here and it is picked up automatically; break one and th
 - Open with the `*---------------------- ... FIELD` section banners the existing charts use, and explain in a `*`
   comment block what the chart is for and which behaviour would break if it changed.
 - Reference only audio files that already exist in this directory, so every chart is actually playable by hand.
+- Give a chart with many files of its own a folder, named after the chart, and a test of its own: the corpus scan reads
+  only this directory.
 
 ## Charts by feature
 
@@ -109,6 +111,7 @@ Regenerate them through the editor API rather than by hand — that is what keep
 | `ogg-test.bms`                          | A chart whose `#WAV` names a non-wav codec, so the loader has to reach the Vorbis decoder.     |
 | `kaleidbeat-frog-song.bmd`              | A KaleidBeat `.bmd` chart with no audio file: every `#WAVxx` is a synthesizer definition (piano with gates and a volume curve, a drum kit as BGM), with base-62 ids, `;` comments and spaced object data. The offline renderer plays it with a SoundFont. |
 | `bolero.bmd` | Ravel's Bolero as a `.bmd` chart: all 340 bars of the 1929 Durand full score in 3/4 at quarter = 72 (about 14 minutes), every part of the orchestra a synthesizer definition. The melody plays on the seven keys, the rest as BGM. The definitions use what the score asks for: `A` fixed pans for the seats, `C` vibrato (CC 1), reverb and chorus sends, `E` the crescendo before the return to C, and `W` the trombone slides of the coda. |
+| `prismatic-toybox/prismatic-toybox.bmd` | An original two-minute song for 7 KEY that uses most of what a `.bmd` chart can do, with its own pictures and sounds in one folder that plays on its own. The definitions use every letter (`P` `D` `B` `N` `V` `G` `A` `W` `E` `M` `C`) next to `.ogg` files. The chart adds BPM changes, a STOP, `#SCROLL` and `#SPEED`, 3/4 bars, the four kinds of long note with release sounds, mines, potions, dummies, invisible notes, FREE ZONEs, extra bar lines, `#EXRANK` changes, `#BGA` crops with `#BGAOVERFLOW`, texts, the song's own system sounds and two `#CONDITIONAL` blocks of four branches. |
 
 ## Audio assets
 
@@ -119,6 +122,8 @@ Regenerate them through the editor API rather than by hand — that is what keep
 | `retrigger_a.wav`, `retrigger_b.wav`                       | The 2.2 s samples the retrigger charts need in order to overlap at all.           |
 | `ogg-test.ogg`                                             | The Vorbis sample `ogg-test.bms` declares.                                        |
 | `render-codec-test.mp3` / `.ogg` / `.opus`                 | The chart-audio-renderer's per-codec decode cases, and its missing-`.wav` fallback case. |
+
+`prismatic-toybox/` keeps its files to itself. Its song, chart, pictures and sound files are original, contain no third-party media and are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The folder holds no SoundFont, whose license is its own: the chart plays with the player's default one.
 
 ## Video assets
 
