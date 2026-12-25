@@ -17,6 +17,7 @@ import {
   hellChargeZigzag,
   findWhiteLaneWidth,
   longNoteCentreLineAlpha,
+  releaseTriangle,
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
@@ -231,13 +232,19 @@ function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
     ctx.globalAlpha = alpha;
     ctx.fillStyle = NOTE_FILL[note.kind];
     ctx.fillRect(note.x, note.bottom - noteHeight, note.w, noteHeight);
-    // An LN's tail is not judged: drawn translucent, where to let go. A CN / HCN tail is judged and stays solid.
+    // An LN's or an HLN's tail is not judged: drawn translucent, where to let go. A CN / HCN tail is judged and stays solid.
     if (!marks.judgedTail) ctx.globalAlpha = alpha * LN_TAIL_ALPHA;
     ctx.fillRect(note.x, note.top - noteHeight, note.w, noteHeight);
-    if (marks.backSpin) {
+    if (marks.backSpin || marks.release) {
+      // How the tail is taken: a hollow chevron to spin back, a solid triangle to let go.
       ctx.globalAlpha = alpha;
       ctx.fillStyle = '#ffffff';
-      fillPolygon(ctx, backSpinChevron(note.x, note.w, note.top, noteHeight));
+      fillPolygon(
+        ctx,
+        marks.backSpin
+          ? backSpinChevron(note.x, note.w, note.top, noteHeight)
+          : releaseTriangle(note.x, note.w, note.top, noteHeight, whiteLaneWidth),
+      );
     }
     ctx.globalAlpha = 1;
   }

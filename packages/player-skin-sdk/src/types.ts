@@ -673,11 +673,22 @@ export interface BeMusicLongNote {
    */
   mode?: BeMusicLongNoteMode;
   /**
+   * False when nothing is judged at the tail: on an LN, and on a KaleidBeat HLN, which reads `'hcn'` since it ticks like
+   * one. Omitted, the `mode` says. The built-in skins draw such a tail cap faint.
+   */
+  judgedTail?: boolean;
+  /**
    * True when the long note is a back-spin scratch (BSS): a charge note (`'cn'` / `'hcn'`) on a scratch lane, whose tail
    * is judged on a spin the other way rather than on the release (`isBackSpinScratchLongNote`). The built-in skins mark
    * its tail cap with a chevron (`backSpinChevron`); `resolveLongNoteMarks` gathers the marks of every kind.
    */
   backSpinScratch?: boolean;
+  /**
+   * True when the tail is judged on the release: a charge note (`'cn'` / `'hcn'`) to let go of at its end. Not set on a
+   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins stand a
+   * solid triangle on its tail cap (`releaseTriangle`).
+   */
+  releaseTail?: boolean;
   /**
    * Where the long note is in its life (see {@link BeMusicLongNoteState}). LR2 draws a dropped long note at half alpha
    * until it goes; the built-in skins do the same. A hell charge note reads `'held'` while it fills the gauge and
