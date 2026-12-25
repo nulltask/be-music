@@ -284,7 +284,8 @@ test.each([
   const { verifyReplayChart } = await import('../replay/chart-verification.ts');
   const { createPlayFingerprintDocument } = await import('@be-music/chart-model');
   expect(verifyReplayChart(replay, createPlayFingerprintDocument(chart, { chartPath: 'chart.bmc' }))).toEqual({
-    status: 'verified',
+    status: 'unchecked',
+    reason: 'conditional',
   });
   for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
 });
@@ -404,7 +405,8 @@ test('nested choices at the same beat retain the default fingerprint and replay 
   const { verifyReplayChart } = await import('../replay/chart-verification.ts');
   const { createPlayFingerprintDocument } = await import('@be-music/chart-model');
   expect(verifyReplayChart(replay, createPlayFingerprintDocument(chart, { chartPath: 'chart.bmc' }))).toEqual({
-    status: 'verified',
+    status: 'unchecked',
+    reason: 'conditional',
   });
   for (const ruleset of ['lr2', 'beatoraja'] as const) expect(simulateReplay(replay, { ruleset }).judge.pgreat).toBe(2);
 });

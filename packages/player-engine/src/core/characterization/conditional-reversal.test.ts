@@ -53,7 +53,7 @@ describe('a #CONDITIONAL branch with a negative BPM', () => {
     expect(replay.chart.conditionalBlocks?.map((block) => block.branch)).toEqual(branches);
     expect(replay.chart.reversalTimeUs).toBe(3_000_000);
     expect(replay.chart.reversalActivationUs).toBeGreaterThanOrEqual(3_000_000);
-    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
     const forged = structuredClone(replay);
     forged.chart.reversalTimeUs = 2_500_000;
     expect(verifyReplayChart(forged, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
@@ -73,7 +73,7 @@ describe('a #CONDITIONAL branch with a negative BPM', () => {
       '#ENDCONDITIONAL',
     ]);
     expect(replay.chart.conditionalBlocks?.map((block) => block.branch)).toEqual([0, 0]);
-    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
     delete replay.chart.conditionalBlocks![1]!.branch;
     expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'timing' });
   });

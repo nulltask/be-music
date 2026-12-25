@@ -19,7 +19,8 @@ export interface ConditionalPlayRequest {
 
 /**
  * Plays a chart with `#CONDITIONAL` blocks at BPM 240, where a measure lasts one second. Whatever the test looks at,
- * judging the replay again must give what the play gave, and the replay's chart must be the one of the fingerprint.
+ * judging the replay again must give what the play gave, and the replay's chart must be the one of the fingerprint: all
+ * of it when the play kept to the `#DEFAULT` branches, which is what a fingerprint document holds.
  */
 export async function playConditional(request: ConditionalPlayRequest) {
   const { lines, script, judgeRuleset, driver = 'manual', options } = request;
@@ -50,6 +51,11 @@ export async function playConditional(request: ConditionalPlayRequest) {
   expect(simulated.judge).toMatchObject(counts);
   expect(simulated.gauge).toEqual(replay.results!.native!.gauge);
   const document = JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined })));
-  expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+  const leavesDefault = replay.chart.conditionalBlocks?.some(
+    ({ branch, defaultBranch }) => (branch ?? defaultBranch) !== defaultBranch,
+  );
+  expect(verifyReplayChart(replay, document)).toEqual(
+    leavesDefault ? { status: 'unchecked', reason: 'conditional' } : { status: 'verified' },
+  );
   return { summary, counts, judges, audio, replay };
 }

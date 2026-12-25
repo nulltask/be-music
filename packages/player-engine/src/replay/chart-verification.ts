@@ -14,6 +14,11 @@ export type ReplayChartUncheckedReason =
   /** The chart's own NOTES option (COPY and the like) builds another layout than the document's. */
   | 'chart-notes-option'
   /**
+   * The play took a `#CONDITIONAL` branch other than the default. The document holds the `#DEFAULT` branches only, so
+   * neither the branch's notes nor the block itself can be told from made-up ones, which would hide missed notes.
+   */
+  | 'conditional'
+  /**
    * A negative BPM or STOP: the engine's LR2 timing for these is not reproduced from a document. Also a reversal in a
    * `#CONDITIONAL` branch that the document's reversal paths leave out or do not decide.
    */
@@ -81,6 +86,7 @@ export function verifyReplayChart(
     if (error instanceof DocumentError) return mismatch('document', error.message);
     throw error;
   }
+  const branchTimeUs = findFirstBranchTimeUs(chart);
   let reversalUnchecked = false;
   if (document.conditionalReversals) {
     const result = checkConditionalReversal(replay, document.conditionalReversals);
@@ -88,7 +94,7 @@ export function verifyReplayChart(
     reversalUnchecked = result !== undefined;
   } else {
     // A document that leaves out the table of a `#CONDITIONAL` chart cannot tell which branch leads to a reversal.
-    reversalUnchecked = recordsReversal(replay) && leavesDefaultBranches(chart);
+    reversalUnchecked = recordsReversal(replay) && branchTimeUs !== undefined;
   }
   if (
     document.bpm <= 0 ||
@@ -116,7 +122,12 @@ export function verifyReplayChart(
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
     checkNotes(defaultReplay, document, timing) ??
     checkMines(defaultReplay, document, timing) ??
-    (reversalUnchecked ? { status: 'unchecked', reason: 'timing' } : { status: 'verified' })
+    checkPlayedEnds(chart, branchTimeUs) ??
+    (reversalUnchecked
+      ? { status: 'unchecked', reason: 'timing' }
+      : branchTimeUs !== undefined
+        ? { status: 'unchecked', reason: 'conditional' }
+        : { status: 'verified' })
   );
 }
 
@@ -563,11 +574,28 @@ function recordsReversal({ chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>)
   );
 }
 
-/** Whether the play took a branch other than the default of a `#CONDITIONAL` block. */
-function leavesDefaultBranches(chart: ReplayChart): boolean {
-  return (
-    chart.conditionalBlocks?.some(({ branch, defaultBranch }) => (branch ?? defaultBranch) !== defaultBranch) === true
-  );
+/** The time of the first `#CONDITIONAL` block the play took a branch other than the default of, if any. */
+function findFirstBranchTimeUs(chart: ReplayChart): number | undefined {
+  let first: number | undefined;
+  for (const { branch, defaultBranch, timeUs } of chart.conditionalBlocks ?? [])
+    if ((branch ?? defaultBranch) !== defaultBranch) first = Math.min(first ?? timeUs, timeUs);
+  return first;
+}
+
+/**
+ * The tails the replay says were played elsewhere than charted (`playedEndTimeUs`), which the simulation judges by: only
+ * a branch other than the default moves one, and only a tail behind the first such block (`branchTimeUs`).
+ */
+function checkPlayedEnds(
+  chart: ReplayChart,
+  branchTimeUs = Number.POSITIVE_INFINITY,
+): ReplayChartVerification | undefined {
+  for (const note of chart.notes) {
+    const { endTimeUs, playedEndTimeUs } = note;
+    if (playedEndTimeUs === undefined || playedEndTimeUs === endTimeUs || branchTimeUs <= endTimeUs!) continue;
+    return mismatch('notes', `lane ${sourceLane(note)}: played to ${playedEndTimeUs} us, charted to ${endTimeUs} us`);
+  }
+  return undefined;
 }
 
 function sourceLane(note: ReplayNote): string {

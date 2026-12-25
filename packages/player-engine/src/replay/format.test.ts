@@ -1147,6 +1147,7 @@ test('the tail a #CONDITIONAL branch moved round-trips beside the default one, a
     { ...note, playedEndTimeUs: 1.5 },
     { ...note, playedEndTimeUs: '4' },
     { ...note, endTimeUs: undefined, playedEndTimeUs: 4_000_000 },
+    { ...note, playedEndTimeUs: 999_999 },
   ])
     expect(() => parseReplay(withNote(bad))).toThrow(/playedEndTimeUs/);
 });
