@@ -144,6 +144,7 @@ describe('designed entries', () => {
       'pickActiveBGACue',
       'pickActiveBGAKey',
       'resolveAltModifierLabel',
+      'resolveConditionalBranches',
       'resolveDisplayedDifficulty',
       'resolveDisplayedDifficultyValue',
       'resolveDisplayedJudgeRankLabel',
