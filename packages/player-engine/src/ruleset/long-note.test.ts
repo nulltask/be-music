@@ -167,6 +167,16 @@ describe('ruleset long-note rules', () => {
       expect(run(counter, 600_000)).toEqual([[false, 500_001]]);
     });
 
+    test('a switch stamped before the last advance counts from its own instant', () => {
+      // A live play ran past the release before the key event reached it, without a tick in between.
+      const late = new HCNTickCounter(0);
+      late.setGaining(true, 0, () => undefined);
+      expect(run(late, 170_000)).toEqual([]);
+      late.setGaining(false, 150_000, () => undefined);
+      expect(late.nextTickUs()).toBe(150_000 + 350_001);
+      expect(run(late, 600_000)).toEqual([[false, 500_001]]);
+    });
+
     test('a tick exactly at the limit waits for time to move past it', () => {
       const counter = new HCNTickCounter(0);
       counter.setGaining(true, 0, () => undefined);

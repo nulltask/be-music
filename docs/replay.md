@@ -180,6 +180,17 @@ the audio clock, which moves a render quantum at a time, while the wall clock mo
 after another could otherwise read older than it. Inputs reach the engine in the order they happened, so the floor only
 takes out that jitter: a short tap no longer records its release before its press.
 
+A press and a release are judged at the instant the replay records for them. An input can reach the engine after a tick
+that ran past the input's own instant, and that tick may already have settled a miss, a Hell Charge tick or the end of a
+FREE ZONE. The engine keeps what it settled, and judges and records the input one microsecond after the last of those
+judgments. If the tick settled nothing in between, the input keeps its own instant. Re-judging therefore applies inputs
+and judgments in the order the play did. The input moves by no more than the delay it arrived with, usually a few
+milliseconds. Neither reference undoes a settled judgment or waits for a late input: LR2 judges an input at the time of
+the loop that polls it
+([OpenLR2 `LR2f.cpp` L12613–L12629](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L12613-L12629)),
+and beatoraja judges it at its own time but never judges a note twice
+([`JudgeManager.java` L346–L401](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L346-L401)).
+
 Every log also carries a top-level **`recorder`** that identifies the software that recorded it:
 `{ name, version, build, engine, platform }`. The host declares the application fields through
 `recordReplay.recorder` (the browser player sends `name: 'be-music-web'`, the player's package version, the short

@@ -185,6 +185,16 @@ ESC は中断ではありません。ホストが `holdAfterChart` を早めに�
 エンジンへ届くので、この下限が取り除くのはそのずれだけです。短いタップが押下より前に解放を記録することは
 なくなりました。
 
+押下と解放は、リプレイに記録する時刻で判定します。入力は、その時刻を過ぎたティックのあとにエンジンへ届くことが
+あります。そのティックが、見逃し、Hell Charge のゲージの刻み、FREE ZONE の終わりをすでに確定していることもあります。
+エンジンは確定した判定を変えず、入力を、最後に確定した判定の 1 マイクロ秒後の時刻で判定して記録します。間に確定した
+判定がなければ、入力自身の時刻を使います。そのため、再判定はプレイ時と同じ順で入力と判定を適用します。入力の時刻が
+動く幅は、届くまでの遅れ以下で、ふつうは数ミリ秒です。LR2 と beatoraja も、確定した判定を取り消さず、遅れた入力を
+待ちません。LR2 は、入力を読み取ったループの時刻で判定します
+（[OpenLR2 `LR2f.cpp` L12613–L12629](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L12613-L12629)）。
+beatoraja は、入力自身の時刻で判定しますが、同じノートを二度は判定しません
+（[`JudgeManager.java` L346–L401](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L346-L401)）。
+
 各ログはトップレベルに、記録したソフトウェアを表す **`recorder`**（`{ name, version, build, engine, platform }`）
 を持ちます。アプリ側の項目はホストが `recordReplay.recorder` で宣言し（ブラウザプレイヤーは
 `name: 'be-music-web'`、プレイヤーのパッケージバージョン、短縮したソースコミットを `build`、`platform: 'web'` として
