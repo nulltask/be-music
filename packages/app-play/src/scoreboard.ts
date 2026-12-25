@@ -8,6 +8,7 @@ import {
   createChartFingerprintDocument,
   createPlayFingerprintDocument,
   hasControlFlow,
+  hasFootPedalPath,
   isPMSChartPath,
   type BeMusicFingerprintDocument,
 } from '@be-music/chart-model';
@@ -313,7 +314,7 @@ export interface CourseScoreboardSubmission {
   courseReplay: BeMusicCourseReplay;
   /** One entry per played stage; none for a NONSTOP run. */
   stages: Array<{ playDocument: BeMusicFingerprintDocument; chartDocument: BeMusicFingerprintDocument }>;
-  stageCharts: Array<{ stage: number; chart: BeMusicJSON; pms?: boolean }>;
+  stageCharts: Array<{ stage: number; chart: BeMusicJSON; pms?: boolean; pedal?: boolean }>;
 }
 
 export type CourseSubmissionPreparation =
@@ -359,8 +360,15 @@ export function prepareCourseScoreboardSubmission(
     if (courseStageChartFingerprint(stageChart) !== chartFingerprints[index]) {
       return { ok: false, reason: 'fingerprint-mismatch' };
     }
+    // The server needs what the path says about the lanes, not the path.
     const pms = isPMSChartPath(stageChart.chartPath);
-    rebuilt.push({ stage: index, chart: stageChart.chart, ...(pms ? { pms } : {}) });
+    const pedal = !pms && hasFootPedalPath(stageChart.chartPath);
+    rebuilt.push({
+      stage: index,
+      chart: stageChart.chart,
+      ...(pms ? { pms } : {}),
+      ...(pedal ? { pedal } : {}),
+    });
   }
   return { ok: true, submission: { courseReplay, stages, stageCharts: rebuilt } };
 }

@@ -1036,6 +1036,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.detectFootPedal(fixtures.sampleBmsJSON, '7', 'song.bms');
     },
   });
+  define('chart-model.hasFootPedalPath', {
+    run: () => {
+      chartAPI.hasFootPedalPath('songs/FP/song.bms');
+    },
+  });
   define('chart-model.countScoredNotes', {
     run: (fixtures) => {
       chartAPI.countScoredNotes(fixtures.sampleBmsJSON, { chartPath: 'sample.bms', inferBmsLNTypeWhenMissing: true });
