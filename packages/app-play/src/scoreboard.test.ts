@@ -432,6 +432,22 @@ describe('course submissions', () => {
     expect(prepareCourseScoreboardSubmission(unranked, stageCharts).ok).toBe(true);
   });
 
+  test.each([
+    ['songs/FP/song.bms', { pedal: true }],
+    ['songs/song.pms', { pms: true }],
+    ['songs/FP/song.pms', { pms: true }],
+    ['songs/song.bms', {}],
+  ])('tells the server what the path of an unreached chart says about its lanes, not the path: %s', (path, flags) => {
+    const chart = parseBMS(['#BPM 150', '#00111:0101', '#00117:0101'].join('\n'));
+    const unreached = { chart, chartPath: path };
+    const log = courseLog();
+    const entry = log.stages[1]!;
+    if (!entry.played) entry.chartFingerprint = courseStageChartFingerprint(unreached)!;
+    const prepared = prepareCourseScoreboardSubmission(log, [stageCharts[0]!, unreached]);
+    expect(prepared).toMatchObject({ ok: true, submission: { stageCharts: [{ stage: 1, chart, ...flags }] } });
+    expect(JSON.stringify((prepared as { submission: unknown }).submission)).not.toContain(path);
+  });
+
   test('submitCourseToScoreboard resends with every stage’s chart document when asked', async () => {
     const prepared = prepareCourseScoreboardSubmission(courseLog(), stageCharts) as {
       ok: true;

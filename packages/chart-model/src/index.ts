@@ -115,6 +115,7 @@ export {
 export {
   countScoredNotes,
   detectFootPedal,
+  hasFootPedalPath,
   resolveChart,
   type ResolveChartOptions,
   type ScoredNoteCount,
