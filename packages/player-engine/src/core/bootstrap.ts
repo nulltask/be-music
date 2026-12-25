@@ -185,7 +185,7 @@ export interface PreparedPlaybackChartData {
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
   /** Refresh host timelines after a branch switch or seek. */
-  onConditionalTimeline?: (active: ResolvedChart) => void;
+  onConditionalTimeline?: (active: ResolvedChart, branches: readonly (number | undefined)[]) => void;
   conditionalTimeline?: BeMusicJSON;
   conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
 }
@@ -734,6 +734,17 @@ function createFootPedalLaneBindings(
   return laneBindings;
 }
 
+/**
+ * Where a chart's text holds its play open until: one chart second to present the final selection, even after the last
+ * playable note.
+ */
+export function resolveChartTextEndSeconds(chart: Pick<ResolvedChart, 'source' | 'timing' | 'reversal'>): number {
+  const last = buildChartTextTimeline(chart.source, chart.timing)
+    .cues.filter((cue) => cue.seconds <= (chart.reversal?.seconds ?? Infinity))
+    .at(-1);
+  return last === undefined ? 0 : last.seconds + 1;
+}
+
 /** The play's length, its PRACTICE range and the lanes the notes are bound to. */
 function layOutPlaybackChart(
   { battleMode, chartNotes }: ReturnType<typeof convertPlaybackChart>,
@@ -743,12 +754,11 @@ function layOutPlaybackChart(
 ) {
   let resolved = placed.chart;
   const { playVariant, notes, landmineNotes, dummyNotes, invisibleNotes } = placed;
-  // Leave one chart second to present the final selection, even after the last playable note.
-  const lastTextCue = buildChartTextTimeline(resolved.source, resolved.timing)
-    .cues.filter((cue) => cue.seconds <= (resolved.reversal?.seconds ?? Infinity))
-    .at(-1);
-  const lastTextSeconds = lastTextCue === undefined ? 0 : lastTextCue.seconds + 1;
-  let totalSeconds = Math.max(resolved.lastNoteSeconds, auxiliaryPlaybackEndSeconds, lastTextSeconds);
+  let totalSeconds = Math.max(
+    resolved.lastNoteSeconds,
+    auxiliaryPlaybackEndSeconds,
+    resolveChartTextEndSeconds(resolved),
+  );
   for (const note of notes) totalSeconds = Math.max(totalSeconds, note.endSeconds ?? note.seconds);
   for (const mine of landmineNotes) totalSeconds = Math.max(totalSeconds, mine.seconds);
   // An LRX chart plays for as long as plugout plays it: to its end-of-song note, else 3 s past its last sound note,

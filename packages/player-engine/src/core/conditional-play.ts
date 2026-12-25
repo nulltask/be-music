@@ -31,7 +31,12 @@ export interface ConditionalPlay {
   scrollModifierChanged?: boolean;
   revision?: number;
   rebuildTiming?: (block?: number) => void;
+  /** The end of a PRACTICE range on the clock of the branches taken. */
   endSeconds?: number;
+  /** The second the text of the branches taken holds a play open until; unset before any branch is taken. */
+  textEndSeconds?: number;
+  /** Where the play ends by the branches taken so far (`conditional-end.ts`). */
+  playEndSeconds?: () => number;
   readonly blocks: readonly ConditionalPlayBlock[];
   /** The blocks' own seconds on the chart's default clock, to start again from. */
   readonly startSeconds: readonly number[];
@@ -151,6 +156,7 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   conditional.revision = (conditional.revision ?? 0) + 1;
   conditional.earlyHeads?.clear();
   conditional.judgedTails?.clear();
+  delete conditional.textEndSeconds;
   conditional.rebuildTiming?.();
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.event.conditional === undefined) return;

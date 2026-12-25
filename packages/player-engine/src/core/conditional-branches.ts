@@ -44,6 +44,17 @@ export function isConditionalAlternative(
   return block === undefined || baselineBranch(blocks, tag.block) !== tag.branch;
 }
 
+/**
+ * The branch each block of a chart with `#CONDITIONAL` blocks plays, given those already taken: the `#DEFAULT` branch
+ * for a block yet to pick. An object tagged with a block and a branch is in play when they match.
+ */
+export function resolveConditionalBranches(
+  blocks: readonly BMSConditionalBlock[] | undefined,
+  selections: readonly (number | undefined)[] = [],
+): readonly (number | undefined)[] {
+  return blocks?.map((_, index) => selections[index] ?? baselineBranch(blocks, index)) ?? [];
+}
+
 export function conditionalMeasures(
   all: BeMusicJSON,
   selections: readonly (number | undefined)[] = [],
@@ -51,8 +62,9 @@ export function conditionalMeasures(
   const blocks = all.bms.conditionalBlocks;
   if (!blocks?.some((block) => block.measureLengths)) return all.measures;
   const measures = new Map(all.measures.map((entry) => [entry.index, entry]));
+  const choices = resolveConditionalBranches(blocks, selections);
   for (const [i, block] of blocks.entries()) {
-    const choice = selections[i] ?? baselineBranch(blocks, i);
+    const choice = choices[i];
     for (const { branch, index, length } of block.measureLengths ?? []) {
       // A decision cannot resize the elapsed part of a measure.
       if (branch === choice && index >= block.measure) measures.set(index, { index, length });

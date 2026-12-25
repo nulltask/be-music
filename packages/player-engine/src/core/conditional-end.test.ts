@@ -1,0 +1,171 @@
+import { parseBMS } from '@be-music/chart-parser';
+import { describe, expect, test } from 'vite-plus/test';
+import type { PlayerUIFramePayload } from './ui-signal-bus.ts';
+import { observePlay } from './characterization/harness.ts';
+import { createConditionalPlayEnd, resolveConditionalObjectEnd } from './conditional-end.ts';
+import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
+import { resolvePlayChart } from './play-chart.ts';
+import type { PlayerOptions } from './engine-types.ts';
+
+const HEAD = ['#BPM 240', '#BPM01 60', '#BPM02 480', '#WAV01 a.wav', '#LNOBJ ZZ', '#TEXT01 late', '#00111:01'];
+
+/** Plays `lines` under AUTO (a PRACTICE range by hand, with no key pressed) and gives the length its frames show and when it ended. */
+async function playLength(lines: readonly string[], options: Partial<PlayerOptions> = {}) {
+  const { chart, conditionalChart } = resolvePlayChart(parseBMS([...HEAD, ...lines].join('\n')), {
+    conditionalBranches: true,
+  });
+  const totals: number[] = [];
+  const played = await observePlay({
+    driver: options.practice === undefined ? 'auto' : 'manual',
+    chart,
+    options: { ...(conditionalChart !== undefined ? { conditionalChart } : {}), ...options },
+    onFrame: (frame: Readonly<PlayerUIFramePayload>) => totals.push(frame.totalSeconds),
+  });
+  expect(played.outcome).toBe('completed');
+  return { first: totals[0], last: totals.at(-1), endedAtMs: played.endedAtMs, judged: played.summary?.perfect };
+}
+
+/** A block at measure 2 whose branch the play takes (`taken`) or leaves for the empty `#DEFAULT` one. */
+const block = (taken: boolean, ...branch: string[]): string[] => [
+  '#CONDITIONAL 2',
+  taken ? '#WHEN COMBO>=0' : '#WHEN COMBO<0',
+  ...branch,
+  '#DEFAULT',
+  '#ENDCONDITIONAL',
+];
+
+describe('a play is as long as the chart its branches make', () => {
+  const tail = ['#00311:01'];
+  test.each([
+    ['a slower branch', ['#00208:01']],
+    ['a faster branch', ['#00208:02']],
+    ['a branch with a late note', ['#01511:01']],
+    ['a branch with a late long note', ['#00512:01', '#00912:ZZ']],
+    ['a branch with a late mine', ['#010D1:01']],
+    ['a branch with a late invisible object', ['#01031:01']],
+    ['a branch with a late sound', ['#01001:01']],
+    ['a branch with a late text', ['#01099:01']],
+    ['a branch that lengthens a measure', ['#00202:4']],
+  ])('%s', async (_, branch) => {
+    // One at a time: the plays share the harness's virtual clock.
+    const without = await playLength(tail);
+    const with_ = await playLength([...branch, ...tail]);
+    const left = await playLength([...block(false, ...branch), ...tail]);
+    const taken = await playLength([...block(true, ...branch), ...tail]);
+    expect(without.endedAtMs).not.toBe(with_.endedAtMs);
+    expect(left).toEqual({ ...without, first: left.first });
+    expect(taken).toEqual({ ...with_, first: taken.first });
+    // Until the block picks, the play is as long as its default branch makes it.
+    expect(left.first).toBe(without.first);
+    expect(taken.first).toBe(without.first);
+  });
+});
+
+test('a block past the last note keeps the play going until it picks', async () => {
+  const at = ['#CONDITIONAL 6', '#WHEN AUTO==1', '#00811:01', '#DEFAULT', '#ENDCONDITIONAL'];
+  const taken = await playLength(at);
+  expect(taken).toMatchObject({ first: 6, last: 8, judged: 2 });
+  const left = await playLength([at[0]!, '#WHEN AUTO==0', ...at.slice(2)]);
+  const short = await playLength([]);
+  expect(left).toMatchObject({ first: 6, last: short.last, judged: 1 });
+  expect(left.endedAtMs).toBeGreaterThanOrEqual(6000);
+  expect(left.endedAtMs!).toBeLessThan(taken.endedAtMs!);
+});
+
+test('a PRACTICE range keeps its own end', async () => {
+  const practice = { startMs: 0, endMs: 2500, gauge: 'NORMAL', startGauge: 20 } as const;
+  const lines = ['#00411:01', '#00811:01'];
+  const plain = await playLength(lines, { judgeRuleset: 'beatoraja', practice });
+  const left = await playLength([...block(false, '#01511:01'), ...lines], { judgeRuleset: 'beatoraja', practice });
+  expect(left.last).toBeCloseTo(plain.last!, 6);
+  expect(left.endedAtMs).toBeCloseTo(plain.endedAtMs!, 3);
+});
+
+describe('resolveConditionalObjectEnd', () => {
+  const blocks: ConditionalPlay['blocks'] = [
+    { seconds: 2, branches: [{ when: 'COMBO>0' }, { default: true }], defaultBranch: 1 },
+    {
+      seconds: 4,
+      branches: [{ when: 'COMBO>0' }, { default: true }],
+      defaultBranch: 2,
+      parent: { block: 0, branch: 0 },
+    },
+  ];
+  const end = (
+    selections: (number | undefined)[],
+    tag: { block: number; branch: number },
+    start: number,
+    to?: number,
+  ) => resolveConditionalObjectEnd({ blocks, selections }, tag, start, to);
+
+  test('counts an untagged object and one of the branch in play whole', () => {
+    expect(resolveConditionalObjectEnd({ blocks, selections: [] }, undefined, 5, 7)).toBe(7);
+    expect(end([undefined, undefined], { block: 0, branch: 1 }, 5, 7)).toBe(7);
+    expect(end([0, undefined], { block: 0, branch: 0 }, 5, 7)).toBe(7);
+    expect(end([0, 0], { block: 1, branch: 0 }, 5, 7)).toBe(7);
+  });
+
+  test('waits for the block that can still bring an object in, the outermost first', () => {
+    expect(end([undefined, undefined], { block: 0, branch: 0 }, 5, 7)).toBe(2);
+    expect(end([undefined, undefined], { block: 1, branch: 0 }, 5, 7)).toBe(2);
+    expect(end([0, undefined], { block: 1, branch: 0 }, 5, 7)).toBe(4);
+  });
+
+  test('leaves out what no choice brings in any more', () => {
+    expect(end([1, undefined], { block: 0, branch: 0 }, 5, 7)).toBe(0);
+    expect(end([1, 2], { block: 1, branch: 0 }, 5, 7)).toBe(0);
+    expect(end([0, undefined], { block: 0, branch: 1 }, 5, 7)).toBe(0);
+    // What comes before the block stays the default branch's.
+    expect(end([undefined, undefined], { block: 0, branch: 0 }, 1)).toBe(0);
+    expect(end([0, undefined], { block: 0, branch: 1 }, 1)).toBe(1);
+  });
+});
+
+test('the end is worked out once for each choice', () => {
+  const resolved = {
+    beatResolver: { measureToBeat: (m: number) => m * 4 },
+    timing: { beatToSeconds: (b: number) => b },
+  };
+  const conditional = createConditionalPlay(
+    [{ measure: 1, branches: [{ when: 'COMBO>=0' }, { default: true }] }],
+    resolved as unknown as Parameters<typeof createConditionalPlay>[1],
+    [],
+    { auto: true },
+  )!;
+  let reads = 0;
+  const note = (seconds: number, branch: number) => ({
+    get seconds() {
+      reads += 1;
+      return seconds;
+    },
+    event: { conditional: { block: 0, branch } },
+  });
+  const notes = [note(9, 0), note(5, 1)] as unknown as Parameters<typeof createConditionalPlayEnd>[1]['notes'];
+  let changes = 0;
+  const read = createConditionalPlayEnd(conditional, {
+    notes,
+    objects: [],
+    changeTags: [],
+    changesEnd: () => changes,
+  });
+  expect(read()).toBe(5);
+  const once = reads;
+  expect(read()).toBe(5);
+  expect(reads).toBe(once);
+  conditional.selections[0] = 0;
+  expect(read()).toBe(9);
+  changes = 12;
+  expect(read()).toBe(12);
+});
+
+test.each([
+  ['text', '#01099:01'],
+  ['an option change', '#010A6:01'],
+  ['a mine', '#010D1:01'],
+])('a block past the last note that brings in only %s plays on to it', async (_, line) => {
+  const lines = ['#CHANGEOPTION01 774:HI-SPEED_x0.25'];
+  const plain = await playLength([...lines, line]);
+  const taken = await playLength([...lines, '#CONDITIONAL 6', '#WHEN COMBO>=0', line, '#DEFAULT', '#ENDCONDITIONAL']);
+  expect(plain.last).toBeGreaterThanOrEqual(10);
+  expect(taken).toEqual({ ...plain, first: 6 });
+});
