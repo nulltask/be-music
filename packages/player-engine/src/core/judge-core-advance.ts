@@ -976,6 +976,9 @@ export function advanceJudgeState(
       );
       continue;
     }
+    // A tail at the reversal itself is frozen with the pump like a note there: the clock runs a frame past it before the
+    // reversal takes effect, which must not complete a hold.
+    if (isHolding && config.reversalSeconds !== undefined && hold.endSeconds >= config.reversalSeconds) continue;
     // A tail settles once time has moved past it (whole microseconds, like every timed judgment).
     if (judgeUs > toJudgeUs(hold.endSeconds)) {
       const heldTail = config.ruleset.heldChargeTail;
