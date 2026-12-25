@@ -19,7 +19,7 @@ import {
   type LibraryEntry,
 } from '@be-music/player-skin-sdk';
 
-/** What the select screens of the built-in Pixi skins say and allow, apart from how each of them draws it. */
+/** What the select screen says and allows, apart from how it is drawn. */
 
 /**
  * What the list shows, as its header names it: search results, the folders of the root or of a folder of folders, or

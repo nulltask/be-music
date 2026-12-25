@@ -1,6 +1,7 @@
 import { clampHoldSparkX, holdSeed, holdSparks, type BeMusicLaneFrame } from '@be-music/player-skin-sdk';
-import { glowTexture } from './glow-texture.ts';
-import type { ChildPool } from './pools.ts';
+import type { ChildPool } from '../pixi-kit/index.ts';
+import { LANE_LIGHTS } from './style.ts';
+import { glowTexture } from './textures.ts';
 
 /**
  * Width (px) of a hold ember's bright core: its glow sprite is drawn larger, but fades out well inside its square, so
@@ -12,23 +13,21 @@ const EMBER_CORE = 8;
 const SPARK_INTERVAL_MS = 45;
 
 /**
- * While a long note is held, its lane burns on the judgement line: a glow that breathes in the lane's colour
- * (`colorOf`), and a stream of embers rising from it for as long as the hold lasts. Additive, like the bursts, so a held
- * lane reads as lit. `amount` thins the embers (reduced effects) and drops them at 0 (effects off), leaving only the
- * glow.
+ * While a long note is held, its lane burns on the judgement line: a glow that breathes in the lane's light, and a stream
+ * of embers rising from it for as long as the hold lasts. Additive, like the bursts, so a held lane reads as lit. `amount`
+ * thins the embers (reduced effects) and drops them at 0 (effects off), leaving only the glow.
  */
 export function drawHoldEmbers(
   pool: ChildPool,
   lanes: readonly BeMusicLaneFrame[],
   nowMs: number,
   amount: number,
-  colorOf: (kind: BeMusicLaneFrame['kind']) => number,
 ): void {
   const glow = glowTexture();
   for (const lane of lanes) {
     if (lane.holding !== true || lane.holdStartedAtMs === undefined) continue;
     const ageMs = nowMs - lane.holdStartedAtMs;
-    const color = colorOf(lane.kind);
+    const color = LANE_LIGHTS[lane.kind].glow;
     const centerX = lane.x + lane.w / 2;
     const halo = pool.acquireSprite();
     halo.texture = glow;

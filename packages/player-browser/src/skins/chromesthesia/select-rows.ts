@@ -10,15 +10,9 @@ import {
   type LibraryEntry,
 } from '@be-music/player-skin-sdk';
 import { Container, Graphics } from 'pixi.js';
-import {
-  drawSelectEntryArrow,
-  entryBestRecord,
-  isFaintEntry,
-  selectEntryMark,
-  type PixiSelectFrame,
-  type SelectEntryIcons,
-  type SkinTextOptions,
-} from '../pixi-kit/index.ts';
+import { type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
+import { drawSelectEntryArrow, selectEntryMark, type SelectEntryIcons } from './select-entry-icons.ts';
+import { entryBestRecord, isFaintEntry } from './select-model.ts';
 import { spectrumHex } from './color.ts';
 import type { ClearLamps } from './lamps.ts';
 import { FACT_COLUMNS, type SelectPlan } from './select-layout.ts';

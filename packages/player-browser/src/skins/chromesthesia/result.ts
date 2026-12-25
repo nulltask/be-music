@@ -9,7 +9,8 @@ import {
   type BeMusicRect,
 } from '@be-music/player-skin-sdk';
 import { Container, Graphics } from 'pixi.js';
-import { resolveGraphLine, type PixiResultFrame, type PixiResultSkin } from '../pixi-kit/index.ts';
+import { type PixiResultFrame, type PixiResultSkin } from '../pixi-kit/index.ts';
+import { resolveGraphLine } from './graph-line.ts';
 import { spectrumHex, textHue } from './color.ts';
 import { screenText } from './copy.ts';
 import { LightField, type FieldBody, type GlassPanel } from './light-field.ts';

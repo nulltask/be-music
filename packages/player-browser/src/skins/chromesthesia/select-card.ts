@@ -13,14 +13,8 @@ import {
   type LibraryChart,
 } from '@be-music/player-skin-sdk';
 import { Container, Graphics } from 'pixi.js';
-import {
-  canStartFocusedEntry,
-  focusedBestRecord,
-  focusedFolder,
-  focusedScoreboard,
-  type PixiSelectFrame,
-  type SkinTextOptions,
-} from '../pixi-kit/index.ts';
+import { type PixiSelectFrame, type SkinTextOptions } from '../pixi-kit/index.ts';
+import { canStartFocusedEntry, focusedBestRecord, focusedFolder, focusedScoreboard } from './select-model.ts';
 import type { ScreenText } from './copy.ts';
 import type { ClearLamps } from './lamps.ts';
 import type { Entrances } from './motion.ts';

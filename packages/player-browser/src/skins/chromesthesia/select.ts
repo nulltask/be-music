@@ -7,15 +7,9 @@ import {
   type LibraryChart,
 } from '@be-music/player-skin-sdk';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import {
-  SelectEntryIcons,
-  addHitArea,
-  listScope,
-  resolveQuickPlayOptions,
-  type PixiSelectFrame,
-  type PixiSelectRenderer,
-  type PixiSelectSkin,
-} from '../pixi-kit/index.ts';
+import { addHitArea, type PixiSelectFrame, type PixiSelectRenderer, type PixiSelectSkin } from '../pixi-kit/index.ts';
+import { SelectEntryIcons } from './select-entry-icons.ts';
+import { listScope, resolveQuickPlayOptions } from './select-model.ts';
 import { spectrumHex, textHue } from './color.ts';
 import { formatBreadcrumb, screenText, type ScreenText } from './copy.ts';
 import { ClearLamps } from './lamps.ts';
