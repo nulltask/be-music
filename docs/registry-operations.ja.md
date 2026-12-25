@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 - **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
-- **Container イメージの変更**（`container/Dockerfile`）では `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` も変わります。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
+- **Container イメージの変更**（`container/Dockerfile`）では `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` も変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
 - **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。
 
 ### 2.2 本番デプロイの前に

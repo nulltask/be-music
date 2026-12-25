@@ -8,6 +8,7 @@ import {
   type VideoSize,
 } from '../convert/converter.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
+import type { PreviewInputFile } from '../convert/preview-input.ts';
 import { inputExtensionOf, MAX_VIDEO_INPUT_BYTES, WEB_VP9_RECIPE, type ConversionRecipe } from '../convert/recipes.ts';
 import { leaseKeeper, type ClaimedJob, type JobRunner } from '../jobs/runner.ts';
 import { noProgress, type ProgressReporter } from '../jobs/progress.ts';
@@ -200,7 +201,8 @@ export async function convertWebVideos(
  * where one is given (`derived_files`): the
  * first call sends the source and starts the recipe, the later ones look whether it ended, `onRunning` hearing how far
  * it is between them. A result recorded before is taken as it is, unless its blob is gone. A conversion that failed
- * is recorded as kept. Shared by the videos and the SoundFonts (`web-sound-fonts.ts`).
+ * is recorded as kept. Shared by the videos, the SoundFonts (`web-sound-fonts.ts`) and the preview
+ * (`release-preview.ts`).
  */
 export async function runDetachedConversion(
   runner: JobRunner,
@@ -211,11 +213,13 @@ export async function runDetachedConversion(
     sha256: string;
     /**
      * What the conversion is recorded and run under, where it is not the source's SHA-256: a SoundFont trimmed to
-     * `soundFontNotes` (`soundFontConversionKey`).
+     * `soundFontNotes` (`soundFontConversionKey`), or a preview (`previewConversionKey`).
      */
     conversionKey?: string;
     /** What a trimmed SoundFont keeps playing (`VideoConversionRequest.soundFontNotes`). */
     soundFontNotes?: readonly string[];
+    /** What a preview is rendered from (`VideoConversionRequest.previewFiles`). */
+    previewFiles?: readonly PreviewInputFile[];
     blobKey: (sha256: string) => string;
     keepLease: () => Promise<void>;
     onRunning?: (fraction: number | undefined) => Promise<void>;
@@ -245,6 +249,7 @@ export async function runDetachedConversion(
       outputKeyPrefix: input.blobKey(''),
       ...(input.conversionKey === undefined ? {} : { conversionKey: input.conversionKey }),
       ...(input.soundFontNotes === undefined ? {} : { soundFontNotes: [...input.soundFontNotes] }),
+      ...(input.previewFiles === undefined ? {} : { previewFiles: [...input.previewFiles] }),
     });
     if (conversion.state === 'done') {
       pointer = { sha256: conversion.sha256, size: conversion.size };

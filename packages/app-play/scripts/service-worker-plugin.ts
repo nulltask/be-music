@@ -5,7 +5,8 @@
 // Once the bundle is complete, the precache list is read off it: every file the player's page can load (its HTML, the
 // chunks and stylesheets it imports, the workers it spawns, the Help's acknowledgements) and the public files (icons,
 // the web app manifest). Files only the embed page reaches, the ffmpeg core (its own cache, filled on install) and the
-// worker itself are left out. The manifest's version is a hash of the precached bytes, so each deploy that changes
+// worker itself are left out. The web fonts go into a list of their own, for a cache that outlives the deploy. The
+// manifest's version is a hash of the precached bytes, so each deploy that changes
 // one of them gets a fresh cache, and the changed `sw.js` is what makes browsers install it.
 
 import { createHash } from 'node:crypto';
@@ -13,6 +14,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite-plus';
 import type { PrecacheManifest } from '../src/service-worker/routes.ts';
+import { isWebFontFile } from './web-fonts.ts';
 
 /** The worker's file in the build output, served at the origin's root so its scope is the whole player. */
 export const SERVICE_WORKER_FILE = 'sw.js';
@@ -99,15 +101,6 @@ async function listFiles(dir: string): Promise<string[]> {
   } catch {
     return [];
   }
-}
-
-/** The Google Fonts stylesheets an HTML page links to (`https://fonts.googleapis.com/css…`), each once. */
-export function findFontStylesheets(html: string): string[] {
-  const urls = new Set<string>();
-  for (const match of html.matchAll(/href="(https:\/\/fonts\.googleapis\.com\/css[^"]*)"/g)) {
-    urls.add(match[1]!.replaceAll('&amp;', '&'));
-  }
-  return [...urls];
 }
 
 export interface ServiceWorkerPluginOptions {
@@ -198,12 +191,13 @@ export function serviceWorkerPlugin(options: ServiceWorkerPluginOptions): Plugin
           contents.set(page, output.source);
         }
 
-        const files = selectPrecacheFiles(candidates, options.excludedPages);
+        const reachable = selectPrecacheFiles(candidates, options.excludedPages);
+        const files = reachable.filter((name) => !isWebFontFile(name));
         const manifest: PrecacheManifest = {
           version: precacheVersion(files.map((name) => [name, contents.get(name) ?? ''] as const)),
           urls: files.map((name) => versioned.get(name) ?? precacheURL(name)),
           ffmpegCoreVersion: options.ffmpegCoreVersion,
-          fontStylesheets: findFontStylesheets(String(contents.get('index.html') ?? '')),
+          fontFiles: reachable.filter(isWebFontFile).map(precacheURL),
         };
         worker.code = injectManifest(worker.code, manifest);
       },

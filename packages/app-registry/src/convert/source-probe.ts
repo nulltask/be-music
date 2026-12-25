@@ -56,6 +56,33 @@ export function soundChannels(bytes: Uint8Array): number | undefined {
   return undefined;
 }
 
+/**
+ * Whether the preview's renderer (`@be-music/chart-audio-renderer`) reads a sound itself: MP3, Ogg, and a whole WAVE of
+ * integer or 32-bit float PCM. The Container's FFmpeg decodes the rest first (FLAC, AAC, a WAVE in another encoding or
+ * one whose `data` chunk says it is longer than the file).
+ */
+export function rendererDecodesSound(bytes: Uint8Array): boolean {
+  if (ascii(bytes, 0, 4) === 'OggS' || ascii(bytes, 0, 3) === 'ID3') return true;
+  // An MPEG frame; the same sync word with layer 0 is AAC (ADTS).
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0) return (bytes[1]! & 0x06) !== 0;
+  if (bytes.length < 12 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'WAVE') return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let pcm = false;
+  let whole = false;
+  for (let offset = 12; offset + 8 <= bytes.length;) {
+    const id = ascii(bytes, offset, 4);
+    const size = view.getUint32(offset + 4, true);
+    if (id === 'fmt ' && offset + 24 <= bytes.length) {
+      const encoding = view.getUint16(offset + 8, true);
+      const bits = view.getUint16(offset + 22, true);
+      pcm = (encoding === 1 && [8, 16, 24, 32].includes(bits)) || (encoding === 3 && bits === 32);
+    }
+    if (id === 'data') whole = size > 0 && offset + 8 + size <= bytes.length;
+    offset += 8 + size + (size % 2);
+  }
+  return pcm && whole;
+}
+
 /** The bits per pixel of a BMP with a Windows header, from that header. */
 export function bmpBitsPerPixel(bytes: Uint8Array): number | undefined {
   if (bytes.length < 30 || bytes[0] !== 0x42 || bytes[1] !== 0x4d) return undefined;

@@ -6,3 +6,4 @@
 .wrangler/
 # Bundled by scripts/build-container.ts
 container/compress-soundfont.mjs
+container/render-preview.mjs

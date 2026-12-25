@@ -1,5 +1,6 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
+import { resolveButtonColor } from './button-notes.ts';
 import { resolveBeMusicLaneKind, resolveLanePlayVariant } from './lane-geometry.ts';
 import { resolvePlaySideBGARect } from './play-side.ts';
 import { resolveGameplayLaneGeometry } from './touch-layout.ts';
@@ -52,13 +53,16 @@ export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusic
       ? { left: Math.min(bounds.left, lane.x), right: Math.max(bounds.right, lane.x + lane.w) }
       : { left: lane.x, right: lane.x + lane.w };
     const channel = lane.channel;
+    const laneIndex = channel ? resolveLR2LaneIndex(channel, variant) : -1;
+    const button = resolveButtonColor(laneIndex, variant);
     return {
       channel,
       kind: channel
-        ? resolveBeMusicLaneKind(channel, resolveLR2LaneIndex(channel, variant), variant, pedal)
+        ? resolveBeMusicLaneKind(channel, laneIndex, variant, pedal)
         : index === 0
           ? ('scratch' as const)
           : ('white' as const),
+      ...(button !== undefined ? { button } : {}),
       side: lane.side,
       x: lane.x,
       w: lane.w,

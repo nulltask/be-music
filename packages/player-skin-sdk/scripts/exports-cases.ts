@@ -2,6 +2,14 @@ import { parseChart } from '@be-music/chart-parser';
 import * as skinSdkAPI from '@be-music/player-skin-sdk';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
+const BAR_CONTEXT = {
+  fillStyle: '' as unknown,
+  globalAlpha: 1,
+  beginPath: () => {},
+  arc: () => {},
+  closePath: () => {},
+  fill: () => {},
+};
 const BENCH_CHART = parseChart(
   ['#BPM 150', '#WAV01 a.wav', '#00111:01010101', '#00112:00010001', '#00216:01000000', '#00311:01000000'].join('\n'),
   'bms',
@@ -308,6 +316,41 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
   define('player-skin-sdk.backSpinChevron', {
     run: () => {
       skinSdkAPI.backSpinChevron(100, 48, 200, 12);
+    },
+  });
+  define('player-skin-sdk.releaseTriangle', {
+    run: () => {
+      skinSdkAPI.releaseTriangle(100, 48, 200, 12, 48);
+    },
+  });
+  define('player-skin-sdk.resolveButtonColor', {
+    run: () => {
+      skinSdkAPI.resolveButtonColor(5, '9');
+    },
+  });
+  define('player-skin-sdk.resolveButtonNoteHeight', {
+    run: () => {
+      skinSdkAPI.resolveButtonNoteHeight(19, 24);
+    },
+  });
+  define('player-skin-sdk.buttonNoteBars', {
+    run: () => {
+      skinSdkAPI.buttonNoteBars('red', 100, 24, 200, 12);
+    },
+  });
+  define('player-skin-sdk.buttonNoteBody', {
+    run: () => {
+      skinSdkAPI.buttonNoteBody(100, 24, 50, 200, 12);
+    },
+  });
+  define('player-skin-sdk.fillRoundBar', {
+    run: () => {
+      skinSdkAPI.fillRoundBar(BAR_CONTEXT, 100, 188, 24, 12);
+    },
+  });
+  define('player-skin-sdk.fillButtonNote', {
+    run: () => {
+      skinSdkAPI.fillButtonNote(BAR_CONTEXT, 'red', 100, 24, 200, 12);
     },
   });
   define('player-skin-sdk.holdSeed', {

@@ -132,6 +132,62 @@ export class FullscreenEscapeLock {
   }
 }
 
+/** Where a press on the stage lands, read as the pointer goes down. */
+export interface StagePress {
+  /** `PointerEvent.pointerType`. */
+  readonly pointerType: string;
+  /** On the start card (`.drop-card`). Its buttons open file pickers, which need the activation a request uses up. */
+  readonly onDropCard: boolean;
+  /** During play, where a touch is a lane press and a resize would move the lanes under the fingers. */
+  readonly inGameplay: boolean;
+}
+
+/**
+ * Which taps on the stage ask for fullscreen: on a phone, every eligible tap until the page has been fullscreen once.
+ * A refused request therefore leaves the next tap to try again, and leaving fullscreen sticks.
+ *
+ * A touch gives the page its user activation only as the finger lifts, so a request made on `pointerdown` is refused on
+ * a fresh visit. The request belongs on the `click`, after the tapped control has handled it: entering fullscreen
+ * resizes the stage, and between the touch and its click that would move the control away. The press is still judged as
+ * it goes down, since the tap itself may start a play.
+ */
+export class PhoneTapFullscreen {
+  private readonly phone: boolean;
+  private entered = false;
+  private eligible = false;
+  /** Whether the tap before the last press, and the last press's own tap, asked for fullscreen. */
+  private previousTapAsked = false;
+  private lastTapAsked = false;
+
+  constructor(phone: boolean) {
+    this.phone = phone;
+  }
+
+  /** The primary pointer went down on the stage. */
+  press(press: StagePress): void {
+    this.previousTapAsked = this.lastTapAsked;
+    this.lastTapAsked = false;
+    this.eligible = this.phone && press.pointerType === 'touch' && !press.onDropCard && !press.inGameplay;
+  }
+
+  /** The press became a click (a swipe or a long press does not). Returns whether to ask for fullscreen now. */
+  tap(): boolean {
+    this.lastTapAsked = this.eligible && !this.entered;
+    this.eligible = false;
+    return this.lastTapAsked;
+  }
+
+  /** The page went fullscreen, by a tap or any other way. No later tap asks again. */
+  noteEntered(): void {
+    this.entered = true;
+  }
+
+  /** Whether a double tap ending now already asked for fullscreen, so its `dblclick` must not toggle back out. */
+  ownsDoubleTap(): boolean {
+    return this.previousTapAsked || this.lastTapAsked;
+  }
+}
+
 type OrientationLike = { orientation?: { lock?: (orientation: string) => Promise<void> } };
 
 /**

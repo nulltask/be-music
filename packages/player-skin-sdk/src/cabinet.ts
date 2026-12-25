@@ -4,10 +4,18 @@ import {
   type CourseView,
   type LibraryChartDifficultySource,
 } from '@be-music/player-scene-model';
+import { resolveButtonNoteHeight } from './button-notes.ts';
+import { findWhiteLaneWidth } from './lane-geometry.ts';
 import { mirrorRect } from './play-side.ts';
 import { PLAYFIELD } from './playfield.ts';
 import { STAGE_HEIGHT, STAGE_MARGIN, STAGE_WIDTH } from './stage.ts';
-import type { BeMusicGameplayLayout, BeMusicGameplayRuntime, BeMusicRect, BeMusicStage } from './types.ts';
+import type {
+  BeMusicGameplayLayout,
+  BeMusicGameplayRuntime,
+  BeMusicLayoutLane,
+  BeMusicRect,
+  BeMusicStage,
+} from './types.ts';
 
 /**
  * The cabinet layout of the 16:9 play screen: the play area on the left (the lanes over the keys, the gauge, then the
@@ -23,7 +31,10 @@ export interface CabinetLayout {
   play: BeMusicRect;
   /** The chart's progress, a thin bar left of the lanes; omitted when the lanes start at the stage's edge. */
   progress?: BeMusicRect;
-  /** The key and scratch strip under the judgement line. */
+  /**
+   * The key and scratch strip under the judgement line. In 9 KEY it starts lower, clear of the notes: they are centred on
+   * the line, so half of one reaches below it.
+   */
   keys: BeMusicRect;
   /** The gauge bar; its label and percentage go on the line above it, inside {@link gaugeLabelY}. */
   gauge: BeMusicRect;
@@ -289,6 +300,7 @@ export const narrowCabinetStage: BeMusicStage = resolveNarrowCabinetStage(NARROW
 export function resolveCabinetLayout(
   layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer' | 'playSide'> & {
     readonly stage?: { readonly width: number };
+    readonly lanes?: readonly BeMusicLayoutLane[];
   },
 ): CabinetLayout {
   if (layout.playSide !== '2P') return resolve1PSideCabinetLayout(layout);
@@ -328,8 +340,17 @@ function mirrorCabinetValue(value: unknown, stageWidth: number): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, mirrorCabinetValue(inner, stageWidth)]));
 }
 
+/** How far a note on the judgement line reaches below it: half a 9 KEY note, nothing in the other modes. */
+function resolveNoteOverhang(lanes: readonly BeMusicLayoutLane[] = []): number {
+  const lane = lanes.find(({ button }) => button !== undefined);
+  return lane ? resolveButtonNoteHeight(lane.w, findWhiteLaneWidth(lanes)) / 2 : 0;
+}
+
 function resolve1PSideCabinetLayout(
-  layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'> & { readonly stage?: { readonly width: number } },
+  layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'> & {
+    readonly stage?: { readonly width: number };
+    readonly lanes?: readonly BeMusicLayoutLane[];
+  },
 ): CabinetLayout {
   const { playfield } = layout;
   const stageWidth = layout.stage?.width ?? STAGE_WIDTH;
@@ -340,7 +361,13 @@ function resolve1PSideCabinetLayout(
   if (isCentred(playfield.left)) return resolveDoublePlayCabinet(playfield);
   const right = playRight(playfield.right);
   const play = { x: STAGE_MARGIN, y: playfield.top, w: right - STAGE_MARGIN, h: STAGE_HEIGHT - 12 - playfield.top };
-  const keys = { x: playfield.left, y: playfield.judgementY + 2, w: playfield.right - playfield.left, h: 28 };
+  const keysGap = 2 + resolveNoteOverhang(layout.lanes);
+  const keys = {
+    x: playfield.left,
+    y: playfield.judgementY + keysGap,
+    w: playfield.right - playfield.left,
+    h: 30 - keysGap,
+  };
   const gauge = { x: STAGE_MARGIN + 4, y: keys.y + keys.h + 28, w: play.w - 8, h: 12 };
   const gaugeLabelY = (keys.y + keys.h + gauge.y) / 2;
   const scoreY = gauge.y + gauge.h + 8;

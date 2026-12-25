@@ -3,6 +3,7 @@ import {
   backSpinChevron,
   hellChargeZigzag,
   isBackSpinScratchLongNote,
+  releaseTriangle,
   resolveHellChargeLook,
   resolveLongNoteMarks,
 } from './long-note-marks.ts';
@@ -17,18 +18,31 @@ describe('long-note marks', () => {
   });
 
   test.each([
-    [{ mode: 'ln' as const }, { judgedTail: false, hellCharge: false, backSpin: false }],
-    [{ mode: 'cn' as const }, { judgedTail: true, hellCharge: false, backSpin: false }],
-    [{ mode: 'hcn' as const }, { judgedTail: true, hellCharge: true, backSpin: false }],
+    [{ mode: 'ln' as const }, { judgedTail: false, hellCharge: false, backSpin: false, release: false }],
+    [{ mode: 'cn' as const }, { judgedTail: true, hellCharge: false, backSpin: false, release: false }],
+    [{ mode: 'hcn' as const }, { judgedTail: true, hellCharge: true, backSpin: false, release: false }],
     [
       { mode: 'cn' as const, backSpinScratch: true },
-      { judgedTail: true, hellCharge: false, backSpin: true },
+      { judgedTail: true, hellCharge: false, backSpin: true, release: false },
     ],
     [
       { mode: 'hcn' as const, backSpinScratch: true },
-      { judgedTail: true, hellCharge: true, backSpin: true },
+      { judgedTail: true, hellCharge: true, backSpin: true, release: false },
     ],
-    [{}, { judgedTail: true, hellCharge: false, backSpin: false }],
+    [
+      { mode: 'cn' as const, releaseTail: true },
+      { judgedTail: true, hellCharge: false, backSpin: false, release: true },
+    ],
+    [
+      { mode: 'hcn' as const, releaseTail: true },
+      { judgedTail: true, hellCharge: true, backSpin: false, release: true },
+    ],
+    // An HLN: it ticks like an HCN, but nothing is judged at its tail.
+    [
+      { mode: 'hcn' as const, judgedTail: false },
+      { judgedTail: false, hellCharge: true, backSpin: false, release: false },
+    ],
+    [{}, { judgedTail: true, hellCharge: false, backSpin: false, release: false }],
   ])('marks of %o', (note, marks) => {
     expect(resolveLongNoteMarks(note)).toEqual(marks);
   });
@@ -127,5 +141,26 @@ describe('long-note marks', () => {
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(184);
     const above = backSpinChevron(100, 40, 200, 4);
     expect(Math.max(...above.filter((_, index) => index % 2 === 1))).toBeLessThan(196);
+  });
+
+  test('the release triangle points up, centred on the lane, clear above the cap at any cap height', () => {
+    expect(releaseTriangle(100, 40, 200, 8)).toEqual([108, 190, 120, 180.4, 132, 190]);
+    // A narrow lane keeps a mark that shows, and a wide one does not outgrow the chevron's 12 px half-width.
+    expect(releaseTriangle(0, 7, 50, 2)).toEqual([0.5, 46, 3.5, 43.6, 6.5, 46]);
+    const wide = releaseTriangle(0, 100, 200, 21);
+    expect(wide[4]! - wide[0]!).toBe(24);
+    expect(wide[1]).toBeLessThan(200 - 21);
+  });
+
+  test('the release triangle is as large on every lane as on a black key when the white lane width is known', () => {
+    const width = (points: number[]): number => points[4]! - points[0]!;
+    // The arcade lanes: scratch 41, white 24, black 19.
+    const black = releaseTriangle(0, 19, 200, 5);
+    for (const lane of [41, 24, 19]) {
+      const mark = releaseTriangle(0, lane, 200, 5, 24);
+      expect(width(mark)).toBeCloseTo(width(black));
+      expect(mark[1]! - mark[3]!).toBeCloseTo(black[1]! - black[3]!);
+      expect(mark[2]).toBe(lane / 2);
+    }
   });
 });

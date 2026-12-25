@@ -15,6 +15,7 @@
 //      so a partial-asset theme still plays — better than silent blanks.
 
 import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
+import { resolveDummyNoteAlpha } from '../../shared/playfield/dummy-note.ts';
 import { PROCESSED_NOTE_ALPHA } from '../../shared/playfield/processed-note.ts';
 import { createGenericLaneRects } from './generic-lane-rects.ts';
 import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
@@ -523,7 +524,7 @@ export class BeatorajaNoteLayer {
       const rawY = judgementY - distance(note.beat) * pixelsPerBeat;
       const visual = chartVisual?.(rawY, rect, note);
       const y = resolveDrawY(drawWindow, visual?.y ?? rawY, judgementY);
-      const alpha = constantAlpha * (visual?.alpha ?? 1);
+      const alpha = constantAlpha * (visual?.alpha ?? 1) * resolveDummyNoteAlpha(note);
       if (alpha <= 0) continue;
 
       if (isLongNote) {

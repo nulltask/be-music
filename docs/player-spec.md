@@ -296,7 +296,7 @@ When a mine detonates belongs to the judge ruleset (`mineTrigger` in [`definitio
 - kitty keyboard protocol input uses the real press/release state; release-less input has its releases inferred first (`play-key-inference.ts`), so the judge always reads a press/release state.
 - KaleidBeat's `#OPTION STRICTMINE` replaces the key-down leg under every ruleset for that chart: the first mine or potion within a second ahead of a lane takes a press, unless an unjudged note of the lane is at or before it. It goes off when it is strictly inside the ruleset's early GREAT window; either way the press judges no note and charges no empty `POOR`. Whether a mine counts a POOR stays with the ruleset.
 - A KaleidBeat potion note (`Fx` / `Gx`) travels with the mines and restores the gauge by its value when its lane is held as it crosses the judge line. Its value is read in the chart's object-ID base. It gives no POOR, stays under the mine option REMOVE, leaves in LR2's EXTRA mode and is not taken by AUTO play.
-- A KaleidBeat dummy object (`Hx`–`Ox`) is drawn and never judged: dummy notes and long notes leave at the judge line, dummy mines and potions never fire. A dummy or potion counts as a use of its lane when the lane mode is decided. See [KaleidBeat extensions](./research/kaleidbeat-extensions.md).
+- A KaleidBeat dummy object (`Hx`–`Ox`) is drawn and never judged: dummy notes and long notes leave at the judge line, dummy mines and potions never fire. KaleidBeat draws a dummy just like the object it copies; Be-Music draws it at 40% opacity in every skin, so the player can tell what is not judged. A dummy or potion counts as a use of its lane when the lane mode is decided. See [KaleidBeat extensions](./research/kaleidbeat-extensions.md).
 
 ### Invisible Note
 

@@ -31,6 +31,7 @@ import {
 import { PIXELS_PER_BEAT } from '../../../stage/design.ts';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../judge-area.ts';
+import { resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultNote } from './default-playfield.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
@@ -47,6 +48,7 @@ import {
   type LR2ManiaNotePlacement,
 } from './lr2-mania-visual.ts';
 import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
+import { resolveDummyNoteAlpha } from './dummy-note.ts';
 import { renderLongNote } from './long-notes.ts';
 import { renderMeasureLines } from './measure-lines.ts';
 import { renderMineNote } from './mines.ts';
@@ -297,10 +299,13 @@ function renderInvisibleNotes(
         sprite.height = cell.height;
         continue;
       }
+      const laneIndex = resolveLR2LaneIndex(invisible.channel, ctx.play.chartPlayVariant);
+      const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
       if (ctx.skinBinding?.drawsInvisibleNotes) {
         ctx.skinBinding.addInvisibleNote({
           ...(alpha !== 1 ? { alpha } : {}),
-          kind: resolvePlayLaneKind(ctx.play, invisible.channel),
+          ...(button !== undefined ? { button } : {}),
+          kind: resolvePlayLaneKind(ctx.play, invisible.channel, laneIndex),
           x: lane.x,
           w: lane.w,
           y,
@@ -309,7 +314,9 @@ function renderInvisibleNotes(
       }
       const graphic = ctx.noteLayerPool.acquireGraphics();
       graphic.label = drawLabel(ctx, 'invisible-note-fallback', invisible.channel);
-      graphic.rect(lane.x + 2, y - 4, Math.max(4, lane.w - 4), 4).fill({ color: 0x33dd66, alpha: 0.7 * alpha });
+      // A Be-Music Skin centres its 9 KEY notes on the judgement position, so a mark beside them is centred too.
+      const markY = ctx.skinBinding && button !== undefined ? y + 2 : y;
+      graphic.rect(lane.x + 2, markY - 4, Math.max(4, lane.w - 4), 4).fill({ color: 0x33dd66, alpha: 0.7 * alpha });
     }
   }
 }
@@ -368,7 +375,7 @@ function renderPlayableNotes(
       maniaPlacement !== undefined ? lane.bottom - maniaPlacement.distance : scrolledY,
       lane.bottom,
     );
-    const noteAlpha = alpha * (headVisual?.alpha ?? 1);
+    const noteAlpha = alpha * (headVisual?.alpha ?? 1) * resolveDummyNoteAlpha(note);
     if (noteAlpha <= 0) continue;
     // Long-note render: draw LN_BODY between start and end beats, capped with LN_START / LN_END sprites. Falls
     // through to single-note render if the chart has no long-note end-beat for this entry.
@@ -478,7 +485,7 @@ function renderMines(
       lane.bottom,
     );
     if (y < lane.top - overscan || y > resolveDrawBottom(drawWindow, lane.bottom)) continue;
-    const mineAlpha = alpha * (mineVisual?.alpha ?? 1);
+    const mineAlpha = alpha * (mineVisual?.alpha ?? 1) * resolveDummyNoteAlpha(mine);
     if (mineAlpha <= 0) continue;
     const mineLane = applyManiaLane(applyChartLaneVisual(lane, mineVisual), minePlacement);
     const potion = mine.potion === true;
@@ -648,8 +655,10 @@ function renderSingleNote(
   const kind = resolvePlayLaneKind(ctx.play, channel, laneIndex);
   const binding = ctx.skinBinding;
   if (binding) {
+    const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
     binding.addNote({
       kind,
+      ...(button !== undefined ? { button } : {}),
       x: lane.x - (size?.w ?? 0) / 2,
       w: Math.max(0, lane.w + (size?.w ?? 0)),
       y,

@@ -608,9 +608,11 @@ export const BUILT_IN_FOLDER_PARENTS = {
 function folderParents(state: TestHookState, label: string): readonly (readonly string[])[] {
   if (state.scene.family !== 'built-in') return [[]];
   const { local, bemuse, courses } = BUILT_IN_FOLDER_PARENTS;
-  if (state.library.courseFolders.includes(label)) return [courses, [], local, bemuse];
-  if (label.startsWith('Bemuse ')) return [bemuse, [], local, courses];
-  return [[], local, bemuse, courses];
+  const { cursor } = state;
+  if (cursor?.bar?.kind === 'folder' && cursor.bar.title === label) return [cursor.folderPath];
+  if (state.library.courseFolders.includes(label)) return [courses, local, bemuse, []];
+  if (label.startsWith('Bemuse ')) return [bemuse, local, courses, []];
+  return [local, bemuse, courses, []];
 }
 
 /** The first bar at the root of the built-in select screen's list. */
@@ -633,8 +635,8 @@ export const PRESS_TIMING_LAUNCH_OPTIONS = {
   ],
 };
 
-/** The preview server's hosts, and the Google Fonts hosts `index.html` loads its fonts from so the pages draw as deployed. */
-const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+/** The preview server's hosts. */
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /**
  * Answers every request to any other host with 404, so no run reaches a public Bemuse server or difficulty table. A page's
