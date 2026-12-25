@@ -3,7 +3,7 @@ import { PlaySession } from './play-session.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
-import { preparePlaybackChart } from '@be-music/player-engine';
+import { preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
 import { createReplayRecorder } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
@@ -211,10 +211,10 @@ describe('a #CONDITIONAL chart', () => {
       'bms',
     ),
   };
-  const prepare = (options: ConstructorParameters<typeof PlaySession>[0] = {}): PlaySession => {
+  const prepare = (options: ConstructorParameters<typeof PlaySession>[0] = {}, chart = entry): PlaySession => {
     const play = new PlaySession({ judgeRuleset: 'lr2', ...options });
-    play.chart = entry;
-    prepareChart(play, entry);
+    play.chart = chart;
+    prepareChart(play, chart);
     return play;
   };
   const channelsOf = (play: PlaySession, measure: number) =>
@@ -229,6 +229,33 @@ describe('a #CONDITIONAL chart', () => {
 
   test('plays its #DEFAULT content and prepares the other branches too', () => {
     expectBranchesReady(prepare());
+  });
+
+  test('LN MODE decides the undefined long notes of every branch, a mode the chart names winning', () => {
+    const lines = ['#BPM 240', '#LNTYPE 1', '#WAV01 a.wav', '#00151:0101', '#CONDITIONAL 2', '#WHEN COMBO>=1'];
+    const block = [...lines, '#00251:0101', '#DEFAULT', '#00252:0101', '#ENDCONDITIONAL'];
+    const kindsOf = (text: string[], options: ConstructorParameters<typeof PlaySession>[0]) => {
+      const chart = { ...entry, chart: parseChart(text.join('\n'), 'bms') };
+      const kinds = [undefined, resolvePlayChart(chart.chart, { conditionalBranches: true })].map((preResolved) => {
+        const play = prepare({ ...options, ...(preResolved !== undefined ? { preResolved } : {}) }, chart);
+        return play.preparedChart!.notes.map((note) => [note.channel, note.longNoteMode]);
+      });
+      // A play started from the decide screen's chart and one that resolves its own are the same.
+      expect(kinds[0]).toEqual(kinds[1]);
+      return kinds[0];
+    };
+    for (const [longNoteMode, kind] of [
+      ['LN', 1],
+      ['CN', 2],
+      ['HCN', 3],
+    ] as const) {
+      expect(kindsOf(block, { longNoteMode })).toEqual([
+        ['11', kind],
+        ['11', kind],
+        ['12', kind],
+      ]);
+    }
+    expect(kindsOf(['#LNMODE 3', ...block], { longNoteMode: 'CN' })?.map(([, kind]) => kind)).toEqual([3, 3, 3]);
   });
 
   test('prepares the other branches as well when the decide screen resolved it, on the #RANDOM branch it drew', () => {
