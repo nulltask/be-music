@@ -183,14 +183,15 @@ export function beatorajaJudgeIndex(judge: string): number {
  * What one judgment changes on a play skin (beatoraja `JudgeManager.notifyJudge`), on the lane it was on (`placement`;
  * absent for one without a lane): the plate's judgment op and, when timed, its FAST / SLOW op; the plate's judge timer;
  * its combo timer while the combo keeps going; on a clean hit the lane's bomb timer and the side's gauge sparkle; and
- * once the combo reaches every note (`total`), the side's full-combo timer, once. `options.bombs: false` (a chart's
- * `774:CRAZY_DARK2`, #931) leaves the bomb timer out.
+ * once the combo reaches every note (`total`), the side's full-combo timer, once. `options.fullCombo`, the engine's own
+ * verdict, decides instead where it gives one: `total` is not the notes played on a chart with `#CONDITIONAL` blocks.
+ * `options.bombs: false` (a chart's `774:CRAZY_DARK2`, #931) leaves the bomb timer out.
  */
 export function resolveBeatorajaJudgeEffect(
   judge: BeatorajaJudgeInput,
   placement: BeatorajaLanePlacement | undefined,
   total: number,
-  options: { readonly bombs?: boolean } = {},
+  options: { readonly bombs?: boolean; readonly fullCombo?: boolean } = {},
 ): BeatorajaJudgeEffect {
   const plate = placement?.plate ?? 1;
   const side = placement?.side ?? 1;
@@ -200,8 +201,8 @@ export function resolveBeatorajaJudgeEffect(
     if (placement !== undefined && options.bombs !== false) start.push(...laneTimer(bombTimerId, placement));
     start.push(side === 2 ? TIMER_GAUGE_INCREASE_2P : TIMER_GAUGE_INCREASE_1P);
   }
-  const startOnce =
-    total > 0 && judge.combo >= total ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
+  const fullCombo = options.fullCombo ?? (total > 0 && judge.combo >= total);
+  const startOnce = fullCombo ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
   const judgeOp = judgeOpForKind(plate, judge.judge);
   const deltaMs = judge.deltaMs;
   const laneJudge = placement?.lane !== undefined ? beatorajaJudgeIndex(judge.judge) : -1;
