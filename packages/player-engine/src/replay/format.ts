@@ -331,6 +331,17 @@ export interface ReplayChart {
    */
   conditionalLamp?: number;
   notes: ReplayNote[];
+  /**
+   * The notes as the play laid them out, before the `#CONDITIONAL` branches it took moved, replaced or left out any of
+   * {@link notes}. Recorded only when they did: a playback finds the lane of each note of a freshly prepared chart here
+   * ({@link resolveReplayArrangedNotes}). Nothing judges them.
+   */
+  arrangedNotes?: ReplayNote[];
+}
+
+/** The notes of a recorded chart as its play laid them out: those a freshly prepared chart is matched with. */
+export function resolveReplayArrangedNotes(chart: Pick<ReplayChart, 'notes' | 'arrangedNotes'>): ReplayNote[] {
+  return chart.arrangedNotes ?? chart.notes;
 }
 
 export interface ReplayPlay {
@@ -703,7 +714,7 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   if (!Array.isArray(notesRaw)) {
     throw new ReplayParseError('chart.notes: expected an array');
   }
-  const notes = notesRaw.map((note, index) => parseNote(note, index));
+  const notes = notesRaw.map((note, index) => parseNote(note, `chart.notes[${index}]`));
 
   const lnMode = chart.lnMode;
   if (!isLongNoteMode(lnMode)) {
@@ -758,6 +769,10 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
     'reversalTimeUs',
   ] as const) {
     if (parsed[key] === undefined) delete parsed[key];
+  }
+  if (chart.arrangedNotes !== undefined) {
+    if (!Array.isArray(chart.arrangedNotes)) throw new ReplayParseError('chart.arrangedNotes: expected an array');
+    parsed.arrangedNotes = chart.arrangedNotes.map((note, index) => parseNote(note, `chart.arrangedNotes[${index}]`));
   }
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   if (chart.conditionalLamp !== undefined)
@@ -835,50 +850,48 @@ function parseStageRanks(value: unknown): ReplayJudgeRank['stageRanks'] {
 
 const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);
 
-function parseNote(value: unknown, index: number): ReplayNote {
-  const record = expectRecord(value, `chart.notes[${index}]`);
+function parseNote(value: unknown, path: string): ReplayNote {
+  const record = expectRecord(value, path);
   const type = record.type;
   if (typeof type !== 'string' || !REPLAY_NOTE_TYPES.has(type)) {
-    throw new ReplayParseError(`chart.notes[${index}].type: expected one of ${[...REPLAY_NOTE_TYPES].join(' | ')}`);
+    throw new ReplayParseError(`${path}.type: expected one of ${[...REPLAY_NOTE_TYPES].join(' | ')}`);
   }
   const note: ReplayNote = {
-    id: expectFiniteNumber(record.id, `chart.notes[${index}].id`),
-    channel: expectString(record.channel, `chart.notes[${index}].channel`),
+    id: expectFiniteNumber(record.id, `${path}.id`),
+    channel: expectString(record.channel, `${path}.channel`),
     type: type as ReplayNoteType,
-    timeUs: expectFiniteNumber(record.timeUs, `chart.notes[${index}].timeUs`),
+    timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
   };
   if (record.sourceChannel !== undefined) {
     if (typeof record.sourceChannel !== 'string' || !/^[12][0-9A-Z]$/.test(record.sourceChannel))
-      throw new ReplayParseError(`chart.notes[${index}].sourceChannel: expected a normalized playable lane`);
+      throw new ReplayParseError(`${path}.sourceChannel: expected a normalized playable lane`);
     note.sourceChannel = record.sourceChannel;
   }
-  const endTimeUs = optionalFiniteNumber(record.endTimeUs, `chart.notes[${index}].endTimeUs`);
+  const endTimeUs = optionalFiniteNumber(record.endTimeUs, `${path}.endTimeUs`);
   if (endTimeUs !== undefined) note.endTimeUs = endTimeUs;
   if (record.playedEndTimeUs !== undefined) {
     if (endTimeUs === undefined || !Number.isSafeInteger(record.playedEndTimeUs)) {
-      throw new ReplayParseError(
-        `chart.notes[${index}].playedEndTimeUs: expected integer microseconds on a note with a tail`,
-      );
+      throw new ReplayParseError(`${path}.playedEndTimeUs: expected integer microseconds on a note with a tail`);
     }
     note.playedEndTimeUs = record.playedEndTimeUs as number;
   }
   if (record.lnMode !== undefined) {
     if (!isLongNoteMode(record.lnMode)) {
-      throw new ReplayParseError(`chart.notes[${index}].lnMode: expected 1 | 2 | 3 | 4`);
+      throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3 | 4`);
     }
     note.lnMode = record.lnMode;
   }
   if (record.sourceLNMode !== undefined) {
     if (!isLongNoteMode(record.sourceLNMode) || type !== 'long' || note.lnMode === undefined)
-      throw new ReplayParseError(`chart.notes[${index}].sourceLNMode: expected 1 | 2 | 3 | 4 on a long note`);
+      throw new ReplayParseError(`${path}.sourceLNMode: expected 1 | 2 | 3 | 4 on a long note`);
     note.sourceLNMode = record.sourceLNMode;
   }
-  const damage = optionalFiniteNumber(record.damage, `chart.notes[${index}].damage`);
+  const damage = optionalFiniteNumber(record.damage, `${path}.damage`);
   if (damage !== undefined) note.damage = damage;
-  const recovery = optionalFiniteNumber(record.recovery, `chart.notes[${index}].recovery`);
+  const recovery = optionalFiniteNumber(record.recovery, `${path}.recovery`);
   if (recovery !== undefined) {
     if (type !== 'potion' || recovery < 0)
-      throw new ReplayParseError(`chart.notes[${index}].recovery: expected a potion's recovery, 0 or more`);
+      throw new ReplayParseError(`${path}.recovery: expected a potion's recovery, 0 or more`);
     note.recovery = recovery;
   }
   if (record.generatedLongNote !== undefined) {
@@ -890,14 +903,12 @@ function parseNote(value: unknown, index: number): ReplayNote {
       !Number.isSafeInteger(note.endTimeUs) ||
       !(note.endTimeUs! > note.timeUs)
     )
-      throw new ReplayParseError(
-        `chart.notes[${index}].generatedLongNote: expected a timed long note with a resolved mode`,
-      );
+      throw new ReplayParseError(`${path}.generatedLongNote: expected a timed long note with a resolved mode`);
     note.generatedLongNote = true;
   }
   if (record.uncounted !== undefined) {
     if (record.uncounted !== true || (type !== 'normal' && type !== 'long'))
-      throw new ReplayParseError(`chart.notes[${index}].uncounted: expected true on a judged note`);
+      throw new ReplayParseError(`${path}.uncounted: expected true on a judged note`);
     note.uncounted = true;
   }
   if (record.zone !== undefined) {
@@ -909,29 +920,29 @@ function parseNote(value: unknown, index: number): ReplayNote {
       !Number.isSafeInteger(note.endTimeUs) ||
       !(note.endTimeUs! > note.timeUs)
     )
-      throw new ReplayParseError(`chart.notes[${index}].zone: expected true on a timed FREE ZONE note of 17 or 27`);
+      throw new ReplayParseError(`${path}.zone: expected true on a timed FREE ZONE note of 17 or 27`);
     note.zone = true;
   }
   if (record.zoneRule !== undefined) {
     if (record.zoneRule !== 'bm98' || note.zone !== true)
-      throw new ReplayParseError(`chart.notes[${index}].zoneRule: expected 'bm98' on a judged FREE ZONE`);
+      throw new ReplayParseError(`${path}.zoneRule: expected 'bm98' on a judged FREE ZONE`);
     note.zoneRule = 'bm98';
   }
   if (record.zoneInner !== undefined) {
     if (record.zoneInner !== true || type !== 'normal')
-      throw new ReplayParseError(`chart.notes[${index}].zoneInner: expected true on a normal note`);
+      throw new ReplayParseError(`${path}.zoneInner: expected true on a normal note`);
     note.zoneInner = true;
   }
   if (record.conditional !== undefined) {
-    const tag = expectRecord(record.conditional, `chart.notes[${index}].conditional`);
+    const tag = expectRecord(record.conditional, `${path}.conditional`);
     note.conditional = {
-      block: expectIndex(tag.block, `chart.notes[${index}].conditional.block`),
-      branch: expectIndex(tag.branch, `chart.notes[${index}].conditional.branch`),
+      block: expectIndex(tag.block, `${path}.conditional.block`),
+      branch: expectIndex(tag.branch, `${path}.conditional.branch`),
     };
   }
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
-      throw new ReplayParseError(`chart.notes[${index}].silent: expected a mine boolean`);
+      throw new ReplayParseError(`${path}.silent: expected a mine boolean`);
     note.silent = record.silent;
   }
   return note;

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
+  resolveReplayArrangedNotes,
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
   parseReplay,
@@ -1117,6 +1118,23 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
     parseReplay({ ...replay, chart: { ...replay.chart, conditionalBlocks: [{ timeUs: 0, defaultBranch: -1 }] } }),
   ).toThrow(/defaultBranch/);
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
+});
+
+test('the notes as the play laid them out round-trip beside those a #CONDITIONAL branch moved', () => {
+  const replay = makeReplay();
+  expect(resolveReplayArrangedNotes(replay.chart)).toBe(replay.chart.notes);
+  replay.chart.notes = [{ id: 0, channel: '11', type: 'normal', timeUs: 2_500_000 }];
+  replay.chart.arrangedNotes = [
+    { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
+  ];
+  const parsed = parseReplay(serializeReplay(replay));
+  expect(parsed.chart).toMatchObject({ notes: replay.chart.notes, arrangedNotes: replay.chart.arrangedNotes });
+  expect(resolveReplayArrangedNotes(parsed.chart)).toEqual(replay.chart.arrangedNotes);
+  for (const [arrangedNotes, error] of [
+    [{}, /chart\.arrangedNotes: expected an array/],
+    [[{ id: 0, channel: '11', type: 'tap', timeUs: 0 }], /chart\.arrangedNotes\[0\]\.type/],
+  ] as const)
+    expect(() => parseReplay({ ...replay, chart: { ...replay.chart, arrangedNotes } })).toThrow(error);
 });
 
 test('the tail a #CONDITIONAL branch moved round-trips beside the default one, and only on a note with a tail', () => {

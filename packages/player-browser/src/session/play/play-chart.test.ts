@@ -3,8 +3,8 @@ import { PlaySession } from './play-session.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
-import { preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
-import { createReplayRecorder } from '@be-music/player-engine/replay';
+import { autoPlay, preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
+import { createReplayRecorder, parseReplay, serializeReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 
@@ -277,6 +277,83 @@ describe('a #CONDITIONAL chart', () => {
       expect(channelsOf(play, 1)).toEqual([channel]);
     }
   });
+});
+
+test('a play whose #CONDITIONAL branch moved its notes plays back and retries on the lanes it had', async () => {
+  // At the block both branches have a note on lane 11, and the branch taken moves every later note by its tempo.
+  const chart = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 120',
+      '#WAV01 a.wav',
+      '#LNTYPE 1',
+      '#00111:0101',
+      '#00153:01',
+      '#00453:01',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#00208:01',
+      '#00211:0101',
+      '#DEFAULT',
+      '#00211:01',
+      '#00214:01',
+      '#ENDCONDITIONAL',
+      '#00312:01',
+      '#00515:01',
+      '#005D4:01',
+      '#00531:01',
+    ].join('\n'),
+    'bms',
+  );
+  const entry: LibraryChart = {
+    id: 'moved',
+    sourceId: 'moved',
+    sourceLabel: 'Moved',
+    sourceKind: 'directory',
+    chartPath: 'moved.bms',
+    directoryLabel: '',
+    fileLabel: 'moved.bms',
+    title: 'Moved',
+    totalNotes: 6,
+    chart,
+  };
+  const prepare = (options: ConstructorParameters<typeof PlaySession>[0]): PlaySession => {
+    const play = new PlaySession({ judgeRuleset: 'beatoraja', ...options });
+    play.chart = entry;
+    prepareChart(play, entry);
+    return play;
+  };
+  const layoutOf = ({ preparedChart }: PlaySession) =>
+    [preparedChart!.notes, preparedChart!.landmineNotes, preparedChart!.invisibleNotes].map((notes) =>
+      notes.map(({ channel, seconds, event }) => [event.channel, seconds, channel]),
+    );
+  for (const seed of ['1', '2', '3', '4']) {
+    const first = prepare({ random1P: 'S-RANDOM', randomSeed1P: seed });
+    const layout = layoutOf(first);
+    let recorded: BeMusicReplay | undefined;
+    await autoPlay(first.resolvedChart!, {
+      auto: true,
+      audio: false,
+      tui: false,
+      leadInMs: 0,
+      speed: 50,
+      judgeRuleset: 'beatoraja',
+      preparedChart: first.preparedChart,
+      conditionalChart: first.conditionalChart,
+      writeOutput: () => undefined,
+      onReplayRecorded: (replay) => {
+        recorded = replay;
+      },
+    });
+    const replay = parseReplay(serializeReplay(recorded!));
+    expect(replay.chart.conditionalBlocks).toMatchObject([{ branch: 0, defaultBranch: 1 }]);
+    // The branch moved the notes the replay is judged by, so it also keeps them as they were laid out.
+    expect(replay.chart.notes.map((note) => note.timeUs)).not.toEqual(
+      replay.chart.arrangedNotes?.map((note) => note.timeUs),
+    );
+    expect(layoutOf(prepare({ replay }))).toEqual(layout);
+    expect(layoutOf(prepare({ fixedArrangement: replay }))).toEqual(layout);
+  }
 });
 
 test('conditional presentation switches BPM, scroll and BGA and restores the default on seek', () => {
