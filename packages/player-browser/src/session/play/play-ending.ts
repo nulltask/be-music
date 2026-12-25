@@ -292,6 +292,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
             exScore: ctx.score.exScore,
             noteCount: ctx.score.total,
             ...(ctx.score.fullCombo !== undefined ? { fullCombo: ctx.score.fullCombo } : {}),
+            ...(ctx.score.playedNoteCount !== undefined ? { playedNoteCount: ctx.score.playedNoteCount } : {}),
             maxCombo: ctx.playState.maxCombo,
             gauge: {
               type: gauge.type ?? 'GROOVE',
