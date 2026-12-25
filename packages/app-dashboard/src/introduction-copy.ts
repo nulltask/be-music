@@ -92,7 +92,7 @@ const ja: IntroductionCopy = {
         },
         {
           title: 'ルールごとのランキング',
-          text: '1 回のプレイを、LR2、beatoraja、名前を言ってはいけないあのゲームの 3 つのルールで採点します。',
+          text: '1 回のプレイを、LR2、beatoraja、名前を言ってはいけないあのゲームの 3\u00a0つのルールで採点します。',
         },
         {
           title: 'リプレイの公開',
