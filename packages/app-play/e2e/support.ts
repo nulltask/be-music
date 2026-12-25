@@ -635,8 +635,8 @@ export const PRESS_TIMING_LAUNCH_OPTIONS = {
   ],
 };
 
-/** The preview server's hosts, and the Google Fonts hosts `index.html` loads its fonts from so the pages draw as deployed. */
-const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+/** The preview server's hosts. */
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /**
  * Answers every request to any other host with 404, so no run reaches a public Bemuse server or difficulty table. A page's

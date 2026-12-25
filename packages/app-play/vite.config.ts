@@ -4,6 +4,7 @@ import { acknowledgementsPlugins } from './scripts/acknowledgements.ts';
 import { buildBasecoat } from './scripts/build-basecoat.ts';
 import { serviceWorkerPlugin } from './scripts/service-worker-plugin.ts';
 import { urlLoadProxyPlugin } from './scripts/url-load-proxy-plugin.ts';
+import { inlineAsset, webFontsPlugin } from './scripts/web-fonts.ts';
 import { resolveBeMusicCacheDir } from '../audio-sample/src/cache-dir.ts';
 import { DEFAULT_SOUND_FONT } from '../audio-synth/src/default-sound-font.ts';
 import { retitleHTML, retitleManifest } from './src/app-title.ts';
@@ -47,11 +48,14 @@ const appPackageJSON = resolve(import.meta.dirname, 'package.json');
 const playerBrowserPackageJSON = resolve(repositoryDir, 'packages/player-browser/package.json');
 const acknowledgements = acknowledgementsPlugins({
   roots: [appPackageJSON, playerBrowserPackageJSON],
-  // On the page without being bundled modules: the stylesheet's frameworks (pulled in through CSS `@import`) and the
-  // ffmpeg core the player serves as files (`ffmpegCorePlugin`).
+  // On the page without being bundled modules: the stylesheet's frameworks (pulled in through CSS `@import`), the web
+  // fonts (stylesheets and font files, `src/web-fonts.ts`) and the ffmpeg core the player serves as files
+  // (`ffmpegCorePlugin`).
   extraPackages: [
     { name: 'tailwindcss', from: appPackageJSON },
     { name: 'basecoat-css', from: appPackageJSON },
+    { name: '@fontsource/m-plus-1p', from: appPackageJSON },
+    { name: '@fontsource/orbitron', from: appPackageJSON },
     { name: '@ffmpeg/core', from: playerBrowserPackageJSON },
   ],
   overridesDir: resolve(import.meta.dirname, 'licenses'),
@@ -202,6 +206,7 @@ function developmentTitlePlugin(): Plugin {
 
 export default defineConfig({
   plugins: [
+    webFontsPlugin(),
     tailwindcss(),
     ffmpegCorePlugin(ffmpegCoreESMDir),
     soundFontDevPlugin(),
@@ -221,6 +226,7 @@ export default defineConfig({
   },
   // The player, and the preview the embed page (`/embed/?track=…`) shows inside an iframe.
   build: {
+    assetsInlineLimit: inlineAsset,
     rolldownOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
@@ -257,8 +263,8 @@ export default defineConfig({
     },
     // Cross-origin isolation headers, the same as the deployed `play` Worker sends
     // (`worker-play/src/cross-origin-isolation.ts`): they give the page finer input timestamps and `SharedArrayBuffer`.
-    // `credentialless` lets cross-origin resources without a `Cross-Origin-Resource-Policy` header (Google Fonts,
-    // avatars on the providers' CDNs) load without cookies instead of being blocked.
+    // `credentialless` lets cross-origin resources without a `Cross-Origin-Resource-Policy` header (avatars on the
+    // providers' CDNs) load without cookies instead of being blocked.
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',
