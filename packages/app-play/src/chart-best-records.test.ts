@@ -175,6 +175,22 @@ describe('BestRecordKeyIndex', () => {
     expect(unreadScoreProfiles('lr2:course:grade::v1:7:a,v1:?:b,v1:?:c')).toBe(2);
   });
 
+  it('tells whether a chart has a record without its profile', () => {
+    const records = index(
+      'lr2:v1:7:sha256:abc',
+      'lr2:d-battle:sha256:def',
+      'lr2:v1:fp17:path:FP/a.bms',
+      'lr2:path:v1:7:b.bms',
+    );
+    expect(records.hasChart('lr2:sha256:abc')).toBe(true);
+    expect(records.hasChart('beatoraja:sha256:abc')).toBe(false);
+    expect(records.hasChart('lr2:sha256:def')).toBe(false);
+    expect(records.hasChart('lr2:path:FP/a.bms')).toBe(true);
+    // A path that reads like a profile is still a path.
+    expect(records.hasChart('lr2:path:v1:7:b.bms')).toBe(true);
+    expect(records.hasChart('lr2:path:b.bms')).toBe(false);
+  });
+
   it('finds the record of an unread chart by its hash, a revised one before a legacy one', () => {
     const unread = 'lr2:v1:?:sha256:abc';
     expect(index('lr2:sha256:abc').resolve(unread)).toBe('lr2:sha256:abc');

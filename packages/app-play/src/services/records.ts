@@ -28,6 +28,8 @@ import {
   slotRecordKey,
   rulesetRecords,
   chartBestRecordKey,
+  chartSourceKey,
+  rulesetRecordKey,
   storeChartBestRecords,
   unreadScoreProfiles,
 } from '../chart-best-records.ts';
@@ -130,6 +132,9 @@ export class RecordsService {
       return undefined;
     }
     const hashes = seededChartFileHashes(chartEntry.chart) ?? this.chartHashCache.get(chartEntry.id);
+    if (!this.recordKeys.hasChart(rulesetRecordKey(this.judgeRuleset(), chartSourceKey(chartEntry, hashes?.sha256)))) {
+      return undefined;
+    }
     return this.currentRulesetRecords().get(chartBestRecordKey(chartEntry, hashes?.sha256));
   }
 

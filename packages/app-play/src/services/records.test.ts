@@ -9,6 +9,7 @@ import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
+import { parseBMS } from '@be-music/chart-parser';
 import { seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
 import { RecordsService } from './records.ts';
 
@@ -158,6 +159,35 @@ describe('RecordsService record lookups', () => {
 });
 
 describe('RecordsService records of charts not read yet', () => {
+  test('reads no chart that has no record, and one that has once', () => {
+    stubStorage();
+    const read = vi.fn<(id: string) => void>();
+    const listed = (id: string, sha256: string): LibraryChart => {
+      const entry = chart(id);
+      const parsed = parseBMS('#BPM 120\n#4K\n#00111:01');
+      const { events } = parsed;
+      // A library chart unpacks its events each time they are read.
+      Object.defineProperty(parsed, 'events', {
+        get: () => {
+          read(id);
+          return events;
+        },
+      });
+      seedChartFileHashes(parsed, { sha256, md5: ABC_MD5 });
+      return { ...entry, chart: parsed };
+    };
+    const played = listed('played', ABC_SHA256);
+    const unplayed = listed('unplayed', 'f'.repeat(64));
+    const service = records(library({}));
+    service.chartBestRecords.set(`lr2:v1:generic-4:sha256:${ABC_SHA256}`, { lamp: 'HARD' });
+    expect(service.lookupChartBestRecord(unplayed)).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+    expect(service.lookupChartBestRecord(played)?.lamp).toBe('HARD');
+    read.mockClear();
+    expect(service.lookupChartBestRecord(played)?.lamp).toBe('HARD');
+    expect(read).not.toHaveBeenCalled();
+  });
+
   test('shows a Registry chart its record before and after it loads', () => {
     const ruleset: { current: RulesetId } = { current: 'lr2' };
     const service = records(library({}), ruleset);
