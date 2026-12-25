@@ -240,14 +240,18 @@ function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, at
 function applyFinish(state: PlayState, summary: PlayScoreInput): PlayState {
   // Every note judged GOOD or better and none BAD or POOR: the combo never broke, so it reached every note, even where
   // the engine published no combo for some of them (an autoplayed chord).
-  const judged = summary.perfect + summary.great + summary.good + summary.bad + summary.poor;
-  const fullCombo = summary.total > 0 && judged >= summary.total && summary.bad === 0 && summary.poor === 0;
-  if (summary.fullCombo === false || !fullCombo || state.maxCombo >= summary.total) return state;
-  const combo = Math.max(state.combo, summary.total);
+  const hits = summary.perfect + summary.great + summary.good;
+  const fullCombo =
+    summary.fullCombo ?? (summary.total > 0 && hits >= summary.total && summary.bad === 0 && summary.poor === 0);
+  // A full combo by the play's own verdict holds the notes played, which on a chart with `#CONDITIONAL` blocks may be
+  // more or fewer than its total.
+  const notes = summary.fullCombo === true ? hits : summary.total;
+  if (!fullCombo || state.maxCombo >= notes) return state;
+  const combo = Math.max(state.combo, notes);
   return {
     ...state,
     combo,
-    maxCombo: summary.total,
+    maxCombo: notes,
     ...(state.courseCombo !== undefined ? { courseCombo: reduceCourseCombo(state.courseCombo, combo) } : {}),
   };
 }

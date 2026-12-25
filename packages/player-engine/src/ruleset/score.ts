@@ -7,7 +7,7 @@
 export type JudgmentKind = 'PERFECT' | 'GREAT' | 'GOOD' | 'BAD' | 'POOR';
 
 export interface ScoreSummary {
-  /** Final combo eligibility when empty POOR can break combo; absent in legacy/count-only results. */
+  /** Whether the play is a full combo, where the counts cannot tell (`PlayerSummary.fullCombo`); absent otherwise. */
   fullCombo?: boolean;
   total: number;
   perfect: number;

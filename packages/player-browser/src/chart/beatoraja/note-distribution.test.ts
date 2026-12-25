@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
-import { computeBeatorajaChartNoteDistribution, NOTE_DISTRIBUTION_CATEGORIES } from './note-distribution.ts';
+import {
+  computeBeatorajaChartNoteDistribution,
+  holdBeatorajaDistributionBPM,
+  NOTE_DISTRIBUTION_CATEGORIES,
+} from './note-distribution.ts';
 
 function makeChart(
   events: ReadonlyArray<{ measure?: number; channel: string; value?: string; pos?: [number, number] }>,
@@ -92,6 +97,30 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(out.bpmSegments[1]?.timeMs).toBeCloseTo(2000, 0);
   });
 
+  it.each([
+    { name: 'half-length', length: 0.5, changeMs: 500, noteMs: 750 },
+    { name: '6/4', length: 1.5, changeMs: 1500, noteMs: 2250 },
+  ])('times the events inside a $name measure by its length', ({ length, changeMs, noteMs }) => {
+    // At 120 BPM, then 240 from the middle of measure 0; the note opens measure 1.
+    const chart = makeChart(
+      [
+        { channel: '08', value: 'XX', pos: [1, 2] },
+        { channel: '11', measure: 1 },
+      ],
+      120,
+      { bpm: { XX: 240 } },
+    );
+    chart.measures = [{ index: 0, length }];
+    const out = computeBeatorajaChartNoteDistribution(chart);
+    expect(out.bpmSegments).toEqual([
+      { timeMs: 0, bpm: 120 },
+      { timeMs: changeMs, bpm: 240 },
+    ]);
+    expect(out.totalMs).toBe(noteMs);
+    const { timing } = resolveChart(chart);
+    expect(chart.events.map((event) => timing.eventToSeconds(event) * 1000)).toEqual([changeMs, noteMs]);
+  });
+
   it('picks mainBPM as the BPM with the highest note count', () => {
     // 1 note at 120 BPM, BPM change at beat 2, then 5 notes at 180.
     const chart = makeChart(
@@ -162,5 +191,25 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(out.buckets).toEqual([]);
     expect(out.maxCount).toBe(20);
     expect(out.totalMs).toBe(0);
+  });
+});
+
+describe('holdBeatorajaDistributionBPM', () => {
+  it('drops the BPM changes and STOPs, and keeps every note at its time', () => {
+    const distribution = computeBeatorajaChartNoteDistribution(
+      makeChart(
+        [
+          { channel: '08', value: 'XX', measure: 1 },
+          { channel: '09', value: 'XX', measure: 1 },
+          { channel: '11', measure: 2 },
+        ],
+        120,
+        { bpm: { XX: 240 }, stop: { XX: 192 } },
+      ),
+    );
+    const held = holdBeatorajaDistributionBPM(distribution, 120);
+    expect(held).toMatchObject({ bpmSegments: [{ timeMs: 0, bpm: 120 }], mainBPM: 120, minBPM: 120, maxBPM: 120 });
+    expect(held.buckets).toBe(distribution.buckets);
+    expect(held.totalMs).toBe(distribution.totalMs);
   });
 });

@@ -13,6 +13,8 @@ import type { TimedPlayableNote } from '../playable-notes.ts';
 import { courseStageCarryCombo, courseStageRulesetOptions } from '../replay/rulesets.ts';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
 import { createInitialPlayerSummary, type PreparedPlaybackChartData } from './bootstrap.ts';
+import { isConditionalFullCombo } from './conditional-full-combo.ts';
+import type { ConditionalPlay } from './conditional-play.ts';
 import { reportResolvedRuleset } from './engine-preparation.ts';
 import type { PlayerOptions, PlayerSummary } from './engine-types.ts';
 import type { JudgeCoreScore } from './judge-core.ts';
@@ -33,6 +35,8 @@ export interface SessionRulesetInput {
   /** Dynamic `#EXRANKxx` changes, a chart fact recorded under every ruleset. */
   readonly judgeRankChanges: ResolvedChart['judgeRank']['changes'];
   readonly chartJudge: ChartJudgeOption;
+  /** The chart's `#CONDITIONAL` blocks, when the play evaluates them. */
+  readonly conditional?: ConditionalPlay;
 }
 
 export interface SessionRuleset {
@@ -163,6 +167,15 @@ export function createSessionScores(input: SessionRulesetInput, resolved: Sessio
       )
     : undefined;
   if (secondPlayer !== undefined) summary.secondPlayer = secondPlayer.summary;
+  if (input.conditional !== undefined) {
+    const judgeFullCombo = (player: Pick<SecondPlayer, 'ruleset' | 'score'>, chart: PreparedPlaybackChartData): void =>
+      defineConditionalFullCombo(player, chart, input.conditional!, resolved.autoScratchChannels);
+    judgeFullCombo(
+      { ruleset: resolved.ruleset, score },
+      secondPlayer === undefined ? playbackChart : selectPlaybackChartSide(playbackChart, 1),
+    );
+    if (secondPlayer !== undefined) judgeFullCombo(secondPlayer, selectPlaybackChartSide(playbackChart, 2));
+  }
   return {
     score,
     summary,
@@ -172,6 +185,34 @@ export function createSessionScores(input: SessionRulesetInput, resolved: Sessio
       secondPlayer?.resetScore();
     },
   };
+}
+
+/**
+ * Makes the summary of a player whose chart has `#CONDITIONAL` blocks show whether the play is a full combo so far
+ * ({@link isConditionalFullCombo}), read live as its combos are.
+ */
+function defineConditionalFullCombo(
+  player: Pick<SecondPlayer, 'ruleset' | 'score'>,
+  chart: PreparedPlaybackChartData,
+  conditional: ConditionalPlay,
+  autoScratchChannels: ReadonlySet<string> | undefined,
+): void {
+  const { summary, scoreTracker } = player.score;
+  const { autoScratchUnjudged, comboBreaksOnEmptyPoor } = player.ruleset;
+  const facts = {
+    conditional,
+    scorableNotes: chart.scorableNotes,
+    chartLNMode: chart.resolvedChart.lnMode,
+    ...(autoScratchUnjudged === true && autoScratchChannels !== undefined
+      ? { uncountedChannels: autoScratchChannels }
+      : {}),
+    summary,
+  };
+  Object.defineProperty(summary, 'fullCombo', {
+    get: () => isConditionalFullCombo(comboBreaksOnEmptyPoor ? { ...facts, combo: scoreTracker.combo } : facts),
+    enumerable: true,
+    configurable: true,
+  });
 }
 
 /** A player's score and gauge on `ruleset`, and how to put them back to the play's start. */

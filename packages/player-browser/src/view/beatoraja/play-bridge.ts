@@ -106,6 +106,7 @@ import {
 import type { BeatorajaSkinAudio } from '../../skin/beatoraja/audio.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
+import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 
 export interface BeatorajaPlayBridgeOptions {
   /** The chart's play variant (`ChartPlayVariant`): which lane each channel is on. */
@@ -125,6 +126,11 @@ export interface BeatorajaPlayBridgeOptions {
    * kinds and the judge-state graph's seconds. Without it every text renders empty.
    */
   readonly chart?: BeMusicJSON;
+  /**
+   * The play's scroll, which places the last notes, gives the BPM scroll REMOVE holds and scales the white and green
+   * numbers. Omitted: the chart's own beats and tempo, at a scroll rate of 1.
+   */
+  readonly scroll?: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'steadyBPM' | 'rateAtSeconds'>;
   /** The skin's name and author (texts 50 / 51). */
   readonly skinHeaderName?: string;
   readonly skinHeaderAuthor?: string;
@@ -149,6 +155,8 @@ export interface BeatorajaPlayBridgeOptions {
 /** The engine's summary as the skin reads it: the counts, the scores and the gauge. */
 export interface BeatorajaPlaySummaryInput extends BeatorajaScoreInput {
   readonly gauge?: BeatorajaGaugeInput;
+  /** The engine's own full-combo verdict, where it gives one (`PlayerSummary.fullCombo`). */
+  readonly fullCombo?: boolean;
 }
 
 /** Where the engine is: its latest frame's chart time and beat, the chart's length, and its summary. */
@@ -270,6 +278,8 @@ export class BeatorajaPlayBridge {
   private readonly chartPlayVariant: ChartPlayVariant;
   private readonly footPedal: BeatorajaPlayBridgeOptions['footPedal'];
   private readonly chart: BeMusicJSON | undefined;
+  private readonly steadyBPM: number | undefined;
+  private readonly rateAtSeconds: BeatorajaPlayScroll['rateAtSeconds'];
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: BeatorajaPlayTextInput;
   private readonly play: PlayInput;
@@ -374,8 +384,10 @@ export class BeatorajaPlayBridge {
     };
     const chart = options.chart;
     this.chart = chart;
-    this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart) : undefined;
-    this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart) : {};
+    this.steadyBPM = options.scroll?.steadyBPM;
+    this.rateAtSeconds = options.scroll?.rateAtSeconds;
+    this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart, this.steadyBPM) : undefined;
+    this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart, options.scroll?.eventToBeat) : {};
     this.texts = {
       ...(chart !== undefined
         ? {
@@ -431,7 +443,7 @@ export class BeatorajaPlayBridge {
     const distribution = computeBeatorajaChartNoteDistribution(chart);
     const graph = createBeatorajaJudgeStateGraph(distribution);
     this.judgeState = graph && { ...graph, buckets: graph.buckets.map((bucket) => [...bucket]) };
-    return beatorajaPlayChartFacts(chart, distribution);
+    return beatorajaPlayChartFacts(chart, distribution, this.steadyBPM, this.rateAtSeconds);
   }
 
   /**
@@ -817,8 +829,10 @@ export class BeatorajaPlayBridge {
       combo,
       ...(event.deltaMs !== undefined ? { deltaMs: event.deltaMs } : {}),
     };
+    const fullCombo = this.engine?.summary.fullCombo;
     const effect = resolveBeatorajaJudgeEffect(judge, placement, this.engine?.summary.total ?? 0, {
       bombs: !this.chartPlayfield.hideBombs,
+      ...(fullCombo !== undefined ? { fullCombo } : {}),
     });
     const plate = placement?.plate ?? 1;
     const plateOps = this.plates[plate];

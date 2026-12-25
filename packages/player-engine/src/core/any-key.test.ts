@@ -140,7 +140,6 @@ describe('ANY KEY in the judge core', () => {
         tokens: [token],
         nowSec: seconds,
         nowMs: seconds * 1000,
-        recordSec: seconds,
       }),
     ];
 

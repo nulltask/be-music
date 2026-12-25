@@ -143,7 +143,7 @@ flowchart LR
 `gameplay.draw(surface, frame)` は `BeMusicGameplayFrame` を受け取ります。
 
 - `layout`: [ステージとレイアウト](#ステージとレイアウト)を参照。
-- `lanes`: 各レーンの矩形（`x`、`w`、`top`、判定ライン位置の `bottom`）、`kind`、`beam`（キービーム強度。押下中は 1、離すと減衰）。`pressedAtMs` / `releasedAtMs` はそのレーンを最後に押した・離したプレイクロック時刻、`holding` と `holdStartedAtMs` はそのレーンでロングノーツを押し続けているかと、その開始時刻です。
+- `lanes`: 各レーンの矩形（`x`、`w`、`top`、判定ライン位置の `bottom`）、`kind`、`beam`（キービーム強度。押下中は 1、離すと減衰）。`pressedAtMs` / `releasedAtMs` はそのレーンを最後に押した・離したプレイクロック時刻、`holding` と `holdStartedAtMs` はそのレーンでロングノーツを押し続けているかと、その開始時刻です。9 KEY では、`notes` と同じく `button` にそのレーンのボタンの色が入ります。組み込みスキンは、レーンの背景にその色を薄く重ね（`buttonLaneColor`）、ビームもその色で光らせ、判定ラインの下にその色の丸いキーを描きます（`buttonKeyCircle`）。
 - `notes`: タップノーツ `{ kind, x, w, y }`。`y` はノーツの下端です。オートプレイやオートスクラッチが叩くノーツには `autoplay` が付きます。LR2 と同じく、まだ打っていないノーツは見逃しと判定されるまで判定ライン上（`y` がレーンの `bottom`）で待ち、早く打ったノーツもその時刻までは渡されます。9 KEY では、`button` にそのノーツのボタンの色が入ります（`'white'` / `'yellow'` / `'green'` / `'blue'` / `'red'`。中央の赤を境に左右対称）。ほかのモードでは付きません。組み込みスキンは、このノーツを平たいバーより背の高い、その色の丸くつやのあるバーで描きます。バーの中心を `y` に合わせ、その位置を示す線を中央に引きます（`resolveButtonNoteHeight`、`buttonNoteBars`。Canvas 2D のスキンでは `fillButtonNote`）。ロングノーツの胴体は、両端のキャップの丸みに沿わせます（`buttonNoteBody`）。
 - `longNotes`: ロングノーツ `{ kind, x, w, top, bottom }`。9 KEY では `notes` と同じ `button` も付きます。`top` が終端、`bottom` が始端で、始端の時刻を過ぎると判定ラインに張り付きます。`mode`（`'ln'` / `'cn'` / `'hcn'`）は判定方式、`judgedTail` は終端に判定がないとき `false`（LN と、`mode` が `'hcn'` になる KaleidBeat の HLN）、`backSpinScratch` はバックスピンスクラッチ（スクラッチレーン上のチャージノートで、終端を逆回転で判定する）であること、`releaseTail` は終端を離しで判定すること（それ以外のチャージノート）、`state`（`'pending'` / `'held'` / `'draining'` / `'dropped'` / `'done'`）は進行状態、`autoplay` はオートプレイが処理するかを表します。ヘルチャージノートはゲージを増やしている間 `'held'`、減らしている間（早く離した、または始端を見逃した）`'draining'` になります。レーンを押し直すと `'held'` に戻り、終端が過ぎて初めて `'dropped'` か `'done'` になります。ほかのロングノーツが `'draining'` になることはありません。LR2 と組み込みスキンは、`'dropped'`（始端を見逃した、または早く離した）のロングノーツを消えるまで半透明で描きます。組み込みスキンは種類を色ではなく形で描き分けます。LN の終端キャップは薄く、CN は通常のキャップ、HCN は中心線がジグザグになり（ほかの種類はまっすぐ）、HLN はジグザグに LN と同じ薄い終端キャップ、離しで判定する終端には塗りつぶした三角が載り、BSS は終端にレーンを戻る向きの中抜きの山形の印が付きます（`resolveLongNoteMarks`、`hellChargeZigzag`、`releaseTriangle`、`backSpinChevron`）。`releaseTriangle` に白鍵レーンの幅（`findWhiteLaneWidth`）を渡すと、組み込みスキンと同じく、どのレーンでも黒鍵の大きさの三角になります。終端で操作の要らないノートには `releaseTail` も `backSpinScratch` も付きません。LN、HLN、終端まで押していればよい `plugout` のスクラッチのチャージノートがこれに当たります。HCN（ヘルチャージの BSS も含む）は状態も表し、色・光の強さ・ジグザグの動きを同時に変えるので、どの状態も色だけには頼りません（`resolveHellChargeLook`）。到達前は紫の HELL カラーで弱く光りジグザグは止まり、押している間はオレンジで明るく脈打ちジグザグが判定ラインへ流れ、減らしている間は赤で暗く明滅しジグザグがレーンを戻る向きに流れ、終わると光が消えます。
 - `mines`: 地雷ノーツ `{ kind, x, w, y }`。`y` は下端です。9 KEY では `notes` と同じ `button` も付き、組み込みスキンは地雷も中心を `y` に合わせます。レーンを押したまま判定ラインを通過するか、LR2 と `____` の ruleset では判定ラインの手前の GREAT 窓内で押しても地雷が爆発してゲージが減ります（判定にはなりません）。スキンが `gameplay.drawsMines`（後述）を設定したときだけ中身が入ります。
@@ -187,6 +187,7 @@ flowchart LR
   - `score`、`exScore`、`exScoreMax`、`combo`、`maxCombo`
   - 判定数（`perfect` 〜 `poor`、`fast`、`slow`）
   - `rank`、`totalNotes`
+  - `fullCombo`（ここまでがフルコンボかどうか。分岐のノーツ数が `totalNotes` と違うことのある、`#CONDITIONAL` ブロックを持つ譜面でだけ渡します）
 - **ゲージ:** `gauge`、`clearThreshold`、`gaugeLabel`、`gaugeSurvival`
 - **判定:** `lastJudge`、`judgeSides`（サイドごとの直近の判定とコンボ）
 - **プレイ状態:** `rulesetLabel`（有効な互換ルールセット: `lr2` / `beatoraja` / `____`）、`autoplay`、`hasBGA`、`loading`（音声デコードや BGA 変換の間は NOW LOADING を表示）、`progressRatio`、`chartMs`、`beatPhase`、`nowMs`

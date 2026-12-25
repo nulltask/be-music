@@ -1,3 +1,4 @@
+import { createBeatResolver, type BeatResolver } from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 
 /** Standard 4-beat measure baseline. Authors override measure length at the measure boundary. */
@@ -36,7 +37,6 @@ export function isBeatorajaStopEventChannel(channel: string): boolean {
 }
 
 export function computeBeatorajaMeasureLayout(chart: BeMusicJSON): BeatorajaMeasureLayout {
-  const lengths = new Map<number, number>();
   let maxMeasure = 0;
   for (const event of chart.events ?? []) {
     if (event.measure > maxMeasure) maxMeasure = event.measure;
@@ -44,33 +44,17 @@ export function computeBeatorajaMeasureLayout(chart: BeMusicJSON): BeatorajaMeas
   for (const measure of chart.measures ?? []) {
     const idx = Math.max(0, Math.floor(measure.index));
     if (idx > maxMeasure) maxMeasure = idx;
-    if (Number.isFinite(measure.length) && measure.length > 0) {
-      lengths.set(idx, measure.length);
-    }
   }
+  const { measureToBeat } = createBeatResolver(chart);
   const measureBaseBeat: number[] = [];
-  let beat = 0;
   for (let m = 0; m <= maxMeasure; m += 1) {
-    measureBaseBeat.push(beat);
-    const length = lengths.get(m) ?? 1;
-    beat += length * BEATS_PER_STANDARD_MEASURE;
+    measureBaseBeat.push(measureToBeat(m));
   }
-  return { measureBaseBeat, totalBeats: beat };
+  return { measureBaseBeat, totalBeats: measureToBeat(maxMeasure + 1) };
 }
 
 export function computeBeatorajaMeasureBaseBeats(chart: BeMusicJSON): number[] {
   return computeBeatorajaMeasureLayout(chart).measureBaseBeat;
-}
-
-export function beatorajaEventBeat(
-  event: { measure: number; position: readonly [number, number] },
-  measureBaseBeat: readonly number[],
-): number | undefined {
-  const base = measureBaseBeat[event.measure];
-  if (base === undefined) return undefined;
-  const [num, denom] = event.position;
-  if (!Number.isFinite(num) || !Number.isFinite(denom) || denom <= 0) return base;
-  return base + (num / denom) * BEATS_PER_STANDARD_MEASURE;
 }
 
 export function resolveBeatorajaBPMEventValue(
@@ -99,16 +83,16 @@ export function resolveBeatorajaStopDurationBeats(
 
 export function collectBeatorajaChartTimingEntries(
   chart: BeMusicJSON,
-  measureBaseBeat: readonly number[] = computeBeatorajaMeasureBaseBeats(chart),
+  eventToBeat: BeatResolver['eventToBeat'] = createBeatResolver(chart).eventToBeat,
 ): BeatorajaChartTimingEntry[] {
-  return collectBeatorajaChartTimedEntries<never>(chart, measureBaseBeat, () => undefined).filter(
+  return collectBeatorajaChartTimedEntries<never>(chart, eventToBeat, () => undefined).filter(
     (entry): entry is BeatorajaChartTimingEntry => entry.kind !== 'note',
   );
 }
 
 export function collectBeatorajaChartTimedEntries<TNote>(
   chart: BeMusicJSON,
-  measureBaseBeat: readonly number[],
+  eventToBeat: BeatResolver['eventToBeat'],
   resolveNote: (event: BeMusicEvent) => TNote | undefined,
 ): BeatorajaChartTimedEntry<TNote>[] {
   const entries: BeatorajaChartTimedEntry<TNote>[] = [];
@@ -117,8 +101,7 @@ export function collectBeatorajaChartTimedEntries<TNote>(
 
   for (const event of chart.events ?? []) {
     if (!hasBeatorajaEventValue(event.value)) continue;
-    const beat = beatorajaEventBeat(event, measureBaseBeat);
-    if (beat === undefined) continue;
+    const beat = eventToBeat(event);
 
     if (isBeatorajaBPMEventChannel(event.channel)) {
       const bpm = resolveBeatorajaBPMEventValue(event.channel, event.value, bpmTable);

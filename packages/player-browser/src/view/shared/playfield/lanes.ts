@@ -5,7 +5,8 @@
 
 import { resolveLiftedLane } from '@be-music/player-scene-model';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../../stage/design.ts';
-import { PLAYFIELD } from '@be-music/player-skin-sdk';
+import { PLAYFIELD, resolveButtonColor } from '@be-music/player-skin-sdk';
+import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { BeMusicLaneFrame } from '../../../skin/be-music/types.ts';
 import { renderDefaultLanes } from './default-playfield.ts';
@@ -56,9 +57,12 @@ export function renderLanes(ctx: PlayfieldContext, width: number, height: number
       // the "scratch lane is too red" / "judgement line is white" problem we want to avoid. Skip them here.
       return;
     }
+    const laneIndex = resolveLR2LaneIndex(channel, ctx.play.chartPlayVariant);
+    const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
     skinlessLanes.push({
       channel,
-      kind: resolvePlayLaneKind(ctx.play, channel),
+      kind: resolvePlayLaneKind(ctx.play, channel, laneIndex),
+      ...(button !== undefined ? { button } : {}),
       x,
       w,
       top,

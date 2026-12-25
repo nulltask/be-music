@@ -143,6 +143,13 @@ describe('resolveBeatorajaJudgeEffect', () => {
     expect(resolveBeatorajaJudgeEffect({ judge: 'GREAT', combo: 0 }, key2, 0).timers.startOnce).toEqual([]);
   });
 
+  it("follows the engine's own full-combo verdict over the note count", () => {
+    const startOnce = (combo: number, fullCombo: boolean) =>
+      resolveBeatorajaJudgeEffect({ judge: 'GREAT', combo }, key2, 100, { fullCombo }).timers.startOnce;
+    expect(startOnce(100, false)).toEqual([]);
+    expect(startOnce(90, true)).toEqual([TIMER_FULLCOMBO_1P]);
+  });
+
   it("uses POPN 9 KEY's third plate and the 1P side for its lanes", () => {
     const effect = resolveBeatorajaJudgeEffect(
       { judge: 'PERFECT', combo: 5, deltaMs: 1 },

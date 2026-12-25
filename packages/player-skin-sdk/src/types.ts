@@ -447,6 +447,11 @@ export interface BeMusicGameplayRuntime {
   /** Playable notes in the chart (0 while unknown). */
   totalNotes?: number;
   /**
+   * Whether the play is a full combo so far, where the counts against {@link totalNotes} cannot tell: on a chart with
+   * `#CONDITIONAL` blocks, the branch taken may hold more or fewer notes. Absent otherwise.
+   */
+  fullCombo?: boolean;
+  /**
    * Milliseconds since the chart's first beat: negative during the intro count-in, `undefined` before the play has
    * been scheduled. Lets chrome stage entrance cut-ins against the real start.
    */
@@ -588,10 +593,12 @@ export interface BeMusicJudgeWindows {
 export interface BeMusicLaneFrame {
   channel: string;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   top: number;
-  /** Judgement line y — notes land with their bottom edge here. */
+  /** Judgement line y — notes land with their bottom edge here, 9 KEY notes with their middle. */
   bottom: number;
   /** Key-beam intensity in [0, 1]: 1 while held, decaying after release. */
   beam: number;

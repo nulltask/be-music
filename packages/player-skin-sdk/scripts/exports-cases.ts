@@ -328,6 +328,16 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveButtonColor(5, '9');
     },
   });
+  define('player-skin-sdk.buttonLaneColor', {
+    run: () => {
+      skinSdkAPI.buttonLaneColor('red', 0x152031);
+    },
+  });
+  define('player-skin-sdk.buttonKeyCircle', {
+    run: () => {
+      skinSdkAPI.buttonKeyCircle(100, 24, 200, 40);
+    },
+  });
   define('player-skin-sdk.resolveButtonNoteHeight', {
     run: () => {
       skinSdkAPI.resolveButtonNoteHeight(19, 24);

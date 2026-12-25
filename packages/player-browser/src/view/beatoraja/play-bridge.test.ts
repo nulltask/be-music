@@ -4,6 +4,7 @@
  * come in as `engine`. Ported from the removed `BeatorajaRuntimeAdapter` tests (`skin/beatoraja/runtime-adapter.test.ts`).
  */
 
+import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerUICommand } from '@be-music/player-engine/signals';
 import {
@@ -27,6 +28,7 @@ import {
   SYNTHETIC_NUM_JUDGE_COMBO_1P,
   SYNTHETIC_NUM_JUDGE_COMBO_2P,
   SYNTHETIC_NUM_JUDGE_COMBO_3P,
+  TIMER_ENDOFNOTE_1P,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_PREVIEW,
@@ -34,6 +36,8 @@ import {
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
 } from '@be-music/skin-beatoraja';
+import { prepareChart } from '../../session/play/play-chart.ts';
+import { PlaySession } from '../../session/play/play-session.ts';
 import { playViewEventFromMoment } from '../../session/play/play-view-events.ts';
 import type { PlayViewEvent } from '../types.ts';
 import {
@@ -42,6 +46,7 @@ import {
   type BeatorajaPlayEngineInput,
   type BeatorajaPlaySummaryInput,
 } from './play-bridge.ts';
+import { resolveBeatorajaPlayScroll } from './play/scroll-placement.ts';
 
 /** No covers on 1P, as a beatoraja play starts. */
 const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 };
@@ -1334,13 +1339,19 @@ describe('BeatorajaPlayBridge — POOR BGA tracking', () => {
   });
 });
 
+/** A chart with this header and no events. */
+function metadataChart(metadata: Partial<BeMusicJSON['metadata']>): BeMusicJSON {
+  const chart = createEmptyJSON('bms');
+  return { ...chart, metadata: { ...chart.metadata, ...metadata } };
+}
+
 describe('BeatorajaPlayBridge — resolveTextContent', () => {
   it('resolves prop.lua text refs from the parsed chart metadata', () => {
     const { bridge } = createHarness({
       chart: {
-        metadata: { title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' },
-        bmson: { info: { subartists: ['obj:and you'] } },
-      } as unknown as BeMusicJSON,
+        ...metadataChart({ title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' }),
+        bmson: { info: { subartists: ['obj:and you'] } } as unknown as BeMusicJSON['bmson'],
+      },
     });
     expect(bridge.resolveTextContent(10)).toBe('Demo Title');
     expect(bridge.resolveTextContent(11)).toBe('[ANOTHER]');
@@ -1352,7 +1363,7 @@ describe('BeatorajaPlayBridge — resolveTextContent', () => {
   });
 
   it('returns undefined for unknown refs (the text node renders empty)', () => {
-    const { bridge } = createHarness({ chart: { metadata: { title: 'X' } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ title: 'X' }) });
     expect(bridge.resolveTextContent(9999)).toBeUndefined();
   });
 });
@@ -1508,13 +1519,13 @@ describe('BeatorajaPlayBridge — resolveNumberValue HISPEED', () => {
 describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   it('matches upstream `LaneRenderer.getCurrentDuration()` for the no-cover case', () => {
     // BPM 140, hi-speed 3.42: 240000 / 140 / 3.42 = 501.05 → 501.
-    const harness = createHarness({ chart: { metadata: { bpm: 140 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 140 }) });
     harness.play({ type: 'hi-speed-set', value: 3.42 });
     expect(harness.bridge.resolveNumberValue(312)).toBe(501);
   });
 
   it('shrinks proportionally to lanecover for the LANECOVER_ON variant', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     harness.play(setCover({ sudden: 0.5, suddenOn: true }));
     expect(harness.bridge.resolveNumberValue(312)).toBe(923);
@@ -1522,7 +1533,7 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   });
 
   it('does NOT factor lift into the DURATION readout (mirrors upstream)', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     const before = harness.bridge.resolveNumberValue(312);
     harness.play(setCover({ lift: 0.5 }));
@@ -1530,16 +1541,17 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   });
 
   it('returns 60% of the white duration for DURATION_GREEN (313)', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     const white = harness.bridge.resolveNumberValue(312);
     const green = harness.bridge.resolveNumberValue(313);
     expect(white).toBe(1846);
-    expect(green).toBe(Math.round((1846 * 3) / 5));
+    // `getCurrentDuration() * 3 / 5` on Java ints: 1107.6 drops its fraction.
+    expect(green).toBe(1107);
   });
 
   it("returns 0 when the chart's BPM is 0 / missing (defensive guard)", () => {
-    const { bridge } = createHarness({ chart: { metadata: { bpm: 0 } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ bpm: 0 }) });
     expect(bridge.resolveNumberValue(312)).toBe(0);
   });
 });
@@ -1664,7 +1676,7 @@ describe('BeatorajaPlayBridge — timing visualizer windows', () => {
 describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   it('reports the effective TOTAL the gauge runs on once a frame arrives', () => {
     // beatoraja's ref 368 reads the TOTAL after `BMSPlayerRule.validate`: a bmson `total: 100` shows the resolved one.
-    const harness = createHarness({ chart: { metadata: { total: 100 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ total: 100 }) });
     harness.frame({
       summary: { gauge: { current: 20, max: 100, clearThreshold: 80, effectiveTotal: 260.5 } },
     });
@@ -1672,7 +1684,7 @@ describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   });
 
   it('falls back to the chart header before the first frame', () => {
-    const { bridge } = createHarness({ chart: { metadata: { total: 320 } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ total: 320 }) });
     expect(bridge.resolveNumberValue(368)).toBe(320);
   });
 });
@@ -1813,4 +1825,97 @@ it('generic keyboards borrow SP theme gates and keep second-bank judgments on th
   expect(harness.bridge.getTimerStart(judgeTimerId(2))).toBeUndefined();
   expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_PERFECT)).toBe(true);
   expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_PERFECT)).toBe(false);
+});
+
+describe('BeatorajaPlayBridge — scroll REMOVE', () => {
+  // 240 BPM from beat 4: the note at beat 8 comes at 3 seconds, which 120 BPM puts at beat 6.
+  const chart = parseBMS(['#BPM 120', '#BPM01 240', '#00108:01', '#00109:01', '#00211:01'].join('\n'));
+  const { MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION } = BEATORAJA_NUM;
+  const readouts = (harness: ReturnType<typeof createHarness>) =>
+    [MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION].map((id) => harness.bridge.resolveNumberValue(id));
+
+  it("shows the play's one BPM, and its note duration, in place of the chart's tempo map", () => {
+    const off = createHarness({ chart });
+    const removed = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    for (const harness of [off, removed]) harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
+    // A lane of four beats at hi-speed 2.
+    expect(readouts(off)).toEqual([240, 120, 240, 240, 500]);
+    expect(readouts(removed)).toEqual([120, 120, 120, 120, 1000]);
+    for (const op of [BEATORAJA_OP.HAS_BPMCHANGE, BEATORAJA_OP.HAS_BPMSTOP]) {
+      expect(off.bridge.hasOp(op)).toBe(true);
+      expect(removed.bridge.hasOp(op)).toBe(false);
+    }
+  });
+
+  it('ends the notes on the beat the play has the last note at', () => {
+    const harness = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
+    harness.advance(500);
+    harness.frame({ currentSeconds: 3, currentBeat: 6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(500);
+  });
+});
+
+describe('BeatorajaPlayBridge — white and green numbers on a chart that scrolls', () => {
+  // 120 BPM, a measure every two seconds: SCROLL 0.5, 0, -1 and 0.5 again, then SPEED from 1 at 8 s to 2 at 10 s.
+  const chart = parseBMS(
+    [
+      '#BPM 120',
+      '#SCROLL01 0.5',
+      '#SCROLL02 0',
+      '#SCROLL03 -1',
+      '#SPEED01 1',
+      '#SPEED02 2',
+      '#00111:01',
+      '#001SC:01',
+      '#002SC:02',
+      '#003SC:03',
+      '#004SC:01',
+      '#004SP:01',
+      '#005SP:02',
+      '#00611:01',
+    ].join('\n'),
+  );
+  const { DURATION, DURATION_GREEN, DURATION_LANECOVER_ON } = BEATORAJA_NUM;
+  const whiteNumbers = (
+    options: ConstructorParameters<typeof PlaySession>[0],
+    scrollOptions: { readonly ignoreSpeed?: boolean } = {},
+  ) => {
+    const play = new PlaySession({ judgeRuleset: 'beatoraja', ...options });
+    play.chart = {
+      id: 'scroll',
+      sourceId: 'scroll',
+      sourceLabel: 'Scroll',
+      sourceKind: 'directory',
+      chartPath: 'scroll.bms',
+      directoryLabel: '',
+      fileLabel: 'scroll.bms',
+      title: 'Scroll',
+      totalNotes: 2,
+      chart,
+    };
+    prepareChart(play, play.chart);
+    const harness = createHarness({ chart, scroll: resolveBeatorajaPlayScroll(chart, play, scrollOptions) });
+    return [1, 3, 5, 7, 9, 11].map((currentSeconds) => {
+      harness.frame({ currentSeconds, currentBeat: currentSeconds * 2 });
+      const white = harness.bridge.resolveNumberValue(DURATION)!;
+      expect(harness.bridge.resolveNumberValue(DURATION_GREEN)).toBe(Math.trunc((white * 3) / 5));
+      expect(harness.bridge.resolveNumberValue(DURATION_LANECOVER_ON)).toBe(1000);
+      return white;
+    });
+  };
+
+  it('follows the SCROLL and SPEED in effect, 0 while the chart stands still or runs backwards', () => {
+    // A lane of four beats at hi-speed 2 is 1000 ms.
+    expect(whiteNumbers({})).toEqual([1000, 2000, 0, 0, 1333, 1000]);
+  });
+
+  it('drops the SCROLL that scroll REMOVE removes, and keeps the SPEED as beatoraja does', () => {
+    expect(whiteNumbers({ scrollModifier: 'REMOVE' })).toEqual([1000, 1000, 1000, 1000, 667, 500]);
+  });
+
+  it('leaves SPEED out while Visual CONSTANT draws the lane', () => {
+    expect(whiteNumbers({}, { ignoreSpeed: true })).toEqual([1000, 2000, 0, 0, 2000, 2000]);
+  });
 });

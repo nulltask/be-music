@@ -28,6 +28,19 @@ describe('resolveRulesetResultLamp', () => {
     expect(resolveRulesetResultLamp(broken, 'beatoraja')).toBe('NORMAL');
   });
 
+  test('a stored verdict decides over the counts; a result stored without one keeps the lamp the counts give', () => {
+    // A `#CONDITIONAL` branch longer than the default's: seven notes judged on a chart that counts four.
+    const longer = { ...result({ type: 'GROOVE', cleared: true }, { pgreat: 5, great: 0, good: 0, bad: 0, poor: 2 }) };
+    longer.noteCount = 4;
+    expect(resolveRulesetResultLamp({ ...longer, fullCombo: false }, 'lr2')).toBe('NORMAL');
+    expect(resolveRulesetResultLamp(longer, 'lr2')).toBe('FULL_COMBO');
+    // A shorter one: four notes judged on a chart that counts seven.
+    const shorter = result({ type: 'NORMAL', cleared: true }, { pgreat: 4, great: 0, good: 0, bad: 0, poor: 0 });
+    shorter.noteCount = 7;
+    expect(resolveRulesetResultLamp({ ...shorter, fullCombo: true }, 'beatoraja')).toBe('MAX');
+    expect(resolveRulesetResultLamp(shorter, 'beatoraja')).toBe('NORMAL');
+  });
+
   test('LR2 awards a full combo before gauge failure, while other rulesets still require a clear', () => {
     expect(resolveRulesetResultLamp(result({ type: 'HARD', cleared: false }, { bad: 0, poor: 0 }), 'lr2')).toBe(
       'FULL_COMBO',

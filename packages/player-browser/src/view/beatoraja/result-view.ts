@@ -312,7 +312,9 @@ export class BeatorajaResultView implements ResultView {
 /**
  * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the chart's `#TOTAL` and note kinds
  * (counted the first time a skin asks) from the chart as played, the chart's song texts and the skin's own; with the
- * run's ops, the BPM graph of the chart as played and the timings as the timing distribution graph reads them.
+ * run's ops, the BPM graph of the chart as played and the timings as the timing distribution graph reads them. After a
+ * play with scroll REMOVE the BPM graph is flat: beatoraja's `BMSPlayer` puts the chart its modifiers rewrote into the
+ * song data, and the result screen's `SkinBPMGraph` reads it from there.
  */
 export function readBeatorajaResult(
   result: PlayResult,
@@ -337,7 +339,10 @@ export function readBeatorajaResult(
     playChart,
     input,
     ops: resolveBeatorajaResultOps(input),
-    bpmCurve: playChart !== undefined ? computeBeatorajaBPMCurve(playChart) : [],
+    bpmCurve:
+      playChart !== undefined
+        ? computeBeatorajaBPMCurve(playChart, { holdsBPM: result.scrollModifier === 'REMOVE' })
+        : [],
     timings: (result.judgeTimings ?? []).map((timing) => ({ deltaMs: timing.deltaMs, kind: timing.judge })),
   };
 }

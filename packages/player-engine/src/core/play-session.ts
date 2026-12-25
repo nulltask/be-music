@@ -176,6 +176,27 @@ function uiModeLabel(strategy: JudgeStrategy, autoScratch: boolean): CreatePlaye
   return autoScratch ? 'AUTO SCRATCH' : 'MANUAL';
 }
 
+function reportPlaybackPrepared(options: PlayerOptions, facts: Parameters<typeof emitPlayerLog>[3]): void {
+  reportLoadProgress(options, 1, 'Ready');
+  options.onLoadComplete?.();
+  emitPlayerLog(options, 'info', 'playback.prepared', facts);
+}
+
+/**
+ * When the play ends: `totalSeconds`, or with `#CONDITIONAL` blocks as the branches taken so far have it. The host's end
+ * can follow the branches too (its last sound, as the browser player's audio tail).
+ */
+function resolveSessionEndSeconds(
+  options: PlayerOptions,
+  conditional: ConditionalPlay | undefined,
+  totalSeconds: number,
+  hostEndSeconds: number | undefined,
+): number {
+  if (options.practice) return conditional?.endSeconds ?? totalSeconds;
+  if (conditional?.playEndSeconds === undefined) return totalSeconds;
+  return Math.max(conditional.playEndSeconds(hostEndSeconds !== undefined), hostEndSeconds ?? 0);
+}
+
 /** Sets a play up: resolves its chart, builds its judging setup and starts its runtimes (not the play itself). */
 export async function createPlaySession(
   json: BeMusicJSON,
@@ -205,7 +226,16 @@ export async function createPlaySession(
   const idBase = resolveBMSBase(resolvedJSON);
   const wavResources = resolvedJSON.resources.wav;
 
-  const rulesetInput = { resolvedJSON, playbackChart, options, replay, autoScratch, judgeRankChanges, chartJudge };
+  const rulesetInput = {
+    resolvedJSON,
+    playbackChart,
+    options,
+    replay,
+    autoScratch,
+    judgeRankChanges,
+    chartJudge,
+    ...(chart.conditional !== undefined ? { conditional: chart.conditional } : {}),
+  };
   const sessionRuleset = resolveSessionRuleset(rulesetInput);
   const { ruleset, twoPlayer, endOnFailure } = sessionRuleset;
   const { score, summary, resetScore, secondPlayer } = createSessionScores(rulesetInput, sessionRuleset);
@@ -256,14 +286,7 @@ export async function createPlaySession(
   throwIfAborted(options.signal);
   const audioBackendLabel = resolveAudioBackendLabel(options, audioSession);
   const activeAudioEstimator = await createSessionActiveAudioEstimator(strategy, resolvedChart, options);
-  reportLoadProgress(options, 1, 'Ready');
-  options.onLoadComplete?.();
-  emitPlayerLog(options, 'info', 'playback.prepared', {
-    mode,
-    uiEnabled,
-    audioEnabled: audioSession !== undefined,
-    totalSeconds,
-  });
+  reportPlaybackPrepared(options, { mode, uiEnabled, audioEnabled: audioSession !== undefined, totalSeconds });
   const tempoClock = createTempoClock(speed);
   const clockSource = createAudioPlaybackClockSource(audioSession);
   // `session` is returned below; the frames read its clock and seek generation as they are published.
@@ -332,12 +355,7 @@ export async function createPlaySession(
     score,
     summary,
     get totalSeconds() {
-      const { conditional } = chart;
-      if (options.practice) return conditional?.endSeconds ?? totalSeconds;
-      if (conditional?.playEndSeconds === undefined) return totalSeconds;
-      // The host's end can follow the branches taken too (its last sound, as the browser player's audio tail).
-      const hostEndSeconds = uiRuntime?.playbackEndSeconds;
-      return Math.max(conditional.playEndSeconds(hostEndSeconds !== undefined), hostEndSeconds ?? 0);
+      return resolveSessionEndSeconds(options, chart.conditional, totalSeconds, uiRuntime?.playbackEndSeconds);
     },
     speed,
     chartBaseSpeed,
