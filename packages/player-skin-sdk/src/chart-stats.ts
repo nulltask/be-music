@@ -1,6 +1,6 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { isHeldLongNote, resolveChart } from '@be-music/chart-model';
-import { resolveLibraryChartPlayVariant } from '@be-music/player-scene-model';
+import { resolveLibraryChartPlayVariant, resolveListedChart } from '@be-music/player-scene-model';
 import type { LibraryChart } from './chart.ts';
 
 /**
@@ -35,7 +35,9 @@ export function resolveChartStats(chartEntry: Pick<LibraryChart, 'chart' | 'bpm'
   return stats;
 }
 
-function computeChartStats(chart: BeMusicJSON, fallbackBPM: number | undefined): ChartStats {
+function computeChartStats(source: BeMusicJSON, fallbackBPM: number | undefined): ChartStats {
+  // The song list sees the chart before any `#RANDOM` draw: its unconditional content and its `#CONDITIONAL` defaults.
+  const chart = resolveListedChart(source);
   let lengthSeconds = 0;
   let longNotes = 0;
   let mines = 0;
@@ -44,7 +46,6 @@ function computeChartStats(chart: BeMusicJSON, fallbackBPM: number | undefined):
   let stops = false;
   let rankChanges = false;
   try {
-    // The song list sees the chart before any `#RANDOM` draw: only its unconditional content counts.
     const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
     for (const note of resolved.notes) {
       lengthSeconds = Math.max(lengthSeconds, note.endSeconds ?? note.seconds);
