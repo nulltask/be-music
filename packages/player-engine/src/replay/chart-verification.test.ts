@@ -8,6 +8,7 @@ import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { verifyReplayChart } from './chart-verification.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './format.ts';
+import { simulateReplay } from './simulate.ts';
 
 const FIXTURES = join(import.meta.dirname, '../../../../test/fixtures');
 const CHART_FILE = /\.(bms|bme|bml|pms|bmson)$/u;
@@ -479,18 +480,20 @@ describe('verifyReplayChart with the Long Note Override', () => {
 });
 
 describe('verifyReplayChart with #CONDITIONAL', () => {
-  test('a play of every branch matches the play document of its #DEFAULT branches', async () => {
-    const source = bms([
-      '#WAV01 a.wav',
-      '#00111:01010101',
-      '#CONDITIONAL 3',
-      '#WHEN MISS>=4',
-      '#00311:0101',
-      '#00312:01',
-      '#DEFAULT',
-      '#00311:01',
-      '#ENDCONDITIONAL',
-    ]);
+  const CONDITIONAL = [
+    '#WAV01 a.wav',
+    '#00111:01010101',
+    '#CONDITIONAL 3',
+    '#WHEN MISS>=4',
+    '#00311:0101',
+    '#00312:01',
+    '#DEFAULT',
+    '#00311:01',
+    '#ENDCONDITIONAL',
+  ];
+
+  async function recordMissing(lines: string[]) {
+    const source = bms(lines);
     const { chart, randomDraws, conditionalChart } = resolvePlayChart(source, {
       random: () => 0,
       conditionalBranches: true,
@@ -500,9 +503,49 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
       conditionalChart,
       recordReplay: { sourceChart: source },
     });
-    const parsed = parseReplay(serializeReplay(replay));
-    expect(parsed.chart.conditionalBlocks?.[0]?.branch).toBe(0);
-    const playDocument = JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined })));
-    expect(verifyReplayChart(parsed, playDocument)).toEqual({ status: 'verified' });
+    return {
+      replay: parseReplay(serializeReplay(replay)),
+      document: JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined }))),
+    };
+  }
+
+  test('a play that kept to the #DEFAULT branches matches the play document', async () => {
+    const { replay, document } = await recordMissing(CONDITIONAL.map((line) => line.replace('>=4', '>=5')));
+    expect(replay.chart.conditionalBlocks?.[0]?.branch).toBe(1);
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+  });
+
+  test('a play of another branch is left unchecked, but for the notes of the #DEFAULT branches', async () => {
+    const { replay, document } = await recordMissing(CONDITIONAL);
+    expect(replay.chart.conditionalBlocks?.[0]?.branch).toBe(0);
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
+    replay.chart.notes.shift();
+    expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+  });
+
+  test('a made-up block that hides the missed notes does not verify', async () => {
+    const { replay, document } = await recordMissing(['#WAV01 a.wav', '#00111:01010101']);
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 0, branch: 1 }];
+    for (const note of replay.chart.notes) note.conditional = { block: 0, branch: 0 };
+    expect(simulateReplay(replay, { ruleset: 'lr2' }).judge.poor).toBe(0);
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
+  });
+
+  test('a tail played elsewhere than charted needs a branch taken before it', async () => {
+    const { replay, document } = await recordMissing(['#WAV01 a.wav', '#LNTYPE 1', '#00151:01', '#00351:01']);
+    const [note] = replay.chart.notes;
+    note!.playedEndTimeUs = note!.endTimeUs;
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    note!.playedEndTimeUs = note!.timeUs + 50_000;
+    const moved = { status: 'mismatch', reason: 'notes' };
+    expect(verifyReplayChart(replay, document)).toMatchObject(moved);
+    const block = { timeUs: note!.endTimeUs!, defaultBranch: 0 };
+    replay.chart.conditionalBlocks = [block];
+    expect(verifyReplayChart(replay, document)).toMatchObject(moved);
+    replay.chart.conditionalBlocks = [{ ...block, branch: 1, timeUs: block.timeUs + 1 }];
+    expect(verifyReplayChart(replay, document)).toMatchObject(moved);
+    replay.chart.conditionalBlocks = [{ ...block, branch: 1 }];
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
   });
 });

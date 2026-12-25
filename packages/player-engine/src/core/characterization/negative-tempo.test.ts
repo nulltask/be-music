@@ -165,9 +165,10 @@ test.each([
     reverse ? [3000000, null] : [null, 3000000],
   );
   expect(matchChartDocumentOutcome(createChartFingerprintDocument(source, options), document)).toBe('outcome');
-  expect(verifyReplayChart(replay, document)).toEqual(
-    reverse ? { status: 'verified' } : { status: 'unchecked', reason: 'timing' },
-  );
+  expect(verifyReplayChart(replay, document)).toEqual({
+    status: 'unchecked',
+    reason: reverse ? 'conditional' : 'timing',
+  });
   const forged = structuredClone(replay);
   forged.chart.reversalTimeUs = 100000;
   expect(verifyReplayChart(forged, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });

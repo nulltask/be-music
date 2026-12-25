@@ -870,10 +870,13 @@ function parseNote(value: unknown, path: string): ReplayNote {
   const endTimeUs = optionalFiniteNumber(record.endTimeUs, `${path}.endTimeUs`);
   if (endTimeUs !== undefined) note.endTimeUs = endTimeUs;
   if (record.playedEndTimeUs !== undefined) {
-    if (endTimeUs === undefined || !Number.isSafeInteger(record.playedEndTimeUs)) {
-      throw new ReplayParseError(`${path}.playedEndTimeUs: expected integer microseconds on a note with a tail`);
+    const playedEndTimeUs = record.playedEndTimeUs as number;
+    if (endTimeUs === undefined || !Number.isSafeInteger(playedEndTimeUs) || playedEndTimeUs < note.timeUs) {
+      throw new ReplayParseError(
+        `${path}.playedEndTimeUs: expected integer microseconds from the head on, on a note with a tail`,
+      );
     }
-    note.playedEndTimeUs = record.playedEndTimeUs as number;
+    note.playedEndTimeUs = playedEndTimeUs;
   }
   if (record.lnMode !== undefined) {
     if (!isLongNoteMode(record.lnMode)) {
