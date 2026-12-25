@@ -40,6 +40,8 @@ flowchart TD
 
 1 回のプレイでの `#RANDOM` / `#SETRANDOM` / `#SWITCH` / `#SETSWITCH` の結果は、`RandomDraws` という値で表します。ファイル順に、行ごとに 1 項目を持ちます。ホストは `drawRandomOutcomes`（`@be-music/chart-model`）で 1 回だけ引き、`resolveBMSControlFlowWithDraws`（`@be-music/chart-parser`）で譜面を解決します。`resolvePlayChart`（`@be-music/player-engine`）を使えば両方を一度に行えます。そのうえで、同じ譜面と draws を、シーン、エンジン、リザルト画面、リプレイなど、そのプレイのすべての利用者に渡します。分岐の意味を評価するのは `@be-music/chart-model` の `evaluateControlFlow` だけです。有効になったヘッダ行の適用は parser に残しています。parser のディレクティブ表を使い回すためです。[プレイヤー仕様 — 制御構文の扱い](./player-spec.ja.md#制御構文の扱い) も参照してください。
 
+曲一覧は、draw の前の譜面を表示します。無条件の内容に加えて、KaleidBeat の `#CONDITIONAL` ブロックの `#DEFAULT` の分岐も含めます。どのプレイもこの分岐から始まるためです。`#IF` や `#SWITCH` の中にあるブロックは draw で決まるので、含めません。この譜面は `resolveUndrawnControlFlow`（`@be-music/chart-parser`）が作ります。`#CONDITIONAL` のない譜面は、そのまま返します。`resolveListedChart`（`@be-music/player-scene-model`）は、作った譜面をライブラリの譜面ごとに保持します。選曲画面のノート数、長さ、BPM の範囲、`playVariant`、判定ランク、TOTAL、LN モードと、Registry のスキャンの統計は、この譜面から求めます。選曲画面の試聴と PRACTICE の小節選択も、この譜面を使います。画像（`#STAGEFILE`、`#BANNER`、`#BACKBMP`）は、decide 画面やプレイ画面と同じく、パースした譜面から読みます。fingerprint の計算、writer、プレイには、パースした譜面をそのまま渡します。
+
 ## Resolved レイヤー
 
 `@be-music/chart-model` の `resolveChart(chart, options)`（[`resolved-chart.ts`](../packages/chart-model/src/resolved-chart.ts)）は `ResolvedChart` を返します。この関数は純粋で、同じ譜面とオプションからは常に同じ値が得られます。重い部分は最初に読んだときに計算して保持するので、利用側は読んだ部分の分だけ計算します。
@@ -47,7 +49,7 @@ flowchart TD
 | フィールド                                          | 内容                                                                                                                                                                                                                                                        |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `source`、`sourceFormat`、`idBase`                  | 制御構文を解決した元の譜面（メタデータ、リソース、生のセクション）と、そのオブジェクト ID の進数                                                                                                                                                            |
-| `randomDraws`、`hasUnresolvedControlFlow`           | 譜面の解決に使った draws と、制御構文がまだ残っているかどうか。残っていれば無条件の内容だけを解決する。これは draw の前に曲一覧が見せる内容にあたる                                                                                                         |
+| `randomDraws`、`hasUnresolvedControlFlow`           | 譜面の解決に使った draws と、制御構文がまだ残っているかどうか。残っていれば、その外にある内容だけを解決する。曲一覧は、`#CONDITIONAL` の `#DEFAULT` の分岐を先に適用してから、この内容を表示する                                                            |
 | `playVariant`、`layouts`                            | レーンモード（ホストが渡した `playVariant`、なければ使われているレーンと `chartPath` に対する `resolveChartPlayVariant`）と、そのプレイモード表のレイアウト                                                                                                 |
 | `notes`                                             | 判定するノート。`kind: 'tap' \| 'ln'` で、`channel`（演奏できる `1x` / `2x` のレーン）、`beat`、`seconds`、ロングノートなら `endBeat` / `endSeconds` / `lnMode`、FREE ZONE の終端なら `freeZone`、`sampleKey`、元の `event` を持つ。レーンと位置ごとに 1 つ |
 | `shadowedNotes`                                     | レーンと位置を判定ノートに譲った重複ノートのうち、キー音が異なるもの                                                                                                                                                                                        |

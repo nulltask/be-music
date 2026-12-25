@@ -7,6 +7,7 @@ import type { SkinFamilyId } from '@be-music/player-browser/skin';
 import { pickLR2PlaySkin, pickLR2PlaySkinVariant } from '@be-music/skin-lr2';
 import {
   resolveCourseView,
+  resolveListedChart,
   type LibraryChart,
   type LibraryCourse,
   type SystemSoundSet,
@@ -142,7 +143,8 @@ export class FamilyKits {
       judgeRuleset: overrides.replay?.play.judgeRuleset ?? this.guiState.judgeRuleset,
       course: overrides.courseStage !== undefined || overrides.nonstop !== undefined,
     };
-    const skinChart = overrides.preResolved ? { ...chartEntry, chart: overrides.preResolved.chart } : chartEntry;
+    // Without a decide screen's draws, the lanes are the listed chart's: a `#CONDITIONAL` default can add some.
+    const skinChart = { ...chartEntry, chart: overrides.preResolved?.chart ?? resolveListedChart(chartEntry.chart) };
     const playSkin =
       gameplayFamily !== 'lr2'
         ? undefined

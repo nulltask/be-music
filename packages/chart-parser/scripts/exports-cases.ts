@@ -15,6 +15,21 @@ function benchRandomDraws(source: Parameters<typeof drawRandomOutcomes>[0]): Ran
   return draws;
 }
 
+/** A chart with four `#CONDITIONAL` blocks: 32 notes outside them, and 16 in their `#DEFAULT` branches. */
+const BENCH_CONDITIONAL_CHART = parserAPI.parseBMS(
+  Array.from({ length: 4 }, (_, index) => [
+    `#0${index}111:0101010101010101`,
+    `#CONDITIONAL 0${index}2`,
+    '#WHEN MISS>=1',
+    `#0${index}211:01010101`,
+    '#DEFAULT',
+    `#0${index}218:01010101`,
+    '#ENDCONDITIONAL',
+  ])
+    .flat()
+    .join('\n'),
+);
+
 const BENCH_N2S_CACHE = new WeakMap<object, Uint8Array>();
 
 /** An unencrypted ZEXA container (the `.n2s` layout) holding `chart` as `bench.pms`. */
@@ -166,6 +181,11 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
   defineCore('chart-parser.resolveBMSControlFlow', {
     run: (fixtures) => {
       parserAPI.resolveBMSControlFlow(fixtures.controlFlowJSON, { random: () => 0.25 });
+    },
+  });
+  defineCore('chart-parser.resolveUndrawnControlFlow', {
+    run: () => {
+      parserAPI.resolveUndrawnControlFlow(BENCH_CONDITIONAL_CHART);
     },
   });
   defineCore('chart-parser.resolveBMSControlFlowWithDraws', {

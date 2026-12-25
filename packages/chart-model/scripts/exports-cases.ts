@@ -724,6 +724,16 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.drawRandomOutcomes(fixtures.controlFlowJSON, () => 0.25);
     },
   });
+  define('chart-model.hasConditionalBlock', {
+    run: (fixtures) => {
+      chartAPI.hasConditionalBlock(fixtures.controlFlowJSON);
+    },
+  });
+  define('chart-model.collectUndrawnControlFlow', {
+    run: (fixtures) => {
+      chartAPI.collectUndrawnControlFlow(fixtures.controlFlowJSON);
+    },
+  });
   define('chart-model.collectConditionalBranches', {
     run: (fixtures) => {
       chartAPI.collectConditionalBranches(fixtures.controlFlowJSON, benchRandomDraws(fixtures.controlFlowJSON));
