@@ -34,7 +34,7 @@ BGA transitions no longer flash the previous image when a frame clock rounds dow
 
 With the KaleidBeat 1.0.4 profile, channel 26 stays on the second side unless `#PLAYER 3` and the lane arrangement qualify it as a pedal.
 
-Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, whether a mine or potion is there to go off, or whether the press charges an empty POOR. Presses inside a FREE ZONE wait as well, and those still waiting when the player gives up are judged against the notes in play.
+Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, whether a mine or potion is there to go off, or whether the press charges an empty POOR, be it by the notes of the branch or by its tempo. Presses inside a FREE ZONE wait as well, and those still waiting when the player gives up are judged against the notes in play.
 
 Set off the mines a branch brings sooner than the default tempo had them. Record a shared note hit early, before a branch that changes the tempo, at the time it was hit, so re-judging the replay hits it too.
 
