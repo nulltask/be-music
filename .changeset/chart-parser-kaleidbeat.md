@@ -7,3 +7,5 @@ Read KaleidBeat's `.bmc` commands and its `.bmd` dialect (`parseBMS(text, { bmd:
 Read UE-style `#8K` and give `#4K` priority over `#6K` as Qwilight does.
 
 Read `#DISPLAYBPM` and numeric bmson `info.display_bpm` as selection metadata.
+
+Keep the `#4K`, `#6K` or `#8K` keyboard of a chart read from Be-Music JSON.
