@@ -39,6 +39,22 @@ describe('resolveChartStats', () => {
     expect(resolveChartTags(stats)).toEqual([]);
   });
 
+  it('counts the #DEFAULT branches of #CONDITIONAL blocks, and nothing a #RANDOM draw decides', () => {
+    const plain = ['#BPM 240', '#LNTYPE 1', '#WAV01 a.wav', '#BPM01 480', '#00111:01010101', '#00211:01010101'];
+    const block = (...lines: string[]) => ['#CONDITIONAL 4', '#WHEN MISS>=1', '#02011:01', ...lines, '#ENDCONDITIONAL'];
+    const stats = resolveChartStats(
+      chartEntry([...plain, ...block('#DEFAULT', '#00351:0101', '#009D1:01', '#00911:01')].join('\n')),
+    );
+    // Measure 9 starts after 9 s at 240 BPM; the last note outside the block ends the chart at 2.75 s.
+    expect(stats.lengthSeconds).toBeCloseTo(9, 3);
+    expect(resolveChartTags(stats)).toEqual(['LN', 'MINE']);
+    const tempo = resolveChartStats(chartEntry([...plain, ...block('#DEFAULT', '#00108:01')].join('\n')));
+    expect([tempo.minBPM, tempo.maxBPM]).toEqual([240, 480]);
+
+    const drawn = ['#RANDOM 1', '#IF 1', ...block('#DEFAULT', '#00911:01'), '#ENDIF', '#ENDRANDOM'];
+    expect(resolveChartStats(chartEntry([...plain, ...drawn].join('\n'))).lengthSeconds).toBeCloseTo(2.75, 3);
+  });
+
   it('collects the tempo range, long notes, mines and stops', () => {
     const stats = resolveChartStats(
       chartEntry(

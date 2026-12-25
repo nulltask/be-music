@@ -165,6 +165,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!, BENCH_CHART);
     },
   });
+  define('player-scene-model.resolveListedChart', {
+    run: () => {
+      sceneModelAPI.resolveListedChart(BENCH_CHART);
+    },
+  });
   define('player-scene-model.seedLibraryChartPlayVariant', {
     run: () => {
       sceneModelAPI.seedLibraryChartPlayVariant(BENCH_CHARTS[0]!, '7');

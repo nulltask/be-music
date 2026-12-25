@@ -209,6 +209,52 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
   return { blocks, lines };
 }
 
+/** Whether `source` holds a KaleidBeat `#CONDITIONAL` block, wherever it is in the control flow. */
+export function hasConditionalBlock(source: ControlFlowSource): boolean {
+  return source.bms.controlFlow.some((entry) => entry.kind === 'directive' && entry.command === 'CONDITIONAL');
+}
+
+/** The captured lines of a control flow that no `#RANDOM` / `#SWITCH` draw decides. */
+export interface UndrawnControlFlow {
+  /**
+   * In file order: the lines of the first `#DEFAULT` branch of each `#CONDITIONAL` block, and the `#OPTION` headers a
+   * parse keeps in the control flow although they are outside every block.
+   */
+  readonly lines: ActiveControlFlowEntry[];
+  /** Whether the control flow has a `#RANDOM` / `#SETRANDOM` / `#SWITCH` / `#SETSWITCH` line, so a play draws for it. */
+  readonly draws: boolean;
+}
+
+/**
+ * Lists the lines `source`'s `#CONDITIONAL` blocks play by default before any draw is made, for a chart list. A line
+ * inside an `#IF` or a `#SWITCH` depends on a draw and is left out, also where the draw has one outcome, as a parse
+ * leaves it out of the chart's `events`; so is one inside a `#RANDOM` that is in no `#CONDITIONAL` block.
+ */
+export function collectUndrawnControlFlow(source: ControlFlowSource): UndrawnControlFlow {
+  const lines: ActiveControlFlowEntry[] = [];
+  const stack: ControlFlowFrame[] = [];
+  let draws = false;
+  const entries = source.bms.controlFlow;
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]!;
+    if (entry.kind === 'directive') {
+      if (isRandomDrawCommand(entry.command)) {
+        draws = true;
+        // The value is never compared: a line inside an `#IF` or a `#SWITCH` is left out whatever it is.
+        pushValueFrame(stack, entry.command, 1, index);
+      } else {
+        applyBranchCommand(stack, entry.command, entry.value, index);
+      }
+      continue;
+    }
+    if (stack.length > 0 && getCurrentFrame(stack, 'conditional') === undefined) continue;
+    if (stack.every((frame) => frame.type === 'random' || (frame.type === 'conditional' && frame.active))) {
+      lines.push(entry);
+    }
+  }
+  return { lines, draws };
+}
+
 /** Whether `source` still carries control flow, i.e. has not been resolved yet. */
 export function hasControlFlow(source: ControlFlowSource): boolean {
   return source.bms.controlFlow.length > 0;

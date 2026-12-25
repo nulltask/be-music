@@ -27,8 +27,10 @@ export {
 
 export {
   collectConditionalBranches,
+  collectUndrawnControlFlow,
   drawRandomOutcomes,
   evaluateControlFlow,
+  hasConditionalBlock,
   hasControlFlow,
   type ActiveControlFlowEntry,
   type ConditionalBranchLines,
@@ -36,6 +38,7 @@ export {
   type RandomDraw,
   type RandomDrawCommand,
   type RandomDraws,
+  type UndrawnControlFlow,
 } from './control-flow.ts';
 export {
   evaluateConditionalCondition,

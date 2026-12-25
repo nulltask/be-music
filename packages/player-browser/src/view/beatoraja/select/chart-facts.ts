@@ -1,7 +1,8 @@
 /**
  * What the beatoraja select view's skin reads of a chart bar beyond its library entry (`BeatorajaSelectView`): the
  * chart's key mode, traits, note kinds, densities, length, BPM range and main BPM, worked out once per chart and kept in
- * weak maps keyed by the library entry.
+ * weak maps keyed by the library entry. What it reads off the notes and events is the chart as a list shows it before any
+ * `#RANDOM` draw (`resolveListedChart`).
  */
 
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
@@ -11,6 +12,7 @@ import { resolveLR2ChartFeatures } from '@be-music/skin-lr2/state';
 import {
   resolveLibraryChartDifficultyValue,
   resolveLibraryChartPlayVariant,
+  resolveListedChart,
   type LibraryChart,
 } from '@be-music/player-scene-model';
 import { computeBeatorajaChartDensity, type ChartDensity } from '../../../chart/beatoraja/density.ts';
@@ -40,7 +42,7 @@ export function safeResolveChartVariant(chartEntry: LibraryChart): ChartPlayVari
 function resolveChartLengthSeconds(chartEntry: LibraryChart): number {
   const cached = SONG_LENGTH_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
-  const seconds = computeBeatorajaChartTotalSeconds(chartEntry.chart);
+  const seconds = computeBeatorajaChartTotalSeconds(resolveListedChart(chartEntry.chart));
   SONG_LENGTH_CACHE.set(chartEntry.chart, seconds);
   return seconds;
 }
@@ -53,7 +55,7 @@ const SONG_LENGTH_CACHE = new WeakMap<LibraryChart['chart'], number>();
 function resolveNoteBreakdown(chartEntry: LibraryChart): NoteBreakdown {
   const cached = NOTE_BREAKDOWN_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
-  const breakdown = computeBeatorajaNoteBreakdown(chartEntry.chart);
+  const breakdown = computeBeatorajaNoteBreakdown(resolveListedChart(chartEntry.chart));
   NOTE_BREAKDOWN_CACHE.set(chartEntry.chart, breakdown);
   return breakdown;
 }
@@ -63,7 +65,7 @@ const NOTE_BREAKDOWN_CACHE = new WeakMap<LibraryChart['chart'], NoteBreakdown>()
 function resolveDensity(chartEntry: LibraryChart): ChartDensity {
   const cached = NOTE_DENSITY_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
-  const density = computeBeatorajaChartDensity(chartEntry.chart);
+  const density = computeBeatorajaChartDensity(resolveListedChart(chartEntry.chart));
   NOTE_DENSITY_CACHE.set(chartEntry.chart, density);
   return density;
 }
@@ -87,9 +89,10 @@ function resolveBPMRange(chartEntry: LibraryChart): { min: number; max: number }
     if (bpm < min) min = bpm;
     if (bpm > max) max = bpm;
   };
-  considerBPM(chartEntry.chart.metadata.bpm);
-  const bpmTable = chartEntry.chart.resources?.bpm ?? {};
-  for (const event of chartEntry.chart.events ?? []) {
+  const chart = resolveListedChart(chartEntry.chart);
+  considerBPM(chart.metadata.bpm);
+  const bpmTable = chart.resources?.bpm ?? {};
+  for (const event of chart.events ?? []) {
     if (event.value === '00' || event.value === '') continue;
     if (event.channel === '03') {
       considerBPM(parseInt(event.value, 16));
@@ -120,8 +123,11 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
   const kept = SELECT_CHART_FACTS.get(chartEntry);
   let facts = kept?.chart === chartEntry.chart ? kept.facts : undefined;
   if (facts === undefined) {
+    // The images are the chart's own: the select, decide and play screens all load them from its entry.
     const meta = chartEntry.chart.metadata;
-    const declared = Number(chartEntry.chart.bms.displayBPM);
+    const listed = resolveListedChart(chartEntry.chart);
+    const { rank, total } = listed.metadata;
+    const declared = Number(listed.bms.displayBPM);
     const displayBPM = Number.isFinite(declared) && declared > 0 ? declared : undefined;
     const difficulty = resolveLibraryChartDifficultyValue(chartEntry);
     let traits: BeatorajaChartTraits | undefined;
@@ -145,9 +151,9 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
         return traits;
       },
       ...(difficulty !== undefined ? { difficulty } : {}),
-      ...(meta.rank !== undefined ? { judgeRank: meta.rank } : {}),
-      ...(typeof meta.total === 'number' ? { total: meta.total } : {}),
-      lnMode: resolveChartLongNoteMode(chartEntry.chart),
+      ...(rank !== undefined ? { judgeRank: rank } : {}),
+      ...(typeof total === 'number' ? { total } : {}),
+      lnMode: resolveChartLongNoteMode(listed),
       get subartist(): string {
         return extractChartSubartist(chartEntry.chart);
       },
@@ -185,7 +191,7 @@ const SELECT_CHART_FACTS = new WeakMap<
 function chartHasStop(chartEntry: LibraryChart): boolean {
   const cached = STOP_PRESENCE_CACHE.get(chartEntry.chart);
   if (cached !== undefined) return cached;
-  const has = (chartEntry.chart.events ?? []).some((event) => event.channel === '09');
+  const has = (resolveListedChart(chartEntry.chart).events ?? []).some((event) => event.channel === '09');
   STOP_PRESENCE_CACHE.set(chartEntry.chart, has);
   return has;
 }

@@ -75,6 +75,22 @@ describe('resolveLR2SelectState ops', () => {
     expect(ops.has(LR2_OP.LAMP_NO_PLAY)).toBe(false);
   });
 
+  it('lights the judge rank a #CONDITIONAL block’s #DEFAULT branch gives', () => {
+    const chart = makeChart();
+    chart.chart.metadata.rank = 3;
+    chart.chart.bms.controlFlow = [
+      { kind: 'directive', command: 'CONDITIONAL', value: '1' },
+      { kind: 'directive', command: 'WHEN', value: 'MISS>=1' },
+      { kind: 'header', command: 'RANK', value: '1' },
+      { kind: 'directive', command: 'DEFAULT' },
+      { kind: 'header', command: 'RANK', value: '0' },
+      { kind: 'directive', command: 'ENDCONDITIONAL' },
+    ];
+    const { ops } = resolveLR2SelectState({ focused: { kind: 'chart', chart }, options: DEFAULT_PLAY_OPTIONS });
+    expect(ops.has(LR2_OP.JUDGE_VERY_HARD)).toBe(true);
+    expect(ops.has(LR2_OP.JUDGE_EASY)).toBe(false);
+  });
+
   it('lights a course bar’s ops: the course and its kind, its lamp and its stages’ difficulties', () => {
     const course = makeCourse({ stages: [{ title: 'a', chart: makeChartWith({ difficulty: 4 }) }] });
     const { ops } = resolveLR2SelectState({

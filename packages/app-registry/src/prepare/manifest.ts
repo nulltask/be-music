@@ -10,7 +10,7 @@ import {
   type Rights,
   type SourceFile,
 } from '@be-music/registry-schema';
-import type { ScanReport } from '../scan/analyze.ts';
+import { UNRECORDED_NOTE_COUNT_ALGORITHM, type ScanReport } from '../scan/analyze.ts';
 
 /**
  * The recipe of a profile that delivers the original assets as they are, when the draft does not allow downloading the
@@ -208,7 +208,10 @@ export class ManifestProblem extends Error {
   }
 }
 
-/** The numeric selection metadata, shared by preparation and by updates to older releases. */
+/**
+ * The numeric selection metadata, shared by preparation and by updates to older releases. A draft can be prepared from a
+ * scan made before the note count changed, so the count carries the algorithm its scan recorded.
+ */
 export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' | 'stats'>) {
   return {
     ...(Number.isFinite(chart.bpm) && chart.bpm !== 0
@@ -224,7 +227,10 @@ export function selectionStats(chart: Pick<ScanReport['charts'][number], 'bpm' |
       ? {}
       : {
           durationMs: Math.min(Number.MAX_SAFE_INTEGER, Math.round(chart.stats.durationSeconds * 1000)),
-          noteCount: { value: chart.stats.notes, algorithm: 'be-music-unconditional-v0' },
+          noteCount: {
+            value: chart.stats.notes,
+            algorithm: chart.stats.noteCountAlgorithm ?? UNRECORDED_NOTE_COUNT_ALGORITHM,
+          },
         }),
   };
 }

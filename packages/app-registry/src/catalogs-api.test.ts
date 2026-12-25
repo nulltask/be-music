@@ -135,7 +135,7 @@ describe('native catalogs', () => {
         sourcePath: expect.stringMatching(/\.bms$/),
         mode: expect.any(String),
         bpm: expect.objectContaining({ initial: expect.any(Number) }),
-        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v0' },
+        noteCount: { value: expect.any(Number), algorithm: 'be-music-unconditional-v1' },
       }),
     ]);
     const generation = catalog.revision;

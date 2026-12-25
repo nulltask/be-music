@@ -114,8 +114,9 @@ export interface ResolvedChart {
   /** The `#RANDOM` / `#SWITCH` outcomes the source was resolved with (`[]` when the chart had none or none were given). */
   readonly randomDraws: RandomDraws;
   /**
-   * `true` when the source still carries `#RANDOM` / `#SWITCH` control flow. Only its unconditional content is then
-   * resolved — what a song list shows before any draw; a play must resolve the control flow first.
+   * `true` when the source still carries `#RANDOM` / `#SWITCH` control flow. Only the content outside it is then
+   * resolved. A song list shows that before any draw, with the `#CONDITIONAL` defaults no draw decides taken out of the
+   * control flow first (`resolveUndrawnControlFlow` in `@be-music/chart-parser`); a play must resolve all of it.
    */
   readonly hasUnresolvedControlFlow: boolean;
   /** The object-ID base (`#BASE 62` or 36) keysound and resource keys are normalized under. */
@@ -213,8 +214,8 @@ export function normalizeQwilightKeyboard(chart: BeMusicJSON): BeMusicJSON {
  * The single Source → Resolved step: resolves `chart` for play and returns its {@link ResolvedChart}.
  *
  * `chart` should already carry no control flow (resolve it with `resolveBMSControlFlowWithDraws` or `resolvePlayChart`
- * and pass the draws as `options.randomDraws`); a chart that still does is resolved from its unconditional content
- * only, as a song list sees it.
+ * and pass the draws as `options.randomDraws`); a chart that still does is resolved from the content outside its control
+ * flow only.
  */
 export function resolveChart(chart: BeMusicJSON, options: ResolveChartOptions = {}): ResolvedChart {
   return new LazyResolvedChart(normalizeQwilightKeyboard(chart), options);

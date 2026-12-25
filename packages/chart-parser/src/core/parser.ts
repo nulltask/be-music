@@ -1,12 +1,19 @@
 import {
   BMS_JSON_FORMAT,
   type BMSControlFlowCommand,
+  type BMSControlFlowEntry,
   type BMSControlFlowHeaderEntry,
   type BMSSourceLineEntry,
   type BeMusicJSON,
   createEmptyJSON,
 } from '@be-music/chart-source';
-import { drawRandomOutcomes, sortEventsInPlace, type RandomDraws } from '@be-music/chart-model';
+import {
+  collectUndrawnControlFlow,
+  drawRandomOutcomes,
+  hasConditionalBlock,
+  sortEventsInPlace,
+  type RandomDraws,
+} from '@be-music/chart-model';
 import { normalizeASCIIBase36Code } from '@be-music/shared-utils/core';
 import { buildBMSObjectLineEntry, upsertMeasureLength } from './event-utils.ts';
 import type { BmsonDocument } from './bmson.ts';
@@ -338,6 +345,27 @@ export function resolveBMSControlFlowWithDraws(
       pushHeaderLine(json, command, commandRaw ?? command, value, json.bms.base === 62 ? 62 : 36);
     },
   });
+}
+
+/**
+ * The chart a list shows before any draw is made: `input`'s unconditional content plus the `#DEFAULT` branches of the
+ * `#CONDITIONAL` blocks that no `#RANDOM` / `#SWITCH` draw decides, which every play starts from. Lines that depend on a
+ * draw stay in the result's `bms.controlFlow`, so the result still reads as unresolved where a play draws; without such
+ * a draw the list is empty.
+ *
+ * A chart without `#CONDITIONAL` is returned as it is. The result is for facts such as the note count and the length:
+ * hash, store and play `input`, never the result.
+ */
+export function resolveUndrawnControlFlow(input: BeMusicJSON): BeMusicJSON {
+  if (!hasConditionalBlock(input)) return input;
+  const { lines, draws } = collectUndrawnControlFlow(input);
+  // Without directives, every line is active and no draw is asked for.
+  const resolved = resolveBMSControlFlowWithDraws({ ...input, bms: { ...input.bms, controlFlow: lines } }, []);
+  if (draws) {
+    const applied = new Set<BMSControlFlowEntry>(lines);
+    resolved.bms.controlFlow = input.bms.controlFlow.filter((entry) => !applied.has(entry));
+  }
+  return resolved;
 }
 
 export { decodeBMSText, decodeUTF8Text, type DecodedBMSText } from './bms-text-decode.ts';

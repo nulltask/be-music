@@ -124,3 +124,33 @@ test.each(CHART_FIXTURES)('a chart listed from the task result equals the chart 
   expect(result.chart).toEqual(expected);
   expect(JSON.parse(JSON.stringify(result.chart))).toEqual(JSON.parse(JSON.stringify(expected)));
 });
+/** 8 notes outside the blocks and 3 in their `#DEFAULT` branches, which alone use the 7 KEY lanes. */
+const CONDITIONAL = [
+  '#BPM 240',
+  '#WAV01 a.wav',
+  '#00111:01010101',
+  '#00211:01010101',
+  '#CONDITIONAL 4',
+  '#WHEN MISS>=1',
+  '#00411:01010101',
+  '#DEFAULT',
+  '#00418:0101',
+  '#ENDCONDITIONAL',
+  '#CONDITIONAL 9',
+  '#DEFAULT',
+  '#00919:01',
+  '#ENDCONDITIONAL',
+].join('\n');
+test('counts the #DEFAULT branches of #CONDITIONAL blocks and keeps the blocks on the chart', () => {
+  const result = parseChartTask({ path: 'test.bms', bytes: strToU8(CONDITIONAL) });
+  expect(result.scored).toEqual({ notes: 11, playVariant: '7' });
+  restorePackedCollectionChart(result.chart, result.packed, result.strings);
+  restoreDeferredChartFields(result.chart, result.deferred);
+  const source = parseBMS(CONDITIONAL);
+  expect(result.chart.events).toEqual(source.events);
+  expect(result.chart.bms.controlFlow).toEqual(source.bms.controlFlow);
+});
+test('leaves out a #CONDITIONAL block a #RANDOM draw decides', () => {
+  const text = `#RANDOM 2\n#IF 1\n${CONDITIONAL}\n#ENDIF\n#ENDRANDOM\n#01011:0101`;
+  expect(parseChartTask({ path: 'test.bms', bytes: strToU8(text) }).scored).toEqual({ notes: 2, playVariant: '5' });
+});
