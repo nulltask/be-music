@@ -1,7 +1,9 @@
+import { resolveChart } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import type { PlayerUIFramePayload } from './ui-signal-bus.ts';
 import { observePlay } from './characterization/harness.ts';
+import { preparePlaybackChart } from './bootstrap.ts';
 import { createConditionalPlayEnd, resolveConditionalObjectEnd } from './conditional-end.ts';
 import { createConditionalPlay, type ConditionalPlay } from './conditional-play.ts';
 import { resolvePlayChart } from './play-chart.ts';
@@ -168,4 +170,53 @@ test.each([
   const taken = await playLength([...lines, '#CONDITIONAL 6', '#WHEN COMBO>=0', line, '#DEFAULT', '#ENDCONDITIONAL']);
   expect(plain.last).toBeGreaterThanOrEqual(10);
   expect(taken).toEqual({ ...plain, first: 6 });
+});
+
+describe('a block past the last note that brings in only a sound', () => {
+  /** Plays on a chart the host prepared; a host that waits for its sounds gives the end of the last one in play. */
+  const play = async (condition: string, waitsForSounds: boolean) => {
+    const lines = ['#CONDITIONAL 6', '#WHEN ' + condition, '#00801:01', '#DEFAULT', '#ENDCONDITIONAL'];
+    const { chart, conditionalChart } = resolvePlayChart(parseBMS([...HEAD, ...lines].join('\n')), {
+      conditionalBranches: true,
+    });
+    const preparedChart = preparePlaybackChart(resolveChart(chart), { conditionalChart }, 0, () => 0.5);
+    let soundsEnd = 2;
+    preparedChart.onConditionalTimeline = (_active, branches) => {
+      soundsEnd = branches[0] === 0 ? 9 : 2;
+    };
+    const ui = {
+      tuiEnabled: true,
+      start: () => undefined,
+      stop: () => undefined,
+      dispose: () => undefined,
+      triggerPoor: () => undefined,
+      clearPoor: () => undefined,
+      get playbackEndSeconds() {
+        return waitsForSounds ? soundsEnd : undefined;
+      },
+    };
+    const { endedAtMs, audio, replay } = await observePlay({
+      driver: 'auto',
+      chart,
+      options: { conditionalChart, preparedChart, createUIRuntime: async () => ui },
+    });
+    const branches = replay?.chart.conditionalBlocks?.map((block) => block.branch);
+    return { endedAtMs, branches, sounded: audio.some((line) => line.includes('01:01@8')) };
+  };
+
+  test('is waited for by a host that waits for its sounds', async () => {
+    const taken = await play('COMBO>=0', true);
+    expect(taken).toMatchObject({ branches: [0], sounded: true });
+    expect(taken.endedAtMs).toBeGreaterThanOrEqual(9000);
+    const left = await play('COMBO<0', true);
+    expect(left).toMatchObject({ branches: [1], sounded: false });
+    expect(left.endedAtMs).toBeGreaterThanOrEqual(6000);
+    expect(left.endedAtMs).toBeLessThan(taken.endedAtMs);
+  });
+
+  test('is not by a host that ends the play with its chart', async () => {
+    const { endedAtMs, branches } = await play('COMBO>=0', false);
+    expect(endedAtMs).toBeLessThan(6000);
+    expect(branches).toEqual([undefined]);
+  });
 });
