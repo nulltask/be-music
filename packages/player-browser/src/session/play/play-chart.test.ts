@@ -395,13 +395,13 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   const selected = resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) });
   const mounted = play.bgaTimeline;
   const refresh = play.preparedChart!.onConditionalTimeline!;
-  refresh(selected);
+  refresh(selected, [0]);
   expect(play.bgaTimeline).toBe(mounted);
   expect(play.beatAtSeconds!(2)).toBeCloseTo(6);
   expect(play.scrollMapper).toBeDefined();
   expect(play.bgaTimeline.base).toMatchObject([{ bmpKey: '01', seconds: 3 }]);
   expect(play.activePlayChart).toBe(selected);
-  refresh(resolveChart(play.resolvedChart!));
+  refresh(resolveChart(play.resolvedChart!), [1]);
   expect(play.beatAtSeconds!(2)).toBeCloseTo(8);
   expect(play.scrollMapper).toBeUndefined();
   expect(play.bgaTimeline.base).toEqual([]);
@@ -430,8 +430,55 @@ test('a branch that lengthens a measure lengthens the lookback for the long note
   expect(play.maxLongNoteBeatSpan).toBe(4);
   // The engine moves the notes, then hands the timeline over.
   play.notes[0]!.endBeat = play.notes[0]!.beat + 16;
-  play.preparedChart!.onConditionalTimeline!(resolveChart(play.resolvedChart!));
+  play.preparedChart!.onConditionalTimeline!(resolveChart(play.resolvedChart!), [0]);
   expect(play.maxLongNoteBeatSpan).toBe(16);
+});
+
+test('the play is as long as the #CONDITIONAL branches in play, their background sounds on their own clock', () => {
+  const chart = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 60',
+      '#WAV01 a.wav',
+      '#00111:01',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=99',
+      '#00208:01',
+      '#00901:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00311:01',
+      '#00401:01',
+    ].join('\n'),
+    'bms',
+  );
+  const entry: LibraryChart = {
+    id: 'length',
+    sourceId: 'length',
+    sourceLabel: 'length',
+    sourceKind: 'directory',
+    chartPath: 'length.bms',
+    directoryLabel: '',
+    fileLabel: 'length.bms',
+    title: 'length',
+    totalNotes: 2,
+    chart,
+  };
+  const play = new PlaySession({ judgeRuleset: 'lr2' });
+  play.chart = entry;
+  prepareChart(play, entry);
+  const sounds = () => play.autoSampleTriggers.map((trigger) => trigger.seconds);
+  expect(play.chartDurationSeconds).toBe(4);
+  expect(sounds()).toEqual([4]);
+
+  const all = play.conditionalChart!;
+  const take = play.preparedChart!.onConditionalTimeline!;
+  take(resolveChart({ ...all, events: all.events.filter((event) => event.conditional?.branch !== 1) }), [0]);
+  expect(sounds()).toEqual([10, 30]);
+  expect(play.chartDurationSeconds).toBe(30);
+  // A seek back before the block puts the default branch in play again.
+  take(resolveChart(play.resolvedChart!), [1]);
+  expect(sounds()).toEqual([4]);
 });
 
 describe('a nanasi pedal chart', () => {

@@ -8,7 +8,13 @@ import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-sessi
  * The functions read and write the scene's state through {@link PlayEngineContext}; the play session passes itself.
  */
 
-import type { RandomDraws, TimedSampleTrigger, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
+import type {
+  ChartPlayVariant,
+  RandomDraws,
+  ResolvedChart,
+  TimedSampleTrigger,
+  TimingResolver,
+} from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   PlayerInterruptedError,
@@ -62,6 +68,7 @@ import { logger } from '../../logger.ts';
 import { buildEngineAudio, resolveEngineSetupOptions, type SharedEngineOptions } from './play-engine-options.ts';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import type { BeMusicJudgmentKind } from '../../skin/be-music/types.ts';
+import { selectNotesInPlay } from './notes-in-play.ts';
 import { beginExitSequence, isEveryNoteJudged, resolvePlayEnding, type PlayEndingContext } from './play-ending.ts';
 import { advanceJudgeSideTimings, type PlayPresentation } from './play-presentation.ts';
 import { canSwitchAutoPlay, resolveSeekWaiters, settleSeekWaiters } from './play-seek.ts';
@@ -166,6 +173,7 @@ export interface PlayEngineContext
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly randomDraws: RandomDraws | undefined;
   readonly conditionalChart?: BeMusicJSON | undefined;
+  readonly activePlayChart?: ResolvedChart | undefined;
   readonly randomSeeds?: { p1?: string; p2?: string };
   /** The chart's own gameplay options and the lane / mine selection they leave (#844). */
   readonly chartPlay?: PlayChartContext['chartPlay'];
@@ -628,7 +636,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
   return resolveAudioEndSeconds(
     {
       chart,
-      notes: ctx.notes,
+      notes: selectNotesInPlay(ctx, ctx.notes),
       autoSampleTriggers: ctx.autoSampleTriggers,
       decodedSamples: ctx.decodedSamples,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
@@ -636,6 +644,19 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
     },
     (ctx.playbackTempo ?? ctx.tempo) / samplePlaybackRate(ctx),
   );
+}
+
+/** {@link resolveAudioTailEndSeconds} as the play goes: a `#CONDITIONAL` branch taken changes what sounds. */
+function followAudioTailEndSeconds(ctx: PlayEngineContext): () => number | undefined {
+  let sounds = ctx.autoSampleTriggers;
+  let end = resolveAudioTailEndSeconds(ctx);
+  return () => {
+    if (ctx.autoSampleTriggers !== sounds) {
+      sounds = ctx.autoSampleTriggers;
+      end = resolveAudioTailEndSeconds(ctx);
+    }
+    return end;
+  };
 }
 
 /** The engine options of a replay's playback: its recorded input stream and the judging setup it was recorded with. */
@@ -725,8 +746,8 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       ctx.sharedEngineSignals = signals;
     },
   };
-  const audioTailEndSeconds = resolveAudioTailEndSeconds(ctx);
-  ctx.chartDurationSeconds = Math.max(ctx.chartDurationSeconds, audioTailEndSeconds ?? 0);
+  const audioTailEndSeconds = followAudioTailEndSeconds(ctx);
+  ctx.chartDurationSeconds = Math.max(ctx.chartDurationSeconds, audioTailEndSeconds() ?? 0);
   ctx.engineFrame = undefined;
   applyPlayEvent(ctx, { type: 'chart-hi-speed' });
   // A replay shows its recorded view along the playhead; a recorded replays its own from the start.
@@ -740,7 +761,7 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
     audio: buildEngineAudio(ctx, ctx.audioContext, ctx.audioBus),
     // A play that can hand its lanes to AUTO is a manual play; AUTO takes the lanes by command (below).
     mode: ctx.options.autoPlay && !canSwitchAutoPlay(ctx) ? 'auto' : 'manual',
-    ui: audioTailEndSeconds !== undefined ? { ...callbacks, playbackEndSeconds: audioTailEndSeconds } : callbacks,
+    ui: { ...callbacks, playbackEndSeconds: audioTailEndSeconds },
     onInputSignalsReady: (signals) => {
       ctx.sharedEngineInputSignals = signals.inputSignals;
       ctx.sharedEngineInterrupt = undefined;
@@ -1157,7 +1178,7 @@ function handleSharedEngineChartFinished(
   const viewTiming = ctx.theme.timing();
   const ending = resolvePlayEnding({
     summary: finalSummary,
-    notes: ctx.notes,
+    notes: selectNotesInPlay(ctx, ctx.notes),
     timing: ctx.timingResolver,
     currentSeconds: ctx.currentSeconds(),
     tempo: ctx.tempo,

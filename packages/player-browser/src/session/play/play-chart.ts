@@ -60,6 +60,7 @@ import {
 import {
   createScrollDistanceMapper,
   createLR2ConstantScrollMapper,
+  resolveConditionalBranches,
   type ScrollDistanceMapperLike,
   type TimedLandmineNote,
   type TimedPlayableNote,
@@ -73,6 +74,7 @@ import {
 } from '@be-music/player-engine/ruleset';
 import { collectChartVolumeMultipliers } from '../../chart/play-audio.ts';
 import { resolvePoorBGAFallbackKey } from '../../chart/play-bga.ts';
+import { selectNotesInPlay } from './notes-in-play.ts';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 import {
   splitNonstopBGATimeline,
@@ -217,7 +219,6 @@ export interface PlayChartContext {
   mineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   maxLongNoteBeatSpan: number;
-  chartLastNoteEndSeconds: number;
   chartDurationSeconds: number;
   laneChannels: string[];
   chartPlayVariant: ChartPlayVariant;
@@ -394,8 +395,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.resolvedPlayChart = resolvedPlay;
   ctx.activePlayChart = undefined;
   adoptChartLayout(ctx, prepared);
-  adoptChartTimelines(ctx, resolved, resolvedPlay);
-  ctx.chartDurationSeconds = Math.max(ctx.chartLastNoteEndSeconds, ctx.autoSampleTriggers.at(-1)?.seconds ?? 0);
+  adoptChartTimelines(ctx, resolved, resolvedPlay, resolveConditionalBranches(conditionalChart?.bms.conditionalBlocks));
+  adoptPlayLength(ctx);
   // Initialize gauge with the actual playable-note count and the chart's #TOTAL value so PG/GR gain matches LR2: a
   // long chart with TOTAL=300 and 1000 notes gets +0.3 per PG/GR, while a short TOTAL=160 100-note chart gets +1.6
   // per PG/GR.
@@ -424,8 +425,10 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       conditionalChart.events.some((event) => ['04', '06', '07', '0A'].includes(event.channel))
     )
       ctx.hasBGA = true;
-    prepared.onConditionalTimeline = (active) => {
+    prepared.onConditionalTimeline = (active, branches) => {
       ctx.activePlayChart = active;
+      ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, active.timing);
+      adoptPlayLength(ctx);
       ctx.timingResolver = active.timing;
       ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing);
       ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);
@@ -690,6 +693,14 @@ function longestNoteBeatSpan(notes: PlayChartContext['notes']): number {
   return notes.reduce((max, note) => (note.endBeat === undefined ? max : Math.max(max, note.endBeat - note.beat)), 0);
 }
 
+/** How long the chart plays: to its last note, mine or background sound of the `#CONDITIONAL` branches in play. */
+function adoptPlayLength(ctx: PlayChartContext): void {
+  let end = ctx.autoSampleTriggers.at(-1)?.seconds ?? 0;
+  for (const note of selectNotesInPlay(ctx, ctx.notes)) end = Math.max(end, note.endSeconds ?? note.seconds);
+  for (const mine of selectNotesInPlay(ctx, ctx.mineNotes)) end = Math.max(end, mine.seconds);
+  ctx.chartDurationSeconds = end;
+}
+
 /**
  * The arranged chart's extent and lanes. The play lays out the whole keyboard of the chart's play variant (5 / 7 / 9 /
  * 10 / 14 / 24 / 48 KEY), not just the lanes the chart uses, so a sparse chart still plays on full lanes; the variant
@@ -697,9 +708,6 @@ function longestNoteBeatSpan(notes: PlayChartContext['notes']): number {
  */
 function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChartData): void {
   ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
-  const lastNoteEnd = ctx.notes.reduce((acc, note) => Math.max(acc, note.endSeconds ?? note.seconds), 0);
-  ctx.chartLastNoteEndSeconds = ctx.mineNotes.reduce((end, mine) => Math.max(end, mine.seconds), lastNoteEnd);
-  ctx.chartDurationSeconds = ctx.chartLastNoteEndSeconds;
   ctx.chartEnded = false;
   ctx.chartPlayVariant = prepared.resolvedChart.playVariant;
   ctx.footPedalChannel = prepared.laneDisplayMode === 'FOOTPEDAL' ? prepared.resolvedChart.footPedalChannel : undefined;
@@ -720,8 +728,33 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
     : new Set();
 }
 
+/**
+ * The background sounds of a play, by time: those of the `#CONDITIONAL` `branches` in play, on the clock (`timing`) of
+ * the chart they make.
+ */
+function collectAutoSampleTriggers(
+  chart: ResolvedChart,
+  branches: readonly (number | undefined)[],
+  timing: ResolvedChart['timing'],
+): TimedSampleTrigger[] {
+  return chart.sampleTriggers
+    .filter(({ channel, event: { conditional: tag } }) => {
+      if (isPlayableInputChannel(channel)) return false;
+      return tag === undefined || branches[tag.block] === tag.branch;
+    })
+    .map((trigger) =>
+      timing === chart.timing ? trigger : { ...trigger, seconds: timing.eventToSeconds(trigger.event) },
+    )
+    .sort((left, right) => left.seconds - right.seconds);
+}
+
 /** The chart's timing, scroll and sample timelines the play reads each frame. */
-function adoptChartTimelines(ctx: PlayChartContext, resolved: BeMusicJSON, resolvedPlay: ResolvedChart): void {
+function adoptChartTimelines(
+  ctx: PlayChartContext,
+  resolved: BeMusicJSON,
+  resolvedPlay: ResolvedChart,
+  branches: readonly (number | undefined)[],
+): void {
   const resolver = resolvedPlay.timing;
   ctx.timingResolver = resolver;
   ctx.bpmGuideEvents = collectBPMGuideEvents(resolver, resolvedPlay.scroll, resolvedPlay.speed);
@@ -729,9 +762,7 @@ function adoptChartTimelines(ctx: PlayChartContext, resolved: BeMusicJSON, resol
   ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolver);
   ctx.scrollMapper = resolveScrollMapper(ctx.options, resolvedPlay);
   ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(resolvedPlay);
-  ctx.autoSampleTriggers = resolvedPlay.sampleTriggers
-    .filter((trigger) => !isPlayableInputChannel(trigger.channel))
-    .sort((left, right) => left.seconds - right.seconds);
+  ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, resolver);
   // Use the model's source-channel slicing, including boundaries whose up event has no matching LN.
   // Recomputing from displayed notes would omit those silent boundaries and lengthen the preceding slice.
   ctx.bmsonSlicePlayback =
