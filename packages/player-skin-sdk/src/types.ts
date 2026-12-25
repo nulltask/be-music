@@ -228,10 +228,15 @@ export type BeMusicImage = CanvasImageSource;
  */
 export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down';
 
+/** The colour of a 9 KEY button. */
+export type BeMusicButtonColor = 'white' | 'yellow' | 'green' | 'blue' | 'red';
+
 /** One lane of the gameplay layout, in design pixels. */
 export interface BeMusicLayoutLane {
   channel: string | undefined;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   side: BeMusicSide;
   x: number;
   w: number;
@@ -615,6 +620,11 @@ export interface BeMusicNote {
   x: number;
   w: number;
   y: number;
+  /**
+   * In 9 KEY, the colour of the button this note is for (`resolveButtonColor`); omitted in every other mode. The built-in
+   * skins centre such a note on its judgement position instead of standing it there.
+   */
+  button?: BeMusicButtonColor;
   /** True when autoplay (or auto-scratch) will hit this note. */
   autoplay?: boolean;
 }
@@ -635,6 +645,8 @@ export interface BeMusicMine {
    * image, and the built-in skins do the same.
    */
   potion?: true;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   kind: BeMusicLaneKind;
   x: number;
   w: number;
@@ -649,6 +661,8 @@ export interface BeMusicMine {
 export interface BeMusicInvisibleNote {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
   alpha?: number;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   kind: BeMusicLaneKind;
   x: number;
   w: number;
@@ -663,6 +677,8 @@ export interface BeMusicLongNote {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
   alpha?: number;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   top: number;
