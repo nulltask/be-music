@@ -77,6 +77,7 @@ import {
   subtractKeyed,
   timeKey,
 } from './fingerprint-delta.ts';
+import { selectReachableFootPedals } from './fingerprint-foot-pedal.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Chart model: segments, factors, decision trees
@@ -232,8 +233,17 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
   if (liveFactors.length === 0) {
     return { document: assemblePlayDocument(topFlat, source), analysis, topFlat, factors: [], source };
   }
-  const document = assembleChartDocument(topFlat, liveFactors, source, analysis, context.measureLimit);
-  return { document, analysis, topFlat, factors: liveFactors, source };
+  const footPedal = selectReachableFootPedals(
+    source.footPedal ?? [],
+    topFlat,
+    liveFactors.map((factor) => (factor.tree ? [...treeLeaves(factor.tree)] : undefined)),
+  );
+  const reachable: LaneModeSource = {
+    extension: source.extension,
+    ...(footPedal.length > 0 ? { footPedal } : {}),
+  };
+  const document = assembleChartDocument(topFlat, liveFactors, reachable, analysis, context.measureLimit);
+  return { document, analysis, topFlat, factors: liveFactors, source: reachable };
 }
 
 const STP_MEASURE_PATTERN = /^\s*(\d{3})/;
