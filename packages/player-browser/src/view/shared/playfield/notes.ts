@@ -47,6 +47,7 @@ import {
   type LR2ManiaNotePlacement,
 } from './lr2-mania-visual.ts';
 import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
+import { resolveDummyNoteAlpha } from './dummy-note.ts';
 import { renderLongNote } from './long-notes.ts';
 import { renderMeasureLines } from './measure-lines.ts';
 import { renderMineNote } from './mines.ts';
@@ -370,7 +371,7 @@ function renderPlayableNotes(
       maniaPlacement !== undefined ? lane.bottom - maniaPlacement.distance : scrolledY,
       lane.bottom,
     );
-    const noteAlpha = alpha * (headVisual?.alpha ?? 1);
+    const noteAlpha = alpha * (headVisual?.alpha ?? 1) * resolveDummyNoteAlpha(note);
     if (noteAlpha <= 0) continue;
     // Long-note render: draw LN_BODY between start and end beats, capped with LN_START / LN_END sprites. Falls
     // through to single-note render if the chart has no long-note end-beat for this entry.
@@ -480,7 +481,7 @@ function renderMines(
       lane.bottom,
     );
     if (y < lane.top - overscan || y > resolveDrawBottom(drawWindow, lane.bottom)) continue;
-    const mineAlpha = alpha * (mineVisual?.alpha ?? 1);
+    const mineAlpha = alpha * (mineVisual?.alpha ?? 1) * resolveDummyNoteAlpha(mine);
     if (mineAlpha <= 0) continue;
     const mineLane = applyManiaLane(applyChartLaneVisual(lane, mineVisual), minePlacement);
     const potion = mine.potion === true;

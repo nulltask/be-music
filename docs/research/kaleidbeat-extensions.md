@@ -119,7 +119,7 @@ A potion is the opposite of a mine: it restores the gauge.
 
 A dummy object is drawn and never judged.
 
-- Dummy notes and dummy long notes use the skin's note images and leave at the judgment line. Dummy mines and dummy potions never fire.
+- Dummy notes and dummy long notes use the skin's note images and leave at the judgment line. Be-Music draws every dummy, mines and potions included, at 40% opacity, a choice of its own: KaleidBeat draws it just like the real object. Dummy mines and dummy potions never fire.
 - They are not counted, change no judgment and play no sound.
 - The lane options move them with the notes of their lane, as they move invisible objects.
 - The mine modifier REMOVE removes dummy mines. LR2's EXTRA mode removes every dummy, as it removes mines.
