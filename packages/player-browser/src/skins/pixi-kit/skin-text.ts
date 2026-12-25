@@ -1,5 +1,6 @@
 import { type Color, Container, Text, TextStyle } from 'pixi.js';
 import { DEFAULT_TEXT_FONT, layoutTabularRun } from '@be-music/player-skin-sdk';
+import { textFontGeneration } from './font-arrival.ts';
 import { measureGlyph, rememberStyle } from './hud-text.ts';
 import { fitTextToWidth } from './marquee.ts';
 import { textResolution } from './resolution.ts';
@@ -38,7 +39,7 @@ export function addSkinText(layer: Container, text: string, x: number, y: number
     text,
     // Rasterize at the final device density so text stays crisp after the viewport magnifies the design canvas.
     resolution: textResolution(),
-    style: resolveSkinTextStyle(options),
+    style: resolveSkinTextStyle(text, options),
   });
   node.anchor.set(options.anchorX ?? 0, options.anchorY ?? 0);
   alignCapCenter(node, options.fontFamily ?? DEFAULT_TEXT_FONT, options.weight ?? '400', options.size ?? 10);
@@ -70,7 +71,7 @@ export function addSkinNumber(
   y: number,
   options: SkinTextOptions = {},
 ): Container {
-  const style = resolveSkinTextStyle(options);
+  const style = resolveSkinTextStyle(text, options);
   const run = layoutTabularRun(text, (char) => measureGlyph(char, style));
   const squeeze = options.maxWidth !== undefined && run.width > options.maxWidth ? options.maxWidth / run.width : 1;
   const group = new Container();
@@ -93,10 +94,10 @@ export function addSkinNumber(
 const SKIN_TEXT_STYLES = new Map<string, TextStyle>();
 
 /**
- * The shared `TextStyle` for `options`. Pixi keys a text's texture by its style *instance*, so screens rebuilt every
+ * The shared `TextStyle` for `text` in `options`, until faces arrive that draw the text differently. Pixi keys a text's texture by its style *instance*, so screens rebuilt every
  * frame must reuse one instance per look for unchanged labels to keep their texture instead of re-rasterizing.
  */
-export function resolveSkinTextStyle(options: SkinTextOptions): TextStyle {
+export function resolveSkinTextStyle(text: string, options: SkinTextOptions): TextStyle {
   const shadow = options.dropShadow;
   const stroke = options.stroke;
   const fill = options.fill ?? 0xffffff;
@@ -108,6 +109,7 @@ export function resolveSkinTextStyle(options: SkinTextOptions): TextStyle {
     options.letterSpacing ?? 0,
     stroke ? `${stroke.color}/${stroke.width}/${stroke.alignment ?? ''}/${stroke.join ?? ''}` : '',
     shadow ? `${shadow.color}/${shadow.distance}/${shadow.blur ?? 0}/${shadow.alpha ?? 1}/${shadow.angle ?? ''}` : '',
+    textFontGeneration(text),
   ].join('|');
   let style = SKIN_TEXT_STYLES.get(key);
   if (!style) {

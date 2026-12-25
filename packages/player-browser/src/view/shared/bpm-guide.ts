@@ -1,6 +1,7 @@
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
 import { CanvasTextMetrics, TextStyle, type Text } from 'pixi.js';
 import { layoutTabularRun } from '@be-music/player-skin-sdk';
+import { textFontGeneration } from '../../skins/pixi-kit/font-arrival.ts';
 import type { ChildPool } from '../../skins/pixi-kit/pools.ts';
 import type { BeMusicGuideLabelStyle } from '@be-music/player-skin-sdk';
 import {
@@ -202,6 +203,7 @@ export function renderBPMGuide(input: {
         text.style.fontWeight = fontWeight;
         text.style.fontSize = fontSize;
         text.style.fill = color;
+        refreshGuideStyle(text.style, glyph.char);
         text.anchor.set(0.5, 1);
         text.scale.set(place.scale);
         glyphs.push({ text, x: (glyph.x + glyph.w / 2 - run.width) * place.scale });
@@ -233,10 +235,20 @@ export type GuideTextMeasure = (text: string, font: GuideFont) => { width: numbe
 
 const GUIDE_STYLES = new Map<string, TextStyle>();
 const GUIDE_MEASURES = new Map<string, { width: number; height: number }>();
+/** The font generation each pooled label's own style was last drawn in. */
+const GUIDE_GENERATIONS = new WeakMap<TextStyle, number>();
+
+/** Has Pixi measure and rasterize a pooled label again once faces have arrived that draw `text` differently. */
+function refreshGuideStyle(style: TextStyle, text: string): void {
+  const generation = textFontGeneration(text);
+  if ((GUIDE_GENERATIONS.get(style) ?? 0) === generation) return;
+  GUIDE_GENERATIONS.set(style, generation);
+  style.update();
+}
 
 /** {@link GuideTextMeasure} through Pixi's text metrics, cached by font and text. */
 export function measureGuideText(text: string, font: GuideFont): { width: number; height: number } {
-  const fontKey = `${font.fontWeight} ${font.fontSize}px ${font.fontFamily}`;
+  const fontKey = `${textFontGeneration(text)} ${font.fontWeight} ${font.fontSize}px ${font.fontFamily}`;
   const key = `${fontKey}\u0000${text}`;
   let measured = GUIDE_MEASURES.get(key);
   if (measured === undefined) {
