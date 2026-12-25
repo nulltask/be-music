@@ -13,14 +13,26 @@ import {
   type Projected,
   type Vec3,
 } from './space.ts';
-import { SYN_CYAN, SYN_MAGENTA, SYN_WHITE, synGlowTexture } from './style.ts';
-import { hash01 } from '@be-music/player-skin-sdk';
+import { SYN_CYAN, SYN_MAGENTA, SYN_VOID, SYN_WHITE, synGlowTexture } from './style.ts';
+import { hash01, type ButtonKeyCircle } from '@be-music/player-skin-sdk';
 import { pointLayerFor } from '../pixi-kit/index.ts';
 
 /**
  * Shared Synesthesia drawing: hairline frames with lock-on corners (a rhythm-shooter targeting reticle) and projected point
  * clouds. Callers own the `Graphics`; these only append geometry.
  */
+
+/** How brightly a 9 KEY key shows its colour: dim at rest, full while held. `lit` is the lane's key beam (0..1). */
+export function buttonKeyAlpha(lit: number): number {
+  return 0.3 + 0.7 * Math.max(0, Math.min(1, lit));
+}
+
+/** One round 9 KEY key: its own colour over the void, in a hairline rim of the same colour. */
+export function drawButtonKey(graphics: Graphics, { x, y, radius }: ButtonKeyCircle, color: number, lit: number): void {
+  graphics.circle(x, y, radius).fill({ color: SYN_VOID, alpha: 0.85 });
+  graphics.circle(x, y, radius).fill({ color, alpha: buttonKeyAlpha(lit) });
+  graphics.circle(x, y, radius - 0.5).stroke({ width: 1, color, alpha: 0.9 });
+}
 
 /** Most grains one square point breaks into. */
 const MAX_GRAINS = 5;

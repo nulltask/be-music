@@ -85,6 +85,19 @@ export const cabinetStyles: CSSResult = css`
     background-color: var(--primary, #5b8cff);
     opacity: 1;
   }
+  /* A 9 KEY key: a round button in its own colour, as large as its lane and the strip allow. */
+  .key[data-button] {
+    top: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: radial-gradient(circle closest-side, var(--button-color) calc(100% - 1px), transparent);
+    background-origin: content-box;
+    opacity: 0.35;
+  }
+  .key[data-button][data-active] {
+    background-color: transparent;
+    opacity: 1;
+  }
   .key[data-kind='scratch']::after,
   .key[data-kind='wheel-up']::after,
   .key[data-kind='wheel-down']::after {
