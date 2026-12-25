@@ -1,3 +1,4 @@
+import { DUMMY_NOTE_ALPHA } from '../../shared/playfield/dummy-note.ts';
 import { resolveConstantVisibility } from '@be-music/player-scene-model';
 import { Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
@@ -311,6 +312,32 @@ it('uses the active authored lane block and coordinate flip for display-area inf
     { side: '2P', x: 240, w: 30, top: 200, bottom: 800 },
     { side: '2P', x: 450, w: 30, top: 200, bottom: 800 },
   ]);
+  layer.dispose();
+});
+
+it('draws KaleidBeat dummies faint: a note, a long note and a mine', () => {
+  const layer = new BeatorajaNoteLayer({
+    noteSection: normalizeBeatorajaNote({
+      dst: Array.from({ length: 8 }, (_, i) => ({ x: i * 50, y: 200, w: 50, h: 600 })),
+    }),
+    variant: '7',
+    images: new Map(),
+    textures: { get: () => undefined, values: () => [][Symbol.iterator](), pathOf: () => undefined },
+    canvasHeight: 1000,
+  });
+  const frame = {
+    notes: [
+      { channel: '11', beat: 0.25, seconds: 0.25, judged: false },
+      { channel: '12', beat: 0.5, seconds: 0.5, judged: false, dummy: true },
+      { channel: '13', beat: 0.75, seconds: 0.75, endBeat: 1, judged: false, longNoteMode: 1 as const, dummy: true },
+    ],
+    landmineNotes: [{ channel: '14', beat: 1, seconds: 1, judged: false, mine: true, dummy: true }],
+    currentBeat: 0,
+    currentSeconds: 0,
+  };
+  layer.update(frame, 1, new Set(), undefined, false, resolveConstantVisibility());
+  const shown = layer.container.children[3]!.children.filter((child) => child.visible);
+  expect(shown.map((child) => child.alpha)).toEqual([1, DUMMY_NOTE_ALPHA, DUMMY_NOTE_ALPHA, DUMMY_NOTE_ALPHA]);
   layer.dispose();
 });
 

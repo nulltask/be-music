@@ -29,7 +29,7 @@ import {
   toUILongNoteMode,
 } from './judge-rules.ts';
 import {
-  advanceJudgeState,
+  advanceJudgeStateThrough,
   detonateLandminesOnPress,
   finalizeActiveLongNote,
   laneHoldHistory,
@@ -873,7 +873,7 @@ export function handleLaneRelease(
     }
   }
   if (settleNow) {
-    advanceJudgeState(state, input.nowSec, input.nowMs, emit);
+    advanceJudgeStateThrough(state, input.nowSec, input.nowMs, emit);
   }
 }
 
@@ -933,7 +933,7 @@ function waitToRelease(
       if (hold === undefined) return;
       if (release.inferred !== true) sink({ kind: 'ui', command: { kind: 'release-lane', channel } });
       if (releaseLongNote(state, channel, hold, release)) {
-        advanceJudgeState(state, release.nowSec, release.nowMs, sink);
+        advanceJudgeStateThrough(state, release.nowSec, release.nowMs, sink);
       }
     },
   });

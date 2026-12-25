@@ -15,6 +15,43 @@ test('closes the initial Drop card with its close button, even with an empty lib
   await expect(card).toBeHidden();
 });
 
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 568, height: 320 },
+]) {
+  test.describe(`on a ${viewport.width}x${viewport.height} landscape phone`, () => {
+    // Reduced motion drops the card's entry animation, which would still be moving the boxes measured here.
+    test.use({ viewport, isMobile: true, hasTouch: true, contextOptions: { reducedMotion: 'reduce' } });
+
+    test('the Drop card fits under the site header, scrolls to its end and closes with a tap', async ({ player }) => {
+      await player.open({}, {}, { keepDropCard: true });
+      const { page } = player;
+      const card = page.locator('.drop-card');
+      const close = card.getByRole('button', { name: 'Close drop card' });
+      const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+
+      const header = await box('#player-service-header');
+      const cardBox = await box('.drop-card');
+      const closeBox = await box('.drop-card-close');
+      expect(cardBox.y).toBeGreaterThanOrEqual(header.y + header.height);
+      expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(viewport.height);
+      expect(closeBox.y).toBeGreaterThanOrEqual(cardBox.y);
+
+      // The last line is past the fold; scrolled to, it is inside the card, and the close button has not moved.
+      await page.locator('.drop-card-body').evaluate((body) => body.scrollTo(0, body.scrollHeight));
+      const notice = await box('.start-beta-notice');
+      expect(notice.y).toBeGreaterThanOrEqual(cardBox.y);
+      expect(notice.y + notice.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
+      expect(await box('.drop-card-close')).toEqual(closeBox);
+
+      // A phone's first tap on the stage goes fullscreen; one on the card must reach the button instead.
+      await close.tap();
+      await expect(card).toBeHidden();
+      expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+    });
+  });
+}
+
 test('keeps the Drop card until a dropped folder adds a chart', async ({ player }) => {
   await player.open({}, {}, { keepDropCard: true });
   const card = player.page.locator('.drop-card');

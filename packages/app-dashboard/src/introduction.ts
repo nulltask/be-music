@@ -16,7 +16,12 @@ import {
   type Locale,
 } from '@be-music/service-web-theme';
 import { IMAGES } from './images.generated.ts';
-import { INTRODUCTION_COPY, type IntroductionCopy, type ServiceCopy } from './introduction-copy.ts';
+import {
+  INTRODUCTION_COPY,
+  type IntroductionCopy,
+  type RegistryAudience,
+  type ServiceCopy,
+} from './introduction-copy.ts';
 import { dashboardAccountMenu, type DashboardAccount } from './page.ts';
 
 const SOURCE_URL = 'https://github.com/nulltask/be-music';
@@ -46,7 +51,12 @@ function serviceHead(input: { id: string; name: string; lead: string; open: stri
 }
 
 /** A page of a service, in the reader's language and colour scheme. */
-function pageScreenshot(input: { page: 'scoreboard' | 'registry'; locale: Locale; height: number; copy: ServiceCopy }) {
+function pageScreenshot(input: {
+  page: 'scoreboard' | 'registry';
+  locale: Locale;
+  height: number;
+  copy: Pick<ServiceCopy, 'screenshotAlt'>;
+}) {
   const image = (scheme: 'light' | 'dark') => IMAGES[`${input.page}-${input.locale}-${scheme}`].path;
   return html`<picture>
     <source srcset=${image('dark')} media="(prefers-color-scheme: dark)" />
@@ -60,6 +70,22 @@ function pageScreenshot(input: { page: 'scoreboard' | 'registry'; locale: Locale
       alt=${input.copy.screenshotAlt}
     />
   </picture>`;
+}
+
+/** What the Registry offers to one audience: a column whose rows line up with the other audience's beside it. */
+function registryAudience(audience: RegistryAudience) {
+  return html`<div class="grid content-start gap-y-6 sm:row-span-5 sm:grid-rows-subgrid">
+    <h3 class="border-b pb-3 text-lg font-semibold">${audience.heading}</h3>
+    <dl class="grid content-start gap-y-6 sm:row-span-4 sm:grid-rows-subgrid">
+      ${audience.items.map(
+        (item) =>
+          html`<div>
+            <dt class="font-medium">${item.title}</dt>
+            <dd class="text-muted-foreground mt-1 text-sm leading-relaxed">${item.text}</dd>
+          </div>`,
+      )}
+    </dl>
+  </div>`;
 }
 
 function pageHead(copy: IntroductionCopy, locale: Locale, page: URL) {
@@ -216,20 +242,11 @@ export function renderIntroduction(input: {
 
               <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="registry-heading">
                 ${serviceHead({ id: 'registry', name: 'Registry', href: links.registry, ...copy.services.registry })}
-                <div>
-                  <ol class="mb-10 grid gap-x-8 gap-y-6 sm:grid-cols-3 lg:pt-1.5">
-                    ${copy.services.registry.items.map(
-                      (item, index) =>
-                        html`<li>
-                          <h3 class="font-medium">
-                            <span class="text-muted-foreground me-2" aria-hidden="true">${index + 1}</span>${item.title}
-                          </h3>
-                          <p class="text-muted-foreground mt-1 text-sm leading-relaxed">${item.text}</p>
-                        </li>`,
-                    )}
-                  </ol>
+                <div class="lg:pt-1.5">
                   ${pageScreenshot({ page: 'registry', locale: input.locale, height: 1322, copy: copy.services.registry })}
-                  <p class="mt-6 text-sm leading-relaxed">${copy.services.registry.also}</p>
+                  <div class="mt-10 grid gap-x-10 gap-y-12 sm:grid-cols-2 sm:gap-y-6">
+                    ${copy.services.registry.audiences.map(registryAudience)}
+                  </div>
                 </div>
               </section>
 

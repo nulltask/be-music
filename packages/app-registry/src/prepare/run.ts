@@ -51,6 +51,7 @@ import { releaseStaging } from './release-staging.ts';
 import { RELAY_FILE_MAX_BYTES, RELAY_FILES_IN_FLIGHT } from '../storage/relay.ts';
 import { convertWebVideos, isBGAVideoSource, type WebVideoConversions } from './web-videos.ts';
 import { convertWebSoundFonts, soundFontSources, type WebSoundFontConversions } from './web-sound-fonts.ts';
+import { generateReleasePreview } from './release-preview.ts';
 import { byteBudget, CONVERSION_BYTES_IN_FLIGHT, CONVERSIONS_IN_FLIGHT } from '../convert/converter.ts';
 import { storedBlobReader, type StoredBlobReader } from './stored-blobs.ts';
 import { blobKey } from '../storage/blob-key.ts';
@@ -85,6 +86,8 @@ export interface PrepareSummary {
   /** The ZIP of the original files, when they may be downloaded. */
   originalArchive?: { bytes: number };
   compactArchive?: { bytes: number };
+  /** The preview made for charts that name none (section 5.3.4). */
+  preview?: { bytes: number };
   /** The Bemuse export, when the rights ask for Bemuse delivery (docs/registry-spec.md section 6). */
   bemuse?: {
     charts: number;
@@ -620,9 +623,11 @@ function summarizePreparation(input: {
   webSoundFonts: WebSoundFontConversions | undefined;
   originalArchive: { size: number } | undefined;
   compactArchive: { size: number } | undefined;
+  preview: { size: number } | undefined;
   bemuse: BemuseExportResult | undefined;
 }): PrepareSummary {
-  const { prepared, report, bundles, web, webVideos, webSoundFonts, originalArchive, compactArchive, bemuse } = input;
+  const { prepared, report, bundles, web, webVideos, webSoundFonts, bemuse } = input;
+  const { originalArchive, compactArchive, preview } = input;
   return {
     profiles: prepared.manifest.profiles.map((profile) => profile.id),
     charts: prepared.manifest.charts.length,
@@ -646,6 +651,7 @@ function summarizePreparation(input: {
     excludedCharts: prepared.excludedCharts,
     ...(originalArchive === undefined ? {} : { originalArchive: { bytes: originalArchive.size } }),
     ...(compactArchive === undefined ? {} : { compactArchive: { bytes: compactArchive.size } }),
+    ...(preview === undefined ? {} : { preview: { bytes: preview.size } }),
     ...(bemuse === undefined
       ? {}
       : {
@@ -698,7 +704,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       ...(runner.relay === undefined ? {} : { relay: runner.relay }),
     });
     // What runs at once after the files are stored shows as one stage after another, in this order.
-    const stages = sequencedProgress(progress, ['archive', 'bemuse', 'video', 'soundfont']);
+    const stages = sequencedProgress(progress, ['archive', 'bemuse', 'video', 'soundfont', 'preview']);
     const soundFonts = soundFontSources(uploaded, assetPaths);
     // The videos convert while the other files are stored and converted, and show their progress once those are.
     let storing = true;
@@ -794,11 +800,17 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       crc32s,
       web,
     });
-    const [[originalArchive, compactArchive], bemuse, webVideos, webSoundFonts] = await Promise.all([
+    // An add-on is played with the main BMS, which has its own preview.
+    const previewRun =
+      report.inherited !== undefined || prepared.manifest.charts.some((chart) => chart.presentation?.preview)
+        ? undefined
+        : generateReleasePreview(runner, job, { report, rights, blobKey: members.key, progress: stages.report });
+    const [[originalArchive, compactArchive], bemuse, webVideos, webSoundFonts, preview] = await Promise.all([
       archives,
       bemuseRun,
       videoRun.finally(() => stages.finish('video')),
-      soundFontRun,
+      soundFontRun.finally(() => stages.finish('soundfont')),
+      previewRun,
     ]);
     blobs.clear();
     const plans = planWebProfiles(rights, web, webVideos?.videos, webSoundFonts?.soundFonts);
@@ -813,6 +825,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       profiles: bundledPlans,
       ...(originalArchive === undefined ? {} : { originalArchive }),
       ...(compactArchive === undefined ? {} : { compactArchive }),
+      ...(preview === undefined ? {} : { preview }),
       ...(bemuse !== undefined && bemuse.chartIds.length > 0
         ? { bemuse: { manifestURL: BEMUSE_SONG_URL, chartIds: bemuse.chartIds } }
         : {}),
@@ -831,6 +844,7 @@ export async function runPrepareJob(runner: JobRunner, job: ClaimedJob): Promise
       webSoundFonts,
       originalArchive,
       compactArchive,
+      preview,
       bemuse,
     });
   } catch (error) {

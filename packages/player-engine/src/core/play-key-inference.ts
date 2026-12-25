@@ -98,13 +98,16 @@ export function createKeyStateInference(
     return endSec !== undefined && nowSec < endSec && !hasPressCandidate(state, new Set([channel]), nowSec);
   };
 
+  /** Settles the timed judgments due before an input at `atSec`, as a replay of the play settles them. */
+  const settleThrough = (atSec: number, atMs: number): void => {
+    if (atSec <= state.advancedThroughSeconds) return;
+    advancingTo(atSec);
+    step({ kind: 'advance', nowSec: atSec, nowMs: atMs });
+  };
+
   const release = (channel: string, hold: InferredHold): void => {
     holds.delete(channel);
-    if (hold.untilSec > state.advancedThroughSeconds) {
-      // The timed judgments due before the release settle first, as a replay of the replay settles them.
-      advancingTo(hold.untilSec);
-      step({ kind: 'advance', nowSec: hold.untilSec, nowMs: hold.untilMs });
-    }
+    settleThrough(hold.untilSec, hold.untilMs);
     const tokens = [...hold.tokens];
     // Each source holding the lane comes up, so the replay pairs every press with its release.
     const sources = hold.sources.size === 0 ? [undefined] : [...hold.sources.values()];
@@ -164,6 +167,8 @@ export function createKeyStateInference(
         pressed.add(channel);
       }
       if (pressed.size === 0) return;
+      // The hold carries no time of its own, so what fell due before the press settles while the lane is still up.
+      settleThrough(nowSec, nowMs);
       const heldBefore = new Set([...pressed].filter((channel) => state.activeLongNotes.has(channel)));
       step({ kind: 'hold', channels: pressed, inferred: true, ...(source !== undefined ? { source } : {}) });
       step({

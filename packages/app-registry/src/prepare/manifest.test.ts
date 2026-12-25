@@ -198,6 +198,48 @@ describe('buildManifest', () => {
     expect(manifest.sourceFiles.find((file) => file.path === 'song/kick.wav')).toMatchObject({ sha256: sha(3) });
   });
 
+  describe('the preview of the release', () => {
+    const made = { sha256: sha(20), size: 480_000, mediaType: 'audio/ogg' };
+    const demo = { path: 'song/demo.wav', size: 5, sha256: sha(21), role: 'audio' as const };
+    /** The report with both charts delivered, `named` of which name a preview. */
+    const reportWith = (named: readonly string[]): ScanReport => ({
+      ...report,
+      files: [...report.files, demo],
+      charts: report.charts.map((chart) => ({
+        ...chart,
+        missingAudio: [],
+        resolutionComplete: true,
+        ...(named.includes(chart.path) ? { previewPath: demo.path } : {}),
+      })),
+    });
+    const presentationOf = (named: readonly string[], preview?: typeof made) => {
+      const { manifest } = buildManifest({
+        ...input({ derivatives: true }),
+        report: reportWith(named),
+        ...(preview === undefined ? {} : { preview }),
+      });
+      return manifest.presentation;
+    };
+
+    test('is the one made for charts that name none', () => {
+      expect(presentationOf([], made)).toEqual({
+        preview: { ...made, url: `files/${made.sha256}` },
+        readmePath: 'song/readme.txt',
+      });
+      expect(presentationOf([])).toEqual({ readmePath: 'song/readme.txt' });
+    });
+
+    test('is the one another chart names, before the one made', () => {
+      const named = { sha256: demo.sha256, size: 5, mediaType: 'audio/wav', url: `files/${demo.sha256}` };
+      expect(presentationOf(['song/b.bms'])?.preview).toEqual(named);
+      expect(presentationOf(['song/b.bms'], made)?.preview).toEqual(named);
+    });
+
+    test('is left out when every chart names its own', () => {
+      expect(presentationOf(['song/a.bms', 'song/b.bms'], made)?.preview).toBeUndefined();
+    });
+  });
+
   test('refuses a release that cannot be played', () => {
     expect(() => buildManifest(input({ webPlayback: false }))).toThrow(ManifestProblem);
     const unresolved = { ...report, charts: [report.charts[1]!] };

@@ -17,16 +17,14 @@ import {
   NAVIGATION_TIMEOUT_MS,
   SHELL_URL,
   SOUND_FONT_CACHE_NAME,
-  extractFontFileURLs,
   ffmpegCoreCacheName,
-  fontFetchInit,
   isCacheableResponse,
   routeRequest,
   shellCacheName,
   staleCacheNames,
+  staleFontURLs,
   staleSoundFontURLs,
   type PrecacheManifest,
-  type RequestRoute,
 } from './routes.ts';
 
 /** Written by the build (`scripts/service-worker-plugin.ts`). */
@@ -73,26 +71,26 @@ async function precacheFFmpegCore(): Promise<void> {
   if (missing.length > 0) await cache.addAll(missing);
 }
 
-/** Caches the shell's Google Fonts stylesheets and every font file they name, a few at a time. */
+/** Caches the UI fonts' files that an earlier install has not cached already, a few at a time. */
 async function precacheFonts(): Promise<void> {
   const cache = await caches.open(FONT_CACHE_NAME);
-  for (const stylesheet of manifest.fontStylesheets) {
-    const response = await fetch(stylesheet, fontFetchInit);
-    if (!isCacheableResponse(response)) continue;
-    const css = await response.clone().text();
-    await cache.put(stylesheet, response);
-    const files = extractFontFileURLs(css);
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      while (next < files.length) {
-        const url = files[next++]!;
-        if ((await cache.match(url, { ignoreVary: true })) !== undefined) continue;
-        const file = await fetch(url, fontFetchInit).catch(() => undefined);
-        if (file !== undefined && isCacheableResponse(file)) await cache.put(url, file);
-      }
-    };
-    await Promise.all(Array.from({ length: 6 }, worker));
-  }
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < manifest.fontFiles.length) {
+      const url = manifest.fontFiles[next++]!;
+      if ((await cache.match(url)) !== undefined) continue;
+      const file = await fetch(url).catch(() => undefined);
+      if (file !== undefined && isCacheableResponse(file)) await cache.put(url, file);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+}
+
+/** Drops the font files of earlier builds that this one no longer names. */
+async function dropStaleFonts(): Promise<void> {
+  const cache = await caches.open(FONT_CACHE_NAME);
+  const cached = (await cache.keys()).map((request) => request.url);
+  await Promise.all(staleFontURLs(cached, manifest.fontFiles).map((url) => cache.delete(url)));
 }
 
 scope.addEventListener('activate', (event) => {
@@ -100,6 +98,7 @@ scope.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((names) => Promise.all(staleCacheNames(names, manifest).map((name) => caches.delete(name))))
+      .then(() => dropStaleFonts().catch(() => undefined))
       // The first install takes over the page that registered it, so the rest of that visit fills the caches too.
       .then(() => scope.clients.claim()),
   );
@@ -124,22 +123,19 @@ scope.addEventListener('fetch', (event) => {
     case 'shell-navigation':
       event.respondWith(loadPage(request));
       return;
-    case 'font-stylesheet':
-      event.respondWith(staleWhileRevalidate(request, FONT_CACHE_NAME, route, event));
-      return;
     case 'font-file':
-      event.respondWith(cacheFirst(request, FONT_CACHE_NAME, route));
+      event.respondWith(cacheFirst(request, FONT_CACHE_NAME));
       return;
     case 'ffmpeg-core':
-      event.respondWith(cacheFirst(request, ffmpegCoreCacheName(manifest.ffmpegCoreVersion), route));
+      event.respondWith(cacheFirst(request, ffmpegCoreCacheName(manifest.ffmpegCoreVersion)));
       return;
     case 'soundfont':
-      event.respondWith(cacheFirst(request, SOUND_FONT_CACHE_NAME, route));
+      event.respondWith(cacheFirst(request, SOUND_FONT_CACHE_NAME));
       event.waitUntil(dropStaleSoundFonts(request.url).catch(() => undefined));
       return;
     case 'precached':
     case 'hashed-asset':
-      event.respondWith(cacheFirst(request, shellCache, route));
+      event.respondWith(cacheFirst(request, shellCache));
       return;
   }
 });
@@ -171,57 +167,11 @@ async function loadPage(request: Request): Promise<Response> {
   }
 }
 
-/**
- * A font cached on install answers the page's own request for it: Google varies its responses on request headers that
- * differ between the two, so font matches ignore `Vary`.
- */
-function matchOptions(route: RequestRoute): CacheQueryOptions | undefined {
-  return route === 'font-stylesheet' || route === 'font-file' ? { ignoreVary: true } : undefined;
-}
-
-/**
- * The request the worker sends for `request`: the fonts go with CORS ({@link fontFetchInit}), so the answer is one the
- * cache can hand back to a cross-origin isolated page; everything else as the page asked.
- */
-function networkRequest(request: Request, route: RequestRoute): Request {
-  return route === 'font-stylesheet' || route === 'font-file' ? new Request(request.url, fontFetchInit) : request;
-}
-
-/**
- * The cached answer to `request`, or `undefined`. A match that throws (an opaque entry an older worker stored, which
- * COEP forbids reading) counts as a miss, and the entry is dropped so the network answer replaces it.
- */
-async function matchCached(cache: Cache, request: Request, route: RequestRoute): Promise<Response | undefined> {
-  try {
-    return await cache.match(request, matchOptions(route));
-  } catch {
-    await cache.delete(request, matchOptions(route)).catch(() => false);
-    return undefined;
-  }
-}
-
-async function cacheFirst(request: Request, cacheName: string, route: RequestRoute): Promise<Response> {
+async function cacheFirst(request: Request, cacheName: string): Promise<Response> {
   const cache = await caches.open(cacheName);
-  const cached = await matchCached(cache, request, route);
+  const cached = await cache.match(request);
   if (cached !== undefined) return cached;
-  const response = await fetch(networkRequest(request, route));
+  const response = await fetch(request);
   if (isCacheableResponse(response)) await cache.put(request, response.clone());
   return response;
-}
-
-async function staleWhileRevalidate(
-  request: Request,
-  cacheName: string,
-  route: RequestRoute,
-  event: ExtendableEventLike,
-): Promise<Response> {
-  const cache = await caches.open(cacheName);
-  const cached = await matchCached(cache, request, route);
-  const refresh = fetch(networkRequest(request, route)).then(async (response) => {
-    if (isCacheableResponse(response)) await cache.put(request, response.clone());
-    return response;
-  });
-  if (cached === undefined) return refresh;
-  event.waitUntil(refresh.catch(() => undefined));
-  return cached;
 }

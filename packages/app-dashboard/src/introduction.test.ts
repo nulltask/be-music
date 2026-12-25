@@ -53,6 +53,22 @@ describe('renderIntroduction', () => {
     }
   });
 
+  test('tells players and authors apart in the Registry section', () => {
+    for (const locale of ['ja', 'en'] as const) {
+      const main = mainOf(renderIntroduction({ locale }));
+      const start = main.indexOf('aria-labelledby="registry-heading"');
+      const section = main.slice(start, main.indexOf('</section>', start));
+      const parts = section.split('<h3').slice(1);
+      const { audiences } = INTRODUCTION_COPY[locale].services.registry;
+      expect(parts).toHaveLength(audiences.length);
+      for (const [index, { heading, items }] of audiences.entries()) {
+        expect(parts[index]).toContain(`>${heading}</h3>`);
+        const titles = [...parts[index]!.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map((match) => match[1]);
+        expect(titles).toEqual(items.map(({ title }) => title));
+      }
+    }
+  });
+
   test('offers sign-up to visitors and the Dashboard to a signed-in reader', () => {
     const visitor = renderIntroduction();
     expect(mainOf(visitor)).toContain('href="/sign-in">Sign up or sign in</a>');
@@ -96,5 +112,11 @@ describe('INTRODUCTION_COPY', () => {
         ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, shape(entry)]))
         : typeof value;
     expect(shape(INTRODUCTION_COPY.ja)).toEqual(shape(INTRODUCTION_COPY.en));
+  });
+
+  test('gives both audiences of the Registry the four items their shared rows have', () => {
+    for (const { services } of Object.values(INTRODUCTION_COPY)) {
+      expect(services.registry.audiences.map(({ items }) => items.length)).toEqual([4, 4]);
+    }
   });
 });

@@ -1,6 +1,6 @@
 # The Registry's conversion Container (docs/registry-spec.md sections 5.3 and 9.1): FFmpeg, and Node for the SoundFont
-# recipe. The Worker's Durable Objects (src/convert/container.ts, src/convert/video-container.ts) run each recipe with
-# `exec`; the container keeps no state, holds no credentials and starts with no network.
+# and preview recipes. The Worker's Durable Objects (src/convert/container.ts, src/convert/video-container.ts) run each
+# recipe with `exec`; the container keeps no state, holds no credentials and starts with no network.
 #
 # FFmpeg is a prebuilt binary from BtbN/FFmpeg-Builds: the LGPL variant (no GPL or nonfree components) of the 8.1
 # release branch, from a month-end autobuild, which the project keeps. The archive is checked against its SHA-256
@@ -12,9 +12,10 @@
 # packages do not change what FFmpeg or Node write, so a new digest leaves the toolchains and recipe IDs as they are.
 #
 # Node is the official linux-x64 build of the version the repository runs on (.node-version), checked against its
-# SHA-256 the same way. It runs compress-soundfont.mjs, which `pnpm run build:container` bundles from
-# compress-soundfont.ts: the default SoundFont's compression (`@be-music/audio-synth/ffmpeg`) with spessasynth_core.
-# A change to Node or to the bundle's dependencies changes SOUND_FONT_TOOLCHAIN in src/convert/recipes.ts.
+# SHA-256 the same way. It runs the two commands `pnpm run build:container` bundles: compress-soundfont.mjs, the default
+# SoundFont's compression (`@be-music/audio-synth/ffmpeg`) with spessasynth_core, and render-preview.mjs, which renders
+# a chart's preview (`@be-music/chart-audio-renderer`). A change to Node or to a bundle's dependencies changes
+# SOUND_FONT_TOOLCHAIN or PREVIEW_TOOLCHAIN in src/convert/recipes.ts.
 
 FROM --platform=linux/amd64 cgr.dev/chainguard/wolfi-base@sha256:349d1adbd25aa286f696c7b98fecf82e61949dffb6bc10f408958125ef678464 AS download
 
@@ -46,7 +47,7 @@ COPY --from=download /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=download /usr/local/share/ffmpeg-LICENSE.txt /usr/local/share/doc/ffmpeg/LICENSE.txt
 COPY --from=download /usr/local/bin/node /usr/local/bin/node
 COPY --from=download /usr/local/share/node-LICENSE /usr/local/share/doc/node/LICENSE
-COPY compress-soundfont.mjs /usr/local/lib/be-music/compress-soundfont.mjs
+COPY compress-soundfont.mjs render-preview.mjs /usr/local/lib/be-music/
 
 RUN adduser -S -D -H -h /nonexistent -u 10001 -s /sbin/nologin converter
 
