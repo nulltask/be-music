@@ -101,8 +101,9 @@ test('the scan and the preparation read and copy several files at once and keep 
   const { summary } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'fan' }));
   expect(summary).toMatchObject({ blobs: SOUNDS + 2, converted: { sounds: SOUNDS + 1 }, bemuse: { charts: 1 } });
   const recorded = await env.DB.prepare(`select count(*) as count from derived_files where kept is null`).first();
-  // Each sound is converted twice: to Opus for the browser profile and to Vorbis for the download profile.
-  expect(recorded).toEqual({ count: (SOUNDS + 1) * 2 });
+  // Each sound is converted twice: to Opus for the browser profile and to Vorbis for the download profile. The chart
+  // names no preview, so one is made of it.
+  expect(recorded).toEqual({ count: (SOUNDS + 1) * 2 + 1 });
 
   // Another draft of the same files finds every conversion recorded and converts none again.
   const conversions = registry.state.conversions.length;
@@ -198,8 +199,9 @@ test('the preparation makes the bundles from the files it read, without reading 
     headers: { 'if-match': `"${draft.generation}"` },
   });
   await registry.runBackground();
-  // Each file was read once, from staging; the bundles came from those bytes.
-  expect(artifacts.gets).toBe(0);
+  // Each file was read once, from staging; the bundles came from those bytes. The one blob read is the chart, by the
+  // fake Container that makes the preview.
+  expect(artifacts.gets).toBe(1);
   const prepared = await steps.json(await registry.request(`/v0/drafts/${draft.id}/prepared`, { as: 'pip' }));
   expect(prepared.summary).toMatchObject({ profiles: ['native-web-opus', 'native-web'], bundles: 2 });
 
