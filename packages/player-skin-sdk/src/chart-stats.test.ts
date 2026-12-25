@@ -144,6 +144,26 @@ describe('formatPlayVariantLabel', () => {
     expect(formatPlayVariantLabel({ chartPath: 'a.bms', chart: parseChart(sevenKeys, 'bms') })).toBe('7 KEYS');
   });
 
+  it.each([
+    ['#4K', '4 KEYS'],
+    ['#6K', '6 KEYS'],
+    ['#8K', '8 KEYS'],
+  ])('names a keyboard declared with %s by its key count', (header, label) => {
+    const chart = parseChart([header, PLAIN].join('\n'), 'bms');
+    expect(formatPlayVariantLabel({ chartPath: 'a.bms', chart })).toBe(label);
+  });
+
+  it('names a foot pedal chart by what it is played with, on either pedal channel', () => {
+    const chart = parseChart('#BPM 120\n#00111:01\n#00126:01', 'bms');
+    expect(formatPlayVariantLabel({ chartPath: 'a.bms', chart })).toBe('7K+PEDAL');
+    // 17 is the pedal in a file named for one, and the FREE ZONE in any other: the path decides, not the first answer.
+    const zone = parseChart('#BPM 120\n#00111:01\n#00118:01\n#00117:01', 'bms');
+    expect(formatPlayVariantLabel({ chartPath: 'a.bms', chart: zone })).toBe('7 KEYS');
+    expect(formatPlayVariantLabel({ chartPath: 'a_fp.bms', chart: zone })).toBe('7K+PEDAL');
+    const doublePlay = parseChart('#BPM 120\n#PLAYER 3\n#00111:01\n#00118:01\n#00121:01\n#00126:01', 'bms');
+    expect(formatPlayVariantLabel({ chartPath: 'a.bms', chart: doublePlay })).toBe('14 KEYS');
+  });
+
   it('names the variant a loader recorded for a chart not read yet, as a catalog row', () => {
     // A Registry catalog row's chart has no events until it is read; the catalog says it is a 7-key chart.
     const row = { chartPath: 'registry/a.bms', chart: createEmptyJSON('bms') };
