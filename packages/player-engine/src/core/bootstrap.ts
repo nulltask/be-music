@@ -1,4 +1,5 @@
 import { linkJudgedZones } from './judged-zones.ts';
+import { compareLaneSoundNotes, inBeatOrder } from './note-order.ts';
 import { addConditionalAlternatives } from './conditional-branches.ts';
 import {
   addLR2LongNotes,
@@ -165,7 +166,15 @@ export interface PreparedPlaybackChartData {
    * retires each one as it reaches the judgment line. Absent when the chart has none.
    */
   dummyNotes?: TimedPlayableNote[];
+  /**
+   * What the playfield draws, in beat order: `notes` with the dummy notes and a PRACTICE loop's next round, the mines and
+   * the invisible notes. The judge walks `scorableNotes`, `landmineNotes` and `invisibleNotes` in time order. The two
+   * orders differ when the branches of a `#CONDITIONAL` block run at other tempos, so a chart with blocks has arrays of
+   * its own for the drawn mines and invisible notes.
+   */
   renderNotes: TimedPlayableNote[];
+  renderLandmineNotes: TimedLandmineNote[];
+  renderInvisibleNotes: TimedPlayableNote[];
   totalSeconds: number;
   /**
    * `totalSeconds` is the chart's own end (an LRX chart's, `resolveLRXPlayEndSeconds`): option text, BGA and audio
@@ -371,8 +380,8 @@ export function preparePlaybackChart(
     placed;
   const laid = layOutPlaybackChart(converted, placed, options, auxiliaryPlaybackEndSeconds);
   resolved = laid.chart;
-  const { totalSeconds, practiceRange, practice, practiceWindow, loopShift, fixedEnd, laneSoundNotes, renderNotes } =
-    laid;
+  const { totalSeconds, practiceRange, practice, practiceWindow, loopShift, fixedEnd, laneSoundNotes } = laid;
+  const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = laid;
   const { laneBindings, laneDisplayMode, activeFreeZoneChannels, scorableNotes, inputTokenToChannels } = laid;
 
   return {
@@ -439,6 +448,8 @@ export function preparePlaybackChart(
     invisibleNotes,
     ...(dummyNotes.length > 0 ? { dummyNotes } : {}),
     renderNotes,
+    renderLandmineNotes,
+    renderInvisibleNotes,
     totalSeconds,
     ...(fixedEnd ? { fixedEnd } : {}),
     laneBindings,
@@ -793,10 +804,7 @@ function layOutPlaybackChart(
       ? resolvePracticeLoopShift(resolved, options.practice, practiceWindow)
       : undefined;
   const playedRenderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
-  const renderNotes =
-    dummyNotes.length > 0
-      ? [...playedRenderNotes, ...dummyNotes].sort((left, right) => left.beat - right.beat)
-      : playedRenderNotes;
+  const renderNotes = inBeatOrder(dummyNotes.length > 0 ? [...playedRenderNotes, ...dummyNotes] : playedRenderNotes);
   const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
   const laneModeOptions = {
     player: resolved.source.bms.player,
@@ -827,6 +835,9 @@ function layOutPlaybackChart(
     fixedEnd,
     laneSoundNotes,
     renderNotes,
+    // The judge puts its own lists in another order when a branch moves the notes (`orderNotesByTime`).
+    renderLandmineNotes: inBeatOrder(options.conditionalChart ? [...landmineNotes] : landmineNotes),
+    renderInvisibleNotes: inBeatOrder(options.conditionalChart ? [...invisibleNotes] : invisibleNotes),
     laneBindings,
     laneDisplayMode,
     activeFreeZoneChannels,
@@ -926,21 +937,6 @@ export async function initializePlayerUIRuntime({
     uiEnabled,
     activeStateSignals: uiEnabled ? stateSignals : undefined,
   };
-}
-
-function compareLaneSoundNotes(left: TimedPlayableNote, right: TimedPlayableNote): number {
-  if (left.seconds !== right.seconds) {
-    return left.seconds - right.seconds;
-  }
-  const leftSourceChannel = normalizeChannel(left.event.channel);
-  const rightSourceChannel = normalizeChannel(right.event.channel);
-  if (leftSourceChannel !== rightSourceChannel) {
-    return leftSourceChannel < rightSourceChannel ? -1 : 1;
-  }
-  if (left.event.value !== right.event.value) {
-    return left.event.value < right.event.value ? -1 : 1;
-  }
-  return 0;
 }
 
 export function collectUniqueNoteChannels(

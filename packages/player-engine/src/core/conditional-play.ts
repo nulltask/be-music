@@ -10,7 +10,9 @@ import { baselineBranch } from './conditional-branches.ts';
 import { resolveMissCount } from '../ruleset/clear-lamp.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
+import { rewindDummyNotes } from './dummy-notes.ts';
 import { toJudgeUs } from './judge-core-score.ts';
+import { orderNotesByTime, type TimeOrderedNotes } from './note-order.ts';
 
 /** A `#CONDITIONAL` block of a play: when it takes effect and its branches. */
 export interface ConditionalPlayBlock {
@@ -63,13 +65,8 @@ export interface ConditionalPlay {
   readonly forcedSelections?: ReadonlyArray<number | undefined>;
 }
 
-/** The notes a {@link ConditionalPlay} switches on and off. */
-export interface ConditionalPlayNotes {
-  readonly scorableNotes: readonly TimedPlayableNote[];
-  readonly landmineNotes: readonly TimedLandmineNote[];
-  readonly invisibleNotes: readonly TimedPlayableNote[];
-  readonly dummyNotes?: readonly TimedPlayableNote[];
-}
+/** The notes a {@link ConditionalPlay} switches on and off, and keeps in time order. */
+export type ConditionalPlayNotes = TimeOrderedNotes;
 
 /** The blocks of `blocks` timed on `resolved` (the play's chart). */
 export function resolveConditionalPlayBlocks(
@@ -157,7 +154,7 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   conditional.earlyHeads?.clear();
   conditional.judgedTails?.clear();
   delete conditional.textEndSeconds;
-  conditional.rebuildTiming?.();
+  retimeConditionalNotes(conditional, notes);
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.event.conditional === undefined) return;
     if (isDormantConditionalTag(note.event.conditional, conditional.blocks)) {
@@ -263,11 +260,18 @@ export function advanceConditionalPlay(
     switchConditionalBlocks(conditional, notes, takeConditionalBranch(conditional, next, branch), block.seconds, hooks);
     if (branch !== block.defaultBranch) {
       conditional.revision = (conditional.revision ?? 0) + 1;
-      conditional.rebuildTiming?.(next);
+      retimeConditionalNotes(conditional, notes, next);
     }
     next += 1;
   }
   return next;
+}
+
+/** Puts the notes on the clock of the branches taken, from block `index` on or from the start, and back in time order. */
+function retimeConditionalNotes(conditional: ConditionalPlay, notes: ConditionalPlayNotes, index?: number): void {
+  conditional.rebuildTiming?.(index);
+  orderNotesByTime(notes);
+  rewindDummyNotes(notes.dummyNotes);
 }
 
 /**

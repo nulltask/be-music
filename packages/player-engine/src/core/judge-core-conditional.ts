@@ -2,27 +2,19 @@ import { advanceConditionalPlay, conditionalPlayValues, isConditionalBlockAhead 
 import { markInvisibleJudged, markLandmineJudged, markScorableJudged, toJudgeUs } from './judge-core-score.ts';
 import type { JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
 import { refreshJudgedZoneTimes } from './judge-core-zone.ts';
+import { compareJudgedNotes } from './note-order.ts';
+import { refreshPlugoutHiddenSounds } from './plugout-lane-sound.ts';
 import { refreshPendingAutoLongNotes, resolveLongNoteEndSeconds } from './judge-rules.ts';
-
-/** A cursor over notes sorted by time, moved back to the first note at or after `seconds`. */
-function rewindCursor(cursor: number, notes: ReadonlyArray<{ seconds: number }>, seconds: number): number {
-  let next = Math.min(cursor, notes.length);
-  while (next > 0 && notes[next - 1]!.seconds >= seconds) next -= 1;
-  return next;
-}
 
 /**
  * Evaluates the KaleidBeat `#CONDITIONAL` blocks the judge has reached at `nowSec` and switches their notes
- * (`conditional-play.ts`). A woken note takes its place among the notes left to judge again, and the cursors that
- * skipped it while it was judged move back to it. The presses that waited for the blocks are judged last, so no
+ * (`conditional-play.ts`). A woken note takes its place among the notes left to judge again. The presses that waited for the blocks are judged last, so no
  * condition counts a press its own branch decides.
  */
 export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
   const conditional = config.conditional;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
-  // Their times are read once every block is switched: a branch's tempo moves the notes it brings into play.
-  const woken: Array<{ readonly seconds: number }> = [];
   const cursor = state.conditionalCursor;
   state.conditionalCursor = advanceConditionalPlay(
     conditional,
@@ -34,7 +26,6 @@ export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: num
       wake(note, list) {
         if (!note.judged) return;
         note.judged = false;
-        woken.push(note);
         if (list === 'scorable') state.remainingScorableNotes += 1;
         else if (list === 'landmine') state.remainingLandmineNotes += 1;
         else state.remainingInvisibleNotes += 1;
@@ -48,13 +39,14 @@ export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: num
   );
   if (state.conditionalCursor === cursor) return;
   refreshNoteTimes(state);
-  if (woken.length > 0) {
-    const wokenFrom = Math.min(...woken.map((note) => note.seconds));
-    state.scorableMissCursor = rewindCursor(state.scorableMissCursor, config.scorableNotes, wokenFrom);
-    state.autoScratchCursor = rewindCursor(state.autoScratchCursor, state.autoScratchNotes, wokenFrom);
-    state.landmineExpireCursor = rewindCursor(state.landmineExpireCursor, config.landmineNotes, wokenFrom);
-    state.invisibleExpireCursor = rewindCursor(state.invisibleExpireCursor, config.invisibleNotes, wokenFrom);
-  }
+  // The cursors skipped the woken notes while they were judged, and a branch's tempo can change the order of the notes.
+  // They only save time: from the start they pass the judged notes again.
+  state.autoScratchNotes.sort(compareJudgedNotes);
+  state.scorableMissCursor = 0;
+  state.autoScratchCursor = 0;
+  state.landmineExpireCursor = 0;
+  state.invisibleExpireCursor = 0;
+  refreshPlugoutHiddenSounds(state);
   if (state.waitingInputs.length === 0) return;
   // Each may wait again, for the next block.
   const waiting = state.waitingInputs;

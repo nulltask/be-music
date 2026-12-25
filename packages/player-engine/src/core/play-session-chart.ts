@@ -268,12 +268,14 @@ export function removeSessionMines(
 ): void {
   if (options.mineModifier !== 'REMOVE') return;
   // KaleidBeat potions stay, with the dummy potions; a dummy mine leaves with the mines without counting as one.
-  const kept = playbackChart.landmineNotes.filter((mine) => mine.potion === true);
   const removed = playbackChart.landmineNotes.filter((mine) => mine.potion !== true && mine.dummy !== true).length;
   playbackChart.mineModifierChangeCount = (playbackChart.mineModifierChangeCount ?? 0) + removed;
   // Keep the shared array identity when the host prepared the chart before choosing REMOVE.
-  playbackChart.landmineNotes.length = 0;
-  playbackChart.landmineNotes.push(...kept);
+  for (const mines of new Set([playbackChart.landmineNotes, playbackChart.renderLandmineNotes])) {
+    const kept = mines.filter((mine) => mine.potion === true);
+    mines.length = 0;
+    mines.push(...kept);
+  }
 }
 
 /** LR2 dispatches generated measure lines through bar 999, even beyond the last authored note. */
@@ -558,6 +560,12 @@ export async function prepareSessionChart(
         }
       }
       moveJudgedZoneNotes(playbackChart.scorableNotes);
+      if (resize) {
+        // Measure lengths move the beats too, but not of a note judged early. The playfield draws in beat order.
+        const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = playbackChart;
+        for (const drawn of [renderNotes, renderLandmineNotes, renderInvisibleNotes])
+          drawn.sort((left, right) => left.beat - right.beat);
+      }
       for (const trigger of backgroundTriggers) {
         if (resize) trigger.beat = resolver.eventToBeat(trigger.event);
         trigger.seconds = timing.eventToSeconds(trigger.event);

@@ -33,9 +33,9 @@ export interface JudgeCoreConfig {
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
-  dummyNotes?: readonly TimedPlayableNote[];
+  dummyNotes?: TimedPlayableNote[] | undefined;
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
-  laneSoundNotes: readonly TimedPlayableNote[];
+  laneSoundNotes: TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */
   scratchChannels: ReadonlySet<string>;
   /** AUTO SCRATCH: the core plays the scratch lanes itself and ignores input on them. */
@@ -176,7 +176,7 @@ export interface JudgeCoreState {
   /** The latest instant (true clock, seconds) the timed judgments were advanced to — an ESC abort stops there. */
   advancedThroughSeconds: number;
   readonly pendingAutoScratchLongNotes: PendingAutoLongNoteState[];
-  readonly autoScratchNotes: readonly TimedPlayableNote[];
+  readonly autoScratchNotes: TimedPlayableNote[];
   /** Per-lane sorted note times — the reference notes a phantom press is measured against for an empty POOR. */
   readonly scorableNoteSecondsByChannel: ReadonlyMap<string, number[]>;
   autoScratchCursor: number;

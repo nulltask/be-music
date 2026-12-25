@@ -1,5 +1,6 @@
 import { toJudgeUs } from './judge-core-score.ts';
-import { retireDummyNotes } from './dummy-notes.ts';
+import { retireDummyNotes, rewindDummyNotes } from './dummy-notes.ts';
+import { compareJudgedNotes } from './note-order.ts';
 import {
   advanceConditionalPlay,
   conditionalPlayValues,
@@ -48,7 +49,7 @@ export interface AutoJudgeConfig {
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
-  dummyNotes?: readonly TimedPlayableNote[];
+  dummyNotes?: TimedPlayableNote[] | undefined;
   /** Lane channel → key label, for the trace's `key` field. */
   keyLabels: ReadonlyMap<string, string>;
   /** Skip building `trace` effects (see `JudgeCoreConfig.omitTraceEffects`). */
@@ -76,7 +77,7 @@ export interface AutoJudgeState {
   invisibleExpireCursor: number;
   readonly pendingLongNotes: PendingAutoLongNoteState[];
   /** The inner notes of the judged FREE ZONEs, by time: taken off the lane as they pass, not judged themselves. */
-  readonly zoneInnerNotes: readonly TimedPlayableNote[];
+  readonly zoneInnerNotes: TimedPlayableNote[];
   /** `#CONDITIONAL` blocks before this index are evaluated. */
   conditionalCursor: number;
 }
@@ -173,8 +174,7 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
 }
 
 /**
- * Evaluates the `#CONDITIONAL` blocks AUTO play has reached and switches their notes. A woken note lies ahead of every
- * cursor: AUTO's cursors pass a note only once its time is reached.
+ * Evaluates the `#CONDITIONAL` blocks AUTO play has reached and switches their notes.
  */
 function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): void {
   const conditional = state.config.conditional;
@@ -195,7 +195,14 @@ function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): vo
       },
     },
   );
-  if (state.conditionalCursor !== cursor) refreshPendingAutoLongNotes(state.pendingLongNotes);
+  if (state.conditionalCursor === cursor) return;
+  refreshPendingAutoLongNotes(state.pendingLongNotes);
+  // The branch's tempo can change the order of the notes: the cursors pass those already judged again.
+  state.judgeCursor = 0;
+  state.landmineExpireCursor = 0;
+  state.invisibleExpireCursor = 0;
+  state.zoneInnerNotes.sort(compareJudgedNotes);
+  rewindDummyNotes(state.zoneInnerNotes);
 }
 
 /** {@link runAutoJudgeStep} collecting the effects into an array. */
