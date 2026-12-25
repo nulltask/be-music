@@ -1306,13 +1306,19 @@ describe('BeatorajaPlayBridge — POOR BGA tracking', () => {
   });
 });
 
+/** A chart with this header and no events. */
+function metadataChart(metadata: Partial<BeMusicJSON['metadata']>): BeMusicJSON {
+  const chart = createEmptyJSON('bms');
+  return { ...chart, metadata: { ...chart.metadata, ...metadata } };
+}
+
 describe('BeatorajaPlayBridge — resolveTextContent', () => {
   it('resolves prop.lua text refs from the parsed chart metadata', () => {
     const { bridge } = createHarness({
       chart: {
-        metadata: { title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' },
-        bmson: { info: { subartists: ['obj:and you'] } },
-      } as unknown as BeMusicJSON,
+        ...metadataChart({ title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' }),
+        bmson: { info: { subartists: ['obj:and you'] } } as unknown as BeMusicJSON['bmson'],
+      },
     });
     expect(bridge.resolveTextContent(10)).toBe('Demo Title');
     expect(bridge.resolveTextContent(11)).toBe('[ANOTHER]');
@@ -1324,7 +1330,7 @@ describe('BeatorajaPlayBridge — resolveTextContent', () => {
   });
 
   it('returns undefined for unknown refs (the text node renders empty)', () => {
-    const { bridge } = createHarness({ chart: { metadata: { title: 'X' } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ title: 'X' }) });
     expect(bridge.resolveTextContent(9999)).toBeUndefined();
   });
 });
@@ -1480,13 +1486,13 @@ describe('BeatorajaPlayBridge — resolveNumberValue HISPEED', () => {
 describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   it('matches upstream `LaneRenderer.getCurrentDuration()` for the no-cover case', () => {
     // BPM 140, hi-speed 3.42: 240000 / 140 / 3.42 = 501.05 → 501.
-    const harness = createHarness({ chart: { metadata: { bpm: 140 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 140 }) });
     harness.play({ type: 'hi-speed-set', value: 3.42 });
     expect(harness.bridge.resolveNumberValue(312)).toBe(501);
   });
 
   it('shrinks proportionally to lanecover for the LANECOVER_ON variant', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     harness.play(setCover({ sudden: 0.5, suddenOn: true }));
     expect(harness.bridge.resolveNumberValue(312)).toBe(923);
@@ -1494,7 +1500,7 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   });
 
   it('does NOT factor lift into the DURATION readout (mirrors upstream)', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     const before = harness.bridge.resolveNumberValue(312);
     harness.play(setCover({ lift: 0.5 }));
@@ -1502,7 +1508,7 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   });
 
   it('returns 60% of the white duration for DURATION_GREEN (313)', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     const white = harness.bridge.resolveNumberValue(312);
     const green = harness.bridge.resolveNumberValue(313);
@@ -1511,7 +1517,7 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   });
 
   it("returns 0 when the chart's BPM is 0 / missing (defensive guard)", () => {
-    const { bridge } = createHarness({ chart: { metadata: { bpm: 0 } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ bpm: 0 }) });
     expect(bridge.resolveNumberValue(312)).toBe(0);
   });
 });
@@ -1636,7 +1642,7 @@ describe('BeatorajaPlayBridge — timing visualizer windows', () => {
 describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   it('reports the effective TOTAL the gauge runs on once a frame arrives', () => {
     // beatoraja's ref 368 reads the TOTAL after `BMSPlayerRule.validate`: a bmson `total: 100` shows the resolved one.
-    const harness = createHarness({ chart: { metadata: { total: 100 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ total: 100 }) });
     harness.frame({
       summary: { gauge: { current: 20, max: 100, clearThreshold: 80, effectiveTotal: 260.5 } },
     });
@@ -1644,7 +1650,7 @@ describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   });
 
   it('falls back to the chart header before the first frame', () => {
-    const { bridge } = createHarness({ chart: { metadata: { total: 320 } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ total: 320 }) });
     expect(bridge.resolveNumberValue(368)).toBe(320);
   });
 });

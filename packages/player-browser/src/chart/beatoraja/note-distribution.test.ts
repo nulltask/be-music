@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { computeBeatorajaChartNoteDistribution, NOTE_DISTRIBUTION_CATEGORIES } from './note-distribution.ts';
 
@@ -90,6 +91,30 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(out.bpmSegments[0]).toEqual({ timeMs: 0, bpm: 120 });
     expect(out.bpmSegments[1]?.bpm).toBe(180);
     expect(out.bpmSegments[1]?.timeMs).toBeCloseTo(2000, 0);
+  });
+
+  it.each([
+    { name: 'half-length', length: 0.5, changeMs: 500, noteMs: 750 },
+    { name: '6/4', length: 1.5, changeMs: 1500, noteMs: 2250 },
+  ])('times the events inside a $name measure by its length', ({ length, changeMs, noteMs }) => {
+    // At 120 BPM, then 240 from the middle of measure 0; the note opens measure 1.
+    const chart = makeChart(
+      [
+        { channel: '08', value: 'XX', pos: [1, 2] },
+        { channel: '11', measure: 1 },
+      ],
+      120,
+      { bpm: { XX: 240 } },
+    );
+    chart.measures = [{ index: 0, length }];
+    const out = computeBeatorajaChartNoteDistribution(chart);
+    expect(out.bpmSegments).toEqual([
+      { timeMs: 0, bpm: 120 },
+      { timeMs: changeMs, bpm: 240 },
+    ]);
+    expect(out.totalMs).toBe(noteMs);
+    const { timing } = resolveChart(chart);
+    expect(chart.events.map((event) => timing.eventToSeconds(event) * 1000)).toEqual([changeMs, noteMs]);
   });
 
   it('picks mainBPM as the BPM with the highest note count', () => {
