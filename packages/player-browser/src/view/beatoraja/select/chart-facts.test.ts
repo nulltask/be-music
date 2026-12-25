@@ -75,16 +75,19 @@ test('reads the #DEFAULT branches of #CONDITIONAL blocks', () => {
     chart: parseChart(text, 'bms'),
   });
   const header = '#BPM 240\n#WAV01 a.wav\n#STOP01 48\n#LNTYPE 1\n#00111:01010101';
-  const lines = ['#00218:0101', '#00303:F0', '#00309:01', '#00451:01000001', '#00403:78'].join('\n');
+  const headers = ['#RANK 0', '#TOTAL 500', '#LNMODE 2'];
+  const lines = [...headers, '#00218:0101', '#00303:F0', '#00309:01', '#00451:01000001', '#00403:78'].join('\n');
   const read = (text: string) => {
-    const { playVariant, traits, noteBreakdown, density, lengthSeconds, bpmRange, mainBPM } = selectChartFacts(
-      entryOf(text),
-    );
-    return { playVariant, traits, noteBreakdown, density, lengthSeconds, bpmRange, mainBPM };
+    const facts = selectChartFacts(entryOf(text));
+    const { playVariant, traits, noteBreakdown, density, lengthSeconds, bpmRange, mainBPM } = facts;
+    const { judgeRank, total, lnMode } = facts;
+    const measured = { playVariant, traits, noteBreakdown, density, lengthSeconds, bpmRange, mainBPM };
+    return { ...measured, judgeRank, total, lnMode };
   };
   const inBlock = read(`${header}\n#CONDITIONAL 2\n#DEFAULT\n${lines}\n#ENDCONDITIONAL`);
   expect(inBlock).toEqual(read(`${header}\n${lines}`));
   expect(inBlock.noteBreakdown).toEqual({ normal: 6, ln: 1, scratch: 0, bss: 0 });
   expect(inBlock.traits.stop).toBe(true);
+  expect(inBlock).toMatchObject({ judgeRank: 0, total: 500, lnMode: 2 });
   expect(read(`${header}\n#CONDITIONAL 2\n#WHEN MISS>=1\n${lines}\n#ENDCONDITIONAL`)).toEqual(read(header));
 });
