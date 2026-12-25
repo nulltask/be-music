@@ -458,7 +458,7 @@ export class BeatorajaNoteLayer {
       for (let i = first; i < invisible.length; i += 1) {
         const note = invisible[i]!;
         if (isPastDrawWindow(drawWindow, note.beat)) break;
-        if (!isDrawnAtTime(drawWindow, note.seconds)) continue;
+        if (note.conditionalHidden === true || !isDrawnAtTime(drawWindow, note.seconds)) continue;
         const lane = resolveBeatorajaNoteLane(note.channel, this.variant, this.footPedal);
         const rect = lane === undefined ? undefined : rects[lane];
         if (rect === undefined) continue;

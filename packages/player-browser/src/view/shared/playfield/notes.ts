@@ -280,6 +280,7 @@ function renderInvisibleNotes(
       if (isPastDrawWindow(drawWindow, invisible.beat)) {
         break;
       }
+      if (invisible.conditionalHidden === true) continue;
       if (!isDrawnAtTime(drawWindow, invisible.seconds)) continue;
       const alpha = opacity(invisible.seconds);
       if (alpha <= 0) continue;
