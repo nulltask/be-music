@@ -220,6 +220,38 @@ test('binds reversal times to each path, preserves the table through JSON and om
   ).toBeUndefined();
 });
 
+test('a reversal path closes a nested block at the time its parent left it', async () => {
+  const { conditionalReversalPaths } = await import('@be-music/chart-model');
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#BPM01 -120',
+      '#CONDITIONAL 1',
+      '#WHEN AUTO==1',
+      '#00208:01',
+      '#DEFAULT',
+      '#CONDITIONAL 3',
+      '#WHEN MISS>0',
+      '#00311:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#ENDCONDITIONAL',
+    ].join('\n'),
+  );
+  const row = (choice: number, nested: number, timeUs: number, reversalTimeUs: number | null) => ({
+    blocks: [
+      { branch: choice, defaultBranch: 1, timeUs: 1000000 },
+      { branch: nested, defaultBranch: 1, timeUs },
+    ],
+    reversalTimeUs,
+  });
+  expect(conditionalReversalPaths(source)).toEqual([
+    row(0, 2, 1000000, 2000000),
+    row(1, 0, 3000000, null),
+    row(1, 1, 3000000, null),
+  ]);
+});
+
 describe('resolveUndrawnControlFlow', () => {
   test('returns a chart without #CONDITIONAL as it is, one with #RANDOM included', () => {
     for (const text of ['#00111:01', '#RANDOM 2\n#IF 1\n#00111:01\n#ENDIF\n#ENDRANDOM\n#00211:02']) {
