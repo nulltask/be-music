@@ -269,8 +269,9 @@ flowchart LR
   judgment's chart-time fraction. The result adds a last sample where the play ended.
 - **Combo.** The combo the engine publishes, the longest kept as the max combo; a frame's combo, max combo and course
   combo, when it carries them, are the engine's own and win. A final summary that is a full combo (every note GOOD or
-  better, none BAD or POOR) makes the max combo every note, as the combo never broke. A course stage runs the course
-  combo on from the one carried in (`reduceCourseCombo`).
+  better, none BAD or POOR) makes the max combo every note, as the combo never broke. Where the summary carries its own
+  verdict (`fullCombo`), that decides, and the max combo is the notes hit: a `#CONDITIONAL` branch may hold more or fewer
+  than the total. A course stage runs the course combo on from the one carried in (`reduceCourseCombo`).
 - **Seek.** The engine rebuilds a play that seeks from the chart's start to the second sought and sends what it reached
   (`PlaySeekSnapshot`: the summary, the combo, the max combo and every judgment before the second, each with its chart
   second and the gauge and EX score right after it). The `seek` event makes the state that one: the graphs from their
