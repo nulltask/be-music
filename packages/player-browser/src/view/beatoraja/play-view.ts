@@ -363,7 +363,8 @@ export class BeatorajaPlayView implements PlayView {
       enabled: play.options?.visualConstant === true || chartDeclaredOptions(play.resolvedChart).constant,
       noSpeed: play.options?.hiSpeedLocked,
     });
-    const scrollMapper = createBeatorajaScrollMapper(chart, { ignoreSpeed: constant.enabled });
+    const scroll = { ignoreSpeed: constant.enabled };
+    const scrollMapper = createBeatorajaScrollMapper(chart, scroll);
     const laneTimelines = scrollMapper !== undefined ? createBeatorajaLaneTimelines(chart) : undefined;
     const timeMarkers = normalizeBeatorajaNote(skin.note).time.length > 0;
     const resolvedPlay = play.resolvedPlayChart;
@@ -401,7 +402,7 @@ export class BeatorajaPlayView implements PlayView {
       const layout = this.prepared.layout;
       this.prepared = {
         ...this.prepared,
-        layout: { ...layout, activeLayout: followConditionalTimeline(layout, play) },
+        layout: { ...layout, activeLayout: followConditionalTimeline(layout, play, scroll) },
       };
     }
     this.bridge = this.createBridge(chart);
