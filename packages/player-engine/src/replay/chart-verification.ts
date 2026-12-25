@@ -125,7 +125,7 @@ export function verifyReplayChart(
     checkPlayedEnds(chart, branchTimeUs) ??
     (reversalUnchecked
       ? { status: 'unchecked', reason: 'timing' }
-      : branchTimeUs !== undefined
+      : leavesDefaultBranches(chart)
         ? { status: 'unchecked', reason: 'conditional' }
         : { status: 'verified' })
   );
@@ -574,7 +574,17 @@ function recordsReversal({ chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>)
   );
 }
 
-/** The time of the first `#CONDITIONAL` block the play took a branch other than the default of, if any. */
+/** Whether a player took a branch other than the default of any `#CONDITIONAL` block. */
+function leavesDefaultBranches(chart: ReplayChart): boolean {
+  return (chart.conditionalBlocks ?? []).some(({ branch, defaultBranch, secondPlayer }) =>
+    [branch, secondPlayer?.branch].some((taken) => taken !== undefined && taken !== defaultBranch),
+  );
+}
+
+/**
+ * The time of the first `#CONDITIONAL` block the play took a branch other than the default of, if any. In a two-player
+ * play it is the 1P player's, whose branches alone move the clock.
+ */
 function findFirstBranchTimeUs(chart: ReplayChart): number | undefined {
   let first: number | undefined;
   for (const { branch, defaultBranch, timeUs } of chart.conditionalBlocks ?? [])

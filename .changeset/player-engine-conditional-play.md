@@ -44,6 +44,6 @@ Record `chart.arrangedNotes`, the notes as the play laid them out, when a branch
 
 Judge a FREE ZONE by the inner notes of the branch taken, and keep the tail of a long note let go before the block where it was judged.
 
-Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay. A play that took a branch other than `#DEFAULT` is `unchecked` (`conditional`) too, because the document does not hold that branch's notes, and a `playedEndTimeUs` that no branch explains is a mismatch.
+Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay. A play in which either player took a branch other than `#DEFAULT` is `unchecked` (`conditional`) too, because the document does not hold that branch's notes, and a `playedEndTimeUs` that no branch explains is a mismatch.
 
 Seek past a block on the clock of the branch it takes, so that the branch's notes before the target do not come back as misses.
