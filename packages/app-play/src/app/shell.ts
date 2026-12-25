@@ -159,8 +159,10 @@ export class PlayerShell {
       // A phone gives the stage the whole screen on the first tap: the browser bars eat a large share of a landscape
       // phone's height, and the stage is fitted to that height. The play surface (`#main`) goes fullscreen. It holds
       // the Options dialog, and the site header and the site footer sit outside it. Once only, so leaving fullscreen
-      // sticks. iPhone Safari has no element fullscreen and simply stays windowed.
-      if (this.deviceProfile.phone && event.pointerType === 'touch' && !autoFullscreenTried) {
+      // sticks. iPhone Safari has no element fullscreen and simply stays windowed. A tap on the start card is for the
+      // card: going fullscreen resizes the stage and moves the card before the click, which would miss the button.
+      const onDropCard = event.target instanceof Element && event.target.closest('.drop-card') !== null;
+      if (this.deviceProfile.phone && event.pointerType === 'touch' && !autoFullscreenTried && !onDropCard) {
         autoFullscreenTried = true;
         void enterTouchFullscreen(playerFullscreenElement(document));
       }
