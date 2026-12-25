@@ -96,6 +96,37 @@ describe('a long note held into a tempo change', () => {
   });
 });
 
+describe('a long note let go just before a tempo change', () => {
+  // From 2 s to 2.125 s, let go at 1.992 s. The branch moves the tail to 2.25 s.
+  const lines = [
+    '#BPM01 120',
+    '#LNTYPE 1',
+    '#00251:0101000000000000',
+    '#CONDITIONAL 2',
+    '#WHEN COMBO>=0',
+    '#00208:01',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+    '#00414:01',
+  ];
+  const script = tap(1960, '11', 32);
+
+  test.each([
+    ['lr2', { bad: 1, good: 0 }],
+    ['beatoraja', { bad: 0, good: 1 }],
+  ] as const)('keeps the tail it was judged against under %s', async (ruleset, expected) => {
+    const { counts, replay } = await play(lines, script, ruleset);
+    expect(counts).toMatchObject(expected);
+    const long = replay.chart.notes.find((note) => note.type === 'long')!;
+    expect(long).toMatchObject({ timeUs: 2_000_000, endTimeUs: 2_125_000 });
+    expect(long.playedEndTimeUs).toBeUndefined();
+  });
+
+  test('stops a Hell Charge note there too', async () => {
+    for (const ruleset of RULESETS) await play(['#LNMODE 3', ...lines], script, ruleset);
+  });
+});
+
 describe('the notes around a tempo change', () => {
   /** Two choices, so the first needs a live clock. */
   const change = (branch: readonly string[], fallback: readonly string[]) => [

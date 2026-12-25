@@ -705,6 +705,9 @@ export function finalizeActiveLongNote(
     // judgment: once let go it gains only while a key is down.
     passing.tailGood = true;
   }
+  const { conditional } = state.config;
+  if (conditional !== undefined && hold !== undefined && atSeconds < hold.endSeconds)
+    (conditional.judgedTails ??= new Set()).add(hold.note);
   state.activeLongNotes.delete(channel);
   state.longNoteSettleMs.delete(channel);
   state.longHoldReleaseSeconds.delete(channel);
