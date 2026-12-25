@@ -405,6 +405,7 @@ export class BeatorajaPlayView implements PlayView {
         const path = this.options.dpFlip === true ? flipDPChart(active.source) : active.source;
         const pathPlay = { resolvedPlayChart: active, preparedChart: play.preparedChart };
         const pathScroll = resolveBeatorajaPlayScroll(path, pathPlay, scrollOptions);
+        bridge.followPath(path, pathScroll);
         return pathScroll;
       });
       this.prepared = { ...this.prepared, layout: { ...layout, activeLayout } };

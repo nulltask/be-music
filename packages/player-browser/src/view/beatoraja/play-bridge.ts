@@ -279,11 +279,11 @@ export class BeatorajaPlayBridge {
   private readonly footPedal: BeatorajaPlayBridgeOptions['footPedal'];
   private readonly chart: BeMusicJSON | undefined;
   private readonly steadyBPM: number | undefined;
-  private readonly rateAtSeconds: BeatorajaPlayScroll['rateAtSeconds'];
+  private rateAtSeconds: BeatorajaPlayScroll['rateAtSeconds'];
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: BeatorajaPlayTextInput;
   private readonly play: PlayInput;
-  private readonly lastNoteBeats: { 1?: number; 2?: number };
+  private lastNoteBeats: { 1?: number; 2?: number };
   private pmCharaMotionDurationsMs: readonly number[] | undefined;
   private nowMs = 0;
   private hasJudgment = false;
@@ -431,6 +431,19 @@ export class BeatorajaPlayBridge {
       ...(this.startTraits !== undefined ? { traits: this.startTraits } : {}),
     });
     for (const op of startOps) this.activeOps.add(op);
+  }
+
+  /**
+   * Reads the tempo, the scroll rate and the end of the notes from the path a `#CONDITIONAL` play takes: `path` is the
+   * chart with the branches picked so far, `scroll` its scroll. What stands for the chart as a whole, such as the main
+   * BPM and the graphs, stays that of its `#DEFAULT` branches.
+   */
+  public followPath(path: BeMusicJSON, scroll: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'rateAtSeconds'>): void {
+    const { mainBPM = 0 } = this.play.chart;
+    const { bpmSegments } = computeBeatorajaChartNoteDistribution(path);
+    this.rateAtSeconds = scroll.rateAtSeconds;
+    this.lastNoteBeats = computeBeatorajaLastNoteBeats(path, scroll.eventToBeat);
+    this.play.chart = beatorajaPlayChartFacts(this.chart, { mainBPM, bpmSegments }, this.steadyBPM, this.rateAtSeconds);
   }
 
   /** Builds the judge-state graph and returns the chart facts, from one walk of the chart's notes. */
