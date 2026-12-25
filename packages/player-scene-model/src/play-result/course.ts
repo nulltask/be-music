@@ -1,4 +1,5 @@
 import type { CourseRunStageExtras } from '@be-music/player-engine/course';
+import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import { resolveLR2MoneyScore, resolvePlugoutScore } from '@be-music/player-engine/ruleset';
 import type { BeMusicCourseReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import { resolveCourseView } from '../course-view/course-view.ts';
@@ -12,6 +13,8 @@ export interface CourseStageHistory extends CourseRunStageExtras {
   scoreHistory: readonly ScoreHistorySample[];
   /** The stage's play time in seconds (its result's `playSeconds`), when known. */
   playSeconds?: number;
+  /** The scroll modifier the stage ran with (its result's `scrollModifier`), when it had one. */
+  scrollModifier?: ScrollModifier;
 }
 
 /** A stage without graphs (given up, or played without them). */
@@ -62,8 +65,9 @@ export function joinCourseStageHistories(
  *
  * SCORE reads on the stage results' scale: LR2's money score over the course's notes (out of 200000, as LR2 keeps a
  * course's best), else the EX score. PLAY TIME is `playSeconds` (the stages' play time, `CourseRun.playSeconds`), else
- * `history.playSeconds` (a NONSTOP run passes its stitched play's result). An EXPERT / GRADE run is a `course` run (its
- * verdict reads COURSE CLEAR / COURSE FAILED); a NONSTOP run is a `nonstop` one, shown as one play on the result skin.
+ * `history.playSeconds` (a NONSTOP run passes its stitched play's result, whose scroll modifier the run keeps). An
+ * EXPERT / GRADE run is a `course` run (its verdict reads COURSE CLEAR / COURSE FAILED); a NONSTOP run is a `nonstop`
+ * one, shown as one play on the result skin.
  */
 export function playResultFromCourseRun(
   course: LibraryCourse,
@@ -131,6 +135,7 @@ export function playResultFromCourseRun(
     },
     gaugeHistory: [...history.gaugeHistory],
     scoreHistory: [...history.scoreHistory],
+    ...(history.scrollModifier !== undefined ? { scrollModifier: history.scrollModifier } : {}),
     lamp: result.lamp,
     gaugeType: result.gauge.type,
     run: course.definition.kind === 'nonstop' ? 'nonstop' : 'course',

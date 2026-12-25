@@ -114,6 +114,15 @@ describe('playResultFromCourseRun', () => {
     expect(data.gaugeHistory).toEqual([{ progress: 1, value: 50 }]);
   });
 
+  test('keeps the scroll modifier of a NONSTOP run’s stitched play', () => {
+    const history = { gaugeHistory: [], scoreHistory: [] };
+    const removed = { ...history, scrollModifier: 'REMOVE' as const };
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), removed).scrollModifier).toBe('REMOVE');
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), history)).not.toHaveProperty(
+      'scrollModifier',
+    );
+  });
+
   test('keeps every stage graph for a joined course graph', () => {
     const stage = { gaugeHistory: [{ progress: 0, value: 100 }], scoreHistory: [] };
     const data = playResultFromCourseRun(course(), result, courseLog(), stage, { stageHistories: [stage, stage] });
