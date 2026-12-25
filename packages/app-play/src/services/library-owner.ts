@@ -48,6 +48,12 @@ export function visibleLibraryKey(key: string): boolean {
   return !key.startsWith(OWNER_PREFIX) || (owner !== undefined && key.startsWith(libraryKey('')));
 }
 
+/** `key` without the current owner's prefix: the inverse of {@link libraryKey}. */
+export function unscopedLibraryKey(key: string): string {
+  const prefix = libraryKey('');
+  return key.startsWith(prefix) ? key.slice(prefix.length) : key;
+}
+
 export const OPTION_SETTINGS_STORAGE_KEY = 'be-music.option-settings';
 
 /** Older clients mirrored the last profile's source URLs into shared keys. Never import
