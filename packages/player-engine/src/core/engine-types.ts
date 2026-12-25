@@ -198,8 +198,13 @@ export interface PlayerPlaySettings {
    * as its index in `CLEAR_LAMPS` (beatoraja's `ClearType` order, 0 NO PLAY to 10 MAX). 0 when absent.
    */
   conditionalLamp?: number;
-  /** The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. */
+  /**
+   * The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. In a
+   * two-player play they are the 1P player's, and the 2P player's too without {@link conditionalSelections2P}.
+   */
   conditionalSelections?: ReadonlyArray<number | undefined>;
+  /** The branches the 2P player of a recorded two-player play took (`ReplayConditionalBlock.secondPlayer`). */
+  conditionalSelections2P?: ReadonlyArray<number | undefined>;
   /** Player tempo multiplier relative to the chart's standard playback rate. */
   speed?: number;
   inferBmsLNTypeWhenMissing?: boolean;

@@ -1,5 +1,5 @@
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import type { ConditionalPlay } from '../core/conditional-play.ts';
+import { isDormantConditionalTag, type ConditionalPlay } from '../core/conditional-play.ts';
 import {
   hasChartPlayOptions,
   resolveLandmineDamageBase,
@@ -217,6 +217,8 @@ export interface ReplayRecorderOptions {
   reversalSeconds?: number;
   /** The play's KaleidBeat `#CONDITIONAL` blocks: recorded with the branch each took by the end of the play. */
   conditional?: ConditionalPlay;
+  /** The blocks as the 2P player of a two-player play played them, whose branches are recorded beside the 1P player's. */
+  conditional2P?: ConditionalPlay;
   /** Clock source for `createdAt` — injectable for tests. Defaults to `Date`. */
   now?: () => Date;
 }
@@ -486,6 +488,9 @@ function buildReplayPlay(
   chart.conditionalBlocks?.forEach((block, index) => {
     const branch = options.conditional?.selections[index];
     if (branch !== undefined) block.branch = branch;
+    if (options.conditional2P === undefined) return;
+    const branch2P = options.conditional2P.selections[index];
+    block.secondPlayer = branch2P !== undefined ? { branch: branch2P } : {};
   });
   if (completedAtReversal) play.completedAtReversal = true;
   if (aborted === true) {
@@ -685,13 +690,18 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
     }));
   }
 
+  const conditionalBlocks = options.conditional?.blocks;
   const result: ReplayChart = {
     sourceFormat: json.sourceFormat === 'bmson' || json.sourceFormat === 'lrx' ? json.sourceFormat : 'bms',
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
     // A chart with `#CONDITIONAL` blocks is counted with its `#DEFAULT` branches.
-    noteCount: options.conditional?.noteCount ?? chart.scorableNotes.length,
+    noteCount:
+      conditionalBlocks === undefined
+        ? chart.scorableNotes.length
+        : chart.scorableNotes.filter((note) => !isDormantConditionalTag(note.event.conditional, conditionalBlocks))
+            .length,
     ...(options.conditional !== undefined
       ? {
           conditionalBlocks: options.conditional.blocks.map((block) => ({

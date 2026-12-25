@@ -235,8 +235,9 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
 - Be-Music はブロックを、その時刻の 0.5 秒前に、その時点の値で評価します。採った分岐のノーツとキー音を、判定や発音が始まる前に用意するためです。ブロックの時刻以降は、採った分岐のノーツが `#DEFAULT` のノーツに置き換わります。それより前は `#DEFAULT` をプレイし、ほかの分岐はプレイしません。**[I]**
-- `RATE` は EX スコアを、`#DEFAULT` の分岐を採った譜面のノーツ数の 2 倍で割った値です。`POOR` は空 POOR も数え、`MISS` は Be-Music の数える BP（BAD、POOR、空 POOR）、`GAUGE` はゲージの値です。`LAMP` はクリアランプを beatoraja の順に 0（NO PLAY）から 10（MAX）で数え、ホストがプレイ開始時の自己ベストから渡します（`PlayerOptions.conditionalLamp`）。**[I]**
-- リプレイには各ブロックが採った分岐と、プレイ開始時の `LAMP` を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`）。
+- 2 人プレイでは、各プレイヤーが自分の値で分岐を採るので、同じブロックで 2 人が別の分岐をプレイすることがあります。2 人が共有する BGM は、1P が失敗したあとも含めて、プレイの終わりまで 1P の分岐で鳴らします。KaleidBeat のマニュアルには、2P 側を独立して判定するとありますが、ブロックがどちらのプレイヤーの値を読むかは書かれていません。Be-Music は [bmz-player](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/crates/bmz-gameplay/src/session/conditional.rs) と同じ動作にしています。**[I]**
+- `RATE` は EX スコアを、`#DEFAULT` の分岐を採った譜面のノーツ数（2 人プレイでは自分の側のノーツ数）の 2 倍で割った値です。`POOR` は空 POOR も数え、`MISS` は Be-Music の数える BP（BAD、POOR、空 POOR）、`GAUGE` はゲージの値です。`LAMP` はクリアランプを beatoraja の順に 0（NO PLAY）から 10（MAX）で数え、ホストがプレイ開始時の自己ベストから渡します（`PlayerOptions.conditionalLamp`）。**[I]**
+- リプレイには各ブロックが採った分岐と、プレイ開始時の `LAMP` を記録し、どのルールセットで判定し直すときもその分岐をプレイします（[リプレイ](../replay.ja.md)）。リプレイを再生するときは記録した分岐を採ります（`PlayerOptions.conditionalSelections`、2P は `conditionalSelections2P`）。
 - Be-Music Play とターミナル版は分岐をプレイします。プレイ画面にはプレイ中の分岐のノーツだけを描き、リプレイのゴーストにはそのリプレイが採った分岐のノーツを描きます。Be-Music Play は、選んでいる判定ルールセットでの譜面のベスト記録から `LAMP` を渡します。ターミナル版は記録を持たないので、`LAMP` は 0 です。**[I]**
 
 ## BGA のはみ出し
