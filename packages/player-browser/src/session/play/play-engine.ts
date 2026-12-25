@@ -604,7 +604,7 @@ export function resolveReplayRecording(
     ...(options.chartMD5 !== undefined ? { chartMD5: options.chartMD5 } : {}),
     ...(options.replayRecorder !== undefined ? { recorder: options.replayRecorder } : {}),
     ...(options.replayDeviceNames === true ? { includeDeviceNames: true } : {}),
-    ...(chartEntry !== undefined ? { sourceChart: chartEntry.chart } : {}),
+    ...(chartEntry !== undefined ? { sourceChart: chartEntry.chart, chartPath: chartEntry.chartPath } : {}),
     ...(options.random1P !== undefined || options.random2P !== undefined
       ? {
           randomLane: {
