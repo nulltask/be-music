@@ -92,6 +92,14 @@ import {
 
 export type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
 
+/** A rect on the skin's canvas, in skin pixels from its top-left corner. */
+export interface BeatorajaViewRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
 type ViewEntry =
   | SpriteEntry
   | ValueEntry
@@ -544,6 +552,10 @@ export class BeatorajaPlaySkinView {
    */
   readonly songListLayerInsertIndex: number;
   private readonly entries: ViewEntry[] = [];
+  /** The BGA's destination, and how many of `entries` the skin draws before it. */
+  private readonly bgaAnchor: { readonly group: BeatorajaDestinationGroup; readonly entryIndex: number } | undefined;
+  /** The context the last {@link update} drew with. */
+  private renderContext: BeatorajaRenderContext | undefined;
   private readonly onButtonAction:
     | ((act: number, modifiers?: { shift: boolean; ctrl: boolean; alt: boolean }) => void)
     | undefined;
@@ -610,6 +622,7 @@ export class BeatorajaPlaySkinView {
     let noteAnchorIndex: number | undefined;
     let songListAnchorIndex: number | undefined;
     let bgaAnchorIndex: number | undefined;
+    let bgaAnchor: typeof this.bgaAnchor;
 
     for (const group of groups) {
       // Notes anchor: skip the sprite, record where in `container.children` the host should insert
@@ -629,6 +642,7 @@ export class BeatorajaPlaySkinView {
       // every authored backdrop.
       if (bgaAnchorId !== undefined && group.id === bgaAnchorId && bgaAnchorIndex === undefined) {
         bgaAnchorIndex = this.container.children.length;
+        bgaAnchor = { group, entryIndex: this.entries.length };
         continue;
       }
       // Songlist anchor — same idea, different layer. Tells the select scene where to splice its
@@ -648,6 +662,7 @@ export class BeatorajaPlaySkinView {
     this.noteLayerInsertIndex = noteAnchorIndex ?? this.container.children.length;
     this.songListLayerInsertIndex = songListAnchorIndex ?? this.container.children.length;
     this.bgaLayerInsertIndex = bgaAnchorIndex ?? this.container.children.length;
+    this.bgaAnchor = bgaAnchor;
 
     // Install the canvas-edge clip mask LAST so the mask sits at top of the child stack and
     // its bounds inherit the full `(0, 0, width, height)` rect of the container's local space.
@@ -1020,6 +1035,7 @@ export class BeatorajaPlaySkinView {
       lua: luaContext,
       getTimerStart: this.lua.getTimerStart,
     };
+    this.renderContext = renderContext;
     // customEvents / customTimers (audit 2.2). Fire any condition-flipped event actions and
     // stamp any updated custom timers BEFORE walking the destination entries — that way
     // BooleanProperty closures evaluated during destination paint observe the freshly-fired
@@ -1091,6 +1107,43 @@ export class BeatorajaPlaySkinView {
           break;
       }
     }
+  }
+
+  /** The BGA's rect as of the last {@link update}, or none while the skin hides it. */
+  bgaFrames(): readonly BeatorajaViewRect[] {
+    if (this.bgaAnchor === undefined || this.renderContext === undefined) return [];
+    const props = destinationToSpriteProps(this.bgaAnchor.group, this.renderContext, this.height);
+    return props.visible ? [{ x: props.x, y: props.y, w: props.width, h: props.height }] : [];
+  }
+
+  /**
+   * The rects of the texts, numbers and graphs drawn over the BGA as of the last {@link update}. A text takes its
+   * drawn width, a number its whole field and a graph its destination.
+   */
+  bgaReadouts(): readonly BeatorajaViewRect[] {
+    const context = this.renderContext;
+    if (this.bgaAnchor === undefined || context === undefined) return [];
+    const rects: BeatorajaViewRect[] = [];
+    for (const entry of this.entries.slice(this.bgaAnchor.entryIndex)) {
+      // Images are the skin's frames and backdrops, most of them as large as the BGA itself.
+      if (entry.kind === 'image' || entry.kind === 'imageset' || entry.kind === 'slider' || entry.kind === 'pmchara') {
+        continue;
+      }
+      const props = destinationToSpriteProps(entry.group, context, this.height);
+      if (!props.visible) continue;
+      const { x, y, height: h } = props;
+      let { width: w } = props;
+      let left = x;
+      if (entry.kind === 'text') {
+        if (entry.text.text === '') continue;
+        w = entry.text.width;
+        left = x - entry.text.anchor.x * w;
+      } else if (entry.kind === 'value' || entry.kind === 'floatvalue') {
+        w *= entry.kind === 'value' ? entry.digitSprites.length : entry.slotSprites.length;
+      }
+      rects.push({ x: left, y, w, h });
+    }
+    return rects;
   }
 
   /** Tear down sprites and the container. Textures live on the cache (no `dispose()` by design). */
