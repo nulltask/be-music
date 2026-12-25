@@ -86,10 +86,11 @@ export interface PlaySession {
   readonly resolvedJSON: BeMusicJSON;
   readonly resolvedChart: ResolvedChart;
   readonly reversalAnchor?: TempoReversalPoint;
-  /** The chart's KaleidBeat `#CONDITIONAL` blocks in play, when the host plays them. */
+  /**
+   * The chart's KaleidBeat `#CONDITIONAL` blocks in play, when the host plays them: the 1P player's in a two-player play
+   * (the 2P player's are `secondPlayer.conditional`).
+   */
   readonly conditional?: ConditionalPlay;
-  /** The 2P player's view of a two-player play: see `JudgeCoreConfig.leadConditional`. */
-  readonly leadConditional?: (seconds: number) => void;
   /** LR2 checks this deadline once, immediately after dispatching the reversing event. */
   readonly reversalEndSeconds?: number;
   readonly playbackChart: PreparedPlaybackChartData;
@@ -234,11 +235,10 @@ export async function createPlaySession(
     autoScratch,
     judgeRankChanges,
     chartJudge,
-    ...(chart.conditional !== undefined ? { conditional: chart.conditional } : {}),
   };
   const sessionRuleset = resolveSessionRuleset(rulesetInput);
   const { ruleset, twoPlayer, endOnFailure } = sessionRuleset;
-  const { score, summary, resetScore, secondPlayer } = createSessionScores(rulesetInput, sessionRuleset);
+  const { score, summary, resetScore, secondPlayer } = createSessionScores(rulesetInput, sessionRuleset, chart);
   const replayRecorder = createSessionReplayRecorder({
     json,
     chart,
@@ -672,6 +672,7 @@ function createSessionRealtimeAudio(
   const backgroundAudio = createRealtimeAudioCursor(
     queuesAudio ? input.backgroundTriggers : [],
     (trigger) => {
+      // In a two-player play the sounds follow the 1P player's branches.
       if (!firesBeforeTempoReversal(input.conditional?.reversal?.point, trigger.seconds, trigger.channel)) return;
       if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
       if (!uiEnabled) {

@@ -1,5 +1,5 @@
 import type { PreparedPlaybackChartData } from './bootstrap.ts';
-import { shareConditionalPlay } from './conditional-play.ts';
+import { shareConditionalClock, type ConditionalPlay } from './conditional-play.ts';
 import type { JudgeCoreScore } from './judge-core-types.ts';
 import type { PlayerSummary } from './engine-types.ts';
 import type { PlaySession } from './play-session.ts';
@@ -11,6 +11,8 @@ import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
  * Two players on one chart: LR2 BATTLE (`battle` 1) and That-Which-Must-Not-Be-Named two-player play. Each side of
  * the duplicated chart is its own player, with its own judgments, combo, score and gauge; the chart, its clock and its
  * audio are shared. Each side is judged by the play's own strategy on a view of the session that sees only that side.
+ * Each player takes the branches of the chart's `#CONDITIONAL` blocks by their own values. What the players share follows
+ * the 1P player's branches: the clock (tempo, STOPs, measure lengths, reversal), the scroll and the background audio.
  */
 
 /** The second player of a two-player play: its ruleset (its gauge and its notes' TOTAL), score and summary. */
@@ -22,6 +24,13 @@ export interface SecondPlayer {
   readonly resetScore: () => void;
   /** The gauge the 2P player runs on: a chart's GAMELEVEL / EXTRA (#845), else its own pick, else 1P's. */
   readonly gauge?: string;
+  /** The chart's `#CONDITIONAL` blocks as the 2P player plays them. */
+  readonly conditional?: ConditionalPlay;
+}
+
+/** Whether two players play `chart`, one on each side. */
+export function isTwoPlayerChart(chart: Pick<PreparedPlaybackChartData, 'battleMode'>): boolean {
+  return chart.battleMode === 'TWO-PLAYER' || chart.battleMode === 'COUPLE';
 }
 
 /** A side owns its lane channels (`1x` / `2x`), including its mines and invisible objects. */
@@ -46,6 +55,7 @@ export function selectPlaybackChartSide(chart: PreparedPlaybackChartData, side: 
     scorableNotes: chart.scorableNotes.filter((note) => own(note.channel)),
     landmineNotes: chart.landmineNotes.filter((note) => own(note.channel)),
     invisibleNotes: chart.invisibleNotes.filter((note) => own(note.channel)),
+    ...(chart.dummyNotes !== undefined ? { dummyNotes: chart.dummyNotes.filter((note) => own(note.channel)) } : {}),
     laneSoundNotes: chart.laneSoundNotes.filter((note) => own(note.channel)),
     laneBindings: chart.laneBindings.filter((binding) => own(binding.channel)),
     inputTokenToChannels,
@@ -56,7 +66,7 @@ export function selectPlaybackChartSide(chart: PreparedPlaybackChartData, side: 
 function sideSession(
   session: PlaySession,
   side: 1 | 2,
-  parts: Pick<PlaySession, 'ruleset' | 'score' | 'summary' | 'endOnFailure' | 'leadConditional'>,
+  parts: Pick<PlaySession, 'ruleset' | 'score' | 'summary' | 'endOnFailure' | 'conditional'>,
 ): PlaySession {
   const view = Object.create(session) as PlaySession;
   const own = (channel: string): boolean => isSideChannel(channel, side);
@@ -69,7 +79,7 @@ function sideSession(
     score: { value: parts.score },
     summary: { value: parts.summary },
     endOnFailure: { value: parts.endOnFailure },
-    leadConditional: { value: parts.leadConditional },
+    conditional: { value: parts.conditional },
     options: { value: replayInputs === undefined ? session.options : { ...session.options, replayInputs } },
     readHCNLanes: { value: undefined, writable: true },
   });
@@ -80,20 +90,23 @@ function sideSession(
  * One judge for both players: each side's judge from `strategy`, ticked, sought and finished together. The play ends
  * when both sides are settled, or when judging closed for both (LR2 stops once both players have failed).
  *
- * The players share the chart, and so the branches of its `#CONDITIONAL` blocks: the 1P player's values pick them. The
- * 2P judge goes first and brings the 1P one to each block it reaches, so a block switches the notes of both at its time.
+ * The 1P player's branches of the chart's `#CONDITIONAL` blocks move the clock for both. The 2P judge goes first and
+ * brings the 1P one to each block it reaches, so both cross a block at its time and on the clock its branch sets.
  */
 export function createTwoPlayerJudge(strategy: JudgeStrategy, session: PlaySession, second: SecondPlayer): PlayJudge {
-  const advanceFirst = (seconds: number): void => judges[0]!.advanceTo?.(seconds);
+  const judges: PlayJudge[] = [];
+  const advanceFirst = (seconds: number): void => judges[0]?.advanceTo?.(seconds);
   let lead = advanceFirst;
-  const views = [
-    sideSession(session, 1, session),
-    sideSession(session, 2, { ...second, leadConditional: (seconds) => lead(seconds) }),
-  ] as const;
-  if (session.conditional !== undefined) {
-    shareConditionalPlay(session.conditional, session.playbackChart, [views[0].playbackChart, views[1].playbackChart]);
+  const views = [sideSession(session, 1, session), sideSession(session, 2, second)] as const;
+  if (session.conditional !== undefined && second.conditional !== undefined) {
+    shareConditionalClock(
+      [session.conditional, second.conditional],
+      session.playbackChart,
+      [views[0].playbackChart, views[1].playbackChart],
+      (seconds) => lead(seconds),
+    );
   }
-  const judges = views.map((view) => strategy.createJudge(view));
+  for (const view of views) judges.push(strategy.createJudge(view));
   const order = session.conditional === undefined ? judges : [...judges].reverse();
   const empty: readonly PlayerHCNLaneState[] = [];
   session.readHCNLanes = (seconds) => {

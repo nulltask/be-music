@@ -1,5 +1,6 @@
 import { resolveLandmineDamageBase } from '@be-music/chart-model';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
+import { conditionalClock } from './conditional-play.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { insertPendingAutoLongNote, resolvePlayableLongNoteMode } from './judge-rules.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
@@ -75,14 +76,13 @@ export function createPlayJudgeCore(
       // time on LR2's event pump freezes and presses are judged on the mirrored clock. The realtime audio streams are
       // already cut there (`collectRealtimeAudioTriggers` / `collectRealtimeAudioVolumeEvents`).
       get reversalSeconds() {
-        const active = session.conditional?.reversal;
+        const active = conditionalClock(session.conditional)?.reversal;
         return (active ? active.point : session.resolvedChart.reversal)?.seconds;
       },
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
       ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
       ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
-      ...(session.leadConditional !== undefined ? { leadConditional: session.leadConditional } : {}),
     },
     session.score,
   );

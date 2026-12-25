@@ -145,4 +145,15 @@ describe('buildGhostTimeline with #CONDITIONAL branches', () => {
     expect(timeline.notes.map((note) => note.channel)).toEqual(['11', '11']);
     expect(timeline.noteCount).toBe(2);
   });
+
+  test('keeps each side of a two-player play to the branch its player took', () => {
+    const branches = (channel: string) => [
+      { ...tap(3_000_000, `${channel}1`), conditional: { block: 0, branch: 0 } },
+      { ...tap(3_000_000, `${channel}2`), conditional: { block: 0, branch: 1 } },
+    ];
+    const replay = makeGhostReplay([...branches('1'), ...branches('2')], []);
+    replay.play.battleMode = 'TWO-PLAYER';
+    replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 1 } }];
+    expect(buildGhostTimeline(replay).notes.map((note) => note.channel)).toEqual(['11', '22']);
+  });
 });

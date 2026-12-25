@@ -3,10 +3,12 @@ import { resolvePlugoutScore } from '../ruleset/plugout.ts';
 import { buildSimZones, isSimZoneInner, pressSimZones, resolveSimZoneJudge, type SimZone } from './simulate-zone.ts';
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
-import { resolve____RankLabel } from '../ruleset/score.ts';
+import { longNoteJudgmentUnits } from '../ruleset/long-note.ts';
+import { resolve____RankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts';
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
+  resolveReplayConditionalBranch,
   type BeMusicReplay,
   type ReplayInputEvent,
   type ReplayRulesetResult,
@@ -481,6 +483,7 @@ class ReplaySimulation {
     if (this.minePoor > 0) result.minePoor = this.minePoor;
     const fullCombo = this.fullComboVerdict();
     if (fullCombo !== undefined) result.fullCombo = fullCombo;
+    if (this.replay.chart.conditionalBlocks !== undefined) result.playedNoteCount = this.countPlayedNotes();
 
     if (this.gauge.failedMidPlay) {
       result.gauge.failedMidPlay = true;
@@ -494,10 +497,12 @@ class ReplaySimulation {
         this.config.noteCount,
       );
     } else if (this.config.moneyScore) {
-      const notes = Math.max(1, this.config.noteCount);
-      result.score = Math.floor(
-        ((4 * this.counts[JUDGE_PGREAT]! + 2 * this.counts[JUDGE_GREAT]! + this.counts[JUDGE_GOOD]!) * 50000) / notes,
-      );
+      result.score = resolveLR2MoneyScore({
+        total: this.config.noteCount,
+        perfect: this.counts[JUDGE_PGREAT]!,
+        great: this.counts[JUDGE_GREAT]!,
+        good: this.counts[JUDGE_GOOD]!,
+      });
     }
     return result;
   }
@@ -521,10 +526,20 @@ class ReplaySimulation {
       !notes.some(
         (note) =>
           (note.type === 'normal' || note.type === 'long') &&
+          note.conditional?.clock !== true &&
           !isReplayDefaultNote(note, conditionalBlocks) &&
-          conditionalBlocks[note.conditional!.block]?.branch === undefined,
+          resolveReplayConditionalBranch(conditionalBlocks[note.conditional!.block] ?? {}, note.channel) === undefined,
       )
     );
+  }
+
+  /** How many judgments the notes the play played yield ({@link ReplayRulesetResult.playedNoteCount}). */
+  private countPlayedNotes(): number {
+    let count = 0;
+    for (const lane of this.laneList) {
+      for (const note of lane.notes) count += note.isLong ? longNoteJudgmentUnits(note.longStyle ?? 1) : 1;
+    }
+    return count;
   }
 
   private hasOutstandingNotes(): boolean {

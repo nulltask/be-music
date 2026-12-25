@@ -1,5 +1,6 @@
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
-import type { ConditionalPlay } from '../core/conditional-play.ts';
+import { isDormantConditionalTag, type ConditionalPlay } from '../core/conditional-play.ts';
+import { isSideChannel } from '../core/two-player.ts';
 import {
   hasChartPlayOptions,
   resolveLandmineDamageBase,
@@ -224,6 +225,8 @@ export interface ReplayRecorderOptions {
   reversalSeconds?: number;
   /** The play's KaleidBeat `#CONDITIONAL` blocks: recorded with the branch each took by the end of the play. */
   conditional?: ConditionalPlay;
+  /** The blocks as the 2P player of a two-player play played them, whose branches are recorded beside the 1P player's. */
+  conditional2P?: ConditionalPlay;
   /** Clock source for `createdAt` — injectable for tests. Defaults to `Date`. */
   now?: () => Date;
 }
@@ -682,13 +685,18 @@ function buildReplayChart(
     }));
   }
 
+  const conditionalBlocks = options.conditional?.blocks;
   const result: ReplayChart = {
     sourceFormat: json.sourceFormat === 'bmson' || json.sourceFormat === 'lrx' ? json.sourceFormat : 'bms',
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
     // A chart with `#CONDITIONAL` blocks is counted with its `#DEFAULT` branches.
-    noteCount: options.conditional?.noteCount ?? chart.scorableNotes.length,
+    noteCount:
+      conditionalBlocks === undefined
+        ? chart.scorableNotes.length
+        : chart.scorableNotes.filter((note) => !isDormantConditionalTag(note.event.conditional, conditionalBlocks))
+            .length,
     ...(options.conditional !== undefined
       ? {
           conditionalBlocks: options.conditional.blocks.map((block) => ({
@@ -840,6 +848,7 @@ function buildNativeResult(
   };
   if (summary.minePoor !== undefined) result.minePoor = summary.minePoor;
   if (summary.fullCombo !== undefined) result.fullCombo = summary.fullCombo;
+  if (summary.playedNoteCount !== undefined) result.playedNoteCount = summary.playedNoteCount;
 
   if (summary.gauge?.failedMidPlay === true) {
     result.gauge.failedMidPlay = true;
@@ -896,6 +905,13 @@ function recordSelectedTimeline(
     if (branch !== undefined) block.branch = branch;
     // A branch's tempo moves the blocks after it, and an ancestor's choice closes a nested one with it.
     if (options.conditional) block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+    if (options.conditional2P === undefined) return;
+    const branch2P = options.conditional2P.selections[index];
+    const timeUs2P = secondsToMicroseconds(options.conditional2P.blocks[index]!.seconds);
+    block.secondPlayer = {
+      ...(branch2P !== undefined ? { branch: branch2P } : {}),
+      ...(timeUs2P !== block.timeUs ? { timeUs: timeUs2P } : {}),
+    };
   });
 }
 
@@ -909,9 +925,11 @@ function recordSelectedNotes(
   const arranged = chart.notes.map((note) => ({ ...note }));
   let changed = false;
   // Encode early hits as unconditional heads and remove the displaced alternatives.
-  if (options.conditional?.earlyHeads?.size) {
+  const { conditional, conditional2P } = options;
+  const earlyHeads = [...(conditional?.earlyHeads ?? []), ...(conditional2P?.earlyHeads ?? [])];
+  if (earlyHeads.length > 0) {
     const omitted = new Set<ReplayNote>();
-    for (const [note, action] of options.conditional.earlyHeads) {
+    for (const [note, action] of earlyHeads) {
       const entry = branchHeads.get(note);
       if (!entry) continue;
       if (action === 'keep') delete entry.conditional;
@@ -923,7 +941,7 @@ function recordSelectedNotes(
       note.id = index;
     });
   }
-  if (options.conditional?.rebuildTiming && chart.conditionalBlocks) {
+  if (conditional?.rebuildTiming && chart.conditionalBlocks) {
     const blocks = chart.conditionalBlocks;
     const first = blocks.findIndex((block) => block.branch !== undefined && block.branch !== block.defaultBranch);
     if (first >= 0) {
@@ -938,6 +956,13 @@ function recordSelectedNotes(
         changed = true;
         const tag = entry.conditional;
         const owner = tag ? blocks[tag.block] : undefined;
+        // The 2P player takes branches of their own, but the 1P player's moved the note.
+        const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
+        const onClock = (branch: number): ReplayNote['conditional'] => ({
+          block: first,
+          branch,
+          ...(player === conditional2P ? { clock: true } : {}),
+        });
         // The default layout remains available to the fingerprint verifier. A
         // changed shared head belongs to the first choice that left that path.
         if (!tag || tag.branch === owner?.defaultBranch) {
@@ -946,12 +971,19 @@ function recordSelectedNotes(
             entry.playedEndTimeUs = endTimeUs;
             continue;
           }
-          if (owner && owner.branch !== undefined && owner.branch !== owner.defaultBranch) {
-            entry.conditional = { block: first, branch: anchor.defaultBranch };
+          const taken = tag && player.selections[tag.block];
+          // The block's branch replaces the notes from its time on; the ones before it are played.
+          if (
+            owner &&
+            taken !== undefined &&
+            taken !== owner.defaultBranch &&
+            note.seconds >= player.blocks[tag!.block]!.seconds
+          ) {
+            entry.conditional = onClock(anchor.defaultBranch);
             continue;
           }
-          chart.notes.push({ ...entry, conditional: { block: first, branch: anchor.defaultBranch } });
-          entry.conditional = { block: first, branch: anchor.branch! };
+          chart.notes.push({ ...entry, conditional: onClock(anchor.defaultBranch) });
+          entry.conditional = onClock(anchor.branch!);
         }
         entry.timeUs = timeUs;
         if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;

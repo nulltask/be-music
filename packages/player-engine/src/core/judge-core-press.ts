@@ -18,7 +18,7 @@ import {
   isSingleJudgmentLongNoteMode,
 } from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import { awaitsConditionalBlock } from './conditional-play.ts';
+import { awaitsConditionalBlock, conditionalClock } from './conditional-play.ts';
 import {
   isLongPlayableNote,
   judgeDeltaUs,
@@ -356,7 +356,7 @@ function findUndecidedReferenceNote(
     }
   }
   if (nearBranches.size === 0) return undefined;
-  if (conditional.rebuildTiming !== undefined) return 'undecided';
+  if (conditionalClock(conditional).rebuildTiming !== undefined) return 'undecided';
   for (const [index, near] of nearBranches) {
     const { parent, branches, defaultBranch } = conditional.blocks[index]!;
     if (parent === undefined && near.has(defaultBranch) && branches.every((_, branch) => near.has(branch)))

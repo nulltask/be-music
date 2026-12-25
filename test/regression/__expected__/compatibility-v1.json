@@ -453,6 +453,7 @@
         "survival": false,
         "failedMidPlay": false
       },
+      "playedNoteCount": 3,
       "fullCombo": true
     }
   }

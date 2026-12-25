@@ -147,6 +147,17 @@ describe('the notes around a tempo change', () => {
     expect((await play(lines, script)).summary).toMatchObject({ perfect: 1, poor: 1, emptyPoor: 0 });
   });
 
+  test('a default note before its own block is played, though the block then takes another branch', async () => {
+    // Lane 11 at measure 3 goes from 3 s to 4 s; its block at measure 4 picks after it.
+    const own = ['#CONDITIONAL 4', '#WHEN COMBO>=0', '#00513:01', '#DEFAULT', '#00311:01', '#ENDCONDITIONAL'];
+    const { summary, replay } = await play(
+      [...change(['#00208:01'], []), ...own],
+      [...tap(4000, '11'), ...tap(8000, '13')],
+    );
+    expect(summary).toMatchObject({ perfect: 2, poor: 1 });
+    expect(replay.chart.conditionalBlocks?.map(({ branch }) => branch)).toContain(0);
+  });
+
   test('a shared note judged before the block stays where it was judged', async () => {
     // Lane 11 at 2 s, and lane 12 at 2.125 s, which the branch moves to 2.25 s. The last note goes by.
     const lines = ['#RANK 3', '#00211:01', '#00212:0001000000000000', ...change(['#00208:01'], [])];

@@ -1,0 +1,41 @@
+import { countJudgmentUnits, countRulesetNotesOf } from '../ruleset/facts.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
+import { isDormantConditionalTag, type ConditionalPlay } from './conditional-play.ts';
+
+/** What the played note count of a play with `#CONDITIONAL` blocks is read from. */
+export interface ConditionalNoteCountFacts {
+  readonly conditional: Pick<ConditionalPlay, 'blocks' | 'revision'>;
+  /** The player's scorable notes, those of every branch included. */
+  readonly scorableNotes: readonly TimedPlayableNote[];
+  /** The mode of the chart's long notes that name none of their own. */
+  readonly chartLNMode: Parameters<typeof countRulesetNotesOf>[1];
+  /** The lanes whose notes the ruleset leaves out of its note count: plugout's AUTO SCRATCH. */
+  readonly uncountedChannels?: ReadonlySet<string>;
+  /** The chart's note count, which counts its `#DEFAULT` branches. */
+  readonly noteCount: number;
+}
+
+/**
+ * Returns a reader of the judgments a play with `#CONDITIONAL` blocks has to make: the chart's note count with the notes
+ * the blocks brought in, and without the `#DEFAULT` ones they replaced. It counts the notes in play, so a note judged
+ * before its block switched counts as it was judged. The notes are read again only after a block left its `#DEFAULT`.
+ */
+export function createConditionalNoteCounter(facts: ConditionalNoteCountFacts): () => number {
+  const { conditional, scorableNotes, chartLNMode, uncountedChannels, noteCount } = facts;
+  let revision: number | undefined;
+  let count = noteCount;
+  return () => {
+    if (conditional.revision === revision) return count;
+    revision = conditional.revision;
+    count = noteCount;
+    for (const note of scorableNotes) {
+      const tag = note.event.conditional;
+      if (tag === undefined || uncountedChannels?.has(note.channel) === true) continue;
+      const hidden = note.conditionalHidden === true;
+      if (isDormantConditionalTag(tag, conditional.blocks) === hidden) continue;
+      const units = countJudgmentUnits(countRulesetNotesOf([note], chartLNMode));
+      count += hidden ? -units : units;
+    }
+    return count;
+  };
+}

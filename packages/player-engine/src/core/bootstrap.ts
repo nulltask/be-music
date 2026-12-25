@@ -34,6 +34,7 @@ import {
   resolvePracticeRange,
 } from './practice.ts';
 import { isDuplicatedBattleMode, resolveEffectiveBattleMode } from './battle-mode.ts';
+import { isTwoPlayerChart } from './two-player.ts';
 import { convertLR2SPToDPChart } from './lr2-sp-to-dp-chart.ts';
 import type { EffectiveBattleMode } from './battle-mode.ts';
 import { convertLR2ExtraChart } from './lr2-extra-chart.ts';
@@ -484,32 +485,6 @@ function convertPlaybackChart(
   options: PreparePlaybackChartOptions,
   random: (() => number) | undefined,
 ) {
-  // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
-  // dormant until their block takes them (`conditional-play.ts`).
-  let conditionalTimeline: BeMusicJSON | undefined;
-  let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
-  if (options.conditionalChart !== undefined) {
-    const alternatives = addConditionalAlternatives(
-      resolved,
-      options.conditionalChart,
-      {
-        randomDraws: resolved.randomDraws,
-        // Channel 17 is what the default chart, whose lanes are bound, plays it as: the pedal or a FREE ZONE.
-        ...(resolved.footPedalChannel === '17' ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
-        playVariant: resolved.playVariant,
-        inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
-      },
-      options.practice !== undefined || options.scrollModifier === 'REMOVE',
-    );
-    resolved = alternatives.chart;
-    conditionalTimeline = alternatives.carry;
-    conditionalTimings = alternatives.timings;
-  }
-  const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
-  const lr2Extra = lr2ExtraMode
-    ? convertLR2ExtraChart(resolved, { level: options.lr2ExtraLevel ?? 0, tempo: options.speed })
-    : undefined;
-  resolved = lr2Extra?.chart ?? resolved;
   const battleSourceVariant = resolved.playVariant;
   const chartNotesLegacy = options.chartNotesLegacy === true;
   const chartNotes = resolveChartNotesOption(
@@ -527,6 +502,33 @@ function convertPlaybackChart(
         options.course !== undefined,
         resolved.sourceFormat === 'bms' ? resolved.source.bms.player : undefined,
       );
+  // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
+  // dormant until their block takes them (`conditional-play.ts`).
+  let conditionalTimeline: BeMusicJSON | undefined;
+  let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
+  if (options.conditionalChart !== undefined) {
+    const alternatives = addConditionalAlternatives(
+      resolved,
+      options.conditionalChart,
+      {
+        randomDraws: resolved.randomDraws,
+        // Channel 17 is what the default chart, whose lanes are bound, plays it as: the pedal or a FREE ZONE.
+        ...(resolved.footPedalChannel === '17' ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
+        playVariant: resolved.playVariant,
+        inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
+      },
+      // The players of a two-player play can take different branches on one clock, so no branch comes timed on its own.
+      options.practice !== undefined || options.scrollModifier === 'REMOVE' || isTwoPlayerChart({ battleMode }),
+    );
+    resolved = alternatives.chart;
+    conditionalTimeline = alternatives.carry;
+    conditionalTimings = alternatives.timings;
+  }
+  const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
+  const lr2Extra = lr2ExtraMode
+    ? convertLR2ExtraChart(resolved, { level: options.lr2ExtraLevel ?? 0, tempo: options.speed })
+    : undefined;
+  resolved = lr2Extra?.chart ?? resolved;
   if (battleMode === 'COUPLE' && (resolved.playVariant === '5' || resolved.playVariant === '7')) {
     const playVariant = resolved.playVariant === '5' ? '10' : '14';
     resolved = withChartOverrides(resolved, { playVariant, layouts: getPlayModeLayouts(playVariant) });

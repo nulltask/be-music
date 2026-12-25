@@ -1,5 +1,5 @@
 import { retireDummyNotes } from './dummy-notes.ts';
-import { awaitsConditionalBlock } from './conditional-play.ts';
+import { awaitsConditionalBlock, nextConditionalBlock, nextConditionalSeconds } from './conditional-play.ts';
 import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
 import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import type { BeMusicEvent } from '@be-music/chart-source';
@@ -288,7 +288,7 @@ function undecidedScanStart(
   notes: readonly (TimedLandmineNote | TimedPlayableNote)[],
   cursor: number,
 ): number {
-  const next = state.config.conditional?.blocks[state.conditionalCursor];
+  const next = nextConditionalBlock(state.config.conditional, state.conditionalCursor);
   return next === undefined ? cursor : Math.min(cursor, lowerBoundBySeconds(notes, next.seconds));
 }
 
@@ -1161,8 +1161,8 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
     consider(Math.min(passing.counter.nextTickUs(), passing.endUs));
   }
   // The next `#CONDITIONAL` block is evaluated there, before the notes it switches come into reach.
-  const nextBlock = config.conditional?.blocks[state.conditionalCursor];
-  if (nextBlock !== undefined) consider(toJudgeUs(nextBlock.seconds) - 1);
+  const nextBlockSeconds = nextConditionalSeconds(config.conditional, state.conditionalCursor);
+  if (nextBlockSeconds !== undefined) consider(toJudgeUs(nextBlockSeconds) - 1);
   for (const pending of state.pendingAutoScratchLongNotes) {
     if (toJudgeUs(pending.endSeconds) < reversalUs) consider(toJudgeUs(pending.endSeconds));
   }

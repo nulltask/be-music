@@ -46,6 +46,4 @@ Judge a FREE ZONE by the inner notes of the branch taken, and keep the tail of a
 
 Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay. A play that took a branch other than `#DEFAULT` is `unchecked` (`conditional`) too, because the document does not hold that branch's notes, and a `playedEndTimeUs` that no branch explains is a mismatch.
 
-Take one branch for both sides of a two-player play, by the 1P player's values.
-
 Seek past a block on the clock of the branch it takes, so that the branch's notes before the target do not come back as misses.

@@ -75,6 +75,7 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
     ...(options.stageRanks !== undefined ? { stageRanks: options.stageRanks } : {}),
     reversalSeconds: playbackChart.resolvedChart.reversal?.seconds,
     ...(chart.conditional !== undefined ? { conditional: chart.conditional } : {}),
+    ...(chart.conditional2P !== undefined ? { conditional2P: chart.conditional2P } : {}),
     play: replayPlaySettings(
       {
         ...input,
