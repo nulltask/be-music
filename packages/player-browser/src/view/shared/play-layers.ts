@@ -52,6 +52,7 @@ export class PlayLayers {
         layoutMode: GameplayLayoutMode;
         channels: readonly string[];
         variant: ChartPlayVariant | undefined;
+        footPedalChannel: string | undefined;
         stage: BeMusicStage;
         layout: BeMusicGameplayLayout;
       }
@@ -169,6 +170,7 @@ export class PlayLayers {
         twoPlayer: boolean;
         playSide: PlaySide | undefined;
         playVariant: unknown;
+        footPedalChannel: string | undefined;
         layoutMode: unknown;
         stage: BeMusicStage | undefined;
         geometry: ReturnType<typeof resolveGameplayLaneGeometry>;

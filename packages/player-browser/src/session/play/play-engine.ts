@@ -16,7 +16,7 @@ import {
   type PlayerSummary,
   type PreparedPlaybackChartData,
 } from '@be-music/player-engine';
-import { resolveLR2LaneIndex, clampHRandomThresholdBPM } from '@be-music/player-engine/lanes';
+import { clampHRandomThresholdBPM } from '@be-music/player-engine/lanes';
 import type {
   PlayerInputSignalBus,
   PlayerGaugeSummary,
@@ -60,7 +60,7 @@ import type { LongNoteTracker } from './long-note-tracker.ts';
 import type { LiveTempo } from './live-tempo.ts';
 import { logger } from '../../logger.ts';
 import { buildEngineAudio, resolveEngineSetupOptions, type SharedEngineOptions } from './play-engine-options.ts';
-import { resolveBeMusicLaneKind } from '../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import type { BeMusicJudgmentKind } from '../../skin/be-music/types.ts';
 import { beginExitSequence, isEveryNoteJudged, resolvePlayEnding, type PlayEndingContext } from './play-ending.ts';
 import { advanceJudgeSideTimings, type PlayPresentation } from './play-presentation.ts';
@@ -174,6 +174,7 @@ export interface PlayEngineContext
   readonly autoSampleTriggers: readonly TimedSampleTrigger[];
   readonly timingResolver: TimingResolver | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
+  readonly footPedalChannel?: string;
   readonly audioContext: AudioContext | undefined;
   readonly audioBus: AudioBusHandle | undefined;
   readonly decodedSamples: Map<string, AudioBuffer>;
@@ -359,9 +360,8 @@ function publishJudge(
   // `#DST_NOWJUDGE` / `#DST_NOWCOMBO` chains from time=0 per hit). When `channel` isn't supplied (legacy callers) we
   // default to the 1P side. PMS / 9 KEY is single-side so every judgement collapses onto 1P regardless of the
   // sourcing channel — the LR2 9-key skin authors only the 1P judge plate (channels 22..25 belong to the central /
-  // right half of the Pop'n nine-lane bank, not the second player).
-  const isPlayer2 = ctx.chartPlayVariant !== '9' && typeof channel === 'string' && channel.startsWith('2');
-  const side: '1P' | '2P' = isPlayer2 ? '2P' : '1P';
+  // right half of the Pop'n nine-lane bank, not the second player). So are a generic keyboard and a foot pedal's chart.
+  const side = resolvePlayLaneSide(ctx, channel);
   // The judgment goes with the moment, so a view keeps each lane's and each plate's own (a beatoraja skin's).
   ctx.theme.moment({
     kind: 'judge',
@@ -376,7 +376,14 @@ function publishJudge(
   // the moment that side last hit a note — rather than mirroring the global running combo on both sides.
   // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course.
   const { combo, courseCombo } = ctx.playState;
-  const timings = advanceJudgeSideTimings(ctx.judgeSideState[side].timings, judge, channel, state.deltaMs, until);
+  const timings = advanceJudgeSideTimings(
+    ctx.judgeSideState[side].timings,
+    judge,
+    // By the lane's kind, not its channel: a generic keyboard has a key on 16, and a foot pedal can be on 26.
+    channel !== undefined && resolvePlayLaneKind(ctx, channel) === 'scratch' ? 'scratch' : 'keys',
+    state.deltaMs,
+    until,
+  );
   ctx.judgeSideState[side] = {
     judge,
     until,
@@ -418,11 +425,7 @@ function maybeFireFullCombo(ctx: PlayEngineContext): void {
 /** Records the latest key press / autoplay hit for input-reactive skin visuals. */
 function noteImpulse(ctx: PlayEngineContext, channel: string): void {
   ctx.lastImpulseAt = ctx.playClock();
-  ctx.lastImpulseKind = resolveBeMusicLaneKind(
-    channel,
-    resolveLR2LaneIndex(channel, ctx.chartPlayVariant),
-    ctx.chartPlayVariant,
-  );
+  ctx.lastImpulseKind = resolvePlayLaneKind(ctx, channel);
 }
 
 /**

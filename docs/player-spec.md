@@ -376,6 +376,8 @@ If you fall back to a terminal that does not support kitty, side-specific input 
 
 Native, Canvas and LR2 place a keyboard of up to 8 keys where a 7 KEY side goes and colour its keys white and black inwards from both edges, alike for both hands (4 KEY: white, black, black, white; 6 KEY: white, black, white, white, black, white). The two colours are as wide in proportion as 7 KEY's, and at most 1.75 times as wide. A larger keyboard has uniform white fallback columns. A beatoraja skin contributes its note-area bounds, divided into N equal columns with normal-key fallback notes, rather than assigning its scratch image to a generic key. Terminal uses normal white-key coloring. In the beatoraja ruleset, generic layouts use keyboard judgment windows and default TOTAL independently of N. Beat-specific BATTLE / SP TO DP conversions remain unavailable. A NONSTOP course may retain one generic count throughout; a different generic count or a beat/keyboard stage is rejected as `generic-layout-mismatch`. These Be-Music policies are recorded in [ADR 0023](./adr/0023-generic-bmson-keyboards.md).
 
+A nanasi pedal chart (FOOTPEDAL) is drawn on the built-in skins as a 7 KEY side with a lane for the pedal on the other side of the keys from the scratch: scratch, keys, pedal on the 1P side and pedal, keys, scratch on the 2P side. The pedal has its own colour and its judgments show on the player's one judgment display, whether the chart has it on channel `17` or `26`. The side-by-side ghost has no room for the pedal's lane, so it is not shown.
+
 ### Play-mode table
 
 Every play mode is declared once, in `PLAY_MODE_LAYOUTS` ([`chart/src/play-modes.ts`](../packages/chart-model/src/play-modes.ts),

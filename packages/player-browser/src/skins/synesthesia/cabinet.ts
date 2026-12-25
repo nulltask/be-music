@@ -12,6 +12,7 @@ import {
   resolveStageLabel,
   type BeMusicGameplayLayout,
   type BeMusicGameplayRuntime,
+  type BeMusicLaneKind,
   type BeMusicRect,
   type CabinetLayout,
   type ScorePace,
@@ -28,6 +29,7 @@ import {
   SYN_DIM,
   SYN_EMBER,
   SYN_GREEN,
+  SYN_LIME,
   SYN_MAGENTA,
   SYN_MIST,
   SYN_RED,
@@ -116,9 +118,20 @@ function frame({ graphics, accent }: CabinetDraw, rect: BeMusicRect): void {
   drawFrame(graphics, rect.x, rect.y, rect.w, rect.h, accent);
 }
 
+/** The colour of each lane kind's key, disc or pedal. */
+const KEY_COLORS: Record<BeMusicLaneKind, number> = {
+  white: SYN_EMBER,
+  black: SYN_CYAN,
+  scratch: SYN_MAGENTA,
+  'wheel-up': SYN_MAGENTA,
+  'wheel-down': SYN_MAGENTA,
+  pedal: SYN_LIME,
+};
+
 /**
  * The keys and the turntable under the lanes' own caps (which light on a press): outlined key tops in each lane's
- * colour, the black keys set higher, and a disc under a scratch or wheel lane, rotating once every four chart beats.
+ * colour, the black keys set higher, a disc under a scratch or wheel lane, rotating once every four chart beats, and a
+ * flat plate with two treads under a foot pedal's.
  */
 function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayLayout, runtime: Runtime): void {
   const { graphics, pulse } = draw;
@@ -126,7 +139,7 @@ function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayL
   const height = rect.h;
   for (const lane of layout.lanes) {
     const lit = runtime.keyBeams?.[lane.channel ?? ''] ?? 0;
-    const color = lane.kind === 'white' ? SYN_EMBER : lane.kind === 'black' ? SYN_CYAN : SYN_MAGENTA;
+    const color = KEY_COLORS[lane.kind];
     if (lane.kind === 'white' || lane.kind === 'black') {
       const inset = Math.min(2, lane.w / 6);
       const y = lane.kind === 'black' ? top : top + 6;
@@ -134,6 +147,19 @@ function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayL
       graphics.rect(lane.x + inset, y, lane.w - 2 * inset, h).fill({ color: SYN_VOID, alpha: 0.85 });
       if (lit > 0) graphics.rect(lane.x + inset, y, lane.w - 2 * inset, h).fill({ color, alpha: lit * 0.8 });
       graphics.rect(lane.x + inset, y, lane.w - 2 * inset, h).stroke({ color, width: 1, alpha: 0.45 + lit * 0.5 });
+      continue;
+    }
+    if (lane.kind === 'pedal') {
+      const x = lane.x + 2;
+      const y = top + height / 2;
+      const w = lane.w - 4;
+      const h = height / 2;
+      graphics.rect(x, y, w, h).fill({ color: SYN_VOID, alpha: 0.85 });
+      if (lit > 0) graphics.rect(x, y, w, h).fill({ color, alpha: lit * 0.8 });
+      for (const share of [1 / 3, 2 / 3]) {
+        graphics.rect(x + 3, Math.round(y + h * share), w - 6, 1).fill({ color, alpha: 0.35 + 0.4 * lit });
+      }
+      graphics.rect(x, y, w, h).stroke({ color, width: 1, alpha: 0.45 + lit * 0.5 });
       continue;
     }
     const radius = Math.max(2, Math.min(lane.w / 2, height / 2) - 1);

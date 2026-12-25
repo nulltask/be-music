@@ -161,6 +161,8 @@ export class PlaySessionState extends PlayPresentation {
    * 7K-flavored fallbacks keep behaving as before for skinless / pre-prepare code paths.
    */
   chartPlayVariant: ChartPlayVariant = '7';
+  /** The foot pedal's channel when the engine plays the chart as FOOTPEDAL (a nanasi pedal chart, never a battle). */
+  footPedalChannel: string | undefined = undefined;
   /** The play variant of the chart a battle mode converted, as LR2's key-mode ops read it. */
   battleSourceVariant: ChartPlayVariant | undefined = undefined;
   /** The side the player plays a single-play chart on (`PlaySessionOptions.playSide`), as the play started. */

@@ -15,6 +15,7 @@ import {
   resolveDrawY,
   type NoteDrawWindow,
 } from '../../../chart/note-draw-window.ts';
+import { resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { PlayfieldContext } from './context.ts';
 import { resolveSideLaneRuns, type SideLaneRun } from './measure-line-runs.ts';
 
@@ -187,7 +188,7 @@ function resolveMeasureLineRuns(ctx: PlayfieldContext): readonly SideLaneRun[] {
   }
   const cached = ctx.measureLineRuns;
   if (cached && cached.signature === signature) return cached.runs;
-  const runs = resolveSideLaneRuns(ctx.play.laneX);
+  const runs = resolveSideLaneRuns(ctx.play.laneX, (channel) => resolvePlayLaneSide(ctx.play, channel));
   ctx.measureLineRuns = { signature, runs };
   return runs;
 }

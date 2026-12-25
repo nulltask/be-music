@@ -364,6 +364,8 @@ kitty 非対応端末へフォールバックした場合、reverse scratch の 
 
 Native・Canvas・LR2 では、8 鍵以下のキーボードを 7 KEY の片側と同じ位置に置き、両端から内側へ白・黒を交互に、左右対称に塗り分けます（4 KEY は白・黒・黒・白、6 KEY は白・黒・白・白・黒・白）。白鍵と黒鍵の幅の比は 7 KEY と同じで、幅は 7 KEY の 1.75 倍までです。9 鍵以上は等幅の白いフォールバック列を使います。beatoraja のスキンではノート領域の外周を借りて N 等分し、通常キーのフォールバックノートを使います。スキンの scratch 画像は generic のキーへ割り当てません。Terminal は通常の白キーの配色を使います。beatoraja ruleset の判定幅と既定 TOTAL は、N にかかわらず keyboard の規則を使います。beat 固有の BATTLE / SP TO DP 変換は利用できません。NONSTOP はすべてのステージで同じ generic のキー数を保持できます。異なるキー数や beat／keyboard のステージとの混在は `generic-layout-mismatch` として拒否します。Be-Music の方針は [ADR 0023](./adr/0023-generic-bmson-keyboards.ja.md) に記録します。
 
+nanasi のペダル譜面（FOOTPEDAL）は、組み込みスキンでは 7 KEY の片側として描き、鍵盤をはさんでスクラッチの反対側にペダルのレーンを置きます。並びは 1P 側がスクラッチ・鍵盤・ペダル、2P 側がペダル・鍵盤・スクラッチです。ペダルには専用の色を付けます。譜面がペダルをチャンネル `17` と `26` のどちらに置いていても、判定はプレイヤー側の判定表示 1 か所に出します。ゴーストを横に並べる表示には、ペダルのレーンを置く場所がないため出しません。
+
 ### プレイモード表
 
 すべてのプレイモードは `PLAY_MODE_LAYOUTS`（[`chart/src/play-modes.ts`](../packages/chart-model/src/play-modes.ts)、

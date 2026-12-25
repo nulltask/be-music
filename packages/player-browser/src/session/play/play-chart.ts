@@ -215,6 +215,7 @@ export interface PlayChartContext {
   chartDurationSeconds: number;
   laneChannels: string[];
   chartPlayVariant: ChartPlayVariant;
+  footPedalChannel: string | undefined;
   battleSourceVariant: ChartPlayVariant | undefined;
   playSide: PlaySide | undefined;
   touchTokenByChannel: Map<string, string> | undefined;
@@ -685,13 +686,14 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
   ctx.chartDurationSeconds = ctx.chartLastNoteEndSeconds;
   ctx.chartEnded = false;
   ctx.chartPlayVariant = prepared.resolvedChart.playVariant;
+  ctx.footPedalChannel = prepared.laneDisplayMode === 'FOOTPEDAL' ? prepared.resolvedChart.footPedalChannel : undefined;
   ctx.battleSourceVariant =
     prepared.battleMode !== undefined && prepared.battleMode !== 'OFF' ? prepared.battleSourceVariant : undefined;
   ctx.playSide = ctx.options.playSide;
   // Keep the source PMS layout even when an arrangement empties its distinguishing channels.
   // Original LR2 SCATTER may place an object outside it; that object must not create a tenth input/display lane.
   ctx.laneChannels =
-    ctx.chartPlayVariant === '9' || prepared.laneDisplayMode === 'FOOTPEDAL'
+    ctx.chartPlayVariant === '9' || ctx.footPedalChannel !== undefined
       ? prepared.laneBindings.map((binding) => binding.channel)
       : resolvePlayVariantLaneChannels(ctx.notes, ctx.chartPlayVariant);
   // The engine's scorable count (Free-Zone channels excluded), so the view's `score.total` matches the engine's and the
@@ -876,7 +878,7 @@ function createChartPlayState(
  * and off for a play that starts without them (`coverStart: 'none'`).
  */
 function resolveStartingCovers(ctx: PlayChartContext): LaneCoverState[] {
-  const sides = resolveLaneSides(ctx.laneChannels);
+  const sides = resolveLaneSides(ctx.laneChannels, ctx.footPedalChannel);
   if (ctx.options.coverStart === 'none' || ctx.options.hiSpeedLocked === true) {
     return sides.map((side) => ({ side, sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 }));
   }

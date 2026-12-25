@@ -3,6 +3,7 @@ import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { describe, expect, it, test } from 'vite-plus/test';
 import {
   _____DP_SIDE_GAP,
+  FOOT_PEDAL_LANE_WIDTH,
   findWhiteLaneWidth,
   isCompactGenericVariant,
   isScratchLaneForVariant,
@@ -12,6 +13,8 @@ import {
   resolveFallbackLaneLayout,
   resolveFallbackPlayfieldSpan,
   resolveFixedLaneWidths,
+  resolveLanePlayVariant,
+  resolveLaneSide,
   resolveSkinlessLaneLayout,
   shouldPreserveFallbackSideWidth,
   uses____LaneWidths,
@@ -419,4 +422,62 @@ test('draws every note as tall as a white key’s, whatever its own lane’s wid
   expect(resolveNoteHeight(19, 24)).toBe(noteHeightForLane(24));
   // Without a white lane, a note takes its own lane's share.
   expect(resolveNoteHeight(41)).toBe(noteHeightForLane(41));
+});
+
+describe('resolveLanePlayVariant', () => {
+  test('keeps a chart’s variant, and lays every foot pedal chart out as 7 KEY', () => {
+    expect(resolveLanePlayVariant('14')).toBe('14');
+    expect(resolveLanePlayVariant(undefined)).toBeUndefined();
+    for (const variant of ['5', '7', '10', '14', undefined] as const) {
+      expect(resolveLanePlayVariant(variant, '26')).toBe('7');
+    }
+  });
+});
+
+describe('resolveLaneSide', () => {
+  test('puts the 2x channels of double play on 2P, and one-sided modes on 1P', () => {
+    expect(resolveLaneSide('21', '14')).toBe('2P');
+    expect(resolveLaneSide('11', '14')).toBe('1P');
+    expect(resolveLaneSide('21', '48')).toBe('2P');
+    expect(resolveLaneSide('22', '9')).toBe('1P');
+    expect(resolveLaneSide('21', 'generic-70')).toBe('1P');
+    expect(resolveLaneSide(undefined, '14')).toBe('1P');
+    expect(resolveLaneSide('26', '14', '26')).toBe('1P');
+  });
+});
+
+describe('a foot pedal chart', () => {
+  // The order the engine binds the lanes in; the pedal is on 26 (read as 14 KEY) or on 17.
+  const channelsWith = (pedal: string) => ['11', '12', '13', '14', '15', '18', '19', pedal, '16'];
+
+  it.each([
+    ['26', '14'],
+    ['17', '7'],
+  ] as const)('stands as a 7 KEY side with the pedal on %s right of the keys', (pedal, variant) => {
+    const channels = channelsWith(pedal);
+    const seven = resolveSkinlessLaneLayout(
+      channels.filter((channel) => channel !== pedal),
+      undefined,
+      '7',
+    );
+    const { lanes, left, right } = resolveSkinlessLaneLayout(channels, undefined, variant, pedal);
+    const pedalLane = lanes.find((lane) => lane.channel === pedal)!;
+    expect(pedalLane).toEqual({
+      channel: pedal,
+      x: seven.right,
+      w: FOOT_PEDAL_LANE_WIDTH,
+      isScratch: false,
+      isPedal: true,
+      side: '1P',
+    });
+    expect({ left, right }).toEqual({ left: seven.left, right: seven.right + FOOT_PEDAL_LANE_WIDTH });
+    // The keys and the scratch stand exactly where a 7 KEY chart has them.
+    expect(lanes.filter((lane) => lane !== pedalLane)).toEqual(seven.lanes);
+  });
+
+  it('is told apart from the scratch and the keys by its kind', () => {
+    expect(resolveBeMusicLaneKind('26', 9, '14', '26')).toBe('pedal');
+    expect(resolveBeMusicLaneKind('16', 0, '14', '26')).toBe('scratch');
+    expect(resolveBeMusicLaneKind('26', 9, '14')).toBe('scratch');
+  });
 });

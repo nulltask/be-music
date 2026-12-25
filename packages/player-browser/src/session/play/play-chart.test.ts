@@ -265,3 +265,40 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.scrollMapper).toBeUndefined();
   expect(play.bgaTimeline.base).toEqual([]);
 });
+
+describe('a nanasi pedal chart', () => {
+  const load = (path: string, body: string): PlaySession => {
+    const chart = parseChart(`#BPM 120\n#WAV01 a.wav\n${body}`, 'bms');
+    const entry: LibraryChart = {
+      id: path,
+      sourceId: path,
+      sourceLabel: path,
+      sourceKind: 'directory',
+      chartPath: path,
+      directoryLabel: '',
+      fileLabel: path,
+      title: path,
+      totalNotes: 3,
+      chart,
+    };
+    const play = new PlaySession({ judgeRuleset: 'lr2' });
+    play.chart = entry;
+    prepareChart(play, entry);
+    return play;
+  };
+
+  test.each([
+    ['fp-26.bms', '26'],
+    ['fp-17.bms', '17'],
+  ])('%s keeps its pedal lane beside seven keys, with one side of lane covers', (path, pedal) => {
+    const play = load(path, `#00111:01\n#00116:01\n#002${pedal}:01`);
+    expect(play.footPedalChannel).toBe(pedal);
+    expect(play.laneChannels).toEqual(['11', '12', '13', '14', '15', '18', '19', pedal, '16']);
+    expect(play.playState.view.covers.map((cover) => cover.side)).toEqual(['1P']);
+  });
+
+  test('a chart without a pedal has no pedal channel', () => {
+    expect(load('sp.bms', '#00111:01\n#00116:01').footPedalChannel).toBeUndefined();
+    expect(load('dp.bms', '#00111:01\n#00121:01\n#00226:01').footPedalChannel).toBeUndefined();
+  });
+});

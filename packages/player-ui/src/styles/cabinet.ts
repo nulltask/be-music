@@ -81,6 +81,19 @@ export const cabinetStyles: CSSResult = css`
     border: 1px solid currentColor;
     opacity: 1;
   }
+  /* A flat plate with two treads, down at the player's feet. */
+  .key[data-kind='pedal'] {
+    top: 50%;
+    background-image: linear-gradient(
+      transparent 33%,
+      #0006 33% 40%,
+      transparent 40% 66%,
+      #0006 66% 73%,
+      transparent 73%
+    );
+    background-color: #a8e62e;
+    opacity: 0.55;
+  }
   .key[data-active] {
     background-color: var(--primary, #5b8cff);
     opacity: 1;

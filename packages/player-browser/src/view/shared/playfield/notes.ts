@@ -31,7 +31,7 @@ import {
 import { PIXELS_PER_BEAT } from '../../../stage/design.ts';
 import { isScratch, resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../judge-area.ts';
-import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultNote } from './default-playfield.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
 import type { PlayfieldContext, RuntimeNote } from './context.ts';
@@ -247,7 +247,7 @@ function renderJudgeAreaAndGuides(
         pixelsPerBeat,
         pool: ctx.noteLayerPool,
         alphaAt: opacity,
-        lanes: resolveSideLaneRuns(ctx.play.laneX).map((run) => {
+        lanes: resolveSideLaneRuns(ctx.play.laneX, (channel) => resolvePlayLaneSide(ctx.play, channel)).map((run) => {
           const lane = [...ctx.play.laneX.values()].find((lane) => lane.x === run.x) ?? first;
           return { ...run, top: lane.top, bottom: lane.bottom, scrollScale: lane.scrollScale };
         }),
@@ -298,11 +298,7 @@ function renderInvisibleNotes(
       if (ctx.skinBinding?.drawsInvisibleNotes) {
         ctx.skinBinding.addInvisibleNote({
           ...(alpha !== 1 ? { alpha } : {}),
-          kind: resolveBeMusicLaneKind(
-            invisible.channel,
-            resolveLR2LaneIndex(invisible.channel, ctx.play.chartPlayVariant),
-            ctx.play.chartPlayVariant,
-          ),
+          kind: resolvePlayLaneKind(ctx.play, invisible.channel),
           x: lane.x,
           w: lane.w,
           y,
@@ -345,7 +341,7 @@ function renderPlayableNotes(
       continue;
     }
     // A FREE ZONE column draws on its side's scratch lane.
-    const drawChannel = resolveNoteDrawChannel(note.channel, ctx.play.chartPlayVariant);
+    const drawChannel = resolveNoteDrawChannel(note.channel, ctx.play.chartPlayVariant, ctx.play.footPedalChannel);
     const lane = ctx.play.laneX.get(drawChannel);
     if (!lane || hiddenChannels?.has(drawChannel)) {
       continue;
@@ -551,7 +547,7 @@ function renderFreeZone(
   if (binding) {
     binding.addFreeZone({
       ...(alpha !== 1 ? { alpha } : {}),
-      kind: resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant),
+      kind: resolvePlayLaneKind(ctx.play, channel, laneIndex),
       x: lane.x,
       w: lane.w,
       top,
@@ -647,7 +643,7 @@ function renderSingleNote(
     }
     return;
   }
-  const kind = resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant);
+  const kind = resolvePlayLaneKind(ctx.play, channel, laneIndex);
   const binding = ctx.skinBinding;
   if (binding) {
     binding.addNote({
