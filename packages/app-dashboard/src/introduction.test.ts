@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { IMAGES } from './images.generated.ts';
 import { INTRODUCTION_COPY } from './introduction-copy.ts';
 import { renderIntroduction as renderPage } from './introduction.ts';
 
@@ -29,6 +30,20 @@ describe('renderIntroduction', () => {
       expect(section.slice(0, section.indexOf('</a>')), name).toContain(`href="${href}"`);
     }
     expect(main.match(/<h1/g)).toHaveLength(1);
+  });
+
+  test('shows the pages of the services in the language of the reader and in both colour schemes', () => {
+    for (const locale of ['ja', 'en'] as const) {
+      const main = mainOf(renderIntroduction({ locale }));
+      const other = locale === 'ja' ? 'en' : 'ja';
+      for (const page of ['scoreboard', 'registry'] as const) {
+        expect(main).toContain(
+          `<source srcset="${IMAGES[`${page}-${locale}-dark`].path}" media="(prefers-color-scheme: dark)"`,
+        );
+        expect(main).toContain(`src="${IMAGES[`${page}-${locale}-light`].path}"`);
+        expect(main).not.toContain(IMAGES[`${page}-${other}-light`].path);
+      }
+    }
   });
 
   test('offers sign-up to visitors and the Dashboard to a signed-in reader', () => {

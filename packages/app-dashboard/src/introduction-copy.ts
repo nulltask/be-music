@@ -5,11 +5,13 @@ interface Item {
   text: string;
 }
 
-/** One service's section: what it is for, its button, and its features. */
-interface ServiceCopy {
+/** One service's section: what it is for, its button, its features and its screenshot. */
+export interface ServiceCopy {
   lead: string;
   open: string;
   items: readonly Item[];
+  screenshotAlt: string;
+  screenshotCaption: string;
 }
 
 export interface IntroductionCopy {
@@ -22,7 +24,7 @@ export interface IntroductionCopy {
   dashboard: string;
   cost: string;
   services: {
-    play: ServiceCopy & { screenshotAlt: string; screenshotCaption: string };
+    play: ServiceCopy;
     scoreboard: ServiceCopy;
     /** `items` are the steps of publishing, in order. */
     registry: ServiceCopy & { also: string };
@@ -38,7 +40,7 @@ const ja: IntroductionCopy = {
   description:
     'Be-Music は、BMS・bmson の譜面をブラウザで遊び、スコアを比べ、自分の作品を公開できるオープンソースの Web サービスです。',
   heading: 'BMS を遊ぶ、競う、公開する',
-  lead: 'Be-Music は、音楽ゲームの譜面形式 BMS・bmson のためのオープンソースの Web サービスです。譜面を遊ぶ Play、スコアを比べる Scoreboard、作品を公開する Registry を、1 つのアカウントで使えます。',
+  lead: 'Be-Music は、音楽ゲームの譜面形式 BMS・bmson のためのオープンソースの Web サービスです。譜面を遊ぶ Play、スコアを比べる Scoreboard、作品を公開する Registry を、1\u00a0つのアカウントで使えます。',
   play: 'プレイする',
   signUp: '新規登録・ログイン',
   dashboard: 'ダッシュボードを開く',
@@ -80,6 +82,9 @@ const ja: IntroductionCopy = {
     scoreboard: {
       lead: 'Play のスコアを譜面ごとのランキングに載せます。送信は、Play の設定で有効にしたときだけ行います。',
       open: 'Scoreboard を開く',
+      screenshotAlt:
+        'Scoreboard の譜面ごとのランキング。順位、クリアランプ、プレイヤー名、BP、EX スコアとランクが 1 行ずつ並ぶ。',
+      screenshotCaption: 'デモ用のスコアを登録したランキングです。',
       items: [
         {
           title: 'リプレイから採点',
@@ -106,9 +111,12 @@ const ja: IntroductionCopy = {
     registry: {
       lead: '自分の BMS を公開できます。アップロードから公開まで、ブラウザだけで済みます。',
       open: 'Registry を開く',
+      screenshotAlt:
+        'Registry の楽曲のページ。曲名の下に、プレイ、ダウンロード、ライブラリへの追加のボタンと、譜面のプレビューがある。',
+      screenshotCaption: 'デモ用の楽曲のページです。プレビューで譜面と音を確かめられます。',
       items: [
         {
-          title: 'ファイルをアップロードする',
+          title: 'アップロードする',
           text: '譜面、音声、画像を、フォルダか ZIP のまま選びます。中断しても続きから送れます。',
         },
         {
@@ -212,6 +220,9 @@ const en: IntroductionCopy = {
     scoreboard: {
       lead: 'Rank your scores from Play on each chart. Play sends them only after you turn this on in its options.',
       open: 'Open the Scoreboard',
+      screenshotAlt:
+        "A chart's ranking on the Scoreboard: each row has a position, clear lamp, player, bad and poor count, EX score and rank.",
+      screenshotCaption: 'A ranking with demo scores.',
       items: [
         {
           title: 'Scored from the replay',
@@ -238,6 +249,9 @@ const en: IntroductionCopy = {
     registry: {
       lead: 'Publish your own BMS. You do everything from upload to release in the browser.',
       open: 'Open the Registry',
+      screenshotAlt:
+        "A track's page on the Registry: buttons to play it, download it and add it to a library, above a preview of the chart.",
+      screenshotCaption: 'The page of a demo track. The preview plays the chart with its sound.',
       items: [
         {
           title: 'Upload the files',

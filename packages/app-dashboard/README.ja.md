@@ -6,7 +6,9 @@
 
 トップページ（`/`）は、ログインしているかどうかに関係なく、Be-Music とそのサービスを紹介します。`src/introduction.ts` が描画し、文言は `src/introduction-copy.ts` に日本語と英語で置いています。スクリプトは使いません。検索エンジンに登録を許すのは `be-music.app` だけです。
 
-Worker には静的アセットがありません。`build:client` が `assets/` の画像とアプリのアイコンを `src/images.generated.ts` に書き出し、Worker が内容のハッシュを名前に含むパスで配信します。画面写真は、Play の Synesthesia スキンでデモ用の譜面をオートプレイしたものです。差し替えるときは `play-1920.webp`（1920 × 1080）と `play-960.webp`（960 × 540）を書き出します。
+Worker には静的アセットがありません。`build:client` が `assets/` の画像とアプリのアイコンを `src/images.generated.ts` に書き出し、Worker が内容のハッシュを名前に含むパスで配信します。Play の画面写真は、Synesthesia スキンでデモ用の譜面をオートプレイしたものです。差し替えるときは `play-1920.webp`（1920 × 1080）と `play-960.webp`（960 × 540）を書き出します。写真の上に続くレーンとノーツは `src/introduction-lanes.ts` が描き、左右の背景は `@be-music/service-web-theme` の `introduction.css` が写真と同じ色で塗ります。写真を差し替えたら、両方の位置と色を測り直してください。
+
+Scoreboard と Registry の画像は、実際のページをデモ用のデータで表示し、幅 730 ピクセル、2 倍の解像度で撮ったものです。`scoreboard-ja-dark.webp` のように、言語と配色ごとにファイルがあります。
 
 ダッシュボードのページ（`/dashboard`）は各サービスへリンクします。Scoreboard と Registry のカードには、サインイン中のアカウントのそれぞれの要約が出ます。要約はページのスクリプト（`/assets/dashboard.js`）がブラウザーで各サービスから読みます。読めなくてもページは動きます（[ADR 0047](../../docs/adr/0047-dashboard-reads-registry-summary.ja.md)）。
 
