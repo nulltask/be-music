@@ -488,6 +488,9 @@ importers:
       '@be-music/audio-synth':
         specifier: workspace:*
         version: link:../audio-synth
+      '@be-music/chart-audio-renderer':
+        specifier: workspace:*
+        version: link:../chart-audio-renderer
       '@cloudflare/vite-plugin':
         specifier: ^2.0.1
         version: 2.0.1(@types/node@26.6.5)(@voidzero-dev/vite-plus-core@8.4.4000(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0))(workerd@1.20261207.1)

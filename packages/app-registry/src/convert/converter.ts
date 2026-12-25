@@ -1,4 +1,5 @@
 import type { ConversionOutcome, ConversionSource } from './batch.ts';
+import type { PreviewInputFile } from './preview-input.ts';
 import { MAX_CONVERSION_INPUT_BYTES } from './recipes.ts';
 
 /** Runs a conversion recipe over one file's bytes and returns what it wrote. */
@@ -231,7 +232,7 @@ export interface VideoConversionRequest {
   outputKeyPrefix: string;
   /**
    * What names the conversion where the source's SHA-256 does not: a SoundFont trimmed to `soundFontNotes`, which
-   * another draft may trim to other notes. A SHA-256 itself.
+   * another draft may trim to other notes, or a preview, made of its sounds too. A SHA-256 itself.
    */
   conversionKey?: string;
   /**
@@ -239,6 +240,11 @@ export interface VideoConversionRequest {
    * the presets, zones and samples none of them plays. Absent to keep the font whole.
    */
   soundFontNotes?: string[];
+  /**
+   * What a preview is rendered from (`PREVIEW_OGG_RECIPE`): the chart, which is the source above, then every sound it
+   * plays. The Container reads each from its own key.
+   */
+  previewFiles?: PreviewInputFile[];
 }
 
 /** A video to measure: its blob, and the extension FFmpeg reads it by. */
