@@ -833,8 +833,9 @@ export class BeatorajaPlayBridge {
       plateOps.lastFastSlowOp = fastSlowOp;
     }
     this.applyTimers(effect.timers);
-    if (channel !== undefined && this.lnTailVerdictLatch.has(channel)) {
-      // A long note's tail: the hold bomb plays again, then its timer goes off as beatoraja's does.
+    if (event.emptyPoor !== true && channel !== undefined && this.lnTailVerdictLatch.has(channel)) {
+      // A long note's tail: the hold bomb plays again, then its timer goes off as beatoraja's does. An empty POOR is no
+      // tail: LR2 charges one for a press on a lane whose long note is held, and the hold goes on.
       this.lnTailVerdictLatch.delete(channel);
       this.applyLaneAction('hold', channel);
       this.pending.push({ atMs: this.nowMs + LN_TAIL_BOMB_HOLD_MS, channel, action: 'hold-end' });
@@ -846,7 +847,9 @@ export class BeatorajaPlayBridge {
       lane < JUDGE_LANE_REF_RANGE &&
       effect.laneJudge !== undefined
     ) {
-      this.lastJudgeOnLane[placement.side][lane] = { kind: effect.laneJudge, at: this.nowMs };
+      // beatoraja's value of an empty POOR (10 / 11) is past a key beam's images, so the lane goes back to the first one.
+      const kind = event.emptyPoor === true ? -1 : effect.laneJudge;
+      this.lastJudgeOnLane[placement.side][lane] = { kind, at: this.nowMs };
     }
     if (this.judgeState !== undefined) {
       // The note's chart time: the engine frame's time less the judgment's offset (beatoraja reads each note's state).
