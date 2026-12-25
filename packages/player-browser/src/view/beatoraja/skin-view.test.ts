@@ -1052,3 +1052,58 @@ describe('BeatorajaPlaySkinView POMYU character sides', () => {
     view.dispose();
   });
 });
+
+describe('BeatorajaPlaySkinView BGA rects', () => {
+  const dst = (id: string | number, x: number, y: number, w: number, h: number, extra: object = {}) => ({
+    id,
+    timer: 0,
+    loop: 0,
+    offset: 0,
+    dst: [{ time: 0, x, y, w, h, a: 255, r: 255, g: 255, b: 255 }],
+    ...extra,
+  });
+  const context = { activeOps: new Set<number>([900]), getTimerStart: () => undefined, nowMs: 0 };
+  const build = (destination: unknown[]) =>
+    new BeatorajaPlaySkinView({
+      skin: makeSkin({
+        bga: { id: 'bga' },
+        judgegraph: [{ id: 'judgegraph', type: 1 }],
+        destination,
+      } as unknown as Partial<BeatorajaSkin>),
+      textures: fakeTextureCache([0]),
+    });
+
+  it('gives the BGA frame from the top-left corner of the canvas', () => {
+    const view = build([dst('bga', 440, 50, 800, 650)]);
+    expect(view.bgaFrames()).toEqual([]);
+    view.update(context);
+    // The skin authors y upward from the bottom: 720 - 50 - 650.
+    expect(view.bgaFrames()).toEqual([{ x: 440, y: 20, w: 800, h: 650 }]);
+    view.dispose();
+  });
+
+  it('gives none while the skin hides its BGA, or without one', () => {
+    const hidden = build([dst('bga', 440, 50, 800, 650, { op: [901] })]);
+    hidden.update(context);
+    expect(hidden.bgaFrames()).toEqual([]);
+    hidden.dispose();
+    const none = build([dst(1, 0, 0, 100, 100)]);
+    none.update(context);
+    expect(none.bgaFrames()).toEqual([]);
+    expect(none.bgaReadouts()).toEqual([]);
+    none.dispose();
+  });
+
+  it('lists the graphs drawn after the BGA, and neither images nor what is under it', () => {
+    const view = build([
+      dst('judgegraph', 0, 0, 100, 40),
+      dst('bga', 440, 50, 800, 650),
+      dst(1, 440, 50, 800, 650),
+      dst('judgegraph', 740, 100, 450, 100),
+      dst('judgegraph', 740, 300, 450, 100, { op: [901] }),
+    ]);
+    view.update(context);
+    expect(view.bgaReadouts()).toEqual([{ x: 740, y: 520, w: 450, h: 100 }]);
+    view.dispose();
+  });
+});
