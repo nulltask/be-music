@@ -904,6 +904,8 @@ class ReplaySimulation {
       lane.downTokens.add(this.inputKey(input));
       this.setHCNGaining(lane, timeUs);
     }
+    // The mines come first, whatever the press then judges: a lane whose long note is held sets off its mines too.
+    const absorbed = minePressLegLive ? this.detonateMinesOnPress(pressed, timeUs) : undefined;
     // Pressing a lane whose release is waiting out the margin resumes its hold: that press judges nothing else. A lane
     // whose long note is held (pressed by another key bound to it) judges no other note either: its current note is
     // the long note, and the ruleset says what the press does instead.
@@ -918,11 +920,6 @@ class ReplaySimulation {
       }
       return false;
     });
-    if (unheld.length === 0) {
-      return;
-    }
-    // Every pressed lane's key goes down, whatever the press then judges.
-    const absorbed = minePressLegLive ? this.detonateMinesOnPress(pressed, timeUs) : undefined;
     const lanes = absorbed === undefined ? unheld : unheld.filter((lane) => !absorbed.includes(lane));
     if (lanes.length === 0) {
       return;
