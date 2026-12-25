@@ -462,23 +462,32 @@ describe('test/fixtures corpus', () => {
     expect([...lanes].sort()).toEqual(['11', '12', '13', '14', '15', '18', '19']);
   });
 
+  test.each(['prismatic-toybox', 'coat-check'])(
+    '%s names only files that are in its folder, and uses all of them',
+    async (name) => {
+      const song = fixture(name);
+      const inFolder = await readdir(song);
+      const files = inFolder.filter((file) => extname(file) !== '.bmd');
+
+      const named = new Set<string>();
+      for (const chart of inFolder.filter((file) => extname(file) === '.bmd')) {
+        const json = await parseChartFile(resolve(song, chart));
+        const source = await readFile(resolve(song, chart), 'utf8');
+        for (const file of [
+          ...Object.values(json.resources.wav).filter((value) => extname(value) === '.ogg'),
+          ...Object.values(json.resources.bmp),
+          ...[...source.matchAll(/^#[A-Z]+ (\S+\.(?:png|ogg))\s*$/gm)].map((match) => match[1]!),
+        ]) {
+          named.add(file);
+        }
+      }
+      expect([...named].sort()).toEqual(files.sort());
+    },
+  );
+
   describe('prismatic-toybox/prismatic-toybox.bmd', () => {
     const song = fixture('prismatic-toybox');
     const parse = () => parseChartFile(resolve(song, 'prismatic-toybox.bmd'));
-
-    test('names only files that are in its folder, and uses all of them', async () => {
-      const json = await parse();
-      const files = new Set((await readdir(song)).filter((name) => extname(name) !== '.bmd'));
-
-      const sounds = Object.values(json.resources.wav).filter((value) => extname(value) === '.ogg');
-      const source = await readFile(resolve(song, 'prismatic-toybox.bmd'), 'utf8');
-      const named = new Set([
-        ...sounds,
-        ...Object.values(json.resources.bmp),
-        ...[...source.matchAll(/^#[A-Z]+ (\S+\.(?:png|ogg))\s*$/gm)].map((match) => match[1]!),
-      ]);
-      expect([...named].sort()).toEqual([...files].sort());
-    });
 
     test('mixes sound files with definitions that use every letter of a synthesizer note', async () => {
       const json = await parse();
@@ -528,6 +537,85 @@ describe('test/fixtures corpus', () => {
           expect(own.some((event) => isPlayableChannel(event.channel))).toBe(true);
         }
       }
+    });
+  });
+
+  describe('coat-check/coat-check-*.bmd', () => {
+    const parse = (mix = 'hyper') => parseChartFile(resolve(fixture('coat-check'), `coat-check-${mix}.bmd`));
+
+    test('is one song in four difficulties, each harder than the one before', async () => {
+      const charts = await Promise.all(['beginner', 'normal', 'hyper', 'another'].map(parse));
+      expect(charts.map((json) => json.metadata.difficulty)).toEqual([1, 2, 3, 4]);
+      expect(new Set(charts.map((json) => json.metadata.title))).toEqual(new Set(['Coat Check']));
+      expect(new Set(charts.map((json) => json.metadata.subtitle)).size).toBe(4);
+
+      const notes = charts.map((json) => resolveChart(resolveBMSControlFlow(json, { random: () => 0 })).notes);
+      const levels = charts.map((json) => Number(json.metadata.playLevel));
+      for (const harder of [1, 2, 3]) {
+        expect(levels[harder]).toBeGreaterThan(levels[harder - 1]!);
+        expect(notes[harder]!.length).toBeGreaterThan(notes[harder - 1]!.length);
+      }
+
+      const mostAtOnce = notes.map((list) => {
+        const chords = new Map<number, number>();
+        for (const { beat } of list) chords.set(beat, (chords.get(beat) ?? 0) + 1);
+        return Math.max(...chords.values());
+      });
+      expect(mostAtOnce.slice(0, 2)).toEqual([1, 2]);
+      // BEGINNER stays on the eighths, which the swing leaves alone.
+      expect(notes[0]!.every(({ beat }) => Number.isInteger(beat * 2))).toBe(true);
+    });
+
+    test('plays sound files and synthesizer definitions side by side', async () => {
+      const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
+      const plan = planBMDSynthesis(resolved)!;
+      expect(plan.soundFont).toBeUndefined();
+
+      const fromFile = resolved.sampleTriggers.filter((trigger) => !plan.renderByEvent.has(trigger.event));
+      expect(fromFile.every((trigger) => trigger.samplePath?.endsWith('.ogg'))).toBe(true);
+      // Both kinds sound on the keys as well as in the background.
+      const keys = resolved.sampleTriggers.filter((trigger) => trigger.channel !== '01');
+      expect(keys.some((trigger) => plan.renderByEvent.has(trigger.event))).toBe(true);
+      expect(keys.some((trigger) => !plan.renderByEvent.has(trigger.event))).toBe(true);
+      // The high strings all swell with a volume curve, and some lean into their note from a tone above.
+      const strings = plan.renders.map((render) => render.definition).filter(({ program }) => program === 48);
+      expect(strings.length).toBeGreaterThan(0);
+      expect(strings.every(({ expression }) => expression?.length === 3)).toBe(true);
+      expect(strings.some(({ pitchBend }) => pitchBend?.[0]?.[1] === 200 && pitchBend.at(-1)?.[1] === 0)).toBe(true);
+    });
+
+    test('swings: every second sixteenth of the hi-hats comes 2 ticks late', async () => {
+      const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
+      const hats = resolved.sampleTriggers.filter(
+        (trigger) => /^hat[123]\.ogg$/.test(trigger.samplePath ?? '') && Math.floor(trigger.beat / 4) === 25,
+      );
+      // Ticks from the start of the bar, 48 to a beat.
+      const ticks = [...new Set(hats.map((trigger) => Math.round((trigger.beat - 100) * 48)))].sort((a, b) => a - b);
+      expect(ticks).toEqual([0, 14, 38, 48, 62, 86, 96, 110, 134, 144, 158, 182]);
+    });
+
+    const branched = ['hyper', 'another'];
+    test.each(branched)('%s sounds the same in every branch of its last chorus, with other keys', async (mix) => {
+      const all = resolveBMSControlFlowWithDraws(await parse(mix), [], { conditionalBranches: true });
+      expect(all.bms.conditionalBlocks).toHaveLength(1);
+      const [block] = all.bms.conditionalBlocks!;
+      expect(block!.measure).toBe(49);
+      expect(block!.branches).toHaveLength(3);
+
+      // `zz` and `zy` end long notes and make no sound.
+      const branches = block!.branches.map((_, branch) =>
+        all.events.filter((event) => event.conditional?.branch === branch && !['zz', 'zy'].includes(event.value)),
+      );
+      const heard = branches.map((events) =>
+        events.map((event) => `${eventToBeat(all, event).toFixed(4)} ${event.value}`).sort(),
+      );
+      expect(heard[0]).toEqual(heard[2]);
+      expect(heard[1]).toEqual(heard[2]);
+
+      // A long combo gets the densest branch, a low gauge the lightest, and #DEFAULT lies between them.
+      const notes = branches.map((events) => events.filter((event) => isPlayableChannel(event.channel)).length);
+      expect(notes[0]).toBeGreaterThan(notes[2]!);
+      expect(notes[2]).toBeGreaterThan(notes[1]!);
     });
   });
 });
