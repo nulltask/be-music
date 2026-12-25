@@ -167,6 +167,19 @@ describe('resolveBeatorajaPlayScroll', () => {
     }
   });
 
+  it('reads the rate by chart time, as the notes scroll at it', () => {
+    for (const scrollModifier of ['OFF', 'ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
+      const scroll = resolveBeatorajaPlayScroll(chart, prepare({ scrollModifier, scrollSection: 1 }));
+      for (const beat of [1, 5, 9, 13])
+        expect(scroll.rateAtSeconds!(scroll.beatToSeconds(beat))).toBeCloseTo(scroll.scrollMapper!.rateAt!(beat), 9);
+    }
+    // The STOP at 3 seconds stands on the beat SCROLL 2 starts at.
+    const off = resolveBeatorajaPlayScroll(chart, prepare({}));
+    expect([1, 2.5, 3, 3.5, 4.5].map(off.rateAtSeconds!)).toEqual([1, 0.5, 2, 2, 2]);
+    // REMOVE leaves this chart nothing to scroll by.
+    expect(resolveBeatorajaPlayScroll(chart, prepare({ scrollModifier: 'REMOVE' })).rateAtSeconds).toBeUndefined();
+  });
+
   it('leaves #SPEED out under Visual CONSTANT, and never takes HS-FIX in', () => {
     const speed = parseBMS(['#BPM 120', '#SPEED01 2', '#SPEED02 3', '#000SP:01', '#001SP:02', '#00211:01'].join('\n'));
     const play = new PlaySession({ judgeRuleset: 'beatoraja', hsFix: 'CONSTANT' });

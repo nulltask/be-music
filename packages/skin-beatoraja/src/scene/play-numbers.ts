@@ -31,6 +31,8 @@ export interface BeatorajaPlayChartFacts {
   readonly maxBPM: number;
   /** The tempo changes in chart-time order, which the BPM at the playhead is read from. */
   readonly bpmSegments?: readonly BeatorajaBPMSegment[];
+  /** The `#SCROLL` × `#SPEED` rate the play scrolls at, at a chart time in ms; 1 throughout when absent. */
+  readonly scrollRateAt?: (timeMs: number) => number;
   /** `#PLAYLEVEL`, as a number or as written. */
   readonly playLevel?: number | string;
 }
@@ -119,24 +121,38 @@ export function beatorajaBPMAt(segments: readonly BeatorajaBPMSegment[], timeMs:
   return Number.isNaN(lastPositive) ? initial : lastPositive;
 }
 
-/** The BPM at the playhead: the header BPM before the first frame. */
-function playheadBPM(input: BeatorajaPlayNumberInput): number {
-  const { clock, chart } = input;
-  if (clock === undefined) return chart.bpm;
+/** The chart time the lane is drawn at, in ms: the clock (0 before the first frame) moved by the judge timing. */
+function playheadMs(input: BeatorajaPlayNumberInput): number {
   const offset =
     typeof input.judgeTimingMs === 'number' && Number.isFinite(input.judgeTimingMs)
       ? Math.trunc(input.judgeTimingMs)
       : 0;
-  return beatorajaBPMAt(chart.bpmSegments ?? [], clock.currentSeconds * 1000 + offset, chart.bpm);
+  return (input.clock?.currentSeconds ?? 0) * 1000 + offset;
+}
+
+/** The BPM at the playhead: the header BPM before the first frame. */
+function playheadBPM(input: BeatorajaPlayNumberInput): number {
+  const { clock, chart } = input;
+  if (clock === undefined) return chart.bpm;
+  return beatorajaBPMAt(chart.bpmSegments ?? [], playheadMs(input), chart.bpm);
 }
 
 /**
- * The white number (`LaneRenderer.getCurrentDuration`, ms): a lane of four beats at `bpm` and the hi-speed, less the
- * lane cover when `withCover`. The LIFT does not shorten it. Rounded, 0 for a hi-speed or BPM that is not positive.
+ * A white number (ms): a lane of four beats at `bpm` and the hi-speed, less the lane cover when `withCover`. The LIFT
+ * does not shorten it. Rounded, 0 for a hi-speed, BPM or scroll rate that is not positive.
  */
-function whiteDuration(input: BeatorajaPlayNumberInput, bpm: number, withCover: boolean): number {
+function whiteDuration(input: BeatorajaPlayNumberInput, bpm: number, withCover: boolean, scrollRate = 1): number {
   const sudden = withCover && input.cover?.suddenOn === true ? beatorajaLaneCover(input.cover) : 0;
-  return Math.round(resolveWhiteNumber({ laneBeats: 4, hiSpeed: input.hiSpeed, sudden, bpm }));
+  return Math.round(resolveWhiteNumber({ laneBeats: 4, hiSpeed: input.hiSpeed, sudden, bpm, scrollRate }));
+}
+
+/**
+ * The white number at the playhead (`LaneRenderer.getCurrentDuration`), the only one that follows the `#SCROLL` and
+ * `#SPEED` in effect. A zero or negative `#SCROLL` reads 0, as there. So does a `#SPEED` of 0, where beatoraja divides
+ * by it and overflows to -1.
+ */
+function currentDuration(input: BeatorajaPlayNumberInput): number {
+  return whiteDuration(input, playheadBPM(input), true, input.chart.scrollRateAt?.(playheadMs(input)) ?? 1);
 }
 
 function duration(input: BeatorajaPlayNumberInput, bpm: number, withCover: boolean, green: boolean): number {
@@ -190,8 +206,9 @@ function playLevelNumber(level: number | string | undefined): number {
  *   are over every note);
  * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated as beatoraja's `(int)` casts),
  *   the lane cover (of the lane above the LIFT, kept while it is off) and the LIFT in per mille (14, 314);
- * - the white and green numbers (312 / 313, and 1312-1327 at the main, lowest and highest BPM, with and without the
- *   lane cover) from {@link resolveWhiteNumber};
+ * - the white and green numbers from {@link resolveWhiteNumber}: 312 / 313 at the BPM, `#SCROLL` and `#SPEED` in effect,
+ *   and 1312-1327 at the current, main, lowest and highest BPM, with and without the lane cover, which leave `#SCROLL`
+ *   and `#SPEED` out as beatoraja does;
  * - the BPMs (90-92, and 160 at the playhead, held at an LR2 negative-BPM reversal), `#PLAYLEVEL` (96);
  * - the play, remaining and song time (161-164, 1163 / 1164), loading done (165);
  * - the clock (21-26), the time running (27-29) and the frame rate (20) as given;
@@ -227,9 +244,12 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
       return 0;
 
     case BEATORAJA_NUM.DURATION:
+      return currentDuration(input);
+    case BEATORAJA_NUM.DURATION_GREEN:
+      // `getCurrentDuration() * 3 / 5` on ints, which drops the fraction.
+      return Math.trunc((currentDuration(input) * 3) / 5);
     case BEATORAJA_NUM.DURATION_LANECOVER_ON:
       return duration(input, playheadBPM(input), true, false);
-    case BEATORAJA_NUM.DURATION_GREEN:
     case BEATORAJA_NUM.DURATION_GREEN_LANECOVER_ON:
       return duration(input, playheadBPM(input), true, true);
     case BEATORAJA_NUM.DURATION_LANECOVER_OFF:

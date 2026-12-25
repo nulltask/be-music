@@ -3,7 +3,12 @@
 // `#SPEED` (bmson `scroll_events` included) draws by beatoraja's `LaneRenderer` rules, so SCROLL gimmicks show up as they
 // do in beatoraja; every other chart draws by LR2's, as in the other skins — a skin is a display choice, not a ruleset.
 
-import { resolveChart, type ResolvedChart, type TempoReversalPoint } from '@be-music/chart-model';
+import {
+  createBeatAtSecondsResolverFromTimingResolver,
+  resolveChart,
+  type ResolvedChart,
+  type TempoReversalPoint,
+} from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { createScrollDistanceMapper, type ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
@@ -40,6 +45,8 @@ export interface BeatorajaPreparedScroll {
 /** What a play scrolls by, in the beats its notes are at. */
 export interface BeatorajaPlayScroll {
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
+  /** The `#SCROLL` × `#SPEED` rate at a chart time, in seconds; `undefined` when the play scrolls at 1 throughout. */
+  readonly rateAtSeconds?: ((seconds: number) => number) | undefined;
   /** Beats of the lane timelines, for the last timeline drawn past the lane top. Only a chart that scrolls has them. */
   readonly timelineBeats: Float64Array | undefined;
   /** Chart time of a beat, in seconds, for hiding bar lines whose time has come. */
@@ -66,12 +73,21 @@ export function resolveBeatorajaPlayScroll(
   const scrollMapper = mapBeatorajaScroll(resolved, options);
   return {
     scrollMapper,
+    rateAtSeconds: scrollMapper !== undefined ? createRateAtSeconds(scrollMapper, resolved) : undefined,
     timelineBeats: scrollMapper !== undefined ? collectResolvedLaneTimelineBeats(resolved) : undefined,
     beatToSeconds: resolved.timing.beatToSeconds,
     eventToBeat: resolved.beatResolver.eventToBeat,
     barLines: resolved.barLines,
     steadyBPM: play.preparedChart?.scrollModifierApplied === 'REMOVE' ? resolved.timing.bpmAtBeat(0) : undefined,
   };
+}
+
+function createRateAtSeconds(
+  mapper: ScrollDistanceMapperLike,
+  chart: Pick<ResolvedChart, 'timing'>,
+): (seconds: number) => number {
+  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(chart.timing);
+  return (seconds) => mapper.rateAt?.(beatAtSeconds(seconds)) ?? 1;
 }
 
 export interface BeatorajaScrollPlacementInput {
