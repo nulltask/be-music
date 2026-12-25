@@ -523,6 +523,17 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
     expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'notes' });
   });
 
+  test('a branch only the 2P player took leaves the play unchecked too', async () => {
+    const { replay, document } = await recordMissing(CONDITIONAL.map((line) => line.replace('>=4', '>=5')));
+    const [block] = replay.chart.conditionalBlocks!;
+    block!.secondPlayer = { branch: 1 };
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    block!.secondPlayer = {};
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
+    block!.secondPlayer = { branch: 0 };
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
+  });
+
   test('a made-up block that hides the missed notes does not verify', async () => {
     const { replay, document } = await recordMissing(['#WAV01 a.wav', '#00111:01010101']);
     expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
