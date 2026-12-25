@@ -5,7 +5,7 @@ import { localTimeTemplate } from './local-time-template.ts';
 import { publicBetaNotice } from './public-beta.ts';
 import type { Locale } from './locale.ts';
 import {
-  serviceOrigins,
+  serviceHrefs,
   SERVICE_NAMES,
   SERVICE_LABELS,
   SERVICE_COPYRIGHT,
@@ -38,11 +38,7 @@ export function publicBetaNoticeTemplate(locale: Locale | 'both'): TemplateResul
 
 /** One footer template serves both browser clients and server HTML. siteHTML is an explicit trusted boundary. */
 export function serviceFooterTemplate(input: ServiceFooterInput = {}): TemplateResult {
-  const origins = serviceOrigins(input.hostname ?? '');
-  for (const name of SERVICE_NAMES) {
-    const origin = input.origins?.[name];
-    if (origin !== undefined && origin !== '') origins[name] = origin;
-  }
+  const hrefs = serviceHrefs(input);
   const columns = input.layout === 'columns';
   const baseClass = columns ? SERVICE_FOOTER_COLUMNS_CLASS : SERVICE_FOOTER_CLASS;
   const footerClass = input.className ? `${baseClass} ${input.className}` : baseClass;
@@ -53,7 +49,7 @@ export function serviceFooterTemplate(input: ServiceFooterInput = {}): TemplateR
     ${SERVICE_NAMES.map((name) =>
       name === input.current
         ? html`<span aria-current="page">${SERVICE_LABELS[name]}</span>`
-        : html`<a class=${SERVICE_FOOTER_LINK_CLASS} data-service=${name} href=${origins[name]}
+        : html`<a class=${SERVICE_FOOTER_LINK_CLASS} data-service=${name} href=${hrefs[name]}
             >${SERVICE_LABELS[name]}</a
           >`,
     )}

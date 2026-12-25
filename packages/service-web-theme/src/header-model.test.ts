@@ -55,6 +55,7 @@ test('puts the service links before Account settings, then Sign out', () => {
     account: { handle: 'alice', displayName: 'Alice', anonymous: false },
     accountMenu: {
       links: [
+        { kind: 'dashboard', label: 'Dashboard', href: '/dashboard' },
         { kind: 'registrations', label: 'Your registrations', href: '/studio/tracks' },
         { kind: 'player', label: 'Your page', href: 'https://scoreboard.example/players/alice', newTab: true },
       ],
@@ -62,11 +63,13 @@ test('puts the service links before Account settings, then Sign out', () => {
     },
   });
   expect(view.account.menu.links.map((link) => [link.key, link.href, link.newTab])).toEqual([
+    ['dashboard', '/dashboard', false],
     ['registrations', '/studio/tracks', false],
     ['player', 'https://scoreboard.example/players/alice', true],
     ['account-settings', '/account', false],
   ]);
-  expect(view.account.menu.links[0]?.iconHTML).toContain('lucide-folder-open');
+  expect(view.account.menu.links[0]?.iconHTML).toContain('lucide-layout-dashboard');
+  expect(view.account.menu.links[1]?.iconHTML).toContain('lucide-folder-open');
   expect(view.account.menu.signOut).toMatchObject({ label: 'Sign out', formAction: '/sign-out' });
   expect(view.account.menu.signOut?.iconHTML).toContain('lucide-log-out');
   const button = resolveServiceHeader({ ...base, accountMenu: { signOut: { button: true } } }).account.menu.signOut;
