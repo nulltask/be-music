@@ -1,4 +1,4 @@
-import { RECENT_DATABASE, recentDatabase, visibleLibraryKey } from './library-owner.ts';
+import { RECENT_DATABASE, recentDatabase, unscopedLibraryKey, visibleLibraryKey } from './library-owner.ts';
 // What the player keeps in this browser, read for the local data viewer: its `localStorage` keys, its IndexedDB
 // databases and the browser's storage estimate. Reading never writes: databases are opened at their current version and
 // only the ones the browser lists are opened, so the viewer creates nothing.
@@ -139,9 +139,9 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-/** What a `localStorage` key holds, for the player's own keys. */
+/** What a `localStorage` key holds, for the player's own keys, whether kept for the browser or for the library's owner. */
 export function describeLocalStorageKey(key: string): string | undefined {
-  return LOCAL_STORAGE_KEYS[key];
+  return LOCAL_STORAGE_KEYS[unscopedLibraryKey(key)];
 }
 
 /** Every `localStorage` entry: the player's own (`be-music.`) first, each group by key. */
