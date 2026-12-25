@@ -1,5 +1,9 @@
 import { expect, test, type Player } from './support.ts';
 
+/**
+ * The bright pixels where the caption goes: the lower half of the BGA frame, right of the lanes on every skin here
+ * (Native and Plain's monitor, and the fixture skins' 256 px BGA).
+ */
 async function textPixels(player: Player): Promise<number> {
   return player.page.evaluate(
     async (base64) => {
@@ -13,9 +17,9 @@ async function textPixels(player: Player): Promise<number> {
       context.drawImage(image, 0, 0);
       const data = context.getImageData(0, 0, image.width, image.height).data;
       let count = 0;
-      for (let y = 0; y < image.height * 0.35; y++)
-        for (let x = image.width * 0.1; x < image.width * 0.9; x++) {
-          const offset = (y * image.width + Math.floor(x)) * 4;
+      for (let y = Math.floor(image.height * 0.5); y < image.height * 0.75; y++)
+        for (let x = Math.floor(image.width * 0.5); x < image.width * 0.95; x++) {
+          const offset = (y * image.width + x) * 4;
           // Bright, not pure white: Linux renders the thin text with fewer fully white pixels (#792).
           if (data[offset]! > 160 && data[offset + 1]! > 160 && data[offset + 2]! > 160) count++;
         }
