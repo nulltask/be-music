@@ -3,9 +3,13 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
 import { makeChartWith } from '../../../player-scene-model/src/test-support/library.ts';
 import { fallbackPreviewKey, previewFileKey } from './preview-continue.ts';
+import { resolvePreviewSounds } from './preview-voices.ts';
 
 /** A chart in `track/` of a BGM hit and a keysound on `lane` (`#WAV01` `bgm`, `#WAV02` `key`). */
-function entry(id: string, options: { lane?: string; key?: string; keyAt?: [number, number]; volWAV?: number } = {}) {
+function entry(
+  id: string,
+  options: { lane?: string; key?: string; keyAt?: [number, number]; wavCmds?: string[]; bgmVolume?: string } = {},
+) {
   const chartEntry = makeChartWith(id, 'track', { chartPath: `track/${id}.bms` }, { sourceId: 'src' });
   const chart = createEmptyJSON('bms');
   chart.metadata.bpm = 120;
@@ -15,14 +19,16 @@ function entry(id: string, options: { lane?: string; key?: string; keyAt?: [numb
     { measure: 0, channel: options.lane ?? '11', position: options.keyAt ?? [1, 2], value: '02' },
   ];
   chart.resources.wav = { '01': 'bgm.ogg', '02': options.key ?? 'key.wav' };
-  if (options.volWAV !== undefined) chart.bms.volWAV = options.volWAV;
+  if (options.wavCmds !== undefined) chart.bms.wavCmds = options.wavCmds;
+  if (options.bgmVolume !== undefined)
+    chart.events.unshift({ measure: 0, channel: '97', position: [0, 1], value: options.bgmVolume });
   chartEntry.chart = chart;
   return chartEntry;
 }
 
 function keyOf(chartEntry: ReturnType<typeof entry>, level = 1): string | undefined {
-  const chart = chartEntry.chart;
-  return fallbackPreviewKey(chartEntry, resolveChart(chart).sampleTriggers, chart.resources.wav ?? {}, level);
+  const resolved = resolveChart(chartEntry.chart);
+  return fallbackPreviewKey(chartEntry, resolved.sampleTriggers, resolvePreviewSounds(resolved), level);
 }
 
 describe('fallbackPreviewKey', () => {
@@ -38,8 +44,19 @@ describe('fallbackPreviewKey', () => {
     expect(keyOf(entry('hyper'), 0.5)).not.toBe(base);
   });
 
+  it('differs for the same sound at another pitch, length or volume', () => {
+    const base = keyOf(entry('normal'));
+    const pitched = keyOf(entry('hyper', { wavCmds: ['00 02 72'] }));
+    expect(pitched).not.toBe(base);
+    expect(keyOf(entry('another', { wavCmds: ['00 02 72'] }))).toBe(pitched);
+    expect(keyOf(entry('hyper', { wavCmds: ['02 02 100'] }))).not.toBe(base);
+    expect(keyOf(entry('hyper', { wavCmds: ['01 02 50'] }))).not.toBe(base);
+    expect(keyOf(entry('hyper', { bgmVolume: '80' }))).not.toBe(base);
+  });
+
   it('has no key without a trigger', () => {
-    expect(fallbackPreviewKey(entry('a'), [], {}, 1)).toBeUndefined();
+    const chartEntry = entry('a');
+    expect(fallbackPreviewKey(chartEntry, [], resolvePreviewSounds(resolveChart(chartEntry.chart)), 1)).toBeUndefined();
   });
 });
 
