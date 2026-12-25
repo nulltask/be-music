@@ -123,7 +123,10 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
   const kept = SELECT_CHART_FACTS.get(chartEntry);
   let facts = kept?.chart === chartEntry.chart ? kept.facts : undefined;
   if (facts === undefined) {
+    // The images are the chart's own: the select, decide and play screens all load them from its entry.
     const meta = chartEntry.chart.metadata;
+    const listed = resolveListedChart(chartEntry.chart);
+    const { rank, total } = listed.metadata;
     const difficulty = resolveLibraryChartDifficultyValue(chartEntry);
     let traits: BeatorajaChartTraits | undefined;
     const playVariant = safeResolveChartVariant(chartEntry);
@@ -146,9 +149,9 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
         return traits;
       },
       ...(difficulty !== undefined ? { difficulty } : {}),
-      ...(meta.rank !== undefined ? { judgeRank: meta.rank } : {}),
-      ...(typeof meta.total === 'number' ? { total: meta.total } : {}),
-      lnMode: resolveChartLongNoteMode(chartEntry.chart),
+      ...(rank !== undefined ? { judgeRank: rank } : {}),
+      ...(typeof total === 'number' ? { total } : {}),
+      lnMode: resolveChartLongNoteMode(listed),
       get subartist(): string {
         return extractChartSubartist(chartEntry.chart);
       },

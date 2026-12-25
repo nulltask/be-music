@@ -282,7 +282,7 @@ export function createCourseChartRecord(
     // The chart's own `#DIFFICULTY`, else the one estimated from its names, as beatoraja's song database fills it.
     difficulty: resolveLibraryChartDifficultyValue(chartEntry) ?? 0,
     notes: chartEntry.totalNotes,
-    judge: Math.trunc(chart.metadata.rank ?? 0) || 0,
+    judge: Math.trunc(resolveListedChart(chart).metadata.rank ?? 0) || 0,
     ...(hashes.md5 !== undefined ? { md5: hashes.md5.toLowerCase() } : {}),
     ...(hashes.sha256 !== undefined ? { sha256: hashes.sha256.toLowerCase() } : {}),
     ...(chartEntry.subtitle !== undefined ? { subtitle: chartEntry.subtitle } : {}),

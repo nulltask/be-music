@@ -130,17 +130,17 @@ describe('random courses', () => {
 
   test('createCourseChartRecord reads the #DEFAULT branches of #CONDITIONAL blocks', () => {
     const header = '#BPM 240\n#LNTYPE 1\n#STOP01 48\n#00111:01010101';
-    const lines = '#00218:0101\n#00303:78\n#00309:01\n#00451:01000001';
+    const lines = '#RANK 3\n#TOTAL 500\n#00218:0101\n#00303:78\n#00309:01\n#00451:01000001';
     const read = (text: string) => {
-      const { mode, minbpm, maxbpm, length, feature, information } = createCourseChartRecord({
+      const { judge, mode, minbpm, maxbpm, length, feature, information } = createCourseChartRecord({
         ...chartEntry('d', 'Default'),
         chart: parseChart(text, 'bms'),
       });
-      return { mode, minbpm, maxbpm, length, feature, information };
+      return { judge, mode, minbpm, maxbpm, length, feature, information };
     };
     const record = read(`${header}\n#CONDITIONAL 2\n#DEFAULT\n${lines}\n#ENDCONDITIONAL`);
     expect(record).toEqual(read(`${header}\n${lines}`));
-    expect(record).toMatchObject({ mode: 7, minbpm: 120, information: { n: 6, ln: 1 } });
+    expect(record).toMatchObject({ judge: 3, mode: 7, minbpm: 120, information: { n: 6, ln: 1, total: 500 } });
   });
 
   test('createCourseChartRecord maps a song and its chart onto the filter columns', () => {
