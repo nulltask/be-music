@@ -537,7 +537,7 @@ export async function prepareSessionChart(
       ]) {
         for (const note of notes) {
           // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
-          const headJudged = index !== undefined && !('mine' in note) && conditional.earlyHeads?.has(note) === true;
+          const headJudged = index !== undefined && conditional.earlyHeads?.has(note) === true;
           const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
           if (beat >= from && !headJudged) {
             note.beat = beat;

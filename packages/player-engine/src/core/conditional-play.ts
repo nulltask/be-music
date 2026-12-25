@@ -35,8 +35,12 @@ export interface ConditionalPlay {
   readonly auto: boolean;
   /** The note count `RATE` is measured against: the chart's notes with its `#DEFAULT` branches. */
   readonly noteCount: number;
-  /** Effective layout for heads judged before their block switched. */
-  earlyHeads?: Map<TimedPlayableNote, 'keep' | 'omit'>;
+  /**
+   * The notes judged before a block at or before them switched. A branch's tempo leaves them where they were judged
+   * (`hold`); a `#DEFAULT` one also stays in the layout of the branch taken (`keep`), in place of that branch's note
+   * there (`omit`).
+   */
+  earlyHeads?: Map<TimedPlayableNote | TimedLandmineNote, 'hold' | 'keep' | 'omit'>;
   /**
    * The branch each block took, by block, filled in as the play evaluates them. A replay gives them instead
    * ({@link forcedSelections}).
@@ -232,18 +236,22 @@ function switchConditionalBlock(
   // A press inside the early window can precede the switch. Keep its original tail too.
   const occupied = new Set<string>();
   const slot = (note: TimedPlayableNote) => note.channel + '/' + note.beat;
+  const judgedEarly = (note: TimedPlayableNote | TimedLandmineNote): boolean =>
+    note.seconds >= block.seconds && note.judged && !note.conditionalHidden;
   for (const note of notes.scorableNotes) {
+    if (!judgedEarly(note)) continue;
     const tag = note.event.conditional;
-    if (
-      tag?.block !== blockIndex ||
-      tag.branch !== block.defaultBranch ||
-      note.seconds < block.seconds ||
-      !note.judged ||
-      note.conditionalHidden
-    )
-      continue;
-    occupied.add(slot(note));
-    (conditional.earlyHeads ??= new Map()).set(note, 'keep');
+    if (tag?.block === blockIndex && tag.branch === block.defaultBranch) {
+      occupied.add(slot(note));
+      (conditional.earlyHeads ??= new Map()).set(note, 'keep');
+    } else if (conditional.earlyHeads?.has(note) !== true) {
+      (conditional.earlyHeads ??= new Map()).set(note, 'hold');
+    }
+  }
+  for (const note of notes.landmineNotes) {
+    if (judgedEarly(note) && note.event.conditional?.block !== blockIndex) {
+      (conditional.earlyHeads ??= new Map()).set(note, 'hold');
+    }
   }
   for (const note of notes.scorableNotes) {
     if (conditional.earlyHeads?.has(note)) continue;

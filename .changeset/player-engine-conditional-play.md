@@ -33,3 +33,5 @@ Set `chartCompatibility: 'kaleidbeat-1.0.4'` on `resolvePlayChart` to follow Kal
 BGA transitions no longer flash the previous image when a frame clock rounds down immediately after a cue.
 
 With the KaleidBeat 1.0.4 profile, channel 26 stays on the second side unless `#PLAYER 3` and the lane arrangement qualify it as a pedal.
+
+Set off the mines a branch brings sooner than the default tempo had them. Record a shared note hit early, before a branch that changes the tempo, at the time it was hit, so re-judging the replay hits it too.
