@@ -546,6 +546,13 @@ export interface ReplayRulesetResult {
    * and in older results: the counts decide.
    */
   fullCombo?: boolean;
+  /**
+   * How many judgments the play had to make, on a chart with `#CONDITIONAL` blocks: `noteCount`, which counts the
+   * `#DEFAULT` branches, with the notes of the branches taken in their place (a block never evaluated counts as its
+   * `#DEFAULT` branch). BP and an LR2 course's clear count the unjudged notes against it. Absent otherwise, and in older
+   * results.
+   */
+  playedNoteCount?: number;
   maxCombo: number;
   /** LR2 mine hits included in judge.poor, excluded from the judged-note count. */
   minePoor?: number;

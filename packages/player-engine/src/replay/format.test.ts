@@ -149,6 +149,18 @@ describe('replay format', () => {
     expect(parseReplay(serializeReplay(makeReplay())).results!.native).not.toHaveProperty('fullCombo');
   });
 
+  test('preserves playedNoteCount, leaves an older result without it, and rejects anything but a count', () => {
+    const replay = makeReplay();
+    replay.results!.native!.playedNoteCount = 7;
+    expect(parseReplay(serializeReplay(replay)).results!.native!.playedNoteCount).toBe(7);
+    for (const invalid of [-1, 1.5, '7', null]) {
+      const value = JSON.parse(serializeReplay(replay));
+      value.results.native.playedNoteCount = invalid;
+      expect(() => parseReplay(value)).toThrow(/playedNoteCount: expected a non-negative integer/);
+    }
+    expect(parseReplay(serializeReplay(makeReplay())).results!.native).not.toHaveProperty('playedNoteCount');
+  });
+
   test('serializeReplay → parseReplay round-trips every field', () => {
     const replay = makeReplay();
     expect(parseReplay(serializeReplay(replay))).toEqual(replay);

@@ -845,6 +845,7 @@ function buildNativeResult(
   };
   if (summary.minePoor !== undefined) result.minePoor = summary.minePoor;
   if (summary.fullCombo !== undefined) result.fullCombo = summary.fullCombo;
+  if (summary.playedNoteCount !== undefined) result.playedNoteCount = summary.playedNoteCount;
 
   if (summary.gauge?.failedMidPlay === true) {
     result.gauge.failedMidPlay = true;
