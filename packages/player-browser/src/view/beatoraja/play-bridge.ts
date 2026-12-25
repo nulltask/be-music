@@ -152,6 +152,8 @@ export interface BeatorajaPlayBridgeOptions {
 /** The engine's summary as the skin reads it: the counts, the scores and the gauge. */
 export interface BeatorajaPlaySummaryInput extends BeatorajaScoreInput {
   readonly gauge?: BeatorajaGaugeInput;
+  /** The engine's own full-combo verdict, where it gives one (`PlayerSummary.fullCombo`). */
+  readonly fullCombo?: boolean;
 }
 
 /** Where the engine is: its latest frame's chart time and beat, the chart's length, and its summary. */
@@ -806,8 +808,10 @@ export class BeatorajaPlayBridge {
       combo,
       ...(event.deltaMs !== undefined ? { deltaMs: event.deltaMs } : {}),
     };
+    const fullCombo = this.engine?.summary.fullCombo;
     const effect = resolveBeatorajaJudgeEffect(judge, placement, this.engine?.summary.total ?? 0, {
       bombs: !this.chartPlayfield.hideBombs,
+      ...(fullCombo !== undefined ? { fullCombo } : {}),
     });
     const plate = placement?.plate ?? 1;
     const plateOps = this.plates[plate];

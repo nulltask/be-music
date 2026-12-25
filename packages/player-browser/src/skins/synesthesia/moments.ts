@@ -71,6 +71,7 @@ export function drawSynesthesiaMoments(
     totalNotes: runtime.totalNotes ?? 0,
     bad: runtime.bad ?? 0,
     poor: runtime.poor ?? 0,
+    ...(runtime.fullCombo !== undefined ? { fullCombo: runtime.fullCombo } : {}),
   });
   const effects = effectProfile(runtime.effects);
   if (!effects.enabled) return;

@@ -303,6 +303,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     fast: ctx.play.fastCount,
     slow: ctx.play.slowCount,
     totalNotes: total,
+    fullCombo: ctx.play.score.fullCombo,
     // While assets load the count-in waits: the skin shows NOW LOADING instead.
     chartMs: ctx.play.assetsLoading ? undefined : ctx.play.resolveChartMs(),
     loading: ctx.play.assetsLoading,
