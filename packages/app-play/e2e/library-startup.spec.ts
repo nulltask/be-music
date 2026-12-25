@@ -234,6 +234,11 @@ test('shows the cached library first and suspends refreshes during gameplay', as
     }
   });
   await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
+  // Only gameplay may end the held requests. The player gives an index 15 seconds and then keeps the cached one, which
+  // completes the refresh, and a CI runner can take longer than that to start playing.
+  await page.addInitScript(() => {
+    AbortSignal.timeout = () => new AbortController().signal;
+  });
   await player.open({
     'be-music.bemuse-server-urls': JSON.stringify(servers.map((url) => `${url}/index.json`)),
     'be-music.course-table-urls': JSON.stringify([table]),
