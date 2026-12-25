@@ -143,6 +143,14 @@ describe('chartCopiesItself', () => {
   });
 });
 
+it('reads the pedal of a #DEFAULT branch, as the song list shows the chart', () => {
+  const body = (pedal: string) =>
+    parseBMS(`#BPM 120\n#CONDITIONAL 1\n#WHEN COMBO>=9\n#DEFAULT\n${pedal}\n#ENDCONDITIONAL\n#00111:01\n#00118:01`);
+  expect(chartBestRecordKey({ chart: body('#00119:01'), chartPath: 'song.bms' }, 'abc')).toBe('v1:7:sha256:abc');
+  expect(chartBestRecordKey({ chart: body('#00126:01'), chartPath: 'song.bms' }, 'abc')).toBe('v1:fp26:sha256:abc');
+  expect(chartBestRecordKey({ chart: body('#00117:01'), chartPath: 'FP/song.bms' }, 'abc')).toBe('v1:fp17:sha256:abc');
+});
+
 it('isolates pedal records by interpretation and keeps legacy scores readable', () => {
   const chart = parseBMS('#BPM 120\n#00111:01\n#00217:01');
   const pedal = chartBestRecordKey({ chart, chartPath: 'FP/song.bms' }, 'abc');

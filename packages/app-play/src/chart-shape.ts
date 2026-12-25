@@ -5,7 +5,7 @@ import {
   type BeatorajaThemeBundle,
 } from '@be-music/player-browser/skin';
 import { detectFootPedal } from '@be-music/chart-model';
-import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
+import { resolveLibraryChartPlayVariant, resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
 
 /**
  * Maps a song's parsed chart variant onto the `{ keys, isDouble, isPMS }` shape `pickBeatorajaPlayableVariant`
@@ -32,8 +32,9 @@ export function chartShapeFor(chartEntry: LibraryChart): {
             : variant === '5'
               ? 5
               : 9;
+  const pedal = detectFootPedal(resolveListedChart(chartEntry.chart), variant, chartEntry.chartPath);
   return {
-    ...(detectFootPedal(chartEntry.chart, variant, chartEntry.chartPath) ? { footPedal: true } : {}),
+    ...(pedal ? { footPedal: true } : {}),
     keys,
     isDouble: variant === '14' || variant === '10' || variant === '48',
     isPMS: variant === '9',
