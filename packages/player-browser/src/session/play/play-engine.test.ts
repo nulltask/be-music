@@ -449,6 +449,25 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(getResultData(play.ctx)!.maxCombo).toBe(4);
   });
 
+  test("a two-player play's result takes each player's full combo from that player's own verdict", () => {
+    const play = createPlay({ total: 4, judgeRuleset: 'beatoraja' });
+    const second = { score: createEmptyScore(4), playState: createPlayState({ totalSeconds: CHART_SECONDS }) };
+    play.ctx.secondPlayer = second;
+    // Both players hit every note; the 2P player's empty POOR after the first broke that player's combo alone.
+    applyFinalSummary(play.ctx, {
+      ...summary({ perfect: 4, exScore: 8, combo: 4, maxCombo: 4 }, 100),
+      secondPlayer: summary({ perfect: 4, exScore: 8, emptyPoor: 1, combo: 3, maxCombo: 3, fullCombo: false }, 98),
+    });
+    const result = getResultData(play.ctx)!;
+    expect(result).toMatchObject({ lamp: 'MAX', maxCombo: 4 });
+    expect(result.score).not.toHaveProperty('fullCombo');
+    expect(result.secondPlayer).toMatchObject({
+      lamp: 'NORMAL',
+      maxCombo: 3,
+      score: { emptyPoor: 1, fullCombo: false },
+    });
+  });
+
   test('a play that broke its combo keeps the longest combo it reached', () => {
     const play = createPlay({ total: 4 });
     play.step(1, {}, [{ judge: 'PERFECT', combo: 1 }]);
