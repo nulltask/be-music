@@ -1,5 +1,6 @@
 import { CanvasTextMetrics, Container, TextStyle } from 'pixi.js';
 import { describe, expect, it, test, vi } from 'vite-plus/test';
+import { noteFontArrival } from './font-arrival.ts';
 import {
   addHUDText,
   measureHUDNumber,
@@ -19,6 +20,34 @@ describe('rememberStyle', () => {
     expect(cache.size).toBe(512);
     expect(cache.has('first')).toBe(false);
     expect(cache.has('overflow')).toBe(true);
+  });
+});
+
+describe('web fonts that arrive late', () => {
+  it('give the texts they can change a new style and leave the others theirs', () => {
+    const layer = new Container();
+    const options = { size: 12, fontFamily: 'Orbitron, M PLUS 1p, sans-serif' };
+    const label = (): TextStyle => addHUDText(layer, 'PLAYER', 0, 0, options).style;
+    const title = (): TextStyle => addHUDText(layer, '曲名', 0, 0, options).style;
+    const [earlyLabel, earlyTitle] = [label(), title()];
+    expect(label()).toBe(earlyLabel);
+    noteFontArrival([{ unicodeRange: 'U+66F2, U+540D' }]);
+    expect(label()).toBe(earlyLabel);
+    expect(title()).not.toBe(earlyTitle);
+    noteFontArrival([{ unicodeRange: 'U+0-FF' }]);
+    expect(label()).not.toBe(earlyLabel);
+  });
+
+  it('has a number measured again', () => {
+    const measure = vi.spyOn(CanvasTextMetrics, 'measureText');
+    const width = (value: number) => ({ width: value }) as CanvasTextMetrics;
+    measure.mockReturnValue(width(10));
+    expect(measureHUDNumber('88', { size: 37 })).toBe(20);
+    measure.mockReturnValue(width(14));
+    expect(measureHUDNumber('88', { size: 37 })).toBe(20);
+    noteFontArrival([{ unicodeRange: 'U+0-FF' }]);
+    expect(measureHUDNumber('88', { size: 37 })).toBe(28);
+    measure.mockRestore();
   });
 });
 

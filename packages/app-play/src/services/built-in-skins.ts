@@ -28,6 +28,11 @@ export function loadSkinFonts(skin: BeMusicSkin): void {
  */
 const DEFAULT_UI_FONT_LOADS: readonly string[] = [...new Set(BE_MUSIC_SKINS.skins.flatMap((skin) => skin.fontLoads))];
 
+/**
+ * Waits for {@link DEFAULT_UI_FONT_LOADS}, but no longer than 1.5 s, so a slow network does not hold the player back. A face
+ * that comes later, and the Japanese slices the browser fetches as characters need them, are drawn in when they arrive
+ * (`font-arrival.ts` in player-browser).
+ */
 export async function waitForDefaultUIFonts(): Promise<void> {
   if (!('fonts' in document)) return;
   try {
@@ -38,6 +43,6 @@ export async function waitForDefaultUIFonts(): Promise<void> {
       }),
     ]);
   } catch {
-    // The stylesheet uses font-display=swap, so the app can still start with browser fallbacks if Google Fonts is blocked.
+    // A font file that cannot be fetched leaves its text in the browser's fallback face; the player still starts.
   }
 }
