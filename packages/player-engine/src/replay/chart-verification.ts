@@ -13,7 +13,10 @@ export type ReplayChartUncheckedReason =
   | 'nonstop'
   /** The chart's own NOTES option (COPY and the like) builds another layout than the document's. */
   | 'chart-notes-option'
-  /** A negative BPM or STOP: the engine's LR2 timing for these is not reproduced from a document. */
+  /**
+   * A negative BPM or STOP: the engine's LR2 timing for these is not reproduced from a document. Also a reversal in a
+   * `#CONDITIONAL` branch that the document's reversal paths leave out or do not decide.
+   */
   | 'timing';
 
 /** What a replay's chart disagrees with its play document on. */
@@ -78,9 +81,14 @@ export function verifyReplayChart(
     if (error instanceof DocumentError) return mismatch('document', error.message);
     throw error;
   }
+  let reversalUnchecked = false;
   if (document.conditionalReversals) {
-    const error = checkConditionalReversal(replay, document.conditionalReversals);
-    if (error) return error;
+    const result = checkConditionalReversal(replay, document.conditionalReversals);
+    if (result?.status === 'mismatch') return result;
+    reversalUnchecked = result !== undefined;
+  } else {
+    // A document that leaves out the table of a `#CONDITIONAL` chart cannot tell which branch leads to a reversal.
+    reversalUnchecked = recordsReversal(replay) && leavesDefaultBranches(chart);
   }
   if (
     document.bpm <= 0 ||
@@ -105,9 +113,10 @@ export function verifyReplayChart(
   return (
     checkJudgeRank(chart, document, timing) ??
     checkTotal(chart, document) ??
-    (document.conditionalReversals ? undefined : checkReversal(replay)) ??
+    (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
     checkNotes(defaultReplay, document, timing) ??
-    checkMines(defaultReplay, document, timing) ?? { status: 'verified' }
+    checkMines(defaultReplay, document, timing) ??
+    (reversalUnchecked ? { status: 'unchecked', reason: 'timing' } : { status: 'verified' })
   );
 }
 
@@ -494,26 +503,43 @@ function checkTotal(chart: ReplayChart, document: PlayDocument): ReplayChartVeri
   return equal ? undefined : mismatch('total', `replay ${chart.total}, document ${document.total?.value ?? 'none'}`);
 }
 
+/**
+ * Checks the recorded reversal against the paths of the document that take the branches the play took. A block the play
+ * never reached was still on its default. Where no path has that default (a block inside a branch another choice opened),
+ * the paths bind the reversal only if it precedes the block: `unchecked` otherwise.
+ */
 function checkConditionalReversal(
   { chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
   paths: NonNullable<PlayDocument['conditionalReversals']>,
 ): ReplayChartVerification | undefined {
   const choices = chart.conditionalBlocks;
-  const matching = paths.filter(
+  const taken = paths.filter(
     (path) =>
       (!choices || choices.length === path.blocks.length) &&
       path.blocks.every((block, i) => {
         const choice = choices?.[i];
         if (!choice) return block.branch === block.defaultBranch;
         return (
-          block.timeUs === choice.timeUs &&
           block.defaultBranch === choice.defaultBranch &&
-          block.branch === (choice.branch ?? choice.defaultBranch)
+          (choice.branch === undefined || (block.branch === choice.branch && block.timeUs === choice.timeUs))
         );
       }),
   );
-  if (matching.length !== 1) return mismatch('reversal', 'no unique timing path for the recorded branches');
-  const expected = matching[0]!.reversalTimeUs;
+  if (taken.length === 0) return mismatch('reversal', 'no timing path for the recorded branches');
+  const onDefaults = taken.filter((path) =>
+    path.blocks.every((block, i) => choices?.[i]?.branch !== undefined || block.branch === block.defaultBranch),
+  );
+  if (onDefaults.length > 1) return mismatch('reversal', 'no unique timing path for the recorded branches');
+  const [path] = onDefaults.length === 1 ? onDefaults : taken;
+  const expected = path!.reversalTimeUs;
+  if (onDefaults.length === 0) {
+    const bound = taken.every(
+      ({ blocks, reversalTimeUs }) =>
+        reversalTimeUs === expected &&
+        blocks.every(({ timeUs }, i) => choices![i]!.branch !== undefined || timeUs >= (reversalTimeUs ?? Infinity)),
+    );
+    if (!bound) return recordsReversal({ chart, play }) ? { status: 'unchecked', reason: 'timing' } : undefined;
+  }
   if (expected === null) return checkReversal({ chart, play });
   if (chart.reversalTimeUs !== expected) return mismatch('reversal', 'the selected path has a different reversal');
   if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < expected)
@@ -525,13 +551,23 @@ function checkConditionalReversal(
 
 /** A chart without a negative BPM has no LR2 reversal, which would stop the judging where it stands. */
 function checkReversal(replay: Pick<BeMusicReplay, 'chart' | 'play'>): ReplayChartVerification | undefined {
-  const { chart, play } = replay;
-  return chart.reversalTimeUs !== undefined ||
+  return recordsReversal(replay) ? mismatch('reversal', 'a reversal on a chart without a negative BPM') : undefined;
+}
+
+function recordsReversal({ chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>): boolean {
+  return (
+    chart.reversalTimeUs !== undefined ||
     chart.reversalActivationUs !== undefined ||
     play.exitedReversal === true ||
     play.completedAtReversal === true
-    ? mismatch('reversal', 'a reversal on a chart without a negative BPM')
-    : undefined;
+  );
+}
+
+/** Whether the play took a branch other than the default of a `#CONDITIONAL` block. */
+function leavesDefaultBranches(chart: ReplayChart): boolean {
+  return (
+    chart.conditionalBlocks?.some(({ branch, defaultBranch }) => (branch ?? defaultBranch) !== defaultBranch) === true
+  );
 }
 
 function sourceLane(note: ReplayNote): string {

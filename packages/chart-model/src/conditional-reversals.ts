@@ -84,11 +84,18 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
     };
     const timing = createTimingResolver(active);
     const beats = createBeatResolver(active);
+    const times: number[] = [];
+    for (const [index, { measure, parent }] of blocks.entries())
+      times[index] =
+        parent && choices[parent.block] !== parent.branch
+          ? // The choice that left a block's branch closes the block with it, at its own time.
+            times[parent.block]!
+          : Math.round(timing.beatToSeconds(beats.measureToBeat(Math.floor(measure), measure % 1)) * 1e6);
     rows.push({
-      blocks: blocks.map(({ measure }, index) => ({
+      blocks: blocks.map((_, index) => ({
         branch: choices[index]!,
         defaultBranch: baseline[index]!,
-        timeUs: Math.round(timing.beatToSeconds(beats.measureToBeat(Math.floor(measure), measure % 1)) * 1e6),
+        timeUs: times[index]!,
       })),
       reversalTimeUs: timing.reversal ? Math.round(timing.reversal.seconds * 1e6) : null,
     });
