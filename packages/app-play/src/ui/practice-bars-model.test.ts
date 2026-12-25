@@ -1,7 +1,9 @@
+import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, it } from 'vite-plus/test';
 import type { ChartScoreBar } from '@be-music/player-ui';
 import {
   describePracticeBars,
+  layoutPracticeScore,
   PracticeBarsMemory,
   practiceBarWindow,
   shouldPreviewPickedBar,
@@ -30,6 +32,47 @@ function bar(index: number, measure: number, startMs: number, endMs: number): Ch
 }
 
 const LAYOUT = { bars: [bar(0, 0, 0, 2000), bar(1, 1, 2000, 4000), bar(2, 3, 4000, 7500)] };
+
+describe('layoutPracticeScore', () => {
+  it('leaves an empty first bar out, and is undefined for a chart that does not resolve', () => {
+    const layout = layoutPracticeScore(parseChart('#BPM 120\n#00111:01', 'bms'));
+    expect(layout?.bars.map((laidOut) => laidOut.measure)).toEqual([1]);
+    expect(layoutPracticeScore(undefined as never)).toBeUndefined();
+  });
+
+  it('shows the #DEFAULT branches of #CONDITIONAL blocks, their notes, lanes and times', () => {
+    const chart = parseChart(
+      [
+        '#BPM 120',
+        '#00111:01',
+        '#CONDITIONAL 2',
+        '#WHEN MISS>=1',
+        '#00211:01010101',
+        '#DEFAULT',
+        '#00203:F0',
+        '#00218:0101',
+        '#00311:01',
+        '#ENDCONDITIONAL',
+      ].join('\n'),
+      'bms',
+    );
+    const layout = layoutPracticeScore(chart)!;
+    expect(layout.bars.map(({ measure, noteCount, startMs, endMs }) => [measure, noteCount, startMs, endMs])).toEqual([
+      [1, 1, 2000, 4000],
+      [2, 2, 4000, 5000],
+      [3, 1, 5000, 6000],
+    ]);
+    expect(layout.lanes.map((lane) => lane.channel)).toContain('18');
+  });
+
+  it('leaves out what a #RANDOM draw decides', () => {
+    const chart = parseChart(
+      '#00111:01\n#RANDOM 2\n#IF 1\n#CONDITIONAL 2\n#DEFAULT\n#00211:01\n#ENDCONDITIONAL\n#ENDIF\n#ENDRANDOM',
+      'bms',
+    );
+    expect(layoutPracticeScore(chart)?.bars.map((laidOut) => laidOut.measure)).toEqual([1]);
+  });
+});
 
 describe('practiceBarWindow', () => {
   it('sounds the bar from its line to the next one, in seconds', () => {
