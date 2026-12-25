@@ -40,7 +40,7 @@ flowchart TD
 
 1 回のプレイでの `#RANDOM` / `#SETRANDOM` / `#SWITCH` / `#SETSWITCH` の結果は、`RandomDraws` という値で表します。ファイル順に、行ごとに 1 項目を持ちます。ホストは `drawRandomOutcomes`（`@be-music/chart-model`）で 1 回だけ引き、`resolveBMSControlFlowWithDraws`（`@be-music/chart-parser`）で譜面を解決します。`resolvePlayChart`（`@be-music/player-engine`）を使えば両方を一度に行えます。そのうえで、同じ譜面と draws を、シーン、エンジン、リザルト画面、リプレイなど、そのプレイのすべての利用者に渡します。分岐の意味を評価するのは `@be-music/chart-model` の `evaluateControlFlow` だけです。有効になったヘッダ行の適用は parser に残しています。parser のディレクティブ表を使い回すためです。[プレイヤー仕様 — 制御構文の扱い](./player-spec.ja.md#制御構文の扱い) も参照してください。
 
-曲一覧は、draw の前の譜面を表示します。無条件の内容に加えて、KaleidBeat の `#CONDITIONAL` ブロックの `#DEFAULT` の分岐も含めます。どのプレイもこの分岐から始まるためです。`#IF` や `#SWITCH` の中にあるブロックは draw で決まるので、含めません。この譜面は `resolveUndrawnControlFlow`（`@be-music/chart-parser`）が作ります。`#CONDITIONAL` のない譜面は、そのまま返します。`resolveListedChart`（`@be-music/player-scene-model`）は、作った譜面をライブラリの譜面ごとに保持します。選曲画面のノート数、長さ、BPM の範囲、`playVariant` と、Registry のスキャンの統計は、この譜面から求めます。fingerprint の計算、writer、プレイには、パースした譜面をそのまま渡します。
+曲一覧は、draw の前の譜面を表示します。無条件の内容に加えて、KaleidBeat の `#CONDITIONAL` ブロックの `#DEFAULT` の分岐も含めます。どのプレイもこの分岐から始まるためです。`#IF` や `#SWITCH` の中にあるブロックは draw で決まるので、含めません。この譜面は `resolveUndrawnControlFlow`（`@be-music/chart-parser`）が作ります。`#CONDITIONAL` のない譜面は、そのまま返します。`resolveListedChart`（`@be-music/player-scene-model`）は、作った譜面をライブラリの譜面ごとに保持します。選曲画面のノート数、長さ、BPM の範囲、`playVariant` と、Registry のスキャンの統計は、この譜面から求めます。選曲画面の試聴と PRACTICE の小節選択も、この譜面を使います。fingerprint の計算、writer、プレイには、パースした譜面をそのまま渡します。
 
 ## Resolved レイヤー
 
