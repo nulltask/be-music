@@ -1117,6 +1117,37 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
   return next;
 }
 
+/** Settles the timed judgments due after `afterUs` and through `throughUs`, one instant per step, in time order. */
+function settleTimedJudgments(
+  state: JudgeCoreState,
+  afterUs: number,
+  throughUs: number,
+  emit: JudgeCoreEffectSink,
+): void {
+  for (let judgedThroughUs = afterUs; ;) {
+    const stepUs = nextTimedJudgmentUs(state, judgedThroughUs) + 1;
+    if (!Number.isFinite(stepUs) || stepUs > throughUs) return;
+    const stepSec = stepUs / 1e6;
+    advanceJudgeState(state, stepSec, stepSec * state.config.judgeMsPerChartSecond, emit);
+    judgedThroughUs = stepUs;
+  }
+}
+
+/**
+ * Advances a live play's judge state to `nowSec`, settling every timed judgment due on the way at its own instant, as a
+ * replay of the play does (`advanceJudgeCoreReplay`). A frame can hold several of them, and their order is part of the
+ * result: the gauge clamps at its bounds, so a Hell Charge gain before a miss is not the same as one after it.
+ */
+export function advanceJudgeStateThrough(
+  state: JudgeCoreState,
+  nowSec: number,
+  nowMs: number,
+  emit: JudgeCoreEffectSink,
+): void {
+  settleTimedJudgments(state, toJudgeUs(state.advancedThroughSeconds), toJudgeUs(nowSec), emit);
+  advanceJudgeState(state, nowSec, nowMs, emit);
+}
+
 /**
  * Safety net for notes the per-step sweep never reached (an audio tail that outran the loop, a hold still open at the
  * end). Counted from the notes themselves rather than from `summary.total`: the total is the ruleset's EX-SCORE
@@ -1131,15 +1162,7 @@ export function finishJudgeState(state: JudgeCoreState, totalSeconds: number, em
   const { ruleset, reversalSeconds } = config;
   // Settle every timed judgment still pending — misses, tails, AUTO SCRATCH, mines, Hell Charge ticks — each at its
   // own instant, as the replay simulator does when its clock runs out.
-  for (let afterUs = Number.NEGATIVE_INFINITY; ;) {
-    const nextUs = nextTimedJudgmentUs(state, afterUs);
-    if (!Number.isFinite(nextUs)) {
-      break;
-    }
-    const stepSec = (nextUs + 1) / 1e6;
-    advanceJudgeState(state, stepSec, stepSec * config.judgeMsPerChartSecond, emit);
-    afterUs = nextUs + 1;
-  }
+  settleTimedJudgments(state, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, emit);
   let missingCount = 0;
   // Notes the LR2 negative-BPM reversal left unreachable (#134). LR2 never misses them — its mirrored judge clock
   // recedes before their deadline — and zeroes HP when the play ends with them outstanding.

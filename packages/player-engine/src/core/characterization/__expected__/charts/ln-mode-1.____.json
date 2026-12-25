@@ -160,7 +160,7 @@
       "1516.667 PERFECT combo=2 ch=11 delta=0 gauge=100",
       "1600.000 BAD combo=0 ch=12 delta=-400 gauge=98",
       "2516.667 PERFECT combo=1 ch=16 delta=0 gauge=100",
-      "2756.667 POOR combo=0 ch=14 delta=256.666667 gauge=94",
+      "2756.667 POOR combo=0 ch=14 delta=250.001 gauge=94",
       "3480.000 GREAT combo=1 ch=15 delta=-20 gauge=100"
     ],
     "ui": [
@@ -196,7 +196,7 @@
       "2516.667 release-lane 16",
       "2516.667 clear-poor-bga",
       "2540.000 release-lane 16",
-      "2756.667 trigger-poor-bga seconds=2.756667",
+      "2756.667 trigger-poor-bga seconds=2.750001",
       "3480.000 flash-lane 15",
       "3480.000 flash-lane 15",
       "3480.000 clear-poor-bga",

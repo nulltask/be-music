@@ -182,7 +182,7 @@
       "625.000 PERFECT combo=2 ch=12 delta=0 gauge=100",
       "750.000 PERFECT combo=3 ch=13 delta=0 gauge=100",
       "875.000 PERFECT combo=4 ch=14 delta=0 gauge=100",
-      "1208.333 POOR combo=0 ch=11 delta=208.333333 gauge=0"
+      "1208.333 POOR combo=0 ch=11 delta=200.001 gauge=0"
     ],
     "ui": [
       "500.000 flash-lane 11",
@@ -205,7 +205,7 @@
       "875.000 clear-poor-bga",
       "875.000 press-lane 14",
       "925.000 release-lane 14",
-      "1208.333 trigger-poor-bga seconds=1.208333"
+      "1208.333 trigger-poor-bga seconds=1.200001"
     ],
     "frames": {
       "count": 85,
