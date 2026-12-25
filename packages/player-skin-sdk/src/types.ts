@@ -587,10 +587,12 @@ export interface BeMusicJudgeWindows {
 export interface BeMusicLaneFrame {
   channel: string;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   top: number;
-  /** Judgement line y — notes land with their bottom edge here. */
+  /** Judgement line y — notes land with their bottom edge here, 9 KEY notes with their middle. */
   bottom: number;
   /** Key-beam intensity in [0, 1]: 1 while held, decaying after release. */
   beam: number;
