@@ -109,4 +109,18 @@ describe('resolveRulesetResultMissCount', () => {
     // 1 BAD + 3 POORs + 3 empty POORs, plus the 2 notes the mine POORs do not stand for.
     expect(resolveRulesetResultMissCount(mines)).toBe(9);
   });
+
+  test('a play of a chart with `#CONDITIONAL` blocks counts the unjudged notes of the branches it took', () => {
+    // 19 of the notes are judged, 5 of them (with the empty POORs) in the BP.
+    const ended = { ...result({ type: 'NORMAL', cleared: true }), fullCombo: false, playedNoteCount: 19 };
+    expect(resolveRulesetResultMissCount({ ...ended, noteCount: 30 })).toBe(5);
+    expect(resolveRulesetResultMissCount({ ...ended, noteCount: 10 })).toBe(5);
+    expect(resolveRulesetResultMissCount({ ...ended, noteCount: 10, playedNoteCount: 25 })).toBe(11);
+  });
+
+  test('an older result without the played notes left none unjudged when it is a full combo by its own verdict', () => {
+    const shorter = { ...result({ type: 'NORMAL', cleared: true }, { bad: 0, poor: 0, emptyPoor: 0 }), noteCount: 30 };
+    expect(resolveRulesetResultMissCount({ ...shorter, fullCombo: true })).toBe(0);
+    expect(resolveRulesetResultMissCount({ ...shorter, fullCombo: false })).toBeGreaterThan(0);
+  });
 });

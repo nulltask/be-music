@@ -108,7 +108,7 @@ export interface RecordPlayResult {
   maxCombo: number;
   score: Pick<
     ScoreSummary,
-    'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'emptyPoor' | 'minePoor' | 'exScore'
+    'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'emptyPoor' | 'minePoor' | 'exScore' | 'playedNoteCount'
   >;
   /** The POOR judgments alone, when `score.poor` also counts the empty POORs (a result under LR2 shows them so). */
   judgedPoor?: number;
@@ -150,7 +150,18 @@ export function abortedRecordPlayFromResult(result: RecordPlayResult): RecordPla
 /** A play's final engine summary, as the facts a record reads from it. */
 export type RecordPlaySummary = Pick<
   PlayerSummary,
-  'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'emptyPoor' | 'minePoor' | 'exScore' | 'gauge' | 'fullCombo'
+  | 'total'
+  | 'perfect'
+  | 'great'
+  | 'good'
+  | 'bad'
+  | 'poor'
+  | 'emptyPoor'
+  | 'minePoor'
+  | 'exScore'
+  | 'gauge'
+  | 'fullCombo'
+  | 'playedNoteCount'
 >;
 
 /**
@@ -172,13 +183,15 @@ export function recordPlayFromSummary(summary: RecordPlaySummary, maxCombo: numb
 }
 
 /**
- * The notes of a play its judgments do not cover: those a play that failed or was given up mid-way never judged. A mine
- * POOR (`minePoor`, which LR2 counts in its POOR) judges no note.
+ * The notes of a play its judgments do not cover: those a play that failed or was given up mid-way never judged, of the
+ * branches it took on a chart with `#CONDITIONAL` blocks (`playedNoteCount`). A mine POOR (`minePoor`, which LR2 counts in
+ * its POOR) judges no note.
  */
 function unjudgedNotes(
-  score: Pick<ScoreSummary, 'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor'>,
+  score: Pick<ScoreSummary, 'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor' | 'playedNoteCount'>,
 ): number {
-  return score.total - (score.perfect + score.great + score.good + score.bad + score.poor) + (score.minePoor ?? 0);
+  const judged = score.perfect + score.great + score.good + score.bad + score.poor - (score.minePoor ?? 0);
+  return (score.playedNoteCount ?? score.total) - judged;
 }
 
 /**
