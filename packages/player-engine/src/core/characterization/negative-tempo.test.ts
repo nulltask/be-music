@@ -234,3 +234,23 @@ test('AUTO freezes at a negative BPM selected on the decision tick', async () =>
     '01:01@2+0/1',
   ]);
 });
+
+// The tail is at the reversal itself, a frame before the reversal takes effect: like a note there, it is frozen.
+test.each(['lr2', 'beatoraja', '____'] as const)(
+  'a long note held to the reversal stays open until its release under %s',
+  async (judgeRuleset) => {
+    const chart = parseChart('#BPM 240\n#BPM01 -120\n#LNTYPE 1\n#00151:01\n#00351:01\n#00308:01', 'bms');
+    const release = async (atMs: number) => {
+      const { summary, simulated } = await observePlay({
+        driver: 'manual',
+        chart,
+        options: { judgeRuleset },
+        script: [...tap(1000, '11', atMs - 1000), command(6000, { kind: 'interrupt', reason: 'escape' })],
+      });
+      expect(simulated![judgeRuleset]!.judge).toMatchObject({ pgreat: summary!.perfect, bad: summary!.bad });
+      return summary;
+    };
+    expect(await release(4500)).toMatchObject({ perfect: 0, bad: 1, poor: 0 });
+    expect(await release(3005)).toMatchObject({ perfect: 1, bad: 0, poor: 0 });
+  },
+);
