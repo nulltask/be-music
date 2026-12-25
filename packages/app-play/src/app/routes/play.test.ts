@@ -1,3 +1,4 @@
+import { parseChart } from '@be-music/chart-parser/core';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { AudioService } from '@be-music/player-browser/audio';
@@ -1084,11 +1085,17 @@ test('CHART HEADER resolves once before picking a kit and hands the same branch 
   const h = await harness();
   const options = { ...h.deps.playOptions.current, battleMode: 'AUTO' as const };
   vi.spyOn(h.deps.playOptions, 'current', 'get').mockReturnValue(options);
-  const entry = chartEntry('header');
-  const play = await playing(h, entry);
+  const chart = parseChart(
+    ['#CONDITIONAL 1', '#WHEN COMBO>=1', '#00111:01', '#DEFAULT', '#00112:01', '#ENDCONDITIONAL'].join('\n'),
+    'bms',
+  );
+  const play = await playing(h, { ...chartEntry('header'), chart });
   const passed = h.deps.familyKits.resolvePlayKit.mock.calls[0]![1].preResolved;
   expect(passed).toBeDefined();
   expect(play.options.preResolved).toBe(passed);
+  // The play picks among the `#CONDITIONAL` branches, so they all come along.
+  expect(play.options.preResolved?.chart.events.map((event) => event.channel)).toEqual(['12']);
+  expect(play.options.preResolved?.conditionalChart?.events.map((event) => event.channel)).toEqual(['11', '12']);
 });
 
 test('Escape from a zero-total spec play keeps no local best but still submits its replay', async () => {

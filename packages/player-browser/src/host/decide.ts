@@ -53,7 +53,7 @@ export interface DecideSceneOptions extends SessionSceneOptions {
   /**
    * The chart with its `#RANDOM` / `#SWITCH` branches drawn already (`resolvePlayChart`), when the host drew them before
    * making the screen, so it could start loading the play as the chart was picked. The screen shows these draws, and
-   * `resolved` is this chart.
+   * `resolved` is this chart. Resolve it with `conditionalBranches`, or the play takes `#DEFAULT` only.
    */
   readonly resolved?: ResolvedPlayChart;
   /** Where the screen leads: the play (`continue`) or back to select (`cancel`); each fires once per entry. */
