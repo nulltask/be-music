@@ -480,7 +480,8 @@ function convertPlaybackChart(
       options.conditionalChart,
       {
         randomDraws: resolved.randomDraws,
-        chartPath: options.laneModeExtension,
+        // Channel 17 is what the default chart, whose lanes are bound, plays it as: the pedal or a FREE ZONE.
+        ...(resolved.footPedalChannel === '17' ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
         playVariant: resolved.playVariant,
         inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
       },
