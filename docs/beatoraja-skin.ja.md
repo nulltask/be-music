@@ -61,9 +61,14 @@ beatoraja は skin を LuaJ（Lua 5.2 系）で動かし、Fengari は Lua 5.3 �
 - 32 ビットに収まる整数値は、計算の途中経過によらず整数です。`"img_" .. 10 / 2` は `img_5` になります。32 ビットを超える和や積は、桁あふれせず浮動小数として続きます。ゼロの剰余は NaN で、小数のある数は Java の `float` の表記（`0.33333334`）で文字列になります。
 - 整数を受け取る関数は小数を切り捨てます（`string.format("%d", 3.7)` は `3`）。
 - `pairs` と `next` は、テーブルの配列部分を順番にたどってから、残りのキーに進みます。残りのキーの順番は、LuaJ ではハッシュで決まり、sandbox では追加した順です。
+- `table.sort` は LuaJ のヒープソートと同じ結果になります。等しい要素の並びも LuaJ と同じで、比較関数の答えが矛盾していてもエラーになりません。
+- `0xFFFFFFFF` は 4294967295 です。終わりが整数の最大値の `for` も、そこで終わります。
+- `os.time` は日付のテーブルを受け取れます。`os.difftime` もあります。
 - `math.pow`、`atan2`、`cosh`、`sinh`、`tanh`、`ldexp`、`frexp` と `bit32` ライブラリも使えます。`//` や `utf8` など、5.3 にしかないものも動きます。
 
 数の扱いは `fengari-web` の bundle への patch で変えていて、[`patch-fengari.ts`](../packages/skin-beatoraja/scripts/patch-fengari.ts) で作ります。それ以外は [`lua-base.ts`](../packages/skin-beatoraja/src/lua-base.ts) にあります。
+
+スキンが返すテーブルは、beatoraja の `LuaSkinLoader` と同じように読みます。リストはすべてのキーの値を受け取るので、途中に空きがあっても、要素に名前付きのものが混ざっていても（`dst = { {...}, stretch = 1 }`）、欠けるものはありません。関数が返す数は引用符付きでもよく、数でない値は 0 として扱います。timer がオフになるのは、`timer_off_value` を返したときと関数がエラーになったときだけです。シーンの開始より前の時刻を返しても、オンとして扱います。
 
 `require()` は LuaJ の手順に従います（[`lua-package.ts`](../packages/skin-beatoraja/src/lua-package.ts)）。`package.loaded`、beatoraja が用意する module（`main_state`、`timer_util`、`event_util`、`luajava`）、`package.preload`、`package.path` が指すファイルの順に探します。
 `package.path` の初期値は LuaJ の既定値に entry のフォルダーを加えたもので、beatoraja の作業ディレクトリから書いた形（`skin/<theme>/?.lua`）です。skin はここに追記できます。
@@ -222,8 +227,8 @@ beatoraja の `IntegerPropertyFactory` が 1 つの id に 1 通りで答える�
 
 - **Play** は lane cover、白数字と緑数字、playhead の BPM、判定の表示ごとのずれ（525-527）、時間を加えます。beatoraja と同じく、lane cover と LIFT の number（14 / 314）は、オンでもオフでもプレイヤーが設定した高さです。効いている `#SCROLL` と `#SPEED`（play の scroll modifier を適用した後の値）に従うのは、これも beatoraja と同じく現在の白数字と緑数字（312 / 313）だけで、`#SCROLL` が 0 か負の間は 0 です。派生の number（1312〜1327）はどちらにも従いません（[§2.10](./format-compat-bms.ja.md#210-scroll-と-speed)）。312 / 313 は lane cover がオフの間はその分を引きませんが、派生の「lane cover on」（1312 / 1313 と、そこから 4 つおきの id）は、オフの間もプレイヤーが設定した lane cover の分を引きます。Be-Music では、beatoraja と違って lane cover と LIFT が新しい設定まで滑らかに動きます。その途中の高さに従う number は 312 / 313 だけです。
 - **Result** は play 前の記録とその差（173、175、176、178、371）、平均のずれ（372 / 373）、timing の平均と標準偏差（374-377）を加えます。
-- **Select** はフォーカス中の bar を読みます。chart ならその number と自己ベスト、folder なら chart の数と lamp（300、320-330）、どの bar でもプレイオプションです。遊んでいない bar の score の number は 0 です。
-- **Decide** は chart、オプション、読み込みの進み具合（165）を読み、score の number は 0 です。
+- **Select** はフォーカス中の bar を読みます。chart ならその number と自己ベスト、folder なら chart の数と lamp（300、320-330）、どの bar でもプレイオプションです。遊んでいない bar の score の number は 0 です。レベルのグラフ（103、105-109）は、beatoraja の `getLevelRate` と同じく、どのキーモードでもレベル 10 で満タンになります。
+- **Decide** は chart、オプション、読み込みの進み具合（165）を読み、score の number は 0 です。コースのステージでは、コースの op（290）とステージの op（280-283、最後のステージは 289）も点き、text 150-159 が各ステージの曲名になります。
   select と decide のメイン BPM（92）は play が表示するもの、つまり最も多くの判定ノートが置かれた BPM（`@be-music/chart-model` の `resolveChartMainBPM`）で、呼び出し側が `mainBPM` として渡します。
   渡されなければヘッダーの BPM を読みます。
 
@@ -232,6 +237,9 @@ beatoraja の `IntegerPropertyFactory` が 1 つの id に 1 通りで答える�
 play の変化は、始める timer と止める timer を返します（`BeatorajaTimerChanges`）。
 `start` はその場で（再）開始し、`startOnce` は play 中にまだ始まっていなければ開始し（失敗、各 side の note 終了、フルコンボ、gauge の満タン）、`stop` は止めて、それで gate された要素を隠します。
 呼び出し側が自分の clock で stamp し、1 回だけの timer の集合を持ちます。beatoraja の play の view の bridge（`BeatorajaPlayBridge`）がそうします。
+
+- ロングノートの hold の timer（70-79、80-89）は、途中のキーの動きにかかわらず、始点から終点まで動きます。HCN では、gauge が増えている間だけ動きます（`JudgeManager`）。
+- リズムの timer（140）は、直前の小節線から 1 拍を 1000 ms として数え、STOP の間も進みます（`advanceBeatorajaRhythm`。beatoraja の `RhythmTimerProcessor`）。
 
 ```mermaid
 sequenceDiagram
@@ -321,15 +329,18 @@ beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示
 
 - op 230-240 は 1P gauge の 10 % 刻みの範囲（240 は満タン）で、1240 は gauge がクリアできる間（0 より大きく border 以上）点きます。beatoraja の `GaugeDrawCondition` / `Gauge.isQualified` と LR2 の読み方です（#430）。
 - number 101（`SCORE2`）は EX score です。beatoraja の `createScoreProperty` と LR2 の 101 の読み方です。100（`POINT`）は表示用の score です（#430）。
-- rate は beatoraja の `ScoreDataProperty` のとおりです。play 中の 102 / 103 はそれまでに判定した note に対する EX score（最初の note の前は 100 %）、115 / 116 は全 note に対する EX score です。result はどちらも全 note に対して読みます。いずれも 1/100 % 未満を切り捨てます。
+- rate は beatoraja の `ScoreDataProperty` のとおりです。play 中の 102 / 103 はそれまでに判定した note に対する EX score、115 / 116 は全 note に対する EX score です。result はどちらも全 note に対して読みます。いずれも 1/100 % 未満を切り捨てます。
+- play では、空 POOR を含む最初の判定まで score がありません。beatoraja の `BMSPlayer.update` は、判定があったときだけ `ScoreDataProperty` に score を渡すためです。それまでは、EX score（71、101、171）、その rate（102、103、115、116、155、156）、判定数の割合（80-89）は何も描かず、72 は 0、score のグラフ（110、111）は空で、ランクの op はどれも点きません。
 - 判定のグラフ（`judgegraph[]` の type 1 と 2）は、判定がノートを消費したときに、そのノートを判定の欄に移します。空POOR はノートを消費しないので、グラフは変わりません。シークの後に作り直すグラフでも同じです。beatoraja の `SkinNoteDistributionGraph` は各ノートの状態を読み、`JudgeManager.updateMicro` は `JudgeProperty.judgeVanish` が true の判定でだけノートの状態を変えます。
 - number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。engine は空 POOR のずれを判定と一緒に渡すだけで、判定数の内訳には入れません。そのため、空 POOR はすべて early（421）として数え、421 + 422 は 420 のままです。
+- beatoraja と同じく、late でない判定はすべて early として数えます（410-419 など）。ずれが 0 ms の判定と、オートプレイのノートも early です。LR2 の FAST と SLOW は、これらを数えません。
+- 判定のずれを示す表示（timing visualizer）と timing の分布が扱うのは、キーを押した判定のずれだけです（`JudgeManager.updateMicro`）。見逃したノートでは変わりません。
 - result は max combo を combo（104）としても読みます。
 - result の number 71・75・76（と同じ値の 171・174・177）は、終わったプレイの EX スコア・最大コンボ・BP です。beatoraja の `createScoreProperty`・`createMaxComboProperty`・`createMissCountProperty` が `AbstractResult.getNewScore()` を読むのと同じです。LR2 では自己ベストの値です。BP は `ScoreData.getMinbp()` で、BAD・POOR・空 POOR（beatoraja の MISS）に、途中で終わったプレイが判定しなかったノーツを足したものです（`BMSPlayer.createScoreData`）。プレイが自己ベストに残す BP と同じ値で、コースの result では到達しなかったステージのノーツも数えます（`courseRun.missCount`）。play は 71 でその時点の EX スコア、75 で最大コンボを読み、76 は何も描きません。選曲画面ではどれも自己ベストの値です。
 - result は、プレイをそのプレイより前の自己ベストと比べます（`BeatorajaResultInput.previousBest`）。beatoraja の `AbstractResult.getOldScore()` と同じです。読むのは自己ベストの EX スコア（150・170）、最大コンボ（173）、BP（176）、クリアランプ（371。number と画像の `ref` の両方）と、プレイから自己ベストを引いた差（152 と 172、175、178）で、プレイのほうが悪ければ差は負になります。記録がなければ、EX スコアとランプは 0（NO PLAY）、152 と 172 はプレイの EX スコアそのもの、173・175・176・178 は何も描きません。最大コンボや BP を持たない記録でも、その number は何も描きません。183 / 184 とグラフの 112・113 は、全ノーツに対する自己ベストの EX スコアの rate で、記録がなければ 0 です。コースの result はコースの記録と、ステージの result はその譜面の記録と比べます。プレイヤーは、プレイが記録を更新する前に記録を読みます（`MusicResult` / `CourseResult.updateScoreDatabase`）。リプレイや AUTO のように記録を残さないプレイは、保存されている記録と比べます。
 - 同じ記録が result の op も点けます。全ノーツに対する自己ベストの EX スコアのランク（320 AAA … 327 F のどれか 1 つ）と、プレイが自己ベストを上回ったか並んだかを示す op で、EX スコア（330 / 1330）、最大コンボ（331 / 1331）、BP（332 / 1332）、スコアの rate（335 / 1335）をそれぞれ別に比べます。335 と 1335 は beatoraja の `OPTION_UPDATE_SCORERANK` と `OPTION_DRAW_SCORERANK` ですが、比べるのはランクの文字ではなく rate（`getNowRate` と `getBestScoreRate`）なので、330 と 1330 に従います。beatoraja は初めてのプレイを空の `ScoreData`（EX スコアと最大コンボは 0、`minbp` は `Integer.MAX_VALUE`）と比べます。そのため、初めてのプレイでは 332 が必ず点き、330・331・335 も点きます（スコアや最大コンボが 0 なら 1330・1331・1335）。ランクは 0 の記録のランクである 327 です。ランプだけの記録のように、記録が持たない項目も同じように比べます。ノーツのない譜面では、ランクも 335・1335 も点きません。
 - play と result の 72 は最大の EX スコア（ノーツ数 × 2）、155 / 156 は 115 / 116 と同じ、全ノーツに対する rate です。154 は 27 分の 1 刻みの次のランクまでの EX スコアで、AAA 以上では最大の EX スコアまでの差です（`beatorajaNextRankDistance`）。`ScoreDataProperty.getNextRank` と同じく、全ノーツに対する rate でランクを選び、差はそれまでに判定したノーツに対して求めます。beatoraja は `float` で計算し、Be-Music も同じ丸め方をするので、正確な値より 1 大きくなる場合が少しあります。
-- play 中の 1P のランクの op（200-207）とその「now」の値（340-347）は、それまでに判定した note に対する EX score のランクです。最初の note の前は 100 % なので、play は AAA から始まります。beatoraja の `createNowRank` が `ScoreDataProperty.nowrate` を読むとおりで、note のない譜面ではどれも点きません（#430）。
+- play 中の 1P のランクの op（200-207）とその「now」の値（340-347）は、それまでに判定した note に対する EX score のランクで、beatoraja の `createNowRank` が `ScoreDataProperty.nowrate` を読むとおりです。最初の判定まではどれも点きません。最初の note より前の空 POOR では AAA が点きます（0 note 中の 0 は 100 % です）。note のない譜面ではどれも点きません（#430）。
 - 汎用のランクの op（220-227）は、全 note に対する EX score が届いたランクをすべて点けます（`beatorajaGenericRankOps`）。beatoraja の `BooleanPropertyFactory` が `ScoreDataProperty.qualifyRank`（`rate >= border / 27`）を読むとおりで、AAA なら 8 つすべて、どの score でも F が点き、note のない譜面ではどれも点きません。`computeGenericRankOp` はそのうち最も高いランクを 1 つ返します。
 - リプレイスロット（[replay.ja.md](./replay-browser.ja.md#リプレイスロット)）：選曲画面では op 196 / 197（スロット 1 が空 / リプレイあり）、1196 / 1197、1199 / 1200、1202 / 1203（スロット 2-4）がカーソルの下のバーに従い、1205-1208 が選んだスロットを示し、リプレイボタン（19、316-318）がそのスロットを再生します。リザルト画面では各スロットが none・exists・saved の op（196-198、1196-1204）のどれかを点け、リプレイボタンがそのスロットに保存します（`resolveBeatorajaSelectReplayOps`、`resolveBeatorajaResultReplayOps`、`beatorajaReplayButtonSlot`）。beatoraja の `createReplayProperty` と `getReplayEventConsumer` と同じです。リザルトのスキンのボタンをタップすると、そのボタンだけが働き、画面は先へ進みません。
 - テーマの `resultclose` と `course_close`（`pickBeatorajaThemeBGMPaths` の `resultClose` / `courseClose`）は、リザルトとコースのリザルトを閉じる音です。beatoraja にはリプレイを保存したときの音はありません。
@@ -394,6 +405,8 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 - **ノート**：高さは `note.size` かレーンの画像の高さで、画像の timer と cycle でコマを進め、拍に合わせて大きくなります（`note.expansionrate`）。hell charge note は、gauge への働きに応じた本体を表示します。`note.dst2` があれば、見逃したノートは判定ラインの下へ落ちます。
 - **判定**：`shift` のある文字は、コンボの数字の半分だけ左へ寄ります。数字は、文字からの相対位置に描き、文字が動く間も隣に付いて動きます。レーンは、スキンにある判定プレートの数で割り振ります（`lane * plates / lanes`）。プレートが 1 枚のスキンでは、9 KEY や double play でも、すべての判定をそのプレートに表示します。
 - **テキスト**：libGDX と同じく、大文字の上端を destination の上端に合わせます。TTF と `.fnt` のテキストは、影（`shadowOffsetX` / `shadowOffsetY`）を文字の半分の明るさの色で描きます。distance field のフォントは、beatoraja の shader で縁取りとぼかした影も描きます。ほかのフォントに縁取りがないのは beatoraja と同じです。フォントにない文字は、`fallback` のフォント、ブラウザのフォントの順に探して描きます。Lua の関数が nil を返したテキストは「nil」と表示し、関数がエラーになったテキストは空になります。
+- **数字**：`value` と `floatvalue` の数字の並びは、行ごとに順に数えたマスの数だけで決まります。1 コマは、`value` では 24・10・11 マス、`floatvalue` では 26・24・22・12・11 マスです。`digit` のない `value` は何も表示しません。
+- **小節線と BGA**：`note.group` の線と `bga` も、ほかの destination と同じ手順で描きます。keyframe、timer、条件、Lua、blend、offset がすべて働き、小節線の画像はアニメーションもします。
 - **BGA**：`stretch` のない `bga` の destination は、プレイヤーの BGA size に従います。EXTEND は beatoraja の既定と同じく、縦横比を保って枠の中に収め、NORMAL は元の大きさで描きます。余った部分には、後ろのスキンが見えます。`#BGAOVERFLOW` のある譜面では、destination 全体を使います。
 - **ゲージ**：play の途中で gauge が変わっても、マスの数は変わりません。オプション（7 TO 9、BATTLE）でモードが変わった play では、そのモードのどの border もマスの境目に来るように、マスの数を決め直します（`resolveBeatorajaGaugeParts`）。beatoraja の判定では、50 マスが 7 TO 9 で 96 マスになります。
 - **グラフ**：BPM、ノート、判定、gauge、timing のグラフは、beatoraja と同じ pixel で組み立ててから destination に引き伸ばします。横軸は譜面の終わりまでを秒単位に切り上げた長さで、ノートのグラフは判定のグラフより 1 秒長くなります。BPM のグラフは BPM に `#SCROLL` を掛けた値を描き、停止は 0 です。
@@ -401,6 +414,7 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 - **曲の一覧**：`songlist` を `BarRenderer` と同じように描きます。各枠のバーは、中身（曲、フォルダ、難易度表、コース、手元にない譜面）に応じた画像を `imageset` から選びます。タイトル、レベル、ランプ、トロフィー、ラベル（LN、CN、HCN、RANDOM、地雷）、フォルダのグラフは、バーの左下を基準に、種類ごとに全部のバーへ重ねます。カーソルが動くと、バーは隣の枠へ滑り、位置は常に整数の pixel です。ライブラリに追加してから 24 時間以内の譜面と、それを含むフォルダには、`songlist.text` の 1・3・5 のタイトルを使います。規則は `resolveBeatorajaBar*`、描画は `view/beatoraja/select/bars.ts` にあります。
 - **一覧のクリック**：`songlist.clickable` のバーをクリックすると、フォルダを開くか、譜面を始めます。ほかのマウスボタンはフォルダを閉じます。ホイールは 1 段ごとにカーソルを 1 つ動かします。オプションのパネルを開いている間は、一覧はどちらの操作も受け付けません。
 - **ポインター**：`mouseRect` のある要素は、どの画面でも、ポインターが重なっている間だけ表示します。ポインターが初めて動くまでは、キャンバスの外にあるものとして扱います。
+- **選曲画面**：Lua の選曲スキンは、関数が状態を持つので、beatoraja と同じく、画面に戻るたびに読み込み直します。JSON のスキンは、読み込んだものをそのまま使います。
 - **読み込み時の状態**：読み込みの途中で play の結果を読む result のスキン（Lua とその `main_state`）には、これから表示する play を渡します（`createBeatorajaResultLoadState`）。
 
 beatoraja と違う描き方をするもの：

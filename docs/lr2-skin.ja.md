@@ -56,7 +56,7 @@ LR2 はシーンが始まるたびにスキンを読み込み、`#IF` / `#ELSEIF
 - op を否定した条件（`!160` や -160）は、LR2 では決して成り立ちません。beatoraja は条件を反転します。どちらで読むかは、スキンの[方言](#beatoraja-向けに書かれたスキン)に従います。
 - `#CUSTOMFILE` は、既定値が指すファイルを使います。なければ、パターンに合うファイルのうち名前順で最初のものを使います。LR2 と同じく `.txt` は除きます。`RANDOM` は、画面が始まるたびに、合うファイルの中から 1 つを選び直します。
 - `#TRANSCOLOR`（LR2 のつづり間違いの名前も含む）は透過色を指定します。既定は緑です。アルファチャンネルを持たない画像にだけ適用します。beatoraja 向けに書かれたスキンには透過色がありません。
-- `#FLIPSIDE` は、スキンをすべて読み終えてから 2 人の側を入れ替えます。対象はゲージ、判定、コンボ、ノーツ、線、スクラッチの側と、片方のプレイヤーを表す番号です。LR2 は地雷とオートプレイの画像をもとの位置に残すので、周りのノーツと食い違います。Be-Music はこれらも入れ替えます。
+- スキンのファイル自体に書かれた `#FLIPSIDE` は、スキンをすべて読み終えてから 2 人の側を入れ替えます。読み込んだ先（`#INCLUDE`）のファイルにある `#FLIPSIDE` は働きません。対象はゲージ、判定、コンボ、ノーツ、線、スクラッチの側と、片方のプレイヤーを表す番号です。LR2 は地雷とオートプレイの画像をもとの位置に残すので、周りのノーツと食い違います。Be-Music はこれらも入れ替えます。
 
 ## プレイヤーが選ぶオプション・ファイル・オフセット
 
@@ -222,6 +222,8 @@ LR2 のプレイビュー（`@be-music/player-browser` の `view/lr2/play-view.t
 | レーンのボム                        | そのレーンのボムのタイマー（50-69）。プレイフィールドがボムを消すまで         |
 | レーンでロングノートを押している間  | そのレーンのホールドのタイマー（70-89）。離したあと、その長さでフェードアウト |
 
+満タンのゲージのタイマー（44 / 45）は、HARD・DEATH・P-ATTACK・G-ATTACK のゲージが満タンで始まるプレイでは、開始時から動きます。コースの GROOVE と EASY は、満タンで始まっても動きません。空 POOR はコンボを切らないので、あってもフルコンボのタイマーは始まります。
+
 キーオンの組（100-119）はプレイのセッションのキービームを映します。セッションはどの種類のキービームもチャンネルごとに持ち（`keyBeamStartedAt`、`keyBeamFadeStartedAt`）、LR2 のビューは点いているチャンネルをそれぞれのキーオンのタイマー（`resolveLR2LaneTimer('key-on', …)`）に対応させます。レーンの番号とタイマーの番号は LR2 のビューの中にとどめ、セッションと共有のプレイフィールドはチャンネルで扱います。
 
 バトル系のオプションは、セットアップ（`options.battleMode`、`lr2ExtraMode`、`gauge2P`、レーンの `battleSourceVariant`）と、2 人プレイの BATTLE ではフレームの `secondPlayer`（2P の `PlayState` の表示とスコア）からプレイの状態に届きます。2P は数値 120-136（2P のスコアで読む 1P の 100-116。108 / 128 はそれぞれ相手との EX スコア差）、ランク 210-217、ゲージ範囲 250-260、2P のグルーヴゲージ（インデックス 1。2P がいるときだけ描画）で読みます。1 人のプレイでは、LR2 と同じくターゲットが 2P の代わりになります。数値 108 と 120-136 は、プレイのこの時点でのターゲットを読みます。op 10-13 は LR2 と同じくキーフィルタとバトルモードで点き（10 は DP 系フィルタか D-BATTLE / SP TO DP、11 と 13 は BATTLE、12 はそのどちらか）、EXTRA MODE は 52 の代わりに 53 を点けます。キーモードの op 160-164 は変換後のレーンではなく元の譜面に従います。7KEY 譜面の BATTLE は 7 KEYS を、5/7KEY 譜面の D-BATTLE と SP TO DP はそれに加えて 10 / 14 KEYS を点けます（`resolveLR2PlayKeyModeOps`）。選曲画面ではボタン 56 が BATTLE を OFF・BATTLE・D-BATTLE・SP TO DP の順に切り替え（`LR2_BATTLE_CYCLE`）、テキスト 69 は LR2 の `optionstr.csv` と同じ表記を出します（DP 譜面では COUPLE、そこでの SP TO DP は DP TO SP / 9 TO 7、適用されない場合は DISABLE）。オプションパネルのボタンは、パネルが開いていなくても描きます。パネルを待つのはクリックだけです。ボタンは、どの画面でも自分のオプションのセルを描きます。ボタン 42 / 43 は 1P / 2P のレーンオプションを、LR2 自身の 6 つの値 OFF・MIRROR・RANDOM・S-RANDOM・SCATTER・CONVERGE の順に、クリックした側の半分で切り替えます（`stepLR2LaneOption`、[ADR 0019](./adr/0019-source-qualified-option-values.ja.md)）。ほかの参照元の RANDOM・S-RANDOM・CONVERGE はその名前のセルから次へ進み、それ以外の値は OFF になります。
@@ -282,7 +284,7 @@ Scoreboard にログインしている間は、ランキングとライバルの
 - `#SRC_IMAGE` / `#DST_IMAGE` による image element
 - number、text、slider、bargraph、button、mouse cursor element
 - play scene の BGA、groove gauge、judge line、measure line、judge/combo effect、key-on effect、LN hold effect、bomb
-- play scene のノート画像: `#SRC_NOTE`、`#SRC_LN_START` / `#SRC_LN_BODY` / `#SRC_LN_END`、`#SRC_MINE` と、そのオートプレイ用 `#SRC_AUTO_*`
+- play scene のノート画像: `#SRC_NOTE`、`#SRC_LN_START` / `#SRC_LN_BODY` / `#SRC_LN_END`、`#SRC_MINE` と、そのオートプレイ用 `#SRC_AUTO_*`（オートスクラッチのレーンに描きます。2P 側も同じです）
 - KaleidBeat のノート画像: CN / HCN / HLN の各部、ロングノートの BODY の状態別の画像、`#SRC_POTION` / `#DST_POTION`（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#スキンのノート画像)）
 - `#SRC_README` / `#DST_README` と `#SRC_ONMOUSE` / `#DST_ONMOUSE` element
 - select scene の bar body、title、level、lamp、my lamp、rival / rival lamp、rank、flash、cursor、click target
