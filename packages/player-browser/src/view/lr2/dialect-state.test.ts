@@ -1,3 +1,4 @@
+import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { LR2_NUM, LR2_OP } from '@be-music/skin-lr2/ids';
@@ -6,6 +7,7 @@ import type { DecideFrame, ResultFrame, SelectFrame } from '../types.ts';
 import { FrameRate } from '../beatoraja/screen-clock.ts';
 import {
   beatorajaButtonIntents,
+  PlayIds,
   readDecideIds,
   ResultIds,
   SelectIds,
@@ -87,10 +89,37 @@ describe('beatoraja’s ids by screen', () => {
     ids.read(frame);
     const shown = ids.charts.resolveNoteDistribution?.();
     expect(shown?.buckets.length).toBeGreaterThan(0);
-    // The same reading until the cursor moves, so the graph is painted once.
-    expect(ids.charts.resolveBPMGraphData?.()).toBe(shown);
+    const tempo = ids.charts.resolveBPMGraphData?.();
+    expect(tempo?.segments).toEqual([{ timeMs: 0, bpm: 150 }]);
+    // The same readings until the cursor moves, so the graphs are painted once.
+    expect(ids.charts.resolveNoteDistribution?.()).toBe(shown);
+    expect(ids.charts.resolveBPMGraphData?.()).toBe(tempo);
     ids.read({ ...frame, cursor: 1 });
     expect(ids.charts.resolveNoteDistribution?.()).toBeUndefined();
+    expect(ids.charts.resolveBPMGraphData?.()).toBeUndefined();
+  });
+
+  test('the BPM graph of a play and of its result is the chart as the scroll modifier left it', () => {
+    const lines = ['#BPM 60', '#00111:01', '#00203:F0', '#00211:01'];
+    const soflan = parseChart(lines.join('\n'), 'bms');
+    const valuesOf = (ids: { charts: PlayIds['charts'] }) =>
+      ids.charts.resolveBPMGraphData?.()?.segments.map((segment) => segment.bpm);
+    const playOf = (resolvedPlayChart: ReturnType<typeof resolveChart>) =>
+      new PlayIds(
+        { name: 'skin' },
+        { resolvedChart: soflan, chartPlayVariant: '7', resolvedPlayChart } as unknown as ConstructorParameters<
+          typeof PlayIds
+        >[1],
+        { autoPlay: false, judgePlates: 1 },
+      );
+    expect(valuesOf(playOf(resolveChart(soflan)))).toEqual([60, 240]);
+    const scrolled = parseChart([...lines, '#SCROLL01 0.5', '#000SC:01'].join('\n'), 'bms');
+    expect(valuesOf(playOf(resolveChart(scrolled)))).toEqual([60, 30, 120]);
+
+    const result = { chart, cleared: true, score: { total: 2 }, maxCombo: 2, scrollModifier: 'REMOVE' };
+    const ids = new ResultIds({ name: 'skin' });
+    ids.read({ clock, result, playChart: soflan } as unknown as ResultFrame);
+    expect(valuesOf(ids)).toEqual([60]);
   });
 
   test('result counts early and late judgments and names the lamps', () => {

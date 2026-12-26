@@ -328,8 +328,9 @@ flowchart LR
 course run and a NONSTOP run (`run`: `single`, `stage`, `course`, `nonstop`): the score and the gauge's verdict, the
 clear lamp by the one clear-lamp rule, the graphs, the judgment of every note, the timed judgments and their early / late
 counts, the key lanes' judge windows (`judgeWindows`), the replay, the scroll modifier the play ran with
-(`scrollModifier`), the options and the target as they stood at its end (`playOptions`, `target`), whether the play skin
-flips the result (`flipResult`), and the course a stage or a run belongs to (`course`, a course view).
+(`scrollModifier`) and the SCROLL values it drew (`scrollModifierTimeline`), the options and the target as they stood at
+its end (`playOptions`, `target`), whether the play skin flips the result (`flipResult`), and the course a stage or a run
+belongs to (`course`, a course view). A course run's scroll modifier is that of the stage last played.
 `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
 - `playResultFromPlayState` reads a play's result off its final play state.
