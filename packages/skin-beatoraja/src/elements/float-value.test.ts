@@ -95,7 +95,9 @@ describe('composeBeatorajaFloatValueCells (audit A-1 / A-2 — upstream FloatFor
   it('produces sign + iketa + (fketa>0?1:0) + fketa slots', () => {
     expect(beatorajaFloatValueSlotCount(baseElement)).toBe(3 + 1 + 1); // iketa=3, fketa=1, dot
     expect(beatorajaFloatValueSlotCount({ ...baseElement, fketa: 0 })).toBe(3); // no dot
-    expect(beatorajaFloatValueSlotCount({ ...baseElement, isSignvisible: true })).toBe(6); // +sign
+    expect(beatorajaFloatValueSlotCount({ ...baseElement, divx: 26, isSignvisible: true })).toBe(6); // +sign
+    // Only frames of 26 cells have a picture of the sign, so the others take no slot for it.
+    expect(beatorajaFloatValueSlotCount({ ...baseElement, isSignvisible: true })).toBe(5);
   });
 
   it('formats 123.4 with iketa=3 fketa=1 → [1, 2, 3, dot, 4] (natural-width int)', () => {
@@ -186,22 +188,50 @@ describe('composeBeatorajaFloatValueCells (audit A-1 / A-2 — upstream FloatFor
     expect(cells.map((c) => c.cell)).toEqual([1, 2, 3]);
   });
 
-  it('clamps DECIMALPOINT to halfDivx-1 when divx < 12 (no dedicated dot glyph)', () => {
-    // For divx=10 strips (digits-only, no dot glyph), `image[11]` would be OOB upstream
-    // (`SkinFloat.java:193` accesses `image[DECIMALPOINT=11]`). Our impl clamps the cell
-    // index to `halfDivx-1 = 9`, which paints digit "9" in the dot slot — a visibly broken
-    // result the author should avoid by choosing a 12+ cell strip when fketa > 0. Documented
-    // upstream behavior: throws ArrayIndexOutOfBoundsException.
+  it('shows nothing of a strip with fewer cells than a frame', () => {
+    // Ten cells make no frame of twelve (`divx * divy / 12`), and `SkinSourceImageSet` without frames gives no pictures.
     const cells = composeBeatorajaFloatValueCells({ ...baseElement, divx: 10, fketa: 1 }, 5);
-    // value=5, base contracted to 1, nowketa=3, fval=50:
-    //   digits[3]=0. → digits[2]=DOT(=11, clamped to 9). fval=5. nowketa=1. digits[1]=5.
-    // → [5, 9 (clamped DOT), 0, -1, -1]
-    expect(cells[1]?.cell).toBe(9); // clamped from DECIMALPOINT.
+    expect(cells.map((c) => [c.cell, c.hidden])).toEqual(Array.from({ length: 5 }, () => [-1, true]));
+  });
+
+  it('takes the pictures of a negative value from the second half of a frame', () => {
+    const cellsOf = (divx: number, value: number, overrides = {}): number[] =>
+      composeBeatorajaFloatValueCells({ ...baseElement, divx, ...overrides }, value).map((c) => c.cell);
+    // 26 cells: 0-9, the back zero, the point and the sign, twice.
+    expect(cellsOf(26, 1.5, { iketa: 1, isSignvisible: true })).toEqual([12, 1, 11, 5]);
+    expect(cellsOf(26, -1.5, { iketa: 1, isSignvisible: true })).toEqual([25, 14, 24, 18]);
+    // 24 cells: without the sign.
+    expect(cellsOf(24, -1.5, { iketa: 1 })).toEqual([13, 23, 17]);
+    // 22 cells: 0-9 and the point, twice, with a zero for the back zero.
+    expect(cellsOf(22, 1.5, { iketa: 2, zeropadding: 2 })).toEqual([0, 1, 10, 5]);
+    expect(cellsOf(22, -1.5, { iketa: 2, zeropadding: 2 })).toEqual([11, 12, 21, 16]);
+    // 12 and 11 cells have one half for both.
+    expect(cellsOf(12, -1.5, { iketa: 1 })).toEqual([1, 11, 5]);
+    expect(cellsOf(11, -1.5, { iketa: 1 })).toEqual([1, 10, 5]);
+  });
+
+  it('counts the cells row by row', () => {
+    // Two rows of 13 are the halves of one frame, not two frames.
+    const strip = { ...baseElement, divx: 13, divy: 2, w: 130, h: 40, iketa: 1 };
+    expect(composeBeatorajaFloatValueCells(strip, -1.5).map(({ x, y }) => [x, y])).toEqual([
+      [10, 20],
+      [110, 20],
+      [50, 20],
+    ]);
+    expect(floatValueFrameAt({ ...strip, cycle: 80 }, 40)).toBe(0);
+    // A frame of 12 may take two rows of 6.
+    const wrapped = { ...baseElement, divx: 6, divy: 6, w: 60, h: 60, iketa: 1, cycle: 90 };
+    expect(floatValueFrameAt(wrapped, 30)).toBe(1);
+    expect(composeBeatorajaFloatValueCells(wrapped, 7.2, 1).map(({ x, y }) => [x, y])).toEqual([
+      [10, 30],
+      [50, 30],
+      [20, 20],
+    ]);
   });
 });
 
 describe('composeBeatorajaFloatValueShift (audit A-1 — align=0=LEFT / 1=RIGHT / 2=CENTER)', () => {
-  // 10-cell digits-only strip with iketa=3, fketa=0 — the TRAILING nulls when value's int
+  // 11-cell strip with iketa=3, fketa=0 — the TRAILING nulls when value's int
   // width is shorter than iketa drive shiftbase. Per `SkinFloat.java:60-62`:
   //   align=0 LEFT (default) → no shift.
   //   align=1 RIGHT          → shift = shiftbase * (slotW + space). Renderer ADDS shift to slot.x.
@@ -214,9 +244,9 @@ describe('composeBeatorajaFloatValueShift (audit A-1 — align=0=LEFT / 1=RIGHT 
     src: 4,
     x: 0,
     y: 0,
-    w: 240,
+    w: 264,
     h: 24,
-    divx: 10,
+    divx: 11,
     divy: 1,
     iketa: 3,
     fketa: 0,
@@ -264,8 +294,8 @@ describe('composeBeatorajaFloatValueShift (audit A-1 — align=0=LEFT / 1=RIGHT 
   });
 
   it('floats with fketa>0 still shift only on trailing-null int slots (dot + frac always painted)', () => {
-    // iketa=3, fketa=1, divx=10, value=5, zp=0:
-    //   digits[1..5] = [5, DOT, 0, -1, -1] → cells [5, dot-clamped, 0, hidden, hidden].
+    // iketa=3, fketa=1, value=5, zp=0:
+    //   digits[1..5] = [5, DOT, 0, -1, -1] → cells [5, dot, 0, hidden, hidden].
     //   shiftbase = 2 (the trailing nulls; the visible 5/dot/0 fill slots 0..2).
     // align=2 CENTER → shift = 2 * 40 * 0.5 = 40.
     const withFrac = { ...digitOnlyElement, fketa: 1, align: 2 };
@@ -292,9 +322,9 @@ describe('composeBeatorajaFloatValueCells — cycle / divy animation', () => {
       x: 0,
       y: 100, // non-zero base y to make the row offset visible.
       w: 240,
-      h: 48, // divy=2 → cellH = 24.
+      h: 72, // divy=3 → cellH = 24. Two rows of 12 would be the halves of one frame.
       divx: 12,
-      divy: 2,
+      divy: 3,
       iketa: 3,
       fketa: 1,
       gain: 1,
@@ -332,7 +362,7 @@ describe('composeBeatorajaFloatValueCells — cycle / divy animation', () => {
   });
 
   it('clamps frameIndex to [0, divy-1] (matches valueFrameAt clamp)', () => {
-    expect(composeBeatorajaFloatValueCells(animatedFloatStrip(), 1, 5)[0]?.y).toBe(124);
+    expect(composeBeatorajaFloatValueCells(animatedFloatStrip(), 1, 5)[0]?.y).toBe(148);
     expect(composeBeatorajaFloatValueCells(animatedFloatStrip(), 1, -3)[0]?.y).toBe(100);
   });
 });
@@ -345,9 +375,9 @@ describe('floatValueFrameAt', () => {
       x: 0,
       y: 0,
       w: 120,
-      h: 48,
+      h: 72,
       divx: 12,
-      divy: 2,
+      divy: 3,
       iketa: 3,
       fketa: 1,
       gain: 1,
@@ -358,7 +388,7 @@ describe('floatValueFrameAt', () => {
       align: 0,
       offsets: [],
       ref: 0,
-      cycle: 80,
+      cycle: 120,
       ifCodes: [],
       ...overrides,
     };
@@ -376,7 +406,8 @@ describe('floatValueFrameAt', () => {
     expect(floatValueFrameAt(strip(), 0)).toBe(0);
     expect(floatValueFrameAt(strip(), 39)).toBe(0);
     expect(floatValueFrameAt(strip(), 40)).toBe(1);
-    expect(floatValueFrameAt(strip(), 80)).toBe(0);
+    expect(floatValueFrameAt(strip(), 80)).toBe(2);
+    expect(floatValueFrameAt(strip(), 120)).toBe(0);
   });
 
   it('clamps non-finite / negative elapsed to frame 0', () => {

@@ -87,7 +87,7 @@ export class BeatorajaNumberRenderer {
   ): ValueEntry | undefined {
     const baseTexture = textures.get(declared.src);
     const element = withNaturalSourceSize(declared, baseTexture);
-    const digits = Math.max(1, Math.trunc(element.digit));
+    const digits = element.digit;
     const digitSprites: Sprite[] = [];
     // Pre-build one sprite per digit slot. Mount with `alpha: 0` to dodge the same first-pass
     // bind-group race the image entries handle. The actual textures get cropped on first `update()`

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   composeBeatorajaValueCells,
   composeBeatorajaValueShift,
+  normalizeBeatorajaValues,
   valueFrameAt,
   type BeatorajaValueElement,
 } from './value.ts';
@@ -187,26 +188,53 @@ describe('composeBeatorajaValueCells (audit A-3 — upstream-faithful 24-cell ze
     });
   });
 
-  describe('legacy single-strip (divx=12)', () => {
+  describe('single-strip', () => {
     it('negative value=-12 with mimage==null is rendered as Math.abs (no separate sign cell)', () => {
       // Upstream `SkinNumber.java:160` runs `value = Math.abs(value)` and then `images = (value
       // >= 0 || mimage == null) ? this.image : mimage` — single-strip skins always use the
       // positive image set. Negative input renders identically to its absolute value, with
       // leading slots HIDDEN per the `mimage == null && zp == 0` null branch.
-      // Walk for value=12 (after abs), keta=4, single 12-cell, zp=0:
+      // Walk for value=12 (after abs), keta=4, single 10-cell, zp=0:
       //   j=3: '2'; j=2: '1'; j=1: zp=0, mimage==null → null; j=0: same → null.
-      const cells = composeBeatorajaValueCells(dualStrip({ divx: 12 }), -12);
+      const cells = composeBeatorajaValueCells(dualStrip({ divx: 10 }), -12);
       expect(cells.map((c) => c.cell)).toEqual([-1, -1, 1, 2]);
     });
 
     it('positive value=12 single-strip: leading slots hidden (no sign cell)', () => {
-      const cells = composeBeatorajaValueCells(dualStrip({ divx: 12 }), 12);
+      const cells = composeBeatorajaValueCells(dualStrip({ divx: 10 }), 12);
       expect(cells.map((c) => c.cell)).toEqual([-1, -1, 1, 2]);
     });
 
+    it('takes 12 cells as a frame of 11, whose blank fills the leading slots', () => {
+      // `d = images.length % 10 == 0 ? 10 : 11`: the twelfth cell is in no frame.
+      expect(composeBeatorajaValueCells(dualStrip({ divx: 12 }), 12).map((c) => c.cell)).toEqual([10, 10, 1, 2]);
+    });
+
+    it('counts the cells row by row, wherever the rows break', () => {
+      // Two rows of 12 are the halves of one frame, not two frames.
+      const halves = dualStrip({ divx: 12, divy: 2, w: 120, h: 40, digit: 2, cycle: 80 });
+      expect(valueFrameAt(halves, 40)).toBe(0);
+      expect(composeBeatorajaValueCells(halves, -3).map(({ x, y, cell }) => [x, y, cell])).toEqual([
+        [110, 20, 23],
+        [30, 20, 15],
+      ]);
+      // Ten digits over two rows, then ten more of the next frame.
+      const wrapped = dualStrip({ divx: 5, divy: 4, w: 50, h: 40, digit: 2, cycle: 80 });
+      expect(valueFrameAt(wrapped, 40)).toBe(1);
+      expect(composeBeatorajaValueCells(wrapped, 38, 1).map(({ x, y }) => [x, y])).toEqual([
+        [30, 20],
+        [30, 30],
+      ]);
+    });
+
+    it('shows nothing without a digit to show or a whole frame of pictures', () => {
+      expect(normalizeBeatorajaValues([{ id: 'v', src: 1, divx: 10 }])[0]!.digit).toBe(0);
+      expect(composeBeatorajaValueCells(dualStrip({ divx: 10, digit: 0 }), 12)).toEqual([]);
+      expect(composeBeatorajaValueCells(dualStrip({ divx: 1, digit: 2 }), 12).every((c) => c.hidden)).toBe(true);
+    });
+
     it('11-cell single-strip with zp forced to 2: leading slots are pad cell 10', () => {
-      // `JSONSkinObjectLoader.java:151` forces zeropadding=2 for d=11. Our parser handles this
-      // dispatch internally via `divx === 11 → zp=2`.
+      // `JSONSkinObjectLoader.java:151` forces zeropadding=2 for d=11.
       const cells = composeBeatorajaValueCells(dualStrip({ divx: 11 }), 12);
       expect(cells.map((c) => c.cell)).toEqual([10, 10, 1, 2]);
     });

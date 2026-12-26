@@ -16,12 +16,16 @@
 //   3. Crops one cell per digit from the source strip and lays them side-by-side across the
 //      destination rect.
 //
-// `divx` typically encodes the cell count: 10 = digits only, 11 = digits + minus sign at cell 10,
-// 12 = digits + minus + space (the "blank" used for right-alignment with leading spaces). We honor
-// whichever the author declares — clamping resolved digit indices into `[0, divx-1]` so a malformed
-// `divx = 10` declaration with `padding = 0` (leading-blank) silently falls back to leading zero.
+// How many cells the strip has in all tells what they are: frames of 24 (digits, blank and sign, for a positive and a
+// negative number), of 10 (digits only) or of 11 (digits and blank). See `digit-sheet.ts`.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import {
+  beatorajaDigitCellCount,
+  beatorajaDigitCellRect,
+  beatorajaDigitFrameAt,
+  type BeatorajaDigitSheet,
+} from './digit-sheet.ts';
 import { integerPropertyField, numberArrayField, numberField, positiveIntField, sourceIdField } from './fields.ts';
 import type { BeatorajaLuaFunctionValue } from '../lua.ts';
 import type { BeatorajaImageId } from './image.ts';
@@ -39,36 +43,19 @@ export interface BeatorajaValueElement {
   y: number;
   w: number;
   h: number;
-  /** Cell grid. `divx` = digits in the strip (typically 10, sometimes 11 for minus sign or 12 for blank). */
+  /** Cell grid. The cells count row by row; how many there are tells their layout. */
   divx: number;
   divy: number;
-  /** Number of digits to display. `0` is invalid; treated as 1. */
+  /** Number of digits to display. A value without one (`0`) shows nothing. */
   digit: number;
   /**
-   * Padding mode for digit-only strips (`divx <= 10`). Values mirror beatoraja's
-   * {@code value.padding} after its loader's d-based dispatch:
-   *
-   * - `0` — Pad with the cell at index `divx-1` (typically a blank glyph for `divx>=11`),
-   *   or HIDE the slot when the strip is digits-only (`divx==10`). This matches beatoraja's
-   *   "no pad / null leading slots" behavior on 10-cell strips.
-   * - `1` — Pad with cell `0` ("0"). Used by score / combo / count readouts that want
-   *   leading zeros (e.g. `00008722`).
-   *
-   * Note: the JSON loader path inside beatoraja CONSULTS `padding` only when `divx <= 10`.
-   * For `divx > 10` (= 11-cell strips), beatoraja hardcodes pad=2 (blank); the renderer
-   * here mirrors that by always painting cell `divx-1` for the leading slots regardless
-   * of `padding` when `divx >= 11`. For `divx == 24` (signed dual-strip, two 12-cell
-   * halves), beatoraja consults {@link zeropadding} instead — see that field's doc.
+   * What fills the leading slots of a strip in frames of 10 cells: `0` hides them, `1` shows zeros (`00008722`). In
+   * frames of 11 they show the blank, cell 10, whatever this says; frames of 24 go by {@link zeropadding}.
    */
   padding: number;
   /**
-   * Pad mode for the 24-cell signed dual-strip layout (`divx % 24 == 0`). Same value space
-   * as Java's {@code SkinNumber.zeropadding}: `1` = pad with cell 0 ("0"), `2` = pad with
-   * cell 10 (blank), other values = no pad / null slots. Default `0`.
-   *
-   * Currently parsed but only meaningful when 24-cell strip support lands (audit 2.7); for
-   * now the composer doesn't enter the dual-strip branch, so the field is preserved
-   * verbatim from the JSON for forward-compat with that future change.
+   * What fills the leading slots of a strip in frames of 24 cells: `1` the zero, `2` the blank (cell 10), with the sign
+   * in the leftmost slot; otherwise the sign stands before the first digit and the slots left of it are hidden.
    */
   zeropadding: number;
   /**
@@ -116,13 +103,8 @@ export interface BeatorajaValueElement {
   offsets: ReadonlyArray<number>;
   /**
    * Animation cycle in milliseconds — mirrors upstream `SkinNumber`'s `cycle` field which is
-   * passed straight to `SkinSourceImageSet(image, timer, cycle)` (`SkinNumber.java:73`). When
-   * `cycle > 0` the source image set walks `divy` rows over the cycle period:
-   *
-   *   `frame = (time * divy / cycle) % divy`  (`SkinSourceImageSet.java:87`)
-   *
-   * `0` (default) keeps the strip on row 0 — matches upstream's `cycle == 0` early-return
-   * branch (`SkinSourceImageSet.java:73-75`).
+   * passed straight to `SkinSourceImageSet(image, timer, cycle)` (`SkinNumber.java:73`): the
+   * strip goes through its frames once in that time. `0` (default) keeps the first one.
    *
    * Used by ModernChic's `judgen-*` combo digits (cycle=80/120, divy=2/3) so the digits cycle
    * through the strip's vertically-stacked color frames in sync with the matching judge-text
@@ -152,7 +134,7 @@ function normalizeOne(entry: NormalizedElement): BeatorajaValueElement | undefin
   const f = entry.fields;
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
-  const digit = positiveIntField(f, 'digit', 1);
+  const digit = Math.max(0, Math.trunc(numberField(f, 'digit', 0)));
   const valueProperty = integerPropertyField(f.value);
   return {
     id,
@@ -183,7 +165,7 @@ export interface BeatorajaValueDigitCell {
   w: number;
   h: number;
   /**
-   * Cell index inside the strip (`0..divx-1`). `-1` when the slot has no glyph to display (only
+   * Cell index inside the frame. `-1` when the slot has no glyph to display (only
    * possible when {@link hidden} is `true`).
    */
   cell: number;
@@ -206,9 +188,10 @@ export interface BeatorajaValueDigitCell {
  * `if (mimage != null && zeropadding > 0)` branch.
  *
  * ─── Pad-mode dispatch (per `JSONSkinObjectLoader.java:103-167`) ────────────────────────────
- *   - **24-cell** (`divx % 24 == 0`): SkinNumber's `zeropadding` param ← `value.zeropadding`.
- *   - **11-cell** (`divx == 11` after %10!=0 fallback): forced to `2` (blank pad).
- *   - **10-cell** (`divx == 10`): SkinNumber's `zeropadding` param ← `value.padding`.
+ * By the frames the strip's cells make ({@link valueDigitSheet}):
+ *   - **24-cell**: SkinNumber's `zeropadding` param ← `value.zeropadding`.
+ *   - **11-cell**: forced to `2` (blank pad).
+ *   - **10-cell**: SkinNumber's `zeropadding` param ← `value.padding`.
  *
  * ─── Per-slot logic (per `SkinNumber.java:161-184`) ──────────────────────────────────────────
  * Walk j from `keta-1` to `0`, decrementing `value` by `value /= 10` each step:
@@ -235,23 +218,15 @@ export function composeBeatorajaValueCells(
   element: BeatorajaValueElement,
   value: number,
   /**
-   * Animation frame index — selects which `divy` row the digit cells crop from. Defaults to
-   * `0` (= row 0, matching the previous behaviour where strips animated on every cycle were
-   * silently rendered from frame 0 only). Caller computes the index via {@link valueFrameAt}
-   * (or supplies `0` for unanimated strips). Indices are clamped to `[0, divy-1]` — values
-   * outside the range collapse to the nearest valid frame, mirroring upstream's
-   * `SkinSourceImageSet.getImageIndex` clamp.
-   *
-   * Signed strips group every 24 consecutive cells into a frame in row-major order.
+   * The frame of the strip's animation the digits come from ({@link valueFrameAt}), kept within those it has.
    */
   frameIndex: number = 0,
 ): BeatorajaValueDigitCell[] {
-  const keta = Math.max(1, Math.trunc(element.digit));
-  const divx = Math.max(1, element.divx);
-  const divy = Math.max(1, element.divy);
-  const isSignedDualStrip = (divx * divy) % 24 === 0;
-  // halfDivx: the per-half cell count (12 for 24-cell, divx for single-strip).
-  const halfDivx = isSignedDualStrip ? 12 : divx;
+  const keta = Math.max(0, Math.trunc(element.digit));
+  const sheet = valueDigitSheet(element);
+  const isSignedDualStrip = sheet.negative !== undefined;
+  // The per-half cell count (12 for 24-cell, the whole frame otherwise).
+  const halfDivx = sheet.negative ?? sheet.size;
 
   // Pad-mode dispatch (mirrors `JSONSkinObjectLoader.java:103-167`).
   let zeropaddingMode: number;
@@ -279,7 +254,7 @@ export function composeBeatorajaValueCells(
   const slots: Slot[] = Array.from({ length: keta }, () => ({ cell: 0, hidden: true }));
 
   // RTL walk — mirrors SkinNumber.java:161 `for (int j = currentImages.length - 1; j >= 0; j--)`.
-  for (let j = keta - 1; j >= 0; j -= 1) {
+  for (let j = keta - 1; j >= 0 && sheet.frames > 0; j -= 1) {
     if (isSignedDualStrip && zeropaddingMode > 0) {
       // ─ 24-cell-with-zp branch (`SkinNumber.java:162-169`) ─
       if (j === 0) {
@@ -297,19 +272,11 @@ export function composeBeatorajaValueCells(
       // ─ Catch-all branch (`SkinNumber.java:170-176`) ─
       if (absValue > 0 || j === keta - 1) {
         const digit = absValue % 10;
-        // Clamp digit to the active half's range — guards against `divx < 10` edge cases.
-        const cellIdx = digit < halfDivx ? digit : halfDivx - 1;
-        slots[j] = { cell: cellIdx + activeHalfOffset, hidden: false };
+        slots[j] = { cell: digit + activeHalfOffset, hidden: false };
         absValue = Math.floor(absValue / 10);
       } else if (zeropaddingMode === 2) {
-        // Blank pad — cell 10 in active half for 24-cell, cell `divx-2` for single-strip 12+,
-        // cell `divx-1` for single-strip 11. We use cell index 10 uniformly because:
-        //   - 24-cell: cell 10 = blank in each half. ✓
-        //   - 11-cell: zp gets forced to 2; cell 10 = sign cell of 11-cell strip (upstream
-        //     uses cell 10 here too, so SAME index — happens to double as sign+blank).
-        //   - 10-cell: zp wasn't 2 unless author authored padding=2; rare. Cell index 9
-        //     would be "9" digit; clamp to halfDivx-1 = 9. Imperfect for 10-cell zp=2 but
-        //     matches upstream which would also produce a "9"-glyph leading slot.
+        // Blank pad — cell 10 in the active half. A 10-cell frame has none, which `padding = 2`
+        // would crash upstream on; it shows its last cell here.
         const cellIdx = halfDivx >= 11 ? 10 : halfDivx - 1;
         slots[j] = { cell: cellIdx + activeHalfOffset, hidden: false };
       } else if (zeropaddingMode === 1) {
@@ -334,49 +301,24 @@ export function composeBeatorajaValueCells(
     }
   }
 
-  const cellW = Math.floor(element.w / divx);
-  const cellH = Math.floor(element.h / divy);
-  const frames = isSignedDualStrip ? (divx * divy) / 24 : divy;
-  const frame = Math.min(frames - 1, Math.max(0, Math.trunc(Number.isFinite(frameIndex) ? frameIndex : 0)));
-  return slots.map((slot) => {
-    const cell = isSignedDualStrip ? frame * 24 + slot.cell : frame * divx + slot.cell;
-    return {
-      x: element.x + (cell % divx) * cellW,
-      y: element.y + Math.floor(cell / divx) * cellH,
-      w: cellW,
-      h: cellH,
-      cell: slot.hidden ? -1 : slot.cell,
-      hidden: slot.hidden,
-    };
-  });
+  return slots.map((slot) => ({
+    ...beatorajaDigitCellRect(element, sheet, frameIndex, slot.cell),
+    cell: slot.hidden ? -1 : slot.cell,
+    hidden: slot.hidden,
+  }));
 }
 
-/**
- * Pick the displayed animation frame index for a `value[]` strip at a given elapsed-time tick.
- * Mirrors upstream's `SkinSourceImageSet.getImageIndex` (`SkinSourceImageSet.java:73-87`):
- *
- *   if (cycle == 0) return 0;
- *   return (int) ((time * length / cycle) % length);
- *
- * Where `length` is the number of frames — for our composer that's `divy` (single-strip layout
- * sliced as `[divy][divx]`). Returns `0` for unanimated strips (`cycle <= 0`) or single-row
- * strips (`divy <= 1`), matching upstream's early-return.
- *
- * Negative `elapsedMs` is folded into the cycle window so the strip stays on a valid frame
- * during pre-roll / pre-timer-start states (instead of returning `-N` which would crop above
- * the strip's top edge). This mirrors upstream's `if (time < 0) return 0;` guard.
- */
+/** The layout of a `value[]` strip: frames of 24 cells, else of 10, else of 11 (`JsonSkinObjectLoader`). */
+function valueDigitSheet(element: Pick<BeatorajaValueElement, 'divx' | 'divy'>): BeatorajaDigitSheet {
+  const cells = beatorajaDigitCellCount(element);
+  if (cells % 24 === 0) return { size: 24, frames: cells / 24, negative: 12 };
+  const size = cells % 10 === 0 ? 10 : 11;
+  return { size, frames: Math.floor(cells / size) };
+}
+
+/** The frame of a `value[]` strip's animation at `elapsedMs`; {@link beatorajaDigitFrameAt} over its own layout. */
 export function valueFrameAt(element: BeatorajaValueElement, elapsedMs: number): number {
-  if (element.cycle <= 0) return 0;
-  const rows = Math.max(1, Math.trunc(element.divy));
-  const cells = Math.max(1, element.divx) * rows;
-  const length = cells % 24 === 0 ? cells / 24 : rows;
-  if (length <= 1) return 0;
-  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return 0;
-  // Floor-mod over the cycle window. Upstream uses Java's integer `%`; we mirror it via
-  // `Math.floor` so negative elapsed (pre-timer) maps to frame 0 above.
-  const t = Math.floor(elapsedMs) % element.cycle;
-  return Math.min(length - 1, Math.floor((t * length) / element.cycle));
+  return beatorajaDigitFrameAt(valueDigitSheet(element), element.cycle, elapsedMs);
 }
 
 /**
