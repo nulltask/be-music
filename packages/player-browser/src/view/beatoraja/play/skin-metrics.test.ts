@@ -1,6 +1,11 @@
 import type { BeatorajaSkin } from '@be-music/skin-beatoraja';
 import { describe, expect, test } from 'vite-plus/test';
-import { computeAuthoredLaneBottomYPixi, countJudgePlates, readJudgeComboMetrics } from './skin-metrics.ts';
+import {
+  computeAuthoredLaneBottomYPixi,
+  countJudgePlates,
+  readJudgeComboMetrics,
+  resolveJudgePlate,
+} from './skin-metrics.ts';
 
 describe('computeAuthoredLaneBottomYPixi', () => {
   test('takes the lowest lane bottom on screen (Y-up rects flipped to Pixi)', () => {
@@ -27,6 +32,20 @@ describe('countJudgePlates', () => {
     expect(plates([{ id: 'c' }])).toBe(3);
     expect(plates([])).toBe(0);
     expect(countJudgePlates({} as BeatorajaSkin)).toBe(0);
+  });
+});
+
+describe('resolveJudgePlate', () => {
+  test('spreads the lanes over the plates the skin has', () => {
+    const nine = (plates?: number) =>
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((lane) =>
+        resolveJudgePlate({ side: 1, plate: lane <= 3 ? 1 : lane <= 6 ? 2 : 3, lane }, '9', plates),
+      );
+    expect(nine(1)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(nine(2)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2]);
+    for (const plates of [3, 0, undefined]) expect(nine(plates)).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
+    const second = { side: 2, plate: 2, lane: 1 } as const;
+    expect([1, 2, 0].map((plates) => resolveJudgePlate(second, '14', plates))).toEqual([1, 2, 2]);
   });
 });
 

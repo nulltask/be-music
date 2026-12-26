@@ -711,6 +711,20 @@ describe('BeatorajaPlayBridge — judgments', () => {
     expect(harness.bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_1P)).toBe(0);
   });
 
+  it('shows every judgment on the one plate of a skin that has no other', () => {
+    for (const [chartPlayVariant, channel] of [
+      ['9', '25'],
+      ['14', '21'],
+    ] as const) {
+      const harness = createHarness({ chartPlayVariant, judgePlates: 1 });
+      harness.judge({ judge: 'PERFECT', combo: 7, channel: '11' });
+      harness.judge({ judge: 'GREAT', combo: 8, channel });
+      expect(harness.bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_1P)).toBe(8);
+      expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_GREAT)).toBe(true);
+      expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_PERFECT)).toBe(false);
+    }
+  });
+
   it('latches per-plate combo for POPN-9 (`_1P` / `_2P` / `_3P` synthetic refs)', () => {
     const harness = createHarness({ chartPlayVariant: '9' });
     harness.judge({ judge: 'PERFECT', combo: 7, channel: '11' });
