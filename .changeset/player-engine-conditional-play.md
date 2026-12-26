@@ -28,6 +28,8 @@ Apply branch-specific CHANGEOPTION cues on the selected tempo map and save their
 
 Keep conditional timing, playback and replay in sync with scroll REMOVE, ADD and SOFTLANDING. Record whether REMOVE changed the selected path.
 
+Sound the notes a block brings in at its own time when AUTO took the lanes of a manual play. AUTO had judged them before it sounded them, and took them for notes the player had hit.
+
 Wake the play loop at conditional decisions between frames to reduce late branch sounds without evaluating conditions early.
 
 Set `chartCompatibility: 'kaleidbeat-1.0.4'` on `resolvePlayChart` to follow KaleidBeat's keyboard declarations, branch timing restrictions and treatment of nested blocks. Pass `chartPath` for layout detection. Default chart handling stays unchanged.
