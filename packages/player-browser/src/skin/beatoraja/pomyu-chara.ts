@@ -55,8 +55,8 @@ export function findPomyuCharaFileByName(paths: Iterable<string>, charFile: stri
 }
 
 /**
- * Loads a chart's character from `source`. Best-effort: `undefined` when the chart names none or the file is missing,
- * and an image that is missing or does not decode is left out.
+ * Loads a chart's character from `source`. Best-effort: `undefined` when the chart names none or the file is missing or
+ * cannot be read, and an image that is missing, cannot be read or does not decode is left out.
  */
 export async function loadBeatorajaPomyuChara(
   chartPath: string,
@@ -75,13 +75,21 @@ export async function loadBeatorajaPomyuChara(
 
 /**
  * Reads the character file at `chpPath` of `files` with the images it names, next to it; `undefined` when it is not
- * there.
+ * there or cannot be read.
  */
 export async function readPomyuChara(
   files: ReadonlyMap<string, Uint8Array | Pick<File, 'arrayBuffer'>>,
   chpPath: string,
 ): Promise<BeatorajaPomyuChara | undefined> {
-  const chpBytes = await loadFileEntryBytes(files.get(chpPath));
+  const read = async (path: string): Promise<Uint8Array | undefined> => {
+    try {
+      return await loadFileEntryBytes(files.get(path));
+    } catch (error) {
+      log.info('POMYU character file read failed', { path, error });
+      return undefined;
+    }
+  };
+  const chpBytes = await read(chpPath);
   if (chpBytes === undefined) return undefined;
   const file = parsePomyuChara(new TextDecoder('shift_jis').decode(chpBytes));
 
@@ -91,9 +99,8 @@ export async function readPomyuChara(
   await Promise.all(
     (Object.entries(file.images) as [PomyuCharaImageSlot, string][]).map(async ([slot, relPath]) => {
       const path = lookup.get(`${folder}${relPath}`.toLowerCase());
-      const entry = path === undefined ? undefined : files.get(path);
-      if (path === undefined || entry === undefined) return;
-      const bytes = await loadFileEntryBytes(entry);
+      if (path === undefined) return;
+      const bytes = await read(path);
       if (bytes === undefined) return;
       // The select icon is drawn whole; every other image keys out the colour of its bottom-right pixel.
       const texture = await decodeCharaImage(path, bytes, slot !== 'selectCG' && slot !== 'selectCG2P');

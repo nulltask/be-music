@@ -190,6 +190,25 @@ export class LR2ChartGraphicTextureStore {
   }
 }
 
+/**
+ * Decodes one of a chart's images (`#STAGEFILE`, `#BACKBMP`, `#BANNER`) from `source`, found under another image
+ * extension too. `undefined` for an image that is missing, cannot be read (a Bemuse server answers 404 for an image its
+ * chart names) or does not decode: the skin draws without it.
+ */
+export async function loadLR2ChartImage(
+  source: BrowserAssetSource,
+  chartPath: string,
+  assetPath: string,
+): Promise<Texture | undefined> {
+  try {
+    const bytes = await loadAssetBytes(resolveChartImageAsset(source, chartPath, assetPath));
+    return bytes && (await loadTextureFromBytes(assetPath, bytes));
+  } catch (error) {
+    log.info('chart image load failed', { path: assetPath, error });
+    return undefined;
+  }
+}
+
 /** The image files a select skin draws: its scene elements, hover pictures, mouse cursor and bar list. */
 export function collectSelectSkinTexturePaths(skin: LR2Skin): Set<string> {
   const { barLayout } = skin;

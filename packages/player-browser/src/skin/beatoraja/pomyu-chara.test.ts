@@ -3,6 +3,7 @@ import {
   applyPomyuCharaColorKey,
   findPomyuCharaFile,
   findPomyuCharaFileByName,
+  loadBeatorajaPomyuChara,
   resolvePomyuCharaCandidates,
 } from './pomyu-chara.ts';
 
@@ -72,5 +73,29 @@ describe('findPomyuCharaFileByName', () => {
   it('finds nothing for a missing name or a folder', () => {
     expect(findPomyuCharaFileByName(paths, 'none.chp')).toBeUndefined();
     expect(findPomyuCharaFileByName(paths, 'Char/b')).toBeUndefined();
+  });
+});
+
+describe('loadBeatorajaPomyuChara', () => {
+  const unreadable = Object.assign(new File([], 'unreadable'), {
+    arrayBuffer: () => Promise.reject(new Error('HTTP 404')),
+  });
+  const load = (files: ReadonlyMap<string, Uint8Array | File>) =>
+    loadBeatorajaPomyuChara('song/chart.bms', 'chara.chp', { id: 's', kind: 'directory', label: 's', files });
+
+  it('gives no character for a file that cannot be read', async () => {
+    expect(await load(new Map([['song/chara.chp', unreadable]]))).toBeUndefined();
+  });
+
+  it('leaves out an image that cannot be read', async () => {
+    const chp = new TextEncoder().encode('#CharBMP\tchara.bmp\r\n');
+    const chara = await load(
+      new Map<string, Uint8Array | File>([
+        ['song/chara.chp', chp],
+        ['song/chara.bmp', unreadable],
+      ]),
+    );
+    expect(chara?.file.images).toEqual({ charBMP: 'chara.bmp' });
+    expect(chara?.textures.size).toBe(0);
   });
 });
