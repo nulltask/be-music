@@ -471,6 +471,35 @@ describe('the ops that compare a run with the record from before it', () => {
   });
 });
 
+describe('the internet ranking of a result', () => {
+  const ranking = {
+    state: 'loaded',
+    sentAtMs: 10,
+    sinceMs: 20,
+    players: 50,
+    clearedPlayers: 40,
+    myRank: 25,
+    previousRank: 30,
+  } as const;
+
+  it('reads the places and the list of a play that was sent', () => {
+    const sent = input({ ranking });
+    expect([179, 180, 200, 182, 226, 227].map((id) => resolveBeatorajaResultNumber(id, sent))).toEqual([
+      25, 50, 50, 30, 40, 80,
+    ]);
+    expect(resolveBeatorajaResultGraphValue(8, sent)).toBe(0.4);
+  });
+
+  it('hides them for a play not sent, online or not', () => {
+    expect([179, 180, 182].map((id) => resolveBeatorajaResultNumber(id, input({ online: true })))).toEqual(
+      Array(3).fill(undefined),
+    );
+    expect(resolveBeatorajaResultGraphValue(8, input())).toBe(0);
+    expect(resolveBeatorajaResultOps(input({ online: true }))).toContain(BEATORAJA_OP.ONLINE);
+    expect(resolveBeatorajaResultOps(input({ online: false }))).toContain(BEATORAJA_OP.OFFLINE);
+  });
+});
+
 describe('resolveBeatorajaResultText', () => {
   const chartEntry = { title: 'Song', subtitle: 'sub', artist: 'Artist' };
 

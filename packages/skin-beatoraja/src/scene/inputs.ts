@@ -88,11 +88,12 @@ export interface BeatorajaNoteBreakdown {
 
 /**
  * The scores a play or a result compares itself with (`ScoreDataProperty.setTargetScore`): the best record's EX score
- * before the play (absent without a record), and the target's over the whole chart (absent without a target) with, for
- * a ghost, its EX score by now.
+ * before the play (absent without a record), and the target's over the whole chart (absent without a target), each
+ * with its EX score by now when it has a ghost.
  */
 export interface BeatorajaComparison {
   readonly bestEXScore?: number;
+  readonly bestPaceEXScore?: number;
   readonly targetEXScore?: number;
   readonly targetPaceEXScore?: number;
 }

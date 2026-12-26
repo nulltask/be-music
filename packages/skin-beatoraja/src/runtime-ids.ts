@@ -164,6 +164,10 @@ export const TIMER_SCORE_AA = 349;
 export const TIMER_SCORE_AAA = 350;
 export const TIMER_SCORE_BEST = 351;
 export const TIMER_SCORE_TARGET = 352;
+/** SkinProperty `TIMER_IR_CONNECT_BEGIN = 172` / `_SUCCESS = 173` / `_FAIL = 174`: the internet ranking's connection. */
+export const TIMER_IR_CONNECT_BEGIN = 172;
+export const TIMER_IR_CONNECT_SUCCESS = 173;
+export const TIMER_IR_CONNECT_FAIL = 174;
 export const TIMER_RESULTGRAPH_BEGIN = 150;
 export const TIMER_RESULTGRAPH_END = 151;
 export const TIMER_RESULT_UPDATESCORE = 152;
@@ -318,12 +322,19 @@ export const BEATORAJA_OP = {
   /** prop.lua `loaded = 81`. */
   LOADED: LR2_OP.LOADED as typeof LR2_OP.LOADED,
 
-  // ─── IR / save-state / replay ops (50, 51, 60-66, 82-84) ──────────────────────────────────
-  // SkinProperty: OFFLINE / ONLINE — IR (online ranking) connection state. We have no IR
-  // integration today so the select scene fires OFFLINE; chrome that gates on ONLINE stays
-  // hidden, OFFLINE-gated chrome shows.
+  // ─── IR / save-state / replay ops (50, 51, 60-66, 82-84, 603-608, 624 / 625) ──────────────
+  // SkinProperty: OFFLINE / ONLINE — whether an internet ranking is read at all, on every screen.
   OFFLINE: LR2_OP.OFFLINE as typeof LR2_OP.OFFLINE,
   ONLINE: LR2_OP.ONLINE as typeof LR2_OP.ONLINE,
+  // How the reading of the focused chart's ranking stands, on the select screen (`OPTION_IR_*`).
+  IR_NOPLAYER: LR2_OP.IR_NO_PLAYERS as typeof LR2_OP.IR_NO_PLAYERS,
+  IR_FAILED: LR2_OP.IR_FAILED as typeof LR2_OP.IR_FAILED,
+  IR_WAITING: LR2_OP.IR_WAITING as typeof LR2_OP.IR_WAITING,
+  /** `OPTION_IR_BUSY = 608`, which beatoraja lights while it reads the ranking (LR2 has 607 for that). */
+  IR_BUSY: 608,
+  // Whether the select screen compares the focused chart with a rival.
+  NOT_COMPARE_RIVAL: 624,
+  COMPARE_RIVAL: 625,
   // Save-state ops — declare whether the DB will save this run's score / clear lamp. Without a
   // score DB we permanently fire DISABLE_SAVE_SCORE / NO_SAVE_CLEAR; chrome that gates on the
   // ENABLE_* / *_SAVE_CLEAR variants stays hidden.

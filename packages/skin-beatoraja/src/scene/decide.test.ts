@@ -44,6 +44,12 @@ describe('resolveBeatorajaDecideOps', () => {
     ]);
   });
 
+  it('lights the internet ranking when the host says whether one is read', () => {
+    const ops = (online: boolean) => resolveBeatorajaDecideOps({ ...decide({}, 1), online });
+    expect(ops(true)).toContain(BEATORAJA_OP.ONLINE);
+    expect(ops(false)).toContain(BEATORAJA_OP.OFFLINE);
+  });
+
   it('lights LOADED once the play has loaded, and DIFFICULTY_UNDEFINED for a chart without a difficulty', () => {
     expect(resolveBeatorajaDecideOps(decide({}, 1))).toEqual([BEATORAJA_OP.DIFFICULTY_UNDEFINED, BEATORAJA_OP.LOADED]);
     expect(resolveBeatorajaDecideOps(decide({}, 3))).toContain(BEATORAJA_OP.LOADED);

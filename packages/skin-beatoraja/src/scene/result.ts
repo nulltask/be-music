@@ -1,6 +1,7 @@
 import { recordPlayFromResult, type BestRecord } from '@be-music/player-engine/records';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
+  ChartRanking,
   CourseView,
   EarlyLateCount,
   GaugeHistorySample,
@@ -19,9 +20,11 @@ import { resolveBeatorajaChartOps } from './chart-ops.ts';
 import {
   resolveBeatorajaSkinText,
   resolveBeatorajaChartText,
+  resolveBeatorajaHostText,
   resolveBeatorajaPlayerText,
   type BeatorajaSkinTextInput,
   type BeatorajaChartTextInput,
+  type BeatorajaHostTextInput,
 } from './chart-text.ts';
 import { beatorajaClearLampOp } from './clear-lamp.ts';
 import {
@@ -41,6 +44,7 @@ import type {
 import { BEATORAJA_CLEAR_INDICES } from './option-index.ts';
 import { resolveBeatorajaGaugeState } from './play-graphs.ts';
 import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
+import { beatorajaOnlineOps, beatorajaRankingNumber, beatorajaResultRankingPosition } from './ranking.ts';
 import { beatorajaJudgeRate, beatorajaVolumeRate } from './rates.ts';
 import {
   beatorajaGenericRankOps,
@@ -102,6 +106,10 @@ export interface BeatorajaResultInput extends BeatorajaScreenNumberInput {
   readonly previousBest?: Partial<Pick<BestRecord, 'lamp' | 'exScore' | 'maxCombo' | 'missCount'>>;
   /** The target the play ran against (a ghost, a rank); absent without one. */
   readonly target?: { readonly exScore: number; readonly name?: string };
+  /** The ranking the play was sent to; absent for a play not sent. */
+  readonly ranking?: ChartRanking;
+  /** Whether an internet ranking is read, sent to or not; neither op is lit when absent. */
+  readonly online?: boolean;
   /** What the chart's ops and numbers read of the chart as played. */
   readonly facts?: Partial<BeatorajaChartFacts>;
   /** The chart's `#PLAYLEVEL` and header BPM. */
@@ -122,6 +130,7 @@ export interface BeatorajaResultInput extends BeatorajaScreenNumberInput {
   /** The chart played. */
   readonly chart?: BeatorajaChartTextInput;
   readonly skin?: BeatorajaSkinTextInput;
+  readonly host?: BeatorajaHostTextInput;
 }
 
 const RESULT_GAUGES = new WeakMap<BeatorajaResultFacts, BeatorajaGaugeInput | undefined>();
@@ -306,6 +315,7 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
  *   and rate (150, 152, 170, 172, 183 / 184), its max combo and the difference (173, 175), its BP and the difference
  *   (176, 178) and its lamp (371). Without a record the EX score and the lamp are 0; the max combo, the BP and their
  *   differences hide, and so they do for a record that keeps none, as an assisted play's;
+ * - the ranking's ({@link beatorajaRankingNumber}) of a play that was sent to it;
  * - against the target 108, 121-123 and their twins ({@link resolveBeatorajaComparisonNumber});
  * - the average duration (372 / 373) and the mean and standard deviation of the timings (374-377);
  * - the chart's numbers ({@link beatorajaSongNumber}), the hi-speed, note display time and judge timing as the player
@@ -362,7 +372,8 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
           ...(input.bpm !== undefined ? { bpm: input.bpm } : {}),
         }) ??
         beatorajaPlayConfigNumber(id, input.playConfig ?? {}) ??
-        beatorajaScreenNumber(id, input)
+        beatorajaScreenNumber(id, input) ??
+        beatorajaRankingNumber(id, input.ranking, 'result')
       );
     }
   }
@@ -405,7 +416,7 @@ function resultComparisonOps(input: BeatorajaResultInput): number[] {
  * {@link beatorajaRankOps}) and every generic one the EX score reaches ({@link beatorajaGenericRankOps}),
  * `RESULT_CLEAR` or `RESULT_FAIL`, the clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the
  * judgment-exists ops, the comparisons with the record and the target ({@link resultComparisonOps}), the chart's ops
- * ({@link resolveBeatorajaChartOps}, with the chart's facts) and the BGA's, and for a course its stage ops
+ * ({@link resolveBeatorajaChartOps}, with the chart's facts), the BGA's and the ranking's, and for a course its stage ops
  * ({@link resolveBeatorajaCourseStageOps}). `AUTOPLAY_ON` / `AUTOPLAY_OFF` are the play screen's alone, as beatoraja's
  * properties ask for a `BMSPlayer`.
  */
@@ -434,6 +445,7 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
     );
   }
   if (input.bga !== undefined) ops.push(input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF);
+  ops.push(...beatorajaOnlineOps(input.online));
   if (result.course !== undefined) ops.push(...resolveBeatorajaCourseStageOps(result.course));
   return ops;
 }
@@ -441,7 +453,7 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
 /**
  * A result skin's text: a course's stage titles (150-159) and, on a course run's result (no stage), the course title as
  * the title and the full title, as beatoraja's `StringPropertyFactory` does for `CourseResult`; the player's name (2)
- * and the target's (1, 3), empty without one; else the chart's song texts and the skin's own.
+ * and the target's (1, 3), empty without one; else the chart's song texts, the skin's own and the host's.
  */
 export function resolveBeatorajaResultText(id: number, input: BeatorajaResultInput): string | undefined {
   const course = input.result.course;
@@ -455,7 +467,8 @@ export function resolveBeatorajaResultText(id: number, input: BeatorajaResultInp
   return (
     resolveBeatorajaPlayerText(id, { playerName: input.playerName, targetName: input.target?.name }) ??
     resolveBeatorajaChartText(id, input.chart) ??
-    resolveBeatorajaSkinText(id, input.skin)
+    resolveBeatorajaSkinText(id, input.skin) ??
+    resolveBeatorajaHostText(id, input.host)
   );
 }
 
@@ -472,10 +485,12 @@ export function resolveBeatorajaResultGaugePercent(input: BeatorajaResultInput):
 
 /**
  * A result skin's bar graph or slider as a rate (`FloatPropertyFactory.RateType`): the EX score's (110 / 111, 147), the
- * record's (112 / 113) and the target's (114 / 115), the judgments' share (140-145) and the volumes (17-19).
+ * record's (112 / 113) and the target's (114 / 115), the judgments' share (140-145), the volumes (17-19) and the place
+ * in the ranking's list (8).
  * `undefined` for another type.
  */
 export function resolveBeatorajaResultGraphValue(type: number, input: BeatorajaResultInput): number | undefined {
+  if (type === 8) return beatorajaResultRankingPosition(input.ranking);
   const { score } = scoreNumberInput(input);
   return (
     resolveBeatorajaScoreRateValue(type, score, score!.total, resultComparison(input)) ??

@@ -1,7 +1,9 @@
 import { clamp } from '@be-music/shared-utils/core';
+import type { PlayerTotals } from '@be-music/player-engine/records';
 import type { PlayOptions } from '@be-music/player-scene-model';
 import { BEATORAJA_NUM } from '../runtime-ids.ts';
 import type { BeatorajaWallClock } from './inputs.ts';
+import { beatorajaPlayerTotalsNumber } from './player-totals.ts';
 
 /** The player's volumes, 0..1: the system (master) one, the key sounds' and the BGM's. */
 export interface BeatorajaVolumes {
@@ -10,7 +12,7 @@ export interface BeatorajaVolumes {
   readonly background: number;
 }
 
-/** What the numbers every screen shows read: the clock, the time running, the frame rate and the volumes. */
+/** What the numbers every screen shows read: the clock, the time running, the frame rate, the volumes and the totals. */
 export interface BeatorajaScreenNumberInput {
   readonly wallClock?: BeatorajaWallClock;
   /** How long the player has been running, in ms (numbers 27-29). */
@@ -19,6 +21,8 @@ export interface BeatorajaScreenNumberInput {
   readonly fps?: number;
   /** The volumes (57-59), 0..1. */
   readonly volumes?: BeatorajaVolumes;
+  /** The player's totals over every play (17-19, 30-37, 333). */
+  readonly playerTotals?: PlayerTotals;
 }
 
 /**
@@ -40,7 +44,8 @@ export function beatorajaVolumeNumber(id: number, volumes: BeatorajaVolumes | un
 }
 
 /**
- * The numbers no screen owns: the clock (21-26), the time running (27-29), the frame rate (20) and the volumes (57-59).
+ * The numbers no screen owns: the clock (21-26), the time running (27-29), the frame rate (20), the volumes (57-59) and
+ * the player's totals ({@link beatorajaPlayerTotalsNumber}).
  * `undefined` for another id, or for one the input leaves out.
  */
 export function beatorajaScreenNumber(id: number, input: BeatorajaScreenNumberInput): number | undefined {
@@ -67,7 +72,7 @@ export function beatorajaScreenNumber(id: number, input: BeatorajaScreenNumberIn
     case BEATORAJA_NUM.CURRENT_FPS:
       return input.fps;
     default:
-      return beatorajaVolumeNumber(id, input.volumes);
+      return beatorajaVolumeNumber(id, input.volumes) ?? beatorajaPlayerTotalsNumber(id, input.playerTotals);
   }
 }
 
