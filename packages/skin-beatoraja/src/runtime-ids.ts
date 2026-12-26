@@ -641,6 +641,34 @@ export const BEATORAJA_OP = {
   /** SkinProperty `OPTION_CONSTANT`: the player's CONSTANT setting is on (LR2 uses 400 for its key-config page). */
   CONSTANT: 400,
 
+  // ─── The record from before the run, on a result (`OPTION_BEST_AAA_1P = 320` … `OPTION_DRAW_SCORERANK = 1335`) ──
+  // The rank of the record's EX score over the chart's notes (320-327, exactly one), and whether the run beat the record
+  // (`UPDATE_*`) or equalled it (`DRAW_*`, beatoraja's own ids 1000 above). A first play is compared with an empty record.
+  BEST_AAA_1P: LR2_OP.PREVIOUS_RANK_AAA as typeof LR2_OP.PREVIOUS_RANK_AAA,
+  BEST_AA_1P: LR2_OP.PREVIOUS_RANK_AA as typeof LR2_OP.PREVIOUS_RANK_AA,
+  BEST_A_1P: LR2_OP.PREVIOUS_RANK_A as typeof LR2_OP.PREVIOUS_RANK_A,
+  BEST_B_1P: LR2_OP.PREVIOUS_RANK_B as typeof LR2_OP.PREVIOUS_RANK_B,
+  BEST_C_1P: LR2_OP.PREVIOUS_RANK_C as typeof LR2_OP.PREVIOUS_RANK_C,
+  BEST_D_1P: LR2_OP.PREVIOUS_RANK_D as typeof LR2_OP.PREVIOUS_RANK_D,
+  BEST_E_1P: LR2_OP.PREVIOUS_RANK_E as typeof LR2_OP.PREVIOUS_RANK_E,
+  BEST_F_1P: LR2_OP.PREVIOUS_RANK_F as typeof LR2_OP.PREVIOUS_RANK_F,
+  /** Upstream `OPTION_UPDATE_SCORE = 330`: the run's EX score is above the record's. */
+  UPDATE_SCORE: LR2_OP.SCORE_UPDATED as typeof LR2_OP.SCORE_UPDATED,
+  /** Upstream `OPTION_DRAW_SCORE = 1330`: the run's EX score equals the record's. */
+  DRAW_SCORE: 1330,
+  /** Upstream `OPTION_UPDATE_MAXCOMBO = 331`: the run's max combo is above the record's. */
+  UPDATE_MAXCOMBO: LR2_OP.MAX_COMBO_UPDATED as typeof LR2_OP.MAX_COMBO_UPDATED,
+  /** Upstream `OPTION_DRAW_MAXCOMBO = 1331`: the run's max combo equals the record's. */
+  DRAW_MAXCOMBO: 1331,
+  /** Upstream `OPTION_UPDATE_MISSCOUNT = 332`: the run's BP is below the record's. */
+  UPDATE_MISSCOUNT: LR2_OP.MIN_BP_UPDATED as typeof LR2_OP.MIN_BP_UPDATED,
+  /** Upstream `OPTION_DRAW_MISSCOUNT = 1332`: the run's BP equals the record's. */
+  DRAW_MISSCOUNT: 1332,
+  /** Upstream `OPTION_UPDATE_SCORERANK = 335`: the run's score rate, not its rank letter, is above the record's. */
+  UPDATE_SCORERANK: LR2_OP.RANK_UPDATED as typeof LR2_OP.RANK_UPDATED,
+  /** Upstream `OPTION_DRAW_SCORERANK = 1335`: the run's score rate equals the record's. */
+  DRAW_SCORERANK: 1335,
+
   // ─── Now-playing rank ops (prop.lua `now_aaa_1p = 340` ... `now_f_1p = 347`) ──────────────
   // Set based on the active run's EX-score band (DIFFERENT from the live `_1p_*` rank ops at
   // 200-207, which are the same data but a separate op block beatoraja maintains for the result
@@ -1168,6 +1196,10 @@ export const BEATORAJA_NUM = {
   MISSCOUNT2: 177,
   /** Upstream `NUMBER_DIFF_MISSCOUNT = 178`: the run's BP less the record's. */
   DIFF_MISSCOUNT: 178,
+  /** Upstream `NUMBER_BEST_RATE = 183`: the score rate of the record before the run, in whole percent. */
+  BEST_RATE: 183,
+  /** Upstream `NUMBER_BEST_RATE_AFTERDOT = 184`: the two digits after the dot of 183. */
+  BEST_RATE_AFTERDOT: 184,
 
   /** prop.lua `groovegauge_afterdot = 407`. */
   GROOVEGAUGE_AFTERDOT: 407,

@@ -251,7 +251,8 @@ beatoraja と違うのは次の点です。
 - number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。early / late（421 / 422）は `MISS` の項目を、なければ POOR のものを読みます。play bridge は空の `MISS` の項目を渡すので、play 中のこれらの行は 0 です。
 - result は max combo を combo（104）としても読みます。
 - result の number 71・75・76（と同じ値の 171・174・177）は、終わったプレイの EX スコア・最大コンボ・BP です。beatoraja の `createScoreProperty`・`createMaxComboProperty`・`createMissCountProperty` が `AbstractResult.getNewScore()` を読むのと同じです。LR2 では自己ベストの値です。BP は `ScoreData.getMinbp()` で、BAD・POOR・空 POOR（beatoraja の MISS）に、途中で終わったプレイが判定しなかったノーツを足したものです（`BMSPlayer.createScoreData`）。プレイが自己ベストに残す BP と同じ値で、コースの result では到達しなかったステージのノーツも数えます（`courseRun.missCount`）。play は 71 でその時点の EX スコア、75 で最大コンボを読み、76 は 0 です。
-- result は、プレイをそのプレイより前の自己ベストと比べます（`BeatorajaResultInput.previousBest`）。beatoraja の `AbstractResult.getOldScore()` と同じです。読むのは自己ベストの EX スコア（150・170）、最大コンボ（173）、BP（176）、クリアランプ（371。number と画像の `ref` の両方）と、プレイから自己ベストを引いた差（152 と 172、175、178）で、プレイのほうが悪ければ差は負になります。記録がなければ、EX スコアとランプは 0（NO PLAY）、152 と 172 はプレイの EX スコアそのもの、173・175・176・178 は何も描きません。最大コンボや BP を持たない記録でも、その number は何も描きません。コースの result はコースの記録と、ステージの result はその譜面の記録と比べます。プレイヤーは、プレイが記録を更新する前に記録を読みます（`MusicResult` / `CourseResult.updateScoreDatabase`）。リプレイや AUTO のように記録を残さないプレイは、保存されている記録と比べます。
+- result は、プレイをそのプレイより前の自己ベストと比べます（`BeatorajaResultInput.previousBest`）。beatoraja の `AbstractResult.getOldScore()` と同じです。読むのは自己ベストの EX スコア（150・170）、最大コンボ（173）、BP（176）、クリアランプ（371。number と画像の `ref` の両方）と、プレイから自己ベストを引いた差（152 と 172、175、178）で、プレイのほうが悪ければ差は負になります。記録がなければ、EX スコアとランプは 0（NO PLAY）、152 と 172 はプレイの EX スコアそのもの、173・175・176・178 は何も描きません。最大コンボや BP を持たない記録でも、その number は何も描きません。183 / 184 とグラフの 112・113 は、全ノーツに対する自己ベストの EX スコアの rate で、記録がなければ 0 です。コースの result はコースの記録と、ステージの result はその譜面の記録と比べます。プレイヤーは、プレイが記録を更新する前に記録を読みます（`MusicResult` / `CourseResult.updateScoreDatabase`）。リプレイや AUTO のように記録を残さないプレイは、保存されている記録と比べます。
+- 同じ記録が result の op も点けます。全ノーツに対する自己ベストの EX スコアのランク（320 AAA … 327 F のどれか 1 つ）と、プレイが自己ベストを上回ったか並んだかを示す op で、EX スコア（330 / 1330）、最大コンボ（331 / 1331）、BP（332 / 1332）、スコアの rate（335 / 1335）をそれぞれ別に比べます。335 と 1335 は beatoraja の `OPTION_UPDATE_SCORERANK` と `OPTION_DRAW_SCORERANK` ですが、比べるのはランクの文字ではなく rate（`getNowRate` と `getBestScoreRate`）なので、330 と 1330 に従います。beatoraja は初めてのプレイを空の `ScoreData`（EX スコアと最大コンボは 0、`minbp` は `Integer.MAX_VALUE`）と比べます。そのため、初めてのプレイでは 332 が必ず点き、330・331・335 も点きます（スコアや最大コンボが 0 なら 1330・1331・1335）。ランクは 0 の記録のランクである 327 です。ランプだけの記録のように、記録が持たない項目も同じように比べます。ノーツのない譜面では、ランクも 335・1335 も点きません。
 - play と result の 72 は最大の EX スコア（ノーツ数 × 2）、155 / 156 は 115 / 116 と同じ、全ノーツに対する rate です。154 は 27 分の 1 刻みの次のランクまでの EX スコアで、AAA 以上では最大の EX スコアまでの差です（`beatorajaNextRankDistance`）。`ScoreDataProperty.getNextRank` と同じく、全ノーツに対する rate でランクを選び、差はそれまでに判定したノーツに対して求めます。beatoraja は `float` で計算し、Be-Music も同じ丸め方をするので、正確な値より 1 大きくなる場合が少しあります。
 - play 中の 1P のランクの op（200-207）とその「now」の値（340-347）は、それまでに判定した note に対する EX score のランクです。最初の note の前は 100 % なので、play は AAA から始まります。beatoraja の `createNowRank` が `ScoreDataProperty.nowrate` を読むとおりで、note のない譜面ではどれも点きません（#430）。
 - 汎用のランクの op（220-227）は、全 note に対する EX score が届いたランクをすべて点けます（`beatorajaGenericRankOps`）。beatoraja の `BooleanPropertyFactory` が `ScoreDataProperty.qualifyRank`（`rate >= border / 27`）を読むとおりで、AAA なら 8 つすべて、どの score でも F が点き、note のない譜面ではどれも点きません。`computeGenericRankOp` はそのうち最も高いランクを 1 つ返します。
@@ -264,9 +265,8 @@ beatoraja と違うのは次の点です。
 
 ### 既知の未対応
 
-- play 中に自己ベストが届くのは、スコアのタイマー（348-352）だけです。自己ベストの EX スコア（150・170）、それとの差（152・172）、そのほかの number（76-89）は 0 か何も読みません。
-- ターゲットが届くのは、play のスコアのタイマーと number 121-123 だけです。そのほかの number（108・128・135・136・151・153・157・158）と、result のターゲットの number はすべて、0 か何も読みません。
-- result がプレイ前の自己ベストを読むのは、number とクリアランプだけです。自己ベストの rate（183・184 と、グラフの 112・113）、ランクの op（320-327）、記録を更新したか並んだときの op（330-332・335 と 1330-1332・1335）は 0 か何も読みません。
+- play 中に自己ベストが届くのは、スコアのタイマー（348-352）だけです。自己ベストの EX スコア（150・170）、それとの差（152・172）、スコアの rate（183・184 と、グラフの 112・113）、そのほかの number（76-89）は 0 か何も読みません。自己ベストのランクの op（320-327）と、rate を自己ベストと比べる op（335・1335）は点きません。
+- ターゲットが届くのは、play のスコアのタイマーと number 121-123 だけです。そのほかの number（108・128・135・136・151・153・157・158）と、result のターゲットの number はすべて、0 か何も読みません。ターゲットのグラフ（114・115）も同じです。プレイをターゲットと比べる op（336・1336 と 352-354）は点きません。
 
 ## Browser player への配線
 

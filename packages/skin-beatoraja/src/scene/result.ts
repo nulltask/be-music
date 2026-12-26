@@ -28,7 +28,12 @@ import {
   resolveBeatorajaGaugeState,
   resolveBeatorajaScorePolyline,
 } from './play-graphs.ts';
-import { beatorajaGenericRankOps, resolveBeatorajaScoreNumber, type BeatorajaScoreNumberInput } from './score.ts';
+import {
+  beatorajaGenericRankOps,
+  beatorajaScoreRate,
+  resolveBeatorajaScoreNumber,
+  type BeatorajaScoreNumberInput,
+} from './score.ts';
 import {
   resolveBeatorajaSkinText,
   resolveBeatorajaChartText,
@@ -214,6 +219,11 @@ function resultMissCount(result: BeatorajaResultFacts): number {
   );
 }
 
+/** The EX score of the record from before the run; 0 without a record or in one that keeps a lamp alone. */
+function previousEXScore(input: BeatorajaResultInput): number {
+  return input.previousBest?.exScore ?? 0;
+}
+
 /** The max combo of the record from before the run, `undefined` when it has none (beatoraja asks for more than 0). */
 function previousMaxCombo(input: BeatorajaResultInput): number | undefined {
   const maxCombo = input.previousBest?.maxCombo ?? 0;
@@ -233,8 +243,9 @@ function previousMaxCombo(input: BeatorajaResultInput): number | undefined {
  * `getOldScore()`) are its EX score (150, 170), max combo (173), BP (176) and clear lamp (371), and the run less the
  * record: 152 and 172, 175 and 178. Without a record its EX score and lamp are 0 and the EX score's difference is the
  * run's whole EX score, while its max combo and BP and the differences from them are `undefined`, which draws nothing
- * (`Integer.MIN_VALUE`); so they are for a record that keeps no max combo or BP, as an assisted play's is. Every other
- * id reads 0: the target and rival numbers have nothing to read.
+ * (`Integer.MIN_VALUE`); so they are for a record that keeps no max combo or BP, as an assisted play's is. 183 and 184
+ * are the record's EX score as a rate of every note ({@link beatorajaScoreRate}), 0 without a record. Every other id
+ * reads 0: the target and rival numbers have nothing to read.
  */
 export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultInput): number | undefined {
   const { result, previousBest } = input;
@@ -244,10 +255,17 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
       return resultMissCount(result);
     case BEATORAJA_NUM.HIGHSCORE:
     case BEATORAJA_NUM.HIGHSCORE2:
-      return previousBest?.exScore ?? 0;
+      return previousEXScore(input);
     case BEATORAJA_NUM.DIFF_HIGHSCORE:
     case BEATORAJA_NUM.DIFF_HIGHSCORE2:
-      return result.score.exScore - (previousBest?.exScore ?? 0);
+      return result.score.exScore - previousEXScore(input);
+    case BEATORAJA_NUM.BEST_RATE:
+    case BEATORAJA_NUM.BEST_RATE_AFTERDOT: {
+      // A run without notes rates 100 %, a record 0: `ScoreDataProperty.setTargetScore` divides by the notes unguarded.
+      if (result.score.total <= 0) return 0;
+      const rate = beatorajaScoreRate(previousEXScore(input), result.score.total);
+      return id === BEATORAJA_NUM.BEST_RATE ? rate.whole : rate.afterDot;
+    }
     case BEATORAJA_NUM.TARGET_MAXCOMBO:
       return previousMaxCombo(input);
     case BEATORAJA_NUM.DIFF_MAXCOMBO: {
@@ -281,12 +299,60 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
   }
 }
 
+/** The op of a run that is better than the record by `gain` (above 0), or equal to it (0); none for a worse run. */
+function recordOps(gain: number, updated: number, equalled: number): readonly number[] {
+  if (gain > 0) return [updated];
+  return gain === 0 ? [equalled] : [];
+}
+
+/**
+ * The ops that compare the run with the record from before it ({@link BeatorajaResultInput.previousBest}): an updated or
+ * equalled EX score (330 / 1330), max combo (331 / 1331), BP (332 / 1332) and score rate (335 / 1335), and the record's
+ * rank (320 AAA … 327 F) by its EX score over the chart's notes.
+ *
+ * beatoraja compares a first play with an empty `ScoreData`: an EX score and a max combo of 0 and a `minbp` of
+ * `Integer.MAX_VALUE`. So a first play updates every one it scored on, always updates the BP, equals an EX score or a max
+ * combo of 0, and has a record of rank F; the same goes for whatever a record that keeps a lamp alone leaves out.
+ *
+ * `OPTION_UPDATE_SCORERANK` and `OPTION_DRAW_SCORERANK` compare the score rates, not the rank letters. Both rates are over
+ * the chart's notes, so they follow the EX score's ops; a chart without notes lights neither of them, and no rank (its
+ * record's rate is `NaN`).
+ */
+function previousRecordOps(input: BeatorajaResultInput): number[] {
+  const { result, previousBest } = input;
+  const recordEXScore = previousEXScore(input);
+  const gain = result.score.exScore - recordEXScore;
+  const ops = [
+    ...recordOps(gain, BEATORAJA_OP.UPDATE_SCORE, BEATORAJA_OP.DRAW_SCORE),
+    ...recordOps(
+      result.maxCombo - (previousBest?.maxCombo ?? 0),
+      BEATORAJA_OP.UPDATE_MAXCOMBO,
+      BEATORAJA_OP.DRAW_MAXCOMBO,
+    ),
+    ...recordOps(
+      (previousBest?.missCount ?? Number.POSITIVE_INFINITY) - resultMissCount(result),
+      BEATORAJA_OP.UPDATE_MISSCOUNT,
+      BEATORAJA_OP.DRAW_MISSCOUNT,
+    ),
+  ];
+  // The generic ops list every rank reached, the highest first; the record's rank is that one alone.
+  const highestRank = beatorajaGenericRankOps({ exScore: recordEXScore, total: result.score.total })[0];
+  if (highestRank !== undefined) {
+    ops.push(
+      ...recordOps(gain, BEATORAJA_OP.UPDATE_SCORERANK, BEATORAJA_OP.DRAW_SCORERANK),
+      highestRank - BEATORAJA_OP.RANK_AAA + BEATORAJA_OP.BEST_AAA_1P,
+    );
+  }
+  return ops;
+}
+
 /**
  * The ops a result skin lights for a run: the 1P and result rank ops (`RESULT_RANK_ZERO_1P` for an EX score of 0),
  * every generic rank op the EX score reaches ({@link beatorajaGenericRankOps}), `RESULT_CLEAR` or `RESULT_FAIL`, the
  * clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the judgment-exists ops, `AUTOPLAY_ON` for a full
  * AUTO play and `AUTOPLAY_OFF` otherwise (beatoraja's `OPTION_AUTOPLAYON` reads the play mode on every screen, the result
- * too) and, for a course, its stage ops ({@link resolveBeatorajaCourseStageOps}).
+ * too), the ops that compare the run with the record from before it ({@link previousRecordOps}) and, for a course, its
+ * stage ops ({@link resolveBeatorajaCourseStageOps}).
  */
 export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[] {
   const { result } = input;
@@ -301,6 +367,7 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
     beatorajaClearLampOp(result.lamp ?? 'NO_PLAY'),
     ...computeJudgeExistOps(score),
     result.autoPlay === true ? BEATORAJA_OP.AUTOPLAY_ON : BEATORAJA_OP.AUTOPLAY_OFF,
+    ...previousRecordOps(input),
   ];
   if (result.course !== undefined) ops.push(...resolveBeatorajaCourseStageOps(result.course));
   return ops;
@@ -335,8 +402,9 @@ export function resolveBeatorajaResultGaugePercent(input: BeatorajaResultInput):
 }
 
 /**
- * A result skin's bar graph as a fill ratio: the final gauge (1, and 6 for 2P) and the EX score rate (7). `undefined`
- * for another type.
+ * A result skin's bar graph as a fill ratio: the final gauge (1, and 6 for 2P), the EX score rate (7) and the rate of
+ * the record from before the run (113, and 112, the record's up to the notes judged so far, which are all of them on a
+ * result). `undefined` for another type.
  */
 export function resolveBeatorajaResultGraphValue(type: number, input: BeatorajaResultInput): number | undefined {
   switch (type) {
@@ -348,6 +416,11 @@ export function resolveBeatorajaResultGraphValue(type: number, input: BeatorajaR
     case 7: {
       const max = input.result.score.total * 2;
       return max > 0 ? input.result.score.exScore / max : 0;
+    }
+    case 112:
+    case 113: {
+      const max = input.result.score.total * 2;
+      return max > 0 ? previousEXScore(input) / max : 0;
     }
     default:
       return undefined;
