@@ -55,6 +55,7 @@ const {
   LUA_TSTRING,
   LUA_TTABLE,
   lua_call,
+  lua_checkstack,
   lua_close,
   lua_createtable,
   lua_getfield,
@@ -79,6 +80,7 @@ const {
   lua_toboolean,
   lua_tojsstring,
   lua_tonumber,
+  lua_topointer,
   lua_type,
 } = lua;
 const { luaL_checknumber, luaL_dostring, luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, luaL_unref } = lauxlib;
@@ -1044,7 +1046,16 @@ function popLuaValue(L: lua_State, owner: LuaRuntimeOwner): LuaValue {
   return value;
 }
 
-function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaValue {
+/** How deep a table may lie within others. A skin has some ten levels, and beatoraja reads no further than those. */
+const MAX_TABLE_DEPTH = 64;
+
+/** The tables a read has met, each read once: those it is in hold `null`, so that a table within itself ends. */
+interface LuaTableRead {
+  readonly tables: Map<object, LuaValue>;
+  readonly depth: number;
+}
+
+function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner, within?: LuaTableRead): LuaValue {
   const t = lua_type(L, idx);
   switch (t) {
     case LUA_TNIL:
@@ -1057,7 +1068,7 @@ function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
     case LUA_TSTRING:
       return lua_tojsstring(L, idx);
     case LUA_TTABLE:
-      return readLuaTableAt(L, idx, owner);
+      return readLuaTableOnce(L, idx, owner, within);
     case LUA_TFUNCTION:
       lua_pushvalue(L, idx);
       return owner.makeFunction(luaL_ref(L, LUA_REGISTRYINDEX));
@@ -1066,7 +1077,26 @@ function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
   }
 }
 
-function readLuaTableAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaValue[] | { [key: string]: LuaValue } {
+function readLuaTableOnce(L: lua_State, idx: number, owner: LuaRuntimeOwner, within?: LuaTableRead): LuaValue {
+  const table = lua_topointer(L, idx)!;
+  const known = within?.tables.get(table);
+  if (known !== undefined) return known;
+  const depth = (within?.depth ?? 0) + 1;
+  // Each level keeps a key and a value on the stack, beside those the entries take.
+  if (depth > MAX_TABLE_DEPTH || !lua_checkstack(L, 8)) return null;
+  const tables = within?.tables ?? new Map<object, LuaValue>();
+  tables.set(table, null);
+  const value = readLuaTableAt(L, idx, owner, { tables, depth });
+  tables.set(table, value);
+  return value;
+}
+
+function readLuaTableAt(
+  L: lua_State,
+  idx: number,
+  owner: LuaRuntimeOwner,
+  read: LuaTableRead,
+): LuaValue[] | { [key: string]: LuaValue } {
   // Decide array vs record. A table is an array iff every key is a positive integer and they form a contiguous
   // [1..N] sequence with N == #t.
   const arrayLen = lua_rawlen(L, idx);
@@ -1074,7 +1104,7 @@ function readLuaTableAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
     const arr: LuaValue[] = Array.from<LuaValue>({ length: arrayLen });
     for (let i = 1; i <= arrayLen; i += 1) {
       lua_rawgeti(L, idx, i);
-      arr[i - 1] = readLuaValueAt(L, -1, owner);
+      arr[i - 1] = readLuaValueAt(L, -1, owner, read);
       lua_pop(L, 1);
     }
     return arr;
@@ -1094,7 +1124,7 @@ function readLuaTableAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
       key = String(lua_tonumber(L, -2));
     }
     if (key !== undefined) {
-      obj[key] = readLuaValueAt(L, -1, owner);
+      obj[key] = readLuaValueAt(L, -1, owner, read);
     }
     lua_pop(L, 1); // pop value, keep key for next iteration
   }

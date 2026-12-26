@@ -46,6 +46,8 @@ declare module 'fengari' {
     lua_setglobal: (L: lua_State, name: Uint8Array | string) => void;
     lua_getglobal: (L: lua_State, name: Uint8Array | string) => number;
     lua_settop: (L: lua_State, idx: number) => void;
+    /** Makes room for `n` more values on the stack, or answers `false` where it cannot. */
+    lua_checkstack: (L: lua_State, n: number) => boolean | number;
     lua_gettop: (L: lua_State) => number;
     lua_pop: (L: lua_State, n: number) => void;
     lua_remove: (L: lua_State, idx: number) => void;
