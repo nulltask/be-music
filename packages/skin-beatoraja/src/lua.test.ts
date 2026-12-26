@@ -366,6 +366,31 @@ describe('evaluateBeatorajaLuaSkin', () => {
     expect(result.value).toEqual({ same: false, again: true, value: 42, other: 42 });
   });
 
+  it('tells the time of a date and the seconds between two', () => {
+    const run = (expression: string): unknown => {
+      const result = evaluateBeatorajaLuaSkin({ entry: enc(`return { v = ${expression} }`), modules: [] });
+      if (!result.ok) throw new Error(result.error.message);
+      return (result.value as { v: unknown }).v;
+    };
+    const at = (...date: [number, number, number, number, number, number]): number =>
+      new Date(...date).getTime() / 1000;
+    expect(run('os.time({ year = 2020, month = 1, day = 2, hour = 3, min = 4, sec = 5 })')).toBe(
+      at(2020, 0, 2, 3, 4, 5),
+    );
+    // Noon without an hour, and a month past the year runs into the next one.
+    expect(run('os.time({ year = 2020, month = 1, day = 2 })')).toBe(at(2020, 0, 2, 12, 0, 0));
+    expect(run('os.time({ year = 2020, month = 14, day = "35", hour = 30.5, min = -4 })')).toBe(
+      at(2020, 13, 35, 30, -4, 0),
+    );
+    expect(() => run('os.time({ year = 2020, month = 1 })')).toThrow(/field 'day' missing/);
+    expect(() => run('os.time("2020")')).toThrow(/table expected/);
+    expect(Math.abs((run('os.time()') as number) - Date.now() / 1000)).toBeLessThan(5);
+    expect(
+      run('os.difftime(os.time({ year = 2020, month = 3, day = 1 }), os.time({ year = 2020, month = 2, day = 29 }))'),
+    ).toBe(86_400);
+    expect(() => run('os.difftime(10)')).toThrow(/number expected/);
+  });
+
   it('exposes sandboxed `os` / `io` / `dofile` so themes that reference them load without crashing', () => {
     // Earlier versions of the sandbox stripped `os`, `io`, and `dofile` outright. Community
     // skins (ModernChic) require()-load utility modules whose top-level body unconditionally

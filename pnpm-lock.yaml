@@ -196,7 +196,7 @@ overrides:
   vitest@*: 5.1.2
 
 patchedDependencies:
-  fengari-web@0.1.4: e61c758ffd2fc6f6d01026a34f1535badee422ca40e3ba88616215346064d675
+  fengari-web@0.1.4: 588c82d5016f6855a30f34b79246d2e28c36389d30aade6447c8c105da3574be
   hono-openapi@1.5.0: 2709c4d9e064e6d2e6d4e41c21f234ff821b09013a8bc11d8cc063c60784d28d
 
 importers:
@@ -1079,7 +1079,7 @@ importers:
         version: 0.1.5
       fengari-web:
         specifier: ^0.1.4
-        version: 0.1.4(patch_hash=e61c758ffd2fc6f6d01026a34f1535badee422ca40e3ba88616215346064d675)
+        version: 0.1.4(patch_hash=588c82d5016f6855a30f34b79246d2e28c36389d30aade6447c8c105da3574be)
 
   packages/skin-lr2:
     dependencies:
@@ -6649,7 +6649,7 @@ snapshots:
     dependencies:
       fengari: 0.1.5
 
-  fengari-web@0.1.4(patch_hash=e61c758ffd2fc6f6d01026a34f1535badee422ca40e3ba88616215346064d675):
+  fengari-web@0.1.4(patch_hash=588c82d5016f6855a30f34b79246d2e28c36389d30aade6447c8c105da3574be):
     dependencies:
       fengari: 0.1.5
       fengari-interop: 0.1.4(fengari@0.1.5)
