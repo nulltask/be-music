@@ -60,6 +60,11 @@ export interface LoadBeatorajaSkinOptions {
    * whose `option` reflects the chart's ops.
    */
   runtimeContext?: BeatorajaLuaRuntimeContext;
+  /**
+   * What the theme's skins have written, kept by the host from one load to the next; see
+   * {@link EvaluateBeatorajaLuaSkinOptions.writtenFiles}.
+   */
+  writtenFiles?: Map<string, string>;
 }
 
 export type LoadBeatorajaSkinResult =
@@ -200,7 +205,7 @@ function luaEnvironment(
   schema: () => ScriptSchema,
   modules?: readonly BeatorajaLuaModuleSource[],
 ): Omit<EvaluateBeatorajaLuaSkinOptions, 'entry'> {
-  const { files, skinConfig, runtimeContext } = options;
+  const { files, skinConfig, runtimeContext, writtenFiles } = options;
   const baseDir = dirname(normalizePath(entryKey));
   return {
     modules: modules ?? collectBeatorajaLuaModules(files, baseDir),
@@ -211,6 +216,7 @@ function luaEnvironment(
         : { ...skinConfig, offset: skinConfig.customOffset, number: skinConfig.customNumber },
     skinBaseDir: baseDir,
     runtimeContext,
+    ...(writtenFiles !== undefined ? { writtenFiles } : {}),
     resolveWildcard: (path) =>
       resolveBeatorajaWildcardPath(files, entryKey, path, skinConfig?.file, schema().filepath ?? []),
     defaultNumber: (name) => {
