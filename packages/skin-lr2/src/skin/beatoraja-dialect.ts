@@ -68,6 +68,8 @@ export interface BeatorajaGaugeEntry {
   type: number;
   range: number;
   cycleMs: number;
+  riseStartMs: number;
+  riseEndMs: number;
   destinations: LR2DestinationRect[];
 }
 
@@ -83,6 +85,8 @@ export function parseBeatorajaGauge(row: readonly string[], source: SourceRect, 
     type: Math.trunc(toNumber(row[14], 0)),
     range: Math.trunc(toNumber(row[15], 0)),
     cycleMs: Math.trunc(toNumber(row[16], 0)),
+    riseStartMs: Math.trunc(toNumber(row[17], 0)),
+    riseEndMs: Math.trunc(toNumber(row[18], 0)),
     destinations: [],
   };
 }
@@ -119,5 +123,5 @@ export function resolveBeatorajaGauge(
     entry.parts === 0
       ? { parts: nineKeys ? 24 : 50, type: 0, range: nineKeys ? 0 : 3, cycleMs: 33 }
       : { parts: entry.parts, type: entry.type, range: entry.range, cycleMs: entry.cycleMs };
-  return { frameCells, nodes, ...animation };
+  return { frameCells, nodes, ...animation, riseStartMs: entry.riseStartMs, riseEndMs: entry.riseEndMs };
 }

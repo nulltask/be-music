@@ -1,4 +1,5 @@
 import { LR2_BAR_BODY } from '../ids/bar.ts';
+import { parseOffsetIds } from './offset-ids.ts';
 import type { ParseContext, SourceRect } from './parse-context.ts';
 import type {
   LR2BarBodyKind,
@@ -75,6 +76,11 @@ export function parseDestination(row: string[]): LR2DestinationRect {
 export function appendDestinationKeyframe(group: LR2DestinationRect[], row: string[], context: ParseContext): void {
   const dst = parseDestination(row);
   const first = group[0];
+  if (context.dialect === 'beatoraja') {
+    // The offsets are the element's too, from the first row that names any.
+    const offsets = first?.offsets ?? parseOffsetIds(row);
+    if (offsets !== undefined) for (const keyframe of [...group, dst]) keyframe.offsets = offsets;
+  }
   if (first) {
     dst.timer = first.timer;
     dst.loop = first.loop;

@@ -16,6 +16,7 @@ import {
   toNumber,
 } from './fields.ts';
 import { readBeatorajaChartCommand } from './beatoraja-charts.ts';
+import { readBeatorajaCommand } from './beatoraja-commands.ts';
 import { parseBeatorajaDigitColumns, parseBeatorajaGauge } from './beatoraja-dialect.ts';
 import { indexedSlot } from './parse-context.ts';
 import type {
@@ -99,6 +100,10 @@ const BEATORAJA_COMMANDS: ReadonlySet<string> = new Set([
   '#SRC_BAR_GRAPH',
   '#DST_NOTE2',
   '#DST_NOTE_EXPANSION_RATE',
+  '#DST_PM_CHARA_1P',
+  '#DST_PM_CHARA_2P',
+  '#DST_PM_CHARA_ANIMATION',
+  '#SRC_PM_CHARA_IMAGE',
   '#JUDGETIMER',
   '#FINISHMARGIN',
 ]);
@@ -187,6 +192,11 @@ export function readLR2Path(
       continue;
     }
     // Each reader handles its own commands and reports whether it did; any other command is ignored.
+    if (context.dialect === 'beatoraja') {
+      const expandPath = (rawPath: string): string => expandCustomFile(context, sourceFiles, dirname(path), rawPath);
+      if (readBeatorajaCommand(context, command, row, expandPath)) continue;
+      if (readBeatorajaChartCommand(context, command, row)) continue;
+    }
     if (readHeaderCommand(sourceFiles, path, context, files, command, row)) continue;
     if (readImageCommand(context, command, row)) continue;
     if (readWidgetCommand(context, command, row)) continue;
@@ -554,7 +564,11 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
     if (lane >= 0 && context.laneRects[lane] === undefined) {
       const group: LR2DestinationRect[] = [];
       appendDestinationKeyframe(group, row, context);
-      context.laneRects[lane] = group[0]!;
+      const rect = group[0]!;
+      // beatoraja reads the offsets of the notes from the first lane it places.
+      const placed = context.laneRects.find((other) => other !== undefined);
+      if (placed?.offsets !== undefined) rect.offsets = placed.offsets;
+      context.laneRects[lane] = rect;
       context.noteDeclarationOrder ??= context.destinationOrders.get(group);
     }
   } else if (command === '#DST_POTION') {
@@ -673,7 +687,8 @@ function registerCustomFile(
   row: string[],
 ): void {
   const name = (row[1] ?? '').trim();
-  const pattern = normalizeLR2Path((row[2] ?? '').trim());
+  const declared = normalizeLR2Path((row[2] ?? '').trim());
+  const pattern = dropPatternTag(declared);
   const value = (row[3] ?? '').trim();
   if (!name || !pattern || !value) {
     return;
@@ -685,14 +700,14 @@ function registerCustomFile(
   const choice = choices.find((file) => file.value.toLowerCase() === value.toLowerCase()) ?? choices[0];
   if (choice !== undefined) {
     context.customFiles.push({ name, path: choice.path });
-    context.customFileEntries.push({ pattern: pattern.toLowerCase(), ...choice });
+    context.customFileEntries.push({ pattern: declared.toLowerCase(), ...choice });
     return;
   }
   const expanded = pattern.replaceAll('*', value);
   const path = resolveLR2IncludePath(sourceFiles, baseDirectory, expanded) ?? resolveFolder(sourceFiles, expanded);
   if (path !== undefined) {
     context.customFiles.push({ name, path });
-    context.customFileEntries.push({ pattern: pattern.toLowerCase(), value, path });
+    context.customFileEntries.push({ pattern: declared.toLowerCase(), value, path });
   }
 }
 
@@ -732,8 +747,16 @@ function expandCustomFile(
   if (lower === entry.pattern) {
     return entry.path;
   }
-  const expanded = normalized.replaceAll('*', entry.value);
+  const expanded = dropPatternTag(normalized).replaceAll('*', entry.value);
   return resolveLR2IncludePath(sourceFiles, baseDirectory, expanded) ?? expanded;
+}
+
+/**
+ * A `#CUSTOMFILE` pattern without the `|...|` after its `*`. The text between the bars only tells two patterns over one
+ * folder apart (`chara/*|1P|`, `chara/*|2P|`); no Windows file name has a bar, so LR2 finds nothing by such a pattern.
+ */
+function dropPatternTag(path: string): string {
+  return path.replace(/\|.*\|/u, '');
 }
 
 /** How many indices LR2 accepts for the parts of a song-select bar; beatoraja reads one more lamp. */

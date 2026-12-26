@@ -273,6 +273,7 @@ export function createBarGraphElements(context: ParseContext): LR2BarGraphElemen
     ...placement,
     type: entry.type,
     muki: entry.muki,
+    ...(entry.numberRange !== undefined ? { numberRange: entry.numberRange } : {}),
   }));
 }
 
@@ -320,6 +321,7 @@ export function createSliderElements(context: ParseContext): LR2SliderElement[] 
     type: entry.type,
     muki: entry.muki,
     range: entry.range,
+    ...(entry.numberRange !== undefined ? { numberRange: entry.numberRange } : {}),
   }));
 }
 

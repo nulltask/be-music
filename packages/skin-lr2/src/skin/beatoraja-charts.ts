@@ -23,6 +23,8 @@ interface ChartColumns {
   readonly size: readonly [width: number, height: number];
   readonly numbers: Readonly<Record<string, number>>;
   readonly colors?: Readonly<Record<string, number>>;
+  /** Which player's play the graph shows (0 / 1), for a graph with a command for each. */
+  readonly player?: number;
 }
 
 // #SRC_NOTECHART_1P,type,gr,x,y,w,h,divx,divy,cycle,timer,field_w,field_h,start,end,delay,backTexOff,orderReverse,noGap,noGapX
@@ -32,9 +34,14 @@ const NOTE_CHART: ChartColumns = {
   numbers: { type: 1, delay: 15, backTexOff: 16, orderReverse: 17, noGap: 18, noGapX: 19 },
 };
 
+// #SRC_GAUGECHART_1P,index,gr,x,y,w,h,divx,divy,cycle,timer,field_w,field_h,start,end. The line is `h` thick.
+const GAUGE_CHART: ChartColumns = { kind: 'gauge', size: [11, 12], numbers: { lineWidth: 6, start: 13, end: 14 } };
+
 const CHARTS: Readonly<Record<string, ChartColumns>> = {
   NOTECHART_1P: NOTE_CHART,
   NOTECHART: NOTE_CHART,
+  GAUGECHART_1P: { ...GAUGE_CHART, player: 0 },
+  GAUGECHART_2P: { ...GAUGE_CHART, player: 1 },
   // #SRC_BPMCHART,field_w,field_h,delay,lineWidth,main,min,max,other,stop,transition
   BPMCHART: {
     kind: 'bpm',
@@ -74,7 +81,10 @@ const CHARTS: Readonly<Record<string, ChartColumns>> = {
   },
 };
 
-/** Reads a graph's `#SRC_*` or `#DST_*` row, and tells whether `command` is one. */
+/**
+ * Reads a graph's `#SRC_*` or `#DST_*` row, and tells whether `command` is one. LR2 has a gauge graph of its own under
+ * the same command, so only a skin of beatoraja's dialect comes here with it.
+ */
 export function readBeatorajaChartCommand(context: ParseContext, command: string, row: string[]): boolean {
   const columns = CHARTS[command.slice(5)];
   if (columns === undefined) return false;
@@ -88,11 +98,17 @@ export function readBeatorajaChartCommand(context: ParseContext, command: string
   return true;
 }
 
-function parseChart({ kind, size, numbers, colors = {} }: ChartColumns, row: readonly string[]): BeatorajaChartEntry {
+function parseChart(
+  { kind, size, numbers, colors = {}, player }: ChartColumns,
+  row: readonly string[],
+): BeatorajaChartEntry {
   const integer = (column: number): number => Math.trunc(toNumber(row[column], 0));
   const style: BeatorajaChartEntry['style'] = {};
   for (const [name, column] of Object.entries(numbers)) style[name] = integer(column);
   for (const [name, column] of Object.entries(colors)) style[name] = row[column]?.trim() ?? '';
+  if (player !== undefined) style.player = player;
+  // A gauge graph's line takes the time between its start and end columns to show, from the scene's start.
+  if (kind === 'gauge') style.delay = integer(numbers.end!) - integer(numbers.start!);
   return { kind, style, fieldWidth: integer(size[0]), fieldHeight: integer(size[1]), destinations: [] };
 }
 

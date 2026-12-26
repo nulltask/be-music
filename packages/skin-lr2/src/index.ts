@@ -18,5 +18,6 @@ export {
 } from './skin/note-materials.ts';
 export * from './play-skin.ts';
 export * from './skin.ts';
+export type * from './skin/config.ts';
 export * from './tga.ts';
 export type { LR2SkinFileEntry, LR2SkinInputFile } from './file-lookup.ts';
