@@ -1,4 +1,11 @@
-import { conditionalClock, nextConditionalSeconds, type ConditionalPlay } from './conditional-play.ts';
+import { firesBeforeTempoReversal } from '@be-music/chart-model';
+import type { BeMusicEvent } from '@be-music/chart-source';
+import {
+  conditionalClock,
+  isConditionalSoundPlayed,
+  nextConditionalSeconds,
+  type ConditionalPlay,
+} from './conditional-play.ts';
 import { toJudgeUs } from './judge-core-score.ts';
 import { REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS } from './engine-clock.ts';
 
@@ -76,6 +83,44 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
     },
     get done(): boolean {
       return index >= items.length;
+    },
+  };
+}
+
+/**
+ * The cursor over a chart's volume changes. Those of a `#CONDITIONAL` branch apply only where it is played, the 1P
+ * player's in a two-player play. The changes behind a block wait for its branch and then apply before anything else
+ * sounds, up to where the cursor was last sent.
+ */
+export function createVolumeChangeCursor<T extends { readonly event: BeMusicEvent; readonly seconds: number }>(
+  changes: readonly T[],
+  conditional: ConditionalPlay | undefined,
+  apply: (change: T) => void,
+): RealtimeAudioCursor<T> {
+  const cursor = createRealtimeAudioCursor(
+    changes,
+    (change) => {
+      const { event, seconds } = change;
+      if (!firesBeforeTempoReversal(conditional?.reversal?.point, seconds, event.channel)) return;
+      if (isConditionalSoundPlayed(conditional, event.conditional, seconds)) apply(change);
+    },
+    undefined,
+    conditional,
+  );
+  if (conditional === undefined || changes.length === 0) return cursor;
+  let reachedSeconds = 0;
+  conditional.onBranchTaken = () => cursor.triggerUntil(reachedSeconds);
+  return {
+    triggerUntil(seconds) {
+      reachedSeconds = seconds;
+      cursor.triggerUntil(seconds);
+    },
+    seek(seconds, passed) {
+      reachedSeconds = seconds;
+      cursor.seek(seconds, passed);
+    },
+    get done() {
+      return cursor.done;
     },
   };
 }

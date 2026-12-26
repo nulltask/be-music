@@ -117,7 +117,7 @@ export function verifyReplayChart(
           chart: { ...chart, notes: chart.notes.filter((note) => isReplayDefaultNote(note, chart.conditionalBlocks)) },
         };
   return (
-    checkJudgeRank(chart, document, timing) ??
+    checkJudgeRank(chart, document, timing, branchTimeUs) ??
     checkTotal(chart, document) ??
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
     checkNotes(defaultReplay, document, timing) ??
@@ -426,12 +426,15 @@ function sameValue(left: number, right: number): boolean {
 
 /**
  * The judge rank the fingerprint reads from the facts a replay records (docs/fingerprint-spec.md section 3.5), so the
- * replay's `#RANK` / `#DEFEXRANK` are the document's, and the percent is the one the engine resolves from them.
+ * replay's `#RANK` / `#DEFEXRANK` are the document's, and the percent is the one the engine resolves from them. The
+ * document holds the `#EXRANK` changes of the `#DEFAULT` branches, so they are compared up to the first block the play
+ * took another branch of (`branchTimeUs`).
  */
 function checkJudgeRank(
   chart: ReplayChart,
   document: PlayDocument,
   timing: DocumentTiming,
+  branchTimeUs = Number.POSITIVE_INFINITY,
 ): ReplayChartVerification | undefined {
   const { sourceRank, sourceExRank, percent, timeline, stageRanks } = chart.judgeRank;
   const bmson = chart.sourceFormat === 'bmson';
@@ -465,14 +468,17 @@ function checkJudgeRank(
     value: change.value,
   }));
   expectedChanges.sort((left, right) => left.timeUs - right.timeUs);
-  if (recordedChanges.length !== expectedChanges.length)
-    return mismatch('judge-rank', `${recordedChanges.length} #EXRANK changes, document ${expectedChanges.length}`);
-  for (const [index, expected] of expectedChanges.entries()) {
-    const change = recordedChanges[index]!;
-    if (
-      Math.abs(change.timeUs - expected.timeUs) > timing.toleranceUs(expected.at, expected.timeUs) ||
-      !sameValue(change.exRankValue, expected.value)
-    )
+  // A change within the tolerance of the block can fall on either side of it.
+  const isBeforeBranch = (timeUs: number | undefined, toleranceUs: number): boolean =>
+    timeUs !== undefined && timeUs < branchTimeUs - toleranceUs;
+  for (let index = 0; index < Math.max(recordedChanges.length, expectedChanges.length); index += 1) {
+    const change = recordedChanges[index];
+    const expected = expectedChanges[index];
+    const toleranceUs = expected === undefined ? 0 : timing.toleranceUs(expected.at, expected.timeUs);
+    if (!isBeforeBranch(change?.timeUs, toleranceUs) && !isBeforeBranch(expected?.timeUs, toleranceUs)) break;
+    if (change === undefined || expected === undefined)
+      return mismatch('judge-rank', `${recordedChanges.length} #EXRANK changes, document ${expectedChanges.length}`);
+    if (Math.abs(change.timeUs - expected.timeUs) > toleranceUs || !sameValue(change.exRankValue, expected.value))
       return mismatch('judge-rank', `#EXRANK change ${index}`);
   }
   return undefined;

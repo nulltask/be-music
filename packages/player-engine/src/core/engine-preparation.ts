@@ -364,7 +364,9 @@ interface TimedAudioVolumeEvent {
  * The chart's dynamic volume changes as realtime audio events (times clamped to the chart start). Changes behind an
  * LR2 negative-BPM reversal never fire: the event pump froze there (#134).
  */
-export function collectRealtimeAudioVolumeEvents(resolved: ResolvedChart): TimedAudioVolumeEvent[] {
+export function collectRealtimeAudioVolumeEvents(
+  resolved: Pick<ResolvedChart, 'volumeChanges' | 'reversal'>,
+): TimedAudioVolumeEvent[] {
   const { reversal } = resolved;
   return resolved.volumeChanges
     .filter((change) => firesBeforeTempoReversal(reversal, change.seconds, change.event.channel))

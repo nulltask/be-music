@@ -40,7 +40,7 @@ import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
-import { resolveChartJudgeRankFacts } from '../ruleset/index.ts';
+import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolve____RankLabel } from '../ruleset/score.ts';
 import type { GaugePick, GaugeAutoShift, GaugeShiftBottom } from '../ruleset/gauge-type.ts';
@@ -685,12 +685,7 @@ function buildReplayChart(
 
   const judgeRank: ReplayChart['judgeRank'] = resolveChartJudgeRankFacts(json, resolved);
   const timelineSource = options.dynamicJudgeRankChanges ?? [];
-  if (timelineSource.length > 0) {
-    judgeRank.timeline = timelineSource.map((change) => ({
-      timeUs: secondsToMicroseconds(change.seconds),
-      exRankValue: change.exRankValue,
-    }));
-  }
+  if (timelineSource.length > 0) judgeRank.timeline = toRulesetRankTimeline(timelineSource);
   if (options.stageRanks !== undefined && options.stageRanks.length > 0) {
     judgeRank.stageRanks = options.stageRanks.map((change) => ({
       timeUs: secondsToMicroseconds(change.seconds),
@@ -901,6 +896,12 @@ function recordSelectedTimeline(
   // A branch can change both the A6 cues and their effective times during play.
   if (options.chartOptions && (Object.keys(options.chartOptions.initial).length || options.chartOptions.cues.length))
     chart.chartOptions = structuredClone(options.chartOptions);
+  // So can the `#EXRANKxx` changes: a play judged again reads its windows from these.
+  if (options.conditional?.judgeRankChanges) {
+    const timeline = toRulesetRankTimeline(options.conditional.judgeRankChanges());
+    if (timeline.length > 0) chart.judgeRank.timeline = timeline;
+    else delete chart.judgeRank.timeline;
+  }
   if (options.conditional?.reversal) {
     const point = options.conditional.reversal.point;
     if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
