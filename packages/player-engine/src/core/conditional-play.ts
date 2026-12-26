@@ -32,7 +32,7 @@ export interface ConditionalPlayBlock {
  * a two-player play each player has their own: they take their branches by their own values.
  */
 export interface ConditionalPlay {
-  reversal?: { point: ResolvedChart['reversal']; deadline?: number };
+  reversal?: { readonly point: ResolvedChart['reversal']; readonly deadline?: number };
   scrollModifierChanged?: boolean;
   revision?: number;
   rebuildTiming?: (block?: number) => void;

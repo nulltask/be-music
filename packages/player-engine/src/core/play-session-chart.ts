@@ -315,8 +315,10 @@ function reversalSongEnd(
 ): number {
   if (isFinalReversalEvent(chart, chart.reversal!)) return -Infinity;
   let end = 0;
-  for (const note of playback.notes) end = Math.max(end, (note.endSeconds ?? note.seconds) + 2);
-  for (const mine of playback.landmineNotes) end = Math.max(end, mine.seconds + 2);
+  // The song has no notes of a `#CONDITIONAL` branch not taken.
+  for (const note of playback.notes)
+    if (note.conditionalHidden !== true) end = Math.max(end, (note.endSeconds ?? note.seconds) + 2);
+  for (const mine of playback.landmineNotes) if (mine.conditionalHidden !== true) end = Math.max(end, mine.seconds + 2);
   for (const trigger of chart.sampleTriggers) {
     if (trigger.channel === '01' || (auto && !isInvisibleNoteChannel(trigger.channel))) {
       end = Math.max(end, trigger.seconds + (durations?.get(trigger.sampleKey) ?? 0));
@@ -593,9 +595,16 @@ export async function prepareSessionChart(
         trigger.seconds = timing.eventToSeconds(trigger.event);
       }
       if (dynamicReversal) {
-        conditional.reversal = { point: timing.reversal };
-        if (timing.reversal && !replay && !options.practice)
-          conditional.reversal.deadline = reversalSongEnd(active, playbackChart, mode === 'auto', durations);
+        conditional.reversal =
+          timing.reversal && !replay && !options.practice
+            ? {
+                point: timing.reversal,
+                // Read at the reversal: by then the blocks ahead of it have switched both players' notes.
+                get deadline() {
+                  return reversalSongEnd(active, playbackChart, mode === 'auto', durations);
+                },
+              }
+            : { point: timing.reversal };
         if (replay && reversal.reversalAnchor && Number.isFinite(reversal.reversalAnchor.seconds))
           reversal.reversalAnchor.beat = currentBeat(reversal.reversalAnchor.seconds);
       }

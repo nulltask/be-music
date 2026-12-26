@@ -122,3 +122,36 @@ test('a #DEFAULT branch keeps the length of a measure that has begun, as the fin
   expect(replay.chart.notes.map((note) => note.timeUs / 1_000_000)).toEqual([1, 1.25, 1.5, 1.75, 8.5]);
   expect(verifyReplayChart(replay, document)).toEqual({ status: 'verified' });
 });
+
+describe('a reversed play ends at the reversal when no note is left ahead', () => {
+  const play = async (lines: readonly string[], battleMode: 'OFF' | 'TWO-PLAYER' = 'OFF') => {
+    const source = parseBMS(['#BPM 240', '#WAV01 a.wav', '#BPM01 -120', '#00111:01', ...lines].join('\n'));
+    const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+    const { replay } = await observePlay({
+      driver: 'manual',
+      chart,
+      options: { judgeRuleset: 'lr2', battleMode, ...(conditionalChart ? { conditionalChart } : {}) },
+      script: [command(12_000, { kind: 'interrupt', reason: 'escape' })],
+    });
+    return replay!.play.completedAtReversal === true;
+  };
+  const FAR = '#00911:01';
+  const block = (condition: string, when: readonly string[], fallback: readonly string[]) => [
+    '#CONDITIONAL 2',
+    `#WHEN ${condition}`,
+    ...when,
+    '#DEFAULT',
+    ...fallback,
+    '#ENDCONDITIONAL',
+  ];
+
+  test.each(['OFF', 'TWO-PLAYER'] as const)('whatever a branch not taken holds (%s)', async (battleMode) => {
+    const reversal = '#00408:01';
+    expect(await play([reversal], battleMode)).toBe(true);
+    expect(await play([reversal, FAR], battleMode)).toBe(false);
+    expect(await play([reversal, ...block('COMBO>=99', [FAR], [])], battleMode)).toBe(true);
+    expect(await play([reversal, ...block('COMBO>=0', [FAR], [])], battleMode)).toBe(false);
+    expect(await play(block('COMBO>=0', [reversal], [FAR]), battleMode)).toBe(true);
+    expect(await play(block('COMBO>=0', [reversal, FAR], []), battleMode)).toBe(false);
+  });
+});
