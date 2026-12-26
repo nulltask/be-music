@@ -23,6 +23,7 @@ import {
 } from '../runtime-ids.ts';
 import {
   beatorajaJudgeIndex,
+  beatorajaLaneJudgeValue,
   isBeatorajaCleanHit,
   isBeatorajaComboJudge,
   resolveBeatorajaFrameTimers,
@@ -101,7 +102,7 @@ describe('resolveBeatorajaJudgeEffect', () => {
         startOnce: [],
         stop: [],
       },
-      laneJudge: 0,
+      laneJudge: 1,
     });
   });
 
@@ -121,7 +122,7 @@ describe('resolveBeatorajaJudgeEffect', () => {
     expect(bad.timers.start).toEqual([TIMER_JUDGE_1P]);
     expect(bad.judgeOp).toBe(BEATORAJA_OP.P1_JUDGE_BAD);
     expect(bad.timing).toEqual({ fastSlowOp: BEATORAJA_OP.P1_JUDGE_LATE });
-    expect(bad.laneJudge).toBe(3);
+    expect(bad.laneJudge).toBe(7);
   });
 
   it('leaves the FAST / SLOW op alone without a timing and clears it on time', () => {
@@ -172,6 +173,34 @@ describe('resolveBeatorajaJudgeEffect', () => {
     expect(resolveBeatorajaJudgeEffect({ judge: 'READY', combo: 0 }, key2, 10)).toEqual({
       timers: { start: [TIMER_JUDGE_1P], startOnce: [], stop: [] },
     });
+  });
+});
+
+describe('beatorajaLaneJudgeValue', () => {
+  it.each([
+    ['PERFECT', 1, 1],
+    ['GREAT', 2, 3],
+    ['GOOD', 4, 5],
+    ['BAD', 6, 7],
+    ['MISS', 10, 11],
+  ])('gives %s its FAST and SLOW value, and SLOW to one on time or without a timing', (judge, fast, slow) => {
+    expect(beatorajaLaneJudgeValue({ judge, deltaMs: -0.5 })).toBe(fast);
+    expect(beatorajaLaneJudgeValue({ judge, deltaMs: 0.5 })).toBe(slow);
+    expect(beatorajaLaneJudgeValue({ judge, deltaMs: 0 })).toBe(slow);
+    expect(beatorajaLaneJudgeValue({ judge })).toBe(slow);
+  });
+
+  it("takes an empty POOR's side from its own timing", () => {
+    expect(beatorajaLaneJudgeValue({ judge: 'POOR', emptyPoor: true, emptyPoorDeltaMs: -300 })).toBe(10);
+    expect(beatorajaLaneJudgeValue({ judge: 'POOR', emptyPoor: true, emptyPoorDeltaMs: 140 })).toBe(11);
+    expect(beatorajaLaneJudgeValue({ judge: 'POOR', emptyPoor: true })).toBe(11);
+  });
+
+  it('keeps the value of the lane on a missed POOR and on no judgment', () => {
+    expect(beatorajaLaneJudgeValue({ judge: 'POOR', deltaMs: 200 })).toBeUndefined();
+    expect(beatorajaLaneJudgeValue({ judge: 'READY' })).toBeUndefined();
+    const key2 = { side: 1, plate: 1, lane: 2 } as const;
+    expect(resolveBeatorajaJudgeEffect({ judge: 'POOR', combo: 0, deltaMs: 200 }, key2, 10).laneJudge).toBeUndefined();
   });
 });
 

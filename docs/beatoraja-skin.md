@@ -76,7 +76,7 @@ beatoraja gives a skin real files through `io.open` [V] ([SkinLuaAccessor](https
 - Nothing is persisted and no real file is read: a history or rotation list a skin keeps starts empty on every scene. Skins that write without checking `io.open`'s result (ModernChic's result screen does) keep running.
 - `luajava` stays an empty stand-in: `bindClass` and `new` return empty tables, so a method call on them is a Lua error the skin can catch with `pcall`.
 
-The browser wires `main_state.event_index(id)` to the same image-index resolver as `image.ref`. MODE/SORT and LNMODE are zero based; HS-FIX and CLEAR use beatoraja's index ordering. `main_state.set_timer(id, start)` writes only custom animation timers 10000–19999, with starts in microseconds. `main_state.timer_off_value` stops one. Lua and numeric destination timers observe writes in the same frame. Invalid writes return false; protected engine/scene timers are unchanged. Custom timer state belongs to one skin instance.
+The browser wires `main_state.event_index(id)` to the same image-index resolver as `image.ref` ([lane judgment values](#lane-judgment-values) included). MODE/SORT and LNMODE are zero based; HS-FIX and CLEAR use beatoraja's index ordering. `main_state.set_timer(id, start)` writes only custom animation timers 10000–19999, with starts in microseconds. `main_state.timer_off_value` stops one. Lua and numeric destination timers observe writes in the same frame. Invalid writes return false; protected engine/scene timers are unchanged. Custom timer state belongs to one skin instance.
 
 Result timers 150–152 start at entry for JSON/Lua skins. Play skins receive score thresholds 348–352, authoritative HCN active/damage timers and POMYU character timers. `PlaySceneOptions.scoreTargets` supplies optional `bestEXScore` and `targetEXScore` (zero when absent); the player supplies its chart record. Beatoraja's normal ending waits five chart seconds after the last note/event, raises MUSIC_END (908), then waits `finishmargin` before fade-out. The existing engine loop drives that gate through pauses, speed changes and seeks. A chart's `#CHARFILE` character replaces the skin's 2P-side `pmchara[]` character: its `.chp` motions run on the POMYU timers, whose lengths come from the file, and types 1–5 draw its background, name, face and icon images. The skin's own character packs still draw as static sprites. See [historical commands](./research/historical-bms-commands.md#follow-ups).
 
@@ -233,6 +233,49 @@ sequenceDiagram
   B->>M: resolveBeatorajaPlayNumber, …
   M-->>V: values
 ```
+
+### Lane judgment values
+
+Each lane has a judgment value, which picks its key beam and bomb images: refs 500-509 for 1P and 510-519 for 2P, lane 0
+being the scratch (`VALUE_JUDGE_*`). The values and the moments they change are beatoraja's [V]
+([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L671-L672)):
+
+| Value   | The last thing on the lane                                                   |
+| ------- | ---------------------------------------------------------------------------- |
+| 0       | Nothing yet, or a press that judged nothing                                  |
+| 1       | PERFECT                                                                      |
+| 2 / 3   | GREAT, FAST / SLOW                                                           |
+| 4 / 5   | GOOD, FAST / SLOW                                                            |
+| 6 / 7   | BAD, FAST / SLOW                                                             |
+| 8       | The head of an LN, until its tail is judged                                  |
+| 10 / 11 | An empty POOR (beatoraja's MISS), early / late for the nearest note in reach |
+| -1      | None: the play's mode lacks the lane                                         |
+
+- The value has no time limit: it stays until another event of the table happens. A missed POOR leaves it as it is, and
+  so does a press while a long note is held.
+- A judgment on time or without a timing (AUTO PLAY) takes the SLOW value. A CN or HCN shows its head's judgment while
+  it is held.
+- `beatorajaLaneJudgeValue` and `initialBeatorajaLaneJudgeValues` give the values. Lua's `main_state.event_index` reads
+  the same ones. Screens other than the play read 0.
+
+Every image list goes by one rule, whatever its ref, as beatoraja's
+[`SkinImage`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinImage.java#L127-L136)
+does [V] (`imageListIndex`): a value past the end shows image 0, and a negative value hides the element. The default key beam `{ keybeam-w, keybeam-w-pg }` therefore lights on
+PERFECT alone, and an empty POOR leaves it unlit.
+
+Be-Music differs from beatoraja in these points:
+
+- When a press that judges a note and a second press that judges nothing fall in one drawn frame, the lane keeps the
+  judgment, because the view takes a frame's presses before its judgments.
+- beatoraja has no seek. After one, every lane starts at 0 again, or at 8 when an LN is held across it.
+- LR2's judgment can charge an empty POOR while a long note is held; beatoraja's ignores the press. The lane then takes 10
+  or 11, timed against the head of the long note.
+- beatoraja has neither an HLN nor a foot pedal. An HLN counts as an HCN, and a pedal chart has the lanes of the skin's
+  layout.
+- The refs of the lanes from 10 up on 24 KEYS (1510-1699) are not wired and read 0.
+- An `imageset[]` slot whose image is missing shows the first image that loaded; beatoraja hides it.
+- An `image[]` follows its `ref` without a `len` too, and its value picks one cell; beatoraja needs a `len` above 1, and
+  animates the cells of each entry when there are more cells than entries.
 
 ### Behaviour notes
 

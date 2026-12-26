@@ -30,6 +30,7 @@ export async function playConditional(request: ConditionalPlayRequest) {
     summary,
     replay: recorded,
     judges,
+    emptyPoorDeltasMs,
     audio,
   } = await observePlay({
     driver,
@@ -57,5 +58,5 @@ export async function playConditional(request: ConditionalPlayRequest) {
   expect(verifyReplayChart(replay, document)).toEqual(
     leavesDefault ? { status: 'unchecked', reason: 'conditional' } : { status: 'verified' },
   );
-  return { summary, counts, judges, audio, replay };
+  return { summary, counts, judges, emptyPoorDeltasMs, audio, replay };
 }

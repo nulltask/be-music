@@ -259,6 +259,61 @@ describe('BeatorajaPlaySkinView', () => {
     view.dispose();
   });
 
+  describe('an image list with a `ref`', () => {
+    const FRAME = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
+    /** Which image of the list shows, by its x on the source, for each value of the ref; `undefined` when none does. */
+    const shownFor = (skin: BeatorajaSkin, values: readonly number[]): (number | undefined)[] => {
+      let value = 0;
+      const source = new TextureSource({ resource: new Uint8Array(4), width: 400, height: 400 });
+      const texture = new Texture({ source });
+      const view = new BeatorajaPlaySkinView({
+        skin,
+        textures: { get: () => texture, values: () => [texture].values(), pathOf: () => undefined },
+        resolveRefValue: (ref) => (ref === 501 ? value : 0),
+      });
+      const shown = values.map((next) => {
+        value = next;
+        view.update(FRAME);
+        const sprite = view.renderableChildren[0] as unknown as { visible: boolean; texture: Texture };
+        return sprite.visible ? sprite.texture.frame.x : undefined;
+      });
+      view.dispose();
+      return shown;
+    };
+    const dst = [{ time: 0, x: 0, y: 0, w: 10, h: 10 }];
+    const cell = (id: string, x: number) => ({ id, src: 0, x, y: 0, w: 10, h: 10 });
+
+    it('lights a two-image key beam on PERFECT alone', () => {
+      const skin = makeSkin({
+        image: [cell('beam', 0), cell('beam-pg', 100)],
+        imageset: [{ id: 'keybeam', ref: 501, images: ['beam', 'beam-pg'] }],
+        destination: [{ id: 'keybeam', timer: 0, dst }],
+      });
+      expect(shownFor(skin, [0, 1])).toEqual([0, 100]);
+      // GREAT, GOOD, BAD, a held LN and an empty POOR are all past the list.
+      expect(shownFor(skin, [2, 3, 4, 5, 6, 7, 8, 10, 11])).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      // A lane the play lacks shows nothing.
+      expect(shownFor(skin, [-1, 1])).toEqual([undefined, 100]);
+    });
+
+    it("shows POPN 9 KEY's GREAT image on a FAST and a SLOW GREAT, and image 0 past the list", () => {
+      const skin = makeSkin({
+        image: [cell('beam', 0), cell('beam-pg', 100), cell('beam-gr', 200)],
+        imageset: [{ id: 'keybeam', ref: 501, images: ['beam', 'beam-pg', 'beam-gr', 'beam-gr'] }],
+        destination: [{ id: 'keybeam', timer: 0, dst }],
+      });
+      expect(shownFor(skin, [0, 1, 2, 3, 4, 10])).toEqual([0, 100, 200, 200, 0, 0]);
+    });
+
+    it('goes by the same rule for the cells of one image', () => {
+      const skin = makeSkin({
+        image: [{ id: 'lamp', src: 0, x: 0, y: 0, w: 30, h: 10, divx: 3, len: 3, ref: 501 }],
+        destination: [{ id: 'lamp', timer: 0, dst }],
+      });
+      expect(shownFor(skin, [0, 2, 3, -1, 1])).toEqual([0, 20, 0, undefined, 10]);
+    });
+  });
+
   it('renders `value[]` declarations as one sprite per displayed digit', () => {
     // `digit = 4` → 4 sprites laid out across the destination rect, one per displayed digit. Plus
     // the unrelated image[id=1] entry contributes 1 sprite, for 1 + 4 = 5 children total.

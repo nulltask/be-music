@@ -5,6 +5,7 @@ import {
   evaluateBeatorajaLuaNumber,
   imageFrameAt,
   imageFrameRect,
+  imageListIndex,
   imageRefFrame,
   POMYU_CHARA_TYPE,
   resolvePomyuCharaPlayBinding,
@@ -296,6 +297,10 @@ export class BeatorajaImageRenderer {
       entry.image.ref !== 0
         ? imageRefFrame(entry.image, this.resolveRefValue(entry.image.ref))
         : imageFrameAt(entry.image, computeAnimationElapsed(entry, context));
+    if (frameIndex === undefined) {
+      sprite.visible = false;
+      return;
+    }
 
     // `disapearLine` clip — hidden-cover sprites trim the BOTTOM portion of the rect (skin Y-UP
     // semantics: only `y > disapearLineAddedLift` is shown). In Pixi Y-DOWN that means the
@@ -393,14 +398,15 @@ export class BeatorajaImageRenderer {
   }
 
   /**
-   * Update an imageset entry. Resolves the runtime ref op to a sub-image index (clamped to the
-   * `images[]` range), then paints the matching sub-image's cell-0 texture into the sprite. The
+   * Update an imageset entry. Resolves the runtime ref op to a sub-image index
+   * (`imageListIndex`), then paints the matching sub-image's cell-0 texture into the sprite. The
    * sub-image's own `divx` / `divy` / `timer` / `cycle` settings still apply — multi-frame
    * sub-images animate the same way regular `image[]` entries do, with the extra wrinkle that
    * the active sub-image switches based on `ref`.
    *
    * Hidden when:
    *   - The destination's standard `props` say so
+   *   - The ref value is negative
    *   - The resolved sub-image is `undefined` (skin omitted that slot)
    *   - The sub-image's frame crop fails (degenerate `divx` / `divy` / source-rect)
    */
@@ -414,17 +420,17 @@ export class BeatorajaImageRenderer {
     sprite.visible = props.visible;
     if (!props.visible) return;
     // Resolve the sub-image index from the ref op. `ref = 0` means "no ref" → always slot 0.
-    // Out-of-range values clamp to the available images so a runtime that pushes a 1 into a
-    // 1-slot imageset doesn't blank the sprite.
-    let subIndex = 0;
+    let subIndex: number | undefined = 0;
     if (entry.element.valueProperty !== undefined || entry.element.ref !== 0) {
       const raw =
         entry.element.valueProperty !== undefined
           ? this.resolveIntegerProperty(entry.element.valueProperty, luaContext)
           : this.resolveRefValue(entry.element.ref);
-      if (Number.isFinite(raw) && raw >= 0) {
-        subIndex = Math.min(entry.element.images.length - 1, Math.floor(raw));
-      }
+      subIndex = imageListIndex(raw, entry.element.images.length);
+    }
+    if (subIndex === undefined) {
+      sprite.visible = false;
+      return;
     }
     const sub = entry.subImages[subIndex];
     if (sub === undefined) {
@@ -474,8 +480,14 @@ export class BeatorajaImageRenderer {
     // sample that and let `imageRefFrame` map the op value to a frame index; otherwise advance
     // by timer / cycle. (Distinct from the OUTER `element.ref` which selects WHICH sub-image is
     // active — that one already happened in `updateImagesetEntry`.)
-    const refFrame = sub.image.ref !== 0 ? imageRefFrame(sub.image, this.resolveRefValue(sub.image.ref)) : -1;
-    const frame = refFrame >= 0 ? refFrame : imageFrameAt(sub.image, computeImagesetTimerElapsed(sub.image, context));
+    const frame =
+      sub.image.ref !== 0
+        ? imageRefFrame(sub.image, this.resolveRefValue(sub.image.ref))
+        : imageFrameAt(sub.image, computeImagesetTimerElapsed(sub.image, context));
+    if (frame === undefined) {
+      sprite.visible = false;
+      return;
+    }
     if (frame !== entry.lastFrame) {
       entry.lastFrame = frame;
       const cell = imageFrameRect(sub.image, frame);

@@ -292,8 +292,10 @@ describe.each([
     // A second tempo choice puts the play on a live clock.
     const second = ['#CONDITIONAL 6', '#WHEN COMBO>=9', '#00608:01', '#DEFAULT', '#ENDCONDITIONAL'];
     for (const after of [[], second]) {
-      const { counts } = await play([...lines, '#ENDCONDITIONAL', ...after, note], early, ruleset);
+      const { counts, emptyPoorDeltasMs } = await play([...lines, '#ENDCONDITIONAL', ...after, note], early, ruleset);
       expect(counts).toEqual({ ...NONE, poor: 1, emptyPoor: 1 });
+      // The note was at 2.125 s when the key went down.
+      expect(emptyPoorDeltasMs).toEqual([ruleset === 'lr2' ? -965 : -475]);
     }
   });
 

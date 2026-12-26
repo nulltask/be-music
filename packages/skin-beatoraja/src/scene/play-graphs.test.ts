@@ -11,15 +11,14 @@ import {
   SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P,
 } from '../runtime-ids.ts';
 import {
-  BEATORAJA_LANE_JUDGE_WINDOW_MS,
   beatorajaGaugePercent,
   beatorajaJudgeCountBars,
   beatorajaJudgeStateSlot,
-  beatorajaLaneJudgeImage,
   beatorajaLaneJudgeRef,
   beatorajaNoteBreakdownBars,
   beatorajaTimingHistogram,
   createBeatorajaJudgeStateGraph,
+  initialBeatorajaLaneJudgeValues,
   resolveBeatorajaGaugePolyline,
   resolveBeatorajaGaugeState,
   resolveBeatorajaJudgeStateMove,
@@ -195,12 +194,20 @@ describe('lane judgments', () => {
     expect(beatorajaLaneJudgeRef(11)).toBeUndefined();
   });
 
-  it('shows the latest judgment for a moment after it', () => {
-    expect(beatorajaLaneJudgeImage(0, 0)).toBe(1);
-    expect(beatorajaLaneJudgeImage(1, BEATORAJA_LANE_JUDGE_WINDOW_MS)).toBe(2);
-    expect(beatorajaLaneJudgeImage(1, BEATORAJA_LANE_JUDGE_WINDOW_MS + 1)).toBe(0);
-    expect(beatorajaLaneJudgeImage(1, -1)).toBe(0);
-    expect(beatorajaLaneJudgeImage(-1, 0)).toBe(0);
+  it('starts the lanes of the play variant at 0 and gives the others -1', () => {
+    const lanes = (count: number) => Array.from({ length: 10 }, (_, lane) => (lane < count ? 0 : -1));
+    expect(initialBeatorajaLaneJudgeValues('5', 1)).toEqual(lanes(7));
+    expect(initialBeatorajaLaneJudgeValues('7', 1)).toEqual(lanes(9));
+    expect(initialBeatorajaLaneJudgeValues('9', 1)).toEqual(lanes(10));
+    for (const single of ['5', '7', '9', '24', 'generic-6']) {
+      expect(initialBeatorajaLaneJudgeValues(single, 2)).toEqual(lanes(0));
+    }
+    for (const side of [1, 2] as const) {
+      expect(initialBeatorajaLaneJudgeValues('10', side)).toEqual(lanes(7));
+      expect(initialBeatorajaLaneJudgeValues('14', side)).toEqual(lanes(9));
+      expect(initialBeatorajaLaneJudgeValues('24d', side)).toEqual(lanes(10));
+    }
+    expect(initialBeatorajaLaneJudgeValues('generic-6', 1)).toEqual(lanes(10));
   });
 });
 

@@ -33,6 +33,8 @@ export type PlayMoment =
       readonly deltaMs?: number;
       /** The POOR is an empty one: a press on `channel` that judged no note. */
       readonly emptyPoor?: true;
+      /** How late (ms, < 0 early) an empty POOR's press is for the nearest note in reach; it has no `deltaMs`. */
+      readonly emptyPoorDeltaMs?: number;
       /** The running combo after the judgment. */
       readonly combo: number;
     }
