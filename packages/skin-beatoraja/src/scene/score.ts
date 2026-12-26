@@ -128,13 +128,17 @@ function early({ earlyLate, score }: BeatorajaScoreNumberInput, judge: EarlyLate
   const counts = earlyLate?.[judge];
   if (counts === undefined) return 0;
   // beatoraja counts a judgment early unless it was late (`addJudgeCount(judge, mfast >= 0, 1)`): one right on time and
-  // an autoplayed note are among them. LR2's mine POOR judges no note.
-  const minePoor = judge === 'POOR' ? (score?.minePoor ?? 0) : 0;
-  return Math.max(counts.early, judgeCount(score, EARLY_LATE_ROWS.indexOf(judge)) - minePoor - counts.late);
+  // an autoplayed note are among them. No POOR is either; one without a side is late (see `late`).
+  if (judge === 'POOR') return counts.early;
+  return Math.max(counts.early, judgeCount(score, EARLY_LATE_ROWS.indexOf(judge)) - counts.late);
 }
 
-function late({ earlyLate }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
-  return earlyLate?.[judge]?.late ?? 0;
+function late({ earlyLate, score }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
+  const counts = earlyLate?.[judge];
+  if (counts === undefined || judge !== 'POOR') return counts?.late ?? 0;
+  // A POOR without a side is the tail of a charge note never pressed, which beatoraja judges with the late time of its
+  // head (`updateMicro(state, ln.getPair(), mtime, 4, mjudge, true)`). LR2's mine POOR judges no note.
+  return Math.max(counts.late, (score?.poor ?? 0) - (score?.minePoor ?? 0) - counts.early);
 }
 
 /** The judgments the early / late totals (423 / 424) count: every one but PERFECT (`getJudgeCount(1 … 5)`). */
@@ -159,8 +163,8 @@ function judgeCount(score: BeatorajaScoreInput | undefined, index: number): numb
  * - The gauge (107 / 407) is the gauge's own value, not a percentage of its maximum: a 120 gauge at 114 reads 114.
  * - `MISS` (420) reads empty POORs separately from note POORs, with their own early / late rows (421 / 422).
  * - The early / late rows (410-419) and totals (423 / 424) count a judgment that was not late as early, one right on
- *   time too. The totals count every judgment but PERFECT, a missed note among the late ones; LR2's FAST / SLOW counts
- *   (GREAT and GOOD alone) stand in without early / late counts.
+ *   time too. The totals count every judgment but PERFECT, a missed note among the late ones, both of a charge note's
+ *   POORs too; LR2's FAST / SLOW counts (GREAT and GOOD alone) stand in without early / late counts.
  * - `COMBOBREAK` (425) counts BAD + POOR; 426 adds empty POORs to POOR and 427 adds them to BAD + POOR.
  */
 export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNumberInput): number | undefined {
