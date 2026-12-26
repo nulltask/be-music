@@ -195,6 +195,17 @@ describe('BEATORAJA_OP — runtime ops match prop.lua', () => {
     expect(BEATORAJA_OP.LOADED).toBe(81);
   });
 
+  it("the record's ranks and the updated / equalled record ops", () => {
+    const { BEST_AAA_1P, BEST_AA_1P, BEST_A_1P, BEST_B_1P, BEST_C_1P, BEST_D_1P, BEST_E_1P, BEST_F_1P } = BEATORAJA_OP;
+    expect([BEST_AAA_1P, BEST_AA_1P, BEST_A_1P, BEST_B_1P, BEST_C_1P, BEST_D_1P, BEST_E_1P, BEST_F_1P]).toEqual([
+      320, 321, 322, 323, 324, 325, 326, 327,
+    ]);
+    expect([BEATORAJA_OP.UPDATE_SCORE, BEATORAJA_OP.DRAW_SCORE]).toEqual([330, 1330]);
+    expect([BEATORAJA_OP.UPDATE_MAXCOMBO, BEATORAJA_OP.DRAW_MAXCOMBO]).toEqual([331, 1331]);
+    expect([BEATORAJA_OP.UPDATE_MISSCOUNT, BEATORAJA_OP.DRAW_MISSCOUNT]).toEqual([332, 1332]);
+    expect([BEATORAJA_OP.UPDATE_SCORERANK, BEATORAJA_OP.DRAW_SCORERANK]).toEqual([335, 1335]);
+  });
+
   it('FAST / SLOW judge readout', () => {
     expect(BEATORAJA_OP.P1_JUDGE_EARLY).toBe(1242);
     expect(BEATORAJA_OP.P1_JUDGE_LATE).toBe(1243);

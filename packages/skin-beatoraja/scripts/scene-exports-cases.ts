@@ -107,6 +107,7 @@ const BENCH_RESULT: sceneAPI.BeatorajaResultInput = {
     judgeTimings: BENCH_TIMINGS,
     course: BENCH_COURSE_VIEW,
   },
+  previousBest: { lamp: 'EASY', exScore: 1200, maxCombo: 500, missCount: 40 },
   gauge: BENCH_GAUGE,
   chartTotal: 300,
   breakdown: BENCH_BREAKDOWN,
