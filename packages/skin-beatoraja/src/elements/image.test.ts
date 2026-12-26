@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { evaluateBeatorajaLuaSkin } from '../lua.ts';
 import { imageFrameAt, imageFrameRect, imageListIndex, imageRefFrame, normalizeBeatorajaImages } from './image.ts';
 
 describe('normalizeBeatorajaImages', () => {
@@ -44,6 +45,15 @@ describe('normalizeBeatorajaImages', () => {
     ]);
     expect(out[0]?.disapearLine).toBe(140);
     expect(out[0]?.isDisapearLineLinkLift).toBe(true);
+  });
+
+  it('links the line of a hiddenCover to the lift unless it says otherwise', () => {
+    const covers = [
+      { id: 'a', disapearLine: 100 },
+      { id: 'b', disapearLine: 100, isDisapearLineLinkLift: false },
+    ];
+    expect(normalizeBeatorajaImages(covers, true).map((cover) => cover.isDisapearLineLinkLift)).toEqual([true, false]);
+    expect(normalizeBeatorajaImages(covers)[0]?.isDisapearLineLinkLift).toBe(false);
   });
 
   it('coerces 1/0 into booleans for `isDisapearLineLinkLift` (JSON skin convention)', () => {
@@ -221,4 +231,17 @@ describe('imageRefFrame', () => {
       expect(imageRefFrame(make({ divx: 3, len, ref: 370 }), 2, 100)).toBe(0);
     }
   });
+});
+
+it('keeps an `act` written as a Lua function, which a click runs', () => {
+  const parsed = evaluateBeatorajaLuaSkin({
+    entry: new TextEncoder().encode('return { act = function() end }'),
+    modules: [],
+    skinConfig: {},
+  });
+  if (!parsed.ok) throw new Error('Expected a skin');
+  const { act } = parsed.value as { act: unknown };
+  const [entry] = normalizeBeatorajaImages([{ id: 'button', act }]);
+  expect(entry!.actFunction).toBe(act);
+  expect(entry!.act).toBe(0);
 });

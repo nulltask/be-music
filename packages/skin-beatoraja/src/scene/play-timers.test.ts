@@ -25,7 +25,6 @@ import {
   beatorajaJudgeIndex,
   beatorajaLaneJudgeValue,
   isBeatorajaCleanHit,
-  isBeatorajaComboJudge,
   resolveBeatorajaFrameTimers,
   resolveBeatorajaSeekTimers,
   resolveBeatorajaJudgeEffect,
@@ -107,6 +106,32 @@ describe('resolveBeatorajaJudgeEffect', () => {
     });
   });
 
+  it("starts the bomb up to the skin's judgetimer", () => {
+    const start = (judge: string, bombJudge?: number): readonly number[] =>
+      resolveBeatorajaJudgeEffect({ judge, combo: 1 }, key2, 100, bombJudge !== undefined ? { bombJudge } : {}).timers
+        .start;
+    expect(start('GOOD')).not.toContain(bombTimerId(1, 2));
+    expect(start('GOOD', 2)).toContain(bombTimerId(1, 2));
+    expect(start('GREAT', 0)).not.toContain(bombTimerId(1, 2));
+  });
+
+  it('reads the POOR of a press on nothing as MISS', () => {
+    const judge = { judge: 'POOR', combo: 12, emptyPoor: true, emptyPoorDeltaMs: -300 };
+    const effect = resolveBeatorajaJudgeEffect(judge, key2, 100);
+    expect(effect.judgeOp).toBe(BEATORAJA_OP.P1_JUDGE_MISS);
+    expect(effect.timing).toEqual({ deltaMs: -300, fastSlowOp: BEATORAJA_OP.P1_JUDGE_EARLY });
+    expect(effect.laneJudge).toBe(10);
+    expect(effect.timers.start).toEqual([TIMER_JUDGE_1P, TIMER_COMBO_1P]);
+  });
+
+  it("stops the other plates' combo timers on a three-plate skin", () => {
+    const at = (plate: 1 | 2 | 3) =>
+      resolveBeatorajaJudgeEffect({ judge: 'GREAT', combo: 1 }, { side: 1, plate, lane: 1 }, 100, { plates: 3 }).timers
+        .stop;
+    expect(at(1)).toEqual([TIMER_COMBO_2P, TIMER_COMBO_3P]);
+    expect(at(3)).toEqual([TIMER_COMBO_1P, TIMER_COMBO_2P]);
+  });
+
   it('lights neither FAST nor SLOW on a PERFECT, but keeps its offset for the timing number', () => {
     for (const plate of [1, 2, 3] as const) {
       const placement = { side: plate === 2 ? 2 : 1, plate, lane: 2 } as const;
@@ -145,13 +170,13 @@ describe('resolveBeatorajaJudgeEffect', () => {
     ).toEqual([TIMER_JUDGE_1P, TIMER_COMBO_1P, TIMER_GAUGE_INCREASE_1P]);
   });
 
-  it('keeps the combo timer for GOOD but no bomb or sparkle, and starts only the judge timer on a break', () => {
+  it('starts the judge and combo timers on any judgment, and no bomb or sparkle on GOOD or a break', () => {
     expect(resolveBeatorajaJudgeEffect({ judge: 'GOOD', combo: 11, deltaMs: 30 }, key2, 100).timers.start).toEqual([
       TIMER_JUDGE_1P,
       TIMER_COMBO_1P,
     ]);
     const bad = resolveBeatorajaJudgeEffect({ judge: 'BAD', combo: 0, deltaMs: 90 }, key2, 100);
-    expect(bad.timers.start).toEqual([TIMER_JUDGE_1P]);
+    expect(bad.timers.start).toEqual([TIMER_JUDGE_1P, TIMER_COMBO_1P]);
     expect(bad.judgeOp).toBe(BEATORAJA_OP.P1_JUDGE_BAD);
     expect(bad.timing).toEqual({ deltaMs: 90, fastSlowOp: BEATORAJA_OP.P1_JUDGE_LATE });
     expect(bad.laneJudge).toBe(7);
@@ -220,7 +245,7 @@ describe('resolveBeatorajaJudgeEffect', () => {
     expect(effect.timers.start).toEqual([TIMER_JUDGE_1P, TIMER_COMBO_1P, TIMER_GAUGE_INCREASE_1P]);
     expect(effect.laneJudge).toBeUndefined();
     expect(resolveBeatorajaJudgeEffect({ judge: 'READY', combo: 0 }, key2, 10)).toEqual({
-      timers: { start: [TIMER_JUDGE_1P], startOnce: [], stop: [] },
+      timers: { start: [TIMER_JUDGE_1P, TIMER_COMBO_1P], startOnce: [], stop: [] },
     });
   });
 });
@@ -254,11 +279,10 @@ describe('beatorajaLaneJudgeValue', () => {
 });
 
 describe('judgment helpers', () => {
-  it('orders the judgments as beatoraja does and tells combo keepers and clean hits', () => {
+  it('orders the judgments as beatoraja does and tells the clean hits', () => {
     expect(['PERFECT', 'great', 'GOOD', 'BAD', 'POOR', 'MISS', 'READY'].map(beatorajaJudgeIndex)).toEqual([
       0, 1, 2, 3, 4, 5, -1,
     ]);
-    expect(['PERFECT', 'GREAT', 'GOOD', 'BAD'].map(isBeatorajaComboJudge)).toEqual([true, true, true, false]);
     expect(['PERFECT', 'GREAT', 'GOOD', 'POOR'].map(isBeatorajaCleanHit)).toEqual([true, true, false, false]);
   });
 });

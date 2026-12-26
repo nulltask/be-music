@@ -15,6 +15,7 @@ type DrawLabelKind =
   | 'bomb'
   | 'measure-line'
   | 'image'
+  | 'button'
   | 'number'
   | 'judgeline'
   | 'text'

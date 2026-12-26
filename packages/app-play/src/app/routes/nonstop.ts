@@ -79,7 +79,11 @@ export interface NonstopRouteDeps {
    */
   readonly showResult: (
     data: PlayResult,
-    mode?: { nonstop: { info: CourseView; retry: () => void }; replaySlots?: ResultReplaySlots },
+    mode?: {
+      nonstop: { info: CourseView; retry: () => void };
+      replaySlots?: ResultReplaySlots;
+      playChart?: ResolvedPlayChart['chart'];
+    },
   ) => Promise<void>;
   /** The run's replay slots (`ResultRoute.courseReplaySlots`). */
   readonly courseReplaySlots: ResultRoute['courseReplaySlots'];
@@ -221,8 +225,8 @@ export class NonstopRoute {
 
   /**
    * The course result of a NONSTOP run: its course log built from the stitched play, kept and shown as one run, on a
-   * beatoraja theme's result skin when the result family is beatoraja (with `resolved`, the stitched chart as played,
-   * for its graphs), else on the LR2 or built-in result.
+   * beatoraja theme's result skin when the result family is beatoraja, else on the LR2 or built-in result; `resolved`
+   * is the stitched chart as played, for the skin's graphs.
    */
   public async showNonstopCourseResult(
     nonstop: NonstopPlay,
@@ -231,6 +235,7 @@ export class NonstopRoute {
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
     this.testHook?.recordReplay(replay);
+    const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
     if (nonstop.replay !== undefined && fallback?.practice !== true) {
       await this.showNonstopReplayResult(nonstop, nonstop.replay, fallback, resolved);
       return;
@@ -245,7 +250,7 @@ export class NonstopRoute {
           run: 'nonstop',
           course: { info },
           nonstopRetry: retry,
-          ...(resolved !== undefined ? { playChart: resolved.chart } : {}),
+          ...playChart,
           ...this.storedRecord(nonstop, result),
         });
         if (mounted) {
@@ -253,7 +258,7 @@ export class NonstopRoute {
           return;
         }
       }
-      await this.showResult(result, { nonstop: { info, retry } });
+      await this.showResult(result, { nonstop: { info, retry }, ...playChart });
       return;
     }
     if (replay === undefined) {
@@ -297,7 +302,7 @@ export class NonstopRoute {
         run: 'nonstop',
         course: { info },
         nonstopRetry: retry,
-        ...(resolved !== undefined ? { playChart: resolved.chart } : {}),
+        ...playChart,
         replaySlots,
         // The record the run was merged into, as it was before; the stored one when the run kept none (an AUTO run).
         ...(kept === undefined
@@ -311,7 +316,7 @@ export class NonstopRoute {
         return;
       }
     }
-    await this.showResult(result, { nonstop: { info, retry }, replaySlots });
+    await this.showResult(result, { nonstop: { info, retry }, replaySlots, ...playChart });
   }
 
   /**
@@ -324,6 +329,7 @@ export class NonstopRoute {
     fallback?: PlayResult,
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
+    const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
     const native = courseLog.results?.native;
     if (native === undefined) {
       await (fallback !== undefined ? this.showResult(fallback) : this.showSelect());
@@ -340,7 +346,7 @@ export class NonstopRoute {
         run: 'nonstop',
         course: { info },
         nonstopRetry: retry,
-        ...(resolved !== undefined ? { playChart: resolved.chart } : {}),
+        ...playChart,
         ...this.storedRecord(nonstop, result),
       });
       if (mounted) {
@@ -348,7 +354,7 @@ export class NonstopRoute {
         return;
       }
     }
-    await this.showResult(result, { nonstop: { info, retry } });
+    await this.showResult(result, { nonstop: { info, retry }, ...playChart });
   }
 
   /** The course's stored record, which a run that kept none (a replay, a practice run) is compared with. */

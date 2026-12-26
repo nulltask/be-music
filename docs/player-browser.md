@@ -404,7 +404,7 @@ Implemented skin features include:
 - `#SRC_IMAGE`, `#DST_IMAGE`, numbers, text, sliders, bars, gauge, judge line, measure line, BGA, and graph-like result elements
 - LR2 timer and op condition evaluation used by the default LR2 skins
 - `#LR2FONT` bitmap fonts and system-font text fallback
-- TGA image decoding and DXA archive extraction
+- TGA, DDS and libGDX CIM image decoding and DXA archive extraction
 - Case-insensitive and wildcard asset lookup for LR2 theme files
 
 The player also loads LR2 theme BGM and system sounds for select and decide screens when those files exist in the dropped theme.

@@ -19,6 +19,7 @@ import {
   type destinationToSpriteProps,
 } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
+import { withNaturalSourceSize } from './common.ts';
 import type { BeatorajaSkinLuaContext } from './lua-context.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
 
@@ -68,24 +69,24 @@ export interface ValueEntry {
 export class BeatorajaNumberRenderer {
   private readonly container: Container;
   private readonly resolveNumberValue: (refOp: number) => number | undefined;
-  private readonly resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'];
+  private readonly lua: Pick<
+    BeatorajaSkinLuaContext,
+    'resolveFloat' | 'resolveFloatProperty' | 'resolveIntegerProperty'
+  >;
 
-  constructor(
-    container: Container,
-    options: BeatorajaPlaySkinViewOptions,
-    resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'],
-  ) {
+  constructor(container: Container, options: BeatorajaPlaySkinViewOptions, lua: BeatorajaNumberRenderer['lua']) {
     this.container = container;
     this.resolveNumberValue = options.resolveNumberValue ?? (() => undefined);
-    this.resolveIntegerProperty = resolveIntegerProperty;
+    this.lua = lua;
   }
 
   buildValueEntry(
     group: BeatorajaDestinationGroup,
-    element: BeatorajaValueElement,
+    declared: BeatorajaValueElement,
     textures: BeatorajaTextureCache,
   ): ValueEntry | undefined {
-    const baseTexture = textures.get(element.src);
+    const baseTexture = textures.get(declared.src);
+    const element = withNaturalSourceSize(declared, baseTexture);
     const digits = Math.max(1, Math.trunc(element.digit));
     const digitSprites: Sprite[] = [];
     // Pre-build one sprite per digit slot. Mount with `alpha: 0` to dodge the same first-pass
@@ -116,10 +117,11 @@ export class BeatorajaNumberRenderer {
    */
   buildFloatValueEntry(
     group: BeatorajaDestinationGroup,
-    element: BeatorajaFloatValueElement,
+    declared: BeatorajaFloatValueElement,
     textures: BeatorajaTextureCache,
   ): FloatValueEntry | undefined {
-    const baseTexture = textures.get(element.src);
+    const baseTexture = textures.get(declared.src);
+    const element = withNaturalSourceSize(declared, baseTexture);
     const slotCount = beatorajaFloatValueSlotCount(element);
     const slotSprites: Sprite[] = [];
     const baseIsBindable = baseTexture !== undefined && baseTexture !== Texture.EMPTY;
@@ -242,16 +244,13 @@ export class BeatorajaNumberRenderer {
     // (`SkinNumber.java:133-136`) which sets `draw = false` and skips rendering when the
     // resolved value is `Integer.MIN_VALUE`. Hide every digit sprite in that case.
     //
-    // Refs returning a real number (including `0`) keep rendering — many score / combo
-    // readouts legitimately read 0 in the idle state. The skin-side `valueProperty` (Lua
-    // function) path always returns a finite number from `resolveIntegerProperty`, so it
-    // skips the hide branch (matches upstream where Lua-driven values can't return MIN_VALUE).
+    // A Lua function hides its number the same way, by returning `Integer.MIN_VALUE` (a `number()` it passes on).
     const resolved =
       entry.value.valueProperty !== undefined
-        ? this.resolveIntegerProperty(entry.value.valueProperty, luaContext)
+        ? this.lua.resolveIntegerProperty(entry.value.valueProperty, luaContext)
         : entry.value.ref !== 0
           ? this.resolveNumberValue(entry.value.ref)
-          : 0;
+          : undefined;
     if (resolved === undefined) {
       for (const sprite of entry.digitSprites) sprite.visible = false;
       return;
@@ -346,8 +345,8 @@ export class BeatorajaNumberRenderer {
   }
 
   /**
-   * Update a `floatvalue[]` entry. Resolves the live value via the host's `resolveNumberValue`
-   * (or `valueProperty` when authored), formats it as `<integer>.<fractional>` with the
+   * Update a `floatvalue[]` entry. Resolves the live value by its float id (`FloatPropertyFactory`, whose ids are not
+   * the integer numbers') or from `valueProperty` when authored, formats it as `<integer>.<fractional>` with the
    * declared `iketa` / `fketa` widths and `gain` multiplier, then crops one cell per slot from
    * the source strip and lays the row across the dst rect — same alignment / spacing logic as
    * the integer value path. Skips the re-crop pass when the value hasn't changed.
@@ -369,18 +368,15 @@ export class BeatorajaNumberRenderer {
       return;
     }
 
-    // Resolve the dynamic value through `valueProperty` (Lua function) when authored, else
-    // fall through to the host's `resolveNumberValue(ref)`. `undefined` from the ref path
-    // mirrors upstream `MIN_VALUE` (= "ref doesn't apply now") — same hide-everything
-    // behaviour as the integer-value path above. See that block's comment for the
-    // upstream-faithfulness rationale.
+    // `undefined` mirrors upstream's `Float.MIN_VALUE` (= "ref doesn't apply now") — same hide-everything behaviour as
+    // the integer-value path above.
     const resolved =
       entry.value.valueProperty !== undefined
-        ? this.resolveIntegerProperty(entry.value.valueProperty, luaContext)
+        ? this.lua.resolveFloatProperty(entry.value.valueProperty, luaContext)
         : entry.value.ref !== 0
-          ? this.resolveNumberValue(entry.value.ref)
-          : 0;
-    if (resolved === undefined) {
+          ? this.lua.resolveFloat(entry.value.ref)
+          : undefined;
+    if (resolved === undefined || !Number.isFinite(resolved)) {
       for (const sprite of entry.slotSprites) sprite.visible = false;
       return;
     }

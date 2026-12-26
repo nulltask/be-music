@@ -8,10 +8,10 @@ import {
 } from '@be-music/chart-model';
 // BGA (background animation) rendering layer for a beatoraja play skin.
 //
-// The skin's `bga` block holds an `id` referencing one of the destination[] groups; that group's
-// keyframes describe where on the skin canvas the BGA should be drawn (gated by `if[]` so multi-layout
-// skins like the play24 reference can place the BGA differently for the Half / Hybrid / Separate Lane
-// layouts).
+// The skin's `bga` block holds an `id` that destination[] groups reference; the keyframes of each such group
+// describe where on the skin canvas the BGA should be drawn (gated by `if[]` / `op[]` so multi-layout skins like
+// the play24 reference can place the BGA differently for the Half / Hybrid / Separate Lane layouts). Every group
+// draws the same picture on a surface of its own (`bga-surface.ts`), at its own place in the skin's order.
 //
 // The BGA cue lists (`base` / `layer` / `poor`) come from the chart's BGA timeline — same `BGACue[]`
 // shape the LR2 gameplay path consumes. The host loads those once when the chart is prepared and hands
@@ -26,19 +26,17 @@ import {
 // (`resolveBGAStacks`, the stacks the built-in and LR2 scenes draw too), so the BGA cross-fades over
 // 3 s at a stage seam as LR2 does.
 
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import type { Container, Texture } from 'pixi.js';
 import { resolveBGAVideoResync } from '../../shared/bga-renderer.ts';
 import type { BGAFeed } from '../../../media/bga-camera.ts';
-import { fitBGACameraRect } from '../../../media/bga-camera-fit.ts';
-import { destinationToSpriteProps, type BeatorajaRenderContext } from '../../../skin/beatoraja/render.ts';
+import type { BeatorajaRenderContext } from '../../../skin/beatoraja/render.ts';
+import { BeatorajaBGASurface, type BGAImageSlot, type BGASurfaceImage, type BGASurfacePicture } from './bga-surface.ts';
 import {
   normalizeBeatorajaDestinations,
   type BeatorajaDestinationGroup,
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
 import {
-  resolveBGAImageRect,
-  resolveOverflowBGAImageRect,
   resolveBGAStacks,
   type BGACue,
   type NonstopBGAStage,
@@ -93,71 +91,47 @@ export interface BeatorajaBGALayerOptions {
   nonstop?: { stages: readonly NonstopBGAStage[]; timelines: readonly NonstopStageBGATimeline[] } | undefined;
 }
 
-/** One stack's sprites: the black canvas behind a small base image, the base (or POOR) image and the layer image. */
-interface BGASpritePair {
-  readonly canvas: Sprite;
-  readonly sprite: Sprite;
-  readonly layer: Sprite;
-  readonly layer2: Sprite;
-  readonly poor: Sprite;
-}
-
-type BGADestinationProps = ReturnType<typeof destinationToSpriteProps>;
-
 export class BeatorajaBGALayer {
-  readonly container: Container = new Container();
-  private background: Sprite | undefined;
-  private clip?: Graphics;
+  /** One container per `bga` destination of the skin, in the skin's order (one, empty, without any). */
+  readonly containers: readonly Container[];
+  private readonly surfaces: readonly BeatorajaBGASurface[];
+  /** Whether the skin places the BGA at all; without a destination nothing draws and no video plays. */
+  private readonly placed: boolean;
   private readonly chartOptionProgram?: ChartOptionProgram;
-  private keyBoundSprite = new Sprite({ visible: false, label: 'bga/key-bound' });
-  /** The camera's picture, made the first time a camera shows. */
-  private cameraSprite: Sprite | undefined;
-  /**
-   * One sprite set per stack drawn (one, or a NONSTOP chart's stages at a seam), earlier stacks behind. Each set is a
-   * black fill behind a base image smaller than the BGA canvas, which beatoraja leaves black around it, the base image
-   * (or the POOR image in its place) and the layer image over it. The first set is mounted at construction.
-   */
-  private readonly pairs: BGASpritePair[] = [];
-  private readonly group: BeatorajaDestinationGroup | undefined;
   private readonly textures: ReadonlyMap<string, Texture>;
   private readonly subRegionOrigins: ReadonlyMap<string, { x: number; y: number }>;
   private readonly layerTextures: ReadonlyMap<string, Texture>;
   private readonly videoElements: ReadonlyMap<string, HTMLVideoElement>;
-  private readonly cues: {
-    opacity?: BGAOpacityTimelines;
-    base: ReadonlyArray<BGACue>;
-    layer: ReadonlyArray<BGACue>;
-    layer2?: ReadonlyArray<BGACue>;
-    poor: ReadonlyArray<BGACue>;
-  };
+  private readonly cues: BeatorajaBGALayerOptions['cues'];
   private readonly nonstop: BeatorajaBGALayerOptions['nonstop'];
-  /**
-   * Skin canvas height in skin-pixel units. Read from `skin.h` at construction so we can flip
-   * the BGA's Y-UP dst rect into Pixi Y-DOWN — same convention the play skin view uses.
-   */
-  private readonly canvasHeight: number;
   /** The keys the stacks show now, whose videos play. */
   private currentKeys = new Map<string, number>();
   private disposed = false;
   private readonly poorBGAMode: 0 | 1 | 2;
-  private readonly overflow: BGAOverflow | undefined;
 
   constructor(options: BeatorajaBGALayerOptions) {
     this.chartOptionProgram = options.chartOptionProgram;
     this.poorBGAMode = options.poorBGAMode ?? 0;
-    this.overflow = options.overflow;
     this.textures = options.textures;
     this.subRegionOrigins = options.subRegionOrigins ?? new Map();
     this.layerTextures = options.layerTextures ?? new Map();
     this.videoElements = options.videoElements ?? new Map();
     this.cues = options.cues;
     this.nonstop = options.nonstop;
-    this.group = resolveBGADestinationGroup(options.skin, options.skinConfigOps);
+    // The skin's canvas height (`skin.h`), against which the destinations' y-up rects flip.
     const rawH = (options.skin as { h?: unknown }).h;
-    this.canvasHeight = typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0 ? rawH : 720;
-    // Mounted with no texture — `update()` swaps in the active BGA texture per frame. Kept invisible
-    // until the destination group resolves with `visible = true` so a chart with no BGA stays clean.
-    this.pairAt(0);
+    const canvasHeight = typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0 ? rawH : 720;
+    const groups = resolveBGADestinationGroups(options.skin, options.skinConfigOps);
+    this.surfaces = (groups.length > 0 ? groups : [undefined]).map(
+      (group) => new BeatorajaBGASurface(group, canvasHeight, options.overflow),
+    );
+    this.containers = this.surfaces.map((surface) => surface.container);
+    this.placed = groups.length > 0;
+  }
+
+  /** The first destination's container, which every skin has. */
+  get container(): Container {
+    return this.containers[0]!;
   }
 
   /**
@@ -181,23 +155,27 @@ export class BeatorajaBGALayer {
       camera?: BGAFeed;
     } = {},
   ): void {
-    if (this.disposed) return;
-    this.keyBoundSprite.visible = false;
-    if (this.background) this.background.visible = false;
-    for (const pair of this.pairs) {
-      pair.canvas.visible = false;
-      pair.sprite.visible = false;
-      pair.layer.visible = false;
-      pair.layer2.visible = false;
-      pair.poor.visible = false;
-    }
-    if (this.cameraSprite !== undefined) this.cameraSprite.visible = false;
-    if (this.group === undefined) return;
-    const props = destinationToSpriteProps(this.group, context, this.canvasHeight);
+    if (this.disposed || !this.placed) return;
     if (playback.camera !== undefined) {
-      this.drawCamera(playback.camera, props);
+      // The chart's videos pause behind the camera, and the next frame without it starts them again at chart time.
+      for (const key of this.currentKeys.keys()) this.videoElements.get(key)?.pause();
+      this.currentKeys.clear();
+      for (const surface of this.surfaces) surface.draw(context, playback.camera);
       return;
     }
+    const keys = new Map<string, number>();
+    const picture = this.resolvePicture(seconds, poorBGAActive, playback, keys);
+    for (const surface of this.surfaces) surface.draw(context, picture);
+    this.syncVideos(keys, playback.seconds ?? seconds, playback);
+  }
+
+  /** The images this frame shows, and into `keys` the cue time of each. */
+  private resolvePicture(
+    seconds: number,
+    poorBGAActive: boolean,
+    playback: { bgaMode?: 0 | 1 | 2; keyBoundBGA?: KeyBoundBGAFrame; bmsonBGA?: BmsonBGAFrame },
+    keys: Map<string, number>,
+  ): BGASurfacePicture {
     // One stack, or a NONSTOP chart's stages at their crossfade opacity, earlier stages behind.
     const program = this.chartOptionProgram;
     const stacks = resolveBGAStacks({
@@ -210,187 +188,65 @@ export class BeatorajaBGALayer {
       inPoorWindow: poorBGAActive,
       bmsonBGA: playback.bmsonBGA,
     });
-    if (stacks.some(({ bgaMode }) => bgaMode !== undefined)) {
-      if (this.clip === undefined) {
-        this.clip = new Graphics({ label: 'bga/clip' });
-        this.container.addChild(this.clip);
-      }
-      this.clip.clear().rect(0, 0, props.width, props.height).fill(0xffffff);
-      this.clip.position.set(props.x, props.y);
-      this.clip.angle = props.angle;
-    }
-    if (props.visible) {
-      if (this.background === undefined) {
-        this.background = new Sprite({
-          texture: Texture.WHITE,
-          tint: 0x000000,
-          visible: false,
-          label: 'bga/background',
-        });
-        this.container.addChildAt(this.background, 0);
-      }
-      Object.assign(this.background, {
-        visible: true,
-        x: props.x,
-        y: props.y,
-        width: props.width,
-        height: props.height,
-        alpha: props.alpha,
-        angle: props.angle,
-        blendMode: props.blendMode,
+    const image = (
+      slot: BGAImageSlot,
+      key: string,
+      cueSeconds: number,
+      look: Pick<BGASurfaceImage, 'alpha' | 'tint' | 'bgaMode'>,
+    ): BGASurfaceImage => {
+      keys.set(key, cueSeconds);
+      const own = slot === 'layer' || slot === 'layer2' ? this.layerTextures.get(key) : undefined;
+      return {
+        slot,
+        texture: own ?? this.textures.get(key),
+        origin: this.subRegionOrigins.get(key),
+        video: this.videoElements.has(key),
+        ...look,
+      };
+    };
+    const drawn = stacks.map((stack) => {
+      const look = (plane: keyof BGAOpacityTimelines) => ({
+        alpha: stack.alpha * (stack.opacity?.[plane] ?? 1),
+        tint: stack.tint?.[plane],
+        bgaMode: stack.bgaMode,
       });
-    }
-    const keys = new Map<string, number>();
-    stacks.forEach((stack, index) => {
-      const pair = this.pairAt(index);
+      const poorKey = this.videoKey(stack.poorKey, 'poor');
       // The miss layer replaces both the base and the layer; outside it the layer draws over the base.
-      if (stack.poorKey !== undefined && !stack.poorOverlays) {
-        let cueSeconds = stack.poorCue?.seconds ?? seconds;
-        for (const cue of this.cues.poor) {
-          if (cue.seconds > seconds) break;
-          if (stack.poorCue === undefined && cue.bmpKey === stack.poorKey) cueSeconds = cue.seconds;
-        }
-        const poorKey = this.videoKey(stack.poorKey, 'poor')!;
-        keys.set(poorKey, cueSeconds);
-        this.drawImage(
-          pair.sprite,
-          pair.canvas,
-          poorKey,
-          this.textures,
-          props,
-          stack.alpha * (stack.opacity?.poor ?? 1),
-          stack.tint?.poor,
-          stack.bgaMode,
-        );
-        return;
+      if (poorKey !== undefined && !stack.poorOverlays) {
+        return [image('sprite', poorKey, this.poorCueSeconds(stack, seconds), look('poor'))];
       }
+      const images: BGASurfaceImage[] = [];
       const baseKey = stack.baseCue?.bmpKey;
-      if (baseKey !== undefined) {
-        keys.set(baseKey, stack.baseCue!.seconds);
-        this.drawImage(
-          pair.sprite,
-          pair.canvas,
-          baseKey,
-          this.textures,
-          props,
-          stack.alpha * (stack.opacity?.base ?? 1),
-          stack.tint?.base,
-          stack.bgaMode,
-        );
-      }
+      if (baseKey !== undefined) images.push(image('sprite', baseKey, stack.baseCue!.seconds, look('base')));
       const layerKey = this.videoKey(stack.layerCue?.bmpKey, 'layer');
-      if (layerKey !== undefined) {
-        keys.set(layerKey, stack.layerCue!.seconds);
-        this.drawImage(
-          pair.layer,
-          undefined,
-          layerKey,
-          this.layerTextures,
-          props,
-          stack.alpha * (stack.opacity?.layer ?? 1),
-          stack.tint?.layer,
-          stack.bgaMode,
-        );
-      }
+      if (layerKey !== undefined) images.push(image('layer', layerKey, stack.layerCue!.seconds, look('layer')));
       const layer2Key = this.videoKey(stack.layer2Cue?.bmpKey, 'layer2');
-      if (layer2Key !== undefined) {
-        keys.set(layer2Key, stack.layer2Cue!.seconds);
-        this.drawImage(
-          pair.layer2,
-          undefined,
-          layer2Key,
-          this.layerTextures,
-          props,
-          stack.alpha * (stack.opacity?.layer2 ?? 1),
-          stack.tint?.layer2,
-          stack.bgaMode,
-        );
+      if (layer2Key !== undefined) images.push(image('layer2', layer2Key, stack.layer2Cue!.seconds, look('layer2')));
+      if (poorKey !== undefined) {
+        images.push(image('poor', poorKey, this.poorCueSeconds(stack, seconds), look('poor')));
       }
-      if (stack.poorKey !== undefined && stack.poorOverlays) {
-        let cueSeconds = stack.poorCue?.seconds ?? seconds;
-        for (const cue of this.cues.poor) {
-          if (cue.seconds > seconds) break;
-          if (stack.poorCue === undefined && cue.bmpKey === stack.poorKey) cueSeconds = cue.seconds;
-        }
-        const poorKey = this.videoKey(stack.poorKey, 'poor')!;
-        keys.set(poorKey, cueSeconds);
-        this.drawImage(
-          pair.poor,
-          undefined,
-          poorKey,
-          this.textures,
-          props,
-          stack.alpha * (stack.opacity?.poor ?? 1),
-          stack.tint?.poor,
-          stack.bgaMode,
-        );
-      }
+      return images;
     });
-    this.keyBoundSprite.visible = false;
-    const keyBound = playback.keyBoundBGA;
-    if (keyBound) {
-      const key = keyBoundBGAResourceKey(keyBound.definitionId, keyBound.bmpKey);
-      keys.set(key, keyBound.frameStartSeconds);
-      if (this.keyBoundSprite.parent !== this.container) this.container.addChild(this.keyBoundSprite);
-      else this.container.setChildIndex(this.keyBoundSprite, this.container.children.length - 1);
-      this.drawImage(
-        this.keyBoundSprite,
-        undefined,
-        key,
-        this.layerTextures,
-        props,
-        1,
-        undefined,
-        stacks.at(-1)?.bgaMode,
-      );
-    }
-    if (this.clip) this.clip.includeInBuild = false;
-    this.syncVideos(keys, playback.seconds ?? seconds, playback);
+    const bound = playback.keyBoundBGA;
+    const boundKey = bound && keyBoundBGAResourceKey(bound.definitionId, bound.bmpKey);
+    return {
+      stacks: drawn,
+      clipped: stacks.some(({ bgaMode }) => bgaMode !== undefined),
+      ...(bound !== undefined && boundKey !== undefined
+        ? { keyBound: image('layer', boundKey, bound.frameStartSeconds, { alpha: 1, bgaMode: stacks.at(-1)?.bgaMode }) }
+        : {}),
+    };
   }
 
-  /**
-   * Draws the camera on a black canvas in the BGA destination, fitted whole, in place of the chart's BGA; the chart's
-   * videos pause, and the next frame without the camera starts the active cues' videos again at chart time.
-   */
-  private drawCamera(camera: BGAFeed, props: BGADestinationProps): void {
-    for (const key of this.currentKeys.keys()) this.videoElements.get(key)?.pause();
-    this.currentKeys.clear();
-    if (!props.visible) return;
-    const shared = { alpha: props.alpha, angle: props.angle, blendMode: props.blendMode };
-    if (this.background === undefined) {
-      this.background = new Sprite({ texture: Texture.WHITE, tint: 0x000000, visible: false, label: 'bga/background' });
-      this.container.addChildAt(this.background, 0);
+  /** When the POOR image of `stack` was set, which its video plays from. */
+  private poorCueSeconds(stack: { poorKey?: string; poorCue?: BGACue }, seconds: number): number {
+    if (stack.poorCue !== undefined) return stack.poorCue.seconds;
+    let cueSeconds = seconds;
+    for (const cue of this.cues.poor) {
+      if (cue.seconds > seconds) break;
+      if (cue.bmpKey === stack.poorKey) cueSeconds = cue.seconds;
     }
-    Object.assign(this.background, {
-      visible: true,
-      x: props.x,
-      y: props.y,
-      width: props.width,
-      height: props.height,
-      ...shared,
-    });
-    const texture = camera.texture();
-    if (texture === undefined) return;
-    if (this.cameraSprite === undefined) {
-      this.cameraSprite = new Sprite({ visible: false, label: 'bga/camera' });
-      this.container.addChild(this.cameraSprite);
-    }
-    const placed = fitBGACameraRect(texture.width, texture.height, {
-      x: props.x,
-      y: props.y,
-      w: props.width,
-      h: props.height,
-    });
-    if (this.cameraSprite.texture !== texture) this.cameraSprite.texture = texture;
-    Object.assign(this.cameraSprite, {
-      visible: true,
-      x: placed.x,
-      y: placed.y,
-      width: placed.w,
-      height: placed.h,
-      tint: props.tint,
-      ...shared,
-    });
+    return cueSeconds;
   }
 
   /**
@@ -408,7 +264,7 @@ export class BeatorajaBGALayer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    // Pause the active videos before tearing down the container — otherwise the
+    // Pause the active videos before tearing down the containers — otherwise the
     // `requestVideoFrameCallback` poll keeps running on the compositor thread, fighting
     // for frame slots even though no Pixi sprite consumes the frames anymore. The prep
     // pipeline's `dispose()` clears `src` + revokes the URL on EVERY video; this layer
@@ -421,100 +277,13 @@ export class BeatorajaBGALayer {
         // Already paused / disposed.
       }
     }
-    // The camera's texture belongs to its feed, which the scene disposes.
-    if (this.cameraSprite !== undefined) this.cameraSprite.texture = Texture.EMPTY;
-    if (!this.keyBoundSprite.destroyed) this.keyBoundSprite.destroy();
-    if (!this.container.destroyed) {
-      this.container.destroy({ children: true });
-    }
+    for (const surface of this.surfaces) surface.dispose();
   }
 
   private videoKey(key: string | undefined, track: 'layer' | 'layer2' | 'poor'): string | undefined {
+    if (key === undefined) return undefined;
     const videoKey = String.fromCharCode(0) + track + ':' + key;
     return this.videoElements.has(videoKey) ? videoKey : key;
-  }
-
-  /** The sprite set of the stack at `index`, mounted on first use. */
-  private pairAt(index: number): BGASpritePair {
-    while (this.pairs.length <= index) {
-      const pair: BGASpritePair = {
-        canvas: new Sprite({ texture: Texture.WHITE, tint: 0x000000, visible: false, label: 'bga/canvas' }),
-        sprite: new Sprite({ visible: false, label: 'bga/base' }),
-        layer: new Sprite({ visible: false, label: 'bga/layer' }),
-        layer2: new Sprite({ visible: false, label: 'bga/layer2' }),
-        poor: new Sprite({ visible: false, label: 'bga/poor' }),
-      };
-      this.pairs.push(pair);
-      this.container.addChild(pair.canvas, pair.sprite, pair.layer, pair.layer2, pair.poor);
-    }
-    return this.pairs[index]!;
-  }
-
-  /**
-   * Draws `key` (looked up in `textures`, then the base textures) on `sprite` into the destination `props`, at `alpha`
-   * (a NONSTOP stage's crossfade) on top of its own. `canvas`, given for the base track, fills the rect black behind
-   * an image smaller than it; the layer track's canvas stays transparent.
-   */
-  private drawImage(
-    sprite: Sprite,
-    canvas: Sprite | undefined,
-    key: string,
-    textures: ReadonlyMap<string, Texture>,
-    props: BGADestinationProps,
-    alpha: number,
-    tint = 0xffffff,
-    bgaMode?: 0 | 1 | 2,
-  ): void {
-    const texture = textures.get(key) ?? this.textures.get(key);
-    // No decoded texture (or Pixi's source-less EMPTY singleton) must not enter the renderer's
-    // batch. Other beatoraja skin paths already skip EMPTY because WebGPU can crash while creating
-    // the bind group for that source; BGA cues can hit the same path when a chart references a
-    // missing/corrupt BMP slot mid-play.
-    if (!props.visible || texture === undefined || texture === Texture.EMPTY) return;
-    if (sprite.texture !== texture) {
-      sprite.texture = texture;
-    }
-    // The destination stands for the 256x256 BMS canvas: a still image that fits it is centered horizontally and
-    // top-aligned at its pixel size on a black canvas (beatoraja's `BGImageProcessor`), anything larger and videos
-    // fill the rect.
-    const rect = { x: props.x, y: props.y, w: props.width, h: props.height };
-    const placed =
-      bgaMode !== undefined
-        ? resolveBGAImageRect(texture.frame.width, texture.frame.height, rect, undefined, bgaMode)
-        : this.videoElements.has(key) && !this.subRegionOrigins.has(key)
-          ? rect
-          : ((this.overflow !== undefined && !this.subRegionOrigins.has(key)
-              ? resolveOverflowBGAImageRect(texture.frame.width, texture.frame.height, rect, this.overflow)
-              : undefined) ??
-            resolveBGAImageRect(texture.frame.width, texture.frame.height, rect, this.subRegionOrigins.get(key)));
-    if (canvas !== undefined && (placed.w < rect.w || placed.h < rect.h)) {
-      canvas.visible = true;
-      canvas.x = rect.x;
-      canvas.y = rect.y;
-      canvas.width = rect.w;
-      canvas.height = rect.h;
-      canvas.alpha = props.alpha * alpha;
-      canvas.angle = props.angle;
-      canvas.blendMode = props.blendMode;
-    }
-    sprite.mask =
-      bgaMode !== undefined &&
-      (placed.x < rect.x || placed.x + placed.w > rect.x + rect.w || placed.y + placed.h > rect.y + rect.h)
-        ? (this.clip ?? null)
-        : null;
-    sprite.visible = true;
-    sprite.x = placed.x;
-    sprite.y = placed.y;
-    sprite.width = placed.w;
-    sprite.height = placed.h;
-    sprite.alpha = props.alpha * alpha;
-    sprite.tint = [16, 8, 0].reduce(
-      (value, shift) =>
-        value | (Math.round((((props.tint >>> shift) & 255) * ((tint >>> shift) & 255)) / 255) << shift),
-      0,
-    );
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
   }
 
   /** Keeps every visible stack's video at chart time since its cue, including after seeks and stalls. */
@@ -586,16 +355,15 @@ function playVideo(video: HTMLVideoElement): void {
 }
 
 /**
- * Look up the destination group the skin's `bga.id` points at. Returns `undefined` when the skin has no
- * `bga` block (some custom themes ship a chart-area-only play layout without BGA support) or when the
- * destination[] doesn't carry a matching id.
+ * The destination groups the skin's `bga.id` points at, in the skin's order: beatoraja builds one BGA object per
+ * destination of the id (`JSONSkinLoader`), so a dimmed full-screen BGA under the notes and the BGA window are two, and
+ * a skin's layouts are alternatives by their ops. Empty when the skin has no `bga` block or no destination of its id.
  */
-function resolveBGADestinationGroup(
+function resolveBGADestinationGroups(
   skin: BeatorajaSkin,
   skinConfigOps: ReadonlySet<number> | undefined,
-): BeatorajaDestinationGroup | undefined {
+): readonly BeatorajaDestinationGroup[] {
   const bgaId = skin.bga?.id;
-  if (typeof bgaId !== 'number' && typeof bgaId !== 'string') return undefined;
-  const groups = normalizeBeatorajaDestinations(skin.destination, skinConfigOps);
-  return groups.find((group) => group.id === bgaId);
+  if (typeof bgaId !== 'number' && typeof bgaId !== 'string') return [];
+  return normalizeBeatorajaDestinations(skin.destination, skinConfigOps).filter((group) => group.id === bgaId);
 }

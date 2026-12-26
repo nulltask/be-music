@@ -1,25 +1,26 @@
 import { GpuBlendModesToPixi, State, WebGLRenderer, WebGPURenderer, type BLEND_MODES, type Renderer } from 'pixi.js';
 import { logger } from '../logger.ts';
-import {
-  BEATORAJA_BLEND_STATES,
-  type BeatorajaBlendFactor,
-  type BeatorajaBlendState,
-  type BeatorajaCustomBlendMode,
-} from '../skin/beatoraja/blend.ts';
+import type { SkinBlendFactor, SkinBlendOperation, SkinBlendState } from '../skin/blend-state.ts';
+import { BEATORAJA_BLEND_STATES } from '../skin/beatoraja/blend.ts';
+import { LR2_BLEND_STATES } from '../skin/lr2/blend.ts';
 
-const log = logger('beatoraja-blend-modes');
+const log = logger('skin-blend-modes');
 
 /**
- * Registers beatoraja's blend codes 4 and 9 (`BEATORAJA_BLEND_STATES`) as Pixi blend modes on `renderer`: on WebGL in
- * the state's blend table (colour and alpha factors apart, through `blendFuncSeparate`), again whenever the context is
- * restored (Pixi rebuilds the table then), and on WebGPU in the shared pipeline table.
+ * Registers the skin families' own blend codes (`BEATORAJA_BLEND_STATES`, `LR2_BLEND_STATES`) as Pixi blend modes on
+ * `renderer`: on WebGL in the state's blend table (colour and alpha factors apart, through `blendFuncSeparate`, with
+ * the blend equations after them where a mode subtracts), again whenever the context is restored (Pixi rebuilds the
+ * table then), and on WebGPU in the shared pipeline table.
  */
-export function registerBeatorajaBlendModes(renderer: Renderer): void {
-  const modes = Object.entries(BEATORAJA_BLEND_STATES) as [BeatorajaCustomBlendMode, BeatorajaBlendState][];
+export function registerSkinBlendModes(renderer: Renderer): void {
+  const modes: [mode: string, state: SkinBlendState][] = Object.entries({
+    ...BEATORAJA_BLEND_STATES,
+    ...LR2_BLEND_STATES,
+  });
   if (renderer instanceof WebGLRenderer) {
     const install = () => {
       const gl = renderer.gl;
-      const glFactor: Record<BeatorajaBlendFactor, number> = {
+      const glFactor: Record<SkinBlendFactor, number> = {
         zero: gl.ZERO,
         one: gl.ONE,
         src: gl.SRC_COLOR,
@@ -27,17 +28,25 @@ export function registerBeatorajaBlendModes(renderer: Renderer): void {
         'one-minus-dst': gl.ONE_MINUS_DST_COLOR,
         'one-minus-src-alpha': gl.ONE_MINUS_SRC_ALPHA,
       };
+      const glEquation: Record<SkinBlendOperation, number> = {
+        add: gl.FUNC_ADD,
+        subtract: gl.FUNC_SUBTRACT,
+        'reverse-subtract': gl.FUNC_REVERSE_SUBTRACT,
+      };
       const state = renderer.state as unknown as { blendModesMap: Record<string, number[]> };
-      for (const [mode, { color, alpha }] of modes) {
-        state.blendModesMap[mode] = [...color, ...alpha].map((factor) => glFactor[factor]);
+      for (const [mode, { color, colorOperation, alpha }] of modes) {
+        const factors = [...color, ...alpha].map((factor) => glFactor[factor]);
+        // Pixi sets the equations of a six-entry mode, and puts plain addition back for the next one.
+        state.blendModesMap[mode] =
+          colorOperation === undefined ? factors : [...factors, glEquation[colorOperation], gl.FUNC_ADD];
       }
     };
     install();
     renderer.runners.contextChange.add({ contextChange: install });
   } else if (renderer instanceof WebGPURenderer) {
-    for (const [mode, { color, alpha }] of modes) {
+    for (const [mode, { color, colorOperation, alpha }] of modes) {
       GpuBlendModesToPixi[mode as BLEND_MODES] = {
-        color: { srcFactor: color[0], dstFactor: color[1], operation: 'add' },
+        color: { srcFactor: color[0], dstFactor: color[1], operation: colorOperation ?? 'add' },
         alpha: { srcFactor: alpha[0], dstFactor: alpha[1], operation: 'add' },
       };
     }
@@ -56,7 +65,7 @@ function giveCustomBlendModesPipelineIds(modes: readonly string[]): void {
   if (prototype[CUSTOM_BLEND_IDS_PATCHED]) return;
   const descriptor = Object.getOwnPropertyDescriptor(State.prototype, 'blendMode');
   if (descriptor?.set === undefined) {
-    log.warn('Pixi State has no blendMode setter: beatoraja blend codes 4 and 9 draw as normal on WebGPU');
+    log.warn('Pixi State has no blendMode setter: the blend codes of skins draw as normal on WebGPU');
     return;
   }
   const ids = new Map(modes.map((mode, index) => [mode, 11 + index]));

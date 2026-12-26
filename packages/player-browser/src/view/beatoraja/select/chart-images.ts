@@ -127,51 +127,18 @@ export class BeatorajaSelectChartImages {
   private analysisFor(chartEntry: LibraryChart): BeatorajaChartNoteDistribution {
     const cached = this.chartAnalysisCache.get(chartEntry.id);
     if (cached !== undefined) return cached;
-    const result = computeBeatorajaChartNoteDistribution(resolveListedChart(chartEntry.chart));
+    const result = computeBeatorajaChartNoteDistribution(resolveListedChart(chartEntry.chart), {
+      chartPath: chartEntry.chartPath,
+    });
     this.chartAnalysisCache.set(chartEntry.id, result);
     return result;
   }
   private readonly chartAnalysisCache = new Map<string, BeatorajaChartNoteDistribution>();
 
-  /**
-   * Per-frame resolver for the focused chart's BPM segment data (consumed by `bpmgraph`
-   * destinations under the spec-faithful renderer path).
-   */
-  resolveBPMGraphDataForFocus():
-    | {
-        segments: ReadonlyArray<{ timeMs: number; bpm: number }>;
-        mainBPM: number;
-        minBPM: number;
-        maxBPM: number;
-        totalMs: number;
-      }
-    | undefined {
+  /** The focused chart's notes per second and tempo, for the note and BPM graphs; `undefined` on another row. */
+  resolveNoteDistributionForFocus(): BeatorajaChartNoteDistribution | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
-    if (entry?.kind !== 'chart') return undefined;
-    const analysis = this.analysisFor(entry.chart);
-    if (analysis.bpmSegments.length === 0 || analysis.totalMs <= 0) return undefined;
-    return {
-      segments: analysis.bpmSegments,
-      mainBPM: analysis.mainBPM,
-      minBPM: analysis.minBPM,
-      maxBPM: analysis.maxBPM,
-      totalMs: analysis.totalMs,
-    };
-  }
-
-  /**
-   * Per-frame resolver for the focused chart's note-distribution histogram (judgegraph
-   * type=0 under the spec-faithful renderer path). Returns the per-second × per-category
-   * bucket data the renderer needs for the upstream `SkinNoteDistributionGraph` look.
-   */
-  resolveNoteDistributionForFocus():
-    | { buckets: ReadonlyArray<ReadonlyArray<number>>; maxCount: number; totalMs: number }
-    | undefined {
-    const entry = this.ctx.entries[this.ctx.currentIndex];
-    if (entry?.kind !== 'chart') return undefined;
-    const analysis = this.analysisFor(entry.chart);
-    if (analysis.buckets.length === 0) return undefined;
-    return { buckets: analysis.buckets, maxCount: analysis.maxCount, totalMs: analysis.totalMs };
+    return entry?.kind === 'chart' ? this.analysisFor(entry.chart) : undefined;
   }
 }
 

@@ -17,6 +17,7 @@
 // history that way), so failing every write would raise Lua errors in skins that work in beatoraja. Keeping writes for
 // the runtime's lifetime keeps those skins running, and what they read back is what they wrote.
 
+import { normalizePath } from '@be-music/shared-utils/core';
 import fengariWeb from 'fengari-web';
 import type { lua_State, LuaCFunction } from 'fengari-web';
 
@@ -33,6 +34,7 @@ const {
   lua_pushnumber,
   lua_pushstring,
   lua_pushvalue,
+  lua_rawseti,
   lua_setfield,
   lua_tojsstring,
   lua_tonumber,
@@ -294,5 +296,118 @@ export function pushLuaVirtualFileOps(L: lua_State, files: LuaVirtualFiles): voi
     files.set(to, content);
     lua_pushboolean(state, 1);
     return 1;
+  });
+}
+
+/** The skin's own files, read only: what `main_state.file_*` may look at besides what the skin wrote. */
+export interface LuaBundleFiles {
+  /** The directory a relative path starts from, without a trailing slash; empty for the bundle root. */
+  readonly root: string;
+  /** Every file's path. */
+  paths(): Iterable<string>;
+  /** A file's bytes, or `undefined` for a missing file or one that is not loaded. */
+  read(path: string): Uint8Array | undefined;
+}
+
+/** `Files.readAllLines`: a final line break ends the last line instead of starting another. */
+export function splitFileLines(text: string): string[] {
+  const lines = text.split(/\r\n|\n|\r/u);
+  if (lines.at(-1) === '') lines.pop();
+  return lines;
+}
+
+/** The entries of `directory` among `paths`, files and directories, as beatoraja's directory listing gives them. */
+export function listDirectory(paths: Iterable<string>, directory: string): string[] {
+  const prefix = directory === '' ? '' : `${directory}/`;
+  const entries = new Set<string>();
+  for (const path of paths) {
+    if (!path.toLowerCase().startsWith(prefix.toLowerCase())) continue;
+    const rest = path.slice(prefix.length);
+    const slash = rest.indexOf('/');
+    entries.add(prefix + (slash === -1 ? rest : rest.slice(0, slash)));
+  }
+  return [...entries];
+}
+
+/**
+ * Adds beatoraja's `main_state.file_*` functions (`SkinFileLuaApiExporter`) to the table on top of the stack. They read
+ * the skin's files and `files`, the runtime's in-memory store; every write goes to the store and never leaves it.
+ */
+export function pushLuaFileFunctions(L: lua_State, files: LuaVirtualFiles, bundle: LuaBundleFiles | undefined): void {
+  const resolve = (path: string): string => {
+    const normalized = normalizePath(path);
+    const root = bundle?.root ?? '';
+    return root === '' || normalized === root || normalized.startsWith(`${root}/`)
+      ? normalized
+      : `${root}/${normalized}`;
+  };
+  const readText = (path: string): string | undefined => {
+    const written = files.get(path);
+    if (written !== undefined) return written;
+    const bytes = bundle?.read(path);
+    return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
+  };
+  const allPaths = (): string[] => [...files.keys(), ...(bundle?.paths() ?? [])];
+  const pathField = (key: string, run: (state: lua_State, path: string) => number): void =>
+    pushField(L, key, (state) => run(state, resolve(pathAt(state, 1) ?? '')));
+  const boolean = (state: lua_State, value: boolean): number => {
+    lua_pushboolean(state, value ? 1 : 0);
+    return 1;
+  };
+  const textAt = (state: lua_State, index: number): string => {
+    const type = lua_type(state, index);
+    return type === LUA_TSTRING || type === LUA_TNUMBER ? lua_tojsstring(state, index) : 'nil';
+  };
+
+  pathField('file_exists', (state, path) => {
+    const lower = path.toLowerCase();
+    return boolean(
+      state,
+      allPaths().some((entry) => entry.toLowerCase() === lower || entry.toLowerCase().startsWith(`${lower}/`)),
+    );
+  });
+  pathField('file_mkdir', (state) => boolean(state, true));
+  // Only what the skin wrote can be deleted.
+  pathField('file_delete', (state, path) => boolean(state, files.delete(path)));
+  pathField('file_clear', (state, path) => {
+    files.set(path, '');
+    return boolean(state, true);
+  });
+  pathField('file_write', (state, path) => {
+    files.set(path, textAt(state, 2));
+    return boolean(state, true);
+  });
+  pathField('file_append', (state, path) => {
+    files.set(path, (readText(path) ?? '') + textAt(state, 2));
+    return boolean(state, true);
+  });
+  pathField('file_read_lines', (state, path) => {
+    const lines = splitFileLines(readText(path) ?? '');
+    lua_createtable(state, lines.length, 0);
+    for (const [index, line] of lines.entries()) {
+      lua_pushstring(state, to_luastring(line));
+      lua_rawseti(state, -2, index + 1);
+    }
+    return 1;
+  });
+  pathField('file_count_lines', (state, path) => {
+    lua_pushinteger(state, splitFileLines(readText(path) ?? '').length);
+    return 1;
+  });
+  pathField('file_list', (state, path) => {
+    let found = listDirectory(allPaths(), path);
+    const pattern = pathAt(state, 2) ?? '';
+    if (pattern !== '') {
+      // beatoraja hands the pattern to a regular expression with Lua's `%` escapes turned into `\\`.
+      try {
+        const expression = new RegExp(pattern.replace(/%(.)/gu, '\\$1'), 'u');
+        found = found.flatMap((entry) => expression.exec(entry)?.[0] ?? []);
+      } catch {
+        found = [];
+      }
+    }
+    lua_pushstring(state, to_luastring(found.map((entry) => `${entry}\n`).join('')));
+    lua_pushinteger(state, found.length);
+    return 2;
   });
 }

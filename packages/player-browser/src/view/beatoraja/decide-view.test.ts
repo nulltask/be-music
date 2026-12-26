@@ -4,6 +4,7 @@ import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
+import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
@@ -55,6 +56,12 @@ function frame(overrides: Partial<DecideFrame> = {}): DecideFrame {
   };
 }
 
+/** The resolvers the view gave its skin view. */
+function skinViewOptions(view: BeatorajaDecideView): BeatorajaPlaySkinViewOptions {
+  const { stage } = view as unknown as { stage: { view: { lua: { options: BeatorajaPlaySkinViewOptions } } } };
+  return stage.view.lua.options;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -78,6 +85,27 @@ describe('BeatorajaDecideView', () => {
     expect(leaving.activeOps.has(BEATORAJA_OP.LOADED)).toBe(true);
     expect(leaving.activeOps.has(BEATORAJA_OP.NOW_LOADING)).toBe(false);
     expect(leaving.getTimerStart(TIMER_FADEOUT)).toBe(550);
+    view.dispose();
+  });
+
+  it("reads the chart's facts, the play options and the player's name for the skin", async () => {
+    vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    const options = skinViewOptions(view);
+    expect(options.resolveNumberValue?.(96)).toBeUndefined();
+    await view.attach(HOST);
+    const playOptions = { ...DEFAULT_PLAY_OPTIONS, hiSpeed: 2.5, judgeTimingMs: -3, longNoteMode: 'HCN' as const };
+    view.draw(
+      frame({ chart: { ...CHART, playLevel: 12, bpm: 150 }, playOptions, playerName: 'DJ TEST', progress: 0.25 }),
+    );
+    const number = (id: number) => options.resolveNumberValue?.(id);
+    expect([number(96), number(12), number(310), number(311), number(165)]).toEqual([12, -3, 2, 50, 25]);
+    expect(options.resolveFloatValue?.(165)).toBe(0.25);
+    expect(options.resolveTextContent?.(2)).toBe('DJ TEST');
+    // The chart has no #LNMODE of its own: the player's.
+    expect(options.resolveRefValue?.(308)).toBe(2);
+    // There is no score before the play.
+    expect(number(71)).toBeUndefined();
     view.dispose();
   });
 
