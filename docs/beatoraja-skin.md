@@ -94,11 +94,11 @@ works too, and a module that requires itself fails as in LuaJ.
 
 `os.clock()` reads the host-provided scene clock in seconds, so delayed Lua draw predicates (including WMII_FHD key beams and key flashes) advance with rendering. Limited `os` and `io` stand-ins are restored after the standard libraries are removed. Process operations remain inert (`os.execute` and `os.getenv` return nil).
 
-beatoraja gives a skin real files through `io.open` [V] ([SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)). Be-Music has no file system to give, so as a platform policy `io` works on files kept in memory for one Lua runtime, which is one evaluation of one skin scene ([`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)):
+beatoraja gives a skin real files through `io.open` [V] ([SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)). Be-Music has no file system to give, so as a platform policy `io` works on files kept in memory ([`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)). The host hands the same ones to every screen of a theme (`LoadBeatorajaSkinOptions.writtenFiles`):
 
 - A file exists once the skin has written it, and reads back what was written. `os.remove` and `os.rename` act on the same files.
 - Opening a file the skin never wrote for reading fails as Lua specifies (`nil`, a message, error number 2), and `io.lines` on it raises an error, so a skin's existence check and its `pcall` paths see that there is no file. A handle used after `close`, or against its mode, reports the failure too.
-- Nothing is persisted and no real file is read: a history or rotation list a skin keeps starts empty on every scene. Skins that write without checking `io.open`'s result (ModernChic's result screen does) keep running.
+- What a skin wrote is there on its next screen, and for the theme's other skins, until another theme is loaded or the page is closed: ModernChic's side menu comes back as it was left. Nothing is persisted and no real file is read. A host that passes no files gives each evaluation its own, empty. Skins that write without checking `io.open`'s result (ModernChic's result screen does) keep running.
 - `luajava` knows `java.io.File`, as a view of the theme's files and of what the skin wrote: `exists`, `isFile`, `isDirectory`, `listFiles`, `getName`, `getPath` and `mkdir(s)` ([`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)). It also knows `com.badlogic.gdx.Gdx`, the `Input` of `Gdx.input` with its `Keys` and `Buttons`, and `com.badlogic.gdx.controllers.Controllers`, which lists no controller. Another class is an empty table, so a method call on it is a Lua error the skin can catch with `pcall`; beatoraja raises an error on the class itself.
 - `skin_config.file_path` maps each `filepath[].name` to the name of the file or folder picked, as in beatoraja.
 
@@ -435,7 +435,9 @@ of its own latest judgment [V]
   `JudgeProperty.judgeVanish` marks.
 - Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The engine publishes how far off an empty POOR was with the judgment alone, not in the counts, so all of them count as early (421) and 421 + 422 stays 420.
 - Every judgment that is not late counts as early (410-419 and the like), as in beatoraja, so one at 0 ms and an
-  autoplayed note do too. LR2's FAST and SLOW leave them out.
+  autoplayed note do too. LR2's FAST and SLOW leave them out. A missed note is late, the end of a charge note included.
+- A course result adds up the early and late judgments of its stages. When a stage has none kept, it leaves these numbers
+  out, and 423 / 424 read the run's FAST and SLOW.
 - The hit error meter and the timing distribution take the timing of presses alone (`JudgeManager.updateMicro`), so a
   missed note leaves them as they were.
 - A result reads its max combo as the combo (104) too.
@@ -595,8 +597,8 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
 
 - **Order**: every `destination[]` entry in the order of the skin, a `judge`, `note` or `bga` one in the place of its id. A
   `judge` stands for its words and combo digits, and a skin with several `bga` entries shows the BGA in each.
-- **Visibility**: a destination shows while its timer runs, its op-codes hold and its Lua `draw` is true. One whose `loop`
-  is past its last keyframe goes back to the first one.
+- **Visibility**: a destination shows while its timer runs and its condition holds: its `draw`, or its op-codes where it
+  has no `draw`. beatoraja never checks both. One whose `loop` is past its last keyframe goes back to the first one.
 - **Place**: `stretch`, `center`, `angle`, `acc` and the offsets it lists; a negative width or height mirrors an image, and
   makes a bar or a distribution graph run the other way.
 - **Offsets**: a play skin has four the player may set besides its own (`normalizeBeatorajaSkinCustomOffsets`): "All
@@ -616,7 +618,9 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
 - **Digits**: the number of cells alone tells how a `value` or `floatvalue` is laid out, counted row by row: frames of 24,
   10 or 11 for a `value`, and of 26, 24, 22, 12 or 11 for a `floatvalue`. A `value` without `digit` shows nothing.
 - **Bar lines and BGA**: a `note.group` line and a `bga` go through the same steps as any other destination, with its
-  keyframes, timer, conditions, Lua, blend and offsets. A bar line's image animates too.
+  keyframes, timer, conditions, Lua, blend and offsets. A bar line's image animates too. The keyframes of a bar line, a
+  BPM line and a stop line run from the start of the play (before it, of the scene), moved by the judge timing. Such a
+  line shows while its beat is in the lane as LIFT leaves it, and LIFT moves the line itself only by `offset` 3.
 - **BGA**: a `bga` destination without a `stretch` takes the player's BGA size. EXTEND fits the picture inside and keeps
   its aspect ratio, as beatoraja's default does, and NORMAL draws it at its own size. What it leaves of the destination shows
   the skin. A chart with `#BGAOVERFLOW` keeps the whole destination.

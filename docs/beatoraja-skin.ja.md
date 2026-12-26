@@ -77,11 +77,11 @@ beatoraja は skin を LuaJ（Lua 5.2 系）で動かし、Fengari は Lua 5.3 �
 
 `os.clock()` は host が渡す scene の経過時間を秒単位で返します。これにより、WMII_FHD のレーザーやキー発光など、遅延付き Lua draw 条件が描画とともに進みます。標準ライブラリを除外した後、限定的な `os` / `io` の代替を用意します。プロセスの操作は何も実行しません（`os.execute` と `os.getenv` は nil を返します）。
 
-beatoraja は `io.open` でスキンに実際のファイルを渡します [V]（[SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)）。Be-Music には渡せるファイルシステムがないため、プラットフォーム上の方針として、`io` は 1 つの Lua ランタイム（1 つのスキンのシーンを 1 回評価する間）だけメモリに置くファイルを扱います（[`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)）。
+beatoraja は `io.open` でスキンに実際のファイルを渡します [V]（[SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)）。Be-Music には渡せるファイルシステムがないため、プラットフォーム上の方針として、`io` はメモリに置いたファイルを扱います（[`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)）。host は、theme のどの画面にも同じファイルを渡します（`LoadBeatorajaSkinOptions.writtenFiles`）。
 
 - ファイルは、スキンが書き込んだ時点で存在し、書き込んだ内容をそのまま読み戻せます。`os.remove` と `os.rename` も同じファイルを扱います。
 - スキンが書いていないファイルを読み取りで開くと、Lua の仕様どおり失敗します（`nil`、メッセージ、エラー番号 2）。`io.lines` はエラーを送出します。スキン自身の存在確認や `pcall` の分岐は、ファイルがないことを正しく検出できます。`close` 後のハンドルや、開いたモードに合わない操作も失敗を返します。
-- 何も保存せず、実際のファイルも読みません。スキンが持つ履歴やローテーションの一覧は、シーンごとに空から始まります。`io.open` の結果を確認せずに書き込むスキン（ModernChic のリザルト画面など）もそのまま動きます。
+- スキンが書いた内容は、別の theme を読み込むかページを閉じるまで残り、次の画面や同じ theme のほかのスキンからも読めます。たとえば ModernChic のサイドメニューは、閉じたときの状態のまま戻ります。ディスクには保存せず、実際のファイルも読みません。host がファイルを渡さなければ、評価のたびに空から始まります。`io.open` の結果を確認せずに書き込むスキン（ModernChic のリザルト画面など）もそのまま動きます。
 - `luajava` の `java.io.File` は、theme のファイルと skin が書いたファイルを見せます。使えるのは `exists`、`isFile`、`isDirectory`、`listFiles`、`getName`、`getPath`、`mkdir(s)` です（[`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)）。ほかに使える class は、`com.badlogic.gdx.Gdx`、`Gdx.input` の `Input` とその `Keys`・`Buttons`、コントローラーを 1 台も返さない `com.badlogic.gdx.controllers.Controllers` です。それ以外の class は空のテーブルなので、そのメソッド呼び出しは Lua のエラーになり、スキンは `pcall` で捕捉できます。beatoraja は、class を取り出した時点でエラーにします。
 - `skin_config.file_path` は、beatoraja と同じく、`filepath[].name` ごとに選ばれたファイルかフォルダーの名前を返します。
 
@@ -333,7 +333,8 @@ beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示
 - play では、空 POOR を含む最初の判定まで score がありません。beatoraja の `BMSPlayer.update` は、判定があったときだけ `ScoreDataProperty` に score を渡すためです。それまでは、EX score（71、101、171）、その rate（102、103、115、116、155、156）、判定数の割合（80-89）は何も描かず、72 は 0、score のグラフ（110、111）は空で、ランクの op はどれも点きません。
 - 判定のグラフ（`judgegraph[]` の type 1 と 2）は、判定がノートを消費したときに、そのノートを判定の欄に移します。空POOR はノートを消費しないので、グラフは変わりません。シークの後に作り直すグラフでも同じです。beatoraja の `SkinNoteDistributionGraph` は各ノートの状態を読み、`JudgeManager.updateMicro` は `JudgeProperty.judgeVanish` が true の判定でだけノートの状態を変えます。
 - number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。engine は空 POOR のずれを判定と一緒に渡すだけで、判定数の内訳には入れません。そのため、空 POOR はすべて early（421）として数え、421 + 422 は 420 のままです。
-- beatoraja と同じく、late でない判定はすべて early として数えます（410-419 など）。ずれが 0 ms の判定と、オートプレイのノートも early です。LR2 の FAST と SLOW は、これらを数えません。
+- beatoraja と同じく、late でない判定はすべて early として数えます（410-419 など）。ずれが 0 ms の判定と、オートプレイのノートも early です。LR2 の FAST と SLOW は、これらを数えません。見逃したノートは late で、charge note の終端も同じです。
+- コースの結果は、各ステージの early と late を合計します。内訳のないステージが 1 つでもあれば、これらの number は出さず、423 / 424 は全体の FAST と SLOW を読みます。
 - 判定のずれを示す表示（timing visualizer）と timing の分布が扱うのは、キーを押した判定のずれだけです（`JudgeManager.updateMicro`）。見逃したノートでは変わりません。
 - result は max combo を combo（104）としても読みます。
 - result の number 71・75・76（と同じ値の 171・174・177）は、終わったプレイの EX スコア・最大コンボ・BP です。beatoraja の `createScoreProperty`・`createMaxComboProperty`・`createMissCountProperty` が `AbstractResult.getNewScore()` を読むのと同じです。LR2 では自己ベストの値です。BP は `ScoreData.getMinbp()` で、BAD・POOR・空 POOR（beatoraja の MISS）に、途中で終わったプレイが判定しなかったノーツを足したものです（`BMSPlayer.createScoreData`）。プレイが自己ベストに残す BP と同じ値で、コースの result では到達しなかったステージのノーツも数えます（`courseRun.missCount`）。play は 71 でその時点の EX スコア、75 で最大コンボを読み、76 は何も描きません。選曲画面ではどれも自己ベストの値です。
@@ -399,14 +400,14 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 `BeatorajaPlaySkinView` は、beatoraja の `Skin` と各オブジェクトのとおりにスキンを描きます。
 
 - **順序**：`destination[]` の要素をスキンの順に描きます。`judge`・`note`・`bga` は、その id の位置に描きます。`judge` は判定の文字とコンボの数字を表し、`bga` が複数あるスキンではそれぞれに BGA を表示します。
-- **表示の条件**：timer が動いていて、op が成り立ち、Lua の `draw` が true の間だけ表示します。`loop` が最後の keyframe より後の要素は、最初の keyframe に戻ります。
+- **表示の条件**：timer が動いていて、条件が成り立つ間だけ表示します。条件は `draw` で、`draw` がなければ op です。beatoraja が両方を調べることはありません。`loop` が最後の keyframe より後の要素は、最初の keyframe に戻ります。
 - **位置**：`stretch`、`center`、`angle`、`acc` と、列挙した offset に従います。幅か高さが負なら画像を反転し、バーと分布のグラフは逆向きに伸ばします。
 - **Offset**：play のスキンには、スキン自身の offset のほかに、プレイヤーが設定できるものが 4 つあります（`normalizeBeatorajaSkinCustomOffsets`）。「All offset(%)」（10）はスキン全体を左下を基準に移動・拡大し、「Notes offset」（30）、「Judge offset」（32）、「Judge Detail offset」（33）は、それを列挙した要素に働きます。スキンが宣言した offset は、どの画面でも働きます。
 - **ノート**：高さは `note.size` かレーンの画像の高さで、画像の timer と cycle でコマを進め、拍に合わせて大きくなります（`note.expansionrate`）。hell charge note は、gauge への働きに応じた本体を表示します。`note.dst2` があれば、見逃したノートは判定ラインの下へ落ちます。
 - **判定**：`shift` のある文字は、コンボの数字の半分だけ左へ寄ります。数字は、文字からの相対位置に描き、文字が動く間も隣に付いて動きます。レーンは、スキンにある判定プレートの数で割り振ります（`lane * plates / lanes`）。プレートが 1 枚のスキンでは、9 KEY や double play でも、すべての判定をそのプレートに表示します。
 - **テキスト**：libGDX と同じく、大文字の上端を destination の上端に合わせます。TTF と `.fnt` のテキストは、影（`shadowOffsetX` / `shadowOffsetY`）を文字の半分の明るさの色で描きます。distance field のフォントは、beatoraja の shader で縁取りとぼかした影も描きます。ほかのフォントに縁取りがないのは beatoraja と同じです。フォントにない文字は、`fallback` のフォント、ブラウザのフォントの順に探して描きます。Lua の関数が nil を返したテキストは「nil」と表示し、関数がエラーになったテキストは空になります。
 - **数字**：`value` と `floatvalue` の数字の並びは、行ごとに順に数えたマスの数だけで決まります。1 コマは、`value` では 24・10・11 マス、`floatvalue` では 26・24・22・12・11 マスです。`digit` のない `value` は何も表示しません。
-- **小節線と BGA**：`note.group` の線と `bga` も、ほかの destination と同じ手順で描きます。keyframe、timer、条件、Lua、blend、offset がすべて働き、小節線の画像はアニメーションもします。
+- **小節線と BGA**：`note.group` の線と `bga` も、ほかの destination と同じ手順で描きます。keyframe、timer、条件、Lua、blend、offset がすべて働き、小節線の画像はアニメーションもします。小節線、BPM の線、停止の線の keyframe は、play の開始（開始前は画面の表示）から数え、judge timing の分だけずらします。線は、その拍が LIFT で縮んだレーンの中にある間だけ表示します。線そのものが LIFT で動くのは、`offset` に 3 があるときだけです。
 - **BGA**：`stretch` のない `bga` の destination は、プレイヤーの BGA size に従います。EXTEND は beatoraja の既定と同じく、縦横比を保って枠の中に収め、NORMAL は元の大きさで描きます。余った部分には、後ろのスキンが見えます。`#BGAOVERFLOW` のある譜面では、destination 全体を使います。
 - **ゲージ**：play の途中で gauge が変わっても、マスの数は変わりません。オプション（7 TO 9、BATTLE）でモードが変わった play では、そのモードのどの border もマスの境目に来るように、マスの数を決め直します（`resolveBeatorajaGaugeParts`）。beatoraja の判定では、50 マスが 7 TO 9 で 96 マスになります。
 - **グラフ**：BPM、ノート、判定、gauge、timing のグラフは、beatoraja と同じ pixel で組み立ててから destination に引き伸ばします。横軸は譜面の終わりまでを秒単位に切り上げた長さで、ノートのグラフは判定のグラフより 1 秒長くなります。BPM のグラフは BPM に `#SCROLL` を掛けた値を描き、停止は 0 です。

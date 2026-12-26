@@ -222,7 +222,7 @@ The LR2 play view (`view/lr2/play-view.ts` in `@be-music/player-browser`) reads 
 | A bomb on a lane               | the lane's bomb timer (50-69), until the playfield retires the bomb      |
 | A long note held on a lane     | the lane's hold timer (70-89), faded out over its span after the release |
 
-The full gauge's timers (44 / 45) also run from the start of a play whose HARD, DEATH, P-ATTACK or G-ATTACK gauge starts full, but not for the full GROOVE and EASY gauges of a course. An empty POOR breaks no combo, so it keeps no full combo's timer from starting.
+The full gauge's timers (44 / 45) also run from the start of a play on a HARD, DEATH, P-ATTACK or G-ATTACK gauge, a course stage entered below 100 % included. There they stop at the first judgment. They do not run for the full GROOVE and EASY gauges of a course. An empty POOR breaks no combo, so it keeps no full combo's timer from starting.
 
 The key-on bank (100-119) shows the play session's key beams. The session keeps them by channel, for every family (`keyBeamStartedAt`, `keyBeamFadeStartedAt`), and the LR2 view maps each lit channel onto its key-on timer (`resolveLR2LaneTimer('key-on', …)`). The lane index and the timer ids stay in the LR2 view; the session and the shared playfield go by channel.
 
