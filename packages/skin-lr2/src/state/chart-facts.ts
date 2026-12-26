@@ -61,12 +61,14 @@ export interface LR2FolderChart {
   readonly lamp?: ClearLamp;
 }
 
-/** The chart's internet ranking (numbers 92-94, 179-182, 200, 220 and 293; ops 50 / 51, 334, 600-607 and 610-616). */
+/** The chart's internet ranking (numbers 92-94, 179-182, 200, 218-220 and 293; ops 50 / 51, 334, 600-607 and 610-616). */
 export interface LR2Ranking {
   /** How the reading of it stands (`loaded` when absent). */
   readonly state?: ChartRankingState;
   readonly players?: number;
   readonly clearedPlayers?: number;
+  /** How many of the players have a FULL COMBO or better. */
+  readonly fullComboPlayers?: number;
   /** The player's place, from 1; absent without a score on it. */
   readonly myRank?: number;
   /** The player's place before the play, on a result. */
@@ -200,6 +202,7 @@ function bestRankOps(chart: LibraryChart, record: LR2BestRecord | undefined): nu
 
 /** LR2's op for a ranking that is not loaded. LR2 names `BUSY` and `BANNED` too, which Be-Music's never is. */
 const RANKING_STATE_OPS: Readonly<Record<Exclude<ChartRankingState, 'offline' | 'loaded'>, number>> = {
+  none: LR2_OP.IR_NONE,
   waiting: LR2_OP.IR_WAITING,
   loading: LR2_OP.IR_ACCESSING,
   failed: LR2_OP.IR_FAILED,
@@ -455,7 +458,7 @@ export function isLR2CatalogGap(num: number, chart: LibraryChart | undefined): b
  * The numbers LR2 reads off the player and the selected bar on every screen (OpenLR2 `SetObjectValue_Num`): the
  * player's totals (30-39), the level (42 / 96) and
  * the levels of the folder's difficulties (45-49, -1 for one it does not have), the best record (70-89), the BPM range
- * (90 / 91 and 290 / 291), the internet ranking (92-94, 179-182, 200, 220 and 293), and the rival (95, 270-289 and 292).
+ * (90 / 91 and 290 / 291), the internet ranking (92-94, 179-182, 200, 218-220 and 293), and the rival (95, 270-289 and 292).
  * Without a chart the levels read 0 and -1 and the BPM -1. `undefined` for any other number.
  *
  * `EXSCORE_MAX` and `TOTAL_NOTES` read the chart's notes also without a record, where LR2 reads the ones it saved with
@@ -505,6 +508,10 @@ export function resolveLR2ChartFactNumber(
     case LR2_NUM.IR_CLEAR_RATE:
     case LR2_NUM.RESULT_IR_CLEAR_RATE:
       return lr2Percent(ranking?.clearedPlayers ?? 0, ranking?.players ?? 0);
+    case LR2_NUM.IR_FULL_COMBO_COUNT:
+      return ranking?.fullComboPlayers ?? 0;
+    case LR2_NUM.IR_FULL_COMBO_RATE:
+      return lr2Percent(ranking?.fullComboPlayers ?? 0, ranking?.players ?? 0);
     case LR2_NUM.RESULT_IR_RANK_BEFORE:
       return ranking?.previousRank ?? 0;
     // The whole seconds until the ranking is asked for: Be-Music asks within one.
