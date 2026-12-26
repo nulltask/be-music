@@ -340,7 +340,8 @@ export interface ReplayChart {
   /**
    * The notes as the play laid them out, before the `#CONDITIONAL` branches it took moved, replaced or left out any of
    * {@link notes}. Recorded only when they did: a playback finds the lane of each note of a freshly prepared chart here
-   * ({@link resolveReplayArrangedNotes}). Nothing judges them.
+   * ({@link resolveReplayArrangedNotes}). Re-judging reads from them where a press before a block saw a note, but judges
+   * none of them.
    */
   arrangedNotes?: ReplayNote[];
 }
