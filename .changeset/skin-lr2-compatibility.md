@@ -11,7 +11,8 @@ Read and resolve LR2 skins closer to LR2 and OpenLR2, checked against the skins 
 - Drop draw conditions on the elements LR2 never checks them for, so stray values no longer hide judgments, gauges, lines or graphs.
 - Take the default file of a `#CUSTOMFILE`, else the first in name order, and pick the canvas by the size the full-screen destinations cover, so 640×480 skins with far slide-ins keep their size.
 - Keep the canvas a skin was loaded with when a scene reads it again. An HD skin without a `#RESOLUTION` could turn into a 640×480 one in a state that shows few elements, such as 3R's decide screen on a chart without a stage file. The size OpenLR2 reads from an `#INFORMATION` row counts too.
-- Swap every part of a `#FLIPSIDE` skin, and read `#SCRATCHSIDE`, `#NOBGA`, `#SCENETIME` and `#CUSTOMFOLDER`.
+- Swap every part of a skin with a `#FLIPSIDE` in its own file, not in one it includes, and read `#SCRATCHSIDE`, `#NOBGA`, `#SCENETIME` and `#CUSTOMFOLDER`.
+- Tell the lane an auto scratch plays on the 2P side too (`isLR2AutoLane`), for its `#SRC_AUTO_*` notes.
 - Leave a theme without a play skin without one. A theme of a decide skin alone was played on that skin, with nothing but notes on the screen.
 - Read a skin with the `#CUSTOMOPTION`, `#CUSTOMFILE` and `#CUSTOMOFFSET` values a player picked (`readLR2SkinWithConfig`, `LR2SkinConfig`), and draw RANDOM afresh each time a scene reads the skin.
 - Show what the player has done and set: the judgments, score, clears and fails of the best record, the totals over every play, the options a chart was cleared with, the volumes (57-59) and the replay save rule (text 81).
