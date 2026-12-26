@@ -277,7 +277,8 @@ flowchart LR
   second and the gauge and EX score right after it). The `seek` event makes the state that one: the graphs from their
   start sample with one sample per judgment, the timed judgments (their play-clock time worked back from the seek's at
   the play's tempo) with their early / late counts, and the snapshot's gauge, EX score and combos; the chart's length
-  and the view stay. A play rebuilt this way equals one that judged the same notes live.
+  and the view stay. A play rebuilt this way equals one that judged the same notes live. A two-player play has a
+  snapshot for each player, and each player's state takes their own.
 - **Judgment timings.** Each PERFECT … POOR judgment with a timing, with its play-clock time and lane;
   `recentJudgeTimings` is the latest 64 for a live meter (one array per judgment list). Each judgment's early and late
   count (beatoraja's) comes with them.

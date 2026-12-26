@@ -42,7 +42,8 @@ export type PlayMoment =
   | { readonly kind: 'lane-command'; readonly command: PlayerUICommand }
   /**
    * The play sought to chart second `seconds`, its gauge `gauge` percent there: what the view showed of the run before
-   * (its per-judgment timers, lane effects) is void, and `judgments` are the ones the engine rebuilt before `seconds`.
+   * (its per-judgment timers, lane effects) is void, and `judgments` are the ones the engine rebuilt before `seconds`,
+   * both players' in a two-player play.
    */
   | {
       readonly kind: 'seek';
