@@ -129,7 +129,8 @@ export interface ConditionalBranchLines {
  *
  * A block is reached where every `#IF` / `#SWITCH` frame around it is active. Nested blocks name their enclosing branch.
  * An object line belongs to its innermost block. Lines
- * before a block's first branch belong to no branch. A block whose measure cannot be read is evaluated at measure 0.
+ * before a block's first branch belong to no branch. A block whose measure cannot be read is evaluated at measure 0, and
+ * one written at a position rounded up (`2.666667`) at the objects it means.
  *
  * @throws RangeError when `draws` was not drawn for this control flow, as {@link evaluateControlFlow} does.
  */
@@ -195,6 +196,7 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
       `RandomDraws do not match the control flow: the chart has ${drawIndex} #RANDOM / #SWITCH lines, the draws ${draws.length}.`,
     );
   }
+  alignBlockPositions(blocks, lines);
   if (blocks.some((block) => block.parent)) {
     // Siblings in separate branches can appear in either time order. Stable ties keep parents first.
     const order = blocks.map((_, i) => i).sort((a, b) => blocks[a]!.measure - blocks[b]!.measure);
@@ -207,6 +209,25 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
     return { blocks: order.map((i) => blocks[i]!), lines };
   }
   return { blocks, lines };
+}
+
+/** How far past the objects it means a block's position can be, in measures: the error of six decimal places. */
+const BLOCK_POSITION_ERROR = 1e-6;
+
+/**
+ * Moves each block that is just past objects of a branch back to them. An object's position is a fraction and a block's
+ * a decimal number, so a block at two thirds of a measure is written past it (`2.666667`). Left there, the objects at
+ * that position would be ahead of the block: only those of `#DEFAULT` would ever play.
+ */
+function alignBlockPositions(blocks: BMSConditionalBlock[], lines: ConditionalBranchLines['lines']): void {
+  const positions = lines.flatMap(({ entry }) =>
+    entry.events.map(({ measure, position }) => measure + position[0] / position[1]),
+  );
+  for (const block of blocks) {
+    const { measure } = block;
+    for (const position of positions)
+      if (position < block.measure && measure - position < BLOCK_POSITION_ERROR) block.measure = position;
+  }
 }
 
 /** Whether `source` holds a KaleidBeat `#CONDITIONAL` block, wherever it is in the control flow. */

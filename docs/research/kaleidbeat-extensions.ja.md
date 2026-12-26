@@ -232,6 +232,7 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 - 判定されずに残ったノーツは、ノーツ数から判定数を引いた数ではなく、プレイが採った分岐のノーツで数えます。残ったノーツは BP に加わり、1 つでもあれば LR2 のコースはクリアになりません。評価しないまま終わったブロックは、`#DEFAULT` の分岐として数えます。**[I]**
 - 長い分岐で GOOD 以上の数がノーツ数を超えても、LR2 のマネースコアは 200000 で止まります。plugout の AUTO SCRATCH がノーツ数から除くのは、`#DEFAULT` の分岐のスクラッチだけです。**[I]**
 - `resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })` は全分岐のオブジェクトを、ブロックと分岐の印を付けて残し、ブロックを `bms.conditionalBlocks` に並べます。分岐内のヘッダ行は `#DEFAULT` の分岐のものだけを適用します。1.0.4 のローダーは入れ子の開始行に警告を出して無視します。Be-Music は親が選んだ枝の子だけを評価します。子の指定時刻が親と同じかそれ以前なら、親の確定直後に評価します。親が別の枝を選ぶと、子は親の選択と同時に閉じます。それ以降、子のノーツ、発音、時間変更は、子自身の `#DEFAULT` を含めてすべて無効です。リプレイには、閉じた子の時刻として親の選択の時刻を、分岐番号として空の枝を指す枝の総数を記録します。小節を読めないブロックは小節 0 で評価します。読めない条件は成り立ちません。**[I]**
+- オブジェクトの位置は分数、ブロックの位置は小数で書くため、`#CONDITIONAL 2.666667` は小節 2 の 3 分の 2 をわずかに過ぎた位置になります。分岐のオブジェクトを過ぎた量が 0.000001 小節未満のブロックは、そのオブジェクトの位置で評価します。小数点以下 6 桁より粗く丸めた位置は、書かれたとおりに扱います。**[I]**
 - 条件の読み取りと評価は `parseConditionalCondition`、`evaluateConditionalCondition`、`selectConditionalBranch`（`@be-music/chart-model`）が行います。
 - `resolvePlayChart(source, { conditionalBranches: true })` は、`#DEFAULT` の分岐を採った譜面と、全分岐を持つ譜面（`conditionalChart`）を返します。`conditionalChart` をエンジンに渡すホスト（`PlayerOptions.conditionalChart`）は分岐をプレイし、渡さなければ `#DEFAULT` だけをプレイします。ほかの分岐のノーツ、地雷、不可視オブジェ、BGM は、その分岐が作る譜面で解決し、ブロックが採るまで隠して判定しません。
 - Be-Music は譜面の指定位置で分岐を選びます。同時刻の押鍵は選択後に処理します。BGM と AUTO のキー音は、分岐が決まるまでその位置以降の予約を保留します。処理順は [bmz-player 568875e](https://github.com/hyrorre/bmz-player/blob/568875e6a8bb40a49e61e594b36bce95ea162675/docs/kaleid.md) を参考にしました。**[I]**

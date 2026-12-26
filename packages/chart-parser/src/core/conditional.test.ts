@@ -144,6 +144,26 @@ describe('#CONDITIONAL', () => {
   });
 });
 
+test('puts a block written at a rounded position at the objects it means', () => {
+  const measures = (at: string, ...lines: string[]) =>
+    resolveBMSControlFlowWithDraws(
+      parseBMS([`#CONDITIONAL ${at}`, '#WHEN AUTO==1', ...lines, '#ENDCONDITIONAL'].join('\n')),
+      [],
+      { conditionalBranches: true },
+    ).bms.conditionalBlocks!.map(({ measure }) => measure);
+  const thirds = '#00211:010101';
+  expect(measures('2.666667', thirds)).toEqual([2 + 2 / 3]);
+  expect(measures('2.857143', '#00211:00000000000001')).toEqual([2 + 6 / 7]);
+  // Already ahead of the objects, or too far past them to mean them.
+  expect(measures('2.333333', thirds)).toEqual([2.333333]);
+  expect(measures('2.66667', thirds)).toEqual([2.66667]);
+  expect(measures('2.5', thirds)).toEqual([2.5]);
+  // A nested block and the block around it move together.
+  expect(
+    measures('2.666667', '#CONDITIONAL 2.666667', '#DEFAULT', thirds, '#ENDCONDITIONAL', '#DEFAULT', '#00311:01'),
+  ).toEqual([2 + 2 / 3, 2 + 2 / 3]);
+});
+
 test('keeps conditional measure lengths separate in Be-Music JSON', () => {
   const source = parseBMS(
     ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00102:0.5', '#DEFAULT', '#00102:2', '#ENDCONDITIONAL'].join('\n'),
