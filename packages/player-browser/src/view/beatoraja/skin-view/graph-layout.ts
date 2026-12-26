@@ -231,6 +231,14 @@ export function layoutGaugeGraphBackdrop(
 }
 
 /**
+ * How wide a line of `width` skin pixels is drawn on a canvas showing the skin at `scale`: at least a pixel of the
+ * canvas, since a thinner one falls between two and goes missing.
+ */
+export function visibleLineWidth(width: number, scale: number): number {
+  return width > 0 && scale > 0 ? Math.max(width, 1 / scale) : Math.max(0, width);
+}
+
+/**
  * The gauge's line, `line` wide, in steps and in two colours parted at the border, over the lines between a course's
  * stages.
  */
