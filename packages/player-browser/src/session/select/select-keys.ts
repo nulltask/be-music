@@ -137,7 +137,8 @@ type PanelKey = { readonly key: keyof PlayOptions; readonly step: 1 | -1 };
  * steps RANDOM (keys 1 / 2), the gauge (3), the DP option (4), HS-FIX (5) and the 2P RANDOM (6 / 7); panel 2 (SELECT)
  * switches CUSTOM JUDGE (1), CONSTANT (2), the judge area display (3), the LN mode (4), the BPM guide (6) and the mines
  * (7); panel 3 (START + SELECT, or 5) steps the BGA (1), the gauge auto-shift (2), the judge timing auto-adjust (3), the
- * visible time (4 / 6, by 1 ms) and the judge timing (5 / 7, by 1 ms).
+ * visible time (4 / 6, by 1 ms) and the judge timing (5 / 7, by 1 ms). An option beatoraja has a button for goes through
+ * the button's choices (`SelectPolicy.stepPanelOption`); the DP option (4) is its FLIP and DOUBLE MIRROR there.
  */
 const BEATORAJA_PANEL_KEYS: Readonly<Record<number, Partial<Readonly<Record<ControlButton, PanelKey>>>>> = {
   1: {
