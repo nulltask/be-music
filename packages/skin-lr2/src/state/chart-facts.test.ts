@@ -105,6 +105,7 @@ describe('resolveLR2ChartFactOps', () => {
     expect(reading('waiting')).toEqual([LR2_OP.IR_WAITING, LR2_OP.RANKING_EMPTY]);
     expect(reading('loading')).toEqual([LR2_OP.IR_ACCESSING, LR2_OP.RANKING_EMPTY]);
     expect(reading('failed')).toEqual([LR2_OP.IR_FAILED, LR2_OP.RANKING_EMPTY]);
+    expect(reading('none')).toEqual([LR2_OP.IR_NONE, LR2_OP.RANKING_EMPTY]);
     expect(reading('offline')).toEqual([LR2_OP.IR_NONE, LR2_OP.RANKING_EMPTY]);
     expect(ops({ ranking: { state: 'loading' } }).has(LR2_OP.ONLINE)).toBe(true);
     expect(ops({ ranking: { state: 'offline' } }).has(LR2_OP.OFFLINE)).toBe(true);
@@ -170,7 +171,7 @@ describe('resolveLR2ChartFactNumber', () => {
       judgments: { perfect: 150, great: 33, good: 10, bad: 3, poor: 3, emptyPoor: 1 },
     },
     rival: { name: 'R', exScore: 350, lamp: 'EASY' },
-    ranking: { players: 40, clearedPlayers: 30, myRank: 7, previousRank: 9 },
+    ranking: { players: 40, clearedPlayers: 30, fullComboPlayers: 4, myRank: 7, previousRank: 9 },
     playerTotals: {
       plays: 50,
       clears: 40,
@@ -229,6 +230,8 @@ describe('resolveLR2ChartFactNumber', () => {
     [LR2_NUM.RESULT_IR_CLEAR_RATE, 75, 0],
     [LR2_NUM.RESULT_IR_RANK_BEFORE, 9, 0],
     [LR2_NUM.IR_PLAYERS_ALT, 40, 0],
+    [LR2_NUM.IR_FULL_COMBO_COUNT, 4, 0],
+    [LR2_NUM.IR_FULL_COMBO_RATE, 10, 0],
     [LR2_NUM.IR_REFRESH_WAIT, -1, -1],
     // The rival's numbers repeat the record's 200 higher: its EX score, the highest one, the rate and the notes.
     [LR2_NUM.RIVAL_SCORE + 1, 350, 0],
