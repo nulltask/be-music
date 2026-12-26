@@ -331,7 +331,7 @@ const LANE_VALUES_BY_VARIANT: Readonly<Record<string, { readonly sides: 1 | 2; r
   '7': { sides: 1, lanes: 9 },
   '10': { sides: 2, lanes: 7 },
   '14': { sides: 2, lanes: 9 },
-  '24d': { sides: 2, lanes: JUDGE_LANE_REF_RANGE },
+  '48': { sides: 2, lanes: JUDGE_LANE_REF_RANGE },
 };
 
 /** The width a judge popup's combo digits take: the digit cell and the space after it. */
