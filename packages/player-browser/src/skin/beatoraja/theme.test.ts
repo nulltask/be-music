@@ -70,6 +70,16 @@ describe('loadBeatorajaThemeFromFiles', () => {
     expect(bundle.files.get('beatoraja/jre/lib/modules')).toBe(files[2]);
     expect(bundle.files.get('beatoraja/beatoraja.jar')).toBe(files[3]);
   });
+
+  it('reads the images a skin may ship, libGDX pixmaps (.cim) included, as bytes', async () => {
+    const names = ['notes.png', 'notes.tga', 'notes.CIM'].map((name) => `skin/default/${name}`);
+    const files = [
+      new FakeFile('skin/default/play7.json', enc(jsonSkin(0))),
+      ...names.map((name) => new FakeFile(name, enc('image bytes'))),
+    ];
+    const bundle = await loadBeatorajaThemeFromFiles(files);
+    for (const name of names) expect(bundle.files.get(name), name).toBeInstanceOf(Uint8Array);
+  });
 });
 
 describe('summarizeBeatorajaPlaySkins', () => {

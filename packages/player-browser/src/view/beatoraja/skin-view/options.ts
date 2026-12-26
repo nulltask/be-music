@@ -1,17 +1,19 @@
 import type { Texture } from 'pixi.js';
-import type { BeatorajaSkin, BeatorajaSkinFontId } from '@be-music/skin-beatoraja';
+import type { BeatorajaDistributionKind, BeatorajaSkin, BeatorajaSkinFontId } from '@be-music/skin-beatoraja';
+import type { BeatorajaGaugeGraph, BeatorajaNoteGraph } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
-import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
+import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
+import type { TimingDistribution, TimingWindows } from './timing-layout.ts';
 
 export interface BeatorajaPlaySkinViewOptions {
   skin: BeatorajaSkin;
   textures: BeatorajaTextureCache;
   /**
-   * Optional override for the runtime op-code lookup. The view itself doesn't need to know about engine ops, but
-   * passing a custom function lets the host plug judgement / lamp / etc. ops in once they're available. Used by the
-   * `update()` call site to compute "is this destination's `ref` op currently active?" lookups.
+   * Lookup of an `image[].ref` / `imageset[].ref` → which of its images to show (`IntegerPropertyFactory`'s image-index
+   * properties). Past the last image shows the first, below 0 hides the destination, and 0 answers an id the screen
+   * does not have. Lua's `event_index` reads it too.
    */
   resolveRefValue?: (refOp: number) => number;
   /**
@@ -23,8 +25,8 @@ export interface BeatorajaPlaySkinViewOptions {
   resolveTextContent?: (refOp: number) => string | undefined;
   /**
    * Optional callback that resolves a `value[].ref` op-code (a prop.lua `num` table key) into the
-   * current numeric value to display — score / combo / BPM / etc. Returning `undefined` falls back to
-   * `0`. Hosts that don't have engine state wired (preview, tests) can omit it entirely.
+   * current numeric value to display — score / combo / BPM / etc. Returning `undefined` hides the number, as
+   * beatoraja's `Integer.MIN_VALUE` does.
    */
   resolveNumberValue?: (refOp: number) => number | undefined;
   /**
@@ -44,44 +46,41 @@ export interface BeatorajaPlaySkinViewOptions {
    */
   resolveFontKind?: (fontId: BeatorajaSkinFontId) => 'css' | 'bitmap' | undefined;
   /**
-   * Lookup `graph[].type` → fill ratio in `[0, 1]`. The renderer scales the graph's source-rect
-   * along its `angle` axis by the returned value. Common types:
-   *
-   *   - `1` (gauge 1P) / `6` (gauge 2P) → `summary.gauge.current / summary.gauge.max`
-   *   - `2` (chart progress) → `currentSeconds / totalSeconds`
-   *   - `102` (load progress) → load %, currently always 1 in our pipeline (assets pre-decode)
-   *   - `112` / `113` (a result) → the EX-score rate of the record from before the run
-   *
-   * Polyline-style codes (`110` / `115`) should NOT be answered here — see
-   * `resolveGraphPolyline`. Returning `undefined` for unknown types hides the graph.
+   * Lookup `graph[].type` → fill ratio in `[0, 1]` (`FloatPropertyFactory.RateType`; the types are listed in
+   * `elements/graph.ts` of `@be-music/skin-beatoraja`). The renderer scales the graph's source-rect along its `angle`
+   * axis by the returned value. Returning `undefined` hides the graph.
    */
   resolveGraphValue?: (type: number) => number | undefined;
   /**
-   * Lookup `graph[].type` → polyline points in `[0, 1] × [0, 1]`. Each point is a normalized
-   * coordinate inside the destination's bounding box (`{x, y}` ∈ `[0, 1]²`); the renderer maps
-   * these onto the dst rect with `y` inverted (so a high score draws toward the top of the box).
-   * Common types:
-   *
-   *   - `110` — current run's EX-score over time
-   *   - `115` — target EX-score over time (DB-backed; not yet available)
-   *
-   * Returning `undefined` falls through to {@link resolveGraphValue} (bar fill). Returning an
-   * empty array hides the polyline (a chart that produced no judges has nothing to plot).
+   * The focused folder's charts per clear lamp (11 counts) or per 27th of the maximum score (28 counts), the worst
+   * first, which a `graph[]` with a negative `type` spreads across its box. `undefined` off a folder bar hides it.
    */
-  resolveGraphPolyline?: (type: number) => ReadonlyArray<{ x: number; y: number }> | undefined;
+  resolveFolderDistribution?: (kind: BeatorajaDistributionKind) => readonly number[] | undefined;
   /**
-   * Lookup `slider[].type` → translation ratio in `[0, 1]`. The renderer translates the slider
-   * sprite by `value * range` skin-pixels along its `angle` axis. Common types:
-   *
-   *   - `4` — 1P lanecover position
-   *   - `5` — 2P lanecover position
-   *   - `6` — hispeed lift / hidden indicator
-   *
-   * Returning `undefined` hides the slider. Most slider types map to user-config values
-   * (lanecover / hispeed) the host hasn't surfaced yet; default behavior leaves them at 0
-   * (slider sits at its dst-rect home position).
+   * Lookup `slider[].type` → translation ratio in `[0, 1]`, of the same types as {@link resolveGraphValue}: 1 the place
+   * in the select list, 4 / 5 the lane covers, 6 the song's progress, 17-19 the volumes. The renderer translates the
+   * slider sprite by `value * range` skin-pixels along its `angle` axis. Returning `undefined` hides the slider.
    */
   resolveSliderValue?: (type: number) => number | undefined;
+  /**
+   * Lookup of a Lua `main_state.float_number(id)` and of a graph's or slider's numeric `value`
+   * (`FloatPropertyFactory`'s FloatType). Ids it does not answer fall to the slider and graph lookups.
+   */
+  resolveFloatValue?: (id: number) => number | undefined;
+  /** The best record a play runs against, for Lua's `clear_best`, `minbp_best`, `maxcombo_best` and `playcount`. */
+  resolveBestRecord?: () =>
+    | {
+        /** The clear lamp's number (0 NO PLAY … 10 MAX). */
+        readonly clear?: number;
+        readonly missCount?: number;
+        readonly maxCombo?: number;
+        readonly playCount?: number;
+      }
+    | undefined;
+  /** Whether the player holds START and SELECT now, for Lua's `start_pressed` and `select_pressed`. */
+  resolveHeldButtons?: () => { readonly start: boolean; readonly select: boolean };
+  /** The window's size, for Lua's `screen_width` and `screen_height`; the skin's canvas without it. */
+  screenSize?: () => { readonly width: number; readonly height: number } | undefined;
   /**
    * Resolve the live gauge percent in `[0, 100]` for the `gauge` element. Result determines how
    * many cells of the gauge bar light up. Returning `undefined` defaults to 0 (gauge empty —
@@ -89,116 +88,50 @@ export interface BeatorajaPlaySkinViewOptions {
    */
   resolveGaugePercent?: () => number | undefined;
   /**
-   * Resolve a `judgegraph[].type` code into per-bar values for histogram rendering. The renderer
-   * normalizes the returned array to `[0, 1]` against its own max and paints equal-width bars
-   * stretching upward from the destination's bottom edge.
-   *
-   *   - `type = 0` (note distribution) → `[normal, ln, scratch, bss]` from the chart's
-   *     playable-event breakdown. Used by the decide scene for pre-play "what's in this chart"
-   *     readouts (ModernChic's centred chart-summary graph).
-   *   - `type = 1` (judgement spread) → `[perfect, great, good, bad, poor]`
-   *   - `type = 2` (early/late spread) → `[early, late]`
-   *
-   * Returning `undefined` or an array of all zeros hides the graph (no useful data to plot).
+   * The chart's notes per second, for `judgegraph` type 0: a count per kind (`NOTE_DISTRIBUTION_CATEGORIES`) in each
+   * bucket. `undefined` hides the graph.
    */
-  resolveJudgeGraphBars?: (type: number) => ReadonlyArray<number> | undefined;
+  resolveNoteDistribution?: () => BeatorajaNoteGraph | undefined;
+  /** The chart's notes per second by judgment, for `judgegraph` types 1 and 2; `undefined` hides the graph. */
+  resolveJudgeStateBuckets?: (type: number) => BeatorajaNoteGraph | undefined;
   /**
-   * Resolve the note-distribution histogram for `judgegraph` type=0. Returns the per-second
-   * × per-category bucket data the spec-faithful renderer needs (matches upstream
-   * `SkinNoteDistributionGraph.updateData()` with TYPE_NORMAL). When supplied, the
-   * renderer uses this for type=0 instead of {@link resolveJudgeGraphBars}, which only
-   * carries aggregate counts insufficient for the time-series histogram.
-   *
-   * Returning `undefined` falls back to the bars resolver (backwards-compat path).
-   */
-  resolveNoteDistribution?: () =>
-    | {
-        buckets: ReadonlyArray<ReadonlyArray<number>>;
-        maxCount: number;
-        totalMs: number;
-      }
-    | undefined;
-  /**
-   * The BPM graph `bpmgraph` destinations draw (`computeBeatorajaBPMGraph`), read every frame: the same object while the
-   * graph stays the same, since another one is drawn anew. `undefined` hides them.
+   * The chart's BPM × SCROLL for `bpmgraph` destinations, the same object for one chart; `undefined` hides the graph.
    */
   resolveBPMGraphData?: () => BeatorajaBPMGraph | undefined;
   /**
-   * Resolve the gauge curve as a polyline in `[0, 1]²`. Each `{x, y}` is a normalized point
-   * inside the gaugegraph's destination box (x = chart progress, y = gauge / 100). Result skins
-   * use this to plot the gauge over time after the run. The renderer maps these onto the dst
-   * rect with `y` inverted so a high gauge paints toward the top.
-   *
-   * Returning `undefined` or fewer than 2 points hides the graph.
+   * The gauge over the play for `gaugegraph` destinations, the same object for one play; `undefined` hides the graph.
    */
-  resolveGaugeGraphPoints?: () => ReadonlyArray<{ x: number; y: number }> | undefined;
+  resolveGaugeGraph?: () => BeatorajaGaugeGraph | undefined;
   /**
-   * Resolve recent judgement timing samples for the `timingvisualizer[]` element. Returns the
-   * adapter's circular timing buffer in oldest-first order — each entry has the signed delta
-   * (positive = late, negative = early) and the judge kind (`PERFECT` / `GREAT` / ...). The
-   * renderer plots a sample per entry, early ones right of the centre and late ones left as
-   * beatoraja draws them, and fades older entries by index. Empty array hides the visualizer.
+   * The play's latest judgments with their offset (above 0 late), the oldest first, for the `timingvisualizer[]` and
+   * `hiterrorvisualizer[]` elements. Keep the array until another judgment: a new one is another judgment to the
+   * meter's moving average. `undefined` hides both.
    */
-  resolveTimingSamples?: () => ReadonlyArray<{ deltaMs: number; kind: string }> | undefined;
+  resolveTimingSamples?: () => ReadonlyArray<{ deltaMs: number }> | undefined;
   /**
-   * Resolve per-chart-second × per-judge-state buckets for `judgegraph[]` `type = 1`
-   * (TYPE_JUDGE in upstream `SkinNoteDistributionGraph`). Each bucket is `[unjudged, PG,
-   * GR, GD, BD, PR]`; the renderer stacks each second's notes vertically with judgement-
-   * coloured chips. Returning `undefined` falls through to the legacy "fixed bars" path
-   * via {@link resolveJudgeGraphBars} so the decide / select scenes (which lack live
-   * judge state) keep working.
-   *
-   * `maxCount` is the y-axis cap (densest bucket × upstream's `Math.min((count/10)*10
-   * + 10, 100)` formula), `totalMs` is the chart-length used for the cursor overlay.
-   */
-  resolveJudgeStateBuckets?: (type: number) =>
-    | {
-        buckets: ReadonlyArray<ReadonlyArray<number>>;
-        maxCount: number;
-        totalMs: number;
-      }
-    | undefined;
-  /**
-   * Resolve the judge windows the play is judged by: its judge ruleset's key-lane windows, each judgment's early and
-   * late reach in ms. Drives the `timingvisualizer[]` band background per upstream `SkinTimingVisualizer.prepare`
-   * (`getJudgeArea(resource)` at `SkinTimingVisualizer.java:88`): the renderer paints stacked stripes outward from the
-   * visualizer's centre, one per judgment (`resolveTimingVisualizerBands`). Returning `undefined` (the engine has
-   * not reported its windows yet) paints no bands.
-   *
-   * When omitted (decide / select scenes, headless tests), the renderer falls through to
-   * That-Which-Must-Not-Be-Named-NORMAL defaults (`{16.67, 33.33, 116.67, 250}`) so the bands still render
-   * approximately correct.
+   * The judge windows the play is judged by: its ruleset's key-lane windows, each judgment's early and late reach in
+   * ms. The `timingvisualizer[]` paints them as bands; `undefined` (the engine has not reported them yet) paints none.
    */
   resolveTimingJudgeWindows?: () => BeMusicJudgeWindowSet | undefined;
   /**
-   * Resolve the FULL run's timing samples for the `timingdistributiongraph[]` element. Same
-   * shape as {@link resolveTimingSamples} but returns every judgement, not just the live ring.
-   * The renderer bins these into a per-ms histogram (early right of the centre, late left) and
-   * overlays optional average / std-dev guides. Used by the result scene; the play scene typically returns `undefined` (the
-   * histogram is meant for post-game review).
+   * The finished play's judgments by their offset and the windows it was judged by, for the `timingdistributiongraph[]`
+   * element; the same `distribution` object for one play. `undefined` hides the graph.
    */
-  resolveTimingDistribution?: () => ReadonlyArray<{ deltaMs: number; kind: string }> | undefined;
+  resolveTimingDistribution?: () =>
+    | { readonly distribution: TimingDistribution; readonly windows: TimingWindows | undefined }
+    | undefined;
   /**
-   * Resolve the current playhead position (ms since chart start) for graph cursor overlays.
-   * The renderer paints a thin vertical line at this position over `bpmgraph` and `notes-graph`
-   * so the player sees where they are within the chart's BPM graph / density timeline.
-   *
-   * Returning `undefined` (or the host omitting the resolver) hides the cursor — that's the
-   * select scene case (preview-only graphs have no playhead). The play / decide scenes wire
-   * this to `frame.currentSeconds * 1000` so the cursor follows the live engine clock.
+   * Where the play is, in ms since the chart's start: the playhead of the judge graphs, which shows while
+   * `TIMER_PLAY` runs. Only a play has one.
    */
   resolveCurrentTimeMs?: () => number | undefined;
   /**
-   * Fired when the user clicks (or taps) a skin-authored button — anything in `image[]` that
-   * carries a positive `act` field (beatoraja's `button_type` action code). Default skin
-   * declares 15=play / 16=autoplay / 315=practice / 19,316,317,318=replay slots; community
-   * skins extend this with their own action codes (volume up/down, sort cycle, etc.).
+   * Fired when the user clicks (or taps) a skin-authored button — an `image[]` or `imageset[]` with a positive `act`
+   * (beatoraja's event id: 15 play, 16 autoplay, 315 practice, 19 / 316-318 replay slots, etc.) — and when a custom
+   * event runs one. The skin's own events (1000 and up) and Lua functions run in the view and are not reported.
    *
-   * Hosts route the code to whatever scene-specific action it implies. The view itself doesn't
-   * know what each code means — it just surfaces the click + the authored code. The optional
-   * `modifiers` payload lets handlers branch on Shift / Ctrl etc. — beatoraja convention is
-   * "Shift = invert" (decrement instead of increment, prev instead of next, etc.) on a couple
-   * of buttons (`JUDGE_TIMING` notably).
+   * Hosts route the code to whatever scene-specific action it implies. Shift steps a setting back (decrement instead of
+   * increment, previous instead of next), as beatoraja's right button does; an entry whose `click` says so swaps that.
    */
   onButtonAction?: (act: number, modifiers?: { shift: boolean; ctrl: boolean; alt: boolean }) => void;
   /**

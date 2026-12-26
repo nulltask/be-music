@@ -19,7 +19,6 @@
 import { LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
   BEATORAJA_BUTTON,
-  parseBeatorajaSongList,
   TIMER_SCENE_START,
   TIMER_SONGBAR_CHANGE,
   type BeatorajaSkinConfig,
@@ -30,11 +29,14 @@ import {
   beatorajaClearLampOp,
   beatorajaKeysFilterIndex,
   beatorajaReplayButtonSlot,
-  beatorajaSortIndex,
+  resolveBeatorajaFolderDistribution,
   resolveBeatorajaOptionButton,
+  resolveBeatorajaSelectFloat,
+  resolveBeatorajaSelectGraphValue,
   resolveBeatorajaSelectSliderValue,
 } from '@be-music/skin-beatoraja/scene';
 import {
+  isFavorite,
   resolveLibraryChartPlayVariant,
   type BrowseListOptions,
   type LibraryChart,
@@ -50,13 +52,21 @@ import { BeatorajaPlaySkinView } from './skin-view.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaSkinAudio } from '../../skin/beatoraja/audio.ts';
 import { loadBeatorajaChartImages, type BeatorajaChartImages } from '../../skin/beatoraja/chart-images.ts';
+import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
 import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
 import { beatorajaSceneNowMs, BeatorajaSkinStage } from './scene-frame.ts';
+import { FrameRate, readScreenClock } from './screen-clock.ts';
 import { BeatorajaSelectChartImages, type BeatorajaSelectChartImagesContext } from './select/chart-images.ts';
+import { FolderStatusCache } from './select/folder-status.ts';
+import { resolveListPosition, wrapListIndex } from './select/list-position.ts';
 import { BeatorajaSelectRows, type BeatorajaSelectRowsContext } from './select/rows.ts';
 import { BeatorajaSelectSearch, type BeatorajaSelectSearchContext } from './select/search.ts';
-import { BeatorajaSelectSkinState, type BeatorajaSelectSkinStateContext } from './select/skin-state.ts';
+import {
+  BeatorajaSelectSkinState,
+  LONG_NOTE_MODE_INDICES,
+  type BeatorajaSelectSkinStateContext,
+} from './select/skin-state.ts';
 
 const log = logger('beatoraja-select');
 
@@ -140,6 +150,8 @@ export class BeatorajaSelectView implements SelectView {
   private shownEntries: readonly LibraryEntry[] | undefined;
   /** The focused bar's own object, to start the bar-change timer when it changes. */
   private focusedTarget: object | undefined;
+  private readonly frameRate = new FrameRate();
+  private readonly folderStatus = new FolderStatusCache();
   /** The scene timers started, on the screen's own clock (ms since the entry); a timer not in it has not started. */
   private readonly timerStartedAt = new Map<number, number>();
   /**
@@ -169,7 +181,7 @@ export class BeatorajaSelectView implements SelectView {
     this.kit = kit;
     this.search.destroySearchPrompt();
     this.skinState.cachedBaseOps = undefined;
-    this.rows.forgetSkin();
+    this.rows.destroy();
     // The old skin view's container lets go of its children as it is destroyed: the list layer moves into the new one.
     this.stage.dispose();
     this.stage = this.buildStage();
@@ -199,7 +211,7 @@ export class BeatorajaSelectView implements SelectView {
     this.detach();
     this.disposed = true;
     this.search.destroySearchPrompt();
-    this.rows.destroyRowVisuals();
+    this.rows.destroy();
     this.listLayer.parent?.removeChild(this.listLayer);
     if (!this.listLayer.destroyed) this.listLayer.destroy({ children: true });
     this.stage.dispose();
@@ -225,6 +237,7 @@ export class BeatorajaSelectView implements SelectView {
     this.followList(frame);
     this.followPanel(frame);
     this.frame = frame;
+    this.frameRate.tick(frame.clock.nowMs);
     this.listAsked = undefined;
     for (const event of frame.events) {
       if (event.kind === 'readtext-scroll') this.readme.scrollBy(event.delta);
@@ -235,18 +248,22 @@ export class BeatorajaSelectView implements SelectView {
     this.skinState.frameInput = this.skinState.selectInput();
     const focused = frame.entries[frame.cursor];
     this.chartImages.refreshChartImagesForFocus(focused?.kind === 'chart' ? focused.chart : undefined);
-    this.rows.refreshRowVisuals();
     this.search.refreshSearchPrompt();
     const skinSounds = this.options.skinSounds;
-    view.update({
+    const context: BeatorajaRenderContext = {
       activeOps: this.withPanelOps(this.skinState.computeActiveOps()),
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black cover).
       getTimerStart: (timerId) => this.timerStartedAt.get(timerId),
       nowMs: beatorajaSceneNowMs(frame.clock),
+      mousePosition: this.stage.pointer,
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),
-    });
+    };
+    view.update(context);
+    // With the ops, timers and Lua context the skin's own destinations were just drawn with.
+    this.folderStatus.startFrame();
+    this.rows.draw(view.frameContext ?? context);
     this.skinState.frameInput = undefined;
   }
 
@@ -267,7 +284,11 @@ export class BeatorajaSelectView implements SelectView {
       resolveNumberValue: (ref) => this.skinState.resolveSelectionNumber(ref),
       // The image sets with a `ref`: the MODE, SORT and LNMODE buttons' labels, the lamp.
       resolveRefValue: (ref) => this.skinState.resolveSelectionRefValue(ref),
-      resolveSliderValue: (type) => resolveBeatorajaSelectSliderValue(type),
+      resolveGraphValue: (type) => resolveBeatorajaSelectGraphValue(type, this.skinState.selectInput()),
+      resolveSliderValue: (type) => resolveBeatorajaSelectSliderValue(type, this.skinState.selectInput()),
+      resolveFloatValue: (id) => resolveBeatorajaSelectFloat(id, this.skinState.selectInput()),
+      resolveFolderDistribution: (kind) => resolveBeatorajaFolderDistribution(kind, this.skinState.selectInput()),
+      screenSize: () => this.host?.app.screen,
       onButtonAction: (act, modifiers) => this.handleButtonAction(act, modifiers?.shift === true),
       resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
       resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
@@ -283,9 +304,7 @@ export class BeatorajaSelectView implements SelectView {
     // what it declares after on top.
     view.container.addChildAt(this.listLayer, view.songListLayerInsertIndex);
     // Another skin can lay the bars out otherwise (another `liston[]` length): the rows are built again for it.
-    this.rows.songList = parseBeatorajaSongList(skin);
-    this.rows.applySongListGeometry();
-    this.rows.buildRowVisuals(fonts);
+    this.rows.build(fonts, this.skinState.baseOps());
     return stage;
   }
 
@@ -298,6 +317,7 @@ export class BeatorajaSelectView implements SelectView {
     this.shownPanel = undefined;
     this.scrollPosition = frame.cursor;
     this.shownEntries = frame.entries;
+    this.folderStatus.startList();
     this.focusedTarget = barTarget(frame.entries[frame.cursor]);
     this.lastDrawMs = undefined;
   }
@@ -312,6 +332,7 @@ export class BeatorajaSelectView implements SelectView {
     let moved = false;
     if (frame.entries !== this.shownEntries) {
       this.shownEntries = frame.entries;
+      this.folderStatus.startList();
       this.scrollPosition = frame.cursor;
       moved = true;
     } else {
@@ -378,10 +399,9 @@ export class BeatorajaSelectView implements SelectView {
     if (frame === undefined || this.disposed) return;
     const total = frame.entries.length;
     if (total === 0) return;
-    const shown = Math.round(this.scrollPosition);
-    const raw = shown + (rowOffset - this.rows.centreRowIndex);
-    const index = ((raw % total) + total) % total;
-    if (index === frame.cursor) {
+    const { base } = resolveListPosition(this.scrollPosition, frame.cursor);
+    const raw = base + (rowOffset - this.rows.centreRowIndex);
+    if (wrapListIndex(raw, total) === frame.cursor) {
       this.emit?.({ type: 'activate' });
       return;
     }
@@ -389,12 +409,11 @@ export class BeatorajaSelectView implements SelectView {
   }
 
   /**
-   * A click on one of the skin's buttons (`image[].act`), as an intent. The press lights the button's op for a moment
-   * whatever it does. `back` is Shift held: the MODE, SORT, LNMODE and JUDGE TIMING buttons step back.
+   * A click on one of the skin's buttons (`image[].act`), as an intent. `back` is Shift held: the MODE, SORT, LNMODE
+   * and JUDGE TIMING buttons step back.
    */
   private handleButtonAction(act: number, back: boolean): void {
     if (this.disposed) return;
-    this.skinState.buttonPressedAt.set(act, this.context.nowMs());
     const emit = this.emit;
     const frame = this.frame;
     if (emit === undefined || frame === undefined) return;
@@ -433,11 +452,16 @@ export class BeatorajaSelectView implements SelectView {
       }
       case BEATORAJA_BUTTON.SORT: {
         const list = this.listAsked ?? frame.browse.list;
-        const sort = BEATORAJA_SORTS[stepIndex(beatorajaSortIndex(list.sort), step, BEATORAJA_SORTS.length)]!;
+        // By the sort's place in the cycle, not by its image: several sorts share one.
+        const place = Math.max(0, BEATORAJA_SORTS.indexOf(list.sort));
+        const sort = BEATORAJA_SORTS[stepIndex(place, step, BEATORAJA_SORTS.length)]!;
         this.listAsked = { keysFilter: list.keysFilter, sort };
         emit({ type: 'browse', command: { type: 'list', options: { sort } } });
         return;
       }
+      case BEATORAJA_BUTTON.SKINSELECT:
+        emit({ type: 'skin-config' });
+        return;
       case BEATORAJA_BUTTON.JUDGE_TIMING:
         this.stepJudgeTiming(step);
         return;
@@ -460,7 +484,7 @@ export class BeatorajaSelectView implements SelectView {
             emit({ type: 'set-play-option', key: key as keyof PlayOptions, value });
           return;
         }
-        // The key config, skin select and the community extensions (GdbG's volume, 900) do nothing yet.
+        // The key config and the community extensions (GdbG's volume, 900) do nothing yet.
         log.debug('button not implemented', { act });
         return;
       }
@@ -524,6 +548,9 @@ export class BeatorajaSelectView implements SelectView {
       get searchQuery(): string {
         return view.frame?.browse.searchText ?? '';
       },
+      get playerName() {
+        return view.frame?.playerName;
+      },
       get list() {
         return view.frame?.browse.list ?? { keysFilter: 'ALL' as const, sort: 'OFF' as const };
       },
@@ -548,7 +575,40 @@ export class BeatorajaSelectView implements SelectView {
       get replaySlots() {
         return view.frame?.replaySlots;
       },
-      nowMs: () => view.frame?.clock.nowMs ?? 0,
+      recordOf: (entry) => {
+        const records = view.frame?.records;
+        if (entry.kind === 'chart') return records?.chart(entry.chart);
+        return entry.kind === 'course' ? records?.course(entry.course) : undefined;
+      },
+      favoritesOf: (chart) => {
+        const browse = view.frame?.browse;
+        return {
+          music: browse !== undefined && isFavorite(browse, chart.id, 'music'),
+          chart: browse !== undefined && isFavorite(browse, chart.id, 'charts'),
+        };
+      },
+      get lnMode(): 0 | 1 | 2 {
+        return LONG_NOTE_MODE_INDICES[view.frame?.playOptions.longNoteMode ?? 'LN'];
+      },
+      barRecordOf: (entry) => {
+        const records = view.frame?.records;
+        return entry.kind === 'chart' ? records?.chart(entry.chart) : records?.course(entry.course);
+      },
+      listedFolderStatusOf: (folder) =>
+        view.folderStatus.readListed(folder, view.frame?.browse.list.keysFilter ?? 'ALL', (chart) =>
+          view.frame?.records.chart(chart),
+        ),
+      folderStatusOf: (folder) =>
+        view.folderStatus.read(
+          folder,
+          view.frame?.browse.list.keysFilter ?? 'ALL',
+          view.frame?.revision ?? 0,
+          (chart) => view.frame?.records.chart(chart),
+        ),
+      get panel(): number | undefined {
+        return view.shownPanel;
+      },
+      readClock: () => readScreenClock(view.frameRate),
       get decodeChartImages() {
         return (chartEntry: LibraryChart) => view.decodeChartImages(chartEntry);
       },

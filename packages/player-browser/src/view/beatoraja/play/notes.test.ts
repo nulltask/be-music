@@ -455,3 +455,81 @@ it.each(['17', '26'])('maps pedal %s separately from the scratch', (channel) => 
   expect(resolveBeatorajaNoteLane(channel, '7', { channel, type: 2 })).toBe(15);
   expect(resolveBeatorajaNoteLane(channel, '7', { channel, type: 3 })).toBe(11);
 });
+
+describe('BeatorajaNoteLayer note boxes and falling notes', () => {
+  function createLayer(section: Record<string, unknown>, offsetIds?: readonly number[]) {
+    const texture = new Texture({
+      source: new TextureSource({ resource: new Uint8Array(16 * 16 * 4), width: 16, height: 16 }),
+    });
+    const images = normalizeBeatorajaImages([{ id: 'n', src: 0, x: 0, y: 0, w: 16, h: 8 }]);
+    const layer = new BeatorajaNoteLayer({
+      noteSection: normalizeBeatorajaNote({
+        note: Array(9).fill('n'),
+        dst: Array.from({ length: 9 }, (_, i) => ({ x: i * 40, y: 200, w: 40, h: 600 })),
+        ...section,
+      }),
+      variant: '9',
+      images: new Map(images.map((image) => [image.id, image])),
+      textures: { get: () => texture, values: () => [texture][Symbol.iterator](), pathOf: () => undefined },
+      canvasHeight: 1000,
+      ...(offsetIds !== undefined ? { offsetIds } : {}),
+    });
+    const shown = () =>
+      (layer.container.children[3]!.children as Sprite[])
+        .filter((sprite) => sprite.visible)
+        .map(({ x, y, width, height }) => ({ x, y, width, height }));
+    return { layer, shown };
+  }
+
+  const context = (nowMs: number, offset = { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 }) =>
+    ({ nowMs, activeOps: new Set(), timerStartedAt: () => undefined, resolveOffset: () => offset }) as never;
+  const update = (
+    layer: BeatorajaNoteLayer,
+    frame: Parameters<BeatorajaNoteLayer['update']>[0],
+    state: Parameters<BeatorajaNoteLayer['update']>[9],
+  ) => layer.update(frame, 1, new Set(), undefined, false, undefined, undefined, false, undefined, state);
+  const note = { channel: '11', beat: 1, seconds: 0.5, judged: false };
+
+  it('moves and sizes the notes by the offsets of the notes destination', () => {
+    const { layer, shown } = createLayer({}, [30]);
+    const frame = { notes: [note], currentBeat: 0, currentSeconds: 0 };
+    update(layer, frame, { context: context(0, { x: 2, y: 10, w: 4, h: 6, r: 0, a: 0 }) });
+    expect(shown()).toEqual([{ x: 2, y: 650 - 10 - 14, width: 44, height: 14 }]);
+    layer.dispose();
+  });
+
+  it('beats the notes on each quarter note under note.expansionrate', () => {
+    const { layer, shown } = createLayer({ expansionrate: [150, 200] });
+    const frame = { notes: [note], currentBeat: 0, currentSeconds: 0 };
+    update(layer, frame, { context: context(1000), barLines: [0] });
+    expect(shown()).toEqual([{ x: 0, y: 642, width: 40, height: 8 }]);
+    update(layer, frame, { context: context(1009), barLines: [0] });
+    expect(shown()).toEqual([{ x: -10, y: 638, width: 60, height: 16 }]);
+    layer.dispose();
+  });
+
+  it('lets a missed note fall below the line until note.dst2, and drops a hit one at once', () => {
+    const { layer, shown } = createLayer({ dst2: 0 });
+    const hit = { ...note, judged: true };
+    const missed = { ...note, channel: '12', judged: true };
+    const state = {
+      context: context(0),
+      judgments: [
+        { judge: 'GREAT', channel: '11', seconds: 0.5, deltaMs: 0 },
+        { judge: 'POOR', channel: '12', seconds: 0.7, deltaMs: 200 },
+      ] as const,
+      fallAfterMs: 200,
+      beatAtSeconds: (seconds: number) => seconds * 2,
+    };
+    const at = (seconds: number) =>
+      update(layer, { notes: [hit, missed], currentBeat: seconds * 2, currentSeconds: seconds }, state);
+    // On the line (y 800) until 200 ms after its time, then 150 px a beat.
+    at(0.7);
+    expect(shown()).toEqual([{ x: 40, y: 792, width: 40, height: 8 }]);
+    at(1.2);
+    expect(shown()).toEqual([{ x: 40, y: 942, width: 40, height: 8 }]);
+    at(2);
+    expect(shown()).toEqual([]);
+    layer.dispose();
+  });
+});

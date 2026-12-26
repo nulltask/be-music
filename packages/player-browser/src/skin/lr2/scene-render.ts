@@ -1,35 +1,30 @@
-import { Container, Text, TextStyle } from 'pixi.js';
-import { normalizeRect } from './render.ts';
-import type { LR2DestinationRect, LR2TextElement } from '@be-music/skin-lr2';
+import { type Container, Text } from 'pixi.js';
+import type { LR2DestinationRect, LR2SystemFont, LR2TextElement } from '@be-music/skin-lr2';
 import { makeLR2BitmapTextSprite, type LR2LoadedFont } from './bitmap-text.ts';
+import { placeLR2SystemText, resolveLR2SystemTextStyle } from './system-text.ts';
 
 const FALLBACK_TEXT_FONT = 'ui-sans-serif, system-ui, sans-serif';
 
 export { resolveScaledViewport, type ScaledViewport } from '../../stage/viewport.ts';
 
 export interface LR2TextSpriteOptions {
-  maxFontSize?: number;
   /**
    * Loaded LR2 bitmap fonts keyed by font index (`#LR2FONT` declaration order). When the element's `font` field hits a
    * loaded entry, `makeLR2TextSprite` returns a bitmap-text `Container` instead of the system-font `Text` fallback —
    * matching what real LR2 paints with `#SRC_TEXT`.
    */
   bitmapFonts?: ReadonlyMap<number, LR2LoadedFont>;
-  /**
-   * `#FONT,size,...` declarations indexed by the same global font slot as `bitmapFonts`. Used by the system-font
-   * fallback branch to pick the size the skin actually asked for — without this, every system-font label collapses to
-   * the generic `rect.h - 2` heuristic and visibly disagrees with the LR2 reference (e.g. the LR2 default theme's PLAY
-   * OPTION row declares `#FONT,18,...` but the rect height is closer to 30, so the heuristic over-shoots).
-   */
-  systemFontSizes?: ReadonlyArray<number>;
+  /** The skin's `#FONT` declarations, indexed by the same per-kind font index as `bitmapFonts`. */
+  systemFonts?: ReadonlyArray<LR2SystemFont>;
 }
 
+/** Whether an evaluated destination draws: it is on screen now, its timer runs and its ops hold. */
 export function isDestinationVisible(
-  destination: LR2DestinationRect,
+  destination: LR2DestinationRect | undefined,
   ops: ReadonlySet<number>,
   timerActive: (timer: number) => boolean,
-): boolean {
-  if (!timerActive(destination.timer)) {
+): destination is LR2DestinationRect {
+  if (destination === undefined || !timerActive(destination.timer)) {
     return false;
   }
   for (const op of destination.ops) {
@@ -65,50 +60,10 @@ export function makeLR2TextSprite(
   if (loaded) {
     return makeLR2BitmapTextSprite(value, element, dst, loaded);
   }
-  const rect = normalizeRect(dst);
-  // Prefer the size declared by the skin's `#FONT` for this slot. Falls back to the rect-height heuristic only when
-  // there's no declaration at all (e.g. older skins that omit `#FONT` and rely on rect-driven sizing). The clamp still
-  // applies as a safety net — a malformed `#FONT,9999` shouldn't blow out the text bounds.
-  const declaredSize = options.systemFontSizes?.[element.font];
-  const desiredSize = declaredSize !== undefined && declaredSize > 0 ? declaredSize : rect.h - 2;
-  const fontSize = clampFontSize(desiredSize, 8, options.maxFontSize ?? 64);
-  // No `wordWrap` — LR2's `#SRC_TEXT` spec calls for HORIZONTAL shrink-to-fit when the rendered string overruns `dst.w`
-  // (`docs/LR2SkinHelp.md` line 1343), not for line-wrapping. Letting the text overflow on a single line and then
-  // squeezing it via `scale.x` matches that semantic.
-  const text = new Text({
-    text: value,
-    style: new TextStyle({
-      fill: dst.alpha > 0 ? (dst.r << 16) | (dst.g << 8) | dst.b : 0xffffff,
-      fontSize,
-      fontFamily: FALLBACK_TEXT_FONT,
-      stroke: { color: 0x000000, width: 2, alignment: 0.5, join: 'round' },
-    }),
-  });
+  const font = options.systemFonts?.[element.font];
+  const text = new Text({ text: value, style: resolveLR2SystemTextStyle(element, font, FALLBACK_TEXT_FONT) });
   text.label = `text[st=${element.st}]`;
-  text.alpha = dst.alpha;
-  // LR2 alignment is ANCHOR-based: `dst.x` is the alignment-dependent anchor point (left edge / center / right edge),
-  // not a box origin paired with `dst.w` as a box width. See `skin/lr2/bitmap-text.ts` for the empirical justification —
-  // same skin-author convention applies to the system-font path.
-  if (element.alignment === 'center') {
-    text.anchor.set(0.5, 0);
-  } else if (element.alignment === 'right') {
-    text.anchor.set(1, 0);
-  } else {
-    text.anchor.set(0, 0);
-  }
-  text.position.set(rect.x, rect.y);
-  // LR2 shrink-to-fit: when the rendered string overflows the DST's `w`, compress it horizontally so it lands inside
-  // the authored rectangle. Pixi `Text.width` is the post-style bounds width, so we can read it immediately after
-  // construction. The `scale` applies around the text's anchor (0 / 0.5 / 1 above), which keeps the alignment edge
-  // fixed — left-aligned text squeezes toward `rect.x`, right-aligned squeezes toward `rect.x` (right edge), center
-  // stays centered on `rect.x`.
-  if (rect.w > 0 && text.width > rect.w) {
-    text.scale.x = rect.w / text.width;
-  }
+  text.visible = dst.w !== 0 && dst.h !== 0;
+  if (text.visible) placeLR2SystemText(text, element, dst, font);
   return text;
-}
-
-export function clampFontSize(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
-  return Math.max(min, Math.min(max, Math.floor(value)));
 }

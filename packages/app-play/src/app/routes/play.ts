@@ -10,7 +10,7 @@ import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { resolvePlayChart } from '@be-music/player-engine/replay';
 import type { AudioService } from '@be-music/player-browser/audio';
-import { resolveChartSource, type ChartFileHashes } from '@be-music/player-browser/collection';
+import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '@be-music/player-browser/collection';
 import {
   createPlayScene,
   PlayOptionMismatchError,
@@ -139,8 +139,8 @@ export interface PlayRouteDeps {
   readonly courseRoute: Pick<CourseRoute, 'continueCourse' | 'showCourseResult'>;
   /** A NONSTOP run's result, and its restitch on F5. */
   readonly nonstopRoute: Pick<NonstopRoute, 'showNonstopCourseResult' | 'startNonstopCourse'>;
-  /** The play's result, and the beatoraja chart its graphs plot. */
-  readonly results: Pick<ResultRoute, 'lastBeatorajaChart' | 'showResult' | 'showBeatorajaPlayResult'>;
+  /** The play's result, on the skin the result screen takes. */
+  readonly results: Pick<ResultRoute, 'showPlayResult'>;
   /** The play options in force: the covers, HS-FIX, BGA and score graph the play is made with. */
   readonly playOptions: Pick<PlayOptionsService, 'current'> &
     Partial<Pick<PlayOptionsService, 'arrangementFor' | 'rememberArrangement'>>;
@@ -170,6 +170,8 @@ export interface PlayRouteDeps {
   readonly compressorMode: 'split' | 'legacy';
   /** The device: the built-in play's layout follows it. */
   readonly deviceProfile: DeviceProfile;
+  /** What the player and the library have on a chart, which the screens of a classic skin show. */
+  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
   readonly audio: AudioService;
   /** The host the play shows on: it builds its layers as it loads. */
   readonly sceneHost: PixiSceneHost;
@@ -261,6 +263,7 @@ export class PlayRoute {
   private readonly optionsDialog: PlayRouteDeps['optionsDialog'];
   private readonly compressorMode: PlayRouteDeps['compressorMode'];
   private readonly deviceProfile: PlayRouteDeps['deviceProfile'];
+  private readonly chartFacts: PlayRouteDeps['chartFacts'];
   private readonly audio: PlayRouteDeps['audio'];
   private readonly sceneHost: PlayRouteDeps['sceneHost'];
   private readonly replayRecorder: PlayRouteDeps['replayRecorder'];
@@ -300,6 +303,7 @@ export class PlayRoute {
     this.optionsDialog = deps.optionsDialog;
     this.compressorMode = deps.compressorMode;
     this.deviceProfile = deps.deviceProfile;
+    this.chartFacts = deps.chartFacts;
     this.audio = deps.audio;
     this.sceneHost = deps.sceneHost;
     this.replayRecorder = deps.replayRecorder;
@@ -557,6 +561,7 @@ export class PlayRoute {
           : (this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0),
       },
       ...(rankingTarget !== undefined ? { rankingTarget } : {}),
+      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
       ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       on: {
         exit: onExit,
@@ -590,7 +595,7 @@ export class PlayRoute {
 
   /** ESC during a play: gives a course stage up, ends a NONSTOP run, or saves a single play given up as a failed one. */
   private exitGameplay(context: PlayCallbackContext): void {
-    const { chartEntry, kit, playOptions, autoPlay, replay, courseStage, nonstop, practicing } = context;
+    const { chartEntry, playOptions, autoPlay, replay, courseStage, nonstop, practicing } = context;
     // ESC gives a running course's stage up, recorded once the engine hands its replay over. The course gauge's
     // rule decides what follows (`courseGoesOnAfterGivingUp`): LR2's goes on to the next stage while the gauge holds,
     // the other sources end the run as a failed one and show the course result.
@@ -625,13 +630,7 @@ export class PlayRoute {
             cleared: false,
             lamp: 'FAILED',
           };
-          if (kit.family === 'beatoraja') {
-            const resolved = view?.resolved;
-            if (resolved !== undefined) this.results.lastBeatorajaChart = { resolved, chartPath: chartEntry.chartPath };
-            void this.results.showBeatorajaPlayResult(data, true);
-          } else {
-            void this.results.showResult(data);
-          }
+          void this.results.showPlayResult(data, { courseStage: true, played: view?.resolved });
           return;
         }
         this.testHook?.recordReplay(replay);
@@ -641,7 +640,7 @@ export class PlayRoute {
       return;
     }
     if (exit === 'nonstop-result') {
-      // The stitched chart as the play played it, for a beatoraja result skin's graphs.
+      // The stitched chart as the play played it, for a result skin's graphs.
       const resolved = view?.resolved;
       void (async () => {
         await this.nonstopRoute.showNonstopCourseResult(
@@ -684,7 +683,7 @@ export class PlayRoute {
 
   /** A play reached its end: loops a PRACTICE range, goes on with a course, or shows the result. */
   private finishChart(context: PlayCallbackContext, finished: PlayResult): void {
-    const { chartEntry, kit, autoPlay, replay, courseStage, nonstop, practicing } = context;
+    const { chartEntry, autoPlay, replay, courseStage, nonstop, practicing } = context;
     // A course replay's stage that its run gave up shows FAILED, as the stage given up live did.
     const result: PlayResult =
       courseStage !== undefined &&
@@ -737,14 +736,10 @@ export class PlayRoute {
       })();
       return;
     }
-    if (kit.family === 'beatoraja') {
-      // The beatoraja result plots the chart as the play played it.
-      const resolved = this.gameplayView?.resolved;
-      if (resolved !== undefined) this.results.lastBeatorajaChart = { resolved, chartPath: chartEntry.chartPath };
-      void this.results.showBeatorajaPlayResult(result, courseStage !== undefined);
-      return;
-    }
-    void this.results.showResult(result);
+    void this.results.showPlayResult(result, {
+      courseStage: courseStage !== undefined,
+      played: this.gameplayView?.resolved,
+    });
   }
 
   /** F5 during a play: restitches a NONSTOP run, gives a course up, or plays a single chart again. */

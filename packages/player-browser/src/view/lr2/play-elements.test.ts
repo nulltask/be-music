@@ -3,8 +3,9 @@ import { Texture } from 'pixi.js';
 import { loadLR2SkinFromSourceFiles } from '@be-music/skin-lr2';
 import { collectLR2BGAReadouts, resolveLR2MeasureLines, type LR2PlayElementsContext } from './play-elements.ts';
 
-function context(op = 0): LR2PlayElementsContext {
+function context(op = 0, dialectRows: string[] = []): LR2PlayElementsContext {
   const csv = [
+    ...dialectRows,
     '#IMAGE,sheet.png',
     '#SRC_NOTE,0,0,0,0,1,1,1,1,0,0',
     '#DST_NOTE,0,0,75,722,90,3,0,255,255,255,255',
@@ -15,7 +16,7 @@ function context(op = 0): LR2PlayElementsContext {
   return {
     skin,
     textures: new Map([['sheet.png', Texture.WHITE]]),
-    timers: { isActive: () => true, elapsed: () => 0 },
+    timers: { isActive: () => true, elapsed: () => 0, elapsedSince: () => 0 },
     lr2State: { ops: new Set<number>() },
   } as unknown as LR2PlayElementsContext;
 }
@@ -24,8 +25,11 @@ describe('LR2 measure-line geometry', () => {
   it('preserves the authored offset from the note timing origin in HD skins', () => {
     expect(resolveLR2MeasureLines(context())?.[0]).toMatchObject({ x: 75, width: 432, height: 3, yOffset: -3 });
   });
-  it('does not draw a line whose destination condition is inactive', () => {
-    expect(resolveLR2MeasureLines(context(162))).toEqual([]);
+  it("does not draw a line whose destination condition is inactive on a skin of beatoraja's dialect", () => {
+    expect(resolveLR2MeasureLines(context(162, ['#STRETCH,1']))).toEqual([]);
+  });
+  it('draws a line whatever its condition on an LR2 skin, as LR2 reads none for lines', () => {
+    expect(resolveLR2MeasureLines(context(162))).toHaveLength(1);
   });
 });
 
@@ -35,7 +39,7 @@ describe('collectLR2BGAReadouts', () => {
     const skin = loadLR2SkinFromSourceFiles(new Map([['skin/main.csv', new TextEncoder().encode(csv)]]))!;
     return collectLR2BGAReadouts({
       skin,
-      timers: { isActive: (timer: number) => timer === 0, elapsed: () => 1000 },
+      timers: { isActive: (timer: number) => timer === 0, elapsedSince: () => 1000 },
       lr2State: {
         ops: new Set(ops),
         number: (num: number) => (num === 101 ? 46 : undefined),

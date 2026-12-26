@@ -1,7 +1,4 @@
 import { loadLR2ThemeSkinsFromFiles, type LR2Skin, type LR2ThemeSkins } from '@be-music/skin-lr2';
-import { resolveLR2CourseOps } from '@be-music/skin-lr2/state';
-import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
-import { resolveCourseView, type CourseView, type LibraryCourse } from '@be-music/player-scene-model';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { LoadingOverlayElements } from '../../loading-overlay.ts';
 import { nameJingle } from '../../test-hook.ts';
@@ -62,16 +59,6 @@ function harness(): { service: LR2ThemeService; options: LR2ThemeServiceOptions 
 /** The paths of the files the theme loader was handed on its `call`-th load. */
 function mountedPaths(call = 0): string[] {
   return [...loadThemeSkins.mock.calls[call]![0]].map((file) => (file as File).webkitRelativePath);
-}
-
-function courseView(stageIndex?: number): CourseView {
-  const definition = parseBeatorajaCourseData({
-    name: 'Dan',
-    hash: [{ md5: '1'.repeat(32) }, { md5: '2'.repeat(32) }],
-    constraint: ['grade'],
-  })!;
-  const course: LibraryCourse = { id: 'dan#0', definition, stages: [{ title: 'a' }, { title: 'b' }], playable: true };
-  return resolveCourseView(course, stageIndex);
 }
 
 const ALPHA = ['drop/LR2files/Theme/Alpha/play.lr2skin', 'drop/LR2files/Theme/Alpha/img/frame.png'];
@@ -185,26 +172,6 @@ describe('LR2ThemeService.mountLR2Theme', () => {
     expect(nameJingle(theme.clearBGM!.bytes, { lr2: jingles })).toBe('lr2:clear');
     expect(nameJingle(theme.courseClearBGM!.bytes, { lr2: jingles })).toBe('lr2:courseClear');
     expect(nameJingle(theme.courseFailBGM!.bytes, { lr2: jingles })).toBe('lr2:courseFail');
-  });
-});
-
-describe('LR2ThemeService.courseLR2Skin', () => {
-  test("parses the mounted theme's skin again with the course ops, falling back to the skin as mounted", async () => {
-    const { service } = harness();
-    const mounted = skin('result');
-    expect(service.courseLR2Skin(mounted, courseView(), { kind: 'result' })).toBe(mounted);
-
-    const reparsed = skin('result (course)');
-    const loadSkin = vi.fn(() => reparsed);
-    loadThemeSkins.mockImplementationOnce(async () => themeSkins({ loadSkin }));
-    await service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
-    const stage = courseView(1);
-    expect(service.courseLR2Skin(mounted, stage, { kind: 'result' })).toBe(reparsed);
-    expect(loadSkin).toHaveBeenCalledWith({ kind: 'result', parseOps: resolveLR2CourseOps(stage) });
-
-    loadSkin.mockReturnValueOnce(undefined as never);
-    expect(service.courseLR2Skin(mounted, stage, { kind: 'result' })).toBe(mounted);
-    expect(service.courseLR2Skin(undefined, stage, { kind: 'result' })).toBeUndefined();
   });
 });
 

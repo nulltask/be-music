@@ -77,16 +77,21 @@ describe('normalizeBeatorajaNote', () => {
     expect(section.mine).toEqual(['m-1', 'm-2', 'm-3', 'm-4']);
   });
 
-  it('coerces non-string entries into empty strings (lossy but stable)', () => {
-    const section = normalizeBeatorajaNote({ note: ['ok', 7, null, 'fine'] });
-    expect(section.note).toEqual(['ok', '', '', 'fine']);
+  it('reads a numeric id as text and coerces any other entry into an empty string', () => {
+    const section = normalizeBeatorajaNote({ note: ['ok', 7, null, {}, 'fine'] });
+    expect(section.note).toEqual(['ok', '7', '', '', 'fine']);
   });
 
   it('substitutes 0 for missing / non-finite rect coordinates', () => {
     const section = normalizeBeatorajaNote({
-      dst: [{ x: 100, y: Number.NaN, w: '50', h: 600 }],
+      dst: [{ x: 100, y: Number.NaN, w: 'wide', h: 600 }],
     });
     expect(section.dst[0]!.rects[0]).toEqual({ x: 100, y: 0, w: 0, h: 600 });
+  });
+
+  it('reads a coordinate in quotes, as beatoraja converts it', () => {
+    const section = normalizeBeatorajaNote({ dst: [{ x: 100, y: 0, w: '50', h: 600 }] });
+    expect(section.dst[0]!.rects[0]).toEqual({ x: 100, y: 0, w: 50, h: 600 });
   });
 
   it('parses expansionrate as the [xPct, yPct] pair (default 9K authors [115, 112])', () => {

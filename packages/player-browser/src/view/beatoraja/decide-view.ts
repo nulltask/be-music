@@ -12,16 +12,22 @@
 import { resolveBeatorajaOptionRef } from './option-refs.ts';
 import { buildBaseOpSet, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import {
+  resolveBeatorajaDecideFloat,
   resolveBeatorajaDecideGraphValue,
   resolveBeatorajaDecideNumber,
   resolveBeatorajaDecideOps,
   type BeatorajaDecideInput,
+  type BeatorajaJudgeStateTracker,
 } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { Container } from 'pixi.js';
 import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
-import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
+import {
+  computeBeatorajaChartNoteDistribution,
+  trackBeatorajaJudgeStates,
+  type BeatorajaChartNoteDistribution,
+} from '../../chart/beatoraja/note-distribution.ts';
 import { resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
@@ -39,6 +45,8 @@ import {
   resolveBeatorajaSkinTimingMs,
   resolveBeatorajaChartText,
 } from './scene-frame.ts';
+import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
+import { selectChartFacts } from './select/chart-facts.ts';
 
 const log = logger('decide');
 
@@ -79,10 +87,12 @@ export function resolveBeatorajaDecideTiming(
  */
 interface ChartGraphs {
   readonly chart: BeMusicJSON;
-  /** The chart's own BPM graph: beatoraja applies the play's scroll modifier only once the play starts. */
+  /** Its own BPM × SCROLL: beatoraja applies a scroll modifier only once the play starts. */
   readonly bpmGraph: BeatorajaBPMGraph | undefined;
-  /** The note-kind bars (`[normal, ln, scratch, bss]`) of the judge graph's type 0. */
-  readonly noteKinds: readonly number[];
+  /** Its notes per second. */
+  readonly distribution: BeatorajaChartNoteDistribution;
+  /** The judge graphs' notes, which nothing has judged yet. */
+  readonly judgeStates: BeatorajaJudgeStateTracker;
   /** The BPM the most judged notes sit at (`resolveShownChartMainBPM`); absent without notes. */
   readonly mainBPM: number | undefined;
 }
@@ -107,6 +117,7 @@ export class BeatorajaDecideView implements DecideView {
   private frame: DecideFrame | undefined;
   private input: BeatorajaDecideInput | undefined;
   private graphs: ChartGraphs | undefined;
+  private readonly frameRate = new FrameRate();
   private baseOps: ReadonlySet<number> | undefined;
   private readonly chartImages: BeatorajaViewChartImages;
   private host: PixiSceneHost | undefined;
@@ -123,23 +134,27 @@ export class BeatorajaDecideView implements DecideView {
         skin,
         textures,
         resolveRefValue: (ref) =>
-          // beatoraja's decide screen shows the player's LN MODE, not the chart's.
-          resolveBeatorajaOptionRef(ref, this.frame !== undefined ? { playOptions: this.frame.playOptions } : {}) ?? 0,
+          resolveBeatorajaOptionRef(
+            ref,
+            this.frame !== undefined ? { chart: this.frame.playChart, playOptions: this.frame.playOptions } : {},
+          ) ?? 0,
         resolveTextContent: (ref) =>
           resolveBeatorajaChartText(ref, {
-            ...(this.frame !== undefined ? { chart: this.frame.chart } : {}),
+            ...(this.frame !== undefined
+              ? { chart: this.frame.chart, course: this.frame.course, playerName: this.frame.playerName }
+              : {}),
             skin: this.kit.kit.skin,
-            tableTextFallback: '',
           }),
-        resolveNumberValue: (ref) => (this.input !== undefined ? resolveBeatorajaDecideNumber(ref, this.input) : 0),
+        resolveNumberValue: (ref) => this.read((input) => resolveBeatorajaDecideNumber(ref, input)),
+        resolveFloatValue: (id) => this.read((input) => resolveBeatorajaDecideFloat(id, input)),
         resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
         resolveBPMGraphData: () => this.graphs?.bpmGraph,
-        // The judge graph's type 0 shows the chart's note kinds (ModernChic's decide pane); the judgment graphs have
-        // nothing to show before the play.
-        resolveJudgeGraphBars: (type) => (type === 0 ? this.graphs?.noteKinds : undefined),
-        resolveGraphValue: (type) =>
-          this.input !== undefined ? resolveBeatorajaDecideGraphValue(type, this.input) : undefined,
+        resolveNoteDistribution: () => this.graphs?.distribution,
+        resolveJudgeStateBuckets: (type) => this.graphs?.judgeStates.graph(type),
+        // beatoraja's graphs and sliders share their types.
+        resolveGraphValue: (type) => this.read((input) => resolveBeatorajaDecideGraphValue(type, input)),
+        resolveSliderValue: (type) => this.read((input) => resolveBeatorajaDecideGraphValue(type, input)),
         chartImageProvider: (id) => this.chartImages.resolve(id),
       }),
     );
@@ -197,8 +212,13 @@ export class BeatorajaDecideView implements DecideView {
     if (this.graphs?.chart !== frame.playChart) this.graphs = chartGraphsOf(frame.playChart, frame.chart.chartPath);
     const mainBPM = this.graphs.mainBPM;
     // Without the host's progress or an auto advance, nothing is loading: the play is ready.
+    this.frameRate.tick(frame.clock.nowMs);
     const input: BeatorajaDecideInput = {
       chart: frame.chart,
+      facts: selectChartFacts(frame.chart),
+      bga: showsChartBGA(frame.playOptions.bga, frame.playOptions.autoPlay),
+      playConfig: frame.playOptions,
+      ...readScreenClock(this.frameRate),
       ...(mainBPM !== undefined ? { mainBPM } : {}),
       progress: frame.progress ?? 1,
     };
@@ -210,10 +230,16 @@ export class BeatorajaDecideView implements DecideView {
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black overlay).
       getTimerStart: (timerId) => timers.get(timerId),
       nowMs: beatorajaSceneNowMs(frame.clock),
+      mousePosition: this.stage.pointer,
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),
     });
+  }
+
+  /** Reads the frame being drawn through `resolve`; `undefined` before the first one. */
+  private read<T>(resolve: (input: BeatorajaDecideInput) => T): T | undefined {
+    return this.input !== undefined ? resolve(this.input) : undefined;
   }
 
   /** The ops of the player's picks for the skin's options. */
@@ -224,11 +250,12 @@ export class BeatorajaDecideView implements DecideView {
 }
 
 function chartGraphsOf(chart: BeMusicJSON, chartPath: string): ChartGraphs {
-  const kinds = computeBeatorajaNoteBreakdown(chart);
+  const distribution = computeBeatorajaChartNoteDistribution(chart, { chartPath });
   return {
     chart,
     bpmGraph: computeBeatorajaShownBPMGraph(chart, { chartPath }),
-    noteKinds: [kinds.normal, kinds.ln, kinds.scratch, kinds.bss],
+    distribution,
+    judgeStates: trackBeatorajaJudgeStates(distribution),
     mainBPM: resolveShownChartMainBPM(chart, chartPath),
   };
 }

@@ -129,7 +129,7 @@ export interface BeatorajaJudgeInput {
   readonly combo: number;
   /** The signed offset (ms, > 0 late), when the judgment has a timing. */
   readonly deltaMs?: number;
-  /** The POOR is an empty one: a press that judged no note. */
+  /** The POOR is an empty one, beatoraja's MISS: a press that judged no note. */
   readonly emptyPoor?: boolean;
   /** How late (ms, < 0 early) an empty POOR's press is for the nearest note in reach. */
   readonly emptyPoorDeltaMs?: number;
@@ -155,12 +155,6 @@ export interface BeatorajaJudgeEffect {
    * the judgment is on no lane.
    */
   readonly laneJudge?: number;
-}
-
-/** Whether a judgment keeps the combo going (PERFECT, GREAT, GOOD). */
-export function isBeatorajaComboJudge(judge: string): boolean {
-  const upper = judge.toUpperCase();
-  return upper === 'PERFECT' || upper === 'GREAT' || upper === 'GOOD';
 }
 
 /** Whether a judgment is a clean hit that lights the lane's bomb and the gauge sparkle (PERFECT, GREAT). */
@@ -214,36 +208,44 @@ export function beatorajaLaneJudgeValue(judge: Omit<BeatorajaJudgeInput, 'combo'
 
 /**
  * What one judgment changes on a play skin (beatoraja `JudgeManager.updateMicro`), on the lane it was on (`placement`;
- * absent for one without a lane): the plate's judgment op and, when timed, its timing; the plate's judge timer;
- * its combo timer while the combo keeps going; on a clean hit the lane's bomb timer and the side's gauge sparkle; and
- * once the combo reaches every note (`total`), the side's full-combo timer, once; and the lane's value.
- * `options.fullCombo`, the engine's own verdict, decides instead where it gives one: `total` is not the notes played on
- * a chart with `#CONDITIONAL` blocks. `options.bombs: false` (a chart's `774:CRAZY_DARK2`, #931) leaves the bomb timer
- * out.
+ * absent for one without a lane): the plate's judgment op (`_1p_miss` for an empty POOR) and, when timed, its timing;
+ * the plate's judge and combo timers, on any judgment (of three plates or more, the other plates' combo timers go off);
+ * the lane's bomb timer for a judgment up to `options.bombJudge` (the skin's `judgetimer`: 1, a GREAT, by default); on
+ * a clean hit the side's gauge sparkle; once the combo reaches every note (`total`), the side's full-combo timer, once;
+ * and the lane's value. `options.fullCombo`, the engine's own verdict, decides instead where it gives one: `total` is
+ * not the notes played on a chart with `#CONDITIONAL` blocks. `options.bombs: false` (a chart's `774:CRAZY_DARK2`,
+ * #931) leaves the bomb timer out.
  */
 export function resolveBeatorajaJudgeEffect(
   judge: BeatorajaJudgeInput,
   placement: BeatorajaLanePlacement | undefined,
   total: number,
-  options: { readonly bombs?: boolean; readonly fullCombo?: boolean } = {},
+  options: {
+    readonly bombs?: boolean;
+    readonly fullCombo?: boolean;
+    readonly bombJudge?: number;
+    /** How many judge plates the skin has; 1 or 2 unless it is a three-plate POPN 9 KEY one. */
+    readonly plates?: number;
+  } = {},
 ): BeatorajaJudgeEffect {
   const plate = placement?.plate ?? 1;
   const side = placement?.side ?? 1;
-  const start: number[] = [judgeTimerId(plate)];
-  if (isBeatorajaComboJudge(judge.judge)) start.push(comboTimerId(plate));
-  if (isBeatorajaCleanHit(judge.judge)) {
-    if (placement !== undefined && options.bombs !== false) start.push(...laneTimer(bombTimerId, placement));
-    start.push(side === 2 ? TIMER_GAUGE_INCREASE_2P : TIMER_GAUGE_INCREASE_1P);
-  }
+  const kind = judge.emptyPoor === true ? 'MISS' : judge.judge;
+  const judgeIndex = beatorajaJudgeIndex(kind);
+  const start: number[] = [judgeTimerId(plate), comboTimerId(plate)];
+  const stop = (options.plates ?? 1) >= 3 ? ([1, 2, 3] as const).filter((at) => at !== plate).map(comboTimerId) : [];
+  if (placement !== undefined && options.bombs !== false && judgeIndex >= 0 && judgeIndex <= (options.bombJudge ?? 1))
+    start.push(...laneTimer(bombTimerId, placement));
+  if (isBeatorajaCleanHit(kind)) start.push(side === 2 ? TIMER_GAUGE_INCREASE_2P : TIMER_GAUGE_INCREASE_1P);
   const fullCombo = options.fullCombo ?? (total > 0 && judge.combo >= total);
   const startOnce = fullCombo ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
-  const judgeOp = judgeOpForKind(plate, judge.emptyPoor === true ? 'MISS' : judge.judge);
+  const judgeOp = judgeOpForKind(plate, kind);
   const timing = judgeTiming(plate, judge);
   const laneJudge = placement?.lane !== undefined ? beatorajaLaneJudgeValue(judge) : undefined;
   return {
     ...(judgeOp !== undefined ? { judgeOp } : {}),
     ...(timing !== undefined ? { timing } : {}),
-    timers: { start, startOnce, stop: [] },
+    timers: { start, startOnce, stop },
     ...(laneJudge !== undefined ? { laneJudge } : {}),
   };
 }

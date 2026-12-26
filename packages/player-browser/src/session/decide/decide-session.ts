@@ -21,6 +21,7 @@ import {
   type PlayOptions,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { DecideFrame, DecideIntent, SceneLeaving, SceneViewTiming } from '../../view/types.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
@@ -70,6 +71,12 @@ export interface DecideSessionOptions {
   readonly course?: CourseView;
   /** The options the play will run with. Defaults to `DEFAULT_PLAY_OPTIONS`. */
   readonly playOptions?: PlayOptions;
+  /** What the player and the library have on the chart, for the frame. */
+  readonly chartFacts?: SceneChartFacts;
+  /** The signed-in player's name, for the frame. */
+  readonly playerName?: string;
+  /** Whether the play about to start is a replay played back, for the frame. */
+  readonly replay?: boolean;
   /** The theme's sounds: the decide jingle is `decideBGM`, none without it. */
   readonly sounds: SystemSoundSet;
   /** The chart's own sounds (KaleidBeat's): its `decide` plays in place of `decideBGM`, or with it under MIX. */
@@ -208,6 +215,9 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
       playChart: this.resolved.chart,
       ...(this.options.course !== undefined ? { course: this.options.course } : {}),
       playOptions: this.playOptions,
+      ...(this.options.chartFacts !== undefined ? { chartFacts: this.options.chartFacts } : {}),
+      ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
+      ...(this.options.replay === true ? { replay: true } : {}),
       ...(progress !== undefined ? { progress } : {}),
       inputOpenAtMs: this.inputOpenAtMs,
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),

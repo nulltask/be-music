@@ -137,39 +137,76 @@ function createDrawingHost() {
   };
 }
 
-/** An LR2 result skin with nothing to draw, and its scene timing. */
-function lr2ResultSkin(timing: LR2Skin['timing'] = {}): LR2Skin {
+/** An LR2 result skin with nothing to draw, its scene timing, and its gauge graphs. */
+function lr2ResultSkin(timing: LR2Skin['timing'] = {}, gaugeCharts: LR2Skin['gaugeCharts'] = []): LR2Skin {
   return {
     width: 640,
     height: 480,
     timing,
     images: [],
+    buttons: [],
     numbers: [],
     texts: [],
     bargraphs: [],
     sliders: [],
-    gaugeCharts: [],
+    onMouseElements: [],
+    mouseCursors: [],
+    gaugeCharts,
     scoreCharts: [],
     lr2FontPaths: [],
-    systemFontSizes: [],
+    systemFonts: [],
     files: new Map(),
   } as unknown as LR2Skin;
 }
 
+/** A 1P gauge graph drawing from `start` to `end` ms, on a destination an op nothing lights hides. */
+function hiddenGaugeChart(start: number, end: number): LR2Skin['gaugeCharts'][number] {
+  const destination = { timer: 0, time: 0, ops: [999] };
+  return {
+    side: '1P',
+    declarationOrder: 0,
+    source: { index: 0, start, end },
+    destination,
+    keyframes: [destination],
+  } as unknown as LR2Skin['gaugeCharts'][number];
+}
+
 describe('resolveLR2ResultTiming', () => {
-  it("waits for the skin's #STARTINPUT, 1500 ms without one, with no auto advance or fade-out", () => {
-    expect(resolveLR2ResultTiming({ timing: { startInput: 300 } })).toEqual({ inputDelayMs: 300, fadeOutMs: 0 });
-    expect(resolveLR2ResultTiming({ timing: {} })).toEqual({ inputDelayMs: 1500, fadeOutMs: 0 });
-    expect(resolveLR2ResultTiming({ timing: { startInput: -1 } }).inputDelayMs).toBe(0);
+  it("reads the skin's #STARTINPUT, #FADEOUT and first 1P gauge graph, 0 for what it leaves out", () => {
+    const timingOf = (timing: LR2Skin['timing'], gaugeCharts: LR2Skin['gaugeCharts'] = []) =>
+      resolveLR2ResultTiming({ timing, gaugeCharts });
+    expect(timingOf({ startInput: 300, startInputRank: 1600, startInputUpdate: 500, fadeOut: 400 })).toEqual({
+      inputDelayMs: 300,
+      updateDelayMs: 1600,
+      leaveDelayMs: 500,
+      fadeOutMs: 400,
+      graphs: { startMs: 0, endMs: 0 },
+    });
+    // What a skin leaves out is 0, as in LR2.
+    expect(timingOf({})).toEqual({
+      inputDelayMs: 0,
+      updateDelayMs: 0,
+      leaveDelayMs: 0,
+      fadeOutMs: 0,
+      graphs: { startMs: 0, endMs: 0 },
+    });
+    expect(timingOf({ startInput: -1 }).inputDelayMs).toBe(0);
+    // The 1P gauge graph of index 0 says when the graphs draw.
+    const chart = (side: '1P' | '2P', index: number, start: number, end: number) =>
+      ({ side, source: { index, start, end } }) as LR2Skin['gaugeCharts'][number];
+    expect(timingOf({}, [chart('2P', 0, 1, 2), chart('1P', 1, 3, 4), chart('1P', 0, 500, 2000)]).graphs).toEqual({
+      startMs: 500,
+      endMs: 2000,
+    });
   });
 });
 
 describe('createResultScene with an LR2 kit', () => {
-  function create(timing: LR2Skin['timing'] = { startInput: 300 }) {
+  function create(timing: LR2Skin['timing'] = { startInput: 300 }, gaugeCharts = [hiddenGaugeChart(100, 2000)]) {
     const audio = { playJingle: vi.fn(async () => true), stopOwned: vi.fn() };
     const on = { continue: vi.fn(), retry: vi.fn() };
     const clock = { now: 1000 };
-    const kit: LR2Kit = { family: 'lr2', skin: lr2ResultSkin(timing) };
+    const kit: LR2Kit = { family: 'lr2', skin: lr2ResultSkin(timing, gaugeCharts) };
     const scene = createResultScene(kit, {
       result: RESULT,
       sounds: {},
@@ -203,6 +240,19 @@ describe('createResultScene with an LR2 kit', () => {
     expect(on.continue).toHaveBeenCalledTimes(1);
     scene.dispose();
     expect(fake.pointer.size).toBe(0);
+  });
+
+  it('has no graphs to skip on a skin without a gauge graph', async () => {
+    const { scene, on, clock } = create({ startInput: 300 }, []);
+    const fake = createDrawingHost();
+    await scene.enter(fake.host);
+    clock.now = 1300;
+    fake.tick();
+    fake.click();
+    expect(on.continue).not.toHaveBeenCalled();
+    fake.click();
+    expect(on.continue).toHaveBeenCalledTimes(1);
+    scene.dispose();
   });
 
   it("plays the verdict's jingle, else the generic one, and never the other verdict's", async () => {

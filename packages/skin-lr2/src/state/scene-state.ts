@@ -1,3 +1,5 @@
+import { LR2_NUM } from '../ids/index.ts';
+
 /**
  * What an LR2 skin reads of a scene: the ops that hold, and the value each `#SRC_NUMBER`, `#SRC_TEXT` and `#SRC_SLIDER`
  * draws. A resolver builds one from the scene's models; the renderer asks it for the ids the skin draws. `undefined`
@@ -25,6 +27,34 @@ export interface LR2Clock {
   readonly hour: number;
   readonly minute: number;
   readonly second: number;
+}
+
+/**
+ * A number LR2 reads the time of day for (21-26), from the clock the host passes. `undefined` for any other number, and
+ * without a clock.
+ */
+export function lr2ClockNumber(num: number, clock: LR2Clock | undefined): number | undefined {
+  switch (num) {
+    case LR2_NUM.YEAR:
+      return clock?.year;
+    case LR2_NUM.MONTH:
+      return clock?.month;
+    case LR2_NUM.DAY:
+      return clock?.day;
+    case LR2_NUM.HOUR:
+      return clock?.hour;
+    case LR2_NUM.MINUTE:
+      return clock?.minute;
+    case LR2_NUM.SECOND:
+      return clock?.second;
+    default:
+      return undefined;
+  }
+}
+
+/** Whether a number needs the host's clock or frame rate (20-26): undrawn while the host does not pass it. */
+export function isLR2HostNumber(num: number): boolean {
+  return num >= LR2_NUM.FPS && num <= LR2_NUM.SECOND;
 }
 
 /**

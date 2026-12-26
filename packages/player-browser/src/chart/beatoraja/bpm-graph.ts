@@ -1,7 +1,7 @@
-// The BPM graph a beatoraja skin's `bpmgraph` draws, as beatoraja's `SkinBPMGraph` works it out
-// (exch-bms2/beatoraja 8223d817, `SongInformation(BMSModel)` and `SkinBPMGraph.updateTexture`): the values it plots
-// over the chart's time ({@link computeBeatorajaBPMGraph}), and the lines it draws them with
-// ({@link layoutBeatorajaBPMGraph}). The select, decide, play and result screens all draw theirs from here.
+// The values a beatoraja skin's `bpmgraph` plots over the chart's time, as beatoraja works them out
+// (exch-bms2/beatoraja 8223d817, `SongInformation(BMSModel)` and `SkinBPMGraph.updateTexture`). The select, decide, play
+// and result screens all take theirs from here, those of an LR2 CSV skin written for beatoraja too; `layoutBPMGraph`
+// turns them into lines.
 
 import { normalizeChannel, type BeMusicJSON } from '@be-music/chart-source';
 import { resolveChartMainBPM, type ResolvedChart } from '@be-music/chart-model';
@@ -126,80 +126,4 @@ function readMediaTimelines(chart: ResolvedChart): { beats: number[]; lastSecond
     for (const cue of [...chart.bga.base, ...chart.bga.layer]) lastSeconds = Math.max(lastSeconds, cue.seconds);
   }
   return { beats, lastSeconds };
-}
-
-/** One filled rectangle of the graph, in its box: x from the left, y from the top. */
-export interface BeatorajaBPMGraphRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly color: number;
-}
-
-/** `SkinBPMGraph`'s defaults for the settings a skin leaves out. */
-const LINE_WIDTH = 2;
-const MAIN_COLOR = 0x00ff00;
-const MIN_COLOR = 0x0000ff;
-const MAX_COLOR = 0xff0000;
-const OTHER_COLOR = 0xffff00;
-const STOP_COLOR = 0xff00ff;
-const TRANSITION_COLOR = 0x7f7f7f;
-
-/** The graph's vertical range, as ratios to the main BPM on a log scale: 1/8 at the bottom, 8 at the top. */
-const MIN_RATIO = 1 / 8;
-const MAX_RATIO = 8;
-
-/**
- * The lines of `graph` in a box of `width` × `height`, in drawing order: a horizontal line per value (green for the main
- * BPM, blue for the lowest, red for the highest, magenta for a STOP or a scroll of 0 or less, yellow for any other) and
- * a grey vertical one where it changes. They fall on whole pixels and stay inside the box, as beatoraja draws them into
- * a texture of its size.
- */
-export function layoutBeatorajaBPMGraph(
-  graph: BeatorajaBPMGraph,
-  width: number,
-  height: number,
-): BeatorajaBPMGraphRect[] {
-  const { segments, totalMs } = graph;
-  const rects: BeatorajaBPMGraphRect[] = [];
-  const xOf = (timeMs: number): number => Math.trunc((width * timeMs) / totalMs);
-  // The line's height over the bottom of the box.
-  const levelOf = (bpm: number): number => {
-    const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, bpm / graph.mainBPM));
-    const share = (Math.log10(ratio) - Math.log10(MIN_RATIO)) / (Math.log10(MAX_RATIO) - Math.log10(MIN_RATIO));
-    return Math.trunc(share * (height - LINE_WIDTH));
-  };
-  const add = (x: number, level: number, rectWidth: number, rectHeight: number, color: number): void => {
-    const visible = Math.min(width, x + rectWidth) - x;
-    if (visible > 0 && rectHeight > 0)
-      rects.push({ x, y: height - level - rectHeight, width: visible, height: rectHeight, color });
-  };
-  segments.forEach((segment, index) => {
-    const x = xOf(segment.timeMs);
-    const level = levelOf(segment.bpm);
-    const next = segments[index + 1];
-    if (next === undefined) {
-      add(x, level, width - x, LINE_WIDTH, colorOf(graph, segment.bpm));
-      return;
-    }
-    const nextX = xOf(next.timeMs);
-    const nextLevel = levelOf(next.bpm);
-    add(
-      nextX,
-      Math.min(level, nextLevel) + LINE_WIDTH,
-      LINE_WIDTH,
-      Math.abs(nextLevel - level) - LINE_WIDTH,
-      TRANSITION_COLOR,
-    );
-    add(x, level, nextX - x + LINE_WIDTH, LINE_WIDTH, colorOf(graph, segment.bpm));
-  });
-  return rects;
-}
-
-function colorOf(graph: BeatorajaBPMGraph, bpm: number): number {
-  if (bpm === graph.mainBPM) return MAIN_COLOR;
-  if (bpm === graph.minBPM) return MIN_COLOR;
-  if (bpm === graph.maxBPM) return MAX_COLOR;
-  return bpm <= 0 ? STOP_COLOR : OTHER_COLOR;
 }
