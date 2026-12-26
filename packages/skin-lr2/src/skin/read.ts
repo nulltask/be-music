@@ -597,6 +597,22 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
     setSlotSource(context.barRivalLamps, row, BAR_PART_COUNT, parseSource(row));
   } else if (command === '#DST_BAR_RIVAL_LAMP') {
     addSlotDestination(context, context.barRivalLamps, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_LABEL') {
+    // #SRC_BAR_LABEL,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=LN / 1=#RANDOM / 2=mines / 3=CN / 4=HCN
+    setSlotSource(context.barLabels, row, BAR_PART_COUNT, parseSource(row));
+  } else if (command === '#DST_BAR_LABEL') {
+    addSlotDestination(context, context.barLabels, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_TROPHY') {
+    // #SRC_BAR_TROPHY,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=bronze / 1=silver / 2=gold
+    setSlotSource(context.barTrophies, row, BAR_PART_COUNT, parseSource(row));
+  } else if (command === '#DST_BAR_TROPHY') {
+    addSlotDestination(context, context.barTrophies, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_GRAPH') {
+    // #SRC_BAR_GRAPH,type,gr,x,y,w,h,divx,divy,cycle,timer type 0=clear lamps, anything else=ranks
+    const distribution = Math.trunc(toNumber(row[1], 0)) === 0 ? 'lamp' : 'rank';
+    context.barGraph.source = { source: parseSource(row), distribution };
+  } else if (command === '#DST_BAR_GRAPH') {
+    appendDestinationKeyframe(context.barGraph.destinations, row, context);
   } else if (command === '#SRC_BAR_BODY') {
     // #SRC_BAR_BODY,kind,gr,x,y,w,h,divx,divy,cycle,timer
     const kind = parseBarBodyKind(row[1]);
@@ -629,7 +645,8 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
       to: Math.max(0, Math.trunc(toNumber(row[2], 0))),
     };
   } else if (command === '#SRC_BAR_TITLE') {
-    // #SRC_BAR_TITLE,index,font,(NULL),align index 0 = a title / 1 = the title of a newly added chart
+    // #SRC_BAR_TITLE,index,font,(NULL),align index 0 = a title / 1 = the title of a newly added chart /
+    // 2-10 = beatoraja's kinds of bar
     setSlotSource(context.barTitles, row, BAR_PART_COUNT, {
       font: Math.max(0, Math.trunc(toNumber(row[2], 0))),
       alignment: parseTextAlignment(row[4]),
