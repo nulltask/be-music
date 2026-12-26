@@ -523,7 +523,7 @@ describe('Scoreboard pages', () => {
       'このスコアは、リプレイの打鍵をもとに Scoreboard が計算しました。',
     );
     expect(score.html).toContain('beatoraja');
-    expect(score.html).toContain('????');
+    expect(score.html).toContain('DX Mode');
     expect(score.html).toContain(`/api/v0/scores/${firstScore}/replay`);
 
     const ranking = await page(`/charts/${encodeURIComponent(chart.chartFingerprint)}`);

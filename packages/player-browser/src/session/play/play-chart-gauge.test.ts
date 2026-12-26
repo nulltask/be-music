@@ -27,7 +27,7 @@ function gaugeOf(options: string[], session: PlaySessionOptions): string {
 
 test('the chart gauge wins over the player pick, per ruleset', () => {
   expect(gaugeOf(['774:GAMELEVEL_HYPER'], { gauge: 'EASY' })).toBe('HARD');
-  expect(gaugeOf(['774:GAMELEVEL_DANGER'], { gauge: 'EASY', judgeRuleset: '____' })).toBe('EX-HARD');
+  expect(gaugeOf(['774:GAMELEVEL_DANGER'], { gauge: 'EASY', judgeRuleset: 'dx' })).toBe('EX-HARD');
   expect(gaugeOf([], { gauge: 'EASY' })).toBe('EASY');
 });
 

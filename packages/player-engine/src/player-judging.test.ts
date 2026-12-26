@@ -60,7 +60,7 @@ describe('player', () => {
       leadInMs: 0,
       audio: false,
       tui: false,
-      judgeRuleset: '____',
+      judgeRuleset: 'dx',
       recordReplay: { chartSHA256: 'ABCDEF0123456789' },
       onReplayRecorded: (recorded) => {
         replay = recorded;
@@ -71,10 +71,10 @@ describe('player', () => {
     });
 
     expect(replay!.chart.sha256).toBe('abcdef0123456789');
-    expect(replay!.play.judgeRuleset).toBe('____');
+    expect(replay!.play.judgeRuleset).toBe('dx');
     const parsed = parseReplay(serializeReplay(replay!));
     expect(parsed.chart.sha256).toBe('abcdef0123456789');
-    expect(parsed.play.judgeRuleset).toBe('____');
+    expect(parsed.play.judgeRuleset).toBe('dx');
   });
 
   test('player: ESC-interrupted play records an aborted replay', async () => {

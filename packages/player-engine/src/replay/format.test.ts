@@ -1358,3 +1358,19 @@ test('the long-note semantics and the Long Note Override survive serialization, 
       ReplayParseError,
     );
 });
+
+test('keeps DX Mode wherever a replay names the ruleset', () => {
+  const replay = makeReplay();
+  Object.assign(replay.play, {
+    judgeRuleset: 'dx',
+    gauge: 'dx:EX-HARD',
+    gauge2P: 'dx:HARD',
+    battleMode: 'dx:BATTLE',
+    randomLane: { p1: 'dx:SYNCHRONIZE-RANDOM', p2: 'dx:SYNCHRONIZE-RANDOM' },
+    options: { judgeRuleset: 'dx', gauge: 'dx:EX-HARD', hiSpeed: 2 },
+    optionChanges: [{ timeUs: 1, values: { gauge: 'dx:HARD' } }],
+  });
+  const { native } = replay.results!;
+  replay.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
+  expect(parseReplay(serializeReplay(replay))).toEqual(replay);
+});

@@ -27,7 +27,7 @@ const MILDER: Partial<Record<GaugeType, GaugeType>> = {
 /**
  * The gauge a chart's GAMELEVEL / EXTRA selects under `ruleset`, or `undefined` when it selects none. An EXTRA without a
  * GAMELEVEL applies to NORMAL, nanasigroove's default. A gauge the ruleset's line-up lacks falls back one step toward
- * GROOVE until it has it: LR2 plays ASSIST EASY as EASY and EX-HARD as HARD; `____` plays DEATH as EX-HARD.
+ * GROOVE until it has it: LR2 plays ASSIST EASY as EASY and EX-HARD as HARD; `dx` plays DEATH as EX-HARD.
  */
 export function resolveChartGaugeType(
   options: ChartGaugeOptions | undefined,

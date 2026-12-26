@@ -50,7 +50,7 @@ describe('resolveBeatorajaScreenText', () => {
   it('names the judge ruleset and what a result was scored under', () => {
     for (const id of [1011, 1012, 1013]) {
       expect(read(id)).toBe('');
-      expect(resolveBeatorajaScreenText(id, { judgeRuleset: '____' })).toBe('That-Which-Must-Not-Be-Named');
+      expect(resolveBeatorajaScreenText(id, { judgeRuleset: 'dx' })).toBe('DX Mode');
     }
     // 1014 and 1015 are a result's.
     expect(resolveBeatorajaScreenText(1014, { judgeRuleset: 'lr2' })).toBe('');

@@ -254,7 +254,7 @@ export function excerptLaneBoxes(excerpt: ChartExcerpt, frame = EXCERPT_FRAME): 
           : laneWidths.white,
   );
   const gaps = excerpt.lanes.map((lane, i): number =>
-    i > 0 && excerpt.widths === '____' && lane.side !== excerpt.lanes[i - 1]?.side ? sideGap : 0,
+    i > 0 && excerpt.widths === 'fixed' && lane.side !== excerpt.lanes[i - 1]?.side ? sideGap : 0,
   );
   const total = widths.reduce((sum, width) => sum + width, 0) + gaps.reduce((sum, gap) => sum + gap, 0);
   const span = frame.right - frame.left;

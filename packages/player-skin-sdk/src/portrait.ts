@@ -1,6 +1,6 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import {
-  _____LANE_WIDTHS,
+  DX_LANE_WIDTHS,
   FOOT_PEDAL_LANE_WIDTH,
   isCompactGenericVariant,
   resolveFallbackLaneLayout,
@@ -241,7 +241,7 @@ export function resolvePortraitLaneLayout(
   } else {
     const span = PORTRAIT_PLAYFIELD.standardWidth * sx;
     // 194 px: the LR2 7 KEY playfield the That-Which-Must-Not-Be-Named key widths add up to (a scratch, four white and three black keys).
-    const k = span / (_____LANE_WIDTHS.scratch + 4 * _____LANE_WIDTHS.white + 3 * _____LANE_WIDTHS.black);
+    const k = span / (DX_LANE_WIDTHS.scratch + 4 * DX_LANE_WIDTHS.white + 3 * DX_LANE_WIDTHS.black);
     const widths = resolveFixedLaneWidths(playVariant);
     placed = resolveFallbackLaneLayout({
       channels,

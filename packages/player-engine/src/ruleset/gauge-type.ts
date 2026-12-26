@@ -47,7 +47,7 @@ export const GAUGE_TYPES: readonly GaugeType[] = [
 /** LR2's menu: its own six gauges, then the corrected HAZARD. */
 const LR2_MENU_GAUGE_TYPES: readonly GaugeType[] = [...LR2_GAUGE_TYPES, 'DEATH-CORRECTED'];
 const BEATORAJA_GAUGE_TYPES: readonly GaugeType[] = ['GROOVE', 'HARD', 'EX-HARD', 'DEATH', 'EASY', 'ASSIST-EASY'];
-const ____GAUGE_TYPES: readonly GaugeType[] = ['GROOVE', 'HARD', 'EX-HARD', 'EASY', 'ASSIST-EASY'];
+const DX_GAUGE_TYPES: readonly GaugeType[] = ['GROOVE', 'HARD', 'EX-HARD', 'EASY', 'ASSIST-EASY'];
 /** plugout's four gauges, then their EX variants (NORMAL / HARD / HAZARD / EASY, the select skin's order). */
 const PLUGOUT_GAUGE_TYPES: readonly GaugeType[] = [
   'GROOVE',
@@ -70,7 +70,7 @@ export function resolveGaugeTypes(ruleset: GaugeSource): readonly GaugeType[] {
     case 'plugout':
       return PLUGOUT_GAUGE_TYPES;
     default:
-      return ____GAUGE_TYPES;
+      return DX_GAUGE_TYPES;
   }
 }
 
@@ -82,11 +82,11 @@ export function isGaugeType(value: unknown): value is GaugeType {
 const GAUGE_TYPE_SET: ReadonlySet<string> = new Set(GAUGE_TYPES);
 
 /** The sources a gauge pick can name: the judge rulesets, whose gauge line-ups differ. */
-type GaugeSource = 'lr2' | 'beatoraja' | '____' | 'plugout';
+type GaugeSource = 'lr2' | 'beatoraja' | 'dx' | 'plugout';
 
-const GAUGE_SOURCES: readonly GaugeSource[] = ['lr2', 'beatoraja', '____', 'plugout'];
+const GAUGE_SOURCES: readonly GaugeSource[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
-/** A gauge of one source, whatever ruleset judges the play: `lr2:HARD`, `beatoraja:EX-HARD`, `____:EASY` (ADR 0019). */
+/** A gauge of one source, whatever ruleset judges the play: `lr2:HARD`, `beatoraja:EX-HARD`, `dx:EASY` (ADR 0019). */
 export type QualifiedGaugeType = `${GaugeSource}:${GaugeType}`;
 
 /**

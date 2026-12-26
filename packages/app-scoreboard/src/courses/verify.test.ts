@@ -103,8 +103,8 @@ describe('a NONSTOP run', () => {
   }
 
   test('is judged under the ruleset of its stitched play', () => {
-    const { log } = nonstopRun([], stage({ kind: 'nonstop' }, { judgeRuleset: '____' }));
-    expect(resolveCoursePlayedRuleset(log)).toBe('____');
+    const { log } = nonstopRun([], stage({ kind: 'nonstop' }, { judgeRuleset: 'dx' }));
+    expect(resolveCoursePlayedRuleset(log)).toBe('dx');
   });
 
   test('checks only the stitched play against the constraints, given up or not', () => {

@@ -1,4 +1,4 @@
-// The gauges each ruleset plays: the default TOTAL, LR2's, beatoraja's and ____'s gauge tables, and the values they
+// The gauges each ruleset plays: the default TOTAL, LR2's, beatoraja's and dx's gauge tables, and the values they
 // derive from TOTAL and the note count. `definitions.ts` picks one of them for a play.
 
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
@@ -81,7 +81,7 @@ export function resolveBeatorajaDefaultTotal(noteCount: number): number {
  * That-Which-Must-Not-Be-Named gauge recovery unit ("a value", percent per PGREAT/GREAT) — https://iidx.org measurement: `260 / n` up to 338
  * notes, `760.5 / (n + 650)` beyond, rounded to the nearest 0.02 %.
  */
-export function resolve____GaugeUnit(noteCount: number): number {
+export function resolveDXGaugeUnit(noteCount: number): number {
   const n = Math.max(1, noteCount);
   const raw = n <= 338 ? 260 / n : 760.5 / (n + 650);
   return Math.round(raw / 0.02 + 1e-9) * 0.02;
@@ -382,8 +382,8 @@ export function resolveBeatorajaGauge(
   };
 }
 
-export function resolve____Gauge(gaugeId: string, noteCount: number): GaugeSpec {
-  const a = resolve____GaugeUnit(noteCount);
+export function resolveDXGauge(gaugeId: string, noteCount: number): GaugeSpec {
+  const a = resolveDXGaugeUnit(noteCount);
   switch (gaugeId) {
     case 'ASSISTED-EASY':
       return {

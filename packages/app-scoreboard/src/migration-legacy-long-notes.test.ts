@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
@@ -13,6 +11,7 @@ import {
   type TestChart,
 } from './test-support/support.ts';
 import { courseBody, courseRun, submitCourse, type CourseOutcome } from './test-support/courses.ts';
+import { runMigration, undoDXModeMigration } from './test-support/migrations.ts';
 import { createApp } from './app.ts';
 import { rebuildCourseBestScores } from './courses/bests.ts';
 import { openDatabase } from './db/client.ts';
@@ -79,9 +78,11 @@ async function rebuildAll(): Promise<void> {
     await rebuildCourseBestScores(db, row.userId, [row.courseFingerprint], clock);
 }
 
+/** Runs the migration on the rows as it finds them, DX Mode's under the earlier id, and the one that renames those. */
 async function migrate(): Promise<void> {
-  const text = await readFile(join(import.meta.dirname, '..', 'migrations', '0028_legacy_long_notes.sql'), 'utf8');
-  for (const statement of text.split('--> statement-breakpoint')) await env.DB.prepare(statement).run();
+  await undoDXModeMigration(env.DB);
+  await runMigration(env.DB, '0028_legacy_long_notes');
+  await runMigration(env.DB, '0029_dx_mode');
 }
 
 /** Both best tables, without the time of the last write. */
@@ -99,23 +100,23 @@ test('an old replay is ranked only under the rulesets that kept its long notes',
   expect(summary(await submit(cookie, longNoteChart(1), 9))).toEqual({
     lr2: [10, 1, undefined],
     beatoraja: [10, 1, undefined],
-    ____: [11, 0, 'legacy-long-notes'],
+    dx: [11, 0, 'legacy-long-notes'],
   });
   expect(summary(await submit(cookie, longNoteChart(2), 9))).toEqual({
     lr2: [10, 0, 'legacy-long-notes'],
     beatoraja: [11, 1, undefined],
-    ____: [11, 1, undefined],
+    dx: [11, 1, undefined],
   });
   expect(summary(await submit(cookie, longNoteChart(4), 9))).toEqual({
     lr2: [10, 0, 'legacy-long-notes'],
     beatoraja: [10, 1, undefined],
-    ____: [11, 0, 'legacy-long-notes'],
+    dx: [11, 0, 'legacy-long-notes'],
   });
   // A replay with today's semantics counts the same judgments everywhere, and is ranked everywhere.
   expect(summary(await submit(cookie, longNoteChart(3), 9, { longNoteSemantics: 1 }))).toEqual({
     lr2: [11, 1, undefined],
     beatoraja: [11, 1, undefined],
-    ____: [11, 1, undefined],
+    dx: [11, 1, undefined],
   });
 });
 
@@ -211,7 +212,7 @@ test('an old course run is stored unranked, and migrated, the same way', async (
   expect(old.results.map(({ ruleset, noteCount, rank, outcome }) => [ruleset, noteCount, rank, outcome])).toEqual([
     ['lr2', 20, 1, undefined],
     ['beatoraja', 20, 1, undefined],
-    ['____', 22, 0, 'legacy-long-notes'],
+    ['dx', 22, 0, 'legacy-long-notes'],
   ]);
   const today = await run([9, 9], { longNoteSemantics: 1 });
   expect(today.results.map(({ noteCount, outcome }) => [noteCount, outcome])).toEqual([

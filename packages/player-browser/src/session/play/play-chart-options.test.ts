@@ -87,14 +87,14 @@ test('chart ALL shuffles across both sides of a DP chart', () => {
 test('chart ALL+ draws the same nanasigroove shuffle under every judge ruleset (#1245)', () => {
   const source =
     '#BPM 120\n#OPTION 774:RANDOM_ALL+\n#00111:01\n#00112:01\n#00113:01\n#00116:01\n#00121:01\n#00125:01\n#00126:01\n';
-  const channelsUnder = (judgeRuleset: 'lr2' | 'beatoraja' | '____') => {
+  const channelsUnder = (judgeRuleset: 'lr2' | 'beatoraja' | 'dx') => {
     const play = new PlaySession({ judgeRuleset, randomSeed1P: '42', random1P: 'OFF', random2P: 'OFF' });
     prepareChart(play, entry(source));
     return play.notes.map((note) => note.channel);
   };
   const lr2 = channelsUnder('lr2');
   expect(channelsUnder('beatoraja')).toEqual(lr2);
-  expect(channelsUnder('____')).toEqual(lr2);
+  expect(channelsUnder('dx')).toEqual(lr2);
   // The draw is the one the browser made before #1245, so a seed keeps its arrangement.
   const values = [0.1, 0.7, 0.3, 0.9, 0.5, 0.2, 0.8, 0.4, 0.6, 0.05, 0.95, 0.15];
   const sequence = () => {

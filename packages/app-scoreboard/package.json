@@ -17,6 +17,8 @@
     "db:migrate:local": "node ../../scripts/cloudflare/d1-migrate.ts SCOREBOARD_D1_PRODUCTION_ID --local --persist-to .cloudflare/state",
     "db:migrate:preview": "node ../../scripts/cloudflare/d1-migrate.ts SCOREBOARD_D1_PREVIEW_ID",
     "db:migrate:production": "node ../../scripts/cloudflare/d1-migrate.ts SCOREBOARD_D1_PRODUCTION_ID",
+    "db:rerun-0029:preview": "node ../../scripts/cloudflare/d1-rerun.ts SCOREBOARD_D1_PREVIEW_ID migrations/0029_dx_mode.sql",
+    "db:rerun-0029:production": "node ../../scripts/cloudflare/d1-rerun.ts SCOREBOARD_D1_PRODUCTION_ID migrations/0029_dx_mode.sql",
     "clean": "rimraf .cloudflare",
     "build:css": "node scripts/build-css.ts",
     "build:icons": "node scripts/build-icons.ts",

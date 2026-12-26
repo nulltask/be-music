@@ -9,7 +9,7 @@ import { fitVideoBGARect, resizeVideoBGARect } from './bga-layout.ts';
  */
 
 import type { ChartPlayVariant } from '@be-music/chart-model';
-import { resolve____RankLabel } from '@be-music/player-engine/ruleset';
+import { resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import { resolveNonstopSongInfoState, type NonstopSongInfo } from '@be-music/player-engine/course';
 import {
   formatJudgeDetail,
@@ -283,7 +283,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     playVariant: resolveLanePlayVariant(ctx.play.chartPlayVariant, ctx.play.footPedalChannel),
     lastJudge: seconds <= ctx.play.lastJudgeUntil && !hidesJudge ? ctx.play.lastJudge : undefined,
     judgeSides,
-    rank: total <= 0 ? undefined : resolve____RankLabel(ctx.play.score.exScore, total),
+    rank: total <= 0 ? undefined : resolveDXRankLabel(ctx.play.score.exScore, total),
     secondPlayer: ctx.play.secondPlayer !== undefined ? secondPlayerRuntime(ctx.play.secondPlayer) : undefined,
     autoplay: ctx.options.autoPlay === true,
     practice: ctx.play.practice === true || ctx.options.practiceRange !== undefined,
@@ -637,6 +637,6 @@ function secondPlayerRuntime(second: NonNullable<PlayfieldRuntime['secondPlayer'
     gaugeLabel: formatGaugeLabel(second.gauge?.type ?? second.playState.gaugeType) ?? 'GROOVE',
     gaugeSurvival: second.gauge?.survival === true,
     ...(second.name !== undefined ? { name: second.name } : {}),
-    ...(total > 0 ? { rank: resolve____RankLabel(second.score.exScore, total) } : {}),
+    ...(total > 0 ? { rank: resolveDXRankLabel(second.score.exScore, total) } : {}),
   };
 }

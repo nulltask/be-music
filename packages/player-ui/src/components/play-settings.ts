@@ -19,7 +19,7 @@ function gaugeLabel(pick: string): string {
   const colon = pick.indexOf(':');
   if (colon < 0) return pick;
   const source = pick.slice(0, colon);
-  return `${pick.slice(colon + 1)} (${source === 'lr2' ? 'LR2' : source === '____' ? '????' : source})`;
+  return `${pick.slice(colon + 1)} (${source === 'lr2' ? 'LR2' : source === 'dx' ? 'DX Mode' : source})`;
 }
 
 export class BeMusicPlaySettingsElement extends DataElement<BeMusicSettingsData> {
@@ -65,7 +65,7 @@ export class BeMusicPlaySettingsElement extends DataElement<BeMusicSettingsData>
       <section class="panel" part="panel">
         <h3>Play settings</h3>
         ${stats([
-          ['Ruleset', r.rulesetLabel === '____' ? '????' : (r.rulesetLabel ?? '—')],
+          ['Ruleset', r.rulesetLabel === 'dx' ? 'DX Mode' : (r.rulesetLabel ?? '—')],
           ['Random 1P / 2P', `${o.random1P} / ${o.random2P}`],
           ['Effective gauge', r.gaugeLabel ?? '—'],
           ['Gauge auto-shift', o.gaugeAutoShift.replaceAll('_', ' ')],

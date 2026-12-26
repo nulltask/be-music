@@ -36,7 +36,7 @@ describe('resolveCourseGaugeId', () => {
     expect(resolveCourseGaugeId('beatoraja', 'expert', 'EASY')).toBe('CLASS');
     expect(resolveCourseGaugeId('beatoraja', 'grade', 'GROOVE')).toBe('CLASS');
     expect(resolveCourseGaugeId('beatoraja', 'grade', 'HARD')).toBe('EXCLASS');
-    expect(resolveCourseGaugeId('____', 'grade', 'DEATH')).toBe('EXHARDCLASS');
+    expect(resolveCourseGaugeId('dx', 'grade', 'DEATH')).toBe('EXHARDCLASS');
   });
 });
 
@@ -89,7 +89,7 @@ describe('resolveCourseGauge', () => {
       },
     );
     // beatoraja's class gauge keeps its Java `float` table under any judge ruleset (#1090).
-    expect(resolveCourseGauge('____', 'EXHARDCLASS', { kind: 'grade', gaugeSet: '5k' }, '7-key-sp', 1).values).toEqual(
+    expect(resolveCourseGauge('dx', 'EXHARDCLASS', { kind: 'grade', gaugeSet: '5k' }, '7-key-sp', 1).values).toEqual(
       [0.01, 0.01, 0, -2.5, -5, -2.5].map(Math.fround),
     );
   });
@@ -212,7 +212,7 @@ describe('resolveRuleset with a course', () => {
 
 test('maps independent EX-HARD into the source course EXHARDCLASS', () => {
   expect(resolveCourseGaugeId('beatoraja', 'expert', 'EX-HARD')).toBe('EXHARDCLASS');
-  expect(resolveCourseGaugeId('____', 'grade', 'EX-HARD')).toBe('EXHARDCLASS');
+  expect(resolveCourseGaugeId('dx', 'grade', 'EX-HARD')).toBe('EXHARDCLASS');
 });
 
 test('course advancement follows the LR2 two-percent boundary and other sources zero boundary', () => {

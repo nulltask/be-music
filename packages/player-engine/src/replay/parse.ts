@@ -68,7 +68,7 @@ export function parseResults(
     if (gauge.failedMidPlay !== undefined) result.gauge.failedMidPlay = gauge.failedMidPlay === true;
     if (gauge.source !== undefined) {
       if (!isRulesetId(gauge.source))
-        throw new ReplayParseError(`${prefix}.${key}.gauge.source: expected lr2, beatoraja or ____`);
+        throw new ReplayParseError(`${prefix}.${key}.gauge.source: expected lr2, beatoraja or dx`);
       result.gauge.source = gauge.source;
     }
     const score = optionalFiniteNumber(record.score, `${prefix}.${key}.score`);

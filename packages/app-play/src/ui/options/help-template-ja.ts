@@ -29,7 +29,7 @@ export const OPTIONS_HELP_JA = html`
       <dl class="help-menu-items">
         <dt>Judgment windows</dt>
         <dd>
-          LR2、beatoraja、????、plugout
+          LR2、beatoraja、DX Mode、plugout
           から選びます。判定幅、ゲージの既定のルール、選曲画面に表示する自己ベストが変わります。
         </dd>
         <dt>Record kept</dt>
@@ -50,8 +50,8 @@ export const OPTIONS_HELP_JA = html`
         <dd>
           1P 側のレーンのオプション (1
           人プレイではこちらだけ)。どのオプションもどのルールでも選べ、その出典のアルゴリズムで動きます。出典ごとにまとめ、ルール自身の出典を先頭に並べます。S-RANDOM
-          と CONVERGE は出典ごとに中身が違うため、LR2 と ???? で共通の S-RANDOM (LR2 / ????) と S-RANDOM (beatoraja)
-          のように出典ごとに 1 つずつ並びます。RANDOM はどの出典でも同じなので 1 つだけです。
+          と CONVERGE は出典ごとに中身が違うため、LR2 と DX Mode で共通の S-RANDOM (LR2 / DX Mode) と S-RANDOM
+          (beatoraja) のように出典ごとに 1 つずつ並びます。RANDOM はどの出典でも同じなので 1 つだけです。
         </dd>
         <dt>Random 2P</dt>
         <dd>DP や 2 人プレイでの 2P 側のレーンのオプション。Random 1P と同じ一覧から選びます。</dd>
@@ -125,7 +125,7 @@ export const OPTIONS_HELP_JA = html`
         <dd>REMOVE は地雷を取り除き、ADD RANDOM、ADD NEAR、ADD ALL は地雷を加えます。</dd>
         <dt>ANY KEY (PC)</dt>
         <dd>
-          <em class="help-menu-when">Judgment windows → ???? のときに表示。</em> PC
+          <em class="help-menu-when">Judgment windows → DX Mode のときに表示。</em> PC
           版のアシストです。どのキーでも、判定範囲内でいちばん近いノーツをレーンを問わず取ります。同時押しは押した数だけ取り、ロングノーツは先頭を取ったキーを離すまで押したままになります。記録は残りません。
         </dd>
         <dt>Play side (SP)</dt>
@@ -157,22 +157,22 @@ export const OPTIONS_HELP_JA = html`
         <dt>Battle</dt>
         <dd>
           バトルと変換のモード。出典ごとにまとめ、どのルールでも選べます。BATTLE (LR2) は 2
-          人プレイで、各プレイヤーはルールで判定します (???? では 2P PLAY)。BATTLE (beatoraja) と BATTLE (????) は 1
-          人で両側を遊びます。COUPLE は LR2 のルールだけです。
+          人プレイで、各プレイヤーはルールで判定します (DX Mode では 2P PLAY)。BATTLE (beatoraja) と BATTLE (DX Mode) は
+          1 人で両側を遊びます。COUPLE は LR2 のルールだけです。
         </dd>
         <dt>Gauge 2P</dt>
         <dd>
-          <em class="help-menu-when">2 人プレイ (Battle が BATTLE (LR2)、COUPLE、2P PLAY (????)) のときに表示。</em>
+          <em class="help-menu-when">2 人プレイ (Battle が BATTLE (LR2)、COUPLE、2P PLAY (DX Mode)) のときに表示。</em>
           2 人目のゲージ。
         </dd>
         <dt>M-RAN 1P</dt>
         <dd>
-          <em class="help-menu-when">2 人プレイ (Battle が BATTLE (LR2)、COUPLE、2P PLAY (????)) のときに表示。</em>
+          <em class="help-menu-when">2 人プレイ (Battle が BATTLE (LR2)、COUPLE、2P PLAY (DX Mode)) のときに表示。</em>
           RANDOM 系のオプションのあと、1P のプレイヤーの側を左右反転します。
         </dd>
         <dt>M-RAN 2P</dt>
         <dd>
-          <em class="help-menu-when">2 人プレイ (Battle が BATTLE (LR2)、COUPLE、2P PLAY (????)) のときに表示。</em>
+          <em class="help-menu-when">2 人プレイ (Battle が BATTLE (LR2)、COUPLE、2P PLAY (DX Mode)) のときに表示。</em>
           RANDOM 系のオプションのあと、2P のプレイヤーの側を左右反転します。
         </dd>
         <dt>D-BATTLE scratch (LR2)</dt>
@@ -257,14 +257,14 @@ export const OPTIONS_HELP_JA = html`
         <dd><em class="help-menu-when">PRACTICE がオンのときに表示。</em> 練習を始めるときのゲージの値。</dd>
         <dt>JUDGERANK (0 = chart)</dt>
         <dd>
-          <em class="help-menu-when">PRACTICE がオンのときに表示 (???? のルールでは表示しません)。</em>
+          <em class="help-menu-when">PRACTICE がオンのときに表示 (DX Mode のルールでは表示しません)。</em>
           練習で使う判定ランク。0 なら譜面の値。LR2 のルールでは LR2 の #RANK の表で読みます (25・50・75・100 が VERY
           HARD〜EASY)。
         </dd>
         <dt>TOTAL (0 = chart)</dt>
         <dd>
-          <em class="help-menu-when">PRACTICE がオンのときに表示 (???? のルールでは表示しません)。</em> 練習で使う TOTAL
-          (ゲージの増え方)。0 なら譜面の値。
+          <em class="help-menu-when">PRACTICE がオンのときに表示 (DX Mode のルールでは表示しません)。</em> 練習で使う
+          TOTAL (ゲージの増え方)。0 なら譜面の値。
         </dd>
         <dt>EXTRA depth (beatoraja)</dt>
         <dd>beatoraja の EXTRA。1 行あたり何個の BGM のキー音をノーツにするか。0 でオフ。</dd>

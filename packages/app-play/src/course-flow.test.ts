@@ -175,7 +175,7 @@ describe('resolveCourseBestRecordUpdate', () => {
   });
 
   test('keeps nothing for a run whose stages were judged under different rulesets', () => {
-    const mixed = courseLog({ judgeRuleset: 'lr2' }, { judgeRuleset: '____' });
+    const mixed = courseLog({ judgeRuleset: 'lr2' }, { judgeRuleset: 'dx' });
     expect(resolveCourseBestRecordUpdate(mixed, RESULT, 'course:k')).toBeUndefined();
   });
 
@@ -220,7 +220,7 @@ describe('resolveCourseDanRankUpdate', () => {
       ),
     ).toBeUndefined();
     expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({ mode: 'auto' }), RESULT)).toBeUndefined();
-    expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({}, { judgeRuleset: '____' }), RESULT)).toBeUndefined();
+    expect(resolveCourseDanRankUpdate(graded('七段'), courseLog({}, { judgeRuleset: 'dx' }), RESULT)).toBeUndefined();
   });
 
   test('certifies nothing when the key mode is unknown', () => {

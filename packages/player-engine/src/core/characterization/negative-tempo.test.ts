@@ -237,7 +237,7 @@ test('AUTO freezes at a negative BPM selected on the decision tick', async () =>
 });
 
 // The tail is at the reversal itself, a frame before the reversal takes effect: like a note there, it is frozen.
-test.each(['lr2', 'beatoraja', '____'] as const)(
+test.each(['lr2', 'beatoraja', 'dx'] as const)(
   'a long note held to the reversal stays open until its release under %s',
   async (judgeRuleset) => {
     const chart = parseChart('#BPM 240\n#BPM01 -120\n#LNTYPE 1\n#00151:01\n#00351:01\n#00308:01', 'bms');

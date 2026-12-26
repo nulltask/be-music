@@ -809,10 +809,10 @@ export class OptionsDialog {
       this.quickHsFixController.unavailable = this.guiState.classicHiSpeed || normal || floating;
     if (this.classicSpeedController)
       this.classicSpeedController.unavailable = !this.guiState.classicHiSpeed || floating;
-    if (this.anyKeyController) this.anyKeyController.hidden = this.guiState.judgeRuleset !== '____';
+    if (this.anyKeyController) this.anyKeyController.hidden = this.guiState.judgeRuleset !== 'dx';
     const ruleset = this.guiState.judgeRuleset;
     const beatoraja = ruleset === 'beatoraja';
-    // BATTLE names LR2's two-player play and the beatoraja / ???? one-player copy, so each carries its source
+    // BATTLE names LR2's two-player play and the beatoraja / DX Mode one-player copy, so each carries its source
     // (ADR 0019); the choices are grouped by source, the judge ruleset's own first.
     const battleChoices = battleModeItems(ruleset);
     const battleMode = this.keepChoice(
