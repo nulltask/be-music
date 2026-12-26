@@ -572,8 +572,8 @@ export async function loadChartCollectionFromFiles(
       genre: chart.metadata.genre,
       playLevel: chart.metadata.playLevel,
       bpm: chart.metadata.bpm,
-      // The notes the engine scores: a FREE ZONE counts once without the scratch notes inside it, and mines /
-      // invisible objects are not notes at all. A long note counts once.
+      // The notes the engine scores: a FREE ZONE of `17` / `27` is drawn only, a judged zone (KaleidBeat's) counts
+      // once without the scratch notes inside it, and mines / invisible objects are not notes. A long note counts once.
       totalNotes: scored.notes,
       chart,
     };
