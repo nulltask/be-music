@@ -5,6 +5,7 @@ import {
   TIMER_STARTINPUT,
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
+import { resolveBeatorajaResultNumber } from '@be-music/skin-beatoraja/scene';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveResultPresentation, type PlayResult } from '@be-music/player-scene-model';
@@ -193,6 +194,16 @@ describe('readBeatorajaResult', () => {
     expect(reading.ops).toContain(BEATORAJA_OP.RESULT_FAIL);
     expect(reading.bpmCurve.length).toBeGreaterThan(0);
     expect(reading.timings).toEqual([{ deltaMs: -12, kind: 'PERFECT' }]);
+  });
+
+  it("feeds the skin's SCORE, MAX COMBO and MISS COUNT (71, 75, 76) from the run, a course run's BP from its own", () => {
+    const score = { ...RESULT.score, perfect: 4, bad: 1, poor: 2, emptyPoor: 1, exScore: 8, score: 8 };
+    const numbersOf = (result: PlayResult) =>
+      [71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, readBeatorajaResult(result, undefined, SKIN).input));
+    // The 3 notes the failed play never judged count in its BP.
+    expect(numbersOf({ ...RESULT, score, maxCombo: 4 })).toEqual([8, 4, 7]);
+    const courseRun = { stagesPlayed: 1, missCount: 27 };
+    expect(numbersOf({ ...RESULT, score, maxCombo: 4, run: 'course', courseRun })).toEqual([8, 4, 27]);
   });
 
   it('plots the BPM the play ran at: flat after scroll REMOVE, else the changes the chart writes', () => {

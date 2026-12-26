@@ -327,8 +327,13 @@ Be-Music differs from beatoraja in these points:
 - The rates are beatoraja's `ScoreDataProperty`: 102 / 103 the EX score over the notes judged so far during a play (100 %
   before the first), 115 / 116 over every note; a result reads both over every note. Each is truncated to hundredths.
 - Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The early / late rows (421 / 422) read the `MISS` entry, else POOR's; the play bridge passes an empty `MISS` entry, so those rows read 0 during a play.
-- A result reads its max combo as the combo (104) too, and 75 as 0 (LR2's best-record max combo); the play reads the
-  max combo on 75.
+- A result reads its max combo as the combo (104) too.
+- On a result, numbers 71, 75 and 76 (and their copies 171, 174 and 177) are the finished run's EX score, max combo and
+  BP, as beatoraja's `createScoreProperty`, `createMaxComboProperty` and `createMissCountProperty` read
+  `AbstractResult.getNewScore()`; on LR2 they are the best record's. The BP is `ScoreData.getMinbp()`: BAD, POOR and
+  empty POOR (beatoraja's MISS), plus the notes a run that ended early never judged (`BMSPlayer.createScoreData`). It is
+  the BP the run's best record keeps, and a course result's also counts the stages the run never reached
+  (`courseRun.missCount`). A play reads its max combo on 75, and 0 on 71 and 76.
 - During a play, the 1P rank ops (200-207) and their "now" copies (340-347) rank the EX score over the notes judged so
   far, which is 100 % before the first note, so a play starts on AAA, as beatoraja's `createNowRank` reads
   `ScoreDataProperty.nowrate`; a chart without notes lights none (#430).
@@ -367,7 +372,11 @@ Be-Music differs from beatoraja in these points:
 
 - The best record and the target do not reach the mapping yet: numbers 150-158 (the pacemaker scores, the differences
   from them, the rates over them and beatoraja's `NUMBER_DIFF_NEXTRANK`, the distance to the next rank on 27ths), the best record's
-  numbers (71-89) and the best and target rank ops read 0 or nothing.
+  numbers (71-89, except 75 on a play and 71, 75 and 76 on a result) and the best and target rank ops read 0 or nothing.
+- The record from before the run does not reach a result, so the numbers a result compares the run with always read as
+  beatoraja's do without a stored record, even when the player has one: the record's EX score (150, 170) is 0, the
+  difference from it (152, 172) is the run's whole EX score, and the record's max combo and BP (173, 176) and the
+  differences from them (175, 178) draw nothing.
 
 ## Browser player wiring
 
