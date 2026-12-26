@@ -1143,6 +1143,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.resolveGaugeClearPercent('beatoraja', 'NORMAL', '7K');
     },
   });
+  define('player-engine.ruleset.resolveGaugeBorders', {
+    run() {
+      rulesetAPI.resolveGaugeBorders('beatoraja', '9');
+    },
+  });
   define('player-engine.ruleset.isQualifiedOptionName', {
     run() {
       rulesetAPI.isQualifiedOptionName('S-RANDOM');
