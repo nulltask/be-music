@@ -156,7 +156,8 @@ export function resolveBeatorajaCoverOps(cover: LaneCoverState | undefined, chan
 /**
  * The FAST / SLOW op of a judge plate for a timed judgment (`_1p_early` 1242 / `_1p_late` 1243, 1262 / 1263 for 2P,
  * 1362 / 1363 for POPN 9 KEY's third plate): early below 0 ms, late above. `undefined` on time: less than 1 ms off, as
- * beatoraja compares whole milliseconds (`JudgeManager` L690).
+ * beatoraja compares whole milliseconds (`JudgeManager` L690). A PERFECT lights neither op, whatever its offset:
+ * `resolveBeatorajaJudgeEffect` leaves it out.
  */
 export function beatorajaFastSlowOp(plate: BeatorajaSide, deltaMs: number): number | undefined {
   if (Math.trunc(deltaMs) === 0) return undefined;

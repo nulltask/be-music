@@ -95,16 +95,47 @@ describe('resolveBeatorajaJudgeEffect', () => {
   const key2 = { side: 1, plate: 1, lane: 2 } as const;
 
   it('lights the judgment and FAST op and starts the judge, combo, bomb and gauge timers on a clean hit', () => {
-    expect(resolveBeatorajaJudgeEffect({ judge: 'PERFECT', combo: 10, deltaMs: -4 }, key2, 100)).toEqual({
-      judgeOp: BEATORAJA_OP.P1_JUDGE_PERFECT,
-      timing: { deltaMs: -4, fastSlowOp: BEATORAJA_OP.P1_JUDGE_EARLY },
+    expect(resolveBeatorajaJudgeEffect({ judge: 'GREAT', combo: 10, deltaMs: -24 }, key2, 100)).toEqual({
+      judgeOp: BEATORAJA_OP.P1_JUDGE_GREAT,
+      timing: { deltaMs: -24, fastSlowOp: BEATORAJA_OP.P1_JUDGE_EARLY },
       timers: {
         start: [TIMER_JUDGE_1P, TIMER_COMBO_1P, bombTimerId(1, 2), TIMER_GAUGE_INCREASE_1P],
         startOnce: [],
         stop: [],
       },
-      laneJudge: 1,
+      laneJudge: 2,
     });
+  });
+
+  it('lights neither FAST nor SLOW on a PERFECT, but keeps its offset for the timing number', () => {
+    for (const plate of [1, 2, 3] as const) {
+      const placement = { side: plate === 2 ? 2 : 1, plate, lane: 2 } as const;
+      const timing = (deltaMs?: number) =>
+        resolveBeatorajaJudgeEffect(
+          { judge: 'PERFECT', combo: 10, ...(deltaMs !== undefined ? { deltaMs } : {}) },
+          placement,
+          100,
+        ).timing;
+      expect(timing(-14)).toEqual({ deltaMs: -14 });
+      expect(timing(14)).toEqual({ deltaMs: 14 });
+      // AUTO PLAY's PERFECT has no timing of its own; beatoraja judges it 0 ms off.
+      expect(timing()).toEqual({ deltaMs: 0 });
+    }
+  });
+
+  it("shows an empty POOR with MISS's op and a missed POOR with POOR's, on every plate", () => {
+    const judgeOp = (plate: 1 | 2 | 3, emptyPoor: boolean) =>
+      resolveBeatorajaJudgeEffect(
+        { judge: 'POOR', combo: 0, ...(emptyPoor ? { emptyPoor, emptyPoorDeltaMs: -300 } : { deltaMs: 200 }) },
+        { side: plate === 2 ? 2 : 1, plate, lane: 2 },
+        100,
+      ).judgeOp;
+    expect(judgeOp(1, true)).toBe(BEATORAJA_OP.P1_JUDGE_MISS);
+    expect(judgeOp(1, false)).toBe(BEATORAJA_OP.P1_JUDGE_POOR);
+    expect(judgeOp(2, true)).toBe(BEATORAJA_OP.P2_JUDGE_MISS);
+    expect(judgeOp(2, false)).toBe(BEATORAJA_OP.P2_JUDGE_POOR);
+    expect(judgeOp(3, true)).toBe(BEATORAJA_OP.P3_JUDGE_MISS);
+    expect(judgeOp(3, false)).toBe(BEATORAJA_OP.P3_JUDGE_POOR);
   });
 
   it("leaves the bomb timer out under a chart's DARK2", () => {
@@ -172,16 +203,15 @@ describe('resolveBeatorajaJudgeEffect', () => {
 
   it("uses POPN 9 KEY's third plate and the 1P side for its lanes", () => {
     const effect = resolveBeatorajaJudgeEffect(
-      { judge: 'PERFECT', combo: 5, deltaMs: 1 },
+      { judge: 'GREAT', combo: 5, deltaMs: 21 },
       { side: 1, plate: 3, lane: 8 },
       50,
     );
-    expect(effect.judgeOp).toBe(BEATORAJA_OP.P3_JUDGE_PERFECT);
-    expect(effect.timing).toEqual({ deltaMs: 1, fastSlowOp: BEATORAJA_OP.P3_JUDGE_LATE });
+    expect(effect.judgeOp).toBe(BEATORAJA_OP.P3_JUDGE_GREAT);
+    expect(effect.timing).toEqual({ deltaMs: 21, fastSlowOp: BEATORAJA_OP.P3_JUDGE_LATE });
     expect(effect.timers.start).toEqual([TIMER_JUDGE_3P, TIMER_COMBO_3P, bombTimerId(1, 8), TIMER_GAUGE_INCREASE_1P]);
-    // The third plate has no BAD op.
     expect(resolveBeatorajaJudgeEffect({ judge: 'BAD', combo: 0 }, { side: 1, plate: 3, lane: 8 }, 50).judgeOp).toBe(
-      undefined,
+      BEATORAJA_OP.P3_JUDGE_BAD,
     );
   });
 

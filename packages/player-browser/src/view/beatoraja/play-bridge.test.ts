@@ -519,6 +519,22 @@ describe('BeatorajaPlayBridge — lane events', () => {
     expect(harness.bridge.getTimerStart(keyOnTimerId(2, 9)!)).toBeUndefined();
   });
 
+  it("shows a break on POPN 9 KEY's third plate as its own, and none of it on the first plate", () => {
+    const harness = createHarness({ chartPlayVariant: '9' });
+    harness.judge({ judge: 'BAD', combo: 0, channel: '11' });
+    harness.judge({ judge: 'POOR', combo: 0, channel: '25', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    const { P1_JUDGE_BAD, P1_JUDGE_MISS, P3_JUDGE_BAD, P3_JUDGE_POOR, P3_JUDGE_MISS } = BEATORAJA_OP;
+    const lit = () =>
+      [P1_JUDGE_BAD, P1_JUDGE_MISS, P3_JUDGE_BAD, P3_JUDGE_POOR, P3_JUDGE_MISS].filter((op) =>
+        harness.bridge.hasOp(op),
+      );
+    expect(lit()).toEqual([P1_JUDGE_BAD, P3_JUDGE_MISS]);
+    harness.judge({ judge: 'POOR', combo: 0, channel: '25', deltaMs: 200 });
+    expect(lit()).toEqual([P1_JUDGE_BAD, P3_JUDGE_POOR]);
+    harness.judge({ judge: 'BAD', combo: 0, channel: '25', deltaMs: 100 });
+    expect(lit()).toEqual([P1_JUDGE_BAD, P3_JUDGE_BAD]);
+  });
+
   it('9K judgments dispatch per judge plate (PMS-STD lane groups → plate 1/2/3)', () => {
     // Upstream `JudgeManager.notifyJudge`: `judgeindex = lane / (lanes / plates)`; POPN-9's lane bombs stay on 1P.
     const harness = createHarness({ chartPlayVariant: '9' });
@@ -789,7 +805,8 @@ describe('BeatorajaPlayBridge — judgments', () => {
     harness.judge({ judge: 'GREAT', combo: 4, channel: '13' });
     harness.advance(50);
     harness.judge({ judge: 'POOR', combo: 4, channel: '23', emptyPoor: true, emptyPoorDeltaMs: -300 });
-    expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_POOR)).toBe(true);
+    expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_MISS)).toBe(true);
+    expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_POOR)).toBe(false);
     expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_GREAT)).toBe(true);
     expect(harness.bridge.getTimerStart(judgeTimerId(2))).toBe(150);
     expect(harness.bridge.getTimerStart(judgeTimerId(1))).toBe(100);
@@ -1114,7 +1131,7 @@ describe('BeatorajaPlayBridge — FAST / SLOW gate ops (1242 / 1243)', () => {
     const harness = createHarness();
     expect(harness.update().activeOps.has(1242)).toBe(false);
     expect(harness.update().activeOps.has(1243)).toBe(false);
-    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -8 });
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: -28 });
     expect(harness.update().activeOps.has(1242)).toBe(true);
     expect(harness.update().activeOps.has(1243)).toBe(false);
     harness.judge({ judge: 'GREAT', combo: 2, channel: '11', deltaMs: 22 });
@@ -1122,18 +1139,24 @@ describe('BeatorajaPlayBridge — FAST / SLOW gate ops (1242 / 1243)', () => {
     expect(harness.update().activeOps.has(1243)).toBe(true);
   });
 
-  it('clears both EARLY and LATE on a perfect-on-time hit (deltaMs === 0)', () => {
-    const harness = createHarness();
-    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
-    expect(harness.update().activeOps.has(1243)).toBe(true);
-    harness.judge({ judge: 'PERFECT', combo: 2, channel: '11', deltaMs: 0 });
-    expect(harness.update().activeOps.has(1242)).toBe(false);
-    expect(harness.update().activeOps.has(1243)).toBe(false);
+  it('clears both EARLY and LATE on a PERFECT, early, late, on time or by AUTO PLAY, and shows its offset', () => {
+    for (const [deltaMs, number] of [
+      [-8, 8],
+      [8, -8],
+      [0, 0],
+      [undefined, 0],
+    ] as const) {
+      const harness = createHarness();
+      harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+      expect(timingOf(harness)).toEqual([false, true, -22]);
+      harness.judge({ judge: 'PERFECT', combo: 2, channel: '11', ...(deltaMs !== undefined ? { deltaMs } : {}) });
+      expect(timingOf(harness)).toEqual([false, false, number]);
+    }
   });
 
-  it('preserves the prior gate when a publish has no deltaMs (READY / AUTO PLAY / mine BAD)', () => {
+  it('preserves the prior gate when a publish other than a PERFECT has no deltaMs (READY / mine BAD)', () => {
     const harness = createHarness();
-    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -8 });
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: -28 });
     expect(harness.update().activeOps.has(1242)).toBe(true);
     harness.judge({ judge: 'BAD', combo: 0, channel: '11' });
     expect(harness.update().activeOps.has(1242)).toBe(true);

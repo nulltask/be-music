@@ -70,11 +70,9 @@ export function normalizeBeatorajaJudges(input: unknown): BeatorajaJudgeElement[
  * Per-judge op codes per side (1P / 2P / 3P), in PG → MS order. From prop.lua's `_*p_*` block.
  *
  * Side 3 is the POPN-9 third judge plate (`play9.json` `id: 2012`, `index: 2`). Upstream only
- * defines PERFECT / GREAT / GOOD ops for the 3P plate (`SkinProperty.java:830-834`); BAD / POOR /
- * MISS aren't routed per-plate (combo-breaks are treated globally on the 1P bank), so those
- * slots fall back to the 1P ops — the 1P gate would activate when a combo-break verdict hits
- * any plate, but the plate's `timer = 247` only re-fires when plate 3 itself was judged, so the
- * fallback image only paints during plate 3's recent-verdict window.
+ * defines PERFECT / GREAT / GOOD ops for the 3P plate (`SkinProperty.java:844-848`), but its
+ * `SkinJudge.prepare()` picks `judge[judgenow]` from the plate's own latest judgment without any
+ * op, so BAD / POOR / MISS use the synthetic `BEATORAJA_OP.P3_JUDGE_*` ops, inline as below.
  */
 const SIDE_JUDGE_OPS: Record<1 | 2 | 3, ReadonlyArray<number>> = {
   1: [
@@ -97,9 +95,9 @@ const SIDE_JUDGE_OPS: Record<1 | 2 | 3, ReadonlyArray<number>> = {
     361, // _3p_perfect
     362, // _3p_great
     363, // _3p_good
-    244, // BAD / POOR / MISS fall back to the 1P ops (upstream has no `_3p_bad/poor/miss`).
-    245,
-    246,
+    90103, // Synthetic: upstream has no `_3p_bad/poor/miss`.
+    90104,
+    90105,
   ],
 };
 
