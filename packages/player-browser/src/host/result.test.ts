@@ -199,6 +199,21 @@ describe('resolveLR2ResultTiming', () => {
       endMs: 2000,
     });
   });
+
+  it("shows the record update at once on a skin of beatoraja's dialect that has no step for it", () => {
+    const timingOf = (startInputRank: number, informationType: number) =>
+      resolveLR2ResultTiming({
+        timing: { startInput: 500, startInputRank, startInputUpdate: 500, fadeOut: 400 },
+        gaugeCharts: [],
+        dialect: 'beatoraja',
+        informationType,
+      });
+    const timing = { inputDelayMs: 500, fadeOutMs: 400, graphs: { startMs: 0, endMs: 0 } };
+    // beatoraja reads the second column as a yes or no, and leaves the third.
+    expect(timingOf(500, 7)).toEqual({ ...timing, showsUpdateWithGraphs: false });
+    expect(timingOf(0, 7)).toEqual({ ...timing, showsUpdateWithGraphs: true });
+    expect(timingOf(500, 15)).toEqual({ ...timing, showsUpdateWithGraphs: true });
+  });
 });
 
 describe('createResultScene with an LR2 kit', () => {

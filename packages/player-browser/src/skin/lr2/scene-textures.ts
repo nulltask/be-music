@@ -184,6 +184,11 @@ export function collectSceneSkinTexturePaths(skin: LR2Skin): Set<string> {
   return collectTexturePaths(listSceneSources(skin));
 }
 
+/** The image files a result skin draws: beatoraja's shows the final gauge too. */
+export function collectResultSkinTexturePaths(skin: LR2Skin): Set<string> {
+  return collectTexturePaths([...listSceneSources(skin), ...(skin.dialect === 'beatoraja' ? skin.grooveGauges : [])]);
+}
+
 /** The image files a play skin draws. */
 export function collectPlaySkinTexturePaths(skin: LR2Skin): Set<string> {
   return collectTexturePaths([

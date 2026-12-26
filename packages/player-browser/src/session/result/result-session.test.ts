@@ -190,6 +190,16 @@ describe('ResultSession', () => {
     expect(on.continue).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the record update with the graphs where the skin has no step for it', () => {
+    const { session, on } = createSession({
+      timing: { inputDelayMs: 300, graphs: { startMs: 0, endMs: 0 }, showsUpdateWithGraphs: true },
+    });
+    session.enter(1000);
+    expect(session.frame(1016)).toMatchObject({ graphShownAtMs: 1000, updateShownAtMs: 1000 });
+    session.handleKey(key('Enter', 1300));
+    expect(on.continue).toHaveBeenCalledTimes(1);
+  });
+
   it('skips graphs the skin times with a press once input is open', () => {
     const { session } = createSession({ timing: { inputDelayMs: 300, graphs: { startMs: 500, endMs: 2000 } } });
     session.enter(0);
