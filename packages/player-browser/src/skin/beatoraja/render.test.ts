@@ -17,6 +17,7 @@ import {
   createCroppedBeatorajaTexture,
   destinationToSpriteProps,
   flipRectToPixi,
+  timerStartFromLuaFunction,
 } from './render.ts';
 
 // Use a 1000-tall canvas so Y-flipped values are easy to eyeball: a `dst.y = 0, h = 50` rect
@@ -243,10 +244,28 @@ describe('destinationToSpriteProps', () => {
     }
   });
 
+  it('takes any value of a Lua timer but the one for "off" as its start', () => {
+    const startOf = (body: string): number | undefined => {
+      const timer = luaFunction(`function() ${body} end`);
+      const start = timerStartFromLuaFunction(timer, ctx());
+      timer.dispose();
+      return start;
+    };
+    // A start before the scene's own is one too, and what is no number counts as 0 (`LuaValue.tolong`).
+    expect(startOf('return -250000')).toBe(-250);
+    expect(startOf('return "500000"')).toBe(500);
+    expect(startOf('return nil')).toBe(0);
+    expect(startOf('return 0 / 0')).toBe(0);
+    expect(startOf('return require("main_state").timer_off_value')).toBeUndefined();
+    expect(startOf('return -math.huge')).toBeUndefined();
+    expect(startOf('error("x")')).toBeUndefined();
+  });
+
   it('respects negated op codes', () => {
-    const g = groupOf({ op: [-905] });
-    expect(destinationToSpriteProps(g, ctx({ activeOps: new Set() }), TEST_CANVAS_HEIGHT).visible).toBe(true);
-    expect(destinationToSpriteProps(g, ctx({ activeOps: new Set([905]) }), TEST_CANVAS_HEIGHT).visible).toBe(false);
+    for (const g of [groupOf({ op: [-905] }), groupOf({ draw: -905 })]) {
+      expect(destinationToSpriteProps(g, ctx({ activeOps: new Set() }), TEST_CANVAS_HEIGHT).visible).toBe(true);
+      expect(destinationToSpriteProps(g, ctx({ activeOps: new Set([905]) }), TEST_CANVAS_HEIGHT).visible).toBe(false);
+    }
   });
 
   it('packs RGB tint as 0xRRGGBB', () => {

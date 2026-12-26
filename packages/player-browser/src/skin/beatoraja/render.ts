@@ -17,6 +17,7 @@ import { clamp } from '@be-music/shared-utils/core';
 import { Texture, type BLEND_MODES } from 'pixi.js';
 import {
   applyBeatorajaOffsetAlpha,
+  BEATORAJA_LUA_TIMER_OFF_VALUE,
   beatorajaOffsetShift,
   combineBeatorajaOffsets,
   evaluateBeatorajaLuaBoolean,
@@ -26,6 +27,7 @@ import {
   ZERO_BEATORAJA_OFFSET,
   type BeatorajaDestinationGroup,
   type BeatorajaDestinationKeyframe,
+  type BeatorajaLuaFunctionValue,
   type BeatorajaLuaInput,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaSkinOffsetValue,
@@ -207,7 +209,7 @@ function resolveRegion(
   if (group.draw !== undefined) {
     const visible =
       typeof group.draw === 'number'
-        ? context.activeOps.has(group.draw)
+        ? isElementVisible([group.draw], context.activeOps)
         : evaluateBeatorajaLuaBoolean(group.draw, context.lua);
     if (!visible) return undefined;
   }
@@ -336,13 +338,17 @@ function resolveClip(region: BeatorajaRegion, canvasHeight: number): BeatorajaSp
   return { x: clip.x + region.shift.x, y: canvasHeight - (clip.y + region.shift.y) - height, width, height };
 }
 
-function timerStartFromLuaFunction(
-  timerFunction: NonNullable<BeatorajaDestinationGroup['timerFunction']>,
+/**
+ * When a timer computed in Lua started, in ms, or `undefined` while it is off: beatoraja's `Long.MIN_VALUE`, which a
+ * function that fails gives too. Any other value is a start, one before the scene's own included.
+ */
+export function timerStartFromLuaFunction(
+  timerFunction: BeatorajaLuaFunctionValue,
   context: BeatorajaRenderContext,
 ): number | undefined {
   const value = evaluateBeatorajaLuaNumber(timerFunction, context.lua);
-  if (value === undefined || value < 0) return undefined;
-  return value / 1000;
+  if (value === undefined || value <= BEATORAJA_LUA_TIMER_OFF_VALUE) return undefined;
+  return Number.isNaN(value) ? 0 : value / 1000;
 }
 
 /**

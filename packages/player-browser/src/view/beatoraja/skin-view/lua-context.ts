@@ -178,7 +178,8 @@ export class BeatorajaSkinLuaContext {
     luaContext: BeatorajaLuaRuntimeContext,
   ): number | undefined {
     if (typeof property === 'number') return this.resolveNumberValue(property);
-    const value = evaluateBeatorajaLuaNumber(property, luaContext) ?? 0;
+    // `| 0` is Java's cast to an `int`: it drops the fraction and reads NaN as 0.
+    const value = (evaluateBeatorajaLuaNumber(property, luaContext) ?? 0) | 0;
     return value === BEATORAJA_LUA_NUMBER_UNSET || value === INTEGER_MAX ? undefined : value;
   }
 
@@ -187,7 +188,10 @@ export class BeatorajaSkinLuaContext {
     return evaluateBeatorajaLuaString(property, luaContext) ?? '';
   }
 
-  /** A float property's value: one by its id ({@link resolveFloat}), or what the Lua function returns (0 when it fails). */
+  /**
+   * A float property's value: one by its id ({@link resolveFloat}), or what the Lua function returns (0 when it fails).
+   * That may be NaN, a rate without anything to count (`0 / 0`), which a number and a graph leave out.
+   */
   resolveFloatProperty(
     property: BeatorajaFloatPropertyRef,
     luaContext: BeatorajaLuaRuntimeContext,

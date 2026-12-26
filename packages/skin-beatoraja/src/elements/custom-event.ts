@@ -8,6 +8,7 @@
 
 import {
   evaluateBeatorajaLuaBoolean,
+  BEATORAJA_LUA_TIMER_OFF_VALUE,
   evaluateBeatorajaLuaNumber,
   isBeatorajaLuaFunctionValue,
   type BeatorajaLuaFunctionValue,
@@ -168,7 +169,11 @@ export function evaluateBeatorajaCustomTimers(
 ): void {
   for (const [index, { id, timer }] of timers.entries()) {
     if (timer === undefined) continue;
-    const value = typeof timer === 'number' ? context?.timer?.(timer) : evaluateBeatorajaLuaNumber(timer, context);
+    // A function that fails turns its timer off (`SkinLuaAccessor.loadTimerProperty`).
+    const value =
+      typeof timer === 'number'
+        ? context?.timer?.(timer)
+        : (evaluateBeatorajaLuaNumber(timer, context) ?? BEATORAJA_LUA_TIMER_OFF_VALUE);
     if (value === undefined || state[index] === value) continue;
     state[index] = value;
     setTimer(id, value);
