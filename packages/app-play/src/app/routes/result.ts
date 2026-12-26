@@ -324,10 +324,10 @@ export class ResultRoute {
    * course stage on the beatoraja play screen), a NONSTOP run's (`run: 'nonstop'`, R stitching it again through
    * `options.nonstopRetry`) or, with `options.course.result`, a course run's, on the theme's result skin (its
    * course-result skin for a course run). `options.playChart` is the chart its graphs plot when it is not the last
-   * beatoraja play's (`lastBeatorajaChart`): a NONSTOP run's stitched chart. Returns `true` when the screen actually
-   * mounted, or a newer navigation took the stage first — `false` falls through to the no-result fast-path (no result
-   * skin in the bundle, or skin load failed). The play behind it goes once the screen shows, its last samples ringing
-   * out.
+   * beatoraja play's (`lastBeatorajaChart`): a NONSTOP run's stitched chart, a course run's last stage. Returns `true`
+   * when the screen actually mounted, or a newer navigation took the stage first — `false` falls through to the
+   * no-result fast-path (no result skin in the bundle, or skin load failed). The play behind it goes once the screen
+   * shows, its last samples ringing out.
    */
   public async showBeatorajaResult(
     data: PlayResult,
@@ -356,10 +356,10 @@ export class ResultRoute {
       course !== undefined && data.course === undefined ? { ...data, course: course.info } : data;
     // The chart as the play played it, for any `bpmgraph[]` and note-kind graph of the result skin. The play is disposed
     // as the result shows, so the chart is kept in `lastBeatorajaChart`; it is only handed on when it is this song's, so a
-    // graph never plots another chart. A course run's result plots none.
+    // graph never plots another chart. A course run's result is no single song's and plots only the chart it is given.
     const playChart =
       options.playChart ??
-      (!courseResult && this.lastBeatorajaChart?.chartPath === chartEntry.chartPath
+      (run !== 'course' && this.lastBeatorajaChart?.chartPath === chartEntry.chartPath
         ? this.lastBeatorajaChart.resolved.chart
         : undefined);
     // R on the result plays the same chart again — only offered when the recorded play start is this chart's, and
