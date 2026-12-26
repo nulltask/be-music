@@ -182,6 +182,19 @@ export function makeLR2StaticImageSprite(
   return createLR2CellSprite(resolveLR2CellTexture(path, texture, cell), dst, dst, drawLabel(image, 'image', path));
 }
 
+/** Draws the cell `source` shows on its own timer, over `dst`; `undefined` while its image is not there. */
+export function makeLR2SourceSprite(
+  source: LR2ImageRect,
+  dst: LR2DestinationRect,
+  options: LR2ElementSpriteOptions,
+  label: string,
+): Sprite | undefined {
+  const texture = options.textures.get(source.imagePath);
+  const cell = texture && pickAnimatedCell(source, options.elapsedSinceTimer(source.timer), texture);
+  if (cell === undefined) return undefined;
+  return createLR2CellSprite(resolveLR2CellTexture(source.imagePath, texture, cell), dst, dst, label);
+}
+
 /**
  * Draws a `#SRC_BARGRAPH` (OpenLR2 `AddDrawingBuffer_BarGraph`): the current cell stretched to `value` (0..1) of the
  * destination's width or height, from the destination's origin. A bar that grows upward or leftward is authored with a

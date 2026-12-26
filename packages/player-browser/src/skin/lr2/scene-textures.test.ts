@@ -72,12 +72,15 @@ describe('collectSceneSkinTexturePaths', () => {
       bargraphs: [element('bargraph.png'), element(LR2_SPECIAL_GRAPHIC.WHITE)],
       sliders: [element('slider.png'), element(LR2_SPECIAL_GRAPHIC.STAGEFILE)],
       buttons: [element('button.png')],
+      dialectElements: { imageSets: [{ sources: [source('set-0.png'), undefined, source('set-2.png')] }] },
     });
 
     expectTexturePaths(collectSceneSkinTexturePaths(skin), [
       'bargraph.png',
       'button.png',
       'image.png',
+      'set-0.png',
+      'set-2.png',
       'number.png',
       'slider.png',
     ]);
@@ -95,10 +98,13 @@ describe('collectPlaySkinTexturePaths', () => {
       judgeLines: [element('judge-line.png')],
       measureLines: [element('line.png')],
       notes: { note: [source('note.png')], mine: undefined },
+      dialectElements: { covers: [element('cover.png')], guideLines: [element('bpm-line.png')] },
     });
 
     expectTexturePaths(collectPlaySkinTexturePaths(skin), [
+      'bpm-line.png',
       'combo.png',
+      'cover.png',
       'gauge.png',
       'image.png',
       'judge-1p.png',
