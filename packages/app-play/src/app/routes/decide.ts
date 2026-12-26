@@ -16,7 +16,7 @@ import {
   type SelectScene,
 } from '@be-music/player-browser/host';
 import { resolvePlayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
-import { systemSoundSetFromBeatoraja, type LibraryChart } from '@be-music/player-scene-model';
+import { systemSoundSetFromBeatoraja, type CourseView, type LibraryChart } from '@be-music/player-scene-model';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import { allowsLiveTempo, describePlayingStatus } from '../../play-tempo-settings.ts';
@@ -59,6 +59,10 @@ interface LaunchPreload {
 /** What a decide screen leads to instead of playing its song: a course's first stage, and what backing out undoes. */
 export interface DecideContinuation {
   start: () => Promise<void>;
+  /** The course and the stage about to be played, which the skin shows. */
+  course?: CourseView;
+  /** A recorded run is played back, which the skin shows. */
+  replay?: boolean;
   cancel?: () => void;
   /** The decide screen mounted, or a direct play loaded successfully. */
   shown?: () => void;
@@ -360,6 +364,8 @@ export class DecideRoute {
       audio: this.audio,
       on: { continue: callbacks.onContinue, cancel: callbacks.onCancel },
       ...(launch !== undefined ? { resolved: launch.resolved } : {}),
+      ...(then?.course !== undefined ? { course: then.course } : {}),
+      ...(then?.replay === true ? { replay: true } : {}),
     });
     if (launch !== undefined) {
       preload = launch.preload;

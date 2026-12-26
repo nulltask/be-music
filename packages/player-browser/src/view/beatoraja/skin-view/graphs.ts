@@ -250,7 +250,7 @@ export class BeatorajaGraphRenderer {
       return;
     }
     const rawRatio = this.resolveRate(entry.element, luaContext, 'graph');
-    if (rawRatio === undefined) {
+    if (rawRatio === undefined || Number.isNaN(rawRatio)) {
       sprite.visible = false;
       return;
     }

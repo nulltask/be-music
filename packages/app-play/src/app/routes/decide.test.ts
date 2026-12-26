@@ -472,6 +472,23 @@ describe('DecideRoute: a course’s decide screen, and none at all', () => {
 });
 
 describe('DecideRoute: the other families', () => {
+  test('the screen of a course replay says that a replay is played back', async () => {
+    const h = await harness({ decideFamily: 'lr2' });
+    const start = async () => {};
+    await h.route.showDecide(chartEntry('a'), {}, { start });
+    await h.route.showDecide(chartEntry('a'), {}, { start, replay: true });
+    expect(h.decides.map((decide) => decide.options.replay)).toEqual([undefined, true]);
+  });
+
+  test('the screen of a course gets the course and its first stage, a chart’s none', async () => {
+    const h = await harness({ decideFamily: 'beatoraja' });
+    const course = { kind: 'grade', title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }], stageIndex: 0 } as const;
+    const start = async () => {};
+    await h.route.showDecide(chartEntry('a'), {}, { start, course });
+    await h.route.showDecide(chartEntry('a'), {}, { start });
+    expect(h.decides.map((decide) => decide.options.course)).toEqual([course, undefined]);
+  });
+
   test('the LR2 screen plays no jingle of its own either', async () => {
     const h = await harness({ decideFamily: 'lr2' });
     const chart = chartEntry('a');

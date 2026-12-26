@@ -2,6 +2,7 @@ import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
 import { gaugePercent } from '@be-music/player-scene-model';
 import { BEATORAJA_NUM, BEATORAJA_OP, computeJudgeExistOps } from '../runtime-ids.ts';
 import type { BeatorajaEarlyLate, BeatorajaGaugeInput, BeatorajaScoreInput } from './inputs.ts';
+import { beatorajaPlayScore } from './rates.ts';
 
 /** What the score numbers a play skin and a result skin share read. */
 export interface BeatorajaScoreNumberInput {
@@ -117,15 +118,27 @@ export function beatorajaUnplayedNumber(id: number): 0 | undefined {
 
 type EarlyLateJudge = keyof NonNullable<BeatorajaEarlyLate>;
 
+/** The judgments of the early / late rows in order: 410 / 411 PERFECT … 418 / 419 POOR; MISS is 421 / 422. */
+const EARLY_LATE_ROWS: readonly EarlyLateJudge[] = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'];
+
 function early({ earlyLate, score }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
   // The counts have no side for an empty POOR. Its window reaches much further before a note than after it (beatoraja's
   // -150 .. +500 ms; LR2 has only the early part), so one without a side counts as early and 421 + 422 stays 420.
   if (judge === 'MISS' && earlyLate?.MISS === undefined) return score?.emptyPoor ?? 0;
-  return earlyLate?.[judge]?.early ?? 0;
+  const counts = earlyLate?.[judge];
+  if (counts === undefined) return 0;
+  // beatoraja counts a judgment early unless it was late (`addJudgeCount(judge, mfast >= 0, 1)`): one right on time and
+  // an autoplayed note are among them. No POOR is either; one without a side is late (see `late`).
+  if (judge === 'POOR') return counts.early;
+  return Math.max(counts.early, judgeCount(score, EARLY_LATE_ROWS.indexOf(judge)) - counts.late);
 }
 
-function late({ earlyLate }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
-  return earlyLate?.[judge]?.late ?? 0;
+function late({ earlyLate, score }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
+  const counts = earlyLate?.[judge];
+  if (counts === undefined || judge !== 'POOR') return counts?.late ?? 0;
+  // A POOR without a side is the tail of a charge note never pressed, which beatoraja judges with the late time of its
+  // head (`updateMicro(state, ln.getPair(), mtime, 4, mjudge, true)`). LR2's mine POOR judges no note.
+  return Math.max(counts.late, (score?.poor ?? 0) - (score?.minePoor ?? 0) - counts.early);
 }
 
 /** The judgments the early / late totals (423 / 424) count: every one but PERFECT (`getJudgeCount(1 … 5)`). */
@@ -149,8 +162,9 @@ function judgeCount(score: BeatorajaScoreInput | undefined, index: number): numb
  * - 75, 105 and 174 are the run's max combo. 80-84 count its judgments as 110-114 do, 85-89 in percent of its notes.
  * - The gauge (107 / 407) is the gauge's own value, not a percentage of its maximum: a 120 gauge at 114 reads 114.
  * - `MISS` (420) reads empty POORs separately from note POORs, with their own early / late rows (421 / 422).
- * - The early / late totals (423 / 424) count every judgment but PERFECT, a missed note among the late ones. LR2's FAST
- *   / SLOW counts (GREAT and GOOD alone) stand in without early / late counts.
+ * - The early / late rows (410-419) and totals (423 / 424) count a judgment that was not late as early, one right on
+ *   time too. The totals count every judgment but PERFECT, a missed note among the late ones, both of a charge note's
+ *   POORs too; LR2's FAST / SLOW counts (GREAT and GOOD alone) stand in without early / late counts.
  * - `COMBOBREAK` (425) counts BAD + POOR; 426 adds empty POORs to POOR and 427 adds them to BAD + POOR.
  */
 export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNumberInput): number | undefined {
@@ -231,9 +245,6 @@ export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNum
   }
 }
 
-/** The judgments of the early / late rows in order: 410 / 411 PERFECT … 418 / 419 POOR; MISS is 421 / 422. */
-const EARLY_LATE_ROWS: readonly EarlyLateJudge[] = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'];
-
 function resolveEarlyLateNumber(id: number, input: BeatorajaScoreNumberInput): number {
   if (id === BEATORAJA_NUM.EARLY_MISS) return early(input, 'MISS');
   if (id === BEATORAJA_NUM.LATE_MISS) return late(input, 'MISS');
@@ -273,7 +284,7 @@ export const RANK_BORDERS_IN_27THS = [24, 21, 18, 15, 12, 9, 6, 0] as const;
 /**
  * The rank ops of a score over the notes judged so far, AAA first in each block: the 1P rank (200-207), the "now" rank
  * (340-347) and the result rank (300-307), which are one property in beatoraja on every screen (`createNowRank`,
- * `ScoreDataProperty.nowrate`: `exscore / (notes judged × 2)`, 100 % before the first note, so a play starts on AAA). A
+ * `ScoreDataProperty.nowrate`: `exscore / (notes judged × 2)`, 100 % while nothing but empty POORs have been judged). A
  * finished run has judged every note. None on a chart without notes. The rate is compared with each border exactly, in
  * 27ths.
  */
@@ -315,7 +326,8 @@ export function beatorajaGenericRankOps(score: Pick<BeatorajaScoreInput, 'exScor
 /**
  * The ops a play's running score and gauge light on a play skin, as of the engine's latest frame: the rank ops over the
  * notes judged so far ({@link beatorajaRankOps}), the generic rank ops the EX score reaches
- * ({@link beatorajaGenericRankOps}) and its judgment-exists ops (2241-2246); and with a gauge, its range op (230-240),
+ * ({@link beatorajaGenericRankOps}), no rank before the first judgment ({@link beatorajaPlayScore}), and its
+ * judgment-exists ops (2241-2246); and with a gauge, its range op (230-240),
  * `P1_BAND_BORDER_OR_MORE` (1240) while the gauge would clear (beatoraja `Gauge.isQualified`: above 0 and at its border
  * or more), and `GAUGE_NOW_AT_MAX_1P` while it is full.
  */
@@ -325,8 +337,9 @@ export function resolveBeatorajaPlayScoreOps(
 ): number[] {
   const ops = [
     ...resolveBeatorajaGaugeTypeOps(gauge?.type),
-    ...beatorajaRankOps(score, beatorajaNotesJudged(score)),
-    ...beatorajaGenericRankOps(score),
+    ...(beatorajaPlayScore(score) !== undefined
+      ? [...beatorajaRankOps(score, beatorajaNotesJudged(score)), ...beatorajaGenericRankOps(score)]
+      : []),
     ...computeJudgeExistOps(score),
   ];
   if (gauge !== undefined && gauge.max > 0) {

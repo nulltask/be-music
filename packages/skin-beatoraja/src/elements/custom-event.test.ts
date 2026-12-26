@@ -7,7 +7,12 @@ import {
   runBeatorajaCustomEvent,
   type BeatorajaCustomEventState,
 } from './custom-event.ts';
-import { evaluateBeatorajaLuaSkin, isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
+import {
+  BEATORAJA_LUA_TIMER_OFF_VALUE,
+  evaluateBeatorajaLuaSkin,
+  isBeatorajaLuaFunctionValue,
+  type BeatorajaLuaFunctionValue,
+} from '../lua.ts';
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
@@ -222,6 +227,27 @@ describe('normalizeBeatorajaCustomTimers + evaluator', () => {
     expect(stamps).toEqual([
       [100, 6000],
       [100, 7000],
+    ]);
+  });
+
+  it('turns a timer off when its function fails, and reads no number as a start at 0', () => {
+    const result = evaluateBeatorajaLuaSkin({
+      entry: enc(`return {
+        { id = 10001, timer = function() error("x") end },
+        { id = 10002, timer = function() return nil end },
+        { id = 10003, timer = function() return "2500" end },
+      }`),
+      modules: [],
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    const stamps: Array<[number, number]> = [];
+    evaluateBeatorajaCustomTimers(normalizeBeatorajaCustomTimers(result.value as unknown[]), [], undefined, (id, v) =>
+      stamps.push([id, v]),
+    );
+    expect(stamps).toEqual([
+      [10001, BEATORAJA_LUA_TIMER_OFF_VALUE],
+      [10002, 0],
+      [10003, 2500],
     ]);
   });
 

@@ -17,6 +17,7 @@ import {
   createCroppedBeatorajaTexture,
   destinationToSpriteProps,
   flipRectToPixi,
+  timerStartFromLuaFunction,
 } from './render.ts';
 
 // Use a 1000-tall canvas so Y-flipped values are easy to eyeball: a `dst.y = 0, h = 50` rect
@@ -190,14 +191,18 @@ describe('destinationToSpriteProps', () => {
     expect(props.visible).toBe(false);
   });
 
-  it('takes a runtime Lua draw function on top of the op codes', () => {
+  it('goes by `draw` alone where a destination has `op` codes too', () => {
     const draw = luaFunction('function() return true end');
+    const isVisible = (fields: Record<string, unknown>, activeOps: Set<number>) =>
+      destinationToSpriteProps(groupOf(fields), ctx({ activeOps, nowMs: 0 }), TEST_CANVAS_HEIGHT).visible;
     try {
-      const g = groupOf({ op: [901], draw });
-      const isVisible = (activeOps: Set<number>) =>
-        destinationToSpriteProps(g, ctx({ activeOps, nowMs: 0 }), TEST_CANVAS_HEIGHT).visible;
-      expect(isVisible(new Set([901]))).toBe(true);
-      expect(isVisible(new Set())).toBe(false);
+      expect(isVisible({ op: [901], draw }, new Set([901]))).toBe(true);
+      expect(isVisible({ op: [901], draw }, new Set())).toBe(true);
+      expect(isVisible({ op: [901], draw: 32 }, new Set([901]))).toBe(false);
+      expect(isVisible({ op: [901], draw: 32 }, new Set([32]))).toBe(true);
+      // 0 is no condition.
+      expect(isVisible({ op: [901], draw: 0 }, new Set())).toBe(false);
+      expect(isVisible({ op: [901], draw: 0 }, new Set([901]))).toBe(true);
     } finally {
       draw.dispose();
     }
@@ -243,10 +248,28 @@ describe('destinationToSpriteProps', () => {
     }
   });
 
+  it('takes any value of a Lua timer but the one for "off" as its start', () => {
+    const startOf = (body: string): number | undefined => {
+      const timer = luaFunction(`function() ${body} end`);
+      const start = timerStartFromLuaFunction(timer, ctx());
+      timer.dispose();
+      return start;
+    };
+    // A start before the scene's own is one too, and what is no number counts as 0 (`LuaValue.tolong`).
+    expect(startOf('return -250000')).toBe(-250);
+    expect(startOf('return "500000"')).toBe(500);
+    expect(startOf('return nil')).toBe(0);
+    expect(startOf('return 0 / 0')).toBe(0);
+    expect(startOf('return require("main_state").timer_off_value')).toBeUndefined();
+    expect(startOf('return -math.huge')).toBeUndefined();
+    expect(startOf('error("x")')).toBeUndefined();
+  });
+
   it('respects negated op codes', () => {
-    const g = groupOf({ op: [-905] });
-    expect(destinationToSpriteProps(g, ctx({ activeOps: new Set() }), TEST_CANVAS_HEIGHT).visible).toBe(true);
-    expect(destinationToSpriteProps(g, ctx({ activeOps: new Set([905]) }), TEST_CANVAS_HEIGHT).visible).toBe(false);
+    for (const g of [groupOf({ op: [-905] }), groupOf({ draw: -905 })]) {
+      expect(destinationToSpriteProps(g, ctx({ activeOps: new Set() }), TEST_CANVAS_HEIGHT).visible).toBe(true);
+      expect(destinationToSpriteProps(g, ctx({ activeOps: new Set([905]) }), TEST_CANVAS_HEIGHT).visible).toBe(false);
+    }
   });
 
   it('packs RGB tint as 0xRRGGBB', () => {

@@ -74,7 +74,7 @@ export interface SelectRouteDeps {
   readonly closeWindow: () => void;
   readonly showExitMenu: (onChoice: (choice: 'leave' | 'cancel') => void) => void;
   /** The scene router: the select scene it keeps, shown again on a return, or dropped when another family draws it. */
-  readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'select' | 'show' | 'dropSelect'>;
+  readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'current' | 'select' | 'show' | 'dropSelect'>;
   /** The page: the shell's `playing` and `empty` classes. */
   readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library the screen lists. */
@@ -303,7 +303,9 @@ export class SelectRoute {
     const activeFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'select');
     const beatorajaKit =
       activeFamily === 'beatoraja' && this.library.collection.charts.length > 0
-        ? await this.beatoraja.loadBeatorajaSelectKit()
+        ? await this.beatoraja.loadBeatorajaSelectKit(
+            this.selectView !== undefined && this.router.current === this.selectView,
+          )
         : undefined;
     const lr2SelectSkin =
       activeFamily === 'lr2' && this.lr2.selectSkin !== undefined && this.lr2.selectSkin.barLayout.slots.length > 0

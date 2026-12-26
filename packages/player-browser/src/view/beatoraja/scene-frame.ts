@@ -19,6 +19,7 @@ import {
   type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
 import {
+  resolveBeatorajaCourseText,
   resolveBeatorajaPlayerText,
   resolveBeatorajaScreenText,
   resolveBeatorajaChartText as resolveBeatorajaChartTextOf,
@@ -106,7 +107,7 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
 /**
  * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's, the skin's own and
  * the options', and the host's. Before a course stage the title and the full title are the course's, as beatoraja's
- * `MusicDecide` shows them.
+ * `MusicDecide` shows them, and 150-159 its stages'.
  */
 export function resolveBeatorajaChartText(
   refOp: number,
@@ -115,13 +116,15 @@ export function resolveBeatorajaChartText(
     skin: Pick<BeatorajaSkin, 'name' | 'author'>;
     playerName?: string;
     playOptions?: PlayOptions;
-    course?: Pick<CourseView, 'title'>;
+    course?: CourseView;
     hostFacts?: HostChartFacts;
     host?: BeatorajaHostTextInput;
   },
 ): string | undefined {
-  if (options.course !== undefined && (refOp === BEATORAJA_TEXT.TITLE || refOp === BEATORAJA_TEXT.FULLTITLE)) {
-    return options.course.title;
+  if (options.course !== undefined) {
+    if (refOp === BEATORAJA_TEXT.TITLE || refOp === BEATORAJA_TEXT.FULLTITLE) return options.course.title;
+    const stageTitle = resolveBeatorajaCourseText(refOp, options.course);
+    if (stageTitle !== undefined) return stageTitle;
   }
   return (
     resolveBeatorajaPlayerText(refOp, options) ??

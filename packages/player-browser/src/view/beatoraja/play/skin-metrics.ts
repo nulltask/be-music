@@ -1,36 +1,8 @@
 import { flattenBeatorajaElements, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import type { BeatorajaLanePlacement } from '@be-music/skin-beatoraja/scene';
-import { flipRectToPixi } from '../../../skin/beatoraja/render.ts';
 
-// Values the beatoraja play scene reads off its skin at construction: the lane's authored bottom, the judge combo digit
-// pitch, and the fade-out window.
-
-/**
- * Compute the AUTHORED Pixi-Y of the lane's bottom edge from the note section's first dst
- * block. Mirrors upstream's `hl = lanes[0].region.y` (`LaneRenderer.java:275`) — the lane's
- * authored bottom is what every barline / BPM-marker / time-marker offset references.
- *
- * `noteSection.dst[0]` carries the default lane layout (no `if` gating); we ignore the optional
- * gated alts. Each per-lane rect is in libGDX Y-UP; flip to Pixi and take the max bottom edge
- * across all lanes — that's the judgement line in screen space. Returns `0` when the section
- * has no rects (no lane authored), letting the marker layer fall back to "marker bottom =
- * scroll position" via its `laneAuthoredBottomY: undefined` branch.
- */
-export function computeAuthoredLaneBottomYPixi(
-  rects: ReadonlyArray<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }>,
-  canvasHeight: number,
-): number | undefined {
-  if (rects.length === 0) return undefined;
-  let bottom = 0;
-  let any = false;
-  for (const rect of rects) {
-    const flipped = flipRectToPixi({ x: rect.x, y: rect.y, w: rect.w, h: rect.h }, canvasHeight);
-    const b = flipped.y + flipped.h;
-    if (b > bottom) bottom = b;
-    any = true;
-  }
-  return any ? bottom : undefined;
-}
+// Values the beatoraja play scene reads off its skin at construction: the judge plates, the judge combo digit pitch and
+// the fade-out window.
 
 /** The `judge[]` entries a destination names: the only ones beatoraja builds (`JsonPlaySkinObjectLoader`). */
 function placedJudges(skin: BeatorajaSkin): Array<Readonly<Record<string, unknown>>> {

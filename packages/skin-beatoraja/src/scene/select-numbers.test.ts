@@ -214,9 +214,9 @@ describe('resolveBeatorajaSelectRecordOps', () => {
 describe("the select screen's bars and sliders", () => {
   it('fills the level bars, each difficulty its own', () => {
     const rate = (type: number, bar = input()): number | undefined => resolveBeatorajaSelectGraphValue(type, bar);
-    // Level 6 of the 7-key maximum of 12, on an ANOTHER chart.
-    expect([103, 105, 106, 107, 108, 109].map((type) => rate(type))).toEqual([0.5, 0, 0, 0, 0.5, 0]);
-    expect(rate(103, input({ chart: { ...FACTS, playVariant: '9' } }))).toBe(6 / 50);
+    // Level 6 of 10, beatoraja's maximum for every key mode, on an ANOTHER chart.
+    expect([103, 105, 106, 107, 108, 109].map((type) => rate(type))).toEqual([0.6, 0, 0, 0, 0.6, 0]);
+    expect(rate(103, input({ chart: { ...FACTS, playVariant: '9' } }))).toBe(0.6);
     expect(rate(103, input({ focused: undefined }))).toBe(0);
   });
 

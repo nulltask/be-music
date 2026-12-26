@@ -3,10 +3,10 @@
  * drawn by `BeatorajaPlaySkinView`, its canvas fitted into the window. It draws the decide session's frames through the
  * scene mapping (`resolveBeatorajaDecideOps` / `Number` / `GraphValue` of `@be-music/skin-beatoraja/scene`, and the
  * song texts) and beatoraja's scene timers, which it reads off each frame ({@link resolveBeatorajaSceneTimers}): the
- * chart's texts, level and BPM, its difficulty ops, the loading bar, the main BPM and the BPM and note-kind graphs of the
- * chart as the play will play it (`DecideFrame.playChart`) and the chart's own images. The session times the screen
- * from the skin's `scene`, `input` and `fadeout` ({@link resolveBeatorajaDecideTiming}). As on beatoraja, the screen
- * takes keys only.
+ * chart's texts, level and BPM, its difficulty ops, the course's texts and ops before one of its stages, the loading
+ * bar, the main BPM and the BPM and note-kind graphs of the chart as the play will play it (`DecideFrame.playChart`)
+ * and the chart's own images. The session times the screen from the skin's `scene`, `input` and `fadeout`
+ * ({@link resolveBeatorajaDecideTiming}). As on beatoraja, the screen takes keys only.
  */
 
 import { resolveBeatorajaOptionRef } from './option-refs.ts';
@@ -250,6 +250,7 @@ export class BeatorajaDecideView implements DecideView {
       savesScore: frame.savesScore,
       playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(frame.chart), frame.playOptions.battleMode),
       ...(mainBPM !== undefined ? { mainBPM } : {}),
+      ...(frame.course !== undefined ? { course: frame.course } : {}),
       progress: frame.progress ?? 1,
     };
     this.input = input;

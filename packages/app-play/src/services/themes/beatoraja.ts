@@ -27,6 +27,7 @@ import {
 } from '@be-music/skin-beatoraja/scene';
 import {
   BEATORAJA_SKIN_TYPE,
+  detectBeatorajaSkinFormat,
   expandBeatorajaWildcard,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaSkinConfig,
@@ -137,8 +138,9 @@ export class BeatorajaThemeService {
   /** {@link activeBeatorajaPlay}, with the play it was set for. */
   private activePlay: { readonly view: PlayScene | undefined; readonly entry: BeatorajaPlayEntry } | undefined;
   /**
-   * The beatoraja theme's select entry as last loaded (`loadBeatorajaSelectKit`): the select screen takes it again on
-   * every return to it while the theme and the entry stay the same, rather than loading the skin again.
+   * The beatoraja theme's select entry as last loaded (`loadBeatorajaSelectKit`): the select screen takes a JSON skin
+   * again on every return to it while the theme and the entry stay the same, rather than loading the skin again, and
+   * goes on with a Lua skin's while it is up.
    */
   public beatorajaSelectKit:
     | {
@@ -157,6 +159,7 @@ export class BeatorajaThemeService {
    * - `skinConfigs`: the config picks. The skin-options panel mutates these and the active scene re-mounts with the
    *   updated values. Survives scene transitions so navigating away and back preserves the user's choices for each
    *   skin (a select skin and a play skin can carry independent configs).
+   * - `writtenFiles`: what the theme's Lua skins wrote, which they find again on every screen until a new theme comes.
    */
   public readonly beatorajaKitCaches: BeatorajaSceneKitCaches = createBeatorajaSceneKitCaches();
   /**
@@ -373,10 +376,11 @@ export class BeatorajaThemeService {
    * The beatoraja theme's select entry as a select kit, or `undefined` when there is none to show: no select skin in the
    * theme, or one that failed to load (the status says why). The player's pick in the Options dialog wins over the
    * discovery's (`theme.selectSkin`). The entry is loaded with the player's options for it (`loadBeatorajaSceneKit`:
-   * the header pass seeds them the first time), or the kit last loaded is taken again while the theme and the entry stay
-   * the same.
+   * the header pass seeds them the first time), or a JSON skin's kit last loaded is taken again while the theme and the
+   * entry stay the same. `isShown` says that the select screen is up and only lists its library again: it goes on with
+   * the kit it draws, a Lua skin's too.
    */
-  public async loadBeatorajaSelectKit(): Promise<BeatorajaKit | undefined> {
+  public async loadBeatorajaSelectKit(isShown = false): Promise<BeatorajaKit | undefined> {
     const bundle = this.beatorajaTheme;
     if (bundle === undefined) return undefined;
     const selectCandidates = bundle.theme.entries.filter(
@@ -392,8 +396,17 @@ export class BeatorajaThemeService {
       this.setStatus('Beatoraja select unavailable: no select skin');
       return undefined;
     }
+    // A Lua skin is loaded again on every return, as beatoraja does (`MusicSelector.create`): the screen's clock starts
+    // over, and the timers the skin's own functions had started would lie in the future.
     const kept = this.beatorajaSelectKit;
-    if (kept !== undefined && kept.bundle === bundle && kept.entryPath === selectedEntry.entryPath) return kept.kit;
+    if (
+      kept !== undefined &&
+      kept.bundle === bundle &&
+      kept.entryPath === selectedEntry.entryPath &&
+      (isShown || detectBeatorajaSkinFormat(kept.entryPath) !== 'lua')
+    ) {
+      return kept.kit;
+    }
     // The options' `filepath[]` picks (the header's default file of each wildcard the first time) choose the files of
     // `source[]`, as on the other screens.
     const load = await loadBeatorajaSceneKit({

@@ -1,9 +1,10 @@
-import { Texture, TextureSource } from 'pixi.js';
+import { Texture, TextureSource, type Container, type Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
-import type { BeatorajaImageElement, BeatorajaImageId } from '@be-music/skin-beatoraja';
+import { TIMER_PLAY, TIMER_PREVIEW, type BeatorajaImageElement, type BeatorajaImageId } from '@be-music/skin-beatoraja';
 import { resolveConstantAlpha, resolveConstantVisibility } from '@be-music/player-scene-model';
 import { BeatorajaMarkerLayer } from './markers.ts';
 import { resolveNoteDrawWindow } from '../../../chart/note-draw-window.ts';
+import type { BeatorajaRenderContext } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 
 // Match the skin-view tests' fake-texture pattern: a 1×1 non-EMPTY texture so the marker layer
@@ -43,21 +44,34 @@ function makeImages(): ReadonlyMap<BeatorajaImageId, BeatorajaImageElement> {
   return map;
 }
 
-describe('BeatorajaMarkerLayer — barline alignment vs lane bottom (upstream `y - hl`)', () => {
-  // Mirrors upstream `LaneRenderer.java:373`'s `line.draw(sprite, time, main, 0, (int) (y - hl))`.
-  // The rendered barline bottom = `authored_marker_y_gdx + (scroll_y - authored_lane_bottom_y)`.
-  // Re-derived in Pixi: `rendered_pixi_bottom = scroll_pixi + (M_authored_pixi - L_authored_pixi)`.
-  //
-  // ModernChic authors lane.y_gdx = NOTES_JUDGE_Y - 12 (= 768 - 50 - 12 = 706 with judge at 50)
-  // and barline.y_gdx = NOTES_JUDGE_Y (= 706 + 12 = 718). The barline's authored Y is 12 px
-  // ABOVE the lane bottom in Y-UP — when re-anchored to the live scroll-Y the barline should
-  // sit 12 px ABOVE the live judgement line in Pixi (= smaller y).
+/** What a frame draws with: a play that started with its scene, at `nowMs`, with no other timer but those given. */
+function contextAt(
+  nowMs: number,
+  context: Partial<BeatorajaRenderContext> = {},
+  timers: Readonly<Record<number, number>> = { [TIMER_PLAY]: 0 },
+): BeatorajaRenderContext {
+  return { nowMs, activeOps: new Set(), getTimerStart: (id) => timers[id], ...context };
+}
 
+/** The bottom edge of a drawn marker, which its bar line stands on. */
+function bottomOf(child: unknown): number {
+  const { y, anchor, height } = child as Sprite;
+  return y + (1 - anchor.y) * height;
+}
+
+const shownBottoms = (container: Container): number[] =>
+  container.children.filter((child) => child.visible).map(bottomOf);
+
+describe('BeatorajaMarkerLayer — barline alignment vs lane bottom (upstream `y - hl`)', () => {
+  // Mirrors upstream `LaneRenderer.java:373`'s `line.draw(sprite, time, main, 0, (int) (y - hl))`: the marker stands
+  // where the skin put it, moved by how far its beat is from the lanes' bottom.
+  //
+  // ModernChic authors lane.y_gdx = NOTES_JUDGE_Y - 12 and barline.y_gdx = NOTES_JUDGE_Y: the barline is 12 px ABOVE the
+  // lane bottom, and stays 12 px above wherever its beat scrolls to.
   const canvasHeight = 1000;
   const NOTES_JUDGE_Y_GDX = 200; // libGDX Y-UP — pretend judge line is at 200 from bottom.
-  // Authored lane bottom in Y-UP = NOTES_JUDGE_Y_GDX - 12 = 188.
-  // After flip to Pixi: lane bottom Pixi = canvasHeight - 188 = 812.
-  const LANE_AUTHORED_BOTTOM_Y_PIXI = canvasHeight - (NOTES_JUDGE_Y_GDX - 12);
+  // The lane bottom in Y-UP is NOTES_JUDGE_Y_GDX - 12 = 188; after the flip to Pixi, 812.
+  const LANE_BOTTOM_Y_PIXI = canvasHeight - (NOTES_JUDGE_Y_GDX - 12);
 
   it('barline at scroll=judgement lands 12 px above judgement in Pixi (matching ModernChic offset)', () => {
     const layer = new BeatorajaMarkerLayer({
@@ -74,28 +88,76 @@ describe('BeatorajaMarkerLayer — barline alignment vs lane bottom (upstream `y
       images: makeImages(),
       textures: fakeTextureCache(),
       canvasHeight,
-      laneAuthoredBottomY: LANE_AUTHORED_BOTTOM_Y_PIXI,
     });
 
-    // Live scroll: judgementY at 850 (could be a different pixi-bottom than the authored).
-    // currentBeat=0, group=[0] → scrollY = judgementY at beat 0.
-    const judgementY = 850;
     layer.update({
+      context: contextAt(0),
       currentBeat: 0,
-      judgementY,
+      judgementY: LANE_BOTTOM_Y_PIXI,
       laneTopY: 0,
       pixelsPerBeat: 100,
       markers: { group: [0], bpm: [], stop: [], time: [] },
     });
+    expect(shownBottoms(layer.container)).toEqual([LANE_BOTTOM_Y_PIXI - 12]);
+  });
 
-    const sprite = layer.container.children[0]!;
-    // Marker is rendered with anchor=(0,1) → sprite.y is the BOTTOM of the marker rect.
-    // Expected: sprite.y = scrollY + (M_authored - L_authored)
-    //                    = 850 + ((canvasH - NOTES_JUDGE_Y_GDX) - LANE_AUTHORED_BOTTOM_Y_PIXI)
-    //                    = 850 + ((1000 - 200) - (1000 - 188))
-    //                    = 850 + (800 - 812) = 850 - 12 = 838.
-    const expected = judgementY - 12;
-    expect((sprite as { y: number }).y).toBe(expected);
+  it('follows LIFT by the `offset` its destination names, as every element does', () => {
+    const line = { id: 'section-line', dst: [{ x: 0, y: NOTES_JUDGE_Y_GDX, w: 500, h: 3 }] };
+    const layer = new BeatorajaMarkerLayer({
+      group: [{ ...line, offset: 3 }, line],
+      bpm: [],
+      stop: [],
+      time: [],
+      images: makeImages(),
+      textures: fakeTextureCache(),
+      canvasHeight,
+    });
+    // LIFT raises the lanes 100 px. beatoraja takes the distance from the lifted lanes, so the line without the offset
+    // stays 100 px below the one with it.
+    const lifted = { x: 0, y: 100, w: 0, h: 0, r: 0, a: 0 };
+    layer.update({
+      context: contextAt(0, { resolveOffset: (id) => (id === 3 ? lifted : undefined) }),
+      currentBeat: 0,
+      judgementY: LANE_BOTTOM_Y_PIXI - 100,
+      laneTopY: 0,
+      pixelsPerBeat: 100,
+      markers: { group: [1], bpm: [], stop: [], time: [] },
+    });
+    expect(shownBottoms(layer.container)).toEqual([LANE_BOTTOM_Y_PIXI - 212, LANE_BOTTOM_Y_PIXI - 112]);
+  });
+
+  it('shows the bar lines of the beats in the lane under LIFT, wherever each of them draws', () => {
+    const layer = new BeatorajaMarkerLayer({
+      // katandps_SSSkin's: no `offset`, so LIFT leaves it where it is.
+      group: [{ id: 'section-line', dst: [{ x: 0, y: 100, w: 500, h: 2 }] }],
+      bpm: [],
+      stop: [],
+      time: [],
+      images: makeImages(),
+      textures: fakeTextureCache(),
+      canvasHeight,
+    });
+    // The lane is 900 px high, 600 px once lifted, which holds the beats 0 to 6 at 100 px each.
+    for (const rules of ['lr2', 'beatoraja'] as const) {
+      layer.update({
+        context: contextAt(0),
+        currentBeat: 0,
+        judgementY: 600,
+        laneTopY: 0,
+        pixelsPerBeat: 100,
+        markers: { group: [0, 1, 2, 3, 4, 5, 6, 7, 8], bpm: [], stop: [], time: [] },
+        window: resolveNoteDrawWindow({
+          rules,
+          currentBeat: 0,
+          nowSeconds: 0,
+          laneBeats: 6,
+          overscanBeats: 0,
+          stageBottomY: canvasHeight,
+        }),
+        secondsAt: (beat) => beat,
+      });
+      expect(shownBottoms(layer.container)).toEqual([900, 800, 700, 600, 500, 400, 300]);
+    }
   });
 
   it('barline at upcoming beat scrolls upward by `(beat - currentBeat) * pixelsPerBeat` plus the lane offset', () => {
@@ -112,22 +174,18 @@ describe('BeatorajaMarkerLayer — barline alignment vs lane bottom (upstream `y
       images: makeImages(),
       textures: fakeTextureCache(),
       canvasHeight,
-      laneAuthoredBottomY: LANE_AUTHORED_BOTTOM_Y_PIXI,
     });
 
-    // beat=4, currentBeat=2, pixelsPerBeat=100 → delta = 2 * 100 = 200 px above the live judgement.
+    // beat=4, currentBeat=2, pixelsPerBeat=100 → 200 px above the lane bottom.
     layer.update({
+      context: contextAt(0),
       currentBeat: 2,
-      judgementY: 800,
+      judgementY: LANE_BOTTOM_Y_PIXI,
       laneTopY: 0,
       pixelsPerBeat: 100,
       markers: { group: [4], bpm: [], stop: [], time: [] },
     });
-
-    const sprite = layer.container.children[0]!;
-    // scrollY = 800 - (4 - 2) * 100 = 600.
-    // sprite.y = 600 + (-12) = 588.
-    expect((sprite as { y: number }).y).toBe(800 - 200 - 12);
+    expect(shownBottoms(layer.container)).toEqual([LANE_BOTTOM_Y_PIXI - 200 - 12]);
   });
 
   it('DP-style multi-destination markers paint each prototype (1P + 2P side)', () => {
@@ -157,10 +215,10 @@ describe('BeatorajaMarkerLayer — barline alignment vs lane bottom (upstream `y
       images: makeImages(),
       textures: fakeTextureCache(),
       canvasHeight,
-      laneAuthoredBottomY: LANE_AUTHORED_BOTTOM_Y_PIXI,
     });
 
     layer.update({
+      context: contextAt(0),
       currentBeat: 0,
       judgementY: 850,
       laneTopY: 0,
@@ -168,47 +226,95 @@ describe('BeatorajaMarkerLayer — barline alignment vs lane bottom (upstream `y
       markers: { group: [0], bpm: [], stop: [], time: [] },
     });
 
-    // Both 1P (x=50) and 2P (x=600) prototypes must paint at the same scroll position.
-    const sprites = layer.container.children as Array<{ x: number; y: number }>;
+    // Both 1P (x=50) and 2P (x=600) lines must paint at the same scroll position.
+    const sprites = layer.container.children as Sprite[];
     expect(sprites).toHaveLength(2);
-    expect(sprites[0]?.x).toBe(50);
-    expect(sprites[1]?.x).toBe(600);
-    // Both share the same y (= the offset-adjusted judgement position).
-    expect(sprites[0]?.y).toBe(850 - 12);
-    expect(sprites[1]?.y).toBe(850 - 12);
+    expect(sprites.map((sprite) => sprite.x - sprite.anchor.x * sprite.width)).toEqual([50, 600]);
+    expect(shownBottoms(layer.container)).toEqual([LANE_BOTTOM_Y_PIXI - 12, LANE_BOTTOM_Y_PIXI - 12]);
   });
+});
 
-  it('omitting laneAuthoredBottomY falls back to "marker bottom = scroll position" (legacy behaviour)', () => {
-    // Hosts that haven't wired the new arg yet should still render markers — just at the
-    // pre-fix position (= bug-compatible). Ensures the constructor remains backwards-compat
-    // for any caller that doesn't have a noteSection handy.
+describe('BeatorajaMarkerLayer — a marker is a destination', () => {
+  const canvasHeight = 1000;
+  const markerOf = (fields: Record<string, unknown>, image: Partial<BeatorajaImageElement> = {}) => {
+    const images = new Map(makeImages());
+    images.set('section-line', { ...images.get('section-line')!, ...image });
     const layer = new BeatorajaMarkerLayer({
-      group: [
-        {
-          id: 'section-line',
-          dst: [{ x: 0, y: NOTES_JUDGE_Y_GDX, w: 500, h: 3, a: 255, r: 255, g: 255, b: 255 }],
-        },
-      ],
+      group: [{ id: 'section-line', dst: [{ x: 0, y: 200, w: 500, h: 3 }], ...fields }],
       bpm: [],
       stop: [],
       time: [],
-      images: makeImages(),
+      images,
       textures: fakeTextureCache(),
       canvasHeight,
-      // NOT passing laneAuthoredBottomY.
     });
+    return (context: BeatorajaRenderContext, judgeTimingMs?: number): Sprite[] => {
+      layer.update({
+        context,
+        ...(judgeTimingMs === undefined ? {} : { judgeTimingMs }),
+        currentBeat: 0,
+        judgementY: 800,
+        laneTopY: 0,
+        pixelsPerBeat: 100,
+        markers: { group: [0], bpm: [], stop: [], time: [] },
+      });
+      return (layer.container.children as Sprite[]).filter((child) => child.visible);
+    };
+  };
 
-    layer.update({
-      currentBeat: 0,
-      judgementY: 850,
-      laneTopY: 0,
-      pixelsPerBeat: 100,
-      markers: { group: [0], bpm: [], stop: [], time: [] },
+  it('takes its colour and size from the keyframes at the time, past the `loop` too', () => {
+    // mcendu_aerial authors its bar line invisible at 0 ms and shown from 250 ms on, `loop = 250`.
+    const draw = markerOf({
+      loop: 250,
+      dst: [
+        { time: 0, x: 0, y: 200, w: 500, h: 2, a: 0 },
+        { time: 250, a: 255, r: 128, g: 64, b: 32 },
+      ],
     });
+    expect(draw(contextAt(0))).toEqual([]);
+    const [shown] = draw(contextAt(5000));
+    expect(shown).toMatchObject({ alpha: 1, tint: 0x804020 });
+  });
 
-    const sprite = layer.container.children[0]!;
-    // Pre-fix: sprite.y = scrollY = judgementY = 850. No 12-px offset.
-    expect((sprite as { y: number }).y).toBe(850);
+  it('runs its keyframes from the start of the play, moved by the judge timing', () => {
+    const draw = markerOf({
+      loop: 250,
+      dst: [
+        { time: 0, x: 0, y: 200, w: 500, h: 2, a: 0 },
+        { time: 250, a: 255 },
+      ],
+    });
+    const alphaAt = (nowMs: number, timers: Readonly<Record<number, number>>, judgeTimingMs?: number) =>
+      draw(contextAt(nowMs, {}, timers), judgeTimingMs)[0]?.alpha;
+    // The play starts 3 s into the scene: the bar lines are still to fade in.
+    expect(alphaAt(3000, { [TIMER_PLAY]: 3000 })).toBeUndefined();
+    expect(alphaAt(3125, { [TIMER_PLAY]: 3000 })).toBeCloseTo(0.5, 1);
+    expect(alphaAt(3125, { [TIMER_PLAY]: 3000 }, -75)).toBeCloseTo(0.2, 1);
+    expect(alphaAt(3125, { [TIMER_PLAY]: 3000 }, 125)).toBe(1);
+    // Before it, from the preview, and at a standstill without one.
+    expect(alphaAt(1125, { [TIMER_PREVIEW]: 1000 })).toBeCloseTo(0.5, 1);
+    expect(alphaAt(1125, {})).toBeUndefined();
+  });
+
+  it('waits for its first keyframe', () => {
+    const draw = markerOf({ loop: 2000, dst: [{ time: 1800, x: 0, y: 200, w: 500, h: 3 }, { time: 2000 }] });
+    expect(draw(contextAt(1000))).toEqual([]);
+    expect(draw(contextAt(1900))).toHaveLength(1);
+  });
+
+  it('shows by its `op`, `draw` and timer, and blends as authored', () => {
+    const draw = markerOf({ op: [900], timer: 40, blend: 2 });
+    const started = { getTimerStart: (id: number) => (id === 40 ? 100 : id === TIMER_PLAY ? 0 : undefined) };
+    expect(draw(contextAt(200, started))).toEqual([]);
+    expect(draw(contextAt(200, { activeOps: new Set([900]) }))).toEqual([]);
+    const [shown] = draw(contextAt(200, { ...started, activeOps: new Set([900]) }));
+    expect(shown?.blendMode).toBe('add');
+  });
+
+  it("steps through its image's cells", () => {
+    const draw = markerOf({}, { w: 40, h: 4, divx: 4, cycle: 400 });
+    expect(draw(contextAt(0))[0]!.texture.frame).toMatchObject({ x: 0, width: 10 });
+    expect(draw(contextAt(250))[0]!.texture.frame).toMatchObject({ x: 20, width: 10 });
   });
 });
 
@@ -223,10 +329,8 @@ describe('BeatorajaMarkerLayer — beatoraja LaneRenderer window on a chart that
       images: makeImages(),
       textures: fakeTextureCache(),
       canvasHeight,
-      laneAuthoredBottomY: canvasHeight - 200,
     });
-  const visibleYs = (layer: BeatorajaMarkerLayer): number[] =>
-    layer.container.children.filter((child) => child.visible).map((child) => (child as { y: number }).y);
+  const visibleYs = (layer: BeatorajaMarkerLayer): number[] => shownBottoms(layer.container);
 
   it('hides a bar line whose time has come and stops after the first timeline past the lane top', () => {
     const layer = makeLayer();
@@ -243,6 +347,7 @@ describe('BeatorajaMarkerLayer — beatoraja LaneRenderer window on a chart that
       stageBottomY: canvasHeight,
     });
     layer.update({
+      context: contextAt(0),
       currentBeat: 2,
       judgementY: 800,
       laneTopY: 510,
@@ -267,6 +372,7 @@ describe('BeatorajaMarkerLayer — beatoraja LaneRenderer window on a chart that
       stageBottomY: canvasHeight,
     });
     layer.update({
+      context: contextAt(0),
       currentBeat: 2,
       judgementY: 800,
       laneTopY: 500,
@@ -291,10 +397,8 @@ describe('BeatorajaMarkerLayer — LR2 window on a chart that does not scroll', 
       images: makeImages(),
       textures: fakeTextureCache(),
       canvasHeight,
-      laneAuthoredBottomY: canvasHeight - 200,
     });
-  const visibleYs = (layer: BeatorajaMarkerLayer): number[] =>
-    layer.container.children.filter((child) => child.visible).map((child) => (child as { y: number }).y);
+  const visibleYs = (layer: BeatorajaMarkerLayer): number[] => shownBottoms(layer.container);
 
   it('holds the bar line just crossed on the judgement line and drops the ones the playhead has passed', () => {
     const layer = makeLayer();
@@ -306,6 +410,7 @@ describe('BeatorajaMarkerLayer — LR2 window on a chart that does not scroll', 
       overscanBeats: 0,
     });
     layer.update({
+      context: contextAt(0),
       currentBeat: 2,
       judgementY: 800,
       laneTopY: 500,
@@ -329,6 +434,7 @@ describe('BeatorajaMarkerLayer — LR2 window on a chart that does not scroll', 
     // A bar line every half beat over 1,000 beats; the lane shows beats 400 to 403 plus the 24 px band above it.
     const group = Array.from({ length: 2001 }, (_, index) => index / 2);
     layer.update({
+      context: contextAt(0),
       currentBeat: 400,
       judgementY: 800,
       laneTopY: 500,
@@ -343,6 +449,7 @@ describe('BeatorajaMarkerLayer — LR2 window on a chart that does not scroll', 
     const layer = makeLayer();
     const constant = resolveConstantVisibility({ enabled: true, durationMs: 500, fadeMs: 100 });
     layer.update({
+      context: contextAt(0),
       currentBeat: 0,
       judgementY: 800,
       laneTopY: 500,
@@ -353,7 +460,7 @@ describe('BeatorajaMarkerLayer — LR2 window on a chart that does not scroll', 
       alphaAt: (seconds) => resolveConstantAlpha(seconds, 0, constant),
     });
     const shown = layer.container.children.filter((child) => child.visible);
-    expect(shown.map((child) => (child as { y: number }).y)).toEqual([775, 745]);
+    expect(shown.map(bottomOf)).toEqual([775, 745]);
     expect(shown[0]!.alpha).toBe(1);
     expect(shown[1]!.alpha).toBeCloseTo(0.5);
   });

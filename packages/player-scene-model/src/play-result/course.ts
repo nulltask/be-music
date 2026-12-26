@@ -6,6 +6,7 @@ import type { BeMusicCourseReplay, ReplayCourseResult } from '@be-music/player-e
 import { resolveCourseView } from '../course-view/course-view.ts';
 import type { LibraryCourse } from '../library/entries.ts';
 import type { PlayOptions } from '../play-options/options.ts';
+import type { EarlyLateCount } from '../play-state/state.ts';
 import type { GaugeHistorySample, ScoreHistorySample } from '../play-state/types.ts';
 import type { PlayResult } from './result.ts';
 
@@ -21,6 +22,8 @@ export interface CourseStageHistory extends CourseRunStageExtras {
   scrollModifierTimeline?: readonly ScrollTimelinePoint[];
   /** The options the stage ran with (its result's `playOptions`), when known. */
   playOptions?: PlayOptions;
+  /** How many of each judgment's timed hits were early and late (its result's `earlyLate`), when known. */
+  earlyLate?: PlayResult['earlyLate'];
 }
 
 /** A stage without graphs (given up, or played without them). */
@@ -64,6 +67,30 @@ export function joinCourseStageHistories(
   return { gaugeHistory, scoreHistory, ...scrollOf(stages.at(-1)) };
 }
 
+/**
+ * The early and late hits of a whole run: its stages' added up, as beatoraja's `CourseResult` reads them, or a NONSTOP
+ * run's own, which is one stitched play. `undefined` unless every stage played kept them.
+ */
+function runEarlyLateOf(stages: readonly CourseStageHistory[]): PlayResult['earlyLate'] {
+  const [first, ...rest] = stages.map((stage) => stage.earlyLate);
+  let sum = first;
+  for (const counts of rest) {
+    if (sum === undefined || counts === undefined) return undefined;
+    sum = {
+      PERFECT: addEarlyLate(sum.PERFECT, counts.PERFECT),
+      GREAT: addEarlyLate(sum.GREAT, counts.GREAT),
+      GOOD: addEarlyLate(sum.GOOD, counts.GOOD),
+      BAD: addEarlyLate(sum.BAD, counts.BAD),
+      POOR: addEarlyLate(sum.POOR, counts.POOR),
+    };
+  }
+  return sum;
+}
+
+function addEarlyLate(a: EarlyLateCount, b: EarlyLateCount): EarlyLateCount {
+  return { early: a.early + b.early, late: a.late + b.late };
+}
+
 function scrollOf(
   history: CourseStageHistory | undefined,
 ): Pick<CourseStageHistory, 'scrollModifier' | 'scrollModifierTimeline'> {
@@ -93,7 +120,7 @@ export function resolveCourseRunScore(
  * The result of a course run as one play: the course's summed judgments, BP, course max combo and final gauge, under
  * the course's name (the first stage's chart supplies the song images), with each stage's graphs. `history` is the
  * graph the result itself draws: LR2 shows the last stage's (its result clears the graph at each stage start, OpenLR2
- * L24151); `stageHistories` are every stage's, for beatoraja's joined course graph.
+ * L24151); `stageHistories` are every stage's, for beatoraja's joined course graph and the run's early and late counts.
  *
  * SCORE reads on the stage results' scale: LR2's money score over the course's notes (out of 200000, as LR2 keeps a
  * course's best), else the EX score. PLAY TIME is `playSeconds` (the stages' play time, `CourseRun.playSeconds`), else
@@ -115,6 +142,7 @@ export function playResultFromCourseRun(
   } = {},
 ): PlayResult {
   const first = course.stages[0]!.chart!;
+  const earlyLate = runEarlyLateOf(options.stageHistories ?? (course.definition.kind === 'nonstop' ? [history] : []));
   const lastStage = [...(courseLog?.stages ?? [])].reverse().find((entry) => entry.played);
   const judgeRuleset =
     lastStage?.played === true
@@ -139,6 +167,7 @@ export function playResultFromCourseRun(
       bad: result.judge.bad,
       poor: result.judge.poor,
       emptyPoor: result.judge.emptyPoor,
+      ...(result.minePoor !== undefined ? { minePoor: result.minePoor } : {}),
       exScore: result.exScore,
       score: resolveCourseRunScore(result, judgeRuleset),
     },
@@ -170,5 +199,6 @@ export function playResultFromCourseRun(
     judgeRuleset,
     fast: result.fast,
     slow: result.slow,
+    ...(earlyLate !== undefined ? { earlyLate } : {}),
   };
 }

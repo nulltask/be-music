@@ -41,8 +41,7 @@ const NOTE_COMMANDS: Record<string, keyof LR2Skin['notes']> = {
   '#SRC_LN_END': 'lnend',
   '#SRC_LN_BODY': 'lnbody',
   '#SRC_MINE': 'mine',
-  // Auto-play "dummy note" sprites — used while autoplay (op 33) is on with CUSTOMOPTION "AUTOPLAY LANE = DUMMY NOTES"
-  // (op 915) selected.
+  // The notes of a lane the auto scratch plays by itself.
   '#SRC_AUTO_NOTE': 'autonote',
   '#SRC_AUTO_LN_START': 'autolnstart',
   '#SRC_AUTO_LN_END': 'autolnend',
@@ -348,8 +347,8 @@ function readHeaderCommand(
     context.scratchFlip.scratchSide1P = toNumber(row[1], 0) === 1 ? 1 : 0;
     context.scratchFlip.scratchSide2P = toNumber(row[2], 0) === 1 ? 1 : 0;
   } else if (command === '#FLIPSIDE') {
-    // Applied once the whole skin is read (`applyFlipSide`).
-    context.scratchFlip.flipSide = true;
+    // Applied once the whole skin is read (`applyFlipSide`). LR2 heeds the skin file's own alone, not an included one's.
+    if (files.size === 1) context.scratchFlip.flipSide = true;
   } else if (command === '#FLIPRESULT' || command === '#DISABLEFLIP') {
     // The last of the two decides, and they set the ops a skin's own `#IF` can read.
     const flip = command === '#FLIPRESULT';
