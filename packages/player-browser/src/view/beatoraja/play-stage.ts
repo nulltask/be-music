@@ -57,7 +57,6 @@ import {
 } from './play/notes.ts';
 import { beatorajaNoteFallDelayMs } from './play/note-geometry.ts';
 import { resolveBeatorajaScrollPlacement } from './play/scroll-placement.ts';
-import { computeAuthoredLaneBottomYPixi } from './play/skin-metrics.ts';
 import { BeatorajaSkinStage, type BeatorajaOverallOffset } from './scene-frame.ts';
 
 /** The guide kinds whose lines the guide draws itself on a beatoraja skin: the ones its marker images do not cover. */
@@ -159,8 +158,6 @@ export class BeatorajaPlayStage {
       reversal: layout.reversal,
       offsetIds: view.noteOffsetIds,
     });
-    // Bar lines sit their authored distance above the lane bottom (`LaneRenderer.java:373`'s `y - hl`), so ModernChic's,
-    // authored 12 px up, cross the note heads through their middle.
     this.markerLayer = new BeatorajaMarkerLayer({
       group: noteSection.group,
       bpm: noteSection.bpm,
@@ -169,7 +166,6 @@ export class BeatorajaPlayStage {
       images,
       textures: kit.textures,
       canvasHeight: view.height,
-      laneAuthoredBottomY: computeAuthoredLaneBottomYPixi(noteSection.dst[0]?.rects ?? [], view.height),
     });
     // At the skin's note anchor, markers under the notes: elements authored after the anchor (the lane cover, the
     // HIDDEN cover, readouts) draw over the falling notes, as beatoraja's z-order has it. `addChildAt` twice at the same
@@ -315,6 +311,8 @@ export class BeatorajaPlayStage {
     context.mousePosition = this.stage.pointer;
     context.input = this.stage.input;
     view.update(context);
+    // The notes, bar lines and BGA draw with what the skin's elements drew with: its Lua and its own timers.
+    const drawn = view.frameContext ?? context;
     this.guideLayer.visible =
       clock !== undefined &&
       (showsAnyGuide(guideKinds) || playback.judgeArea !== undefined || (playback.laneDim ?? 0) > 0) &&
@@ -339,7 +337,7 @@ export class BeatorajaPlayStage {
       playback.markProcessedNotes === true,
       layout,
       {
-        context,
+        context: drawn,
         hellCharge: (channel, beat) => lanes.hellChargeState?.(channel, beat),
         barLines: layout.markers.group,
         judgments: playback.judgments,
@@ -376,6 +374,7 @@ export class BeatorajaPlayStage {
         ? (seconds: number): number => resolveConstantAlpha(seconds, noteClock.currentSeconds, constant)
         : undefined;
     this.markerLayer.update({
+      context: drawn,
       currentBeat,
       distance: layout.scrollMapper ? placement.distance : undefined,
       judgementY: laneBounds.bottomY,
@@ -462,7 +461,7 @@ export class BeatorajaPlayStage {
     // The BGA freezes on what showed at a reversal (clamped, not mirrored), as LR2 stops its cues there.
     this.bgaLayer?.update(
       Math.min(clock.currentSeconds, clock.reversalSeconds ?? Number.POSITIVE_INFINITY),
-      context,
+      drawn,
       lanes.isPoorBGAActive(clock.currentSeconds),
       {
         ...playback,
