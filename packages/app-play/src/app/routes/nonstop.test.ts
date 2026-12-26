@@ -352,7 +352,9 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
       stitch: 1,
       stageDraws: [undefined, [{ kind: 'random', max: 2, value: 2 }]],
     });
-    await h.deps.showDecide.mock.calls[0]![2].start();
+    const then = h.deps.showDecide.mock.calls[0]![2];
+    expect(then.replay).toBe(true);
+    await then.start();
     const play = h.deps.playChart.mock.calls[0]![1];
     expect(play.replay).toBe(log.nonstop!.replay);
     expect(play.autoPlay).toBe(true);

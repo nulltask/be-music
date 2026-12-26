@@ -59,6 +59,8 @@ interface LaunchPreload {
 /** What a decide screen leads to instead of playing its song: a course's first stage, and what backing out undoes. */
 export interface DecideContinuation {
   start: () => Promise<void>;
+  /** A recorded run is played back, which the skin shows. */
+  replay?: boolean;
   cancel?: () => void;
   /** The decide screen mounted, or a direct play loaded successfully. */
   shown?: () => void;
@@ -360,6 +362,7 @@ export class DecideRoute {
       audio: this.audio,
       on: { continue: callbacks.onContinue, cancel: callbacks.onCancel },
       ...(launch !== undefined ? { resolved: launch.resolved } : {}),
+      ...(then?.replay === true ? { replay: true } : {}),
     });
     if (launch !== undefined) {
       preload = launch.preload;
