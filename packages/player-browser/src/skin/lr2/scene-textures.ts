@@ -195,12 +195,17 @@ export function collectPlaySkinTexturePaths(skin: LR2Skin): Set<string> {
     ...skin.grooveGauges,
     ...skin.judgeLines,
     ...skin.measureLines,
+    ...(skin.dialectElements?.covers ?? []),
+    ...(skin.dialectElements?.guideLines ?? []),
     ...Object.values(skin.notes).flatMap((sources) => (sources ?? []).map((source) => ({ source }))),
   ]);
 }
 
 function listSceneSources(skin: LR2Skin): SkinTextureSourceElement[] {
-  return [...skin.images, ...skin.buttons, ...skin.numbers, ...skin.bargraphs, ...skin.sliders];
+  const imageSets = (skin.dialectElements?.imageSets ?? []).flatMap(({ sources }) =>
+    sources.flatMap((source) => (source === undefined ? [] : [{ source }])),
+  );
+  return [...skin.images, ...skin.buttons, ...skin.numbers, ...skin.bargraphs, ...skin.sliders, ...imageSets];
 }
 
 /** The files of `elements`; LR2's special images (`gr` 100-111) have none. */
