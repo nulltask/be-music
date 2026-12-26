@@ -219,6 +219,23 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       lr2StateAPI.resolveLR2LampOp('FULL_COMBO');
     },
   });
+  define('skin-lr2.state.resolveLR2ListSlider', {
+    run: () => {
+      lr2StateAPI.resolveLR2ListSlider(12.5, 200);
+    },
+  });
+  define('skin-lr2.state.resolveLR2SliderChange', {
+    run: () => {
+      lr2StateAPI.resolveLR2SliderChange(1, 0.4, {}, 200);
+      lr2StateAPI.resolveLR2SliderChange(4, 0.4, { laneCover: true }, 200);
+    },
+  });
+  define('skin-lr2.state.resolveLR2SliderGrip', {
+    run: () => {
+      const slider = { type: 1, muki: 'down', range: 300, disabled: false } as const;
+      lr2StateAPI.resolveLR2SliderGrip(slider, { x: 600, y: 60, w: 12, h: 20 }, { x: 604, y: 200 });
+    },
+  });
   define('skin-lr2.state.resolveLR2SelectButton', {
     run: () => {
       lr2StateAPI.resolveLR2SelectButton(12);

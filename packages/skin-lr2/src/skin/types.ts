@@ -329,6 +329,8 @@ export interface LR2SliderElement {
   muki: LR2SliderMuki;
   /** Travel range in design pixels. */
   range: number;
+  /** The `disable` column: the knob shows its value and the pointer cannot drag it. */
+  disabled: boolean;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }

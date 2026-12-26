@@ -86,6 +86,7 @@ interface SliderSourceEntry {
   type: number;
   muki: LR2SliderMuki;
   range: number;
+  disabled: boolean;
 }
 
 interface ChartSourceEntry {
