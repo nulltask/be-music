@@ -32,6 +32,20 @@ describe('resolveBeatorajaPlayNumber — hi-speed and covers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.HISPEED_AFTERDOT, input({ hiSpeed: 1.555 }))).toBe(55);
   });
 
+  it('casts the hi-speed on the float beatoraja keeps', () => {
+    // `(int) (hispeed * 100)`: 1.05f is 1.04999995 and reads 104, 1.15f * 100 rounds up to 115 where a double gives 114.
+    const read = (hiSpeed: number) =>
+      [BEATORAJA_NUM.HISPEED_LR2, BEATORAJA_NUM.HISPEED, BEATORAJA_NUM.HISPEED_AFTERDOT].map((id) =>
+        resolveBeatorajaPlayNumber(id, input({ hiSpeed })),
+      );
+    expect(read(1.05)).toEqual([104, 1, 4]);
+    expect(read(1.15)).toEqual([115, 1, 15]);
+    expect(read(2.25)).toEqual([225, 2, 25]);
+    // Ten 0.1 steps from 2 add up to 3.000000000000001, and ten down from 3 to 1.9999999999999991: a float has neither.
+    expect(read(3.000000000000001)).toEqual([300, 3, 0]);
+    expect(read(1.9999999999999991)).toEqual([200, 2, 0]);
+  });
+
   it('reads the lane cover and LIFT in per mille, the lane cover of the lane above the LIFT', () => {
     // IntegerPropertyFactory: (int) (lanecover * 1000) and (int) (lift * 1000).
     const numbers = input({ cover: cover({ sudden: 0.25, suddenOn: true, lift: 0.104 }) });
