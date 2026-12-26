@@ -137,9 +137,9 @@ export interface SelectSessionEvents extends SelectSettingEvents {
    */
   more?(id: string): void;
   /**
-   * The charts around the cursor on the built-in screen, the nearest first, in the folders of `path`: the rows on
-   * screen and about a screen either way. Reported from the frame whenever the cursor or the list changes, for a host
-   * that fetches what it shows of them (`SelectRecords.scoreboard`).
+   * The charts around the cursor, the nearest first, in the folders of `path`: the rows on screen and about a screen
+   * either way. Reported from the frame whenever the cursor or the list changes, for a host that fetches what it shows
+   * of them (`SelectRecords.scoreboard` and `hostFacts`).
    */
   around?(charts: readonly LibraryChart[], path: readonly LibraryFolder[]): void;
   practice?(chart: LibraryChart): void;
@@ -874,7 +874,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
 
   /** Tells the host which charts are around the cursor when it or the list changed (`on.around`). */
   private reportAround(entries: readonly LibraryEntry[]): void {
-    if (this.options.on.around === undefined || this.policy.layout !== 'categories') return;
+    if (this.options.on.around === undefined) return;
     const cursor = browseCursor(this.browse);
     if (this.reportedAround?.entries === entries && this.reportedAround.cursor === cursor) return;
     this.reportedAround = { entries, cursor };
