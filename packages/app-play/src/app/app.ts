@@ -3,7 +3,7 @@ import { reviewCourse } from '../ui/course-start-dialog.ts';
 import { parseRegistryChartRowId, registryChartRowId } from '../services/registry-catalog-charts.ts';
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
-import { resolveChartHostFacts } from '../services/chart-host-facts.ts';
+import { pickedTableOf, resolveChartHostFacts } from '../services/chart-host-facts.ts';
 import { ChartSummaries } from '../services/chart-summaries.ts';
 import { ScoreboardSorts } from '../services/scoreboard-sorts.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
@@ -699,10 +699,13 @@ export class PlayApp {
 
   /** What the player and the library have on a chart, for its decide, play and result screens. */
   private sceneChartFacts(chart: LibraryChart): SceneChartFacts {
+    // A course names no table for its stages.
+    const path = this.courses.active === undefined ? (this.lastSelectNavigation?.folderPath ?? []) : [];
+    const table = pickedTableOf(chart, path, this.library.collection.categories?.tables);
     return resolveSceneChartFacts(this.library.collection, chart, {
       recordOf: (each) => this.records.peekChartBestRecord(each),
       replayExists: this.replaySlots.exists({ kind: 'chart', chart }).includes(true),
-      host: this.hostChartFacts(chart),
+      host: { ...this.hostChartFacts(chart), ...(table !== undefined ? { table } : {}) },
     });
   }
 
