@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { ImageSource, Texture } from 'pixi.js';
+import { ImageSource, Sprite, Texture } from 'pixi.js';
 import { loadLR2SkinFromSourceFiles } from '@be-music/skin-lr2';
+import { LR2_OP } from '@be-music/skin-lr2/ids';
 import type { PlayfieldLongNoteLook } from '../types.ts';
 import { listLR2OwnCovers } from './dialect-play.ts';
 import {
@@ -40,6 +41,54 @@ describe('LR2 measure-line geometry', () => {
   });
   it('draws a line whatever its condition on an LR2 skin, as LR2 reads none for lines', () => {
     expect(resolveLR2MeasureLines(context(162))).toHaveLength(1);
+  });
+});
+
+describe('LR2 measure-line style', () => {
+  function styleOf(dialectRows: string[]) {
+    const ctx = context(0, dialectRows);
+    const line = ctx.skin.measureLines[0]!;
+    Object.assign(line.destination, { alpha: 0.5, blend: 2, r: 10 });
+    for (const keyframe of line.keyframes) Object.assign(keyframe, { alpha: 0.5, blend: 2, r: 10 });
+    const sprite = new Sprite();
+    resolveLR2MeasureLines(ctx)![0]!.applyToSprite!(sprite);
+    return { alpha: sprite.alpha, blendMode: sprite.blendMode, red: sprite.tint >> 16 };
+  }
+
+  it('draws a line opaque and blended on an LR2 skin, whatever its destination says', () => {
+    expect(styleOf([])).toEqual({ alpha: 1, blendMode: 'normal', red: 10 });
+  });
+  it("takes the destination's alpha and blend on a skin of beatoraja's dialect", () => {
+    const style = styleOf(['#STRETCH,1']);
+    expect(style.alpha).toBe(0.5);
+    expect(style.blendMode).not.toBe('normal');
+  });
+});
+
+describe('the notes of a lane the auto scratch plays', () => {
+  const cellWidth = (lane: number, ops: number[], rows: string[] = []) => {
+    const base = context(0, rows);
+    const source = base.skin.notes.note?.[0];
+    const at = (w: number) => ({ ...source, w });
+    const lanes = (one: unknown, two: unknown) => Object.assign([], { 0: one, 10: two });
+    const ctx = {
+      ...base,
+      skin: { ...base.skin, notes: { note: lanes(at(10), at(20)), autonote: lanes(at(30), at(40)) } },
+      lr2State: { ops: new Set(ops) },
+    } as unknown as LR2PlayElementsContext;
+    return resolveLR2NoteCell(ctx, 'note', lane)?.width;
+  };
+
+  it('draws the lane its own #SRC_AUTO_NOTE on either side, whatever options the skin has', () => {
+    expect([0, 10].map((lane) => cellWidth(lane, [LR2_OP.AUTO_SCRATCH_1P_ON, LR2_OP.AUTO_SCRATCH_2P_OFF]))).toEqual([
+      30, 20,
+    ]);
+    expect([0, 10].map((lane) => cellWidth(lane, [LR2_OP.AUTO_SCRATCH_1P_ON, LR2_OP.AUTO_SCRATCH_2P_ON]))).toEqual([
+      30, 40,
+    ]);
+  });
+  it("keeps the regular note on a skin of beatoraja's dialect", () => {
+    expect(cellWidth(0, [LR2_OP.AUTO_SCRATCH_1P_ON], ['#STRETCH,1'])).toBe(10);
   });
 });
 

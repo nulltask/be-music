@@ -436,6 +436,16 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(play.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
   });
 
+  test('an empty POOR, which breaks no combo, leaves the full combo event to come', () => {
+    const play = createPlay({ total: 2 });
+    play.step(1, { counts: { total: 2, perfect: 1 } }, [{ judge: 'PERFECT', combo: 1 }]);
+    play.step(2, { counts: { total: 2, perfect: 1, emptyPoor: 1 } }, [{ judge: 'POOR', combo: 1 }]);
+    expect(play.ctx.score.poor).toBe(1);
+    expect(play.events).not.toContain('full-combo');
+    play.step(3, { counts: { total: 2, perfect: 2, emptyPoor: 1 } }, [{ judge: 'PERFECT', combo: 2 }]);
+    expect(play.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
+  });
+
   test("the full combo event follows the engine's verdict where it gives one", () => {
     // A branch longer than the default's: the combo reaches the note count with notes still to come.
     const longer = createPlay({ total: 2 });

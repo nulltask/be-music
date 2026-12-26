@@ -291,6 +291,39 @@ describe('LR2PlayTimers', () => {
     expect(timers.startedAt(LR2_TIMER.LAST_NOTE_1P)).toBe(500);
   });
 
+  test('the timer of a full gauge runs from the start of a play whose gauge starts full', () => {
+    const startedOn = (gauge: { type: string; current: number; max: number }, dialect: 'lr2' | 'beatoraja' = 'lr2') => {
+      const { timers, play } = createPlay();
+      timers.setSpans({ ...skinWithSpans([], 0), dialect });
+      Object.assign(play, { gaugeState: gauge });
+      timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
+      return timers.startedAt(LR2_TIMER.GAUGE_MAX_1P);
+    };
+    expect(startedOn({ type: 'HARD', current: 100, max: 100 })).toBe(20);
+    expect(startedOn({ type: 'COURSE-HARD', current: 100, max: 100 })).toBe(20);
+    expect(startedOn({ type: 'EXHARDCLASS', current: 100, max: 100 })).toBe(20);
+    expect(startedOn({ type: 'GROOVE', current: 20, max: 100 })).toBeUndefined();
+    expect(startedOn({ type: 'COURSE-HARD', current: 62, max: 100 })).toBeUndefined();
+    // LR2 starts a course's GROOVE at 100 % without the timer; beatoraja runs it for any gauge at its top.
+    expect(startedOn({ type: 'GRADE', current: 100, max: 100 })).toBeUndefined();
+    expect(startedOn({ type: 'GRADE', current: 100, max: 100 }, 'beatoraja')).toBe(20);
+  });
+
+  test('the first gauge of the 2P player is where it starts, not a rise', () => {
+    const { timers, play } = createPlay();
+    const first = { notesDone: false, fullCombo: false, gauge: 20 };
+    const start = (type: string, gauge: number) => {
+      Object.assign(play, { secondPlayer: { playState: { gauge }, gauge: { type, current: gauge, max: 100 } } });
+      timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false } }, 0);
+      timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false, gauge } }, 10);
+    };
+    start('GROOVE', 20);
+    expect(timers.isActive(LR2_TIMER.GAUGE_UP_2P)).toBe(false);
+    expect(timers.isActive(LR2_TIMER.GAUGE_MAX_2P)).toBe(false);
+    start('HARD', 100);
+    expect(timers.startedAt(LR2_TIMER.GAUGE_MAX_2P)).toBe(10);
+  });
+
   test('the 2P player of a two-player play has timers of their own', () => {
     const { timers, play } = createPlay();
     Object.assign(play, { secondPlayer: { playState: { gauge: 100 } } });
