@@ -86,6 +86,9 @@ export function selectConditionalDefaultChart(all: BeMusicJSON): BeMusicJSON {
   };
 }
 
+/** How close two beats count as one place, as for the tempo points (`createTimingResolver`). */
+const BEAT_EPSILON = 1e-9;
+
 interface TimingInterval {
   block: number;
   after: number;
@@ -94,6 +97,14 @@ interface TimingInterval {
 
 function position(event: BeMusicEvent): number {
   return event.measure + event.position[0] / event.position[1];
+}
+
+/**
+ * The BPM `timing` arrives at `beat` with. A change at `beat` itself does not count: at a block it can belong to a branch
+ * the play does not take, and then the BPM from before the block goes on.
+ */
+function bpmAheadOf({ tempoPoints }: ResolvedChart['timing'], beat: number): number | undefined {
+  return tempoPoints.filter((point) => point.beat < beat - BEAT_EPSILON).at(-1)?.bpm;
 }
 
 // A shared note needs only one branch tag if every previous choice has rejoined
@@ -133,7 +144,7 @@ function timingIntervals(
         const timing = alternative(block, branch).timing;
         if (
           Math.abs(timing.beatToSeconds(beat) - resolved.timing.beatToSeconds(beat)) > 1e-9 ||
-          timing.bpmAtBeat(beat) !== resolved.timing.bpmAtBeat(beat)
+          bpmAheadOf(timing, beat) !== bpmAheadOf(resolved.timing, beat)
         )
           return undefined;
       }
