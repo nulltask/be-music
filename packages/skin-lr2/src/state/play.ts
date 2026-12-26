@@ -757,9 +757,9 @@ export function resolveLR2PlayTimers(event: LR2PlayTimerEvent): LR2TimerUpdate {
       const next = lr2GaugeNumber(event.next);
       // Reaching 100 % ends the rise's animation for the full gauge's.
       if (next > previous) {
-        return next >= 100 ? lr2TimerUpdate([max], event.at, [up]) : lr2TimerUpdate([up], event.at);
+        return next >= 100 ? lr2TimerUpdate([max], event.at, [up]) : lr2TimerUpdate([up], event.at, [max]);
       }
-      return lr2TimerUpdate([], event.at, next < previous && previous >= 100 ? [max] : []);
+      return lr2TimerUpdate([], event.at, next < 100 ? [max] : []);
     }
     case 'lane': {
       const timer = resolveLR2LaneTimer(event.bank, event.lane);
