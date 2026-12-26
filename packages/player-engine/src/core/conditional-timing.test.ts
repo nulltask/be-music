@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser/core';
-import { playConditional, type ConditionalRuleset } from './characterization/conditional.ts';
+import {
+  expectSameAudioCalls,
+  playConditional,
+  readAudioCalls,
+  writeOutBranches,
+  type ConditionalRuleset,
+} from './characterization/conditional.ts';
 import { command, observePlay, tap, type ScriptStep } from './characterization/harness.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import { resolvePlayChart } from './play-chart.ts';
@@ -155,6 +161,65 @@ describe.each(RULESETS)('a long note hit just before a block that speeds the tem
       '#00712:01',
     ];
     await playConditional({ lines, script: [...tap(2400, '11'), ...tap(4790, '12', 150)], judgeRuleset });
+  });
+});
+
+describe('the tempo of a branch goes on behind the next block', () => {
+  // The STOP takes the quarter second that the BPM saves up to measure 6, so both branches reach the second block at 6 s.
+  const FIRST = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00309:0001', '#00508:0002', '#DEFAULT', '#ENDCONDITIONAL'];
+  const SHARED = ['#BPM01 120', '#BPM02 480', '#STOP01 48', '#00111:01', '#00611:0001', '#00701:0001', '#00711:01'];
+  const second = (when: readonly string[], otherwise: readonly string[]) => [
+    '#CONDITIONAL 6',
+    '#WHEN COMBO>=0',
+    '#00712:01',
+    ...when,
+    '#DEFAULT',
+    ...otherwise,
+    '#ENDCONDITIONAL',
+  ];
+
+  test.each([
+    // A change at the block hides the BPM the play arrives with, whichever branch or shared line it is in.
+    ['whose #DEFAULT sets a BPM there', second([], ['#00608:01'])],
+    ['whose other branch sets a BPM there', second(['#00608:01'], [])],
+    ['whose branches both set a BPM there', second(['#00608:02'], ['#00608:01'])],
+    ['at a shared BPM change', [...second([], []), '#00608:01']],
+    ['whose #DEFAULT stops there', second([], ['#00609:01', '#00608:01'])],
+  ])('%s', async (_name, block) => {
+    const lines = [...FIRST, ...block, ...SHARED];
+    for (const picks of [
+      [0, 0],
+      [0, 1],
+      [1, 0],
+      [1, 1],
+    ] as const) {
+      const play = (chart: readonly string[]) =>
+        playConditional({
+          lines: chart,
+          script: [],
+          judgeRuleset: 'lr2',
+          driver: 'auto',
+          options: { conditionalSelections: [...picks] },
+        });
+      const played = await play(lines);
+      const written = await play(writeOutBranches(lines, picks));
+      expect(played.replay.chart.conditionalBlocks!.map(({ branch }) => branch)).toEqual(picks);
+      expectSameAudioCalls(readAudioCalls(played.audio), readAudioCalls(written.audio));
+    }
+  });
+
+  test('up to the next change in play', async () => {
+    const { audio } = await playConditional({
+      lines: [...FIRST, ...second([], ['#00608:01']), ...SHARED, '#00708:01', '#00811:01'],
+      script: [],
+      judgeRuleset: 'lr2',
+      driver: 'auto',
+    });
+    // At BPM 480 from measure 5.5 on, and at BPM 120 from measure 7 on.
+    const notes = readAudioCalls(audio, /^11:/).map(([atMs]) => atMs);
+    for (const [index, atMs] of [1000, 6250, 6500, 8500].entries())
+      expect(Math.abs(notes[index]! - atMs)).toBeLessThanOrEqual(17);
+    expect(notes).toHaveLength(4);
   });
 });
 

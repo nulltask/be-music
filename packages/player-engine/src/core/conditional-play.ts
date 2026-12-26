@@ -36,6 +36,13 @@ export interface ConditionalPlay {
   scrollModifierChanged?: boolean;
   revision?: number;
   rebuildTiming?: (block?: number) => void;
+  /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
+  onBranchTaken?: () => void;
+  /**
+   * The `#EXRANKxx` changes of the branches in play, in time order on their clock; unset on a chart without any. A
+   * block yet to pick counts as its `#DEFAULT` branch.
+   */
+  judgeRankChanges?: () => ReadonlyArray<{ readonly seconds: number; readonly exRankValue: number }>;
   /** The end of a PRACTICE range on the clock of the branches taken. */
   endSeconds?: number;
   /** The second the text of the branches taken holds a play open until; unset before any branch is taken. */
@@ -54,8 +61,6 @@ export interface ConditionalPlay {
   readonly lamp: number;
   /** `AUTO`: the play is AUTO play. */
   readonly auto: boolean;
-  /** The note count `RATE` is measured against: the player's notes with the `#DEFAULT` branches. */
-  readonly noteCount: number;
   /** The second each block is due at on the clock of the branches taken, closed or not ({@link rebuildTiming}). */
   clockSeconds?: readonly number[];
   /**
@@ -112,14 +117,10 @@ export function resolveConditionalPlayBlocks(
   });
 }
 
-/**
- * The {@link ConditionalPlay} of the player whose notes are `scorableNotes`, on `resolved`, or `undefined` when `blocks`
- * is empty.
- */
+/** The {@link ConditionalPlay} of a player on `resolved`, or `undefined` when `blocks` is empty. */
 export function createConditionalPlay(
   blocks: ReadonlyArray<BMSConditionalBlock> | undefined,
   resolved: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
-  scorableNotes: readonly TimedPlayableNote[],
   options: { lamp?: number; auto: boolean; forcedSelections?: ReadonlyArray<number | undefined> },
 ): ConditionalPlay | undefined {
   if (blocks === undefined || blocks.length === 0) return undefined;
@@ -129,7 +130,6 @@ export function createConditionalPlay(
     startSeconds: playBlocks.map((block) => block.seconds),
     lamp: options.lamp ?? 0,
     auto: options.auto,
-    noteCount: countDefaultNotes(scorableNotes, playBlocks),
     selections: playBlocks.map(() => undefined),
     ...(options.forcedSelections !== undefined ? { forcedSelections: options.forcedSelections } : {}),
   };
@@ -145,14 +145,17 @@ export function isDormantConditionalTag(
   return block === undefined || tag.branch !== block.defaultBranch;
 }
 
-/** The values a condition reads, from the judge's summary and combo. */
+/**
+ * The values a condition reads, from the judge's summary and combo. `noteCount` is what `RATE` is measured against: the
+ * judgments the player's notes yield with the `#DEFAULT` branches (`RulesetConfig.noteCount`), as in the result.
+ */
 export function conditionalPlayValues(
-  conditional: Pick<ConditionalPlay, 'lamp' | 'auto' | 'noteCount'>,
+  conditional: Pick<ConditionalPlay, 'lamp' | 'auto'>,
+  noteCount: number,
   summary: JudgeCoreSummary,
   combo: number,
   maxCombo: number,
 ): ConditionalPlayState {
-  const { noteCount } = conditional;
   return {
     SCORE: summary.exScore,
     RATE: noteCount > 0 ? (summary.exScore / (noteCount * 2)) * 100 : 0,
@@ -216,11 +219,6 @@ export function startConditionalPlay(
   while (taken < conditional.selections.length && conditional.selections[taken] !== undefined) taken += 1;
   if (taken === 0) resetConditionalPlay(conditional, notes);
   return taken;
-}
-
-/** The notes a play on `conditional` counts at its start: those of the `#DEFAULT` branches. */
-function countDefaultNotes(notes: readonly TimedPlayableNote[], blocks: readonly ConditionalPlayBlock[]): number {
-  return notes.reduce((count, note) => count + (isDormantConditionalTag(note.event.conditional, blocks) ? 0 : 1), 0);
 }
 
 /**
@@ -372,7 +370,10 @@ export function advanceConditionalPlay(
     if (clockAhead || conditional.isClosed?.() === true) clock?.reach(seconds);
     // The play ended before this block, however far a seek or a late tick runs on.
     if (isPlayClosed(conditional)) return blocks.length;
-    if (evaluates) evaluateConditionalBlock(conditional, notes, next, values);
+    if (evaluates) {
+      evaluateConditionalBlock(conditional, notes, next, values);
+      conditional.onBranchTaken?.();
+    }
     next += 1;
   }
   return next;
@@ -533,4 +534,20 @@ export function isConditionalSoundPlayed(
   if (block === undefined) return false;
   if (!isFromBlockOn({ seconds }, block.seconds)) return tag.branch === block.defaultBranch;
   return conditional.selections[tag.block] === tag.branch;
+}
+
+/**
+ * Whether a change of `tag` at `seconds` applies to the play as it stands: as {@link isConditionalSoundPlayed}, but a
+ * block yet to pick counts as its `#DEFAULT` branch.
+ */
+export function isConditionalChangeInPlay(
+  conditional: Pick<ConditionalPlay, 'blocks' | 'selections'>,
+  tag: BeMusicConditionalTag | undefined,
+  seconds: number,
+): boolean {
+  if (tag === undefined) return true;
+  const block = conditional.blocks[tag.block];
+  if (block === undefined) return false;
+  const selected = isFromBlockOn({ seconds }, block.seconds) ? conditional.selections[tag.block] : undefined;
+  return (selected ?? block.defaultBranch) === tag.branch;
 }

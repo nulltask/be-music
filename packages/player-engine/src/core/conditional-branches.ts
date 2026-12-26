@@ -1,9 +1,11 @@
 import {
   findConditionalDefaultBranch,
+  isBMSDynamicVolumeChangeChannel,
   resolveChart,
   type ResolveChartOptions,
   type ResolvedChart,
   type ResolvedNote,
+  type ResolvedVolumeChange,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
 import type { BMSConditionalBlock, BeMusicConditionalTag, BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
@@ -84,6 +86,9 @@ export function selectConditionalDefaultChart(all: BeMusicJSON): BeMusicJSON {
   };
 }
 
+/** How close two beats count as one place, as for the tempo points (`createTimingResolver`). */
+const BEAT_EPSILON = 1e-9;
+
 interface TimingInterval {
   block: number;
   after: number;
@@ -92,6 +97,14 @@ interface TimingInterval {
 
 function position(event: BeMusicEvent): number {
   return event.measure + event.position[0] / event.position[1];
+}
+
+/**
+ * The BPM `timing` arrives at `beat` with. A change at `beat` itself does not count: at a block it can belong to a branch
+ * the play does not take, and then the BPM from before the block goes on.
+ */
+function bpmAheadOf({ tempoPoints }: ResolvedChart['timing'], beat: number): number | undefined {
+  return tempoPoints.filter((point) => point.beat < beat - BEAT_EPSILON).at(-1)?.bpm;
 }
 
 // A shared note needs only one branch tag if every previous choice has rejoined
@@ -131,7 +144,7 @@ function timingIntervals(
         const timing = alternative(block, branch).timing;
         if (
           Math.abs(timing.beatToSeconds(beat) - resolved.timing.beatToSeconds(beat)) > 1e-9 ||
-          timing.bpmAtBeat(beat) !== resolved.timing.bpmAtBeat(beat)
+          bpmAheadOf(timing, beat) !== bpmAheadOf(resolved.timing, beat)
         )
           return undefined;
       }
@@ -172,6 +185,50 @@ function crossesInterval(
   return [...alternatives.values()].some(({ block, branch }) => crosses(alternative(block, branch)));
 }
 
+/**
+ * The volume (`97` / `98`) and `#EXRANKxx` (`A0`) changes of every branch of a chart with `#CONDITIONAL` blocks, in time
+ * order, each on the clock of its branch. A play applies those of the branches it takes.
+ */
+export interface ConditionalChanges {
+  readonly volume: readonly ResolvedVolumeChange[];
+  readonly judgeRank: ResolvedChart['judgeRank']['changes'];
+}
+
+/**
+ * Collects the {@link ConditionalChanges} of `all`, or returns `undefined` when it has none. A shared change behind a
+ * tempo change of a block (`intervals`) is given once for each branch, on that branch's clock (`timings`).
+ */
+function collectConditionalChanges(
+  all: BeMusicJSON,
+  resolved: ResolvedChart,
+  options: ResolveChartOptions,
+  intervals: readonly TimingInterval[],
+  timings: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>,
+): ConditionalChanges | undefined {
+  if (!all.events.some(({ channel }) => channel === 'A0' || isBMSDynamicVolumeChangeChannel(channel))) return undefined;
+  const place = <T extends { readonly event: BeMusicEvent; readonly seconds: number }>(changes: readonly T[]): T[] =>
+    changes
+      .flatMap((change) => {
+        const { event } = change;
+        const on = (item: T, timing: ResolvedChart['timing']): T => ({
+          ...item,
+          seconds: Math.max(0, timing.eventToSeconds(event)),
+        });
+        const tag = event.conditional;
+        if (tag) return [on(change, timings.get(tag.block)?.get(tag.branch) ?? resolved.timing)];
+        const interval = intervals.find((range) => position(event) > range.after && position(event) < range.until);
+        if (!interval) return [on(change, resolved.timing)];
+        const fallback = findConditionalDefaultBranch(all.bms.conditionalBlocks![interval.block]!)!;
+        return [[fallback, resolved.timing] as const, ...(timings.get(interval.block) ?? [])].map(([branch, timing]) =>
+          on(tagInterval(change, interval, branch), timing),
+        );
+      })
+      .sort((left, right) => left.seconds - right.seconds);
+  // Changes at one position apply in the order the chart written without blocks has them: that of all its events.
+  const every = resolveChart(all, options);
+  return { volume: place(every.volumeChanges), judgeRank: place(every.judgeRank.changes) };
+}
+
 function tagInterval<T extends { event: BeMusicEvent }>(item: T, interval: TimingInterval, branch: number): T {
   const { event } = item;
   if (event.conditional || position(event) <= interval.after || position(event) >= interval.until) return item;
@@ -192,6 +249,7 @@ export function addConditionalAlternatives(
   chart: ResolvedChart;
   carry?: BeMusicJSON;
   timings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
+  changes?: ConditionalChanges;
 } {
   const blocks = all.bms.conditionalBlocks;
   if (blocks === undefined || blocks.length === 0) return { chart: resolved };
@@ -289,13 +347,15 @@ export function addConditionalAlternatives(
       added = true;
     }
   }
-  if (!added) return { chart: resolved, carry };
+  const changes = collectConditionalChanges(all, resolved, options, intervals, timings);
+  if (!added) return { chart: resolved, carry, changes };
   const byTime = (left: ResolvedNote, right: ResolvedNote): number =>
     (!intervals.length ? 0 : left.seconds - right.seconds) ||
     left.beat - right.beat ||
     (left.channel < right.channel ? -1 : left.channel > right.channel ? 1 : 0);
   return {
     carry,
+    changes,
     timings: timings.size ? timings : undefined,
     chart: withChartOverrides(resolved, {
       notes: notes.sort(byTime),

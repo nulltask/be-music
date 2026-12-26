@@ -45,12 +45,16 @@ export interface PlayOutcome {
   completedAtReversal: boolean;
 }
 
-/** The widest reach any lane's windows have anywhere in the chart, in seconds: a mid-chart `#EXRANKxx` can widen it. */
+/**
+ * The widest reach any lane's windows have anywhere in the chart, in seconds: a mid-chart `#EXRANKxx` can widen it, on a
+ * chart with `#CONDITIONAL` blocks one of the branches in play.
+ */
 function widestJudgeReachSeconds(session: PlaySession): number {
   const { ruleset } = session;
+  const changes = session.conditional?.judgeRankChanges?.() ?? session.resolvedChart.judgeRank.changes;
   return Math.max(
     maxJudgeReachSeconds({ ruleset }, 0),
-    ...session.resolvedChart.judgeRank.changes.map((change) => maxJudgeReachSeconds({ ruleset }, change.seconds)),
+    ...changes.map((change) => maxJudgeReachSeconds({ ruleset }, change.seconds)),
     ...(session.options.stageRanks ?? []).map((change) => maxJudgeReachSeconds({ ruleset }, change.seconds)),
   );
 }
@@ -128,8 +132,15 @@ async function playChart(
   const hold = options.holdAfterChart;
   // The chart's end, the widest BAD reach (its last notes can still be judged until then) and a second of grace for the
   // audio to play out. On the play clock, which starts after the lead-in, so a tempo change during the play moves it.
-  const widestReachMs = 1000 * widestJudgeReachSeconds(session);
-  const horizonMs = (): number => tempoClock.clockMsAt(session.totalSeconds) + widestReachMs + 1000;
+  let widestReachMs = 1000 * widestJudgeReachSeconds(session);
+  let reachRevision = session.conditional?.revision;
+  const horizonMs = (): number => {
+    if (reachRevision !== session.conditional?.revision) {
+      reachRevision = session.conditional?.revision;
+      widestReachMs = 1000 * widestJudgeReachSeconds(session);
+    }
+    return tempoClock.clockMsAt(session.totalSeconds) + widestReachMs + 1000;
+  };
   // Without audio to play out a play ends as soon as its chart is over and judged — unless the host holds it open.
   const endsWithChart = session.audioSession === undefined && hold === undefined;
   // A looping PRACTICE play (`PlayPractice.loop`) never reaches its horizon: it goes back to its start before it.

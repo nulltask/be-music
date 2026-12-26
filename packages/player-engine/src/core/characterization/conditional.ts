@@ -63,3 +63,45 @@ export async function playConditional(request: ConditionalPlayRequest) {
   );
   return { summary, counts, judges, emptyPoorDeltasMs, audio, replay };
 }
+
+/**
+ * `lines` as a chart without `#CONDITIONAL` blocks: with branch `picks[n]` of its block `n`, counted in the order they are
+ * written, and none of the others. What a play that takes those branches has to match.
+ */
+export function writeOutBranches(lines: readonly string[], picks: readonly number[]): string[] {
+  let block = -1;
+  let branch: number | undefined;
+  return lines.filter((line) => {
+    if (line.startsWith('#CONDITIONAL')) {
+      block += 1;
+      branch = -1;
+    } else if (line.startsWith('#WHEN') || line === '#DEFAULT') branch! += 1;
+    else if (line === '#ENDCONDITIONAL') branch = undefined;
+    else return branch === undefined || branch === picks[block];
+    return false;
+  });
+}
+
+/** The sounds and volume changes of an observed play, `[ms, call]` each, those on `channels` only. */
+export function readAudioCalls(audio: readonly string[], channels = /./): Array<[number, string]> {
+  return audio.flatMap((entry) => {
+    const [atMs, kind, event, ...rest] = entry.split(' ');
+    return event !== undefined && kind !== 'seek' && channels.test(event)
+      ? [[Number.parseFloat(atMs!), [kind, event, ...rest].join(' ')] as [number, string]]
+      : [];
+  });
+}
+
+/**
+ * Expects the same `calls` as `expected`, in the same order, each within a frame. What waits for a block is queued once
+ * the block is due, not `writeAheadMs` before.
+ */
+export function expectSameAudioCalls(
+  calls: ReadonlyArray<[number, string]>,
+  expected: ReadonlyArray<[number, string]>,
+  writeAheadMs = 0,
+): void {
+  expect(calls.map(([, call]) => call)).toEqual(expected.map(([, call]) => call));
+  for (const [index, [atMs]] of calls.entries())
+    expect(Math.abs(atMs - expected[index]![0])).toBeLessThanOrEqual(17 + writeAheadMs);
+}

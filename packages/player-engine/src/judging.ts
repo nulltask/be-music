@@ -89,11 +89,16 @@ function noteIsJudged(note: JudgeableNote): boolean {
   return note.judged;
 }
 
+/**
+ * The note whose sound a press at `nowSec` with nothing to judge plays on `candidateChannels`: the last one whose early
+ * window (`activationWindowSec`) has opened, among those `isOnLane` keeps (all of them without it).
+ */
 export function findLaneSoundCandidate<T extends JudgeCandidate>(
   notes: ReadonlyArray<T>,
   candidateChannels: ReadonlySet<string>,
   nowSec: number,
   activationWindowSec = 0,
+  isOnLane?: (note: T) => boolean,
 ): T | undefined {
   if (notes.length === 0 || candidateChannels.size === 0) {
     return undefined;
@@ -105,7 +110,7 @@ export function findLaneSoundCandidate<T extends JudgeCandidate>(
   for (let index = lowerBoundBySeconds(notes, latestEligibleSeconds); index > 0;) {
     index -= 1;
     const note = notes[index]!;
-    if (!candidateChannels.has(note.channel)) {
+    if (!candidateChannels.has(note.channel) || isOnLane?.(note) === false) {
       continue;
     }
     return note;
