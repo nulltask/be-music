@@ -6,6 +6,7 @@
 import { DOMResultView } from '../view/built-in/dom-view.ts';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { PlayResult, PlayRunKind, ReplaySlotState, SystemSoundSet } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
 import {
@@ -52,6 +53,12 @@ export interface ResultSceneOptions extends SessionSceneOptions {
    * note kinds and TOTAL readout read it, and show nothing of the chart without it.
    */
   readonly playChart?: BeMusicJSON;
+  /**
+   * The player's best record on the chart (or the course) as it was before this play was counted, when there was one: a
+   * beatoraja skin compares the run with it (numbers 150, 152 and 170-178, and the clear lamp image 371). Read it before
+   * the play updates the record.
+   */
+  readonly previousBest?: BeMusicChartBestRecord;
   /** The theme's sounds: the screen plays its clear, fail or result jingle and stops it as it leaves. */
   readonly sounds: SystemSoundSet;
   /**
@@ -186,6 +193,7 @@ export function createResultScene(kit: ResultSceneKit, options: ResultSceneOptio
     actions: resolveFamilyControlActions(kit.family, options.controls),
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
+    ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
     sounds: options.sounds,
     ...chartSoundsOf(loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS)),
     ...(options.firstPlay !== undefined ? { firstPlay: options.firstPlay } : {}),
