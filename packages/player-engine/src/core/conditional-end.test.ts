@@ -131,7 +131,6 @@ test('the end is worked out once for each choice', () => {
   const conditional = createConditionalPlay(
     [{ measure: 1, branches: [{ when: 'COMBO>=0' }, { default: true }] }],
     resolved as unknown as Parameters<typeof createConditionalPlay>[1],
-    [],
     { auto: true },
   )!;
   let reads = 0;
@@ -169,7 +168,6 @@ test('in a two-player play the notes, mines and invisible objects end with the b
     createConditionalPlay(
       [{ measure: 1, branches: [{ when: 'COMBO>=0' }, { default: true }] }],
       resolved as unknown as Parameters<typeof createConditionalPlay>[1],
-      [],
       { auto: true },
     )!;
   const [first, second] = [create(), create()];

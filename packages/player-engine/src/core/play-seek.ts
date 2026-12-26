@@ -224,7 +224,7 @@ export function resolvePracticeStart(session: PlaySession, from: 'play' | 'loop'
   conditional.isClosed = undefined;
   resetConditionalPlay(conditional, playbackChart);
   const { combo, maxCombo } = score.scoreTracker;
-  const values = conditionalPlayValues(conditional, summary, combo, maxCombo);
+  const values = conditionalPlayValues(conditional, session.ruleset.noteCount, summary, combo, maxCombo);
   for (let cursor = 0; ;) {
     const blockSeconds = nextConditionalSeconds(conditional, cursor);
     const startSeconds = conditional.practiceStart[from];
