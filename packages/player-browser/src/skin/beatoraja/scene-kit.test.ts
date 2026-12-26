@@ -319,6 +319,35 @@ describe('loadBeatorajaSceneKit', () => {
   });
 });
 
+describe('the files a skin writes', () => {
+  /** Counts its loads with options in a file, and names a source after the count. */
+  const COUNTING = [
+    'if not skin_config then return { type = 5, name = "Counting", w = 1280, h = 720 } end',
+    'local f = io.open("state.txt", "r")',
+    'local count = (f and tonumber(f:read("a")) or 0) + 1',
+    'if f then f:close() end',
+    'f = io.open("state.txt", "w") f:write(tostring(count)) f:close()',
+    'return { type = 5, name = "Counting", w = 1280, h = 720, source = { { id = count, path = "a.png" } } }',
+  ].join('\n');
+  const files = themeFiles([
+    ['skin/select.luaskin', COUNTING],
+    ['skin/result.luaskin', COUNTING],
+  ]);
+  const count = async (entryPath: string, caches: ReturnType<typeof createBeatorajaSceneKitCaches>) => {
+    const load = await loadBeatorajaSceneKit({ files, entryPath, caches });
+    return load.ok ? load.kit.skin.source?.[0]?.id : load.message;
+  };
+
+  it('are there on its next load and for the theme’s other entries, until a new theme comes', async () => {
+    const caches = createBeatorajaSceneKitCaches();
+    expect(await count('skin/select.luaskin', caches)).toBe(1);
+    expect(await count('skin/select.luaskin', caches)).toBe(2);
+    expect(await count('skin/result.luaskin', caches)).toBe(3);
+    releaseBeatorajaSceneKitAssets(caches);
+    expect(await count('skin/select.luaskin', caches)).toBe(1);
+  });
+});
+
 describe('releaseBeatorajaSceneKitAssets', () => {
   it('forgets the textures, disposes the fonts and keeps the options', () => {
     const caches = createBeatorajaSceneKitCaches();
