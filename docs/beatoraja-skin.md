@@ -276,6 +276,36 @@ Be-Music differs from beatoraja in these points:
 - An `image[]` follows its `ref` without a `len` too, and its value picks one cell; beatoraja needs a `len` above 1, and
   animates the cells of each entry when there are more cells than entries.
 
+### Judgment timing on the judge plate
+
+Each judge plate shows how early or late its latest judgment was, in two ways [V]: the FAST / SLOW ops (1242 / 1243 for
+1P, 1262 / 1263 for 2P, 1362 / 1363 for POPN 9 KEY's third plate) and the timing numbers (525, 526 and 527), in whole
+milliseconds, positive when early. beatoraja writes the timing with every judgment, POORs included
+([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L688-L691)), and the ops
+([`BooleanPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/property/BooleanPropertyFactory.java#L234-L248))
+and the numbers
+([`IntegerPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/property/IntegerPropertyFactory.java#L909-L917))
+both read it:
+
+| Latest judgment                  | Op           | Number                                |
+| -------------------------------- | ------------ | ------------------------------------- |
+| GREAT, GOOD, BAD                 | FAST or SLOW | The press against the note            |
+| A missed POOR                    | SLOW         | How long ago the note passed, below 0 |
+| An empty POOR                    | FAST or SLOW | The press against the nearest note    |
+| Any of these, less than 1 ms off | Neither      | 0                                     |
+
+- Only this display and the [lane value](#lane-judgment-values) use the timing of an empty POOR: Be-Music counts it as
+  neither FAST nor SLOW, and the timing graphs and the automatic judge timing leave it out.
+- `resolveBeatorajaJudgeEffect` gives a judgment's `timing`, and the bridge keeps it for each plate.
+
+Be-Music differs from beatoraja in these points:
+
+- On a PERFECT, beatoraja lights neither op; Be-Music lights the one of the press. The numbers agree.
+- A judgment without a timing (AUTO PLAY) leaves the plate's timing as it was; beatoraja's AUTO PLAY sets it to 0.
+- A seek, which beatoraja lacks, clears the ops and sets the numbers to 0.
+- An empty POOR that LR2's judgment charges while a long note is held is timed against the head of the long note, as its
+  [lane value](#lane-judgment-values) is.
+
 ### Behaviour notes
 
 - Ops 230-240 are the 1P gauge's tenth (240 a full gauge) and 1240 is lit while the gauge would clear (above 0 and at
