@@ -999,6 +999,8 @@ function addStageObjects(
     if (!push(seconds, channel, value, bmson, endSeconds)) ok = false;
   };
   for (const note of chart.notes) {
+    // A FREE ZONE of `17` / `27` is left out: nobody judges it, and its fixed beat has another length on the course grid.
+    if (note.freeZone === true) continue;
     if (note.judgedZone === true) {
       // A beat on the fixed course grid need not last a stage beat. Place both resolved endpoints.
       if (zones.has(note) && note.endSeconds !== undefined) {

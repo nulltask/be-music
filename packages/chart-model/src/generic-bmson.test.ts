@@ -81,7 +81,7 @@ test.each([1, 6, 7, 8, 9, 10, 14, 24, 35, 36, 48, 70])(
     expect(layout.lanes.every((lane) => lane.kind === 'key' && lane.side === '1P')).toBe(true);
     expect(layout.lanes.map((lane) => lane.slot)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
     expect(resolved.notes).toHaveLength(xs.length);
-    expect(resolved.notes.every((note) => !note.judgedZone)).toBe(true);
+    expect(resolved.notes.every((note) => !note.freeZone)).toBe(true);
     const mapping = resolveBmsonModeHintLayout(`generic-${count}keys`)!;
     expect(mapping.channelByX.size).toBe(count);
     if (count >= 36) expect(mapping.channelByX.get(36)).toBe('21');
