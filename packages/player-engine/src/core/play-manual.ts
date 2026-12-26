@@ -247,6 +247,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
       // AUTO rebuilds its judgments from the start, as an AUTO play does.
       if (auto !== undefined) return auto.seek!(seconds);
       keyState.stop();
+      // The `#CONDITIONAL` blocks passed take their branches here, so the seek starts the sounds still ringing by them.
       judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo, seconds);
       coreJudge = judgeCoreJudge(session, judgeCore);
       keyState = createKeyState();

@@ -114,9 +114,12 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     judgesWaitingInput: false,
   };
   const from = config.practiceFromSeconds;
-  if (from !== undefined && Number.isFinite(from) && from > 0) {
-    // The blocks before the start pick their branches first: these decide which notes lie before it, and when.
-    advanceJudgeConditionalBlocks(state, from, () => {});
+  if (from === undefined || !Number.isFinite(from)) return state;
+  // The `#CONDITIONAL` blocks passed take their branches first, by the values of a play that has judged nothing: these
+  // decide which notes lie before the start, and when. A start at 0 skips nothing but can pass a block there, whose
+  // sounds a seek then starts by its branch.
+  advanceJudgeConditionalBlocks(state, from, () => {});
+  if (from > 0) {
     for (const note of config.scorableNotes) {
       if (note.seconds < from) {
         markScorableJudged(state, note);

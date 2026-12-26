@@ -28,7 +28,10 @@ export type PlayLaneCommand = Extract<PlayerInputCommand, { kind: 'lane-input' |
 export interface PlayJudge {
   /** Judges up to the tick before its realtime audio is queued (a replay re-drives its recorded inputs here). */
   beforeAudio?(tick: PlayTick): void;
-  /** Judges the tick, after its realtime audio was queued. */
+  /**
+   * Judges the tick, after its realtime audio was queued, but for the background sounds of a chart with `#CONDITIONAL`
+   * blocks: those follow the branches taken here.
+   */
   judge(tick: PlayTick): void;
   /**
    * Seeks to chart second `seconds`, backwards or forwards: the judge state becomes the one a play from the start
