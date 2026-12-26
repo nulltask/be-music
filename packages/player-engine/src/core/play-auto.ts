@@ -2,6 +2,7 @@ import { collectZoneInnerNotes } from './judged-zones.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { resolveAltModifierLabel } from '../utils.ts';
 import {
+  advanceAutoConditionalBlocks,
   createAutoJudgeState,
   isAutoJudgeSettled,
   runAutoJudgeStep,
@@ -106,6 +107,11 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   // Note keysounds freeze with the judge pump at an LR2 negative-BPM reversal (#134).
   // The tail sounds of long notes, by copies of their notes, which do not follow the notes' `judged` mark.
   const tailSounds = new Map<object, TimedPlayableNote>();
+  // Whether a keysound's note is in play. A tail belongs to the `#CONDITIONAL` branch its note is in.
+  const isInPlay = (note: TimedPlayableNote): boolean => {
+    const played = tailSounds.get(note) ?? note;
+    return isConditionalSoundPlayed(session.conditional, played.event.conditional, played.seconds);
+  };
   const noteKeysounds = createRealtimeAudioCursor(
     // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
     [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]
@@ -117,6 +123,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       })
       .sort((left, right) => left.seconds - right.seconds),
     (note) => {
+      if (!isInPlay(note)) return;
       if (takeover !== undefined && !tailSounds.has(note)) {
         // A note the player hit early, before AUTO took the lanes, has sounded.
         if (note.judged) return;
@@ -144,9 +151,10 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     autoJudge.combo = takeover.combo;
     for (const held of takeover.longNotes)
       insertPendingAutoLongNote(autoJudge.pendingLongNotes, held.note, held.endSeconds);
+    advanceAutoConditionalBlocks(autoJudge, takeover.fromSeconds);
     // The notes just past that the player had not hit yet sound now, partway; AUTO judges them on its first tick.
     noteKeysounds.seek(takeover.fromSeconds, (note, offsetSeconds) => {
-      if (note.judged || tailSounds.has(note)) return;
+      if (note.judged || tailSounds.has(note) || !isInPlay(note)) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = takeover.fromSeconds;
@@ -160,9 +168,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       runAutoJudgeStep(autoJudge, { kind: 'advance', nowSec: at }, rebuild.emit);
     }
     noteKeysounds.seek(seconds, (note, offsetSeconds) => {
-      // A tail belongs to the `#CONDITIONAL` branch its note is in.
-      const played = tailSounds.get(note) ?? note;
-      if (!isConditionalSoundPlayed(session.conditional, played.event.conditional, played.seconds)) return;
+      if (!isInPlay(note)) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = seconds;
@@ -181,6 +187,8 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
 
   return {
     judge: (tick) => {
+      // The keysounds queued follow the branches: a block at the chart's start is due on the first tick, before a judgment.
+      advanceAutoConditionalBlocks(autoJudge, tick.nowSec);
       noteKeysounds.triggerUntil(tick.scheduledSec);
       step({ kind: 'advance', nowSec: tick.nowSec });
       judgedThroughSeconds = tick.nowSec;
