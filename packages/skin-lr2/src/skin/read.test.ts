@@ -126,6 +126,46 @@ describe('song-select bars', () => {
     expect(skin.barLayout.newTitle).toMatchObject({ font: 3, alignment: 'right', destination: { x: 9 } });
   });
 
+  it('keeps every title of a skin of beatoraja’s dialect by its index', () => {
+    const title = (index: number) => [
+      `#SRC_BAR_TITLE,${index},${index},0,0`,
+      `#DST_BAR_TITLE,${index},0,${10 + index},0,100,20,0,${DST_TAIL}`,
+    ];
+    const { titles } = loadRows(...title(0), ...title(3), ...title(10)).barLayout;
+    expect(titles).toHaveLength(11);
+    expect([0, 1, 3, 10].map((index) => titles[index]?.destination.x)).toEqual([10, undefined, 13, 20]);
+  });
+
+  it('reads the labels, trophies and folder graph beatoraja adds', () => {
+    const skin = loadRows(
+      '#IMAGE,a.png',
+      ...pair('BAR_LABEL', 0, 1, 11),
+      ...pair('BAR_LABEL', 4, 2, 14),
+      ...pair('BAR_TROPHY', 2, 3, 22),
+      '#SRC_BAR_GRAPH,0,0,700,0,11,60,11,6,192,0',
+      `#DST_BAR_GRAPH,0,0,33,48,640,10,0,${DST_TAIL}`,
+    );
+    expect(skin.dialect).toBe('beatoraja');
+    const { labels, trophies, graph } = skin.barLayout;
+    expect(labels.map(({ index, source, destination }) => [index, source.y, destination.x])).toEqual([
+      [0, 1, 11],
+      [4, 2, 14],
+    ]);
+    expect(trophies.map(({ index, destination }) => [index, destination.x])).toEqual([[2, 22]]);
+    expect(graph).toMatchObject({
+      distribution: 'lamp',
+      source: { divx: 11, divy: 6, cycle: 192 },
+      destination: { x: 33, y: 48, w: 640, h: 10 },
+    });
+  });
+
+  it('counts the ranks for any other type of folder graph, and has none without a place', () => {
+    const source = '#SRC_BAR_GRAPH,1,0,0,0,28,1,28,1,0,0';
+    const placed = loadRows('#IMAGE,a.png', source, `#DST_BAR_GRAPH,0,0,0,0,10,10,0,${DST_TAIL}`);
+    expect(placed.barLayout.graph?.distribution).toBe('rank');
+    expect(loadRows('#IMAGE,a.png', source).barLayout.graph).toBeUndefined();
+  });
+
   it('gives each part of a bar its own place in the drawing order', () => {
     const skin = loadRows(
       '#IMAGE,a.png',
@@ -194,6 +234,14 @@ describe('files', () => {
     ]);
   });
 
+  it('keeps the first ten `#HELPFILE` texts in their order', () => {
+    const rows = Array.from({ length: 12 }, (_, index) => `#HELPFILE,LR2files\\Help\\${index}.txt`);
+    expect(loadRows(...rows).helpFiles).toEqual(
+      Array.from({ length: 10 }, (_, index) => `LR2files\\Help\\${index}.txt`),
+    );
+    expect(loadRows('#IMAGE,a.png').helpFiles).toEqual([]);
+  });
+
   it('lets `#IMAGEdummy` take an image slot', () => {
     const skin = loadRows(
       '#IMAGEdummy,none.png',
@@ -213,6 +261,15 @@ describe('files', () => {
     );
     expect(skin.sliders[0]?.source.imagePath).toBe(LR2_SPECIAL_GRAPHIC.WHITE);
     expect(skin.bargraphs[0]?.source.imagePath).toBe(LR2_SPECIAL_GRAPHIC.BLACK);
+  });
+
+  it('reads whether the pointer can drag a slider', () => {
+    const slider = (disable: string) => [
+      `#SRC_SLIDER,0,111,0,0,1,1,1,1,0,0,2,100,1${disable}`,
+      `#DST_SLIDER,0,0,0,0,10,10,0,${DST_TAIL}`,
+    ];
+    const skin = loadRows(...slider(''), ...slider(',0'), ...slider(',1'));
+    expect(skin.sliders.map((element) => element.disabled)).toEqual([false, false, true]);
   });
 });
 
@@ -309,6 +366,18 @@ describe('skins written for beatoraja', () => {
   });
 
   const DIALECT = ['#STRETCH,1', '#IMAGE,a.png'];
+
+  it('filters an element by its first row with a filter, where LR2 filters each row by its own', () => {
+    const filtered = [
+      '#SRC_IMAGE,0,0,0,0,10,10,1,1,0,0',
+      '#DST_IMAGE,0,0,0,0,10,10,0,255,255,255,255,1,0,0,0,0,0',
+      '#DST_IMAGE,0,100,0,0,10,10,0,255,255,255,255,1,1,0,0,0,0',
+      '#DST_IMAGE,0,200,0,0,10,10,0,255,255,255,255,1,0,0,0,0,0',
+    ];
+    const filters = (skin: LR2Skin) => skin.images[0]?.keyframes.map((row) => row.filter);
+    expect(filters(loadRows('#IMAGE,a.png', ...filtered))).toEqual([0, 1, 0]);
+    expect(filters(loadRows(...DIALECT, ...filtered))).toEqual([1, 1, 1]);
+  });
 
   it('gates every element by its draw conditions, where LR2 gates only some kinds', () => {
     const conditioned = [

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { Texture } from 'pixi.js';
+import { ImageSource, Texture } from 'pixi.js';
 import { loadLR2SkinFromSourceFiles } from '@be-music/skin-lr2';
-import { collectLR2BGAReadouts, resolveLR2MeasureLines, type LR2PlayElementsContext } from './play-elements.ts';
+import {
+  collectLR2BGAReadouts,
+  collectLR2BGATargets,
+  resolveLR2MeasureLines,
+  resolveLR2NoteCell,
+  type LR2PlayElementsContext,
+} from './play-elements.ts';
 
 function context(op = 0, dialectRows: string[] = []): LR2PlayElementsContext {
   const csv = [
@@ -76,5 +82,53 @@ describe('collectLR2BGAReadouts', () => {
         '#DST_TEXT,0,500,400,40,200,24,0,0,255,255,255,1,0,0,0,500,0,0,0,0',
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('the filter column', () => {
+  function filteredContext(...head: string[]): LR2PlayElementsContext {
+    const csv = [
+      ...head,
+      '#IMAGE,sheet.png',
+      ...['NOTE', 'LN_START', 'LN_END', 'LN_BODY'].map((part) => `#SRC_${part},1,0,0,0,4,4,1,1,0,0`),
+      '#DST_NOTE,1,0,75,722,90,3,0,255,255,255,255,0,1',
+      '#SRC_LINE,0,0,0,0,4,4,1,1,0,0',
+      '#DST_LINE,0,0,75,722,432,3,0,255,255,255,255,0,1',
+      '#SRC_BGA,0,0,0,0,0,0,0,0,0,0',
+      '#DST_BGA,0,0,0,0,256,256,0,255,255,255,255,0,1',
+    ].join('\n');
+    const skin = loadLR2SkinFromSourceFiles(new Map([['skin/main.csv', new TextEncoder().encode(csv)]]))!;
+    const source = new ImageSource({
+      resource: { width: 8, height: 8 } as unknown as ImageBitmap,
+      scaleMode: 'nearest',
+    });
+    return {
+      skin,
+      textures: new Map([['sheet.png', new Texture({ source })]]),
+      timers: { isActive: () => true, elapsed: () => 0, elapsedSince: () => 0 },
+      lr2State: { ops: new Set<number>() },
+    } as unknown as LR2PlayElementsContext;
+  }
+  const noteModes = (ctx: LR2PlayElementsContext) =>
+    (['note', 'lnstart', 'lnend', 'lnbody'] as const).map(
+      (kind) => resolveLR2NoteCell(ctx, kind, 1)?.texture?.source.scaleMode,
+    );
+
+  it('smooths the long notes of an LR2 skin, and no other note or line', () => {
+    const ctx = filteredContext();
+    expect(noteModes(ctx)).toEqual(['nearest', 'linear', 'linear', 'linear']);
+    expect(resolveLR2MeasureLines(ctx)?.[0]?.cell.texture?.source.scaleMode).toBe('nearest');
+  });
+
+  it("smooths the line and no note on a skin of beatoraja's dialect", () => {
+    const ctx = filteredContext('#STRETCH,1');
+    expect(noteModes(ctx)).toEqual(['nearest', 'nearest', 'nearest', 'nearest']);
+    expect(resolveLR2MeasureLines(ctx)?.[0]?.cell.texture?.source.scaleMode).toBe('linear');
+  });
+
+  it('asks for a smooth BGA', () => {
+    const targets: Parameters<typeof collectLR2BGATargets>[1] = [];
+    collectLR2BGATargets(filteredContext(), targets);
+    expect(targets.map((target) => target.smooth)).toEqual([true]);
   });
 });

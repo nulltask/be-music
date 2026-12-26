@@ -15,6 +15,7 @@ export {
   LR2_BAR_BODY_KINDS,
   LR2_BAR_LAMP,
   LR2_BAR_LAMP_KINDS,
+  LR2_BAR_LEVEL_KINDS,
   type LR2BarBody,
   type LR2BarLamp,
 } from './bar.ts';

@@ -53,8 +53,8 @@ describe('loadLR2SkinFromSourceFiles', () => {
     ]);
     const skin = loadLR2SkinFromSourceFiles(files);
     expect(skin?.customOptions).toEqual([
-      { name: 'PLAYSIDE', defaultOp: 900, numChoices: 2 },
-      { name: 'LANESIZE', defaultOp: 910, numChoices: 3 },
+      { name: 'PLAYSIDE', defaultOp: 900, numChoices: 2, labels: ['LEFT', 'RIGHT'], op: 900 },
+      { name: 'LANESIZE', defaultOp: 910, numChoices: 3, labels: ['NORMAL', 'WIDE', 'WIDE+'], op: 910 },
     ]);
     expect(imagePathsOf(skin)).toEqual(['left.png', 'normal.png']);
   });
@@ -462,8 +462,20 @@ describe('loadLR2SkinFromSourceFiles', () => {
     ]);
     const skin = loadLR2SkinFromSourceFiles(files);
     expect(skin?.customFiles).toEqual([
-      { name: 'BOMB', path: 'skin/Play/bomb/LR2 default.tga' },
-      { name: 'FRAME', path: 'skin/Play/frame/LR2 default.tga' },
+      {
+        name: 'BOMB',
+        path: 'skin/Play/bomb/LR2 default.tga',
+        choices: ['LR2 default'],
+        value: 'LR2 default',
+        random: false,
+      },
+      {
+        name: 'FRAME',
+        path: 'skin/Play/frame/LR2 default.tga',
+        choices: ['LR2 default'],
+        value: 'LR2 default',
+        random: false,
+      },
     ]);
   });
 
@@ -492,9 +504,25 @@ describe('loadLR2SkinFromSourceFiles', () => {
           }).map(([path, text]) => [path, new TextEncoder().encode(text)]),
         ),
       );
-    expect(load('dark')?.customFiles).toEqual([{ name: 'JUDGE', path: 'theme/play/judge/ac/Bisque.png' }]);
+    expect(load('dark')?.customFiles).toEqual([
+      {
+        name: 'JUDGE',
+        path: 'theme/play/judge/ac/Bisque.png',
+        choices: ['Bisque', 'old'],
+        value: 'Bisque',
+        random: false,
+      },
+    ]);
     expect(load('dark')?.images[0]?.source.imagePath).toBe('theme/play/judge/ac/Bisque.png');
-    expect(load('OLD')?.customFiles).toEqual([{ name: 'JUDGE', path: 'theme/play/judge/ac/old.png' }]);
+    expect(load('OLD')?.customFiles).toEqual([
+      {
+        name: 'JUDGE',
+        path: 'theme/play/judge/ac/old.png',
+        choices: ['Bisque', 'old'],
+        value: 'old',
+        random: false,
+      },
+    ]);
   });
 
   it('expands #IMAGE wildcard paths via the matching #CUSTOMFILE default', () => {

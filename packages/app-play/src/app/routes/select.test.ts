@@ -139,7 +139,10 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
   const { classes, shell } = fakeShell();
   const courses = new CourseRunService();
   const playOptions = new PlayOptionsService({ hiSpeed: 2 });
-  const lr2: { selectSkin: LR2Skin | undefined } = { selectSkin: undefined };
+  const lr2: { selectSkin: LR2Skin | undefined; startingSkin: (skin: LR2Skin) => LR2Skin } = {
+    selectSkin: undefined,
+    startingSkin: (skin) => skin,
+  };
   const deps = {
     router,
     controls: () => ({}),
@@ -223,7 +226,12 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       scheduleFirstRunResolutionDetect: vi.fn(),
       setGhostAvailability: vi.fn(),
     },
-    beatorajaSkinOptions: { refreshBeatorajaSelectSkinOptions: vi.fn(), clear: vi.fn() },
+    beatorajaSkinOptions: {
+      refreshBeatorajaSelectSkinOptions: vi.fn(),
+      refreshLR2SelectSkinOptions: vi.fn(),
+      open: vi.fn(),
+      clear: vi.fn(),
+    },
     playStatusShown: vi.fn(() => false),
     showChartDiagnostics: vi.fn(),
     offerLibraryAdd: vi.fn(),
@@ -285,6 +293,7 @@ describe('SelectRoute: the first select screen', () => {
     expect(h.stage).toEqual([scene]);
     expect(h.deps.optionsDialog.scheduleFirstRunResolutionDetect).toHaveBeenCalledOnce();
     expect(h.deps.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions).not.toHaveBeenCalled();
+    expect(h.deps.beatorajaSkinOptions.clear).toHaveBeenCalledOnce();
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     expect([...h.classes]).toEqual([]);
   });
@@ -303,6 +312,7 @@ describe('SelectRoute: the first select screen', () => {
     h.setFamily('lr2');
     await h.route.showSelect();
     expect(lastMade(h).kit).toEqual({ family: 'lr2', skin: LR2_SKIN });
+    expect(h.deps.beatorajaSkinOptions.refreshLR2SelectSkinOptions).toHaveBeenCalledOnce();
     expect(lastMade(h).options.sounds).toEqual({ selectBGM: { path: 'lr2.ogg' } });
   });
 
@@ -760,6 +770,13 @@ describe('SelectRoute: what the screen tells the app', () => {
     skinConfigChange(config);
     expect(h.deps.beatoraja.beatorajaKitCaches.skinConfigs.get('select/select.json')).toBe(config);
     expect(h.deps.beatoraja.applyBeatorajaSelectSkinConfig).toHaveBeenCalledWith('select/select.json', config);
+  });
+
+  test('a skin’s own button for its options opens their panel', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    lastMade(h).options.on.skinConfig?.();
+    expect(h.deps.beatorajaSkinOptions.open).toHaveBeenCalledOnce();
   });
 
   test('its bars show the records of the judge ruleset in force, and a skin’s search box opens the search field', async () => {

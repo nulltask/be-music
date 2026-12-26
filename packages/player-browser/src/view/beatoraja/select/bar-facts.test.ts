@@ -1,7 +1,7 @@
 import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
 import { makeChart, makeCourse } from '../../../session/select/test-support.ts';
-import { beatorajaBarFeatures, beatorajaBarTitle } from './bar-facts.ts';
+import { beatorajaBarFeatures, beatorajaBarTitle, isNewBar } from './bar-facts.ts';
 
 const chart = (channels: readonly string[], overrides: Partial<LibraryChart> = {}): LibraryChart => ({
   ...makeChart('a', 'pack', { channels }),
@@ -22,6 +22,19 @@ describe('beatorajaBarTitle', () => {
     expect(beatorajaBarTitle(bar(chart([], { title: 'Song', subtitle: '[ANOTHER]' })))).toBe('Song [ANOTHER]');
     expect(beatorajaBarTitle({ kind: 'folder', folder })).toBe('Pack');
     expect(beatorajaBarTitle({ kind: 'course', course: makeCourse('Dan') })).toBe('Dan');
+  });
+});
+
+describe('isNewBar', () => {
+  const added = (addedAtMs?: number) => chart([], addedAtMs !== undefined ? { addedAtMs } : {});
+  const nowMs = 200_000_000;
+
+  it('is a chart of the last day, or a folder with one at any depth', () => {
+    expect([added(nowMs), added(0), added()].map((entry) => isNewBar(bar(entry), nowMs))).toEqual([true, false, false]);
+    const nested = { label: 'Out', charts: [added(0)], folders: [{ label: 'In', charts: [added(nowMs)] }] };
+    expect(isNewBar({ kind: 'folder', folder: nested as unknown as LibraryFolder }, nowMs)).toBe(true);
+    expect(isNewBar({ kind: 'folder', folder }, nowMs)).toBe(false);
+    expect(isNewBar({ kind: 'course', course: makeCourse('Dan') }, nowMs)).toBe(false);
   });
 });
 

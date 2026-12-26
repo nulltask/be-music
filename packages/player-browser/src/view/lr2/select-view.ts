@@ -1,9 +1,8 @@
-import { LR2_GAUGE_TYPES, gaugePickType } from '@be-music/player-engine/ruleset';
 /**
  * The LR2 family's select view: an LR2 select skin's `#SRC_*` / `#DST_*` elements and its bar list (`select-bars.ts`),
  * drawn in the order the skin declares them, over the select session's frames.
  * The skin's ops, numbers, texts, button cells and sliders come from `resolveLR2SelectState`, its buttons' actions from
- * `resolveLR2SelectButton` / `resolveLR2CourseMakerAction`, and its timers from `resolveLR2SelectTimers`, started by
+ * `resolveLR2ButtonIntents`, and its timers from `resolveLR2SelectTimers`, started by
  * what the frames report (the screen's entry, cursor moves, option panels, the course being made). The LR2 ids stay in
  * this view: the session sees intents.
  */
@@ -12,35 +11,29 @@ import type { BeMusicSelectLayout } from '@be-music/player-skin-sdk';
 import { Color, Container, Graphics, type Sprite, type Texture } from 'pixi.js';
 import {
   loadedLR2Skin,
+  readLR2HelpFile,
   type LR2ButtonElement,
   type LR2DestinationRect,
   type LR2ImageRect,
   type LR2OnMouseElement,
   type LR2Skin,
+  type LR2SliderElement,
   type LR2SpecialGraphic,
 } from '@be-music/skin-lr2';
 import { LR2_TEXT, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
-  resolveLR2CourseMakerAction,
-  LR2_BATTLE_CYCLE,
-  LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE,
-  stepLR2JudgeTiming,
-  stepLR2LaneOption,
-  resolveLR2SelectButton,
+  resolveLR2ListSlider,
+  resolveLR2SliderChange,
+  resolveLR2SliderGrip,
   resolveLR2SelectState,
   resolveLR2SelectTimers,
   type LR2SelectState,
   type LR2TimerUpdate,
 } from '@be-music/skin-lr2/state';
-import {
-  HS_FIX_CYCLE,
-  nextChoice,
-  type ChartRanking,
-  type LibraryChart,
-  type LibraryEntry,
-} from '@be-music/player-scene-model';
+import { isFavorite, type ChartRanking, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
 import type { BrowserChartCollection } from '../../collection/types.ts';
 import { COURSE_NAME_PROMPT } from '../../collection/course-maker.ts';
+import { decodeReadtextBytes } from '../../collection/readtext.ts';
 import { resolveSceneChartFacts, type SceneChartFacts } from '../../collection/chart-facts.ts';
 import { resolveChartBPMRange } from '../../chart/bpm-range.ts';
 import type { LR2Kit } from '../../host/family-kit.ts';
@@ -72,25 +65,25 @@ import {
   LR2SkinTextureStore,
 } from '../../skin/lr2/scene-textures.ts';
 import { renderEmptyStateHint } from '../built-in/select-empty-hint.ts';
+import { FolderStatusCache } from '../beatoraja/select/folder-status.ts';
+import { LONG_NOTE_MODE_INDICES } from '../beatoraja/select/skin-state.ts';
 import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
 import { SelectPointer, type SelectDesignSize, type SelectPointerContext } from '../shared/select-pointer.ts';
-import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
+import type { IntentSink, SelectFrame, SelectIntent, SelectText, SelectView } from '../types.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
-import { beatorajaButtonIntents, SelectIds, withBeatorajaIds } from './dialect-state.ts';
+import { SelectIds, withBeatorajaIds } from './dialect-state.ts';
 import { LR2FrameRate, lr2ChartFactsOf, lr2ClockNow, lr2RankingTimerStart } from './scene-inputs.ts';
+import { resolveLR2BarFacts, resolveLR2DialectBarFacts, type LR2BarFacts } from './select-bar-facts.ts';
+import { resolveLR2ButtonIntents } from './select-buttons.ts';
 import {
   evaluateLR2BarSlot,
   listLR2SelectBarElements,
+  resolveLR2ListRowPitch,
   resolveLR2SelectBars,
   type LR2SelectBar,
   type LR2SelectBarsContext,
+  type LR2ShownBar,
 } from './select-bars.ts';
-
-/**
- * The song-list window a pulled list settles by: the geometry of the built-in select list the LR2 select has always
- * used (on the 16:9 stage). The skin's own slots still place the bars.
- */
-const LR2_SELECT_LIST_LAYOUT: BeMusicSelectLayout = { listX: 320, listTop: 60, listBottomInset: 26, rowHeight: 28 };
 
 const log = logger('select');
 
@@ -158,6 +151,10 @@ export class LR2SelectView implements SelectView {
   private readonly frameRate = new LR2FrameRate();
   /** beatoraja's ids, for a skin of its LR2 dialect. */
   private beatorajaIds: SelectIds | undefined;
+  /** The counts of the folders on the list, for the bars of a skin of beatoraja's dialect. */
+  private readonly folderStatus = new FolderStatusCache();
+  /** The list the counts are of. */
+  private listedEntries: readonly LibraryEntry[] | undefined;
   private dialectCharts: LR2DialectCharts | undefined;
   /** What {@link chartFacts} resolved last, and what for: the frames of one revision show the same. */
   private chartFactsCache:
@@ -169,6 +166,10 @@ export class LR2SelectView implements SelectView {
    */
   private listScrollOffset = 0;
   private lastScrollUpdate = 0;
+  /** The slider the pointer holds. */
+  private heldSlider: LR2SliderElement | undefined;
+  /** How far from the cursor a dragged list slider holds the list. */
+  private draggedListOffset: number | undefined;
   private cachedScreenWidth = -1;
   private cachedScreenHeight = -1;
   private cachedDesignWidth = -1;
@@ -244,6 +245,8 @@ export class LR2SelectView implements SelectView {
     if (!this.attached) return;
     this.attached = false;
     this.pointer.fling = undefined;
+    this.heldSlider = undefined;
+    this.draggedListOffset = undefined;
     const canvas = this.host?.app.canvas;
     if (canvas !== undefined) {
       canvas.removeEventListener('pointerdown', this.pointer.handlePointerDown);
@@ -302,6 +305,11 @@ export class LR2SelectView implements SelectView {
       } else {
         this.readme.scrollBy(event.delta);
       }
+    }
+    if (this.draggedListOffset !== undefined) {
+      // The list stands where the slider is held, and eases to the cursor's bar once it is let go.
+      this.listScrollOffset = this.draggedListOffset;
+      if (this.heldSlider === undefined) this.draggedListOffset = undefined;
     }
     this.readme.show(frame.readText);
     this.perf.beginTick();
@@ -419,7 +427,7 @@ export class LR2SelectView implements SelectView {
     if (this.lastScrollUpdate === 0) this.lastScrollUpdate = this.nowMs;
     const dt = this.nowMs - this.lastScrollUpdate;
     this.lastScrollUpdate = this.nowMs;
-    if (this.listScrollOffset !== 0) {
+    if (this.listScrollOffset !== 0 && this.draggedListOffset === undefined) {
       this.listScrollOffset *= Math.exp(-dt / 80);
       if (Math.abs(this.listScrollOffset) < 0.01) {
         this.listScrollOffset = 0;
@@ -454,7 +462,9 @@ export class LR2SelectView implements SelectView {
     const state = resolveLR2SelectState({
       ...(focused !== undefined ? { focused } : {}),
       options: frame.playOptions,
-      ...(chartEntry !== undefined ? this.chartFacts(frame, chartEntry) : {}),
+      ...(chartEntry !== undefined
+        ? { ...this.chartFacts(frame, chartEntry), favorite: isFavorite(frame.browse, chartEntry.id) }
+        : {}),
       ...(hostFacts !== undefined ? lr2ChartFactsOf(hostFacts) : {}),
       ...(courseRecord !== undefined ? { record: courseRecord } : {}),
       openPanels: frame.panel !== undefined ? [frame.panel] : [],
@@ -606,16 +616,16 @@ export class LR2SelectView implements SelectView {
     const frame = this.frame;
     if (frame === undefined) return undefined;
     const state = this.computeState(skin, frame);
-    const isDefaultTheme = skin.width === 1280 && skin.height === 720;
     for (const text of skin.texts) {
       if (text.st !== LR2_TEXT.SEARCH_WORD || !this.isPanelOpen(text.panel)) continue;
       const dst = this.destinationOf(state, text);
       if (dst === undefined) continue;
       const rect = normalizeRect(dst);
-      const width = rect.w >= 40 ? rect.w : isDefaultTheme ? Math.max(40, 920 - rect.x) : 320;
+      // A text authored too narrow to type in gets a usable width, up to the canvas's edge.
+      const width = rect.w >= 40 ? rect.w : Math.max(40, Math.min(320, skin.width - rect.x));
       return { x: rect.x, y: rect.y, width, height: Math.max(rect.h, 16) };
     }
-    return isDefaultTheme ? { x: 0, y: 540, width: 920, height: 42 } : undefined;
+    return undefined;
   }
 
   /**
@@ -643,19 +653,85 @@ export class LR2SelectView implements SelectView {
   }
 
   /**
+   * A press at design point (`x`, `y`) on a slider, which the pointer then drags. LR2 presses the buttons under it too
+   * and leaves the bars alone; beatoraja gives a press to the topmost element that takes it.
+   */
+  private beginSliderDrag(x: number, y: number): boolean {
+    const { frame } = this;
+    if (frame === undefined || frame.readText !== undefined || frame.searchEditing) return false;
+    const { skin } = this.kit;
+    const state = this.computeState(skin, frame);
+    const { dialect } = skin;
+    const gripped = skin.sliders.flatMap((slider) => {
+      const rest = this.destinationOf(state, slider);
+      const value = rest && resolveLR2SliderGrip(slider, rest, { x, y }, { dialect });
+      return value !== undefined ? [{ slider, value }] : [];
+    });
+    const top = gripped.at(-1);
+    if (top === undefined) return false;
+    if (dialect === 'beatoraja') {
+      const button = this.buttonsAt(state, x, y).at(-1);
+      if (button !== undefined && button.declarationOrder > top.slider.declarationOrder) return false;
+      this.dragSlider(top.slider, top.value);
+    } else {
+      for (const { slider, value } of gripped) this.dragSlider(slider, value);
+      this.handleSkinHitTest(skin, x, y);
+    }
+    this.heldSlider = top.slider;
+    return true;
+  }
+
+  private moveSliderDrag(x: number, y: number): void {
+    const { heldSlider: slider, frame } = this;
+    if (slider === undefined || frame === undefined || !this.kit.skin.sliders.includes(slider)) return;
+    const { dialect } = this.kit.skin;
+    const rest = this.destinationOf(this.computeState(this.kit.skin, frame), slider);
+    const value = rest && resolveLR2SliderGrip(slider, rest, { x, y }, { dialect, held: true });
+    if (value !== undefined) this.dragSlider(slider, value);
+  }
+
+  /** Sends what `slider` sets at `value` (0..1) of its range. */
+  private dragSlider(slider: LR2SliderElement, value: number): void {
+    const frame = this.frame!;
+    const change = resolveLR2SliderChange(
+      slider.type,
+      value,
+      frame.playOptions,
+      frame.entries.length,
+      this.kit.skin.dialect,
+    );
+    if (change === undefined) return;
+    if (change.kind === 'option') {
+      if (frame.playOptions[change.key] !== change.value) {
+        this.emit?.({ type: 'set-play-option', key: change.key, value: change.value });
+      }
+      return;
+    }
+    this.draggedListOffset = change.index - change.position;
+    if (change.index !== frame.cursor) {
+      this.emit?.({ type: 'browse', command: { type: 'jump', index: change.index } });
+    }
+  }
+
+  /** The buttons that take a click at (`x`, `y`), in the order the skin declares them. */
+  private buttonsAt(state: LR2SelectState, x: number, y: number): LR2ButtonElement[] {
+    return this.kit.skin.buttons.filter((button) => {
+      if (button.click !== 1 || !this.isPanelOpen(button.panel)) return false;
+      const dst = this.destinationOf(state, button);
+      return dst !== undefined && containsPoint(dst, x, y);
+    });
+  }
+
+  /**
    * Hit-tests the skin's interactive elements at the click: a `#SRC_BUTTON` (`click = 1`) runs its action, the course
-   * name (text 170) asks to name the course, the search word (text 30) or the LR2 default theme's search box asks to
-   * type a search. Elements count only where they draw (their panel open, their DST visible, interpolated so a click
+   * name (text 170) asks to name the course, an editable search word (text 30, `edit = 1`) asks to type a search. Elements count only where they draw (their panel open, their DST visible, interpolated so a click
    * during a slide-in hits what the player sees). Returns whether the click was taken.
    */
   private handleSkinHitTest(skin: LR2Skin, x: number, y: number): boolean {
     const state = this.computeState(skin, this.frame!);
-    for (const button of skin.buttons) {
-      if (button.click !== 1 || !this.isPanelOpen(button.panel)) continue;
-      const dst = this.destinationOf(state, button);
-      if (dst === undefined || !containsPoint(dst, x, y)) continue;
+    for (const button of this.buttonsAt(state, x, y)) {
       // LR2's value buttons step up on their right half and down on their left half (`ButtonByInput`).
-      const rect = normalizeRect(dst);
+      const rect = normalizeRect(this.destinationOf(state, button)!);
       this.dispatchButtonClick(button, x >= rect.x + rect.w / 2 ? 1 : -1);
       return true;
     }
@@ -664,129 +740,25 @@ export class LR2SelectView implements SelectView {
       return true;
     }
     for (const text of skin.texts) {
-      // Any `st = 30` text, not only an `edit = 1` one: the LR2 default theme draws its search box as an image with a
-      // plain search-word text on it. A stray click on a search readout only opens the host's field.
-      if (text.st !== LR2_TEXT.SEARCH_WORD || !this.isPanelOpen(text.panel)) continue;
+      if (text.st !== LR2_TEXT.SEARCH_WORD || text.edit !== 1 || !this.isPanelOpen(text.panel)) continue;
       const dst = this.destinationOf(state, text);
       if (dst === undefined || !containsPoint(dst, x, y)) continue;
-      this.emit?.({ type: 'search' });
-      return true;
-    }
-    if (isInsideLR2DefaultSearchBox({ width: skin.width, height: skin.height, x, y })) {
       this.emit?.({ type: 'search' });
       return true;
     }
     return false;
   }
 
-  /**
-   * Runs a clicked `#SRC_BUTTON` as an intent: a course-maker button (`resolveLR2CourseMakerAction`), or its LR2 action
-   * (`resolveLR2SelectButton`): toggle a panel, step the hi-speed (`plusOnly` picks the direction), step or set a play
-   * option, play the focused bar (PLAY / AUTOPLAY on a course bar start the course) or show its text file. The key
-   * config, skin select and replay buttons are not implemented: a click does nothing rather than the wrong thing.
-   */
-  private dispatchButtonClick(button: LR2ButtonElement, direction: 1 | -1): void {
-    const emit = (intent: SelectIntent): void => this.emit?.(intent);
-    const maker = resolveLR2CourseMakerAction(button.type);
-    if (maker !== undefined && this.frame?.courseMaker !== undefined) {
-      if (maker.kind === 'connection' || maker.kind === 'default-connection' || maker.kind === 'random-mix')
-        emit({ type: 'course-maker', action: { ...maker, step: direction } });
-      else emit({ type: 'course-maker', action: maker });
-      return;
-    }
-    if (this.kit.skin.dialect === 'beatoraja' && this.frame !== undefined) {
-      // beatoraja's `plusonly`: 1 steps on, 2 or a negative steps back, 0 by the half clicked.
-      const { plusOnly } = button;
-      const step = plusOnly === 2 || plusOnly < 0 ? -1 : plusOnly > 0 ? 1 : direction;
-      const intents = beatorajaButtonIntents(button.type, step, this.frame);
-      if (intents !== undefined) {
-        for (const intent of intents) emit(intent);
-        return;
-      }
-    }
-    const action = resolveLR2SelectButton(button.type);
-    if (action === undefined) return;
-    switch (action.kind) {
-      case 'panel':
-        // Clickable without a focused chart: the LR2 default skin's OPTION launcher works before any is selected.
-        emit({ type: 'panel', panel: action.panel });
-        return;
-      case 'hi-speed':
-        // Both sides step the one hi-speed.
-        emit({ type: 'play-option', key: 'hiSpeed', step: button.plusOnly === -1 ? -1 : 1 });
-        return;
-      case 'judge-timing': {
-        // `plusOnly` fixes the direction; without it the half clicked picks it.
-        const current = this.frame?.playOptions?.judgeTimingMs ?? 0;
-        const next = stepLR2JudgeTiming(current, button.plusOnly > 0 ? 1 : button.plusOnly < 0 ? -1 : direction);
-        if (next !== current) emit({ type: 'set-play-option', key: 'judgeTimingMs', value: next });
-        return;
-      }
-      case 'cycle-option':
-        if (action.option === 'gauge1P' || action.option === 'gauge2P') {
-          // The button steps LR2's own cells: a source-qualified pick steps on from its gauge type, to a bare gauge.
-          const gauge = gaugePickType(this.frame?.playOptions[action.option] ?? 'GROOVE');
-          // The corrected gauge shares the skin's HAZARD cell, so the button steps from that cell.
-          emit({
-            type: 'set-play-option',
-            key: action.option,
-            value: nextChoice(LR2_GAUGE_TYPES, gauge === 'DEATH-CORRECTED' ? 'DEATH' : gauge),
-          });
-          return;
-        }
-        if (action.option === 'battleMode') {
-          emit({
-            type: 'set-play-option',
-            key: 'battleMode',
-            value: nextChoice(LR2_BATTLE_CYCLE, this.frame?.playOptions.battleMode ?? 'OFF', direction),
-          });
-          return;
-        }
-        if (action.option === 'judgeTimingAutoAdjust') {
-          emit({
-            type: 'set-play-option',
-            key: 'judgeTimingAutoAdjust',
-            value: nextChoice(
-              LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE,
-              this.frame?.playOptions.judgeTimingAutoAdjust ?? 'OFF',
-              direction,
-            ),
-          });
-          return;
-        }
-        if (action.option === 'random1P' || action.option === 'random2P') {
-          // LR2's RANDOM buttons step LR2's own lane options only (ADR 0019); the Options dialog offers every source's.
-          emit({
-            type: 'set-play-option',
-            key: action.option,
-            value: stepLR2LaneOption(this.frame?.playOptions[action.option], direction),
-          });
-          return;
-        }
-        if (action.option === 'hsFix') {
-          emit({
-            type: 'set-play-option',
-            key: 'hsFix',
-            value: nextChoice(HS_FIX_CYCLE, this.frame?.playOptions.hsFix ?? 'OFF'),
-          });
-          return;
-        }
-        emit({ type: 'play-option', key: action.option, step: 1 });
-        return;
-      case 'set-difficulty-filter':
-        emit({ type: 'set-play-option', key: 'difficultyFilter', value: action.value });
-        return;
-      case 'play':
-        emit({ type: 'start', autoPlay: false });
-        return;
-      case 'autoplay':
-        emit({ type: 'start', autoPlay: true });
-        return;
-      case 'read-text':
-        emit({ type: 'readtext' });
-        return;
-      default:
-        return;
+  /** Sends what a click on `button` asks for (`resolveLR2ButtonIntents`); `half` is the side of it clicked. */
+  private dispatchButtonClick(button: LR2ButtonElement, half: 1 | -1): void {
+    if (this.frame === undefined) return;
+    const { skin } = this.kit;
+    const helpText = (file: number): SelectText | undefined => {
+      const help = readLR2HelpFile(skin, file);
+      return help && { name: help.name, text: decodeReadtextBytes(help.bytes) };
+    };
+    for (const intent of resolveLR2ButtonIntents(button, half, this.frame, { dialect: skin.dialect, helpText })) {
+      this.emit?.(intent);
     }
   }
 
@@ -823,10 +795,10 @@ export class LR2SelectView implements SelectView {
       get beMusicDesignSize(): SelectDesignSize {
         return size();
       },
-      // A list pulled part of a row settles by the built-in skin's list window, as the LR2 select always did; the
-      // skin's slots place the bars.
+      // The list a swipe pulls: the canvas from top to bottom, in the rows of the skin's slots.
       get beMusicSelectLayout(): BeMusicSelectLayout {
-        return LR2_SELECT_LIST_LAYOUT;
+        const rowHeight = resolveLR2ListRowPitch(view.kit.skin.barLayout);
+        return { listX: 0, listTop: 0, listBottomInset: 0, rowHeight };
       },
       get selectedIndex(): number {
         return view.cursor;
@@ -856,6 +828,11 @@ export class LR2SelectView implements SelectView {
       jumpCursor: (index) => emit({ type: 'browse', command: { type: 'jump', index } }),
       activateFocused: () => emit({ type: 'activate' }),
       handleThemePointerDown: (x, y) => view.handlePointerDown(x, y),
+      beginThemeDrag: (x, y) => view.beginSliderDrag(x, y),
+      moveThemeDrag: (x, y) => view.moveSliderDrag(x, y),
+      endThemeDrag: () => {
+        view.heldSlider = undefined;
+      },
       startSelectBGM: async () => emit({ type: 'gesture' }),
     };
   }
@@ -877,7 +854,7 @@ export class LR2SelectView implements SelectView {
   /** Draws the skin's elements and bar list in the order the skin declares them (a later one paints on top). */
   private renderSkinFrame(skin: LR2Skin, frame: SelectFrame, state: LR2SelectState): void {
     this.elements ??= listLR2SceneElements<LR2SelectContext>(skin, [
-      ...listLR2SelectBarElements<LR2SelectContext>(skin.barLayout),
+      ...listLR2SelectBarElements<LR2SelectContext>(skin.barLayout, skin.dialect),
       ...listLR2DialectCharts<LR2SelectContext>(skin, () => this.dialectCharts),
       ...toLR2SceneElements<LR2SelectContext, (typeof skin.onMouseElements)[number]>(
         skin.onMouseElements,
@@ -908,13 +885,37 @@ export class LR2SelectView implements SelectView {
       textures: this.skinTextures.asReadonlyMap(),
       bitmapFonts: this.bitmapFonts,
       resolveSpecialGraphicTexture: this.resolveSpecialGraphicTexture,
-      bars: this.resolveBars(state),
-      entries: frame.entries,
-      records: frame.records,
+      bars: this.resolveShownBars(frame, state),
       pointer: this.mouseX >= 0 && this.mouseY >= 0 ? { x: this.mouseX, y: this.mouseY } : undefined,
       mouseCursorAlpha: Math.min(1, 1 - (idleMs - MOUSE_CURSOR_SHOWN_MS) / MOUSE_CURSOR_FADE_MS),
     };
     for (const element of this.elements) element.draw(context, this.skinLayer);
+  }
+
+  /** The bars of the list on this frame, with what each shows. */
+  private resolveShownBars(frame: SelectFrame, state: LR2SelectState): LR2ShownBar[] {
+    const { barLayout: layout, dialect } = this.kit.skin;
+    const { records } = frame;
+    const input = { layout, records, epochMs: Date.now() };
+    const { keysFilter } = frame.browse.list;
+    if (this.listedEntries !== frame.entries) {
+      this.listedEntries = frame.entries;
+      this.folderStatus.startList();
+    }
+    this.folderStatus.startFrame();
+    const factsOf = (entry: LibraryEntry): LR2BarFacts =>
+      dialect === 'lr2'
+        ? resolveLR2BarFacts(entry, input)
+        : resolveLR2DialectBarFacts(entry, {
+            ...input,
+            lnMode: LONG_NOTE_MODE_INDICES[frame.playOptions.longNoteMode],
+            listedFolderStatusOf: (folder) =>
+              this.folderStatus.readListed(folder, keysFilter, (chart) => records.chart(chart)),
+          });
+    return this.resolveBars(state).map((bar) => {
+      const entry = bar.entryIndex !== undefined ? frame.entries[bar.entryIndex] : undefined;
+      return entry !== undefined ? { ...bar, facts: factsOf(entry) } : bar;
+    });
   }
 
   /** The bars of the list on this frame. */
@@ -936,12 +937,12 @@ export class LR2SelectView implements SelectView {
   }
 
   /**
-   * Where the list stands for the list-position slider (`#SRC_SLIDER` type 1), 0..1: the knob moves with the bars. A
-   * list of one bar or none pins to 0.
+   * Where the list stands for the list-position slider (`#SRC_SLIDER` type 1), 0..1: the knob moves with the bars, and
+   * on a skin of beatoraja's dialect with the cursor.
    */
   private resolveListPosition(entryCount: number): number {
-    if (entryCount <= 1) return 0;
-    return Math.max(0, Math.min(1, this.listPosition / (entryCount - 1)));
+    const { dialect } = this.kit.skin;
+    return resolveLR2ListSlider(dialect === 'beatoraja' ? this.cursor : this.listPosition, entryCount, dialect);
   }
 
   /**
@@ -952,27 +953,6 @@ export class LR2SelectView implements SelectView {
     const chartEntry = this.focusedChart();
     return chartEntry && this.chartGraphicTextures.resolve(this.library, chartEntry, path, () => undefined);
   };
-}
-
-export interface LR2DefaultSearchBoxHitTestInput {
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-}
-
-/**
- * Heuristic hit-test for the LR2 default theme's search box.
- *
- * The vanilla LR2 select skin draws the SEARCH chrome as a background `#SRC_IMAGE` plus an `#SRC_TEXT st=30` whose DST
- * rectangle hugs the value text rather than the whole box. Once the text is empty, the DST collapses to roughly zero
- * horizontal room, so the spec-driven text walk misses clicks on the chrome.
- *
- * To avoid hijacking custom layouts, the fallback is gated to the canonical 1280×720 LR2-default design size.
- */
-export function isInsideLR2DefaultSearchBox(input: LR2DefaultSearchBoxHitTestInput): boolean {
-  if (input.width !== 1280 || input.height !== 720) return false;
-  return input.x >= 0 && input.x <= 920 && input.y >= 540 && input.y <= 582;
 }
 
 /** Whether the pointer is over an `#SRC_ONMOUSE`'s own rect, which its source places from the picture's top left. */
