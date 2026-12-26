@@ -117,7 +117,7 @@ function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
       update(event !== undefined ? [event] : []);
     },
     /** A judgment the engine published: the play state takes it, and the session's judge moment goes to the bridge. */
-    judge(judgment: { judge: string; combo: number; channel?: string; deltaMs?: number }): void {
+    judge(judgment: { judge: string; combo: number; channel?: string; deltaMs?: number; emptyPoor?: true }): void {
       state = reducePlayState(state, {
         type: 'judge',
         judge: judgment,
@@ -132,6 +132,7 @@ function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
         judge: judgment.judge,
         ...(judgment.channel !== undefined ? { channel: judgment.channel } : {}),
         ...(judgment.deltaMs !== undefined ? { deltaMs: judgment.deltaMs } : {}),
+        ...(judgment.emptyPoor === true ? { emptyPoor: true } : {}),
         combo: judgment.combo,
       });
       update(event !== undefined ? [event] : []);
@@ -390,6 +391,22 @@ describe('BeatorajaPlayBridge — lane events', () => {
     harness.advance(1);
     harness.update();
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBeUndefined();
+  });
+
+  it('leaves the LN-hold timer of a held long note alone on an empty POOR of its lane', () => {
+    // LR2 charges an empty POOR for a press on a lane whose long note is held (two keys on one lane): the hold goes on.
+    const harness = createHarness();
+    harness.advance(100);
+    harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 64 });
+    harness.advance(200);
+    harness.judge({ judge: 'POOR', combo: 1, channel: '19', emptyPoor: true });
+    harness.advance(1000);
+    harness.update();
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(100);
+    // The tail's own judgment still plays the bomb.
+    harness.command({ kind: 'release-lane', channel: '19' });
+    harness.judge({ judge: 'PERFECT', combo: 2, channel: '19' });
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(1300);
   });
 
   it('does NOT re-stamp the LN-hold timer for tap-note verdicts (no LN context)', () => {
@@ -689,6 +706,22 @@ describe('BeatorajaPlayBridge — judgments', () => {
     harness.advance(20);
     harness.judge({ judge: 'POOR', combo: 0, channel: '13' });
     expect(harness.bridge.resolveRefValue(503)).toBe(5);
+  });
+
+  it("shows an empty POOR on the plate of the lane pressed, and puts the lane's keybeam ref back to 0", () => {
+    const harness = createHarness({ chartPlayVariant: '14' });
+    harness.advance(100);
+    harness.judge({ judge: 'GREAT', combo: 4, channel: '13' });
+    harness.advance(50);
+    harness.judge({ judge: 'POOR', combo: 4, channel: '23', emptyPoor: true });
+    expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_POOR)).toBe(true);
+    expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_GREAT)).toBe(true);
+    expect(harness.bridge.getTimerStart(judgeTimerId(2))).toBe(150);
+    expect(harness.bridge.getTimerStart(judgeTimerId(1))).toBe(100);
+    expect(harness.bridge.resolveRefValue(513)).toBe(0);
+    expect(harness.bridge.resolveRefValue(503)).toBe(2);
+    harness.judge({ judge: 'POOR', combo: 4, channel: '13', emptyPoor: true });
+    expect(harness.bridge.resolveRefValue(503)).toBe(0);
   });
 
   it('per-lane keybeam ref decays to 0 once the verdict ages past the 250 ms window', () => {
