@@ -29,7 +29,9 @@ export {
   LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE,
   LR2_JUDGE_TIMING_LIMIT_MS,
   stepLR2JudgeTiming,
+  LR2_SCORE_TARGET_CYCLE,
   stepLR2LaneOption,
+  stepLR2TargetRate,
 } from './options.ts';
 export {
   resolveLR2DecideState,
@@ -71,6 +73,7 @@ export {
 export {
   pickLR2BarBody,
   resolveLR2BarLevel,
+  resolveLR2ButtonStep,
   resolveLR2SelectButton,
   resolveLR2SelectState,
   resolveLR2SelectTimers,

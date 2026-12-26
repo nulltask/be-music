@@ -154,6 +154,8 @@ export interface PerJudgeRegion<T> extends PerSide<T> {
 
 export interface ParseContext {
   imagePaths: string[];
+  /** `#HELPFILE` paths as authored, the first ten. */
+  helpFiles: string[];
   /** Declared `#LR2FONT` paths (declaration index = font index). */
   lr2FontPaths: string[];
   /** Declared `#FONT,size` sizes for system-font fallback. */

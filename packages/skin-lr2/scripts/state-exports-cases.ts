@@ -242,6 +242,18 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       lr2StateAPI.resolveLR2SelectButton(93);
     },
   });
+  define('skin-lr2.state.resolveLR2ButtonStep', {
+    run: () => {
+      lr2StateAPI.resolveLR2ButtonStep(0, -1);
+      lr2StateAPI.resolveLR2ButtonStep(2, 1);
+    },
+  });
+  define('skin-lr2.state.stepLR2TargetRate', {
+    run: () => {
+      lr2StateAPI.stepLR2TargetRate(100, 1);
+      lr2StateAPI.stepLR2TargetRate(75, -1);
+    },
+  });
   define('skin-lr2.state.stepLR2JudgeTiming', {
     run: () => {
       lr2StateAPI.stepLR2JudgeTiming(98, 1);

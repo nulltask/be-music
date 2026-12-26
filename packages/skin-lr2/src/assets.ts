@@ -226,6 +226,20 @@ export function listLR2PatternFolder(
   return [];
 }
 
+/**
+ * The skin's `#HELPFILE` text number `index` (0-9), or `undefined` when it has none or the file is missing. It is found
+ * by its folder and name, as a theme often comes without the `LR2files` folder around it.
+ */
+export function readLR2HelpFile(
+  skin: Pick<LR2Skin, 'files' | 'helpFiles'>,
+  index: number,
+): { readonly name: string; readonly bytes: Uint8Array } | undefined {
+  const path = normalizeLR2Path(skin.helpFiles[index] ?? '');
+  const match = findPathSuffixMatch(getBasenameBucket(skin.files, basename(path).toLowerCase()) ?? [], path);
+  const bytes = match && asLoadedBytes(skin.files.get(match.originalKey));
+  return bytes && { name: basename(match.originalKey), bytes };
+}
+
 export function resolveLR2AssetBytes(skin: LR2Skin, rawPath: string): Uint8Array | undefined {
   const normalized = normalizeLR2Path(rawPath);
   const candidates = [normalized, basename(normalized)];

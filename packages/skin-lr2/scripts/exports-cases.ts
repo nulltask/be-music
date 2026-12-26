@@ -210,6 +210,11 @@ export function registerLR2SkinExportsCases(define: DefineBenchmarkCase): void {
       lr2SkinAPI.resolveLR2AssetBytes(BENCH_SKIN, 'parts.tga');
     },
   });
+  define('skin-lr2.readLR2HelpFile', {
+    run: () => {
+      lr2SkinAPI.readLR2HelpFile({ files: BENCH_SKIN.files, helpFiles: ['help/general.txt'] }, 0);
+    },
+  });
   define('skin-lr2.stringToLR2CharCodes', {
     run: () => {
       lr2SkinAPI.stringToLR2CharCodes('ABCあいう');

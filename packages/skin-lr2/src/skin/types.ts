@@ -833,6 +833,8 @@ export interface LR2Skin {
   beatorajaCharts?: LR2BeatorajaChartElement[];
   buttons: LR2ButtonElement[];
   onMouseElements: LR2OnMouseElement[];
+  /** The paths of the `#HELPFILE` texts, which help buttons 200-209 show by their place (`readLR2HelpFile`). */
+  helpFiles: readonly string[];
   /** `#SRC_README` viewer entries. Parsed; renderer integration is TBD. */
   readmes: LR2ReadmeElement[];
   /**
