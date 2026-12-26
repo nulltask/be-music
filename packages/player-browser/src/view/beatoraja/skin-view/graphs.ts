@@ -37,6 +37,7 @@ import {
   layoutGraphBar,
 } from './graph-layout.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
+import { BEATORAJA_SETTABLE_RATES, BeatorajaSliderTrack, type BeatorajaSliderWrite } from './slider-drag.ts';
 
 /** The bands of a folder's distribution: beatoraja's clear lamps, and its 27ths of the maximum score with the maximum. */
 const LAMP_BANDS = 11;
@@ -96,6 +97,8 @@ export interface SliderEntry {
    * the sprite by up to `range` skin-pixels.
    */
   sprite: Sprite;
+  /** Where the pointer drags it, on a slider that sets what Be-Music has. */
+  track: BeatorajaSliderTrack | undefined;
 }
 
 /** Resolves a `graph[]` / `slider[]` float property (a ref id or a Lua function). */
@@ -116,9 +119,17 @@ export class BeatorajaGraphRenderer {
   private readonly resolveSliderValue: (type: number) => number | undefined;
   private readonly resolveGaugeGraph: () => BeatorajaGaugeGraph | undefined;
   private readonly resolveFloatProperty: ResolveFloatProperty;
+  private readonly writeSlider: BeatorajaSliderWrite | undefined;
 
-  constructor(container: Container, options: BeatorajaPlaySkinViewOptions, resolveFloatProperty: ResolveFloatProperty) {
+  /** Without `writeSlider` the sliders only show their values. */
+  constructor(
+    container: Container,
+    options: BeatorajaPlaySkinViewOptions,
+    resolveFloatProperty: ResolveFloatProperty,
+    writeSlider?: BeatorajaSliderWrite,
+  ) {
     this.container = container;
+    this.writeSlider = writeSlider;
     this.resolveGraphValue = options.resolveGraphValue ?? (() => undefined);
     this.resolveNumberValue = options.resolveNumberValue ?? (() => undefined);
     this.resolveFolderDistribution = options.resolveFolderDistribution ?? (() => undefined);
@@ -188,7 +199,15 @@ export class BeatorajaGraphRenderer {
     const sprite = new Sprite({ texture: initialTexture, alpha: 0 });
     this.container.addChild(sprite);
     applyTextureFilterMode(baseTexture, group.filter);
-    return { kind: 'slider', group, element, baseTexture, sprite };
+    return { kind: 'slider', group, element, baseTexture, sprite, track: this.buildSliderTrack(element) };
+  }
+
+  private buildSliderTrack(element: BeatorajaSliderElement): BeatorajaSliderTrack | undefined {
+    const { writer } = element;
+    const write = this.writeSlider;
+    if (write === undefined || writer === undefined) return undefined;
+    if (typeof writer === 'number' && !BEATORAJA_SETTABLE_RATES.has(writer)) return undefined;
+    return this.container.addChild(new BeatorajaSliderTrack(element, (value) => write(writer, value)));
   }
 
   buildGaugeGraphEntry(group: BeatorajaDestinationGroup, element: BeatorajaGaugeGraphElement): GaugeGraphEntry {
@@ -334,6 +353,7 @@ export class BeatorajaGraphRenderer {
   ): void {
     const sprite = entry.sprite;
     sprite.visible = props.visible;
+    entry.track?.place(undefined);
     if (!props.visible) return;
     if (entry.baseTexture === undefined || entry.baseTexture === Texture.EMPTY) {
       sprite.visible = false;
@@ -368,6 +388,7 @@ export class BeatorajaGraphRenderer {
         dy = offset;
         break;
     }
+    entry.track?.place(props);
     const { width, height } = props;
     placeBeatorajaSprite(sprite, { x: props.x + dx, y: props.y + dy, width, height }, entry.group.center, props);
     sprite.alpha = props.alpha;

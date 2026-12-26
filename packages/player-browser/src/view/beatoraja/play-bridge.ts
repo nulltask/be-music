@@ -68,6 +68,9 @@ import {
   resolveBeatorajaPlaySliderValue,
   resolveBeatorajaPlayStartOps,
   resolveBeatorajaPlayText,
+  resolveBeatorajaPoorBGAOps,
+  resolveBeatorajaScreenOps,
+  resolveBeatorajaSplitJudge,
   writeBeatorajaPlayOffset,
   type BeatorajaChartTraits,
   type BeatorajaComboDigitMetric,
@@ -78,6 +81,7 @@ import {
   type BeatorajaPlayChartFacts,
   type BeatorajaPlayNumberInput,
   type BeatorajaPlayOffsetInput,
+  type BeatorajaPlayStyle,
   type BeatorajaPlayTextInput,
   type BeatorajaScoreInput,
   type BeatorajaTimerChanges,
@@ -114,6 +118,7 @@ import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
 import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
+import { beatorajaVolumesOf } from './volumes.ts';
 
 export interface BeatorajaPlayBridgeOptions {
   /** The chart's play variant (`ChartPlayVariant`): which lane each channel is on. */
@@ -135,7 +140,14 @@ export interface BeatorajaPlayBridgeOptions {
     readonly judgeRank?: number;
     /** The chart has `#RANDOM` blocks. */
     readonly random?: boolean;
+    /** The hashes of the chart's file, when they are known (texts 1030 / 1031). */
+    readonly md5?: string;
+    readonly sha256?: string;
   };
+  /** How the play is played (ops 10-13); SINGLE when absent. */
+  readonly playStyle?: BeatorajaPlayStyle;
+  /** The judge ruleset the play runs under (texts 1011-1013). */
+  readonly judgeRuleset?: string;
   /** How many judge plates the skin has: of three or more, a judgment hides the other plates' combos. */
   readonly judgePlates?: number;
   /** The worst judgment that plays a bomb (the skin's `judgetimer`); a GREAT without one. */
@@ -210,6 +222,10 @@ export interface BeatorajaPlayBridgeFrame {
   readonly playerName?: string;
   readonly heldButtons?: PlayFrame['heldButtons'];
   readonly volumes?: PlayFrame['volumes'];
+  /** Whether the play may better the record's score (ops 60-62); yes when absent. */
+  readonly savesScore?: PlayFrame['savesScore'];
+  /** The player's options, whose names the skin's texts show. */
+  readonly playOptions?: PlayFrame['playOptions'];
   /** The host's clock, in ms, for the frame rate; the play clock without it. */
   readonly hostNowMs?: number;
   readonly state: PlayState;
@@ -238,9 +254,12 @@ interface PlateOps {
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** The play the resolvers read, kept in one object the bridge updates in place. */
-type PlayInput = Mutable<Omit<BeatorajaPlayNumberInput & BeatorajaPlayOffsetInput, 'plateCombos' | 'plateDeltasMs'>> & {
+type PlayInput = Mutable<
+  Omit<BeatorajaPlayNumberInput & BeatorajaPlayOffsetInput, 'plateCombos' | 'plateDeltasMs' | 'splitDeltasMs'>
+> & {
   plateCombos: [number, number, number];
   plateDeltasMs: [number, number, number];
+  splitDeltasMs: (number | undefined)[];
 };
 
 /** A lane's flash or long-note tail bomb that ends at `atMs`. */
@@ -329,6 +348,14 @@ export class BeatorajaPlayBridge {
     2: { lastJudgeOp: undefined, lastFastSlowOp: undefined },
     3: { lastJudgeOp: undefined, lastFastSlowOp: undefined },
   };
+  /** The FAST / SLOW op of each plate's keys and scratch ({@link resolveBeatorajaSplitJudge}), by their slot. */
+  private readonly splitFastSlowOps: (number | undefined)[] = [];
+  private savesScore = true;
+  /** The POOR BGA ops lit on the last frame. */
+  private poorBGAOps: readonly number[] = [];
+  /** Two players play, so the 2P side has ops of its own. */
+  private readonly twoPlayer: boolean;
+  private readonly judgeRank: number | undefined;
   /** What a course's combo has over the stage's own: the combo carried in, until it breaks. */
   private carriedCombo = 0;
   private record: BeatorajaPlayBridgeFrame['record'];
@@ -400,6 +427,8 @@ export class BeatorajaPlayBridge {
     this.footPedal = options.footPedal;
     this.judgePlates = options.judgePlates ?? 1;
     this.bombJudge = options.bombJudge;
+    this.twoPlayer = options.playStyle === 'BATTLE';
+    this.judgeRank = options.chartFacts?.judgeRank;
     this.laneJudgeValues = {
       1: this.initialLaneJudgeValues(1),
       2: this.initialLaneJudgeValues(2),
@@ -437,11 +466,14 @@ export class BeatorajaPlayBridge {
               genre: chart.metadata.genre,
               artist: chart.metadata.artist,
               subartist: extractChartSubartist(chart),
+              ...(options.chartFacts?.md5 !== undefined ? { md5: options.chartFacts.md5 } : {}),
+              ...(options.chartFacts?.sha256 !== undefined ? { sha256: options.chartFacts.sha256 } : {}),
             },
           }
         : {}),
       skin: { name: options.skinHeaderName, author: options.skinHeaderAuthor },
       ...(options.courseInfo !== undefined ? { course: options.courseInfo } : {}),
+      ...(options.judgeRuleset !== undefined ? { judgeRuleset: options.judgeRuleset } : {}),
     };
     const laneHeight =
       typeof options.laneHeight === 'number' && Number.isFinite(options.laneHeight) && options.laneHeight > 0
@@ -457,6 +489,7 @@ export class BeatorajaPlayBridge {
       chart: this.initChartFacts(),
       plateCombos: [0, 0, 0],
       plateDeltasMs: [0, 0, 0],
+      splitDeltasMs: [],
       laneHeight,
       comboDigits: {
         1: resolveJudgeComboMetric(options.judgeComboMetrics?.[1]),
@@ -470,6 +503,7 @@ export class BeatorajaPlayBridge {
       autoPlay: options.autoPlay === true,
       ...(options.replay !== undefined ? { replay: options.replay } : {}),
       ...(options.bga !== undefined ? { bga: options.bga } : {}),
+      ...(options.playStyle !== undefined ? { playStyle: options.playStyle } : {}),
       ...(this.startTraits !== undefined
         ? { traits: { ...this.startTraits, random: options.chartFacts?.random } }
         : {}),
@@ -507,11 +541,15 @@ export class BeatorajaPlayBridge {
     );
   }
 
-  /** `facts` with the chart's note kinds and densities, which are counted when a skin first asks for them. */
+  /**
+   * `facts` with the chart's judge rank, and its note kinds and densities, which are counted when a skin first asks for
+   * them.
+   */
   private withSongFacts(facts: BeatorajaPlayChartFacts): BeatorajaPlayChartFacts {
     const chart = this.chart;
     if (chart === undefined) return facts;
     return Object.defineProperties(facts, {
+      judgeRank: { value: this.judgeRank },
       noteBreakdown: { get: () => this.noteBreakdown(chart) },
       density: { get: () => (this.cachedDensity ??= computeBeatorajaChartDensity(chart)) },
     });
@@ -580,11 +618,11 @@ export class BeatorajaPlayBridge {
     play.targetPaceEXScore = hasTarget ? targetPaceEXScore : undefined;
     texts.playerName = frame.playerName;
     texts.targetName = targetLabel;
+    texts.options = frame.playOptions;
+    this.followSavesScore(frame.savesScore !== false);
     this.record = frame.record;
     this.heldButtons = frame.heldButtons;
-    // The player has no system volume of its own: what it plays through is the page's.
-    play.volumes =
-      frame.volumes !== undefined ? { system: 1, key: frame.volumes.key, background: frame.volumes.bgm } : undefined;
+    play.volumes = beatorajaVolumesOf(frame.volumes);
   }
 
   private applyAnimationTimers(frame: BeatorajaPlayBridgeFrame): void {
@@ -742,6 +780,9 @@ export class BeatorajaPlayBridge {
       this.play.plateDeltasMs[plate - 1] = 0;
       this.laneJudgeValues[plate] = this.initialLaneJudgeValues(plate);
     }
+    for (const op of this.splitFastSlowOps) if (op !== undefined) this.activeOps.delete(op);
+    this.splitFastSlowOps.length = 0;
+    this.play.splitDeltasMs.length = 0;
     this.openLongNotes.clear();
     this.lnHoldHeldByChannel.clear();
     this.hellCharges.clear();
@@ -973,6 +1014,7 @@ export class BeatorajaPlayBridge {
       this.play.plateDeltasMs[plate - 1] = effect.timing.deltaMs;
     }
     this.applyTimers(effect.timers);
+    this.applySplitJudge(judge, placement);
     if (event.emptyPoor !== true && channel !== undefined && this.lnTailVerdictLatch.has(channel)) {
       // A long note's tail: the hold bomb plays again, then its timer goes off as beatoraja's does. An empty POOR is no
       // tail: LR2 charges one for a press on a lane whose long note is held, and the hold goes on.
@@ -983,8 +1025,42 @@ export class BeatorajaPlayBridge {
     if (channel !== undefined && effect.laneJudge !== undefined) this.setLaneJudgeValue(channel, effect.laneJudge);
   }
 
-  /** The context the skin view reads at `nowMs`, with the cover ops and the clock brought up to date. */
+  /** The judgment on its plate's keys or scratch alone: their timing, FAST / SLOW op and timer. */
+  private applySplitJudge(...judged: Parameters<typeof resolveBeatorajaSplitJudge>): void {
+    const split = resolveBeatorajaSplitJudge(...judged);
+    if (split === undefined) return;
+    const { slot, fastSlowOp } = split;
+    const previous = this.splitFastSlowOps[slot];
+    if (previous !== undefined) this.activeOps.delete(previous);
+    if (fastSlowOp !== undefined) this.activeOps.add(fastSlowOp);
+    this.splitFastSlowOps[slot] = fastSlowOp;
+    this.play.splitDeltasMs[slot] = split.deltaMs;
+    this.timerStartedAt.set(split.timer, this.nowMs);
+  }
+
+  /** Relights the score-save ops (60-62) when a play stops saving its score, as one that becomes a practice does. */
+  private followSavesScore(savesScore: boolean): void {
+    if (savesScore === this.savesScore) return;
+    for (const op of resolveBeatorajaScreenOps({ savesScore: this.savesScore })) this.activeOps.delete(op);
+    for (const op of resolveBeatorajaScreenOps({ savesScore })) this.activeOps.add(op);
+    this.savesScore = savesScore;
+  }
+
+  /**
+   * The POOR BGA ops once the play is ready. The screen has one POOR BGA, so two players' play shows it on both sides'
+   * ops.
+   */
+  private syncPoorBGAOps(): void {
+    if (!this.loaded) return;
+    const showing = this.isPoorBGAActive(this.engine?.currentSeconds ?? Number.NaN);
+    for (const op of this.poorBGAOps) this.activeOps.delete(op);
+    this.poorBGAOps = resolveBeatorajaPoorBGAOps({ p1: showing, ...(this.twoPlayer ? { p2: showing } : {}) });
+    for (const op of this.poorBGAOps) this.activeOps.add(op);
+  }
+
+  /** The context the skin view reads at `nowMs`, with the cover and POOR BGA ops and the clock brought up to date. */
   private renderContextAt(nowMs: number): BeatorajaRenderContext {
+    this.syncPoorBGAOps();
     const changing =
       this.heldButtons?.start === true ||
       this.heldButtons?.select === true ||

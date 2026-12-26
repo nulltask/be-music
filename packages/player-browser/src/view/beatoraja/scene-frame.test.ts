@@ -9,7 +9,8 @@ import {
 } from '@be-music/skin-beatoraja';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
+import { seedChartFileHashes } from '../../collection/chart-hash.ts';
 import 'pixi.js/events';
 import { Container, EventBoundary, FederatedPointerEvent, Graphics } from 'pixi.js';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
@@ -67,6 +68,17 @@ describe('resolveBeatorajaChartText', () => {
 
   it('reads the difficulty table refs as empty: no table is known', () => {
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TABLE_NAME, { skin })).toBe('');
+  });
+
+  it("names the chart's file by its hashes once they are known, and the options", () => {
+    const chartEntry = makeSong();
+    const read = (ref: number) =>
+      resolveBeatorajaChartText(ref, { chart: chartEntry, skin, playOptions: DEFAULT_PLAY_OPTIONS });
+    expect([1030, 1031].map(read)).toEqual(['', '']);
+    const hashes = { md5: '0'.repeat(32), sha256: '1'.repeat(64) };
+    seedChartFileHashes(chartEntry.chart, hashes);
+    expect([1030, 1031].map(read)).toEqual([hashes.md5, hashes.sha256]);
+    expect(read(61)).toBeTruthy();
   });
 
   it("reads the player's name, and the course title before a course stage", () => {
