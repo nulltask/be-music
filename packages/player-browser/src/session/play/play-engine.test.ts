@@ -383,6 +383,37 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     await run;
   });
 
+  test("each plate of a two-player play shows its own player's combo", () => {
+    const play = createPlay({ total: 8 });
+    play.ctx.secondPlayer = {
+      score: createEmptyScore(8),
+      playState: createPlayState({ totalSeconds: CHART_SECONDS }),
+    };
+    play.step(1, { counts: { total: 8 } }, [
+      { judge: 'PERFECT', combo: 7, channel: '11' },
+      { judge: 'PERFECT', combo: 2, channel: '21' },
+    ]);
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 7 });
+    expect(play.ctx.judgeSideState['2P']).toMatchObject({ judge: 'PERFECT', combo: 2 });
+    // One player's break leaves the other's combo alone.
+    play.step(2, { counts: { total: 8 } }, [
+      { judge: 'BAD', combo: 0, channel: '11' },
+      { judge: 'GREAT', combo: 3, channel: '21' },
+    ]);
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'BAD', combo: 0 });
+    expect(play.ctx.judgeSideState['2P']).toMatchObject({ judge: 'GREAT', combo: 3 });
+  });
+
+  test('both plates of a one-player double play show its one combo, the course combo included', () => {
+    const play = createPlay({ total: 8, chartPlayVariant: '14', courseCarryIn: { combo: 5, maxCombo: 5 } });
+    play.step(1, { counts: { total: 8 } }, [
+      { judge: 'PERFECT', combo: 1, channel: '11' },
+      { judge: 'PERFECT', combo: 2, channel: '21' },
+    ]);
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 1, courseCombo: 6 });
+    expect(play.ctx.judgeSideState['2P']).toMatchObject({ judge: 'PERFECT', combo: 2, courseCombo: 7 });
+  });
+
   test('a course stage runs the course combo on from the one carried in', () => {
     const play = createPlay({ total: 4, courseCarryIn: { combo: 5, maxCombo: 10 } });
     play.step(1, {}, [{ judge: 'PERFECT', combo: 1 }]);

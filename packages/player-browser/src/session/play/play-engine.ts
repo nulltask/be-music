@@ -51,6 +51,7 @@ import {
   ReplayViewCursor,
   type LibraryChart,
   type PlayResult,
+  type PlayState,
 } from '@be-music/player-scene-model';
 import { resolveScratchAngle } from '@be-music/player-skin-sdk';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
@@ -353,11 +354,13 @@ function flashKeyBeam(ctx: PlayEngineContext, channel: string): void {
   ctx.keyFlashTimeouts.add(timeout);
 }
 
+/** Shows a judgment. `playState` is that of the player who made it, with the judgment already taken in. */
 function publishJudge(
   ctx: PlayEngineContext,
   judge: JudgmentKind,
   seconds: number,
   state: Readonly<Pick<PlayerJudgeComboSignalState, 'channel' | 'deltaMs' | 'combo' | 'poor' | 'emptyPoorDeltaMs'>>,
+  playState: Readonly<Pick<PlayState, 'combo' | 'courseCombo'>>,
 ): void {
   const until = seconds + 0.6;
   const channel = state.channel;
@@ -384,8 +387,9 @@ function publishJudge(
   });
   // Snapshot the verdict + combo for this side so DP rendering shows each lane group's *own* combo number — frozen at
   // the moment that side last hit a note — rather than mirroring the global running combo on both sides.
-  // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course.
-  const { combo, courseCombo } = ctx.playState;
+  // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course. The
+  // 2P player of a two-player play has none: one player plays a course.
+  const { combo, courseCombo } = playState;
   const timings = advanceJudgeSideTimings(
     ctx.judgeSideState[side].timings,
     judge,
@@ -1146,9 +1150,9 @@ function applyEngineJudgeCombo(ctx: PlayEngineContext, state: Readonly<PlayerJud
   const judgeKind = state.judge as JudgmentKind;
   const seconds = ctx.currentSeconds();
   // Autoplay hits, mine BADs, and missed notes carry no `deltaMs`: the play state keeps no timing for them.
-  const second = ctx.secondPlayer;
-  if (second !== undefined && state.channel?.startsWith('2') === true) {
-    // A two-player play's 2P judgment is the 2P player's.
+  // A two-player play's 2P judgment is the 2P player's; in a double play both sides are the one player's.
+  const second = state.channel?.startsWith('2') === true ? ctx.secondPlayer : undefined;
+  if (second !== undefined) {
     second.playState = reducePlayState(second.playState, {
       type: 'judge',
       judge: state,
@@ -1156,7 +1160,7 @@ function applyEngineJudgeCombo(ctx: PlayEngineContext, state: Readonly<PlayerJud
       atMs: ctx.playClock(),
     });
   } else applyPlayEvent(ctx, { type: 'judge', judge: state, seconds, atMs: ctx.playClock() });
-  publishJudge(ctx, judgeKind, seconds, state);
+  publishJudge(ctx, judgeKind, seconds, state, (second ?? ctx).playState);
   if ((judgeKind === 'PERFECT' || judgeKind === 'GREAT') && state.channel) {
     triggerBomb(ctx, state.channel, judgeKind);
   }
