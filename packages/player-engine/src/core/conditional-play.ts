@@ -336,10 +336,10 @@ export function awaitsConditionalBlock(
 }
 
 /**
- * Whether `note` lies at or after `seconds`, where a block switches. In the judge's microseconds, as a replay's times: a
- * block written at a rounded position (`2.666667`) still holds the notes at the position it means.
+ * Whether `note` lies at or after `seconds`, where a block switches. In the judge's microseconds, as a replay's times, so
+ * that rounding in the seconds of either does not part a block from the notes at its position.
  */
-function isFromBlockOn(note: { readonly seconds: number }, seconds: number): boolean {
+export function isFromBlockOn(note: { readonly seconds: number }, seconds: number): boolean {
   return toJudgeUs(note.seconds) >= toJudgeUs(seconds);
 }
 
