@@ -236,7 +236,7 @@ export function layoutGaugeGraphLine(
   colors: BeatorajaGaugeGraphColors,
   width: number,
   height: number,
-  line = GAUGE_LINE_WIDTH,
+  line: number = GAUGE_LINE_WIDTH,
 ): GraphRect[] {
   const rects: GraphRect[] = sections.map((progress) => ({
     x: Math.trunc(width * progress),
