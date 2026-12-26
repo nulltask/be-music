@@ -314,6 +314,34 @@ describe('a press that waited for a block comes after the judgments made meanwhi
     expect(counts).toEqual({ ...NONE, bad: 1, poor: 2 });
   });
 
+  test('a long note the block takes away stops them before a tap of the branch at the same instant', async () => {
+    // The press is a late BAD for the note before the block. Both notes stand 20 ms after the press.
+    const fallback = ['#DEFAULT', at(2, '51', 0), at(2, '51', 500), '#ENDCONDITIONAL'];
+    const lines = ['#RANK 3', '#LNTYPE 1', at(1, '11', 830), '#CONDITIONAL 2', '#WHEN COMBO>=0', '#00211:01'];
+    const { counts } = await play([...lines, ...fallback, '#00411:01'], tap(1980, '11', 10), 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 1, poor: 2 });
+  });
+
+  test('a note of the branch in the place of the one a press hit holds up the BADs of LR2 after it', async () => {
+    // Before the block the next note is the long one, which would stop them. After it, it is the tap of the branch.
+    const branch = ['#CONDITIONAL 2', '#WHEN COMBO>=0', at(2, '11', 0), at(2, '11', 60)];
+    const fallback = ['#DEFAULT', at(2, '11', 0), at(2, '51', 25), at(2, '51', 30), '#ENDCONDITIONAL'];
+    const lines = ['#RANK 0', '#LNTYPE 1', ...branch, ...fallback, '#00411:01'];
+    const { counts } = await play(lines, tap(1948, '11', 10), 'lr2');
+    expect(counts).toEqual({ ...NONE, bad: 2, poor: 1 });
+  });
+
+  test('a long note at the instant of the tap a press hit does not hold up the BADs of LR2 after it', async () => {
+    // The press is an early BAD for both taps, and the note on the other lane comes before the block.
+    const branch = ['#CONDITIONAL 2', '#WHEN COMBO>=9', at(2, '51', 10), at(2, '51', 15)];
+    const fallback = ['#DEFAULT', at(2, '11', 20), '#ENDCONDITIONAL'];
+    const lines = ['#RANK 3', '#LNTYPE 1', at(1, '12', 900), at(2, '11', 10), ...branch, ...fallback, '#00411:01'];
+    const script = [...tap(1830, '11', 10), ...tap(1900, '12', 10), ...tap(4000, '11', 10)];
+    const { counts, replay } = await play(lines, script, 'lr2');
+    expect(counts).toEqual({ ...NONE, pgreat: 2, bad: 2 });
+    expect(replay.results!.native!.maxCombo).toBe(2);
+  });
+
   test('an ANY KEY press sent to a lane whose note the block takes away charges its empty POOR there', async () => {
     // Under STRICTMINE the mine of the default makes the press wait, and no note is left on the lane then. The lane of
     // the key has no note at all.
@@ -389,6 +417,22 @@ describe('a press before the tempo of a branch moves the notes sees them where t
     const { counts } = await play(lines, tap(1855, '11', 20), 'lr2');
     expect(counts).toEqual({ ...NONE, bad: 1, poor: 2 });
   });
+
+  test.each([
+    ['shared', [at(2, '11', 75)], []],
+    ['default', [], [at(2, '11', 75)]],
+  ])(
+    'the note LR2 carries a BAD on to, when the branch has one where the %s note hit was',
+    async (_, shared, fallback) => {
+      // The branch doubles the tempo from its start and has a note where the press hit one. The next one stands 288 ms
+      // from the press until the block, out of the BAD window, and 163 ms after it.
+      const branch = ['#00208:01', at(2, '11', 75), at(2, '11', 250)];
+      const block = ['#CONDITIONAL 2', '#WHEN COMBO>=0', ...branch, '#DEFAULT', ...fallback, '#00602:1.5'];
+      const lines = ['#RANK 2', '#BPM01 480', ...shared, ...block, '#ENDCONDITIONAL', '#00411:01'];
+      const { counts } = await play(lines, tap(1962, '11', 10), 'lr2');
+      expect(counts.bad).toBe(2);
+    },
+  );
 
   test('a note an earlier block took away', async () => {
     // The block at 2 s leaves the note at 3020 ms out, so the press goes to the one at 3040 ms.
