@@ -1,4 +1,4 @@
-import type { BeMusicLaneKind } from '@be-music/player-skin-sdk';
+import { BUTTON_NOTE_LOOKS, type BeMusicLaneFrame, type BeMusicLaneKind } from '@be-music/player-skin-sdk';
 import type { HUDTextOptions } from '../pixi-kit/index.ts';
 
 /**
@@ -62,6 +62,11 @@ export const LANE_LIGHTS: Readonly<Record<BeMusicLaneKind, LaneLight>> = {
   // The spectrum has no lime: the pedal bursts in its nearest colour, the aqua end.
   pedal: { body: 0xc2f06a, glow: LIME, hue: 1 },
 };
+
+/** What a lane's beam, rail, key and held note glow in: in 9 KEY its button's colour, as its notes are. */
+export function laneGlow({ kind, button }: Pick<BeMusicLaneFrame, 'kind' | 'button'>): number {
+  return button ? BUTTON_NOTE_LOOKS[button].face : LANE_LIGHTS[kind].glow;
+}
 
 /** The HUD's small label type. */
 export function labelStyle(fill: number = DIM): HUDTextOptions {

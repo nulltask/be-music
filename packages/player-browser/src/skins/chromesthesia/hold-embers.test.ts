@@ -1,4 +1,4 @@
-import type { BeMusicLaneFrame } from '@be-music/player-skin-sdk';
+import { BUTTON_NOTE_LOOKS, type BeMusicLaneFrame } from '@be-music/player-skin-sdk';
 import { Container, type Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
 import { ChildPool } from '../pixi-kit/index.ts';
@@ -39,6 +39,10 @@ describe('drawHoldEmbers', () => {
     expect(halo!.x).toBe(120);
     expect(halo!.y).toBe(398);
     expect(halo!.tint).toBe(LANE_LIGHTS.white.glow);
+  });
+
+  it("lights it in the button's colour in 9 KEY", () => {
+    expect(draw([{ ...HELD, button: 'green' }], 0)[0]!.tint).toBe(BUTTON_NOTE_LOOKS.green.face);
   });
 
   it('keeps the embers inside the note and under its end', () => {

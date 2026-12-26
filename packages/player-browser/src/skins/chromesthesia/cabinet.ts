@@ -1,4 +1,5 @@
 import {
+  buttonKeyCircle,
   firstScoreCaption,
   formatPacemakerLabel,
   formatScoreDiff,
@@ -31,6 +32,7 @@ import {
   type HUDDraw,
   type Runtime,
 } from './hud.ts';
+import { drawPedalKey, drawRoundKey } from './keys.ts';
 import {
   AQUA,
   DIM,
@@ -38,7 +40,7 @@ import {
   STAR,
   GOLD,
   INK,
-  LANE_LIGHTS,
+  laneGlow,
   MIST,
   RED,
   ROSE,
@@ -82,7 +84,8 @@ export function drawCabinet(draw: HUDDraw, runtime: Runtime, layout: BeMusicGame
 
 /**
  * The keys and the turntable under the lanes. A pressed key fills with its lane's light and sinks a little, and rises
- * again as the light runs out; the turntable is a dark disc with its needle of light turning on it.
+ * again as the light runs out; the turntable is a dark disc with its needle of light turning on it. A 9 KEY lane has a
+ * round button in its colour, and a foot pedal a plate lower down.
  */
 function drawKeys(draw: HUDDraw, strip: BeMusicRect, layout: BeMusicGameplayLayout, runtime: Runtime): void {
   const { graphics, pulse } = draw;
@@ -94,7 +97,15 @@ function drawKeys(draw: HUDDraw, strip: BeMusicRect, layout: BeMusicGameplayLayo
   }
   for (const lane of layout.lanes) {
     const lit = runtime.keyBeams?.[lane.channel ?? ''] ?? 0;
-    const { glow } = LANE_LIGHTS[lane.kind];
+    const glow = laneGlow(lane);
+    if (lane.button) {
+      drawRoundKey(graphics, buttonKeyCircle(lane.x, lane.w, strip.y, strip.h), glow, lit);
+      continue;
+    }
+    if (lane.kind === 'pedal') {
+      drawPedalKey(graphics, { x: lane.x, y: strip.y, w: lane.w, h: strip.h }, glow, lit);
+      continue;
+    }
     if (lane.kind === 'white' || lane.kind === 'black') {
       const inset = Math.min(2, lane.w / 6);
       const x = lane.x + inset;
