@@ -33,7 +33,7 @@ export async function saveJSONFile(filePath: string, json: BeMusicJSON): Promise
 export async function exportChart(filePath: string, json: BeMusicJSON): Promise<void> {
   const outputPath = resolve(filePath);
   const extension = extname(outputPath).toLowerCase();
-  const content = extension === '.bmson' ? stringifyBmson(json) : stringifyBMS(json);
+  const content = extension === '.bmson' ? stringifyBmson(json) : stringifyBMS(json, { charset: 'UTF-8' });
   await writeFile(outputPath, content, 'utf8');
 }
 

@@ -27,7 +27,7 @@ async function main(): Promise<void> {
 
   const content = await readFile(inputPath, 'utf8');
   const json = parseChart(content, 'json');
-  const output = args.format === 'bmson' ? stringifyBmson(json) : stringifyBMS(json);
+  const output = args.format === 'bmson' ? stringifyBmson(json) : stringifyBMS(json, { charset: 'UTF-8' });
 
   await writeFile(outputPath, output, 'utf8');
   process.stdout.write(`Wrote ${args.format.toUpperCase()} to ${outputPath}\n`);

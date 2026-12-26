@@ -89,8 +89,8 @@ flowchart LR
 
 **STOP**
 
-- **BMS → bmson** `#STOP` units become pulses (`× resolution / 48`)
-- **bmson → BMS** Pulses become `#STOP` units
+- **BMS → bmson** `#STOP` units become pulses (`× resolution / 48`). Of several STOPs at one position only the last, which is the one that counts in BMS, is written: bmson adds them up
+- **bmson → BMS** Pulses become `#STOP` units, rounded to a whole number of at least 1: `#STOP` holds no fraction
 
 **Lanes and `mode_hint`**
 
@@ -141,6 +141,7 @@ Some of these differences change how the chart plays, not only how it is stored.
 | `exrank`             | BMS → bmson | The chart has `#EXRANKxx` changes (channel `A0`)                                                                    | The judgment rank stays at `judge_rank` for the whole chart                 |
 | `bpm`                | BMS → bmson | A BPM change (channel `08`) names a negative or undefined `#BPMxx`                                                  | The chart keeps its previous BPM and never reverses (no LR2 reverse scroll) |
 | `stop`               | BMS → bmson | A STOP (channel `09`) has no positive `#STOPxx` (zero, negative or undefined)                                       | The notes after it stay put instead of coming 1/192 of a measure earlier    |
+| `stop`               | bmson → BMS | A stop is not a whole number of 1/192 measures                                                                      | The rounded stop, at least 1/192: the notes after it move by the difference |
 | `speed`              | BMS → bmson | The chart has `SPEED` changes (channel `SP`)                                                                        | The scroll speed does not change; judging is not affected                   |
 | `ln-end-sound`       | bmson → BMS | Long notes have an end keysound (beatoraja's `up`)                                                                  | The long note ends silently; judging is not affected                        |
 | `sound-continuation` | bmson → BMS | Notes continue their sound slice (`c` is `true`)                                                                    | Each note plays its sample from the start; judging is not affected          |

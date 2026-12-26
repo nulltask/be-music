@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEmptyJSON, type BeMusicJSON } from '../../chart-source/src/index.ts';
-import { parseChartFile } from '../../chart-parser/src/index.ts';
+import { parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   addNote,
@@ -200,6 +200,50 @@ describe('editor', () => {
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }
+  });
+
+  describe('editor: import → save → load → export', () => {
+    /** The chart as read from `source`, and as read back from the .bms exported from its saved JSON. */
+    async function exportBack(source: Uint8Array): Promise<{ before: BeMusicJSON; after: BeMusicJSON }> {
+      const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-reexport-'));
+      const [sourcePath, jsonPath, outputPath] = ['in.bms', 'chart.json', 'out.bms'].map((name) =>
+        resolve(tempDir, name),
+      ) as [string, string, string];
+      try {
+        await writeFile(sourcePath, source);
+        await saveJSONFile(jsonPath, await importChart(sourcePath));
+        await exportChart(outputPath, await loadJSONFile(jsonPath));
+        return { before: await parseChartFile(sourcePath), after: await parseChartFile(outputPath) };
+      } finally {
+        await rm(tempDir, { recursive: true, force: true });
+      }
+    }
+
+    test('keeps the Japanese text of a chart that declares #CHARSET Shift_JIS', async () => {
+      const { before, after } = await exportBack(
+        Buffer.concat([
+          Buffer.from('#CHARSET Shift_JIS\n#TITLE '),
+          Buffer.from([0x8b, 0xc8, 0x8a, 0x79]), // 曲楽
+          Buffer.from('\n#BPM 120\n#WAV01 a.wav\n#00111:01\n'),
+        ]),
+      );
+      expect(before.metadata.title).toBe('曲楽');
+      expect(after.metadata.title).toBe('曲楽');
+    });
+
+    test('keeps the sound of a #BASE 62 note inside #RANDOM', async () => {
+      const { before, after } = await exportBack(
+        Buffer.from(
+          '#BASE 62\n#BPM 120\n#WAVaa a.wav\n#WAVAA b.wav\n#RANDOM 1\n#IF 1\n#00111:aa\n#ENDIF\n#ENDRANDOM\n',
+        ),
+      );
+      const sounds = (json: BeMusicJSON) => {
+        const { events, resources } = resolveBMSControlFlow(json, { random: () => 0 });
+        return events.map(({ value }) => resources.wav[value]);
+      };
+      expect(sounds(before)).toEqual(['a.wav']);
+      expect(sounds(after)).toEqual(['a.wav']);
+    });
   });
 
   test('editor: importChart loads chart files', async () => {
