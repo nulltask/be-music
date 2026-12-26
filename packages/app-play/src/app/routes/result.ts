@@ -89,7 +89,10 @@ export interface ResultRouteDeps {
   /** Reports a replay slot save. */
   readonly setStatus: (text: string) => void;
   /** The best records the play, or the course stage, is kept in. */
-  readonly records: Pick<RecordsService, 'recordActivePlay' | 'recordActiveCourseStage' | 'peekPlayRecord'>;
+  readonly records: Pick<
+    RecordsService,
+    'recordActivePlay' | 'recordActiveCourseStage' | 'peekPlayRecord' | 'countPlay'
+  >;
   /** The course run in progress: a stage's result records the stage on it. */
   readonly courses: Pick<CourseRunService, 'active'>;
   /** Plays a course's next stage, or shows its course result, once a stage's result is dismissed. */
@@ -299,6 +302,7 @@ export class ResultRoute {
     const active = this.activeCourse;
     if (courseStage && active !== undefined) {
       recordCourseStage(active, data);
+      this.records.countPlay(data, 'course-stage');
       // A stage given up keeps no stage record here, as when it shows no result.
       const keptStage =
         !data.practice &&
@@ -324,6 +328,7 @@ export class ResultRoute {
       this.unlockReplayOptions();
       return;
     }
+    this.records.countPlay(data);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
     const recorded = !data.practice && data.secondPlayer === undefined;
     const kept =
@@ -512,6 +517,7 @@ export class ResultRoute {
     const chartFacts = run === 'single' || run === 'stage' ? this.chartFacts?.(data.chart) : undefined;
     if (courseStage) {
       recordCourseStage(this.activeCourse!, data);
+      this.records.countPlay(data, 'course-stage');
       // A stage given up keeps no stage record here, as when it shows no result.
       if (
         !data.practice &&
@@ -579,6 +585,7 @@ export class ResultRoute {
             // Straight back into the chart, skipping select and decide: the result screen (and its jingle) goes first.
             void this.leaveThen(() => retry(asked));
           };
+    if (run === 'single') this.records.countPlay(data);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
     const recorded = !data.practice && data.secondPlayer === undefined;
     const kept =

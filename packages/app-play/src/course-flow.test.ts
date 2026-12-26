@@ -157,7 +157,17 @@ describe('resolveCourseBestRecordUpdate', () => {
   test('keeps the run’s lamp, EX score, max combo and BP under the course key of its judge ruleset', () => {
     expect(resolveCourseBestRecordUpdate(courseLog({}), RESULT, 'course:k')).toEqual({
       key: 'lr2:course:k',
-      play: { lamp: 'NORMAL', exScore: 22, maxCombo: 9, missCount: 3 },
+      play: {
+        lamp: 'NORMAL',
+        exScore: 22,
+        maxCombo: 9,
+        missCount: 3,
+        judgments: { perfect: 10, great: 2, good: 1, bad: 1, poor: 1, emptyPoor: 1 },
+        // LR2's money score of the run: 200000 / 15 notes for each PERFECT and so on.
+        score: 150_000,
+        // Cleared without a lane arrangement or a lane cover.
+        lr2ClearOptions: 0x10100,
+      },
     });
     expect(resolveCourseBestRecordUpdate(courseLog({ judgeRuleset: 'beatoraja' }), RESULT, 'course:k')?.key).toBe(
       'beatoraja:course:k',
