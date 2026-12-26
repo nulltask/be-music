@@ -8,6 +8,7 @@ import {
 } from '@be-music/chart-source';
 import { collectConditionalBranches, isRandomDrawCommand } from './control-flow.ts';
 import { findConditionalDefaultBranch } from './conditional.ts';
+import { settleConditionalTiming } from './conditional-timing.ts';
 import { createBeatResolver } from './beats.ts';
 import { createTimingResolver } from './timing.ts';
 
@@ -22,21 +23,25 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
   )
     return undefined;
   const timed = (event: BeMusicEvent) => ['03', '08', '09'].includes(event.channel);
-  const events = json.events.filter(timed);
+  // A bmson chart keeps the tag of a `default` branch's object apart until a play asks for every branch.
+  const every = json.events
+    .filter(timed)
+    .map((event) => (event.bmson?.conditional ? { ...event, conditional: event.bmson.conditional } : event));
   let blocks: BMSConditionalBlock[];
   if (bmson) {
     blocks = bmson.blocks;
-    for (const event of bmson.events) if (timed(event)) events.push(event);
+    for (const event of bmson.events) if (timed(event)) every.push(event);
   } else {
     const collected = collectConditionalBranches(json, []);
     blocks = collected.blocks;
     for (const { entry, block, branch } of collected.lines) {
       if (entry.measureLength !== undefined)
         (blocks[block]!.measureLengths ??= []).push({ branch, index: entry.measure, length: entry.measureLength });
-      for (const event of entry.events) if (timed(event)) events.push({ ...event, conditional: { block, branch } });
+      for (const event of entry.events) if (timed(event)) every.push({ ...event, conditional: { block, branch } });
     }
   }
   if (!blocks.length || blocks.length > 64) return undefined;
+  const events = settleConditionalTiming(every, blocks);
   const base = resolveBMSBase(json);
   if (
     !events.some(
@@ -77,10 +82,7 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
     const active = {
       ...json,
       measures: [...measures.values()],
-      events: events.filter((event) => {
-        const tag = event.conditional ?? event.bmson?.conditional;
-        return !tag || choices[tag.block] === tag.branch;
-      }),
+      events: events.filter(({ conditional: tag }) => !tag || choices[tag.block] === tag.branch),
     };
     const timing = createTimingResolver(active);
     const beats = createBeatResolver(active);

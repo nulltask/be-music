@@ -252,6 +252,27 @@ test('a reversal path closes a nested block at the time its parent left it', asy
   ]);
 });
 
+test('a reversal path follows a negative BPM placed ahead of its block only where #DEFAULT has it', async () => {
+  const { conditionalReversalPaths } = await import('@be-music/chart-model');
+  const reversals = (when: string, fallback: string) =>
+    conditionalReversalPaths(
+      parseBMS(
+        [
+          '#BPM 240',
+          '#BPM01 -120',
+          '#CONDITIONAL 3',
+          '#WHEN AUTO==1',
+          when,
+          '#DEFAULT',
+          fallback,
+          '#ENDCONDITIONAL',
+        ].join('\n'),
+      ),
+    )?.map((row) => row.reversalTimeUs);
+  expect(reversals('#00208:01', '#00411:01')).toBeUndefined();
+  expect(reversals('#00411:01', '#00208:01')).toEqual([2000000, 2000000]);
+});
+
 describe('resolveUndrawnControlFlow', () => {
   test('returns a chart without #CONDITIONAL as it is, one with #RANDOM included', () => {
     for (const text of ['#00111:01', '#RANDOM 2\n#IF 1\n#00111:01\n#ENDIF\n#ENDRANDOM\n#00211:02']) {

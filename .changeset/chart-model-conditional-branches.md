@@ -9,3 +9,5 @@ Collect nested blocks in evaluation order and keep their enclosing branch tags.
 Add `conditionalReversalPaths` and `readConditionalReversalPaths` to bind reachable LR2 reversals to play fingerprints.
 
 Ignore a measure length in a branch when the measure begins before the block, in the default resolution and the fingerprint as in the play.
+
+Add `settleConditionalTiming`, which settles the BPM, STOP and SCROLL objects a branch places before its block: those of `#DEFAULT` hold in every branch, the others never. The reversal paths follow it.

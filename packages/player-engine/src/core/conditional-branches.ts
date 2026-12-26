@@ -115,7 +115,6 @@ function timingIntervals(
     const at = position(event);
     if (at >= (blocks[block + 1]?.measure ?? Infinity)) return undefined;
     if (!['03', '08', '09'].includes(event.channel)) continue;
-    if (at < blocks[block]!.measure) return [];
     starts.set(block, Math.min(at, starts.get(block) ?? Infinity));
   }
   const intervals: TimingInterval[] = [];
