@@ -430,6 +430,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     ],
     'Built-in skin': [
       ['Synesthesia', '残り火と金色の粒子の世界。音楽に合わせて飛び、群れ、弾けます。'],
+      ['Chromesthesia', '海のように流れる宇宙空間。音と打鍵、ポインターの動きで光の粒が揺れます。'],
       ['Plain', 'Canvas 2D API で描く最小限のスキン。'],
       [
         'Native (DOM + Canvas)',

@@ -84,11 +84,11 @@ export const PLAYER_HELP_TEMPLATE = html`
             <section class="help-about">
               <p class="help-about-summary">
                 A browser-based BMS player. Drop in a folder containing BMS / bmson charts and play them straight from
-                the page. It comes with three skins, Synesthesia, Plain and Native (Options → Skin → Built-in skin), and
-                reads <strong>Lunatic Rave 2</strong> skins (<code>.lr2skin</code>) and <strong>beatoraja</strong> skins
-                (<code>.json</code> / <code>.luaskin</code>) — drop your <code>LR2files</code> folder, or your beatoraja
-                <code>skin/</code> folder, onto the page (alongside or before the chart drop) and the theme is applied
-                automatically.
+                the page. It comes with four skins, Synesthesia, Chromesthesia, Plain and Native (Options → Skin →
+                Built-in skin), and reads <strong>Lunatic Rave 2</strong> skins (<code>.lr2skin</code>) and
+                <strong>beatoraja</strong> skins (<code>.json</code> / <code>.luaskin</code>) — drop your
+                <code>LR2files</code> folder, or your beatoraja <code>skin/</code> folder, onto the page (alongside or
+                before the chart drop) and the theme is applied automatically.
               </p>
               <ul class="help-about-meta">
                 <li>
@@ -276,13 +276,13 @@ export const PLAYER_HELP_TEMPLATE = html`
                 one ends the play.
               </li>
               <li>
-                Lane covers (Plain, Native, Synesthesia and beatoraja skins): <kbd class="kbd">PageUp</kbd> /
-                <kbd class="kbd">PageDown</kbd> move SUDDEN+, <kbd class="kbd">Home</kbd> /
-                <kbd class="kbd">End</kbd> the LIFT, <kbd class="kbd">H</kbd> switches HIDDEN+ and
-                <kbd class="kbd">J</kbd> / <kbd class="kbd">K</kbd> move it; hold <kbd class="kbd">Shift</kbd> for
-                larger steps. A key that a lane of the chart uses stays a lane key. Hold an adjustment key to keep
-                moving; H toggles once per press. With FLOATING HI-SPEED, PageUp / PageDown fine-adjust hi-speed when
-                SUDDEN+ and LIFT are both off.
+                Lane covers (Plain, Native, Synesthesia, Chromesthesia and beatoraja skins):
+                <kbd class="kbd">PageUp</kbd> / <kbd class="kbd">PageDown</kbd> move SUDDEN+,
+                <kbd class="kbd">Home</kbd> / <kbd class="kbd">End</kbd> the LIFT, <kbd class="kbd">H</kbd> switches
+                HIDDEN+ and <kbd class="kbd">J</kbd> / <kbd class="kbd">K</kbd> move it; hold
+                <kbd class="kbd">Shift</kbd> for larger steps. A key that a lane of the chart uses stays a lane key.
+                Hold an adjustment key to keep moving; H toggles once per press. With FLOATING HI-SPEED, PageUp /
+                PageDown fine-adjust hi-speed when SUDDEN+ and LIFT are both off.
               </li>
               <li>In AUTO play, <kbd class="kbd">←</kbd> / <kbd class="kbd">→</kbd> seek 5 s back / forward.</li>
               <li><kbd class="kbd">Pause</kbd> or <kbd class="kbd">Tab</kbd> pauses / resumes.</li>
@@ -327,8 +327,8 @@ export const PLAYER_HELP_TEMPLATE = html`
               <p class="help-about-summary">
                 ブラウザ上で動作する BMS プレイヤーです。BMS / bmson
                 が入ったフォルダをドロップするだけでそのまま再生できます。 内蔵スキンはシナスタジア
-                （Synesthesia）、プレーン（Plain）、ネイティブ（Native）の 3 種類です。「オプション → スキン →
-                内蔵スキン」で選べます。
+                （Synesthesia）、クロメスタジア（Chromesthesia）、プレーン（Plain）、ネイティブ（Native）の 4
+                種類です。「オプション → スキン → 内蔵スキン」で選べます。
                 <strong>Lunatic Rave 2</strong> のスキン (<code>.lr2skin</code>) と <strong>beatoraja</strong> のスキン
                 (<code>.json</code> / <code>.luaskin</code>) も解釈するので、<code>LR2files</code> フォルダや beatoraja
                 の <code>skin/</code> フォルダをページにドロップすれば既存のスキンをそのまま適用できます。
@@ -521,10 +521,13 @@ export const PLAYER_HELP_TEMPLATE = html`
                 秒押し続けると中断し、最後のノーツの後はどちらか一方だけでプレイを終えます。
               </li>
               <li>
-                レーンカバー (Plain / Native / Synesthesia と beatoraja スキン): <kbd class="kbd">PageUp</kbd> /
-                <kbd class="kbd">PageDown</kbd> で SUDDEN+、<kbd class="kbd">Home</kbd> / <kbd class="kbd">End</kbd> で
-                LIFT を動かし、<kbd class="kbd">H</kbd> で HIDDEN+ を切り替え、<kbd class="kbd">J</kbd> /
-                <kbd class="kbd">K</kbd> で動かします。<kbd class="kbd">Shift</kbd>
+                レーンカバー (Plain / Native / Synesthesia / Chromesthesia と beatoraja スキン):
+                <kbd class="kbd">PageUp</kbd> / <kbd class="kbd">PageDown</kbd> で SUDDEN+、<kbd class="kbd">Home</kbd>
+                / <kbd class="kbd">End</kbd> で LIFT を動かし、<kbd class="kbd">H</kbd> で HIDDEN+ を切り替え、<kbd
+                  class="kbd"
+                  >J</kbd
+                >
+                / <kbd class="kbd">K</kbd> で動かします。<kbd class="kbd">Shift</kbd>
                 を押しながらだと大きく動きます。譜面のレーンに使われているキーはレーンの入力になります。
                 調整キーは長押しで連続して動きます。H は押すたびに 1 回だけ切り替わります。FLOATING HI-SPEED
                 では、SUDDEN+ と LIFT が両方 OFF のとき、PageUp / PageDown でハイスピードを微調整します。

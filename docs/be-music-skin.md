@@ -2,7 +2,7 @@
 
 # Writing a Be-Music Skin
 
-Use `@be-music/player-skin-sdk` to write a Be-Music Skin for the browser player’s built-in family. Synesthesia and Plain draw on Canvas. Native uses DOM screens and sizes each playfield canvas to the part of the stage it draws. You can reuse its DOM components through `@be-music/player-ui`.
+Use `@be-music/player-skin-sdk` to write a Be-Music Skin for the browser player’s built-in family. Synesthesia, Chromesthesia and Plain draw on Canvas. Native uses DOM screens and sizes each playfield canvas to the part of the stage it draws. You can reuse its DOM components through `@be-music/player-ui`.
 
 The skin draws each screen. The player handles input, timing, audio, judgment, lane layout, and note positions. For a Canvas chart list, the player also handles hit testing. A DOM chart list handles its controls and calls the player’s actions.
 
@@ -29,11 +29,11 @@ The skin draws each screen. The player handles input, timing, audio, judgment, l
 
 The SDK does not draw and imports no rendering framework. Draw the canvas with whatever suits your skin:
 
-| Renderer                     | `context`                            | How                                                                                       | Example                                                                       |
-| ---------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Canvas 2D API                | `'2d'`                               | Draw directly; the canvas comes cleared and scaled to design pixels                       | Plain (`packages/player-browser/src/skins/plain/`)                            |
-| PixiJS                       | `'webgl2'`                           | Create a Pixi renderer on the canvas in `setup`, build a scene graph, render it in `draw` | Synesthesia (`packages/player-browser/src/skins/`, through `skins/pixi-kit/`) |
-| three.js, raw WebGL / WebGPU | `'webgl'`, `'webgl2'`, or `'webgpu'` | Create the renderer or pipelines in `setup`, render in `draw`, release them in `teardown` | —                                                                             |
+| Renderer                     | `context`                            | How                                                                                       | Example                                                                                         |
+| ---------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Canvas 2D API                | `'2d'`                               | Draw directly; the canvas comes cleared and scaled to design pixels                       | Plain (`packages/player-browser/src/skins/plain/`)                                              |
+| PixiJS                       | `'webgl2'`                           | Create a Pixi renderer on the canvas in `setup`, build a scene graph, render it in `draw` | Synesthesia and Chromesthesia (`packages/player-browser/src/skins/`, through `skins/pixi-kit/`) |
+| three.js, raw WebGL / WebGPU | `'webgl'`, `'webgl2'`, or `'webgpu'` | Create the renderer or pipelines in `setup`, render in `draw`, release them in `teardown` | —                                                                                               |
 
 Your skin bundles its own framework as a dependency. Plain is deliberately small and readable; copy it as a starting point. It also shows how to support portrait screens; see [Supporting portrait](./be-music-skin-api.md#supporting-portrait).
 

@@ -4,7 +4,9 @@ import { join } from 'node:path';
 
 // Set this only when collecting the before/after review gallery; normal runs use Playwright's artifact directory.
 const captureDirectory = process.env.BE_MUSIC_LAYOUT_CAPTURE;
-for (const skin of ['plain', 'native', 'synesthesia']) {
+/** The skins whose particles are part of the look: captured with full effects, once their entrance has settled. */
+const PARTICLE_SKINS = new Set(['synesthesia', 'chromesthesia']);
+for (const skin of ['plain', 'native', ...PARTICLE_SKINS]) {
   for (const portrait of [false, true]) {
     test(`${skin} ${portrait ? 'portrait' : 'landscape'} preserves the layout hierarchy`, async ({ player }, info) => {
       if (skin === 'plain' && !portrait) await player.page.emulateMedia({ reducedMotion: 'reduce' });
@@ -19,7 +21,7 @@ for (const skin of ['plain', 'native', 'synesthesia']) {
       await player.open(
         {
           'be-music.built-in-skin': skin,
-          'be-music.skin-effects': skin === 'synesthesia' ? 'full' : 'off',
+          'be-music.skin-effects': PARTICLE_SKINS.has(skin) ? 'full' : 'off',
         },
         {},
         { keepDropCard: true },
@@ -31,7 +33,7 @@ for (const skin of ['plain', 'native', 'synesthesia']) {
       await player.drop('songs', { prefix: SONGS });
       await player.setOption(['Play options'], 'Auto play', true);
       await player.browseTo(SONGS, 'Fixture A');
-      if (skin === 'synesthesia') await player.page.waitForTimeout(800); // Capture the settled intro, not its faded first frame.
+      if (PARTICLE_SKINS.has(skin)) await player.page.waitForTimeout(800); // Capture the settled intro, not its faded first frame.
       const select = player.page.locator('[data-be-music-screen="select"]');
       if (skin === 'native') {
         const play = select.getByRole('button', { name: 'Play', exact: true });

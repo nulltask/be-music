@@ -82,7 +82,7 @@ const MAX_BGA_RESIZE_FRAME_MS = 90;
 /**
  * The built-in skins that draw each side's LIFT and take the lane cover keys: the ones brought up to the per-side covers.
  */
-export const LIFT_SKINS: ReadonlySet<string> = new Set(['plain', 'native', 'synesthesia']);
+export const LIFT_SKINS: ReadonlySet<string> = new Set(['plain', 'native', 'synesthesia', 'chromesthesia']);
 
 export const BUILT_IN_PLAY_TIMING: PlayViewTiming = {
   loadEndOffsetMs: 0,

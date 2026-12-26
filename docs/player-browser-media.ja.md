@@ -134,7 +134,7 @@ flowchart LR
 
 ### BGA カメラ
 
-Options → **Camera** で、プレイ画面の BGA の枠に、譜面の BGA の代わりにカメラの映像を映せます。ウェブカメラで手元を写して打鍵の様子を見せたり、配信で顔を出したりするときに使います。内蔵スキン（Synesthesia・Plain・Native）、LR2 スキン、beatoraja スキンのどれでも使えます。
+Options → **Camera** で、プレイ画面の BGA の枠に、譜面の BGA の代わりにカメラの映像を映せます。ウェブカメラで手元を写して打鍵の様子を見せたり、配信で顔を出したりするときに使います。内蔵スキン（Synesthesia・Chromesthesia・Plain・Native）、LR2 スキン、beatoraja スキンのどれでも使えます。
 
 ```mermaid
 stateDiagram-v2

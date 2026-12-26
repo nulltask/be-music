@@ -452,6 +452,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
     'Built-in skin': [
       ['Synesthesia', 'A particle world in ember and gold that flies, flocks and bursts with the music.'],
+      ['Chromesthesia', 'Open space that moves like a sea; sounds, hits and the pointer stir its light.'],
       ['Plain', 'A minimal skin drawn with the Canvas 2D API.'],
       ['Native (DOM + Canvas)', 'HTML screens and score HUD around a playfield of canvas components.'],
     ],
