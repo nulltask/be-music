@@ -236,6 +236,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     showDecide: vi.fn<SelectRouteDeps['showDecide']>(async () => {}),
     chartSummaries: { around: vi.fn(), lookup: vi.fn() },
     scoreboardSorts: { available: () => [], wanted: vi.fn() },
+    scoreboard: { playerName: 'NAME' },
     replaySlots: { exists: vi.fn(() => [false, false, false, false]), targetOf: vi.fn(() => undefined) },
     replaySlotsPanel: { showSelect: vi.fn() },
     startReplayFromSlot: vi.fn<SelectRouteDeps['startReplayFromSlot']>(() => true),
@@ -277,6 +278,7 @@ describe('SelectRoute: the first select screen', () => {
     expect(scene.options.sounds).toEqual({ selectBGM: { path: 'built-in.ogg' } });
     expect(scene.options.audio).toBe(h.deps.audio);
     expect(scene.options.courseMaker).toBe(h.deps.courseMaker.maker);
+    expect(scene.options.playerName?.()).toBe('NAME');
     // The router shows it as its select scene, and keeps it.
     expect(h.router.current).toBe(scene);
     expect(h.router.select).toBe(scene);

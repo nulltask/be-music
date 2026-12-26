@@ -8,7 +8,8 @@ const references: readonly {
   family: 'lr2' | 'beatoraja';
   path: string;
   selectFamily?: 'built-in' | 'lr2' | 'beatoraja';
-  resultFamily?: 'built-in' | 'lr2' | 'beatoraja' | 'none';
+  /** The result screen's family; `built-in` for a theme without a result skin. */
+  resultFamily?: 'built-in' | 'lr2' | 'beatoraja';
   cover?: { lift: number; sudden: number; hidden?: number; enabled?: boolean };
   variants?: ('5' | '7' | '9' | '10' | '14' | '24' | '48')[];
 }[] = JSON.parse(process.env.BE_MUSIC_REFERENCE_SKINS ?? '[]');
@@ -108,17 +109,6 @@ for (const reference of references) {
       await player.key('Pause');
       if (await skinConfig.count()) await skinConfig.locator('summary').first().click();
       await shot('play');
-      if (reference.resultFamily === 'none') {
-        // Some beatoraja bundles ship play/select only; their documented route returns directly to select.
-        await player.waitFor(
-          (state) => state.scene.kind === 'select' && state.replays === 1,
-          'completed play without a result skin',
-          90_000,
-        );
-        expect((await player.state()).results).toHaveLength(0);
-        await shot('after-play');
-        return;
-      }
       await player.waitForResult(0, 90_000);
       const result = (await player.state()).results[0]!;
       expect(result.family).toBe(reference.resultFamily ?? reference.family);
