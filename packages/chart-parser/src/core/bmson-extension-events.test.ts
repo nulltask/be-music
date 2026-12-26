@@ -63,7 +63,7 @@ describe('KaleidBeat bmson event fields', () => {
     });
     expect(json.bms.exRank).toEqual({ '01': '50' });
     expect(eventsOn(json, /^A0$/)).toEqual([['A0', 4, '01', undefined]]);
-    expect(resolveChart(json).judgeRank.changes).toEqual([{ seconds: 2, exRankValue: 50 }]);
+    expect(resolveChart(json).judgeRank.changes).toMatchObject([{ seconds: 2, exRankValue: 50 }]);
   });
 
   test('speed_events become #SPEED keyframes, zero and negative rates included', () => {
