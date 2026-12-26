@@ -1,4 +1,3 @@
-import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
   CourseView,
@@ -7,32 +6,55 @@ import type {
   JudgmentKind,
   ScoreHistorySample,
 } from '@be-music/player-scene-model';
-import type { BeatorajaGaugeState } from '../elements/gauge.ts';
+import { clamp } from '@be-music/shared-utils/core';
 import {
-  BEATORAJA_NUM,
-  BEATORAJA_OP,
-  BEATORAJA_TEXT,
-  computeJudgeExistOps,
-  computeRankOp,
-  computeResultRankOp,
-} from '../runtime-ids.ts';
-import { beatorajaClearLampOp } from './clear-lamp.ts';
-import { resolveBeatorajaCourseStageOps, resolveBeatorajaCourseText } from './course.ts';
-import type { BeatorajaEarlyLate, BeatorajaGaugeInput, BeatorajaNoteBreakdown, BeatorajaScoreInput } from './inputs.ts';
-import {
-  beatorajaJudgeCountBars,
-  beatorajaNoteBreakdownBars,
-  resolveBeatorajaGaugePolyline,
-  resolveBeatorajaGaugeState,
-  resolveBeatorajaScorePolyline,
-} from './play-graphs.ts';
-import { beatorajaGenericRankOps, resolveBeatorajaScoreNumber, type BeatorajaScoreNumberInput } from './score.ts';
+  BEATORAJA_GAUGE_MODE,
+  beatorajaGaugeModeFromString,
+  type BeatorajaGaugeMode,
+  type BeatorajaGaugeState,
+} from '../elements/gauge.ts';
+import { BEATORAJA_NUM, BEATORAJA_OP, BEATORAJA_TEXT, computeJudgeExistOps } from '../runtime-ids.ts';
+import { resolveBeatorajaChartOps } from './chart-ops.ts';
 import {
   resolveBeatorajaSkinText,
   resolveBeatorajaChartText,
+  resolveBeatorajaPlayerText,
   type BeatorajaSkinTextInput,
   type BeatorajaChartTextInput,
 } from './chart-text.ts';
+import { beatorajaClearLampOp } from './clear-lamp.ts';
+import {
+  resolveBeatorajaComparisonNumber,
+  resolveBeatorajaComparisonOps,
+  resolveBeatorajaScoreRateValue,
+} from './comparison.ts';
+import { resolveBeatorajaCourseStageOps, resolveBeatorajaCourseText } from './course.ts';
+import type {
+  BeatorajaChartFacts,
+  BeatorajaComparison,
+  BeatorajaEarlyLate,
+  BeatorajaGaugeInput,
+  BeatorajaNoteBreakdown,
+  BeatorajaScoreInput,
+} from './inputs.ts';
+import { BEATORAJA_CLEAR_INDICES } from './option-index.ts';
+import { resolveBeatorajaGaugeState } from './play-graphs.ts';
+import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
+import { beatorajaJudgeRate, beatorajaVolumeRate } from './rates.ts';
+import {
+  beatorajaGenericRankOps,
+  beatorajaNotesJudged,
+  beatorajaRankOps,
+  resolveBeatorajaScoreNumber,
+  type BeatorajaScoreNumberInput,
+} from './score.ts';
+import {
+  beatorajaPlayConfigNumber,
+  beatorajaScreenNumber,
+  type BeatorajaPlayConfigOptions,
+  type BeatorajaScreenNumberInput,
+} from './screen-numbers.ts';
+import { beatorajaSongNumber } from './song-numbers.ts';
 
 /** What a result skin reads of a run's result: the parts of `PlayResult` it shows (a `PlayResult` is one). */
 export interface BeatorajaResultFacts {
@@ -49,6 +71,8 @@ export interface BeatorajaResultFacts {
   readonly gaugeBorder?: number;
   /** The TOTAL the gauge ran on, read with {@link gauge}. */
   readonly gaugeTotal?: number;
+  /** The gauge {@link gaugeHistory} is of when it is not the play's own. */
+  readonly gaugeGraphType?: string;
   readonly cleared: boolean;
   readonly lamp?: ClearLamp;
   readonly gaugeHistory?: readonly GaugeHistorySample[];
@@ -59,13 +83,43 @@ export interface BeatorajaResultFacts {
   readonly earlyLate?: BeatorajaEarlyLate;
   /** The course a stage or a course run belongs to. */
   readonly course?: CourseView;
-  /** The play was a full AUTO play. */
-  readonly autoPlay?: boolean;
+  /** A course run's stages, whose joined history {@link gaugeHistory} holds. */
+  readonly courseRun?: {
+    readonly stageHistories?: readonly { readonly gaugeHistory: readonly GaugeHistorySample[] }[];
+  };
+}
+
+/** The player's best record before the play a result shows. */
+export interface BeatorajaPreviousBest {
+  /** `NO_PLAY` for a chart never played. */
+  readonly lamp?: ClearLamp;
+  readonly exScore?: number;
+  readonly maxCombo?: number;
+  /** The fewest BP of a play (`resolveMissCount`: BAD, POOR, empty POOR and the notes never judged). */
+  readonly missCount?: number;
 }
 
 /** What a result skin reads. */
-export interface BeatorajaResultInput {
+export interface BeatorajaResultInput extends BeatorajaScreenNumberInput {
   readonly result: BeatorajaResultFacts;
+  /**
+   * The best record before the play, with no score for a first play; absent when the host does not say, which hides what
+   * compares the play with it.
+   */
+  readonly previousBest?: BeatorajaPreviousBest;
+  /** The target the play ran against (a ghost, a rank); absent without one. */
+  readonly target?: { readonly exScore: number; readonly name?: string };
+  /** What the chart's ops and numbers read of the chart as played. */
+  readonly facts?: Partial<BeatorajaChartFacts>;
+  /** The chart's `#PLAYLEVEL` and header BPM. */
+  readonly playLevel?: number | string;
+  readonly bpm?: number;
+  /** Whether the play showed its BGA; neither BGA op is lit when absent. */
+  readonly bga?: boolean;
+  /** The play options the hi-speed, note display time and judge timing numbers show. */
+  readonly playConfig?: BeatorajaPlayConfigOptions;
+  /** The player's name (text 2). */
+  readonly playerName?: string;
   /** The gauge the play ended on as the engine reports it (its border, TOTAL and type); else the result's gauge. */
   readonly gauge?: BeatorajaGaugeInput;
   /** The chart's `#TOTAL` as written. */
@@ -106,7 +160,8 @@ const TIMING_EARLY_LATE = new WeakMap<readonly { deltaMs: number; judge: string 
 
 /**
  * The early (< 0 ms) and late (> 0 ms) counts of each judgment among `timings`; a judgment on time counts as neither.
- * There is no `MISS` entry: the engine judges no empty POOR with a timing, so beatoraja's MISS rows read POOR's.
+ * There is no `MISS` entry: the engine gives an empty POOR no timing, so every one counts as early
+ * ({@link BeatorajaEarlyLate}).
  */
 export function beatorajaEarlyLateFromTimings(
   timings: readonly { readonly deltaMs: number; readonly judge: string }[],
@@ -130,7 +185,17 @@ export function beatorajaEarlyLateFromTimings(
   return counts;
 }
 
-/** The mean and the standard deviation (population) of the timings' offsets, in ms; 0 and 0 without any. */
+/** The furthest a timing may be, in ms, to count in the timing distribution (`AbstractResult.distRange`). */
+const TIMING_RANGE_MS = 150;
+
+/** What a judgment more than a BAD away counts for in the average duration, in ms (`ScoreData.avgjudge`). */
+const MISSED_DURATION_MS = 1000;
+
+/**
+ * The mean and the standard deviation (population) of the timings, in ms, over the ones within 150 ms, each cut to a
+ * whole millisecond as beatoraja's `TimingDistribution` counts them. The mean is positive when the play was early, as
+ * there (a note's time minus the press's). 0 and 0 without any.
+ */
 export interface BeatorajaTimingStats {
   readonly mean: number;
   readonly stddev: number;
@@ -142,24 +207,72 @@ const TIMING_STATS = new WeakMap<readonly { deltaMs: number }[], BeatorajaTiming
 export function beatorajaTimingStats(timings: readonly { readonly deltaMs: number }[]): BeatorajaTimingStats {
   const cached = TIMING_STATS.get(timings);
   if (cached !== undefined) return cached;
-  let stats: BeatorajaTimingStats = { mean: 0, stddev: 0 };
-  if (timings.length > 0) {
-    let sum = 0;
-    for (const timing of timings) sum += timing.deltaMs;
-    const mean = sum / timings.length;
-    let squares = 0;
-    for (const timing of timings) squares += (timing.deltaMs - mean) ** 2;
-    stats = { mean, stddev: Math.sqrt(squares / timings.length) };
+  let count = 0;
+  let sum = 0;
+  let squares = 0;
+  for (const { deltaMs } of timings) {
+    const early = -Math.trunc(deltaMs);
+    if (Math.abs(early) > TIMING_RANGE_MS) continue;
+    count += 1;
+    sum += early;
+    squares += early * early;
   }
+  const mean = count > 0 ? sum / count : 0;
+  const stats: BeatorajaTimingStats =
+    count > 0 ? { mean, stddev: Math.sqrt(Math.max(0, squares / count - mean * mean)) } : { mean: 0, stddev: 0 };
   TIMING_STATS.set(timings, stats);
   return stats;
 }
 
+/**
+ * The average duration (`ScoreData.avgjudge`, numbers 372 / 373), in ms: how far off every note was judged, a POOR and a
+ * note never judged counting 1000 ms. `undefined` for a chart without notes.
+ */
+export function beatorajaAverageDurationMs(
+  timings: readonly { readonly deltaMs: number; readonly judge: string }[],
+  notes: number,
+): number | undefined {
+  if (notes <= 0) return undefined;
+  let judged = 0;
+  let sum = 0;
+  for (const { deltaMs, judge } of timings) {
+    if (judge === 'POOR') continue;
+    judged += 1;
+    sum += Math.abs(deltaMs);
+  }
+  return (sum + MISSED_DURATION_MS * Math.max(0, notes - judged)) / notes;
+}
+
 const NO_TIMINGS: readonly { deltaMs: number; judge: string }[] = [];
 
+/** The two digits after the dot of a value drawn as `(int) value` and these, with the value's sign. */
 function afterDot(value: number): number {
-  return Math.floor((value - Math.floor(value)) * 100);
+  return Math.trunc((Math.abs(value) * 100) % 100) * (value < 0 ? -1 : 1) || 0;
 }
+
+/** The run's BAD + POOR + empty POOR and the notes it never judged (`ScoreData.minbp`). */
+function missCount(input: BeatorajaResultInput): number {
+  const score = scoreNumberInput(input).score!;
+  return score.bad + score.poor + (score.emptyPoor ?? 0) + Math.max(0, score.total - beatorajaNotesJudged(score));
+}
+
+/** The score comparison of a result: with the record before the play and the target, as far as either is known. */
+function resultComparison({ previousBest, target }: BeatorajaResultInput): BeatorajaComparison {
+  return {
+    ...(previousBest !== undefined ? { bestEXScore: previousBest.exScore ?? 0 } : {}),
+    ...(target !== undefined ? { targetEXScore: target.exScore } : {}),
+  };
+}
+
+/** The numbers that read the record before the play, which hide while the host does not say what it was. */
+const PREVIOUS_BEST_NUMBERS: ReadonlySet<number> = new Set([
+  BEATORAJA_NUM.HIGHSCORE,
+  BEATORAJA_NUM.HIGHSCORE2,
+  BEATORAJA_NUM.DIFF_HIGHSCORE,
+  BEATORAJA_NUM.DIFF_HIGHSCORE2,
+  BEATORAJA_NUM.BEST_RATE,
+  BEATORAJA_NUM.BEST_RATE_AFTERDOT,
+]);
 
 const SCORE_NUMBER_INPUTS = new WeakMap<BeatorajaResultInput, BeatorajaScoreNumberInput>();
 
@@ -188,60 +301,155 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
 }
 
 /**
- * A result skin's number (`value[].ref`): the score numbers ({@link resolveBeatorajaScoreNumber}) of the run, the
- * combo (104) as the run's max combo, and the mean and standard deviation of the timings (374-377, as their whole
- * milliseconds and two decimals; the mean without its sign). Every other id reads 0: the best-record, target and rival
- * numbers a result screen authors have no records to read yet.
+ * A result skin's number (`value[].ref`, `IntegerPropertyFactory`), `undefined` to hide it as beatoraja does one the
+ * result has no value for:
+ *
+ * - the score numbers ({@link resolveBeatorajaScoreNumber}) of the run, its max combo (75, 105, 174; the combo 104 too)
+ *   and its miss count (76, 177: BAD, POOR, empty POOR and the notes never judged);
+ * - against the best record before the play: its EX score and rate (150, 152, 170, 172, 183 / 184), its max combo and the
+ *   difference (173, 175; hidden without a combo to beat), its miss count and the difference (176, 178; hidden without
+ *   one) and its lamp (371); against the target 108, 121-123 and their twins; the points to the next rank (154)
+ *   ({@link resolveBeatorajaComparisonNumber});
+ * - the average duration (372 / 373) and the mean and standard deviation of the timings (374-377);
+ * - the chart's numbers ({@link beatorajaSongNumber}), the hi-speed, note display time and judge timing as the player set
+ *   them (10, 12, 310-313), the clear lamp (370), the clock and the volumes ({@link beatorajaScreenNumber}), and the play
+ *   time, 0 (161 / 162).
+ *
+ * The play counts (77-79) are the select screen's alone.
  */
-export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultInput): number {
+export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultInput): number | undefined {
+  const { result, previousBest } = input;
   switch (id) {
+    case BEATORAJA_NUM.AVERAGE_DURATION:
+    case BEATORAJA_NUM.AVERAGE_DURATION_AFTERDOT: {
+      const average = beatorajaAverageDurationMs(result.judgeTimings ?? NO_TIMINGS, result.score.total);
+      if (average === undefined) return undefined;
+      return id === BEATORAJA_NUM.AVERAGE_DURATION ? Math.trunc(average) : afterDot(average);
+    }
     case BEATORAJA_NUM.AVERAGE_TIMING:
     case BEATORAJA_NUM.AVERAGE_TIMING_AFTERDOT: {
-      const mean = Math.abs(beatorajaTimingStats(input.result.judgeTimings ?? NO_TIMINGS).mean);
-      return id === BEATORAJA_NUM.AVERAGE_TIMING ? Math.floor(mean) : afterDot(mean);
+      const { mean } = beatorajaTimingStats(result.judgeTimings ?? NO_TIMINGS);
+      return id === BEATORAJA_NUM.AVERAGE_TIMING ? Math.trunc(mean) || 0 : afterDot(mean);
     }
     case BEATORAJA_NUM.STDDEV_TIMING:
     case BEATORAJA_NUM.STDDEV_TIMING_AFTERDOT: {
-      const { stddev } = beatorajaTimingStats(input.result.judgeTimings ?? NO_TIMINGS);
-      return id === BEATORAJA_NUM.STDDEV_TIMING ? Math.floor(stddev) : afterDot(stddev);
+      const { stddev } = beatorajaTimingStats(result.judgeTimings ?? NO_TIMINGS);
+      return id === BEATORAJA_NUM.STDDEV_TIMING ? Math.trunc(stddev) : afterDot(stddev);
     }
-    // Number 75 is the best record's max combo on a result screen (LR2), which no record feeds yet.
-    case BEATORAJA_NUM.BEST_MAXCOMBO:
+    case BEATORAJA_NUM.BEST_MISSCOUNT:
+    case BEATORAJA_NUM.MISSCOUNT2:
+      return missCount(input);
+    case BEATORAJA_NUM.TARGET_MAXCOMBO:
+      return (previousBest?.maxCombo ?? 0) > 0 ? previousBest!.maxCombo : undefined;
+    case BEATORAJA_NUM.DIFF_MAXCOMBO:
+      return (previousBest?.maxCombo ?? 0) > 0 ? result.maxCombo - previousBest!.maxCombo! : undefined;
+    case BEATORAJA_NUM.TARGET_MISSCOUNT:
+      return previousBest?.missCount;
+    case BEATORAJA_NUM.DIFF_MISSCOUNT:
+      return previousBest?.missCount !== undefined ? missCount(input) - previousBest.missCount : undefined;
+    case BEATORAJA_NUM.CLEAR:
+      return BEATORAJA_CLEAR_INDICES[result.lamp ?? 'NO_PLAY'];
+    case BEATORAJA_NUM.TARGET_CLEAR:
+      return previousBest !== undefined ? BEATORAJA_CLEAR_INDICES[previousBest.lamp ?? 'NO_PLAY'] : undefined;
+    case BEATORAJA_NUM.PLAYTIME_MINUTE:
+    case BEATORAJA_NUM.PLAYTIME_SECOND:
       return 0;
-    default:
-      return resolveBeatorajaScoreNumber(id, scoreNumberInput(input)) ?? 0;
+    default: {
+      if (previousBest === undefined && PREVIOUS_BEST_NUMBERS.has(id)) return undefined;
+      const { score } = scoreNumberInput(input);
+      return (
+        resolveBeatorajaScoreNumber(id, scoreNumberInput(input)) ??
+        resolveBeatorajaComparisonNumber(id, score, score!.total, resultComparison(input)) ??
+        beatorajaSongNumber(id, {
+          ...(input.facts !== undefined ? { facts: input.facts } : {}),
+          ...(input.playLevel !== undefined ? { playLevel: input.playLevel } : {}),
+          ...(input.bpm !== undefined ? { bpm: input.bpm } : {}),
+        }) ??
+        beatorajaPlayConfigNumber(id, input.playConfig ?? {}) ??
+        beatorajaScreenNumber(id, input)
+      );
+    }
   }
 }
 
 /**
- * The ops a result skin lights for a run: the 1P and result rank ops (`RESULT_RANK_ZERO_1P` for an EX score of 0),
- * every generic rank op the EX score reaches ({@link beatorajaGenericRankOps}), `RESULT_CLEAR` or `RESULT_FAIL`, the
- * clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the judgment-exists ops, `AUTOPLAY_ON` for a full
- * AUTO play and `AUTOPLAY_OFF` otherwise (beatoraja's `OPTION_AUTOPLAYON` reads the play mode on every screen, the result
- * too) and, for a course, its stage ops ({@link resolveBeatorajaCourseStageOps}).
+ * The ops that compare the run with the record before it and with the target: a better or the same EX score (330 /
+ * 1330), max combo (331 / 1331) and miss count (332 / 1332), a better or the same EX score than the target (336 / 1336),
+ * the record's rank and the win, loss or draw ({@link resolveBeatorajaComparisonOps}). A first play beats every record,
+ * its missing miss count included, as beatoraja's empty record holds the largest one. Without the record the host left
+ * out, only the target's.
+ */
+function resultComparisonOps(input: BeatorajaResultInput): number[] {
+  const { result, previousBest, target } = input;
+  const score = scoreNumberInput(input).score!;
+  const ops: number[] = [];
+  const compare = (ahead: number, better: number, same: number): void => {
+    if (ahead > 0) ops.push(better);
+    else if (ahead === 0) ops.push(same);
+  };
+  if (previousBest !== undefined) {
+    compare(score.exScore - (previousBest.exScore ?? 0), BEATORAJA_OP.UPDATE_SCORE, BEATORAJA_OP.DRAW_SCORE);
+    compare(result.maxCombo - (previousBest.maxCombo ?? 0), BEATORAJA_OP.UPDATE_MAXCOMBO, BEATORAJA_OP.DRAW_MAXCOMBO);
+    compare(
+      (previousBest.missCount ?? Number.POSITIVE_INFINITY) - missCount(input),
+      BEATORAJA_OP.UPDATE_MISSCOUNT,
+      BEATORAJA_OP.DRAW_MISSCOUNT,
+    );
+  }
+  if (target !== undefined) {
+    compare(score.exScore - target.exScore, BEATORAJA_OP.UPDATE_TARGET, BEATORAJA_OP.DRAW_TARGET);
+  }
+  const compared = resolveBeatorajaComparisonOps(score, score.total, resultComparison(input));
+  ops.push(
+    ...(previousBest !== undefined
+      ? compared
+      : compared.filter((op) => op >= BEATORAJA_OP.RESULT_1P_WIN && op <= BEATORAJA_OP.RESULT_DRAW)),
+  );
+  return ops;
+}
+
+/**
+ * The ops a result skin lights for a run: its gauge's (42 / 43, 1046), the rank ops (200-207, 300-307, 340-347;
+ * {@link beatorajaRankOps}) and every generic one the EX score reaches ({@link beatorajaGenericRankOps}), `RESULT_CLEAR`
+ * or `RESULT_FAIL`, the clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the judgment-exists ops, the
+ * comparisons with the record and the target ({@link resultComparisonOps}), the chart's ops
+ * ({@link resolveBeatorajaChartOps}, with the chart's facts) and the BGA's, and for a course its stage ops
+ * ({@link resolveBeatorajaCourseStageOps}). `AUTOPLAY_ON` / `AUTOPLAY_OFF` are the play screen's alone, as beatoraja's
+ * properties ask for a `BMSPlayer`.
  */
 export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[] {
-  const { result } = input;
-  const { score } = result;
-  const maxExScore = score.total * 2;
+  const { result, facts } = input;
+  const score = scoreNumberInput(input).score!;
   const ops = [
     ...resolveBeatorajaGaugeTypeOps(resultGauge(input)?.type ?? result.gaugeType),
-    computeRankOp(score.exScore, maxExScore, 1),
+    ...beatorajaRankOps(score, score.total),
     ...beatorajaGenericRankOps(score),
-    computeResultRankOp(score.exScore, maxExScore),
     result.cleared ? BEATORAJA_OP.RESULT_CLEAR : BEATORAJA_OP.RESULT_FAIL,
     beatorajaClearLampOp(result.lamp ?? 'NO_PLAY'),
     ...computeJudgeExistOps(score),
-    result.autoPlay === true ? BEATORAJA_OP.AUTOPLAY_ON : BEATORAJA_OP.AUTOPLAY_OFF,
+    ...resultComparisonOps(input),
   ];
+  if (facts?.traits !== undefined) {
+    // Field by field: a spread would read the facts that walk the whole chart.
+    const { playVariant, traits, difficulty, judgeRank } = facts;
+    ops.push(
+      ...resolveBeatorajaChartOps({
+        traits,
+        ...(playVariant !== undefined ? { playVariant } : {}),
+        ...(difficulty !== undefined ? { difficulty } : {}),
+        ...(judgeRank !== undefined ? { judgeRank } : {}),
+      }),
+    );
+  }
+  if (input.bga !== undefined) ops.push(input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF);
   if (result.course !== undefined) ops.push(...resolveBeatorajaCourseStageOps(result.course));
   return ops;
 }
 
 /**
  * A result skin's text: a course's stage titles (150-159) and, on a course run's result (no stage), the course title as
- * the title and the full title, as beatoraja's `StringPropertyFactory` does for `CourseResult`; else the chart's song
- * texts and the skin's own.
+ * the title and the full title, as beatoraja's `StringPropertyFactory` does for `CourseResult`; the player's name (2) and
+ * the target's (1, 3), empty without one; else the chart's song texts and the skin's own.
  */
 export function resolveBeatorajaResultText(id: number, input: BeatorajaResultInput): string | undefined {
   const course = input.result.course;
@@ -252,7 +460,11 @@ export function resolveBeatorajaResultText(id: number, input: BeatorajaResultInp
       return course.title;
     }
   }
-  return resolveBeatorajaChartText(id, input.chart) ?? resolveBeatorajaSkinText(id, input.skin);
+  return (
+    resolveBeatorajaPlayerText(id, { playerName: input.playerName, targetName: input.target?.name }) ??
+    resolveBeatorajaChartText(id, input.chart) ??
+    resolveBeatorajaSkinText(id, input.skin)
+  );
 }
 
 /** The final gauge as a gauge element draws it ({@link resolveBeatorajaGaugeState}). */
@@ -267,59 +479,76 @@ export function resolveBeatorajaResultGaugePercent(input: BeatorajaResultInput):
 }
 
 /**
- * A result skin's bar graph as a fill ratio: the final gauge (1, and 6 for 2P) and the EX score rate (7). `undefined`
- * for another type.
+ * A result skin's bar graph or slider as a rate (`FloatPropertyFactory.RateType`): the EX score's (110 / 111, 147), the
+ * record's (112 / 113) and the target's (114 / 115), the judgments' share (140-145) and the volumes (17-19).
+ * `undefined` for another type.
  */
 export function resolveBeatorajaResultGraphValue(type: number, input: BeatorajaResultInput): number | undefined {
-  switch (type) {
-    case 1:
-    case 6: {
-      const gauge = resultGauge(input);
-      return gauge !== undefined && gauge.max > 0 ? gauge.current / gauge.max : 0;
-    }
-    case 7: {
-      const max = input.result.score.total * 2;
-      return max > 0 ? input.result.score.exScore / max : 0;
-    }
-    default:
-      return undefined;
-  }
+  const { score } = scoreNumberInput(input);
+  return (
+    resolveBeatorajaScoreRateValue(type, score, score!.total, resultComparison(input)) ??
+    beatorajaJudgeRate(type, score, input.result.maxCombo) ??
+    beatorajaVolumeRate(type, input.volumes)
+  );
 }
 
-/**
- * A result skin's line graph: the EX score over the chart (110) and the gauge over the chart (107). `undefined` for
- * another type or a graph without samples.
- */
-export function resolveBeatorajaResultPolyline(
-  type: number,
-  input: BeatorajaResultInput,
-): readonly { x: number; y: number }[] | undefined {
-  switch (type) {
-    case 110:
-      return resolveBeatorajaScorePolyline(input.result.scoreHistory ?? [], input.result.score.total);
-    case 107:
-      return resolveBeatorajaGaugePolyline(input.result.gaugeHistory ?? []);
-    default:
-      return undefined;
-  }
+/** The gauge graph of a result (`gaugegraph[]`), its values as fractions of the gauge's maximum. */
+export interface BeatorajaGaugeGraph {
+  /** The gauge whose colours the graph takes (`SkinGaugeGraphObject.typetable`). */
+  readonly mode: BeatorajaGaugeMode;
+  /** The clear border: the graph is drawn in other colours from it up. */
+  readonly border: number;
+  /** The gauge over the play: from `progress` (0..1) on it holds `value` (0..1), until the next one. */
+  readonly points: readonly { readonly progress: number; readonly value: number }[];
+  /** Where a course's stages meet (0..1). */
+  readonly sections: readonly number[];
 }
 
+const GAUGE_GRAPHS = new WeakMap<BeatorajaResultFacts, BeatorajaGaugeGraph>();
+
 /**
- * A result skin's judge graph bars: the chart's note kinds (0), the judgment counts (1) and the FAST / SLOW counts (2).
- * `undefined` for another type or without the chart's note kinds.
+ * The gauge graph of a result, the same object for one result: the gauge shown (`gaugeGraphType` once the player
+ * stepped the graph to another gauge), its border and its history, and where a course's stages meet. `undefined`
+ * without a history.
  */
-export function resolveBeatorajaResultJudgeGraph(
-  type: number,
-  input: BeatorajaResultInput,
-): readonly number[] | undefined {
-  switch (type) {
-    case 0:
-      return input.breakdown !== undefined ? beatorajaNoteBreakdownBars(input.breakdown) : undefined;
-    case 1:
-      return beatorajaJudgeCountBars(input.result.score);
-    case 2:
-      return [input.result.fast ?? 0, input.result.slow ?? 0];
-    default:
-      return undefined;
+export function resolveBeatorajaResultGaugeGraph(input: BeatorajaResultInput): BeatorajaGaugeGraph | undefined {
+  const { result } = input;
+  const { gaugeHistory = [] } = result;
+  if (gaugeHistory.length === 0) return undefined;
+  let graph = GAUGE_GRAPHS.get(result);
+  if (graph === undefined) {
+    const mode = beatorajaGaugeModeFromString(result.gaugeGraphType ?? result.gaugeType);
+    const ownBorder = result.gaugeGraphType === undefined ? result.gaugeBorder : undefined;
+    graph = {
+      mode,
+      border: clamp((ownBorder ?? defaultGaugeBorder(mode)) / 100, 0, 1),
+      points: gaugeHistory.map(({ progress, value }) => ({ progress, value: clamp(value / 100, 0, 1) })),
+      sections: courseSections(result),
+    };
+    GAUGE_GRAPHS.set(result, graph);
   }
+  return graph;
+}
+
+/** The clear border of a gauge whose play did not report one, in percent (`GaugeProperty.SEVENKEYS`). */
+function defaultGaugeBorder(mode: BeatorajaGaugeMode): number {
+  if (mode === BEATORAJA_GAUGE_MODE.ASSISTEASY) return 60;
+  return mode <= BEATORAJA_GAUGE_MODE.NORMAL ? 80 : 0;
+}
+
+/** Where the stages of a joined course graph (`joinCourseStageHistories`) meet; none for one play's own graph. */
+function courseSections({ gaugeHistory = [], courseRun, course }: BeatorajaResultFacts): number[] {
+  const stages = courseRun?.stageHistories;
+  if (stages === undefined) return [];
+  // A stage the run never reached holds the two samples of an empty gauge.
+  const counts = (course?.stages ?? stages).map((_stage, index) => stages[index]?.gaugeHistory.length ?? 2);
+  if (counts.reduce((sum, count) => sum + count, 0) !== gaugeHistory.length) return [];
+  const sections: number[] = [];
+  let index = 0;
+  for (const count of counts.slice(0, -1)) {
+    index += count;
+    const start = gaugeHistory[index]?.progress;
+    if (start !== undefined) sections.push(start);
+  }
+  return sections;
 }

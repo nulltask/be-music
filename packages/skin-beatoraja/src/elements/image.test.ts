@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { evaluateBeatorajaLuaSkin } from '../lua.ts';
 import { imageFrameAt, imageFrameRect, imageRefFrame, normalizeBeatorajaImages } from './image.ts';
 
 describe('normalizeBeatorajaImages', () => {
@@ -44,6 +45,15 @@ describe('normalizeBeatorajaImages', () => {
     ]);
     expect(out[0]?.disapearLine).toBe(140);
     expect(out[0]?.isDisapearLineLinkLift).toBe(true);
+  });
+
+  it('links the line of a hiddenCover to the lift unless it says otherwise', () => {
+    const covers = [
+      { id: 'a', disapearLine: 100 },
+      { id: 'b', disapearLine: 100, isDisapearLineLinkLift: false },
+    ];
+    expect(normalizeBeatorajaImages(covers, true).map((cover) => cover.isDisapearLineLinkLift)).toEqual([true, false]);
+    expect(normalizeBeatorajaImages(covers)[0]?.isDisapearLineLinkLift).toBe(false);
   });
 
   it('coerces 1/0 into booleans for `isDisapearLineLinkLift` (JSON skin convention)', () => {
@@ -140,17 +150,38 @@ describe('imageFrameAt', () => {
 });
 
 describe('imageRefFrame', () => {
-  it('clamps to len when len is set', () => {
+  it('picks one of len images, the first past the last, and hides below 0', () => {
     const image = normalizeBeatorajaImages([
       { id: 100, src: 3, x: 0, y: 0, w: 200, h: 220, divy: 11, len: 11, ref: 370 },
     ])[0];
     expect(imageRefFrame(image, 5)).toBe(5);
-    expect(imageRefFrame(image, 100)).toBe(10); // len-1
-    expect(imageRefFrame(image, -1)).toBe(0);
+    expect(imageRefFrame(image, 100)).toBe(0);
+    expect(imageRefFrame(image, -1)).toBeUndefined();
   });
 
-  it('falls back to total cell count when len is omitted', () => {
-    const image = normalizeBeatorajaImages([{ id: 0, src: 0, x: 0, y: 0, w: 200, h: 220, divy: 11 }])[0];
-    expect(imageRefFrame(image, 100)).toBe(10);
+  it('deals the cells out over the images and steps the picked one', () => {
+    const image = normalizeBeatorajaImages([
+      { id: 0, src: 0, x: 0, y: 0, w: 200, h: 220, divx: 3, divy: 2, len: 2, cycle: 300, ref: 370 },
+    ])[0]!;
+    expect([0, 100, 200, 300].map((elapsed) => imageRefFrame(image, 1, elapsed))).toEqual([3, 4, 5, 3]);
+    expect(imageRefFrame({ ...image, len: 7 }, 1)).toBeUndefined();
   });
+
+  it('ignores the ref when len is omitted', () => {
+    const image = normalizeBeatorajaImages([{ id: 0, src: 0, x: 0, y: 0, w: 200, h: 220, divy: 11 }])[0];
+    expect(imageRefFrame(image, 100)).toBe(0);
+  });
+});
+
+it('keeps an `act` written as a Lua function, which a click runs', () => {
+  const parsed = evaluateBeatorajaLuaSkin({
+    entry: new TextEncoder().encode('return { act = function() end }'),
+    modules: [],
+    skinConfig: {},
+  });
+  if (!parsed.ok) throw new Error('Expected a skin');
+  const { act } = parsed.value as { act: unknown };
+  const [entry] = normalizeBeatorajaImages([{ id: 'button', act }]);
+  expect(entry!.actFunction).toBe(act);
+  expect(entry!.act).toBe(0);
 });

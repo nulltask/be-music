@@ -4,7 +4,8 @@
 // runtime value in `[0, 1]`. The classic example is a lanecover line that the player drags up /
 // down — the dst rect anchors the bar's home position, the `(x, y, w, h)` defines a sub-rect of the
 // source image to paint, and `range` × the value determines how far the sprite slides along
-// `angle`. Type values mirror upstream `SkinProperty.SLIDER_*` (sparse enum):
+// `angle`. The cells of the sub-rect animate as an `image[]` entry's do. Type values mirror upstream
+// `SkinProperty.SLIDER_*` (sparse enum); any `graph[]` type works as well, both reading `RateType`:
 //
 //   - `type = 1`: SLIDER_MUSICSELECT_POSITION — select-scene scroll position
 //   - `type = 4`: SLIDER_LANECOVER — 1P lanecover height (`num.lanecover1 = 14`)
@@ -16,6 +17,8 @@
 // HISPEED / LIFT / HIDDEN are NOT slider types in upstream — those values are surfaced via
 // `value[]` digit displays (e.g. `num.hispeed = 310`), not slider indicators.
 //
+// With `isRefNum`, `type` is a number's id instead, rated between `min` and `max`.
+//
 // The renderer treats sliders as read-only displays — drag interaction is the host's job. The
 // declaration pattern is identical to `graph[]` plus the `range` field.
 //
@@ -23,6 +26,12 @@
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
 import { floatPropertyField, numberField, sourceIdField } from './fields.ts';
+import {
+  rateBoundsField,
+  sourceAnimationFields,
+  type BeatorajaRateBounds,
+  type BeatorajaSourceAnimation,
+} from './rate-source.ts';
 import type { BeatorajaImageId } from './image.ts';
 import type { BeatorajaSkinSourceId } from '../types.ts';
 import type { BeatorajaFloatPropertyRef } from './graph.ts';
@@ -30,7 +39,7 @@ import type { BeatorajaFloatPropertyRef } from './graph.ts';
 /** Direction the slider sprite translates as `value` rises from 0 to 1. */
 export type BeatorajaSliderDirection = 'right' | 'up' | 'left' | 'down';
 
-export interface BeatorajaSliderElement {
+export interface BeatorajaSliderElement extends BeatorajaSourceAnimation {
   /** Destination id this slider targets. Same id space as `image[]` / `value[]` / `text[]` / `graph[]`. */
   id: BeatorajaImageId;
   /** `source[].id` reference. Numeric and symbolic string ids are both valid. */
@@ -46,6 +55,8 @@ export interface BeatorajaSliderElement {
   range: number;
   /** Runtime value-source code. Renderer resolves it via the host's `resolveSliderValue` callback. */
   type: number;
+  /** Set with `isRefNum`: the bounds the number `type` names is rated between. */
+  numberBounds?: BeatorajaRateBounds;
   /** Optional `value` FloatProperty. Beatoraja evaluates this instead of `type` when authored. */
   valueProperty?: BeatorajaFloatPropertyRef;
   /** `if` codes that gate visibility. */
@@ -67,6 +78,7 @@ function normalizeOne(entry: NormalizedElement): BeatorajaSliderElement | undefi
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
   const valueProperty = floatPropertyField(f.value);
+  const numberBounds = rateBoundsField(f);
   return {
     id,
     src: sourceIdField(f, 'src', 0),
@@ -74,33 +86,28 @@ function normalizeOne(entry: NormalizedElement): BeatorajaSliderElement | undefi
     y: numberField(f, 'y', 0),
     w: numberField(f, 'w', 0),
     h: numberField(f, 'h', 0),
+    ...sourceAnimationFields(f),
     angle: angleField(f.angle),
     range: numberField(f, 'range', 0),
     type: numberField(f, 'type', 0),
+    ...(numberBounds !== undefined ? { numberBounds } : {}),
     ...(valueProperty !== undefined ? { valueProperty } : {}),
     ifCodes: entry.ifCodes,
   };
 }
 
 function angleField(value: unknown): BeatorajaSliderDirection {
-  if (typeof value === 'number') {
-    // Beatoraja's direction codes are explicit in `SkinSlider.java` line 26:
-    // slider travel direction `0=up, 1=right, 2=down, 3=left`. The `draw()` math
-    // (`region.y + (dir==0 ? +currentValue*range : dir==2 ? -currentValue*range : 0)`) confirms
-    // libGDX Y-UP — direction 0 ADDS to skin y, which is visually upward. We Y-flip dst rects on
-    // the way to Pixi, so the screen-visual direction labels line up with the source labels here.
-    switch (value) {
-      case 0:
-        return 'up';
-      case 1:
-        return 'right';
-      case 2:
-        return 'down';
-      case 3:
-        return 'left';
-      default:
-        return 'right';
-    }
+  // `SkinSlider.java` line 26: `0=up, 1=right, 2=down, 3=left`, and `JsonSkin.Slider.angle` starts at 0. The `draw()`
+  // math adds to y for direction 0, which is upward in libGDX's Y-up space; dst rects are flipped on the way to Pixi,
+  // so the names here say how it looks on screen. Any other code leaves the slider at rest there; none is used.
+  switch (value) {
+    case 1:
+      return 'right';
+    case 2:
+      return 'down';
+    case 3:
+      return 'left';
+    default:
+      return 'up';
   }
-  return 'right';
 }

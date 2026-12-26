@@ -46,9 +46,11 @@ describe('the beatoraja scene mapping', () => {
     const { files } = runtimeImports(BARREL);
     expect(files.filter((file) => !file.startsWith('scene/'))).toEqual([
       'elements/base.ts',
+      'elements/convert.ts',
       'elements/gauge.ts',
       'file-lookup.ts',
       'runtime-ids.ts',
+      'runtime-value-ids.ts',
     ]);
   });
 });

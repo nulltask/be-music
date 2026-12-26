@@ -8,8 +8,6 @@ export interface BeatorajaChartTextInput {
   readonly artist?: string;
   /** The sub-artist line: BMS `#SUBARTIST`, or bmson's `subartists` joined. */
   readonly subartist?: string;
-  /** The folder the chart sits in. */
-  readonly directory?: string;
 }
 
 /** What a skin's own texts read: the skin header's name and author. */
@@ -25,8 +23,10 @@ export function joinBeatorajaText(...parts: readonly (string | undefined)[]): st
 
 /**
  * A song text (`text[].ref`, `StringPropertyFactory`) of a chart, or `undefined` for another id: the title (10), the
- * subtitle (11), the full title (12, title and subtitle), the genre (13), the artist (14), the sub-artist (15), the full
- * artist (16, artist and sub-artist) and the folder (1000). Each reads empty without a chart or without the field.
+ * subtitle (11), the full title (12, title and subtitle), the genre (13), the artist (14), the sub-artist (15) and the
+ * full artist (16, artist and sub-artist). Each reads empty without a chart or without the field. The folder (1000) reads
+ * empty off the select screen, as beatoraja's does, and so do the difficulty table's name and level (1001-1003):
+ * Be-Music knows of no table a play was picked from.
  */
 export function resolveBeatorajaChartText(
   id: number,
@@ -48,7 +48,30 @@ export function resolveBeatorajaChartText(
     case BEATORAJA_TEXT.FULLARTIST:
       return joinBeatorajaText(chartEntry?.artist, chartEntry?.subartist);
     case BEATORAJA_TEXT.DIRECTORY:
-      return chartEntry?.directory ?? '';
+    case BEATORAJA_TEXT.TABLE_NAME:
+    case BEATORAJA_TEXT.TABLE_LEVEL:
+    case BEATORAJA_TEXT.TABLE_FULL:
+      return '';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The player's name (2) and the target's (1 as the rival, 3 as the target, `StringPropertyFactory`), empty without one;
+ * `undefined` for another id. beatoraja's rival is a player and its target may be a rank too; Be-Music has the target
+ * alone, which stands for both.
+ */
+export function resolveBeatorajaPlayerText(
+  id: number,
+  names: { readonly playerName?: string; readonly targetName?: string },
+): string | undefined {
+  switch (id) {
+    case BEATORAJA_TEXT.PLAYER:
+      return names.playerName ?? '';
+    case BEATORAJA_TEXT.RIVAL:
+    case BEATORAJA_TEXT.TARGET:
+      return names.targetName ?? '';
     default:
       return undefined;
   }

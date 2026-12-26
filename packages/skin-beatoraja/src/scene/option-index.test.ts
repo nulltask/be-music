@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { BEATORAJA_BUTTON, BEATORAJA_NUM } from '../runtime-ids.ts';
 import { beatorajaClearLampOp } from './clear-lamp.ts';
-import { resolveBeatorajaOptionIndex } from './option-index.ts';
+import { BEATORAJA_HIDDEN_INDEX, resolveBeatorajaOptionIndex } from './option-index.ts';
 
 describe('beatoraja image-index properties', () => {
   test('uses zero-based LN indices without changing authored mode numbering', () => {
@@ -48,8 +48,14 @@ describe('beatoraja image-index properties', () => {
       expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, { lamp })).toBe(index);
       expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, { lampOp: beatorajaClearLampOp(lamp) })).toBe(index);
     }
-    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, {})).toBe(0);
-    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, { lampOp: -1 })).toBe(0);
+    // Without a lamp the image hides (`Integer.MIN_VALUE`).
+    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, {})).toBe(BEATORAJA_HIDDEN_INDEX);
+    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, { lampOp: -1 })).toBe(BEATORAJA_HIDDEN_INDEX);
+  });
+  test("shows the best lamp before the play on 371, and hides it when the host doesn't know it", () => {
+    expect(resolveBeatorajaOptionIndex(371, { lamp: 'HARD', previousLamp: 'EASY' })).toBe(4);
+    expect(resolveBeatorajaOptionIndex(371, { previousLamp: 'NO_PLAY' })).toBe(0);
+    expect(resolveBeatorajaOptionIndex(371, { lamp: 'HARD' })).toBe(BEATORAJA_HIDDEN_INDEX);
   });
   test('leaves unrelated image refs to their family resolver', () => {
     expect(resolveBeatorajaOptionIndex(BEATORAJA_BUTTON.MODE, {})).toBeUndefined();

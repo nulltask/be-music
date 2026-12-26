@@ -1,18 +1,35 @@
 import { clamp } from '@be-music/shared-utils/core';
 import { resolveLibraryChartDifficultyValue, type LibraryChart } from '@be-music/player-scene-model';
 import { BEATORAJA_NUM, BEATORAJA_OP } from '../runtime-ids.ts';
-import { beatorajaDifficultyOps } from './select.ts';
+import { beatorajaDifficultyOps, resolveBeatorajaChartOps } from './chart-ops.ts';
+import type { BeatorajaChartFacts } from './inputs.ts';
+import { beatorajaVolumeRate } from './rates.ts';
+import { beatorajaUnplayedNumber } from './score.ts';
+import {
+  beatorajaPlayConfigNumber,
+  beatorajaScreenNumber,
+  type BeatorajaPlayConfigOptions,
+  type BeatorajaScreenNumberInput,
+} from './screen-numbers.ts';
+import { beatorajaSongNumber } from './song-numbers.ts';
 
 /** What the decide screen's skin reads: the chart about to be played, and how far the play behind it has loaded. */
-export interface BeatorajaDecideInput {
-  readonly chart: Pick<LibraryChart, 'playLevel' | 'bpm' | 'chart'>;
+export interface BeatorajaDecideInput extends BeatorajaScreenNumberInput {
+  readonly chart: Pick<LibraryChart, 'playLevel' | 'bpm' | 'chart'> & Partial<Pick<LibraryChart, 'totalNotes'>>;
+  /** What the screen reads of the chart beyond its library entry; only its difficulty lights ops without them. */
+  readonly facts?: BeatorajaChartFacts;
   /**
    * The BPM the most judged notes of the chart as the play will play it sit at (beatoraja's MAINBPM,
-   * `resolveChartMainBPM` of `@be-music/chart-model`, the rule the play reads); the listed BPM when 0 or absent.
+   * `resolveChartMainBPM` of `@be-music/chart-model`, the rule the play reads); the facts' or the listed BPM when 0 or
+   * absent.
    */
   readonly mainBPM?: number;
   /** How far the play behind the screen has loaded, 0..1. */
   readonly progress: number;
+  /** Whether the play will show its BGA; neither BGA op is lit when absent. */
+  readonly bga?: boolean;
+  /** The play options the hi-speed, note display time and judge timing numbers show. */
+  readonly playConfig?: BeatorajaPlayConfigOptions;
 }
 
 function clampUnit(value: number): number {
@@ -20,48 +37,54 @@ function clampUnit(value: number): number {
 }
 
 /**
- * The ops the decide screen lights: the chart's difficulty ops (`beatorajaDifficultyOps`: beatoraja's `LEVEL_*` and
- * LR2's `DIFFICULTY_*`, which skins gate the title and the level on), and `NOW_LOADING` while the play loads, then
- * `LOADED` (the loading bar shows on the one, a "press to continue" prompt on the other).
+ * The ops the decide screen lights: the chart's ({@link resolveBeatorajaChartOps}; only its difficulty without facts),
+ * the BGA's, and `NOW_LOADING` while the play loads, then `LOADED` (the loading bar shows on the one, a "press to
+ * continue" prompt on the other). beatoraja loads on the play screen and lights those two there alone; Be-Music's
+ * decide screen covers the load, so it lights them too.
  */
 export function resolveBeatorajaDecideOps(input: BeatorajaDecideInput): number[] {
   return [
-    ...beatorajaDifficultyOps(resolveLibraryChartDifficultyValue(input.chart)),
+    ...(input.facts !== undefined
+      ? resolveBeatorajaChartOps(input.facts)
+      : beatorajaDifficultyOps(resolveLibraryChartDifficultyValue(input.chart))),
+    ...(input.bga !== undefined ? [input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF] : []),
     clampUnit(input.progress) < 1 ? BEATORAJA_OP.NOW_LOADING : BEATORAJA_OP.LOADED,
   ];
 }
 
-/** `#PLAYLEVEL` as a whole number: a number truncated, text parsed, 0 without a readable one. */
-function playLevelNumber(level: number | string | undefined): number {
-  if (level === undefined) return 0;
-  const parsed = typeof level === 'number' ? Math.trunc(level) : Number.parseInt(String(level), 10);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
 /**
- * The decide screen's number (`value[].ref`): the chart's `#PLAYLEVEL` (96), its main BPM (92,
- * {@link BeatorajaDecideInput.mainBPM}) and its BPM as the library lists it on the other BPM numbers (90, 91 and 160),
- * rounded, and the loading progress in whole percent (165). Every other id reads 0: there is no score, combo or record
- * before the play, and a skin's stat readouts still show.
+ * The decide screen's number (`value[].ref`), `undefined` to hide it: the chart's BPMs, `#PLAYLEVEL`, length, note kinds
+ * and densities ({@link beatorajaSongNumber}) and its notes (74, 106), the hi-speed, note display time and judge timing
+ * (10, 12, 310-313), the clock and volumes ({@link beatorajaScreenNumber}) and the loading progress in whole percent
+ * (165). There is no score, combo or gauge before the play: those hide, and the counts beatoraja reads 0 without a score
+ * read 0 ({@link beatorajaUnplayedNumber}).
  */
-export function resolveBeatorajaDecideNumber(id: number, input: BeatorajaDecideInput): number {
+export function resolveBeatorajaDecideNumber(id: number, input: BeatorajaDecideInput): number | undefined {
   switch (id) {
-    case BEATORAJA_NUM.PLAYLEVEL:
-      return playLevelNumber(input.chart.playLevel);
-    case BEATORAJA_NUM.MAINBPM:
-      return Math.round(input.mainBPM !== undefined && input.mainBPM > 0 ? input.mainBPM : (input.chart.bpm ?? 0));
-    case BEATORAJA_NUM.MAXBPM:
-    case BEATORAJA_NUM.MINBPM:
-    case BEATORAJA_NUM.NOWBPM:
-      return Math.round(input.chart.bpm ?? 0);
     case BEATORAJA_NUM.LOADING_PROGRESS:
-      return Math.round(clampUnit(input.progress) * 100);
+      return Math.trunc(clampUnit(input.progress) * 100);
+    case BEATORAJA_NUM.TOTALNOTES:
+    case BEATORAJA_NUM.TOTALNOTES_LIVE:
+      return input.chart.totalNotes;
     default:
-      return 0;
+      return (
+        beatorajaSongNumber(id, {
+          playLevel: input.chart.playLevel,
+          ...(input.chart.bpm !== undefined ? { bpm: input.chart.bpm } : {}),
+          ...(input.mainBPM !== undefined ? { mainBPM: input.mainBPM } : {}),
+          ...(input.facts !== undefined ? { facts: input.facts } : {}),
+        }) ??
+        beatorajaPlayConfigNumber(id, input.playConfig ?? {}) ??
+        beatorajaScreenNumber(id, input) ??
+        beatorajaUnplayedNumber(id)
+      );
   }
 }
 
-/** The decide screen's bar graph (`graph[].type`) as a fill ratio: the loading progress (102), else `undefined`. */
+/**
+ * The decide screen's bar graph or slider as a fill ratio: the loading progress (102) and the volumes (17-19), else
+ * `undefined`.
+ */
 export function resolveBeatorajaDecideGraphValue(type: number, input: BeatorajaDecideInput): number | undefined {
-  return type === 102 ? clampUnit(input.progress) : undefined;
+  return type === 102 ? clampUnit(input.progress) : beatorajaVolumeRate(type, input.volumes);
 }

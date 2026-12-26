@@ -10,6 +10,7 @@
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
+import { numberField, stringField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
 import type { BeatorajaSkinFontId } from '../types.ts';
 
@@ -100,7 +101,7 @@ function normalizeOne(entry: NormalizedElement): BeatorajaTextElement | undefine
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
   const valueProperty = stringPropertyField(f.value);
-  const constantText = typeof f.constantText === 'string' ? f.constantText : undefined;
+  const constantText = stringField(f, 'constantText');
   return {
     id,
     fontId: fontIdField(f, 'font', 0),
@@ -161,11 +162,6 @@ function alignField(value: unknown): BeatorajaTextAlign {
     if (value === 2) return 'right';
   }
   return 'left';
-}
-
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
 function stringPropertyField(value: unknown): BeatorajaStringPropertyRef | undefined {

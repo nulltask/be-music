@@ -6,7 +6,12 @@ import {
   SYNTHETIC_NUM_JUDGE_COMBO_2P,
   SYNTHETIC_NUM_JUDGE_COMBO_3P,
 } from '../runtime-ids.ts';
-import type { BeatorajaWallClock } from './inputs.ts';
+import { resolveBeatorajaComparisonNumber } from './comparison.ts';
+import { playedSeconds, secondsLeft } from './play-clock.ts';
+import { beatorajaNoteKindNumber } from './note-kinds.ts';
+import { beatorajaScreenNumber, hiSpeedHundredths, type BeatorajaScreenNumberInput } from './screen-numbers.ts';
+import { beatorajaPlayLevelNumber, beatorajaSongLength } from './song-numbers.ts';
+import type { BeatorajaComparison, BeatorajaDensity, BeatorajaNoteBreakdown } from './inputs.ts';
 import {
   beatorajaNotesJudged,
   beatorajaScoreRate,
@@ -35,6 +40,10 @@ export interface BeatorajaPlayChartFacts {
   readonly scrollRateAt?: (timeMs: number) => number;
   /** `#PLAYLEVEL`, as a number or as written. */
   readonly playLevel?: number | string;
+  /** The chart's note kinds (350-353); hidden when absent. */
+  readonly noteBreakdown?: BeatorajaNoteBreakdown;
+  /** The chart's notes per second (360-365); hidden when absent. */
+  readonly density?: BeatorajaDensity;
 }
 
 /** Where the play is: the engine frame's chart time and the chart's length, in seconds. */
@@ -46,7 +55,8 @@ export interface BeatorajaPlayClock {
 }
 
 /** What a play skin's numbers read: the score, the view (hi-speed and covers), the chart, the clock. */
-export interface BeatorajaPlayNumberInput extends BeatorajaScoreNumberInput {
+export interface BeatorajaPlayNumberInput
+  extends BeatorajaScoreNumberInput, BeatorajaComparison, BeatorajaScreenNumberInput {
   readonly judgeTimingMs?: number;
   /** The hi-speed the notes scroll at. */
   readonly hiSpeed: number;
@@ -59,15 +69,10 @@ export interface BeatorajaPlayNumberInput extends BeatorajaScoreNumberInput {
   readonly clock?: BeatorajaPlayClock;
   /** The signed offset (ms, > 0 late) of the latest timed judgment. */
   readonly lastJudgeDeltaMs?: number;
+  /** The latest timed judgment's offset on each judge plate (numbers 525-527); 525 is `lastJudgeDeltaMs` without it. */
+  readonly plateDeltasMs?: readonly [number | undefined, number | undefined, number | undefined];
   /** The combo each judge plate showed at its latest judgment: 1P, 2P and POPN 9 KEY's third plate. */
   readonly plateCombos?: readonly [number, number, number];
-  /** The target the play paces against (a replay ghost): its EX score over the whole chart, numbers 121-123. */
-  readonly targetEXScore?: number;
-  readonly wallClock?: BeatorajaWallClock;
-  /** How long the player has been running, in ms (numbers 27-29). */
-  readonly operatingMs?: number;
-  /** The frame rate (number 20). */
-  readonly fps?: number;
 }
 
 /**
@@ -208,16 +213,6 @@ function mainBPM(chart: BeatorajaPlayChartFacts): number {
   return chart.mainBPM !== undefined && chart.mainBPM > 0 ? chart.mainBPM : chart.bpm;
 }
 
-/** `#PLAYLEVEL` as a whole number: a number truncated, text parsed, 0 without one. */
-function playLevelNumber(level: number | string | undefined): number {
-  if (typeof level === 'number') return Math.trunc(level);
-  if (typeof level === 'string') {
-    const parsed = Number.parseInt(level, 10);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
-}
-
 /**
  * A play skin's number (`value[].ref`, `IntegerPropertyFactory`) for the play as it is, or `undefined` for an id the
  * play does not show. Besides the score numbers ({@link resolveBeatorajaScoreNumber}):
@@ -229,13 +224,15 @@ function playLevelNumber(level: number | string | undefined): number {
  * - the white and green numbers: 312 / 313 at the BPM, `#SCROLL` and `#SPEED` in effect, less the lane cover while it is
  *   on ({@link resolveWhiteNumber}), and 1312-1327 at the current, main, lowest and highest BPM, less the lane cover
  *   (kept while it is off) and without it, which leave `#SCROLL` and `#SPEED` out as beatoraja does;
- * - the BPMs (90-92, and 160 at the playhead, held at an LR2 negative-BPM reversal), `#PLAYLEVEL` (96);
- * - the play, remaining and song time (161-164, 1163 / 1164), loading done (165);
- * - the clock (21-26), the time running (27-29) and the frame rate (20) as given;
- * - the max combo also as number 75, the latest judgment's offset (525) and each judge plate's combo for the judge
- *   popup (the synthetic 20101-20103);
- * - 0 for the best record, play counts, target and rival numbers, the play time and the judge timing and HIDDEN+
- *   readouts, which nothing feeds yet.
+ * - the BPMs (90-92, and 160 at the playhead, held at an LR2 negative-BPM reversal), truncated, `#PLAYLEVEL` (96), and
+ *   the chart's note kinds and densities (350-353, 360-365);
+ * - the play, remaining and song time (161-164, 1163 / 1164), loading done (165). The remaining time runs a second
+ *   ahead, as beatoraja's does, so it reads 0:00 only once the play is over;
+ * - the clock (21-26), the time running (27-29), the frame rate (20) and the volumes (57-59) as given;
+ * - the best record, the target and the next rank ({@link resolveBeatorajaComparisonNumber});
+ * - each judge plate's latest offset (525-527) and its combo for the judge popup (the synthetic 20101-20103);
+ * - 0 for the player's total play time, which nothing feeds. The miss count (76) and the play counts (77-79) hide, as
+ *   they do there (`MusicSelector` and `AbstractResult` only).
  */
 export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumberInput): number | undefined {
   const { chart, clock, hiSpeed } = input;
@@ -249,9 +246,9 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case BEATORAJA_NUM.HISPEED:
       return Math.trunc(hiSpeed);
     case BEATORAJA_NUM.HISPEED_LR2:
-      return Math.trunc(hiSpeed * 100);
+      return hiSpeedHundredths(hiSpeed);
     case BEATORAJA_NUM.HISPEED_AFTERDOT:
-      return Math.trunc(hiSpeed * 100) % 100;
+      return hiSpeedHundredths(hiSpeed) % 100;
     case BEATORAJA_NUM.LANECOVER1:
       return input.cover !== undefined ? beatorajaPerMille(beatorajaLaneCover(input.cover)) : 0;
     case BEATORAJA_NUM.LIFT1:
@@ -261,7 +258,7 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
         ? Math.trunc(input.judgeTimingMs)
         : 0;
     case BEATORAJA_NUM.HIDDEN1:
-      return 0;
+      return input.cover !== undefined ? beatorajaPerMille(clampUnit(input.cover.hidden)) : 0;
 
     case BEATORAJA_NUM.DURATION:
       return currentDuration(input);
@@ -301,64 +298,30 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case BEATORAJA_NUM.MAXBPM_DURATION_GREEN_LANECOVER_OFF:
       return duration(input, chart.maxBPM, false, true);
 
-    case BEATORAJA_NUM.TIME_YEAR:
-      return input.wallClock?.year;
-    case BEATORAJA_NUM.TIME_MONTH:
-      return input.wallClock?.month;
-    case BEATORAJA_NUM.TIME_DAY:
-      return input.wallClock?.day;
-    case BEATORAJA_NUM.TIME_HOUR:
-      return input.wallClock?.hour;
-    case BEATORAJA_NUM.TIME_MINUTE:
-      return input.wallClock?.minute;
-    case BEATORAJA_NUM.TIME_SECOND:
-      return input.wallClock?.second;
     case BEATORAJA_NUM.OPERATING_TIME_HOUR:
-      return Math.floor((input.operatingMs ?? 0) / 3_600_000);
     case BEATORAJA_NUM.OPERATING_TIME_MINUTE:
-      return Math.floor(((input.operatingMs ?? 0) / 60_000) % 60);
     case BEATORAJA_NUM.OPERATING_TIME_SECOND:
-      return Math.floor(((input.operatingMs ?? 0) / 1_000) % 60);
     case BEATORAJA_NUM.CURRENT_FPS:
-      return input.fps ?? 0;
+      return beatorajaScreenNumber(id, input) ?? 0;
     case BEATORAJA_NUM.TOTALPLAYTIME_HOUR:
     case BEATORAJA_NUM.TOTALPLAYTIME_MINUTE:
     case BEATORAJA_NUM.TOTALPLAYTIME_SECOND:
       return 0;
 
-    case BEATORAJA_NUM.BEST_SCORE:
-    case BEATORAJA_NUM.BEST_MAXSCORE:
     case BEATORAJA_NUM.BEST_MISSCOUNT:
     case BEATORAJA_NUM.PLAYCOUNT:
     case BEATORAJA_NUM.CLEARCOUNT:
     case BEATORAJA_NUM.FAILCOUNT:
-    case BEATORAJA_NUM.BEST_PERFECT:
-    case BEATORAJA_NUM.BEST_GREAT:
-    case BEATORAJA_NUM.BEST_GOOD:
-    case BEATORAJA_NUM.BEST_BAD:
-    case BEATORAJA_NUM.BEST_POOR:
-    case BEATORAJA_NUM.DIFF_EXSCORE:
-      return 0;
-    // The target's EX score over the whole chart and its rate (beatoraja `ScoreDataProperty.rivalscore` / `rivalrate`).
-    case BEATORAJA_NUM.TARGET_SCORE:
-      return input.targetEXScore ?? 0;
-    case BEATORAJA_NUM.TARGET_SCORE_RATE:
-    case BEATORAJA_NUM.TARGET_SCORE_RATE_AFTERDOT: {
-      if (input.targetEXScore === undefined || input.score === undefined) return 0;
-      const rate = beatorajaScoreRate(input.targetEXScore, input.score.total);
-      return id === BEATORAJA_NUM.TARGET_SCORE_RATE ? rate.whole : rate.afterDot;
-    }
-    case BEATORAJA_NUM.BEST_MAXCOMBO:
-      return input.maxCombo;
+      return undefined;
 
     case BEATORAJA_NUM.MAXBPM:
-      return Math.round(chart.maxBPM);
+      return Math.trunc(chart.maxBPM);
     case BEATORAJA_NUM.MINBPM:
-      return Math.round(chart.minBPM);
+      return Math.trunc(chart.minBPM);
     case BEATORAJA_NUM.MAINBPM:
-      return Math.round(mainBPM(chart));
+      return Math.trunc(mainBPM(chart));
     case BEATORAJA_NUM.PLAYLEVEL:
-      return playLevelNumber(chart.playLevel);
+      return beatorajaPlayLevelNumber(chart.playLevel) ?? 0;
 
     case SYNTHETIC_NUM_JUDGE_COMBO_1P:
       return input.plateCombos?.[0] ?? 0;
@@ -367,14 +330,16 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case SYNTHETIC_NUM_JUDGE_COMBO_3P:
       return input.plateCombos?.[2] ?? 0;
     case BEATORAJA_NUM.JUDGE_1P_OFFSET_MS:
-      // beatoraja's `getRecentJudgeTiming` is the note's time minus the press's (`JudgeManager` L690), positive when
-      // early: the opposite sign of the offset kept here.
-      return input.lastJudgeDeltaMs !== undefined ? Math.trunc(-input.lastJudgeDeltaMs) || 0 : 0;
+      return recentJudgeTiming(input.plateDeltasMs !== undefined ? input.plateDeltasMs[0] : input.lastJudgeDeltaMs);
+    case BEATORAJA_NUM.JUDGE_2P_OFFSET_MS:
+      return recentJudgeTiming(input.plateDeltasMs?.[1]);
+    case BEATORAJA_NUM.JUDGE_3P_OFFSET_MS:
+      return recentJudgeTiming(input.plateDeltasMs?.[2]);
 
     // Past an LR2 negative-BPM reversal the readout holds the value at the reversal: LR2's event pump is frozen there
     // and never applies a later BPM event (the reverse scroll itself keeps following the tempo map).
     case BEATORAJA_NUM.NOWBPM:
-      return Math.round(
+      return Math.trunc(
         clock !== undefined && clock.reversalSeconds !== undefined
           ? beatorajaBPMAt(
               chart.bpmSegments ?? [],
@@ -384,21 +349,38 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
           : playheadBPM(input),
       );
     case BEATORAJA_NUM.PLAYTIME_MINUTE:
-      return clock !== undefined ? Math.floor(clock.currentSeconds / 60) : 0;
+      return Math.floor(playedSeconds(clock) / 60);
     case BEATORAJA_NUM.PLAYTIME_SECOND:
-      return clock !== undefined ? Math.floor(clock.currentSeconds % 60) : 0;
+      return Math.floor(playedSeconds(clock) % 60);
     case BEATORAJA_NUM.TIMELEFT_MINUTE:
-      return clock !== undefined ? Math.floor(Math.max(0, clock.totalSeconds - clock.currentSeconds) / 60) : 0;
+      return Math.floor(secondsLeft(clock) / 60);
     case BEATORAJA_NUM.TIMELEFT_SECOND:
-      return clock !== undefined ? Math.floor(Math.max(0, clock.totalSeconds - clock.currentSeconds) % 60) : 0;
+      return Math.floor(secondsLeft(clock) % 60);
     case BEATORAJA_NUM.SONGLENGTH_MINUTE:
-      return clock !== undefined ? Math.floor(clock.totalSeconds / 60) : 0;
     case BEATORAJA_NUM.SONGLENGTH_SECOND:
-      return clock !== undefined ? Math.floor(clock.totalSeconds % 60) : 0;
+      return beatorajaSongLength(id, clock?.totalSeconds) ?? 0;
     // The play scene mounts once its assets are decoded, so loading is done.
     case BEATORAJA_NUM.LOADING_PROGRESS:
       return 100;
     default:
-      return resolveBeatorajaScoreNumber(id, input);
+      return (
+        resolveBeatorajaScoreNumber(id, input) ??
+        resolveBeatorajaComparisonNumber(
+          id,
+          input.score,
+          input.score !== undefined ? beatorajaNotesJudged(input.score) : 0,
+          input,
+        ) ??
+        beatorajaNoteKindNumber(id, chart) ??
+        beatorajaScreenNumber(id, input)
+      );
   }
+}
+
+/**
+ * A plate's latest judgment offset as beatoraja's `getRecentJudgeTiming` gives it: the note's time minus the press's
+ * (`JudgeManager` L690), positive when early, the opposite sign of the offset kept here. 0 before the first.
+ */
+function recentJudgeTiming(deltaMs: number | undefined): number {
+  return deltaMs !== undefined ? Math.trunc(-deltaMs) || 0 : 0;
 }
