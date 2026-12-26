@@ -6,6 +6,7 @@
 // connections past the ten an LR2 course hash holds.
 
 import {
+  DEFAULT_RANDOM_MIX_CONDITIONS,
   LR2_NONSTOP_CONNECTIONS,
   normalizeCourseConstraints,
   parseLR2CourseFile,
@@ -220,33 +221,137 @@ async function migrateLegacyCourses(db: IDBDatabase): Promise<void> {
   }
 }
 
-function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+/** What makes a made course itself: two tabs hold their own objects of one course. */
+function courseIdentity(course: CourseDefinition, randomMix: boolean): string {
+  const { name, kind, keyMode, stages, constraints, release, connections, source } = course;
+  return JSON.stringify([
+    name,
+    kind,
+    keyMode ?? 7,
+    stages.map(({ md5, title }) => [md5?.toLowerCase(), title ?? '']),
+    constraints,
+    release,
+    kind === 'nonstop' ? (connections ?? null) : null,
+    source.format === 'lr2crs' ? source.hash : '',
+    randomMix,
+  ]);
+}
+
+/** `made`'s courses by {@link courseIdentity} as the store reads them back; a course saved twice counts its copies. */
+function coursesByIdentity(made: MadeCourses): Map<string, CourseDefinition> {
+  const copies = new Map<string, number>();
+  const courses = new Map<string, CourseDefinition>();
+  for (const course of made.courses) {
+    const randomMix = made.randomMixes.includes(course);
+    const [stored = course] = parseMadeCourses(serializeMadeCourses({ ...made, courses: [course] })).courses;
+    const identity = courseIdentity(stored, randomMix);
+    const copy = copies.get(identity) ?? 0;
+    copies.set(identity, copy + 1);
+    courses.set(`${copy}:${identity}`, course);
+  }
+  return courses;
+}
+
+/**
+ * `mine`, this tab's courses, with what another tab changed from `base`, the courses both started from, to `theirs`: the
+ * courses it made join them and the ones it deleted go. A course edited in a tab counts as one deleted and one made. The
+ * courses come in `theirs`' order while none changed here; otherwise in `mine`'s, the other tab's after the ones just made
+ * here, since a folder's newest course is listed first. A setting changed here stays; the others are `theirs`. The
+ * courses of `mine` that stay are the same objects.
+ */
+export function mergeMadeCourses(base: MadeCourses, mine: MadeCourses, theirs: MadeCourses): MadeCourses {
+  const before = coursesByIdentity(base);
+  const here = coursesByIdentity(mine);
+  const there = coursesByIdentity(theirs);
+  let courses: CourseDefinition[];
+  if (here.size === before.size && [...here.keys()].every((identity) => before.has(identity))) {
+    courses = [...there].map(([identity, course]) => here.get(identity) ?? course);
+  } else {
+    const kept = [...here].filter(([identity]) => there.has(identity) || !before.has(identity));
+    const older = kept.findIndex(([identity]) => before.has(identity));
+    const added = [...there].filter(([identity]) => !before.has(identity) && !here.has(identity));
+    kept.splice(older < 0 ? kept.length : older, 0, ...added);
+    courses = kept.map(([, course]) => course);
+  }
+  const pick = <T>(read: (made: MadeCourses) => T): T =>
+    JSON.stringify(read(mine)) === JSON.stringify(read(base)) ? read(theirs) : read(mine);
+  return {
+    courses,
+    defaultConnection: pick((made) => made.defaultConnection),
+    randomMixSettings: pick((made) => normalizeLR2RandomMixSettings(made.randomMixSettings)),
+    randomMixConditions: pick((made) =>
+      normalizeRandomMixConditions(made.randomMixConditions ?? DEFAULT_RANDOM_MIX_CONDITIONS),
+    ),
+    randomMixes: courses.filter((course) => mine.randomMixes.includes(course) || theirs.randomMixes.includes(course)),
+  };
+}
+
+/** The saved courses, which every open tab writes: what this one last read or wrote tells what another changed since. */
+export class MadeCourseStore {
+  private known: MadeCourses = parseMadeCourses(undefined);
+  /** The stored record {@link known} is, as text; `undefined` before one was read. */
+  private knownRecord: string | undefined;
+
+  /** The saved courses, or none when IndexedDB is unavailable (a private window, blocked storage). */
+  public async load(): Promise<MadeCourses> {
+    try {
+      const record = await inStore('readonly', (store, done) => {
+        const request = store.get(RECORD_KEY);
+        request.onsuccess = () => done(request.result as unknown);
+      });
+      this.known = parseMadeCourses(record);
+      this.knownRecord = JSON.stringify(record);
+    } catch {
+      // As before anything was saved.
+    }
+    return this.known;
+  }
+
+  /**
+   * Saves the courses, with what another tab saved since ({@link mergeMadeCourses}), and answers what was saved: `made`
+   * itself when no other tab saved any. A failure is reported to the caller, which keeps them for this session.
+   */
+  public async save(made: MadeCourses): Promise<MadeCourses> {
+    const saved = await inStore<{ made: MadeCourses; record: string }>('readwrite', (store, done) => {
+      const request = store.get(RECORD_KEY);
+      request.onsuccess = () => {
+        const current = request.result as Partial<StoredMadeCourses> | undefined;
+        // A record of another revision holds nothing this one reads. One that is gone was cleared with its courses.
+        const merges =
+          JSON.stringify(current) !== this.knownRecord && (current === undefined || current.version === STORE_VERSION);
+        const next = merges ? mergeMadeCourses(this.known, made, parseMadeCourses(current)) : made;
+        const record = serializeMadeCourses(next);
+        store.put(record, RECORD_KEY);
+        done({ made: next, record: JSON.stringify(record) });
+      };
+    });
+    this.known = saved.made;
+    this.knownRecord = saved.record;
+    return saved.made;
+  }
+}
+
+/** Runs one transaction over the store: `action` hands its answer to `done`, which counts once the transaction is in. */
+function inStore<T>(
+  mode: IDBTransactionMode,
+  action: (store: IDBObjectStore, done: (value: T) => void) => void,
+): Promise<T> {
   return openDatabase().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const request = action(db.transaction(STORE_NAME, mode).objectStore(STORE_NAME));
-        request.onsuccess = () => {
-          resolve(request.result);
+        const transaction = db.transaction(STORE_NAME, mode);
+        let answer: T;
+        action(transaction.objectStore(STORE_NAME), (value) => {
+          answer = value;
+        });
+        transaction.oncomplete = () => {
+          resolve(answer);
           db.close();
         };
-        request.onerror = () => {
-          reject(request.error ?? new Error('indexedDB request failed'));
+        transaction.onabort = () => {
+          reject(transaction.error ?? new Error('indexedDB transaction failed'));
           db.close();
         };
       }),
   );
-}
-
-/** The saved courses, or none when IndexedDB is unavailable (a private window, blocked storage). */
-export async function loadMadeCourses(): Promise<MadeCourses> {
-  try {
-    return parseMadeCourses(await run('readonly', (store) => store.get(RECORD_KEY)));
-  } catch {
-    return parseMadeCourses(undefined);
-  }
-}
-
-/** Saves the courses; a failure is reported to the caller, which keeps them for this session. */
-export async function saveMadeCourses(made: MadeCourses): Promise<void> {
-  await run('readwrite', (store) => store.put(serializeMadeCourses(made), RECORD_KEY));
 }

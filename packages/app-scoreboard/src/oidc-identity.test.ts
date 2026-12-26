@@ -3,7 +3,18 @@ import { eq, count } from 'drizzle-orm';
 import { startTestBindings } from './test-support/support.ts';
 import { currentIdentity, syncIdentity, loadSession, oidcEnv } from './auth.ts';
 import { openDatabase } from './db/client.ts';
-import { oidcIdentity, profile, user } from './db/schema.ts';
+import {
+  bestScore,
+  course,
+  courseBestScore,
+  courseScore,
+  courseScoreResult,
+  oidcIdentity,
+  profile,
+  score,
+  scoreResult,
+  user,
+} from './db/schema.ts';
 import type { Env } from './env.ts';
 let env: Env;
 let dispose: () => Promise<void>;
@@ -85,6 +96,97 @@ describe('OIDC player identities', () => {
     const mapping = await db.query.oidcIdentity.findFirst({ where: eq(oidcIdentity.subject, 'guest-to-link') });
     expect(mapping?.userId).toBe(target);
     expect((await db.select({ n: count() }).from(profile).where(eq(profile.userId, target)))[0].n).toBe(1);
+  });
+  test('finishes a merge that failed at any step on the next request', async () => {
+    const db = openDatabase(env.DB);
+    const issuer = 'https://accounts.example/api/auth';
+    const chartFingerprint = 'bmfp0:guest-merge';
+    const courseFingerprint = 'bmcourse0:guest-merge';
+    await env.DB.prepare(
+      `insert into chart (chart_fingerprint, title, note_count, play_fingerprints, document_key, status, created_at, updated_at)
+       values (?, 'Chart', 10, '[]', 'k', 'listed', 0, 0)`,
+    )
+      .bind(chartFingerprint)
+      .run();
+    await db
+      .insert(course)
+      .values({ courseFingerprint, name: 'Course', kind: 'grade', constraints: [], stageChartFingerprints: [] });
+    const run = {
+      playedRuleset: 'lr2' as const,
+      gauge: 'GROOVE',
+      assisted: false,
+      assistFlags: [],
+      verification: 'L4',
+      serverEngine: 'e',
+      replayKey: 'r',
+    };
+    const figures = {
+      ruleset: 'lr2' as const,
+      rulesetRevision: '1',
+      exScore: 14,
+      noteCount: 10,
+      clearLamp: 1,
+      missCount: 3,
+      maxCombo: 7,
+      gaugeType: 'GROOVE',
+      gaugeFinal: 0,
+      judges: {},
+    };
+
+    let failed = true;
+    let steps = 0;
+    for (let failAt = 1; failed; failAt += 1) {
+      const id = `merge-${failAt}`;
+      const guest = await syncIdentity(env, { issuer, sub: `${id}-guest`, name: 'Guest', anonymous: true });
+      await db.insert(score).values({
+        ...run,
+        id,
+        submissionId: id,
+        userId: guest,
+        chartFingerprint,
+        playFingerprint: 'p',
+      });
+      await db.insert(scoreResult).values({ ...figures, scoreId: id });
+      await db.insert(courseScore).values({
+        ...run,
+        id,
+        submissionId: id,
+        userId: guest,
+        courseFingerprint,
+        stagesPlayed: 1,
+      });
+      await db.insert(courseScoreResult).values({ ...figures, courseScoreId: id, stagesPlayed: 1 });
+      const kept = { issuer, sub: `${id}-kept`, name: 'Player', anonymous: false, linkedGuests: [`${id}-guest`] };
+      const target = await syncIdentity(env, { ...kept, linkedGuests: [] });
+
+      // The database is lost at the `failAt`-th call; the last round reaches the end.
+      let calls = 0;
+      const lose = () => {
+        calls += 1;
+        if (calls === failAt) throw new Error('D1_ERROR: network connection lost');
+      };
+      const flaky = new Proxy(env.DB, {
+        get(database, property) {
+          if (property === 'prepare') return (query: string) => (lose(), database.prepare(query));
+          if (property === 'batch')
+            return (list: D1PreparedStatement[]) => Promise.resolve().then(() => (lose(), database.batch(list)));
+          const value: unknown = Reflect.get(database, property);
+          return typeof value === 'function' ? value.bind(database) : value;
+        },
+      });
+      failed = await syncIdentity({ ...env, DB: flaky }, kept).then(
+        () => false,
+        () => true,
+      );
+      if (failed) steps += 1;
+      expect(await syncIdentity(env, kept)).toBe(target);
+
+      const bests = { bestEx: 14, bestExScoreId: id, playCount: 1 };
+      expect(await db.select().from(bestScore).where(eq(bestScore.userId, target))).toMatchObject([bests]);
+      expect(await db.select().from(courseBestScore).where(eq(courseBestScore.userId, target))).toMatchObject([bests]);
+      expect(await db.query.user.findFirst({ where: eq(user.id, guest) })).toBeUndefined();
+    }
+    expect(steps).toBeGreaterThan(10);
   });
   test('reads a guest token as the account it has become, and refuses one of a merged guest', async () => {
     const issuer = 'https://accounts.example/api/auth';

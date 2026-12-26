@@ -4,6 +4,21 @@ import { checkExternalURL } from '@be-music/app-play/external-url';
 // The browser may keep the response but revalidates it on every use (`no-cache`): the upstream's ETag / Last-Modified
 // pass through, and so do the browser's If-None-Match / If-Modified-Since, so an unchanged archive comes back as a 304
 // instead of downloading again.
+//
+// What another site sends is data to the player, so no answer may run as a page or a script of the player's origin:
+// every one, an error too, is sandboxed and names a type that does nothing when it is opened.
+
+/** On every answer: what the player's own origin serves of another site runs no script and is not sniffed. */
+const INERT_RESPONSE_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; sandbox",
+} as const;
+/**
+ * The upstream types passed on: archives, JSON, plain text, sounds, images and videos. The player reads the bytes alone,
+ * so any other type (HTML, scripts, XML and the `+xml` types such as SVG) becomes `application/octet-stream`.
+ */
+const INERT_CONTENT_TYPE =
+  /^(?:(?:audio|image|video)\/[\w.-]+|text\/plain|application\/(?:json|octet-stream|ogg|x-zip-compressed|zip))$/;
 
 /** The validators the proxy carries from the browser to the upstream. */
 const CONDITIONAL_REQUEST_HEADERS = ['if-none-match', 'if-modified-since'] as const;
@@ -32,19 +47,31 @@ export function resolveURLLoadProxyTarget(rawURL: string | null): URL {
   return new URL(checked.url);
 }
 
+/** The type an upstream `Content-Type` is answered with, without its parameters. */
+function inertContentType(upstream: string | null): string {
+  const type = upstream?.split(';')[0]!.trim().toLowerCase() ?? '';
+  return INERT_CONTENT_TYPE.test(type) ? type : 'application/octet-stream';
+}
+
 export async function serveURLLoadProxy(
   request: Request,
   fetcher: (input: URL, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+    return new Response('Method Not Allowed', {
+      status: 405,
+      headers: { ...INERT_RESPONSE_HEADERS, Allow: 'GET, HEAD' },
+    });
   }
 
   let target: URL;
   try {
     target = resolveURLLoadProxyTarget(new URL(request.url).searchParams.get('url'));
   } catch (error) {
-    return new Response(error instanceof Error ? error.message : 'invalid proxy target', { status: 400 });
+    return new Response(error instanceof Error ? error.message : 'invalid proxy target', {
+      status: 400,
+      headers: INERT_RESPONSE_HEADERS,
+    });
   }
 
   const upstreamHeaders = new Headers({ 'user-agent': URL_LOAD_PROXY_USER_AGENT });
@@ -66,11 +93,11 @@ export async function serveURLLoadProxy(
       target = next;
     }
   } catch {
-    return new Response('Could not fetch the requested resource.', { status: 502 });
+    return new Response('Could not fetch the requested resource.', { status: 502, headers: INERT_RESPONSE_HEADERS });
   }
 
-  const headers = new Headers();
-  headers.set('content-type', upstream.headers.get('content-type') ?? 'application/octet-stream');
+  const headers = new Headers(INERT_RESPONSE_HEADERS);
+  headers.set('content-type', inertContentType(upstream.headers.get('content-type')));
   // Keep it, but ask again each time: the same URL may serve a new archive.
   headers.set('cache-control', 'no-cache');
   headers.set('cross-origin-resource-policy', 'same-origin');

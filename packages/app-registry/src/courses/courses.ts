@@ -443,8 +443,10 @@ export async function changeCourseVisibility(
       { from: row.visibility, to: visibility },
       'changes() > 0',
     ),
+    // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
     DB.prepare(
-      `update course_drafts set definition_json = json_set(definition_json, '$.visibility', ?2) where course_id = ?1`,
+      `update course_drafts set generation = generation + 1,
+         definition_json = json_set(definition_json, '$.visibility', ?2) where course_id = ?1`,
     ).bind(courseId, visibility),
   ]);
   return courseView((await loadCourseRow(c, courseId))!);

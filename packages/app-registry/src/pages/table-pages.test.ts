@@ -145,6 +145,32 @@ describe('Difficulty table pages', () => {
     expect((await registry.request('/difficulty-tables/no-such-table')).status).toBe(404);
   });
 
+  test('refuse an edit form opened before the visibility changed, which would change it back', async () => {
+    const as = 'table-stale';
+    const created = await post('/tables', as, {
+      ownerPublisherId: await registry.artistOf(as),
+      name: 'Stale Table',
+      symbol: '◆',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/tables\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    const form = {
+      generation: generationOn(await (await registry.request(edit, { as })).text()),
+      name: 'Stale Table, renamed',
+      symbol: '◆',
+      visibility: 'public',
+      entries: '',
+    };
+    expect((await post(`/tables/${id}/visibility`, as, { visibility: 'private' })).status).toBe(303);
+    expect((await post(`/tables/${id}/draft`, as, form)).headers.get('location')).toBe(`${edit}?notice=stale`);
+    const draft = await env.DB.prepare(
+      `select json_extract(metadata_json, '$.visibility') as visibility from difficulty_table_drafts where table_id = ?`,
+    )
+      .bind(id)
+      .first();
+    expect(draft).toEqual({ visibility: 'private' });
+  });
+
   test('add entries from chart files the Registry does not host, at one level', async () => {
     const as = 'table-files-page';
     const created = await post('/tables', as, {

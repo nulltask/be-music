@@ -2,7 +2,10 @@
 // nothing. A chunk's file name carries the hash of its payload (`ogg.3.8ed2dece.bemuse`), so a URL always serves the
 // same bytes and a kept chunk never needs asking for again. The chunks take a fixed share of the disk: once they pass
 // it, the ones used longest ago go first. Which chunks are kept, their sizes and when each was last used are listed in
-// `localStorage`, since Cache Storage keeps no use times and reading every entry to size it would cost a download.
+// `localStorage`, since Cache Storage keeps no use times and reading every entry to size it would cost a download. The
+// open tabs share the chunks and their list.
+
+import { SharedStore, type SharedStorage } from '../shared-store.ts';
 
 /** A chunk store by URL. */
 export interface BemuseChunkStore {
@@ -85,7 +88,7 @@ function stringifyBemuseChunkRecords(records: readonly BemuseChunkRecord[]): str
 export function createCacheStorageBemuseChunkStore(
   options: {
     storage?: CacheStorage | undefined;
-    listStorage?: Pick<Storage, 'getItem' | 'setItem'> | undefined;
+    listStorage?: SharedStorage | undefined;
     budgetBytes?: number;
     now?: () => number;
   } = {},
@@ -96,19 +99,35 @@ export function createCacheStorageBemuseChunkStore(
   const budgetBytes = options.budgetBytes ?? BEMUSE_CHUNK_BUDGET_BYTES;
   const now = options.now ?? Date.now;
   const open = () => storage.open(BEMUSE_CHUNK_CACHE_NAME);
-  let records = readRecords(listStorage);
+  let records: BemuseChunkRecord[] = [];
+  const list = new SharedStore({
+    key: BEMUSE_CHUNK_LIST_STORAGE_KEY,
+    storage: () => listStorage,
+    read: (text) => {
+      // A list that is gone (a settings reset in another tab) leaves the chunks it named, which this one still lists.
+      if (text !== null) records = parseBemuseChunkRecords(text);
+    },
+    write: () => stringifyBemuseChunkRecords(records),
+  });
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const writeList = () => {
     writeTimer = undefined;
-    try {
-      listStorage?.setItem(BEMUSE_CHUNK_LIST_STORAGE_KEY, stringifyBemuseChunkRecords(records));
-    } catch {
-      // Full or blocked storage: the list is rebuilt as chunks are read again.
-    }
+    list.save();
   };
   const scheduleWrite = () => {
     writeTimer ??= setTimeout(writeList, LIST_WRITE_DELAY_MS);
+  };
+  /** Lists `url` as used now, unless another tab used it later or, for a chunk only `read`, dropped it since. */
+  const touch = (url: string, size: number, use: 'read' | 'stored') => {
+    const usedAt = now();
+    let listed = false;
+    list.change(() => {
+      const kept = records.find((record) => record.url === url);
+      if (use === 'read' && listed && kept === undefined) return;
+      listed = kept !== undefined;
+      records = touchBemuseChunkRecord(records, url, size, Math.max(usedAt, kept?.usedAt ?? usedAt));
+    });
   };
 
   return {
@@ -117,7 +136,7 @@ export function createCacheStorageBemuseChunkStore(
         const response = await (await open()).match(url);
         if (response === undefined) return undefined;
         const bytes = new Uint8Array(await response.arrayBuffer());
-        records = touchBemuseChunkRecord(records, url, bytes.byteLength, now());
+        touch(url, bytes.byteLength, 'read');
         scheduleWrite();
         return bytes;
       } catch {
@@ -129,11 +148,13 @@ export function createCacheStorageBemuseChunkStore(
       try {
         const cache = await open();
         await cache.put(url, new Response(new Uint8Array(bytes)));
-        records = touchBemuseChunkRecord(records, url, bytes.byteLength, now());
+        touch(url, bytes.byteLength, 'stored');
         const dropped = bemuseChunksOverBudget(records, budgetBytes);
         if (dropped.length > 0) {
           const droppedSet = new Set(dropped);
-          records = records.filter((record) => !droppedSet.has(record.url));
+          list.change(() => {
+            records = records.filter((record) => !droppedSet.has(record.url));
+          });
           await Promise.all(dropped.map((droppedURL) => cache.delete(droppedURL).catch(() => false)));
         }
         scheduleWrite();
@@ -142,14 +163,6 @@ export function createCacheStorageBemuseChunkStore(
       }
     },
   };
-}
-
-function readRecords(storage: Pick<Storage, 'getItem'> | undefined): BemuseChunkRecord[] {
-  try {
-    return parseBemuseChunkRecords(storage?.getItem(BEMUSE_CHUNK_LIST_STORAGE_KEY));
-  } catch {
-    return [];
-  }
 }
 
 function defaultStorage(): Storage | undefined {

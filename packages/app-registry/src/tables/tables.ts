@@ -609,8 +609,10 @@ export async function changeTableVisibility(
       { from: row.visibility, to: visibility },
       'changes() > 0',
     ),
+    // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
     DB.prepare(
-      `update difficulty_table_drafts set metadata_json = json_set(metadata_json, '$.visibility', ?2) where table_id = ?1`,
+      `update difficulty_table_drafts set generation = generation + 1,
+         metadata_json = json_set(metadata_json, '$.visibility', ?2) where table_id = ?1`,
     ).bind(tableId, visibility),
   ]);
   return tableView(c, (await loadTableRow(c, 'id', tableId))!);

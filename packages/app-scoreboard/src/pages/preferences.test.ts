@@ -16,4 +16,11 @@ describe('display ruleset preference', () => {
       expect(safeReturnPath(next)).toBe('/');
     }
   });
+
+  test('never answers a protocol-relative path, whatever the parser drops or resolves', () => {
+    for (const next of ['/.//other.example', '/a/..//other.example', '/%2e//other.example', '/\t/other.example']) {
+      expect(safeReturnPath(next)).toBe('/');
+    }
+    expect(safeReturnPath('/charts/../players/a')).toBe('/players/a');
+  });
 });
