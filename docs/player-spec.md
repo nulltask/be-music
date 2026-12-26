@@ -412,7 +412,7 @@ New plays offer OFF, MIRROR, RANDOM and S-RANDOM. SCATTER is disabled until its 
 | Insufficient jack spacing | No jack threshold                                                    | Use the oldest available destinations, choosing ties randomly                 |
 | Mines and hidden notes    | Mines choose free destinations; hidden notes follow their source map | Follow the timeline permutation without updating jack times                   |
 
-The selected judge ruleset controls these rules independently of the drawing family. Complete domains include both PMS encodings and 5/7/9/10/14/24/48-key modes. An impossible LR2 row with more events than free destinations fails explicitly instead of retrying indefinitely. Record the resolved channels; replay playback applies those channels rather than drawing again, so older recordings retain their arrangement.
+The selected judge ruleset controls these rules independently of the drawing family. Complete domains include both PMS encodings and 5/7/9/10/14/24/48-key modes. An impossible LR2 row with more events than free destinations fails explicitly instead of retrying indefinitely. A chart with `#CONDITIONAL` branches is arranged once, with the notes of every branch. When they do not all fit, LR2 S-RANDOM, SCATTER and CONVERGE draw again with notes that no play shows together sharing a lane, and fail when the notes of one play alone do not fit. LR2 has no `#CONDITIONAL`, so this rule is Be-Music's own. Record the resolved channels; replay playback applies those channels rather than drawing again, so older recordings retain their arrangement.
 
 ## Known unsupported
 
