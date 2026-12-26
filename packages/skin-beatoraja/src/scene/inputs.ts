@@ -13,6 +13,10 @@ export interface BeatorajaScoreInput {
   readonly poor: number;
   /** Empty POORs (beatoraja MISS), separate from missed notes; absent reads as zero. */
   readonly emptyPoor?: number;
+  /** LR2 mine hits already counted in {@link poor}: they judge no note. */
+  readonly minePoor?: number;
+  /** How many judgments a play with `#CONDITIONAL` blocks has to make, when that is not {@link total}. */
+  readonly playedNoteCount?: number;
   readonly exScore: number;
   /** The displayed score: LR2's money score under LR2, else the EX score. */
   readonly score: number;
