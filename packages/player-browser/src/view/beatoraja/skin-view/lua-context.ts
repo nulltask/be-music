@@ -159,7 +159,8 @@ export class BeatorajaSkinLuaContext {
 
   /**
    * An integer property's value: a number by its id, or what the Lua function returns. `undefined` hides it: an id the
-   * screen has no number for, or beatoraja's `Integer.MIN_VALUE` / `MAX_VALUE`. A function that fails reads 0, as there.
+   * screen has no number for, or beatoraja's `Integer.MIN_VALUE` / `MAX_VALUE`. A function that fails reads 0, as
+   * there.
    */
   resolveIntegerProperty(
     property: BeatorajaIntegerPropertyRef,

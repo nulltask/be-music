@@ -94,27 +94,31 @@ export function isSimZoneInner<N>(lane: SimZoneLane<N> | undefined, note: Replay
   return lane?.zones?.some((zone) => zone.startUs <= note.timeUs && note.timeUs <= zone.endUs) === true;
 }
 
+/** The zone a press on `lanes` at `timeUs` falls in: the first one, by start, that is open and not judged yet. */
+export function findOpenSimZone<N extends SimZoneNote<N>>(
+  lanes: readonly SimZoneLane<N>[],
+  timeUs: number,
+): SimZone<N> | undefined {
+  let open: SimZone<N> | undefined;
+  for (const lane of lanes) {
+    const zone = lane.zones?.find((entry) => !entry.note.judged && isJudgedZoneOpen(entry, timeUs));
+    if (zone !== undefined && (open === undefined || zone.startUs < open.startUs)) open = zone;
+  }
+  return open;
+}
+
 /**
- * A press in a judged FREE ZONE, as the engine's judge core handles it: the first open zone of the pressed lanes is
- * marked pressed, and `resolveZonePress` says whether the press hits an inner note or is silent (`true`: nothing else
- * is judged), or is judged as usual (`false`). `scored` is the note the ruleset picked, when it is in a window.
+ * A press in a judged FREE ZONE, as the engine's judge core handles it: the zone it falls in is marked pressed, and
+ * `resolveZonePress` says whether the press hits an inner note or is silent (`true`: nothing else is judged), or is
+ * judged as usual (`false`). `scored` is the note the ruleset picked, when it is in a window. `open` is the zone a press
+ * that waited fell in, which may have been judged since; it is looked up otherwise.
  */
 export function pressSimZones<N extends SimZoneNote<N>>(
   lanes: readonly SimZoneLane<N>[],
   timeUs: number,
   scored: { note: N; judge: RulesetJudgeIndex } | undefined,
+  open: SimZone<N> | undefined = findOpenSimZone(lanes, timeUs),
 ): boolean {
-  let open: SimZone<N> | undefined;
-  let any = false;
-  for (const lane of lanes) {
-    for (const zone of lane.zones ?? []) {
-      any = true;
-      if (zone.note.judged || !isJudgedZoneOpen(zone, timeUs)) continue;
-      if (open === undefined || zone.startUs < open.startUs) open = zone;
-      break;
-    }
-  }
-  if (!any) return false;
   if (open !== undefined) open.pressed = true;
   const zone = scored?.note.innerOf;
   const action = resolveZonePress(

@@ -1,8 +1,8 @@
 /**
- * Paints the bars of a beatoraja skin's `songlist` for the select view (`BarRenderer.prepare` and `render`): each slot's
- * bar image, and on it the title, level, lamp, trophy, labels and folder graph the skin places relative to the bar's
- * bottom-left corner. As in beatoraja, each of these is a pass over all the bars, so a bar's lamp draws over the bar
- * beside it.
+ * Paints the bars of a beatoraja skin's `songlist` for the select view (`BarRenderer.prepare` and `render`): each
+ * slot's bar image, and on it the title, level, lamp, trophy, labels and folder graph the skin places relative to the
+ * bar's bottom-left corner. As in beatoraja, each of these is a pass over all the bars, so a bar's lamp draws over the
+ * bar beside it.
  *
  * What each bar shows comes from `@be-music/skin-beatoraja/scene` (`select-bars.ts`) and `bar-facts.ts`; which entry is
  * in which slot from `list-position.ts`.

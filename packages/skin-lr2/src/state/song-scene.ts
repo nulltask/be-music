@@ -49,8 +49,8 @@ export interface LR2SongSceneContext extends Omit<LR2OpContext, 'doublePlay' | '
 
 /**
  * The ops the decide, play and result screens share: the chart's (2 / 5, 160-164, 170-195), the player's facts on it
- * (`resolveLR2ChartFactOps`), the options' (`resolveLR2PlayOptionOps`), no option panel (20), the course's and the skin's
- * custom ones. A course takes op 3 (a course bar) in place of 2, as the bar chosen is the course.
+ * (`resolveLR2ChartFactOps`), the options' (`resolveLR2PlayOptionOps`), no option panel (20), the course's and the
+ * skin's custom ones. A course takes op 3 (a course bar) in place of 2, as the bar chosen is the course.
  */
 export function resolveLR2SongSceneOps(
   chart: LibraryChart | undefined,
@@ -83,8 +83,8 @@ export function resolveLR2SongSceneOps(
 
 /**
  * The numbers the decide, play and result screens share: the course's stage levels (250-259), the chart's and the
- * records' (`resolveLR2ChartFactNumber`), the options' (`resolveLR2OptionNumber`), and OpenLR2's `#TOTAL` (301) and lane
- * arrangements (295 / 418). `undefined` for any other number.
+ * records' (`resolveLR2ChartFactNumber`), the options' (`resolveLR2OptionNumber`), and OpenLR2's `#TOTAL` (301) and
+ * lane arrangements (295 / 418). `undefined` for any other number.
  */
 export function resolveLR2SongSceneNumber(
   num: number,

@@ -156,8 +156,8 @@ const PLAY_SKIN_OFFSETS: readonly BeatorajaSkinCustomOffset[] = [
 ];
 
 /**
- * A skin's `offset[]`. With the `skinType` of a play skin, the offsets every play skin has follow the skin's own, except
- * one whose id the skin declares itself.
+ * A skin's `offset[]`. With the `skinType` of a play skin, the offsets every play skin has follow the skin's own,
+ * except one whose id the skin declares itself.
  */
 export function normalizeBeatorajaSkinCustomOffsets(
   input: unknown,

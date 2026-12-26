@@ -6,6 +6,7 @@
 import { resolveChartSource, type ChartFileHashes } from '@be-music/player-browser/collection';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { buildNonstopCourseReplay } from '@be-music/player-engine/course';
+import type { BestRecord } from '@be-music/player-engine/records';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
@@ -44,7 +45,7 @@ export interface NonstopRouteDeps {
   /** The library: the stages' sources, and the composite source the stitched chart loads from. */
   readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
   /** The stages' chart hashes, which their cut-out replays record, and the course's best record. */
-  readonly records: Pick<RecordsService, 'resolveChartHashes' | 'recordCourseResult'>;
+  readonly records: Pick<RecordsService, 'resolveChartHashes' | 'recordCourseResult' | 'peekCourseRecord'>;
   /** Options dialog → Course → NONSTOP placement. */
   readonly guiState: Pick<PlayerGUIState, 'nonstopPlacement'>;
   /** The course replay's auto-save, by the setting latched at the play's start. */
@@ -95,6 +96,8 @@ export interface NonstopRouteDeps {
       nonstopRetry: () => void;
       playChart?: ResolvedPlayChart['chart'];
       replaySlots?: ResultReplaySlots;
+      /** The course's best record from before the run. */
+      previousBest?: BestRecord;
     },
   ) => Promise<boolean>;
   /** Re-enables the options a play latched, once its result shows. */
@@ -222,8 +225,8 @@ export class NonstopRoute {
 
   /**
    * The course result of a NONSTOP run: its course log built from the stitched play, kept and shown as one run, on a
-   * beatoraja theme's result skin when the result family is beatoraja, else on the LR2 or built-in result; `resolved` is
-   * the stitched chart as played, for the skin's graphs.
+   * beatoraja theme's result skin when the result family is beatoraja, else on the LR2 or built-in result; `resolved`
+   * is the stitched chart as played, for the skin's graphs.
    */
   public async showNonstopCourseResult(
     nonstop: NonstopPlay,
@@ -248,6 +251,7 @@ export class NonstopRoute {
           course: { info },
           nonstopRetry: retry,
           ...playChart,
+          ...this.storedRecord(nonstop, result),
         });
         if (mounted) {
           this.unlockReplayOptions();
@@ -300,6 +304,12 @@ export class NonstopRoute {
         nonstopRetry: retry,
         ...playChart,
         replaySlots,
+        // The record the run was merged into, as it was before; the stored one when the run kept none (an AUTO run).
+        ...(kept === undefined
+          ? this.storedRecord(nonstop, result)
+          : kept.previous !== undefined
+            ? { previousBest: kept.previous }
+            : {}),
       });
       if (mounted) {
         this.unlockReplayOptions();
@@ -337,6 +347,7 @@ export class NonstopRoute {
         course: { info },
         nonstopRetry: retry,
         ...playChart,
+        ...this.storedRecord(nonstop, result),
       });
       if (mounted) {
         this.unlockReplayOptions();
@@ -344,5 +355,12 @@ export class NonstopRoute {
       }
     }
     await this.showResult(result, { nonstop: { info, retry }, ...playChart });
+  }
+
+  /** The course's stored record, which a run that kept none (a replay, a practice run) is compared with. */
+  private storedRecord(nonstop: NonstopPlay, result: PlayResult): { previousBest?: BestRecord } {
+    const { placement } = nonstop.prepared.stitched;
+    const previousBest = this.records.peekCourseRecord(nonstop.course, result.judgeRuleset, placement);
+    return previousBest !== undefined ? { previousBest } : {};
   }
 }

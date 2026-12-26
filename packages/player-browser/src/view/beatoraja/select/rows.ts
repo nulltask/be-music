@@ -1,8 +1,8 @@
 /**
  * The beatoraja select view's song list (`BeatorajaSelectView`): the bars the skin's `songlist` lays out
  * ({@link BeatorajaSongListBars}), or, for a skin without one, a plain grid of titles on the right half of the canvas,
- * which beatoraja does not have, so that such a skin can still be used. Either is drawn into the view's list layer inside
- * the skin's container.
+ * which beatoraja does not have, so that such a skin can still be used. Either is drawn into the view's list layer
+ * inside the skin's container.
  *
  * The rows read the view's state and call back into it through {@link BeatorajaSelectRowsContext}; the select view
  * passes it.

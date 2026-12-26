@@ -14,9 +14,9 @@ import {
   BeatorajaJudgeStateTracker,
   beatorajaGaugePercent,
   beatorajaJudgeStateSlot,
-  beatorajaLaneJudgeImage,
   beatorajaLaneJudgeRef,
   beatorajaNoteGraphHeight,
+  initialBeatorajaLaneJudgeValues,
   resolveBeatorajaGaugeState,
   resolveBeatorajaPlayGraphValue,
   resolveBeatorajaPlaySliderValue,
@@ -248,16 +248,20 @@ describe('lane judgments', () => {
     expect(beatorajaLaneJudgeRef(11)).toBeUndefined();
   });
 
-  it('tells the judgment and its side: 1 PERFECT, then an early and a late image each', () => {
-    expect(beatorajaLaneJudgeImage(0, -5)).toBe(1);
-    expect([1, 2, 3, 5].map((judge) => beatorajaLaneJudgeImage(judge, -5))).toEqual([2, 4, 6, 10]);
-    expect([1, 2, 3, 5].map((judge) => beatorajaLaneJudgeImage(judge, 5))).toEqual([3, 5, 7, 11]);
-    // On time counts as late, and so does a judgment without an offset.
-    expect(beatorajaLaneJudgeImage(1, 0)).toBe(3);
-    expect(beatorajaLaneJudgeImage(5, undefined)).toBe(11);
-    // A missed note leaves the lane's image (`if (judge != 4)`), and so does no judgment.
-    expect(beatorajaLaneJudgeImage(4, 200)).toBeUndefined();
-    expect(beatorajaLaneJudgeImage(-1, 0)).toBeUndefined();
+  it('starts the lanes of the play variant at 0 and gives the others -1', () => {
+    const lanes = (count: number) => Array.from({ length: 10 }, (_, lane) => (lane < count ? 0 : -1));
+    expect(initialBeatorajaLaneJudgeValues('5', 1)).toEqual(lanes(7));
+    expect(initialBeatorajaLaneJudgeValues('7', 1)).toEqual(lanes(9));
+    expect(initialBeatorajaLaneJudgeValues('9', 1)).toEqual(lanes(10));
+    for (const single of ['5', '7', '9', '24', 'generic-6']) {
+      expect(initialBeatorajaLaneJudgeValues(single, 2)).toEqual(lanes(0));
+    }
+    for (const side of [1, 2] as const) {
+      expect(initialBeatorajaLaneJudgeValues('10', side)).toEqual(lanes(7));
+      expect(initialBeatorajaLaneJudgeValues('14', side)).toEqual(lanes(9));
+      expect(initialBeatorajaLaneJudgeValues('24d', side)).toEqual(lanes(10));
+    }
+    expect(initialBeatorajaLaneJudgeValues('generic-6', 1)).toEqual(lanes(10));
   });
 });
 

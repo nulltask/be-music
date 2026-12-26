@@ -99,7 +99,16 @@ export function beatorajaPlayConfigNumber(id: number, options: BeatorajaPlayConf
   }
 }
 
-/** `(int)(hispeed * 100)` on beatoraja's `float`, where 2.3 × 100 is 230 and not 229.99…. */
+/**
+ * `(int) (value * scale)` on beatoraja's `float`s (`IntegerPropertyFactory` 10 / 14 / 310 / 311 / 314), so a cover
+ * moved up ten 0.01 steps (0.09999999999999999 as a double) reads 100 per mille, not 99, and a hi-speed of 1.05
+ * (1.04999995 as a `float`) reads 104, not 105.
+ */
+export function castScaledFloat(value: number, scale: number): number {
+  return Math.trunc(Math.fround(Math.fround(value) * scale));
+}
+
+/** The hi-speed in hundredths (numbers 10 and 311), cut as beatoraja's `float`: 2.3 is 230, not 229. */
 export function hiSpeedHundredths(hiSpeed: number): number {
-  return Math.trunc(Math.fround(Math.fround(hiSpeed) * 100));
+  return castScaledFloat(hiSpeed, 100);
 }

@@ -30,6 +30,7 @@ export async function playConditional(request: ConditionalPlayRequest) {
     summary,
     replay: recorded,
     judges,
+    emptyPoorDeltasMs,
     audio,
   } = await observePlay({
     driver,
@@ -50,6 +51,9 @@ export async function playConditional(request: ConditionalPlayRequest) {
   const simulated = simulateReplay(replay, { ruleset: judgeRuleset });
   expect(simulated.judge).toMatchObject(counts);
   expect(simulated.gauge).toEqual(replay.results!.native!.gauge);
+  expect(simulated.maxCombo).toBe(replay.results!.native!.maxCombo);
+  // A two-player play records the doubled chart, which no fingerprint document of this one holds.
+  if (options?.battleMode === 'TWO-PLAYER') return { summary, counts, judges, emptyPoorDeltasMs, audio, replay };
   const document = JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath: undefined })));
   const leavesDefault = replay.chart.conditionalBlocks?.some(
     ({ branch, defaultBranch }) => (branch ?? defaultBranch) !== defaultBranch,
@@ -57,5 +61,5 @@ export async function playConditional(request: ConditionalPlayRequest) {
   expect(verifyReplayChart(replay, document)).toEqual(
     leavesDefault ? { status: 'unchecked', reason: 'conditional' } : { status: 'verified' },
   );
-  return { summary, counts, judges, audio, replay };
+  return { summary, counts, judges, emptyPoorDeltasMs, audio, replay };
 }

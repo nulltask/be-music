@@ -13,8 +13,8 @@ export interface BeatorajaRankedChart {
 }
 
 /**
- * How many of a folder's charts have each rank (`DirectoryBar.updateFolderStatus`): the best score in whole 27ths of the
- * maximum, 0 to 27, a chart without a score or notes counting as 0.
+ * How many of a folder's charts have each rank (`DirectoryBar.updateFolderStatus`): the best score in whole 27ths of
+ * the maximum, 0 to 27, a chart without a score or notes counting as 0.
  */
 export function countBeatorajaFolderRanks(charts: Iterable<BeatorajaRankedChart>): number[] {
   const ranks = Array.from({ length: RANK_BANDS }, () => 0);
@@ -26,8 +26,8 @@ export function countBeatorajaFolderRanks(charts: Iterable<BeatorajaRankedChart>
 }
 
 /**
- * What a distribution graph (`graph[]` with a negative `type`) counts over the focused folder's charts, the worst first:
- * the clear lamps (NO PLAY … MAX) or the ranks. `undefined`, which hides it, off a folder bar.
+ * What a distribution graph (`graph[]` with a negative `type`) counts over the focused folder's charts, the worst
+ * first: the clear lamps (NO PLAY … MAX) or the ranks. `undefined`, which hides it, off a folder bar.
  */
 export function resolveBeatorajaFolderDistribution(
   kind: BeatorajaDistributionKind,

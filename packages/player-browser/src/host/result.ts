@@ -7,6 +7,7 @@ import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMResultView } from '../view/built-in/dom-view.ts';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { PlayResult, PlayRunKind, ReplaySlotState, SystemSoundSet } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
 import { ResultSession, type ResultGaugeGraph, type ResultSessionEvents } from '../session/result/result-session.ts';
@@ -50,12 +51,18 @@ export interface ResultSceneOptions extends SessionSceneOptions {
    */
   readonly playChart?: BeMusicJSON;
   /**
-   * What the player and the library had on the chart before this play (`resolveSceneChartFacts`): an LR2 or beatoraja skin shows the
-   * best record, the folder's other charts and the text file's and replays' buttons from it.
+   * What the player and the library had on the chart before this play (`resolveSceneChartFacts`): an LR2 or beatoraja
+   * skin shows the best record, the folder's other charts and the text file's and replays' buttons from it.
    */
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, as a skin shows it. */
   readonly playerName?: string;
+  /**
+   * The player's best record on the chart (or the course) as it was before this play was counted, when there was one: a
+   * beatoraja skin compares the run with it (numbers 150, 152 and 170-178, and the clear lamp image 371); the
+   * record of `chartFacts` stands in without it. Read it before the play updates the record.
+   */
+  readonly previousBest?: BeMusicChartBestRecord;
   /** The theme's sounds: the screen plays its clear, fail or result jingle and stops it as it leaves. */
   readonly sounds: SystemSoundSet;
   /**
@@ -207,6 +214,7 @@ export function createResultScene(loadedKit: ResultSceneKit, options: ResultScen
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
     ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
     sounds: options.sounds,
     ...chartSoundsOf(loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS)),
     ...(options.firstPlay !== undefined ? { firstPlay: options.firstPlay } : {}),

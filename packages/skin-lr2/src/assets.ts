@@ -177,8 +177,8 @@ export function resolveLR2IncludePath(
 }
 
 /**
- * The files a `#CUSTOMFILE` pattern offers, in name order as LR2 lists them, each with the part its `*` stands for. They
- * lie in the pattern's own folder, wherever in the dropped tree that is, and LR2 leaves the `.txt` files out.
+ * The files a `#CUSTOMFILE` pattern offers, in name order as LR2 lists them, each with the part its `*` stands for.
+ * They lie in the pattern's own folder, wherever in the dropped tree that is, and LR2 leaves the `.txt` files out.
  */
 export function listLR2PatternFiles(
   files: ReadonlyMap<string, unknown>,

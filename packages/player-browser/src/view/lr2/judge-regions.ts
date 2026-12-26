@@ -1,6 +1,7 @@
 /**
- * Where an LR2 play skin shows the judgments. LR2 has one place a player. A 9-key skin written for beatoraja may declare
- * two or three for its one player, each for the judgments of its share of the lanes (`#SRC_NOWJUDGE_1P` to `_3P`).
+ * Where an LR2 play skin shows the judgments. LR2 has one place a player. A 9-key skin written for beatoraja may
+ * declare two or three for its one player, each for the judgments of its share of the lanes (`#SRC_NOWJUDGE_1P` to
+ * `_3P`).
  */
 
 import type { ChartPlayVariant } from '@be-music/chart-model';

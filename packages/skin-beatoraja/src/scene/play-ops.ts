@@ -34,9 +34,9 @@ export interface BeatorajaPlayStartInput {
 
 /**
  * The ops a play skin starts a play with, before the engine's first frame: the autoplay op (`AUTOPLAY_ON` or
- * `AUTOPLAY_OFF`), the replay's (`REPLAY_PLAYING`, or `REPLAY_OFF` when the player plays; AUTO PLAY lights neither), the
- * BGA's (`BGA_ON` or `BGA_OFF`), `NOW_LOADING` and the chart's ({@link resolveBeatorajaChartOps}). `NOW_LOADING` gives
- * way to `LOADED` when playback starts ({@link BEATORAJA_PLAY_STARTED_OPS}).
+ * `AUTOPLAY_OFF`), the replay's (`REPLAY_PLAYING`, or `REPLAY_OFF` when the player plays; AUTO PLAY lights neither),
+ * the BGA's (`BGA_ON` or `BGA_OFF`), `NOW_LOADING` and the chart's ({@link resolveBeatorajaChartOps}). `NOW_LOADING`
+ * gives way to `LOADED` when playback starts ({@link BEATORAJA_PLAY_STARTED_OPS}).
  */
 export function resolveBeatorajaPlayStartOps(input: BeatorajaPlayStartInput): number[] {
   const ops: number[] = [
@@ -110,8 +110,9 @@ export function resolveBeatorajaCoverOps(cover: LaneCoverState | undefined, chan
 
 /**
  * The FAST / SLOW op of a judge plate for a timed judgment (`_1p_early` 1242 / `_1p_late` 1243, 1262 / 1263 for 2P,
- * 1362 / 1363 for POPN 9 KEY's third plate): early below 0 ms, late above. `undefined` on time: beatoraja reads the
- * offset in whole milliseconds, so less than one is on time.
+ * 1362 / 1363 for POPN 9 KEY's third plate): early below 0 ms, late above. `undefined` on time: less than 1 ms off, as
+ * beatoraja compares whole milliseconds (`JudgeManager` L690). A PERFECT lights neither op, whatever its offset:
+ * `resolveBeatorajaJudgeEffect` leaves it out.
  */
 export function beatorajaFastSlowOp(plate: BeatorajaSide, deltaMs: number): number | undefined {
   if (Math.trunc(deltaMs) === 0) return undefined;

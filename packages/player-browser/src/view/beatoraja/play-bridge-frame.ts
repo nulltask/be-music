@@ -1,6 +1,6 @@
 /**
- * What a {@link BeatorajaPlayBridge} reads of a play: the facts it starts with and each frame's. The beatoraja play view
- * drives its bridge with them, and so does the LR2 play view for a skin of beatoraja's LR2 dialect, which asks for
+ * What a {@link BeatorajaPlayBridge} reads of a play: the facts it starts with and each frame's. The beatoraja play
+ * view drives its bridge with them, and so does the LR2 play view for a skin of beatoraja's LR2 dialect, which asks for
  * beatoraja's ids.
  */
 

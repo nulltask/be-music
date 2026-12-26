@@ -109,8 +109,8 @@ export interface BeatorajaPlaySkinViewOptions {
    */
   resolveTimingSamples?: () => ReadonlyArray<{ deltaMs: number }> | undefined;
   /**
-   * The judge windows the play is judged by: its ruleset's key-lane windows, each judgment's early and late reach in ms.
-   * The `timingvisualizer[]` paints them as bands; `undefined` (the engine has not reported them yet) paints none.
+   * The judge windows the play is judged by: its ruleset's key-lane windows, each judgment's early and late reach in
+   * ms. The `timingvisualizer[]` paints them as bands; `undefined` (the engine has not reported them yet) paints none.
    */
   resolveTimingJudgeWindows?: () => BeMusicJudgeWindowSet | undefined;
   /**

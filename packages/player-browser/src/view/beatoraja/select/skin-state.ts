@@ -2,8 +2,8 @@
  * What the beatoraja select view's skin reads of the screen (`BeatorajaSelectView`), through
  * `@be-music/skin-beatoraja/scene`: the frame's select input (the focused bar and its chart's facts, the folder, the
  * search, the list's key-mode filter and sort, the player's LN MODE, the skin, the judge timing, the bar's best lamp, the
- * record, the folder's counts, the clock), the texts, numbers and image-set values resolved from it, and the active ops:
- * the skin's options and the focused bar's ops.
+ * record, the folder's counts, the clock), the texts, numbers and image-set values resolved from it, and the active
+ * ops: the skin's options and the focused bar's ops.
  *
  * The part reads the view's state through {@link BeatorajaSelectSkinStateContext}; the select view passes it.
  */
@@ -119,9 +119,9 @@ export class BeatorajaSelectSkinState {
 
   /**
    * What the skin reads of the screen (`@be-music/skin-beatoraja/scene`): the focused bar and its chart's facts, the
-   * folder, the search, the list's key-mode filter and sort, the player's LN MODE, the skin, the play options, the bar's
-   * record, lamp and replay slots, a folder's counts, the favourites and the clock. Built once per frame by the view's
-   * draw; read through it for every value, text and image of the frame.
+   * folder, the search, the list's key-mode filter and sort, the player's LN MODE, the skin, the play options, the
+   * bar's record, lamp and replay slots, a folder's counts, the favourites and the clock. Built once per frame by the
+   * view's draw; read through it for every value, text and image of the frame.
    */
   selectInput(): BeatorajaSelectInput {
     if (this.frameInput !== undefined) return this.frameInput;

@@ -77,10 +77,14 @@ export const BEATORAJA_NUM = {
   /** prop.lua `operating_time_second = 29`. */
   OPERATING_TIME_SECOND: 29,
 
-  // ─── Best-record block (71-89) ────────────────────────────────────────────────────────────────
-  /** prop.lua `score = 71` — best-ever score for this chart. */
+  // ─── Score block (71-89): the best record on music select, the run on a play and a result ─────
+  /**
+   * prop.lua `score = 71` (upstream `NUMBER_SCORE`, `createScoreProperty`): the stored best EX score of the focused
+   * chart on music select, the running EX score during a play, and the finished run's EX score on a result
+   * (`AbstractResult.getNewScore()`), not a best.
+   */
   BEST_SCORE: LR2_NUM.BEST_EXSCORE as typeof LR2_NUM.BEST_EXSCORE,
-  /** prop.lua `maxscore = 72`. */
+  /** prop.lua `maxscore = 72` — the highest EX score the chart's notes can give (twice the notes). */
   BEST_MAXSCORE: LR2_NUM.EXSCORE_MAX as typeof LR2_NUM.EXSCORE_MAX,
   /** prop.lua `totalnotes = 74` — total scorable notes (also exposed as live `totalnotes2 = 106`). */
   TOTALNOTES: LR2_NUM.TOTAL_NOTES as typeof LR2_NUM.TOTAL_NOTES,
@@ -92,6 +96,7 @@ export const BEATORAJA_NUM = {
    *   on every judge.
    * - **Music select**: stored best-run combo for this chart
    *   (`BarManager.getSelected().getScore().getCombo()`).
+   * - **Result**: max combo of the finished run (`AbstractResult.getNewScore().getCombo()`).
    *
    * Skins commonly author `value[].ref = MAIN.NUM.MAXCOMBO` on the judge popup's combo digits
    * (`judgen-*`), but per `SkinJudge.prepare()` (`SkinJudge.java:108`) upstream OVERRIDES that
@@ -105,7 +110,10 @@ export const BEATORAJA_NUM = {
    * The `BEST_*` prefix in this enum is a naming holdover from the music-select interpretation.
    */
   BEST_MAXCOMBO: LR2_NUM.BEST_MAX_COMBO as typeof LR2_NUM.BEST_MAX_COMBO,
-  /** prop.lua `misscount = 76`. */
+  /**
+   * prop.lua `misscount = 76` (upstream `NUMBER_MISSCOUNT`, `createMissCountProperty`): the stored fewest BP of the
+   * focused chart on music select, and the finished run's BP on a result.
+   */
   BEST_MISSCOUNT: LR2_NUM.BEST_MIN_BP as typeof LR2_NUM.BEST_MIN_BP,
   /** prop.lua `playcount = 77`. */
   PLAYCOUNT: LR2_NUM.PLAY_COUNT as typeof LR2_NUM.PLAY_COUNT,
@@ -275,8 +283,9 @@ export const BEATORAJA_NUM = {
   /** prop.lua `bad_plus_poor_plus_miss = 427`. */
   BAD_PLUS_POOR_PLUS_MISS: 427,
   /**
-   * prop.lua `judge_duration1 = 525` — SIGNED milliseconds offset of the most recent 1P
-   * hit. Positive = early (fast), negative = late (slow). Backed by upstream's
+   * prop.lua `judge_duration1 = 525` — SIGNED milliseconds offset of the most recent
+   * judgment on the 1P plate, a missed POOR (late) and an empty POOR (its press) included.
+   * Positive = early (fast), negative = late (slow). Backed by upstream's
    * `JudgeManager.getRecentJudgeTiming(0)` which is `judgefast[0]` in microseconds /
    * 1000 (= ms with sign).
    *

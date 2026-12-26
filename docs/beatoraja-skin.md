@@ -89,7 +89,7 @@ beatoraja gives a skin real files through `io.open` [V] ([SkinLuaAccessor](https
 - `luajava` knows one class, `java.io.File`, as a view of the theme's files and of what the skin wrote: `exists`, `isFile`, `isDirectory`, `listFiles`, `getName`, `getPath` and `mkdir(s)` ([`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)). Another class is an empty table, so a method call on it is a Lua error the skin can catch with `pcall`.
 - `skin_config.file_path` maps each `filepath[].name` to the name of the file or folder picked, as in beatoraja.
 
-`main_state` answers the calls of beatoraja's `MainStatePropertyLuaApiExporter` ([`lua-main-state.ts`](../packages/skin-beatoraja/src/lua-main-state.ts)) from the same resolvers as the skin's elements, by id or by property name: `option`, `number`, `float_number`, `text`, `event_index`, `timer`, `offset`, the score, the best record and the rival, the gauge, and the volumes. `event_index(id)` is the image index of `image.ref`; MODE/SORT and LNMODE are zero based, and HS-FIX and CLEAR use beatoraja's order. `set_timer(id, start)` writes only the custom animation timers 10000–19999, in microseconds, and `timer_off_value` stops one; the elements see the write in the same frame, an invalid one returns false, and the engine's timers never change. Custom timers belong to one skin instance. What a browser skin must not reach is refused the way beatoraja refuses it when it is off: HTTP, `open_url`, the equalizer and the effects. The keyboard and the pointer read as untouched.
+`main_state` answers the calls of beatoraja's `MainStatePropertyLuaApiExporter` ([`lua-main-state.ts`](../packages/skin-beatoraja/src/lua-main-state.ts)) from the same resolvers as the skin's elements, by id or by property name: `option`, `number`, `float_number`, `text`, `event_index`, `timer`, `offset`, the score, the best record and the rival, the gauge, and the volumes. `event_index(id)` is the image index of `image.ref` ([lane judgment values](#lane-judgment-values) included); MODE/SORT and LNMODE are zero based, and HS-FIX and CLEAR use beatoraja's order. `set_timer(id, start)` writes only the custom animation timers 10000–19999, in microseconds, and `timer_off_value` stops one; the elements see the write in the same frame, an invalid one returns false, and the engine's timers never change. Custom timers belong to one skin instance. What a browser skin must not reach is refused the way beatoraja refuses it when it is off: HTTP, `open_url`, the equalizer and the effects. The keyboard and the pointer read as untouched.
 
 Result timers 150–152 start at entry for JSON/Lua skins. Play skins receive score thresholds 348–352, authoritative HCN active/damage timers and POMYU character timers. `PlaySceneOptions.scoreTargets` supplies optional `bestEXScore` and `targetEXScore` (zero when absent); the player supplies its chart record. Beatoraja's normal ending waits five chart seconds after the last note/event, raises MUSIC_END (908), then waits `finishmargin` before fade-out. The existing engine loop drives that gate through pauses, speed changes and seeks. A chart's `#CHARFILE` character replaces the skin's 2P-side `pmchara[]` character: its `.chp` motions run on the POMYU timers, whose lengths come from the file, and types 1–5 draw its background, name, face and icon images. The skin's own character packs still draw as static sprites. See [historical commands](./research/historical-bms-commands.md#follow-ups).
 
@@ -229,14 +229,15 @@ The screens share their tables, as beatoraja's `IntegerPropertyFactory` answers 
 
 An id a screen has no value for hides its number, as `Integer.MIN_VALUE` does in beatoraja, instead of reading 0:
 
-- **Play** adds the lane covers, the white and green numbers (`resolveWhiteNumber`), the BPM at the playhead, the offset of
-  each judge plate (525-527) and the time. As in beatoraja, only the current white and green numbers (312 / 313) follow the
-  `#SCROLL` and `#SPEED` in effect, after the play's scroll modifier, and they read 0 while `#SCROLL` is zero or negative;
-  the variants (1312-1327) use neither ([§2.10](./format-compat-bms.md#210-scroll-and-speed)). 312 / 313 leave the lane
-  cover out while it is off, but the "lane cover on" variants (1312 / 1313 and every fourth id after each) always take off
-  the cover the player set.
+- **Play** adds the lane covers, the white and green numbers, the BPM at the playhead, the offset of each judge plate
+  (525-527) and the time. As in beatoraja, the lane cover and LIFT numbers (14 / 314) are the heights the player set, on or
+  off. Only the current white and green numbers (312 / 313) follow the `#SCROLL` and `#SPEED` in effect, after the play's
+  scroll modifier, and they read 0 while `#SCROLL` is zero or negative; the variants (1312-1327) use neither
+  ([§2.10](./format-compat-bms.md#210-scroll-and-speed)). 312 / 313 leave the lane cover out while it is off, but the "lane
+  cover on" variants (1312 / 1313 and every fourth id after each) always take off the cover the player set. While the drawn
+  covers slide to a new setting, which they do not in beatoraja, 312 / 313 are the only numbers that follow the slide.
 - **Result** adds the record before the play and the difference from it (173, 175, 176, 178, 371), the average duration
-  (372 / 373) and the mean and deviation of the timings (374-377). Without a record to compare with, what reads one hides.
+  (372 / 373) and the mean and deviation of the timings (374-377).
 - **Select** reads the focused bar: a chart's own numbers and its best record, a folder's charts and lamps (300,
   320-330), and the player's options on any bar. A bar never played reads 0 on the score numbers.
 - **Decide** reads the chart, the options and the loading progress (165), and 0 on the score numbers.
@@ -268,6 +269,102 @@ sequenceDiagram
   M-->>V: values
 ```
 
+### Lane judgment values
+
+Each lane has a judgment value, which picks its key beam and bomb images: refs 500-509 for 1P and 510-519 for 2P, lane 0
+being the scratch (`VALUE_JUDGE_*`). The values and the moments they change are beatoraja's [V]
+([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L671-L672)):
+
+| Value   | The last thing on the lane                                                   |
+| ------- | ---------------------------------------------------------------------------- |
+| 0       | Nothing yet, or a press that judged nothing                                  |
+| 1       | PERFECT                                                                      |
+| 2 / 3   | GREAT, FAST / SLOW                                                           |
+| 4 / 5   | GOOD, FAST / SLOW                                                            |
+| 6 / 7   | BAD, FAST / SLOW                                                             |
+| 8       | The head of an LN, until its tail is judged                                  |
+| 10 / 11 | An empty POOR (beatoraja's MISS), early / late for the nearest note in reach |
+| -1      | None: the play's mode lacks the lane                                         |
+
+- The value has no time limit: it stays until another event of the table happens. A missed POOR leaves it as it is, and
+  so does a press while a long note is held.
+- A judgment on time or without a timing (AUTO PLAY) takes the SLOW value. A CN or HCN shows its head's judgment while
+  it is held.
+- `beatorajaLaneJudgeValue` and `initialBeatorajaLaneJudgeValues` give the values. Lua's `main_state.event_index` reads
+  the same ones. Screens other than the play read 0.
+
+Every image list goes by one rule, whatever its ref, as beatoraja's
+[`SkinImage`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinImage.java#L127-L136)
+does [V] (`imageListIndex`): a value past the end shows image 0, and a negative value hides the element. The default key beam `{ keybeam-w, keybeam-w-pg }` therefore lights on
+PERFECT alone, and an empty POOR leaves it unlit.
+
+An `image[]` with a `len` above 1 is such a list too, as in beatoraja's
+[`JsonSkinObjectLoader`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/json/JsonSkinObjectLoader.java#L49-L66)
+[V] (`imageRefFrame`):
+
+- Its `divx` × `divy` cells are split, in order, into `len` groups of the same size. `ref` picks the group, and `timer`
+  and `cycle` animate the cells inside it: a clear lamp of 3 × 11 cells with a `len` of 11 flashes through the three
+  cells of the lamp's row.
+- Cells left over by the division never show. With a `len` above the number of cells the groups are empty, and the image
+  is not drawn ([`SkinSourceImage`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinSourceImage.java#L44-L47)).
+- With a `len` of 1 or less, or none, `ref` does nothing and every cell animates.
+- An image inside an `imageset[]` animates every cell as well: only the imageset's own `ref` or `value` is read
+  ([L74-L91](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/json/JsonSkinObjectLoader.java#L74-L91)).
+
+Be-Music differs from beatoraja in these points:
+
+- When a press that judges a note and a second press that judges nothing fall in one drawn frame, the lane keeps the
+  judgment, because the view takes a frame's presses before its judgments.
+- beatoraja has no seek. After one, every lane starts at 0 again, or at 8 when an LN is held across it.
+- LR2's judgment can charge an empty POOR while a long note is held; beatoraja's ignores the press. The lane then takes 10
+  or 11, timed against the head of the long note.
+- beatoraja has neither an HLN nor a foot pedal. An HLN counts as an HCN, and a pedal chart has the lanes of the skin's
+  layout.
+- The refs of the lanes from 10 up on 24 KEYS (1510-1699) are not wired and read 0.
+- An `imageset[]` slot whose image is missing shows the first image that loaded; beatoraja hides it.
+
+### Judgment timing on the judge plate
+
+Each judge plate shows how early or late its latest judgment was, in two ways [V]: the FAST / SLOW ops (1242 / 1243 for
+1P, 1262 / 1263 for 2P, 1362 / 1363 for POPN 9 KEY's third plate) and the timing numbers (525, 526 and 527), in whole
+milliseconds, positive when early. beatoraja writes the timing with every judgment, POORs included
+([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L688-L691)), and the ops
+([`BooleanPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/property/BooleanPropertyFactory.java#L234-L248))
+and the numbers
+([`IntegerPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/property/IntegerPropertyFactory.java#L909-L917))
+both read it:
+
+| Latest judgment                  | Op           | Number                                |
+| -------------------------------- | ------------ | ------------------------------------- |
+| PERFECT                          | Neither      | The press against the note            |
+| GREAT, GOOD, BAD                 | FAST or SLOW | The press against the note            |
+| A missed POOR                    | SLOW         | How long ago the note passed, below 0 |
+| An empty POOR                    | FAST or SLOW | The press against the nearest note    |
+| Any of these, less than 1 ms off | Neither      | 0                                     |
+
+- A PERFECT of AUTO PLAY is 0 ms off, as beatoraja's is.
+- Only this display and the [lane value](#lane-judgment-values) use the timing of an empty POOR: Be-Music counts it as
+  neither FAST nor SLOW, and the timing graphs and the automatic judge timing leave it out.
+- `resolveBeatorajaJudgeEffect` gives a judgment's `timing`, and the bridge keeps it for each plate.
+
+Be-Music differs from beatoraja in these points:
+
+- A mine, which beatoraja shows on no plate, leaves the plate's timing as it was.
+- A seek, which beatoraja lacks, clears the ops and sets the numbers to 0.
+- An empty POOR that LR2's judgment charges while a long note is held is timed against the head of the long note, as its
+  [lane value](#lane-judgment-values) is.
+
+### Judgment image on the judge plate
+
+A `judge[]` entry has an image per judgment, in the order PERFECT, GREAT, GOOD, BAD, POOR, MISS. Each plate draws the one
+of its own latest judgment [V]
+([`SkinJudge`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/SkinJudge.java#L98-L113)):
+
+- A missed POOR draws the fifth image (POOR) and an empty POOR the sixth (MISS). A skin without the sixth draws nothing.
+- `expandBeatorajaJudgeDestinations` gates the images on the plate's judgment ops (241-246, 261-266, 361-366). `prop.lua`
+  names only the PERFECT, GREAT and GOOD of POPN 9 KEY's third plate (361-363); its BAD, POOR and MISS are beatoraja's
+  `OPTION_3P_BAD`, `OPTION_3P_POOR` and `OPTION_3P_MISS` (364-366).
+
 ### Behaviour notes
 
 - Ops 230-240 are the 1P gauge's tenth (240 a full gauge) and 1240 is lit while the gauge would clear (above 0 and at
@@ -276,9 +373,41 @@ sequenceDiagram
   displayed score (#430).
 - The rates are beatoraja's `ScoreDataProperty`: 102 / 103 the EX score over the notes judged so far during a play (100 %
   before the first), 115 / 116 over every note; a result reads both over every note. Each is truncated to hundredths.
-- Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The engine gives an empty POOR no offset, so one counts as early (421) and 421 + 422 stays 420.
-- A result reads its max combo as the combo (104) too. 71, 101 and 171, and 75, 105 and 174, are the run's EX score and
-  max combo on a play and a result, and the best record's on the select screen.
+- The judge graphs (`judgegraph[]` types 1 and 2) move a note to its judgment when the judgment takes the note. An empty
+  POOR takes none, so it leaves the graphs as they were, in a play and in the graphs a seek rebuilds. beatoraja's
+  `SkinNoteDistributionGraph` reads each note's state, which `JudgeManager.updateMicro` sets only for a judgment that
+  `JudgeProperty.judgeVanish` marks.
+- Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The engine publishes how far off an empty POOR was with the judgment alone, not in the counts, so all of them count as early (421) and 421 + 422 stays 420.
+- A result reads its max combo as the combo (104) too.
+- On a result, numbers 71, 75 and 76 (and their copies 171, 174 and 177) are the finished run's EX score, max combo and
+  BP, as beatoraja's `createScoreProperty`, `createMaxComboProperty` and `createMissCountProperty` read
+  `AbstractResult.getNewScore()`; on LR2 they are the best record's. The BP is `ScoreData.getMinbp()`: BAD, POOR and
+  empty POOR (beatoraja's MISS), plus the notes a run that ended early never judged (`BMSPlayer.createScoreData`). It is
+  the BP the run's best record keeps, and a course result's also counts the stages the run never reached
+  (`courseRun.missCount`). A play reads its running EX score on 71 and its max combo on 75, and draws nothing on 76. The
+  select screen reads the best record's on all of them.
+- A result compares the run with the player's best record from before it (`BeatorajaResultInput.previousBest`), as
+  `AbstractResult.getOldScore()` does: the record's EX score (150, 170), max combo (173), BP (176) and clear lamp (371,
+  as a number and as an image's `ref`), and the run less the record (152 and 172, 175, 178), which is negative for a
+  worse run. Without a record the EX score and the lamp read 0 (NO PLAY), 152 and 172 the run's whole EX score, and 173,
+  175, 176 and 178 draw nothing; so do they for a record that keeps no max combo or BP. 183 / 184 and the graphs 112 and
+  113 are the record's EX score as a rate of every note, 0 without a record. A course result compares the run
+  with the course's record, and a stage's with its chart's. The player reads the record before the run updates it
+  (`MusicResult` / `CourseResult.updateScoreDatabase`), and a run that keeps no record, such as a replay or AUTO, is
+  compared with the stored one.
+- The same record lights a result's ops: the rank of its EX score over the chart's notes (320 AAA … 327 F, one of them),
+  and whether the run beat or equalled its EX score (330 / 1330), max combo (331 / 1331), BP (332 / 1332) and score rate
+  (335 / 1335), each on its own. 335 and 1335 are beatoraja's `OPTION_UPDATE_SCORERANK` and `OPTION_DRAW_SCORERANK`, but
+  they compare the rates (`getNowRate`, `getBestScoreRate`) and not the letters, so they follow 330 and 1330. beatoraja
+  compares a first play with an empty `ScoreData`, whose EX score and max combo are 0 and whose `minbp` is
+  `Integer.MAX_VALUE`: a first play lights 332 always, 330, 331 and 335 (1330, 1331 and 1335 for a score or a max combo
+  of 0), and 327, the rank of a record of 0. What a record leaves out, as one that keeps a lamp alone does, compares the
+  same way. A chart without notes lights no rank and neither 335 nor 1335.
+- On a play and a result, 72 is the highest EX score (the notes × 2) and 155 / 156 the rate over every note, as 115 / 116.
+  154 is the EX score left to the next rank on 27ths, or to the highest EX score from AAA on
+  (`beatorajaNextRankDistance`), as `ScoreDataProperty.getNextRank`: the rate over every note picks the rank, and the
+  distance is taken over the notes judged so far. beatoraja reckons it in `float`, and Be-Music rounds as it does, so a
+  few distances are 1 more than the exact one.
 - During a play, the 1P rank ops (200-207) and their "now" copies (340-347) rank the EX score over the notes judged so
   far, which is 100 % before the first note, so a play starts on AAA, as beatoraja's `createNowRank` reads
   `ScoreDataProperty.nowrate`; a chart without notes lights none (#430).

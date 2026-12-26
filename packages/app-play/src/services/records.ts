@@ -18,8 +18,8 @@ import {
   type DanRank,
   type RecordPlay,
 } from '@be-music/player-engine/records';
-import type { RulesetId } from '@be-music/player-engine/ruleset';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { isRulesetId, type RulesetId } from '@be-music/player-engine/ruleset';
+import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord, BeMusicDanRank } from '@be-music/player-skin-sdk';
 import {
   BestRecordKeyIndex,
@@ -33,6 +33,7 @@ import {
   storeChartBestRecords,
   unreadScoreProfiles,
 } from '../chart-best-records.ts';
+import { courseBestRecordKey } from '../course-result.ts';
 import { listDanRanks, mergeDanRank, readStoredDanRanks, storeDanRanks } from '../dan-ranks.ts';
 
 export interface RecordsServiceOptions {
@@ -40,6 +41,11 @@ export interface RecordsServiceOptions {
   readonly collection: () => BrowserChartCollection;
   /** The judge ruleset whose records the select screen shows (Options dialog → Judgment windows). */
   readonly judgeRuleset: () => RulesetId;
+}
+
+/** The judge ruleset a result names (`PlayResult.judgeRuleset`), LR2's when it names none, as a replay's. */
+function playedRuleset(judgeRuleset: string | undefined): RulesetId {
+  return isRulesetId(judgeRuleset) ? judgeRuleset : 'lr2';
 }
 
 /** The best records, kept per chart and course and judge ruleset, and the chart-file hashes they are keyed by. */
@@ -147,6 +153,46 @@ export class RecordsService {
   }
 
   /**
+   * The record a play of the chart is compared with when it kept none itself (a replay, an AUTO play, a play at another
+   * tempo): the one stored under the play's judge ruleset, in the slot its options would record it in. A play that kept
+   * a record is compared with the one it replaced, which {@link recordActivePlay} and {@link recordActiveCourseStage}
+   * return.
+   */
+  public peekPlayRecord(
+    chartEntry: LibraryChart,
+    judgeRuleset: string | undefined,
+    replay?: AssistReplay,
+  ): BestRecord | undefined {
+    if (this.chartBestRecords.size === 0) return undefined;
+    const ruleset = playedRuleset(judgeRuleset);
+    const hashes = seededChartFileHashes(chartEntry.chart) ?? this.chartHashCache.get(chartEntry.id);
+    const key = rulesetRecordKey(ruleset, chartBestRecordKey(chartEntry, hashes?.sha256));
+    const slot = replay === undefined ? 'main' : resolveReplayRecordPolicy(replay, ruleset).recordSlot;
+    return this.chartBestRecords.get(this.recordKeys.resolve(slotRecordKey(key, slot)));
+  }
+
+  /**
+   * The record a course run is compared with when it kept none itself, as {@link peekPlayRecord} answers for a play. A
+   * course replay names each stage by both hashes of its chart, where the course that kept the record may name it by its
+   * MD5 alone, so that key is looked up too.
+   */
+  public peekCourseRecord(
+    course: LibraryCourse,
+    judgeRuleset: string | undefined,
+    placement?: 'intended' | 'lr2',
+  ): BestRecord | undefined {
+    if (this.chartBestRecords.size === 0) return undefined;
+    const { definition } = course;
+    const byMD5 = definition.stages.map((stage) => (stage.md5 === undefined ? stage : { ...stage, sha256: undefined }));
+    for (const named of [course, { ...course, definition: { ...definition, stages: byMD5 } }]) {
+      const key = rulesetRecordKey(playedRuleset(judgeRuleset), courseBestRecordKey(named, placement));
+      const record = this.chartBestRecords.get(this.recordKeys.resolve(key));
+      if (record !== undefined) return record;
+    }
+    return undefined;
+  }
+
+  /**
    * Records the running play's result under its chart, when the play counts ({@link playRecordKey}). Returns the record
    * as it was before the play (`previous`, absent for a first play), or `undefined` when the play did not count.
    */
@@ -188,14 +234,22 @@ export class RecordsService {
   /**
    * Folds the running course stage into its chart's record ({@link mergeCourseStageRecord}), when the stage counts: an
    * assisted stage (`RecordPolicy.keepsCourseRecord`) writes nothing, as LR2 saves none (`CheckScoreSaveConditon`).
+   * Returns the chart's record as it was before the stage, or `undefined` when the stage did not count.
    */
-  public recordActiveCourseStage(play: RecordPlay, replay?: AssistReplay): void {
+  public recordActiveCourseStage(
+    play: RecordPlay,
+    replay?: AssistReplay,
+  ): { previous: BestRecord | undefined } | undefined {
     const key = this.activeStageRecordKey;
     this.activeStageRecordKey = undefined;
-    if (key === undefined) return;
-    if (replay !== undefined && !resolveReplayRecordPolicy(replay, recordKeyRuleset(key)).keepsCourseRecord) return;
-    this.chartBestRecords.set(key, mergeCourseStageRecord(this.chartBestRecords.get(key), play));
+    if (key === undefined) return undefined;
+    if (replay !== undefined && !resolveReplayRecordPolicy(replay, recordKeyRuleset(key)).keepsCourseRecord) {
+      return undefined;
+    }
+    const previous = this.chartBestRecords.get(key);
+    this.chartBestRecords.set(key, mergeCourseStageRecord(previous, play));
     storeChartBestRecords(this.chartBestRecords);
+    return { previous };
   }
 
   /**

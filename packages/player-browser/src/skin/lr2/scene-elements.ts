@@ -1,7 +1,7 @@
 /**
- * The elements of an LR2 skin that every scene outside the play draws the same way: images, buttons, numbers, texts, bar
- * graphs and sliders. LR2 draws a scene in the order its skin declares the elements, whatever their kind, so a scene
- * view adds its own elements to {@link listLR2SceneElements} and draws the one list.
+ * The elements of an LR2 skin that every scene outside the play draws the same way: images, buttons, numbers, texts,
+ * bar graphs and sliders. LR2 draws a scene in the order its skin declares the elements, whatever their kind, so a
+ * scene view adds its own elements to {@link listLR2SceneElements} and draws the one list.
  */
 
 import type { LR2ButtonElement, LR2DestinationRect, LR2Skin } from '@be-music/skin-lr2';

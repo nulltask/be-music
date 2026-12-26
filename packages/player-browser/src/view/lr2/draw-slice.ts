@@ -1,9 +1,9 @@
 /**
  * A layer of an LR2 play skin's elements, drawn in the order they are asked for.
  *
- * LR2 draws every element in the order the skin declares it, whatever its kind, while a `ChildPool` keeps its texts over
- * its sprites. A slice therefore splits its layer into segments, each a pool with its bitmap-font texts over it, and
- * goes on to the next segment when an element has to be drawn over what the current one keeps on top.
+ * LR2 draws every element in the order the skin declares it, whatever its kind, while a `ChildPool` keeps its texts
+ * over its sprites. A slice therefore splits its layer into segments, each a pool with its bitmap-font texts over it,
+ * and goes on to the next segment when an element has to be drawn over what the current one keeps on top.
  */
 
 import { Container, type Sprite, type Text } from 'pixi.js';

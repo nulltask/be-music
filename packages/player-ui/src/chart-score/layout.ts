@@ -247,7 +247,8 @@ export function layoutChartScore(
     if (lane === undefined || !Number.isFinite(note.beat)) continue;
     const index = barIndexOf(heads, note.beat);
     const bar = bars[index]!;
-    // A judged FREE ZONE counts once; the scratch notes inside it are drawn but not counted, as the engine scores them.
+    // As the engine scores them: a FREE ZONE of `17` / `27` is drawn only, and a judged zone (KaleidBeat's) counts once
+    // without the scratch notes inside it.
     if (isCountedNote(note)) {
       bar.noteCount += 1;
       noteCount += 1;

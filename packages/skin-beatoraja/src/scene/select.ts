@@ -156,11 +156,11 @@ export interface BeatorajaSelectInput extends BeatorajaScreenNumberInput {
 
 /**
  * The ops the select screen lights for the bar under the cursor, none without one. With a bar: the screen's fixed state
- * (`OFFLINE`, `DISABLE_SAVE_SCORE`, `NO_SAVE_CLEAR`) and `BGA_ON` or `BGA_OFF`, `FOLDERBAR` on a folder bar, the course bar
- * ops on a course bar ({@link resolveBeatorajaCourseBarOps}), and on a chart bar `SONGBAR`, `PLAYABLEBAR`, the chart's
- * ({@link resolveBeatorajaChartOps}) and its clear lamp. A chart or course bar also lights its record's rank ops
- * ({@link resolveBeatorajaSelectRecordOps}) and its replay slot ops ({@link resolveBeatorajaSelectReplayOps}). The play's
- * own ops (`LOADED`, `REPLAY_OFF`) are the play screen's alone.
+ * (`OFFLINE`, `DISABLE_SAVE_SCORE`, `NO_SAVE_CLEAR`) and `BGA_ON` or `BGA_OFF`, `FOLDERBAR` on a folder bar, the course
+ * bar ops on a course bar ({@link resolveBeatorajaCourseBarOps}), and on a chart bar `SONGBAR`, `PLAYABLEBAR`, the
+ * chart's ({@link resolveBeatorajaChartOps}) and its clear lamp. A chart or course bar also lights its record's rank
+ * ops ({@link resolveBeatorajaSelectRecordOps}) and its replay slot ops ({@link resolveBeatorajaSelectReplayOps}). The
+ * play's own ops (`LOADED`, `REPLAY_OFF`) are the play screen's alone.
  */
 export function resolveBeatorajaSelectBarOps(input: BeatorajaSelectInput): number[] {
   const entry = input.focused;

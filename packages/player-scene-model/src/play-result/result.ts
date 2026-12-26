@@ -127,6 +127,11 @@ export interface PlayResultCourseRun {
   /** The best trophy the run earned, by name. */
   trophy?: string;
   /**
+   * The run's BP (`ReplayCourseResult.missCount`): the summed BAD, POOR and empty POOR, plus the notes the run never
+   * judged, those of the stages it never reached included.
+   */
+  missCount?: number;
+  /**
    * Each stage's graphs, in order (an unreached stage left out): beatoraja's course result draws them joined
    * (`joinCourseStageHistories`), LR2's the last one, which the result's own graphs are.
    */

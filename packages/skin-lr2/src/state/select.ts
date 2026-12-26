@@ -249,9 +249,9 @@ export type LR2SelectButtonAction =
 
 /**
  * What an LR2 select button does (`#SRC_BUTTON` `type`): toggle a panel (1-9), step a hi-speed (57 / 58) or the judge
- * timing (74), cycle a play option (10-12, 40-46, 50, 51, 54, 55, 70, 72, 73, 75, 77), set the difficulty filter (91-96), or play, play with AUTOPLAY,
- * show the text file, replay, or open the key config or skin select (15, 16, 17, 19, 13, 14). `undefined` for any other
- * button, the course maker's included (`resolveLR2CourseMakerAction`).
+ * timing (74), cycle a play option (10-12, 40-46, 50, 51, 54, 55, 70, 72, 73, 75, 77), set the difficulty filter
+ * (91-96), or play, play with AUTOPLAY, show the text file, replay, or open the key config or skin select (15, 16, 17,
+ * 19, 13, 14). `undefined` for any other button, the course maker's included (`resolveLR2CourseMakerAction`).
  */
 export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | undefined {
   if (type >= LR2_BUTTON.PANEL1 && type <= LR2_BUTTON.PANEL9) return { kind: 'panel', panel: type };

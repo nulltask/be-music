@@ -1,6 +1,6 @@
 import { BEATORAJA_NUM, BEATORAJA_OP } from '../runtime-ids.ts';
 import type { BeatorajaComparison, BeatorajaScoreInput } from './inputs.ts';
-import { beatorajaScoreRate, RANK_BORDERS_IN_27THS } from './score.ts';
+import { beatorajaNextRankDistance, beatorajaScoreRate, RANK_BORDERS_IN_27THS } from './score.ts';
 
 /** The part of a score the comparison reads. */
 export type BeatorajaComparedScore = Pick<BeatorajaScoreInput, 'exScore' | 'total'>;
@@ -22,21 +22,6 @@ function comparedRate(exScore: number, total: number): { readonly whole: number;
 }
 
 /**
- * The points left to the next rank (number 154, `ScoreDataProperty.nextrank`): from the EX score's rate over every note
- * to the next border (3/27, 6/27 … 24/27), counted in the points of the notes judged so far. Past AAA, the points missed
- * so far.
- */
-function nextRankPoints(score: BeatorajaComparedScore, judged: number): number {
-  const progressMaximum = judged * 2;
-  const rate = score.total > 0 ? Math.fround(score.exScore / (score.total * 2)) : 1;
-  if (score.total <= 0) return progressMaximum - score.exScore;
-  for (let border = 3; border < 27; border += 3) {
-    if (rate < Math.fround(border / 27)) return Math.ceil((border / 27 - rate) * progressMaximum);
-  }
-  return progressMaximum - score.exScore;
-}
-
-/**
  * A play's or a result's number that compares its score with the best record and the target (`IntegerPropertyFactory`,
  * `ScoreDataProperty`); `undefined` for another id. `judged` is the notes judged so far (every note on a result).
  *
@@ -44,7 +29,7 @@ function nextRankPoints(score: BeatorajaComparedScore, judged: number): number {
  *   (152 / 172). A chart without a record reads 0.
  * - The target's EX score (121 / 151 / 271) and its rate (122 / 123, 135 / 136, 157 / 158), and the score against its
  *   pace (108 / 128 / 153). They hide without a target (`TargetProperty.isTargetAvailable`).
- * - The points to the next rank (154).
+ * - The distance to the next rank (154, {@link beatorajaNextRankDistance}).
  */
 export function resolveBeatorajaComparisonNumber(
   id: number,
@@ -86,7 +71,7 @@ export function resolveBeatorajaComparisonNumber(
       return pace !== undefined ? exScore - pace : undefined;
     }
     case BEATORAJA_NUM.DIFF_NEXTRANK:
-      return score !== undefined ? nextRankPoints(score, judged) : 0;
+      return score !== undefined ? beatorajaNextRankDistance(score.exScore, score.total, judged) : 0;
     default:
       return undefined;
   }
@@ -127,10 +112,10 @@ export function resolveBeatorajaScoreRateValue(
 }
 
 /**
- * The ops that compare a play's or a result's score (`BooleanPropertyFactory`): the best record's rank (320 AAA … 327 F;
- * F without a record, as `ScoreDataProperty` rates a missing one 0), whether the score's rate so far is above (335) or
- * at (1335) the record's, and against the target's whole score a win (352), a loss (353) or a draw (354), none of the
- * three without a target.
+ * The ops that compare a play's or a result's score (`BooleanPropertyFactory`): the best record's rank (320 AAA … 327
+ * F; F without a record, as `ScoreDataProperty` rates a missing one 0), whether the score's rate so far is above (335)
+ * or at (1335) the record's, and against the target's whole score a win (352), a loss (353) or a draw (354), none of
+ * the three without a target.
  */
 export function resolveBeatorajaComparisonOps(
   score: BeatorajaComparedScore,

@@ -1,7 +1,7 @@
 /**
  * The graphs of a skin of beatoraja's LR2 dialect (`LR2Skin.beatorajaCharts`): the notes and the tempo over the chart's
- * time, and the timing of the judgments. The renderers of the beatoraja screens draw them, from the same data, where the
- * skin's `#DST_*` rows place them.
+ * time, and the timing of the judgments. The renderers of the beatoraja screens draw them, from the same data, where
+ * the skin's `#DST_*` rows place them.
  *
  * A graph is kept from one frame to the next and painted again only when what it shows changes, while the scene views
  * build their other sprites anew every frame: {@link LR2DialectCharts.release} takes the graphs out before those go.

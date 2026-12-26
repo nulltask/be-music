@@ -61,8 +61,8 @@ const BENCH_PLAY_NUMBERS: sceneAPI.BeatorajaPlayNumberInput = {
   cover: BENCH_COVER,
   chart: BENCH_CHART_FACTS,
   clock: { currentSeconds: 64.5, totalSeconds: 128 },
-  lastJudgeDeltaMs: -7.5,
   plateCombos: [321, 0, 0],
+  plateDeltasMs: [-7.5, 0, 0],
   wallClock: { year: 2026, month: 10, day: 16, hour: 12, minute: 34, second: 56 },
   operatingMs: 3_725_000,
   fps: 120,
@@ -108,6 +108,7 @@ const BENCH_RESULT: sceneAPI.BeatorajaResultInput = {
     judgeTimings: BENCH_TIMINGS,
     course: BENCH_COURSE_VIEW,
   },
+  previousBest: { lamp: 'EASY', exScore: 1200, maxCombo: 500, missCount: 40 },
   gauge: BENCH_GAUGE,
   chartTotal: 300,
   breakdown: BENCH_BREAKDOWN,
@@ -221,6 +222,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
   define('skin-beatoraja.scene.beatorajaScoreRate', {
     run: () => {
       sceneAPI.beatorajaScoreRate(BENCH_SCORE.exScore, 1200);
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaNextRankDistance', {
+    run: () => {
+      sceneAPI.beatorajaNextRankDistance(BENCH_SCORE.exScore, 1200);
     },
   });
   define('skin-beatoraja.scene.beatorajaNotesJudged', {
@@ -436,9 +442,14 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.beatorajaLaneJudgeRef(513);
     },
   });
-  define('skin-beatoraja.scene.beatorajaLaneJudgeImage', {
+  define('skin-beatoraja.scene.initialBeatorajaLaneJudgeValues', {
     run: () => {
-      sceneAPI.beatorajaLaneJudgeImage(1, 120);
+      sceneAPI.initialBeatorajaLaneJudgeValues('14', 2);
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaLaneJudgeValue', {
+    run: () => {
+      sceneAPI.beatorajaLaneJudgeValue({ judge: 'GREAT', deltaMs: -12 });
     },
   });
   define('skin-beatoraja.scene.writeBeatorajaPlayOffset', {

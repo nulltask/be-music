@@ -16,7 +16,7 @@ import {
   type ReplayConditionalBlock,
   type ReplayNote,
 } from './format.ts';
-import { resolveReplayNoteEntry } from './conditional-blocks.ts';
+import { resolveReplayBlockTimes, resolveReplayNoteEntry } from './conditional-blocks.ts';
 
 function makeReplay(): BeMusicReplay {
   return {
@@ -1271,24 +1271,50 @@ test('replay chart: when a branch put a note where it is recorded', () => {
     { timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } },
     { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },
   ];
-  const entry = (note: Partial<ReplayNote>) =>
-    resolveReplayNoteEntry({ channel: '11', ...note }, blocks) as { fromUs: number; awaitedUntilUs?: number };
+  const entry = (note: Partial<ReplayNote>) => resolveReplayNoteEntry({ channel: '11', timeUs: 0, ...note }, blocks);
   expect(entry({})).toBeUndefined();
   expect(entry({ conditional: { block: 0, branch: 1 } })).toBeUndefined();
-  expect(entry({ conditional: { block: 0, branch: 0 } })).toEqual({ fromUs: 2_000_000, awaitedUntilUs: 2_000_000 });
+  // A `#DEFAULT` note was there from the start. At or after its block, the branch taken decides whether it stays.
+  expect(entry({ conditional: { block: 0, branch: 1 }, timeUs: 1_999_999 })).toBeUndefined();
+  expect(entry({ conditional: { block: 0, branch: 1 }, timeUs: 2_000_000 })).toEqual({
+    fromUs: -Infinity,
+    blockUs: 2_000_000,
+  });
+  expect(entry({ conditional: { block: 1, branch: 1 }, timeUs: 5_000_000, movedAtUs: 2_000_000 })).toEqual({
+    fromUs: 2_000_000,
+    blockUs: 4_000_000,
+  });
+  expect(entry({ conditional: { block: 0, branch: 0 } })).toEqual({ fromUs: 2_000_000, blockUs: 2_000_000 });
   // The 2P player reached the block of their own at another time.
   expect(entry({ channel: '21', conditional: { block: 0, branch: 0 } })).toEqual({
     fromUs: 3_000_000,
-    awaitedUntilUs: 3_000_000,
+    blockUs: 3_000_000,
   });
   // A later block moved the note its branch had brought in, or one that belongs to no branch.
   expect(entry({ conditional: { block: 0, branch: 0 }, movedAtUs: 4_000_000 })).toEqual({
     fromUs: 4_000_000,
-    awaitedUntilUs: 2_000_000,
+    blockUs: 2_000_000,
   });
   expect(entry({ conditional: { block: 0, branch: 0, clock: true }, movedAtUs: 4_000_000 })).toEqual({
     fromUs: 4_000_000,
   });
+  // The blocks are taken in the order of the chart, so one stands back until those before it are past.
+  const outOfOrder = [
+    { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },
+    { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
+  ];
+  expect(resolveReplayBlockTimes(outOfOrder, '11')).toEqual([4_000_000, 4_000_000]);
+  expect(resolveReplayBlockTimes(blocks, '21')).toEqual([3_000_000, 4_000_000]);
+  // A nested block closes with the outer one, whose branch it is not in, at once.
+  const closed = [
+    { timeUs: 2_000_000, defaultBranch: 1, branch: 1 },
+    { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
+    { timeUs: 2_000_000, defaultBranch: 1, branch: 2 },
+  ];
+  expect(resolveReplayBlockTimes(closed, '11')).toEqual([2_000_000, 3_000_000, 2_000_000]);
+  expect(
+    resolveReplayNoteEntry({ channel: '11', timeUs: 3_000_000, conditional: { block: 1, branch: 0 } }, outOfOrder),
+  ).toEqual({ fromUs: 4_000_000, blockUs: 4_000_000 });
 });
 
 test('what a press near a block had ahead survives serialization, and bad values are refused', () => {

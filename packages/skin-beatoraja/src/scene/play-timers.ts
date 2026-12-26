@@ -2,6 +2,7 @@ import {
   bombTimerId,
   comboTimerId,
   endOfNoteTimerId,
+  isPerfectJudge,
   judgeOpForKind,
   judgeTimerId,
   keyOffTimerId,
@@ -124,27 +125,34 @@ export function resolveBeatorajaLaneTimers(
 /** A judgment the engine published (`PlayerJudgeComboSignalState`). */
 export interface BeatorajaJudgeInput {
   readonly judge: string;
-  /** The POOR of a press on nothing: beatoraja's MISS. */
-  readonly emptyPoor?: boolean;
   /** The combo after the judgment. */
   readonly combo: number;
   /** The signed offset (ms, > 0 late), when the judgment has a timing. */
   readonly deltaMs?: number;
+  /** The POOR is an empty one, beatoraja's MISS: a press that judged no note. */
+  readonly emptyPoor?: boolean;
+  /** How late (ms, < 0 early) an empty POOR's press is for the nearest note in reach. */
+  readonly emptyPoorDeltaMs?: number;
 }
 
 /** What one judgment changes on a play skin. */
 export interface BeatorajaJudgeEffect {
-  /** The plate's judgment op (`_1p_perfect` …), replacing the plate's previous one; none for a kind the plate lacks. */
+  /**
+   * The plate's judgment op (`_1p_perfect` …), replacing the plate's previous one: MISS's for an empty POOR; none for a
+   * kind that is no judgment.
+   */
   readonly judgeOp?: number;
   /**
-   * Present for a timed judgment: the plate's FAST / SLOW op, replacing its previous one (none for a PERFECT or on
-   * time). An untimed judgment (a mine) leaves the previous one lit.
+   * Present for a timed judgment, a missed POOR (late) and an empty POOR (its press) included: the offset (ms, > 0
+   * late) the plate's timing number (525-527) reads, and the plate's FAST / SLOW op, replacing its previous one (none on
+   * a PERFECT or on time). An untimed PERFECT is AUTO PLAY's, 0 ms off; another untimed judgment (a mine) leaves the
+   * plate's previous timing.
    */
-  readonly timing?: { readonly fastSlowOp?: number };
+  readonly timing?: { readonly deltaMs: number; readonly fastSlowOp?: number };
   readonly timers: BeatorajaTimerChanges;
   /**
-   * The judgment's place in beatoraja's order (0 PERFECT … 5 MISS) for the lane's latest-judgment image (refs 500-519),
-   * when the judgment is of one.
+   * The lane's new value (refs 500-519, {@link beatorajaLaneJudgeValue}); absent when the lane keeps the one it has, or
+   * the judgment is on no lane.
    */
   readonly laneJudge?: number;
 }
@@ -175,14 +183,38 @@ export function beatorajaJudgeIndex(judge: string): number {
   }
 }
 
+/** The offset (ms, > 0 late) a judgment shows on a beatoraja skin: an empty POOR's is its press's. */
+function shownDeltaMs(judge: Omit<BeatorajaJudgeInput, 'combo'>): number | undefined {
+  const deltaMs = judge.emptyPoor === true ? judge.emptyPoorDeltaMs : judge.deltaMs;
+  return deltaMs !== undefined && Number.isFinite(deltaMs) ? deltaMs : undefined;
+}
+
+/** The value of a lane (refs 500-519) from the head of an LN until its tail is judged (`JudgeManager.java` L266, L438). */
+export const BEATORAJA_LANE_HOLD_VALUE = 8;
+
 /**
- * What one judgment changes on a play skin (beatoraja `JudgeManager.notifyJudge`), on the lane it was on (`placement`;
- * absent for one without a lane): the plate's judgment op (`_1p_miss` for an empty POOR) and, when timed, its FAST / SLOW
- * op; the plate's judge and combo timers, on any judgment (of three plates or more, the other plates' combo timers go
- * off); the lane's bomb timer for a judgment up to `options.bombJudge` (the skin's `judgetimer`: 1, a GREAT, by
- * default); on a clean hit the side's gauge sparkle; and once the combo reaches every note (`total`), the side's full-combo timer, once. `options.fullCombo`, the engine's own
- * verdict, decides instead where it gives one: `total` is not the notes played on a chart with `#CONDITIONAL` blocks.
- * `options.bombs: false` (a chart's `774:CRAZY_DARK2`, #931) leaves the bomb timer out.
+ * The value a judgment leaves on its lane (`VALUE_JUDGE_*`, refs 500-519), which picks the lane's key beam and bomb
+ * images: 1 PERFECT; 2 FAST and 3 SLOW GREAT, 4 / 5 GOOD, 6 / 7 BAD, 10 / 11 an empty POOR (beatoraja's MISS). A
+ * judgment on time, or without a timing, counts as SLOW. A missed POOR gives `undefined`: the lane keeps its value
+ * (beatoraja `JudgeManager.updateMicro`, L671-L672).
+ */
+export function beatorajaLaneJudgeValue(judge: Omit<BeatorajaJudgeInput, 'combo'>): number | undefined {
+  const index = judge.emptyPoor === true ? beatorajaJudgeIndex('MISS') : beatorajaJudgeIndex(judge.judge);
+  if (index < 0 || index === beatorajaJudgeIndex('POOR')) return undefined;
+  if (index === 0) return 1;
+  const deltaMs = shownDeltaMs(judge);
+  return index * 2 + (deltaMs !== undefined && deltaMs < 0 ? 0 : 1);
+}
+
+/**
+ * What one judgment changes on a play skin (beatoraja `JudgeManager.updateMicro`), on the lane it was on (`placement`;
+ * absent for one without a lane): the plate's judgment op (`_1p_miss` for an empty POOR) and, when timed, its timing;
+ * the plate's judge and combo timers, on any judgment (of three plates or more, the other plates' combo timers go off);
+ * the lane's bomb timer for a judgment up to `options.bombJudge` (the skin's `judgetimer`: 1, a GREAT, by default); on
+ * a clean hit the side's gauge sparkle; once the combo reaches every note (`total`), the side's full-combo timer, once;
+ * and the lane's value. `options.fullCombo`, the engine's own verdict, decides instead where it gives one: `total` is
+ * not the notes played on a chart with `#CONDITIONAL` blocks. `options.bombs: false` (a chart's `774:CRAZY_DARK2`,
+ * #931) leaves the bomb timer out.
  */
 export function resolveBeatorajaJudgeEffect(
   judge: BeatorajaJudgeInput,
@@ -208,20 +240,27 @@ export function resolveBeatorajaJudgeEffect(
   const fullCombo = options.fullCombo ?? (total > 0 && judge.combo >= total);
   const startOnce = fullCombo ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
   const judgeOp = judgeOpForKind(plate, kind);
-  const deltaMs = judge.deltaMs;
-  const laneJudge = placement?.lane !== undefined ? judgeIndex : -1;
+  const timing = judgeTiming(plate, judge);
+  const laneJudge = placement?.lane !== undefined ? beatorajaLaneJudgeValue(judge) : undefined;
   return {
     ...(judgeOp !== undefined ? { judgeOp } : {}),
-    ...(typeof deltaMs === 'number' && Number.isFinite(deltaMs)
-      ? { timing: withFastSlow(judgeIndex > 0 ? beatorajaFastSlowOp(plate, deltaMs) : undefined) }
-      : {}),
+    ...(timing !== undefined ? { timing } : {}),
     timers: { start, startOnce, stop },
-    ...(laneJudge >= 0 ? { laneJudge } : {}),
+    ...(laneJudge !== undefined ? { laneJudge } : {}),
   };
 }
 
-function withFastSlow(fastSlowOp: number | undefined): { readonly fastSlowOp?: number } {
-  return fastSlowOp !== undefined ? { fastSlowOp } : {};
+/**
+ * The timing a judgment leaves on its plate. A PERFECT lights neither FAST nor SLOW however far off it is, as beatoraja's
+ * `createNowJudge` asks for a judgment past PERFECT (`BooleanPropertyFactory` L234-L248), and AUTO PLAY's is 0 ms off
+ * (`JudgeManager` L256-L280).
+ */
+function judgeTiming(plate: BeatorajaSide, judge: BeatorajaJudgeInput): BeatorajaJudgeEffect['timing'] {
+  const deltaMs = shownDeltaMs(judge);
+  if (isPerfectJudge(judge.judge)) return { deltaMs: deltaMs ?? 0 };
+  if (deltaMs === undefined) return undefined;
+  const fastSlowOp = beatorajaFastSlowOp(plate, deltaMs);
+  return fastSlowOp !== undefined ? { deltaMs, fastSlowOp } : { deltaMs };
 }
 
 /** What a play skin's frame timers read of two engine frames in a row. */

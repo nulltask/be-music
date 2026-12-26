@@ -1,10 +1,10 @@
 /**
  * The elements of an LR2 play skin, drawn for one frame in the order the skin declares them, as LR2 draws them: images
- * (with the scratch turntable and the key-beam and long-note-hold release fades), buttons, judgement lines, numbers, the groove
- * gauge, bar graphs, sliders, texts, and each side's judge plate and combo. The chart's BGA and the notes are drawn by
- * the shared playfield, so the elements go into three layers around them. Here are also the parts the LR2 view gives that
- * playfield (lane rects, note cells, measure lines, BGA rects). The values come from the frame's LR2 state
- * (`resolveLR2PlayState`) and the LR2 timers (`LR2PlayTimers`), which gate each element's destination.
+ * (with the scratch turntable and the key-beam and long-note-hold release fades), buttons, judgement lines, numbers,
+ * the groove gauge, bar graphs, sliders, texts, and each side's judge plate and combo. The chart's BGA and the notes
+ * are drawn by the shared playfield, so the elements go into three layers around them. Here are also the parts the LR2
+ * view gives that playfield (lane rects, note cells, measure lines, BGA rects). The values come from the frame's LR2
+ * state (`resolveLR2PlayState`) and the LR2 timers (`LR2PlayTimers`), which gate each element's destination.
  *
  * The functions read the view through {@link LR2PlayElementsContext}; the LR2 play view passes itself.
  */
@@ -299,8 +299,8 @@ export function resolveLR2MeasureLines(ctx: LR2PlayElementsContext): readonly Pl
 
 /**
  * Every `#DST_BGA` rect whose ops hold this frame. SP skins author op 30 (BGA NORMAL) and op 31 (BGA EXTEND), one at a
- * time; DP skins (`14keys/14_LR0.csv`) author a big op-31 square and two op-30 panels stacked on the right, all drawn. A
- * `#NOBGA` skin shows none.
+ * time; DP skins (`14keys/14_LR0.csv`) author a big op-31 square and two op-30 panels stacked on the right, all drawn.
+ * A `#NOBGA` skin shows none.
  */
 export function collectLR2BGATargets(ctx: LR2PlayElementsContext, out: PlayfieldBGATarget[]): void {
   if (ctx.skin.noBGA) return;
@@ -623,9 +623,9 @@ function drawSlider(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, slider: LR
 }
 
 /**
- * How far one side's plate and combo of judgment `kind` move, with the combo shown, or `undefined` while that side's last
- * judgment is another one. Each side reads its own judgment and combo as of its last hit, so a DP play's sides tick
- * independently.
+ * How far one side's plate and combo of judgment `kind` move, with the combo shown, or `undefined` while that side's
+ * last judgment is another one. Each side reads its own judgment and combo as of its last hit, so a DP play's sides
+ * tick independently.
  */
 function resolveJudgeLayout(
   ctx: LR2PlayElementsContext,

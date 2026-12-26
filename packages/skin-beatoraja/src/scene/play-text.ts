@@ -22,8 +22,8 @@ export interface BeatorajaPlayTextInput {
 }
 
 /**
- * A play skin's text (`text[].ref`): the running course's stage titles (150-159), the player's and the target's names, the
- * chart's song texts and the skin's own; `undefined` for another id.
+ * A play skin's text (`text[].ref`): the running course's stage titles (150-159), the player's and the target's names,
+ * the chart's song texts and the skin's own; `undefined` for another id.
  */
 export function resolveBeatorajaPlayText(id: number, input: BeatorajaPlayTextInput): string | undefined {
   if (input.course !== undefined) {

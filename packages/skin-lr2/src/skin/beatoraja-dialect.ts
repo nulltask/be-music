@@ -94,9 +94,9 @@ const FIRST_EX_GAUGE_KIND = 4;
 
 /**
  * Cuts a gauge's sheet as beatoraja does, or `undefined` for a sheet of less than one frame. The six nodes of a gauge
- * kind are the lit, unlit and last lit part, each above and below the clear border. A sheet for the flickering animation
- * may have cells of its own for the last lit part (six to a frame, or twelve in the `_EX` form); otherwise it looks like
- * any lit one. A gauge without a `parts` column has 50 parts, or 24 on a 9-key skin.
+ * kind are the lit, unlit and last lit part, each above and below the clear border. A sheet for the flickering
+ * animation may have cells of its own for the last lit part (six to a frame, or twelve in the `_EX` form); otherwise it
+ * looks like any lit one. A gauge without a `parts` column has 50 parts, or 24 on a 9-key skin.
  */
 export function resolveBeatorajaGauge(
   entry: Omit<BeatorajaGaugeEntry, 'destinations'>,

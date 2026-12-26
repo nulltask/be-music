@@ -334,8 +334,8 @@ flips the result (`flipResult`), and the course a stage or a run belongs to (`co
 
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score
-  over the course's notes under LR2, the course under its first stage's chart, the stages reached and the trophy
-  (`courseRun`). Its graphs are the history it is given: the last stage's, as LR2 draws a course result, or every
+  over the course's notes under LR2, the course under its first stage's chart, the stages reached, the trophy and the
+  run's BP (`courseRun`). Its graphs are the history it is given: the last stage's, as LR2 draws a course result, or every
   stage's joined (`joinCourseStageHistories`), as beatoraja draws one; `courseRun.stageHistories` keeps every stage's.
 - `resolveResultPresentation` says how a run is shown, as LR2 does: a course run on the course-result skin with the
   course jingles and no quick retry; a NONSTOP run as a single play.

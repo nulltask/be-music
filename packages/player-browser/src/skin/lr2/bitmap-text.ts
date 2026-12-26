@@ -43,9 +43,9 @@ const MISSING_GLYPH_CODE = '?'.charCodeAt(0);
 /**
  * Renders `value` into a Pixi `Container` with an LR2 bitmap font, as LR2 does (OpenLR2 `LRDrawText`): the font's
  * reference size (`#S`) is scaled to the destination's height, a string wider than the destination's width is squeezed
- * to it, and `x` is the string's left edge, centre or right edge by its alignment. A character the font has no image for
- * draws as `?`. A destination without a width or height draws nothing. The container stands at the destination, so the
- * caller can move the text by its position.
+ * to it, and `x` is the string's left edge, centre or right edge by its alignment. A character the font has no image
+ * for draws as `?`. A destination without a width or height draws nothing. The container stands at the destination, so
+ * the caller can move the text by its position.
  */
 export function makeLR2BitmapTextSprite(
   value: string,

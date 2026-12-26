@@ -4,9 +4,9 @@
  *
  * - Input opens after the view's input delay (LR2's `#STARTINPUT`). The result's graphs draw when the skin says
  *   (`ResultViewTiming.graphs`), else from then on for {@link RESULT_GRAPH_DRAW_MS}.
- * - Enter, Space or a click before the graphs have drawn skips them; the next press shows the record update, and the one
- *   after that continues, each once the skin's wait for it is over (`updateDelayMs`, `leaveDelayMs`). A skin without those steps
- *   (`ResultViewTiming.skipsResultSteps`, beatoraja's) continues on the first press.
+ * - Enter, Space or a click before the graphs have drawn skips them; the next press shows the record update, and the
+ *   one after that continues, each once the skin's wait for it is over (`updateDelayMs`, `leaveDelayMs`). A skin
+ *   without those steps (`ResultViewTiming.skipsResultSteps`, beatoraja's) continues on the first press.
  * - Escape continues at any time, or once input is open when the skin holds every key back until then (beatoraja's).
  * - R plays the chart again once input is open, when the run offers a quick retry (`ResultPresentation.quickRetry`) and
  *   the host can retry it.
@@ -34,6 +34,7 @@ import {
   type SystemSound,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { ResultFrame, ResultIntent, ResultViewTiming, SceneLeaving } from '../../view/types.ts';
@@ -79,6 +80,8 @@ export interface ResultSessionOptions {
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, for the frame. */
   readonly playerName?: string;
+  /** The player's best record on the chart (or the course) from before the play; the frame carries it. */
+  readonly previousBest?: BeMusicChartBestRecord;
   /** Which play the result is of; the result's own `run` without one. Decides the jingles and the quick retry. */
   readonly run?: PlayRunKind;
   /** The theme's sounds: the result jingles are read from them. */
@@ -298,6 +301,7 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       ...(this.options.playChart !== undefined ? { playChart: this.options.playChart } : {}),
       ...(this.options.chartFacts !== undefined ? { chartFacts: this.options.chartFacts } : {}),
       ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
+      ...(this.options.previousBest !== undefined ? { previousBest: this.options.previousBest } : {}),
       presentation: this.presentation,
       inputOpenAtMs: this.inputOpenAtMs,
       ...(this.options.timing.graphs !== undefined ? { graphStartAtMs: this.graphStartAtMs } : {}),

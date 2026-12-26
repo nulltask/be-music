@@ -1,8 +1,8 @@
 /**
- * What the beatoraja select view's skin reads of a folder bar: how many of its charts hold each clear lamp and each rank
- * (`DirectoryBar.updateFolderStatus`). The focused folder's are counted the first time a skin asks and kept until what the
- * screen shows changes. The other folders on the list get theirs a few a frame, once per list, as beatoraja's loader
- * thread fills them in after a folder is opened.
+ * What the beatoraja select view's skin reads of a folder bar: how many of its charts hold each clear lamp and each
+ * rank (`DirectoryBar.updateFolderStatus`). The focused folder's are counted the first time a skin asks and kept until
+ * what the screen shows changes. The other folders on the list get theirs a few a frame, once per list, as beatoraja's
+ * loader thread fills them in after a folder is opened.
  */
 
 import { countBeatorajaFolderRanks } from '@be-music/skin-beatoraja/scene';
@@ -107,8 +107,8 @@ export class FolderStatusCache {
   }
 
   /**
-   * The counts of a folder on the list, made once per list and filter. Until this frame or a later one gets to it, those
-   * of the list before, or none.
+   * The counts of a folder on the list, made once per list and filter. Until this frame or a later one gets to it,
+   * those of the list before, or none.
    */
   public readListed(
     folder: LibraryFolder,

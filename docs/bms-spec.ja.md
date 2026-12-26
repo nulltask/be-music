@@ -352,8 +352,8 @@ KaleidBeat は BMS に独自の命令を加え（`.bmc` ファイル）、音を
 - それ以外は 名前を言ってはいけないあのゲーム 系として判定します: 6 / 7 鍵の列 (`18` / `19` / `28` / `29`) があれば `7 KEY SP` / `14 KEY DP`、なければ `5 KEY SP` / `5 KEY DP` です。拡張子にかかわらず使われているレーンで決め、6 / 7 鍵の列がない `.bme` 譜面も beatoraja と同じく `5 KEY SP` / `5 KEY DP` です（Be-Music の判断。[format-compat §5](./format-compat.ja.md#5-be-music-の判断のまとめ) を参照）
 - `.pms` 譜面の 9KEY は標準配列 (`PMS-STD`) / 互換配列 (`PMS-COMPAT`) をチャンネル分布から推定し、`LANE` 表示に反映
 - FREE ZONE (`17` / `27`) は独立レーンを作らずスクラッチレーン (`16` / `26`) 上に描画。`9 KEY` と `24 KEY` / `48 KEY` の keyboard mode では通常レーンとして扱う
-- FREE ZONE のオブジェクトは 1 拍の長さ。ゾーンの終わりから 6/40 拍以内のオブジェクトはゾーンを延ばす
-- FREE ZONE は KaleidBeat のゾーンと同じく 1 つのスクラッチのノートとして判定し、中のスクラッチのノートは数えない（[プレイヤー仕様の FREE ZONE](./player-spec.ja.md#free-zone) を参照）
+- FREE ZONE ノート長は 4 分音符固定
+- FREE ZONE は判定対象外 (`TOTAL` / `EX-SCORE` / `SCORE` に含めない)
 - BGA ビューポート背景は黒を使用（透明領域・BGA 未表示中も黒）
 - 制御構文を含む譜面では、選択された `#RANDOM` パターンを `RANDOM 現在/総数` 形式で表示
 - プレイ中に `Shift+R` で演奏を最初から再開し、`#RANDOM` は再抽選する

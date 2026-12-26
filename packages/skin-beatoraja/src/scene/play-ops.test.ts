@@ -127,6 +127,13 @@ describe('beatorajaFastSlowOp', () => {
     expect(beatorajaFastSlowOp(3, 1)).toBe(BEATORAJA_OP.P3_JUDGE_LATE);
     expect(beatorajaFastSlowOp(1, 0)).toBeUndefined();
   });
+
+  it('compares whole milliseconds, as beatoraja does', () => {
+    expect(beatorajaFastSlowOp(1, -0.9)).toBeUndefined();
+    expect(beatorajaFastSlowOp(1, 0.9)).toBeUndefined();
+    expect(beatorajaFastSlowOp(1, -1)).toBe(BEATORAJA_OP.P1_JUDGE_EARLY);
+    expect(beatorajaFastSlowOp(1, 1)).toBe(BEATORAJA_OP.P1_JUDGE_LATE);
+  });
 });
 
 it.each([

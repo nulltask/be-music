@@ -29,6 +29,8 @@ describe('beatoraja option images on the decide, play and result screens', () =>
   test('shows the lamp of the run and the one before it, both hidden without one', () => {
     expect(resolveBeatorajaOptionRef(370, { lamp: 'HARD' })).toBe(6);
     expect(resolveBeatorajaOptionRef(371, { previousLamp: 'NO_PLAY' })).toBe(0);
+    expect(resolveBeatorajaOptionRef(371, { lamp: 'HARD', previousLamp: 'EASY' })).toBe(4);
+    expect(resolveBeatorajaOptionRef(371, { lamp: 'HARD' })).toBe(-1);
     expect([370, 371].map((ref) => resolveBeatorajaOptionRef(ref, {}))).toEqual([-1, -1]);
   });
 

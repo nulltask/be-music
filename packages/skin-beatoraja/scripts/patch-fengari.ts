@@ -13,15 +13,15 @@ import { luaNumberText } from '../src/elements/convert.ts';
 type Rewrite = readonly [from: RegExp, count: number, to: string];
 
 /**
- * fengari shrinks the Lua stack with `delete` on every call and return, which leaves the array holey and took ~40 % of a
- * Lua skin's frame time (#344). Reads see `undefined` either way.
+ * fengari shrinks the Lua stack with `delete` on every call and return, which leaves the array holey and took ~40 % of
+ * a Lua skin's frame time (#344). Reads see `undefined` either way.
  */
 const STACK: readonly Rewrite[] = [[/delete (t\.stack\[[^\]]*\])/g, 29, '($1=void 0)']];
 
 /**
  * LuaJ's numbers in place of Lua 5.3's. A whole number that fits 32 bits is an integer however it came about (`10 / 2`,
- * `"4" * 2`, `5.0`), so it prints without a fraction and keys a table alike; a sum or a product past 32 bits goes on as a
- * float where 5.3 wraps around; and a library function truncates a fraction where it wants an integer
+ * `"4" * 2`, `5.0`), so it prints without a fraction and keys a table alike; a sum or a product past 32 bits goes on as
+ * a float where 5.3 wraps around; and a library function truncates a fraction where it wants an integer
  * (`string.format("%d", 3.7)`), which 5.3 refuses.
  */
 const NUMBERS: readonly Rewrite[] = [

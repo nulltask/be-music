@@ -127,12 +127,10 @@ export {
 } from './resolved-chart.ts';
 
 export {
-  FREE_ZONE_MERGE_SLACK_BEATS,
   isFreeZoneChannel,
   isCountedNote,
   isHeldLongNote,
   isInvisibleNoteChannel,
-  type JudgedZoneRule,
   type ResolvedChainSound,
   type ResolvedNote,
   type ResolvedNoteKind,

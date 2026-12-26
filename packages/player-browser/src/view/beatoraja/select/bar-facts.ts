@@ -1,6 +1,6 @@
 /**
- * What a bar of the beatoraja select view's list says of its chart, folder or course: its title and what its labels tell
- * (`SongData.getFeature`), the latter worked out once per chart.
+ * What a bar of the beatoraja select view's list says of its chart, folder or course: its title and what its labels
+ * tell (`SongData.getFeature`), the latter worked out once per chart.
  */
 
 import { isLongNoteMode, resolveChartLongNoteMode } from '@be-music/chart-model';

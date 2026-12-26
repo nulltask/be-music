@@ -61,8 +61,8 @@ export interface GraphEntry {
 }
 
 /**
- * A `graph[]` that shows how the focused folder's charts spread over the clear lamps or the ranks: a sprite per band, side
- * by side across the destination, the best on the left.
+ * A `graph[]` that shows how the focused folder's charts spread over the clear lamps or the ranks: a sprite per band,
+ * side by side across the destination, the best on the left.
  */
 export interface DistributionGraphEntry {
   kind: 'distribution-graph';
@@ -169,8 +169,8 @@ export class BeatorajaGraphRenderer {
   }
 
   /**
-   * Build a slider entry — a `Sprite` that translates within its destination box per frame. The base texture is captured
-   * once at build time; its cells step on the element's own timer and cycle.
+   * Build a slider entry — a `Sprite` that translates within its destination box per frame. The base texture is
+   * captured once at build time; its cells step on the element's own timer and cycle.
    */
   buildSliderEntry(
     group: BeatorajaDestinationGroup,

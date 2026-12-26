@@ -78,9 +78,9 @@ export function layoutTimingBands(
 }
 
 /**
- * The lines of a timing visualizer on a destination of `width` x `height` skin pixels, for its latest judgments' offsets
- * (`deltasMs`, the oldest first): each fainter, and with `drawDecay` shorter, the more came after it, and none for a
- * judgment further off than the display reaches.
+ * The lines of a timing visualizer on a destination of `width` x `height` skin pixels, for its latest judgments'
+ * offsets (`deltasMs`, the oldest first): each fainter, and with `drawDecay` shorter, the more came after it, and none
+ * for a judgment further off than the display reaches.
  */
 export function layoutTimingLines(
   deltasMs: readonly number[],

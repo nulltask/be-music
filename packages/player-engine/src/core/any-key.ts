@@ -29,15 +29,6 @@ export function preferAnyKeyCandidate(best: AnyKeyCandidate, candidate: AnyKeyCa
   return candidate.channel < best.channel;
 }
 
-/** The lane an ANY KEY press is routed to: the lane of the best candidate ({@link preferAnyKeyCandidate}), if any. */
-export function selectAnyKeyLane(candidates: Iterable<AnyKeyCandidate>): string | undefined {
-  let best: AnyKeyCandidate | undefined;
-  for (const candidate of candidates) {
-    if (best === undefined || preferAnyKeyCandidate(best, candidate)) best = candidate;
-  }
-  return best?.channel;
-}
-
 /**
  * The keys an input names, for routing: its tokens, or its physical lanes (`#<channel>`) when it was recorded without
  * tokens. A press and the release of the same key name the same keys.

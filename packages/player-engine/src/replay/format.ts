@@ -136,13 +136,10 @@ export interface ReplayNote {
    */
   uncounted?: true;
   /**
-   * On a `freezone` note: a judged FREE ZONE (BM98's `17` / `27` objects or KaleidBeat's `SF`-`SI` objects), from
-   * `timeUs` to `endTimeUs`. It is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`) and
-   * counts as one note.
+   * On a `freezone` note: a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects), from `timeUs` to `endTimeUs`. It is one
+   * judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`) and counts as one note.
    */
   zone?: true;
-  /** On a {@link zone}: `'bm98'` when BM98's `17` / `27` objects placed it; absent for KaleidBeat's `SF`-`SI`. */
-  zoneRule?: 'bm98';
   /**
    * On a `normal` note: an inner note of the judged FREE ZONE that holds its time on its lane (the first by start). A
    * press that hits it counts towards the zone; it is not judged or counted itself.
@@ -340,7 +337,8 @@ export interface ReplayChart {
   /**
    * The notes as the play laid them out, before the `#CONDITIONAL` branches it took moved, replaced or left out any of
    * {@link notes}. Recorded only when they did: a playback finds the lane of each note of a freshly prepared chart here
-   * ({@link resolveReplayArrangedNotes}). Nothing judges them.
+   * ({@link resolveReplayArrangedNotes}). Re-judging reads from them where a press before a block saw a note, but judges
+   * none of them.
    */
   arrangedNotes?: ReplayNote[];
 }
@@ -924,11 +922,6 @@ function parseNote(value: unknown, path: string): ReplayNote {
     )
       throw new ReplayParseError(`${path}.zone: expected true on a timed FREE ZONE note of 17 or 27`);
     note.zone = true;
-  }
-  if (record.zoneRule !== undefined) {
-    if (record.zoneRule !== 'bm98' || note.zone !== true)
-      throw new ReplayParseError(`${path}.zoneRule: expected 'bm98' on a judged FREE ZONE`);
-    note.zoneRule = 'bm98';
   }
   if (record.zoneInner !== undefined) {
     if (record.zoneInner !== true || type !== 'normal')
