@@ -78,17 +78,12 @@ import { resolveLR2ButtonIntents } from './select-buttons.ts';
 import {
   evaluateLR2BarSlot,
   listLR2SelectBarElements,
+  resolveLR2ListRowPitch,
   resolveLR2SelectBars,
   type LR2SelectBar,
   type LR2SelectBarsContext,
   type LR2ShownBar,
 } from './select-bars.ts';
-
-/**
- * The song-list window a pulled list settles by: the geometry of the built-in select list the LR2 select has always
- * used (on the 16:9 stage). The skin's own slots still place the bars.
- */
-const LR2_SELECT_LIST_LAYOUT: BeMusicSelectLayout = { listX: 320, listTop: 60, listBottomInset: 26, rowHeight: 28 };
 
 const log = logger('select');
 
@@ -789,10 +784,10 @@ export class LR2SelectView implements SelectView {
       get beMusicDesignSize(): SelectDesignSize {
         return size();
       },
-      // A list pulled part of a row settles by the built-in skin's list window, as the LR2 select always did; the
-      // skin's slots place the bars.
+      // The list a swipe pulls: the canvas from top to bottom, in the rows of the skin's slots.
       get beMusicSelectLayout(): BeMusicSelectLayout {
-        return LR2_SELECT_LIST_LAYOUT;
+        const rowHeight = resolveLR2ListRowPitch(view.kit.skin.barLayout);
+        return { listX: 0, listTop: 0, listBottomInset: 0, rowHeight };
       },
       get selectedIndex(): number {
         return view.cursor;

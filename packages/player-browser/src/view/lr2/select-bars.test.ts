@@ -11,6 +11,7 @@ import {
   evaluateLR2BarSlot,
   layoutLR2BarDistribution,
   listLR2SelectBarElements,
+  resolveLR2ListRowPitch,
   resolveLR2SelectBars,
   wrapIndex,
   type LR2SelectBarsContext,
@@ -85,6 +86,26 @@ describe('resolveLR2SelectBars', () => {
     const hidden = LAYOUT.slots[3]!.off!;
     const bars = resolve({ evaluate: (element) => (element === hidden ? undefined : element.destination) });
     expect(bars.map((bar) => bar.slot)).toEqual([1, 2]);
+  });
+});
+
+describe('resolveLR2ListRowPitch', () => {
+  const at = (...tops: (number | undefined)[]) => ({
+    center: 1,
+    slots: tops.flatMap((y, index) => (y === undefined ? [] : [{ index, off: placement(0, y) }])),
+  });
+
+  it('is the distance between the rows around the focused one', () => {
+    expect(resolveLR2ListRowPitch(LAYOUT)).toBe(20);
+    expect(resolveLR2ListRowPitch(at(450, 0, 570))).toBe(60);
+    // A list that grows upward.
+    expect(resolveLR2ListRowPitch(at(100, 74, 48))).toBe(26);
+  });
+
+  it('looks at the rows on one side when the other has none, and has a pitch without any', () => {
+    expect(resolveLR2ListRowPitch(at(undefined, 0, 40, 80))).toBe(40);
+    expect(resolveLR2ListRowPitch(at(0))).toBe(30);
+    expect(resolveLR2ListRowPitch(at(0, 0, 0))).toBe(30);
   });
 });
 

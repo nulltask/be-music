@@ -265,7 +265,7 @@ export class SelectPointer {
 
   /** Design pixels a swipe travels per cursor step: the list's row pitch. */
   private resolveTouchScrollPitch(): number {
-    return this.ctx.themeDesignSize ? 30 : this.ctx.beMusicSelectLayout.rowHeight;
+    return this.ctx.beMusicSelectLayout.rowHeight;
   }
 
   readonly handlePointerLeave = (): void => {
