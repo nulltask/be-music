@@ -8,6 +8,7 @@ import {
 } from '../runtime-ids.ts';
 import type { BeatorajaWallClock } from './inputs.ts';
 import {
+  beatorajaNextRankDistance,
   beatorajaNotesJudged,
   beatorajaScoreRate,
   resolveBeatorajaScoreNumber,
@@ -230,7 +231,7 @@ function playLevelNumber(level: number | string | undefined): number {
  * play does not show. Besides the score numbers ({@link resolveBeatorajaScoreNumber}):
  *
  * - the score rate (102 / 103) over the notes judged so far, 100 % before the first (beatoraja's `nowrate`; 115 / 116
- *   are over every note);
+ *   are over every note), and the distance to the next rank (154) over them too;
  * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated from beatoraja's `float`),
  *   the lane cover (of the lane above the LIFT) and the LIFT in per mille (14, 314), both kept while they are off;
  * - the white and green numbers: 312 / 313 at the BPM, `#SCROLL` and `#SPEED` in effect, less the lane cover while it is
@@ -239,10 +240,9 @@ function playLevelNumber(level: number | string | undefined): number {
  * - the BPMs (90-92, and 160 at the playhead, held at an LR2 negative-BPM reversal), `#PLAYLEVEL` (96);
  * - the play, remaining and song time (161-164, 1163 / 1164), loading done (165);
  * - the clock (21-26), the time running (27-29) and the frame rate (20) as given;
- * - the max combo also as number 75, the latest judgment's offset (525) and each judge plate's combo for the judge
- *   popup (the synthetic 20101-20103);
- * - 0 for the best record, play counts, target and rival numbers, the play time and the judge timing and HIDDEN+
- *   readouts, which nothing feeds yet.
+ * - the latest judgment's offset (525) and each judge plate's combo for the judge popup (the synthetic 20101-20103);
+ * - 0 for the BP (76), the best record, play counts, target and rival numbers, the play time and the judge timing and
+ *   HIDDEN+ readouts, which nothing feeds yet.
  */
 export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumberInput): number | undefined {
   const { chart, clock, hiSpeed } = input;
@@ -333,8 +333,10 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case BEATORAJA_NUM.TOTALPLAYTIME_SECOND:
       return 0;
 
-    case BEATORAJA_NUM.BEST_SCORE:
-    case BEATORAJA_NUM.BEST_MAXSCORE:
+    case BEATORAJA_NUM.DIFF_NEXTRANK:
+      return input.score !== undefined
+        ? beatorajaNextRankDistance(input.score.exScore, input.score.total, beatorajaNotesJudged(input.score))
+        : 0;
     case BEATORAJA_NUM.BEST_MISSCOUNT:
     case BEATORAJA_NUM.PLAYCOUNT:
     case BEATORAJA_NUM.CLEARCOUNT:
@@ -355,8 +357,6 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
       const rate = beatorajaScoreRate(input.targetEXScore, input.score.total);
       return id === BEATORAJA_NUM.TARGET_SCORE_RATE ? rate.whole : rate.afterDot;
     }
-    case BEATORAJA_NUM.BEST_MAXCOMBO:
-      return input.maxCombo;
 
     case BEATORAJA_NUM.MAXBPM:
       return Math.round(chart.maxBPM);

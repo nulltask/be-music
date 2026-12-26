@@ -975,8 +975,8 @@ export function isPerfectJudge(kind: string): boolean {
  * - **Time / clock** — `PLAYTIME_*`, `TIMELEFT_*`, `SONGLENGTH_*`, `TIME_*` (wallclock), `CURRENT_FPS`.
  *   Time-based ones come from `frame.currentSeconds` / `frame.totalSeconds`; wallclock from `Date.now()`.
  * - **Chart metadata** — `MAXBPM` / `MINBPM` / `MAINBPM`, `PLAYLEVEL`. Sourced from `chart.metadata`.
- * - **Best-record / DB-backed** — `SCORE` (best, NOT live), `MAXSCORE`, `MAXCOMBO` (best across runs),
- *   `MISSCOUNT`, `PLAYCOUNT`, `CLEARCOUNT`, etc. Return 0 until the score DB layer ships.
+ * - **Score block** — `SCORE`, `MAXSCORE`, `MAXCOMBO`, `MISSCOUNT`: the stored best on music select, the current or
+ *   finished run on a play and a result. `PLAYCOUNT`, `CLEARCOUNT`, etc. are the stored record's.
  * - **IR / rival / folder stats** — Online and per-folder aggregates. Return 0 (no IR / DB layer yet).
  *
  * Codes not represented here resolve to `undefined` and the matching `value[]` renders 0 — same fallback
@@ -1031,13 +1031,14 @@ export const BEATORAJA_NUM = {
   /** prop.lua `operating_time_second = 29`. */
   OPERATING_TIME_SECOND: 29,
 
-  // ─── Score block (71-89): the best record on music select, the finished run on a result ───────
+  // ─── Score block (71-89): the best record on music select, the run on a play and a result ─────
   /**
    * prop.lua `score = 71` (upstream `NUMBER_SCORE`, `createScoreProperty`): the stored best EX score of the focused
-   * chart on music select, and the finished run's EX score on a result (`AbstractResult.getNewScore()`), not a best.
+   * chart on music select, the running EX score during a play, and the finished run's EX score on a result
+   * (`AbstractResult.getNewScore()`), not a best.
    */
   BEST_SCORE: LR2_NUM.BEST_EXSCORE as typeof LR2_NUM.BEST_EXSCORE,
-  /** prop.lua `maxscore = 72`. */
+  /** prop.lua `maxscore = 72` — the highest EX score the chart's notes can give (twice the notes). */
   BEST_MAXSCORE: LR2_NUM.EXSCORE_MAX as typeof LR2_NUM.EXSCORE_MAX,
   /** prop.lua `totalnotes = 74` — total scorable notes (also exposed as live `totalnotes2 = 106`). */
   TOTALNOTES: LR2_NUM.TOTAL_NOTES as typeof LR2_NUM.TOTAL_NOTES,
@@ -1143,6 +1144,12 @@ export const BEATORAJA_NUM = {
   HIGHSCORE: 150,
   /** Upstream `NUMBER_DIFF_HIGHSCORE = 152`: the run's EX score less the record's. */
   DIFF_HIGHSCORE: 152,
+  /** Upstream `NUMBER_DIFF_NEXTRANK = 154`: the EX score still to go to the next rank. */
+  DIFF_NEXTRANK: 154,
+  /** Upstream `NUMBER_SCORE_RATE2 = 155`, the same as 115. */
+  SCORE_RATE2: 155,
+  /** Upstream `NUMBER_SCORE_RATE_AFTERDOT2 = 156`, the same as 116. */
+  SCORE_RATE_AFTERDOT2: 156,
   /** Upstream `NUMBER_HIGHSCORE2 = 170`, the same as 150. */
   HIGHSCORE2: 170,
   /** Upstream `NUMBER_SCORE3 = 171`, the same as 71. */
@@ -1243,6 +1250,11 @@ export const BEATORAJA_NUM = {
   DENSITY_AVERAGE_AFTERDOT: 365,
   /** SkinProperty `NUMBER_CLEAR = 370`: the focused chart's best clear lamp (0 NO PLAY … 10 MAX). */
   CLEAR: 370,
+  /**
+   * SkinProperty `NUMBER_TARGET_CLEAR = 371`, numbered as 370: the clear lamp of the record before the run on a result,
+   * the rival's on music select.
+   */
+  TARGET_CLEAR: 371,
   /**
    * Result-scene timing-statistics block (374-377). GdbG_Skin's result authors
    * `Avg X ms` / `Stdev X ms` text labels backed by these refs. ModernChic surfaces them on

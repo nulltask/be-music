@@ -200,6 +200,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.beatorajaScoreRate(BENCH_SCORE.exScore, 1200);
     },
   });
+  define('skin-beatoraja.scene.beatorajaNextRankDistance', {
+    run: () => {
+      sceneAPI.beatorajaNextRankDistance(BENCH_SCORE.exScore, 1200);
+    },
+  });
   define('skin-beatoraja.scene.beatorajaNotesJudged', {
     run: () => {
       sceneAPI.beatorajaNotesJudged(BENCH_SCORE);
