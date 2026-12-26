@@ -469,7 +469,7 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
         playVariant: '7',
         x: 33,
         w: 194,
-        fixedWidths: skinSdkAPI._____LANE_WIDTHS,
+        fixedWidths: skinSdkAPI.DX_LANE_WIDTHS,
       });
     },
   });
@@ -807,9 +807,9 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.updateMoments(skinSdkAPI.createMomentState(), BENCH_MOMENT_INPUT);
     },
   });
-  define('player-skin-sdk.uses____LaneWidths', {
+  define('player-skin-sdk.usesDXLaneWidths', {
     run: () => {
-      skinSdkAPI.uses____LaneWidths('7');
+      skinSdkAPI.usesDXLaneWidths('7');
     },
   });
   define('player-skin-sdk.validateBeMusicSkin', {

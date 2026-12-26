@@ -15,7 +15,7 @@
  * While the README dialog is open, the keys scroll or close it, on either map.
  */
 
-import { CLEAR_LAMPS, _____RANK_LABELS } from '@be-music/player-engine/ruleset';
+import { CLEAR_LAMPS, DX_RANK_LABELS } from '@be-music/player-engine/ruleset';
 import type { BrowseCommand, PlayOptions, BrowseState } from '@be-music/player-scene-model';
 import type { SessionKeyEvent } from '../session-scene.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionId, type ControlActionMap } from '../controls/control-actions.ts';
@@ -300,7 +300,7 @@ function folderMenu(buttons: readonly ControlButton[], browse?: BrowseState): Se
     if (lamp) filter.lamp = lamp;
     else delete filter.lamp;
   } else if (buttons.includes('1P-key5')) {
-    filter.djLevel = _____RANK_LABELS[filter.djLevel === undefined ? 0 : _____RANK_LABELS.indexOf(filter.djLevel) + 1];
+    filter.djLevel = DX_RANK_LABELS[filter.djLevel === undefined ? 0 : DX_RANK_LABELS.indexOf(filter.djLevel) + 1];
   } else return { type: 'swallow' };
   return { type: 'browse', command: { type: 'folder-filter', filter } };
 }

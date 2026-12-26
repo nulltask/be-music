@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { DanRank } from '@be-music/player-engine/records';
+import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import {
   danRankKey,
   listDanRanks,
@@ -73,6 +74,6 @@ describe('parseDanRanks / serializeDanRanks', () => {
 });
 
 test("reads a dan rank stored under DX Mode's earlier id (ADR 0067)", () => {
-  const stored = serializeDanRanks(new Map<string, DanRank>([['____:7', 'dan-7']]));
+  const stored = serializeDanRanks(new Map<string, DanRank>([[`${LEGACY_DX_RULESET_ID}:7`, 'dan-7']]));
   expect(parseDanRanks(stored)).toEqual(new Map([['dx:7', 'dan-7']]));
 });

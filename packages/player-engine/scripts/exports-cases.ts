@@ -1441,19 +1441,19 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.computeScoreRate({ total: 1000, exScore: 1650 });
     },
   });
-  define('player-engine.ruleset.resolve____RankIndexFromScore', {
+  define('player-engine.ruleset.resolveDXRankIndexFromScore', {
     run: () => {
-      rulesetAPI.resolve____RankIndexFromScore({ total: 1000, exScore: 1650 });
+      rulesetAPI.resolveDXRankIndexFromScore({ total: 1000, exScore: 1650 });
     },
   });
-  define('player-engine.ruleset.resolveNext____Rank', {
+  define('player-engine.ruleset.resolveNextDXRank', {
     run: () => {
-      rulesetAPI.resolveNext____Rank(1650, 1000);
+      rulesetAPI.resolveNextDXRank(1650, 1000);
     },
   });
-  define('player-engine.ruleset.resolve____RankLabel', {
+  define('player-engine.ruleset.resolveDXRankLabel', {
     run: () => {
-      rulesetAPI.resolve____RankLabel(1650, 1000);
+      rulesetAPI.resolveDXRankLabel(1650, 1000);
     },
   });
   define('player-engine.ruleset.resolveLR2MoneyScore', {
@@ -1770,7 +1770,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.renameLegacyRuleset', {
     run: () => {
-      rulesetAPI.renameLegacyRuleset('____:BATTLE');
+      rulesetAPI.renameLegacyRuleset(`${rulesetAPI.LEGACY_DX_RULESET_ID}:BATTLE`);
       rulesetAPI.renameLegacyRuleset('lr2:HARD');
     },
   });

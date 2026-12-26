@@ -2,7 +2,7 @@ import { isSPToDPBattleMode } from '@be-music/player-engine/lanes';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import {
   computeScoreRate,
-  resolve____RankIndexFromScore,
+  resolveDXRankIndexFromScore,
   type GaugeType,
   type ScoreSummary,
 } from '@be-music/player-engine/ruleset';
@@ -237,7 +237,7 @@ export function resolveLR2RankOp(
   score: Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'exScore'>,
   side: PlaySide = '1P',
 ): number | undefined {
-  const rankIndex = resolve____RankIndexFromScore({ total: notesJudged(score), exScore: score.exScore });
+  const rankIndex = resolveDXRankIndexFromScore({ total: notesJudged(score), exScore: score.exScore });
   if (rankIndex === undefined) return undefined;
   return (side === '2P' ? LR2_OP.RANK_2P_AAA : LR2_OP.RANK_1P_AAA) + rankIndex;
 }

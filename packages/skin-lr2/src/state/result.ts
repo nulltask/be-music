@@ -1,4 +1,4 @@
-import { resolveClearLamp, resolve____RankIndexFromScore } from '@be-music/player-engine/ruleset';
+import { resolveClearLamp, resolveDXRankIndexFromScore } from '@be-music/player-engine/ruleset';
 import {
   isAutoPlayResult,
   resolveLibraryChartDifficultyValue,
@@ -64,7 +64,7 @@ function keyConfigOp(keyModeOp: number): number {
  * something.
  */
 function rankIndex(result: PlayResult): number {
-  return resolve____RankIndexFromScore(result.score) ?? 0;
+  return resolveDXRankIndexFromScore(result.score) ?? 0;
 }
 
 function resultOps(input: LR2ResultInput): number[] {

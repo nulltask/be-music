@@ -302,8 +302,8 @@ EX-SCORE is That-Which-Must-Not-Be-Named compatible.
   BISTROVER.
 
 Hosts import score types and helpers from `@be-music/player-engine/ruleset`: `ScoreSummary`, `JudgmentKind`,
-`createEmptyScore`, `computeScoreRate`, the DJ Ranks (`resolve____RankIndexFromScore`, `resolve____RankLabel`,
-`_____RANK_LABELS`), `resolveLR2MoneyScore` and `resolveDisplayedPoor`.
+`createEmptyScore`, `computeScoreRate`, the DJ Ranks (`resolveDXRankIndexFromScore`, `resolveDXRankLabel`,
+`DX_RANK_LABELS`), `resolveLR2MoneyScore` and `resolveDisplayedPoor`.
 
 ### Empty POOR
 

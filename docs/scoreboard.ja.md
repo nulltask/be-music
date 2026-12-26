@@ -35,7 +35,7 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
   します（docs/services.ja.md 2 章）。
 - **マイグレーションはデプロイより先に実行する**ので、どのマイグレーションも動いている旧コードと両立させます
   （追加 → 切り替え → 削除）。D1 にはロールバックがありません。
-- **DX Mode はデータベースでは `____` と書く。** [ADR 0067](./adr/0067-dx-mode-ruleset.ja.md) より前の ID です。ルールセットの列が `dx` に変換します。手書きの SQL には `storedRuleset(id)` を渡します（`src/db/stored-ruleset.ts`）。
+- **データベースの DX Mode は以前の ID のままにする**（`LEGACY_DX_RULESET_ID`、[ADR 0067](./adr/0067-dx-mode-ruleset.ja.md)）。ルールセットの列が `dx` に変換します。手書きの SQL には `storedRuleset(id)` を渡します（`src/db/stored-ruleset.ts`）。
 - **プレビューを本番データに触れさせない。** プレビューの Worker は preview の Scoreboard につなぎ、Scoreboard の Worker 自身のプレビュー URL は無効にします。
 - **secrets**（`BETTER_AUTH_SECRET`、OAuth のクライアントシークレット）は環境ごとに設定します。値は 1Password に置き、リポジトリには `op://` の参照だけを置いて、スクリプトが `cf` で設定します（パッケージの README の「Secrets」）。
 - **構成管理とツール**: `cf` CLI（`cloudflare.config.ts`）を使い、`cf` は Cloudflare Vite プラグイン

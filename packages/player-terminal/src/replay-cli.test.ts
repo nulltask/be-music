@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { BeMusicReplay, ReplayRulesetResult } from '@be-music/player-engine/replay';
+import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import { buildReplayReport, parseReplayCLIArgs } from './replay-cli.ts';
 
 function makeReplay(): BeMusicReplay {
@@ -74,7 +75,7 @@ describe('replay-cli', () => {
   test('parseReplayCLIArgs: --ruleset=all restores every simulator', () => {
     expect(parseReplayCLIArgs(['--ruleset=all']).rulesets).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
     // DX Mode's earlier id (ADR 0067).
-    expect(parseReplayCLIArgs(['--ruleset=____']).rulesets).toEqual(['dx']);
+    expect(parseReplayCLIArgs([`--ruleset=${LEGACY_DX_RULESET_ID}`]).rulesets).toEqual(['dx']);
   });
 
   test('parseReplayCLIArgs: rejects unknown rulesets, algorithms, and options', () => {

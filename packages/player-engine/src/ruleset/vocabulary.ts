@@ -19,6 +19,7 @@ export { resolveGaugeShiftLadder } from './gauge-shift.ts';
 export { resolveGaugeClearPercent } from './gauge-clear.ts';
 export {
   isRulesetId,
+  LEGACY_DX_RULESET_ID,
   renameLegacyRuleset,
   RULESET_IDS,
   type BeatorajaGaugeCategory,
@@ -33,13 +34,13 @@ export { resolvePlugoutScore } from './plugout.ts';
 export {
   computeScoreRate,
   createEmptyScore,
-  _____RANK_LABELS,
+  DX_RANK_LABELS,
   resolveDisplayedPoor,
-  resolve____RankIndexFromScore,
-  resolveNext____Rank,
-  resolve____RankLabel,
+  resolveDXRankIndexFromScore,
+  resolveNextDXRank,
+  resolveDXRankLabel,
   resolveLR2MoneyScore,
-  type ____RankLabel,
+  type DXRankLabel,
   type JudgmentKind,
   type ScoreSummary,
 } from './score.ts';
