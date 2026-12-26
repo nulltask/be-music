@@ -48,4 +48,11 @@ describe('contextReturnPath', () => {
       expect(contextReturnPath(other)).toBe('/');
     }
   });
+
+  test('reads the path as the browser that follows it does', () => {
+    // The parser drops tabs and line breaks, takes a backslash for a slash and resolves dot segments.
+    for (const other of ['/\t/other.example', '/\n/other.example', '/\t\\other.example', '/.//other.example', '//']) {
+      expect(contextReturnPath(other)).toBe('/');
+    }
+  });
 });

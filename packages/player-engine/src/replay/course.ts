@@ -38,6 +38,7 @@ import {
   parseResults,
   ReplayParseError,
 } from './parse.ts';
+import { resolveCourseCarry } from './course-carry.ts';
 import { resolveResultPlayedNoteCount } from './played-note-count.ts';
 import { courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
@@ -387,11 +388,7 @@ export function simulateCourseReplay(
     if (previous === undefined) {
       delete course.carryIn;
     } else {
-      course.carryIn = {
-        gauge: previous.gauge.final,
-        combo: previous.course?.combo ?? 0,
-        maxCombo: previous.course?.maxCombo ?? previous.maxCombo,
-      };
+      course.carryIn = resolveCourseCarry(previous);
     }
     const stageLog: BeMusicReplay = { ...entry.replay, play: { ...entry.replay.play, course } };
     previous = givenUpResult(stageLog, simulateReplay(stageLog, options));

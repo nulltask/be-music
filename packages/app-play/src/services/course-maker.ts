@@ -9,7 +9,7 @@ import { LR2_COURSE_MAKER_MAX_STAGES } from '@be-music/player-engine/course';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { CourseMakerPanel } from '../course-maker-panel.ts';
 import { playerText } from '../player-copy.ts';
-import { loadMadeCourses, saveMadeCourses } from '../course-maker-store.ts';
+import { MadeCourseStore, mergeMadeCourses, type MadeCourses } from '../course-maker-store.ts';
 
 const dropLog = logger('drop');
 
@@ -31,6 +31,9 @@ export class CourseMakerService {
   public readonly maker: CourseMaker;
   /** The course-maker card and the "My courses" manager, mounted by {@link start}. */
   public panel: CourseMakerPanel | undefined;
+  private readonly store = new MadeCourseStore();
+  /** The load and the saves so far: each waits for the one before, and starts from what it left. */
+  private stored: Promise<unknown> = Promise.resolve();
   private readonly collection: CourseMakerServiceOptions['collection'];
   private readonly refreshMadeCourses: CourseMakerServiceOptions['refreshMadeCourses'];
   private readonly selectView: CourseMakerServiceOptions['selectView'];
@@ -50,10 +53,35 @@ export class CourseMakerService {
   /** Mounts the course-maker card and restores the courses kept in IndexedDB, relisting them once they are read. */
   public start(): void {
     this.panel = new CourseMakerPanel(this.maker, { onStatus: (text) => this.setStatus(text) });
-    void loadMadeCourses().then(async (made) => {
-      this.maker.restore(made);
-      if (made.courses.length > 0 && this.collection().charts.length > 0) await this.refreshMadeCourses();
+    const before = this.made();
+    void this.inTurn(async () => {
+      const saved = await this.store.load();
+      this.takeSaved(before, saved);
+      if (saved.courses.length > 0 && this.collection().charts.length > 0) await this.refreshMadeCourses();
     });
+  }
+
+  /** What the course maker holds now of what is kept across reloads. */
+  private made(): MadeCourses {
+    return {
+      courses: [...this.maker.courses],
+      defaultConnection: this.maker.defaultConnection,
+      randomMixSettings: this.maker.randomMixSettings,
+      randomMixConditions: this.maker.randomMixConditions,
+      randomMixes: [...this.maker.randomMixes],
+    };
+  }
+
+  /** Gives the course maker the courses as they are saved, on top of what it held as `before` and changed since. */
+  private takeSaved(before: MadeCourses, saved: MadeCourses): void {
+    this.maker.restore(mergeMadeCourses(before, this.made(), saved));
+    this.panel?.update();
+  }
+
+  private inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const turn = this.stored.then(task);
+    this.stored = turn.catch(() => {});
+    return turn;
   }
 
   /**
@@ -67,19 +95,21 @@ export class CourseMakerService {
       this.selectView()?.setLibrary(this.collection());
       return;
     }
+    let relists = change === 'courses';
     try {
-      await saveMadeCourses({
-        courses: [...this.maker.courses],
-        defaultConnection: this.maker.defaultConnection,
-        randomMixSettings: this.maker.randomMixSettings,
-        randomMixConditions: this.maker.randomMixConditions,
-        randomMixes: [...this.maker.randomMixes],
+      await this.inTurn(async () => {
+        const made = this.made();
+        const saved = await this.store.save(made);
+        if (saved === made) return;
+        // Another tab saved its courses too: they are listed here from now on.
+        this.takeSaved(made, saved);
+        relists = true;
       });
     } catch (error) {
       this.setStatus(playerText().course.unsaved);
       dropLog.warn('course save failed', error);
     }
-    if (change === 'courses') await this.refreshMadeCourses();
+    if (relists) await this.refreshMadeCourses();
     else this.selectView()?.setLibrary(this.collection());
   }
 

@@ -166,12 +166,15 @@ async function unseal(env: OIDCEnv, token: string) {
     })
   ).payload;
 }
-/** Only local paths can be used as the post-login destination. */
+/**
+ * Only local paths can be used as the post-login destination. The answer is the parsed path, whose dot segments are
+ * resolved, so it is checked for a leading `//` again.
+ */
 export function returnPath(value: string | null): string {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || /\p{Cc}|\s/u.test(value))
     return '/';
   const target = new URL(value, 'https://return.invalid');
-  if (target.origin !== 'https://return.invalid') return '/';
+  if (target.origin !== 'https://return.invalid' || target.pathname.startsWith('//')) return '/';
   return target.pathname + target.search + target.hash;
 }
 /**

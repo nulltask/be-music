@@ -1013,6 +1013,9 @@ export class PlayApp {
       if (document.visibilityState === 'hidden') keepSelectPosition();
     });
 
+    // A play in another tab: the records, dan ranks and totals shown here are its as well.
+    window.addEventListener('storage', () => this.records.takeOtherTabs());
+
     // The Options dialog's file pickers, and files dragged onto the page.
     this.dropTarget.wire();
 

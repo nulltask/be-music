@@ -11,7 +11,8 @@ import {
 } from '@be-music/player-engine/records';
 import type { PlayResult } from '@be-music/player-scene-model';
 
-const STORAGE_KEY = 'be-music.player-totals';
+/** `localStorage` key of the totals. */
+export const PLAYER_TOTALS_STORAGE_KEY = 'be-music.player-totals';
 /**
  * The stored totals' revision. `0` while the shape is still being defined: it may change incompatibly without the number
  * moving. Any other stamp is unreadable, and so is an absent store: both read as nothing played yet.
@@ -58,22 +59,6 @@ export function parsePlayerTotals(raw: string | null | undefined): PlayerTotals 
 /** Serializes totals as `{ version: 0, totals }`. */
 export function serializePlayerTotals(totals: PlayerTotals): string {
   return JSON.stringify({ version: STORAGE_VERSION, totals });
-}
-
-export function readStoredPlayerTotals(): PlayerTotals {
-  try {
-    return parsePlayerTotals(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return EMPTY_PLAYER_TOTALS;
-  }
-}
-
-export function storePlayerTotals(totals: PlayerTotals): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, serializePlayerTotals(totals));
-  } catch {
-    // Private windows / blocked or full storage: the totals still hold for this session.
-  }
 }
 
 /** How a play counts in the totals: as a play, or as a stage of a course, which counts as one play when it ends. */

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, ne, type SQL } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
@@ -116,13 +116,27 @@ export async function loadRanking(
   return infos === undefined ? { entries, players } : { entries, players, infos };
 }
 
-/** Competition rank of a best EX score: one more than the number of players strictly above it. */
-export async function rankOfExScore(db: Database, filter: RankingFilter, exScore: number): Promise<number> {
+/**
+ * Competition rank of a best EX score: one more than the number of players strictly above it. `playerId` names the
+ * player the score is of, who is never above themselves, even when a better play of theirs was stored since.
+ */
+export async function rankOfExScore(
+  db: Database,
+  filter: RankingFilter,
+  exScore: number,
+  playerId?: string,
+): Promise<number> {
   const [{ above }] = await db
     .select({ above: count() })
     .from(bestScore)
     .innerJoin(user, eq(user.id, bestScore.userId))
-    .where(and(...filterConditions(db, filter), gt(bestScore.bestEx, exScore)));
+    .where(
+      and(
+        ...filterConditions(db, filter),
+        gt(bestScore.bestEx, exScore),
+        playerId === undefined ? undefined : ne(bestScore.userId, playerId),
+      ),
+    );
   return (above ?? 0) + 1;
 }
 

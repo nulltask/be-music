@@ -2,6 +2,7 @@ import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { stitchNonstopCourse } from '../course/nonstop/compose.ts';
+import type { PlayerOptions } from '../core/engine-types.ts';
 import { manualPlay } from '../index.ts';
 import { checkCourseReplayEligibility } from './course-eligibility.ts';
 import { createCourseReplay, parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from './course.ts';
@@ -49,7 +50,7 @@ function presses(chart: ReturnType<typeof stitch>['chart'], miss: (index: number
   return events.sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
 }
 
-async function playStitched(miss: (index: number) => boolean = () => false) {
+async function playStitched(miss: (index: number) => boolean = () => false, options: PlayerOptions = {}) {
   const stitched = stitch();
   let replay: BeMusicReplay | undefined;
   await manualPlay(stitched.chart, {
@@ -59,6 +60,7 @@ async function playStitched(miss: (index: number) => boolean = () => false) {
     audio: false,
     tui: false,
     replayInputs: presses(stitched.chart, miss),
+    ...options,
     course: { kind: 'nonstop' },
     recordReplay: {},
     onReplayRecorded: (recorded) => {
@@ -106,6 +108,17 @@ describe('NONSTOP replays', () => {
     });
     // A cut-out stage replays on its own.
     expect(simulateReplay(second!, { ruleset: 'lr2' }).judge.pgreat).toBe(4);
+  });
+
+  test('hands a cut-out stage every gauge of the auto-shift ladder', async () => {
+    const { stitched, replay } = await playStitched((index) => index === 1, { gaugeAutoShift: 'BEST_CLEAR' });
+    const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes);
+    const stages = resolveNonstopReplayStages(stitched.map);
+    const [, second] = splitNonstopReplay({ replay, stages, noteStages }, [], { ruleset: 'lr2' });
+    const { gauges } = second!.play.course!.carryIn!;
+    expect(Object.keys(gauges!)).toEqual(['COURSE-EASY', 'COURSE', 'COURSE-HARD', 'COURSE-DEATH']);
+    // The missed note cost each gauge its own damage, and no gauge took another's value.
+    expect(new Set(Object.values(gauges!)).size).toBeGreaterThan(1);
   });
 
   test('times both ends of a long note a branch moved from its own stage', async () => {

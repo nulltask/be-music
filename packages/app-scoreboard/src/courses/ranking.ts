@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ne, sql, type SQL } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from '../avatars.ts';
 import type { Database } from '../db/client.ts';
@@ -120,13 +120,24 @@ export async function loadCourseRanking(
   return { entries, players };
 }
 
-/** Competition rank of a best EX score on a course: one more than the number of players strictly above it. */
-export async function rankOfCourseExScore(db: Database, filter: CourseRankingFilter, exScore: number): Promise<number> {
+/** Competition rank of a best EX score on a course, as `rankOfExScore` counts it on a chart. */
+export async function rankOfCourseExScore(
+  db: Database,
+  filter: CourseRankingFilter,
+  exScore: number,
+  playerId?: string,
+): Promise<number> {
   const [{ above }] = await db
     .select({ above: count() })
     .from(courseBestScore)
     .innerJoin(user, eq(user.id, courseBestScore.userId))
-    .where(and(...courseFilterConditions(filter), gt(courseBestScore.bestEx, exScore)));
+    .where(
+      and(
+        ...courseFilterConditions(filter),
+        gt(courseBestScore.bestEx, exScore),
+        playerId === undefined ? undefined : ne(courseBestScore.userId, playerId),
+      ),
+    );
   return (above ?? 0) + 1;
 }
 

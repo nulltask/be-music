@@ -3,7 +3,15 @@ import { resolveChart, type RandomDraw } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopConnection } from '../course/definition.ts';
 import type { NonstopStitchMap } from '../course/nonstop/compose.ts';
-import type { BeMusicReplay, ReplayChart, ReplayInputEvent, ReplayJudgeRank, ReplayNote } from './format.ts';
+import { resolveCourseCarry } from './course-carry.ts';
+import type {
+  BeMusicReplay,
+  ReplayChart,
+  ReplayCourseCarry,
+  ReplayInputEvent,
+  ReplayJudgeRank,
+  ReplayNote,
+} from './format.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 
 /**
@@ -156,8 +164,7 @@ export function splitNonstopReplay(
     const course = { ...(replay.play.course ?? { kind: 'nonstop' as const }), rate: stage.rate };
     delete course.carryIn;
     if (index > 0) {
-      const before = carryAt(replay, stage.windowStartUs, options);
-      course.carryIn = before;
+      course.carryIn = carryAt(replay, stage.windowStartUs, options);
     }
     const facts = stageCharts[index] ?? {};
     const stageLog: BeMusicReplay = {
@@ -279,21 +286,16 @@ function findNearestInputNote(notes: readonly IndexedReplayNote[], timeUs: numbe
     : after.note;
 }
 
-/** The gauge and combo a stitched play had reached at `timeUs`: the play simulated up to that point. */
+/** The gauges and combo a stitched play had reached at `timeUs`: the play simulated up to that point. */
 function carryAt(
   replay: BeMusicReplay,
   timeUs: number,
   options: Omit<SimulateReplayOptions, 'course'>,
-): { gauge: number; combo: number; maxCombo: number } {
+): ReplayCourseCarry {
   const upTo: BeMusicReplay = {
     ...replay,
     inputs: replay.inputs.filter((input) => input.timeUs < timeUs),
     play: { ...replay.play, aborted: true, abortedAtUs: timeUs },
   };
-  const result = simulateReplay(upTo, options);
-  return {
-    gauge: result.gauge.final,
-    combo: result.course?.combo ?? 0,
-    maxCombo: result.course?.maxCombo ?? result.maxCombo,
-  };
+  return resolveCourseCarry(simulateReplay(upTo, options));
 }

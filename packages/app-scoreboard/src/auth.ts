@@ -80,12 +80,15 @@ export async function syncIdentity(env: Env, identity: Identity): Promise<string
     const account = await db.query.user.findFirst({ where: eq(user.id, guest.userId) });
     if (account?.isAnonymous !== true) continue;
     await reassignScores(db, guest.userId, mapped.userId);
-    // Keep the mapping as a tombstone: an old guest token must never recreate the same account.
-    await db
-      .update(oidcIdentity)
-      .set({ userId: mapped.userId })
-      .where(and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, subject)));
-    await db.delete(user).where(eq(user.id, guest.userId));
+    // Keep the mapping as a tombstone: an old guest token must never recreate the same account. The guest goes in the
+    // same transaction, as a mapping moved on its own would keep the next request from finishing the merge.
+    await db.batch([
+      db
+        .update(oidcIdentity)
+        .set({ userId: mapped.userId })
+        .where(and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, subject))),
+      db.delete(user).where(eq(user.id, guest.userId)),
+    ]);
   }
   await syncAccountProfile(env, identity.sub, mapped.userId);
   return mapped.userId;

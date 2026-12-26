@@ -16,6 +16,7 @@ import {
   mergeCourseStageRecord,
   resolveLR2ClearOptions,
   resolveReplayRecordPolicy,
+  EMPTY_PLAYER_TOTALS,
   type AssistReplay,
   type BestRecord,
   type DanRank,
@@ -30,25 +31,28 @@ import { isAutoPlayResult, type LibraryChart, type LibraryCourse, type PlayResul
 import type { BeMusicChartBestRecord, BeMusicDanRank } from '@be-music/player-skin-sdk';
 import {
   BestRecordKeyIndex,
-  readStoredChartBestRecords,
+  CHART_BEST_RECORDS_STORAGE_KEY,
+  parseChartBestRecords,
   recordKeyRuleset,
+  serializeChartBestRecords,
   slotRecordKey,
   rulesetRecords,
   chartBestRecordKey,
   chartSourceKey,
   rulesetRecordKey,
-  storeChartBestRecords,
   unreadScoreProfiles,
 } from '../chart-best-records.ts';
 import { courseBestRecordKey } from '../course-result.ts';
 import {
   addResultToTotals,
-  readStoredPlayerTotals,
-  storePlayerTotals,
+  parsePlayerTotals,
+  PLAYER_TOTALS_STORAGE_KEY,
+  serializePlayerTotals,
   type TotaledPlayKind,
   type TotaledPlayResult,
 } from '../player-totals.ts';
-import { listDanRanks, mergeDanRank, readStoredDanRanks, storeDanRanks } from '../dan-ranks.ts';
+import { DAN_RANKS_STORAGE_KEY, listDanRanks, mergeDanRank, parseDanRanks, serializeDanRanks } from '../dan-ranks.ts';
+import { SharedStore } from '../shared-store.ts';
 
 export interface RecordsServiceOptions {
   /** The library the charts are hashed from: the sources their files are in. */
@@ -69,20 +73,67 @@ function playedRuleset(judgeRuleset: string | undefined): RulesetId {
   return isRulesetId(judgeRuleset) ? judgeRuleset : 'lr2';
 }
 
+/** The storage of the records, the dan ranks and the totals, which every open tab writes ({@link SharedStore}). */
+const pageStorage = () => window.localStorage;
+
+/**
+ * Makes `entries` the stored ones of `text`, in the same map. A text that holds none and does not read as an empty store
+ * (`empty`) is another revision's, which leaves the entries as they are.
+ */
+function takeStoredEntries<T>(
+  entries: Map<string, T>,
+  text: string | null,
+  parse: (text: string | null) => Map<string, T>,
+  empty: string,
+): void {
+  const stored = parse(text);
+  if (stored.size === 0 && text !== null && text !== empty) return;
+  entries.clear();
+  for (const [key, entry] of stored) entries.set(key, entry);
+}
+
 /** The best records, kept per chart and course and judge ruleset, and the chart-file hashes they are keyed by. */
 export class RecordsService {
   /** Best record per chart ({@link chartBestRecordKey}), persisted in `localStorage` and shown to Be-Music select skins. */
-  public readonly chartBestRecords: Map<string, BestRecord> = readStoredChartBestRecords();
+  public readonly chartBestRecords = new Map<string, BestRecord>();
   /** Finds the records of charts and courses that are not read yet. */
   private readonly recordKeys = new BestRecordKeyIndex(this.chartBestRecords);
+  private readonly recordStore = new SharedStore({
+    key: CHART_BEST_RECORDS_STORAGE_KEY,
+    storage: pageStorage,
+    read: (text) => {
+      takeStoredEntries(this.chartBestRecords, text, parseChartBestRecords, serializeChartBestRecords(new Map()));
+      this.recordKeys.reset();
+    },
+    write: () => serializeChartBestRecords(this.chartBestRecords),
+  });
   /** The highest dan cleared per judge ruleset and key mode (`danRankKey`), persisted in `localStorage`. */
-  public readonly danRanks: Map<string, DanRank> = readStoredDanRanks();
-  /** What the player has played on this device over every chart and ruleset, persisted in `localStorage`. */
-  private totals: PlayerTotals = readStoredPlayerTotals();
-  /** The results counted into the totals, so that one shown on a second screen counts once. */
-  private readonly totaled = new WeakSet<object>();
+  public readonly danRanks = new Map<string, DanRank>();
   /** {@link currentDanRanks}'s answer, kept until a rank changes or the judge ruleset does. */
   private danRankList: { ruleset: RulesetId; list: readonly BeMusicDanRank[] } | undefined;
+  private readonly danRankStore = new SharedStore({
+    key: DAN_RANKS_STORAGE_KEY,
+    storage: pageStorage,
+    read: (text) => {
+      takeStoredEntries(this.danRanks, text, parseDanRanks, serializeDanRanks(new Map()));
+      this.danRankList = undefined;
+    },
+    write: () => serializeDanRanks(this.danRanks),
+  });
+  /** What the player has played on this device over every chart and ruleset, persisted in `localStorage`. */
+  private totals: PlayerTotals = EMPTY_PLAYER_TOTALS;
+  private readonly totalsStore = new SharedStore({
+    key: PLAYER_TOTALS_STORAGE_KEY,
+    storage: pageStorage,
+    read: (text) => {
+      const stored = parsePlayerTotals(text);
+      // A text that cannot be read (another revision's) leaves the totals as they are.
+      if (stored !== EMPTY_PLAYER_TOTALS || text === null) this.totals = stored;
+    },
+    write: () => serializePlayerTotals(this.totals),
+  });
+  /** The results counted into the totals, so that one shown on a second screen counts once. */
+  private readonly totaled = new WeakSet<object>();
   /**
    * Record key of the play in flight when it counts towards the chart's best record, latched at song start. `undefined`
    * for autoplay and replay plays, which never touch the records.
@@ -105,6 +156,20 @@ export class RecordsService {
     this.collection = options.collection;
     this.judgeRuleset = options.judgeRuleset;
     this.now = options.now ?? Date.now;
+  }
+
+  /** Takes over the records, dan ranks and totals another tab kept: call it when that tab's writes are announced. */
+  public takeOtherTabs(): void {
+    this.recordStore.refresh();
+    this.danRankStore.refresh();
+    this.totalsStore.refresh();
+  }
+
+  /** Makes a change to the records as every tab keeps them, and stores them. */
+  private changeRecords<T>(change: () => T): T {
+    const changed = this.recordStore.change(change);
+    this.recordStore.save();
+    return changed;
   }
 
   /**
@@ -276,15 +341,16 @@ export class RecordsService {
     const policy = replay === undefined ? undefined : resolveReplayRecordPolicy(replay, recordKeyRuleset(key));
     if (policy !== undefined && !policy.keepsRecord) return undefined;
     const slotKey = slotRecordKey(key, policy?.recordSlot ?? 'main');
-    const previous = this.chartBestRecords.get(slotKey);
     // A separate lamp's play says which lamp it is by its slot, not by its options (LR2's ops 143-145).
     const kept =
       policy?.recordSlot === undefined || policy.recordSlot === 'main'
         ? this.dated(play, replay, policy)
         : this.dated(play);
-    this.chartBestRecords.set(slotKey, mergeBestRecord(previous, kept, policy));
-    storeChartBestRecords(this.chartBestRecords);
-    return { previous };
+    return this.changeRecords(() => {
+      const previous = this.chartBestRecords.get(slotKey);
+      this.chartBestRecords.set(slotKey, mergeBestRecord(previous, kept, policy));
+      return { previous };
+    });
   }
 
   /** The player's totals as they stand now. */
@@ -307,17 +373,22 @@ export class RecordsService {
     if (replay !== undefined && !resolveReplayRecordPolicy(replay, playedRuleset(result.judgeRuleset)).keepsRecord)
       return;
     this.totaled.add(result);
-    this.keepTotals(addResultToTotals(this.totals, result, kind));
+    const { score, judgedPoor, judgments, cleared, playSeconds, secondPlayer } = result;
+    const played = { score, judgedPoor, judgments, cleared, playSeconds, secondPlayer };
+    this.changeTotals((totals) => addResultToTotals(totals, played, kind));
   }
 
   /** Counts a course run that ended as one play; its stages counted their judgments and time as they were played. */
   public countCourseRun(cleared: boolean): void {
-    this.keepTotals(addPlayToTotals(this.totals, { cleared }));
+    this.changeTotals((totals) => addPlayToTotals(totals, { cleared }));
   }
 
-  private keepTotals(totals: PlayerTotals): void {
-    this.totals = totals;
-    storePlayerTotals(totals);
+  /** Adds to the totals as every tab keeps them, and stores them. */
+  private changeTotals(add: (totals: PlayerTotals) => PlayerTotals): void {
+    this.totalsStore.change(() => {
+      this.totals = add(this.totals);
+    });
+    this.totalsStore.save();
   }
 
   /** `play` with its date, and with the options it cleared with when its replay is there. */
@@ -344,10 +415,12 @@ export class RecordsService {
     if (replay !== undefined && !resolveReplayRecordPolicy(replay, recordKeyRuleset(key)).keepsCourseRecord) {
       return undefined;
     }
-    const previous = this.chartBestRecords.get(key);
-    this.chartBestRecords.set(key, mergeCourseStageRecord(previous, this.dated(play, replay)));
-    storeChartBestRecords(this.chartBestRecords);
-    return { previous };
+    const kept = this.dated(play, replay);
+    return this.changeRecords(() => {
+      const previous = this.chartBestRecords.get(key);
+      this.chartBestRecords.set(key, mergeCourseStageRecord(previous, kept));
+      return { previous };
+    });
   }
 
   /**
@@ -359,16 +432,19 @@ export class RecordsService {
     update: { key: string; play: RecordPlay } | undefined,
   ): { previous: BestRecord | undefined } | undefined {
     if (update === undefined) return undefined;
-    const stored = this.recordKeys.resolve(update.key);
-    const previous = this.chartBestRecords.get(stored);
-    const moves = unreadScoreProfiles(stored) > unreadScoreProfiles(update.key);
-    if (moves) {
-      this.chartBestRecords.delete(stored);
-      this.recordKeys.reset();
-    }
-    this.chartBestRecords.set(moves ? update.key : stored, mergeBestRecord(previous, this.dated(update.play)));
-    storeChartBestRecords(this.chartBestRecords);
-    return { previous };
+    const { key } = update;
+    const kept = this.dated(update.play);
+    return this.changeRecords(() => {
+      const stored = this.recordKeys.resolve(key);
+      const previous = this.chartBestRecords.get(stored);
+      const moves = unreadScoreProfiles(stored) > unreadScoreProfiles(key);
+      if (moves) {
+        this.chartBestRecords.delete(stored);
+        this.recordKeys.reset();
+      }
+      this.chartBestRecords.set(moves ? key : stored, mergeBestRecord(previous, kept));
+      return { previous };
+    });
   }
 
   /**
@@ -379,9 +455,9 @@ export class RecordsService {
     update: { key: string; rank: DanRank } | undefined,
   ): { previous: DanRank | undefined } | undefined {
     if (update === undefined) return undefined;
-    const kept = mergeDanRank(this.danRanks, update);
+    const kept = this.danRankStore.change(() => mergeDanRank(this.danRanks, update));
     this.danRankList = undefined;
-    storeDanRanks(this.danRanks);
+    this.danRankStore.save();
     return kept;
   }
 

@@ -592,8 +592,10 @@ export async function changePackageVisibility(
       { from: row.visibility, to: visibility },
       'changes() > 0',
     ),
+    // The draft's generation advances, so an edit form opened before the change cannot save its old visibility back.
     DB.prepare(
-      `update package_drafts set metadata_json = json_set(metadata_json, '$.visibility', ?2) where package_id = ?1`,
+      `update package_drafts set generation = generation + 1,
+         metadata_json = json_set(metadata_json, '$.visibility', ?2) where package_id = ?1`,
     ).bind(packageId, visibility),
   ]);
   return packageView(c, (await loadPackageRow(c, packageId))!);

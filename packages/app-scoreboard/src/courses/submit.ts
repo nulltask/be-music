@@ -45,7 +45,7 @@ import {
 } from '../scores/submit.ts';
 import { mergeBestScores } from '../scoring/best.ts';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
-import { loadCourseBestScores, toCourseBestScoreRow } from './bests.ts';
+import { mergedCourseBestColumns, selectCourseBestScores, toCourseBestScoreRow, toCourseBestScores } from './bests.ts';
 import { courseTrophyRank, mergeCourseTrophy, toCourseStageFigures } from './figures.ts';
 import { countCoursePlayers, rankOfCourseExScore } from './ranking.ts';
 import { checkNonstopStageCharts, checkUnreachedStageCharts, type StageChartInput } from './stage-charts.ts';
@@ -190,8 +190,7 @@ export async function submitCourseScore(
   const now = deps.now();
   const courseScoreId = deps.newId();
   const replayKey = `course-replays/${courseScoreId}.bmcourse.json.gz`;
-  const [currentBests] = await Promise.all([
-    unranked === undefined ? loadCourseBestScores(db, input.userId, courseFingerprint, assisted) : new Map(),
+  await Promise.all([
     gzipText(input.courseLogText).then((compressed) =>
       blobs.put(replayKey, compressed, {
         httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
@@ -200,12 +199,7 @@ export async function submitCourseScore(
     ...uniqueRegistrations(playedCharts).map((played) => putChartDocument(blobs, played)),
   ]);
 
-  const figures = mergeCourseFigures(simulated, currentBests, {
-    courseScoreId,
-    now,
-    trophies: courseLog.course.trophies,
-    playedRuleset,
-  });
+  const figures = courseFigures(simulated, { courseScoreId, now, trophies: courseLog.course.trophies });
   // A result with an outcome moves no course best and takes no place in a ranking.
   const ranked = figures.filter(({ outcome }) => outcome === undefined);
 
@@ -228,19 +222,26 @@ export async function submitCourseScore(
     figures,
     ranked,
   });
-  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+  // As for a single play, the bests read first are the very ones the batch's upserts merge the run into.
+  const [bestsBefore] = await db.batch([
+    selectCourseBestScores(db, input.userId, courseFingerprint, assisted),
+    ...statements,
+  ]);
+  const currentBests = new Map(bestsBefore.map((row) => [row.ruleset, toCourseBestScores(row)]));
 
   const results = await Promise.all(
-    figures.map(async ({ ruleset, result, outcome, lamp, update, trophy }): Promise<CourseRulesetOutcome> => {
+    figures.map(async ({ ruleset, result, outcome, lamp, play, trophy }): Promise<CourseRulesetOutcome> => {
       if (unranked !== undefined || outcome !== undefined) {
         return {
           ...unrankedCourseOutcome({ ...result, ruleset, rulesetRevision: result.ruleset, clearLamp: lamp }),
           ...outcomeOf(outcome),
         };
       }
+      const current = currentBests.get(ruleset);
+      const update = mergeBestScores(current, play);
       const filter = { courseFingerprint, ruleset, assisted, includeAnonymous: true, playedHereOnly: false };
       const [rank, players] = await Promise.all([
-        rankOfCourseExScore(db, filter, update.next.bestEx),
+        rankOfCourseExScore(db, filter, update.next.bestEx, input.userId),
         countCoursePlayers(db, filter),
       ]);
       return {
@@ -255,7 +256,7 @@ export async function submitCourseScore(
         trophy: result.trophy ?? null,
         rank,
         players,
-        improved: { ...update.improved, trophy: trophy.improved },
+        improved: { ...update.improved, trophy: mergeCourseTrophy(current?.trophy, trophy).improved },
       };
     }),
   );
@@ -327,41 +328,32 @@ function simulateCourseRun(courseLog: BeMusicCourseReplay): {
   return { simulated, notSimulated };
 }
 
-/** Each simulated ruleset's figures, merged into the player's current bests and trophy on the course. */
-function mergeCourseFigures(
+/** Each simulated ruleset's figures, with the play and the trophy the player's bests on the course are merged with. */
+function courseFigures(
   simulated: ReturnType<typeof simulateCourseRun>['simulated'],
-  currentBests: Awaited<ReturnType<typeof loadCourseBestScores>>,
-  run: {
-    courseScoreId: string;
-    now: number;
-    trophies: BeMusicCourseReplay['course']['trophies'];
-    playedRuleset: PlayedRulesetId;
-  },
+  run: { courseScoreId: string; now: number; trophies: BeMusicCourseReplay['course']['trophies'] },
 ) {
-  const { courseScoreId, now, playedRuleset } = run;
+  const { courseScoreId, now } = run;
   return [...simulated].map(([ruleset, { result, outcome }]) => {
     const lamp = clearLampRank(result.lamp);
-    const current = currentBests.get(ruleset);
-    const update = mergeBestScores(current, {
+    const play = {
       scoreId: courseScoreId,
       playedAt: now,
       exScore: result.exScore,
       lamp,
       missCount: result.missCount,
-    });
-    const trophyRank = courseTrophyRank(run.trophies, result.trophy);
-    const trophy = mergeCourseTrophy(current?.trophy, {
+    };
+    const trophy = {
       scoreId: courseScoreId,
       trophy: result.trophy ?? null,
-      rank: trophyRank,
-    });
-    const playedHere = (current?.playedHere ?? false) || playedRuleset === ruleset;
-    return { ruleset, result, outcome, lamp, update, trophyRank, trophy, playedHere };
+      rank: courseTrophyRank(run.trophies, result.trophy),
+    };
+    return { ruleset, result, outcome, lamp, play, trophy };
   });
 }
 
-/** The figures of one ruleset's result, as {@link mergeCourseFigures} gives them. */
-type CourseFigures = ReturnType<typeof mergeCourseFigures>[number];
+/** The figures of one ruleset's result, as {@link courseFigures} gives them. */
+type CourseFigures = ReturnType<typeof courseFigures>[number];
 
 /**
  * The D1 statements that store an accepted run, in batch order: the played stages' charts, the course, the run, its
@@ -441,7 +433,7 @@ async function courseRunStatements(
       createdAt: new Date(now),
       updatedAt: new Date(now),
     }),
-    ...figures.map(({ ruleset, result, outcome, lamp, trophyRank }) =>
+    ...figures.map(({ ruleset, result, outcome, lamp, trophy }) =>
       db.insert(courseScoreResult).values({
         courseScoreId,
         ruleset,
@@ -452,8 +444,8 @@ async function courseRunStatements(
         missCount: result.missCount,
         maxCombo: result.maxCombo,
         stagesPlayed: result.stagesPlayed,
-        trophy: result.trophy ?? null,
-        trophyRank,
+        trophy: trophy.trophy,
+        trophyRank: trophy.rank,
         stages: result.stages.map(toCourseStageFigures),
         gaugeType: result.gauge.type,
         gaugeFinal: result.gauge.final,
@@ -461,18 +453,19 @@ async function courseRunStatements(
         outcome: outcome ?? null,
       }),
     ),
-    // An unranked run moves no course best.
-    ...(unranked !== undefined ? [] : ranked).map(({ ruleset, update, trophy, playedHere }) => {
-      const row = toCourseBestScoreRow(
-        { userId: input.userId, courseFingerprint, ruleset, assisted },
-        update.next,
-        trophy.next,
-        playedHere,
-        now,
-      );
-      return db
+    // An unranked run moves no course best. The row holds this run alone; a stored best is merged with it.
+    ...(unranked !== undefined ? [] : ranked).map(({ ruleset, play, trophy }) =>
+      db
         .insert(courseBestScore)
-        .values(row)
+        .values(
+          toCourseBestScoreRow(
+            { userId: input.userId, courseFingerprint, ruleset, assisted },
+            mergeBestScores(undefined, play).next,
+            mergeCourseTrophy(undefined, trophy).next,
+            playedRuleset === ruleset,
+            now,
+          ),
+        )
         .onConflictDoUpdate({
           target: [
             courseBestScore.userId,
@@ -480,9 +473,9 @@ async function courseRunStatements(
             courseBestScore.ruleset,
             courseBestScore.assisted,
           ],
-          set: row,
-        });
-    }),
+          set: mergedCourseBestColumns(play.lamp),
+        }),
+    ),
   ];
   return statements;
 }

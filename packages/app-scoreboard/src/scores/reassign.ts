@@ -3,13 +3,14 @@ import { refreshPlayedChartListings } from '../charts.ts';
 import type { Database } from '../db/client.ts';
 import { score } from '../db/schema.ts';
 import { reassignCourseScores } from '../courses/bests.ts';
-import { rebuildBestScores } from './bests.ts';
+import { bestScoreRebuildStatements } from './bests.ts';
 
 /**
  * Moves every play (and every course run) of one account to another, rebuilds the receiver's personal bests on the affected charts and lists
  * the charts the receiver now counts towards. Used when a guest is merged into another account (docs/scoreboard.md
  * section 3); the guest account's own best rows go with the account when Better Auth deletes
- * it.
+ * it. Plays move in the transaction that rebuilds the bests, so a run that fails partway leaves the guest every play
+ * whose bests are not rebuilt, and the next run finishes the merge.
  */
 export async function reassignScores(db: Database, fromUserId: string, toUserId: string): Promise<void> {
   // The guest will be deleted. Preserve outstanding reports even when the destination already reported
@@ -22,13 +23,18 @@ export async function reassignScores(db: Database, fromUserId: string, toUserId:
     where score_report.resolved_at is not null and excluded.resolved_at is null`)
     .bind(toUserId, fromUserId)
     .run();
-  const moved = await db
-    .update(score)
-    .set({ userId: toUserId })
-    .where(eq(score.userId, fromUserId))
-    .returning({ chartFingerprint: score.chartFingerprint });
-  const charts = [...new Set(moved.map((row) => row.chartFingerprint))];
-  await rebuildBestScores(db, toUserId, charts, Date.now());
+  const charts = (
+    await db
+      .selectDistinct({ chartFingerprint: score.chartFingerprint })
+      .from(score)
+      .where(eq(score.userId, fromUserId))
+  ).map((row) => row.chartFingerprint);
+  if (charts.length > 0) {
+    await db.batch([
+      db.update(score).set({ userId: toUserId }).where(eq(score.userId, fromUserId)),
+      ...(await bestScoreRebuildStatements(db, toUserId, [toUserId, fromUserId], charts, Date.now())),
+    ]);
+  }
   await refreshPlayedChartListings(db, toUserId);
   await reassignCourseScores(db, fromUserId, toUserId);
 }
