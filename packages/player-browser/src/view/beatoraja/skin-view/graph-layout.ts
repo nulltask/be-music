@@ -190,7 +190,8 @@ export function layoutBPMGraph(
       rects.push({ x, y: height - rise - lineWidth, width: end - x, height: lineWidth, color: colorOf(bpm) });
     }
   }
-  return rects;
+  // A tempo may change after the chart's end, past the graph.
+  return clipGraphRects(rects, width);
 }
 
 /** A gauge over a play: from `progress` (0..1) on it holds `value` (0..1). */

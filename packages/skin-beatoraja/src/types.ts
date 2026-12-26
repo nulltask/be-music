@@ -189,6 +189,54 @@ export function normalizeBeatorajaSkinCustomOffsets(
   return [...out, ...PLAY_SKIN_OFFSETS.filter(({ id }) => !declared.has(id))];
 }
 
+/**
+ * One of a skin's `number[]` (beatoraja 0.9): a whole number the player picks between two limits, which a script reads
+ * as `skin_config.number[name]`.
+ */
+export interface BeatorajaSkinCustomNumber {
+  name: string;
+  min: number;
+  max: number;
+  /** The value until the player picks one, within the limits. */
+  def: number;
+  /** Optional category id — see {@link BeatorajaSkinProperty.category}. */
+  category?: string;
+}
+
+/**
+ * A skin's `number[]`. A field left out is 0, limits written the wrong way round are swapped, and the default is kept
+ * within them (`SkinHeader.CustomNumber`).
+ */
+export function normalizeBeatorajaSkinCustomNumbers(input: unknown): BeatorajaSkinCustomNumber[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const out: BeatorajaSkinCustomNumber[] = [];
+  for (const entry of input) {
+    if (entry === null || typeof entry !== 'object') continue;
+    const obj = entry as Readonly<Record<string, unknown>>;
+    if (typeof obj.name !== 'string' || obj.name.length === 0) continue;
+    const min = Math.min(intField(obj.min), intField(obj.max));
+    const max = Math.max(intField(obj.min), intField(obj.max));
+    const number: BeatorajaSkinCustomNumber = { name: obj.name, min, max, def: 0 };
+    number.def = clampBeatorajaSkinCustomNumber(number, intField(obj.def));
+    if (typeof obj.category === 'string') number.category = obj.category;
+    out.push(number);
+  }
+  return out;
+}
+
+/** The player's value of a custom number within its limits, or its default without one. */
+export function clampBeatorajaSkinCustomNumber(
+  number: Pick<BeatorajaSkinCustomNumber, 'min' | 'max' | 'def'>,
+  value: number | undefined,
+): number {
+  if (value === undefined || !Number.isFinite(value)) return number.def;
+  return Math.max(number.min, Math.min(number.max, Math.trunc(value)));
+}
+
+function intField(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : 0;
+}
+
 function boolField(value: unknown): boolean {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
@@ -215,6 +263,8 @@ export type BeatorajaSkinFontId = number | string;
 export interface BeatorajaSkinFontEntry {
   id: BeatorajaSkinFontId;
   path: string;
+  type?: number;
+  fallback?: ReadonlyArray<unknown>;
 }
 
 /**
@@ -249,6 +299,8 @@ export interface BeatorajaSkinHeader {
   filepath?: BeatorajaSkinFilepath[];
   /** Custom offset schema exposed by the skin. Runtime note-offset belongs to `BeatorajaSkinConfig.offset`. */
   offset?: BeatorajaSkinCustomOffset[];
+  /** Numbers the player picks (beatoraja 0.9), kept in `BeatorajaSkinConfig.customNumber`. */
+  number?: BeatorajaSkinCustomNumber[];
   /**
    * Optional category groups for the property / filepath UI — see
    * {@link BeatorajaSkinCategoryGroup}. Reference-theme skins omit this and the host renders a
@@ -374,6 +426,8 @@ export interface BeatorajaSkinConfig {
    * default zero record via the table's `__index` metatable.
    */
   customOffset?: Readonly<Record<string, Readonly<Partial<BeatorajaSkinOffsetAxes>>>>;
+  /** Map of `number[].name` → the player's number, which a script reads as `skin_config.number[name]`. */
+  customNumber?: Readonly<Record<string, number>>;
   /** Map of `property[].name` → chosen `op` integer. */
   option?: Readonly<Record<string, number>>;
   /** Map of `filepath[].name` → chosen relative path. */
@@ -427,4 +481,9 @@ export function buildDefaultSkinConfigOptions(header: Pick<BeatorajaSkinHeader, 
     if (op !== undefined) out[property.name] = op;
   }
   return out;
+}
+
+/** The `customNumber` map a skin starts with: the default of each of its `number[]`. */
+export function buildDefaultSkinConfigNumbers(header: Pick<BeatorajaSkinHeader, 'number'>): Record<string, number> {
+  return Object.fromEntries((header.number ?? []).map(({ name, def }) => [name, def]));
 }

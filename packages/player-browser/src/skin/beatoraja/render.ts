@@ -17,6 +17,7 @@ import { clamp } from '@be-music/shared-utils/core';
 import { Texture, type BLEND_MODES } from 'pixi.js';
 import {
   applyBeatorajaOffsetAlpha,
+  beatorajaOffsetShift,
   combineBeatorajaOffsets,
   evaluateBeatorajaLuaBoolean,
   evaluateBeatorajaLuaNumber,
@@ -24,6 +25,8 @@ import {
   sampleBeatorajaDestination,
   ZERO_BEATORAJA_OFFSET,
   type BeatorajaDestinationGroup,
+  type BeatorajaDestinationKeyframe,
+  type BeatorajaLuaInput,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
@@ -62,6 +65,8 @@ export interface BeatorajaSpriteProps {
   angle: number;
   /** PixiJS `BlendMode` string, derived from beatoraja's numeric blend code. */
   blendMode: BeatorajaPixiBlendMode;
+  /** The rect of the canvas the element shows in, in Pixi space; the whole canvas without one. */
+  clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | undefined;
 }
 
 /**
@@ -132,6 +137,8 @@ export interface BeatorajaRenderContext {
    * the live cursor coords every frame.
    */
   mousePosition?: { x: number; y: number };
+  /** The keyboard and the pointer in this frame, for the skin's Lua; without it they read untouched. */
+  input?: BeatorajaLuaInput;
 }
 
 /**
@@ -168,13 +175,87 @@ function collectOffsetIdsOnce(group: BeatorajaDestinationGroup): ReadonlyArray<n
   return [...group.offsets, group.offset];
 }
 
+/** Where a destination stands this frame, y up, with the sizes signed as beatoraja keeps them. */
+interface BeatorajaRegion {
+  readonly keyframe: BeatorajaDestinationKeyframe;
+  readonly offsetIds: ReadonlyArray<number> | undefined;
+  /** The sum of its offsets. */
+  readonly offset: Readonly<BeatorajaSkinOffsetValue>;
+  /** How far its offsets, and the word it belongs to, move its corner. */
+  readonly shift: { readonly x: number; readonly y: number };
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
 /**
- * Compute the sprite props for a destination group at the current frame. Returns the hidden state when:
+ * A destination's region at the current frame (`SkinObject.prepare`), or none while it hides:
  *
- * - the group's `op` codes don't pass against `activeOps`, or
- * - the parent `if` codes don't pass, or
- * - the group's timer hasn't started (and `timer > 0`), or
- * - the destination's keyframe sample returned `undefined` (animation past the end with `loop = -1`).
+ * - its `op` codes and functions, `draw` or its parent `if` codes don't pass, or
+ * - its timer hasn't started, or
+ * - its animation is over (`loop = -1`) or yet to begin, or
+ * - the pointer is outside its `mouseRect`, or
+ * - the judge word it belongs to hides ({@link BeatorajaDestinationGroup.parent}).
+ */
+function resolveRegion(
+  group: BeatorajaDestinationGroup,
+  context: BeatorajaRenderContext,
+  canvasHeight: number,
+): BeatorajaRegion | undefined {
+  if (!isElementVisible(group.ifCodes, context.activeOps)) return undefined;
+  if (group.draw !== undefined) {
+    const visible =
+      typeof group.draw === 'number'
+        ? context.activeOps.has(group.draw)
+        : evaluateBeatorajaLuaBoolean(group.draw, context.lua);
+    if (!visible) return undefined;
+  }
+  if (!isElementVisible(group.op, context.activeOps)) return undefined;
+  if (group.opFunctions?.some((op) => !evaluateBeatorajaLuaBoolean(op, context.lua))) return undefined;
+  const parent = group.parent === undefined ? undefined : resolveRegion(group.parent, context, canvasHeight);
+  if (group.parent !== undefined && parent === undefined) return undefined;
+
+  const timerStart =
+    group.timerFunction !== undefined
+      ? timerStartFromLuaFunction(group.timerFunction, context)
+      : group.timer === 0
+        ? 0
+        : context.getTimerStart(group.timer);
+  if (timerStart === undefined) return undefined;
+
+  const elapsed = context.nowMs - timerStart;
+  if (elapsed < 0) return undefined;
+
+  const keyframe = sampleBeatorajaDestination(group, elapsed);
+  if (keyframe === undefined) return undefined;
+
+  // The offsets come from the plural `offsets[]` and the singular `offset`, which beatoraja's
+  // `JSONSkinLoader.setDestination` appends to it: `"offset":3` is `"offsets":[3]`.
+  const offsetIds = collectOffsetIds(group);
+  const offset =
+    offsetIds !== undefined && context.resolveOffset !== undefined
+      ? combineBeatorajaOffsets(offsetIds, context.resolveOffset)
+      : ZERO_BEATORAJA_OFFSET;
+  const own = beatorajaOffsetShift(group, offset);
+  const shift = parent === undefined ? own : { x: own.x + parent.x, y: own.y + parent.y };
+  const x = keyframe.x + shift.x;
+  const y = keyframe.y + shift.y;
+  const w = keyframe.w + offset.w;
+  const h = keyframe.h + offset.h;
+  if (group.mouseRect !== undefined && context.mousePosition !== undefined) {
+    // `SkinObject.prepare` hides the element while the pointer is outside the rect, which starts at the region's corner.
+    const mouseX = context.mousePosition.x - Math.min(x, x + w);
+    const mouseY = canvasHeight - context.mousePosition.y - Math.min(y, y + h);
+    const rect = group.mouseRect;
+    if (mouseX < rect.x || mouseX > rect.x + rect.w || mouseY < rect.y || mouseY > rect.y + rect.h) return undefined;
+  }
+  return { keyframe, offsetIds, offset, shift, x, y, w, h };
+}
+
+/**
+ * Compute the sprite props for a destination group at the current frame: hidden while {@link resolveRegion} has no
+ * region for it, and while its alpha is 0.
  *
  * `canvasHeight` is the skin's authored canvas height — needed to flip beatoraja's libGDX Y-UP
  * dst coordinates (origin at canvas bottom-left) into Pixi Y-DOWN (origin at canvas top-left).
@@ -190,171 +271,39 @@ export function destinationToSpriteProps(
   out?: BeatorajaSpriteProps,
   keepsEmpty = false,
 ): BeatorajaSpriteProps {
-  if (!isElementVisible(group.ifCodes, context.activeOps)) return HIDDEN_PROPS;
-  if (group.draw !== undefined) {
-    const visible =
-      typeof group.draw === 'number'
-        ? context.activeOps.has(group.draw)
-        : evaluateBeatorajaLuaBoolean(group.draw, context.lua);
-    if (!visible) return HIDDEN_PROPS;
-  }
-  if (!isElementVisible(group.op, context.activeOps)) return HIDDEN_PROPS;
+  const region = resolveRegion(group, context, canvasHeight);
+  if (region === undefined) return HIDDEN_PROPS;
+  const { keyframe, offsetIds, offset } = region;
 
-  const timerStart =
-    group.timerFunction !== undefined
-      ? timerStartFromLuaFunction(group.timerFunction, context)
-      : group.timer === 0
-        ? 0
-        : context.getTimerStart(group.timer);
-  if (timerStart === undefined) return HIDDEN_PROPS;
-
-  const elapsed = context.nowMs - timerStart;
-  if (elapsed < 0) return HIDDEN_PROPS;
-
-  const keyframe = sampleBeatorajaDestination(group, elapsed);
-  if (keyframe === undefined) return HIDDEN_PROPS;
-
-  // Apply the destination's user-adjustable offset shifts on top of the sampled keyframe. Two
-  // sources contribute, both reading the same `OFFSET_*` table:
-  //   1. `offsets[]` (plural) — explicit list authored by the skin
-  //   2. `offset` (singular) — convenience alias beatoraja's `JSONSkinLoader.setDestination`
-  //      simply appends onto the array before calling `setOffsetID(int[])`. So `"offset":3` is
-  //      semantically identical to `"offsets":[3]`.
-  // Reference theme `play24.json` uses `"offset":3` (= `OFFSET_LIFT`) on every lane-chrome
-  // element so the lift slider shifts them as a group. Until this fix the singular form was
-  // parsed but never applied — lifts and other singular-offset shifts silently no-op'd.
-  // `0` is the no-offset sentinel and is filtered out before resolving so it doesn't trip a
-  // bogus lookup against an unrelated id.
-  const combinedOffsetIds = collectOffsetIds(group);
-  const offset =
-    combinedOffsetIds !== undefined && context.resolveOffset !== undefined
-      ? combineBeatorajaOffsets(combinedOffsetIds, context.resolveOffset)
-      : ZERO_BEATORAJA_OFFSET;
-  // Per-step alpha math — mirrors `SkinObject.prepareColor` (`SkinObject.java:391-401, 424-430`):
-  //
-  //     for (off in offsets) {
-  //         color.a += off.a / 255;
-  //         color.a = clamp(color.a, 0, 1);
-  //     }
-  //
-  // The clamp runs AFTER each offset, so saturating intermediate steps "burn off" the excess
-  // before the next delta is applied. A plain sum-then-clamp is observably equivalent only
-  // when no intermediate accumulation crosses [0, 1] — most skins author a single offset and
-  // satisfy that condition, but skins chaining brightness + flicker offsets need the per-step
-  // semantics to render correctly. See `applyBeatorajaOffsetAlpha` for the full derivation.
-  const rawAlpha =
-    combinedOffsetIds !== undefined && context.resolveOffset !== undefined
-      ? applyBeatorajaOffsetAlpha(keyframe.a / 255, combinedOffsetIds, context.resolveOffset)
+  // `SkinObject.prepareColor` clamps the alpha after each offset, so a saturating step "burns off" the excess before the
+  // next is applied. See `applyBeatorajaOffsetAlpha`.
+  const alpha =
+    offsetIds !== undefined && context.resolveOffset !== undefined
+      ? clampUnit(applyBeatorajaOffsetAlpha(keyframe.a / 255, offsetIds, context.resolveOffset))
       : clampUnit(keyframe.a / 255);
-  const alpha = clampUnit(rawAlpha);
   if (alpha <= 0) return HIDDEN_PROPS;
 
-  // Y-flip from beatoraja's libGDX Y-UP coordinates (origin at canvas bottom-left, with `(x, y)`
-  // pointing at the rect's bottom-left corner) into Pixi Y-DOWN (origin at canvas top-left, with
-  // `(x, y)` pointing at the sprite's top-left corner). The X axis is unchanged — both engines
-  // grow X to the right.
+  // Y-flip from beatoraja's libGDX Y-UP coordinates (origin at canvas bottom-left, with `(x, y)` pointing at the rect's
+  // bottom-left corner) into Pixi Y-DOWN (origin at canvas top-left, with `(x, y)` pointing at the sprite's top-left
+  // corner). The skin parser stays in Y-UP space; this renderer is the only place the flip happens.
   //
-  //   beatoraja rect in Y-UP: bottom-left = (kx + ox, ky + oy), size = (kw + ow, kh + oh)
-  //   Pixi rect top-left:     (kx + ox, canvasHeight - (ky + oy) - (kh + oh))
-  //
-  // The skin parser stays in Y-UP space; this renderer is the only place the flip happens.
-  //
-  // Negative width / height handling: beatoraja's `SkinObject.draw` passes signed `w`/`h` into
-  // libGDX's `SpriteBatch.draw`, where a negative width spans `[x + w, x]` (mirroring the
-  // texture and extending LEFT of the authored x). The reference play7 skin uses this for the
-  // lane background when "Scratch Side = Right":
-  //
-  //     geometry.lanebg_x = geometry.lanes_x + geometry.lanes_w
-  //     geometry.lanebg_w = -geometry.lanes_w
-  //
-  // We surface this through {@link BeatorajaSpriteProps.x} / {@link width} (always non-negative,
-  // so consumers can `addressMode` / size sprites without sign-aware math) plus the
-  // {@link mirrorX} flag (so renderers that care about the texture orientation can flip the
-  // sprite via `scale.x = -1`). Without this normalization, downstream sprite-positioning code
-  // (which wants to apply `center` anchor offsets via `props.width`) had to deal with negative
-  // widths — and the play7 lane background painted at the wrong x in right-scratch mode.
-  const rawWidth = keyframe.w + offset.w;
-  const rawHeight = keyframe.h + offset.h;
-  const mirrorX = rawWidth < 0;
-  const mirrorY = rawHeight < 0;
-  const width = Math.abs(rawWidth);
-  const height = Math.abs(rawHeight);
+  // Negative width / height handling: libGDX's `SpriteBatch.draw` mirrors the texture and spans `[x + w, x]`. The
+  // reference play7 skin uses this for the lane background when "Scratch Side = Right". The props carry the actual left
+  // edge and a non-negative size, plus the {@link BeatorajaSpriteProps.mirrorX} flag for the texture's orientation.
+  const mirrorX = region.w < 0;
+  const mirrorY = region.h < 0;
+  const width = Math.abs(region.w);
+  const height = Math.abs(region.h);
   if (!Number.isFinite(width) || !Number.isFinite(height)) return HIDDEN_PROPS;
   if (!keepsEmpty && (width <= 0 || height <= 0)) return HIDDEN_PROPS;
-  // Center-anchored offset application — mirrors beatoraja's `SkinObject.prepareDraw`:
-  //
-  //     if (!relative) {
-  //         region.x += off.x - off.w / 2;
-  //         region.y += off.y - off.h / 2;
-  //     }
-  //     region.width  += off.w;
-  //     region.height += off.h;
-  //
-  // The rect grows around its CENTER, not its top-left corner. Authors lean on this for
-  // lanecover / hidden-cover slabs that "breathe" without re-anchoring as their height
-  // changes — without the centering shift the cover would slide upward as the user widens
-  // it. The previous implementation skipped the `- off.w / 2` / `- off.h / 2` term and
-  // anchored every expansion to the top-left, which made the lanecover edge drift visibly
-  // when the user dragged the slider.
-  //
-  // `group.relative = true` opts out of the whole move — beatoraja's `JsonPlaySkinObjectLoader`
-  // sets it on a judge's combo numbers, which are placed from the judge word and so already
-  // follow the offsets the two share. Only the size changes then. Most destinations leave
-  // `relative` at `false` (the default), so the move applies broadly.
-  //
-  // libGDX bottom-left: (xRaw, yRaw) where xRaw = kx + (relative ? 0 : ox - ow/2),
-  // yRaw = ky + (relative ? 0 : oy - oh/2).
-  // With negative width, the actual left edge in libGDX-X is xRaw + rawWidth.
-  // With negative height, the actual TOP edge in libGDX-Y is yRaw + rawHeight (since libGDX Y
-  // grows up, "top" is the highest y; but for negative height the rect grows downward from
-  // yRaw, so the bottom in Y-UP is yRaw + rawHeight which becomes the lower bound of the
-  // rect). Concretely: after Y-flip, Pixi-y = canvasH - yLibgdxBottom - heightAbs.
-  const shiftX = group.relative ? 0 : offset.x - offset.w / 2;
-  const shiftY = group.relative ? 0 : offset.y - offset.h / 2;
-  const parentOffset =
-    group.parentOffsets && context.resolveOffset
-      ? combineBeatorajaOffsets(group.parentOffsets, context.resolveOffset)
-      : ZERO_BEATORAJA_OFFSET;
-  const baseX = keyframe.x + shiftX + parentOffset.x - parentOffset.w / 2;
-  const baseY = keyframe.y + shiftY + parentOffset.y - parentOffset.h / 2;
-  const xLeft = mirrorX ? baseX + rawWidth : baseX;
-  const yLibgdxBottom = mirrorY ? baseY + rawHeight : baseY;
-  const y = canvasHeight - yLibgdxBottom - height;
+  const x = mirrorX ? region.x + region.w : region.x;
+  const y = canvasHeight - (mirrorY ? region.y + region.h : region.y) - height;
   const angle = -(keyframe.angle + offset.r);
-  if (
-    !Number.isFinite(canvasHeight) ||
-    !Number.isFinite(xLeft) ||
-    !Number.isFinite(yLibgdxBottom) ||
-    !Number.isFinite(y) ||
-    !Number.isFinite(angle)
-  ) {
-    return HIDDEN_PROPS;
-  }
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(angle)) return HIDDEN_PROPS;
 
-  // Mouse-hover visibility gate (audit C-12). Mirrors upstream `SkinObject.java:513-517`:
-  //
-  //     if (mouseRect != null && !mouseRect.contains(mouseX - region.x, mouseY - region.y)) {
-  //         draw = false;
-  //         return;
-  //     }
-  //
-  // The rect's `(x, y, w, h)` are in libGDX-Y-UP coords RELATIVE to the destination's
-  // (post-offset) `region.x / region.y` (= bottom-left of the rendered rect). Convert the
-  // host's Pixi-space mouse position into libGDX coords (X same; Y = canvasH - pixiY) and
-  // check the relative position against the rect.
-  if (group.mouseRect !== undefined && context.mousePosition !== undefined) {
-    const mouseLibgdxX = context.mousePosition.x;
-    const mouseLibgdxY = canvasHeight - context.mousePosition.y;
-    const relativeX = mouseLibgdxX - xLeft;
-    const relativeY = mouseLibgdxY - yLibgdxBottom;
-    const { x: mrX, y: mrY, w: mrW, h: mrH } = group.mouseRect;
-    if (relativeX < mrX || relativeX > mrX + mrW || relativeY < mrY || relativeY > mrY + mrH) {
-      return HIDDEN_PROPS;
-    }
-  }
   const result = out && out !== HIDDEN_PROPS ? out : { ...HIDDEN_PROPS };
   result.visible = true;
-  result.x = xLeft;
+  result.x = x;
   result.y = y;
   result.width = width;
   result.height = height;
@@ -363,15 +312,28 @@ export function destinationToSpriteProps(
   result.alpha = alpha;
   result.tint = packRGBTint(keyframe.r, keyframe.g, keyframe.b);
   // Negate the authored angle to convert libGDX (Y-UP, CCW-positive) into Pixi (Y-DOWN,
-  // CW-positive). The Y-flip of the rect's POSITION (`canvasHeight - yLibgdxBottom -
-  // height` above) is just a translation; it doesn't change the handedness of rotations
+  // CW-positive). The Y-flip of the rect's POSITION is just a translation; it doesn't change the handedness of rotations
   // applied to the sprite itself. Without this negation every authored rotation runs
   // visually backwards — most visible on ModernChic Play's `attack.lua` 14 keyframe attack
   // motion (was rotating the wrong way), 7K-skin scratch wheels, and Select-scene focus
   // rings (audit 1.8).
   result.angle = angle;
   result.blendMode = blendCodeToPixi(group.blend);
+  result.clip = resolveClip(region, canvasHeight);
   return result;
+}
+
+/**
+ * The clip of a region in Pixi space (`SkinObject.prepareClip`): it takes the destination's offsets as the region does,
+ * and one left without a width or a height clips nothing.
+ */
+function resolveClip(region: BeatorajaRegion, canvasHeight: number): BeatorajaSpriteProps['clip'] {
+  const { clip } = region.keyframe;
+  if (clip === undefined) return undefined;
+  const width = clip.w + region.offset.w;
+  const height = clip.h + region.offset.h;
+  if (!(width > 0 && height > 0)) return undefined;
+  return { x: clip.x + region.shift.x, y: canvasHeight - (clip.y + region.shift.y) - height, width, height };
 }
 
 function timerStartFromLuaFunction(

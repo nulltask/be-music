@@ -404,7 +404,8 @@ export class BeatorajaImageRenderer {
       if (entry.chara === undefined) {
         entry.chara = createPmCharaDrawing(source, entry.element);
         // Right above the static sprite it replaces.
-        this.container.addChildAt(entry.chara.layers, this.container.getChildIndex(sprite) + 1);
+        const parent = sprite.parent ?? this.container;
+        parent.addChildAt(entry.chara.layers, parent.getChildIndex(sprite) + 1);
       }
       sprite.visible = false;
       updatePmCharaDrawing(entry.chara, entry.group.timer, props, context);

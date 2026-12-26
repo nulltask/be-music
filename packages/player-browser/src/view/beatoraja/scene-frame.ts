@@ -7,12 +7,15 @@
 import { TIMER_RESULTGRAPH_BEGIN, TIMER_RESULTGRAPH_END, TIMER_RESULT_UPDATESCORE } from '@be-music/skin-beatoraja';
 import {
   BEATORAJA_TEXT,
+  normalizeBeatorajaSkinCustomOffsets,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_READY,
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
+  type BeatorajaLuaInput,
   type BeatorajaSkin,
+  type BeatorajaSkinConfig,
   type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
 import {
@@ -44,6 +47,7 @@ import {
   type BeatorajaChartImages,
 } from '../../skin/beatoraja/chart-images.ts';
 import type { SceneClock } from '../types.ts';
+import { BeatorajaSkinInput } from './skin-input.ts';
 import type { LoadScreenPhase } from '../../chart/load-screen-images.ts';
 
 export interface BeatorajaStageFitState {
@@ -60,8 +64,28 @@ interface BeatorajaStageView {
 const SONG_TEXTS = new WeakMap<LibraryChart, { chart: LibraryChart['chart']; text: BeatorajaChartTextInput }>();
 
 /**
- * What a beatoraja skin's song texts read of a library chart, read once for each parsed chart its entry takes.
+ * What the player set the skin's custom offsets to (`BeatorajaSkinConfig.customOffset`), by the ids of its `offset[]`:
+ * the axes each slot offers, so a destination that lists the id (`offsets: [50]`) moves. beatoraja applies them on every
+ * screen (`MainState.applySkinOffsets`); the offsets every play skin has count on a play.
  */
+export function resolveSkinCustomOffsets(kit: {
+  readonly skin: { readonly type: number; readonly offset?: unknown };
+  readonly skinConfig?: Pick<BeatorajaSkinConfig, 'customOffset'>;
+}): ReadonlyMap<number, Readonly<BeatorajaSkinOffsetValue>> {
+  const picks = kit.skinConfig?.customOffset;
+  const offsets = new Map<number, BeatorajaSkinOffsetValue>();
+  if (picks === undefined) return offsets;
+  for (const slot of normalizeBeatorajaSkinCustomOffsets(kit.skin.offset, kit.skin.type) ?? []) {
+    const axes = picks[slot.name];
+    if (axes === undefined) continue;
+    const value: BeatorajaSkinOffsetValue = { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 };
+    for (const axis of ['x', 'y', 'w', 'h', 'r', 'a'] as const) if (slot[axis]) value[axis] = axes[axis] ?? 0;
+    offsets.set(slot.id, value);
+  }
+  return offsets;
+}
+
+/** What a beatoraja skin's song texts read of a library chart, read once for each parsed chart its entry takes. */
 export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): BeatorajaChartTextInput | undefined {
   if (chartEntry === undefined) return undefined;
   const kept = SONG_TEXTS.get(chartEntry);
@@ -211,6 +235,7 @@ export class BeatorajaSkinStage {
   /** Hears every pointer move over the screen and is never hit itself: it has nothing to draw and no hit area. */
   private readonly pointerListener = new Container({ label: 'pointer-listener', eventMode: 'static' });
   private pointerPosition = { x: -1, y: -1 };
+  private readonly skinInput = new BeatorajaSkinInput();
   private fit: BeatorajaStageFitState = { width: 0, height: 0 };
   private disposed = false;
 
@@ -220,6 +245,7 @@ export class BeatorajaSkinStage {
     this.pointerListener.on('globalpointermove', (event) => {
       const { x, y } = view.container.toLocal(event.global);
       this.pointerPosition = { x, y };
+      this.skinInput.movePointer(event.global, { x, y: view.height - y });
     });
     this.root.addChild(this.pointerListener, this.backdrop, view.container);
   }
@@ -232,8 +258,15 @@ export class BeatorajaSkinStage {
     return this.pointerPosition;
   }
 
-  /** Fits the skin's canvas to `host`'s screen, when the screen's size changed since the last fit. */
+  /** The keyboard and the pointer in the frame being drawn, for the skin's Lua. */
+  public get input(): BeatorajaLuaInput {
+    return this.skinInput;
+  }
+
+  /** Starts a frame: fits the skin's canvas to `host`'s screen, when its size changed, and takes the frame's input. */
   public fitTo(host: PixiSceneHost): void {
+    if (typeof window !== 'undefined') this.skinInput.listen(window, host.app.canvas);
+    this.skinInput.nextFrame();
     const fitted = fitBeatorajaViewToStage(host, this.view, this.backdrop, this.fit, this.overallOffset);
     if (fitted !== undefined) this.fit = fitted;
   }
@@ -246,6 +279,7 @@ export class BeatorajaSkinStage {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.skinInput.dispose();
     this.root.parent?.removeChild(this.root);
     this.view.dispose();
     if (!this.pointerListener.destroyed) this.pointerListener.destroy();

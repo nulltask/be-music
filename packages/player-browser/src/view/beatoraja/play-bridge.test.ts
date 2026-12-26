@@ -1691,11 +1691,9 @@ function metadataChart(metadata: Partial<BeMusicJSON['metadata']>): BeMusicJSON 
 
 describe('BeatorajaPlayBridge — resolveTextContent', () => {
   it('resolves prop.lua text refs from the parsed chart metadata', () => {
+    const chart = metadataChart({ title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' });
     const { bridge } = createHarness({
-      chart: {
-        ...metadataChart({ title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' }),
-        bmson: { info: { subartists: ['obj:and you'] } } as unknown as BeMusicJSON['bmson'],
-      },
+      chart: { ...chart, bmson: { ...chart.bmson, info: { ...chart.bmson.info, subartists: ['obj:and you'] } } },
     });
     expect(bridge.resolveTextContent(10)).toBe('Demo Title');
     expect(bridge.resolveTextContent(11)).toBe('[ANOTHER]');
@@ -2412,6 +2410,16 @@ describe('what the play reads of the player', () => {
     expect(bridge.hasOp(BEATORAJA_OP.LANECOVER1_CHANGING)).toBe(true);
     bridge.update({ nowMs: 10, state: state(), events: [], ...player, heldButtons: { start: false, select: false } });
     expect(bridge.hasOp(BEATORAJA_OP.LANECOVER1_CHANGING)).toBe(false);
+  });
+
+  it('reads the inputs of the lanes held', () => {
+    const { bridge, state } = createHarness();
+    const press = (channel: string, held: boolean): PlayViewEvent =>
+      ({ kind: 'lane', channel, action: held ? 'press' : 'release' }) as PlayViewEvent;
+    bridge.update({ nowMs: 0, state: state(), events: [press('11', true), press('16', true)] });
+    expect([0, 1, 7, 8].map((index) => bridge.isInputHeld(index))).toEqual([true, false, true, true]);
+    bridge.update({ nowMs: 10, state: state(), events: [press('11', false)] });
+    expect([0, 7].map((index) => bridge.isInputHeld(index))).toEqual([false, true]);
   });
 });
 

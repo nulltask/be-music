@@ -43,7 +43,7 @@ import { loadBeatorajaChartImages, type BeatorajaChartImages } from '../../skin/
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
 import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
-import { beatorajaSceneNowMs, BeatorajaSkinStage } from './scene-frame.ts';
+import { beatorajaSceneNowMs, BeatorajaSkinStage, resolveSkinCustomOffsets } from './scene-frame.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
 import { beatorajaRankingTimerOnScreen } from './host-inputs.ts';
 import { BeatorajaSelectChartImages, type BeatorajaSelectChartImagesContext } from './select/chart-images.ts';
@@ -119,6 +119,8 @@ export class BeatorajaSelectView implements SelectView {
   public readonly launchOutroMs = 0;
   public readonly root: Container = new Container();
   private kit: BeatorajaKit;
+  /** The player's custom offsets of the skin. */
+  private offsets: ReturnType<typeof resolveSkinCustomOffsets>;
   private readonly options: BeatorajaSelectViewOptions;
   /** The bar list, inside the skin's container at its `songlist` anchor. */
   private readonly listLayer: Container = new Container();
@@ -162,6 +164,7 @@ export class BeatorajaSelectView implements SelectView {
 
   public constructor(kit: BeatorajaKit, options: BeatorajaSelectViewOptions = {}) {
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.options = options;
     // `passive`, not `static`: Pixi hit-tests the children of an interactive container as interactive too, so the row
     // label above a row's hit sprite would take a click on the title text and hand it to this (listener-less) layer.
@@ -179,6 +182,7 @@ export class BeatorajaSelectView implements SelectView {
     // The entry as loaded before (the host hands it again on every return to the screen): nothing to build.
     if (this.disposed || kit.kit === this.kit.kit) return;
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.search.destroySearchPrompt();
     this.skinState.cachedBaseOps = undefined;
     this.rows.destroy();
@@ -262,6 +266,8 @@ export class BeatorajaSelectView implements SelectView {
         beatorajaRankingTimerOnScreen(timerId, this.skinState.selectInput().ranking, 'select', frame.clock),
       nowMs: beatorajaSceneNowMs(frame.clock),
       mousePosition: this.stage.pointer,
+      input: this.stage.input,
+      resolveOffset: (id) => this.offsets.get(id),
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),
