@@ -80,6 +80,8 @@ export function appendDestinationKeyframe(group: LR2DestinationRect[], row: stri
     // The offsets are the element's too, from the first row that names any.
     const offsets = first?.offsets ?? parseOffsetIds(row);
     if (offsets !== undefined) for (const keyframe of [...group, dst]) keyframe.offsets = offsets;
+    // beatoraja turns the same angle the other way around.
+    if (dst.angle !== 0) dst.angle = -dst.angle;
   }
   if (first) {
     dst.timer = first.timer;
