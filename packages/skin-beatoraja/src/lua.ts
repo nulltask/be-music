@@ -39,7 +39,7 @@ import { LuaInstructionLimit } from './lua-limits.ts';
 import { setupLuaLoad } from './lua-load.ts';
 import { pushBeatorajaMainState } from './lua-main-state.ts';
 import { readFromWorkingDirectory, setupLuaPackage } from './lua-package.ts';
-import { printedValue } from './elements/convert.ts';
+import { finiteNumber, printedValue } from './elements/convert.ts';
 import { EVENT_UTIL_LUA_SOURCE, NUMBER_FORMAT_LUA_SOURCE, TIMER_UTIL_LUA_SOURCE } from './lua-util-modules.ts';
 import { pushJSValueAsLua } from './lua-values.ts';
 
@@ -442,12 +442,17 @@ export function evaluateBeatorajaLuaBoolean(
   return result === undefined ? undefined : result !== null && result !== false;
 }
 
+/**
+ * The number a function returns. LuaJ converts one to the type beatoraja asks for (`toint`, `tofloat`, `tolong`), so a
+ * number may come in quotes and any other value reads as 0. `undefined` is a function that failed.
+ */
 export function evaluateBeatorajaLuaNumber(
   value: BeatorajaLuaFunctionValue,
   context?: BeatorajaLuaRuntimeContext,
 ): number | undefined {
   const result = value.evaluate(context);
-  return typeof result === 'number' && Number.isFinite(result) ? result : undefined;
+  if (result === undefined || typeof result === 'number') return result;
+  return finiteNumber(result) ?? 0;
 }
 
 export function evaluateBeatorajaLuaString(

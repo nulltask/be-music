@@ -1,8 +1,12 @@
 // Helpers shared by the skin view and its element renderers.
 
-import { centerToAnchor, evaluateBeatorajaLuaNumber, type BeatorajaSourceAnimation } from '@be-music/skin-beatoraja';
+import { centerToAnchor, type BeatorajaSourceAnimation } from '@be-music/skin-beatoraja';
 import { Rectangle, Texture, type Sprite } from 'pixi.js';
-import type { BeatorajaRenderContext, BeatorajaSpriteProps } from '../../../skin/beatoraja/render.ts';
+import {
+  timerStartFromLuaFunction,
+  type BeatorajaRenderContext,
+  type BeatorajaSpriteProps,
+} from '../../../skin/beatoraja/render.ts';
 
 export const BEATORAJA_VIEW_DIAGNOSTICS = false;
 
@@ -81,13 +85,12 @@ export function sourceAnimationElapsed(
   source: Pick<BeatorajaSourceAnimation, 'timer' | 'timerFunction'>,
   context: BeatorajaRenderContext,
 ): number {
-  let start: number | undefined;
-  if (source.timerFunction !== undefined) {
-    const value = evaluateBeatorajaLuaNumber(source.timerFunction, context.lua);
-    if (value !== undefined && value >= 0) start = value / 1000;
-  } else {
-    start = source.timer === 0 ? 0 : context.getTimerStart(source.timer);
-  }
+  const start =
+    source.timerFunction !== undefined
+      ? timerStartFromLuaFunction(source.timerFunction, context)
+      : source.timer === 0
+        ? 0
+        : context.getTimerStart(source.timer);
   return start === undefined ? 0 : Math.max(0, context.nowMs - start);
 }
 

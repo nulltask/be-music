@@ -279,6 +279,8 @@ describe('evaluateBeatorajaLuaSkin', () => {
       entry: enc(`return {
         zero = function() return 0 end, none = function() return nil end, no = function() return false end,
         fails = function() error("x") end, count = function() return 48 end, rate = function() return 98.76 end,
+        quoted = function() return "12.5" end, word = function() return "x" end, list = function() return {} end,
+        noRate = function() return 0 / 0 end,
       }`),
       modules: [],
     });
@@ -294,6 +296,12 @@ describe('evaluateBeatorajaLuaSkin', () => {
     // LuaJ prints a nil; a function that fails has no text.
     expect(evaluateBeatorajaLuaString(value.none!)).toBe('nil');
     expect(evaluateBeatorajaLuaString(value.fails!)).toBeUndefined();
+    // A number in quotes is one, and what is no number reads as 0 (`LuaValue.toint`).
+    expect(evaluateBeatorajaLuaNumber(value.rate!)).toBe(98.76);
+    expect(evaluateBeatorajaLuaNumber(value.quoted!)).toBe(12.5);
+    for (const name of ['none', 'no', 'word', 'list']) expect(evaluateBeatorajaLuaNumber(value[name]!)).toBe(0);
+    expect(evaluateBeatorajaLuaNumber(value.noRate!)).toBeNaN();
+    expect(evaluateBeatorajaLuaNumber(value.fails!)).toBeUndefined();
   });
 
   it('main_state is empty during the header pass', () => {
