@@ -14,6 +14,7 @@
  * - Play result: the one result payload for single plays, course stages, course runs and NONSTOP runs (`PlayResult`).
  * - Course view: the course a screen shows (`CourseView`) and the course-wide combo of a stage.
  * - System sounds: a theme's cues and jingles by slot (`SystemSoundSet`), from an LR2 or a beatoraja theme.
+ * - Ranking: how the reading of a chart's internet ranking stands and what it says (`ChartRanking`).
  * - Replay slots: the four replays a chart or a course keeps, the one the select screen picks and their result states.
  */
 export * from './library/entries.ts';
@@ -60,5 +61,7 @@ export * from './course-view/course-combo.ts';
 
 export * from './system-sounds/system-sounds.ts';
 export * from './system-sounds/chart-sounds.ts';
+
+export * from './ranking/chart-ranking.ts';
 
 export * from './replay-slots/replay-slots.ts';

@@ -61,6 +61,21 @@ export function joinCourseStageHistories(
 }
 
 /**
+ * The score a course run's result shows, on the scale its stages' results use under the ruleset: LR2's money score over
+ * the course's notes, plugout's 100000-point score, else the EX score.
+ */
+export function resolveCourseRunScore(
+  result: Pick<ReplayCourseResult, 'judge' | 'noteCount' | 'exScore'>,
+  judgeRuleset: string,
+): number {
+  const { judge, noteCount } = result;
+  if (judgeRuleset === 'lr2') {
+    return resolveLR2MoneyScore({ total: noteCount, perfect: judge.pgreat, great: judge.great, good: judge.good });
+  }
+  return judgeRuleset === 'plugout' ? resolvePlugoutScore(judge, noteCount) : result.exScore;
+}
+
+/**
  * The result of a course run as one play: the course's summed judgments, BP, course max combo and final gauge, under
  * the course's name (the first stage's chart supplies the song images), with each stage's graphs. `history` is the
  * graph the result itself draws: LR2 shows the last stage's (its result clears the graph at each stage start, OpenLR2
@@ -97,18 +112,6 @@ export function playResultFromCourseRun(
           : result.ruleset.startsWith('plugout')
             ? 'plugout'
             : 'lr2';
-  // The score a stage's result shows under the ruleset: LR2's money score, plugout's 100000-point score, else EX score.
-  const score =
-    judgeRuleset === 'lr2'
-      ? resolveLR2MoneyScore({
-          total: result.noteCount,
-          perfect: result.judge.pgreat,
-          great: result.judge.great,
-          good: result.judge.good,
-        })
-      : judgeRuleset === 'plugout'
-        ? resolvePlugoutScore(result.judge, result.noteCount)
-        : result.exScore;
   return {
     ...(options.practice === true ? { practice: true } : {}),
     ...(options.fromReplay === true ? { fromReplay: true } : {}),
@@ -123,7 +126,7 @@ export function playResultFromCourseRun(
       poor: result.judge.poor,
       emptyPoor: result.judge.emptyPoor,
       exScore: result.exScore,
-      score,
+      score: resolveCourseRunScore(result, judgeRuleset),
     },
     maxCombo: result.maxCombo,
     gauge: result.gauge.final,
