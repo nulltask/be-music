@@ -1,8 +1,10 @@
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
+import type { ChartRankingState } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP } from '../ids/index.ts';
 import {
   isLR2CatalogGap,
+  isLR2RankingPlaceImproved,
   lr2UnansweredNumber,
   resolveLR2ChartFactBargraph,
   resolveLR2ChartFactNumber,
@@ -98,10 +100,37 @@ describe('resolveLR2ChartFactOps', () => {
     expect(within(ops({}), 600, 616)).toEqual([LR2_OP.IR_NONE, LR2_OP.RANKING_EMPTY]);
     const empty = ops({ ranking: { players: 0, clearedPlayers: 0 } });
     expect(within(empty, 600, 616)).toEqual([LR2_OP.IR_NO_PLAYERS, LR2_OP.RANKING_EMPTY]);
+    // How the reading of it stands: ONLINE all along, and OFFLINE without one to read.
+    const reading = (state: ChartRankingState) => within(ops({ ranking: { state } }), 600, 616);
+    expect(reading('waiting')).toEqual([LR2_OP.IR_WAITING, LR2_OP.RANKING_EMPTY]);
+    expect(reading('loading')).toEqual([LR2_OP.IR_ACCESSING, LR2_OP.RANKING_EMPTY]);
+    expect(reading('failed')).toEqual([LR2_OP.IR_FAILED, LR2_OP.RANKING_EMPTY]);
+    expect(reading('offline')).toEqual([LR2_OP.IR_NONE, LR2_OP.RANKING_EMPTY]);
+    expect(ops({ ranking: { state: 'loading' } }).has(LR2_OP.ONLINE)).toBe(true);
+    expect(ops({ ranking: { state: 'offline' } }).has(LR2_OP.OFFLINE)).toBe(true);
     const three = ops({ ranking: { players: 3, clearedPlayers: 1 } });
     expect(within(three, 50, 51)).toEqual([LR2_OP.ONLINE]);
     expect(within(three, 600, 616)).toEqual([LR2_OP.IR_LOADED, 611, 612, 613]);
     expect(within(ops({ ranking: { players: 90, clearedPlayers: 1 } }), 611, 616)).toHaveLength(6);
+  });
+
+  it('lights the options the chart was cleared with, and the separate lamps cleared above EASY', () => {
+    expect(within(ops({}), 118, 145)).toEqual([]);
+    const record = { lamp: 'HARD' as const, lr2ClearOptions: (1 << 1) | (1 << 10) | (1 << 16) };
+    expect(within(ops({ record }), 118, 145)).toEqual([
+      LR2_OP.CLEARED_HARD,
+      LR2_OP.CLEARED_RANDOM,
+      LR2_OP.CLEARED_NO_EFFECT,
+    ]);
+    const separateLamps = {
+      'd-battle': { lamp: 'HARD' as const },
+      'sp-to-dp': { lamp: 'EASY' as const },
+      extra: { lamp: 'NORMAL' as const },
+    };
+    const lamps = ops({ separateLamps });
+    expect(within(lamps, 118, 145)).toEqual([LR2_OP.CLEARED_EXTRA_MODE, LR2_OP.CLEARED_DOUBLE_BATTLE]);
+    // The chart's own lamp stays NO PLAY.
+    expect(within(lamps, 100, 105)).toEqual([LR2_OP.LAMP_NO_PLAY]);
   });
 
   it('lights the rival’s score, lamp and rank', () => {
@@ -135,15 +164,36 @@ describe('resolveLR2ChartFactNumber', () => {
       maxCombo: 180,
       missCount: 4,
       playCount: 21,
+      clearCount: 15,
+      failCount: 6,
       score: 170_010,
-      judgments: { perfect: 150, great: 33, good: 10, bad: 3, poor: 4 },
+      judgments: { perfect: 150, great: 33, good: 10, bad: 3, poor: 3, emptyPoor: 1 },
     },
     rival: { name: 'R', exScore: 350, lamp: 'EASY' },
-    ranking: { players: 40, clearedPlayers: 30, myRank: 7 },
+    ranking: { players: 40, clearedPlayers: 30, myRank: 7, previousRank: 9 },
+    playerTotals: {
+      plays: 50,
+      clears: 40,
+      fails: 10,
+      judgments: { perfect: 5000, great: 3000, good: 700, bad: 90, poor: 80, emptyPoor: 20 },
+      combo: 12,
+      maxCombo: 1234,
+      playSeconds: 6000,
+    },
     bpmRange: { min: 90, max: 180.4 },
   };
   it.each([
     // [number, value, without any fact]
+    [LR2_NUM.TOTAL_PLAY_COUNT, 50, 0],
+    [LR2_NUM.TOTAL_CLEAR_COUNT, 40, 0],
+    [LR2_NUM.TOTAL_FAIL_COUNT, 10, 0],
+    [LR2_NUM.TOTAL_PERFECT, 5000, 0],
+    [LR2_NUM.TOTAL_GREAT, 3000, 0],
+    [LR2_NUM.TOTAL_GOOD, 700, 0],
+    [LR2_NUM.TOTAL_BAD, 90, 0],
+    [LR2_NUM.TOTAL_POOR, 100, 0],
+    [LR2_NUM.RUNNING_COMBO, 12, 0],
+    [LR2_NUM.RUNNING_COMBO_MAX, 1234, 0],
     [LR2_NUM.PLAY_LEVEL, 11, 11],
     [LR2_NUM.PLAY_LEVEL_ALT, 11, 11],
     [LR2_NUM.BEST_SCORE, 170_010, 0],
@@ -154,8 +204,8 @@ describe('resolveLR2ChartFactNumber', () => {
     [LR2_NUM.BEST_MAX_COMBO, 180, 0],
     [LR2_NUM.BEST_MIN_BP, 4, 0],
     [LR2_NUM.PLAY_COUNT, 21, 0],
-    [LR2_NUM.CLEAR_COUNT, 0, 0],
-    [LR2_NUM.FAIL_COUNT, 0, 0],
+    [LR2_NUM.CLEAR_COUNT, 15, 0],
+    [LR2_NUM.FAIL_COUNT, 6, 0],
     [LR2_NUM.BEST_PERFECT, 150, 0],
     [LR2_NUM.BEST_GREAT, 33, 0],
     [LR2_NUM.BEST_GOOD, 10, 0],
@@ -177,7 +227,9 @@ describe('resolveLR2ChartFactNumber', () => {
     [LR2_NUM.RESULT_IR_RANK, 7, 0],
     [LR2_NUM.RESULT_IR_PLAYERS, 40, 0],
     [LR2_NUM.RESULT_IR_CLEAR_RATE, 75, 0],
-    [LR2_NUM.RESULT_IR_RANK_BEFORE, 0, 0],
+    [LR2_NUM.RESULT_IR_RANK_BEFORE, 9, 0],
+    [LR2_NUM.IR_PLAYERS_ALT, 40, 0],
+    [LR2_NUM.IR_REFRESH_WAIT, -1, -1],
     // The rival's numbers repeat the record's 200 higher: its EX score, the highest one, the rate and the notes.
     [LR2_NUM.RIVAL_SCORE + 1, 350, 0],
     [LR2_NUM.RIVAL_SCORE + 2, 400, 0],
@@ -186,6 +238,28 @@ describe('resolveLR2ChartFactNumber', () => {
   ])('reads number %i as %i, and as %i without a record, a rival or a ranking', (num, value, none) => {
     expect(resolveLR2ChartFactNumber(num, chart, facts)).toBe(value);
     expect(resolveLR2ChartFactNumber(num, chart, {})).toBe(none);
+  });
+
+  it('counts the plays of the separate lamps with the chart’s', () => {
+    const separateLamps = {
+      'd-battle': { lamp: 'HARD' as const, playCount: 3, clearCount: 2, failCount: 1 },
+      extra: { lamp: 'FAILED' as const, playCount: 1, failCount: 1 },
+    };
+    const read = (of: LR2ChartFacts) =>
+      [LR2_NUM.PLAY_COUNT, LR2_NUM.CLEAR_COUNT, LR2_NUM.FAIL_COUNT, LR2_NUM.BEST_EXSCORE].map((num) =>
+        resolveLR2ChartFactNumber(num, chart, of),
+      );
+    expect(read({ ...facts, separateLamps })).toEqual([25, 17, 8, 333]);
+    expect(read({ separateLamps })).toEqual([4, 2, 2, 0]);
+  });
+
+  it('reads 0 of a ranking that is not there yet, and 0 seconds to wait while it waits its turn', () => {
+    const read = (num: number, ranking: LR2ChartFacts['ranking']) => resolveLR2ChartFactNumber(num, chart, { ranking });
+    expect(read(LR2_NUM.IR_PLAYERS, { state: 'loading' })).toBe(0);
+    expect(read(LR2_NUM.IR_CLEAR_RATE, { state: 'failed' })).toBe(0);
+    expect(read(LR2_NUM.IR_REFRESH_WAIT, { state: 'waiting' })).toBe(0);
+    expect(read(LR2_NUM.IR_REFRESH_WAIT, { state: 'loading' })).toBe(-1);
+    expect(read(LR2_NUM.IR_PLAYERS, { state: 'offline', players: 3 })).toBe(0);
   });
 
   it('answers no other number', () => {
@@ -199,7 +273,7 @@ describe('resolveLR2ChartFactBargraph', () => {
     exScore: 300,
     maxCombo: 100,
     score: 150_000,
-    judgments: { perfect: 120, great: 60, good: 10, bad: 6, poor: 4 },
+    judgments: { perfect: 120, great: 60, good: 10, bad: 6, poor: 3, emptyPoor: 1 },
   };
   it.each([
     [LR2_BARGRAPH.PLAY_LEVEL, 11 / 12],
@@ -221,6 +295,23 @@ describe('resolveLR2ChartFactBargraph', () => {
     expect(resolveLR2ChartFactBargraph(LR2_BARGRAPH.PLAY_LEVEL, keys5, {})).toBeCloseTo(6 / 9);
     expect(resolveLR2ChartFactBargraph(LR2_BARGRAPH.EXSCORE, keys5, {})).toBeUndefined();
   });
+});
+
+it.each([
+  // [the place after the play, the place before it, whether op 334 lights]
+  [3, 5, true],
+  [5, 5, false],
+  [6, 5, false],
+  // A first place on the ranking is no move up it, and a place lost lights as in LR2.
+  [3, undefined, false],
+  [undefined, 5, true],
+])('tells place %s after %s as a move up the ranking: %s', (myRank, previousRank, improved) => {
+  const ranking = {
+    ...(myRank !== undefined ? { myRank } : {}),
+    ...(previousRank !== undefined ? { previousRank } : {}),
+  };
+  expect(isLR2RankingPlaceImproved(ranking)).toBe(improved);
+  expect(isLR2RankingPlaceImproved({ ...ranking, state: 'offline' })).toBe(false);
 });
 
 describe('numbers without a value', () => {

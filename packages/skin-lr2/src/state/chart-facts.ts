@@ -1,7 +1,9 @@
-import type { ClearLamp } from '@be-music/player-engine/ruleset';
+import type { LR2RecordSlot, PlayerTotals } from '@be-music/player-engine/records';
+import { compareClearLamps, type ClearLamp } from '@be-music/player-engine/ruleset';
 import {
   resolveLibraryChartDifficultyValue,
   resolveLibraryChartKeyMode,
+  type ChartRankingState,
   type KeyMode,
   type LibraryChart,
 } from '@be-music/player-scene-model';
@@ -26,6 +28,9 @@ export interface LR2BestRecord {
   readonly missCount?: number;
   /** How many times the chart was played (number 77). */
   readonly playCount?: number;
+  /** How many of the plays cleared (number 78) and how many failed (79). */
+  readonly clearCount?: number;
+  readonly failCount?: number;
   /** The money score of the best EX score, out of 200000 (number 70, graph 46), for a host that keeps it. */
   readonly score?: number;
   /** The judgments of the best EX score (numbers 80-89, graphs 40-44), for a host that keeps them. */
@@ -34,9 +39,12 @@ export interface LR2BestRecord {
     readonly great: number;
     readonly good: number;
     readonly bad: number;
-    /** The empty POORs counted in, as LR2 counts them. */
     readonly poor: number;
+    /** The empty POORs, where `poor` leaves them out: LR2 counts them into its POOR. */
+    readonly emptyPoor?: number;
   };
+  /** The options the chart was cleared with (`resolveLR2ClearOptions`): bit n lights op 118 + n. */
+  readonly lr2ClearOptions?: number;
 }
 
 /** A rival's record on a chart (numbers 95 and 270-289, ops 624 / 625 and 640-657). */
@@ -53,12 +61,16 @@ export interface LR2FolderChart {
   readonly lamp?: ClearLamp;
 }
 
-/** The chart's internet ranking (numbers 92-94, 179-181 and 200; ops 51, 602 / 603 and 611-616). */
+/** The chart's internet ranking (numbers 92-94, 179-182, 200, 220 and 293; ops 50 / 51, 334, 600-607 and 610-616). */
 export interface LR2Ranking {
-  readonly players: number;
-  readonly clearedPlayers: number;
+  /** How the reading of it stands (`loaded` when absent). */
+  readonly state?: ChartRankingState;
+  readonly players?: number;
+  readonly clearedPlayers?: number;
   /** The player's place, from 1; absent without a score on it. */
   readonly myRank?: number;
+  /** The player's place before the play, on a result. */
+  readonly previousRank?: number;
 }
 
 /**
@@ -68,6 +80,11 @@ export interface LR2Ranking {
 export interface LR2ChartFacts {
   /** The player's best record on the chart (or on the course bar). */
   readonly record?: LR2BestRecord;
+  /**
+   * The records of the plays LR2 keeps a lamp of their own for (D-BATTLE, SP TO DP, EXTRA MODE). LR2 counts their plays
+   * with the chart's (77-79) and lights ops 143-145 once one cleared above EASY.
+   */
+  readonly separateLamps?: Readonly<Partial<Record<LR2RecordSlot, LR2BestRecord>>>;
   /** The rival's record on the chart. Without one LR2 reads 0 for each of its numbers. */
   readonly rival?: LR2Rival;
   /**
@@ -84,6 +101,8 @@ export interface LR2ChartFacts {
   readonly readme?: boolean;
   /** Whether the player has a replay of the chart (ops 196 / 197). */
   readonly replayExists?: boolean;
+  /** What the player has played over every chart (numbers 30-39). */
+  readonly playerTotals?: PlayerTotals;
   /** The notes of a course bar's stages, which its record's rates (73, 85-89, graphs 40-47) are over; 0 when absent. */
   readonly courseNotes?: number;
 }
@@ -179,15 +198,82 @@ function bestRankOps(chart: LibraryChart, record: LR2BestRecord | undefined): nu
   return rank === undefined ? [] : [LR2_OP.BEST_RANK_AAA + rank];
 }
 
+/** LR2's op for a ranking that is not loaded. LR2 names `BUSY` and `BANNED` too, which Be-Music's never is. */
+const RANKING_STATE_OPS: Readonly<Record<Exclude<ChartRankingState, 'offline' | 'loaded'>, number>> = {
+  waiting: LR2_OP.IR_WAITING,
+  loading: LR2_OP.IR_ACCESSING,
+  failed: LR2_OP.IR_FAILED,
+};
+
+/** The ranking when one is read or being read: `undefined` offline. */
+function onlineRanking({ ranking }: LR2ChartFacts): LR2Ranking | undefined {
+  return ranking?.state === 'offline' ? undefined : ranking;
+}
+
 /**
- * The ops of the internet ranking (OpenLR2 `GetOptionFlag_dst` 50 / 51, 600-608 and 610-616). Be-Music's ranking is
- * loaded or absent: ONLINE with a loaded ranking (or one without players), OFFLINE and nothing loaded without it.
+ * The ops of the internet ranking (OpenLR2 `GetOptionFlag_dst` 50 / 51, 600-608 and 610-616): OFFLINE and nothing
+ * loaded without one, else ONLINE with how the reading of it stands and how many players it has.
  */
 function rankingOps(ranking: LR2Ranking | undefined): number[] {
   if (ranking === undefined) return [LR2_OP.OFFLINE, LR2_OP.IR_NONE, LR2_OP.RANKING_EMPTY];
-  if (ranking.players <= 0) return [LR2_OP.ONLINE, LR2_OP.IR_NO_PLAYERS, LR2_OP.RANKING_EMPTY];
-  const ops: number[] = [LR2_OP.ONLINE, LR2_OP.IR_LOADED];
-  for (let over = 0; over < Math.min(6, ranking.players); over += 1) ops.push(LR2_OP.RANKING_OVER_0 + over);
+  const { state = 'loaded', players = 0 } = ranking;
+  const stateOp =
+    state === 'loaded' || state === 'offline'
+      ? players > 0
+        ? LR2_OP.IR_LOADED
+        : LR2_OP.IR_NO_PLAYERS
+      : RANKING_STATE_OPS[state];
+  const ops: number[] = [LR2_OP.ONLINE, stateOp];
+  if (players <= 0) return [...ops, LR2_OP.RANKING_EMPTY];
+  for (let over = 0; over < Math.min(6, players); over += 1) ops.push(LR2_OP.RANKING_OVER_0 + over);
+  return ops;
+}
+
+/**
+ * Whether the play moved the player up the internet ranking (op 334, OpenLR2 `GetOptionFlag_dst`): a lower place than
+ * before the play, or none where there was one.
+ */
+export function isLR2RankingPlaceImproved(ranking: LR2Ranking | undefined): boolean {
+  if (ranking === undefined || ranking.state === 'offline') return false;
+  const { myRank = 0, previousRank = 0 } = ranking;
+  return myRank === 0 ? previousRank > 0 : myRank < previousRank;
+}
+
+/** The bits LR2 keeps of a clear in one of its separate lamps, beside the options of the ordinary clears. */
+const SEPARATE_LAMP_BITS: readonly (readonly [LR2RecordSlot, number])[] = [
+  ['extra', LR2_OP.CLEARED_EXTRA_MODE - LR2_OP.CLEARED_GROOVE],
+  ['d-battle', LR2_OP.CLEARED_DOUBLE_BATTLE - LR2_OP.CLEARED_GROOVE],
+  ['sp-to-dp', LR2_OP.CLEARED_SP_TO_DP - LR2_OP.CLEARED_GROOVE],
+];
+
+/**
+ * The record LR2 has on the bar: the chart's, with the plays of the separate lamps counted in and their options lit
+ * (OpenLR2 `SaveResult`: a D-BATTLE, SP TO DP or EXTRA MODE play adds to the chart's play, clear and fail counts and,
+ * cleared above EASY, sets its bit). Their lamps and scores stay out of it.
+ */
+function barRecord({ record, separateLamps }: LR2ChartFacts): LR2BestRecord | undefined {
+  if (separateLamps === undefined) return record;
+  let playCount = record?.playCount ?? 0;
+  let clearCount = record?.clearCount ?? 0;
+  let failCount = record?.failCount ?? 0;
+  let lr2ClearOptions = record?.lr2ClearOptions ?? 0;
+  for (const [slot, bit] of SEPARATE_LAMP_BITS) {
+    const separate = separateLamps[slot];
+    if (separate === undefined) continue;
+    playCount += separate.playCount ?? 0;
+    clearCount += separate.clearCount ?? 0;
+    failCount += separate.failCount ?? 0;
+    if (compareClearLamps(separate.lamp ?? 'NO_PLAY', 'EASY') > 0) lr2ClearOptions |= 1 << bit;
+  }
+  return { ...record, playCount, clearCount, failCount, lr2ClearOptions };
+}
+
+/** The ops of the options the bar was cleared with (118-145), one for each bit LR2 keeps. */
+function clearOptionOps(record: LR2BestRecord | undefined): number[] {
+  const options = record?.lr2ClearOptions ?? 0;
+  const ops: number[] = [];
+  for (let op: number = LR2_OP.CLEARED_GROOVE; op <= LR2_OP.CLEARED_SP_TO_DP; op += 1)
+    if ((options & (1 << (op - LR2_OP.CLEARED_GROOVE))) !== 0) ops.push(op);
   return ops;
 }
 
@@ -222,7 +308,7 @@ function levelOps(chart: LibraryChart, facts: LR2ChartFacts): number[] {
 
 /**
  * The ops LR2 reads off the selected bar on every screen beside its key mode, features and images: the lamp and rank of
- * the best record (100-117), the difficulty (150-155), the level against its limit (70-79, 185 / 186), the folder's
+ * the best record (100-117) and the options it was cleared with (118-145), the difficulty (150-155), the level against its limit (70-79, 185 / 186), the folder's
  * charts (500-565), the readme and the replay (174 / 175, 196 / 197), the internet ranking (50 / 51, 600-616), and the
  * ranking list and ghost battle, which Be-Music does not have (620, 622), and the rival (624-657). Without a chart, a
  * bar that is not one: no difficulty, no level and no lamp (LR2 lights 100-105 for a chart or a course only).
@@ -231,7 +317,8 @@ export function resolveLR2ChartFactOps(chart: LibraryChart | undefined, facts: L
   const ops: number[] = [
     facts.readme === true ? LR2_OP.HAS_TEXT : LR2_OP.NO_TEXT,
     facts.replayExists === true ? LR2_OP.HAS_REPLAY : LR2_OP.NO_REPLAY,
-    ...rankingOps(facts.ranking),
+    ...rankingOps(onlineRanking(facts)),
+    ...clearOptionOps(barRecord(facts)),
     LR2_OP.RANKING_HIDDEN,
     LR2_OP.GHOST_BATTLE_OFF,
     ...rivalOps(chart, facts.rival),
@@ -254,6 +341,7 @@ function recordNumber(
   keyModeOp: number | undefined,
 ): number | undefined {
   const judgments = record?.judgments;
+  const poor = (judgments?.poor ?? 0) + (judgments?.emptyPoor ?? 0);
   switch (num) {
     case LR2_NUM.BEST_SCORE:
       return lr2ScoreNumber(record?.score ?? 0, keyModeOp);
@@ -271,10 +359,11 @@ function recordNumber(
       return record?.missCount ?? 0;
     case LR2_NUM.PLAY_COUNT:
       return record?.playCount ?? 0;
-    // How many of the plays cleared is not kept.
     case LR2_NUM.CLEAR_COUNT:
+      return record?.clearCount ?? 0;
+    // LR2 draws the plays less the clears; a record from before the counts were kept knows neither.
     case LR2_NUM.FAIL_COUNT:
-      return 0;
+      return record?.failCount ?? 0;
     case LR2_NUM.BEST_PERFECT:
       return judgments?.perfect ?? 0;
     case LR2_NUM.BEST_GREAT:
@@ -284,7 +373,7 @@ function recordNumber(
     case LR2_NUM.BEST_BAD:
       return judgments?.bad ?? 0;
     case LR2_NUM.BEST_POOR:
-      return judgments?.poor ?? 0;
+      return poor;
     case LR2_NUM.BEST_PERFECT_RATE:
       return lr2Percent(judgments?.perfect ?? 0, notes);
     case LR2_NUM.BEST_GREAT_RATE:
@@ -294,7 +383,38 @@ function recordNumber(
     case LR2_NUM.BEST_BAD_RATE:
       return lr2Percent(judgments?.bad ?? 0, notes);
     case LR2_NUM.BEST_POOR_RATE:
-      return lr2Percent(judgments?.poor ?? 0, notes);
+      return lr2Percent(poor, notes);
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The player's totals (numbers 30-39, OpenLR2 `playerstat`): the plays, the clears and fails, the judgments, the empty
+ * POORs among the POORs, and the combo carried from play to play with its longest run.
+ */
+function totalsNumber(num: number, totals: PlayerTotals | undefined): number | undefined {
+  switch (num) {
+    case LR2_NUM.TOTAL_PLAY_COUNT:
+      return totals?.plays ?? 0;
+    case LR2_NUM.TOTAL_CLEAR_COUNT:
+      return totals?.clears ?? 0;
+    case LR2_NUM.TOTAL_FAIL_COUNT:
+      return totals?.fails ?? 0;
+    case LR2_NUM.TOTAL_PERFECT:
+      return totals?.judgments.perfect ?? 0;
+    case LR2_NUM.TOTAL_GREAT:
+      return totals?.judgments.great ?? 0;
+    case LR2_NUM.TOTAL_GOOD:
+      return totals?.judgments.good ?? 0;
+    case LR2_NUM.TOTAL_BAD:
+      return totals?.judgments.bad ?? 0;
+    case LR2_NUM.TOTAL_POOR:
+      return totals === undefined ? 0 : totals.judgments.poor + totals.judgments.emptyPoor;
+    case LR2_NUM.RUNNING_COMBO:
+      return totals?.combo ?? 0;
+    case LR2_NUM.RUNNING_COMBO_MAX:
+      return totals?.maxCombo ?? 0;
     default:
       return undefined;
   }
@@ -332,9 +452,10 @@ export function isLR2CatalogGap(num: number, chart: LibraryChart | undefined): b
 }
 
 /**
- * The numbers LR2 reads off the selected bar on every screen (OpenLR2 `SetObjectValue_Num`): the level (42 / 96) and
+ * The numbers LR2 reads off the player and the selected bar on every screen (OpenLR2 `SetObjectValue_Num`): the
+ * player's totals (30-39), the level (42 / 96) and
  * the levels of the folder's difficulties (45-49, -1 for one it does not have), the best record (70-89), the BPM range
- * (90 / 91 and 290 / 291), the internet ranking (92-94, 179-182, 200 and 293), and the rival (95, 270-289 and 292).
+ * (90 / 91 and 290 / 291), the internet ranking (92-94, 179-182, 200, 220 and 293), and the rival (95, 270-289 and 292).
  * Without a chart the levels read 0 and -1 and the BPM -1. `undefined` for any other number.
  *
  * `EXSCORE_MAX` and `TOTAL_NOTES` read the chart's notes also without a record, where LR2 reads the ones it saved with
@@ -345,15 +466,18 @@ export function resolveLR2ChartFactNumber(
   chart: LibraryChart | undefined,
   facts: LR2ChartFacts,
 ): number | undefined {
-  const { ranking, rival } = facts;
+  const { rival } = facts;
+  const ranking = onlineRanking(facts);
   const notes = barNotes(chart, facts);
   const keyModeOp = chart !== undefined ? resolveLR2KeyModeOp(chart) : undefined;
   if (num >= LR2_NUM.BEST_SCORE && num <= LR2_NUM.BEST_POOR_RATE) {
-    return recordNumber(num, facts.record, notes, keyModeOp);
+    return recordNumber(num, barRecord(facts), notes, keyModeOp);
   }
   if (num >= LR2_NUM.RIVAL_SCORE && num <= LR2_NUM.RIVAL_POOR_RATE) {
     return recordNumber(num - RIVAL_NUMBER_OFFSET, rival, rival !== undefined ? notes : 0, keyModeOp);
   }
+  const total = totalsNumber(num, facts.playerTotals);
+  if (total !== undefined) return total;
   switch (num) {
     case LR2_NUM.PLAY_LEVEL:
     case LR2_NUM.PLAY_LEVEL_ALT:
@@ -380,10 +504,14 @@ export function resolveLR2ChartFactNumber(
       return ranking?.players ?? 0;
     case LR2_NUM.IR_CLEAR_RATE:
     case LR2_NUM.RESULT_IR_CLEAR_RATE:
-      return ranking === undefined ? 0 : lr2Percent(ranking.clearedPlayers, ranking.players);
+      return lr2Percent(ranking?.clearedPlayers ?? 0, ranking?.players ?? 0);
+    case LR2_NUM.RESULT_IR_RANK_BEFORE:
+      return ranking?.previousRank ?? 0;
+    // The whole seconds until the ranking is asked for: Be-Music asks within one.
+    case LR2_NUM.IR_REFRESH_WAIT:
+      return ranking?.state === 'waiting' ? 0 : -1;
     case LR2_NUM.RIVAL_EXSCORE_DIFF:
       return (facts.record?.exScore ?? 0) - (rival?.exScore ?? 0);
-    case LR2_NUM.RESULT_IR_RANK_BEFORE:
     case LR2_NUM.RIVAL_IR_RANK:
     case LR2_NUM.IR_LAST_UPDATE:
       return 0;
@@ -404,9 +532,11 @@ export function resolveLR2ChartFactBargraph(
 ): number | undefined {
   if (type >= LR2_BARGRAPH.BEST_PERFECT && type <= LR2_BARGRAPH.BEST_EXSCORE) {
     const { record } = facts;
-    const none = { perfect: 0, great: 0, good: 0, bad: 0, poor: 0 };
+    const none = { perfect: 0, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 };
+    const { emptyPoor = 0, ...judgments } = record?.judgments ?? none;
     return resolveLR2ScoreBargraph(type, LR2_BARGRAPH.BEST_PERFECT, {
-      ...(record?.judgments ?? none),
+      ...judgments,
+      poor: judgments.poor + emptyPoor,
       total: barNotes(chart, facts),
       maxCombo: record?.maxCombo ?? 0,
       score: record?.score ?? 0,
@@ -426,7 +556,7 @@ const KNOWN_NUMBERS: ReadonlySet<number> = new Set(Object.values(LR2_NUM));
 
 /**
  * What a number LR2 defines reads where nothing else answers it: 0, as LR2 draws a value it does not have (the
- * equalizer, the player's totals), -1 for the level of a course stage there is none of (250-259), and nothing for the
+ * equalizer, the trial level), -1 for the level of a course stage there is none of (250-259), and nothing for the
  * clock and the frame rate, which only the host can pass. `undefined` for a number LR2 does not define, which stays
  * undrawn.
  */
