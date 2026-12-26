@@ -86,6 +86,11 @@ describe('BeatorajaDecideView', () => {
     expect(leaving.activeOps.has(BEATORAJA_OP.LOADED)).toBe(true);
     expect(leaving.activeOps.has(BEATORAJA_OP.NOW_LOADING)).toBe(false);
     expect(leaving.getTimerStart(TIMER_FADEOUT)).toBe(550);
+    view.draw(
+      frame({ course: { kind: 'grade', title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }], stageIndex: 0 } }),
+    );
+    const stage = update.mock.calls[2]![0] as BeatorajaRenderContext;
+    expect([BEATORAJA_OP.MODE_COURSE, BEATORAJA_OP.COURSE_STAGE1].every((op) => stage.activeOps.has(op))).toBe(true);
     view.dispose();
   });
 
