@@ -1,6 +1,6 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { createPlayerInputSignalBus, type PlayerInputCommand } from '@be-music/player-engine/signals';
-import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
   PlaySceneSession,
@@ -68,6 +68,27 @@ describe('PlaySceneSession', () => {
       scoreTargets: targets,
     });
     expect(session.frame(10).scoreTargets).toBe(targets);
+  });
+
+  test('a result carries the options as the play left them and the target it paced against', () => {
+    const { session } = createSceneSession();
+    const result = { maxCombo: 3 } as unknown as PlayResult;
+    // A play that never drew a frame has the options it started with, and no target.
+    expect(session.completeResult(result)).toEqual({ maxCombo: 3, playOptions: DEFAULT_PLAY_OPTIONS });
+
+    const paced = new PlaySceneSession(new PlaySession(), {
+      chart: CHART,
+      playOptions: DEFAULT_PLAY_OPTIONS,
+      scoreTargets: { targetEXScore: 144, targetLabel: 'RIVAL' },
+    });
+    paced.dispatch({ type: 'display-options', values: { laneBrightness: 30 } });
+    const { playOptions } = paced.frame(10);
+    expect(playOptions.laneBrightness).toBe(30);
+    expect(paced.completeResult(result)).toEqual({
+      maxCombo: 3,
+      playOptions,
+      target: { exScore: 144, name: 'RIVAL' },
+    });
   });
 
   test('a view that shows the ghost draws the playfield it presents, brought to the frame’s second', () => {

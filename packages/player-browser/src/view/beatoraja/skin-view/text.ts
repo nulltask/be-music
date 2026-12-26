@@ -6,6 +6,7 @@ import type {
   BeatorajaTextElement,
 } from '@be-music/skin-beatoraja';
 import type { destinationToSpriteProps } from '../../../skin/beatoraja/render.ts';
+import { measureCapitalTop } from '../../../skin/beatoraja/text-metrics.ts';
 import { BEATORAJA_VIEW_DIAGNOSTICS } from './common.ts';
 import type { BeatorajaSkinLuaContext } from './lua-context.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
@@ -21,6 +22,8 @@ export interface TextEntry {
    * branching during the `update` hot path.
    */
   text: Text | BitmapText;
+  /** The same text behind it, for a vector font with a `shadowOffsetX` or `shadowOffsetY`. */
+  shadow?: Text;
 }
 
 /** Builds and updates the `text[]` entries of a {@link BeatorajaPlaySkinView}. */
@@ -103,30 +106,8 @@ export class BeatorajaTextRenderer {
     // downstream update code doesn't branch — see `updateTextEntry`.
     const TextCtor: typeof Text | typeof BitmapText =
       fontKind === 'bitmap' && skinFamily !== undefined ? BitmapText : Text;
-    // Outline / drop-shadow styling (audit 2.10). Beatoraja's text element carries
-    // `outlineColor`/`outlineWidth` and `shadowColor`/`shadowOffset{X,Y}`/`shadowSmoothness`;
-    // the alpha byte of the color string is `00` when the feature is disabled, so we gate
-    // application on `alpha > 0` (matching beatoraja's "outline color disabled" sentinel).
-    // ModernChic Decide's title / genre / artist / stage labels (textproperty.lua:62-71)
-    // rely on this — without the styling the text reads as flat white-on-bg with no outline,
-    // which loses the difficulty-tinted ring the skin uses to communicate the chart's
-    // difficulty level.
-    const stroke =
-      element.outlineColor.alpha > 0 && element.outlineWidth > 0
-        ? { color: element.outlineColor.rgb, alpha: element.outlineColor.alpha, width: element.outlineWidth }
-        : undefined;
-    // Pixi expresses drop shadow as `{ distance, angle }` polar coordinates. Beatoraja
-    // authors offsets in `(x, y)` cartesian — convert via hypot / atan2.
-    const dropShadow =
-      element.shadowColor.alpha > 0 && (element.shadowOffsetX !== 0 || element.shadowOffsetY !== 0)
-        ? {
-            color: element.shadowColor.rgb,
-            alpha: element.shadowColor.alpha,
-            distance: Math.hypot(element.shadowOffsetX, element.shadowOffsetY),
-            angle: Math.atan2(element.shadowOffsetY, element.shadowOffsetX),
-            blur: element.shadowSmoothness,
-          }
-        : undefined;
+    // `outlineColor`, `outlineWidth`, `shadowColor` and `shadowSmoothness` are uniforms of the shader that draws
+    // distance-field `.fnt` fonts: `SkinTextFont` reads none of them, and Pixi's `BitmapText` cannot follow them.
     const text = new TextCtor({
       text: '',
       style: {
@@ -138,32 +119,44 @@ export class BeatorajaTextRenderer {
         // unset so it falls back to the dst rect bounds the entry sets per-frame in
         // `updateTextEntry` (via `style.wordWrapWidth`).
         wordWrap: element.wrapping,
-        ...(stroke !== undefined ? { stroke } : {}),
-        ...(dropShadow !== undefined ? { dropShadow } : {}),
       },
       alpha: 0,
     });
-    // Anchor controls the (x, y) origin point. Beatoraja's reference theme positions text by the
-    // dst rect's TOP-LEFT (or top-center / top-right with `align`); the y-anchor stays 0 so the
-    // text's top edge sits at `props.y`.
+    // The text's origin is the destination's top left, or its top center or top right with `align`, where the top of the
+    // capitals goes. A bitmap font already starts there (`skin/beatoraja/fonts.ts`).
     if (element.align === 'center') text.anchor.set(0.5, 0);
     else if (element.align === 'right') text.anchor.set(1, 0);
+    if (text instanceof Text) text.pivot.y = measureCapitalTop(text.style);
+    // A node of its own rather than Pixi's `dropShadow`, which widens the text and so moves a centered or right-aligned
+    // one, and which would follow the text's scale.
+    const hasShadow = element.shadowOffsetX !== 0 || element.shadowOffsetY !== 0;
+    const shadow =
+      hasShadow && !(text instanceof BitmapText)
+        ? new Text({ text: '', style: text.style.clone(), alpha: 0 })
+        : undefined;
+    if (shadow !== undefined) {
+      shadow.anchor.copyFrom(text.anchor);
+      shadow.pivot.copyFrom(text.pivot);
+      this.container.addChild(shadow);
+    }
     this.container.addChild(text);
-    // eslint-disable-next-line no-console
-    console.log(
-      '[beatoraja-view] text entry built',
-      JSON.stringify({
-        id: element.id,
-        ref: element.ref,
-        fontId: element.fontId,
-        size: requestedSize,
-        align: element.align,
-        family: fontFamily,
-        kind: fontKind,
-        firstRect: firstFrame ? { x: firstFrame.x, y: firstFrame.y, w: firstFrame.w, h: firstFrame.h } : undefined,
-      }),
-    );
-    return { kind: 'text', group, element, text };
+    if (BEATORAJA_VIEW_DIAGNOSTICS) {
+      // eslint-disable-next-line no-console
+      console.log(
+        '[beatoraja-view] text entry built',
+        JSON.stringify({
+          id: element.id,
+          ref: element.ref,
+          fontId: element.fontId,
+          size: requestedSize,
+          align: element.align,
+          family: fontFamily,
+          kind: fontKind,
+          firstRect: firstFrame ? { x: firstFrame.x, y: firstFrame.y, w: firstFrame.w, h: firstFrame.h } : undefined,
+        }),
+      );
+    }
+    return { kind: 'text', group, element, text, ...(shadow !== undefined ? { shadow } : {}) };
   }
 
   updateTextEntry(
@@ -173,6 +166,7 @@ export class BeatorajaTextRenderer {
   ): void {
     const text = entry.text;
     text.visible = props.visible;
+    if (entry.shadow !== undefined) entry.shadow.visible = props.visible;
     if (!props.visible) return;
 
     // Skip the assignment when the string hasn't changed — assigning the same string still triggers
@@ -279,7 +273,7 @@ export class BeatorajaTextRenderer {
     const baseScale = isBitmap ? 1 : props.height > 0 ? props.height / referenceSize : 1;
     let scaleX = baseScale;
     const scaleY = baseScale;
-    if (entry.element.overflow === 1 && props.width > 0) {
+    if (entry.element.overflow === 1 && !entry.element.wrapping) {
       // text.width is the natural width at the current scale (Pixi reports post-scale
       // dimensions). Recover the unscaled width by dividing by the current scale, then check
       // if the would-be drawn width at `baseScale` exceeds the box — shrink x if so.
@@ -290,5 +284,19 @@ export class BeatorajaTextRenderer {
       }
     }
     text.scale.set(scaleX, scaleY);
+    if (entry.shadow !== undefined) placeShadow(entry.shadow, text, entry.element);
   }
+}
+
+/** Draws a text's shadow as `SkinTextFont.drawScaled` does: the text in half its colour, moved right and down. */
+function placeShadow(shadow: Text, text: Text | BitmapText, element: BeatorajaTextElement): void {
+  if (shadow.text !== text.text) shadow.text = text.text;
+  if (shadow.style.wordWrapWidth !== text.style.wordWrapWidth) shadow.style.wordWrapWidth = text.style.wordWrapWidth;
+  shadow.position.set(text.x + element.shadowOffsetX, text.y + element.shadowOffsetY);
+  shadow.scale.copyFrom(text.scale);
+  shadow.angle = text.angle;
+  shadow.alpha = text.alpha;
+  shadow.blendMode = text.blendMode;
+  const tint = Number(text.tint);
+  shadow.tint = (tint >> 1) & 0x7f7f7f;
 }

@@ -23,6 +23,7 @@ import {
   bundleBeatorajaSources,
   loadBeatorajaSkin,
   normalizeBeatorajaFonts,
+  resolveBeatorajaSkinConditions,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaSkin,
   type BeatorajaSkinConfig,
@@ -116,6 +117,11 @@ export interface BeatorajaSkinLoadContextOptions {
   readonly difficulty?: number;
   /** The options the skin is loaded with; their ops are lit. */
   readonly skinConfig: BeatorajaSkinConfig;
+  /**
+   * What the screen the skin is loaded for can already tell (`createBeatorajaResultLoadState` for a result); without it
+   * every number, text and op but the ones above reads its default.
+   */
+  readonly state?: BeatorajaLuaRuntimeContext;
   /** Plays the Lua `main_state.audio_play` / `audio_loop` / `audio_stop` sounds; without one they do nothing. */
   readonly skinAudio?: BeatorajaSkinAudio;
 }
@@ -123,15 +129,16 @@ export interface BeatorajaSkinLoadContextOptions {
 /**
  * The `main_state` a skin sees while its `main()` runs, for skins that work values out at load time. ModernChic's
  * decide and result skins, for one, look up a colour by `main_state.option(DIFFICULTY*)` and fail to load when no
- * difficulty op is lit. It lights the chart's difficulty ops (`beatorajaDifficultyOps`) and the options' ops, and
- * routes the Lua sounds to `skinAudio`; every other accessor keeps its default.
+ * difficulty op is lit. It lights the chart's difficulty ops (`beatorajaDifficultyOps`) and the options' ops, routes
+ * the Lua sounds to `skinAudio`, and reads everything else from `state`.
  */
 export function createBeatorajaSkinLoadContext(options: BeatorajaSkinLoadContextOptions): BeatorajaLuaRuntimeContext {
   const ops = new Set(buildBaseOpSet(options.skinConfig.option));
   for (const op of beatorajaDifficultyOps(options.difficulty)) ops.add(op);
-  const audio = options.skinAudio;
+  const { skinAudio: audio, state } = options;
   return {
-    option: (id) => ops.has(id),
+    ...state,
+    option: (id) => ops.has(id) || state?.option?.(id) === true,
     audioPlay: audio === undefined ? undefined : (path, vol) => audio.play(path, vol),
     audioLoop: audio === undefined ? undefined : (path, vol) => audio.loop(path, vol),
     audioStop: audio === undefined ? undefined : (path) => audio.stop(path),
@@ -204,7 +211,8 @@ export async function loadBeatorajaSceneKit(
   if (!load.ok || !load.skin) {
     return { ok: false, stage: 'skin', message: load.ok ? 'skin payload missing' : load.error.message };
   }
-  const skin = load.skin;
+  // The header pass of a JSON skin is its only one: its conditional parts wait for the options it has just seeded.
+  const skin = load.format === 'json' ? resolveBeatorajaSkinConditions(load.skin, skinConfig.option) : load.skin;
 
   // Option changes can alter `source[]`, so a reload drops the kept textures before decoding them again.
   if (options.reloadTextures === true) caches.textures.delete(entryPath);

@@ -1,15 +1,20 @@
 import { drawLabel } from '../../stage/draw-label.ts';
-import { type BLEND_MODES, type Container, Sprite, Texture } from 'pixi.js';
+import { resolveInvertedCrop } from '../../stage/inverted-texture.ts';
+import { type Container, Sprite, type Texture } from 'pixi.js';
 import type {
   LR2BarGraphElement,
   LR2DestinationRect,
   LR2ImageElement,
+  LR2ImageRect,
   LR2NumberElement,
+  LR2NumberSourceRect,
   LR2SliderElement,
   LR2SpecialGraphic,
 } from '@be-music/skin-lr2';
 import { isLR2SpecialGraphic } from '@be-music/skin-lr2';
 import { createCachedCroppedTexture, type PixiCropRect } from '../pixi-texture.ts';
+import { invertsLR2SourceColor, mapLR2BlendMode, resolveLR2DrawAlpha } from './blend.ts';
+import { layoutBeatorajaNumber, layoutLR2Number, type LR2NumberLayout } from './number-layout.ts';
 
 /**
  * Shared LR2 sprite-rendering helpers used by both the play view (`view/lr2/play-elements.ts`) and the song-select view
@@ -55,7 +60,7 @@ export function containerSpriteSink(layer: Container): SpriteSink {
  *   7 8 9   = top-left / top / top-right
  *   4 5 6   = mid-left / center / mid-right
  *   1 2 3   = bot-left / bot / bot-right
- *   0       = center (alias of 5)
+ *   other   = center
  * ```
  *
  * Pixi's anchor is normalized (0..1), so we map each numpad position onto the corresponding `(anchorX, anchorY)`. The
@@ -63,9 +68,12 @@ export function containerSpriteSink(layer: Container): SpriteSink {
  * moves.
  */
 export function applyDestinationToSprite(sprite: Sprite, destination: LR2DestinationRect): void {
-  sprite.alpha = destination.alpha;
+  sprite.alpha = resolveLR2DrawAlpha(destination);
   sprite.tint = (destination.r << 16) | (destination.g << 8) | destination.b;
   sprite.blendMode = mapLR2BlendMode(destination.blend);
+  if (invertsLR2SourceColor(destination.blend)) {
+    sprite.texture = resolveInvertedCrop(sprite.texture) ?? sprite.texture;
+  }
   if (destination.angle !== 0) {
     sprite.rotation = (destination.angle * Math.PI) / 180;
     const pivot = resolveCenterAnchor(destination.center);
@@ -88,9 +96,6 @@ function resolveCenterAnchor(center: number): { x: number; y: number } {
       return { x: 1, y: 1 };
     case 4:
       return { x: 0, y: 0.5 };
-    case 5:
-    case 0:
-      return { x: 0.5, y: 0.5 };
     case 6:
       return { x: 1, y: 0.5 };
     case 7:
@@ -100,26 +105,7 @@ function resolveCenterAnchor(center: number): { x: number; y: number } {
     case 9:
       return { x: 1, y: 0 };
     default:
-      return { x: 0, y: 0 };
-  }
-}
-
-/**
- * Maps the LR2 `blend` field (0..11) onto PixiJS v8 blend mode names. Pixi has no native subtractive blend, so blend=3
- * falls back to normal.
- */
-function mapLR2BlendMode(blend: number): BLEND_MODES {
-  switch (blend) {
-    case 2:
-      return 'add';
-    case 4:
-    case 11:
-      return 'multiply';
-    case 3:
-      // LR2 "subtract" blend — PixiJS v8 has no native subtractive blend.
-      return 'normal';
-    default:
-      return 'normal';
+      return { x: 0.5, y: 0.5 };
   }
 }
 
@@ -130,6 +116,18 @@ function mapLR2BlendMode(blend: number): BLEND_MODES {
  */
 export function createCroppedTexture(texture: Texture | undefined, rect: PixiCropRect): Texture | undefined {
   return createCachedCroppedTexture(texture, rect, { requireFiniteFrame: true });
+}
+
+/**
+ * The picture of a source's `cell`. LR2's special images (`gr` 100-111: the chart's own, black and white) are one
+ * picture each, whatever rectangle the source gives.
+ */
+export function resolveLR2CellTexture(
+  path: string,
+  texture: Texture | undefined,
+  cell: PixiCropRect,
+): Texture | undefined {
+  return isLR2SpecialGraphic(path) ? texture : createCroppedTexture(texture, cell);
 }
 
 /**
@@ -155,33 +153,15 @@ export function normalizeRect(rect: { x: number; y: number; w: number; h: number
   return { x, y, w, h };
 }
 
-export interface LR2DestinationElement {
-  destination: LR2DestinationRect;
-  keyframes: LR2DestinationRect[];
-}
+type LR2DrawRect = Parameters<typeof normalizeRect>[0];
 
-type NormalizedLR2Rect = ReturnType<typeof normalizeRect>;
-type LR2TextureSourceElement = { source: { imagePath: string } };
-
-interface LR2ValueSpriteMetrics {
-  texture: Texture;
-  rect: NormalizedLR2Rect;
-  ratio: number;
-}
-
-export function evaluateElementDestination(
-  element: LR2DestinationElement,
-  elapsedSinceTimer: (timer: number) => number,
-): LR2DestinationRect {
-  if (element.keyframes.length > 1) {
-    return evaluateKeyframes(element.keyframes, elapsedSinceTimer(element.destination.timer));
-  }
-  return element.destination;
-}
-
-export interface LR2StaticImageSpriteOptions {
+/** What an element is drawn from: the skin's images, and the time since each timer started. */
+export interface LR2ElementSpriteOptions {
   textures: ReadonlyMap<string, Texture>;
   elapsedSinceTimer: (timer: number) => number;
+}
+
+export interface LR2StaticImageSpriteOptions extends LR2ElementSpriteOptions {
   resolveSpecialGraphicTexture?: (path: LR2SpecialGraphic) => Texture | undefined;
 }
 
@@ -198,25 +178,99 @@ export function makeLR2StaticImageSprite(
   if (!texture) {
     return undefined;
   }
-  const rect = normalizeRect(dst);
-  if (rect.w <= 0 || rect.h <= 0) {
-    return undefined;
+  const cell = pickAnimatedCell(image.source, resolveSourceElapsed(image, options.elapsedSinceTimer), texture);
+  return createLR2CellSprite(resolveLR2CellTexture(path, texture, cell), dst, dst, drawLabel(image, 'image', path));
+}
+
+/**
+ * Draws a `#SRC_BARGRAPH` (OpenLR2 `AddDrawingBuffer_BarGraph`): the current cell stretched to `value` (0..1) of the
+ * destination's width or height, from the destination's origin. A bar that grows upward or leftward is authored with a
+ * negative height or width. An empty bar draws nothing.
+ */
+export function makeLR2BargraphSprite(
+  element: LR2BarGraphElement,
+  dst: LR2DestinationRect,
+  value: number,
+  options: LR2ElementSpriteOptions,
+): Sprite | undefined {
+  const bar = resolveLR2BargraphRect(element, dst, value);
+  if (bar === undefined) return undefined;
+  const texture = options.textures.get(element.source.imagePath);
+  const cell = texture && pickAnimatedCell(element.source, options.elapsedSinceTimer(element.source.timer), texture);
+  if (cell === undefined) return undefined;
+  return createLR2CellSprite(
+    resolveLR2CellTexture(element.source.imagePath, texture, cell),
+    bar,
+    dst,
+    `bargraph[type=${element.type}]`,
+  );
+}
+
+/** The rectangle a bar graph fills at `value`, or `undefined` when it is empty. */
+export function resolveLR2BargraphRect(
+  element: Pick<LR2BarGraphElement, 'muki'>,
+  dst: LR2DestinationRect,
+  value: number,
+): LR2DrawRect | undefined {
+  const ratio = Math.min(1, value);
+  if (!(ratio > 0)) return undefined;
+  const horizontal = element.muki === 'horizontal';
+  return { x: dst.x, y: dst.y, w: horizontal ? dst.w * ratio : dst.w, h: horizontal ? dst.h : dst.h * ratio };
+}
+
+/**
+ * Draws a `#SRC_SLIDER`'s knob, moved along its `muki` by `value` (0..1) of its range. LR2 draws no slider whose range
+ * is below 1.
+ */
+export function makeLR2SliderSprite(
+  element: LR2SliderElement,
+  dst: LR2DestinationRect,
+  value: number,
+  options: LR2ElementSpriteOptions,
+): Sprite | undefined {
+  if (element.range < 1) return undefined;
+  const texture = options.textures.get(element.source.imagePath);
+  if (!texture) return undefined;
+  const cell = pickAnimatedCell(element.source, resolveSourceElapsed(element, options.elapsedSinceTimer), texture);
+  const shift = resolveLR2SliderShift(element, value);
+  const knob = { x: dst.x + shift.x, y: dst.y + shift.y, w: dst.w, h: dst.h };
+  return createLR2CellSprite(
+    resolveLR2CellTexture(element.source.imagePath, texture, cell),
+    knob,
+    dst,
+    `slider[type=${element.type}]`,
+  );
+}
+
+/** How far a slider's knob stands from its destination at `value` (0..1): whole design pixels, as LR2 moves it. */
+export function resolveLR2SliderShift(
+  element: Pick<LR2SliderElement, 'muki' | 'range'>,
+  value: number,
+): { x: number; y: number } {
+  const distance = Math.trunc(element.range * Math.max(0, Math.min(1, value)));
+  switch (element.muki) {
+    case 'down':
+      return { x: 0, y: distance };
+    case 'up':
+      return { x: 0, y: -distance };
+    case 'right':
+      return { x: distance, y: 0 };
+    case 'left':
+      return { x: -distance, y: 0 };
   }
-  let cropped: Texture;
-  if (isLR2SpecialGraphic(path)) {
-    cropped = texture;
-  } else {
-    const cell = pickAnimatedCell(image.source, options.elapsedSinceTimer(image.source.timer), dst.loop, {
-      width: texture.width,
-      height: texture.height,
-    });
-    if (cell.w <= 0 || cell.h <= 0) return undefined;
-    const cellTexture = createCroppedTexture(texture, cell);
-    if (!cellTexture) return undefined;
-    cropped = cellTexture;
-  }
+}
+
+/** A sprite of `cropped` on `target`, drawn as `dst` says; `undefined` without a picture or an area. */
+export function createLR2CellSprite(
+  cropped: Texture | undefined,
+  target: LR2DrawRect,
+  dst: LR2DestinationRect,
+  label: string,
+): Sprite | undefined {
+  const rect = normalizeRect(target);
+  if (!cropped || rect.w <= 0 || rect.h <= 0) return undefined;
   const sprite = new Sprite(cropped);
-  sprite.label = drawLabel(image, 'image', path);
+  sprite.label = label;
   sprite.position.set(rect.x, rect.y);
   sprite.width = rect.w;
   sprite.height = rect.h;
@@ -224,390 +278,128 @@ export function makeLR2StaticImageSprite(
   return sprite;
 }
 
-export function makeLR2BargraphSprite(
-  element: LR2BarGraphElement,
-  dst: LR2DestinationRect,
-  value: number,
-  textures: ReadonlyMap<string, Texture>,
-): Sprite | undefined {
-  return renderValueSprite(element, dst, value, textures, ({ texture, rect, ratio }) => {
-    const horizontal = element.muki === 'horizontal';
-    const cropW = horizontal ? element.source.w * ratio : element.source.w;
-    const cropH = horizontal ? element.source.h : element.source.h * ratio;
-    const cropY = horizontal ? element.source.y : element.source.y + (element.source.h - cropH);
-    const cropped = createCroppedTexture(texture, {
-      x: element.source.x,
-      y: cropY,
-      w: cropW,
-      h: cropH,
-    });
-    if (!cropped) return undefined;
-    return createLR2DestinationSprite(cropped, `bargraph[type=${element.type}]`, dst, (sprite) => {
-      sprite.position.set(rect.x, horizontal ? rect.y : rect.y + rect.h * (1 - ratio));
-      sprite.width = horizontal ? rect.w * ratio : rect.w;
-      sprite.height = horizontal ? rect.h : rect.h * ratio;
-    });
-  });
-}
-
-export function makeLR2SliderSprite(
-  element: LR2SliderElement,
-  dst: LR2DestinationRect,
-  value: number,
-  textures: ReadonlyMap<string, Texture>,
-): Sprite | undefined {
-  return renderValueSprite(element, dst, value, textures, ({ texture, rect, ratio }) => {
-    const cropped = createCroppedTexture(texture, {
-      x: element.source.x,
-      y: element.source.y,
-      w: element.source.w / Math.max(1, element.source.divx),
-      h: element.source.h / Math.max(1, element.source.divy),
-    });
-    if (!cropped) return undefined;
-    let x = rect.x;
-    let y = rect.y;
-    switch (element.muki) {
-      case 'down':
-        y = rect.y + element.range * ratio;
-        break;
-      case 'up':
-        y = rect.y - element.range * ratio;
-        break;
-      case 'right':
-        x = rect.x + element.range * ratio;
-        break;
-      case 'left':
-        x = rect.x - element.range * ratio;
-        break;
-    }
-    return createLR2DestinationSprite(cropped, `slider[type=${element.type}]`, dst, (sprite) => {
-      sprite.position.set(x, y);
-      sprite.width = rect.w;
-      sprite.height = rect.h;
-    });
-  });
-}
-
-function renderValueSprite(
-  element: LR2TextureSourceElement,
-  dst: LR2DestinationRect,
-  value: number,
-  textures: ReadonlyMap<string, Texture>,
-  render: (metrics: LR2ValueSpriteMetrics) => Sprite | undefined,
-): Sprite | undefined {
-  const metrics = resolveValueSpriteMetrics(element, dst, value, textures);
-  return metrics ? render(metrics) : undefined;
-}
-
-function resolveValueSpriteMetrics(
-  element: LR2TextureSourceElement,
-  dst: LR2DestinationRect,
-  value: number,
-  textures: ReadonlyMap<string, Texture>,
-): LR2ValueSpriteMetrics | undefined {
-  const texture = textures.get(element.source.imagePath);
-  if (!texture) return undefined;
-  const rect = normalizeRect(dst);
-  if (rect.w <= 0 || rect.h <= 0) return undefined;
-  return {
-    texture,
-    rect,
-    ratio: Math.max(0, Math.min(1, value)),
-  };
-}
-
-function createLR2DestinationSprite(
-  texture: Texture,
-  label: string,
-  dst: LR2DestinationRect,
-  layout: (sprite: Sprite) => void,
-): Sprite {
-  const sprite = new Sprite(texture);
-  sprite.label = label;
-  layout(sprite);
-  applyDestinationToSprite(sprite, dst);
-  return sprite;
-}
-
 /**
- * Interpolates an LR2 destination keyframe sequence at the given elapsed time (since the controlling timer started).
- *
- * - **Single keyframe**: returned verbatim.
- * - **Before the first keyframe's `time`**: the first keyframe is held.
- * - **After the last keyframe's `time`**: - `loop < 0` (typically `-1`): play once and clamp at the last keyframe
- *   forever (used for one-shot effects like bomb sprites). - `loop >= finalTime`: behaves like a clamp (would wrap back
- *   to a point that isn't earlier than the last keyframe). - Otherwise: wrap to `loop + ((elapsed - loop) % (finalTime
- *   - loop))`. LR2's `loop` is the **time the animation jumps back to**, not a cycle length.
- * - **Between two keyframes A (time=tA) and B (time=tB)**: position, size, color, alpha and angle are linearly
- *   interpolated by `(t - tA) / (tB - tA)`. Discrete attributes (blend, filter, center, timer, ops, op4) come from the
- *   **target** keyframe so visibility / blending changes cleanly at boundaries.
+ * How long an element's `#SRC_*` animation has run. Where the source and the destination share a timer, LR2 starts the
+ * animation when the destination first shows (its first row's `time`), so an effect that appears late still plays from
+ * its first cell.
  */
-export function evaluateKeyframes(keyframes: ReadonlyArray<LR2DestinationRect>, elapsedMs: number): LR2DestinationRect {
-  if (keyframes.length === 1 || elapsedMs < 0) {
-    return keyframes[0]!;
-  }
-  const first = keyframes[0]!;
-  const last = keyframes[keyframes.length - 1]!;
-  const finalTime = last.time;
-  let t = elapsedMs;
-  if (elapsedMs > finalTime) {
-    // Past the final keyframe — decide between hide vs. hold vs. real loop.
-    //
-    // Per `docs/LR2SkinHelp.md` line 629: with loop=-1 only, the part becomes
-    // invisible after the animation finishes". So we synthesize a hidden version of the last keyframe (alpha=0) —
-    // preserves position / size for anything that still queries them, but makes the element disappear visually. The LR2
-    // default skin's "DONE" plate uses exactly this idiom: 2 alpha=1 keyframes spanning 500 ms with loop=-1, so it
-    // flashes briefly then vanishes.
-    if (last.loop < 0) {
-      return { ...last, alpha: 0 };
-    }
-    if (last.loop >= finalTime) {
-      // `loop >= finalTime` is degenerate (would-be loop point is at or past the final keyframe), treat as hold-at-last
-      // for forward compat with skins that use it as "stop here".
-      return last;
-    }
-    const period = finalTime - last.loop;
-    if (period <= 0) {
-      return last;
-    }
-    t = last.loop + ((elapsedMs - last.loop) % period);
-  }
-  if (t < first.time) {
-    // PRE-FIRST-KEYFRAME — hide. Per `docs/LR2SkinHelp.md`, a `#DST_*` whose first keyframe sits at `t=N>0` schedules
-    // the element to APPEAR at t=N, not to display the first keyframe verbatim during 0..N. The previous version
-    // returned `first` here, which painted e.g. the LR2 default play skin's blue scan-line beam (image[109], first kf
-    // at t=1000) at full size for the entire LOAD phase — visible immediately on scene mount instead of sweeping in
-    // alongside the song-title reveal at t=1000ms. Mirrors the `loop=-1 → alpha=0 after final` rule above for the
-    // post-animation phase: same hide-when-out-of-band idiom, just the bookend before the first keyframe instead of
-    // after the last.
-    return { ...first, alpha: 0 };
-  }
-  if (t === first.time) {
-    return first;
-  }
-  for (let index = 0; index < keyframes.length - 1; index += 1) {
-    const lower = keyframes[index]!;
-    const upper = keyframes[index + 1]!;
-    if (t < lower.time || t > upper.time) {
-      continue;
-    }
-    const span = upper.time - lower.time;
-    const u = span <= 0 ? 0 : (t - lower.time) / span;
-    // `acc` lives on the *target* keyframe per LR2 spec: it controls how this segment eases into the next.
-    return interpolateKeyframe(lower, upper, applyAccEasing(u, upper.acc));
-  }
-  return last;
+export function resolveSourceElapsed(
+  element: {
+    source: Pick<LR2ImageRect, 'timer'>;
+    destination: Pick<LR2DestinationRect, 'timer' | 'time'>;
+    keyframes: ReadonlyArray<Pick<LR2DestinationRect, 'time'>>;
+  },
+  elapsedSinceTimer: (timer: number) => number,
+): number {
+  const { source, destination, keyframes } = element;
+  const elapsed = elapsedSinceTimer(source.timer);
+  return source.timer === destination.timer ? elapsed - (keyframes[0] ?? destination).time : elapsed;
 }
 
 /**
- * Applies the `acc` easing curve to a normalized progress value `u` (0..1). Per `docs/LR2SkinHelp.md` line 509+:
- *
- * - **0** — linear (constant velocity).
- * - **1** — accelerate (ease-in, `u²`).
- * - **2** — decelerate (ease-out, `1 - (1 - u)²`).
- * - **3** — discontinuous (snap to start until the end). LR2's "discontinuous" basically means "no interpolation, hold
- *   then jump"; we approximate with a step function at u >= 1.
- */
-function applyAccEasing(u: number, acc: number): number {
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-  switch (acc) {
-    case 1:
-      return u * u;
-    case 2:
-      return 1 - (1 - u) * (1 - u);
-    case 3:
-      return 0;
-    case 0:
-    default:
-      return u;
-  }
-}
-
-function interpolateKeyframe(a: LR2DestinationRect, b: LR2DestinationRect, t: number): LR2DestinationRect {
-  return {
-    time: a.time + (b.time - a.time) * t,
-    x: a.x + (b.x - a.x) * t,
-    y: a.y + (b.y - a.y) * t,
-    w: a.w + (b.w - a.w) * t,
-    h: a.h + (b.h - a.h) * t,
-    acc: b.acc,
-    alpha: a.alpha + (b.alpha - a.alpha) * t,
-    r: Math.round(a.r + (b.r - a.r) * t),
-    g: Math.round(a.g + (b.g - a.g) * t),
-    b: Math.round(a.b + (b.b - a.b) * t),
-    blend: b.blend,
-    filter: b.filter,
-    angle: a.angle + (b.angle - a.angle) * t,
-    center: b.center,
-    loop: b.loop,
-    timer: b.timer,
-    ops: b.ops,
-    op4: b.op4,
-  };
-}
-
-/**
- * Picks the current source-rect cell for an animated `#SRC_*` element. LR2 sources may divide their rect into a
- * `divx`×`divy` grid that cycles over `cycle` ms. When `cycle` is 0 (or there is only one cell) we just return cell
- * (0,0). Frames advance row-major (left-to-right, top-to-bottom), matching LR2's playback order.
- *
- * The optional `loop` parameter is reserved for callers that need to pin the cell at its final frame (used by one-shot
- * effects whose SRC happens to have `cycle > 0`); pass `-1` to opt in. The default behavior cycles cells continuously
- * per LR2 spec — SRC cycling and DST keyframe looping are independent in LR2, so passing `dst.loop` here would conflate
- * the two and break elements like the LR2 default skin's "DONE" plate (which is gated on op 81 + timer 40, has
- * `dst.loop=-1` for "no DST keyframe loop", but whose SRC frames are an animated blink that must keep cycling).
+ * The cell an animated `#SRC_*` shows after `elapsedMs`: its rectangle is a `divx × divy` grid whose cells play row by
+ * row, one round every `cycle` ms, for as long as the element draws (OpenLR2 `GetSRCcycleNow`). Without a `cycle` it is
+ * the first cell. A negative width or height reads the whole image's; cells are whole pixels.
  */
 export function pickAnimatedCell(
-  source: { x: number; y: number; w: number; h: number; divx: number; divy: number; cycle: number },
+  source: Pick<LR2ImageRect, 'x' | 'y' | 'w' | 'h' | 'divx' | 'divy' | 'cycle'>,
   elapsedMs: number,
-  loop: number = 0,
-  textureSize?: { width: number; height: number },
-): { x: number; y: number; w: number; h: number } {
-  // "No-graphic" idiom — `w=0,h=0,divx=0,divy=0` is how LR2 skin authors declare a placeholder element that should
-  // paint nothing (typically a clickable button whose only visible content is its #SRC_TEXT label, or an empty op-gated
-  // slot). Returning a zero-size rect makes the caller's `createCroppedTexture` short-circuit to `undefined`, which
-  // they treat as "skip render".
-  if (source.w === 0 && source.h === 0 && source.divx === 0 && source.divy === 0) {
-    return { x: source.x, y: source.y, w: 0, h: 0 };
-  }
-  const divx = Math.max(1, source.divx);
-  const divy = Math.max(1, source.divy);
-  const totalFrames = divx * divy;
-  // LR2 SRC rects with `w=0` / `h=0` are spec shorthand for "use the texture's native dimensions". Substitute when the
-  // caller supplied `textureSize`, otherwise leave the zero through (the crop helper will return `undefined` and the
-  // caller falls back to the full texture — preferable to silently re-sampling arbitrary-size cells).
-  const sourceW = source.w > 0 ? source.w : (textureSize?.width ?? 0);
-  const sourceH = source.h > 0 ? source.h : (textureSize?.height ?? 0);
-  const cellW = sourceW / divx;
-  const cellH = sourceH / divy;
-  if (totalFrames <= 1 || source.cycle <= 0) {
-    return { x: source.x, y: source.y, w: cellW, h: cellH };
-  }
-  const frameMs = source.cycle / totalFrames;
-  const safeElapsed = Math.max(0, elapsedMs);
-  const noLoop = loop === -1;
-  const reduced = noLoop ? Math.min(safeElapsed, source.cycle - frameMs) : safeElapsed % source.cycle;
-  const frame = Math.min(totalFrames - 1, Math.floor(reduced / Math.max(1, frameMs)));
-  const cellX = frame % divx;
-  const cellY = Math.floor(frame / divx);
-  return {
-    x: source.x + cellX * cellW,
-    y: source.y + cellY * cellH,
-    w: cellW,
-    h: cellH,
-  };
-}
-
-export interface RenderNumberOptions {
-  /**
-   * When true, leading zeros in the displayed value are blanked instead of rendered. Used for the gauge percentage
-   * where keta=3 would otherwise paint "020" / "100" with visible leading zeros.
-   */
-  suppressLeadingZeros?: boolean;
+  textureSize: { width: number; height: number },
+): PixiCropRect {
+  const cells = source.divx * source.divy;
+  const elapsed = Math.trunc(elapsedMs);
+  const frame = source.cycle > 0 && elapsed > 0 ? Math.trunc(((elapsed % source.cycle) * cells) / source.cycle) : 0;
+  return resolveSourceCell(source, frame, textureSize);
 }
 
 /**
- * Renders an LR2 `#SRC_NUMBER` + `#DST_NUMBER` element. Slices the source texture into `divx × divy` cells and lays out
- * one cell per digit (plus an optional sign cell), respecting `align` and `padding (keta)`.
- *
- * LR2 spec on `divx*divy` cell layouts:
- *
- * - **×10** — cells `0..9` are digits.
- * - **×11** — cells `0..9` plus cell `10` as a blank (used to "blank out" a leading-zero slot rather than draw `0`).
- * - **×24** — cells `0..9` digits, `10` blank, `11` `+`, `12..21` digits styled for negative numbers, `22` blank, `23`
- *   `-`. Negative values are rendered using the second-half digit cells plus the trailing `-` sign cell.
+ * The cell a `#SRC_BUTTON` shows for `value` after `elapsedMs`, counted row by row: the value's own, the last one for a
+ * value past the cells. On a skin of beatoraja's dialect a button may split its cells into `states` that each play
+ * their share over the `cycle`; a value past those shows the first.
+ */
+export function resolveLR2ButtonCell(
+  button: { readonly source: Pick<LR2ImageRect, 'divx' | 'divy' | 'cycle'>; readonly states?: number },
+  value: number,
+  elapsedMs: number,
+): number {
+  const { source, states } = button;
+  const cells = source.divx * source.divy;
+  if (states === undefined) return Math.max(0, Math.min(value, cells - 1));
+  const frames = Math.trunc(cells / states);
+  const elapsed = Math.trunc(elapsedMs);
+  const frame = source.cycle > 0 && elapsed > 0 ? Math.trunc(((elapsed % source.cycle) * frames) / source.cycle) : 0;
+  return (value >= 0 && value < states ? value : 0) * frames + frame;
+}
+
+/** The rectangle of a `#SRC_*`'s cell `index`, counted row by row (see {@link pickAnimatedCell}). */
+export function resolveSourceCell(
+  source: Pick<LR2ImageRect, 'x' | 'y' | 'w' | 'h' | 'divx' | 'divy'>,
+  index: number,
+  textureSize: { width: number; height: number },
+): PixiCropRect {
+  const w = Math.trunc((source.w < 0 ? textureSize.width : source.w) / source.divx);
+  const h = Math.trunc((source.h < 0 ? textureSize.height : source.h) / source.divy);
+  return {
+    x: source.x + w * (index % source.divx),
+    y: source.y + h * Math.trunc(index / source.divx),
+    w,
+    h,
+  };
+}
+
+/**
+ * Draws a `#SRC_NUMBER` or `#SRC_NOWCOMBO` with the value it shows, one sprite per character of
+ * {@link layoutLR2Number}, or of {@link layoutBeatorajaNumber} on a skin of beatoraja's dialect. `shift` moves the number from
+ * its destination.
  */
 export function renderNumberElement(
   sink: SpriteSink,
-  element: LR2NumberElement,
+  element: Pick<LR2NumberElement, 'declarationOrder'> & {
+    readonly source: Omit<LR2NumberSourceRect, 'num'> & Partial<Pick<LR2NumberSourceRect, 'num'>>;
+  },
   value: number,
-  textures: ReadonlyMap<string, Texture>,
   dst: LR2DestinationRect,
-  options: RenderNumberOptions = {},
+  options: LR2ElementSpriteOptions,
+  shift: { readonly x: number; readonly y: number } = NO_SHIFT,
 ): void {
-  const baseTexture = textures.get(element.source.imagePath);
-  if (!baseTexture) {
-    return;
-  }
-  const divx = Math.max(1, element.source.divx);
-  const divy = Math.max(1, element.source.divy);
-  const cellWidth = element.source.w / divx;
-  const cellHeight = element.source.h / divy;
-  if (cellWidth <= 0 || cellHeight <= 0) {
-    return;
-  }
-  if (dst.w === 0 || dst.h === 0) {
-    return;
-  }
-  const totalCells = divx * divy;
-  // ×11 / ×22 / ×24 sheets include a blank cell. Anything ÷11=0 has it.
-  const hasBlankCell = totalCells % 11 === 0 || totalCells % 24 === 0;
-  // ×24 sheets carry per-sign digit cells and a `-` glyph at index 23. We treat any sheet whose total is a multiple of
-  // 24 as signed; this matches LR2's convention where the only common signed layout is exactly 24 cells (1×24, 2×12,
-  // 4×6, 6×4, 8×3, 12×2, 24×1).
-  const isSignedSheet = totalCells % 24 === 0;
-  const negative = isSignedSheet && value < 0;
-  const absValue = Math.abs(Math.trunc(value));
-  const digitText = absValue.toString();
-  // The sign cell is appended to the field on negative values, eating one slot from the configured `padding (keta)` so
-  // the visual width stays the same as the positive variant.
-  const fieldKeta = element.source.padding > 0 ? element.source.padding : digitText.length + (negative ? 1 : 0);
-  const digitsKeta = negative ? Math.max(1, fieldKeta - 1) : fieldKeta;
-  const displayDigitsKeta = options.suppressLeadingZeros ? digitText.length : digitsKeta;
-  const fillChar = hasBlankCell ? ' ' : '0';
-  const digits = (
-    digitText.length >= displayDigitsKeta
-      ? digitText.slice(-displayDigitsKeta)
-      : fillChar.repeat(displayDigitsKeta - digitText.length) + digitText
-  ).split('');
-  // Negative values render as `<digits><sign>` per LR2 spec.
-  const totalSlots = digits.length + (negative ? 1 : 0);
-  const dstWidth = dst.w || cellWidth;
-  const fieldWidth = dstWidth * fieldKeta;
-  let startX = dst.x;
-  if (element.source.alignment === 'center') {
-    startX = dst.x + (fieldWidth - dstWidth * totalSlots) / 2;
-  } else if (element.source.alignment === 'right') {
-    startX = dst.x + fieldWidth - dstWidth * totalSlots;
-  }
-  for (let index = 0; index < totalSlots; index += 1) {
-    let cellIndex: number;
-    if (negative && index === totalSlots - 1) {
-      // Sign cell at the tail.
-      cellIndex = 23;
-    } else {
-      const character = digits[index]!;
-      if (character === ' ') {
-        if (!hasBlankCell) continue;
-        // Blank slot: `10` for ×11 / ×24 sheets, `22` if the negative half also wants its own blank cell.
-        cellIndex = negative ? 22 : 10;
-      } else {
-        const digit = Number.parseInt(character, 10);
-        if (!Number.isFinite(digit)) continue;
-        cellIndex = negative ? 12 + digit : digit;
-      }
-    }
-    if (cellIndex < 0 || cellIndex >= totalCells) {
-      continue;
-    }
-    const cellX = cellIndex % divx;
-    const cellY = Math.floor(cellIndex / divx);
-    const cellTexture = createCroppedTexture(baseTexture, {
-      x: element.source.x + cellWidth * cellX,
-      y: element.source.y + cellHeight * cellY,
-      w: cellWidth,
-      h: cellHeight,
+  const { source } = element;
+  const texture = options.textures.get(source.imagePath);
+  if (!texture || dst.w === 0 || dst.h === 0) return;
+  const layout = layoutNumber(source, value, options.elapsedSinceTimer(source.timer));
+  if (layout === undefined) return;
+  const step = dst.w + (source.beatorajaDigits?.space ?? 0);
+  for (let index = 0; index < layout.cells.length; index += 1) {
+    const cell = layout.cells[index];
+    if (cell === undefined) continue;
+    const cropped = createCroppedTexture(texture, resolveSourceCell(source, cell, texture));
+    if (!cropped) continue;
+    const rect = normalizeRect({
+      x: dst.x + shift.x + (layout.offset + index) * step,
+      y: dst.y + shift.y,
+      w: dst.w,
+      h: dst.h,
     });
-    if (!cellTexture) {
-      continue;
-    }
     const sprite = sink.acquireSprite();
-    sprite.texture = cellTexture;
-    sprite.label = drawLabel(element, 'number', element.source.num, cellIndex);
-    sprite.position.set(startX + dstWidth * index, dst.y);
-    sprite.width = dstWidth;
-    sprite.height = dst.h || cellHeight;
+    sprite.texture = cropped;
+    sprite.label =
+      source.num === undefined ? drawLabel(element, 'nowcombo', cell) : drawLabel(element, 'number', source.num, cell);
+    sprite.position.set(rect.x, rect.y);
+    sprite.width = rect.w;
+    sprite.height = rect.h;
     applyDestinationToSprite(sprite, dst);
   }
+}
+
+const NO_SHIFT = { x: 0, y: 0 } as const;
+
+function layoutNumber(
+  source: Omit<LR2NumberSourceRect, 'num'>,
+  value: number,
+  elapsedMs: number,
+): LR2NumberLayout | undefined {
+  const { alignment, beatorajaDigits } = source;
+  const sheet = { value, cells: source.divx * source.divy, alignment, cycleMs: source.cycle, elapsedMs };
+  return beatorajaDigits === undefined
+    ? layoutLR2Number({ ...sheet, digits: source.padding })
+    : layoutBeatorajaNumber({ ...sheet, layout: beatorajaDigits });
 }

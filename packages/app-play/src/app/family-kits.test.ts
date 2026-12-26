@@ -83,7 +83,6 @@ function fakes(
     selectSkin: undefined,
     decideSkin: loaded.decideSkin,
     resultSkin: undefined,
-    courseLR2Skin: vi.fn((mounted: LR2Skin | undefined) => mounted && skin(`${mounted.name} (course)`)),
     selectSoundSet: vi.fn(() => LR2_SOUNDS),
   };
   const beatoraja: Fakes['beatoraja'] = {
@@ -182,22 +181,13 @@ describe('FamilyKits.resolvePlayKit', () => {
     });
   });
 
-  test("a course stage and a NONSTOP run play on the LR2 skin parsed again with the course's ops", async () => {
+  test('a course stage and a NONSTOP run play on the LR2 skin the scene reads for the course', async () => {
     const play7 = skin('play7');
-    const { kits, lr2 } = fakes({ playSkins: { '7': play7 } });
-    const courseInfo = resolveCourseView(course(), 0);
-    const courseStage = { courseInfo } as CourseStagePlay;
-    expect(await kits.resolvePlayKit(chart(), { courseStage })).toEqual({
-      kit: { family: 'lr2', skin: skin('play7 (course)') },
-    });
-    expect(lr2.courseLR2Skin).toHaveBeenLastCalledWith(play7, courseInfo, { kind: 'play', playVariant: '7' });
-
-    const nonstop = course();
-    await kits.resolvePlayKit(chart(), { nonstop: { course: nonstop } });
-    expect(lr2.courseLR2Skin).toHaveBeenLastCalledWith(play7, resolveCourseView(nonstop, 0), {
-      kind: 'play',
-      playVariant: '7',
-    });
+    const { kits } = fakes({ playSkins: { '7': play7 } });
+    const courseStage = { courseInfo: resolveCourseView(course(), 0) } as CourseStagePlay;
+    const kit = { family: 'lr2', skin: play7 };
+    expect(await kits.resolvePlayKit(chart(), { courseStage })).toEqual({ kit });
+    expect(await kits.resolvePlayKit(chart(), { nonstop: { course: course() } })).toEqual({ kit });
   });
 
   test('a battle mode plays on the converted chart’s LR2 skin, a replay on its recorded one', async () => {

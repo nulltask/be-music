@@ -97,3 +97,67 @@ describe('skin Lua option indices and custom timers', () => {
     expect(evaluateBeatorajaLuaBoolean(parsed.value, lua)).toBe(true);
   });
 });
+
+describe('what `main_state` reads of the screen', () => {
+  const NUMBERS: Readonly<Record<number, number>> = {
+    71: 80,
+    110: 5,
+    111: 4,
+    112: 3,
+    113: 2,
+    114: 1,
+    150: 150,
+    420: 6,
+  };
+  const frame: BeatorajaRenderContext = { activeOps: new Set(), nowMs: 0, getTimerStart: () => undefined };
+  const contextOf = (options: Partial<ConstructorParameters<typeof BeatorajaSkinLuaContext>[0]> = {}) => {
+    const exec: [number, readonly number[]][] = [];
+    const context = new BeatorajaSkinLuaContext(
+      {
+        skin: { type: 0, w: 1920, h: 1080 },
+        textures: {} as never,
+        resolveNumberValue: (id) => NUMBERS[id],
+        ...options,
+      },
+      (id, args) => exec.push([id, args]),
+    );
+    return { context, lua: context.buildLuaRuntimeContext(frame), exec };
+  };
+
+  test('reads a hidden image index as `Integer.MIN_VALUE`, and runs custom events', () => {
+    const { lua, exec } = contextOf({ resolveRefValue: () => -1 });
+    expect(lua.eventIndex?.(370)).toBe(-2_147_483_648);
+    expect(lua.eventExec?.(1000, [2])).toBe(true);
+    expect(exec).toEqual([[1000, [2]]]);
+  });
+
+  test("looks a float up among the floats, then a graph's and a slider's rates", () => {
+    const { lua } = contextOf({
+      resolveFloatValue: (id) => (id === 1 ? 0.1 : undefined),
+      resolveGraphValue: (id) => (id <= 2 ? 0.2 : undefined),
+      resolveSliderValue: () => 0.3,
+    });
+    expect([1, 2, 3].map((id) => lua.floatNumber?.(id))).toEqual([0.1, 0.2, 0.3]);
+  });
+
+  test('reads the judgment counts, the record, the volumes, START and SELECT and the window', () => {
+    const { lua } = contextOf({
+      resolveBestRecord: () => ({ clear: 6, missCount: 12, playCount: 3 }),
+      resolveHeldButtons: () => ({ start: true, select: false }),
+      resolveSliderValue: (id) => ({ 17: 1, 18: 0.5, 19: 0.25 })[id],
+      screenSize: () => ({ width: 640, height: 360 }),
+    });
+    expect([0, 1, 2, 3, 4, 5, 6].map((judge) => lua.judge?.(judge))).toEqual([5, 4, 3, 2, 1, 6, undefined]);
+    expect([lua.clearBest?.(), lua.minBPBest?.(), lua.maxComboBest?.(), lua.playCount?.()]).toEqual([
+      6,
+      12,
+      undefined,
+      3,
+    ]);
+    expect([lua.volumeSys?.(), lua.volumeKey?.(), lua.volumeBg?.()]).toEqual([1, 0.5, 0.25]);
+    expect([lua.startPressed?.(), lua.selectPressed?.()]).toEqual([true, false]);
+    expect(lua.screenSize?.()).toEqual({ width: 640, height: 360 });
+    // Without a window, the skin's own canvas.
+    expect(contextOf().lua.screenSize?.()).toEqual({ width: 1920, height: 1080 });
+  });
+});

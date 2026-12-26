@@ -28,6 +28,7 @@ import {
 import { BitmapFont, Cache, Texture, bitmapFontTextParser } from 'pixi.js';
 import { logger } from '../../logger.ts';
 import { loadTextureFromBytes } from '../../media/textures.ts';
+import { bitmapFontBaseLineOffset, bitmapFontVerticalPadding } from './text-metrics.ts';
 
 const log = logger('beatoraja-fonts');
 
@@ -226,6 +227,7 @@ async function registerBitmapFont(args: {
   // superset for the printable subset BMFont uses, so this is safe even when the file was authored
   // on Windows with code-page 1252 line endings (the parser tolerates `\r\n`).
   let parsed: ReturnType<typeof bitmapFontTextParser.parse>;
+  let verticalPadding: number;
   let font: BitmapFont | undefined;
   try {
     const text = new TextDecoder('utf-8').decode(args.fntBytes);
@@ -234,6 +236,7 @@ async function registerBitmapFont(args: {
       return undefined;
     }
     parsed = bitmapFontTextParser.parse(text);
+    verticalPadding = bitmapFontVerticalPadding(text);
   } catch (error) {
     log.warn(`font[${args.declId}] '${args.fntPath}': failed to parse`, error);
     return undefined;
@@ -307,7 +310,8 @@ async function registerBitmapFont(args: {
     // and `AbstractBitmapTextPipe` rendered the text 180° flipped (gdbg DECIDE's title and
     // artist appeared upside-down).
     const normalizedFontSize = Math.abs(parsed.fontSize);
-    const data = { ...parsed, fontFamily: args.family, fontSize: normalizedFontSize };
+    const sized = { ...parsed, fontFamily: args.family, fontSize: normalizedFontSize };
+    const data = { ...sized, baseLineOffset: bitmapFontBaseLineOffset(sized, verticalPadding) };
     font = new BitmapFont({ data, textures: pageTextures });
     // Pixi's `BitmapText` looks up `Cache.get(`${family}-bitmap`)` — register under that exact key.
     const cacheKey = `${args.family}-bitmap`;

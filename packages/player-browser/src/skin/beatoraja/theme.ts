@@ -75,6 +75,7 @@ const EAGER_BEATORAJA_THEME_EXTENSIONS = [
   '.gif',
   '.webp',
   '.tga',
+  '.cim',
   '.svg',
 ] as const;
 

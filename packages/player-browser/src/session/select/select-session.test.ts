@@ -946,6 +946,14 @@ describe('SelectSession lane and number keys', () => {
     expect(beatoraja.advance(10).browse.list.keysFilter).toBe('KEYS_7');
   });
 
+  it('reads the player’s name each frame, as the player may sign in on the screen', () => {
+    let name: string | undefined;
+    const session = createSession({ playerName: () => name });
+    expect(session.advance(10).playerName).toBeUndefined();
+    name = 'NAME';
+    expect(session.advance(10).playerName).toBe('NAME');
+  });
+
   describe('the Scoreboard’s sorts', () => {
     const BUILT_IN = SELECT_POLICIES['built-in'];
     it('asks for the folder once, keeps its order meanwhile, then puts it in the order read', () => {

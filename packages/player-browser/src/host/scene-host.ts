@@ -12,7 +12,7 @@ import { logger } from '../logger.ts';
 import { createMaxLimitsGPU } from './webgpu-limits.ts';
 import { disableTransientAttachments } from './webgpu-transient.ts';
 import { retainReleasedTextTextures } from '../stage/text-texture-retention.ts';
-import { registerBeatorajaBlendModes } from './beatoraja-blend-modes.ts';
+import { registerSkinBlendModes } from './skin-blend-modes.ts';
 
 const log = logger('scene-host');
 
@@ -176,8 +176,8 @@ export class PixiSceneHost {
       backgroundAlpha: 0,
       resizeTo: container,
       // No `useBackBuffer`: with `backgroundAlpha: 0` it blacked out every sprite on some hardware. Pixi's advanced
-      // blend modes need it on WebGL, so beatoraja's code 3 (subtract) draws as normal there; codes 4 and 9 are plain blend states
-      // (`registerBeatorajaBlendModes`) and need no back buffer.
+      // blend modes would need it on WebGL; the skins' own blend codes are plain blend states instead
+      // (`registerSkinBlendModes`).
       // LR2 skins and BGA frames are pixel-art; bilinear filtering and MSAA blur them visibly. Combined with
       // `roundPixels: true` and per-texture nearest sampling on each loaded asset, this gives a fully-crisp
       // pixel-art-style render.
@@ -202,7 +202,7 @@ export class PixiSceneHost {
       gcFrequency: 60_000,
       ...options?.appOptions,
     });
-    registerBeatorajaBlendModes(this.app.renderer);
+    registerSkinBlendModes(this.app.renderer);
     // Safari's WebGPU crashes on the transient MSAA textures Pixi makes on Apple GPUs (see `webgpu-transient.ts`).
     if (this.app.renderer instanceof WebGPURenderer) disableTransientAttachments(this.app.renderer);
     // A HUD's changing digits come back to strings rasterized moments ago; keep those textures instead of rasterizing

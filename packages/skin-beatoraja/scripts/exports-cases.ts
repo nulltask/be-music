@@ -78,6 +78,7 @@ const BENCH_FLOAT_VALUE_INPUT = [
   },
 ];
 const BENCH_GAUGE_GRAPH_INPUT = [{ id: 'gaugegraph', color: ['ff8888', '442222', 'ff00ff', '440044'] }];
+const [BENCH_GAUGE_GRAPH] = skinAPI.normalizeBeatorajaGaugeGraphs(BENCH_GAUGE_GRAPH_INPUT);
 const BENCH_TIMING_VISUALIZER_INPUT = [
   { id: 'timing', width: 301, judgeWidthMillis: 150, lineWidth: 1, drawDecay: 1, pgColor: '00ffff' },
 ];
@@ -432,6 +433,12 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.parseBeatorajaSkinJSONHeader(fixtures().play5Text);
     },
   });
+  define('skin-beatoraja.resolveBeatorajaSkinConditions', {
+    run: () => {
+      const { play5, defaultOptions } = fixtures();
+      skinAPI.resolveBeatorajaSkinConditions(play5, defaultOptions);
+    },
+  });
   define('skin-beatoraja.relaxBeatorajaJSON', {
     run: () => {
       skinAPI.relaxBeatorajaJSON(fixtures().play5Text);
@@ -546,6 +553,12 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.evaluateBeatorajaCustomEvents(customEvents, customEventState, BENCH_LUA_CONTEXT, 64_500);
     },
   });
+  define('skin-beatoraja.runBeatorajaCustomEvent', {
+    run: () => {
+      const { customEvents, customEventState } = fixtures();
+      skinAPI.runBeatorajaCustomEvent(customEvents, customEventState, 1000, [], BENCH_LUA_CONTEXT, 64_500);
+    },
+  });
   define('skin-beatoraja.evaluateBeatorajaCustomTimers', {
     run: () => {
       const { customTimers, customTimerState } = fixtures();
@@ -612,6 +625,16 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.normalizeBeatorajaGaugeGraphs(BENCH_GAUGE_GRAPH_INPUT);
     },
   });
+  define('skin-beatoraja.resolveBeatorajaGaugeGraphColors', {
+    run: () => {
+      skinAPI.resolveBeatorajaGaugeGraphColors(BENCH_GAUGE_GRAPH!, 3);
+    },
+  });
+  define('skin-beatoraja.normalizeBeatorajaHitErrorVisualizers', {
+    run: () => {
+      skinAPI.normalizeBeatorajaHitErrorVisualizers(BENCH_TIMING_VISUALIZER_INPUT);
+    },
+  });
   define('skin-beatoraja.normalizeBeatorajaTimingVisualizers', {
     run: () => {
       skinAPI.normalizeBeatorajaTimingVisualizers(BENCH_TIMING_VISUALIZER_INPUT);
@@ -620,6 +643,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.normalizeBeatorajaTimingDistributionGraphs', {
     run: () => {
       skinAPI.normalizeBeatorajaTimingDistributionGraphs(BENCH_TIMING_DISTRIBUTION_INPUT);
+    },
+  });
+  define('skin-beatoraja.beatorajaNumberRate', {
+    run: () => {
+      skinAPI.beatorajaNumberRate(640, { min: 0, max: 2000 });
     },
   });
   define('skin-beatoraja.normalizeBeatorajaSliders', {
@@ -649,6 +677,21 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.gaugeExBase(skinAPI.BEATORAJA_GAUGE_MODE.EXCLASS);
     },
   });
+  define('skin-beatoraja.beatorajaGaugeFlickerAlpha', {
+    run() {
+      skinAPI.beatorajaGaugeFlickerAlpha(fixtures().gauge, 64_537);
+    },
+  });
+  define('skin-beatoraja.expandBeatorajaGaugeNodes', {
+    run() {
+      skinAPI.expandBeatorajaGaugeNodes(['lit-over', 'lit-under', 'off-over', 'off-under']);
+    },
+  });
+  define('skin-beatoraja.resolveBeatorajaResultGaugeFill', {
+    run() {
+      skinAPI.resolveBeatorajaResultGaugeFill(fixtures().gauge, BENCH_GAUGE_STATE, 250);
+    },
+  });
   define('skin-beatoraja.normalizeBeatorajaGauge', {
     run: () => {
       skinAPI.normalizeBeatorajaGauge(fixtures().play5.gauge);
@@ -669,6 +712,16 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       // The lookup gains a cloned combo value per plate, so each call starts from the skin's own values.
       const { judges, values } = fixtures();
       skinAPI.expandBeatorajaJudgeDestinations(judges, new Map(values.map((entry) => [entry.id, entry])));
+    },
+  });
+  define('skin-beatoraja.placeBeatorajaJudgeDestinations', {
+    run: () => {
+      const { judges, play5, values } = fixtures();
+      skinAPI.placeBeatorajaJudgeDestinations(
+        play5.destination,
+        judges,
+        new Map(values.map((entry) => [entry.id, entry])),
+      );
     },
   });
   define('skin-beatoraja.normalizeBeatorajaNote', {

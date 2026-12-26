@@ -22,10 +22,29 @@ const STANDARD_CANVAS_SIZES: ReadonlyArray<{ readonly width: number; readonly he
 const CANVAS_OVERSHOOT_TOLERANCE = 0.15;
 
 /**
+ * The standard canvas that most of the destinations at the origin cover exactly, such as a background, a movie or a
+ * fade; the larger one of a tie, and `undefined` when none covers one.
+ */
+function findCoveredCanvas(
+  originSizes: ReadonlyArray<readonly [number, number]>,
+): { width: number; height: number } | undefined {
+  let best: { readonly size: (typeof STANDARD_CANVAS_SIZES)[number]; readonly count: number } | undefined;
+  for (const size of STANDARD_CANVAS_SIZES) {
+    const count = originSizes.filter(([w, h]) => w === size.width && h === size.height).length;
+    if (count > 0 && count >= (best?.count ?? 0)) best = { size, count };
+  }
+  return best?.size;
+}
+
+/**
  * Picks the canvas for a `.lr2skin` that omits `#RESOLUTION`. Computes the 90 % percentile of the right-edge and
  * bottom-edge coordinates across all observed DST keyframes, then returns the smallest {@link STANDARD_CANVAS_SIZES}
  * entry that contains both percentiles within a {@link CANVAS_OVERSHOOT_TOLERANCE} slack. Returns `undefined` only
  * when there are no observed corners (= skin parsed no DSTs, in which case the caller keeps the 640×480 default).
+ *
+ * `originSizes` are the sizes of the destinations at the origin. A skin paints its backgrounds and fades over the whole
+ * screen, so a standard canvas they cover decides at once ({@link findCoveredCanvas}); the corners decide otherwise,
+ * which alone would take a 640×480 skin whose panels slide in from far outside for a larger one.
  *
  * **Joint inclusion + plateau detection**: authored slide-in animations frequently push elements past the canvas
  * edge for a couple of keyframes (LITONE4's `AC7LEFT.csv` has Play DST corners up to `y+h=2179` and `x+w=3144` for
@@ -51,8 +70,11 @@ const CANVAS_OVERSHOOT_TOLERANCE = 0.15;
  */
 export function autoDetectCanvasFromObservedCoordinates(
   corners: ReadonlyArray<readonly [number, number]>,
+  originSizes: ReadonlyArray<readonly [number, number]> = [],
 ): { width: number; height: number } | undefined {
   if (corners.length === 0) return undefined;
+  const covered = findCoveredCanvas(originSizes);
+  if (covered !== undefined) return covered;
   const total = corners.length;
   // Pre-compute inclusion counts for every candidate so the plateau check can look one tier ahead.
   const inclusion = STANDARD_CANVAS_SIZES.map((candidate) => {

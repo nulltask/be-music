@@ -1,7 +1,7 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { BEATORAJA_BUTTON } from '@be-music/skin-beatoraja';
 import { describe, expect, test } from 'vite-plus/test';
-import { chartOwnLongNoteMode, resolveBeatorajaOptionRef } from './option-refs.ts';
+import { chartOwnLongNoteMode, isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
 
 describe('beatoraja option images on the decide, play and result screens', () => {
   test("shows the chart's own LN mode, else the player's LN MODE", () => {
@@ -26,8 +26,16 @@ describe('beatoraja option images on the decide, play and result screens', () =>
     expect(resolveBeatorajaOptionRef(12345, {})).toBeUndefined();
   });
 
-  test('shows the lamp of the record a result passes on 371', () => {
+  test('shows the lamp of the run and the one before it, both hidden without one', () => {
+    expect(resolveBeatorajaOptionRef(370, { lamp: 'HARD' })).toBe(6);
+    expect(resolveBeatorajaOptionRef(371, { previousLamp: 'NO_PLAY' })).toBe(0);
     expect(resolveBeatorajaOptionRef(371, { lamp: 'HARD', previousLamp: 'EASY' })).toBe(4);
-    expect(resolveBeatorajaOptionRef(371, { lamp: 'HARD' })).toBeUndefined();
+    expect(resolveBeatorajaOptionRef(371, { lamp: 'HARD' })).toBe(-1);
+    expect([370, 371].map((ref) => resolveBeatorajaOptionRef(ref, {}))).toEqual([-1, -1]);
+  });
+
+  test('takes the gauge images of both sides for the gauge run on in a play, the 1P one alone on a result', () => {
+    expect([40, 41, 42].map((ref) => isGaugeRef(ref, 2))).toEqual([true, true, false]);
+    expect([40, 41].map((ref) => isGaugeRef(ref, 1))).toEqual([true, false]);
   });
 });

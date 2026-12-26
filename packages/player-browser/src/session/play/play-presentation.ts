@@ -29,6 +29,8 @@ export interface PlayJudgeSideTimings {
 /** One play side's judgment plate: the judgment shown, until when (chart seconds), and the combos it shows. */
 export interface PlayJudgeSideState {
   judge: JudgmentKind | '';
+  /** The POOR is an empty one, for a press no note was near. */
+  emptyPoor?: true;
   until: number;
   combo: number;
   courseCombo?: number;

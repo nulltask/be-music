@@ -1,9 +1,12 @@
 import { LR2_SPECIAL_GRAPHIC, type LR2ImageRect, type LR2Skin } from '@be-music/skin-lr2';
 import { describe, expect, test } from 'vite-plus/test';
+import { Texture } from 'pixi.js';
+import { BLACK_TEXTURE } from '../../stage/solid-textures.ts';
 import {
-  collectDecideSkinTexturePaths,
-  collectResultSkinTexturePaths,
+  collectPlaySkinTexturePaths,
+  collectSceneSkinTexturePaths,
   collectSelectSkinTexturePaths,
+  LR2SkinTextureStore,
 } from './scene-textures.ts';
 
 function source(imagePath: string): LR2ImageRect {
@@ -34,27 +37,24 @@ function skinWith(overrides: { barLayout?: Record<string, unknown>; [key: string
     buttons: [],
     onMouseElements: [],
     mouseCursors: [],
+    judges: {},
+    judges2P: {},
+    nowCombos: [],
+    grooveGauges: [],
+    judgeLines: [],
+    measureLines: [],
+    notes: {},
     ...skinOverrides,
     barLayout: {
       bodies: [],
       slots: [],
       center: 0,
-      available: 0,
       levels: [],
-      levelKeyframes: [],
       lamps: [],
-      lampKeyframes: [],
       ranks: [],
-      rankKeyframes: [],
       rivalIndicators: [],
-      rivalKeyframes: [],
-      rivalLamps: {
-        myLamps: [],
-        myLampKeyframes: [],
-        rivalLamps: [],
-        rivalLampKeyframes: [],
-      },
-      declarationOrder: undefined,
+      myLamps: [],
+      rivalLamps: [],
       ...barLayout,
     },
   } as unknown as LR2Skin;
@@ -64,30 +64,60 @@ function expectTexturePaths(paths: Set<string>, expected: string[]): void {
   expect([...paths].sort()).toEqual([...expected].sort());
 }
 
-describe('collectDecideSkinTexturePaths', () => {
-  test('collects image and number textures only', () => {
+describe('collectSceneSkinTexturePaths', () => {
+  test('collects every kind of element a scene draws, and no special graphic', () => {
     const skin = skinWith({
       images: [element('image.png'), element(LR2_SPECIAL_GRAPHIC.BANNER)],
       numbers: [element('number.png')],
-      bargraphs: [element('bargraph.png')],
-      sliders: [element('slider.png')],
-    });
-
-    expectTexturePaths(collectDecideSkinTexturePaths(skin), ['image.png', 'number.png']);
-  });
-});
-
-describe('collectResultSkinTexturePaths', () => {
-  test('collects base scene texture groups', () => {
-    const skin = skinWith({
-      images: [element('image.png')],
-      numbers: [element('number.png')],
-      bargraphs: [element('bargraph.png')],
+      bargraphs: [element('bargraph.png'), element(LR2_SPECIAL_GRAPHIC.WHITE)],
       sliders: [element('slider.png'), element(LR2_SPECIAL_GRAPHIC.STAGEFILE)],
       buttons: [element('button.png')],
     });
 
-    expectTexturePaths(collectResultSkinTexturePaths(skin), ['bargraph.png', 'image.png', 'number.png', 'slider.png']);
+    expectTexturePaths(collectSceneSkinTexturePaths(skin), [
+      'bargraph.png',
+      'button.png',
+      'image.png',
+      'number.png',
+      'slider.png',
+    ]);
+  });
+});
+
+describe('collectPlaySkinTexturePaths', () => {
+  test('adds the judges, combos, gauges, lines and notes of a play', () => {
+    const skin = skinWith({
+      images: [element('image.png')],
+      judges: { perfect: element('judge-1p.png') },
+      judges2P: { emptyPoor: element('judge-2p.png') },
+      nowCombos: [element('combo.png')],
+      grooveGauges: [element('gauge.png')],
+      judgeLines: [element('judge-line.png')],
+      measureLines: [element('line.png')],
+      notes: { note: [source('note.png')], mine: undefined },
+    });
+
+    expectTexturePaths(collectPlaySkinTexturePaths(skin), [
+      'combo.png',
+      'gauge.png',
+      'image.png',
+      'judge-1p.png',
+      'judge-2p.png',
+      'judge-line.png',
+      'line.png',
+      'note.png',
+    ]);
+  });
+});
+
+describe('LR2SkinTextureStore', () => {
+  test('holds the black and white images, also after it is cleared', () => {
+    const store = new LR2SkinTextureStore();
+    expect(store.get(LR2_SPECIAL_GRAPHIC.BLACK)).toBe(BLACK_TEXTURE);
+    store.clear();
+    expect(store.get(LR2_SPECIAL_GRAPHIC.BLACK)).toBe(BLACK_TEXTURE);
+    expect(store.get(LR2_SPECIAL_GRAPHIC.WHITE)).toBe(Texture.WHITE);
+    expect(BLACK_TEXTURE.destroyed).toBe(false);
   });
 });
 
@@ -107,6 +137,9 @@ describe('collectSelectSkinTexturePaths', () => {
         lamps: [element('bar-lamp.png')],
         ranks: [element('bar-rank.png')],
         flash: element('bar-flash.png'),
+        rivalIndicators: [element('bar-rival.png')],
+        myLamps: [element('bar-my-lamp.png')],
+        rivalLamps: [element('bar-rival-lamp.png')],
       },
     });
 
@@ -115,7 +148,11 @@ describe('collectSelectSkinTexturePaths', () => {
       'bar-flash.png',
       'bar-lamp.png',
       'bar-level.png',
+      'bar-my-lamp.png',
       'bar-rank.png',
+      'bar-rival-lamp.png',
+      'bar-rival.png',
+      'bargraph.png',
       'button.png',
       'cursor.png',
       'image.png',

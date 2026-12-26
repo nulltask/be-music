@@ -402,7 +402,7 @@ play skin は key variant (`5`, `7`, `9`, `10`, `14`) ごとにまとめ、play 
 - `#SRC_IMAGE`, `#DST_IMAGE`, number, text, slider, bar, gauge, judge line, measure line, BGA, result 用 graph 系 element
 - LR2 default skin が使う timer と op condition 評価
 - `#LR2FONT` bitmap font と system-font text fallback
-- TGA image decode と DXA archive extraction
+- TGA・DDS・libGDX CIM の image decode と DXA archive extraction
 - LR2 theme file 向けの case-insensitive / wildcard asset lookup
 
 player は、dropped theme に存在する場合、select / decide screen 向けの LR2 theme BGM と system sound も読み込みます。

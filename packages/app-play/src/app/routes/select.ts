@@ -15,6 +15,7 @@ import {
   writeChartLevelEdits,
 } from '../../chart-level-edits.ts';
 import { chartRankingURL } from '../../scoreboard.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import {
   createSelectScene,
   type PlayScene,
@@ -158,6 +159,8 @@ export interface SelectRouteDeps {
   readonly chartSummaries: Pick<ChartSummaries, 'around' | 'lookup'>;
   /** The built-in screen's orders by the Scoreboard's records. */
   readonly scoreboardSorts: ScoreboardSortSource;
+  /** The signed-in player's name, which a classic skin shows. */
+  readonly scoreboard?: Partial<Pick<ScoreboardPanel, 'playerName'>>;
   readonly replaySlots: Pick<ReplaySlotService, 'exists' | 'targetOf'>;
   readonly replaySlotsPanel: Pick<ReplaySlotsPanel, 'showSelect'>;
   /** Plays a bar's replay slot (`ReplayRoute.startReplayFromSlot`); returns whether a play starts. */
@@ -210,6 +213,7 @@ export class SelectRoute {
   private readonly pickPracticeBars: SelectRouteDeps['pickPracticeBars'];
   private readonly chartSummaries: SelectRouteDeps['chartSummaries'];
   private readonly scoreboardSorts: SelectRouteDeps['scoreboardSorts'];
+  private readonly scoreboard: SelectRouteDeps['scoreboard'];
   private readonly replaySlots: SelectRouteDeps['replaySlots'];
   private readonly replaySlotsPanel: SelectRouteDeps['replaySlotsPanel'];
   private readonly startReplayFromSlot: SelectRouteDeps['startReplayFromSlot'];
@@ -217,6 +221,7 @@ export class SelectRoute {
   public constructor(deps: SelectRouteDeps) {
     this.chartSummaries = deps.chartSummaries;
     this.scoreboardSorts = deps.scoreboardSorts;
+    this.scoreboard = deps.scoreboard;
     this.replaySlots = deps.replaySlots;
     this.replaySlotsPanel = deps.replaySlotsPanel;
     this.startReplayFromSlot = deps.startReplayFromSlot;
@@ -358,6 +363,7 @@ export class SelectRoute {
       audio: this.audio,
       courseMaker: this.courseMaker.maker,
       scoreboardSorts: this.scoreboardSorts,
+      playerName: () => this.scoreboard?.playerName,
       on: {
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
