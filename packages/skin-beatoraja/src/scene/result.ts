@@ -319,7 +319,8 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
  *   differences hide, and so they do for a record that keeps none, as an assisted play's;
  * - the ranking's ({@link beatorajaRankingNumber}) of a play that was sent to it;
  * - against the target 108, 121-123 and their twins ({@link resolveBeatorajaComparisonNumber});
- * - the average duration (372 / 373) and the mean and standard deviation of the timings (374-377);
+ * - the average duration (372 / 373; 0 on a course run's result, where beatoraja's `CourseResult` leaves it unset) and
+ *   the mean and standard deviation of the timings (374-377);
  * - the chart's numbers ({@link beatorajaSongNumber}), the hi-speed, note display time and judge timing as the player
  *   set them (10, 12, 310-313), the clock and the volumes ({@link beatorajaScreenNumber}), and the play time, 0 (161 /
  *   162).
@@ -331,6 +332,7 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
   switch (id) {
     case BEATORAJA_NUM.AVERAGE_DURATION:
     case BEATORAJA_NUM.AVERAGE_DURATION_AFTERDOT: {
+      if (result.courseRun !== undefined) return 0;
       const average = beatorajaAverageDurationMs(result.judgeTimings ?? NO_TIMINGS, result.score.total);
       if (average === undefined) return undefined;
       return id === BEATORAJA_NUM.AVERAGE_DURATION ? Math.trunc(average) : afterDot(average);
