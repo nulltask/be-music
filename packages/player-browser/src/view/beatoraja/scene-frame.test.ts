@@ -113,6 +113,33 @@ describe('resolveBeatorajaChartText', () => {
   });
 });
 
+describe('resolveBeatorajaChartText before a course stage', () => {
+  // The app names the song after the course and drops the stage's own lines, as LR2's decide screen shows it.
+  const { subtitle: _subtitle, genre: _genre, artist: _artist, ...stripped } = makeSong();
+  const chartEntry = { ...stripped, title: 'Course' };
+  const stages = [
+    { title: 'First', subtitle: '[SPA]', genre: 'TRANCE', artist: 'DJ A' },
+    { title: 'Second', subtitle: '[SPH]', genre: 'HOUSE', artist: 'DJ B' },
+  ];
+  const read = (stageIndex?: number) =>
+    [10, 11, 12, 13, 14, 15, 16].map((id) =>
+      resolveBeatorajaChartText(id, {
+        chart: chartEntry,
+        skin,
+        course: { kind: 'grade', title: 'Course', stages, ...(stageIndex !== undefined ? { stageIndex } : {}) },
+      }),
+    );
+
+  it("names the course on the titles, and keeps the stage's subtitle, genre and artist", () => {
+    expect(read(0)).toEqual(['Course', '[SPA]', 'Course', 'TRANCE', 'DJ A', 'movie:artist', 'DJ A movie:artist']);
+    expect(read(1).slice(1, 5)).toEqual(['[SPH]', 'Course', 'HOUSE', 'DJ B']);
+  });
+
+  it('reads the chart alone without a stage', () => {
+    expect(read()).toEqual(['Course', '', 'Course', '', '', 'movie:artist', 'movie:artist']);
+  });
+});
+
 describe('resolveBeatorajaSkinTimingMs', () => {
   it('resolves finite skin timing fields with a fallback', () => {
     expect(resolveBeatorajaSkinTimingMs(250, 500)).toBe(250);

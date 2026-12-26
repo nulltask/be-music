@@ -115,6 +115,19 @@ describe('BeatorajaDecideView', () => {
     view.dispose();
   });
 
+  it("shows a course's name with its stage's subtitle, genre and artist", async () => {
+    vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => undefined);
+    const stages = [{ title: 'a', subtitle: '[SPA]', genre: 'TRANCE', artist: 'DJ A' }, { title: 'b' }];
+    view.draw(
+      frame({ chart: { ...CHART, title: 'Dan' }, course: { kind: 'grade', title: 'Dan', stages, stageIndex: 0 } }),
+    );
+    const text = (id: number) => skinViewOptions(view).resolveTextContent?.(id);
+    expect([10, 11, 12, 13, 14].map(text)).toEqual(['Dan', '[SPA]', 'Dan', 'TRANCE', 'DJ A']);
+    view.dispose();
+  });
+
   it('shows the volumes and asks for the one a slider or the Lua sets', async () => {
     vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();
