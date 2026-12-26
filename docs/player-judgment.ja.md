@@ -272,7 +272,7 @@ fallback は early `BAD` 窓がすでに開いた同レーン最新 WAV です�
 CN と HCN は始点と終点を別々に数えるため、1 本が 2 判定になります。
 次の要素は含みません。
 
-- FREE ZONE の内側のノート（ゾーンは 1 つと数える）
+- FREE ZONE
 - 地雷
 - 不可視ノート
 - `#LNOBJ` の終端オブジェクト
@@ -355,7 +355,7 @@ POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示
 ### 増減量
 
 `noteCount` は TOTAL / EX-SCORE / SCORE の対象になる演奏ノート数です。
-FREE ZONE の内側のノート、地雷、不可視オブジェクトは `noteCount` に含めません。ゾーンそのものは 1 つと数えます。
+FREE ZONE、地雷、不可視オブジェクトは `noteCount` に含めません。
 
 次の delta は `lr2` ルールセットの `GROOVE` gauge 向けです。`HARD`、`DEATH`、`EASY` と他ルールセットの値は
 [`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts) にあります。
