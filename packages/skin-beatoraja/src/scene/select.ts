@@ -1,6 +1,7 @@
 import { resolveBeatorajaSelectReplayOps } from './replay-slots.ts';
 import {
   resolveCourseView,
+  type ChartRanking,
   type BrowseListOptions,
   type BrowseSort,
   type CourseView,
@@ -12,14 +13,17 @@ import {
 import { BEATORAJA_BUTTON, BEATORAJA_OP, BEATORAJA_TEXT } from '../runtime-ids.ts';
 import { resolveBeatorajaChartOps } from './chart-ops.ts';
 import { beatorajaMissingCourseStages, resolveBeatorajaCourseBarOps, resolveBeatorajaCourseText } from './course.ts';
-import type { BeatorajaChartFacts } from './inputs.ts';
+import type { BeatorajaChartFacts, BeatorajaWallClock } from './inputs.ts';
 import { BEATORAJA_HIDDEN_INDEX } from './option-index.ts';
+import { beatorajaOnlineOps, beatorajaSelectRankingOps } from './ranking.ts';
 import type { BeatorajaPlayConfigOptions, BeatorajaScreenNumberInput } from './screen-numbers.ts';
 import { resolveBeatorajaSelectRecordOps, type BeatorajaSelectRecord } from './select-record.ts';
 import {
   resolveBeatorajaSkinText,
   resolveBeatorajaChartText,
+  resolveBeatorajaHostText,
   joinBeatorajaText,
+  type BeatorajaHostTextInput,
   type BeatorajaSkinTextInput,
 } from './chart-text.ts';
 
@@ -128,6 +132,7 @@ export interface BeatorajaSelectInput extends BeatorajaScreenNumberInput {
   /** The player's LN MODE (0 LN, 1 CN, 2 HCN), which the LNMODE button steps; the focused chart's `#LNMODE` when absent. */
   readonly lnMode?: 0 | 1 | 2;
   readonly skin?: BeatorajaSkinTextInput;
+  readonly host?: BeatorajaHostTextInput;
   /** The player's name (text 2). */
   readonly playerName?: string;
   /** The skin config's judge timing offset (ms). */
@@ -140,6 +145,12 @@ export interface BeatorajaSelectInput extends BeatorajaScreenNumberInput {
   readonly position?: { readonly index: number; readonly count: number };
   /** The focused chart's or course's best record; absent for a bar never played. */
   readonly record?: BeatorajaSelectRecord;
+  /** The local date and time of the record's last play (244-249). */
+  readonly lastPlayed?: BeatorajaWallClock;
+  /** The hashes of the focused chart's file, when the host knows them (1030 / 1031). */
+  readonly hashes?: { readonly md5?: string; readonly sha256?: string };
+  /** The internet ranking of the focused chart with the rival's best on it; offline when absent. */
+  readonly ranking?: ChartRanking;
   /** The focused folder's charts by the best lamp on them (`countFolderLamps`). */
   readonly folderLamps?: FolderLampCounts;
   /** The focused folder's charts by the rank of their best score (`countBeatorajaFolderRanks`). */
@@ -156,7 +167,8 @@ export interface BeatorajaSelectInput extends BeatorajaScreenNumberInput {
 
 /**
  * The ops the select screen lights for the bar under the cursor, none without one. With a bar: the screen's fixed state
- * (`OFFLINE`, `DISABLE_SAVE_SCORE`, `NO_SAVE_CLEAR`) and `BGA_ON` or `BGA_OFF`, `FOLDERBAR` on a folder bar, the course
+ * (`DISABLE_SAVE_SCORE`, `NO_SAVE_CLEAR`), `ONLINE` or `OFFLINE` with the ranking's own
+ * ({@link beatorajaSelectRankingOps}), and `BGA_ON` or `BGA_OFF`, `FOLDERBAR` on a folder bar, the course
  * bar ops on a course bar ({@link resolveBeatorajaCourseBarOps}), and on a chart bar `SONGBAR`, `PLAYABLEBAR`, the
  * chart's ({@link resolveBeatorajaChartOps}) and its clear lamp. A chart or course bar also lights its record's rank
  * ops ({@link resolveBeatorajaSelectRecordOps}) and its replay slot ops ({@link resolveBeatorajaSelectReplayOps}). The
@@ -165,7 +177,13 @@ export interface BeatorajaSelectInput extends BeatorajaScreenNumberInput {
 export function resolveBeatorajaSelectBarOps(input: BeatorajaSelectInput): number[] {
   const entry = input.focused;
   if (entry === undefined) return [];
-  const ops: number[] = [BEATORAJA_OP.OFFLINE, BEATORAJA_OP.DISABLE_SAVE_SCORE, BEATORAJA_OP.NO_SAVE_CLEAR];
+  const { ranking } = input;
+  const ops: number[] = [
+    ...beatorajaOnlineOps(ranking !== undefined && ranking.state !== 'offline'),
+    BEATORAJA_OP.DISABLE_SAVE_SCORE,
+    BEATORAJA_OP.NO_SAVE_CLEAR,
+    ...beatorajaSelectRankingOps(ranking),
+  ];
   if (input.bga !== undefined) ops.push(input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF);
   switch (entry.kind) {
     case 'folder':
@@ -204,7 +222,8 @@ function courseView(course: LibraryCourse): { view: CourseView; missing: Readonl
  * The select screen's text for the bar under the cursor. A course bar names its stages on 150-159, marking the ones the
  * library lacks. The title and full title read a folder bar's label (`StringPropertyFactory`'s `DirectoryBar` case);
  * the other song texts read empty off a chart bar. The folder text is the chart's folder, else the folder the list is
- * in; the search word is the search text; the difficulty-table texts read empty; the player's name (2) is theirs.
+ * in; the search word is the search text; the difficulty-table texts read empty; the player's name (2) is theirs, and
+ * the rival's (1) is the rival's on the focused chart, empty without one.
  */
 export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInput): string | undefined {
   const entry = input.focused;
@@ -224,6 +243,8 @@ export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInp
       return input.searchText;
     case BEATORAJA_TEXT.PLAYER:
       return input.playerName ?? '';
+    case BEATORAJA_TEXT.RIVAL:
+      return input.ranking?.rival?.name ?? '';
     case BEATORAJA_TEXT.DIRECTORY:
       return chartEntry?.directoryLabel ?? input.folderLabel;
   }
@@ -233,8 +254,9 @@ export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInp
     genre: chartEntry?.genre,
     artist: chartEntry?.artist,
     subartist: chartEntry !== undefined ? input.chart?.subartist : undefined,
+    ...input.hashes,
   });
-  return songText ?? resolveBeatorajaSkinText(id, input.skin);
+  return songText ?? resolveBeatorajaSkinText(id, input.skin) ?? resolveBeatorajaHostText(id, input.host);
 }
 
 /**

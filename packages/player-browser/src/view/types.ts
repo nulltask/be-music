@@ -22,6 +22,7 @@ import type {
   BeMusicDanRank,
 } from '@be-music/player-skin-sdk';
 import type {
+  ChartRanking,
   BrowseCommand,
   BrowseEvent,
   BrowseSort,
@@ -41,7 +42,7 @@ import type {
   ResultPresentation,
 } from '@be-music/player-scene-model';
 import type { Container, Sprite, Texture } from 'pixi.js';
-import type { SceneChartFacts } from '../collection/chart-facts.ts';
+import type { HostChartFacts, SceneChartFacts } from '../collection/chart-facts.ts';
 import type { BrowserChartCollection } from '../collection/types.ts';
 import type { SceneFamily } from '../host/family-kit.ts';
 import type { PixiSceneHost } from '../host/scene-host.ts';
@@ -129,6 +130,11 @@ export interface SelectRecords {
    * slots: the screen picks one for REPLAY, and a beatoraja skin lights their ops.
    */
   replaySlots?(entry: Exclude<LibraryEntry, { kind: 'folder' }>): readonly boolean[];
+  /**
+   * What the host keeps of the chart under the cursor and of the player, for the classic skins; without a chart (a
+   * folder's or a course's bar) what it keeps of the player alone. Read every frame, so it only looks up what is there.
+   */
+  hostFacts?(chart: LibraryChart | undefined): HostChartFacts;
 }
 
 /**
@@ -450,6 +456,11 @@ export interface PlayFrame {
    */
   readonly scoreTargets?: {
     readonly bestEXScore?: number;
+    /**
+     * The best record's EX score at the notes the play has judged, for a host that has its replay: an LR2 or a beatoraja
+     * skin paces the play against it, and against a share of `bestEXScore` without it.
+     */
+    readonly bestPaceEXScore?: number;
     readonly targetEXScore?: number;
     readonly targetPaceEXScore?: number;
     readonly targetLabel?: string;
@@ -576,6 +587,12 @@ export interface ResultFrame {
    * folder's charts, its text file, its replays), when the host tells: a classic skin draws them on every screen.
    */
   readonly chartFacts?: SceneChartFacts;
+  /**
+   * The internet ranking the play was sent to, as it stands now: being sent, ranked, or not taken. Absent for a play that
+   * was not sent, or `offline` with the reason in its `message`; `chartFacts.ranking` is the ranking from before the
+   * play.
+   */
+  readonly ranking?: ChartRanking;
   /** The signed-in player's name, when the host has one. */
   readonly playerName?: string;
   /** When input opens, on the clock (LR2's timer 1); the result's graphs start drawing then without `graphStartAtMs`. */

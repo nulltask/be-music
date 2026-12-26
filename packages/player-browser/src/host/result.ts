@@ -6,7 +6,13 @@
 import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMResultView } from '../view/built-in/dom-view.ts';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import type { PlayResult, PlayRunKind, ReplaySlotState, SystemSoundSet } from '@be-music/player-scene-model';
+import type {
+  ChartRanking,
+  PlayResult,
+  PlayRunKind,
+  ReplaySlotState,
+  SystemSoundSet,
+} from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
@@ -56,6 +62,11 @@ export interface ResultSceneOptions extends SessionSceneOptions {
    * skin shows the best record, the folder's other charts and the text file's and replays' buttons from it.
    */
   readonly chartFacts?: SceneChartFacts;
+  /**
+   * The internet ranking the play was sent to, read every frame (the host sends it in the background): an LR2 or a
+   * beatoraja skin shows the sending, the place and the players from it. `undefined` for a play not sent.
+   */
+  readonly ranking?: () => ChartRanking | undefined;
   /** The signed-in player's name, as a skin shows it. */
   readonly playerName?: string;
   /**
@@ -214,6 +225,7 @@ export function createResultScene(loadedKit: ResultSceneKit, options: ResultScen
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
     ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
+    ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
     ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
     sounds: options.sounds,

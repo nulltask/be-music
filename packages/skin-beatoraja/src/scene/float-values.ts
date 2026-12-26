@@ -10,7 +10,7 @@ import {
   resolveBeatorajaResultGraphValue,
   type BeatorajaResultInput,
 } from './result.ts';
-import { beatorajaSelectScore } from './select-record.ts';
+import { beatorajaRecordScore, beatorajaSelectScore } from './select-record.ts';
 import { resolveBeatorajaSelectGraphValue } from './select-numbers.ts';
 import type { BeatorajaSelectInput } from './select.ts';
 
@@ -114,15 +114,17 @@ export function resolveBeatorajaDecideFloat(id: number, input: BeatorajaDecideIn
 }
 
 /**
- * The select screen's float ({@link resolveBeatorajaPlayFloat}) for the focused bar and its best record, which keeps no
- * judgment counts, so 85-89 hide.
+ * The select screen's float ({@link resolveBeatorajaPlayFloat}) for the focused bar, its best record and the rival's.
+ * 85-89 hide for a record that keeps no judgments.
  */
 export function resolveBeatorajaSelectFloat(id: number, input: BeatorajaSelectInput): number | undefined {
   const chart = input.focused?.kind === 'chart' ? input.chart : undefined;
   const hiSpeed = input.playConfig?.hiSpeed;
+  const score = beatorajaRecordScore(input);
   return floatValue(id, {
     rate: (type) => resolveBeatorajaSelectGraphValue(type, input),
     scored: beatorajaSelectScore(input) !== undefined,
+    ...(score !== undefined ? { score } : {}),
     ...(hiSpeed !== undefined ? { hiSpeed } : {}),
     ...(chart !== undefined ? { density: chart.density } : {}),
     ...(chart?.total !== undefined ? { total: chart.total } : {}),

@@ -6,7 +6,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 // (`course.ts`).
 
 import type { AudioService } from '@be-music/player-browser/audio';
-import { describeChartCollection } from '@be-music/player-browser/collection';
+import { describeChartCollection, type HostChartFacts } from '@be-music/player-browser/collection';
 import {
   applyChartLevelEdits,
   chartLevelKey,
@@ -157,6 +157,8 @@ export interface SelectRouteDeps {
    * their own (every family but beatoraja).
    */
   readonly chartSummaries: Pick<ChartSummaries, 'around' | 'lookup'>;
+  /** What the app keeps of a chart and of the player beside the library, for the classic skins. */
+  readonly hostFacts?: (chartEntry: LibraryChart | undefined) => HostChartFacts;
   /** The built-in screen's orders by the Scoreboard's records. */
   readonly scoreboardSorts: ScoreboardSortSource;
   /** The signed-in player's name, which a classic skin shows. */
@@ -212,6 +214,7 @@ export class SelectRoute {
   private readonly preloadOnLaunch: SelectRouteDeps['preloadOnLaunch'];
   private readonly pickPracticeBars: SelectRouteDeps['pickPracticeBars'];
   private readonly chartSummaries: SelectRouteDeps['chartSummaries'];
+  private readonly hostFacts: SelectRouteDeps['hostFacts'];
   private readonly scoreboardSorts: SelectRouteDeps['scoreboardSorts'];
   private readonly scoreboard: SelectRouteDeps['scoreboard'];
   private readonly replaySlots: SelectRouteDeps['replaySlots'];
@@ -220,6 +223,7 @@ export class SelectRoute {
 
   public constructor(deps: SelectRouteDeps) {
     this.chartSummaries = deps.chartSummaries;
+    this.hostFacts = deps.hostFacts;
     this.scoreboardSorts = deps.scoreboardSorts;
     this.scoreboard = deps.scoreboard;
     this.replaySlots = deps.replaySlots;
@@ -357,6 +361,7 @@ export class SelectRoute {
         scoreboard: (chartEntry) => this.chartSummaries.lookup(chartEntry),
         danRanks: () => this.records.currentDanRanks(),
         replaySlots: (entry) => this.replaySlots.exists(entry),
+        ...(this.hostFacts !== undefined ? { hostFacts: this.hostFacts } : {}),
       },
       favorites: displayedFavorites,
       sounds,

@@ -107,7 +107,9 @@ describe('button orders', () => {
 
 describe('resolveBeatorajaSelectBarOps', () => {
   // The play's own ops, `LOADED` and `REPLAY_OFF`, are not the select screen's.
-  const fixed = [BEATORAJA_OP.OFFLINE, BEATORAJA_OP.DISABLE_SAVE_SCORE, BEATORAJA_OP.NO_SAVE_CLEAR];
+  const saving = [BEATORAJA_OP.DISABLE_SAVE_SCORE, BEATORAJA_OP.NO_SAVE_CLEAR];
+  /** Offline there is no ranking to read and no rival to compare with. */
+  const fixed = [BEATORAJA_OP.OFFLINE, ...saving, BEATORAJA_OP.NOT_COMPARE_RIVAL, BEATORAJA_OP.IR_WAITING];
   /** A bar never played: beatoraja rates its missing record F and its missing score above it. */
   const NEVER_PLAYED = [BEATORAJA_OP.BEST_F_1P, BEATORAJA_OP.UPDATE_SCORERANK];
   /** Every replay slot empty (196, 1196, 1199, 1202). */
@@ -133,6 +135,23 @@ describe('resolveBeatorajaSelectBarOps', () => {
       ...NO_REPLAYS,
     ]);
     expect(resolveBeatorajaSelectBarOps(input(SONG_BAR)).at(-7)).toBe(BEATORAJA_OP.CLEAR_LAMP_NOPLAY);
+  });
+
+  it("lights the internet ranking's state and the rival on any bar", () => {
+    const rival = { name: 'RIVAL', exScore: 1, lamp: 'EASY' } as const;
+    const ranking = { state: 'loaded', players: 3, rival } as const;
+    const online = [BEATORAJA_OP.ONLINE, ...saving];
+    expect(resolveBeatorajaSelectBarOps(input(SONG_BAR, { ranking })).slice(0, 5)).toEqual([
+      ...online,
+      BEATORAJA_OP.COMPARE_RIVAL,
+      BEATORAJA_OP.SONGBAR,
+    ]);
+    expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR, { ranking: { state: 'none' } }))).toEqual([
+      ...online,
+      BEATORAJA_OP.NOT_COMPARE_RIVAL,
+      BEATORAJA_OP.IR_WAITING,
+      BEATORAJA_OP.FOLDERBAR,
+    ]);
   });
 
   it('lights the BGA setting when the host says it', () => {
@@ -172,7 +191,9 @@ describe('resolveBeatorajaSelectText', () => {
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.SEARCHWORD, bar)).toBe('son');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.TABLE_FULL, bar)).toBe('');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.SKIN_NAME, bar)).toBe('Select');
-    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, bar)).toBeUndefined();
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, bar)).toBe('');
+    const ranking = { state: 'loaded', rival: { name: 'RIVAL', exScore: 1, lamp: 'EASY' } } as const;
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, input(SONG_BAR, { ranking }))).toBe('RIVAL');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.PLAYER, input(SONG_BAR, { playerName: 'DJ' }))).toBe('DJ');
   });
 

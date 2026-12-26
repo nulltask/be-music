@@ -23,7 +23,7 @@ import {
   type LR2ResultState,
 } from '@be-music/skin-lr2/state';
 import type { GaugeType } from '@be-music/player-engine/ruleset';
-import { scrollCourseStages, type PlayResult } from '@be-music/player-scene-model';
+import { scrollCourseStages, type ChartRanking, type PlayResult } from '@be-music/player-scene-model';
 import { Color, Container, Graphics, type Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { LR2Kit } from '../../host/family-kit.ts';
@@ -54,7 +54,7 @@ import type { IntentSink, ResultFrame, ResultIntent, ResultView, ResultViewTimin
 import { layoutLR2ResultGraph, paceLR2ScoreGraph, type LR2ResultGraphInput } from './result-graph.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
 import { ResultIds, withBeatorajaIds } from './dialect-state.ts';
-import { LR2FrameRate, lr2SceneInputs } from './scene-inputs.ts';
+import { LR2FrameRate, lr2RankingTimerStart, lr2ResultRanking, lr2SceneInputs } from './scene-inputs.ts';
 
 /** The course stages an LR2 skin lists at once: texts 150-154 and 160-164 name stages 1-5. */
 const LR2_COURSE_STAGE_ROWS = 5;
@@ -129,6 +129,8 @@ export class LR2ResultView implements ResultView {
   private bitmapFonts: ReadonlyMap<number, LR2LoadedFont> = new Map();
   /** The frame being drawn: its clock and its running timers. */
   private nowMs = 0;
+  /** The internet ranking the play was sent to, for the timers that follow it. */
+  private ranking: ChartRanking | undefined;
   private timers: ReadonlyMap<number, number> = new Map();
   /** The graphs have drawn, or the player skipped them. */
   private graphsShown = false;
@@ -202,6 +204,7 @@ export class LR2ResultView implements ResultView {
     const host = this.host;
     if (host === undefined || this.disposed) return;
     this.nowMs = frame.clock.nowMs;
+    this.ranking = frame.ranking;
     this.timers = resolveLR2ResultTimers(frame);
     this.graphsShown = frame.graphShownAtMs !== undefined;
     const skin = this.kit.skin;
@@ -242,6 +245,7 @@ export class LR2ResultView implements ResultView {
     const flipped = skin.scratchFlip?.flipResult ?? result.flipResult === true;
     const state = resolveLR2ResultState({
       ...lr2SceneInputs(frame, frame.playChart ?? result.chart.chart, this.frameRate),
+      ...lr2ResultRanking(frame.ranking),
       result,
       ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
       ...(result.target !== undefined ? { target: result.target } : {}),
@@ -412,12 +416,18 @@ export class LR2ResultView implements ResultView {
 
   /** How long `timer` has run on the frame's clock; 0 before it starts, which holds an element at its first keyframe. */
   private readonly elapsedSinceTimer = (timer: number): number => {
-    const startedAt = this.timers.get(timer);
+    const startedAt = this.timers.get(timer) ?? this.rankingTimerStart(timer);
     return startedAt === undefined ? 0 : Math.max(0, this.nowMs - startedAt);
   };
 
   /** Whether `timer` runs on the frame: timer 0 always does; an element on a timer that has not started stays hidden. */
-  private readonly timerActive = (timer: number): boolean => timer === LR2_TIMER.SCENE_START || this.timers.has(timer);
+  private readonly timerActive = (timer: number): boolean =>
+    timer === LR2_TIMER.SCENE_START || this.timers.has(timer) || this.rankingTimerStart(timer) !== undefined;
+
+  /** When a timer that follows the internet ranking the play was sent to began. */
+  private rankingTimerStart(timer: number): number | undefined {
+    return lr2RankingTimerStart(timer, this.ranking, 'result', this.kit.skin.dialect);
+  }
 
   /**
    * The texture of one of LR2's chart-bound images (`*BANNER`, `*STAGEFILE`, `*BACKBMP`) for the chart just played; the

@@ -193,6 +193,7 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
         return key;
       }),
       recordPlayUnder: vi.fn<PlayRouteDeps['records']['recordPlayUnder']>(),
+      countPlay: vi.fn<PlayRouteDeps['records']['countPlay']>(),
     },
     scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>() },
     familyKits: {
@@ -772,9 +773,19 @@ describe('PlayRoute: where a play leads', () => {
     await vi.waitFor(() =>
       expect(h.deps.records.recordPlayUnder).toHaveBeenCalledWith(
         key,
-        { lamp: 'FAILED', exScore: 7, maxCombo: 4, missCount: 8 },
+        {
+          lamp: 'FAILED',
+          exScore: 7,
+          maxCombo: 4,
+          missCount: 8,
+          judgments: { perfect: 3, great: 1, good: 0, bad: 1, poor: 1, emptyPoor: 2 },
+        },
         replay,
       ),
+    );
+    // It counts among the player's plays as a failed one.
+    expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ cleared: false, replay }),
     );
     await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 7));
   });

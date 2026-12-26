@@ -19,7 +19,7 @@
  *   {@link resolveBeatorajaSelectGraphValue}, from the focused library entry and its best record; and what each bar of
  *   the song list draws ({@link resolveBeatorajaBarValue}, {@link resolveBeatorajaBarLabels}, …).
  * - Every screen: a chart's ops ({@link resolveBeatorajaChartOps}). The numbers the screens share (a chart's, the clock
- *   and the volumes, a score against the best record and the target) come through each screen's own resolver.
+ *   and the volumes, the player's totals, the internet ranking's, a score against the best record and the target) come through each screen's own resolver.
  * - Course: the course bar, stage and text ids from a `CourseView` / `LibraryCourse`.
  * - Replay slots: the slot ops of the select and result screens and the replay buttons.
  * - System sounds: the cue, select BGM and jingle files of a theme.
@@ -49,5 +49,6 @@ export * from './system-sounds.ts';
 export * from './replay-slots.ts';
 export * from './option-buttons.ts';
 export * from './option-index.ts';
+export { beatorajaOnlineOps, beatorajaRankingTimerStart, type BeatorajaRankingScreen } from './ranking.ts';
 export * from './animation-timers.ts';
 export * from './assigned-lanes.ts';

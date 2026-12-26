@@ -14,6 +14,7 @@ import {
   resolveBeatorajaOptionButton,
   resolveBeatorajaDecideNumber,
   resolveBeatorajaDecideOps,
+  resolveBeatorajaHostText,
   resolveBeatorajaResultNumber,
   resolveBeatorajaResultReplayOps,
   resolveBeatorajaResultText,
@@ -51,6 +52,7 @@ import {
 } from '../beatoraja/play-bridge-frame.ts';
 import { resolveBeatorajaOptionRef } from '../beatoraja/option-refs.ts';
 import { readBeatorajaResult, type BeatorajaResultReading } from '../beatoraja/result-view.ts';
+import { beatorajaHostInputs } from '../beatoraja/host-inputs.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from '../beatoraja/screen-clock.ts';
 import { selectChartFacts } from '../beatoraja/select/chart-facts.ts';
 import { FolderStatusCache } from '../beatoraja/select/folder-status.ts';
@@ -92,6 +94,10 @@ const BEATORAJA_RULED_OPS: ReadonlyArray<readonly [first: number, last: number]>
   [LR2_OP.RESULT_WIN, LR2_OP.RESULT_DRAW],
   // 400 is CONSTANT; LR2's key-config pages, which its result lights by the key mode.
   [LR2_OP.KEY_CONFIG_7_14, LR2_OP.KEY_CONFIG_5_10],
+  // The ranking of the bar and whether it has a rival, on select alone: 606 is lit wherever none has been read, on a
+  // folder and offline too, and beatoraja has no op for a ranking that is loading or loaded.
+  [LR2_OP.IR_NONE, LR2_OP.IR_BUSY],
+  [LR2_OP.RIVAL_SCORE_NONE, LR2_OP.RIVAL_SCORE_SHOWN],
 ];
 
 function isBeatorajaRuledOp(op: number): boolean {
@@ -142,8 +148,11 @@ export function withBeatorajaIds<State extends LR2SceneState & { button(type: nu
 export function readDecideIds(frame: DecideFrame, frameRate: FrameRate): BeatorajaIdReader {
   frameRate.tick(frame.clock.nowMs);
   const { chart, playChart, playOptions } = frame;
+  const { online, playerTotals, host } = beatorajaHostInputs(frame.chartFacts, frame.playerName);
   const input: BeatorajaDecideInput = {
     chart,
+    online,
+    ...(playerTotals !== undefined ? { playerTotals } : {}),
     facts: selectChartFacts(chart),
     bga: showsChartBGA(playOptions.bga, playOptions.autoPlay),
     playConfig: playOptions,
@@ -156,7 +165,7 @@ export function readDecideIds(frame: DecideFrame, frameRate: FrameRate): Beatora
   return {
     ops: resolveBeatorajaDecideOps(input),
     number: (id) => resolveBeatorajaDecideNumber(id, input),
-    text: () => undefined,
+    text: (id) => resolveBeatorajaHostText(id, host),
     button: (type) => resolveBeatorajaOptionRef(type, { chart: playChart, playOptions }),
   };
 }
@@ -195,7 +204,7 @@ export class ResultIds {
         ? kept
         : readBeatorajaResult(result, playChart, { name: this.skin.name }, frame);
     this.reading = reading;
-    const input = Object.assign(reading.input, readScreenClock(this.frameRate));
+    const input = Object.assign(reading.input, readScreenClock(this.frameRate), { ranking: frame.ranking });
     return {
       ops: [...reading.ops, ...resolveBeatorajaResultReplayOps(frame.replaySlots ?? [])],
       number: (id) => resolveBeatorajaResultNumber(id, input),
@@ -261,6 +270,8 @@ export class SelectIds {
         this.folderStatus.read(folder, browse.list.keysFilter, frame.revision, (chart) => records.chart(chart)),
       ...(frame.replaySlots !== undefined ? { replaySlots: frame.replaySlots } : {}),
       ...(frame.panel !== undefined ? { panel: frame.panel } : {}),
+      ...(frame.playerName !== undefined ? { playerName: frame.playerName } : {}),
+      hostFacts: records.hostFacts?.(this.focused),
       readClock: () => readScreenClock(this.frameRate),
     });
     state.frameInput = state.selectInput();

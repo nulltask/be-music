@@ -241,11 +241,11 @@ function mainBPM(chart: BeatorajaPlayChartFacts): number {
  *   the chart's note kinds and densities (350-353, 360-365);
  * - the play, remaining and song time (161-164, 1163 / 1164), loading done (165). The remaining time runs a second
  *   ahead, as beatoraja's does, so it reads 0:00 only once the play is over;
- * - the clock (21-26), the time running (27-29), the frame rate (20) and the volumes (57-59) as given;
+ * - the clock (21-26), the time running (27-29), the frame rate (20), the volumes (57-59) and the player's totals
+ *   (17-19, 30-37, 333) as given;
  * - the best record and the target ({@link resolveBeatorajaComparisonNumber});
  * - each judge plate's latest offset (525-527) and its combo for the judge popup (the synthetic 20101-20103);
- * - 0 for the player's total play time, which nothing feeds. The miss count (76) and the play counts (77-79) hide, as
- *   they do there (`MusicSelector` and `AbstractResult` only).
+ * The miss count (76) and the play counts (77-79) hide, as they do there (`MusicSelector` and `AbstractResult` only).
  */
 export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumberInput): number | undefined {
   const { chart, clock, hiSpeed } = input;
@@ -315,11 +315,10 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case BEATORAJA_NUM.OPERATING_TIME_MINUTE:
     case BEATORAJA_NUM.OPERATING_TIME_SECOND:
     case BEATORAJA_NUM.CURRENT_FPS:
-      return beatorajaScreenNumber(id, input) ?? 0;
     case BEATORAJA_NUM.TOTALPLAYTIME_HOUR:
     case BEATORAJA_NUM.TOTALPLAYTIME_MINUTE:
     case BEATORAJA_NUM.TOTALPLAYTIME_SECOND:
-      return 0;
+      return beatorajaScreenNumber(id, input) ?? 0;
 
     case BEATORAJA_NUM.DIFF_NEXTRANK:
       return input.score !== undefined
