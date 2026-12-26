@@ -385,6 +385,14 @@ describe('resolveLR2SelectState texts', () => {
     expect(state.text(LR2_TEXT.SEARCH_WORD)).toBe('abc');
     // LR2 names the target of the options here.
     expect(state.text(LR2_TEXT.RIVAL)).toBe('RANK AAA');
+    const rival = { name: 'Rival', lamp: 'HARD', exScore: 60 } as const;
+    expect(
+      resolveLR2SelectState({
+        focused: chartEntry({ channels: ['11'] }),
+        options: DEFAULT_PLAY_OPTIONS,
+        rival,
+      }).text(LR2_TEXT.RIVAL),
+    ).toBe('Rival');
     expect(state.text(LR2_TEXT.OPTION_PLAY_STYLE)).toBe('7KEYS');
     expect(state.text(LR2_TEXT.OPTION_BGA)).toBe('AUTOPLAY');
     expect(state.text(LR2_TEXT.OPTION_ASSIST_1P)).toBe('AUTOSCRATCH');

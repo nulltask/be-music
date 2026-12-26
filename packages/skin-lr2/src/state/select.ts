@@ -176,7 +176,8 @@ function selectText(st: number, input: LR2SelectInput, bar: SelectBar): string |
     resolveLR2CourseIRText(st, focusedCourseRelease(input)) ??
     (maker !== undefined ? resolveLR2CourseMakerText(st, maker.defaultConnection) : undefined) ??
     (maker?.randomMixSettings !== undefined ? resolveLR2RandomMixText(st, maker.randomMixSettings) : undefined) ??
-    resolveLR2SongSceneText(st, chart, scene, undefined, chart !== undefined ? resolveLR2KeyModeOp(chart) : undefined)
+    // LR2 names the rival whose numbers it shows, and the target of the options without one.
+    resolveLR2SongSceneText(st, chart, scene, scene.rival, chart !== undefined ? resolveLR2KeyModeOp(chart) : undefined)
   );
 }
 
