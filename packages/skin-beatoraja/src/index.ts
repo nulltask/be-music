@@ -123,6 +123,8 @@ export {
 } from './elements/destination.ts';
 export type {
   BeatorajaFontElement,
+  BeatorajaFontFallback,
+  BeatorajaFontType,
   BeatorajaStringPropertyRef,
   BeatorajaTextAlign,
   BeatorajaTextElement,

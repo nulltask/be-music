@@ -263,6 +263,8 @@ export type BeatorajaSkinFontId = number | string;
 export interface BeatorajaSkinFontEntry {
   id: BeatorajaSkinFontId;
   path: string;
+  type?: number;
+  fallback?: ReadonlyArray<unknown>;
 }
 
 /**
