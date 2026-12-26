@@ -42,6 +42,8 @@ export type {
   BeatorajaLuaEvaluationError,
   BeatorajaLuaEvaluationResult,
   BeatorajaLuaFunctionValue,
+  BeatorajaLuaInput,
+  BeatorajaLuaInstructions,
   BeatorajaLuaModuleSource,
   BeatorajaLuaOffsetValue,
   BeatorajaLuaRuntimeContext,
@@ -59,6 +61,7 @@ export {
   evaluateBeatorajaLuaString,
   isBeatorajaLuaFunctionValue,
 } from './lua.ts';
+export { gdxKeyOfCode } from './gdx-keys.ts';
 export type { BeatorajaSkinFormat, LoadBeatorajaSkinOptions, LoadBeatorajaSkinResult } from './skin.ts';
 export {
   collectBeatorajaLuaModules,
