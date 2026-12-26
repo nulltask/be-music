@@ -148,12 +148,12 @@ export function layoutNoteGraphStacks(
 
 /** The tempo of a chart as a BPM graph draws it. */
 export interface BPMGraphData {
-  /** The tempo from `timeMs` on, 0 while the chart stops. */
-  readonly bpmSegments: readonly { readonly timeMs: number; readonly bpm: number }[];
+  /** The BPM times the scroll from `timeMs` on, 0 while the chart stops. */
+  readonly speedSegments: readonly { readonly timeMs: number; readonly bpm: number }[];
   readonly mainBPM: number;
   readonly minBPM: number;
   readonly maxBPM: number;
-  /** The chart's last note or tempo change. */
+  /** The chart's end; the graph reaches a second further. */
   readonly totalMs: number;
 }
 
@@ -169,7 +169,7 @@ export function layoutBPMGraph(
 ): GraphRect[] {
   const { mainBPM, minBPM, maxBPM } = data;
   const { lineWidth } = style;
-  const speeds = data.bpmSegments.filter(({ bpm }, index, all) => index === 0 || bpm !== all[index - 1]!.bpm);
+  const speeds = data.speedSegments.filter(({ bpm }, index, all) => index === 0 || bpm !== all[index - 1]!.bpm);
   if (speeds.length === 0 || mainBPM <= 0) return [];
   const lastMs = data.totalMs + 1000;
   const xAt = (timeMs: number): number => Math.trunc((width * timeMs) / lastMs);
@@ -202,7 +202,8 @@ export function layoutBPMGraph(
       rects.push({ x, y: height - rise - lineWidth, width: end - x, height: lineWidth, color: colorOf(bpm) });
     }
   }
-  return rects;
+  // A tempo may change after the chart's end, past the graph.
+  return clipGraphRects(rects, width);
 }
 
 /** A gauge over a play: from `progress` (0..1) on it holds `value` (0..1). */

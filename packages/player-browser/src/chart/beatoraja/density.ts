@@ -37,7 +37,7 @@ export interface ChartDensityValues {
 }
 
 /** beatoraja analyses at most six hours (`MAX_ANALYSIS_DURATION_MILLIS`); a longer chart has no song information. */
-const MAX_ANALYSIS_DURATION_MS = 6 * 60 * 60 * 1000;
+export const MAX_ANALYSIS_DURATION_MS = 6 * 60 * 60 * 1000;
 
 /** The seconds `SongInformation` averages the end density over (`Math.min(5, ...)`). */
 const END_DENSITY_WINDOW_SECONDS = 5;
@@ -45,6 +45,23 @@ const END_DENSITY_WINDOW_SECONDS = 5;
 /** A timeline time in whole milliseconds, truncated as jbms-parser's `TimeLine.getTime()` does (microseconds / 1000). */
 function toTimelineMs(seconds: number): number {
   return Math.floor(Math.floor(seconds * 1_000_000 + 1e-3) / 1000);
+}
+
+/**
+ * When a chart ends to beatoraja (`BMSModel.getLastMilliTime`): its last lane object (judged, mine or hidden), BGM, or
+ * BGA or layer image, in whole milliseconds; `undefined` for a chart without any.
+ */
+export function beatorajaLastTimeMs(resolved: ResolvedChart): number | undefined {
+  const laneObjects = resolved.notes.length + resolved.mines.length + resolved.invisibleNotes.length;
+  const others = [
+    ...resolved.sampleTriggers.filter((trigger) => trigger.channel === '01'),
+    ...resolved.bga.base,
+    ...resolved.bga.layer,
+  ];
+  if (laneObjects === 0 && others.length === 0) return undefined;
+  let lastSeconds = laneObjects > 0 ? resolved.lastNoteSeconds : 0;
+  for (const other of others) lastSeconds = Math.max(lastSeconds, other.seconds);
+  return toTimelineMs(lastSeconds);
 }
 
 /** A lane object `SongInformation` walks: a tap, a long note's start (held through `heldUntilMs`), or another object. */
@@ -64,21 +81,8 @@ export function computeBeatorajaChartDensityValues(chart: BeMusicJSON | Resolved
   const resolved = 'sortedEvents' in chart ? chart : resolveChart(chart);
   const zero = { peak: 0, end: 0, average: 0 };
 
-  // `BMSModel.getLastMilliTime`: the last timeline with a lane object (judged, mine or hidden), a BGM, or a BGA / layer.
-  const laneObjects = resolved.notes.length + resolved.mines.length + resolved.invisibleNotes.length;
-  let hasTimeline = laneObjects > 0;
-  let lastSeconds = hasTimeline ? resolved.lastNoteSeconds : 0;
-  const others = [
-    ...resolved.sampleTriggers.filter((trigger) => trigger.channel === '01'),
-    ...resolved.bga.base,
-    ...resolved.bga.layer,
-  ];
-  for (const other of others) {
-    hasTimeline = true;
-    lastSeconds = Math.max(lastSeconds, other.seconds);
-  }
-  const lastTime = toTimelineMs(lastSeconds);
-  if (!hasTimeline || lastTime < 0 || lastTime > MAX_ANALYSIS_DURATION_MS) return zero;
+  const lastTime = beatorajaLastTimeMs(resolved);
+  if (lastTime === undefined || lastTime < 0 || lastTime > MAX_ANALYSIS_DURATION_MS) return zero;
 
   // `SongInformation` walks a long note's end only outside LN mode (`#LNMODE` 1, or none with the LN type the song
   // database reads with); `BMSModel.getTotalNotes` counts the end of a CN / HCN note. KaleidBeat's HLN, which beatoraja does not know, has no

@@ -1637,11 +1637,9 @@ function metadataChart(metadata: Partial<BeMusicJSON['metadata']>): BeMusicJSON 
 
 describe('BeatorajaPlayBridge — resolveTextContent', () => {
   it('resolves prop.lua text refs from the parsed chart metadata', () => {
+    const chart = metadataChart({ title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' });
     const { bridge } = createHarness({
-      chart: {
-        ...metadataChart({ title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' }),
-        bmson: { info: { subartists: ['obj:and you'] } } as unknown as BeMusicJSON['bmson'],
-      },
+      chart: { ...chart, bmson: { ...chart.bmson, info: { ...chart.bmson.info, subartists: ['obj:and you'] } } },
     });
     expect(bridge.resolveTextContent(10)).toBe('Demo Title');
     expect(bridge.resolveTextContent(11)).toBe('[ANOTHER]');
