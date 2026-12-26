@@ -43,6 +43,7 @@ import { evaluateElementDestination } from '../../skin/lr2/keyframes.ts';
 import {
   applyDestinationToSprite,
   createCroppedTexture,
+  filterLR2Texture,
   normalizeRect,
   pickAnimatedCell,
   renderNumberElement,
@@ -199,15 +200,20 @@ export function resolveLR2NoteCell(
     if (!mineTexture) return undefined;
     return cellOf(ctx, mineSrc, resolveInvertedTexture(mineTexture) ?? mineTexture);
   }
+  const longNote = kind === 'lnstart' || kind === 'lnend' || kind === 'lnbody';
   const src =
-    look !== undefined && (kind === 'lnstart' || kind === 'lnend' || kind === 'lnbody')
+    look !== undefined && longNote
       ? resolveLongNoteSource(ctx, kind, laneIndex, look)
       : resolveNoteSource(ctx, kind, laneIndex);
   if (!src) return undefined;
-  if (kind === 'lnstart' || kind === 'lnend') return cellOf(ctx, src, ctx.textures.get(src.imagePath));
   const baseTexture = ctx.textures.get(src.imagePath);
-  if (!baseTexture) return undefined;
-  return cellOf(ctx, src, baseTexture);
+  // A cap whose image is still loading has no texture; any other part is the playfield's to draw.
+  if (!baseTexture) return kind === 'lnstart' || kind === 'lnend' ? cellOf(ctx, src, undefined) : undefined;
+  const cell = cellOf(ctx, src, baseTexture);
+  // LR2 filters long notes only (`AddDrawingBuffer_LN` against `AddDrawingBuffer_PlayArea`), and beatoraja no notes.
+  const lane = longNote && ctx.skin.dialect === 'lr2' ? ctx.skin.laneRects[laneIndex] : undefined;
+  if (lane === undefined || cell.texture === undefined) return cell;
+  return { ...cell, texture: filterLR2Texture(cell.texture, lane) };
 }
 
 /** The size a source reads its cells from while its image is still loading. */
@@ -285,7 +291,12 @@ export function resolveLR2MeasureLines(ctx: LR2PlayElementsContext): readonly Pl
     const lane = ctx.skin.laneRects.slice(skinLine.index * 10, skinLine.index * 10 + 10).find(Boolean);
     const timingY = lane ? lane.y + Math.abs(lane.h) : lineDst.y + Math.abs(lineDst.h);
     lines.push({
-      cell: { texture: cropped, width: cell.w, height: cell.h },
+      cell: {
+        // LR2 leaves the line unfiltered, as it does the notes.
+        texture: ctx.skin.dialect === 'lr2' ? cropped : filterLR2Texture(cropped, lineDst),
+        width: cell.w,
+        height: cell.h,
+      },
       x: lineDst.x,
       width: lineDst.w,
       height: Math.max(1, Math.abs(lineDst.h)),
@@ -316,6 +327,7 @@ export function collectLR2BGATargets(ctx: LR2PlayElementsContext, out: Playfield
       noBase: entry.noBase,
       noLayer: entry.noLayer,
       noPoor: entry.noPoor,
+      smooth: dst.filter !== 0,
       applyToSprite: (sprite) => applyDestinationToSprite(sprite, dst),
     });
   }
@@ -518,7 +530,7 @@ function drawCell(
   const { x, y, w, h } = normalizeRect(rect);
   if (!texture || w === 0 || h === 0) return undefined;
   const sprite = slice.acquireSprite();
-  sprite.texture = texture;
+  sprite.texture = filterLR2Texture(texture, dst);
   sprite.position.set(x, y);
   sprite.width = w;
   sprite.height = h;
@@ -544,7 +556,9 @@ function drawJudgeLine(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, judgeLi
   const baseTexture = ctx.textures.get(judgeLine.source.imagePath);
   const dst = evaluateLR2ElementDst(ctx, judgeLine);
   if (!baseTexture || !dst) return;
-  const sprite = drawCell(slice, dst, dst, cellTexture(ctx, judgeLine, baseTexture));
+  // LR2 leaves the bar unfiltered, as it does the notes.
+  const look = ctx.skin.dialect === 'lr2' ? { ...dst, filter: 0 } : dst;
+  const sprite = drawCell(slice, dst, look, cellTexture(ctx, judgeLine, baseTexture));
   if (sprite) sprite.label = drawLabel(judgeLine, 'judgeline', judgeLine.index);
 }
 

@@ -1,11 +1,12 @@
 import { LR2_SPECIAL_GRAPHIC, type LR2ImageRect, type LR2Skin } from '@be-music/skin-lr2';
 import { describe, expect, test } from 'vite-plus/test';
-import { Texture } from 'pixi.js';
+import { ImageSource, Texture } from 'pixi.js';
 import { BLACK_TEXTURE } from '../../stage/solid-textures.ts';
 import {
   collectPlaySkinTexturePaths,
   collectSceneSkinTexturePaths,
   collectSelectSkinTexturePaths,
+  listPlaySkinTextures,
   LR2SkinTextureStore,
 } from './scene-textures.ts';
 
@@ -159,6 +160,44 @@ describe('collectSelectSkinTexturePaths', () => {
       'number.png',
       'on-mouse.png',
       'slider.png',
+    ]);
+  });
+});
+
+describe('listPlaySkinTextures', () => {
+  test('lists each image and font sheet as its elements filter it, and notes unfiltered', () => {
+    const image = (): Texture =>
+      new Texture({
+        source: new ImageSource({ resource: { width: 8, height: 8 } as unknown as ImageBitmap, scaleMode: 'nearest' }),
+      });
+    const sharp = image();
+    const both = image();
+    const smooth = image();
+    const note = image();
+    const sheet = image();
+    const drawn = (path: string, ...filters: number[]) => ({
+      ...element(path),
+      keyframes: filters.map((filter) => ({ filter })),
+    });
+    const skin = skinWith({
+      images: [drawn('sharp.png', 0, 0), drawn('both.png', 0), drawn('missing.png', 1)],
+      numbers: [drawn('both.png', 1), drawn('smooth.png', 1)],
+      notes: { note: Object.assign([], { 1: source('note.png') }) },
+      texts: [{ font: 2, keyframes: [{ filter: 1 }] }],
+    });
+    const listed = listPlaySkinTextures(
+      skin,
+      new Map(Object.entries({ 'sharp.png': sharp, 'both.png': both, 'smooth.png': smooth, 'note.png': note })),
+      new Map([[2, { font: {} as never, textures: new Map([[0, sheet]]) }]]),
+    );
+    const modes = [...listed].map((texture) => [texture.source.resource, texture.source.scaleMode]);
+    expect(modes).toEqual([
+      [sharp.source.resource, 'nearest'],
+      [both.source.resource, 'nearest'],
+      [both.source.resource, 'linear'],
+      [smooth.source.resource, 'linear'],
+      [note.source.resource, 'nearest'],
+      [sheet.source.resource, 'linear'],
     ]);
   });
 });

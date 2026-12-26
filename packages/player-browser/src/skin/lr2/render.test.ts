@@ -1,7 +1,8 @@
-import { Rectangle, Texture } from 'pixi.js';
+import { ImageSource, Rectangle, Texture } from 'pixi.js';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   createCroppedTexture,
+  createLR2CellSprite,
   makeLR2BargraphSprite,
   makeLR2SliderSprite,
   makeLR2StaticImageSprite,
@@ -252,5 +253,18 @@ describe('makeLR2SliderSprite', () => {
     expect(sprite?.position.x).toBe(40);
     expect(sprite?.position.y).toBe(20);
     expect(sprite?.texture.frame.width).toBe(20);
+  });
+});
+
+describe('createLR2CellSprite', () => {
+  test('samples the picture as the filter column asks', () => {
+    const sheet = new Texture({
+      source: new ImageSource({ resource: { width: 8, height: 8 } as unknown as ImageBitmap, scaleMode: 'nearest' }),
+    });
+    const modeOf = (filter: number) => {
+      const dst = destination({ filter });
+      return createLR2CellSprite(sheet, dst, dst, 'cell')?.texture.source.scaleMode;
+    };
+    expect([0, 1, 2].map(modeOf)).toEqual(['nearest', 'linear', 'linear']);
   });
 });

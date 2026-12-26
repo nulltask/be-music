@@ -1,5 +1,6 @@
 import { drawLabel } from '../../stage/draw-label.ts';
 import { resolveInvertedCrop } from '../../stage/inverted-texture.ts';
+import { resolveSmoothTexture } from '../../stage/smooth-texture.ts';
 import { type Container, Sprite, type Texture } from 'pixi.js';
 import type {
   LR2BarGraphElement,
@@ -116,6 +117,14 @@ function resolveCenterAnchor(center: number): { x: number; y: number } {
  */
 export function createCroppedTexture(texture: Texture | undefined, rect: PixiCropRect): Texture | undefined {
   return createCachedCroppedTexture(texture, rect, { requireFiniteFrame: true });
+}
+
+/**
+ * `texture` sampled as the `filter` column of `dst` asks: by the nearest pixel (0), as skin images load, or bilinearly
+ * (LR2's 1; beatoraja takes any other value).
+ */
+export function filterLR2Texture(texture: Texture, dst: Pick<LR2DestinationRect, 'filter'>): Texture {
+  return dst.filter === 0 ? texture : resolveSmoothTexture(texture);
 }
 
 /**
@@ -269,7 +278,7 @@ export function createLR2CellSprite(
 ): Sprite | undefined {
   const rect = normalizeRect(target);
   if (!cropped || rect.w <= 0 || rect.h <= 0) return undefined;
-  const sprite = new Sprite(cropped);
+  const sprite = new Sprite(filterLR2Texture(cropped, dst));
   sprite.label = label;
   sprite.position.set(rect.x, rect.y);
   sprite.width = rect.w;
@@ -380,7 +389,7 @@ export function renderNumberElement(
       h: dst.h,
     });
     const sprite = sink.acquireSprite();
-    sprite.texture = cropped;
+    sprite.texture = filterLR2Texture(cropped, dst);
     sprite.label =
       source.num === undefined ? drawLabel(element, 'nowcombo', cell) : drawLabel(element, 'number', source.num, cell);
     sprite.position.set(rect.x, rect.y);
