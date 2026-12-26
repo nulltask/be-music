@@ -52,24 +52,46 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => dispose());
 
-const SOUNDS = 24;
+// Two rounds of reads at the R2 limit, and names whose sorted order is not the order they are numbered in.
+const SOUNDS = 2 * R2_CONCURRENCY;
+// For the tests that only need a prepared draft: a loaded machine multiplies the time each file takes.
+const FEW_SOUNDS = 3;
+const RIGHTS = { originalDownload: false, webPlayback: true, derivatives: true, bemuseDistribution: true };
 const id = (n: number) => n.toString(36).toUpperCase().padStart(2, '0');
 
-test('the scan and the preparation read and copy several files at once and keep the inventory in order', async () => {
+/**
+ * A draft's files: a chart that plays `sounds` sounds and the kick. Every sound's bytes hold `name`, so a test that
+ * gives its own finds no conversion another test recorded. Each test also needs its own Account, as `draftSteps` counts
+ * its idempotency keys from one again.
+ */
+function songFiles(name: string, sounds: number): Record<string, string> {
   const files: Record<string, string> = {};
   const lines = [TEST_CHART];
-  for (let n = 2; n <= SOUNDS + 1; n += 1) {
-    lines.push(`#WAV${id(n)} k${n}.wav`, `#${String(n).padStart(3, '0')}11:${id(n)}`);
-    files[`song/k${n}.wav`] = wavText(200, `k${n}-`);
+  for (let n = 2; n <= sounds + 1; n += 1) {
+    lines.push(`#WAV${id(n)} ${name}${n}.wav`, `#${String(n).padStart(3, '0')}11:${id(n)}`);
+    files[`song/${name}${n}.wav`] = wavText(200, `${name}${n}-`);
   }
   files['song/a.bms'] = lines.join('\n');
-  files['song/kick.wav'] = wavText(200, 'kick');
-  const rights = { originalDownload: false, webPlayback: true, derivatives: true, bemuseDistribution: true };
+  files['song/kick.wav'] = wavText(200, `kick-${name}`);
+  return files;
+}
+
+const publish = (as: string, draft: { id: string; generation: number }, key: string) =>
+  registry.request(`/v0/drafts/${draft.id}/publish`, {
+    method: 'POST',
+    as,
+    key,
+    headers: { 'if-match': `"${draft.generation}"` },
+    json: { visibility: 'public' },
+  });
+
+test('the scan and the preparation read and copy several files at once and keep the inventory in order', async () => {
+  const files = songFiles('k', SOUNDS);
   const steps = draftSteps(registry);
 
   Object.assign(staging, { inFlight: 0, maxInFlight: 0 });
   Object.assign(staging, { gets: 0 });
-  const draft = await steps.scannedDraft('fan', { files, rights });
+  const draft = await steps.scannedDraft('fan', { files, rights: RIGHTS });
   // Each file came in one part and was hashed as it arrived, so the scan reads the chart alone.
   expect(staging.gets).toBe(1);
   const { report } = await steps.json(await registry.request(`/v0/drafts/${draft.id}/scan-report`, { as: 'fan' }));
@@ -81,7 +103,7 @@ test('the scan and the preparation read and copy several files at once and keep 
     method: 'POST',
     as: 'fan',
     key: steps.key(),
-    json: { role: 'author', uses: rights, termsVersion: DEFAULT_TERMS_VERSION },
+    json: { role: 'author', uses: RIGHTS, termsVersion: DEFAULT_TERMS_VERSION },
   });
   Object.assign(staging, { inFlight: 0, maxInFlight: 0, gets: 0 });
   Object.assign(artifacts, { gets: 0 });
@@ -104,37 +126,29 @@ test('the scan and the preparation read and copy several files at once and keep 
   // Each sound is converted twice: to Opus for the browser profile and to Vorbis for the download profile. The chart
   // names no preview, so one is made of it.
   expect(recorded).toEqual({ count: (SOUNDS + 1) * 2 + 1 });
+});
 
-  // Another draft of the same files finds every conversion recorded and converts none again.
+test('another draft of the same files finds every conversion recorded and converts none again', async () => {
+  const files = songFiles('r', FEW_SOUNDS);
+  const steps = draftSteps(registry);
+  const before = registry.state.conversions.length;
+  await steps.readyDraft('rex', { files, rights: RIGHTS });
   const conversions = registry.state.conversions.length;
-  const again = await steps.scannedDraft('fan', { files, rights });
-  await registry.request(`/v0/drafts/${again.id}/rights-declarations`, {
-    method: 'POST',
-    as: 'fan',
-    key: steps.key(),
-    json: { role: 'author', uses: rights, termsVersion: DEFAULT_TERMS_VERSION },
-  });
-  await registry.request(`/v0/drafts/${again.id}/prepare`, {
-    method: 'POST',
-    as: 'fan',
-    key: steps.key(),
-    headers: { 'if-match': `"${again.generation}"` },
-  });
-  await registry.runBackground();
-  const prepared = await steps.json(await registry.request(`/v0/drafts/${again.id}/prepared`, { as: 'fan' }));
-  expect(prepared.summary).toMatchObject({ converted: { sounds: SOUNDS + 1 } });
-  expect(registry.state.conversions).toHaveLength(conversions);
+  expect(conversions - before).toBe((FEW_SOUNDS + 1) * 2);
 
-  // Publishing checks that every blob of the release is stored, all of them at once up to the R2 limit.
+  const again = await steps.readyDraft('rex', { files, rights: RIGHTS });
+  const prepared = await steps.json(await registry.request(`/v0/drafts/${again.id}/prepared`, { as: 'rex' }));
+  expect(prepared.summary).toMatchObject({ converted: { sounds: FEW_SOUNDS + 1 } });
+  expect(registry.state.conversions).toHaveLength(conversions);
+  // The recorded conversions are all in the artifacts bucket, so the draft can be published as one that made its own.
+  expect((await publish('rex', again, steps.key())).status).toBe(201);
+});
+
+test('the publication checks that every blob of the release is stored, all of them at once up to the R2 limit', async () => {
+  const steps = draftSteps(registry);
+  const draft = await steps.readyDraft('pub', { files: songFiles('p', FEW_SOUNDS), rights: RIGHTS });
   Object.assign(artifacts, { inFlight: 0, maxInFlight: 0, heads: 0 });
-  const published = await registry.request(`/v0/drafts/${again.id}/publish`, {
-    method: 'POST',
-    as: 'fan',
-    key: steps.key(),
-    headers: { 'if-match': `"${again.generation}"` },
-    json: { visibility: 'public' },
-  });
-  expect(published.status).toBe(201);
+  expect((await publish('pub', draft, steps.key())).status).toBe(201);
   // The small files are in bundles, so the release has a few blobs to check.
   expect(artifacts.heads).toBeGreaterThan(1);
   expect(artifacts.maxInFlight).toBe(Math.min(artifacts.heads, R2_CONCURRENCY));
@@ -174,15 +188,8 @@ test('the scan reads only the charts of files an upload bundle sent, whose SHA-2
 });
 
 test('the preparation makes the bundles from the files it read, without reading a blob back', async () => {
-  const files: Record<string, string> = {};
-  const lines = [TEST_CHART];
-  for (let n = 2; n <= SOUNDS + 1; n += 1) {
-    lines.push(`#WAV${id(n)} b${n}.wav`, `#${String(n).padStart(3, '0')}11:${id(n)}`);
-    files[`song/b${n}.wav`] = wavText(200, `b${n}-`);
-  }
-  files['song/a.bms'] = lines.join('\n');
-  files['song/kick.wav'] = wavText(200, 'kick-b');
-  const rights = { originalDownload: false, webPlayback: true, derivatives: true, bemuseDistribution: false };
+  const files = songFiles('b', SOUNDS);
+  const rights = { ...RIGHTS, bemuseDistribution: false };
   const steps = draftSteps(registry);
   const draft = await steps.scannedDraft('pip', { files, rights });
   await registry.request(`/v0/drafts/${draft.id}/rights-declarations`, {
