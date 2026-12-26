@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '../../chart-parser/src/index.ts';
 import { drawRandomOutcomes } from './control-flow.ts';
 import { matchChartDocumentOutcome } from './fingerprint-compose.ts';
+import { resolveChart } from './resolved-chart.ts';
 import {
+  computeChartFingerprint,
   createChartFingerprintDocument,
   createPlayFingerprintDocument,
   type BeMusicChartFingerprintDocument,
@@ -114,5 +116,150 @@ describe('matchChartDocumentOutcome', () => {
     expect(matchChartDocumentOutcome(opaque, outcome)).toBe('undecidable');
     const broken = { ...document, random: [{ random: '2', branches: [{ values: ['1'], add: { notes: [{}] } }] }] };
     expect(matchChartDocumentOutcome(broken as never, outcome)).toBe('undecidable');
+  });
+
+  // Lanes a keyboard declaration packs and a foot pedal are read from the whole chart, but what a branch holds decides them.
+  const branch = (first: readonly string[], second: readonly string[]) => [
+    '#RANDOM 2',
+    '#IF 1',
+    ...first,
+    '#ELSE',
+    ...second,
+    '#ENDIF',
+    '#ENDRANDOM',
+  ];
+  test.each([
+    ['#4K', ['#4K', '#00111:0101', '#00115:01', ...branch(['#00212:01'], ['#00214:0101'])], undefined],
+    ['#6K', ['#6K', '#00111:0101', '#00119:01', ...branch(['#00218:01'], ['#00213:0101'])], undefined],
+    ['#8K', ['#8K', '#00116:0101', '#00119:01', ...branch(['#00218:01'], ['#00213:0101'])], undefined],
+    [
+      '#4K with a lane it leaves out',
+      ['#4K', '#00111:01', ...branch(['#00213:01', '#00212:01'], ['#00216:01'])],
+      undefined,
+    ],
+    [
+      '#4K long notes',
+      ['#4K', '#LNTYPE 1', '#00151:01', '#00155:0101', ...branch(['#00251:01'], ['#00351:01'])],
+      undefined,
+    ],
+    ['26 in a branch', ['#00111:01', ...branch(['#00226:01'], ['#00212:01'])], 'song.bms'],
+    [
+      '26 outside, a 2P key in a branch',
+      ['#00111:01', '#00126:01', ...branch(['#00221:01'], ['#00212:01'])],
+      'song.bms',
+    ],
+    ['26 outside, the only 1P key in a branch', ['#00126:01', ...branch(['#00211:01'], ['#00216:01'])], 'song.bms'],
+    ['17 in a branch', ['#00111:01', ...branch(['#00217:01'], ['#00212:01'])], 'FP/song.bms'],
+    [
+      '17 outside, 26 in a branch',
+      ['#00111:01', '#00117:0101', ...branch(['#00226:01'], ['#00212:01'])],
+      'FP/song.bms',
+    ],
+    [
+      '17 outside, a 2P key in a branch',
+      ['#00111:01', '#00117:0101', ...branch(['#00221:01'], ['#00212:01'])],
+      'FP/song.bms',
+    ],
+    ['17 without a pedal path', ['#00111:01', ...branch(['#00217:01'], ['#00212:01'])], 'song.bms'],
+  ])('composes the lanes of every outcome: %s', (_, lines, chartPath) => {
+    const json = parseBMS(['#PLAYER 1', '#BPM 150', ...lines].join('\n'));
+    const document = createChartFingerprintDocument(json, { chartPath });
+    expect('random' in document).toBe(true);
+    for (const value of [0, 0.9]) {
+      const resolved = resolveBMSControlFlowWithDraws(
+        json,
+        drawRandomOutcomes(json, () => value),
+      );
+      const play = createPlayFingerprintDocument(resolved, { chartPath });
+      expect(matchChartDocumentOutcome(document, play)).toBe('outcome');
+      const played = resolveChart(resolved, { chartPath });
+      expect(play.footPedalChannel).toBe(played.footPedalChannel);
+      expect(play.laneMode).toBe(played.playVariant);
+    }
+  });
+
+  test('leaves a keyboard declared inside a branch undecided', () => {
+    const chart = chartOf(['#00111:0101', '#00114:01', ...branch(['#4K'], ['#00212:01'])]);
+    for (const value of [0, 0.9])
+      expect(
+        matchChartDocumentOutcome(
+          chart.document,
+          chart.play(() => value),
+        ),
+      ).toBe('undecidable');
+  });
+
+  test('names a foot pedal only for a chart some outcome of which can have one', () => {
+    const lanes = (chartPath: string, ...lines: string[]) => {
+      const document = createChartFingerprintDocument(parseBMS(lines.join('\n')), { chartPath });
+      return (document as BeMusicChartFingerprintDocument).lanes;
+    };
+    const plain = branch(['#00212:01'], ['#00213:01']);
+    expect(lanes('FP/song.bms', '#00111:01', ...plain)).toEqual({ extension: null, player3: false });
+    expect(lanes('FP/song.bms', '#00111:01', '#00117:01', '#00121:01', ...plain)).toEqual({
+      extension: null,
+      player3: false,
+    });
+    expect(lanes('FP/song.bms', '#00111:01', '#00117:01', ...branch(['#00226:01'], []))).toEqual({
+      extension: null,
+      footPedal: ['17', '26'],
+      player3: false,
+    });
+  });
+
+  test('names exactly the pedals the outcomes have', () => {
+    const lanes = ['17', '26', '12', '22', '27', '19', '1A'];
+    const player = ['#PLAYER 3', '#PLAYER 1'];
+    const contents = [[], ...lanes.map((lane) => [`#002${lane}:01`]), ['#00217:01', '#00226:01'], [player[0]!]];
+    const tops = [['#00111:01'], ['#00116:01'], ['#00111:01', '#00117:01'], ['#00111:01', '#00126:01']];
+    // Every 1P lane of a 9-key chart but the last, which a branch may bring.
+    tops.push(['11', '12', '13', '14', '15', '16', '17', '18'].map((lane) => `#001${lane}:01`));
+    for (const top of tops) {
+      for (const left of contents) {
+        for (const right of contents) {
+          const json = parseBMS(
+            ['#BPM 150', ...top, ...branch(left, right), ...branch(['#00313:01'], ['#00317:01'])].join('\n'),
+          );
+          const chartPath = 'FP/song.bms';
+          const pedals = new Set<string>();
+          for (const first of [0, 0.9]) {
+            for (const second of [0, 0.9]) {
+              const values = [first, second];
+              const draws = drawRandomOutcomes(json, () => values.shift() ?? 0);
+              const played = resolveChart(resolveBMSControlFlowWithDraws(json, draws), { chartPath });
+              if (played.footPedalChannel !== undefined) pedals.add(played.footPedalChannel);
+            }
+          }
+          const document = createChartFingerprintDocument(json, { chartPath }) as BeMusicChartFingerprintDocument;
+          expect(document.lanes.footPedal ?? [], [...top, '|', ...left, '|', ...right].join(' ')).toEqual(
+            [...pedals].sort(),
+          );
+        }
+      }
+    }
+  });
+
+  test('keeps the fingerprint of a double-play chart whose every outcome has a 2P key', () => {
+    const lines = ['#BPM 120', '#WAV01 a.wav', '#00111:01010101', '#00126:01000100'];
+    const json = parseBMS([...lines, ...branch(['#00121:01'], ['#00122:01'])].join('\n'));
+    expect(computeChartFingerprint(json, { chartPath: 'song/x.bms' })).toBe(
+      'bmfp0:5cb701610b3038a94a93d46f45b9c8e4ec08113a8d36409613a7964d604e8c9c',
+    );
+  });
+
+  test('composes a chart document written before foot pedals without one', () => {
+    const json = parseBMS(['#00111:01', '#00126:01', ...branch(['#00212:01'], ['#00213:01'])].join('\n'));
+    const document = createChartFingerprintDocument(json, OPTIONS) as BeMusicChartFingerprintDocument;
+    const { footPedal, ...lanes } = document.lanes;
+    expect(footPedal).toEqual(['26']);
+    const { footPedalChannel, ...play } = createPlayFingerprintDocument(
+      resolveBMSControlFlowWithDraws(
+        json,
+        drawRandomOutcomes(json, () => 0),
+      ),
+      OPTIONS,
+    );
+    expect(footPedalChannel).toBe('26');
+    expect(matchChartDocumentOutcome({ ...document, lanes }, play)).toBe('outcome');
   });
 });

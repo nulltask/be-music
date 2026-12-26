@@ -110,3 +110,75 @@ test('NONSTOP places a visual-only stage program and releases it at the next sta
   expect(states.find((state) => state.seconds >= 0.1)?.hidden).toBe('HIDDEN');
   expect(states.find((state) => state.seconds >= next + 0.1)?.hidden).toBeUndefined();
 });
+
+test('branch-local A6 and shared changes use the selected clock in frames and the replay', async () => {
+  const { resolvePlayChart } = await import('./play-chart.ts');
+  const { chart, conditionalChart } = resolvePlayChart(
+    parseBMS(
+      [
+        '#BPM 240',
+        '#WAV01 note.wav',
+        '#CHANGEOPTION01 774:HIDDEN_STEALTH',
+        '#CHANGEOPTION02 774:HIDDEN_OFF',
+        '#CONDITIONAL 1',
+        '#WHEN COMBO>=0',
+        '#00103:78',
+        '#002A6:01',
+        '#DEFAULT',
+        '#ENDCONDITIONAL',
+        '#003A6:02',
+        '#00411:01',
+      ].join('\n'),
+    ),
+    { conditionalBranches: true },
+  );
+  const frames: { seconds: number; hidden?: string }[] = [];
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { conditionalChart },
+    script: tap(7000, '11'),
+    onFrame: (frame) => frames.push({ seconds: frame.currentSeconds, hidden: frame.chartOptions?.hidden }),
+  });
+  expect(frames.find((f) => f.seconds >= 2.5)?.hidden).toBeUndefined();
+  expect(frames.find((f) => f.seconds >= 3.1)?.hidden).toBe('STEALTH');
+  expect(frames.find((f) => f.seconds >= 5.1)?.hidden).toBeUndefined();
+  expect(parseReplay(serializeReplay(played.replay!)).chart.chartOptions?.cues).toEqual([
+    { timeUs: 3000000, state: { hidden: 'STEALTH' } },
+    { timeUs: 5000000, state: {} },
+  ]);
+});
+
+test('layered A6 preserves simultaneous STEALTH and OFF through parsing and replay without triggering WAV slots', async () => {
+  const chart = parseBMS(
+    [
+      '#BPM 240',
+      '#WAV01 a.wav',
+      '#WAV02 b.wav',
+      '#CHANGEOPTION01 774:HIDDEN_STEALTH',
+      '#CHANGEOPTION02 774:HIDDEN_OFF',
+      '#001A6:01',
+      '#001A6:02',
+      '#002A6:02',
+      '#00311:01',
+    ].join('\n'),
+  );
+  const played = await observePlay({ driver: 'auto', chart, audio: { writeAheadMs: 250, schedulesAhead: true } });
+  const replay = parseReplay(serializeReplay(played.replay!));
+  expect(replay.chart.chartOptions?.cues).toEqual([
+    { timeUs: 1000000, state: { hidden: 'STEALTH' } },
+    { timeUs: 2000000, state: {} },
+  ]);
+  expect(played.audio.filter((line) => line.includes(' schedule ')).map((line) => line.split(' ')[2])).toEqual([
+    '11:01@3+0/1',
+  ]);
+  const states: { seconds: number; hidden?: string }[] = [];
+  await observePlay({
+    driver: 'manual',
+    chart,
+    options: { replayInputs: [], chartOptionProgram: replay.chart.chartOptions },
+    onFrame: (frame) => states.push({ seconds: frame.currentSeconds, hidden: frame.chartOptions?.hidden }),
+  });
+  expect(states.find((frame) => frame.seconds >= 1.1)?.hidden).toBe('STEALTH');
+  expect(states.find((frame) => frame.seconds >= 2.1)?.hidden).toBeUndefined();
+});

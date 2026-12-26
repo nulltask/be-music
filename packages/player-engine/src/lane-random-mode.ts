@@ -5,6 +5,7 @@
  */
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicEvent } from '@be-music/chart-source';
+import { drawBranchLanes, LaneRoomError, resolveLaneBranchPath, type LaneBranchBlock } from './lane-branches.ts';
 import { randomizeLR2ConvergeNotes } from './lane-converge.ts';
 import type { LR2SortObject } from './lane-lr2-double.ts';
 import { randomizePMSPlayableLanes } from './lane-pms-random.ts';
@@ -15,6 +16,7 @@ import {
   randomizePMSPlayableNotes,
   randomizeSpiralNotes,
   randomizeSRandomNotes,
+  type SRandomNote,
 } from './lane-random.ts';
 import { drawLaneRandomIndex } from './lane-random-source.ts';
 import { randomizeLR2ScatterNotes } from './lane-scatter.ts';
@@ -68,6 +70,8 @@ export interface RandomModeOptions {
   playVariant?: ChartPlayVariant;
   lr2Objects?: readonly LR2SortObject[];
   sourceChannels?: ReadonlyMap<{ channel: string }, string>;
+  /** The chart's `#CONDITIONAL` blocks, whose notes carry `event.conditional`: a play takes one branch of each. */
+  conditionalBlocks?: readonly LaneBranchBlock[];
 }
 
 /**
@@ -187,9 +191,10 @@ function arrangeTimedNotes(
           includeScratch,
           avoidFarKeys:
             (includeScratch ? (options.lr2ScratchSourceVariant ?? options.playVariant) : options.playVariant) === '14',
+          relaxMarks: false,
         }
       : undefined;
-  const timedNotes = entries.map(({ note, kind }) => {
+  const objects = entries.map(({ note, kind }) => {
     const timed = note as {
       channel: string;
       seconds?: number;
@@ -219,7 +224,7 @@ function arrangeTimedNotes(
           }),
     };
   });
-  const channels =
+  const drawChannels = (timedNotes: readonly SRandomNote[]): string[] =>
     mode === 'SCATTER' || mode === 'SCATTER-CORRECTED'
       ? randomizeLR2ScatterNotes(timedNotes, allLanes, {
           random: rng,
@@ -286,6 +291,21 @@ function arrangeTimedNotes(
                           ? { outside: '26' }
                           : {}),
                       });
+  let channels: string[];
+  try {
+    channels = drawChannels(objects);
+  } catch (error) {
+    const { conditionalBlocks } = options;
+    if (!(error instanceof LaneRoomError) || conditionalBlocks === undefined || conditionalBlocks.length === 0)
+      throw error;
+    const paths = entries.map(({ note }) => {
+      const { event, seconds = 0 } = note as { event?: BeMusicEvent; seconds?: number };
+      return resolveLaneBranchPath(event?.conditional, seconds, conditionalBlocks);
+    });
+    const lanes = includeScratch ? [options.scratch!, ...allLanes] : allLanes;
+    if (lr2Double !== undefined) lr2Double.relaxMarks = true;
+    channels = drawBranchLanes(objects, paths, { lanes, capacity: error.capacity }, drawChannels);
+  }
   entries.forEach(({ note }, index) => {
     note.channel = channels[index]!;
   });

@@ -9,14 +9,17 @@ export const MUTED = '#8c8c96';
 export const ACCENT = '#3d7bff';
 export const DANGER = '#ff4d5e';
 
-/** Lane backgrounds and note colours by lane kind. */
-/** Per lane kind. The 24 / 48 KEY wheel lanes take the scratch colours: they are the side's outer, odd-one-out lane. */
+/**
+ * Lane backgrounds and note colours by lane kind. The 24 / 48 KEY wheel lanes take the scratch colours: they are the
+ * side's outer, odd-one-out lane. The foot pedal has a lime of its own.
+ */
 export const LANE_FILL = {
   white: '#1d1d22',
   black: '#16161a',
   scratch: '#16161a',
   'wheel-up': '#16161a',
   'wheel-down': '#16161a',
+  pedal: '#16161a',
 } as const;
 export const NOTE_FILL = {
   white: '#f2f2f2',
@@ -24,6 +27,7 @@ export const NOTE_FILL = {
   scratch: '#ff4d5e',
   'wheel-up': '#ff4d5e',
   'wheel-down': '#ff4d5e',
+  pedal: '#a8e62e',
 } as const;
 
 /** Colours the PERFECT judgement (shown as GREAT) cycles through. */

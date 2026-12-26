@@ -10,6 +10,18 @@ const BAR_CONTEXT = {
   closePath: () => {},
   fill: () => {},
 };
+const MARK_CONTEXT = {
+  fillStyle: '' as unknown,
+  strokeStyle: '' as unknown,
+  lineWidth: 1,
+  lineJoin: 'miter',
+  beginPath: () => {},
+  moveTo: () => {},
+  lineTo: () => {},
+  closePath: () => {},
+  stroke: () => {},
+  fill: () => {},
+};
 const BENCH_CHART = parseChart(
   ['#BPM 150', '#WAV01 a.wav', '#00111:01010101', '#00112:00010001', '#00216:01000000', '#00311:01000000'].join('\n'),
   'bms',
@@ -323,9 +335,24 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.releaseTriangle(100, 48, 200, 12, 48);
     },
   });
+  define('player-skin-sdk.fillTailMark', {
+    run: () => {
+      skinSdkAPI.fillTailMark(MARK_CONTEXT, [108, 180, 120, 190, 132, 180]);
+    },
+  });
   define('player-skin-sdk.resolveButtonColor', {
     run: () => {
       skinSdkAPI.resolveButtonColor(5, '9');
+    },
+  });
+  define('player-skin-sdk.buttonLaneColor', {
+    run: () => {
+      skinSdkAPI.buttonLaneColor('red', 0x152031);
+    },
+  });
+  define('player-skin-sdk.buttonKeyCircle', {
+    run: () => {
+      skinSdkAPI.buttonKeyCircle(100, 24, 200, 40);
     },
   });
   define('player-skin-sdk.resolveButtonNoteHeight', {
@@ -444,6 +471,26 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
         w: 194,
         fixedWidths: skinSdkAPI._____LANE_WIDTHS,
       });
+    },
+  });
+  define('player-skin-sdk.resolveFixedLaneWidths', {
+    run: () => {
+      skinSdkAPI.resolveFixedLaneWidths('generic-6');
+    },
+  });
+  define('player-skin-sdk.resolveLanePlayVariant', {
+    run: () => {
+      skinSdkAPI.resolveLanePlayVariant('14', '26');
+    },
+  });
+  define('player-skin-sdk.resolveLaneSide', {
+    run: () => {
+      skinSdkAPI.resolveLaneSide('21', '14');
+    },
+  });
+  define('player-skin-sdk.isCompactGenericVariant', {
+    run: () => {
+      skinSdkAPI.isCompactGenericVariant('generic-6');
     },
   });
   define('player-skin-sdk.resolveFallbackPlayfieldSpan', {

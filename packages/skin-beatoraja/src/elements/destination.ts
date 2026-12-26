@@ -6,6 +6,7 @@
 // static rectangle.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import { finiteNumber, numberField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 
@@ -79,7 +80,7 @@ export interface BeatorajaDestinationGroup {
    * Op-codes that gate visibility (group level, AND-merged with each parent `if`). Negative codes mean negation.
    */
   op: ReadonlyArray<number>;
-  /** Optional `draw` BooleanProperty. Beatoraja evaluates this instead of `op` when authored. */
+  /** Optional `draw` BooleanProperty, a condition on top of `op` (`JSONSkinLoader.setDestination`). */
   draw?: BeatorajaBooleanPropertyRef;
   /**
    * Blend mode. 0 = normal alpha, 1 = additive, 2 = multiply, etc. Beatoraja uses LR2-compatible numbering.
@@ -180,11 +181,10 @@ export interface BeatorajaDestinationGroup {
    *     `x += offset.x - offset.w / 2; y += offset.y - offset.h / 2; w += offset.w; h += offset.h`.
    *     Authors expect this for lanecover / hidden-cover / sprite expansions where the visual
    *     should "breathe" around the same focal point as the original rect.
-   *   - `true` — offset is **anchor-relative**. The rect grows from its top-left corner:
-   *     `x += offset.x; y += offset.y; w += offset.w; h += offset.h`.
-   *     Set by `JsonPlaySkinObjectLoader` only on per-digit numbers inside the judgement-detail
-   *     value object — those digits are positioned by their own offset and shouldn't re-center
-   *     when the parent's offset.w/h grows.
+   *   - `true` — the rect stays where it is and only its size changes:
+   *     `w += offset.w; h += offset.h`.
+   *     Set by `JsonPlaySkinObjectLoader` only on a judge's combo numbers, which are placed from
+   *     the judge word and already follow the offsets the two share.
    *
    * Authored as `relative: true` on the JSON record. Most destinations omit it (= `false`).
    */
@@ -302,15 +302,12 @@ function pickElementAcc(keyframes: ReadonlyArray<BeatorajaDestinationKeyframe>):
  * ignoring aspect ratio, matching beatoraja's enum-zero default.
  */
 function pickStretchMode(outer: Readonly<Record<string, unknown>>, dst: ReadonlyArray<unknown>): number {
-  const fromOuter = outer.stretch;
-  let resolved = typeof fromOuter === 'number' && Number.isFinite(fromOuter) && fromOuter >= 0 ? fromOuter : 0;
+  let resolved = Math.max(numberField(outer, 'stretch', 0), 0);
   // Walk keyframes; last non-default wins.
   for (const entry of dst) {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const v = (entry as Readonly<Record<string, unknown>>).stretch;
-    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-      resolved = v;
-    }
+    const v = numberField(entry as Readonly<Record<string, unknown>>, 'stretch', -1);
+    if (v >= 0) resolved = v;
   }
   return resolved;
 }
@@ -726,20 +723,14 @@ function normalizeOpArray(value: unknown): ReadonlyArray<number> {
   if (!Array.isArray(value)) return [];
   const out: number[] = [];
   for (const v of value) {
-    if (typeof v === 'number' && Number.isFinite(v)) out.push(v);
+    const code = finiteNumber(v);
+    if (code !== undefined) out.push(code);
   }
   return out;
 }
 
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-}
-
 function booleanPropertyField(value: unknown): BeatorajaBooleanPropertyRef | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (isBeatorajaLuaFunctionValue(value)) return value;
-  return undefined;
+  return isBeatorajaLuaFunctionValue(value) ? value : finiteNumber(value);
 }
 
 /**
@@ -793,11 +784,8 @@ function parseMouseRectField(value: unknown): { x: number; y: number; w: number;
  *
  *          (time - dstloop) % (lasttime - dstloop) + dstloop = time, when time ≤ lasttime.
  *
- *   2. **`period ≤ 0` defensive return.** Upstream divides by zero (or negative) when
- *      authors mis-author `loop ≥ lasttime` — undefined behavior in Java. We treat this as
- *      "hold the last frame static" so the renderer doesn't propagate NaN into sprite
- *      coordinates. Matches upstream's `lasttime == dstloop` branch (which freezes time at
- *      `dstloop`) for the equality case; differs only for the rarely-authored `loop > lasttime`.
+ *   2. **`loop ≥ lasttime`.** `loop == lasttime` freezes time there, on the last frame. A `loop` past it leaves every
+ *      time after the last keyframe past it as well, where `getRate` finds no segment and falls back to the FIRST one.
  */
 export function sampleBeatorajaDestination(
   group: BeatorajaDestinationGroup,
@@ -820,11 +808,8 @@ export function sampleBeatorajaDestination(
   if (t > last.time) {
     if (group.loop < 0) return undefined;
     const period = last.time - group.loop;
-    // Degenerate case: single-keyframe dst with `loop >= 0`. The wraparound period collapses
-    // to 0 (or negative, when authors mis-author loop > last.time) — beatoraja itself is
-    // undefined here (division by zero in `(time - dstloop) % (lasttime - dstloop)`). Treat
-    // as "hold the last frame static" rather than producing NaN.
-    if (period <= 0) return last;
+    if (period === 0) return last;
+    if (period < 0) return first;
     t = group.loop + ((elapsedMs - group.loop) % period);
     // After wrap, t is in `[loop, last.time]`. If the wrap landed BEFORE the first keyframe's
     // time (when authors loop with `loop < first.time`), beatoraja's same `starttime > time`

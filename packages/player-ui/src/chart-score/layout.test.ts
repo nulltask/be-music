@@ -43,14 +43,14 @@ describe('layoutChartScore', () => {
     expect(score.noteCount).toBe(5);
   });
 
-  it('draws a FREE ZONE on the scratch lane and counts it once, without the scratch notes inside it', () => {
-    // A zone on 17 over the first two beats of measure 1, two scratch notes inside it and one after.
+  it('draws a FREE ZONE on the scratch lane and counts only the scratch notes', () => {
+    // A zone on 17 over the first beat of measure 1, one scratch note at its start and two after it.
     const score = layout(['#BPM 120', '#PLAYER 1', '#00111:01', '#00116:01010001', '#00117:01']);
     expect(score.bars[1]!.longNotes).toEqual([expect.objectContaining({ lane: 0, from: 0, to: 0.25 })]);
     expect(score.bars[1]!.notes.filter((note) => note.lane === 0)).toHaveLength(3);
-    // The tap on 11, the zone and the scratch note after it.
-    expect(score.noteCount).toBe(3);
-    expect(score.bars[1]!.noteCount).toBe(3);
+    // The tap on 11 and the three scratch notes: nobody judges the zone.
+    expect(score.noteCount).toBe(4);
+    expect(score.bars[1]!.noteCount).toBe(4);
   });
 
   it('reads #xxx02 measure lengths, tempo changes and stops through the bar times', () => {

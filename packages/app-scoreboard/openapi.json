@@ -2342,6 +2342,10 @@
                         "pms": {
                           "type": "boolean",
                           "description": "Whether the chart is a `.pms` file (a lane-mode input)."
+                        },
+                        "pedal": {
+                          "type": "boolean",
+                          "description": "Whether the chart’s file or folder name marks channel 17 as a foot pedal (a lane-mode input)."
                         }
                       },
                       "required": [

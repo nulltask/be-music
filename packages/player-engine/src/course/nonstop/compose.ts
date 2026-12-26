@@ -16,6 +16,7 @@ import {
   parseBmsWAVCmd,
   volWAVToLinearGain,
   type ResolvedChart,
+  type ResolvedNote,
   type BGAOpacityTimelines,
   type KeyBoundBGACue,
   type BmsonBGAEventCue,
@@ -75,10 +76,10 @@ export interface NonstopStageInput {
  * (`ReplayNonstopRun.stitch`), so a stitched chart is rebuilt by the rules it was played on. Raise it whenever a change
  * moves a stitched note, sound, rank or timing, or changes gauge inputs; keep earlier rules reachable through `options.stitch`.
  */
-export const NONSTOP_STITCH_VERSION = 4;
+export const NONSTOP_STITCH_VERSION = 5;
 
 /** The stitching rule versions {@link stitchNonstopCourse} can follow. */
-export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4];
+export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4, 5];
 
 export interface StitchNonstopOptions extends NonstopPlanOptions {
   /** The stitching rules to follow ({@link NONSTOP_STITCH_VERSION} by default); one it does not know is refused. */
@@ -180,6 +181,7 @@ export type StitchNonstopResult =
         | 'id-space'
         | 'no-stage'
         | 'stitch-version'
+        | 'overlapping-free-zones'
         | 'generic-layout-mismatch'
         | 'lrx-mixed'
         | 'lrx-layout-mismatch';
@@ -265,6 +267,11 @@ function stitchNonstopCourseAs(
   const assetPath = options.assetPath ?? ((_stage, _kind, path) => path);
   let resolved = stages.map((stage) => {
     let source = stage.chart;
+    if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 5 && source.bms.keyMode) {
+      const bms = { ...source.bms };
+      delete bms.keyMode;
+      source = { ...source, bms };
+    }
     // Historical stitching predates HDX LONGMODE, including BMS stages in mixed bmson courses.
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.sourceFormat === 'bms') {
       const mode = source.bms.lnMode;
@@ -291,12 +298,15 @@ function stitchNonstopCourseAs(
   // BMS has one global LNMODE. Version 3 uses per-note bmson types when a BMS stage needs CN/HCN.
   const asBmson =
     !lrxOutput &&
-    (bmsonOutput ||
+    (resolved[0]?.playVariant.startsWith('generic-') ||
+      bmsonOutput ||
       bmsonStage >= 0 ||
       ((options.stitch ?? NONSTOP_STITCH_VERSION) >= 3 &&
         resolved.some((stage) => stage.notes.some((note) => isHeldLongNote(note) && note.lnMode !== 1))));
   if (asBmson && bmsonStage < 0)
-    resolved = stages.map((stage) => resolveChart(stage.chart, stage.pms === true ? { chartPath: '.pms' } : {}));
+    resolved = resolved.map((stage, index) =>
+      resolveChart(stage.source, stages[index]!.pms === true ? { chartPath: '.pms' } : {}),
+    );
   const state = createStitchState({
     stages,
     options,
@@ -374,6 +384,10 @@ interface StitchState {
   stageOpacity: BGAOpacityTimelines[];
   asBmson: boolean;
   perStageRules: boolean;
+  /** Rule version 5 keeps each stage's judged FREE ZONEs. */
+  keepZones: boolean;
+  /** Where the last judged FREE ZONE placed on each lane ends, in stitched seconds. */
+  zoneEnds: Map<string, number>;
   /** The stage whose TOTAL the stitched chart takes; negative when none declares one. */
   totalStage: number;
   assetPath: NonNullable<StitchNonstopOptions['assetPath']>;
@@ -457,6 +471,10 @@ function createStitchState(
             '48': 'keyboard-24k-double',
           } as const
         )[variant as '5' | '7' | '9' | '10' | '14' | '24' | '48'];
+    // A bmson chart has no foot pedal of its own: keep what channel 26 is in the BMS stages, as BMS output does.
+    if ((options.stitch ?? NONSTOP_STITCH_VERSION) >= 5 && resolved.some((stage) => stage.footPedalChannel === '26')) {
+      chart.bms.channel26Role = 'pedal';
+    }
     chart.bmson.info.totalUnit = resolved[totalStage < 0 ? stages.length - 1 : totalStage]!.total.unit;
   }
   chart.bms.base = 62;
@@ -469,6 +487,8 @@ function createStitchState(
   return {
     ...course,
     perStageRules,
+    keepZones: (options.stitch ?? NONSTOP_STITCH_VERSION) >= 5,
+    zoneEnds: new Map(),
     totalStage,
     stitchedSeconds,
     chart,
@@ -553,13 +573,39 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
   const bmson = placeNonstopBmsonBGA(chartIndex, placements[index]!, window, index, bmp);
   if (!bmson) return { ok: false, reason: 'id-space', stage: index };
   bmsonBGA.push(...bmson);
-  if (!addStageObjects(chartIndex, push, wav, bmp, asBmson)) return { ok: false, reason: 'id-space', stage: index };
+  const zones = state.keepZones ? claimStageZones(state, index) : new Set<ResolvedNote>();
+  if (zones === undefined) return { ok: false, reason: 'overlapping-free-zones', stage: index };
+  if (!addStageObjects(chartIndex, push, wav, bmp, asBmson, zones))
+    return { ok: false, reason: 'id-space', stage: index };
   if (state.perStageRules) {
     const failure = placeStageRules(state, index, wav, wavResources);
     if (failure !== undefined) return failure;
   }
   placeStageStopsAndBarLines(state, index);
   return undefined;
+}
+
+/**
+ * The judged FREE ZONEs of stage `index` the stitched chart keeps, whose ends it records; `undefined` when two of them
+ * overlap on a lane. SG / SI pair consecutive endpoints, so interleaving two intervals would silently change both
+ * judgments. At a seam the later stage gives way, as its notes do ({@link convertSeamNotes}): a zone that starts before
+ * the earlier stages' last one on its lane ends is left out, and the taps inside it play as plain notes.
+ */
+function claimStageZones(
+  { resolved, zoneEnds, stitchedSeconds }: StitchState,
+  index: number,
+): ReadonlySet<ResolvedNote> | undefined {
+  const kept = new Set<ResolvedNote>();
+  const ends = new Map<string, number>();
+  for (const note of resolved[index]!.notes) {
+    if (!note.judgedZone || note.endSeconds === undefined) continue;
+    const start = stitchedSeconds(index, note.seconds);
+    if (start < (ends.get(note.channel) ?? -Infinity)) return undefined;
+    ends.set(note.channel, stitchedSeconds(index, note.endSeconds));
+    if (start >= (zoneEnds.get(note.channel) ?? -Infinity)) kept.add(note);
+  }
+  for (const note of kept) zoneEnds.set(note.channel, ends.get(note.channel)!);
+  return kept;
 }
 
 /**
@@ -924,6 +970,7 @@ function addStageObjects(
   wav: (key: string) => string | undefined,
   bmp: (key: string) => string | undefined,
   asBmson: boolean,
+  zones: ReadonlySet<ResolvedNote>,
 ): boolean {
   let ok = true;
   if (chart.sourceFormat === 'lrx') return addLRXStageObjects(chart, push, wav, bmp);
@@ -952,8 +999,17 @@ function addStageObjects(
     if (!push(seconds, channel, value, bmson, endSeconds)) ok = false;
   };
   for (const note of chart.notes) {
-    // A stitched chart has no FREE ZONE: a judged zone is left out too, and the taps inside it play as plain notes.
-    if (note.judgedZone === true) continue;
+    // A FREE ZONE of `17` / `27` is left out: nobody judges it, and its fixed beat has another length on the course grid.
+    if (note.freeZone === true) continue;
+    if (note.judgedZone === true) {
+      // A beat on the fixed course grid need not last a stage beat. Place both resolved endpoints.
+      if (zones.has(note) && note.endSeconds !== undefined) {
+        const channel = note.channel === '17' ? 'SG' : 'SI';
+        add(note.seconds, channel, '01');
+        add(note.endSeconds, channel, '01');
+      }
+      continue;
+    }
     const key = wav(note.sampleKey);
     if (asBmson) {
       for (const event of note.soundEvents ?? [note.event])

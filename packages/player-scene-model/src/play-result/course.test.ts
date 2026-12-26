@@ -85,7 +85,13 @@ describe('playResultFromCourseRun', () => {
     expect(data.chart).toMatchObject({ id: 'course:dan#0', title: 'Dan', subtitle: '3 / 3 STAGES · goldmedal' });
     expect(data.course).toMatchObject({ kind: 'expert', title: 'Dan' });
     expect(data.course?.stageIndex).toBeUndefined();
-    expect(data.courseRun).toEqual({ stagesPlayed: 3, trophy: 'goldmedal' });
+    expect(data.courseRun).toEqual({ stagesPlayed: 3, trophy: 'goldmedal', missCount: 0 });
+  });
+
+  test('carries the BP the run was summed with, the notes of the stages it never reached included', () => {
+    const judge = { pgreat: 10, great: 0, good: 0, bad: 1, poor: 1, emptyPoor: 2 };
+    const failed: ReplayCourseResult = { ...result, judge, exScore: 20, missCount: 28, stagesPlayed: 1 };
+    expect(playResultFromCourseRun(course(), failed, courseLog()).courseRun?.missCount).toBe(28);
   });
 
   test('keeps the EX score where the ruleset scores with it', () => {
@@ -112,6 +118,15 @@ describe('playResultFromCourseRun', () => {
     expect(data.playSeconds).toBe(180);
     expect(data.run).toBe('nonstop');
     expect(data.gaugeHistory).toEqual([{ progress: 1, value: 50 }]);
+  });
+
+  test('keeps the scroll modifier of a NONSTOP run’s stitched play', () => {
+    const history = { gaugeHistory: [], scoreHistory: [] };
+    const removed = { ...history, scrollModifier: 'REMOVE' as const };
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), removed).scrollModifier).toBe('REMOVE');
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), history)).not.toHaveProperty(
+      'scrollModifier',
+    );
   });
 
   test('keeps every stage graph for a joined course graph', () => {

@@ -4,6 +4,7 @@ import {
   exitFullscreen,
   FullscreenEscapeLock,
   getFullscreenElement,
+  PhoneTapFullscreen,
   playerFullscreenElement,
   requestFullscreen,
   shouldCaptureFullscreenEscape,
@@ -174,5 +175,71 @@ describe('enterTouchFullscreen', () => {
     const request = vi.fn().mockRejectedValue(new Error('NotAllowedError'));
     await expect(enterTouchFullscreen({ requestFullscreen: request }, {}, {})).resolves.toBeUndefined();
     await expect(enterTouchFullscreen({}, {}, {})).resolves.toBeUndefined();
+  });
+});
+
+describe('PhoneTapFullscreen', () => {
+  const touch = { pointerType: 'touch', onDropCard: false, inGameplay: false };
+  /** A press that becomes a click; returns whether it asks for fullscreen. */
+  const tap = (taps: PhoneTapFullscreen, press = touch): boolean => {
+    taps.press(press);
+    return taps.tap();
+  };
+
+  test('asks on the first tap', () => {
+    expect(tap(new PhoneTapFullscreen(true))).toBe(true);
+  });
+
+  test('asks again after a refused request, until the page has been fullscreen', () => {
+    const taps = new PhoneTapFullscreen(true);
+    expect(tap(taps)).toBe(true);
+    expect(tap(taps)).toBe(true);
+    taps.noteEntered();
+    expect(tap(taps)).toBe(false);
+    expect(tap(taps)).toBe(false);
+  });
+
+  test('stays out once fullscreen was entered another way', () => {
+    const taps = new PhoneTapFullscreen(true);
+    taps.noteEntered();
+    expect(tap(taps)).toBe(false);
+  });
+
+  test('ignores a tap on the start card, and takes the next one on the stage', () => {
+    const taps = new PhoneTapFullscreen(true);
+    expect(tap(taps, { ...touch, onDropCard: true })).toBe(false);
+    expect(tap(taps)).toBe(true);
+  });
+
+  test('ignores lane touches during play, and takes the next tap after it', () => {
+    const taps = new PhoneTapFullscreen(true);
+    expect(tap(taps, { ...touch, inGameplay: true })).toBe(false);
+    expect(tap(taps)).toBe(true);
+  });
+
+  test('ignores a mouse on a phone, and every tap on another device', () => {
+    expect(tap(new PhoneTapFullscreen(true), { ...touch, pointerType: 'mouse' })).toBe(false);
+    expect(tap(new PhoneTapFullscreen(false))).toBe(false);
+  });
+
+  test('a swipe does not count, nor does a click without a press on the stage', () => {
+    const taps = new PhoneTapFullscreen(true);
+    expect(taps.tap()).toBe(false);
+    taps.press(touch); // Swiped away: no click follows.
+    expect(tap(taps)).toBe(true);
+    expect(taps.tap()).toBe(false);
+  });
+
+  test('owns the double tap either of whose taps asked, so it does not toggle back out', () => {
+    const taps = new PhoneTapFullscreen(true);
+    expect(taps.ownsDoubleTap()).toBe(false);
+    tap(taps);
+    taps.noteEntered();
+    tap(taps);
+    expect(taps.ownsDoubleTap()).toBe(true);
+    // The next double tap is an ordinary toggle.
+    tap(taps);
+    tap(taps);
+    expect(taps.ownsDoubleTap()).toBe(false);
   });
 });

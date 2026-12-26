@@ -1,3 +1,4 @@
+import { LaneRoomError } from './lane-branches.ts';
 import { randomizeLR2DoubleNotes, type LR2DoubleRandomOptions } from './lane-lr2-double.ts';
 import { drawLaneRandomIndex } from './lane-random-source.ts';
 import type { SRandomNote } from './lane-random.ts';
@@ -69,7 +70,10 @@ export function randomizeLR2ScatterNotes(
       const free = destinations.filter((lane) => !lastEnd.has(lane) || lastEnd.get(lane)! < note.timeMs);
       const preferred = free.filter((lane) => !previous.has(lane));
       if (free.length === 0 || (preferred.length === 0 && destinations.some((lane) => !previous.has(lane))))
-        throw new RangeError('LR2 SCATTER has no placement satisfying the source row and LN constraints.');
+        throw new LaneRoomError(
+          'LR2 SCATTER has no placement satisfying the source row and LN constraints.',
+          destinations.length,
+        );
       const candidates = preferred.length > 0 ? preferred : free;
       target = candidates[drawLaneRandomIndex(candidates.length, options.random)]!;
       previous.add(target);

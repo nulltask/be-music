@@ -17,6 +17,8 @@ export interface VirtualClock extends EngineScheduler {
 }
 
 export interface VirtualClockOptions {
+  /** Round engine timers up while preserving scripted input deadlines. */
+  timerQuantumMs?: number;
   /** `wallClockNow()` at virtual time 0. */
   wallClockOriginMs?: number;
   /** A run that reaches this virtual time fails, so a play that never ends cannot hang the test. Default 10 minutes. */
@@ -82,7 +84,11 @@ export function createVirtualClock(options: VirtualClockOptions = {}): VirtualCl
   const clock: VirtualClock = {
     now: () => nowMs,
     wallClockNow: () => wallClockOriginMs + nowMs,
-    setTimeout: (callback, ms) => schedule(nowMs + Math.max(0, Number.isFinite(ms) ? ms : 0), callback),
+    setTimeout: (callback, ms) => {
+      const delay = Math.max(0, Number.isFinite(ms) ? ms : 0);
+      const q = options.timerQuantumMs;
+      return schedule(nowMs + (q && q > 0 ? Math.ceil(delay / q) * q : delay), callback);
+    },
     setImmediate: (callback) => schedule(nowMs, callback),
     at: (atMs, callback) => schedule(atMs, callback),
     run: async (play) => {

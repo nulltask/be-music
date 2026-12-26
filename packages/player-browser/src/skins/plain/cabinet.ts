@@ -1,4 +1,6 @@
 import {
+  BUTTON_NOTE_LOOKS,
+  buttonKeyCircle,
   firstScoreCaption,
   formatScoreDiff,
   namesPlayersOnScore,
@@ -16,7 +18,7 @@ import {
   type CabinetLayout,
   type ScorePace,
 } from '@be-music/player-skin-sdk';
-import { ACCENT, DANGER, INK, LINE, MUTED, NOTE_FILL, PANEL, TEXT, drawSongInfoLayers, text } from './theme.ts';
+import { ACCENT, DANGER, INK, LINE, MUTED, NOTE_FILL, PANEL, TEXT, css, drawSongInfoLayers, text } from './theme.ts';
 
 /** The gauge as a row of cells, the way a cabinet's groove gauge reads. */
 const GAUGE_CELLS = 50;
@@ -94,12 +96,25 @@ function drawProgress(ctx: CanvasRenderingContext2D, rect: BeMusicRect, ratio: n
   ctx.fillRect(rect.x, rect.y, rect.w, filled);
 }
 
-/** A key or turntable under each lane, lit while held and flashing on a press. */
+/**
+ * A key, turntable or foot pedal under each lane, lit while held and flashing on a press; in 9 KEY a round button in its
+ * colour.
+ */
 function drawKeys(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame, rect: BeMusicRect): void {
   for (const lane of frame.lanes) {
     const flash = lane.pressedAtMs !== undefined && frame.nowMs - lane.pressedAtMs < KEY_FLASH_MS;
     const lit = Math.max(lane.beam, flash ? 1 : 0);
     const inset = Math.min(2, lane.w / 6);
+    if (lane.button) {
+      const key = buttonKeyCircle(lane.x, lane.w, rect.y, rect.h);
+      ctx.beginPath();
+      ctx.arc(key.x, key.y, key.radius, 0, Math.PI * 2);
+      ctx.fillStyle = css(BUTTON_NOTE_LOOKS[lane.button].face);
+      ctx.globalAlpha = 0.35 + 0.65 * lit;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      continue;
+    }
     if (lane.kind === 'white' || lane.kind === 'black') {
       const y = lane.kind === 'black' ? rect.y : rect.y + 8;
       ctx.fillStyle = lane.kind === 'white' ? '#d8d8dc' : '#2a2a32';
@@ -110,6 +125,10 @@ function drawKeys(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame, re
         ctx.fillRect(lane.x + inset, y, lane.w - 2 * inset, rect.h - 8);
         ctx.globalAlpha = 1;
       }
+      continue;
+    }
+    if (lane.kind === 'pedal') {
+      drawPedal(ctx, { x: lane.x + inset, y: rect.y + rect.h / 2, w: lane.w - 2 * inset, h: rect.h / 2 }, lit);
       continue;
     }
     // A scratch or wheel lane: a disc.
@@ -132,6 +151,24 @@ function drawKeys(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame, re
     ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
     ctx.strokeStyle = TEXT;
     ctx.stroke();
+  }
+}
+
+/** The foot pedal: a flat plate with two treads, down at the player's feet, in its notes' colour while it is lit. */
+function drawPedal(ctx: CanvasRenderingContext2D, plate: BeMusicRect, lit: number): void {
+  ctx.fillStyle = '#2a2a32';
+  ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
+  if (lit > 0) {
+    ctx.globalAlpha = lit * 0.8;
+    ctx.fillStyle = NOTE_FILL.pedal;
+    ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = NOTE_FILL.pedal;
+  ctx.fillRect(plate.x, plate.y, plate.w, 2);
+  ctx.fillStyle = LINE;
+  for (const share of [1 / 3, 2 / 3]) {
+    ctx.fillRect(plate.x + 2, Math.round(plate.y + plate.h * share), plate.w - 4, 1);
   }
 }
 

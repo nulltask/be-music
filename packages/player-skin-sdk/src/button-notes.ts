@@ -44,6 +44,34 @@ export const BUTTON_NOTE_LOOKS: Readonly<Record<BeMusicButtonColor, ButtonNoteLo
   red: { face: 0xff5252, shade: 0xb3202c },
 };
 
+/** Share of the button's colour in a 9 KEY lane's bed: enough to name the lane, dark enough for its notes to stand out. */
+const BUTTON_LANE_TINT = 0.15;
+
+/** The bed of a 9 KEY lane: the skin's own dark lane colour `bed`, tinted with the button's. */
+export function buttonLaneColor(color: BeMusicButtonColor, bed: number): number {
+  const { face } = BUTTON_NOTE_LOOKS[color];
+  const channel = (shift: number): number => {
+    const from = (bed >> shift) & 0xff;
+    return Math.round(from + (((face >> shift) & 0xff) - from) * BUTTON_LANE_TINT) << shift;
+  };
+  return channel(16) | channel(8) | channel(0);
+}
+
+/** A circle, in the units it was made from. */
+export interface ButtonKeyCircle {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
+/**
+ * The round key under a 9 KEY lane, where the other modes have a square one: the largest circle, centred, that fits the
+ * lane (`x`, `w`) and the strip the keys stand in (`y`, `h`), a pixel clear of the ones beside it.
+ */
+export function buttonKeyCircle(x: number, w: number, y: number, h: number): ButtonKeyCircle {
+  return { x: x + w / 2, y: y + h / 2, radius: Math.max(1, Math.min(w, h) / 2 - 1) };
+}
+
 /** A 9 KEY note's height as a share of the white lane's width: over twice a flat bar's, so its ends read as round. */
 const BUTTON_NOTE_HEIGHT_RATIO = 0.5;
 

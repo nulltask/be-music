@@ -1,9 +1,11 @@
 import {
   backSpinChevron,
   BUTTON_NOTE_LOOKS,
+  buttonLaneColor,
   buttonNoteBody,
   fillButtonNote,
   fillRoundBar,
+  fillTailMark,
   FREE_ZONE_LOOK,
   hellChargeZigzag,
   layoutTabularRun,
@@ -35,6 +37,7 @@ export type BeMusicPlayfieldPaintContext = Pick<
   | 'strokeStyle'
   | 'globalAlpha'
   | 'lineWidth'
+  | 'lineJoin'
   | 'font'
   | 'textAlign'
   | 'fillRect'
@@ -62,6 +65,7 @@ const NOTE_COLORS: Record<BeMusicLaneKind, string> = {
   scratch: '#ffa8b3',
   'wheel-up': '#ffa8b3',
   'wheel-down': '#ffa8b3',
+  pedal: '#c3f27a',
 };
 const BOMB_LIFETIME_MS = 300;
 
@@ -179,16 +183,22 @@ function imageSize(image: CanvasImageSource): { width: number; height: number; i
 export function paintLanes(ctx: BeMusicPlayfieldPaintContext, { lanes }: BeMusicLanesData): void {
   for (const lane of lanes) {
     const height = lane.bottom - lane.top;
-    ctx.fillStyle = lane.kind === 'white' ? '#202d40' : '#152031';
+    // In 9 KEY the lane, its beam and its hold take the colour of the lane's button, as its notes do.
+    const face = lane.button && hexColor(BUTTON_NOTE_LOOKS[lane.button].face);
+    ctx.fillStyle = lane.button
+      ? hexColor(buttonLaneColor(lane.button, 0x152031))
+      : lane.kind === 'white'
+        ? '#202d40'
+        : '#152031';
     ctx.fillRect(lane.x, lane.top, lane.w, height);
     if (lane.beam > 0) {
-      ctx.fillStyle = NOTE_COLORS[lane.kind];
+      ctx.fillStyle = face ?? NOTE_COLORS[lane.kind];
       ctx.globalAlpha = lane.beam * 0.3;
       ctx.fillRect(lane.x, lane.top, lane.w, height);
       ctx.globalAlpha = 1;
     }
     if (lane.holding) {
-      ctx.fillStyle = '#abcaff';
+      ctx.fillStyle = face ?? '#abcaff';
       ctx.fillRect(lane.x, lane.bottom - 4, lane.w, 4);
     }
   }
@@ -279,11 +289,10 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     paintCap(ctx, note, note.top, noteHeight, marks.judgedTail ? capAlpha : capAlpha * 0.4);
     if (marks.backSpin || marks.release) {
       ctx.globalAlpha = capAlpha;
-      ctx.fillStyle = '#ffffff';
       const points = marks.backSpin
         ? backSpinChevron(note.x, note.w, note.top, noteHeight)
         : releaseTriangle(note.x, note.w, note.top + capBottom, noteHeight, data.whiteLaneWidth);
-      fillPolygon(ctx, points);
+      fillTailMark(ctx, points);
     }
     ctx.globalAlpha = 1;
   }

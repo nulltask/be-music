@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
 import {
   countScoredNotes,
+  detectFootPedal,
   isCountedNote,
   isFreeZoneChannel,
   isHeldLongNote,
@@ -52,12 +53,11 @@ describe('resolveChart', () => {
     expect(resolved.shadowedNotes.map((note) => note.sampleKey)).toEqual(['02']);
   });
 
-  test('places a one-beat FREE ZONE on 17 only in the That-Which-Must-Not-Be-Named families', () => {
+  test('gives FREE ZONE notes their fixed tail only in the That-Which-Must-Not-Be-Named families', () => {
     const json = bmsChart([event(0, '11', '01'), event(0, '16', '01'), event(0, '17', '01')]);
     expect(resolveChart(json).notes.find((note) => note.channel === '17')).toMatchObject({
       kind: 'ln',
-      judgedZone: true,
-      zoneRule: 'bm98',
+      freeZone: true,
       endBeat: 1,
     });
     // Under POPN-9 (`.pms`) channel 17 is an ordinary key.
@@ -66,18 +66,17 @@ describe('resolveChart', () => {
     expect(popn.notes.find((note) => note.channel === '17')).toMatchObject({ kind: 'tap' });
   });
 
-  test('countScoredNotes counts a FREE ZONE once, without the scratch notes inside it, with the variant that decided it', () => {
+  test('countScoredNotes counts the resolved notes without FREE ZONE ones, with the variant that decided it', () => {
     const json = bmsChart([event(0, '11', '01'), event(0, '16', '01'), event(0, '17', '01'), event(1, '51', '02')]);
     json.events.push(event(2, '51', '02'));
     const scored = (options: Parameters<typeof countScoredNotes>[1]) => {
       const resolved = resolveChart(json, options);
       return {
-        notes: resolved.notes.filter(isCountedNote).length,
+        notes: resolved.notes.filter((note) => note.freeZone !== true).length,
         playVariant: resolved.playVariant,
       };
     };
-    // That-Which-Must-Not-Be-Named 7 KEY: `17` is one FREE ZONE, and the `16` tap inside it is not scored; the `51` pair
-    // is one long note.
+    // That-Which-Must-Not-Be-Named 7 KEY: `17` is FREE ZONE and not scored; the `51` pair is one long note.
     expect(countScoredNotes(json, { inferBmsLNTypeWhenMissing: true })).toEqual(
       scored({ inferBmsLNTypeWhenMissing: true }),
     );
@@ -247,10 +246,16 @@ test('pairs bmson LN end sounds by pulse despite floating-point beat addition', 
 });
 
 describe('isHeldLongNote / isFreeZoneChannel', () => {
-  test('a long note with a tail is held, a FREE ZONE is not', () => {
+  test('a long note with a tail is held, a FREE ZONE note is not', () => {
     expect(isHeldLongNote({ kind: 'ln', endBeat: 4 })).toBe(true);
-    expect(isHeldLongNote({ kind: 'ln', endBeat: 4, judgedZone: true })).toBe(false);
+    expect(isHeldLongNote({ kind: 'ln', endBeat: 4, freeZone: true })).toBe(false);
     expect(isHeldLongNote({ kind: 'tap', endBeat: undefined })).toBe(false);
+  });
+
+  test('a FREE ZONE of 17 / 27 and a tap inside a judged zone are not counted, a judged zone is', () => {
+    expect(isCountedNote({ freeZone: true })).toBe(false);
+    expect(isCountedNote({ zoneInner: true })).toBe(false);
+    expect(isCountedNote({})).toBe(true);
   });
 
   test('17 and 27 are FREE ZONE only where the play variant has one', () => {
@@ -259,4 +264,35 @@ describe('isHeldLongNote / isFreeZoneChannel', () => {
     expect(isFreeZoneChannel('17', '9')).toBe(false);
     expect(isFreeZoneChannel('16', '7')).toBe(false);
   });
+});
+
+test('identifies pedal lanes without reinterpreting PMS or double play', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '57', '01')]);
+  expect(detectFootPedal(chart, '7', 'FP.bms')).toBe('17');
+  expect(detectFootPedal(chart, '7', 'FP.pms')).toBeUndefined();
+  expect(detectFootPedal(chart, '7')).toBeUndefined();
+  const second = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(detectFootPedal(second, '14')).toBe('26');
+  second.events.push(event(2, '21', '01'));
+  expect(detectFootPedal(second, '14')).toBeUndefined();
+});
+
+test('recorded pedal and scratch modes take priority over live channel 26 detection', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(resolveChart(chart, { recordedLaneMode: '5 KEY DP' }).footPedalChannel).toBeUndefined();
+  chart.bms.channel26Role = 'scratch';
+  expect(detectFootPedal(chart, '10', 'pedal.bms')).toBeUndefined();
+  expect(resolveChart(chart).footPedalChannel).toBeUndefined();
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+});
+
+test('a bmson chart has a foot pedal only where its preparation says channel 26 is one', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01'), event(2, '17', '01')]);
+  chart.sourceFormat = 'bmson';
+  expect(detectFootPedal(chart, '14', 'FP.bmson')).toBeUndefined();
+  chart.bms.channel26Role = 'pedal';
+  expect(detectFootPedal(chart, '14')).toBe('26');
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+  chart.events = chart.events.filter(({ channel }) => channel !== '26');
+  expect(detectFootPedal(chart, '7', 'FP.bmson')).toBeUndefined();
 });

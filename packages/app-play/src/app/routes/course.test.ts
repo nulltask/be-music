@@ -165,6 +165,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
     records: {
       resolveChartHashes: vi.fn<CourseRouteDeps['records']['resolveChartHashes']>(async () => undefined),
       peekChartBestRecord: vi.fn<CourseRouteDeps['records']['peekChartBestRecord']>(() => undefined),
+      peekCourseRecord: vi.fn<CourseRouteDeps['records']['peekCourseRecord']>(() => undefined),
       recordCourseResult: vi.fn<CourseRouteDeps['records']['recordCourseResult']>(),
       recordDanRank: vi.fn<CourseRouteDeps['records']['recordDanRank']>(),
     },
@@ -582,6 +583,30 @@ describe('CourseRoute: the stages and the course result', () => {
     expect(h.deps.showResult).not.toHaveBeenCalled();
   });
 
+  test('a beatoraja theme compares the course run with the course’s record from before it', async () => {
+    const PREVIOUS = { lamp: 'EASY' as const, exScore: 30, maxCombo: 12, missCount: 8 };
+    const STORED = { lamp: 'HARD' as const, exScore: 40, maxCombo: 20, missCount: 0 };
+    const h = harness({ family: 'beatoraja' });
+    h.deps.records.peekCourseRecord.mockReturnValue(STORED);
+    const finish = async (autoPlay = false) => {
+      await startFirstStage(h, grade(), autoPlay);
+      const play = autoPlay ? { mode: 'auto' as const } : {};
+      h.courses.active!.run.recordStage(stageLog(70, play));
+      h.courses.active!.run.recordStage(stageLog(60, play));
+      await h.route.showCourseResult();
+      return h.deps.showBeatorajaResult.mock.calls.at(-1)![1];
+    };
+    h.deps.records.recordCourseResult.mockReturnValueOnce({ previous: PREVIOUS });
+    expect((await finish()).previousBest).toBe(PREVIOUS);
+    // The course's first run.
+    h.deps.records.recordCourseResult.mockReturnValueOnce({ previous: undefined });
+    expect(await finish()).not.toHaveProperty('previousBest');
+    expect(h.deps.records.peekCourseRecord).not.toHaveBeenCalled();
+    // An AUTO run keeps no record, and is compared with the stored one.
+    expect((await finish(true)).previousBest).toBe(STORED);
+    expect(h.deps.records.peekCourseRecord).toHaveBeenCalledExactlyOnceWith(grade(), 'lr2');
+  });
+
   test('a beatoraja theme with no result skin to show leaves the course result to the LR2 or built-in screen', async () => {
     const h = harness({ family: 'beatoraja', beatorajaMounts: false });
     await startFirstStage(h);
@@ -723,6 +748,18 @@ describe('CourseRoute: a course replay', () => {
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
     expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
+  });
+
+  test('on a beatoraja theme the run played back is compared with the course’s stored record', async () => {
+    const h = harness({ family: 'beatoraja' });
+    const stored = { lamp: 'HARD' as const, exScore: 40 };
+    h.deps.records.peekCourseRecord.mockReturnValue(stored);
+    await h.route.startCourseReplay(grade(['a']), gradeReplay([stageLog(70)], ['a']));
+    await h.decided().start();
+    recordCourseStage(h.courses.active!, PLAYED_BACK);
+    await h.route.showCourseResult();
+    expect(h.deps.showBeatorajaResult.mock.calls[0]![1].previousBest).toBe(stored);
+    expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
   });
 
   test('a stage the recorded run gave up and ended on ends the playback there, as given up', async () => {

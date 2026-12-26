@@ -1,3 +1,4 @@
+import { PLAY_MODE_LAYOUTS } from '@be-music/chart-model';
 import { describe, expect, it } from 'vite-plus/test';
 import { resolveGameplayLayout } from './layout.ts';
 import { PLAYFIELD } from './playfield.ts';
@@ -46,6 +47,27 @@ describe('resolveTouchLaneLayout', () => {
 
   it('caps 5K keys rather than stretching them', () => {
     expect(widths(resolveTouchLaneLayout(SP5, undefined, '5').lanes)).toEqual([100.8, 72, 72, 72, 72, 72]);
+  });
+
+  it.each([
+    ['26', '14'],
+    ['17', '7'],
+  ] as const)('puts a foot pedal on %s after the keys of one side, a little wider than one', (pedal, variant) => {
+    const { lanes, left, right } = resolveTouchLaneLayout([...SP7, pedal], undefined, variant, pedal);
+    const byX = [...lanes].sort((a, b) => a.x - b.x);
+    expect(byX.at(-1)!.channel).toBe(pedal);
+    expect(byX.at(-1)!.w).toBeCloseTo(byX[1]!.w * TOUCH_PLAYFIELD.pedalWeight);
+    expect(byX.at(-1)!.x + byX.at(-1)!.w).toBeCloseTo(right);
+    expect(right - left).toBeLessThanOrEqual(TOUCH_PLAYFIELD.right - TOUCH_PLAYFIELD.left);
+    expect(lanes.every((lane) => lane.side === '1P')).toBe(true);
+  });
+
+  it('keeps a generic keyboard past 35 keys on one side, its 2x channels included', () => {
+    const channels = PLAY_MODE_LAYOUTS['generic-70'].lanes.map((lane) => lane.channel);
+    const { lanes } = resolveTouchLaneLayout(channels, undefined, 'generic-70');
+    for (let index = 1; index < lanes.length; index += 1) {
+      expect(lanes[index]!.x).toBeCloseTo(lanes[index - 1]!.x + lanes[index - 1]!.w);
+    }
   });
 
   it('lays 9K out as nine equal keys with no scratch', () => {

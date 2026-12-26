@@ -59,6 +59,9 @@ export function parseResults(
         throw new ReplayParseError(`${prefix}.${key}.fullCombo: expected a boolean`);
       result.fullCombo = record.fullCombo;
     }
+    if (record.playedNoteCount !== undefined) {
+      result.playedNoteCount = expectNonNegativeInteger(record.playedNoteCount, `${prefix}.${key}.playedNoteCount`);
+    }
 
     if (gauge.values !== undefined)
       result.gauge.values = parseGaugeValues(gauge.values, `${prefix}.${key}.gauge.values`);

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { BEATORAJA_TEXT } from '../runtime-ids.ts';
 import { resolveBeatorajaPlayText } from './play-text.ts';
-import { joinBeatorajaText, resolveBeatorajaSkinText, resolveBeatorajaChartText } from './chart-text.ts';
+import {
+  joinBeatorajaText,
+  resolveBeatorajaChartText,
+  resolveBeatorajaPlayerText,
+  resolveBeatorajaSkinText,
+} from './chart-text.ts';
 
 const SONG = {
   title: 'Song',
@@ -9,7 +14,6 @@ const SONG = {
   genre: 'TECHNO',
   artist: 'Artist',
   subartist: 'obj: Charter',
-  directory: 'Pack',
 };
 
 describe('resolveBeatorajaChartText', () => {
@@ -21,7 +25,17 @@ describe('resolveBeatorajaChartText', () => {
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.ARTIST, SONG)).toBe('Artist');
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.SUBARTIST, SONG)).toBe('obj: Charter');
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.FULLARTIST, SONG)).toBe('Artist obj: Charter');
-    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.DIRECTORY, SONG)).toBe('Pack');
+  });
+
+  it('reads the folder and the difficulty table empty, which only the select screen knows', () => {
+    for (const id of [
+      BEATORAJA_TEXT.DIRECTORY,
+      BEATORAJA_TEXT.TABLE_NAME,
+      BEATORAJA_TEXT.TABLE_LEVEL,
+      BEATORAJA_TEXT.TABLE_FULL,
+    ]) {
+      expect(resolveBeatorajaChartText(id, SONG)).toBe('');
+    }
   });
 
   it('reads empty without a chart or a field, and undefined for another id', () => {
@@ -29,6 +43,15 @@ describe('resolveBeatorajaChartText', () => {
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.FULLARTIST, { artist: 'A' })).toBe('A');
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.SKIN_NAME, SONG)).toBeUndefined();
     expect(joinBeatorajaText('a', '', undefined, 'b')).toBe('a b');
+  });
+});
+
+describe('resolveBeatorajaPlayerText', () => {
+  it("reads the player's and the target's names, the target as the rival too, empty without one", () => {
+    const names = { playerName: 'P', targetName: 'AAA' };
+    expect([1, 2, 3].map((id) => resolveBeatorajaPlayerText(id, names))).toEqual(['AAA', 'P', 'AAA']);
+    expect([1, 2, 3].map((id) => resolveBeatorajaPlayerText(id, {}))).toEqual(['', '', '']);
+    expect(resolveBeatorajaPlayerText(BEATORAJA_TEXT.TITLE, names)).toBeUndefined();
   });
 });
 
@@ -54,6 +77,8 @@ describe('resolveBeatorajaPlayText', () => {
     expect(resolveBeatorajaPlayText(BEATORAJA_TEXT.COURSE1_TITLE + 2, input)).toBe('');
     expect(resolveBeatorajaPlayText(BEATORAJA_TEXT.TITLE, input)).toBe('Song');
     expect(resolveBeatorajaPlayText(BEATORAJA_TEXT.SKIN_NAME, input)).toBe('Skin');
+    expect(resolveBeatorajaPlayText(BEATORAJA_TEXT.PLAYER, { ...input, playerName: 'P' })).toBe('P');
+    expect(resolveBeatorajaPlayText(BEATORAJA_TEXT.TARGET, { ...input, targetName: 'AAA' })).toBe('AAA');
     expect(resolveBeatorajaPlayText(BEATORAJA_TEXT.COURSE1_TITLE, { chart: SONG })).toBeUndefined();
     expect(resolveBeatorajaPlayText(BEATORAJA_TEXT.SEARCHWORD, input)).toBeUndefined();
   });

@@ -6,6 +6,7 @@
 import { resolveChartSource, type ChartFileHashes } from '@be-music/player-browser/collection';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { buildNonstopCourseReplay } from '@be-music/player-engine/course';
+import type { BestRecord } from '@be-music/player-engine/records';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
@@ -44,7 +45,7 @@ export interface NonstopRouteDeps {
   /** The library: the stages' sources, and the composite source the stitched chart loads from. */
   readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
   /** The stages' chart hashes, which their cut-out replays record, and the course's best record. */
-  readonly records: Pick<RecordsService, 'resolveChartHashes' | 'recordCourseResult'>;
+  readonly records: Pick<RecordsService, 'resolveChartHashes' | 'recordCourseResult' | 'peekCourseRecord'>;
   /** Options dialog → Course → NONSTOP placement. */
   readonly guiState: Pick<PlayerGUIState, 'nonstopPlacement'>;
   /** The course replay's auto-save, by the setting latched at the play's start. */
@@ -78,7 +79,11 @@ export interface NonstopRouteDeps {
    */
   readonly showResult: (
     data: PlayResult,
-    mode?: { nonstop: { info: CourseView; retry: () => void }; replaySlots?: ResultReplaySlots },
+    mode?: {
+      nonstop: { info: CourseView; retry: () => void };
+      replaySlots?: ResultReplaySlots;
+      playChart?: ResolvedPlayChart['chart'];
+    },
   ) => Promise<void>;
   /** The run's replay slots (`ResultRoute.courseReplaySlots`). */
   readonly courseReplaySlots: ResultRoute['courseReplaySlots'];
@@ -91,6 +96,8 @@ export interface NonstopRouteDeps {
       nonstopRetry: () => void;
       playChart?: ResolvedPlayChart['chart'];
       replaySlots?: ResultReplaySlots;
+      /** The course's best record from before the run. */
+      previousBest?: BestRecord;
     },
   ) => Promise<boolean>;
   /** Re-enables the options a play latched, once its result shows. */
@@ -218,8 +225,8 @@ export class NonstopRoute {
 
   /**
    * The course result of a NONSTOP run: its course log built from the stitched play, kept and shown as one run, on a
-   * beatoraja theme's result skin when the result family is beatoraja (with `resolved`, the stitched chart as played,
-   * for its graphs), else on the LR2 or built-in result.
+   * beatoraja theme's result skin when the result family is beatoraja, else on the LR2 or built-in result; `resolved`
+   * is the stitched chart as played, for the skin's graphs.
    */
   public async showNonstopCourseResult(
     nonstop: NonstopPlay,
@@ -228,6 +235,7 @@ export class NonstopRoute {
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
     this.testHook?.recordReplay(replay);
+    const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
     if (nonstop.replay !== undefined && fallback?.practice !== true) {
       await this.showNonstopReplayResult(nonstop, nonstop.replay, fallback, resolved);
       return;
@@ -242,14 +250,15 @@ export class NonstopRoute {
           run: 'nonstop',
           course: { info },
           nonstopRetry: retry,
-          ...(resolved !== undefined ? { playChart: resolved.chart } : {}),
+          ...playChart,
+          ...this.storedRecord(nonstop, result),
         });
         if (mounted) {
           this.unlockReplayOptions();
           return;
         }
       }
-      await this.showResult(result, { nonstop: { info, retry } });
+      await this.showResult(result, { nonstop: { info, retry }, ...playChart });
       return;
     }
     if (replay === undefined) {
@@ -293,15 +302,21 @@ export class NonstopRoute {
         run: 'nonstop',
         course: { info },
         nonstopRetry: retry,
-        ...(resolved !== undefined ? { playChart: resolved.chart } : {}),
+        ...playChart,
         replaySlots,
+        // The record the run was merged into, as it was before; the stored one when the run kept none (an AUTO run).
+        ...(kept === undefined
+          ? this.storedRecord(nonstop, result)
+          : kept.previous !== undefined
+            ? { previousBest: kept.previous }
+            : {}),
       });
       if (mounted) {
         this.unlockReplayOptions();
         return;
       }
     }
-    await this.showResult(result, { nonstop: { info, retry }, replaySlots });
+    await this.showResult(result, { nonstop: { info, retry }, replaySlots, ...playChart });
   }
 
   /**
@@ -314,6 +329,7 @@ export class NonstopRoute {
     fallback?: PlayResult,
     resolved?: ResolvedPlayChart,
   ): Promise<void> {
+    const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
     const native = courseLog.results?.native;
     if (native === undefined) {
       await (fallback !== undefined ? this.showResult(fallback) : this.showSelect());
@@ -330,13 +346,21 @@ export class NonstopRoute {
         run: 'nonstop',
         course: { info },
         nonstopRetry: retry,
-        ...(resolved !== undefined ? { playChart: resolved.chart } : {}),
+        ...playChart,
+        ...this.storedRecord(nonstop, result),
       });
       if (mounted) {
         this.unlockReplayOptions();
         return;
       }
     }
-    await this.showResult(result, { nonstop: { info, retry } });
+    await this.showResult(result, { nonstop: { info, retry }, ...playChart });
+  }
+
+  /** The course's stored record, which a run that kept none (a replay, a practice run) is compared with. */
+  private storedRecord(nonstop: NonstopPlay, result: PlayResult): { previousBest?: BestRecord } {
+    const { placement } = nonstop.prepared.stitched;
+    const previousBest = this.records.peekCourseRecord(nonstop.course, result.judgeRuleset, placement);
+    return previousBest !== undefined ? { previousBest } : {};
   }
 }

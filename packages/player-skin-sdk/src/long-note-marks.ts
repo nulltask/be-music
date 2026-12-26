@@ -4,8 +4,8 @@
  * colour:
  *
  * - **LN**: only the head is judged, so the tail cap is drawn faint — where to let go, not a note to hit.
- * - **CN**: the release is judged too, so the tail keeps a full cap, with a solid triangle standing on it: lift off here
- *   ({@link releaseTriangle}).
+ * - **CN**: the release is judged too, so the tail keeps a full cap, with a solid triangle above it pointing down at it:
+ *   let go here ({@link releaseTriangle}).
  * - **HCN**: the gauge drains while it is not held, so the centre line every long note carries zigzags
  *   ({@link hellChargeZigzag}) where the other kinds keep it straight. How it stands ({@link resolveHellChargeLook})
  *   pairs a colour with a glow strength and the zigzag's motion, so none of it rests on colour alone: a HELL colour
@@ -14,8 +14,11 @@
  *   once pressed back. Its tail is judged on the release like a CN's and carries the same triangle.
  * - **HLN** (KaleidBeat): ticks like an HCN, so it zigzags, but its tail is not judged: the tail cap is as faint as an
  *   LN's and carries no mark.
- * - **BSS**: a charge note on a scratch lane, whose tail is judged on a spin the other way, so a chevron pointing back
- *   up the lane sits on the tail cap ({@link backSpinChevron}) in place of the triangle. A hell-charge BSS zigzags too.
+ * - **BSS**: a charge note on a scratch lane, whose tail is judged on a spin the other way, so a hollow chevron marks the
+ *   tail cap ({@link backSpinChevron}) in place of the triangle. A hell-charge BSS zigzags too.
+ *
+ * The chevron and the triangle both point down the lane, in one colour ({@link TAIL_MARK_COLOR}) inside a dark rim
+ * ({@link TAIL_MARK_RIM}).
  */
 import { _____LANE_WIDTHS } from './lane-geometry.ts';
 import type { BeMusicLaneKind, BeMusicLongNote, BeMusicLongNoteMode, BeMusicLongNoteState } from './types.ts';
@@ -28,7 +31,7 @@ export interface BeMusicLongNoteMarks {
   hellCharge: boolean;
   /** Back-spin scratch: a chevron on the tail cap. */
   backSpin: boolean;
-  /** The tail is judged on the release: a solid triangle standing on the tail cap. */
+  /** The tail is judged on the release: a solid triangle pointing down at the tail cap. */
   release: boolean;
 }
 
@@ -192,7 +195,24 @@ export function hellChargeZigzag(
 }
 
 /**
- * A back-spin scratch's chevron: a hollow `^` pointing back up the lane, centred over the tail cap of a long note in
+ * The colour of the marks on a long note's tail ({@link releaseTriangle}, {@link backSpinChevron}) as `0xRRGGBB`: a
+ * bright lime, far from white and from the key beams of every built-in skin, since a mark comes down a lane whose beam
+ * is lit while the note is held.
+ */
+export const TAIL_MARK_COLOR = 0x7dff00;
+
+/**
+ * The dark rim round a tail mark, stroked with round joins before the mark is filled. It parts the mark from a lit key
+ * beam behind it, whatever the beam's colour. Half the width falls outside the mark, within the gap the mark keeps from
+ * the tail cap.
+ */
+export const TAIL_MARK_RIM = { color: 0x05010a, width: 3 } as const;
+
+/** The dark gap between a tail cap and the point of the mark above it, in px: room for a skin's dark rim round the mark. */
+const TAIL_MARK_GAP = 2;
+
+/**
+ * A back-spin scratch's chevron: a hollow `v` pointing down the lane, centred over the tail cap of a long note in
  * the lane run `x`..`x + w` whose tail cap's bottom edge is at `y` and which is `capHeight` tall. Returned as a closed
  * polygon `[x0, y0, x1, y1, …]` (six points) to fill.
  */
@@ -202,8 +222,8 @@ export function backSpinChevron(x: number, w: number, y: number, capHeight: numb
   const height = half * 0.8;
   const thickness = Math.max(2, half * 0.4);
   // The chevron sits inside the cap when the cap is tall enough, otherwise just above it.
-  const base = capHeight >= height + 2 ? y - (capHeight - height) / 2 : y - capHeight - 1;
-  const apex = base - height;
+  const apex = capHeight >= height + 2 ? y - (capHeight - height) / 2 : y - capHeight - TAIL_MARK_GAP;
+  const base = apex - height;
   return [
     centre - half,
     base,
@@ -214,28 +234,64 @@ export function backSpinChevron(x: number, w: number, y: number, capHeight: numb
     centre + half - thickness,
     base,
     centre,
-    apex + thickness * 1.2,
+    apex - thickness * 1.2,
     centre - half + thickness,
     base,
   ];
 }
 
-/** The dark gap between a tail cap and the release triangle standing on it, in px. */
-const RELEASE_TRIANGLE_GAP = 2;
-
 /**
- * The mark of a tail judged on the release: a solid triangle pointing up off the tail cap, over the centre line of a long
+ * The mark of a tail judged on the release: a solid triangle pointing down at the tail cap, over the centre line of a long
  * note in the lane run `x`..`x + w` whose tail cap's bottom edge is at `y` and which is `capHeight` tall. It always
- * stands clear above the cap, since a white key's cap is as white as the mark, and it is filled where a back-spin
- * scratch's {@link backSpinChevron} is hollow. With `whiteLaneWidth` (`findWhiteLaneWidth`) it is the size a black key's
- * lane gives it, in every lane, as `resolveNoteHeight` keeps the notes one height; without, its own lane sizes it.
- * Returned as a closed polygon `[x0, y0, x1, y1, x2, y2]` to fill.
+ * stays clear above the cap, so the cap keeps its shape, and it is filled where a back-spin scratch's
+ * {@link backSpinChevron} is hollow. With `whiteLaneWidth` (`findWhiteLaneWidth`) it is the size a black key's lane
+ * gives it, in every lane, as `resolveNoteHeight` keeps the notes one height; without, its own lane sizes it. Returned
+ * as a closed polygon `[x0, y0, x1, y1, x2, y2]` to fill.
  */
 export function releaseTriangle(x: number, w: number, y: number, capHeight: number, whiteLaneWidth?: number): number[] {
   const centre = x + w / 2;
   const sizingWidth =
     whiteLaneWidth === undefined ? w : (whiteLaneWidth * _____LANE_WIDTHS.black) / _____LANE_WIDTHS.white;
   const half = Math.max(3, Math.min(sizingWidth * 0.3, 12));
-  const base = y - capHeight - RELEASE_TRIANGLE_GAP;
-  return [centre - half, base, centre, base - half * 0.8, centre + half, base];
+  const apex = y - capHeight - TAIL_MARK_GAP;
+  const base = apex - half * 0.8;
+  return [centre - half, base, centre, apex, centre + half, base];
+}
+
+/** The Canvas 2D calls that draw a tail mark; a `CanvasRenderingContext2D` satisfies it. */
+export interface TailMarkContext {
+  fillStyle: unknown;
+  strokeStyle: unknown;
+  lineWidth: number;
+  lineJoin: string;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  closePath(): void;
+  stroke(): void;
+  fill(): void;
+}
+
+/**
+ * Draws a tail mark ({@link releaseTriangle}, {@link backSpinChevron}) on a Canvas 2D context at the opacity it is set
+ * to: {@link TAIL_MARK_COLOR} inside {@link TAIL_MARK_RIM}. The context's line width and join are left as they were.
+ */
+export function fillTailMark(ctx: TailMarkContext, points: readonly number[]): void {
+  ctx.beginPath();
+  ctx.moveTo(points[0]!, points[1]!);
+  for (let index = 2; index < points.length; index += 2) ctx.lineTo(points[index]!, points[index + 1]!);
+  ctx.closePath();
+  const { lineWidth, lineJoin } = ctx;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = TAIL_MARK_RIM.width;
+  ctx.strokeStyle = cssColor(TAIL_MARK_RIM.color);
+  ctx.stroke();
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = lineJoin;
+  ctx.fillStyle = cssColor(TAIL_MARK_COLOR);
+  ctx.fill();
+}
+
+function cssColor(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
 }

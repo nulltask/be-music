@@ -1,4 +1,4 @@
-import type { LaneCoverState } from '@be-music/player-scene-model';
+import type { LaneCoverState, PlayJudgment } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
 import { ZERO_BEATORAJA_OFFSET, type BeatorajaSkinOffsetValue } from '../elements/destination.ts';
 import { BEATORAJA_GAUGE_MODE } from '../elements/gauge.ts';
@@ -11,23 +11,17 @@ import {
   SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P,
 } from '../runtime-ids.ts';
 import {
-  BEATORAJA_LANE_JUDGE_WINDOW_MS,
+  BeatorajaJudgeStateTracker,
   beatorajaGaugePercent,
-  beatorajaJudgeCountBars,
   beatorajaJudgeStateSlot,
-  beatorajaLaneJudgeImage,
   beatorajaLaneJudgeRef,
-  beatorajaNoteBreakdownBars,
-  beatorajaTimingHistogram,
-  createBeatorajaJudgeStateGraph,
-  resolveBeatorajaGaugePolyline,
+  beatorajaNoteGraphHeight,
+  initialBeatorajaLaneJudgeValues,
   resolveBeatorajaGaugeState,
-  resolveBeatorajaJudgeStateMove,
   resolveBeatorajaPlayGraphValue,
-  resolveBeatorajaPlayJudgeGraph,
   resolveBeatorajaPlaySliderValue,
-  resolveBeatorajaScorePolyline,
   writeBeatorajaPlayOffset,
+  type BeatorajaJudgeGraphNote,
   type BeatorajaPlayOffsetInput,
 } from './play-graphs.ts';
 
@@ -63,23 +57,50 @@ describe('resolveBeatorajaGaugeState', () => {
 describe('resolveBeatorajaPlayGraphValue / resolveBeatorajaPlaySliderValue', () => {
   const clock = { currentSeconds: 30, totalSeconds: 120 };
 
-  it('fills the gauge and progress bars once a frame arrived', () => {
-    const graph = { clock, gauge: { current: 40, max: 80 } };
-    expect(resolveBeatorajaPlayGraphValue(1, graph)).toBe(0.5);
-    expect(resolveBeatorajaPlayGraphValue(6, graph)).toBe(0.5);
-    expect(resolveBeatorajaPlayGraphValue(2, graph)).toBe(0.25);
-    expect(resolveBeatorajaPlayGraphValue(102, graph)).toBe(1);
-    expect(resolveBeatorajaPlayGraphValue(3, graph)).toBeUndefined();
-    expect(resolveBeatorajaPlayGraphValue(1, { clock })).toBe(0);
-    expect(resolveBeatorajaPlayGraphValue(2, { clock: { currentSeconds: 1, totalSeconds: 0 } })).toBe(0);
-    expect(resolveBeatorajaPlayGraphValue(1, {})).toBeUndefined();
+  it('fills the progress and loading bars, and leaves the select screen its own types', () => {
+    // 30 s of 120 s and the 5 s a play goes on after its last note.
+    expect(resolveBeatorajaPlayGraphValue(6, { clock })).toBe(30 / 125);
+    expect(resolveBeatorajaPlayGraphValue(101, { clock })).toBe(30 / 125);
+    expect(resolveBeatorajaPlayGraphValue(102, { clock })).toBe(1);
+    expect(resolveBeatorajaPlayGraphValue(101, { clock: { currentSeconds: 1, totalSeconds: 0 } })).toBe(0);
+    expect(resolveBeatorajaPlayGraphValue(101, {})).toBe(0);
+    // 1 is the place in the song list, 2 and 3 are no rate in beatoraja: a gauge graph is `gauge` there.
+    expect([1, 2, 3].map((type) => resolveBeatorajaPlayGraphValue(type, { clock }))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('fills the score bars: the score, the best record and the target, by now and whole', () => {
+    // 10 notes, all judged: 12 of 20 points against a best of 16 and a target of 18.
+    const graph = { clock, score: SCORE, bestEXScore: 16, targetEXScore: 18 };
+    expect([110, 111, 112, 113, 114, 115, 147].map((type) => resolveBeatorajaPlayGraphValue(type, graph))).toEqual([
+      0.6, 0.6, 0.8, 0.8, 0.9, 0.9, 0.6,
+    ]);
+    const half = { ...graph, score: { ...SCORE, perfect: 5, great: 0, good: 0, bad: 0, poor: 0, exScore: 10 } };
+    expect([110, 111, 112, 113, 114, 115].map((type) => resolveBeatorajaPlayGraphValue(type, half))).toEqual([
+      0.5, 1, 0.4, 0.8, 0.45, 0.9,
+    ]);
+    // The target's own pace, a ghost's, stands before its share.
+    expect(resolveBeatorajaPlayGraphValue(114, { ...half, targetPaceEXScore: 7 })).toBe(0.35);
+    expect(resolveBeatorajaPlayGraphValue(115, { clock, score: SCORE })).toBe(0);
+  });
+
+  it('fills the judgment, combo and volume bars', () => {
+    const graph = { score: SCORE, maxCombo: 8, volumes: { system: 1, key: 0.5, background: 0.25 } };
+    expect([140, 141, 142, 143, 144, 145].map((type) => resolveBeatorajaPlayGraphValue(type, graph))).toEqual([
+      0.5, 0.2, 0.1, 0.1, 0.1, 0.8,
+    ]);
+    expect([17, 18, 19].map((type) => resolveBeatorajaPlayGraphValue(type, graph))).toEqual([1, 0.5, 0.25]);
+    expect(resolveBeatorajaPlayGraphValue(140, {})).toBe(0);
   });
 
   it('moves the lane cover and progress sliders', () => {
     const sliders = { clock, cover: cover({ sudden: 0.4, suddenOn: true }) };
     expect(resolveBeatorajaPlaySliderValue(4, sliders)).toBe(0.4);
     expect(resolveBeatorajaPlaySliderValue(5, sliders)).toBe(0.4);
-    expect(resolveBeatorajaPlaySliderValue(6, sliders)).toBe(0.25);
+    expect(resolveBeatorajaPlaySliderValue(6, sliders)).toBe(30 / 125);
     expect(resolveBeatorajaPlaySliderValue(6, { clock: { currentSeconds: 200, totalSeconds: 120 } })).toBe(1);
     expect(resolveBeatorajaPlaySliderValue(6, {})).toBe(0);
     expect(resolveBeatorajaPlaySliderValue(4, {})).toBe(0);
@@ -87,99 +108,131 @@ describe('resolveBeatorajaPlayGraphValue / resolveBeatorajaPlaySliderValue', () 
   });
 });
 
-describe('polylines', () => {
-  it('scales the EX-score graph to its maximum and keeps the points while the samples stay', () => {
-    const history = [
-      { progress: 0.1, exScore: 5 },
-      { progress: 1.2, exScore: 30 },
-    ];
-    const points = resolveBeatorajaScorePolyline(history, 10);
-    expect(points).toEqual([
-      { x: 0.1, y: 0.25 },
-      { x: 1, y: 1 },
-    ]);
-    expect(resolveBeatorajaScorePolyline(history, 10)).toBe(points);
-    history.push({ progress: 1, exScore: 20 });
-    expect(resolveBeatorajaScorePolyline(history, 10)).toHaveLength(3);
-    expect(resolveBeatorajaScorePolyline([], 10)).toBeUndefined();
-    expect(resolveBeatorajaScorePolyline(history, 0)).toBeUndefined();
-  });
-
-  it('draws the gauge graph in percent', () => {
-    expect(
-      resolveBeatorajaGaugePolyline([
-        { progress: 0.5, value: 150 },
-        { progress: 1, value: 40 },
-      ]),
-    ).toEqual([
-      { x: 0.5, y: 1 },
-      { x: 1, y: 0.4 },
-    ]);
-    expect(resolveBeatorajaGaugePolyline([])).toBeUndefined();
+describe('beatorajaNoteGraphHeight', () => {
+  it('holds 20 notes, or the next ten above the busiest second up to 100', () => {
+    expect(beatorajaNoteGraphHeight([])).toBe(20);
+    expect(beatorajaNoteGraphHeight([3, 20])).toBe(20);
+    expect(beatorajaNoteGraphHeight([21])).toBe(30);
+    expect(beatorajaNoteGraphHeight([30])).toBe(40);
+    // 35 fits the 40 the second before it made room for.
+    expect(beatorajaNoteGraphHeight([30, 35])).toBe(40);
+    expect(beatorajaNoteGraphHeight([95])).toBe(100);
+    expect(beatorajaNoteGraphHeight([250])).toBe(100);
   });
 });
 
-describe('judge graphs', () => {
-  const breakdown = { normal: 100, ln: 20, scratch: 15, bss: 2 };
+describe('BeatorajaJudgeStateTracker', () => {
+  const tap = (channel: string, startMs: number): BeatorajaJudgeGraphNote => ({ channel, startMs, endMs: startMs });
+  const bucketsOf = (tracker: BeatorajaJudgeStateTracker, type = 1) => tracker.graph(type)?.buckets;
 
-  it('draws the note kinds, the counts so far and the timing histogram', () => {
-    const bars = beatorajaNoteBreakdownBars(breakdown);
-    expect(bars).toEqual([100, 20, 15, 2]);
-    expect(beatorajaNoteBreakdownBars(breakdown)).toBe(bars);
-    expect(beatorajaJudgeCountBars(SCORE)).toEqual([5, 2, 1, 1, 1]);
-    const input = { breakdown, score: SCORE, recentTimings: [{ deltaMs: -100 }, { deltaMs: 4 }, { deltaMs: 250 }] };
-    expect(resolveBeatorajaPlayJudgeGraph(0, input)).toBe(bars);
-    expect(resolveBeatorajaPlayJudgeGraph(1, input)).toEqual([5, 2, 1, 1, 1]);
-    const histogram = resolveBeatorajaPlayJudgeGraph(2, input)!;
-    expect(histogram).toHaveLength(21);
-    expect(histogram[0]).toBe(1);
-    expect(histogram[10]).toBe(1);
-    expect(histogram[20]).toBe(1);
-    expect(resolveBeatorajaPlayJudgeGraph(1, { breakdown, recentTimings: [] })).toBeUndefined();
-    expect(resolveBeatorajaPlayJudgeGraph(0, { score: SCORE, recentTimings: [] })).toBeUndefined();
-    expect(resolveBeatorajaPlayJudgeGraph(3, input)).toBeUndefined();
-  });
-
-  it('bins offsets by 10 ms around 0, saturating the outer bins', () => {
-    const bins = beatorajaTimingHistogram([{ deltaMs: -95 }, { deltaMs: -500 }, { deltaMs: 99.9 }, { deltaMs: -0.5 }]);
-    expect(bins).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
-    expect(beatorajaTimingHistogram([])).toBeUndefined();
-  });
-});
-
-describe('judge-state graph', () => {
-  const distribution = {
-    // [scratch LN end, scratch LN body, scratch, key LN end, key LN body, key, mine] per second.
-    buckets: [
-      [1, 5, 2, 1, 9, 6, 4],
-      [0, 0, 0, 0, 0, 3, 0],
-    ],
-    totalMs: 2000,
-  };
-
-  it('starts with every judged note unjudged in its second, scaled to the busiest second', () => {
-    expect(createBeatorajaJudgeStateGraph(distribution)).toEqual({
+  it('starts with every note unjudged in its second', () => {
+    const tracker = new BeatorajaJudgeStateTracker([tap('11', 0), tap('12', 0), tap('11', 1500)], 3, 2400);
+    expect(tracker.graph(1)).toEqual({
       buckets: [
-        [10, 0, 0, 0, 0, 0],
-        [3, 0, 0, 0, 0, 0],
+        [2, 0, 0, 0, 0, 0],
+        [1, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0],
       ],
       maxCount: 20,
-      totalMs: 2000,
+      totalMs: 2400,
+      popn: false,
     });
-    expect(createBeatorajaJudgeStateGraph({ buckets: [[0, 0, 0, 0, 0, 95, 0]], totalMs: 1000 })?.maxCount).toBe(100);
-    expect(createBeatorajaJudgeStateGraph({ buckets: [[0, 0, 0, 0, 0, 35, 0]], totalMs: 1000 })?.maxCount).toBe(40);
-    expect(createBeatorajaJudgeStateGraph({ buckets: [], totalMs: 0 })).toBeUndefined();
+    expect(tracker.graph(2)?.buckets[0]).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(tracker.graph(0)).toBeUndefined();
+    expect(new BeatorajaJudgeStateTracker([], 0, 0).graph(1)).toBeUndefined();
+    expect(new BeatorajaJudgeStateTracker([tap('11', 0)], 1, 0, true).graph(2)?.popn).toBe(true);
   });
 
-  it("moves a judged note from its second's unjudged slot to the judgment's", () => {
-    const graph = createBeatorajaJudgeStateGraph(distribution)!;
-    expect(resolveBeatorajaJudgeStateMove(graph, 'GREAT', 1_400)).toEqual({ bucket: 1, slot: 2 });
-    expect(resolveBeatorajaJudgeStateMove(graph, 'POOR', 0)).toEqual({ bucket: 0, slot: 5 });
-    expect(resolveBeatorajaJudgeStateMove(graph, 'READY', 0)).toBeUndefined();
-    expect(resolveBeatorajaJudgeStateMove(graph, 'PERFECT', 5_000)).toBeUndefined();
-    expect(resolveBeatorajaJudgeStateMove(graph, 'PERFECT', -1)).toBeUndefined();
-    const emptied = { ...graph, buckets: [[0, 10, 0, 0, 0, 0]] };
-    expect(resolveBeatorajaJudgeStateMove(emptied, 'PERFECT', 10)).toBeUndefined();
+  it("moves the judged lane's nearest note, in the second the note is in", () => {
+    const tracker = new BeatorajaJudgeStateTracker([tap('11', 950), tap('11', 1050), tap('12', 990)], 2, 1050);
+    // Judged past the second's edge: the note itself is in second 0.
+    const first: PlayJudgment = { judge: 'GREAT', seconds: 1.01, deltaMs: 60, channel: '11' };
+    tracker.follow([first]);
+    expect(bucketsOf(tracker)).toEqual([
+      [1, 0, 1, 0, 0, 0],
+      [1, 0, 0, 0, 0, 0],
+    ]);
+    tracker.follow([first, { judge: 'PERFECT', seconds: 1.05, deltaMs: 0, channel: '11' }]);
+    expect(bucketsOf(tracker)).toEqual([
+      [1, 0, 1, 0, 0, 0],
+      [0, 1, 0, 0, 0, 0],
+    ]);
+  });
+
+  it('gives a judgment without an offset (AUTO PLAY) to the first note due on its lane', () => {
+    const tracker = new BeatorajaJudgeStateTracker([tap('11', 900), tap('11', 1000), tap('11', 2500)], 3, 2500);
+    const auto = (judge: PlayJudgment['judge']): PlayJudgment => ({ judge, seconds: 1.2, channel: '11' });
+    // The third has no note due yet.
+    tracker.follow([auto('GREAT'), auto('PERFECT'), auto('PERFECT')]);
+    expect(bucketsOf(tracker)).toEqual([
+      [0, 0, 1, 0, 0, 0],
+      [0, 1, 0, 0, 0, 0],
+      [1, 0, 0, 0, 0, 0],
+    ]);
+  });
+
+  it('parts type 2 into early and late, but a PERFECT', () => {
+    const tracker = new BeatorajaJudgeStateTracker(
+      [1, 2, 3, 4, 5].map((n) => tap(`1${n}`, 0)),
+      1,
+      0,
+    );
+    tracker.follow([
+      { judge: 'PERFECT', seconds: 0.005, deltaMs: 5, channel: '11' },
+      { judge: 'GREAT', seconds: -0.02, deltaMs: -20, channel: '12' },
+      // Whole ms count: half a ms late is on time, which goes with the early ones.
+      { judge: 'GREAT', seconds: 0.0005, deltaMs: 0.5, channel: '13' },
+      { judge: 'BAD', seconds: 0.12, deltaMs: 120, channel: '14' },
+      { judge: 'POOR', seconds: 0.3, deltaMs: 300, channel: '15' },
+    ]);
+    expect(bucketsOf(tracker, 2)).toEqual([[0, 1, 2, 0, 0, 0, 0, 0, 1, 1]]);
+    expect(bucketsOf(tracker)).toEqual([[0, 1, 2, 0, 1, 1]]);
+  });
+
+  it('counts a long note judged at its end in the second of its head', () => {
+    const long = { channel: '11', startMs: 500, endMs: 3500 };
+    const tracker = new BeatorajaJudgeStateTracker([long, tap('11', 4000)], 5, 4000);
+    tracker.follow([{ judge: 'GOOD', seconds: 3.4, deltaMs: 40, channel: '11' }]);
+    expect(bucketsOf(tracker)?.[0]).toEqual([0, 0, 0, 1, 0, 0]);
+  });
+
+  it('counts a CN missed at its head as missed at its end too', () => {
+    const head = (startMs: number): BeatorajaJudgeGraphNote => ({ ...tap('11', startMs), head: true });
+    const tracker = new BeatorajaJudgeStateTracker([head(500), tap('11', 2500), head(3500), tap('11', 4500)], 5, 4500);
+    tracker.follow([
+      { judge: 'POOR', seconds: 0.8, deltaMs: 300, channel: '11' },
+      // The end waits for a judgment of its own after any other judgment of the head.
+      { judge: 'BAD', seconds: 3.6, deltaMs: 100, channel: '11' },
+    ]);
+    expect(bucketsOf(tracker)?.map((bucket) => bucket[5])).toEqual([1, 0, 1, 0, 0]);
+    expect(bucketsOf(tracker)?.map((bucket) => bucket[0])).toEqual([0, 0, 0, 0, 1]);
+  });
+
+  it('takes a note of another lane when the judged one has none (a chart shown with its sides swapped)', () => {
+    const tracker = new BeatorajaJudgeStateTracker([tap('21', 100), tap('22', 5000)], 6, 5000);
+    // The second is far from every note, and counts nowhere.
+    tracker.follow([
+      { judge: 'PERFECT', seconds: 0.1, deltaMs: 0, channel: '11' },
+      { judge: 'PERFECT', seconds: 2, deltaMs: 0, channel: '11' },
+    ]);
+    expect(bucketsOf(tracker)?.map((bucket) => bucket[1])).toEqual([1, 0, 0, 0, 0, 0]);
+    expect(bucketsOf(tracker)?.[5]).toEqual([1, 0, 0, 0, 0, 0]);
+  });
+
+  it('starts over for judgments that do not continue the last ones (a seek)', () => {
+    const tracker = new BeatorajaJudgeStateTracker([tap('11', 0), tap('11', 1000)], 2, 1000);
+    const first: PlayJudgment = { judge: 'PERFECT', seconds: 0, deltaMs: 0, channel: '11' };
+    tracker.follow([first, { judge: 'GREAT', seconds: 1.02, deltaMs: 20, channel: '11' }]);
+    tracker.follow([{ ...first, judge: 'BAD' }]);
+    expect(bucketsOf(tracker)).toEqual([
+      [0, 0, 0, 0, 1, 0],
+      [1, 0, 0, 0, 0, 0],
+    ]);
+    tracker.follow([]);
+    expect(bucketsOf(tracker)?.map((bucket) => bucket[0])).toEqual([1, 1]);
+  });
+
+  it("numbers a judgment's slot", () => {
     expect(['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR', 'MISS', 'READY'].map(beatorajaJudgeStateSlot)).toEqual([
       1, 2, 3, 4, 5, 5, 0,
     ]);
@@ -195,19 +248,26 @@ describe('lane judgments', () => {
     expect(beatorajaLaneJudgeRef(11)).toBeUndefined();
   });
 
-  it('shows the latest judgment for a moment after it', () => {
-    expect(beatorajaLaneJudgeImage(0, 0)).toBe(1);
-    expect(beatorajaLaneJudgeImage(1, BEATORAJA_LANE_JUDGE_WINDOW_MS)).toBe(2);
-    expect(beatorajaLaneJudgeImage(1, BEATORAJA_LANE_JUDGE_WINDOW_MS + 1)).toBe(0);
-    expect(beatorajaLaneJudgeImage(1, -1)).toBe(0);
-    expect(beatorajaLaneJudgeImage(-1, 0)).toBe(0);
+  it('starts the lanes of the play variant at 0 and gives the others -1', () => {
+    const lanes = (count: number) => Array.from({ length: 10 }, (_, lane) => (lane < count ? 0 : -1));
+    expect(initialBeatorajaLaneJudgeValues('5', 1)).toEqual(lanes(7));
+    expect(initialBeatorajaLaneJudgeValues('7', 1)).toEqual(lanes(9));
+    expect(initialBeatorajaLaneJudgeValues('9', 1)).toEqual(lanes(10));
+    for (const single of ['5', '7', '9', '24', 'generic-6']) {
+      expect(initialBeatorajaLaneJudgeValues(single, 2)).toEqual(lanes(0));
+    }
+    for (const side of [1, 2] as const) {
+      expect(initialBeatorajaLaneJudgeValues('10', side)).toEqual(lanes(7));
+      expect(initialBeatorajaLaneJudgeValues('14', side)).toEqual(lanes(9));
+      expect(initialBeatorajaLaneJudgeValues('24d', side)).toEqual(lanes(10));
+    }
+    expect(initialBeatorajaLaneJudgeValues('generic-6', 1)).toEqual(lanes(10));
   });
 });
 
 describe('writeBeatorajaPlayOffset', () => {
   const offsets = (overrides: Partial<BeatorajaPlayOffsetInput> = {}): BeatorajaPlayOffsetInput => ({
     laneHeight: 580,
-    maxCombo: 0,
     comboDigits: { 1: { width: 40, space: 0 }, 2: { width: 30, space: 6 } },
     ...overrides,
   });
@@ -248,9 +308,10 @@ describe('writeBeatorajaPlayOffset', () => {
   });
 
   it("shifts the judge word left by half its combo digits' width", () => {
-    expect(write(SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P, offsets({ maxCombo: 0 }))?.x).toBe(-20);
-    expect(write(SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P, offsets({ maxCombo: 123 }))?.x).toBe(-60);
-    expect(write(SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P, offsets({ maxCombo: 45 }))?.x).toBe(-36);
+    expect(write(SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P, offsets())?.x).toBe(-20);
+    expect(write(SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P, offsets({ plateCombos: [0, 45, 0] }))?.x).toBe(-20);
+    expect(write(SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P, offsets({ plateCombos: [123, 45, 0] }))?.x).toBe(-60);
+    expect(write(SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P, offsets({ plateCombos: [123, 45, 0] }))?.x).toBe(-36);
   });
 
   it('sets no other offset', () => {

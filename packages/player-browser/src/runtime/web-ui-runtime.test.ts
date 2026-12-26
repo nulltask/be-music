@@ -82,6 +82,17 @@ describe('createWebUIRuntime', () => {
     const runtime = createWebUIRuntime({ uiSignals, playbackEndSeconds: 12.5 });
     expect(runtime.playbackEndSeconds).toBe(12.5);
   });
+
+  test('a playbackEndSeconds that moves during play is asked each time the engine reads it', () => {
+    let end: number | undefined;
+    const runtime = createWebUIRuntime({
+      uiSignals: createPlayerUISignalBus(makeInitialFrame()),
+      playbackEndSeconds: () => end,
+    });
+    expect(runtime.playbackEndSeconds).toBeUndefined();
+    end = 9;
+    expect(runtime.playbackEndSeconds).toBe(9);
+  });
 });
 
 describe('drainWebUISignals', () => {

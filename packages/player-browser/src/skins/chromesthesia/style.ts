@@ -17,6 +17,8 @@ export const ROSE = 0xff6f98;
 export const VIOLET = 0xa391ff;
 export const AZURE = 0x66b8ff;
 export const AQUA = 0x72f0d6;
+/** The foot pedal's own light, and nothing else's. */
+export const LIME = 0xa4e84a;
 export const GOLD = 0xffd79c;
 export const RED = 0xff6070;
 
@@ -57,6 +59,8 @@ export const LANE_LIGHTS: Readonly<Record<BeMusicLaneKind, LaneLight>> = {
   // The 24 / 48 KEY wheel stands where the scratch would.
   'wheel-up': SCRATCH_LIGHT,
   'wheel-down': SCRATCH_LIGHT,
+  // The spectrum has no lime: the pedal bursts in its nearest colour, the aqua end.
+  pedal: { body: 0xc2f06a, glow: LIME, hue: 1 },
 };
 
 /** The HUD's small label type. */

@@ -17,6 +17,8 @@ export interface MomentInput {
   totalNotes: number;
   bad: number;
   poor: number;
+  /** The play's own full-combo verdict (`BeMusicGameplayRuntime.fullCombo`), which decides where it is given. */
+  fullCombo?: boolean;
 }
 
 export interface MomentState {
@@ -67,8 +69,7 @@ export function updateMoments(state: MomentState, input: MomentInput): MomentSta
   }
   if (
     state.fullComboAtMs === undefined &&
-    input.totalNotes > 0 &&
-    input.judged >= input.totalNotes &&
+    (input.fullCombo ?? (input.totalNotes > 0 && input.judged >= input.totalNotes)) &&
     input.bad === 0 &&
     input.poor === 0
   ) {

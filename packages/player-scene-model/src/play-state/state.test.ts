@@ -107,6 +107,17 @@ describe('combo', () => {
     });
     expect(state.maxCombo).toBe(3);
   });
+  test('a full combo by its own verdict holds the notes played, more or fewer than the total', () => {
+    const finish = (perfect: number, poor: number, fullCombo: boolean): number =>
+      run(createPlayState(), judge('PERFECT', 3, 1), {
+        type: 'finish',
+        summary: { total: 5, perfect, great: 0, good: 0, bad: 0, poor, fullCombo },
+      }).maxCombo;
+    expect(finish(7, 0, true)).toBe(7);
+    expect(finish(4, 0, true)).toBe(4);
+    expect(finish(5, 2, false)).toBe(3);
+  });
+
   test('reads a full combo as every note once the play is over, even when combos went unpublished', () => {
     const state = run(createPlayState(), judge('PERFECT', 3, 1), {
       type: 'finish',
@@ -162,6 +173,29 @@ describe('judge timings', () => {
     );
     expect(state.judgeTimings).toEqual([]);
     expect(state.lastJudgeDeltaMs).toBeUndefined();
+  });
+
+  test('leave the autoplayed notes to the judgments, which hold every note judged but no empty POOR', () => {
+    const empty: PlayEvent = {
+      type: 'judge',
+      judge: { judge: 'POOR', combo: 1, channel: '11', poor: 'empty' },
+      seconds: 3,
+      atMs: 3000,
+    };
+    const state = run(
+      createPlayState(),
+      judge('PERFECT', 1, 1, undefined, '11'),
+      judge('GREAT', 2, 2, 15, '12'),
+      empty,
+      judge('READY', 0, 4),
+      judge('POOR', 0, 5, 200, '13'),
+    );
+    expect(state.judgments).toEqual([
+      { judge: 'PERFECT', seconds: 1, channel: '11' },
+      { judge: 'GREAT', seconds: 2, deltaMs: 15, channel: '12' },
+      { judge: 'POOR', seconds: 5, deltaMs: 200, channel: '13' },
+    ]);
+    expect(state.judgeTimings.map(({ judge }) => judge)).toEqual(['GREAT', 'POOR']);
   });
 
   test('keep the latest ones for a live meter, the same array until a judgment arrives', () => {
@@ -276,6 +310,23 @@ describe('seek', () => {
       },
     });
     expect(sought).toEqual({ ...played, gaugeType: 'GROOVE' });
+  });
+
+  test('keeps an empty POOR before the second sought out of the judgments', () => {
+    const sought = reducePlayState(createPlayState({ gauge: 20, totalSeconds: 100 }), {
+      type: 'seek',
+      seconds: 45,
+      atMs: 45_000,
+      snapshot: {
+        ...emptySnapshot,
+        judgments: [
+          { judge: 'POOR', combo: 0, channel: '11', poor: 'empty', seconds: 10, gauge: 18, exScore: 0 },
+          { judge: 'POOR', combo: 0, channel: '12', seconds: 30, gauge: 12, exScore: 0 },
+        ],
+      },
+    });
+    expect(sought.judgments).toEqual([{ judge: 'POOR', seconds: 30, channel: '12' }]);
+    expect(sought.gaugeHistory).toHaveLength(3);
   });
 
   test('goes back: what came after the second sought is gone, the view and the chart length stay', () => {

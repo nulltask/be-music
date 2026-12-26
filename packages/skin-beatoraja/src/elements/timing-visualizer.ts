@@ -1,71 +1,34 @@
-// Strict-typed normalization for beatoraja `timingvisualizer[]` declarations.
+// Strict-typed normalization for beatoraja `timingvisualizer[]` declarations (`JsonSkin.TimingVisualizer`).
 //
-// The timingvisualizer plots the player's recent judgement timing offsets on a horizontal scale
-// (late on the left, early on the right, perfect at center: beatoraja's offsets are note time
-// minus press time, drawn at `center + offset`). Each judgement adds one mark; older
-// samples fade upward. Authors point this at a destination strip on the play screen so the
-// player can read their timing pattern at a glance during the run.
-//
-// Beatoraja's `SkinTimingVisualizer` (java) takes:
-//   - `width` — pixel width used for the px/ms rate (`judgeWidthRate = width / (judgeWidthMillis
-//     * 2 + 1)`). Default `301` is engineered so that with the default `judgeWidthMillis = 150`
-//     the rate is exactly 1 px/ms (`301 / 301 == 1`).
-//   - `judgeWidthMillis` — horizontal half-range in ms (e.g. 100 = ±100ms span across the box)
-//   - `lineWidth` — thickness of each sample line
-//   - `lineColor` / `centerColor` / `PGColor` / `GRColor` / `GDColor` / `BDColor` / `PRColor` —
-//     judgement-band colors (RRGGBB or RRGGBBAA hex strings)
-//   - `transparent` — base alpha for sample lines
-//   - `drawDecay` — speed at which older samples fade
-//
-// The reference theme (`play7main.lua`) authors the element as just `{id = "timing"}` and relies
-// on engine-side defaults for everything else. We preserve every authored field verbatim so the
-// renderer can either honor them when supplied or pick its own defaults — most skins won't
-// supply them.
-//
-// Defaults match `JSONSkin.java:297-311` (`TimingVisualizer`):
-//   width = 301, judgeWidthMillis = 150, lineWidth = 1, transparent = 0, drawDecay = 1.
+// The play screen's timing display (`SkinTimingVisualizer`): the judge windows as bands across the destination, and a
+// line per recent judgment, fainter the older it is. Early judgments are right of the centre: beatoraja counts a note's
+// time minus the press's.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
-import { numberField, pickHex, stringField } from './fields.ts';
+import { timingGraphColor, type BeatorajaGraphColor } from './color.ts';
+import { numberField } from './fields.ts';
 import type { BeatorajaImageId } from './image.ts';
 
 export interface BeatorajaTimingVisualizerElement {
   /** Destination id this visualizer targets. Same id space as `image[]` / `graph[]` / `text[]`. */
   id: BeatorajaImageId;
   /**
-   * Pixel width that drives the px/ms rate. Mirrors upstream
-   * `SkinTimingVisualizer.java:63` `judgeWidthRate = width / (judgeWidthMillis * 2 + 1)`. The
-   * authored `width` is INDEPENDENT of the destination's runtime `region.width` — the
-   * background is stretched to `region.width` but sample-line offsets are computed against
-   * this value so the px/ms scale stays constant if the dst rect animates. Default `301`
-   * matches `JSONSkin.java:299`.
+   * How many skin pixels the lines spread over, `judgeWidthMillis` either side of the centre. The bands fill the
+   * destination whatever its width is; the lines keep this scale.
    */
   width: number;
-  /**
-   * Horizontal half-range in ms. The destination box represents `[-judgeWidthMillis,
-   * +judgeWidthMillis]`. Default `150` matches `JSONSkin.java:300` (= the half-range of the
-   * GOOD window in most judges, paired with `width = 301` to give exactly 1 px/ms).
-   */
+  /** The half-width of the display in ms. */
   judgeWidthMillis: number;
-  /** Pixel thickness of each sample line. `0` falls back to the renderer's default (~1px). */
+  /** The width of the lines in skin pixels (1..4). */
   lineWidth: number;
-  /** Base alpha (0..255) for sample lines. `0` means "fully opaque" (fallback). */
-  transparent: number;
-  /**
-   * Sample fade decay rate. Higher values fade older samples faster. `0` falls back to the
-   * renderer's default. Beatoraja uses this to scale the alpha-step between consecutive lines.
-   */
-  drawDecay: number;
-  /** Base color of the sample line strokes (RRGGBB or RRGGBBAA hex; no `#`). */
-  lineColor: string;
-  /** Center / "perfect timing" guide line color. */
-  centerColor: string;
-  /** Per-judgement-band colors (RRGGBB[AA] hex). Empty string = renderer fallback. */
-  pgColor: string;
-  grColor: string;
-  gdColor: string;
-  bdColor: string;
-  prColor: string;
+  /** Whether a line is shorter the older it is. */
+  drawDecay: boolean;
+  /** The lines; the latest one has this opacity. */
+  lineColor: BeatorajaGraphColor;
+  /** The ms in the middle, until PERFECT's band covers the rest. */
+  centerColor: BeatorajaGraphColor;
+  /** The bands of the judge windows, PERFECT first; the last is for the empty POOR's (`transparent` leaves it out). */
+  judgeColors: readonly BeatorajaGraphColor[];
   /** `if` codes that gate visibility (AND-merged with the destination's `op[]`). */
   ifCodes: ReadonlyArray<number>;
 }
@@ -84,23 +47,23 @@ function normalizeOne(entry: NormalizedElement): BeatorajaTimingVisualizerElemen
   const f = entry.fields;
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
+  const int = (key: string, fallback: number): number => Math.trunc(numberField(f, key, fallback));
+  const poor = timingGraphColor(f.PRColor ?? f.prColor, '000000FF');
   return {
     id,
-    // Defaults follow `JSONSkin.java:297-311`. Most skins author only `id` and rely on these.
-    width: numberField(f, 'width', 301),
-    judgeWidthMillis: numberField(f, 'judgeWidthMillis', 150),
-    lineWidth: numberField(f, 'lineWidth', 1),
-    transparent: numberField(f, 'transparent', 0),
-    drawDecay: numberField(f, 'drawDecay', 1),
-    lineColor: stringField(f, 'lineColor', ''),
-    centerColor: stringField(f, 'centerColor', ''),
-    // Beatoraja's java field naming uses uppercase abbreviations (`PGColor` etc.); we
-    // case-insensitively pick whichever the author supplied.
-    pgColor: pickHex(f, ['pgColor', 'PGColor']),
-    grColor: pickHex(f, ['grColor', 'GRColor']),
-    gdColor: pickHex(f, ['gdColor', 'GDColor']),
-    bdColor: pickHex(f, ['bdColor', 'BDColor']),
-    prColor: pickHex(f, ['prColor', 'PRColor']),
+    width: int('width', 301),
+    judgeWidthMillis: Math.max(0, int('judgeWidthMillis', 150)),
+    lineWidth: Math.min(4, Math.max(1, int('lineWidth', 1))),
+    drawDecay: int('drawDecay', 1) === 1,
+    lineColor: timingGraphColor(f.lineColor, '00FF00FF'),
+    centerColor: timingGraphColor(f.centerColor, 'FFFFFFFF'),
+    judgeColors: [
+      timingGraphColor(f.PGColor ?? f.pgColor, '000088FF'),
+      timingGraphColor(f.GRColor ?? f.grColor, '008800FF'),
+      timingGraphColor(f.GDColor ?? f.gdColor, '888800FF'),
+      timingGraphColor(f.BDColor ?? f.bdColor, '880000FF'),
+      int('transparent', 0) === 1 ? { color: poor.color, alpha: 0 } : poor,
+    ],
     ifCodes: entry.ifCodes,
   };
 }

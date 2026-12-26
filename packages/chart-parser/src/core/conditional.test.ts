@@ -102,7 +102,7 @@ describe('#CONDITIONAL', () => {
     expect(reparsed.events).toEqual(resolved.events);
   });
 
-  test('a block is reached only where the frames around it are active; an inner block only in a default branch', () => {
+  test('a block is reached only where the frames around it are active; nested blocks retain the parent branch', () => {
     const chart = [
       '#RANDOM 2',
       '#IF 2',
@@ -130,13 +130,167 @@ describe('#CONDITIONAL', () => {
       resolveBMSControlFlowWithDraws(parseBMS(chart), draw(value), { conditionalBranches: true });
     expect(blocks(1).bms.conditionalBlocks).toEqual([
       { measure: 2, branches: [{ when: 'COMBO>0' }, { default: true }] },
-      { measure: 0, branches: [{ when: 'AUTO==1' }] },
+      { measure: 2, parent: { block: 0, branch: 1 }, branches: [{ when: 'AUTO==1' }] },
+      { measure: 2.5, parent: { block: 0, branch: 0 }, branches: [{ default: true }] },
     ]);
     expect(blocks(1).events.map((event) => [event.value, event.conditional])).toEqual([
+      ['02', { block: 2, branch: 0 }],
       ['03', { block: 1, branch: 0 }],
     ]);
-    expect(blocks(2).bms.conditionalBlocks?.map((block) => block.measure)).toEqual([1, 2, 0]);
+    expect(blocks(2).bms.conditionalBlocks?.map((block) => block.measure)).toEqual([1, 2, 2, 2.5]);
+    expect(parseChart(JSON.stringify(blocks(2)), 'json').bms.conditionalBlocks).toEqual(
+      blocks(2).bms.conditionalBlocks,
+    );
   });
+});
+
+test('puts a block written at a rounded position at the objects it means', () => {
+  const measures = (at: string, ...lines: string[]) =>
+    resolveBMSControlFlowWithDraws(
+      parseBMS([`#CONDITIONAL ${at}`, '#WHEN AUTO==1', ...lines, '#ENDCONDITIONAL'].join('\n')),
+      [],
+      { conditionalBranches: true },
+    ).bms.conditionalBlocks!.map(({ measure }) => measure);
+  const thirds = '#00211:010101';
+  expect(measures('2.666667', thirds)).toEqual([2 + 2 / 3]);
+  expect(measures('2.857143', '#00211:00000000000001')).toEqual([2 + 6 / 7]);
+  // Already ahead of the objects, or too far past them to mean them.
+  expect(measures('2.333333', thirds)).toEqual([2.333333]);
+  expect(measures('2.66667', thirds)).toEqual([2.66667]);
+  expect(measures('2.5', thirds)).toEqual([2.5]);
+  // A nested block and the block around it move together.
+  expect(
+    measures('2.666667', '#CONDITIONAL 2.666667', '#DEFAULT', thirds, '#ENDCONDITIONAL', '#DEFAULT', '#00311:01'),
+  ).toEqual([2 + 2 / 3, 2 + 2 / 3]);
+});
+
+test('keeps conditional measure lengths separate in Be-Music JSON', () => {
+  const source = parseBMS(
+    ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00102:0.5', '#DEFAULT', '#00102:2', '#ENDCONDITIONAL'].join('\n'),
+  );
+  const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
+  expect(all.measures).toEqual([]);
+  expect(all.bms.conditionalBlocks?.[0]?.measureLengths).toEqual([
+    { index: 1, branch: 0, length: 0.5 },
+    { index: 1, branch: 1, length: 2 },
+  ]);
+  expect(parseChart(JSON.stringify(all), 'json').bms.conditionalBlocks).toEqual(all.bms.conditionalBlocks);
+  expect(resolveBMSControlFlowWithDraws(source, []).measures).toEqual([{ index: 1, length: 2 }]);
+});
+
+test('a branch keeps the length of a measure that begins before its block', async () => {
+  const { computeChartFingerprint, computePlayFingerprint } = await import('@be-music/chart-model');
+  const lines = (length: string) => [
+    '#00302:0.5',
+    '#CONDITIONAL 2.5',
+    '#WHEN AUTO==1',
+    '#00102:4',
+    '#DEFAULT',
+    ...(length ? [`#00102:${length}`, `#00202:${length}`] : []),
+    '#00302:2',
+    '#CONDITIONAL 1',
+    '#DEFAULT',
+    // The nested block is evaluated with the block around it, at measure 2.5.
+    ...(length ? [`#00202:${length}`] : []),
+    '#00402:3',
+    '#ENDCONDITIONAL',
+    '#ENDCONDITIONAL',
+    '#00111:01',
+    '#00411:01',
+  ];
+  const source = parseBMS(lines('0.25').join('\n'));
+  const lengths = [
+    { index: 3, length: 2 },
+    { index: 4, length: 3 },
+  ];
+  const byDefault = resolveBMSControlFlowWithDraws(source, []);
+  expect(byDefault.measures).toEqual(lengths);
+  expect(resolveUndrawnControlFlow(source).measures).toEqual(lengths);
+  const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
+  expect(all.bms.conditionalBlocks?.map((block) => block.measureLengths)).toEqual([
+    [{ branch: 1, index: 3, length: 2 }],
+    [{ branch: 0, index: 4, length: 3 }],
+  ]);
+  // The chart is the one without the ignored lines, to both fingerprints.
+  const options = { chartPath: undefined };
+  const expected = computeChartFingerprint(parseBMS(lines('').join('\n')), options);
+  expect(computeChartFingerprint(source, options)).toEqual(expected);
+  expect(computePlayFingerprint(byDefault, options)).toEqual(expected);
+});
+
+test('binds reversal times to each path, preserves the table through JSON and omits incomplete tables', async () => {
+  const { conditionalReversalPaths, readConditionalReversalPaths, computeChartFingerprint, computePlayFingerprint } =
+    await import('@be-music/chart-model');
+  const block = ['#CONDITIONAL 1', '#WHEN AUTO==1', '#00103:78', '#00208:01', '#DEFAULT', '#ENDCONDITIONAL'].join('\n');
+  const source = parseBMS('#BPM 240\n#BPM01 -120\n' + block);
+  const chart = resolveBMSControlFlowWithDraws(source, []);
+  const paths = conditionalReversalPaths(source);
+  expect(paths?.map((row) => row.reversalTimeUs)).toEqual([3000000, null]);
+  expect(readConditionalReversalPaths(paths)).toEqual(paths);
+  expect(readConditionalReversalPaths([{ blocks: [], reversalTimeUs: 0 }])).toBeUndefined();
+  expect(
+    readConditionalReversalPaths([{ blocks: [{ branch: 0, defaultBranch: 1, timeUs: -1 }], reversalTimeUs: 90 }]),
+  ).toBeUndefined();
+  const json = parseChart(JSON.stringify(chart), 'json');
+  expect(json.bms.conditionalReversals).toEqual(paths);
+  const options = { chartPath: 'chart.bmc' };
+  expect(computePlayFingerprint(json, options)).toEqual(computeChartFingerprint(source, options));
+  expect(
+    conditionalReversalPaths(parseBMS('#BPM 240\n#BPM01 -120\n' + Array(9).fill(block).join('\n'))),
+  ).toBeUndefined();
+});
+
+test('a reversal path closes a nested block at the time its parent left it', async () => {
+  const { conditionalReversalPaths } = await import('@be-music/chart-model');
+  const source = parseBMS(
+    [
+      '#BPM 240',
+      '#BPM01 -120',
+      '#CONDITIONAL 1',
+      '#WHEN AUTO==1',
+      '#00208:01',
+      '#DEFAULT',
+      '#CONDITIONAL 3',
+      '#WHEN MISS>0',
+      '#00311:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#ENDCONDITIONAL',
+    ].join('\n'),
+  );
+  const row = (choice: number, nested: number, timeUs: number, reversalTimeUs: number | null) => ({
+    blocks: [
+      { branch: choice, defaultBranch: 1, timeUs: 1000000 },
+      { branch: nested, defaultBranch: 1, timeUs },
+    ],
+    reversalTimeUs,
+  });
+  expect(conditionalReversalPaths(source)).toEqual([
+    row(0, 2, 1000000, 2000000),
+    row(1, 0, 3000000, null),
+    row(1, 1, 3000000, null),
+  ]);
+});
+
+test('a reversal path follows a negative BPM placed ahead of its block only where #DEFAULT has it', async () => {
+  const { conditionalReversalPaths } = await import('@be-music/chart-model');
+  const reversals = (when: string, fallback: string) =>
+    conditionalReversalPaths(
+      parseBMS(
+        [
+          '#BPM 240',
+          '#BPM01 -120',
+          '#CONDITIONAL 3',
+          '#WHEN AUTO==1',
+          when,
+          '#DEFAULT',
+          fallback,
+          '#ENDCONDITIONAL',
+        ].join('\n'),
+      ),
+    )?.map((row) => row.reversalTimeUs);
+  expect(reversals('#00208:01', '#00411:01')).toBeUndefined();
+  expect(reversals('#00411:01', '#00208:01')).toEqual([2000000, 2000000]);
 });
 
 describe('resolveUndrawnControlFlow', () => {

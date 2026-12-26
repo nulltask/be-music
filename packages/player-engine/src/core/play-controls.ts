@@ -9,6 +9,7 @@ import {
 } from './playback-support.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
 import type { PlayerInterruptReason } from './engine-types.ts';
+import { resolvePracticeStart } from './play-seek.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
 
@@ -66,8 +67,8 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
   // A pause sent during the lead-in holds the chart at its start.
   let pauseAtStart = false;
   // The seek waiting for the next tick: the play's start first, when its judge can start partway.
-  let pendingSeek: number | undefined =
-    judge.seek !== undefined && session.startAtSeconds > 0 ? session.startAtSeconds : undefined;
+  let pendingSeek: number | 'start' | undefined =
+    judge.seek !== undefined && session.startAtSeconds > 0 ? 'start' : undefined;
   let pendingAutoPlay: boolean | undefined;
   const togglePause = (): void => {
     if (session.clock === undefined) {
@@ -184,7 +185,7 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
     takeSeek: () => {
       const seconds = pendingSeek;
       pendingSeek = undefined;
-      return seconds;
+      return seconds === 'start' ? resolvePracticeStart(session, 'play') : seconds;
     },
     takeAutoPlay: () => {
       const enabled = pendingAutoPlay;

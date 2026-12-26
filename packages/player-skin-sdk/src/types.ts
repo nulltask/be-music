@@ -224,9 +224,10 @@ export type BeMusicImage = CanvasImageSource;
 /**
  * Visual class of a lane, resolved from its channel — skins pick colours per class. `'wheel-up'` / `'wheel-down'` are
  * the 24 / 48 KEY modes' wheel lanes, on the outer edge of each side where the That-Which-Must-Not-Be-Named modes keep their scratch: draw them
- * apart from the keys (like a scratch) and show which way each one turns.
+ * apart from the keys (like a scratch) and show which way each one turns. `'pedal'` is the foot pedal of a nanasi pedal
+ * chart, on the other side of the keys from the scratch: give it a colour of its own and draw no key or disc under it.
  */
-export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down';
+export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down' | 'pedal';
 
 /** The colour of a 9 KEY button. */
 export type BeMusicButtonColor = 'white' | 'yellow' | 'green' | 'blue' | 'red';
@@ -446,6 +447,11 @@ export interface BeMusicGameplayRuntime {
   /** Playable notes in the chart (0 while unknown). */
   totalNotes?: number;
   /**
+   * Whether the play is a full combo so far, where the counts against {@link totalNotes} cannot tell: on a chart with
+   * `#CONDITIONAL` blocks, the branch taken may hold more or fewer notes. Absent otherwise.
+   */
+  fullCombo?: boolean;
+  /**
    * Milliseconds since the chart's first beat: negative during the intro count-in, `undefined` before the play has
    * been scheduled. Lets chrome stage entrance cut-ins against the real start.
    */
@@ -587,10 +593,12 @@ export interface BeMusicJudgeWindows {
 export interface BeMusicLaneFrame {
   channel: string;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   top: number;
-  /** Judgement line y — notes land with their bottom edge here. */
+  /** Judgement line y — notes land with their bottom edge here, 9 KEY notes with their middle. */
   bottom: number;
   /** Key-beam intensity in [0, 1]: 1 while held, decaying after release. */
   beam: number;
@@ -701,8 +709,8 @@ export interface BeMusicLongNote {
   backSpinScratch?: boolean;
   /**
    * True when the tail is judged on the release: a charge note (`'cn'` / `'hcn'`) to let go of at its end. Not set on a
-   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins stand a
-   * solid triangle on its tail cap (`releaseTriangle`).
+   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins point a
+   * solid triangle at its tail cap (`releaseTriangle`).
    */
   releaseTail?: boolean;
   /**
@@ -724,8 +732,9 @@ export type BeMusicLongNoteMode = 'ln' | 'cn' | 'hcn';
 
 /**
  * A FREE ZONE as drawn this frame: the stretch of a scratch lane, from `bottom` (its start, held on the line once passed)
- * up to `top` (its end), that is judged as one note. It is not a note to hit: the scratch notes inside it are, and are
- * in {@link BeMusicGameplayFrame.notes}. Draw it under them; the built-in skins draw a band (`FREE_ZONE_LOOK`).
+ * up to `top` (its end). It is not a note to hit, whether nobody judges it (`17` / `27`) or it is judged as one note
+ * (KaleidBeat's `SF`-`SI`): the scratch notes inside it are, and are in {@link BeMusicGameplayFrame.notes}. Draw it
+ * under them; the built-in skins draw a band (`FREE_ZONE_LOOK`).
  */
 export interface BeMusicFreeZone {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */

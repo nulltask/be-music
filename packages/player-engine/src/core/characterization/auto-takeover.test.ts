@@ -1,4 +1,6 @@
+import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
+import { resolvePlayChart } from '../play-chart.ts';
 import { basicChart, longNoteChart } from './charts.ts';
 import { command, observePlay, tap } from './harness.ts';
 
@@ -160,5 +162,68 @@ describe('AUTO takeover of a manual play', () => {
     expect(takeover.judges).toEqual(auto.judges);
     expect(takeover.audio).toEqual(auto.audio);
     expect(takeover.summary!.exScore).toBe(auto.summary!.exScore);
+  });
+});
+
+/**
+ * A `#CONDITIONAL` block at 3 s whose branch the player's judgments pick: AUTO goes on with it. Each branch has a tap at
+ * 3 s, a long note from 3.25 s to 3.5 s with an end sound and, at 4 s, a FREE ZONE of one beat with a scratch note on
+ * its start: the `#WHEN` branch's on key 3 with the sound `02`, the `#DEFAULT` branch's on key 1 with `03`.
+ */
+describe('AUTO takeover on a chart with #CONDITIONAL', () => {
+  const branch = (key: string, sound: string): string[] => [
+    `#003${key}:${sound}${sound}ZZ00`,
+    `#003${key}:0000${sound}00`,
+    '#004SF:01',
+    `#00416:${sound}`,
+  ];
+  const { chart, randomDraws, conditionalChart } = resolvePlayChart(
+    parseChart(
+      [
+        '#BPM 240',
+        '#RANK 3',
+        '#TOTAL 300',
+        '#CNOBJ ZZ',
+        '#WAV01 a.wav',
+        '#WAV02 when.wav',
+        '#WAV03 default.wav',
+        '#00111:01',
+        '#CONDITIONAL 3',
+        '#WHEN MISS>0',
+        ...branch('13', '02'),
+        '#DEFAULT',
+        ...branch('11', '03'),
+        '#ENDCONDITIONAL',
+        '#00611:01',
+      ].join('\n'),
+      'bms',
+    ),
+    { conditionalBranches: true },
+  );
+
+  describe.each([
+    ['#DEFAULT, for a player who hit the first note', tap(1000, '11'), '03'],
+    ['the #WHEN branch, for a player who missed it', [], '02'],
+  ] as const)('on %s', (_branch, script, sound) => {
+    // The branch's sounds still to come before the block is taken, once it is, just past its tap and just past the note
+    // in its FREE ZONE.
+    test.each([
+      [2200, 4],
+      [2700, 4],
+      [3050, 4],
+      [4050, 1],
+    ])('AUTO sounds only its notes from %d ms on', async (atMs, branchSounds) => {
+      const play = await observePlay({
+        driver: 'manual',
+        chart,
+        options: { judgeRuleset: 'lr2', endOnFailure: false, randomDraws, conditionalChart },
+        script: [...script, command(atMs, { kind: 'auto-play', enabled: true })],
+      });
+      const sounds = play.audio.flatMap((entry) => {
+        const [queuedMs, name, event] = entry.split(' ');
+        return name!.startsWith('trigger') && Number(queuedMs) >= atMs ? [event!.slice(3, 5)] : [];
+      });
+      expect(sounds).toEqual([...Array.from({ length: branchSounds }, () => sound), '01']);
+    });
   });
 });

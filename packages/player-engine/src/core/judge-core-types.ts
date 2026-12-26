@@ -33,9 +33,9 @@ export interface JudgeCoreConfig {
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
-  dummyNotes?: readonly TimedPlayableNote[];
+  dummyNotes?: TimedPlayableNote[] | undefined;
   /** Notes whose keysound a note-less press plays (LR2 lane-sound hold). */
-  laneSoundNotes: readonly TimedPlayableNote[];
+  laneSoundNotes: TimedPlayableNote[];
   /** Scratch lanes (`16` / `26` and their mapped equivalents) — they read the scratch window tables. */
   scratchChannels: ReadonlySet<string>;
   /** AUTO SCRATCH: the core plays the scratch lanes itself and ignores input on them. */
@@ -81,7 +81,10 @@ export interface JudgeCoreConfig {
    * it on, nothing is scored (see `isJudgingClosed`).
    */
   endOnFailure: boolean;
-  /** Practice starts here: earlier note heads (including their tails) are consumed without scoring. */
+  /**
+   * Practice starts here: earlier note heads (including their tails) are consumed without scoring, those of the branches
+   * the `#CONDITIONAL` blocks passed take included.
+   */
   practiceFromSeconds?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
   conditional?: ConditionalPlay;
@@ -173,12 +176,20 @@ export interface JudgeCoreState {
   readonly laneHolds: Map<string, LaneHoldHistory>;
   /** ANY KEY: the lane each pressed key was routed to (empty without {@link JudgeCoreConfig.anyKey}). */
   readonly anyKeyRoutes: AnyKeyRoutes;
-  /** The latest instant (true clock, seconds) the timed judgments were advanced to — an ESC abort stops there. */
+  /**
+   * The instant (true clock, seconds) the judge stands at — an ESC abort stops there. A key event delivered late moves
+   * it back to the event, since nothing was settled in between ({@link settledThroughSeconds}).
+   */
   advancedThroughSeconds: number;
+  /**
+   * The first microsecond (in seconds) after the last timed judgment a live play settled, the earliest instant its next
+   * key event is judged and recorded at (`resolveInputSeconds`). A replay never applies an event late and leaves it.
+   */
+  settledThroughSeconds: number;
   readonly pendingAutoScratchLongNotes: PendingAutoLongNoteState[];
-  readonly autoScratchNotes: readonly TimedPlayableNote[];
+  readonly autoScratchNotes: TimedPlayableNote[];
   /** Per-lane sorted note times — the reference notes a phantom press is measured against for an empty POOR. */
-  readonly scorableNoteSecondsByChannel: ReadonlyMap<string, number[]>;
+  scorableNoteSecondsByChannel: ReadonlyMap<string, readonly number[]>;
   autoScratchCursor: number;
   scorableMissCursor: number;
   landmineExpireCursor: number;
@@ -203,6 +214,28 @@ export interface JudgeCoreState {
   judgedZoneCursor: number;
   /** `#CONDITIONAL` blocks before this index are evaluated (`judge-core-conditional.ts`). */
   conditionalCursor: number;
+  /** The inputs waiting for the next `#CONDITIONAL` block, in the order they happened (`waitForBlock`). */
+  waitingInputs: WaitingLaneInput[];
+  /** An input that waited is being judged: it counts though the gauge has emptied since it was made. */
+  judgesWaitingInput: boolean;
+}
+
+/**
+ * A press that may be early for a note a `#CONDITIONAL` block has yet to bring into play, or a later input on its
+ * lanes. Everything but its judgment (the record, the mines, the lane cues) happened with the input. The judgments of
+ * other lanes in the meantime come first.
+ */
+export interface WaitingLaneInput {
+  /** The lanes whose later inputs wait behind it. Under ANY KEY, the keys' own lanes. */
+  readonly channels: ReadonlySet<string>;
+  /** ANY KEY: the keys of a press the block has yet to route, or of their release (`anyKeyRouteKeys`). */
+  readonly keys?: readonly string[];
+  /** ANY KEY: the note the press sounded for, which a later press leaves to it. */
+  readonly claims?: TimedPlayableNote;
+  /** Judges the input at its own instant. Called once the block has picked its branch. */
+  readonly judge: (emit: JudgeCoreEffectSink) => void;
+  /** The input came after judging had stopped (`isJudgingClosed`), so it counts for nothing. */
+  readonly closed?: true;
 }
 
 /** A judged FREE ZONE during a play: what the player did in it so far. */
@@ -210,12 +243,12 @@ export interface JudgedZoneState {
   /** The note the zone is judged as (`TimedPlayableNote.zone`): on the scratch lane, at the zone's end. */
   readonly note: TimedPlayableNote;
   readonly inner: readonly TimedPlayableNote[];
-  readonly startUs: number;
-  readonly endUs: number;
+  startUs: number;
+  endUs: number;
   /** The last microsecond a press still falls in the zone. */
-  readonly closeUs: number;
+  closeUs: number;
   /** The miss deadline of each inner note. */
-  readonly innerDeadlinesUs: readonly number[];
+  innerDeadlinesUs: readonly number[];
   /** {@link innerDeadlinesUs}, `-Infinity` for a note that was hit. */
   readonly pendingInnerDeadlinesUs: number[];
   /** A press fell in the zone or hit one of its inner notes. */
@@ -259,8 +292,8 @@ export type JudgeCoreInput =
       source?: InputSource;
     }
   /**
-   * Keys came up. `recordSec` is the instant the replay records for the release. `inferred`: the driver inferred it
-   * from input without releases (the replay marks it), so no lane cue shows it.
+   * Keys came up at `nowSec`, where the release is judged and recorded. `inferred`: the driver inferred it from input
+   * without releases (the replay marks it), so no lane cue shows it.
    */
   | {
       kind: 'release';
@@ -268,13 +301,14 @@ export type JudgeCoreInput =
       tokens: readonly string[];
       nowSec: number;
       nowMs: number;
-      recordSec: number;
       inferred?: boolean;
       /** The physical input that came up (see `press`). */
       source?: InputSource;
       /** The physical input, only recorded (`ReplayInputEvent.code`). */
       code?: string;
     }
+  /** The play is aborted (ESC): the inputs still waiting for a `#CONDITIONAL` block are judged on the notes in play. */
+  | { kind: 'abort' }
   /**
    * The play ended: anything still unjudged is charged as POOR at `totalSeconds` — except, past an LR2 negative-BPM
    * reversal, the notes the frozen pump never reached, which empty the gauge instead.
@@ -305,7 +339,11 @@ export type JudgeCoreEffect =
       spin?: ScratchSpin;
       /** The physical input (`ReplayInputEvent.code`). */
       code?: string;
+      /** A press shortly before a `#CONDITIONAL` block (`ReplayInputEvent.undecided`), in chart seconds. */
+      undecided?: { noteSeconds?: number };
     }
+  /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
+  | { kind: 'record-wait' }
   /** Count an empty POOR in the replay's native result. */
   | { kind: 'record-empty-poor' }
   /** An input is about to be judged at `seconds` (replay): flush time-scheduled trace output up to it first. */
@@ -359,6 +397,12 @@ export type JudgeCoreEffect =
        * up the notes a stopped play left. Absent for a POOR on a note.
        */
       poor?: 'empty' | 'remaining';
+      /**
+       * How late (ms, < 0 early) the press of an empty POOR is for the nearest note in reach. Apart from
+       * `signedDeltaMs`, because the press judges no note: neither the FAST / SLOW counts nor the automatic judge timing
+       * take it.
+       */
+      emptyPoorDeltaMs?: number;
     }
   /** A no-TUI trace line. */
   | { kind: 'trace'; name: string; seconds: number; fields: readonly JudgeTraceField[] }

@@ -17,9 +17,17 @@ export function chartOwnLongNoteMode(json: BeMusicJSON): number | undefined {
 }
 
 /**
+ * Whether `ref` is a gauge image that shows the gauge run on, by its class: `gauge1p` (40) and `gauge2p` (41) during a
+ * play (`sides` 2), `gauge1p` alone on a result, where the other one shows the option.
+ */
+export function isGaugeRef(ref: number, sides: 1 | 2): boolean {
+  return ref === 40 || (sides === 2 && ref === 41);
+}
+
+/**
  * The image index of an option image on beatoraja's decide, play and result screens: the LNMODE image shows the
- * chart's own mode on the play and result screens (`chart`), else the player's LN MODE, and the option buttons' labels
- * read the play options. `undefined` for a ref that is no option image.
+ * chart's own mode (`chart`), else the player's LN MODE, and the option buttons' labels read the play options.
+ * `undefined` for a ref that is no option image.
  */
 export function resolveBeatorajaOptionRef(
   ref: number,
@@ -37,6 +45,7 @@ export function resolveBeatorajaOptionRef(
       ...(playOptions.hsFix !== undefined ? { hsFix: playOptions.hsFix } : {}),
       ...(input.lamp !== undefined ? { lamp: input.lamp } : {}),
       ...(input.lampOp !== undefined ? { lampOp: input.lampOp } : {}),
+      ...(input.previousLamp !== undefined ? { previousLamp: input.previousLamp } : {}),
     }) ?? resolveBeatorajaPlayOptionIndex(ref, playOptions)
   );
 }

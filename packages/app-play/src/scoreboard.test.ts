@@ -432,6 +432,22 @@ describe('course submissions', () => {
     expect(prepareCourseScoreboardSubmission(unranked, stageCharts).ok).toBe(true);
   });
 
+  test.each([
+    ['songs/FP/song.bms', { pedal: true }],
+    ['songs/song.pms', { pms: true }],
+    ['songs/FP/song.pms', { pms: true }],
+    ['songs/song.bms', {}],
+  ])('tells the server what the path of an unreached chart says about its lanes, not the path: %s', (path, flags) => {
+    const chart = parseBMS(['#BPM 150', '#00111:0101', '#00117:0101'].join('\n'));
+    const unreached = { chart, chartPath: path };
+    const log = courseLog();
+    const entry = log.stages[1]!;
+    if (!entry.played) entry.chartFingerprint = courseStageChartFingerprint(unreached)!;
+    const prepared = prepareCourseScoreboardSubmission(log, [stageCharts[0]!, unreached]);
+    expect(prepared).toMatchObject({ ok: true, submission: { stageCharts: [{ stage: 1, chart, ...flags }] } });
+    expect(JSON.stringify((prepared as { submission: unknown }).submission)).not.toContain(path);
+  });
+
   test('submitCourseToScoreboard resends with every stage’s chart document when asked', async () => {
     const prepared = prepareCourseScoreboardSubmission(courseLog(), stageCharts) as {
       ok: true;
@@ -592,5 +608,19 @@ describe('describeScoreboardResult board', () => {
     expect(describeScoreboardResult({ status: 'failed', httpStatus: 500, error: 'x' }, 'lr2', 'main')).toBe(
       'Scoreboard: not submitted (x)',
     );
+  });
+});
+
+test('Scoreboard preparation keeps pedal and FREE ZONE scores separate for the same bytes', () => {
+  const source = parseBMS('#BPM 120\n#00111:01\n#00217:01');
+  const path = 'FP/song.bmc';
+  const replay = recordedReplay({ randomDraws: [] });
+  replay.chart.laneMode = 'FOOTPEDAL';
+  replay.chart.chartFingerprint = computeChartFingerprint(source, { chartPath: path });
+  replay.chart.playFingerprint = computePlayFingerprint(source, { chartPath: path });
+  expect(prepareScoreboardSubmission(replay, source, path).ok).toBe(true);
+  expect(prepareScoreboardSubmission(replay, source, 'normal/song.bmc')).toEqual({
+    ok: false,
+    reason: 'fingerprint-mismatch',
   });
 });

@@ -155,9 +155,9 @@ describe('test/fixtures corpus', () => {
     expect(json.bms.changeOption['01']).toBe('MIRROR');
     const cueChannels = json.events.filter((event) => event.channel === 'A0' || event.channel === 'A6');
     expect(cueChannels.map((event) => event.value).sort()).toEqual(['01', '01', '02', '02']);
-    // A0 is excluded from the audio path; A6 is not, because its runtime reflection is still unimplemented and it
-    // therefore falls through to the default "an object with a value is a keysound" rule.
+    // Rank and option cues never trigger the WAV slot with the same ID.
     expect(isSampleTriggerChannel('A0')).toBe(false);
+    expect(isSampleTriggerChannel('A6')).toBe(false);
 
     expect(json.bms.stp).toEqual(['001.500', '002.250']);
   });
@@ -546,15 +546,15 @@ describe('test/fixtures corpus', () => {
   describe('coat-check/coat-check-*.bmd', () => {
     const parse = (mix = 'hyper') => parseChartFile(resolve(fixture('coat-check'), `coat-check-${mix}.bmd`));
 
-    test('is one song in four difficulties, each harder than the one before', async () => {
-      const charts = await Promise.all(['beginner', 'normal', 'hyper', 'another'].map(parse));
-      expect(charts.map((json) => json.metadata.difficulty)).toEqual([1, 2, 3, 4]);
+    test('is one song in five difficulties, each harder than the one before', async () => {
+      const charts = await Promise.all(['beginner', 'normal', 'hyper', 'another', 'insane'].map(parse));
+      expect(charts.map((json) => json.metadata.difficulty)).toEqual([1, 2, 3, 4, 5]);
       expect(new Set(charts.map((json) => json.metadata.title))).toEqual(new Set(['Coat Check']));
-      expect(new Set(charts.map((json) => json.metadata.subtitle)).size).toBe(4);
+      expect(new Set(charts.map((json) => json.metadata.subtitle)).size).toBe(5);
 
       const notes = charts.map((json) => resolveChart(resolveBMSControlFlow(json, { random: () => 0 })).notes);
       const levels = charts.map((json) => Number(json.metadata.playLevel));
-      for (const harder of [1, 2, 3]) {
+      for (const harder of [1, 2, 3, 4]) {
         expect(levels[harder]).toBeGreaterThan(levels[harder - 1]!);
         expect(notes[harder]!.length).toBeGreaterThan(notes[harder - 1]!.length);
       }
@@ -567,6 +567,22 @@ describe('test/fixtures corpus', () => {
       expect(mostAtOnce.slice(0, 2)).toEqual([1, 2]);
       // BEGINNER stays on the eighths, which the swing leaves alone.
       expect(notes[0]!.every(({ beat }) => Number.isInteger(beat * 2))).toBe(true);
+    });
+
+    test('insane runs in sixteenths, but never asks one key for two of them in a row', async () => {
+      const { notes } = resolveChart(resolveBMSControlFlow(await parse('insane'), { random: () => 0 }));
+      const times = [...new Set(notes.map(({ seconds }) => seconds))].sort((a, b) => a - b);
+      const sixteenths = times.filter((seconds, index) => index > 0 && seconds - times[index - 1]! < 0.15);
+      expect(sixteenths.length).toBeGreaterThan(times.length / 2);
+
+      for (const channel of new Set(notes.map((note) => note.channel))) {
+        const lane = notes.filter((note) => note.channel === channel).sort((a, b) => a.seconds - b.seconds);
+        const gaps = lane
+          .slice(1)
+          .map((note, index) => note.seconds - (lane[index]!.endSeconds ?? lane[index]!.seconds));
+        // A sixteenth lasts 0.123 seconds at BPM 122.
+        expect(Math.min(...gaps)).toBeGreaterThan(0.15);
+      }
     });
 
     test('plays sound files and synthesizer definitions side by side', async () => {
@@ -633,7 +649,7 @@ describe('test/fixtures corpus', () => {
       expect(levels).toEqual([...levels].sort((a, b) => b - a));
     });
 
-    const branched = ['hyper', 'another'];
+    const branched = ['hyper', 'another', 'insane'];
     test.each(branched)('%s sounds the same in every branch of its last chorus, with other keys', async (mix) => {
       const all = resolveBMSControlFlowWithDraws(await parse(mix), [], { conditionalBranches: true });
       expect(all.bms.conditionalBlocks).toHaveLength(1);

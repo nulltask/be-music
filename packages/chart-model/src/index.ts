@@ -1,4 +1,10 @@
-export { MAX_GENERIC_BMSON_KEYS, resolveGenericBmsonKeyCount, type GenericBmsonPlayVariant } from './generic-bmson.ts';
+export { readConditionalReversalPaths, conditionalReversalPaths } from './conditional-reversals.ts';
+export {
+  MAX_COMPACT_GENERIC_KEYS,
+  MAX_GENERIC_BMSON_KEYS,
+  resolveGenericBmsonKeyCount,
+  type GenericBmsonPlayVariant,
+} from './generic-bmson.ts';
 
 export {
   BMSON_MODE_HINT_LAYOUTS,
@@ -46,6 +52,7 @@ export {
   type ConditionalPlayState,
   type ConditionalVariable,
 } from './conditional.ts';
+export { settleConditionalTiming } from './conditional-timing.ts';
 
 export {
   createTimingBuildContext,
@@ -108,6 +115,8 @@ export {
 
 export {
   countScoredNotes,
+  detectFootPedal,
+  hasFootPedalPath,
   resolveChart,
   type ResolveChartOptions,
   type ScoredNoteCount,
@@ -118,12 +127,10 @@ export {
 } from './resolved-chart.ts';
 
 export {
-  FREE_ZONE_MERGE_SLACK_BEATS,
   isFreeZoneChannel,
   isCountedNote,
   isHeldLongNote,
   isInvisibleNoteChannel,
-  type JudgedZoneRule,
   type ResolvedChainSound,
   type ResolvedNote,
   type ResolvedNoteKind,

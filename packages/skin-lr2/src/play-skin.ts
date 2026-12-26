@@ -1,4 +1,4 @@
-import { type ChartPlayVariant, resolveChartPlayVariant } from '@be-music/chart-model';
+import { detectFootPedal, type ChartPlayVariant, resolveChartPlayVariant } from '@be-music/chart-model';
 import { isSPToDPBattleMode, resolveEffectiveBattleMode, type BattleMode } from '@be-music/player-engine/lanes';
 import { normalizePath } from '@be-music/shared-utils/core';
 import { extractDxaArchivesAsFlatFiles } from './dxa.ts';
@@ -231,15 +231,17 @@ export async function loadLR2ThemeSkinsFromFiles(
   );
   // A BATTLE play skin only from a theme that declares one: the loader would otherwise borrow an SP skin for it. A 5KEY
   // BATTLE takes the 7KEY one when the theme has no 5KEY one.
-  const declaredBattleVariants = new Set<LR2PlayVariant>();
+  const optionalVariants: LR2PlayVariant[] = [...LR2_BATTLE_PLAY_VARIANTS, 'fp'];
+  const declaredVariants = new Set<LR2PlayVariant>();
   for (const [path, entry] of sharedFiles) {
     if (!path.toLowerCase().endsWith('.lr2skin')) continue;
     const declared = informationTypeToPlayVariant(peekLR2SkinInformationType(asLoadedBytes(entry)) ?? -1);
-    if (declared === '7-battle') declaredBattleVariants.add('7-battle').add('5-battle');
-    if (declared === '5-battle') declaredBattleVariants.add('5-battle');
+    if (declared === '7-battle') declaredVariants.add('7-battle').add('5-battle');
+    if (declared === 'fp') declaredVariants.add('fp');
+    if (declared === '5-battle') declaredVariants.add('5-battle');
   }
-  const battlePlaySkins = LR2_BATTLE_PLAY_VARIANTS.map((playVariant) =>
-    declaredBattleVariants.has(playVariant)
+  const optionalSkins = optionalVariants.map((playVariant) =>
+    declaredVariants.has(playVariant)
       ? loadLR2SkinFromSourceFiles(sharedFiles, { kind: 'play', playVariant, resources: beforePlay })
       : undefined,
   );
@@ -312,8 +314,8 @@ export async function loadLR2ThemeSkinsFromFiles(
       playSkins[variant] = skin;
     }
   });
-  LR2_BATTLE_PLAY_VARIANTS.forEach((variant, index) => {
-    const skin = battlePlaySkins[index];
+  optionalVariants.forEach((variant, index) => {
+    const skin = optionalSkins[index];
     if (skin) playSkins[variant] = skin;
   });
   return {
@@ -597,6 +599,9 @@ export function pickLR2PlaySkinVariant(
           ),
         }
       : battle;
+  if ((effective?.battleMode ?? 'OFF') === 'OFF' && detectFootPedal(chartEntry.chart, target, chartEntry.chartPath)) {
+    return (['fp', '9', '14', '10'] as const).find((key) => playSkins[key] !== undefined);
+  }
   return playSkinOrder(target, effective).find((variant) => playSkins[variant] !== undefined);
 }
 

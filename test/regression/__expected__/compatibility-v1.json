@@ -1,0 +1,463 @@
+[
+  {
+    "kind": "layout",
+    "timeUs": 0,
+    "data": {
+      "mode": "5 KEY SP",
+      "randomDraws": [
+        {
+          "command": "RANDOM",
+          "range": 2,
+          "value": 1
+        }
+      ],
+      "judgeRuleset": "lr2"
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 1000000,
+    "data": {
+      "measure": 1,
+      "channel": "11",
+      "position": [
+        0,
+        1
+      ],
+      "value": "01",
+      "bmsLineOrder": 6
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 2000000,
+    "data": {
+      "measure": 2,
+      "channel": "01",
+      "position": [
+        0,
+        1
+      ],
+      "value": "03",
+      "conditional": {
+        "block": 0,
+        "branch": 0
+      }
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 2000000,
+    "data": {
+      "measure": 2,
+      "channel": "12",
+      "position": [
+        0,
+        1
+      ],
+      "value": "01",
+      "bmsLineOrder": 20,
+      "conditional": {
+        "block": 0,
+        "branch": 1
+      }
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 2000000,
+    "data": {
+      "measure": 2,
+      "channel": "12",
+      "position": [
+        0,
+        1
+      ],
+      "value": "02",
+      "bmsLineOrder": 15,
+      "conditional": {
+        "block": 0,
+        "branch": 0
+      }
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 2000000,
+    "data": {
+      "measure": 2,
+      "channel": "A6",
+      "position": [
+        0,
+        1
+      ],
+      "value": "01",
+      "conditional": {
+        "block": 0,
+        "branch": 0
+      }
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 2000000,
+    "data": {
+      "measure": 2,
+      "channel": "A6",
+      "position": [
+        0,
+        1
+      ],
+      "value": "02",
+      "conditional": {
+        "block": 0,
+        "branch": 0
+      }
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 3000000,
+    "data": {
+      "measure": 3,
+      "channel": "11",
+      "position": [
+        0,
+        1
+      ],
+      "value": "01"
+    }
+  },
+  {
+    "kind": "object",
+    "timeUs": 3000000,
+    "data": {
+      "measure": 3,
+      "channel": "A6",
+      "position": [
+        0,
+        1
+      ],
+      "value": "02"
+    }
+  },
+  {
+    "kind": "note",
+    "timeUs": 1000000,
+    "data": {
+      "id": 0,
+      "channel": "11",
+      "type": "normal",
+      "timeUs": 1000000
+    }
+  },
+  {
+    "kind": "note",
+    "timeUs": 2000000,
+    "data": {
+      "id": 1,
+      "channel": "12",
+      "type": "normal",
+      "timeUs": 2000000,
+      "conditional": {
+        "block": 0,
+        "branch": 1
+      }
+    }
+  },
+  {
+    "kind": "note",
+    "timeUs": 2000000,
+    "data": {
+      "id": 2,
+      "channel": "12",
+      "type": "normal",
+      "timeUs": 2000000,
+      "conditional": {
+        "block": 0,
+        "branch": 0
+      }
+    }
+  },
+  {
+    "kind": "note",
+    "timeUs": 3000000,
+    "data": {
+      "id": 3,
+      "channel": "11",
+      "type": "normal",
+      "timeUs": 3000000
+    }
+  },
+  {
+    "kind": "input",
+    "timeUs": 1000000,
+    "data": {
+      "seq": 0,
+      "timeUs": 1000000,
+      "action": "down",
+      "channels": [
+        "11"
+      ],
+      "source": 0,
+      "undecided": {
+        "noteTimeUs": 1000000
+      }
+    }
+  },
+  {
+    "kind": "input",
+    "timeUs": 1060000,
+    "data": {
+      "seq": 1,
+      "timeUs": 1060000,
+      "action": "up",
+      "channels": [
+        "11"
+      ],
+      "source": 0
+    }
+  },
+  {
+    "kind": "input",
+    "timeUs": 2000000,
+    "data": {
+      "seq": 2,
+      "timeUs": 2000000,
+      "action": "down",
+      "channels": [
+        "12"
+      ],
+      "source": 1
+    }
+  },
+  {
+    "kind": "input",
+    "timeUs": 2060000,
+    "data": {
+      "seq": 3,
+      "timeUs": 2060000,
+      "action": "up",
+      "channels": [
+        "12"
+      ],
+      "source": 1
+    }
+  },
+  {
+    "kind": "input",
+    "timeUs": 3000000,
+    "data": {
+      "seq": 4,
+      "timeUs": 3000000,
+      "action": "down",
+      "channels": [
+        "11"
+      ],
+      "source": 0
+    }
+  },
+  {
+    "kind": "input",
+    "timeUs": 3060000,
+    "data": {
+      "seq": 5,
+      "timeUs": 3060000,
+      "action": "up",
+      "channels": [
+        "11"
+      ],
+      "source": 0
+    }
+  },
+  {
+    "kind": "condition",
+    "timeUs": 2000000,
+    "data": {
+      "SCORE": 2,
+      "RATE": 33.33333333333333,
+      "COMBO": 1,
+      "MAXCOMBO": 1,
+      "PGREAT": 1,
+      "GREAT": 0,
+      "GOOD": 0,
+      "BAD": 0,
+      "POOR": 0,
+      "MISS": 0,
+      "GAUGE": 73.33333206176758,
+      "LAMP": 0,
+      "AUTO": 0
+    }
+  },
+  {
+    "kind": "choice",
+    "timeUs": 2000000,
+    "data": {
+      "timeUs": 2000000,
+      "defaultBranch": 1,
+      "branch": 0
+    }
+  },
+  {
+    "kind": "visual",
+    "timeUs": 2000000,
+    "data": {
+      "hidden": "STEALTH"
+    }
+  },
+  {
+    "kind": "visual",
+    "timeUs": 3000000,
+    "data": {}
+  },
+  {
+    "kind": "judgment",
+    "timeUs": 0,
+    "data": {
+      "judge": "READY",
+      "combo": 0
+    }
+  },
+  {
+    "kind": "gauge",
+    "timeUs": 0,
+    "data": {
+      "current": 20,
+      "max": 100,
+      "clearThreshold": 80,
+      "initial": 20,
+      "effectiveTotal": 160,
+      "cleared": false,
+      "type": "GROOVE",
+      "survival": false,
+      "failedMidPlay": false
+    }
+  },
+  {
+    "kind": "audio",
+    "timeUs": 1000000,
+    "data": "01"
+  },
+  {
+    "kind": "judgment",
+    "timeUs": 1000000,
+    "data": {
+      "judge": "PERFECT",
+      "combo": 1,
+      "channel": "11",
+      "deltaMs": 0
+    }
+  },
+  {
+    "kind": "gauge",
+    "timeUs": 1000000,
+    "data": {
+      "current": 73.33333206176758,
+      "max": 100,
+      "clearThreshold": 80,
+      "initial": 20,
+      "effectiveTotal": 160,
+      "cleared": false,
+      "type": "GROOVE",
+      "survival": false,
+      "failedMidPlay": false
+    }
+  },
+  {
+    "kind": "audio",
+    "timeUs": 2000000,
+    "data": "02"
+  },
+  {
+    "kind": "judgment",
+    "timeUs": 2000000,
+    "data": {
+      "judge": "PERFECT",
+      "combo": 2,
+      "channel": "12",
+      "deltaMs": 0
+    }
+  },
+  {
+    "kind": "gauge",
+    "timeUs": 2000000,
+    "data": {
+      "current": 100,
+      "max": 100,
+      "clearThreshold": 80,
+      "initial": 20,
+      "effectiveTotal": 160,
+      "cleared": true,
+      "type": "GROOVE",
+      "survival": false,
+      "failedMidPlay": false
+    }
+  },
+  {
+    "kind": "audio",
+    "timeUs": 2000000,
+    "data": "03"
+  },
+  {
+    "kind": "audio",
+    "timeUs": 3000000,
+    "data": "01"
+  },
+  {
+    "kind": "judgment",
+    "timeUs": 3000000,
+    "data": {
+      "judge": "PERFECT",
+      "combo": 3,
+      "channel": "11",
+      "deltaMs": 0
+    }
+  },
+  {
+    "kind": "gauge",
+    "timeUs": 3000000,
+    "data": {
+      "current": 100,
+      "max": 100,
+      "clearThreshold": 80,
+      "initial": 20,
+      "effectiveTotal": 160,
+      "cleared": true,
+      "type": "GROOVE",
+      "survival": false,
+      "failedMidPlay": false
+    }
+  },
+  {
+    "kind": "state",
+    "timeUs": 3000000,
+    "data": {
+      "total": 3,
+      "perfect": 3,
+      "fast": 0,
+      "slow": 0,
+      "great": 0,
+      "good": 0,
+      "bad": 0,
+      "poor": 0,
+      "emptyPoor": 0,
+      "exScore": 6,
+      "score": 200000,
+      "combo": 3,
+      "maxCombo": 3,
+      "gauge": {
+        "current": 100,
+        "max": 100,
+        "clearThreshold": 80,
+        "initial": 20,
+        "effectiveTotal": 160,
+        "cleared": true,
+        "type": "GROOVE",
+        "survival": false,
+        "failedMidPlay": false
+      },
+      "playedNoteCount": 3,
+      "fullCombo": true
+    }
+  }
+]

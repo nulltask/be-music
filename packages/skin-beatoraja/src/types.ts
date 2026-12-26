@@ -30,19 +30,21 @@ export const BEATORAJA_SKIN_TYPE = {
   PLAY_24KEYS: 16,
   PLAY_24KEYS_DOUBLE: 17,
   PLAY_24KEYS_BATTLE: 18,
+  PLAY_FOOTPEDAL: 19,
 } as const;
 
 export type BeatorajaSkinTypeName = keyof typeof BEATORAJA_SKIN_TYPE;
 export type BeatorajaSkinTypeCode = (typeof BEATORAJA_SKIN_TYPE)[BeatorajaSkinTypeName];
 
 /** Variants the play scene cares about. Mirrors LR2's `LR2PlayVariant` so call sites can switch on either skin format. */
-export const BEATORAJA_PLAY_VARIANTS = ['7', '5', '9', '10', '14', '24', '24d'] as const;
+export const BEATORAJA_PLAY_VARIANTS = ['7', '5', '9', '10', '14', '24', '24d', 'fp'] as const;
 export type BeatorajaPlayVariant = (typeof BEATORAJA_PLAY_VARIANTS)[number];
 
 const TYPE_TO_PLAY_VARIANT: ReadonlyMap<BeatorajaSkinTypeCode, BeatorajaPlayVariant> = new Map([
   [BEATORAJA_SKIN_TYPE.PLAY_7KEYS, '7'],
   [BEATORAJA_SKIN_TYPE.PLAY_5KEYS, '5'],
   [BEATORAJA_SKIN_TYPE.PLAY_9KEYS, '9'],
+  [BEATORAJA_SKIN_TYPE.PLAY_FOOTPEDAL, 'fp'],
   [BEATORAJA_SKIN_TYPE.PLAY_10KEYS, '10'],
   [BEATORAJA_SKIN_TYPE.PLAY_14KEYS, '14'],
   [BEATORAJA_SKIN_TYPE.PLAY_24KEYS, '24'],
@@ -142,10 +144,29 @@ export interface BeatorajaSkinCustomOffset {
   a: boolean;
 }
 
-export function normalizeBeatorajaSkinCustomOffsets(input: unknown): BeatorajaSkinCustomOffset[] | undefined {
-  if (!Array.isArray(input)) return undefined;
+/**
+ * The offsets every play skin has without declaring them (`JSONSkinLoader.loadJsonSkinHeader`): the whole screen in
+ * percent of the canvas, the notes' height, the judge words and the FAST/SLOW details.
+ */
+const PLAY_SKIN_OFFSETS: readonly BeatorajaSkinCustomOffset[] = [
+  { name: 'All offset(%)', id: 10, x: true, y: true, w: true, h: true, r: false, a: false },
+  { name: 'Notes offset', id: 30, x: false, y: false, w: false, h: true, r: false, a: false },
+  { name: 'Judge offset', id: 32, x: true, y: true, w: true, h: true, r: false, a: true },
+  { name: 'Judge Detail offset', id: 33, x: true, y: true, w: true, h: true, r: false, a: true },
+];
+
+/**
+ * A skin's `offset[]`. With the `skinType` of a play skin, the offsets every play skin has follow the skin's own,
+ * except one whose id the skin declares itself.
+ */
+export function normalizeBeatorajaSkinCustomOffsets(
+  input: unknown,
+  skinType?: number,
+): BeatorajaSkinCustomOffset[] | undefined {
+  const isPlaySkin = skinType !== undefined && sceneForSkinType(skinType) === 'play';
+  if (!Array.isArray(input) && !isPlaySkin) return undefined;
   const out: BeatorajaSkinCustomOffset[] = [];
-  for (const entry of input) {
+  for (const entry of Array.isArray(input) ? input : []) {
     if (entry === null || typeof entry !== 'object') continue;
     const obj = entry as Readonly<Record<string, unknown>>;
     const name = obj.name;
@@ -163,7 +184,9 @@ export function normalizeBeatorajaSkinCustomOffsets(input: unknown): BeatorajaSk
       a: boolField(obj.a),
     });
   }
-  return out;
+  if (!isPlaySkin) return out;
+  const declared = new Set(out.map(({ id }) => id));
+  return [...out, ...PLAY_SKIN_OFFSETS.filter(({ id }) => !declared.has(id))];
 }
 
 function boolField(value: unknown): boolean {

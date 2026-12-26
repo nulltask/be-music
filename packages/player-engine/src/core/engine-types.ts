@@ -198,8 +198,13 @@ export interface PlayerPlaySettings {
    * as its index in `CLEAR_LAMPS` (beatoraja's `ClearType` order, 0 NO PLAY to 10 MAX). 0 when absent.
    */
   conditionalLamp?: number;
-  /** The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. */
+  /**
+   * The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. In a
+   * two-player play they are the 1P player's, and the 2P player's too without {@link conditionalSelections2P}.
+   */
   conditionalSelections?: ReadonlyArray<number | undefined>;
+  /** The branches the 2P player of a recorded two-player play took (`ReplayConditionalBlock.secondPlayer`). */
+  conditionalSelections2P?: ReadonlyArray<number | undefined>;
   /** Player tempo multiplier relative to the chart's standard playback rate. */
   speed?: number;
   inferBmsLNTypeWhenMissing?: boolean;
@@ -553,8 +558,18 @@ export interface PlayerSummary {
    * engine's summaries always carry it; it is optional so a summary a host builds itself need not.
    */
   combo?: number;
-  /** Final combo eligibility when empty POOR can break combo; absent in legacy/count-only results. */
+  /**
+   * Whether the play is a full combo, where the counts against `total` cannot tell: a mode whose empty POOR breaks combo
+   * (once one happened), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes (live during the play).
+   * Absent otherwise, and in older results: the counts decide.
+   */
   fullCombo?: boolean;
+  /**
+   * How many judgments the play has to make, on a chart with `#CONDITIONAL` blocks: `total`, which counts the `#DEFAULT`
+   * branches, with the notes of the branches taken in their place (live during the play; a block not evaluated counts as
+   * its `#DEFAULT` branch). The notes left unjudged are counted against it. Absent otherwise, and in older results.
+   */
+  playedNoteCount?: number;
 
   /** The highest combo of the play so far; see {@link combo}. */
   maxCombo?: number;
@@ -699,6 +714,10 @@ export interface ResolvedPlayChart {
 }
 
 export interface ResolvePlayChartOptions {
+  /** Follow KaleidBeat 1.0.4 for keyboard declarations, branch timing and nested directives. */
+  chartCompatibility?: 'kaleidbeat-1.0.4';
+  /** Path for layout and pedal detection under chartCompatibility. */
+  chartPath?: string;
   /** Random source for the draws, in `[0, 1)`. Defaults to `Math.random`. */
   random?: () => number;
   /** Draws to resolve with instead of drawing, e.g. the ones a replay recorded. */

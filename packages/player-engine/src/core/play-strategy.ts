@@ -28,15 +28,24 @@ export type PlayLaneCommand = Extract<PlayerInputCommand, { kind: 'lane-input' |
 export interface PlayJudge {
   /** Judges up to the tick before its realtime audio is queued (a replay re-drives its recorded inputs here). */
   beforeAudio?(tick: PlayTick): void;
-  /** Judges the tick, after its realtime audio was queued. */
+  /**
+   * Judges the tick, after its realtime audio was queued, but for the background sounds of a chart with `#CONDITIONAL`
+   * blocks: those follow the branches taken here.
+   */
   judge(tick: PlayTick): void;
   /**
    * Seeks to chart second `seconds`, backwards or forwards: the judge state becomes the one a play from the start
    * reaches there (the loop resets the score and the notes' marks first, `play-seek.ts`), and the keysounds the judge plays that
    * still ring there start partway. Returns the judgments it rebuilt and the long notes held across `seconds`. Absent:
    * the strategy cannot seek.
+   *
+   * `alongside` seeks the 2P player's judge of a two-player play. A strategy whose rebuild judges inputs runs it before
+   * its own rebuild, passing the step that takes that rebuild to a chart second, so both pass a `#CONDITIONAL` block at
+   * one time; a strategy that does not call it seeks first.
    */
-  seek?(seconds: number): PlayJudgeSeek;
+  seek?(seconds: number, alongside?: (advanceTo: (seconds: number) => void) => void): PlayJudgeSeek;
+  /** Judges up to chart second `seconds`, ahead of the tick: the 2P player's judge reached a `#CONDITIONAL` block there. */
+  advanceTo?(seconds: number): void;
   /**
    * Hands the lanes to AUTO (`enabled`) or back to the player at chart second `nowSec`, in place: the score, the gauge,
    * the combo and the marks on the notes stay, and the long notes in flight are finished by whoever has the lanes.
@@ -55,6 +64,8 @@ export interface PlayJudge {
   beforeFinish?(): void;
   /** Applies the end-of-play rules. */
   finish(): void;
+  /** Judges the inputs still waiting for a `#CONDITIONAL` block when the play is aborted. */
+  abort?(): void;
   /** The chart second the judge had settled through, recorded when the play is aborted. */
   settledThroughSeconds(): number;
 }
@@ -63,8 +74,13 @@ export interface PlayJudge {
 export interface PlayJudgeSeek {
   chartTextInputs?: readonly ChartTextInput[];
   bmsonBGAInputs?: readonly BmsonBGAEventInput[];
-  /** The judgments before the second sought, in the order a play from the start made them. */
+  /**
+   * The judgments before the second sought, in the order a play from the start made them; the 1P player's in a
+   * two-player play.
+   */
   judgments: PlayerUISeekJudgment[];
+  /** The 2P player's, in a two-player play. */
+  judgments2P?: PlayerUISeekJudgment[];
   /** The long notes held across the second sought: their lane, head beat, end beat and the mode they play in. */
   heldLongNotes: Array<{ channel: string; beat: number; endBeat: number | undefined; mode: PlayerUILongNoteMode }>;
   /** The hell charge notes passing the judgement line at the second sought, and whether each gains or drains there. */

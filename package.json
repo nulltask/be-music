@@ -20,6 +20,7 @@
     "format": "vp fmt",
     "format:check": "vp fmt --check",
     "test": "vp test run",
+    "test:compatibility": "vp test run --project regression test/regression/compatibility",
     "test:coverage": "vp test run --coverage",
     "test:regression": "vp test run --project regression",
     "test:e2e": "playwright test -c packages/app-play/e2e/playwright.config.ts",
@@ -37,6 +38,7 @@
     "audio-render": "pnpm --filter @be-music/chart-audio-renderer run dev",
     "parse": "pnpm --filter @be-music/chart-parser run dev",
     "stringify": "pnpm --filter @be-music/chart-writer run dev",
+    "worktree:prune": "node scripts/worktree/prune.ts",
     "prepare": "vp config"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@
 
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import type { ChartPlayVariant } from '@be-music/chart-model';
-import type { BeatorajaChartTraits, BeatorajaSelectChartFacts } from '@be-music/skin-beatoraja/scene';
+import type { BeatorajaChartTraits, BeatorajaChartFacts } from '@be-music/skin-beatoraja/scene';
 import { resolveLR2ChartFeatures } from '@be-music/skin-lr2/state';
 import {
   resolveLibraryChartDifficultyValue,
@@ -73,9 +73,9 @@ const NOTE_DENSITY_CACHE = new WeakMap<LibraryChart['chart'], ChartDensity>();
 
 /**
  * Walk the chart's BPM-change events (channels `03` / `08`) and return the integer min / max
- * BPM. Includes the chart's `metadata.bpm` so a chart that doesn't change BPM still gets a
- * sensible (min === max === main) result. Returns `undefined` when neither metadata BPM nor
- * any change event yields a finite positive number (corrupt / empty chart).
+ * BPM, cut to whole ones as beatoraja's song database keeps them. Includes the chart's `metadata.bpm` so a chart that
+ * doesn't change BPM still gets a sensible (min === max === main) result. Returns `undefined` when neither metadata BPM
+ * nor any change event yields a finite positive number (corrupt / empty chart).
  *
  * Cached per song via WeakMap — the events array is iterated once and reused across frames.
  */
@@ -107,26 +107,31 @@ function resolveBPMRange(chartEntry: LibraryChart): { min: number; max: number }
     BPM_RANGE_CACHE.set(chartEntry.chart, null);
     return undefined;
   }
-  const result = { min: Math.round(min), max: Math.round(max) };
+  const result = { min: Math.trunc(min), max: Math.trunc(max) };
   BPM_RANGE_CACHE.set(chartEntry.chart, result);
   return result;
 }
 const BPM_RANGE_CACHE = new WeakMap<LibraryChart['chart'], { min: number; max: number } | null>();
 
 /**
- * What the skin reads of a chart bar beyond its library entry (`BeatorajaSelectChartFacts`), kept per chart until
+ * What the skin reads of a chart bar beyond its library entry (`BeatorajaChartFacts`), kept per chart until
  * its entry takes another parsed chart, as a Registry chart's does once its file is read. The facts
  * that walk the chart (traits, note kinds, densities, length, BPM range, main BPM) are read the first time a skin asks
  * for them.
  */
-export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChartFacts {
+export function selectChartFacts(chartEntry: LibraryChart): BeatorajaChartFacts {
   const kept = SELECT_CHART_FACTS.get(chartEntry);
   let facts = kept?.chart === chartEntry.chart ? kept.facts : undefined;
   if (facts === undefined) {
     // The images are the chart's own: the select, decide and play screens all load them from its entry.
     const meta = chartEntry.chart.metadata;
     const listed = resolveListedChart(chartEntry.chart);
-    const { rank, total } = listed.metadata;
+    const { total } = listed.metadata;
+    // `#DEFEXRANK` replaces `#RANK`, as beatoraja's `BMSModel` keeps one judge rank.
+    const { defExRank } = listed.bms;
+    const rank = defExRank !== undefined && defExRank > 0 ? defExRank : listed.metadata.rank;
+    const declared = Number(listed.bms.displayBPM);
+    const displayBPM = Number.isFinite(declared) && declared > 0 ? declared : undefined;
     const difficulty = resolveLibraryChartDifficultyValue(chartEntry);
     let traits: BeatorajaChartTraits | undefined;
     const playVariant = safeResolveChartVariant(chartEntry);
@@ -165,20 +170,17 @@ export function selectChartFacts(chartEntry: LibraryChart): BeatorajaSelectChart
         return resolveChartLengthSeconds(chartEntry);
       },
       get bpmRange(): { min: number; max: number } | undefined {
-        return resolveBPMRange(chartEntry);
+        return displayBPM === undefined ? resolveBPMRange(chartEntry) : { min: displayBPM, max: displayBPM };
       },
       get mainBPM(): number | undefined {
-        return resolveShownChartMainBPM(chartEntry.chart, chartEntry.chartPath);
+        return displayBPM ?? resolveShownChartMainBPM(chartEntry.chart, chartEntry.chartPath);
       },
     };
     SELECT_CHART_FACTS.set(chartEntry, { chart: chartEntry.chart, facts });
   }
   return facts;
 }
-const SELECT_CHART_FACTS = new WeakMap<
-  LibraryChart,
-  { chart: LibraryChart['chart']; facts: BeatorajaSelectChartFacts }
->();
+const SELECT_CHART_FACTS = new WeakMap<LibraryChart, { chart: LibraryChart['chart']; facts: BeatorajaChartFacts }>();
 
 /**
  * `true` when the chart authored at least one stop event (channel `09` in BMS, scaled stop in

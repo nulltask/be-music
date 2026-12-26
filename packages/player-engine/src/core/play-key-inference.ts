@@ -1,4 +1,10 @@
-import { hasPressCandidate, type JudgeCoreEffect, type JudgeCoreInput, type JudgeCoreState } from './judge-core.ts';
+import {
+  hasPressCandidate,
+  resolveInputSeconds,
+  type JudgeCoreEffect,
+  type JudgeCoreInput,
+  type JudgeCoreState,
+} from './judge-core.ts';
 import { compareJudgeChannels } from './judge-core-score.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import { endsBackSpinScratch, inputSourceKey, type InputSource } from './input-source.ts';
@@ -74,7 +80,6 @@ export function createKeyStateInference(
   // The chart time of the latest inferred release: a press stamped earlier (a key event drained late) is taken there,
   // so the judge, and the replay, see the inputs in order.
   let releasedThroughSec = Number.NEGATIVE_INFINITY;
-  let releasedThroughMs = Number.NEGATIVE_INFINITY;
   const extend = (hold: InferredHold | undefined, nowSec: number, nowMs: number, graceMs: number): InferredHold => {
     const untilSec = nowSec + graceMs / state.config.judgeMsPerChartSecond;
     const untilMs = nowMs + graceMs;
@@ -98,13 +103,16 @@ export function createKeyStateInference(
     return endSec !== undefined && nowSec < endSec && !hasPressCandidate(state, new Set([channel]), nowSec);
   };
 
+  /** Settles the timed judgments due before an input at `atSec`, as a replay of the play settles them. */
+  const settleThrough = (atSec: number, atMs: number): void => {
+    if (atSec <= state.advancedThroughSeconds) return;
+    advancingTo(atSec);
+    step({ kind: 'advance', nowSec: atSec, nowMs: atMs });
+  };
+
   const release = (channel: string, hold: InferredHold): void => {
     holds.delete(channel);
-    if (hold.untilSec > state.advancedThroughSeconds) {
-      // The timed judgments due before the release settle first, as a replay of the replay settles them.
-      advancingTo(hold.untilSec);
-      step({ kind: 'advance', nowSec: hold.untilSec, nowMs: hold.untilMs });
-    }
+    settleThrough(hold.untilSec, hold.untilMs);
     const tokens = [...hold.tokens];
     // Each source holding the lane comes up, so the replay pairs every press with its release.
     const sources = hold.sources.size === 0 ? [undefined] : [...hold.sources.values()];
@@ -115,13 +123,11 @@ export function createKeyStateInference(
         tokens,
         nowSec: hold.untilSec,
         nowMs: hold.untilMs,
-        recordSec: hold.untilSec,
         inferred: true,
         ...(source !== undefined ? { source } : {}),
       });
     }
     releasedThroughSec = Math.max(releasedThroughSec, hold.untilSec);
-    releasedThroughMs = Math.max(releasedThroughMs, hold.untilMs);
     onRelease?.(hold.untilSec, tokens);
   };
 
@@ -137,8 +143,8 @@ export function createKeyStateInference(
 
   return {
     press: (channels, tokens, pressSec, pressMs, source, spin) => {
-      const nowSec = Math.max(pressSec, releasedThroughSec);
-      const nowMs = Math.max(pressMs, releasedThroughMs);
+      const nowSec = Math.max(resolveInputSeconds(state, pressSec), releasedThroughSec);
+      const nowMs = pressMs + (nowSec - pressSec) * state.config.judgeMsPerChartSecond;
       releaseLapsedBefore(nowSec);
       const pressed = new Set<string>();
       for (const channel of channels) {
@@ -164,6 +170,8 @@ export function createKeyStateInference(
         pressed.add(channel);
       }
       if (pressed.size === 0) return;
+      // The hold carries no time of its own, so what fell due before the press settles while the lane is still up.
+      settleThrough(nowSec, nowMs);
       const heldBefore = new Set([...pressed].filter((channel) => state.activeLongNotes.has(channel)));
       step({ kind: 'hold', channels: pressed, inferred: true, ...(source !== undefined ? { source } : {}) });
       step({
@@ -176,9 +184,10 @@ export function createKeyStateInference(
         ...(spin !== undefined ? { spin } : {}),
       });
       for (const channel of pressed) {
-        // A press that hits a long note's head holds it through the terminal's repeat delay.
+        // A press that hits a long note's head, or may turn out to, holds it through the terminal's repeat delay.
         const graceMs =
-          !heldBefore.has(channel) && state.activeLongNotes.has(channel)
+          !heldBefore.has(channel) &&
+          (state.activeLongNotes.has(channel) || state.waitingInputs.some((input) => input.channels.has(channel)))
             ? LONG_NOTE_INITIAL_HOLD_GRACE_MS
             : LONG_NOTE_REPEAT_HOLD_GRACE_MS;
         const hold = extend(holds.get(channel), nowSec, nowMs, graceMs);

@@ -75,6 +75,7 @@ const EAGER_BEATORAJA_THEME_EXTENSIONS = [
   '.gif',
   '.webp',
   '.tga',
+  '.cim',
   '.svg',
 ] as const;
 
@@ -104,7 +105,7 @@ export function summarizeBeatorajaPlaySkins(playSkins: BeatorajaPlaySkinMap, sep
  * If the dropped theme doesn't ship the variant a chart needs, {@link pickBeatorajaPlayableSkinVariant} chains
  * through the closest substitutes — same shape as `pickLR2PlaySkin` on the LR2 side.
  */
-const BEATORAJA_PLAYABLE_VARIANTS = ['7', '5', '9', '10', '14', '24', '24d'] as const;
+const BEATORAJA_PLAYABLE_VARIANTS = ['7', '5', '9', '10', '14', '24', '24d', 'fp'] as const;
 export type BeatorajaPlayableVariant = (typeof BEATORAJA_PLAYABLE_VARIANTS)[number];
 
 /**
@@ -115,7 +116,9 @@ export function pickBeatorajaPlayableVariant(chart: {
   keys: number;
   isDouble: boolean;
   isPMS: boolean;
+  footPedal?: boolean;
 }): BeatorajaPlayableVariant | undefined {
+  if (chart.footPedal) return 'fp';
   if (chart.isPMS) return '9';
   if (chart.isDouble) {
     if (chart.keys === 24) return '24d';
@@ -135,7 +138,7 @@ export function pickBeatorajaPlayableVariant(chart: {
  * reports the total lane count as `'48'`.
  */
 export function chartPlayVariantForBeatorajaVariant(variant: BeatorajaPlayableVariant): ChartPlayVariant {
-  return variant === '24d' ? '48' : variant;
+  return variant === 'fp' ? '9' : variant === '24d' ? '48' : variant;
 }
 
 /**

@@ -122,3 +122,20 @@ test('each judgment plays its guide sound through an audio session that has them
   const silent = setup('OFF', {});
   expect(() => silent.effect({ kind: 'judge-combo', judge: 'GREAT', combo: 1 })).not.toThrow();
 });
+
+test('an empty POOR is published with the lane pressed and what it is, a missed note without', () => {
+  const play = setup('OFF');
+  play.effect({
+    kind: 'judge-combo',
+    judge: 'POOR',
+    combo: 4,
+    channel: '21',
+    poor: 'empty',
+    emptyPoorDeltaMs: -300,
+  });
+  play.effect({ kind: 'judge-combo', seconds: 3, judge: 'POOR', combo: 0, channel: '12', signedDeltaMs: 300 });
+  expect(play.publishJudgeCombo.mock.calls).toEqual([
+    ['POOR', 4, '21', undefined, undefined, 'empty', -300],
+    ['POOR', 0, '12', undefined, 300, undefined, undefined],
+  ]);
+});

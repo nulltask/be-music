@@ -1,0 +1,256 @@
+import type { InputSource } from '../core/input-source.ts';
+import type { GaugeJudgeIndex, HCNTickCounter } from '../ruleset/index.ts';
+import { isReplayNotePlayed, resolveReplayNoteEntry, type ReplayNoteEntry } from './conditional-blocks.ts';
+import type { ReplayChart, ReplayNote } from './format.ts';
+import type { SimZone } from './simulate-zone.ts';
+
+/** The lanes of the replay simulator (`simulate.ts`): their notes and mines, and which of them a press sees. */
+
+export type SimLongStyle = 1 | 2 | 3;
+
+export interface SimHCNPassing {
+  note: SimNote;
+  endUs: number;
+  counter: HCNTickCounter;
+  tailGood: boolean;
+  /** The lane's next Hell Charge note, judged before this one has passed. */
+  next?: SimHCNPassing;
+}
+
+export interface SimNote {
+  timeUs: number;
+  endTimeUs?: number;
+  scratch: boolean;
+  isLong: boolean;
+  /** How the note is judged, from its mode: 1 once (LN, HLN), 2 / 3 head and tail (CN, HCN). */
+  longStyle?: SimLongStyle;
+  /** The gauge ticks while the note passes: an HCN, and a KaleidBeat HLN (which is judged as style 1). */
+  hellTicks?: true;
+  /** KaleidBeat's HLN: an early release keeps the head judgment. */
+  freeRelease?: true;
+  judged: boolean;
+  holding: boolean;
+  /** AUTO: a charge note's head was cleared; its tail clears at the tail. */
+  autoHeadDone?: boolean;
+  /**
+   * Miss-sweep deadline (input time past which the head can no longer be judged). For a judged FREE ZONE's note, the
+   * time the zone is judged past (`judgedZoneDueUs`), which moves as its inner notes are hit.
+   */
+  missDeadlineUs: number;
+  /** The note a judged FREE ZONE is judged as: at the zone's end on its scratch lane, never a press candidate. */
+  zone?: SimZone<SimNote>;
+  /** An inner note of a judged FREE ZONE: a press candidate that is not in its lane's `notes`. */
+  innerOf?: SimZone<SimNote>;
+  /** What `#CONDITIONAL` blocks have to do with the note; absent when they have nothing to. */
+  entry?: SimEntry;
+}
+
+/** When a note or mine is at a place on its lane. */
+export interface SimEntry extends ReplayNoteEntry {
+  /** The chart µs it leaves the place at: its block takes it away, or a branch's tempo moves it. It is not judged there. */
+  readonly untilUs?: number;
+  /** A press before this chart µs waits for the note at its earlier place, which has an entry of its own. */
+  readonly awaitedFromUs?: number;
+}
+
+/** A note of a replay's chart at a place it had. Only a `taken` one is judged there. */
+export interface PlacedNote {
+  readonly note: ReplayNote;
+  readonly taken: boolean;
+  readonly entry?: SimEntry;
+}
+
+/**
+ * The notes of `chart` where the play had them: those it played, those a `#CONDITIONAL` block took away or did not bring
+ * in, and the places the notes stood at before a branch's tempo first moved them. The replay does not tell where a note
+ * stood between two moves.
+ */
+export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
+  const { arrangedNotes = [], conditionalBlocks: blocks, notes, reversalTimeUs = Number.MAX_VALUE } = chart;
+  if (blocks === undefined) return notes.map((note) => ({ note, taken: true }));
+  const movedUs = notes.reduce((firstUs, { movedAtUs = Infinity }) => Math.min(firstUs, movedAtUs), Infinity);
+  const keyOf = ({ channel, timeUs, type }: ReplayNote): string => `${channel}/${type}/${timeUs}`;
+  const readEntry = (note: ReplayNote): SimEntry | undefined => {
+    const entry = resolveReplayNoteEntry(note, blocks);
+    // The judge never gets to a block past an LR2 negative-BPM reversal.
+    return entry?.blockUs !== undefined && entry.blockUs > reversalTimeUs ? { fromUs: entry.fromUs } : entry;
+  };
+  const placed: PlacedNote[] = [];
+  const standing = new Set<string>();
+  for (const note of notes) {
+    const taken = isReplayNotePlayed(note, blocks);
+    // A moved note is also left at its first place, for the chart's fingerprint. `arrangedNotes` has it with its block.
+    if (note.conditional?.clock === true && !taken) continue;
+    let entry = readEntry(note);
+    if (note.movedAtUs === undefined) standing.add(keyOf(note));
+    else if (entry !== undefined && arrangedNotes.length > 0) entry = { ...entry, awaitedFromUs: movedUs };
+    if (taken) placed.push({ note, taken, ...(entry !== undefined ? { entry } : {}) });
+    else if (entry?.blockUs !== undefined) placed.push({ note, taken, entry: { ...entry, untilUs: entry.blockUs } });
+  }
+  if (movedUs === Infinity) return placed;
+  for (const note of arrangedNotes) {
+    if (standing.has(keyOf(note))) continue;
+    const entry = readEntry(note) ?? { fromUs: -Infinity };
+    const leftUs = isReplayNotePlayed(note, blocks) ? movedUs : Math.min(movedUs, entry.blockUs ?? movedUs);
+    placed.push({ note, taken: false, entry: { ...entry, untilUs: leftUs } });
+  }
+  return placed;
+}
+
+/** Every branch: what a press sees when no block is ahead, or in a replay that does not tell what it saw. */
+export const SEES_EVERY_BRANCH = Number.POSITIVE_INFINITY;
+
+/** What an input sees of the `#CONDITIONAL` blocks when it is judged. */
+export interface SimView {
+  /** The notes and mines are those on the lanes at this chart µs. */
+  readonly viewUs: number;
+  /** The blocks after this chart µs have yet to pick their branches: `viewUs`, or every branch once none is left. */
+  readonly decidedUs: number;
+}
+
+/** Whether a press that sees the branches up to `viewUs` finds the note or mine of `entry` where it is recorded. */
+export function isInView({ entry }: { readonly entry?: SimEntry }, viewUs: number): boolean {
+  if (entry === undefined) return true;
+  return entry.fromUs <= viewUs && (entry.untilUs === undefined || viewUs < entry.untilUs);
+}
+
+/** The chart µs of the block that has yet to decide whether the note or mine of `entry` is in play, if one has. */
+export function blockAheadUs({ entry }: { readonly entry?: SimEntry }, { decidedUs }: SimView): number | undefined {
+  if (entry?.blockUs === undefined || entry.blockUs <= decidedUs) return undefined;
+  const { awaitedFromUs = -Infinity, untilUs = Infinity } = entry;
+  return awaitedFromUs <= decidedUs && decidedUs < untilUs ? entry.blockUs : undefined;
+}
+
+/** Whether the note or mine of `entry` is off the lane only until a block ahead takes its branch. */
+export function isAwaited(entry: { readonly entry?: SimEntry }, view: SimView): boolean {
+  return blockAheadUs(entry, view) !== undefined && !isInView(entry, view.viewUs);
+}
+
+/** Whether a block ahead may take the note or mine of `entry` off its lane, or bring it in. */
+export function isUndecided(
+  item: { readonly entry?: SimEntry },
+  view: SimView & { readonly waits?: boolean },
+): boolean {
+  if (blockAheadUs(item, view) !== undefined) return true;
+  return view.waits === true && item.entry?.untilUs !== undefined && isInView(item, view.viewUs);
+}
+
+export interface SimMine {
+  timeUs: number;
+  damage: number;
+  /** Settled: detonated, or past the crossing, where it no longer can. */
+  applied: boolean;
+  /** It went off, rather than being passed. */
+  detonated?: true;
+  /** A KaleidBeat potion: `damage` is its recovery, negated; no POOR, no press-ahead reach. */
+  potion?: true;
+  /** As {@link SimNote.entry}. */
+  entry?: SimEntry;
+}
+
+export interface ActiveHold {
+  note: SimNote;
+  /** Deferred LN head judge (style 1). */
+  headJudge?: GaugeJudgeIndex;
+  headDmUs?: number;
+  /** That-Which-Must-Not-Be-Named charge heads that BAD/POOR'd skip the tail — such notes never become holds. */
+  /** Held-past-end deadline for charge tails. */
+  tailMissDeadlineUs: number;
+  /**
+   * A release waiting out the ruleset's long-note release margin: settled with `judge` at `atUs` unless the lane is
+   * pressed again first, which resumes the hold.
+   */
+  pendingRelease?: { atUs: number; judge: GaugeJudgeIndex; dmUs: number };
+  /** A back-spin scratch: its tail is judged on a press from another source than {@link headSource} (`endsBackSpinScratch`). */
+  backSpinScratch?: true;
+  /** The source that hit the head of a scratch long note (beatoraja's `sckey`), as the engine's judge core keeps it. */
+  headSource?: InputSource;
+}
+
+export interface SimLane {
+  channel: string;
+  scratch: boolean;
+  notes: SimNote[];
+  mines: SimMine[];
+  sweepCursor: number;
+  mineCursor: number;
+  /**
+   * The input sources holding the lane down now, by key (`inputKey`). Mines ask whether ANY key on the lane is down, so
+   * a second key keeps the lane down while the first is released, as the engine's lane history does.
+   */
+  downTokens: Set<string>;
+  /** The Hell Charge notes passing the lane, in tail order, while their gauge ticks run (see `HCNTickCounter`). */
+  passing?: SimHCNPassing;
+  hold?: ActiveHold;
+  /** Auto-played lane (AUTO mode or AUTO SCRATCH): every note resolves PGREAT on schedule. */
+  auto: boolean;
+  autoCursor: number;
+  /** The judged FREE ZONEs played on the lane, by start. */
+  zones?: SimZone<SimNote>[];
+  /**
+   * The notes and mines a `#CONDITIONAL` block took away or did not bring in, and the places a branch's tempo moved the
+   * others from, by time: never judged, but a press before the block found them or waited for them.
+   */
+  untaken?: { readonly notes: SimNote[]; readonly mines: SimMine[] };
+}
+
+/**
+ * Index of a lane's first note a press at `timeUs` can reach: the first whose `timeUs - pressUs` is not below `lateUs`
+ * (the window's late edge, negative). A lane's notes are sorted by time, so a binary search finds it where a walk from
+ * the lane's start would cost every note already passed, on every press.
+ */
+export function firstNoteInReach(notes: readonly SimNote[], pressUs: number, lateUs: number): number {
+  let low = 0;
+  let high = notes.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (notes[middle]!.timeUs - pressUs < lateUs) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
+/**
+ * The mines and potions of `lane` a press can still set off, by time: those in play, and those a `#CONDITIONAL` block
+ * ahead decides. The ones at or past an LR2 negative-BPM reversal (`reversalUs`) stay out of reach.
+ */
+export function minesAhead(
+  lane: SimLane,
+  press: SimView & { readonly timeUs: number },
+  reversalUs = Number.POSITIVE_INFINITY,
+): SimMine[] {
+  // Mines further ahead than any GREAT reach cannot be hit.
+  const inReach = (mine: SimMine): boolean => mine.timeUs < reversalUs && mine.timeUs - press.timeUs <= 1_000_000;
+  const canGoOff = (mine: SimMine): boolean =>
+    !mine.applied && inReach(mine) && (isInView(mine, press.viewUs) || blockAheadUs(mine, press) !== undefined);
+  const ahead: SimMine[] = [];
+  for (let index = lane.mineCursor; index < lane.mines.length && inReach(lane.mines[index]!); index += 1) {
+    if (canGoOff(lane.mines[index]!)) ahead.push(lane.mines[index]!);
+  }
+  const untaken = lane.untaken?.mines.filter(canGoOff) ?? [];
+  return untaken.length === 0 ? ahead : [...ahead, ...untaken].sort((left, right) => left.timeUs - right.timeUs);
+}
+
+/**
+ * Whether `lane` has an unjudged note at or before `timeUs`: one in play whatever comes, or only one that a
+ * `#CONDITIONAL` block ahead decides. `waits` as in `PressReach`.
+ */
+export function findWaitingNoteAtOrBefore(
+  lane: SimLane,
+  timeUs: number,
+  view: SimView & { readonly waits?: boolean },
+): 'in-play' | 'undecided' | undefined {
+  let found: 'undecided' | undefined;
+  for (const [notes, from] of [[lane.notes, lane.sweepCursor] as const, [lane.untaken?.notes ?? [], 0] as const]) {
+    for (let index = from; index < notes.length && notes[index]!.timeUs <= timeUs; index += 1) {
+      const note = notes[index]!;
+      if (note.zone !== undefined) continue;
+      if (isUndecided(note, view)) found = 'undecided';
+      else if (!note.judged && isInView(note, view.viewUs)) return 'in-play';
+    }
+  }
+  return found;
+}

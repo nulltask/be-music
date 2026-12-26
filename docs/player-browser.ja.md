@@ -203,7 +203,7 @@ JSON には構成と既定値を記述します。次のものはコードに残
 
 ### ベスト記録
 
-player は、譜面ごと・コースごとのベスト記録を判定のルールセットごとに 1 つずつ `localStorage`（`be-music.chart-best-records`）に保存します。最高のクリアランプ、EX スコア、最大コンボ、BP をそれぞれ別々に保ち、プレイ回数を数えます。LR2、beatoraja、名前を言ってはいけないあのゲーム、plugout はランプも BP も採点もそれぞれ違うので、プレイはそれを判定したルールセットの記録に入ります。単曲のプレイはその譜面の記録に、EXPERT / GRADE のステージもその譜面の記録に（[コース](#コースと段位認定)を参照）、コースのプレイはコースの記録に入ります。ステージごとに違うルールセットで判定したプレイは記録しません。オートプレイ、リプレイ、テンポを変えたプレイも記録しません。選曲画面には今のルールセットの記録を出し（LR2 のバーのランプと op 100-105、beatoraja の `CLEAR_LAMP_*` の op、`frame.chartBestRecord` と `frame.courseBestRecord`）、Judgment windows を変えると切り替わります。
+player は、譜面ごと・コースごとのベスト記録を判定のルールセットごとに 1 つずつ `localStorage`（`be-music.chart-best-records`）に保存します。最高のクリアランプ、EX スコア、最大コンボ、BP をそれぞれ別々に保ち、プレイ回数を数えます。LR2、beatoraja、名前を言ってはいけないあのゲーム、plugout はランプも BP も採点もそれぞれ違うので、プレイはそれを判定したルールセットの記録に入ります。単曲のプレイはその譜面の記録に、EXPERT / GRADE のステージもその譜面の記録に（[コース](#コースと段位認定)を参照）、コースのプレイはコースの記録に入ります。ステージごとに違うルールセットで判定したプレイは記録しません。オートプレイ、リプレイ、テンポを変えたプレイも記録しません。選曲画面には今のルールセットの記録を出し（LR2 のバーのランプと op 100-105、beatoraja の `CLEAR_LAMP_*` の op、`frame.chartBestRecord` と `frame.courseBestRecord`）、Judgment windows を変えると切り替わります。Be-Music が以前と違う方法で採点するようになった譜面（`#CONDITIONAL`、宣言された鍵盤、STRICTMINE、判定される FREE ZONE、フットペダル）の記録は、以前の記録と分けて保存します。読み込む前に一覧に出る Registry の譜面のように、まだ中身を読んでいない譜面では、ファイルのハッシュから記録を探します。
 
 記録を保つ規則は `@be-music/player-engine/records`（`mergeBestRecord`、`mergeCourseStageRecord`、`recordPlayFromResult` など、`playKeepsRecord`、`courseRunKeepsRecord`）、ランプは `@be-music/player-engine/ruleset` にあります。player はキーを付けて保存するだけです（`chart-best-records.ts`）。
 
@@ -247,7 +247,7 @@ flowchart LR
 - **タブレットの画面:** 標準レイアウトでは、横向きの画面が 16:9 より 4:3 に近い（16:10 より狭い）とき、Synesthesia、Chromesthesia、Plain は幅の狭いステージでプレイします。このステージはデスクトップと同じレーンと HUD を保ち、幅を画面に合わせて 640〜768 デザイン px にするので、画面に黒帯が出ません。いちばん狭いステージではスコアグラフを省きます。DP の譜面と 2 人プレイ（BATTLE）は、LR2 の 4:3 の DP と同じく 1P と 2P のレーンをステージの左右の端に置き、その間の列にステージ名の帯、譜面、BGA、判定パネルを並べます。ほかの画面、タッチレイアウト、24 / 48 KEY の譜面は 16:9 のステージのままです。
 - **選曲画面:** 行やボタンはマウスと同じくタップで操作できます。リストは上下にスワイプしてスクロールします。
 - **エフェクト:** Options ダイアログ で以前に選んでいなければ、スキンのエフェクトは Reduced から始まります。
-- **画面:** ページの UI はステージに重ならないよう退きます（検索ボックスは入力中だけ表示し、Help はアイコンだけになります）。スマートフォンでは最初のタップでブラウザーが許す範囲でフルスクリーンと横向きを要求し、縦持ちのときは回転を促す表示を出します。
+- **画面:** ページの UI はステージに重ならないよう退きます（検索ボックスは入力中だけ表示し、Help はアイコンだけになります）。スマートフォンではステージへの最初のタップ（開始カードへのタップとプレイ中のタップは除きます）でブラウザーが許す範囲でフルスクリーンと横向きを要求し、縦持ちのときは回転を促す表示を出します。ブラウザーに拒否されたときは次のタップで再び要求し、一度フルスクリーンになった後は、解除すると自動では戻りません。
 - **消音モードでの再生:** iOS / iPadOS の Safari は、既定では Web Audio を ambient な音として扱います。他のアプリの音楽と混ざって鳴り、着信/サイレントスイッチで消音されます。ブラウザーに [Audio Session API](https://w3c.github.io/audio-session/)（`navigator.audioSession`、Safari 16.4 以降）がある場合、スタートカード（「Drop to load」の下）と Options ダイアログ の **Audio** フォルダーに **消音モードでも再生**（英語表示では Play in silent mode）が表示されます。どちらも同じ設定です。オン（既定）では player は audio session の type を `'playback'` にし、サイレントスイッチがオンでも音が鳴りますが、他のアプリで再生中の音楽は停止します（システムが「再生中」コントロールを表示することもあります）。オフではブラウザー既定の `'auto'` に戻し、Web Audio は他のアプリと混ざって鳴り、スイッチに従います。設定はリロード後も保持され、音声の開始前、最初のタップやキー入力時（各シーンが音声を開始するタイミング）、ページが再び表示されたときに適用されます。他のブラウザーには Web Audio を消音するこの種のスイッチがないため、どちらにも設定は表示しません。スマートフォンやタブレットで設定がオフのまま初めて音が鳴るときは、画面上部に設定をオンにできる小さなヒントを出します。ヒントはブラウザーごとに 1 回だけ表示され、閉じるボタンで閉じるか、しばらくすると自動で消えます。
 
 ## プレイヤーのインストール
@@ -402,7 +402,7 @@ play skin は key variant (`5`, `7`, `9`, `10`, `14`) ごとにまとめ、play 
 - `#SRC_IMAGE`, `#DST_IMAGE`, number, text, slider, bar, gauge, judge line, measure line, BGA, result 用 graph 系 element
 - LR2 default skin が使う timer と op condition 評価
 - `#LR2FONT` bitmap font と system-font text fallback
-- TGA image decode と DXA archive extraction
+- TGA・DDS・libGDX CIM の image decode と DXA archive extraction
 - LR2 theme file 向けの case-insensitive / wildcard asset lookup
 
 player は、dropped theme に存在する場合、select / decide screen 向けの LR2 theme BGM と system sound も読み込みます。

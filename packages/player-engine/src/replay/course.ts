@@ -38,6 +38,7 @@ import {
   parseResults,
   ReplayParseError,
 } from './parse.ts';
+import { resolveResultPlayedNoteCount } from './played-note-count.ts';
 import { courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 import type { ReplayNonstopRun } from './nonstop.ts';
@@ -117,7 +118,7 @@ export interface ReplayCourseResult {
   maxCombo: number;
   /** Mine POORs included in judge.poor, not consumed judgment notes. */
   minePoor?: number;
-  /** Final combo eligibility for modes that break combo on empty POOR. */
+  /** Whether the run is a full combo, where `noteCount` cannot tell (`ReplayRulesetResult.fullCombo`); absent otherwise. */
   fullCombo?: boolean;
 
   djLevel: string;
@@ -144,7 +145,7 @@ export function resolveCourseLamp(
   pick: GaugePick,
 ): CourseClearLamp {
   const id = ruleset.split('/')[0]!;
-  const fullCombo = result.fullCombo !== false && result.noteCount > 0 && result.maxCombo >= result.noteCount;
+  const fullCombo = result.fullCombo ?? (result.noteCount > 0 && result.maxCombo >= result.noteCount);
   // The HP rule is the course gauge's own: LR2's course gauges keep it under another ruleset's judging (#1171).
   const lr2Gauge = (result.gauge.source ?? id) === 'lr2';
   // CheckCourseClear: HP >= 2 may advance; at course end, HP == 2 clears only through the full-combo branch.
@@ -247,6 +248,12 @@ export function aggregateCourseResult(
       (stage.minePoor ?? 0);
   }
   const noteCount = stageNoteCounts.reduce((sum, count) => sum + count, 0);
+  // What a full run judges: a stage on a chart with `#CONDITIONAL` blocks judges the notes of the branches it took, which
+  // may be more or fewer than its note count.
+  const fullCount = stageNoteCounts.reduce((sum, count, index) => {
+    const stage = stageResults[index];
+    return sum + (stage === undefined ? count : resolveResultPlayedNoteCount({ ...stage, noteCount: count }));
+  }, 0);
   const last = stageResults.at(-1);
   const reachedAll = stageResults.length === stageNoteCounts.length;
   const gauge: ReplayCourseResult['gauge'] = {
@@ -257,7 +264,7 @@ export function aggregateCourseResult(
       reachedAll &&
       last !== undefined &&
       last.gauge.cleared &&
-      (ruleset.split('/')[0] !== 'lr2' || judged === noteCount) &&
+      (ruleset.split('/')[0] !== 'lr2' || judged === fullCount) &&
       // LR2's course gauges go on past a stage given up (`courseGoesOnAfterGivingUp`), which leaves the course FAILED
       // under any judge ruleset; a stage that did not clear is only ever that one, since a failed stage ends the run.
       ((last.gauge.source ?? ruleset.split('/')[0]) !== 'lr2' || stageResults.every((stage) => stage.gauge.cleared)),
@@ -270,12 +277,12 @@ export function aggregateCourseResult(
       ? {
           fullCombo:
             stageResults.every((stage) => stage.fullCombo !== false) &&
-            (last?.course?.combo ?? last?.maxCombo ?? 0) === noteCount,
+            (last?.course?.combo ?? last?.maxCombo ?? 0) === fullCount,
         }
       : {}),
     gauge,
   };
-  const missCount = resolveMissCount(judge, noteCount - judged);
+  const missCount = resolveMissCount(judge, fullCount - judged);
   const result: ReplayCourseResult = {
     ruleset,
     judge,
@@ -415,6 +422,7 @@ function nonstopCourseResult(
 ): ReplayCourseResult {
   const { judge, noteCount } = run;
   const judged = judge.pgreat + judge.great + judge.good + judge.bad + judge.poor - (run.minePoor ?? 0);
+  const fullCount = resolveResultPlayedNoteCount(run);
   // A NONSTOP play given up with ESC is a failed run.
   const gauge: ReplayCourseResult['gauge'] = {
     type: run.gauge.type,
@@ -423,7 +431,7 @@ function nonstopCourseResult(
     cleared:
       run.gauge.cleared &&
       courseLog.nonstop?.replay.play.aborted !== true &&
-      (run.ruleset.split('/')[0] !== 'lr2' || judged === noteCount),
+      (run.ruleset.split('/')[0] !== 'lr2' || judged === fullCount),
   };
   const result: ReplayCourseResult = {
     ruleset: run.ruleset,
@@ -432,7 +440,7 @@ function nonstopCourseResult(
     slow: run.slow,
     exScore: run.exScore,
     noteCount,
-    missCount: resolveMissCount(judge, noteCount - judged),
+    missCount: resolveMissCount(judge, fullCount - judged),
     maxCombo: run.maxCombo,
     ...(run.minePoor !== undefined ? { minePoor: run.minePoor } : {}),
     ...(run.fullCombo !== undefined ? { fullCombo: run.fullCombo } : {}),

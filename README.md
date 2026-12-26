@@ -146,6 +146,8 @@ flowchart TD
 pnpm install
 ```
 
+`pnpm run worktree:prune` lists the Git worktrees that are finished, wherever a coding agent or a person created them, and deletes nothing. Run `git fetch` first, then add `--apply` to remove them. A worktree stays when it is locked, was created or committed to within the last day (`--days`), has a process running in it, has uncommitted changes, or is not merged into `origin/devel` (`--base`). It also stays when it holds an ignored file that no build can recreate, such as `.dev.vars`. Branches are never deleted. With `--caches`, the command also clears the Vite and Vitest caches of idle worktrees that stay.
+
 ## Build and Verification
 
 ```bash

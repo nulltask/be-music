@@ -11,6 +11,7 @@ import {
 } from '@be-music/skin-beatoraja';
 import {
   applyBeatorajaStretchRect,
+  resolveBeatorajaStretch,
   BEATORAJA_STRETCH,
   blendCodeToPixi,
   createCroppedBeatorajaTexture,
@@ -189,15 +190,24 @@ describe('destinationToSpriteProps', () => {
     expect(props.visible).toBe(false);
   });
 
-  it('honors runtime Lua draw functions before op gates', () => {
+  it('takes a runtime Lua draw function on top of the op codes', () => {
     const draw = luaFunction('function() return true end');
     try {
       const g = groupOf({ op: [901], draw });
-      const props = destinationToSpriteProps(g, ctx({ activeOps: new Set(), nowMs: 0 }), TEST_CANVAS_HEIGHT);
-      expect(props.visible).toBe(true);
+      const isVisible = (activeOps: Set<number>) =>
+        destinationToSpriteProps(g, ctx({ activeOps, nowMs: 0 }), TEST_CANVAS_HEIGHT).visible;
+      expect(isVisible(new Set([901]))).toBe(true);
+      expect(isVisible(new Set())).toBe(false);
     } finally {
       draw.dispose();
     }
+  });
+
+  it('hides a destination without a width or a height, unless it is asked to keep it', () => {
+    const g = groupOf({ dst: [{ time: 0, x: 5, y: 10, w: 0, h: 20 }] });
+    expect(destinationToSpriteProps(g, ctx(), TEST_CANVAS_HEIGHT).visible).toBe(false);
+    const kept = destinationToSpriteProps(g, ctx(), TEST_CANVAS_HEIGHT, undefined, true);
+    expect(kept).toMatchObject({ visible: true, x: 5, width: 0, height: 20 });
   });
 
   it('hides when a runtime Lua draw function returns false', () => {
@@ -306,7 +316,7 @@ describe('destinationToSpriteProps', () => {
       ]);
       const input = {
         laneHeight: 580,
-        maxCombo: 16,
+        plateCombos: [16, 0, 0] as const,
         comboDigits: { 1: { width: 50, space: 0 }, 2: { width: 50, space: 0 } },
         cover: { side: '1P' as const, sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift, liftOn },
       };
@@ -323,7 +333,7 @@ describe('destinationToSpriteProps', () => {
           TEST_CANVAS_HEIGHT,
         ),
       );
-      const [word, combo, bomb, keys] = props;
+      const [combo, word, bomb, keys] = props;
       expect(props.every((p) => p.visible)).toBe(true);
       expect(word!.y + word!.height).toBe(570 - expectedRise);
       expect(combo!.y + combo!.height).toBe(570 - expectedRise);
@@ -339,7 +349,6 @@ describe('destinationToSpriteProps', () => {
       3,
       {
         laneHeight: 580,
-        maxCombo: 0,
         comboDigits: { 1: { width: 40, space: 0 }, 2: { width: 40, space: 0 } },
         cover: { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0.25 },
       },
@@ -439,10 +448,9 @@ describe('destinationToSpriteProps', () => {
   });
 
   it('honors `relative: true` to skip the centering shift (judgement-digit numbers)', () => {
-    // beatoraja's `JsonPlaySkinObjectLoader` calls `setRelative(true)` on per-digit numbers in
-    // the judgement-detail value — those digits are positioned at fixed slot offsets and must
-    // NOT re-center when the parent number's offset.w/h grows. With `relative=true` the rect
-    // grows from the top-left corner instead.
+    // beatoraja's `JsonPlaySkinObjectLoader` calls `setRelative(true)` on a judge's combo numbers,
+    // which take their place from the judge word and must NOT re-center when an offset.w/h grows.
+    // With `relative=true` the rect grows from its corner instead.
     const g = groupOf({
       offset: 3,
       relative: true,
@@ -461,6 +469,23 @@ describe('destinationToSpriteProps', () => {
     expect(props.width).toBe(140);
     expect(props.y).toBe(930);
     expect(props.height).toBe(70);
+  });
+
+  it('leaves the position of a `relative` destination to its parent and still takes the size', () => {
+    // `SkinObject.applyOffsets` moves only what is not relative: the judge word already carries the same offset.
+    const g = groupOf({
+      offset: 32,
+      relative: true,
+      parentOffsets: [32],
+      dst: [{ time: 0, x: 100, y: 200, w: 30, h: 40, a: 255 }],
+    });
+    const props = destinationToSpriteProps(
+      g,
+      { ...ctx(), resolveOffset: (id) => (id === 32 ? { x: 12, y: 50, w: 4, h: 6, r: 0, a: 0 } : undefined) },
+      TEST_CANVAS_HEIGHT,
+    );
+    // The word's corner moved by (12 - 4 / 2, 50 - 6 / 2); the number adds nothing of its own.
+    expect(props).toMatchObject({ x: 110, width: 34, height: 46, y: TEST_CANVAS_HEIGHT - 247 - 46 });
   });
 
   it('combines the singular `offset` and plural `offsets[]` additively', () => {
@@ -609,9 +634,8 @@ describe('blendCodeToPixi', () => {
     expect(blendCodeToPixi(0)).toBe('normal');
     expect(blendCodeToPixi(1)).toBe('normal');
     expect(blendCodeToPixi(2)).toBe('add');
-    // Code 3 = beatoraja's GL_FUNC_SUBTRACT — Pixi's 'subtract' (advanced-blend-modes) matches
-    // exactly. Previous mapping was 'screen' (brighten-only), the opposite operation.
-    expect(blendCodeToPixi(3)).toBe('subtract');
+    // beatoraja puts GL_FUNC_ADD back before the batch draws, so its unfinished subtract code adds.
+    expect(blendCodeToPixi(3)).toBe('add');
     expect(blendCodeToPixi(4)).toBe('beatoraja-multiply');
     expect(blendCodeToPixi(9)).toBe('beatoraja-invert');
     expect(blendCodeToPixi(99)).toBe('normal'); // unknown code falls back
@@ -766,6 +790,36 @@ describe('applyBeatorajaStretchRect', () => {
       width: 100,
       height: 100,
       trim: false,
+    });
+  });
+});
+
+describe('resolveBeatorajaStretch', () => {
+  const dst = { x: 100, y: 100, width: 200, height: 100 };
+  const cell = { x: 10, y: 20, w: 100, h: 100 };
+
+  it('shows the whole cell without a TRIMMED stretch', () => {
+    expect(resolveBeatorajaStretch(dst, cell, BEATORAJA_STRETCH.FIT_OUTER)).toEqual({
+      rect: { x: 100, y: 50, width: 200, height: 200 },
+      source: cell,
+    });
+  });
+
+  it('cuts the cell to the destination around its middle', () => {
+    expect(resolveBeatorajaStretch(dst, cell, BEATORAJA_STRETCH.FIT_OUTER_TRIMMED)).toEqual({
+      rect: dst,
+      source: { x: 10, y: 45, w: 100, h: 50 },
+    });
+    expect(resolveBeatorajaStretch(dst, { ...cell, w: 400 }, BEATORAJA_STRETCH.FIT_HEIGHT_TRIMMED)).toEqual({
+      rect: dst,
+      source: { x: 110, y: 20, w: 200, h: 100 },
+    });
+  });
+
+  it('cuts only the side that reaches past the destination', () => {
+    expect(resolveBeatorajaStretch(dst, { x: 0, y: 0, w: 50, h: 300 }, BEATORAJA_STRETCH.NO_RESIZE_TRIMMED)).toEqual({
+      rect: { x: 175, y: 100, width: 50, height: 100 },
+      source: { x: 0, y: 100, w: 50, h: 100 },
     });
   });
 });

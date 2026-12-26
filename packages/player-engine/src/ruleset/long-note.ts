@@ -171,15 +171,12 @@ export class HCNTickCounter {
     this.atUs = startUs;
   }
 
-  /** Runs the counter up to (not including) `untilUs`, reporting each tick: `gain` up or down, and its microsecond. */
+  /**
+   * Reports each tick before `untilUs`: `gain` up or down, and its microsecond. The counter itself stays at the last
+   * tick or switch, so a switch stamped before `untilUs` (a key event delivered late) still counts from its own instant.
+   */
   advance(untilUs: number, onTick: (gain: boolean, atUs: number) => void): void {
-    while (this.atUs < untilUs) {
-      const tickAtUs = this.nextTickUs();
-      if (tickAtUs >= untilUs) {
-        this.counterUs += (this.gaining ? 1 : -1) * (untilUs - this.atUs);
-        this.atUs = untilUs;
-        return;
-      }
+    for (let tickAtUs = this.nextTickUs(); tickAtUs < untilUs; tickAtUs = this.nextTickUs()) {
       this.counterUs = this.gaining ? 1 : -1;
       this.atUs = tickAtUs;
       onTick(this.gaining, tickAtUs);
@@ -189,6 +186,10 @@ export class HCNTickCounter {
   /** Switches between gaining and losing at `atUs`, after running the counter up to it. */
   setGaining(gaining: boolean, atUs: number, onTick: (gain: boolean, atUs: number) => void): void {
     this.advance(atUs, onTick);
+    if (atUs > this.atUs) {
+      this.counterUs += (this.gaining ? 1 : -1) * (atUs - this.atUs);
+      this.atUs = atUs;
+    }
     this.gaining = gaining;
   }
 

@@ -143,8 +143,16 @@ export interface BmsonConditionalBranches {
   wavKeys: string[];
 }
 
-/** A KaleidBeat `#CONDITIONAL` block of a resolved chart, in file order. */
+export interface ConditionalReversalPath {
+  blocks: Array<{ branch: number; defaultBranch: number; timeUs: number }>;
+  reversalTimeUs: number | null;
+}
+
+/** A KaleidBeat `#CONDITIONAL` block of a resolved chart. */
 export interface BMSConditionalBlock {
+  /** Only evaluate this block when the enclosing block chose this branch. */
+  parent?: BeMusicConditionalTag;
+  measureLengths?: Array<BeMusicMeasure & { branch: number }>;
   /** Where the block is evaluated, in measures: the integer part is the measure, the fraction the position in it. */
   measure: number;
   /** `#WHEN` / `#ELSEWHEN` branches carry their condition as written; the `#DEFAULT` branch carries `default`. */
@@ -385,6 +393,7 @@ export interface BMSExtensions {
   controlFlow: BMSControlFlowEntry[];
   /** The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which its objects' `conditional` index. */
   conditionalBlocks?: BMSConditionalBlock[];
+  conditionalReversals?: ConditionalReversalPath[];
   preview?: string;
   lnType?: number;
   lnMode?: number;
@@ -394,6 +403,11 @@ export interface BMSExtensions {
   exRank: Record<string, string>;
   argb: Record<string, string>;
   player?: number;
+  /**
+   * What channel 26 is, when chart preparation settled it: the 2P scratch, or the foot pedal of a chart that is not in
+   * BMS format (a NONSTOP course stitched as bmson). Absent, the lanes of a BMS chart decide.
+   */
+  channel26Role?: 'scratch' | 'pedal';
   pathWAV?: string;
   baseBPM?: number;
   stp: string[];
@@ -478,15 +492,14 @@ export interface BMSExtensions {
   songSoundMode?: string;
   /** `#BGAOVERFLOW` as written: `0`, `1` or `Y`. */
   bgaOverflow?: string;
+  /** `#DISPLAYBPM` as written. Only the selection screen uses this value. */
+  displayBPM?: string;
   /** `#TARGETHASH`: SHA-256 of the chart this one is a difference of. */
   targetHash?: string;
   /** `#SOUNDFONT`: the SoundFont a `.bmd` chart asks for. */
   soundFont?: string;
-  /**
-   * `#4K` / `#6K` (Qwilight): the chart is a 4-key or 6-key chart without a scratch, written on the 7-key channels with
-   * the middle keys left out. The lanes in use still decide the lane mode.
-   */
-  keyMode?: 4 | 6;
+  /** Scratchless keyboard declared by Qwilight (`#4K` / `#6K`) or UE-style BMS (`#8K`). */
+  keyMode?: 4 | 6 | 8;
 }
 
 export interface BMSPreservation {
@@ -679,6 +692,14 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
     events,
     bms: {
       ...json.bms,
+      ...(json.bms.conditionalReversals
+        ? {
+            conditionalReversals: json.bms.conditionalReversals.map((row) => ({
+              ...row,
+              blocks: row.blocks.map((block) => ({ ...block })),
+            })),
+          }
+        : {}),
       controlFlow,
       ...(json.bms.conditionalBlocks !== undefined
         ? {
@@ -1002,7 +1023,12 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
 }
 
 function cloneConditionalBlocks(blocks: readonly BMSConditionalBlock[]): BMSConditionalBlock[] {
-  return blocks.map((block) => ({ measure: block.measure, branches: block.branches.map((branch) => ({ ...branch })) }));
+  return blocks.map((block) => ({
+    measure: block.measure,
+    ...(block.parent ? { parent: { ...block.parent } } : {}),
+    ...(block.measureLengths ? { measureLengths: block.measureLengths.map((entry) => ({ ...entry })) } : {}),
+    branches: block.branches.map((branch) => ({ ...branch })),
+  }));
 }
 
 function cloneControlFlowEntry(entry: BMSControlFlowEntry): BMSControlFlowEntry {

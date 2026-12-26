@@ -92,8 +92,11 @@ export interface WebUIRuntimeOptions extends WebUIRuntimeCallbacks {
    * per-frame poll catches both surfaces.
    */
   stateSignals?: PlayerStateSignals;
-  /** Total seconds of playback the engine reports — surfaced through `playbackEndSeconds`. */
-  playbackEndSeconds?: number;
+  /**
+   * The second the engine keeps the play going until, past its chart's end — surfaced through `playbackEndSeconds`. A
+   * function is asked each time the engine reads it, for an end that moves during play.
+   */
+  playbackEndSeconds?: number | (() => number | undefined);
 }
 
 /**
@@ -152,7 +155,10 @@ export function createWebUIRuntime(options: WebUIRuntimeOptions): PlayerUIRuntim
     // `false` would silence every visual / score event the gameplay view relies on. The Web has a UI just like
     // the TUI does (Pixi instead of ANSI), so it's `true`.
     tuiEnabled: true,
-    playbackEndSeconds: options.playbackEndSeconds,
+    get playbackEndSeconds() {
+      const end = options.playbackEndSeconds;
+      return typeof end === 'function' ? end() : end;
+    },
     start: (): void => {
       // alien-signals' WritableSignal can be subscribed by reading inside an effect, but for our minimal "drain on
       // tick" model a polling subscription is simpler and avoids reactive-graph dependency leaks. We poll on every

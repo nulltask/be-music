@@ -187,7 +187,7 @@ export interface RulesetConfig {
   /** When a mine detonates (see {@link MineTrigger}). */
   mineTrigger: MineTrigger;
   /**
-   * KaleidBeat's `#OPTION STRICTMINE`: the press-ahead leg of `press-ahead-or-hold` runs under every ruleset, for
+   * KaleidBeat's `#OPTION STRICTMINE`: the first item takes a press through late GREAT under every ruleset, for
    * potions too. Whether a detonation counts a POOR stays with {@link mineTrigger}.
    */
   strictMine?: true;

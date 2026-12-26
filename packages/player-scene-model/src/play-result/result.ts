@@ -1,10 +1,19 @@
+import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import type { BeMusicReplay, ReplayRulesetResult } from '@be-music/player-engine/replay';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { isRulesetId, resolveClearLamp, type ClearLamp, type ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { CourseView } from '../course-view/course-view.ts';
 import type { LibraryChart } from '../library/entries.ts';
+import type { PlayOptions } from '../play-options/options.ts';
 import type { EarlyLateCount, PlayState } from '../play-state/state.ts';
-import type { GaugeHistorySample, JudgmentKind, JudgmentTiming, ScoreHistorySample } from '../play-state/types.ts';
+import type {
+  GaugeHistorySample,
+  JudgmentKind,
+  JudgmentTiming,
+  PlayJudgment,
+  PlayJudgeWindows,
+  ScoreHistorySample,
+} from '../play-state/types.ts';
 import type { CourseStageHistory } from './course.ts';
 
 /**
@@ -65,6 +74,11 @@ export interface PlayResult {
    * mark it (LR2 op 33, beatoraja's `OPTION_AUTOPLAYON`); read it through {@link isAutoPlayResult}.
    */
   autoPlay?: boolean;
+  /**
+   * The scroll modifier the play ran with (a replay played back: the recorded one); absent when it had none. The chart
+   * keeps its own tempo, so a graph of it needs this: under REMOVE the play had no BPM changes and no STOPs.
+   */
+  scrollModifier?: ScrollModifier;
   /** The clear lamp (FAILED, the gauge cleared on, FULL COMBO, …). */
   lamp?: ClearLamp;
   /** The gauge the play ran on, as the ruleset names it (`GROOVE`, `HARD`, `EX-HARD`, …). */
@@ -87,8 +101,21 @@ export interface PlayResult {
   /** FAST (early) and SLOW (late) GREAT / GOOD counts. */
   fast?: number;
   slow?: number;
+  /** The options the play ran with, as they stood at its end: the option readouts of a classic skin's result. */
+  playOptions?: PlayOptions;
+  /** The target the play paced against at its end: its EX score over the chart, and its name when it has one. */
+  target?: { readonly exScore: number; readonly name?: string };
+  /** The LR2 play skin asked for the result on the 2P side (`#FLIPRESULT`); the result skin can take it back. */
+  flipResult?: true;
   /** Every timed judgment of the play, oldest first. */
   judgeTimings?: readonly JudgmentTiming[];
+  /**
+   * The judgment of every note the play judged, oldest first, with the autoplayed ones: a graph of the judgments over
+   * the chart.
+   */
+  judgments?: readonly PlayJudgment[];
+  /** The key lanes' judge windows the play was judged by, which a graph of its timings marks. */
+  judgeWindows?: PlayJudgeWindows;
   /** How many of each judgment's timed hits were early and late (beatoraja's early / late counts). */
   earlyLate?: Readonly<Record<JudgmentKind, EarlyLateCount>>;
 }
@@ -99,6 +126,11 @@ export interface PlayResultCourseRun {
   stagesPlayed: number;
   /** The best trophy the run earned, by name. */
   trophy?: string;
+  /**
+   * The run's BP (`ReplayCourseResult.missCount`): the summed BAD, POOR and empty POOR, plus the notes the run never
+   * judged, those of the stages it never reached included.
+   */
+  missCount?: number;
   /**
    * Each stage's graphs, in order (an unreached stage left out): beatoraja's course result draws them joined
    * (`joinCourseStageHistories`), LR2's the last one, which the result's own graphs are.
@@ -159,6 +191,10 @@ export interface PlayResultFacts {
   fromReplay?: boolean;
   /** The play was a full AUTO play ({@link PlayResult.autoPlay}). */
   autoPlay?: boolean;
+  /** The scroll modifier the play ran with ({@link PlayResult.scrollModifier}). */
+  scrollModifier?: ScrollModifier;
+  /** The key lanes' judge windows ({@link PlayResult.judgeWindows}). */
+  judgeWindows?: PlayJudgeWindows;
   run?: PlayRunKind;
   course?: CourseView;
 }
@@ -202,6 +238,9 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(facts.practice !== true && facts.replay !== undefined ? { replay: facts.replay } : {}),
     ...(facts.fromReplay === true ? { fromReplay: true } : {}),
     ...(facts.autoPlay === true ? { autoPlay: true } : {}),
+    ...(facts.scrollModifier !== undefined && facts.scrollModifier !== 'OFF'
+      ? { scrollModifier: facts.scrollModifier }
+      : {}),
     lamp,
     ...(state.gaugeType !== undefined ? { gaugeType: state.gaugeType } : {}),
     ...(facts.run !== undefined ? { run: facts.run } : {}),
@@ -210,6 +249,8 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(facts.fast !== undefined ? { fast: facts.fast } : {}),
     ...(facts.slow !== undefined ? { slow: facts.slow } : {}),
     judgeTimings: state.judgeTimings,
+    judgments: state.judgments,
+    ...(facts.judgeWindows !== undefined ? { judgeWindows: facts.judgeWindows } : {}),
     earlyLate: state.earlyLate,
   };
 }

@@ -3,7 +3,7 @@ import { drawLabel } from '../../../stage/draw-label.ts';
 
 import { resolveLongNoteAlpha } from '../../../chart/note-draw-window.ts';
 import { resolveButtonColor } from '@be-music/player-skin-sdk';
-import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultLongNote } from './default-playfield.ts';
 import { resolveLongNoteTail } from './long-note-tail.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
@@ -57,7 +57,7 @@ export function renderLongNote(
       sprite.alpha = alpha;
     }
   } else {
-    const kind = resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant);
+    const kind = resolvePlayLaneKind(ctx.play, channel, laneIndex);
     const binding = ctx.skinBinding;
     if (binding) {
       const mode = ctx.play.resolveLongNoteMode(note);

@@ -4,6 +4,7 @@ import {
   describeMissingWildcardDirectory,
   expandBeatorajaWildcard,
   resolveBeatorajaPath,
+  resolveBeatorajaWildcardPath,
   resolveSourcePath,
 } from './resolver.ts';
 import type { BeatorajaSkinFileEntry } from './file-lookup.ts';
@@ -233,10 +234,8 @@ describe('buildDefaultSkinConfigFiles', () => {
     expect(result).toEqual({ X: 'skin/parts/x/Default.png' });
   });
 
-  it('omits entries with no `def`, no candidates, or no stem match', () => {
-    // Only entries with a successfully-resolved default appear in the output. The other
-    // entries fall through to the wildcard fallback inside `resolveSourcePath` at render
-    // time, matching beatoraja's "first sorted match" behavior for unset filepaths.
+  it('takes the first candidate with no `def` or no match, and omits entries with no candidates', () => {
+    // beatoraja's skin options select the first file then, so a Lua skin always finds a pick by its name.
     const files = makeFiles([
       ['skin/play.json', '{}'],
       ['skin/parts/y/a.png', '1'],
@@ -255,13 +254,70 @@ describe('buildDefaultSkinConfigFiles', () => {
       files,
       'skin/play.json',
     );
-    expect(result).toEqual({ Matched: 'skin/parts/y/b.png' });
+    expect(result).toEqual({
+      NoDef: 'skin/parts/y/a.png',
+      EmptyDef: 'skin/parts/y/a.png',
+      NoMatch: 'skin/parts/y/a.png',
+      Matched: 'skin/parts/y/b.png',
+    });
+  });
+
+  it('matches a `def` written with its extension, and picks folders', () => {
+    const files = makeFiles([
+      ['skin/play/play.luaskin', ''],
+      ['skin/custom/bg/a.png', '1'],
+      ['skin/custom/bg/default.png', '2'],
+      ['skin/custom/Judge/one/parts.png', '3'],
+      ['skin/custom/Judge/two/sub/parts.png', '4'],
+      ['skin/custom/cover/x.png', '5'],
+    ]);
+    const filepath = [
+      { name: 'Background', path: '../custom/bg/*', def: 'default.png' },
+      { name: 'Judge', path: '../custom/judge/*', def: 'two' },
+      // The tag tells two entries over one folder apart.
+      { name: 'Cover 1P', path: '../custom/cover/*|1|', def: 'x.png' },
+      { name: 'Cover 2P', path: '../custom/cover/*|2|.png', def: 'x' },
+    ];
+    expect(buildDefaultSkinConfigFiles({ filepath }, files, 'skin/play/play.luaskin')).toEqual({
+      Background: 'skin/custom/bg/default.png',
+      Judge: 'skin/custom/Judge/two',
+      'Cover 1P': 'skin/custom/cover/x.png',
+      'Cover 2P': 'skin/custom/cover/x.png',
+    });
   });
 
   it('returns an empty record when the header has no filepath array', () => {
     expect(buildDefaultSkinConfigFiles({}, makeFiles([]), 'skin/play.json')).toEqual({});
     // Also tolerates a non-array filepath value (defensive against malformed Lua tables).
     expect(buildDefaultSkinConfigFiles({ filepath: undefined }, makeFiles([]), 'skin/play.json')).toEqual({});
+  });
+});
+
+describe('a filepath pick below its wildcard', () => {
+  const files = makeFiles([
+    ['skin/play/play.luaskin', ''],
+    ['skin/custom/judge/one/F_PG.png', '1'],
+    ['skin/custom/judge/two/F_PG.png', '2'],
+    ['skin/custom/judge/readme.txt', '3'],
+  ]);
+  const entry = 'skin/play/play.luaskin';
+  const schema = [
+    { name: 'Any', path: '../custom/*' },
+    { name: 'Judge', path: '../custom/judge/*' },
+  ];
+  const picks = { Any: 'skin/custom/judge', Judge: 'skin/custom/judge/two' };
+
+  it('replaces the start of the path, the longest entry first', () => {
+    const path = '../custom/judge/*/F_PG.png';
+    expect(resolveSourcePath(files, entry, path, picks, schema)).toBe('skin/custom/judge/two/F_PG.png');
+    expect(resolveBeatorajaWildcardPath(files, entry, path, picks, schema)).toBe('../custom/judge/two/F_PG.png');
+    expect(resolveBeatorajaWildcardPath(files, entry, '../custom/judge/*', picks, schema)).toBe('../custom/judge/two');
+  });
+
+  it('takes the first match without a pick, and only a file for a source', () => {
+    expect(resolveBeatorajaWildcardPath(files, entry, '../custom/judge/*')).toBe('../custom/judge/one');
+    expect(resolveSourcePath(files, entry, '../custom/judge/*')).toBe('skin/custom/judge/readme.txt');
+    expect(resolveBeatorajaWildcardPath(files, entry, '../custom/none/*')).toBeUndefined();
   });
 });
 
