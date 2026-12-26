@@ -70,6 +70,7 @@ import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts'
 import type { ReplayAutoSave } from '../../services/replays.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
+import type { DecideContinuation } from './decide.ts';
 import type { ResultRoute } from './result.ts';
 import type { FamilyKits } from '../family-kits.ts';
 
@@ -149,7 +150,7 @@ export interface CourseRouteDeps {
   readonly showDecide: (
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean },
-    then: { start: () => Promise<void>; replay?: boolean; cancel?: () => void; shown?: () => void },
+    then: DecideContinuation & { readonly course: CourseView },
   ) => Promise<void>;
   /** Plays a course stage, with the course's AUTO when it was started with one, or its recorded replay. */
   readonly playChart: (
@@ -329,6 +330,7 @@ export class CourseRoute {
       {},
       {
         start: () => this.playNextCourseStage(),
+        course: resolveCourseView(course, 0),
         cancel: () => this.courses.cancelRun(active),
         ...(rememberDraw !== undefined
           ? {
@@ -446,6 +448,7 @@ export class CourseRoute {
       {},
       {
         start: () => this.playNextCourseStage(),
+        course: resolveCourseView(entry, 0),
         cancel: () => this.courses.cancelRun(active),
       },
     );
@@ -495,7 +498,12 @@ export class CourseRoute {
     await this.showDecide(
       courseDecideSong(course, first),
       {},
-      { start: () => this.playNextCourseStage(), replay: true, cancel: () => this.courses.cancelRun(active) },
+      {
+        start: () => this.playNextCourseStage(),
+        course: resolveCourseView(course, 0),
+        replay: true,
+        cancel: () => this.courses.cancelRun(active),
+      },
     );
   }
 

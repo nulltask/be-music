@@ -172,6 +172,7 @@ describe('NonstopRoute: starting and restitching', () => {
     const [decideSong, overrides, then] = h.deps.showDecide.mock.calls[0]!;
     expect(decideSong).toMatchObject({ id: 'nonstop:ns#0', title: 'Nonstop' });
     expect(overrides).toEqual({});
+    expect(then.course).toMatchObject({ kind: 'nonstop', title: 'Nonstop', stageIndex: 0 });
     expect(h.deps.playChart).not.toHaveBeenCalled();
 
     await then.start();
