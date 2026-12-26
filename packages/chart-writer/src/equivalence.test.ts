@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS, parseBmson } from '../../chart-parser/src/index.ts';
-import { areBMSChartsEquivalent, areBmsonChartsEquivalent, areEventBmsonExtensionsEqual } from './equivalence.ts';
+import {
+  areBMSChartsEquivalent,
+  areBmsonChartsEquivalent,
+  areEventBmsonExtensionsEqual,
+  areObjectsEqual,
+} from './equivalence.ts';
 
 const bms = (title: string): string => [`#TITLE ${title}`, '#BPM 150', '#WAV01 kick.wav', '#00111:01'].join('\n');
 
@@ -36,6 +41,17 @@ describe('areBMSChartsEquivalent', () => {
   test('holds for the same BMS source and fails when a header differs', () => {
     expect(areBMSChartsEquivalent(parseBMS(bms('A')), parseBMS(bms('A')))).toBe(true);
     expect(areBMSChartsEquivalent(parseBMS(bms('A')), parseBMS(bms('B')))).toBe(false);
+  });
+});
+
+describe('areObjectsEqual', () => {
+  const object = { measure: 1, channel: '08', position: [0, 1], value: '01' } as const;
+
+  test('compares the place, channel and value, also of the objects that keep the order of their lines', () => {
+    expect(areObjectsEqual(object, { ...object, position: [0, 4] })).toBe(true);
+    expect(areObjectsEqual(object, { ...object, value: '02' })).toBe(false);
+    expect(areObjectsEqual(object, { ...object, channel: '09' })).toBe(false);
+    expect(areObjectsEqual(object, { ...object, position: [1, 4] })).toBe(false);
   });
 });
 
