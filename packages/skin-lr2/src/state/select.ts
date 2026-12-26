@@ -106,7 +106,7 @@ function selectBar(input: LR2SelectInput): SelectBar {
   if (focused?.kind === 'chart') return { chart: focused.chart, scene: input };
   if (focused?.kind !== 'course') {
     // A folder has no record, rival or ranking of its own.
-    const { record: _record, rival: _rival, ranking: _ranking, ...scene } = input;
+    const { record: _record, separateLamps: _separate, rival: _rival, ranking: _ranking, ...scene } = input;
     return { scene };
   }
   const courseNotes = focused.course.stages.reduce(
@@ -196,7 +196,6 @@ function selectNumber(num: number, input: LR2SelectInput, bar: SelectBar): numbe
   return (
     (course !== undefined ? resolveLR2CourseNumber(num, course) : undefined) ??
     resolveLR2SongSceneNumber(num, chart, scene) ??
-    // The player's totals (30-41) among the rest: no play history is kept.
     lr2UnansweredNumber(num)
   );
 }

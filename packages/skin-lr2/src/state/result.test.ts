@@ -1,4 +1,5 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import {
   DEFAULT_PLAY_OPTIONS,
   type CourseView,
@@ -587,6 +588,36 @@ describe('resolveLR2ResultState values', () => {
     expect(state.number(LR2_NUM.COURSE_STAGE1_LEVEL)).toBe(12);
     expect(state.text(LR2_TEXT.COURSE_TITLE)).toBe('Dan');
     expect(state.text(LR2_TEXT.TITLE)).toBe('Test');
+  });
+
+  it('reads what became of the play in the internet ranking, and the place it moved to', () => {
+    const state = resolveLR2ResultState({
+      result: makeResult(),
+      ranking: { players: 10, clearedPlayers: 5, myRank: 2, previousRank: 4 },
+      rankingMessage: 'Score sent',
+    });
+    expect(state.text(LR2_TEXT.TITLE_ALT)).toBe('Score sent');
+    expect(state.number(LR2_NUM.RESULT_IR_RANK)).toBe(2);
+    expect(state.number(LR2_NUM.RESULT_IR_RANK_BEFORE)).toBe(4);
+    expect(state.ops.has(LR2_OP.IR_RANK_UPDATED)).toBe(true);
+    expect(resolveLR2ResultState({ result: makeResult() }).ops.has(LR2_OP.IR_RANK_UPDATED)).toBe(false);
+  });
+
+  it('lights the options the play cleared with beside the ones the record had', () => {
+    const replay = {
+      chart: { notes: [] },
+      play: { mode: 'manual', gauge: 'HARD', randomLane: { p1: 'MIRROR' } },
+    } as unknown as BeMusicReplay;
+    const { ops } = resolveLR2ResultState({
+      result: { ...makeResult({ cleared: true, total: 100, exScore: 150 }), lamp: 'HARD', replay },
+      record: { lamp: 'EASY', lr2ClearOptions: 1 << 3 },
+    });
+    expect([...ops].filter((op) => op >= 118 && op <= 145).sort((a, b) => a - b)).toEqual([
+      LR2_OP.CLEARED_HARD,
+      LR2_OP.CLEARED_EASY,
+      LR2_OP.CLEARED_MIRROR,
+      LR2_OP.CLEARED_NO_EFFECT,
+    ]);
   });
 
   it('draws the chart’s texts, the INSANE level among them', () => {

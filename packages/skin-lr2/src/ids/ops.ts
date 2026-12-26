@@ -221,7 +221,7 @@ export const LR2_OP = {
   CLEARED_SUDDEN: 136,
   /** Cleared with HIDDEN and SUDDEN. */
   CLEARED_HIDDEN_SUDDEN: 137,
-  /** Cleared with AUTO SCRATCH only: a clear without it puts the op out. */
+  /** Cleared with AUTO SCRATCH. */
   CLEARED_AUTO_SCRATCH: 142,
   /** Cleared in EXTRA MODE. */
   CLEARED_EXTRA_MODE: 143,
