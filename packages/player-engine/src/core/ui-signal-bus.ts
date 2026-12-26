@@ -174,6 +174,8 @@ export interface PlayerUISeekJudgment {
   channel?: string;
   /** Signed timing offset (positive = late), as on a judge cue; absent for AUTO judgments and misses. */
   deltaMs?: number;
+  /** A POOR that takes no note, as on a judge cue; absent for a POOR on a note. */
+  poor?: 'empty' | 'remaining';
   /** The chart second the judgment was made at. */
   seconds: number;
   /** The gauge right after it. */
