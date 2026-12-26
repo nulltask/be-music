@@ -3,9 +3,9 @@ import {
   seedChartFileHashes,
   type BrowserChartCollection,
 } from '@be-music/player-browser/collection';
-import type { RecordPlay } from '@be-music/player-engine/records';
+import { EMPTY_PLAYER_TOTALS, type RecordPlay } from '@be-music/player-engine/records';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
-import type { RulesetId } from '@be-music/player-engine/ruleset';
+import { createEmptyScore, type RulesetId } from '@be-music/player-engine/ruleset';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
@@ -63,8 +63,11 @@ function records(
   collection: BrowserChartCollection,
   ruleset: { current: RulesetId } = { current: 'lr2' },
 ): RecordsService {
-  return new RecordsService({ collection: () => collection, judgeRuleset: () => ruleset.current });
+  return new RecordsService({ collection: () => collection, judgeRuleset: () => ruleset.current, now: () => NOW });
 }
+
+/** The clock of the records under test. */
+const NOW = 1_700_000_000_000;
 
 const PLAY: RecordPlay = { lamp: 'HARD', exScore: 100, maxCombo: 50, missCount: 3 };
 
@@ -270,7 +273,10 @@ describe('RecordsService record peeks', () => {
 
 describe('RecordsService records a result is compared with', () => {
   const replayOf = (play: object): BeMusicReplay =>
-    ({ chart: { notes: [] }, play: { mode: 'manual', autoScratch: false, ...play } }) as unknown as BeMusicReplay;
+    ({
+      chart: { notes: [] },
+      play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+    }) as unknown as BeMusicReplay;
 
   test("answers the chart's record under the play's own judge ruleset, writing and hashing nothing", async () => {
     const stored = stubStorage();
@@ -333,13 +339,23 @@ describe('RecordsService record latches', () => {
     service.activePlayRecordKey = 'lr2:path:a.bms';
     service.recordActivePlay(PLAY);
     expect(service.activePlayRecordKey).toBeUndefined();
-    expect(service.chartBestRecords.get('lr2:path:a.bms')).toEqual({ ...PLAY, playCount: 1 });
+    expect(service.chartBestRecords.get('lr2:path:a.bms')).toEqual({
+      ...PLAY,
+      playCount: 1,
+      clearCount: 1,
+      lastPlayedAtMs: NOW,
+    });
     // The latch is spent: the same result recorded again (a second result screen) changes nothing.
     service.recordActivePlay({ ...PLAY, exScore: 200 });
     expect(service.chartBestRecords.get('lr2:path:a.bms')?.exScore).toBe(100);
 
     expect(stored.has('be-music.chart-best-records')).toBe(true);
-    expect(records(library({})).chartBestRecords.get('lr2:path:a.bms')).toEqual({ ...PLAY, playCount: 1 });
+    expect(records(library({})).chartBestRecords.get('lr2:path:a.bms')).toEqual({
+      ...PLAY,
+      playCount: 1,
+      clearCount: 1,
+      lastPlayedAtMs: NOW,
+    });
   });
 
   test('records nothing for a play that latched no key (AUTO, a replay, another tempo)', () => {
@@ -374,6 +390,7 @@ describe('RecordsService record latches', () => {
       maxCombo: 60,
       missCount: 3,
       playCount: 2,
+      lastPlayedAtMs: NOW,
     });
     service.recordActiveCourseStage({ ...PLAY, exScore: 300 });
     expect(service.chartBestRecords.get('lr2:path:a.bms')?.exScore).toBe(100);
@@ -384,20 +401,40 @@ describe('RecordsService record latches', () => {
     const service = records(library({}));
     const previous = { lamp: 'EASY' as const, exScore: 80, maxCombo: 60, missCount: 5, playCount: 2 };
     const assisted = (play: object): BeMusicReplay =>
-      ({ chart: { notes: [] }, play: { mode: 'manual', autoScratch: false, ...play } }) as unknown as BeMusicReplay;
+      ({
+        chart: { notes: [] },
+        play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', ...play },
+      }) as unknown as BeMusicReplay;
     // beatoraja: H-RANDOM is LIGHT_ASSIST, so a HARD clear is LIGHT ASSIST EASY and the score fields stay.
     service.chartBestRecords.set('beatoraja:path:a.bms', previous);
     service.activePlayRecordKey = 'beatoraja:path:a.bms';
     service.recordActivePlay(PLAY, assisted({ randomLane: { p1: 'H-RANDOM' }, judgeRuleset: 'beatoraja' }));
-    expect(service.chartBestRecords.get('beatoraja:path:a.bms')).toEqual({ ...previous, playCount: 3 });
+    expect(service.chartBestRecords.get('beatoraja:path:a.bms')).toEqual({
+      ...previous,
+      playCount: 3,
+      clearCount: 1,
+      lastPlayedAtMs: NOW,
+    });
     // LR2: AUTO SCRATCH caps the lamp at EASY.
     service.activePlayRecordKey = 'lr2:path:b.bms';
     service.recordActivePlay(PLAY, assisted({ autoScratch1P: true }));
-    expect(service.chartBestRecords.get('lr2:path:b.bms')).toEqual({ lamp: 'EASY', playCount: 1 });
+    expect(service.chartBestRecords.get('lr2:path:b.bms')).toEqual({
+      lamp: 'EASY',
+      playCount: 1,
+      clearCount: 1,
+      lastPlayedAtMs: NOW,
+      // Op 142: cleared with AUTO SCRATCH.
+      lr2ClearOptions: 1 << 24,
+    });
     // LR2 D-BATTLE keeps its own lamp slot.
     service.activePlayRecordKey = 'lr2:path:c.bms';
     service.recordActivePlay(PLAY, assisted({ battleMode: 'D-BATTLE' }));
-    expect(service.chartBestRecords.get('lr2:d-battle:path:c.bms')).toEqual({ lamp: 'HARD', playCount: 1 });
+    expect(service.chartBestRecords.get('lr2:d-battle:path:c.bms')).toEqual({
+      lamp: 'HARD',
+      playCount: 1,
+      clearCount: 1,
+      lastPlayedAtMs: NOW,
+    });
     expect(service.chartBestRecords.has('lr2:path:c.bms')).toBe(false);
     // That-Which-Must-Not-Be-Named's BATTLE saves nothing.
     service.activePlayRecordKey = '____:path:d.bms';
@@ -416,7 +453,13 @@ describe('RecordsService record latches', () => {
     const key = service.takeActivePlayRecordKey();
     expect(service.activePlayRecordKey).toBeUndefined();
     service.recordPlayUnder(key!, { ...PLAY, lamp: 'FAILED' });
-    expect(service.chartBestRecords.get('lr2:path:a.bms')).toEqual({ ...PLAY, lamp: 'FAILED', playCount: 1 });
+    expect(service.chartBestRecords.get('lr2:path:a.bms')).toEqual({
+      ...PLAY,
+      lamp: 'FAILED',
+      playCount: 1,
+      failCount: 1,
+      lastPlayedAtMs: NOW,
+    });
   });
 
   test("keeps a course run's record when the run keeps one", () => {
@@ -432,7 +475,72 @@ describe('RecordsService record latches', () => {
       maxCombo: 50,
       missCount: 3,
       playCount: 2,
+      clearCount: 2,
+      lastPlayedAtMs: NOW,
     });
+  });
+});
+
+describe('RecordsService player totals', () => {
+  const played = (over: object = {}) => ({
+    score: { ...createEmptyScore(10), perfect: 6, great: 2, bad: 1, poor: 1, emptyPoor: 1, exScore: 14 },
+    judgments: [],
+    cleared: true,
+    playSeconds: 90.5,
+    judgeRuleset: 'lr2',
+    replay: { play: { mode: 'manual', gauge: 'GROOVE' } } as unknown as BeMusicReplay,
+    ...over,
+  });
+
+  test('counts each play once, and keeps the totals for the next visit', () => {
+    const storage = stubStorage();
+    const service = records(library({}));
+    const result = played();
+    service.countPlay(result);
+    // The same result shown again (its course's or a second result screen).
+    service.countPlay(result);
+    service.countPlay(played({ cleared: false }));
+    expect(service.playerTotals).toMatchObject({
+      plays: 2,
+      clears: 1,
+      fails: 1,
+      judgments: { perfect: 12, great: 4, good: 0, bad: 2, poor: 2, emptyPoor: 2 },
+      playSeconds: 180,
+    });
+    stubStorage(Object.fromEntries(storage));
+    expect(records(library({})).playerTotals).toEqual(service.playerTotals);
+  });
+
+  test('counts a course as one play, its stages by their judgments and time', () => {
+    stubStorage();
+    const service = records(library({}));
+    service.countPlay(played(), 'course-stage');
+    service.countPlay(played({ cleared: false }), 'course-stage');
+    expect(service.playerTotals).toMatchObject({ plays: 0, clears: 0, fails: 0, playSeconds: 180 });
+    service.countCourseRun(false);
+    expect(service.playerTotals).toMatchObject({ plays: 1, clears: 0, fails: 1, judgments: { perfect: 12 } });
+  });
+
+  test.each([
+    ['a practice play', { practice: true }],
+    ['a replay', { fromReplay: true }],
+    ['an AUTO play', { replay: { play: { mode: 'auto' } } }],
+    [
+      'a play that saves nothing',
+      { judgeRuleset: '____', replay: { play: { mode: 'manual', battleMode: 'BATTLE', judgeRuleset: '____' } } },
+    ],
+  ])('leaves %s out', (_what, over) => {
+    stubStorage();
+    const service = records(library({}));
+    service.countPlay(played(over));
+    expect(service.playerTotals).toEqual(EMPTY_PLAYER_TOTALS);
+  });
+
+  test('counts a play at another tempo, as LR2 does', () => {
+    stubStorage();
+    const service = records(library({}));
+    service.countPlay(played({ replay: { play: { mode: 'manual', gauge: 'GROOVE', tempo: 0.8 } } }));
+    expect(service.playerTotals.plays).toBe(1);
   });
 });
 

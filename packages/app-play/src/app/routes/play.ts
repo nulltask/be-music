@@ -126,6 +126,7 @@ export interface PlayRouteDeps {
     | 'recordActiveCourseStage'
     | 'takeActivePlayRecordKey'
     | 'recordPlayUnder'
+    | 'countPlay'
   >;
   /** The Scoreboard: a single play given up with ESC is sent as a failed play. */
   readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit'> & Partial<Pick<ScoreboardPanel, 'playerName'>>;
@@ -633,6 +634,8 @@ export class PlayRoute {
           return;
         }
         this.testHook?.recordReplay(replay);
+        if (progress !== undefined)
+          this.records.countPlay({ ...progress, ...(replay ? { replay } : {}) }, 'course-stage');
         this.courses.giveUp(active!, replay, progress);
         this.courseRoute.continueCourse();
       })();
@@ -672,6 +675,11 @@ export class PlayRoute {
       if (recordKey !== undefined || sends) {
         void view?.waitForReplay().then((abortedReplay) => {
           if (recordKey !== undefined) this.records.recordPlayUnder(recordKey, aborted, abortedReplay);
+          this.records.countPlay({
+            ...progress!,
+            cleared: false,
+            ...(abortedReplay !== undefined ? { replay: abortedReplay } : {}),
+          });
           if (sends) this.scoreboard.maybeSubmit(abortedReplay, chartEntry, aborted.exScore);
         });
       }
@@ -718,6 +726,7 @@ export class PlayRoute {
       void (async () => {
         this.testHook?.recordReplay(result.replay);
         if (this.activeCourse !== undefined) recordCourseStage(this.activeCourse, result);
+        this.records.countPlay(result, 'course-stage');
         if (
           !result.practice &&
           (result.replay === undefined ||

@@ -179,6 +179,7 @@ async function harness(
     records: {
       recordActivePlay: vi.fn<ResultRouteDeps['records']['recordActivePlay']>(),
       recordActiveCourseStage: vi.fn<ResultRouteDeps['records']['recordActiveCourseStage']>(),
+      countPlay: vi.fn<ResultRouteDeps['records']['countPlay']>(),
       peekPlayRecord: vi.fn<ResultRouteDeps['records']['peekPlayRecord']>(),
     },
     courses,

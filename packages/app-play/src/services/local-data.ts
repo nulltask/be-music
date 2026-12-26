@@ -8,6 +8,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.option-settings': 'Every Options dialog setting',
   'be-music.settings-reset-pending': 'Settings reset pending server sync',
   'be-music.chart-best-records': 'Best records of each chart, per judge ruleset',
+  'be-music.player-totals': 'How many plays, clears and judgments you have made, and how long you have played',
   'be-music.hi-speed': 'Initial hi-speed for the next play',
   'be-music.select-position': 'Last position on the select screen, restored on your next visit',
   'be-music.play-tempo': 'Tempo settings',

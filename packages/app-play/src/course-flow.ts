@@ -21,6 +21,7 @@ import {
 } from '@be-music/player-engine/replay';
 import {
   canStartCourse,
+  resolveCourseRunScore,
   resolveCourseView,
   resolveLibraryChartKeyMode,
   type CourseView,
@@ -33,7 +34,12 @@ import type { RandomMixDrawnStage } from './random-mix-draw.ts';
 import type { RandomMixRun } from './random-mix-save.ts';
 import { EMPTY_COURSE_STAGE_HISTORY, type CourseStageHistory } from './course-result.ts';
 import type { NonstopPlayFailure } from './nonstop-course.ts';
-import { courseRunKeepsRecord, courseRunRecordPlay, type RecordPlay } from '@be-music/player-engine/records';
+import {
+  courseRunKeepsRecord,
+  courseRunRecordPlay,
+  resolveLR2ClearOptions,
+  type RecordPlay,
+} from '@be-music/player-engine/records';
 import { rulesetRecordKey } from './chart-best-records.ts';
 import { resolveDanRankUpdate } from './dan-ranks.ts';
 import type { DanRank } from '@be-music/player-engine/records';
@@ -374,7 +380,16 @@ export function resolveCourseBestRecordUpdate(
 ): { key: string; play: RecordPlay } | undefined {
   const ruleset = resolveCoursePlayedRuleset(courseLog);
   if (ruleset === undefined || !courseRunKeepsRecord(courseLog)) return undefined;
-  return { key: rulesetRecordKey(ruleset, key), play: courseRunRecordPlay(result) };
+  // The options a course was cleared with are its last stage's, as LR2 reads them at the course's result.
+  const lastReplay =
+    courseLog.nonstop?.replay ?? [...courseLog.stages].reverse().find((entry) => entry.played === true)?.replay;
+  return {
+    key: rulesetRecordKey(ruleset, key),
+    play: {
+      ...courseRunRecordPlay(result, resolveCourseRunScore(result, ruleset)),
+      ...(lastReplay !== undefined ? { lr2ClearOptions: resolveLR2ClearOptions(lastReplay, result.lamp) } : {}),
+    },
+  };
 }
 
 /**
