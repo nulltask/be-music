@@ -37,6 +37,7 @@
     "audio-render": "pnpm --filter @be-music/chart-audio-renderer run dev",
     "parse": "pnpm --filter @be-music/chart-parser run dev",
     "stringify": "pnpm --filter @be-music/chart-writer run dev",
+    "worktree:prune": "node scripts/worktree/prune.ts",
     "prepare": "vp config"
   },
   "devDependencies": {
