@@ -1,7 +1,8 @@
 import { clamp } from '@be-music/shared-utils/core';
-import { resolveLibraryChartDifficultyValue, type LibraryChart } from '@be-music/player-scene-model';
+import { resolveLibraryChartDifficultyValue, type CourseView, type LibraryChart } from '@be-music/player-scene-model';
 import { BEATORAJA_NUM, BEATORAJA_OP } from '../runtime-ids.ts';
 import { beatorajaDifficultyOps, resolveBeatorajaChartOps } from './chart-ops.ts';
+import { resolveBeatorajaCourseStageOps } from './course.ts';
 import type { BeatorajaChartFacts } from './inputs.ts';
 import { beatorajaVolumeRate } from './rates.ts';
 import { resolveBeatorajaScreenOps, type BeatorajaScreenOpInput } from './screen-ops.ts';
@@ -25,6 +26,8 @@ export interface BeatorajaDecideInput extends BeatorajaScreenNumberInput, Beator
    * absent.
    */
   readonly mainBPM?: number;
+  /** The course and the stage about to be played, for a course stage. */
+  readonly course?: CourseView;
   /** How far the play behind the screen has loaded, 0..1. */
   readonly progress: number;
   /** Whether the play will show its BGA; neither BGA op is lit when absent. */
@@ -39,8 +42,8 @@ function clampUnit(value: number): number {
 
 /**
  * The ops the decide screen lights: every screen's ({@link resolveBeatorajaScreenOps}), the chart's ({@link
- * resolveBeatorajaChartOps}; only its difficulty without facts), the BGA's, and `NOW_LOADING` while the play loads,
- * then `LOADED` (the loading bar shows on the one, a "press to continue" prompt on the other). beatoraja loads on the
+ * resolveBeatorajaChartOps}; only its difficulty without facts), the course stage's ({@link
+ * resolveBeatorajaCourseStageOps}), the BGA's, and `NOW_LOADING` while the play loads, then `LOADED` (the loading bar shows on the one, a "press to continue" prompt on the other). beatoraja loads on the
  * play screen and lights those two there alone; Be-Music's decide screen covers the load, so it lights them too.
  */
 export function resolveBeatorajaDecideOps(input: BeatorajaDecideInput): number[] {
@@ -49,6 +52,7 @@ export function resolveBeatorajaDecideOps(input: BeatorajaDecideInput): number[]
     ...(input.facts !== undefined
       ? resolveBeatorajaChartOps(input.facts)
       : beatorajaDifficultyOps(resolveLibraryChartDifficultyValue(input.chart))),
+    ...(input.course !== undefined ? resolveBeatorajaCourseStageOps(input.course) : []),
     ...(input.bga !== undefined ? [input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF] : []),
     clampUnit(input.progress) < 1 ? BEATORAJA_OP.NOW_LOADING : BEATORAJA_OP.LOADED,
   ];

@@ -63,6 +63,15 @@ describe('resolveBeatorajaDecideOps', () => {
     expect(resolveBeatorajaDecideOps(decide({}, 3))).toContain(BEATORAJA_OP.LOADED);
   });
 
+  it('lights the stage of a course about to be played, the last one as the final stage', () => {
+    const stages = [{ title: 'a' }, { title: 'b' }, { title: 'c' }];
+    const ops = (stageIndex: number) =>
+      resolveBeatorajaDecideOps({ ...decide({}, 1), course: { kind: 'grade', title: 'Dan', stages, stageIndex } });
+    expect(ops(1)).toEqual(expect.arrayContaining([BEATORAJA_OP.MODE_COURSE, BEATORAJA_OP.COURSE_STAGE1 + 1]));
+    expect(ops(2)).toEqual(expect.arrayContaining([BEATORAJA_OP.MODE_COURSE, BEATORAJA_OP.COURSE_STAGE_FINAL]));
+    expect(resolveBeatorajaDecideOps(decide({}, 1))).not.toContain(BEATORAJA_OP.MODE_COURSE);
+  });
+
   it("lights the chart's key mode, traits, difficulty and judge rank with its facts, and the BGA setting", () => {
     const facts: BeatorajaChartFacts = { ...CHART_FACTS, traits: { longNote: true }, difficulty: 3, judgeRank: 3 };
     expect(resolveBeatorajaDecideOps({ ...decide({ difficulty: 4 }, 1), facts, bga: true })).toEqual([
