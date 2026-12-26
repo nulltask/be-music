@@ -276,10 +276,7 @@ export interface LR2TextElement {
   /** Source type — what string to render (10 = title, 14 = artist, …). */
   st: number;
   alignment: LR2TextAlignment;
-  /**
-   * `edit=1` makes the text field clickable for in-place editing. We don't yet ship a text-edit UI, so this is purely
-   * informational for skins that gate UI on it.
-   */
+  /** 1 lets a click on the text edit it: the select screen's search word asks for a search. */
   edit: number;
   /**
    * Panel gate (-1 = only when no panel open, 0 = always, 1..9 = matching panel only). LR2 default skins use this to
