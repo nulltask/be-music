@@ -117,8 +117,8 @@ describe('layoutBPMGraph', () => {
     stopLineColor: 5,
     transitionLineColor: 6,
   };
-  const data = (bpmSegments: BPMGraphData['bpmSegments'], extra: Partial<BPMGraphData> = {}): BPMGraphData => ({
-    bpmSegments,
+  const data = (speedSegments: BPMGraphData['speedSegments'], extra: Partial<BPMGraphData> = {}): BPMGraphData => ({
+    speedSegments,
     mainBPM: 100,
     minBPM: 100,
     maxBPM: 100,
@@ -156,6 +156,14 @@ describe('layoutBPMGraph', () => {
       { x: 60, y: 22, width: 2, height: 18, color: 6 },
       { x: 60, y: 20, width: 40, height: 2, color: 1 },
     ]);
+  });
+
+  it('ends a second after the chart, whatever changes after it', () => {
+    const segments = [
+      { timeMs: 0, bpm: 100 },
+      { timeMs: 12_000, bpm: 200 },
+    ];
+    expect(layoutBPMGraph(data(segments), STYLE, 100, 42)).toEqual([{ x: 0, y: 20, width: 100, height: 2, color: 1 }]);
   });
 
   it('draws nothing without a main BPM', () => {

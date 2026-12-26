@@ -201,8 +201,8 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     );
     const { buckets, judgedNotes } = computeBeatorajaChartNoteDistribution(chart);
     const { KEY_LN_BODY, KEY_LN_END } = NOTE_DISTRIBUTION_CATEGORIES;
-    expect(buckets.map((bucket) => bucket[KEY_LN_BODY])).toEqual([1, 1, 1, 0, 1, 0]);
-    expect(buckets.map((bucket) => bucket[KEY_LN_END])).toEqual([0, 0, 0, 1, 0, 1]);
+    expect(buckets.map((bucket) => bucket[KEY_LN_BODY])).toEqual([1, 1, 1, 0, 1, 0, 0]);
+    expect(buckets.map((bucket) => bucket[KEY_LN_END])).toEqual([0, 0, 0, 1, 0, 1, 0]);
     // Under LN the head's judgment is the long note's only one.
     expect(judgedNotes).toEqual([
       { channel: '11', startMs: 0, endMs: 3000 },
@@ -222,7 +222,7 @@ describe('computeBeatorajaChartNoteDistribution', () => {
       { channel: '11', startMs: 0, endMs: 0, head: true },
       { channel: '11', startMs: 1000, endMs: 1000 },
     ]);
-    expect(buckets.map((bucket) => bucket[NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_END])).toEqual([0, 0]);
+    expect(buckets.map((bucket) => bucket[NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_END])).toEqual([0, 0, 0]);
   });
 
   it('tells a 9-key chart, which has no scratch', () => {
@@ -233,6 +233,58 @@ describe('computeBeatorajaChartNoteDistribution', () => {
       expect(buckets[0]?.[NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL]).toBe(2);
     }
     expect(computeBeatorajaChartNoteDistribution(chart).popn).toBe(false);
+  });
+
+  it('ends the graphs with the last sound or image, not with the last tempo change', () => {
+    // At 120 BPM a measure is 2 s.
+    const chart = makeChart(
+      [{ channel: '11' }, { channel: '01', measure: 2, pos: [1, 4] }, { channel: '08', value: 'XX', measure: 4 }],
+      120,
+      { bpm: { XX: 240 } },
+    );
+    const distribution = computeBeatorajaChartNoteDistribution(chart);
+    expect(distribution.totalMs).toBe(4500);
+    // The note graph has one second more than the chart (`SongInformation`), the judge graphs do not.
+    expect(distribution.buckets).toHaveLength(6);
+    expect(trackBeatorajaJudgeStates(distribution).graph(1)?.buckets).toHaveLength(5);
+    expect(distribution.speedSegments).toEqual([
+      { timeMs: 0, bpm: 120 },
+      { timeMs: 8000, bpm: 240 },
+    ]);
+  });
+
+  it('leaves the note graph of a chart too long to analyse empty', () => {
+    const chart = makeChart([{ channel: '11', pos: [1, 2] }], 120, undefined);
+    chart.metadata.bpm = 0.005;
+    expect(computeBeatorajaChartNoteDistribution(chart).buckets).toEqual([]);
+  });
+
+  it('plots the BPM times the scroll, and a STOP up to the next thing in the chart', () => {
+    const chart = makeChart(
+      [
+        { channel: 'SC', value: '01', pos: [1, 4] },
+        { channel: '09', value: 'XX', pos: [2, 4] },
+        { channel: '01', pos: [3, 4] },
+        { channel: 'SC', value: '02', measure: 1 },
+        { channel: '08', value: 'XX', measure: 2 },
+        { channel: '11', measure: 3 },
+      ],
+      120,
+      { bpm: { XX: 60 }, stop: { XX: 48 } },
+    );
+    chart.bms.scroll = { '01': 0.5, '02': 2 };
+    const { speedSegments, bpmSegments, mainBPM, minBPM, maxBPM } = computeBeatorajaChartNoteDistribution(chart);
+    expect(speedSegments).toEqual([
+      { timeMs: 0, bpm: 120 },
+      { timeMs: 500, bpm: 60 },
+      { timeMs: 1000, bpm: 0 },
+      // The STOP is half a second; the sound a beat after it is the next thing.
+      { timeMs: 2000, bpm: 60 },
+      { timeMs: 2500, bpm: 240 },
+      { timeMs: 4500, bpm: 120 },
+    ]);
+    expect(bpmSegments.map(({ bpm }) => bpm)).toEqual([120, 0, 120, 60]);
+    expect({ mainBPM, minBPM, maxBPM }).toEqual({ mainBPM: 60, minBPM: 60, maxBPM: 240 });
   });
 
   it('returns sane defaults for an empty chart', () => {
@@ -258,6 +310,7 @@ describe('holdBeatorajaDistributionBPM', () => {
       ),
     );
     const held = holdBeatorajaDistributionBPM(distribution, 120);
+    expect(held.speedSegments).toEqual([{ timeMs: 0, bpm: 120 }]);
     expect(held).toMatchObject({ bpmSegments: [{ timeMs: 0, bpm: 120 }], mainBPM: 120, minBPM: 120, maxBPM: 120 });
     expect(held.buckets).toBe(distribution.buckets);
     expect(held.totalMs).toBe(distribution.totalMs);
