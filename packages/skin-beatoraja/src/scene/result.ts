@@ -1,4 +1,5 @@
 import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
+import { recordPlayFromResult } from '@be-music/player-engine/records';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
   CourseView,
@@ -59,6 +60,11 @@ export interface BeatorajaResultFacts {
   readonly earlyLate?: BeatorajaEarlyLate;
   /** The course a stage or a course run belongs to. */
   readonly course?: CourseView;
+  /** What a course run's result has beside its summed score. */
+  readonly courseRun?: {
+    /** The run's BP, which counts the notes of the stages it never reached. */
+    readonly missCount?: number;
+  };
   /** The play was a full AUTO play. */
   readonly autoPlay?: boolean;
 }
@@ -188,13 +194,58 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
 }
 
 /**
+ * The run's BP as beatoraja's `ScoreData.getMinbp()` counts it: BAD, POOR and empty POOR, plus the notes a run that
+ * ended early never judged (`BMSPlayer.createScoreData`; a course adds the stages it never reached). This is the BP the
+ * run's best record keeps, so a course run reads the one its result was summed with.
+ */
+function resultMissCount(result: BeatorajaResultFacts): number {
+  const { score, judgedPoor, maxCombo, cleared } = result;
+  return (
+    result.courseRun?.missCount ??
+    recordPlayFromResult({
+      score: { ...score, emptyPoor: score.emptyPoor ?? 0 },
+      ...(judgedPoor !== undefined ? { judgedPoor } : {}),
+      maxCombo,
+      cleared,
+    }).missCount
+  );
+}
+
+/**
  * A result skin's number (`value[].ref`): the score numbers ({@link resolveBeatorajaScoreNumber}) of the run, the
  * combo (104) as the run's max combo, and the mean and standard deviation of the timings (374-377, as their whole
- * milliseconds and two decimals; the mean without its sign). Every other id reads 0: the best-record, target and rival
- * numbers a result screen authors have no records to read yet.
+ * milliseconds and two decimals; the mean without its sign).
+ *
+ * Numbers 71, 75 and 76 (and their copies 171, 174 and 177) are the run's EX score, max combo and BP: on a result
+ * beatoraja's `IntegerPropertyFactory` reads them from `AbstractResult.getNewScore()`, where LR2's 71, 75 and 76 are the
+ * best record's.
+ *
+ * No record from before the run reaches a result yet, so the numbers compared with one read as beatoraja's do without a
+ * stored record: its EX score (150, 170) is 0 and the difference from it (152, 172) the run's whole EX score, while its
+ * max combo and BP and the differences from them (173, 175, 176, 178) are `undefined`, which draws nothing
+ * (`Integer.MIN_VALUE`). Every other id reads 0: the target and rival numbers have nothing to read either.
  */
-export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultInput): number {
+export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultInput): number | undefined {
   switch (id) {
+    case BEATORAJA_NUM.BEST_SCORE:
+    case BEATORAJA_NUM.SCORE3:
+    case BEATORAJA_NUM.DIFF_HIGHSCORE:
+    case BEATORAJA_NUM.DIFF_HIGHSCORE2:
+      return input.result.score.exScore;
+    case BEATORAJA_NUM.BEST_MAXCOMBO:
+    case BEATORAJA_NUM.MAXCOMBO3:
+      return input.result.maxCombo;
+    case BEATORAJA_NUM.BEST_MISSCOUNT:
+    case BEATORAJA_NUM.MISSCOUNT2:
+      return resultMissCount(input.result);
+    case BEATORAJA_NUM.HIGHSCORE:
+    case BEATORAJA_NUM.HIGHSCORE2:
+      return 0;
+    case BEATORAJA_NUM.TARGET_MAXCOMBO:
+    case BEATORAJA_NUM.DIFF_MAXCOMBO:
+    case BEATORAJA_NUM.TARGET_MISSCOUNT:
+    case BEATORAJA_NUM.DIFF_MISSCOUNT:
+      return undefined;
     case BEATORAJA_NUM.AVERAGE_TIMING:
     case BEATORAJA_NUM.AVERAGE_TIMING_AFTERDOT: {
       const mean = Math.abs(beatorajaTimingStats(input.result.judgeTimings ?? NO_TIMINGS).mean);
@@ -205,9 +256,6 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
       const { stddev } = beatorajaTimingStats(input.result.judgeTimings ?? NO_TIMINGS);
       return id === BEATORAJA_NUM.STDDEV_TIMING ? Math.floor(stddev) : afterDot(stddev);
     }
-    // Number 75 is the best record's max combo on a result screen (LR2), which no record feeds yet.
-    case BEATORAJA_NUM.BEST_MAXCOMBO:
-      return 0;
     default:
       return resolveBeatorajaScoreNumber(id, scoreNumberInput(input)) ?? 0;
   }

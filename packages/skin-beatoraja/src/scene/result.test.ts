@@ -99,8 +99,60 @@ describe('resolveBeatorajaResultNumber', () => {
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.STDDEV_TIMING_AFTERDOT, result)).toBe(87);
   });
 
-  it('reads 0 for the records nothing feeds yet, number 75 included', () => {
-    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.BEST_MAXCOMBO, input())).toBe(0);
+  it("reads the run's EX score, max combo and BP on 71, 75 and 76 and on their copies 171, 174 and 177", () => {
+    // Not the displayed score (140 000), and not a best record as on LR2.
+    const score = {
+      total: 10,
+      perfect: 5,
+      great: 1,
+      good: 1,
+      bad: 1,
+      poor: 2,
+      emptyPoor: 4,
+      exScore: 11,
+      score: 140_000,
+    };
+    const result = input({ result: facts({ score, maxCombo: 5 }) });
+    expect([71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, result))).toEqual([11, 5, 7]);
+    expect([171, 174, 177].map((id) => resolveBeatorajaResultNumber(id, result))).toEqual([11, 5, 7]);
+  });
+
+  it('counts the notes a run that ended early never judged in its BP (76)', () => {
+    const score = { total: 10, perfect: 3, great: 0, good: 0, bad: 1, poor: 2, emptyPoor: 1, exScore: 6, score: 6 };
+    const missCount = (overrides: Partial<BeatorajaResultFacts['score']>) =>
+      resolveBeatorajaResultNumber(76, input({ result: facts({ score: { ...score, ...overrides } }) }));
+    expect(missCount({})).toBe(4 + 4);
+    // A mine hit in LR2's POOR judges no note.
+    expect(missCount({ minePoor: 1 })).toBe(4 + 5);
+    // The branches a chart with `#CONDITIONAL` blocks took hold 7 notes.
+    expect(missCount({ playedNoteCount: 7 })).toBe(4 + 1);
+  });
+
+  it("counts each empty POOR once in the BP (76) where LR2's POOR folds them in", () => {
+    const score = { total: 10, perfect: 7, great: 0, good: 0, bad: 1, poor: 5, emptyPoor: 3, exScore: 14, score: 14 };
+    expect(resolveBeatorajaResultNumber(76, input({ result: facts({ score, judgedPoor: 2 }) }))).toBe(6);
+  });
+
+  it("reads a course run's EX score, course max combo and BP on 71, 75 and 76", () => {
+    const score = { total: 30, perfect: 10, great: 5, good: 1, bad: 2, poor: 2, emptyPoor: 1, exScore: 25, score: 25 };
+    const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }] };
+    const run = facts({ score, maxCombo: 12, course, courseRun: { missCount: 16 } });
+    expect([71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, input({ result: run })))).toEqual([25, 12, 16]);
+    // Without the run's own BP it is counted from the summed judgments: 5 and the 10 notes never judged.
+    expect(resolveBeatorajaResultNumber(76, input({ result: { ...run, courseRun: {} } }))).toBe(15);
+  });
+
+  it('compares the run with no record, as beatoraja does without a stored one', () => {
+    const result = input();
+    const read = (ids: readonly number[]) => ids.map((id) => resolveBeatorajaResultNumber(id, result));
+    // The record's EX score is 0 and the difference from it the whole EX score.
+    expect(read([150, 170])).toEqual([0, 0]);
+    expect(read([152, 172])).toEqual([14, 14]);
+    // The record's max combo and BP, and the differences from them, draw nothing.
+    expect(read([173, 175, 176, 178])).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('reads 0 for the numbers nothing feeds yet', () => {
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.TARGET_SCORE, input())).toBe(0);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.HISPEED, input())).toBe(0);
   });

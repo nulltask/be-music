@@ -1031,8 +1031,11 @@ export const BEATORAJA_NUM = {
   /** prop.lua `operating_time_second = 29`. */
   OPERATING_TIME_SECOND: 29,
 
-  // ─── Best-record block (71-89) ────────────────────────────────────────────────────────────────
-  /** prop.lua `score = 71` — best-ever score for this chart. */
+  // ─── Score block (71-89): the best record on music select, the finished run on a result ───────
+  /**
+   * prop.lua `score = 71` (upstream `NUMBER_SCORE`, `createScoreProperty`): the stored best EX score of the focused
+   * chart on music select, and the finished run's EX score on a result (`AbstractResult.getNewScore()`), not a best.
+   */
   BEST_SCORE: LR2_NUM.BEST_EXSCORE as typeof LR2_NUM.BEST_EXSCORE,
   /** prop.lua `maxscore = 72`. */
   BEST_MAXSCORE: LR2_NUM.EXSCORE_MAX as typeof LR2_NUM.EXSCORE_MAX,
@@ -1046,6 +1049,7 @@ export const BEATORAJA_NUM = {
    *   on every judge.
    * - **Music select**: stored best-run combo for this chart
    *   (`BarManager.getSelected().getScore().getCombo()`).
+   * - **Result**: max combo of the finished run (`AbstractResult.getNewScore().getCombo()`).
    *
    * Skins commonly author `value[].ref = MAIN.NUM.MAXCOMBO` on the judge popup's combo digits
    * (`judgen-*`), but per `SkinJudge.prepare()` (`SkinJudge.java:108`) upstream OVERRIDES that
@@ -1059,7 +1063,10 @@ export const BEATORAJA_NUM = {
    * The `BEST_*` prefix in this enum is a naming holdover from the music-select interpretation.
    */
   BEST_MAXCOMBO: LR2_NUM.BEST_MAX_COMBO as typeof LR2_NUM.BEST_MAX_COMBO,
-  /** prop.lua `misscount = 76`. */
+  /**
+   * prop.lua `misscount = 76` (upstream `NUMBER_MISSCOUNT`, `createMissCountProperty`): the stored fewest BP of the
+   * focused chart on music select, and the finished run's BP on a result.
+   */
   BEST_MISSCOUNT: LR2_NUM.BEST_MIN_BP as typeof LR2_NUM.BEST_MIN_BP,
   /** prop.lua `playcount = 77`. */
   PLAYCOUNT: LR2_NUM.PLAY_COUNT as typeof LR2_NUM.PLAY_COUNT,
@@ -1130,6 +1137,31 @@ export const BEATORAJA_NUM = {
   TARGET_SCORE_RATE: 122,
   /** prop.lua `target_score_rate_afterdot = 123`. */
   TARGET_SCORE_RATE_AFTERDOT: 123,
+
+  // ─── Result block (150-178): the record before the run, the run, and the run less the record ──
+  /** Upstream `NUMBER_HIGHSCORE = 150`: the EX score of the record before the run. */
+  HIGHSCORE: 150,
+  /** Upstream `NUMBER_DIFF_HIGHSCORE = 152`: the run's EX score less the record's. */
+  DIFF_HIGHSCORE: 152,
+  /** Upstream `NUMBER_HIGHSCORE2 = 170`, the same as 150. */
+  HIGHSCORE2: 170,
+  /** Upstream `NUMBER_SCORE3 = 171`, the same as 71. */
+  SCORE3: 171,
+  /** Upstream `NUMBER_DIFF_HIGHSCORE2 = 172`, the same as 152. */
+  DIFF_HIGHSCORE2: 172,
+  /** Upstream `NUMBER_TARGET_MAXCOMBO = 173`: the max combo of the record before the run. */
+  TARGET_MAXCOMBO: 173,
+  /** Upstream `NUMBER_MAXCOMBO3 = 174`, the same as 75. */
+  MAXCOMBO3: 174,
+  /** Upstream `NUMBER_DIFF_MAXCOMBO = 175`: the run's max combo less the record's. */
+  DIFF_MAXCOMBO: 175,
+  /** Upstream `NUMBER_TARGET_MISSCOUNT = 176`: the BP of the record before the run. */
+  TARGET_MISSCOUNT: 176,
+  /** Upstream `NUMBER_MISSCOUNT2 = 177`, the same as 76. */
+  MISSCOUNT2: 177,
+  /** Upstream `NUMBER_DIFF_MISSCOUNT = 178`: the run's BP less the record's. */
+  DIFF_MISSCOUNT: 178,
+
   /** prop.lua `groovegauge_afterdot = 407`. */
   GROOVEGAUGE_AFTERDOT: 407,
   /** prop.lua `early_perfect = 410`. */
