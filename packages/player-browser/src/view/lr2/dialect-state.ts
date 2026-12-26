@@ -3,8 +3,8 @@
  * adds its own (the FAST / SLOW counts, the visible time, the gauge's decimals, the lamps, …). Some it keeps mean
  * something else: number 71 is LR2's best EX score and, on a beatoraja result, the play's; an option's button lists the
  * choices in beatoraja's order. So beatoraja's resolvers answer the numbers and the buttons first, from the inputs the
- * beatoraja screens read, and LR2's state what they leave open. The ops and texts the two share mean the same, and
- * LR2's state answers those.
+ * beatoraja screens read, and LR2's state what they leave open. Most ops and all texts the two share mean the same, and
+ * LR2's state answers those; beatoraja answers the shared ops it lights by a rule of its own.
  */
 
 import { BEATORAJA_BUTTON } from '@be-music/skin-beatoraja';
@@ -66,6 +66,34 @@ export interface BeatorajaIdReader {
 const LR2_OPS: ReadonlySet<number> = new Set<number>(Object.values(LR2_OP));
 
 /**
+ * The shared ops beatoraja lights by a rule of its own (`BooleanPropertyFactory`), first and last of each run: whatever
+ * LR2's state says of them does not hold on a skin of its dialect.
+ */
+const BEATORAJA_RULED_OPS: ReadonlyArray<readonly [first: number, last: number]> = [
+  // The rank of the score so far. 220-227 light every rank the score reaches, F included, which LR2 leaves out.
+  [LR2_OP.RANK_1P_AAA, LR2_OP.RANK_1P_F],
+  [LR2_OP.RANK_SECURED_AAA, LR2_OP.RANK_SECURED_F],
+  // The gauge's range, as a share of the most it holds, and of a play alone.
+  [LR2_OP.GAUGE_1P_0_9, LR2_OP.GAUGE_1P_100],
+  // START or SELECT held, and SUDDEN+ on. LR2's 271 is the lane cover of the 2P side moving.
+  [LR2_OP.LANE_COVER_CHANGING_1P, LR2_OP.LANE_COVER_CHANGING_2P],
+  [LR2_OP.RESULT_RANK_AAA, LR2_OP.RESULT_RANK_0],
+  // The record from before the run. A first play has a record of rank F, and beats its BP and its rate; LR2 lights
+  // neither without a record.
+  [LR2_OP.PREVIOUS_RANK_AAA, LR2_OP.PREVIOUS_RANK_F],
+  [LR2_OP.SCORE_UPDATED, LR2_OP.RANK_UPDATED],
+  [LR2_OP.UPDATED_RANK_AAA, LR2_OP.UPDATED_RANK_F],
+  // Against the target, and none of the three without one.
+  [LR2_OP.RESULT_WIN, LR2_OP.RESULT_DRAW],
+  // 400 is CONSTANT; LR2's key-config pages, which its result lights by the key mode.
+  [LR2_OP.KEY_CONFIG_7_14, LR2_OP.KEY_CONFIG_5_10],
+];
+
+function isBeatorajaRuledOp(op: number): boolean {
+  return BEATORAJA_RULED_OPS.some(([first, last]) => op >= first && op <= last);
+}
+
+/**
  * What a click on a beatoraja option, replay or skin button of a dialect skin asks for, or `undefined` for a button
  * LR2's actions answer. An option steps through beatoraja's choices, the ones its cells show.
  */
@@ -93,8 +121,9 @@ export function withBeatorajaIds<State extends LR2SceneState & { button(type: nu
   state: State,
   beatoraja: BeatorajaIdReader,
 ): State {
-  const ops = new Set(state.ops);
-  for (const op of beatoraja.ops) if (!LR2_OPS.has(op)) ops.add(op);
+  const ops = new Set<number>();
+  for (const op of state.ops) if (!isBeatorajaRuledOp(op)) ops.add(op);
+  for (const op of beatoraja.ops) if (!LR2_OPS.has(op) || isBeatorajaRuledOp(op)) ops.add(op);
   return {
     ...state,
     ops,
