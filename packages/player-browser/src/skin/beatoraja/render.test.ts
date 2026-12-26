@@ -191,14 +191,18 @@ describe('destinationToSpriteProps', () => {
     expect(props.visible).toBe(false);
   });
 
-  it('takes a runtime Lua draw function on top of the op codes', () => {
+  it('goes by `draw` alone where a destination has `op` codes too', () => {
     const draw = luaFunction('function() return true end');
+    const isVisible = (fields: Record<string, unknown>, activeOps: Set<number>) =>
+      destinationToSpriteProps(groupOf(fields), ctx({ activeOps, nowMs: 0 }), TEST_CANVAS_HEIGHT).visible;
     try {
-      const g = groupOf({ op: [901], draw });
-      const isVisible = (activeOps: Set<number>) =>
-        destinationToSpriteProps(g, ctx({ activeOps, nowMs: 0 }), TEST_CANVAS_HEIGHT).visible;
-      expect(isVisible(new Set([901]))).toBe(true);
-      expect(isVisible(new Set())).toBe(false);
+      expect(isVisible({ op: [901], draw }, new Set([901]))).toBe(true);
+      expect(isVisible({ op: [901], draw }, new Set())).toBe(true);
+      expect(isVisible({ op: [901], draw: 32 }, new Set([901]))).toBe(false);
+      expect(isVisible({ op: [901], draw: 32 }, new Set([32]))).toBe(true);
+      // 0 is no condition.
+      expect(isVisible({ op: [901], draw: 0 }, new Set())).toBe(false);
+      expect(isVisible({ op: [901], draw: 0 }, new Set([901]))).toBe(true);
     } finally {
       draw.dispose();
     }
