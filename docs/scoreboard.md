@@ -117,6 +117,7 @@ These gaps remain:
 
 - The layer does not check where a lane arrangement puts a note, the end a long-note modifier generates beyond its bounds, or mine damage.
 - A play flagged with an option from the list above escapes the comparison, at the price of leaving the main board.
+- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board.
 - A `#RANDOM` outcome the server cannot decide stays at L3.
 - What a replay says about the play itself (its tempo, for one) is not checked against a clock.
 - No layer distinguishes generated inputs from human input.

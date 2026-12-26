@@ -2,6 +2,7 @@ import type { ChartOptionProgram, ChartPlayOptionProgram, PlayerChartPlayOptions
 import { parseChartOptionProgram, parseChartPlayOptionProgram } from './chart-options.ts';
 import {
   isReplayNotePlayed,
+  assertConditionalTags,
   parseConditionalBlocks,
   parseConditionalTag,
   type ReplayConditionalBlock,
@@ -791,6 +792,8 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
     parsed.arrangedNotes = chart.arrangedNotes.map((note, index) => parseNote(note, `chart.arrangedNotes[${index}]`));
   }
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
+  assertConditionalTags(notes, parsed.conditionalBlocks);
+  assertConditionalTags(parsed.arrangedNotes ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes');
   if (chart.conditionalLamp !== undefined)
     parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
   if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')

@@ -1137,9 +1137,24 @@ test('replay chart: #CONDITIONAL blocks and note tags round-trip and decide whic
   expect(() => parseReplay({ ...replay, chart: { ...replay.chart, conditionalLamp: 1.5 } })).toThrow(/conditionalLamp/);
 });
 
+test('a note tagged with a #CONDITIONAL block the chart does not have is rejected', () => {
+  // The simulation would leave the note out, and a play that missed it would pass for a full combo.
+  const replay = makeReplay();
+  const tagged = { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 0 } };
+  const parse = (chart: object) => () => parseReplay({ ...replay, chart: { ...replay.chart, ...chart } });
+  const blocks = [{ timeUs: 0, defaultBranch: 0 }];
+  expect(parse({ notes: [tagged] })).toThrow(/chart\.notes\[0\]\.conditional\.block/);
+  expect(parse({ notes: [tagged], conditionalBlocks: [] })).toThrow(/conditional\.block/);
+  expect(parse({ notes: [tagged], conditionalBlocks: blocks })).not.toThrow();
+  const beyond = { ...tagged, conditional: { block: 1, branch: 0 } };
+  expect(parse({ notes: [tagged, beyond], conditionalBlocks: blocks })).toThrow(/chart\.notes\[1\]/);
+  expect(parse({ arrangedNotes: [beyond], conditionalBlocks: blocks })).toThrow(/chart\.arrangedNotes\[0\]/);
+});
+
 test('the notes as the play laid them out round-trip beside those a #CONDITIONAL branch moved', () => {
   const replay = makeReplay();
   expect(resolveReplayArrangedNotes(replay.chart)).toBe(replay.chart.notes);
+  replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
   replay.chart.notes = [{ id: 0, channel: '11', type: 'normal', timeUs: 2_500_000 }];
   replay.chart.arrangedNotes = [
     { id: 0, channel: '11', type: 'normal', timeUs: 1_500_000, conditional: { block: 0, branch: 1 } },
