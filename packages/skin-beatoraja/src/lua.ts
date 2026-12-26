@@ -197,6 +197,8 @@ export interface BeatorajaLuaSkinConfig {
   offset?: number | Readonly<Record<string, Partial<BeatorajaLuaOffsetValue>>>;
   /** Selected option per `property[].name` → option `op` integer. */
   option?: Readonly<Record<string, number>>;
+  /** The player's value per `number[].name` (`skin_config.number`). */
+  number?: Readonly<Record<string, number>>;
   /** Selected file or folder per `filepath[].name`, as a path; `skin_config.file_path` lists its name alone. */
   file?: Readonly<Record<string, string>>;
 }
@@ -240,6 +242,8 @@ export interface EvaluateBeatorajaLuaSkinOptions {
    * `skin_config.get_path`.
    */
   resolveWildcard?: (path: string) => string | undefined;
+  /** The default of one of the skin's `number[]`, for `skin_config.number[name]` when `skinConfig` has no value of it. */
+  defaultNumber?: (name: string) => number | undefined;
   /** Every path of the skin's bundle, for `main_state.file_list` and `file_exists`. */
   bundlePaths?: () => Iterable<string>;
   /**
@@ -782,8 +786,7 @@ function setupSkinConfig(L: lua_State, options: EvaluateBeatorajaLuaSkinOptions)
   // The ops of the picked options as a list.
   pushJSValueAsLua(L, Object.values(config.option ?? {}));
   lua_setfield(L, -2, to_luastring('enabled_options'));
-  // Custom numbers (beatoraja 0.9) are not offered yet, so none has a value.
-  pushJSValueAsLua(L, {});
+  pushNumberTable(L, config.number, options.defaultNumber);
   lua_setfield(L, -2, to_luastring('number'));
 
   // offset table with __index → default-zero record.
@@ -849,6 +852,27 @@ function pushOffsetTable(L: lua_State, populated: BeatorajaLuaSkinConfig['offset
   lua_createtable(L, 0, 1);
   const indexFn: LuaCFunction = (state) => {
     pushJSValueAsLua(state, { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 });
+    return 1;
+  };
+  lua_pushjsfunction(L, indexFn);
+  lua_setfield(L, -2, to_luastring('__index'));
+  lua_setmetatable(L, -2);
+}
+
+/** Pushes `skin_config.number`: the player's numbers by name, and the skin's default of one without a value. */
+function pushNumberTable(
+  L: lua_State,
+  values: BeatorajaLuaSkinConfig['number'],
+  defaultNumber: EvaluateBeatorajaLuaSkinOptions['defaultNumber'],
+): void {
+  pushJSValueAsLua(L, values ?? {});
+  if (defaultNumber === undefined) return;
+  lua_createtable(L, 0, 1);
+  const indexFn: LuaCFunction = (state) => {
+    pushJSValueAsLua(
+      state,
+      lua_type(state, 2) === LUA_TSTRING ? (defaultNumber(lua_tojsstring(state, 2)) ?? null) : null,
+    );
     return 1;
   };
   lua_pushjsfunction(L, indexFn);

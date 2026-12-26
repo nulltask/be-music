@@ -10,7 +10,11 @@ import { asLoadedBytes, findCaseInsensitivePath, type BeatorajaSkinFileEntry } f
 import { headerFromBeatorajaSkinJSON, parseBeatorajaSkinJSON } from './json.ts';
 import { evaluateBeatorajaLuaSkin, type BeatorajaLuaModuleSource, type BeatorajaLuaRuntimeContext } from './lua.ts';
 import { resolveBeatorajaWildcardPath } from './resolver.ts';
-import { normalizeBeatorajaSkinCustomOffsets } from './types.ts';
+import {
+  clampBeatorajaSkinCustomNumber,
+  normalizeBeatorajaSkinCustomNumbers,
+  normalizeBeatorajaSkinCustomOffsets,
+} from './types.ts';
 import type { BeatorajaSkin, BeatorajaSkinConfig, BeatorajaSkinFilepath, BeatorajaSkinHeader } from './types.ts';
 
 export type BeatorajaSkinFormat = 'json' | 'lua';
@@ -118,17 +122,19 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
       : {
           ...options.skinConfig,
           offset: options.skinConfig.customOffset,
+          number: options.skinConfig.customNumber,
         };
-  // The skin's own `filepath[]`, for the paths `get_path` is asked for while the skin runs. Only a skin that asks for a
-  // `*` needs it, so the header pass that yields it waits until then.
-  let schema: ReadonlyArray<BeatorajaSkinFilepath> | undefined;
-  const filepathSchema = (): ReadonlyArray<BeatorajaSkinFilepath> => {
+  // The skin's own `filepath[]`, for the paths `get_path` is asked for while the skin runs, and its `number[]`, for a
+  // number the options have no value of. Only a skin that asks for one of them needs the header pass that yields it.
+  let schema: Pick<BeatorajaSkinHeader, 'filepath' | 'number'> | undefined;
+  const headerSchema = (): Pick<BeatorajaSkinHeader, 'filepath' | 'number'> => {
     if (schema === undefined) {
       const headerPass = loadBeatorajaSkin({ entryPath: options.entryPath, files: options.files });
-      schema = (headerPass.ok ? headerPass.header.filepath : undefined) ?? [];
+      schema = headerPass.ok ? headerPass.header : {};
     }
     return schema;
   };
+  const filepathSchema = (): ReadonlyArray<BeatorajaSkinFilepath> => headerSchema().filepath ?? [];
   const evalResult = evaluateBeatorajaLuaSkin({
     entry: entryBytes,
     entryName: entryKey,
@@ -141,6 +147,10 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
     // `setupSkinConfig` joins them. Look that up against the bundle's file map.
     resolveWildcard: (path) =>
       resolveBeatorajaWildcardPath(options.files, entryKey, path, options.skinConfig?.file, filepathSchema()),
+    defaultNumber: (name) => {
+      const number = headerSchema().number?.find((candidate) => candidate.name === name);
+      return number === undefined ? undefined : clampBeatorajaSkinCustomNumber(number, undefined);
+    },
     dofileResolver: (path) => {
       const key = findCaseInsensitivePath(options.files, normalizePath(path));
       if (key === undefined) return undefined;
@@ -254,6 +264,7 @@ export function extractBeatorajaSkinHeader(obj: Readonly<Record<string, unknown>
     property: Array.isArray(obj.property) ? (obj.property as BeatorajaSkinHeader['property']) : undefined,
     filepath: Array.isArray(obj.filepath) ? (obj.filepath as BeatorajaSkinHeader['filepath']) : undefined,
     offset: normalizeBeatorajaSkinCustomOffsets(obj.offset, type),
+    number: normalizeBeatorajaSkinCustomNumbers(obj.number),
     category: Array.isArray(obj.category) ? (obj.category as BeatorajaSkinHeader['category']) : undefined,
   };
 }
