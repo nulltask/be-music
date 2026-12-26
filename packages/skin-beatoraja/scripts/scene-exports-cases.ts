@@ -426,9 +426,14 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.beatorajaLaneJudgeRef(513);
     },
   });
-  define('skin-beatoraja.scene.beatorajaLaneJudgeImage', {
+  define('skin-beatoraja.scene.initialBeatorajaLaneJudgeValues', {
     run: () => {
-      sceneAPI.beatorajaLaneJudgeImage(1, 120);
+      sceneAPI.initialBeatorajaLaneJudgeValues('14', 2);
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaLaneJudgeValue', {
+    run: () => {
+      sceneAPI.beatorajaLaneJudgeValue({ judge: 'GREAT', deltaMs: -12 });
     },
   });
   define('skin-beatoraja.scene.writeBeatorajaPlayOffset', {

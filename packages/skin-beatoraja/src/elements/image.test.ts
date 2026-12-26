@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { imageFrameAt, imageFrameRect, imageRefFrame, normalizeBeatorajaImages } from './image.ts';
+import { imageFrameAt, imageFrameRect, imageListIndex, imageRefFrame, normalizeBeatorajaImages } from './image.ts';
 
 describe('normalizeBeatorajaImages', () => {
   it('fills in default field values for sparsely-authored entries', () => {
@@ -139,18 +139,35 @@ describe('imageFrameAt', () => {
   });
 });
 
+describe('imageListIndex', () => {
+  it('picks the image at the value, image 0 past the end, and none below 0', () => {
+    expect([0, 1, 2, 11].map((value) => imageListIndex(value, 2))).toEqual([0, 1, 0, 0]);
+    expect(imageListIndex(3, 4)).toBe(3);
+    expect(imageListIndex(-1, 2)).toBeUndefined();
+  });
+
+  it('cuts a fraction off and reads a value that is no number as 0', () => {
+    expect(imageListIndex(1.9, 3)).toBe(1);
+    expect(Math.abs(imageListIndex(-0.5, 3)!)).toBe(0);
+    expect(imageListIndex(Number.NaN, 3)).toBe(0);
+    expect(imageListIndex(Number.POSITIVE_INFINITY, 3)).toBe(0);
+  });
+});
+
 describe('imageRefFrame', () => {
-  it('clamps to len when len is set', () => {
+  it('goes back to frame 0 past len when len is set, and shows none for a negative value', () => {
     const image = normalizeBeatorajaImages([
       { id: 100, src: 3, x: 0, y: 0, w: 200, h: 220, divy: 11, len: 11, ref: 370 },
     ])[0];
     expect(imageRefFrame(image, 5)).toBe(5);
-    expect(imageRefFrame(image, 100)).toBe(10); // len-1
-    expect(imageRefFrame(image, -1)).toBe(0);
+    expect(imageRefFrame(image, 10)).toBe(10);
+    expect(imageRefFrame(image, 11)).toBe(0);
+    expect(imageRefFrame(image, -1)).toBeUndefined();
   });
 
   it('falls back to total cell count when len is omitted', () => {
     const image = normalizeBeatorajaImages([{ id: 0, src: 0, x: 0, y: 0, w: 200, h: 220, divy: 11 }])[0];
-    expect(imageRefFrame(image, 100)).toBe(10);
+    expect(imageRefFrame(image, 10)).toBe(10);
+    expect(imageRefFrame(image, 11)).toBe(0);
   });
 });

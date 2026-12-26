@@ -9,6 +9,12 @@ export interface PedalSkinLane {
   readonly slot: number;
 }
 
+/** The layout a play skin of `skinType` numbers the lanes of a nanasi pedal chart by. */
+export function resolvePedalSkinLayout(skinType: number | undefined): PedalSkinLane['layout'] {
+  if (skinType === 19 || skinType === 4) return '9';
+  return skinType === 3 ? '10' : '14';
+}
+
 /**
  * The lane `channel` of a nanasi pedal chart has on a play skin of `skinType` (LR2 `#INFORMATION`, beatoraja `type`),
  * or `undefined` when the skin has none for it. A FOOTPEDAL (19) or 9KEYS (4) skin takes the seven keys, the pedal and
@@ -20,11 +26,11 @@ export function resolvePedalSkinLane(
   footPedalChannel: string,
   skinType: number | undefined,
 ): PedalSkinLane | undefined {
-  if (skinType === 19 || skinType === 4) {
+  const layout = resolvePedalSkinLayout(skinType);
+  if (layout === '9') {
     const slot = channel === footPedalChannel ? 8 : channel === '16' ? 9 : resolveSideKeySlot(channel, '7');
-    return slot > 0 ? { layout: '9', side: 1, slot } : undefined;
+    return slot > 0 ? { layout, side: 1, slot } : undefined;
   }
-  const layout = skinType === 3 ? '10' : '14';
   if (channel === footPedalChannel) return { layout, side: 2, slot: 0 };
   const slot = resolveSideKeySlot(channel, layout);
   return slot >= 0 ? { layout, side: 1, slot } : undefined;

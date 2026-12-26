@@ -69,7 +69,7 @@ beatoraja は `io.open` でスキンに実際のファイルを渡します [V]�
 - 何も保存せず、実際のファイルも読みません。スキンが持つ履歴やローテーションの一覧は、シーンごとに空から始まります。`io.open` の結果を確認せずに書き込むスキン（ModernChic のリザルト画面など）もそのまま動きます。
 - `luajava` は空の代替のままです。`bindClass` と `new` は空のテーブルを返すため、そのメソッド呼び出しは Lua のエラーになり、スキンは `pcall` で捕捉できます。
 
-ブラウザの `main_state.event_index(id)` は `image.ref` と同じ画像番号の解決処理を使います。MODE/SORT と LNMODE はゼロ始まり、HS-FIX と CLEAR は beatoraja の番号順です。`main_state.set_timer(id, start)` はカスタムアニメーション用タイマー 10000–19999 だけを書き換え、開始時刻はマイクロ秒です。`main_state.timer_off_value` で停止します。Lua と数値指定の描画先タイマーには同じフレームで反映します。不正な書き込みは false を返し、保護されたエンジン・シーン用タイマーは変更しません。カスタムタイマーの状態は1つのスキンインスタンスだけに属します。
+ブラウザの `main_state.event_index(id)` は `image.ref` と同じ画像番号の解決処理を使います（[レーンの判定値](#レーンの判定値)も同じです）。MODE/SORT と LNMODE はゼロ始まり、HS-FIX と CLEAR は beatoraja の番号順です。`main_state.set_timer(id, start)` はカスタムアニメーション用タイマー 10000–19999 だけを書き換え、開始時刻はマイクロ秒です。`main_state.timer_off_value` で停止します。Lua と数値指定の描画先タイマーには同じフレームで反映します。不正な書き込みは false を返し、保護されたエンジン・シーン用タイマーは変更しません。カスタムタイマーの状態は1つのスキンインスタンスだけに属します。
 
 JSON／Lua スキンのリザルト用タイマー 150–152 は画面表示時に開始します。プレイスキンにはスコアの条件 348–352、判定エンジンに従う HCN の active/damage、POMYU キャラクターのタイマーを渡します。`PlaySceneOptions.scoreTargets` で `bestEXScore` と `targetEXScore` を指定でき、省略時はゼロです。プレイヤーは譜面の記録を自己ベストとして渡します。beatoraja の通常の終了処理は最終ノート・イベントから譜面時間で5秒待ち、MUSIC_END（908）を通知した後に `finishmargin` を待ってフェードします。既存のエンジンループで判定するので、一時停止・速度変更・シークに追従します。譜面の `#CHARFILE` のキャラクターは、スキンの 2P 側の `pmchara[]` のキャラクターを差し替えます。`.chp` のモーションは POMYU のタイマーで動き、その長さはファイルから決まります。type 1–5 では背景・名前・顔・アイコンの画像を描きます。スキン自身のキャラクターパックの描画は静止スプライトのままです。[歴史的なコマンド](./research/historical-bms-commands.ja.md#後続対応)を参照してください。
 
@@ -209,6 +209,37 @@ sequenceDiagram
   B->>M: resolveBeatorajaPlayNumber など
   M-->>V: 値
 ```
+
+### レーンの判定値
+
+レーンごとに判定値があり、キービームとボムの画像を選びます。ref は 1P が 500-509、2P が 510-519 で、レーン 0 はスクラッチです（`VALUE_JUDGE_*`）。値と、値が変わるタイミングは beatoraja と同じです [V]（[`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L671-L672)）。
+
+| 値      | レーンで最後に起きたこと                                           |
+| ------- | ------------------------------------------------------------------ |
+| 0       | まだ何もない、または何も判定しなかった押下                         |
+| 1       | PERFECT                                                            |
+| 2 / 3   | GREAT の FAST / SLOW                                               |
+| 4 / 5   | GOOD の FAST / SLOW                                                |
+| 6 / 7   | BAD の FAST / SLOW                                                 |
+| 8       | LN の始点（終点が判定されるまで）                                  |
+| 10 / 11 | 空POOR（beatoraja の MISS）。範囲内で最も近いノートより早い / 遅い |
+| -1      | なし（プレイのモードにないレーン）                                 |
+
+- 値に時間の制限はなく、表にある別の出来事が起きるまで残ります。見逃し POOR と、ロングノートを押さえている間の押下では変わりません。
+- ずれが 0 の判定と、タイミングのない判定（AUTO PLAY）は SLOW の値になります。CN と HCN は、押さえている間、始点の判定の値のままです。
+- 値は `beatorajaLaneJudgeValue` と `initialBeatorajaLaneJudgeValues` が返します。Lua の `main_state.event_index` も同じ値を読みます。プレイ以外の画面では 0 です。
+
+画像のリストは、どの ref でも beatoraja の [`SkinImage`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinImage.java#L127-L136) と同じ規則で選びます [V]（`imageListIndex`）。リストの長さ以上の値では画像 0 を表示し、負の値では要素を表示しません。そのため、デフォルトのキービーム `{ keybeam-w, keybeam-w-pg }` は PERFECT でだけ光り、空POOR では光りません。
+
+beatoraja と違うのは次の点です。
+
+- ノートを判定した押下と、続けて何も判定しなかった押下が同じ描画フレームに入ると、レーンの値は判定のほうになります。ビューはフレームごとに、押下を判定より先に処理するためです。
+- beatoraja にはシークがありません。シークの後は全レーンが 0 に戻り、LN を押さえたままのレーンは 8 になります。
+- LR2 の判定では、ロングノートを押さえている間の押下が空POOR になることがあります。beatoraja の判定はこの押下を無視します。空POOR になったレーンの値は、ロングノートの始点とのずれで 10 か 11 になります。
+- beatoraja には HLN もフットペダルもありません。HLN は HCN として扱い、フットペダルのある譜面のレーンはスキンの配置に従います。
+- 24 KEYS のレーン 10 以降の ref（1510-1699）は未対応で、0 を返します。
+- `imageset[]` で画像が見つからない枠には、読み込めた最初の画像を表示します。beatoraja は何も表示しません。
+- `image[]` は `len` がなくても `ref` に従い、値でセルを 1 つ選びます。beatoraja では `len` が 2 以上のときだけ `ref` に従い、セルが `len` より多ければ、選んだ組のセルをアニメーションさせます。
 
 ### 振る舞いの注記
 

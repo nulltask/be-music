@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { resolvePedalSkinLane } from './pedal-lane.ts';
+import { resolvePedalSkinLane, resolvePedalSkinLayout } from './pedal-lane.ts';
 
 describe('resolvePedalSkinLane', () => {
   it.each([
@@ -26,4 +26,8 @@ describe('resolvePedalSkinLane', () => {
     expect(resolvePedalSkinLane('15', '26', 3)).toEqual({ layout: '10', side: 1, slot: 5 });
     expect(resolvePedalSkinLane('18', '26', 3)).toBeUndefined();
   });
+});
+
+it('numbers the lanes by the layout of the skin type', () => {
+  expect([19, 4, 3, 2, undefined].map(resolvePedalSkinLayout)).toEqual(['9', '9', '10', '14', '14']);
 });

@@ -57,7 +57,7 @@ export interface BeatorajaImageElement {
   ref: number;
   /**
    * Number of valid frames for the `ref` lookup. When `ref` is set and the op-code value is between `0..len`, the
-   * matching cell is shown. `0` means "use all `divx * divy` cells" (the upstream behavior when `len` is omitted).
+   * matching cell is shown. `0` means "use all `divx * divy` cells"; beatoraja ignores `ref` there.
    */
   len: number;
   /**
@@ -180,14 +180,22 @@ export function imageFrameAt(image: BeatorajaImageElement, elapsedMs: number): n
 }
 
 /**
- * Pick the displayed frame for a `ref`-driven static lookup. `opValue` is whatever the op-code resolved to at
- * runtime (e.g. clear-lamp index). When `len` is set, values are clamped to `[0, len-1]`; otherwise they fall back
- * to `[0, totalFrames-1]`.
+ * The image a value picks from a list of `count` (beatoraja `SkinImage.prepare`, L127-L136, for every image ref): the
+ * one at its index, image 0 for a value past the end, and none (`undefined`, drawn as nothing) for a negative value. A
+ * fraction is cut off, and a value that is no number picks image 0.
  */
-export function imageRefFrame(image: BeatorajaImageElement, opValue: number): number {
+export function imageListIndex(value: number, count: number): number | undefined {
+  const index = Number.isFinite(value) ? Math.trunc(value) : 0;
+  if (index < 0) return undefined;
+  return index < count ? index : 0;
+}
+
+/**
+ * Pick the displayed frame for a `ref`-driven static lookup, by {@link imageListIndex}. `opValue` is whatever the
+ * op-code resolved to at runtime (e.g. clear-lamp index). The list is `len` frames long when `len` is set, else every
+ * cell.
+ */
+export function imageRefFrame(image: BeatorajaImageElement, opValue: number): number | undefined {
   const totalFrames = image.divx * image.divy;
-  const upper = image.len > 0 ? Math.min(image.len, totalFrames) : totalFrames;
-  if (upper <= 0) return 0;
-  if (opValue < 0) return 0;
-  return Math.min(opValue, upper - 1);
+  return imageListIndex(opValue, image.len > 0 ? Math.min(image.len, totalFrames) : totalFrames);
 }

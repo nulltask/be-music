@@ -128,6 +128,10 @@ export interface BeatorajaJudgeInput {
   readonly combo: number;
   /** The signed offset (ms, > 0 late), when the judgment has a timing. */
   readonly deltaMs?: number;
+  /** The POOR is an empty one: a press that judged no note. */
+  readonly emptyPoor?: boolean;
+  /** How late (ms, < 0 early) an empty POOR's press is for the nearest note in reach. */
+  readonly emptyPoorDeltaMs?: number;
 }
 
 /** What one judgment changes on a play skin. */
@@ -141,8 +145,8 @@ export interface BeatorajaJudgeEffect {
   readonly timing?: { readonly fastSlowOp?: number };
   readonly timers: BeatorajaTimerChanges;
   /**
-   * The judgment's place in beatoraja's order (0 PERFECT … 5 MISS) for the lane's latest-judgment image (refs 500-519),
-   * when the judgment is of one.
+   * The lane's new value (refs 500-519, {@link beatorajaLaneJudgeValue}); absent when the lane keeps the one it has, or
+   * the judgment is on no lane.
    */
   readonly laneJudge?: number;
 }
@@ -179,13 +183,31 @@ export function beatorajaJudgeIndex(judge: string): number {
   }
 }
 
+/** The value of a lane (refs 500-519) from the head of an LN until its tail is judged (`JudgeManager.java` L266, L438). */
+export const BEATORAJA_LANE_HOLD_VALUE = 8;
+
+/**
+ * The value a judgment leaves on its lane (`VALUE_JUDGE_*`, refs 500-519), which picks the lane's key beam and bomb
+ * images: 1 PERFECT; 2 FAST and 3 SLOW GREAT, 4 / 5 GOOD, 6 / 7 BAD, 10 / 11 an empty POOR (beatoraja's MISS). A
+ * judgment on time, or without a timing, counts as SLOW. A missed POOR gives `undefined`: the lane keeps its value
+ * (beatoraja `JudgeManager.updateMicro`, L671-L672).
+ */
+export function beatorajaLaneJudgeValue(judge: Omit<BeatorajaJudgeInput, 'combo'>): number | undefined {
+  const index = judge.emptyPoor === true ? beatorajaJudgeIndex('MISS') : beatorajaJudgeIndex(judge.judge);
+  if (index < 0 || index === beatorajaJudgeIndex('POOR')) return undefined;
+  if (index === 0) return 1;
+  const deltaMs = judge.emptyPoor === true ? judge.emptyPoorDeltaMs : judge.deltaMs;
+  return index * 2 + (deltaMs !== undefined && deltaMs < 0 ? 0 : 1);
+}
+
 /**
  * What one judgment changes on a play skin (beatoraja `JudgeManager.notifyJudge`), on the lane it was on (`placement`;
  * absent for one without a lane): the plate's judgment op and, when timed, its FAST / SLOW op; the plate's judge timer;
  * its combo timer while the combo keeps going; on a clean hit the lane's bomb timer and the side's gauge sparkle; and
- * once the combo reaches every note (`total`), the side's full-combo timer, once. `options.fullCombo`, the engine's own
- * verdict, decides instead where it gives one: `total` is not the notes played on a chart with `#CONDITIONAL` blocks.
- * `options.bombs: false` (a chart's `774:CRAZY_DARK2`, #931) leaves the bomb timer out.
+ * once the combo reaches every note (`total`), the side's full-combo timer, once; and the lane's value.
+ * `options.fullCombo`, the engine's own verdict, decides instead where it gives one: `total` is not the notes played on
+ * a chart with `#CONDITIONAL` blocks. `options.bombs: false` (a chart's `774:CRAZY_DARK2`, #931) leaves the bomb timer
+ * out.
  */
 export function resolveBeatorajaJudgeEffect(
   judge: BeatorajaJudgeInput,
@@ -205,14 +227,14 @@ export function resolveBeatorajaJudgeEffect(
   const startOnce = fullCombo ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
   const judgeOp = judgeOpForKind(plate, judge.judge);
   const deltaMs = judge.deltaMs;
-  const laneJudge = placement?.lane !== undefined ? beatorajaJudgeIndex(judge.judge) : -1;
+  const laneJudge = placement?.lane !== undefined ? beatorajaLaneJudgeValue(judge) : undefined;
   return {
     ...(judgeOp !== undefined ? { judgeOp } : {}),
     ...(typeof deltaMs === 'number' && Number.isFinite(deltaMs)
       ? { timing: withFastSlow(beatorajaFastSlowOp(plate, deltaMs)) }
       : {}),
     timers: { start, startOnce, stop: [] },
-    ...(laneJudge >= 0 ? { laneJudge } : {}),
+    ...(laneJudge !== undefined ? { laneJudge } : {}),
   };
 }
 
