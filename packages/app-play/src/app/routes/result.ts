@@ -38,6 +38,7 @@ import {
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
 import { activeCourseInfo, recordCourseStage, resolveResultRetry, type ActiveCourse } from '../../course-flow.ts';
+import { chartCopiesItself } from '../../chart-best-records.ts';
 import { resolveResultPresentation } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
@@ -87,7 +88,7 @@ export interface ResultRouteDeps {
   /** Reports a replay slot save. */
   readonly setStatus: (text: string) => void;
   /** The best records the play, or the course stage, is kept in. */
-  readonly records: Pick<RecordsService, 'recordActivePlay' | 'recordActiveCourseStage'>;
+  readonly records: Pick<RecordsService, 'recordActivePlay' | 'recordActiveCourseStage' | 'peekPlayRecord'>;
   /** The course run in progress: a stage's result records the stage on it. */
   readonly courses: Pick<CourseRunService, 'active'>;
   /** Plays a course's next stage, or shows its course result, once a stage's result is dismissed. */
@@ -270,15 +271,24 @@ export class ResultRoute {
     if (courseStage && active !== undefined) {
       recordCourseStage(active, data);
       // A stage given up keeps no stage record here, as when it shows no result.
-      if (
+      const keptStage =
         !data.practice &&
         data.replay?.play.aborted !== true &&
         (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
-      )
-        this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay);
+          ? this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay)
+          : undefined;
+      // beatoraja compares a stage with its chart's own record. A chart with a NOTES COPY keeps the record of the
+      // double-play chart, which the stage did not play (#932).
+      const previousBest =
+        keptStage !== undefined
+          ? keptStage.previous
+          : chartCopiesItself(data.chart)
+            ? undefined
+            : this.records.peekPlayRecord(data.chart, data.judgeRuleset);
       const mounted = await this.showBeatorajaResult(data, {
         run: 'stage',
         course: { info: activeCourseInfo(active) },
+        ...(previousBest !== undefined ? { previousBest } : {}),
       });
       if (!mounted) this.courseRoute.continueCourse();
       this.unlockReplayOptions();
@@ -291,9 +301,16 @@ export class ResultRoute {
       (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
         ? this.records.recordActivePlay(recordPlayFromResult(data), data.replay)
         : undefined;
+    // The record from before the play: the one it was merged into, or, as beatoraja reads it in every play mode, the
+    // stored one when the play kept none (a replay, an AUTO play).
+    const previousBest =
+      kept !== undefined
+        ? kept.previous
+        : this.records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? this.lastPlay()?.overrides.replay);
     const mounted = await this.showBeatorajaResult(data, {
       run: 'single',
       replaySlots: this.playReplaySlots(data, kept),
+      ...(previousBest !== undefined ? { previousBest } : {}),
     });
     if (!mounted) await this.showSelect();
     // Auto-save fires even when the theme ships no result skin, so going back to select costs no replay file.
@@ -321,6 +338,8 @@ export class ResultRoute {
       playChart?: ResolvedPlayChart['chart'];
       /** The run's replay slots, which the skin shows and its keys and buttons save into; a course stage has none. */
       replaySlots?: ResultReplaySlots;
+      /** The best record on the chart, or the course, from before the run, which the skin compares the run with. */
+      previousBest?: BestRecord;
     },
   ): Promise<boolean> {
     const chartEntry = data.chart;
@@ -387,6 +406,7 @@ export class ResultRoute {
       run,
       source: resolveChartSource(this.library.collection, chartEntry),
       ...(playChart !== undefined ? { playChart } : {}),
+      ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
       sounds,
       audio: this.audio,
       ...resultSceneReplaySlots(options.replaySlots),
