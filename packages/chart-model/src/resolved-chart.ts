@@ -75,7 +75,11 @@ export interface ResolvedJudgeRank {
   /** `#DEFEXRANK` (BMS) or `info.judge_rank` (bmson), when the chart has one. */
   readonly exRank?: number;
   /** `#EXRANKxx` changes placed on channel `A0` (BMS), in time order, with the raw `#EXRANK` value (100 = NORMAL). */
-  readonly changes: ReadonlyArray<{ readonly seconds: number; readonly exRankValue: number }>;
+  readonly changes: ReadonlyArray<{
+    readonly seconds: number;
+    readonly exRankValue: number;
+    readonly event: BeMusicEvent;
+  }>;
 }
 
 /** A BMS dynamic volume change (`#xxx97` BGM / `#xxx98` key sounds). */
@@ -550,6 +554,7 @@ function resolveJudgeRank(
   const changes = collectExRankChanges(json, sortedEvents, idBase).map((change) => ({
     seconds: timing.eventToSeconds(change.event),
     exRankValue: change.exRankValue,
+    event: change.event,
   }));
   return { ...resolveJudgeRankFacts(json), changes };
 }
