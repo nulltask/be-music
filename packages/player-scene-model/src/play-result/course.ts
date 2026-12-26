@@ -118,9 +118,10 @@ export function resolveCourseRunScore(
 
 /**
  * The result of a course run as one play: the course's summed judgments, BP, course max combo and final gauge, under
- * the course's name (the first stage's chart supplies the song images), with each stage's graphs. `history` is the
- * graph the result itself draws: LR2 shows the last stage's (its result clears the graph at each stage start, OpenLR2
- * L24151); `stageHistories` are every stage's, for beatoraja's joined course graph and the run's early and late counts.
+ * the course's name (the first stage's chart supplies the song and its images, or with `lastStageSong` the last played
+ * one's), with each stage's graphs. `history` is the graph the result itself draws: LR2 shows the last stage's (its
+ * result clears the graph at each stage start, OpenLR2 L24151); `stageHistories` are every stage's, for beatoraja's
+ * joined course graph and the run's early and late counts.
  *
  * SCORE reads on the stage results' scale: LR2's money score over the course's notes (out of 200000, as LR2 keeps a
  * course's best), else the EX score. PLAY TIME is `playSeconds` (the stages' play time, `CourseRun.playSeconds`), else
@@ -139,9 +140,17 @@ export function playResultFromCourseRun(
     practice?: boolean;
     /** The run is a course replay played back ({@link PlayResult.fromReplay}). */
     fromReplay?: boolean;
+    /**
+     * Under the course's name the result shows the song of the stage last played, its own subtitle included, as
+     * beatoraja's `CourseResult` does: it reads the song data that stage left. Without it the song is the first stage's
+     * and the subtitle tells the stages reached.
+     */
+    lastStageSong?: boolean;
   } = {},
 ): PlayResult {
   const first = course.stages[0]!.chart!;
+  const lastSong =
+    options.lastStageSong === true ? (course.stages[result.stagesPlayed - 1]?.chart ?? first) : undefined;
   const earlyLate = runEarlyLateOf(options.stageHistories ?? (course.definition.kind === 'nonstop' ? [history] : []));
   const lastStage = [...(courseLog?.stages ?? [])].reverse().find((entry) => entry.played);
   const judgeRuleset =
@@ -176,10 +185,12 @@ export function playResultFromCourseRun(
     cleared: result.gauge.cleared,
     playSeconds: options.playSeconds ?? history.playSeconds ?? 0,
     chart: {
-      ...first,
+      ...(lastSong ?? {
+        ...first,
+        subtitle: `${result.stagesPlayed} / ${course.stages.length} STAGES${result.trophy !== undefined ? ` · ${result.trophy}` : ''}`,
+      }),
       id: `course:${course.id}`,
       title: course.definition.name,
-      subtitle: `${result.stagesPlayed} / ${course.stages.length} STAGES${result.trophy !== undefined ? ` · ${result.trophy}` : ''}`,
       totalNotes: result.noteCount,
     },
     gaugeHistory: [...history.gaugeHistory],

@@ -338,7 +338,8 @@ export function courseStageHistories(active: ActiveCourse): CourseStageHistory[]
 
 /**
  * The song the decide screen shows before a course's first stage. It names the selected bar, the course, as LR2's
- * splash does; the first stage's chart supplies the rest, without the stage's own subtitle, artist and genre.
+ * splash does; the first stage's chart supplies the rest, without the stage's own subtitle, artist and genre. A
+ * beatoraja skin shows those three, and reads them off the course's view.
  */
 export function courseDecideSong(course: LibraryCourse, first: LibraryChart): LibraryChart {
   const { subtitle: _subtitle, artist: _artist, genre: _genre, ...stage } = first;

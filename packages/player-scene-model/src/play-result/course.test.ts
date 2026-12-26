@@ -88,6 +88,30 @@ describe('playResultFromCourseRun', () => {
     expect(data.courseRun).toEqual({ stagesPlayed: 3, trophy: 'goldmedal', missCount: 0 });
   });
 
+  test('shows the song of the stage last played under the course’s name, when asked as beatoraja’s result is', () => {
+    const played = course();
+    const songs = ['a', 'b', 'c'].map((id) => ({
+      ...chart(id),
+      subtitle: `[${id}]`,
+      genre: `genre ${id}`,
+      artist: `artist ${id}`,
+      playLevel: id === 'c' ? 12 : 5,
+    }));
+    const run = { ...played, stages: songs.map((song) => ({ title: song.title, chart: song })) };
+    const shown = (stagesPlayed: number) =>
+      playResultFromCourseRun(run, { ...result, stagesPlayed }, courseLog(), undefined, { lastStageSong: true }).chart;
+    expect(shown(3)).toEqual({ ...songs[2], id: 'course:dan#0', title: 'Dan', totalNotes: 36 });
+    // A run that ended on its second stage.
+    expect(shown(2)).toMatchObject({ title: 'Dan', subtitle: '[b]', artist: 'artist b', chartPath: 'b.bms' });
+    // A stage without a subtitle leaves it blank: the stages reached do not take its place.
+    expect(playResultFromCourseRun(played, result, courseLog(), undefined, { lastStageSong: true }).chart).toEqual({
+      ...chart('c'),
+      id: 'course:dan#0',
+      title: 'Dan',
+      totalNotes: 36,
+    });
+  });
+
   test('carries the BP the run was summed with, the notes of the stages it never reached included', () => {
     const judge = { pgreat: 10, great: 0, good: 0, bad: 1, poor: 1, emptyPoor: 2 };
     const failed: ReplayCourseResult = { ...result, judge, exScore: 20, missCount: 28, stagesPlayed: 1 };

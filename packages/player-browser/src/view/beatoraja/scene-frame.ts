@@ -104,10 +104,23 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
   return text;
 }
 
+/** The song texts of the course stage about to be played that its entry in the course has; none without a stage. */
+function courseStageText(
+  course: CourseView | undefined,
+): Pick<BeatorajaChartTextInput, 'subtitle' | 'genre' | 'artist'> {
+  const { subtitle, genre, artist } = course?.stages[course.stageIndex ?? -1] ?? {};
+  return {
+    ...(subtitle !== undefined ? { subtitle } : {}),
+    ...(genre !== undefined ? { genre } : {}),
+    ...(artist !== undefined ? { artist } : {}),
+  };
+}
+
 /**
  * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's, the skin's own and
- * the options', and the host's. Before a course stage the title and the full title are the course's, as beatoraja's
- * `MusicDecide` shows them, and 150-159 its stages'.
+ * the options', and the host's. Before a course stage the title and the full title are the course's and 150-159 its
+ * stages', while the subtitle, the genre and the artist stay the stage's, as beatoraja's `MusicDecide` shows them: they
+ * are read off the course, since the host may name the song after the course alone, as LR2 shows it.
  */
 export function resolveBeatorajaChartText(
   refOp: number,
@@ -130,6 +143,7 @@ export function resolveBeatorajaChartText(
     resolveBeatorajaPlayerText(refOp, options) ??
     resolveBeatorajaChartTextOf(refOp, {
       ...beatorajaChartTextOf(options.chart),
+      ...courseStageText(options.course),
       ...beatorajaHostChartText(options.hostFacts),
     }) ??
     resolveBeatorajaScreenText(refOp, { skin: options.skin, options: options.playOptions, host: options.host })

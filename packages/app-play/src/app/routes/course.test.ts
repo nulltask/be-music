@@ -229,7 +229,12 @@ describe('CourseRoute: starting a course', () => {
     expect(decideSong).toMatchObject({ id: 'a', title: 'Dan' });
     expect(decideSong).not.toHaveProperty('subtitle');
     expect(overrides).toEqual({});
-    expect(h.decided().course).toMatchObject({ title: 'Dan', stageIndex: 0, stages: [{}, {}] });
+    // A beatoraja skin shows the first stage's subtitle, which it reads off the course.
+    expect(h.decided().course).toMatchObject({
+      title: 'Dan',
+      stageIndex: 0,
+      stages: [{ subtitle: 'a [ANOTHER]' }, {}],
+    });
     expect(h.deps.playChart).not.toHaveBeenCalled();
 
     await h.decided().start();
@@ -644,6 +649,20 @@ describe('CourseRoute: the stages and the course result', () => {
     const [data, options] = h.deps.showBeatorajaResult.mock.calls[0]!;
     expect(options.playChart).toBe(active.lastStageChart);
     expect(data.scrollModifier).toBe('REMOVE');
+  });
+
+  test('a course result names the song of the stage last played on a beatoraja skin, and the stages reached elsewhere', async () => {
+    const shown = async (family: 'beatoraja' | 'built-in', gauges: readonly number[]) => {
+      const h = harness({ family });
+      await startFirstStage(h, grade(['a', 'b', 'c']));
+      for (const gauge of gauges) h.courses.active!.run.recordStage(stageLog(gauge));
+      await h.route.showCourseResult();
+      return (family === 'beatoraja' ? h.deps.showBeatorajaResult : h.deps.showResult).mock.calls[0]![0].chart;
+    };
+    expect(await shown('beatoraja', [70, 60, 50])).toMatchObject({ title: 'Dan', subtitle: 'c [ANOTHER]' });
+    // Failed on the second stage.
+    expect(await shown('beatoraja', [70, 0])).toMatchObject({ title: 'Dan', subtitle: 'b [ANOTHER]' });
+    expect((await shown('built-in', [70, 0])).subtitle).toMatch(/^2 \/ 3 STAGES/);
   });
 
   test('a beatoraja theme with no result skin to show leaves the course result to the LR2 or built-in screen', async () => {
