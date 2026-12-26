@@ -127,6 +127,14 @@ describe("the select screen's record numbers", () => {
     expect([71, 75, 76, 77, 102, 121].map(read)).toEqual(Array(6).fill(undefined));
   });
 
+  it('reads the highest EX score of a chart from its notes, and of a course from its record', () => {
+    const read = (bar: BeatorajaSelectInput): number | undefined => resolveBeatorajaSelectNumber(72, bar);
+    expect(read(input())).toBe(200);
+    const stages = [chart({ totalNotes: 100 }), chart({ totalNotes: 50 })];
+    const bar = input({ focused: { kind: 'course', course: course(stages) }, chart: undefined });
+    expect([read(bar), read({ ...bar, record: RECORD })]).toEqual([0, 300]);
+  });
+
   it("reads a course's record over its stages' notes", () => {
     const stages = [chart({ totalNotes: 100 }), chart({ totalNotes: 50 })];
     const bar = input({ focused: { kind: 'course', course: course(stages) }, chart: undefined, record: RECORD });
