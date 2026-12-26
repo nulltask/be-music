@@ -116,6 +116,8 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   const playerNotes = new Set<object>(
     takeover === undefined ? [] : soundingNotes.filter((note) => note.judged && !note.conditionalHidden),
   );
+  // Whether a keysound's note is in play. A tail belongs to the `#CONDITIONAL` branch its note is in.
+  const isInPlay = (note: TimedPlayableNote): boolean => !(tailSounds.get(note) ?? note).conditionalHidden;
   const noteKeysounds = createRealtimeAudioCursor(
     soundingNotes
       .flatMap((note) => {
@@ -133,7 +135,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       })
       .sort((left, right) => left.seconds - right.seconds),
     (note) => {
-      if ((tailSounds.get(note) ?? note).conditionalHidden) return;
+      if (!isInPlay(note)) return;
       if (takeover !== undefined && !tailSounds.has(note)) {
         if (playerNotes.has(note)) return;
         if (note.chainSounds) session.chainSounds.schedule(note.seconds, note.chainSounds);
@@ -163,7 +165,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       insertPendingAutoLongNote(autoJudge.pendingLongNotes, held.note, held.endSeconds);
     // The notes just past that the player had not hit yet sound now, partway; AUTO judges them on its first tick.
     noteKeysounds.seek(takeover.fromSeconds, (note, offsetSeconds) => {
-      if (note.judged || tailSounds.has(note) || note.conditionalHidden) return;
+      if (note.judged || tailSounds.has(note) || !isInPlay(note)) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = takeover.fromSeconds;
@@ -178,7 +180,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       runAutoJudgeStep(autoJudge, { kind: 'advance', nowSec: at }, rebuild.emit);
     }
     noteKeysounds.seek(seconds, (note, offsetSeconds) => {
-      if ((tailSounds.get(note) ?? note).conditionalHidden) return;
+      if (!isInPlay(note)) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = seconds;
@@ -197,6 +199,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
 
   return {
     judge: (tick) => {
+      // The keysounds from a block on wait for its branch, which the step takes after judging the notes before the block.
       noteKeysounds.triggerUntil(tick.scheduledSec);
       step({ kind: 'advance', nowSec: tick.nowSec });
       if (session.conditional) noteKeysounds.triggerUntil(tick.scheduledSec);
