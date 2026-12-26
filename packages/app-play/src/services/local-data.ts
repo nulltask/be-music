@@ -19,6 +19,7 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.lang': 'The language picked in the header or Help',
   'be-music.built-in-skin': 'The built-in skin',
   'be-music.skin-settings': 'Skin settings',
+  'be-music.lr2-skin-config': 'What you picked for each LR2 skin: options, files and offsets',
   'be-music.skin-effects': 'Skin effects',
   'be-music.play-layout': 'Play layout',
   'be-music.renderer': 'Renderer',

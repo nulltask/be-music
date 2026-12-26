@@ -1,4 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
+import type { LR2Skin } from '@be-music/skin-lr2';
 import { CLEAR_LAMPS, isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
 import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 // The play route: the play screen (`createPlayScene`), whichever family draws it. A chart plays at once (no decide
@@ -206,6 +207,8 @@ export interface PlayRouteDeps {
   readonly showPlayOptionMismatch: (options: readonly string[], onClose: () => void) => void;
   /** Keeps a play option for every screen and play, and pushes it to the select screen. */
   readonly setPlayOptions: (changes: Partial<PlayOptions>) => void;
+  /** A play has taken the stage, with what it was made with in force. */
+  readonly playShown?: () => void;
 }
 
 /** What a play's exit, finish and restart callbacks need from the play {@link PlayRoute.buildPlayScene} made. */
@@ -244,6 +247,8 @@ export class PlayRoute {
         nonstop?: NonstopPlay;
         preResolved?: ResolvedPlayChart;
         replay?: BeMusicReplay;
+        /** The LR2 skin it is drawn with. */
+        lr2Skin?: LR2Skin;
       }
     | undefined;
   private readonly router: PlayRouteDeps['router'];
@@ -284,6 +289,7 @@ export class PlayRoute {
   private readonly practiceNoteShare: PlayRouteDeps['practiceNoteShare'];
   private readonly showPlayOptionMismatch: PlayRouteDeps['showPlayOptionMismatch'];
   private readonly setPlayOptions: PlayRouteDeps['setPlayOptions'];
+  private readonly playShown: PlayRouteDeps['playShown'];
 
   public constructor(deps: PlayRouteDeps) {
     this.router = deps.router;
@@ -324,6 +330,7 @@ export class PlayRoute {
     this.practiceNoteShare = deps.practiceNoteShare;
     this.showPlayOptionMismatch = deps.showPlayOptionMismatch;
     this.setPlayOptions = deps.setPlayOptions;
+    this.playShown = deps.playShown;
   }
 
   /** The select screen (`createSelectScene`), whichever family draws it, kept by the router across the other screens. */
@@ -440,6 +447,7 @@ export class PlayRoute {
       replay: overrides.replay,
       ...(overrides.courseStage !== undefined ? { courseStage: overrides.courseStage } : {}),
       ...(overrides.nonstop !== undefined ? { nonstop: overrides.nonstop } : {}),
+      ...(kit.family === 'lr2' ? { lr2Skin: kit.skin } : {}),
     };
     // "Play without practice" on the PRACTICE bar picker plays the chart as a regular play, leaving PRACTICE on.
     const playOptions = {
@@ -820,6 +828,12 @@ export class PlayRoute {
     await view.replaceFamily(resolved.kit);
     if (view.disposed) return;
     this.beatoraja.activeBeatorajaPlay = resolved.beatorajaPlay;
+    drawing.lr2Skin = resolved.kit.family === 'lr2' ? resolved.kit.skin : undefined;
+  }
+
+  /** The LR2 skin the latest play is drawn with. */
+  public get lr2PlaySkin(): LR2Skin | undefined {
+    return this.liveDrawing?.lr2Skin;
   }
 
   public latchPlay(view: PlayScene): void {
@@ -830,6 +844,7 @@ export class PlayRoute {
     this.records.activePlayRecordKey = latches.playRecordKey;
     this.records.activeStageRecordKey = latches.stageRecordKey;
     this.beatoraja.activeBeatorajaPlay = latches.beatorajaPlay;
+    this.playShown?.();
   }
 
   public async playChart(

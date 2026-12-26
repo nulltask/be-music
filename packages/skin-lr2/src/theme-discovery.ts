@@ -23,7 +23,7 @@ export interface LR2ThemeDiscoveryFile {
 export interface LR2DiscoveredTheme<TFile extends LR2ThemeDiscoveryFile = LR2ThemeDiscoveryFile> {
   /** Human-readable theme name — the subdirectory name (e.g. `"LITONE4"`, `"default"`). */
   readonly name: string;
-  /** All files that belong to this theme's subtree (= every entry whose path starts with `LR2files/Theme/<name>/`). */
+  /** The files of this theme's subtree (`LR2files/Theme/<name>/`), then LR2's help texts (`LR2files/Help/`) if any. */
   readonly files: ReadonlyArray<TFile>;
 }
 
@@ -32,6 +32,8 @@ export interface LR2DiscoveredTheme<TFile extends LR2ThemeDiscoveryFile = LR2The
  * accidental nested `inner/LR2files/Theme/...` directory doesn't get treated as a theme root.
  */
 const THEME_ROOT_PREFIX = 'lr2files/theme/';
+/** One of LR2's own help texts, which themes name in `#HELPFILE` though they lie outside every theme. */
+const HELP_FILE = /^(?:[^/]+\/)?lr2files\/help\/[^/]+\.txt$/u;
 
 /**
  * Walks `files` and groups them by their `LR2files/Theme/<name>/` parent directory. Returns one entry per detected
@@ -40,7 +42,8 @@ const THEME_ROOT_PREFIX = 'lr2files/theme/';
  * Each entry's `files` array is a strict subset of the input — the same File instances, not copies — so callers can
  * hand them straight to {@link loadLR2ThemeSkinsFromFiles}.
  *
- * Files that don't live under `LR2files/Theme/<name>/` at all (chart packs, song audio, etc.) are silently dropped.
+ * Files that live neither under `LR2files/Theme/<name>/` nor `LR2files/Help/` (chart packs, song audio, etc.) are
+ * silently dropped.
  * That's the right behaviour for the picker UI: the caller already separated theme files from song files via
  * `splitDroppedChartAndThemeFiles` before invoking this.
  */
@@ -52,9 +55,11 @@ export function discoverLR2Themes<TFile extends LR2ThemeDiscoveryFile>(
   // `.lr2skin` isn't a theme — exclude it from the picker so the user doesn't see decorative-only folders as
   // selectable options.
   const themesWithSkin = new Set<string>();
+  const helpFiles: TFile[] = [];
   for (const file of files) {
     const path = file.webkitRelativePath || file.name;
     const lower = path.toLowerCase();
+    if (HELP_FILE.test(lower)) helpFiles.push(file);
     const themeRootStart = lower.indexOf(THEME_ROOT_PREFIX);
     if (themeRootStart === -1) continue;
     // Require the prefix to be at the path root OR after a single segment (browsers prepend the dropped folder's
@@ -95,7 +100,7 @@ export function discoverLR2Themes<TFile extends LR2ThemeDiscoveryFile>(
     const afterPrefix = samplePath.slice(themeRootStart + THEME_ROOT_PREFIX.length);
     const slashIndex = afterPrefix.indexOf('/');
     const displayName = slashIndex > 0 ? afterPrefix.slice(0, slashIndex) : afterPrefix;
-    result.push({ name: displayName, files: bucket });
+    result.push({ name: displayName, files: [...bucket, ...helpFiles] });
   }
   return result;
 }

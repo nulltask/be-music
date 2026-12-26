@@ -78,6 +78,8 @@ export interface LR2SelectInput extends Omit<LR2SongSceneInput, 'course' | 'cour
   readonly searchText?: string;
   /** The cursor's place in the list as it is drawn, 0..1 (slider 1): a sliding list lags the cursor. */
   readonly listPosition?: number;
+  /** Whether the chart under the cursor is a favourite (button 90). */
+  readonly favorite?: boolean;
   /** The course maker, when the player makes courses. */
   readonly courseMaker?: LR2CourseMakerInput;
   /** The time now (numbers 21-26). */
@@ -225,6 +227,7 @@ export function resolveLR2SelectState(input: LR2SelectInput): LR2SelectState {
       (maker?.randomMixSettings !== undefined
         ? resolveLR2RandomMixButtonState(type, maker.randomMixSettings)
         : undefined) ??
+      (type === LR2_BUTTON.FAVORITE ? (input.favorite === true ? 1 : 0) : undefined) ??
       resolveLR2OptionButton(type, input.options),
   };
 }
@@ -242,6 +245,14 @@ export type LR2SelectButtonAction =
   | { readonly kind: 'judge-timing' }
   /** Move a play option to its next choice. */
   | { readonly kind: 'cycle-option'; readonly option: LR2CycledOption }
+  /** Step the rate of the SCORE RATE target (`stepLR2TargetRate`). */
+  | { readonly kind: 'target-rate' }
+  /** Switch LIFT on or off, on both sides. */
+  | { readonly kind: 'lift' }
+  /** Make the chart a favourite, or stop. */
+  | { readonly kind: 'favorite' }
+  /** Show the skin's help text `file` (0-9, `readLR2HelpFile`). */
+  | { readonly kind: 'help'; readonly file: number }
   /** Set the difficulty filter. */
   | { readonly kind: 'set-difficulty-filter'; readonly value: DifficultyFilter }
   /** Play the selected bar, with AUTOPLAY, or its replay; show the chart's text file; open the key config or skins. */
@@ -249,9 +260,10 @@ export type LR2SelectButtonAction =
 
 /**
  * What an LR2 select button does (`#SRC_BUTTON` `type`): toggle a panel (1-9), step a hi-speed (57 / 58) or the judge
- * timing (74), cycle a play option (10-12, 40-46, 50, 51, 54, 55, 70, 72, 73, 75, 77), set the difficulty filter
- * (91-96), or play, play with AUTOPLAY, show the text file, replay, or open the key config or skin select (15, 16, 17,
- * 19, 13, 14). `undefined` for any other button, the course maker's included (`resolveLR2CourseMakerAction`).
+ * timing (74), cycle a play option (10-12, 40-46, 50, 51, 54-56, 70, 72, 73, 75, 77), step the target's rate (76),
+ * switch LIFT (331) or the chart's favourite mark (90), set the difficulty filter (91-96), show a help text (200-209),
+ * or play, play with AUTOPLAY, show the text file, replay, or open the key config or skin select (15, 16, 17, 19, 13,
+ * 14). `undefined` for any other button, the course maker's included (`resolveLR2CourseMakerAction`).
  */
 export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | undefined {
   if (type >= LR2_BUTTON.PANEL1 && type <= LR2_BUTTON.PANEL9) return { kind: 'panel', panel: type };
@@ -262,7 +274,16 @@ export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | un
   if (option !== undefined) return { kind: 'cycle-option', option };
   const difficulty = LR2_DIFFICULTY_FILTER_BUTTONS[type];
   if (difficulty !== undefined) return { kind: 'set-difficulty-filter', value: difficulty };
+  if (type >= LR2_BUTTON.HELP_FILE && type < LR2_BUTTON.HELP_FILE + 10) {
+    return { kind: 'help', file: type - LR2_BUTTON.HELP_FILE };
+  }
   switch (type) {
+    case LR2_BUTTON.TARGET_RATE:
+      return { kind: 'target-rate' };
+    case LR2_BUTTON.LIFT:
+      return { kind: 'lift' };
+    case LR2_BUTTON.FAVORITE:
+      return { kind: 'favorite' };
     case LR2_BUTTON.PLAY:
       return { kind: 'play' };
     case LR2_BUTTON.AUTOPLAY:
@@ -278,6 +299,15 @@ export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | un
     default:
       return undefined;
   }
+}
+
+/**
+ * Which way a click steps a value button: its `plusOnly` column (1 up, 2 or a negative down), or with 0 the `half`
+ * clicked, the right one up and the left one down (`ButtonByInput`; beatoraja reads the column alike).
+ */
+export function resolveLR2ButtonStep(plusOnly: number, half: 1 | -1): 1 | -1 {
+  if (plusOnly === 2 || plusOnly < 0) return -1;
+  return plusOnly > 0 ? 1 : half;
 }
 
 /** The `#SRC_BAR_BODY` kind LR2 draws for a bar. */

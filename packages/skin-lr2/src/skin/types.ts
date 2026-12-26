@@ -1,4 +1,5 @@
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
+import type { LR2SkinConfig } from './config.ts';
 
 export interface LR2ImageRect {
   imagePath: string;
@@ -43,7 +44,7 @@ export interface LR2DestinationRect {
    * destination, 9 = inverted destination, 10 = inverted source, 11 = multiply by alpha.
    */
   blend: number;
-  /** 1 enables bilinear filter on scaling. */
+  /** How the image is sampled when it is scaled: 0 by the nearest pixel, 1 (and any other value) bilinearly. */
   filter: number;
   /** Rotation in degrees (LR2 spec, 360 = full revolution). */
   angle: number;
@@ -95,11 +96,28 @@ export interface LR2CustomOption {
   name: string;
   defaultOp: number;
   numChoices: number;
+  /** The choices' labels: choice `n` is op `defaultOp + n`. */
+  labels: string[];
+  /** The op of the choice the skin was read with. */
+  op: number;
 }
 
 export interface LR2CustomFile {
   name: string;
   path: string;
+  /** What the pattern's `*` can stand for, in name order. Empty for a `#CUSTOMFOLDER`, which LR2 offers no choice of. */
+  choices: string[];
+  /** What the `*` stands for as the skin was read. */
+  value: string;
+  /** `RANDOM` is picked, by the player or as the skin's default: another file each time a screen starts. */
+  random: boolean;
+}
+
+/** One `#CUSTOMOFFSET` of a skin of beatoraja's dialect, and the values the skin lets the player set. */
+export interface LR2CustomOffset {
+  id: number;
+  name: string;
+  axes: readonly ('x' | 'y' | 'w' | 'h' | 'r' | 'a')[];
 }
 
 export type LR2NumberAlignment = 'right' | 'left' | 'center';
@@ -258,10 +276,7 @@ export interface LR2TextElement {
   /** Source type — what string to render (10 = title, 14 = artist, …). */
   st: number;
   alignment: LR2TextAlignment;
-  /**
-   * `edit=1` makes the text field clickable for in-place editing. We don't yet ship a text-edit UI, so this is purely
-   * informational for skins that gate UI on it.
-   */
+  /** 1 lets a click on the text edit it: the select screen's search word asks for a search. */
   edit: number;
   /**
    * Panel gate (-1 = only when no panel open, 0 = always, 1..9 = matching panel only). LR2 default skins use this to
@@ -311,6 +326,8 @@ export interface LR2SliderElement {
   muki: LR2SliderMuki;
   /** Travel range in design pixels. */
   range: number;
+  /** The `disable` column: the knob shows its value and the pointer cannot drag it. */
+  disabled: boolean;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
@@ -475,6 +492,32 @@ export type LR2BarRivalKind = 'win' | 'lose' | 'draw' | 'noplay';
 export type LR2BarRivalPart = LR2BarPart<LR2BarRivalKind>;
 
 /**
+ * A part of a bar that beatoraja adds to the format, by its command's index. `#SRC_BAR_LABEL`: 0 LN, 1 `#RANDOM`, 2
+ * mines, 3 CN, 4 HCN. `#SRC_BAR_TROPHY`: 0 bronze, 1 silver, 2 gold.
+ */
+export interface LR2BarIndexedPart {
+  index: number;
+  source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
+
+/**
+ * beatoraja's `#SRC_BAR_GRAPH`: how a folder's charts share out over the clear lamps (type 0, 11 cells from NO PLAY to
+ * MAX) or over the ranks (any other type, 28 cells). Cells past one set are further frames.
+ */
+export interface LR2BarGraphPart {
+  distribution: 'lamp' | 'rank';
+  source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
+
+/**
  * `#SRC_README` + `#DST_README`. Scrollable text viewer used by the `READTEXT` button on the select screen. The
  * renderer is gated on a "readme open" state we don't yet model, so the parser stores the entry but the select view
  * doesn't draw it.
@@ -617,6 +660,12 @@ export interface LR2BarLayout {
   title?: LR2BarTitleElement;
   /** `#SRC_BAR_TITLE,1`: the title of a chart added within the new-song period. */
   newTitle?: LR2BarTitleElement;
+  /**
+   * Every `#SRC_BAR_TITLE` by index, a hole where the skin has none. LR2 draws the two above; beatoraja goes by the kind
+   * of the bar: 2 a chart, 3 a new one, 4 a folder, 5 a new one, 6 a table, 7 a course, 8 a missing chart or course, 9 a
+   * command, 10 a search.
+   */
+  titles: readonly (LR2BarTitleElement | undefined)[];
   /** `#SRC_BAR_LEVEL` digits per difficulty. */
   levels: LR2BarLevelPart[];
   /** `#SRC_BAR_LAMP` pictures per clear lamp. */
@@ -634,6 +683,12 @@ export interface LR2BarLayout {
   myLamps: LR2BarLampPart[];
   /** `#SRC_BAR_RIVAL_LAMP`: the rival's lamp on a chart the rival has played. */
   rivalLamps: LR2BarLampPart[];
+  /** beatoraja's `#SRC_BAR_LABEL`: what a chart holds. */
+  labels: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_TROPHY`: the best trophy of a course. */
+  trophies: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_GRAPH`, on folders. */
+  graph?: LR2BarGraphPart;
 }
 
 /**
@@ -721,6 +776,8 @@ export interface LR2SkinOrigin {
   readonly entryPath: string;
   /** The resource slots of the previous scene, for `#IMAGE` / `#LR2FONT` CONTINUE. */
   readonly inherited?: LR2SkinResources;
+  /** The ops the skin was read with. */
+  readonly stateOps: readonly number[];
   /** The scene's ops the skin's `#IF` rows asked for, and whether each held. The skin's own ops are not among them. */
   readonly conditions: ReadonlyMap<number, boolean>;
   /** The skin as it was loaded, on one read again for a scene. */
@@ -814,6 +871,8 @@ export interface LR2Skin {
   beatorajaCharts?: LR2BeatorajaChartElement[];
   buttons: LR2ButtonElement[];
   onMouseElements: LR2OnMouseElement[];
+  /** The paths of the `#HELPFILE` texts, which help buttons 200-209 show by their place (`readLR2HelpFile`). */
+  helpFiles: readonly string[];
   /** `#SRC_README` viewer entries. Parsed; renderer integration is TBD. */
   readmes: LR2ReadmeElement[];
   /**
@@ -834,6 +893,9 @@ export interface LR2Skin {
    */
   customOps: number[];
   customFiles: LR2CustomFile[];
+  customOffsets: readonly LR2CustomOffset[];
+  /** What the player picked for the skin, when anything was. */
+  config?: LR2SkinConfig;
   /**
    * `#LR2FONT,path` declarations in CSV-stream order. Each entry is the resolved relative path (post-CUSTOMFILE
    * substitution).

@@ -35,16 +35,18 @@ import {
   createTextElements,
   resolveImagePath,
 } from './skin/elements.ts';
+import type { LR2SkinConfig } from './skin/config.ts';
 import type { ParseContext } from './skin/parse-context.ts';
 import { applyBeatorajaDialect, applyFlipSide, dropUnreadConditions } from './skin/post-process.ts';
 import { readLR2Path } from './skin/read.ts';
 import type { LR2Skin, LR2SkinDialect, LR2SkinOrigin, LR2SkinResources } from './skin/types.ts';
 
-export { resolveLR2AssetBytes } from './assets.ts';
+export { readLR2HelpFile, resolveLR2AssetBytes } from './assets.ts';
 export { LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic } from './special-graphic.ts';
 export type { LR2SpecialGraphic } from './special-graphic.ts';
 export type { LR2PlayVariant, LR2SkinKind } from './paths.ts';
 export { autoDetectCanvasFromObservedCoordinates } from './skin/canvas.ts';
+export { LR2_RANDOM_FILE } from './skin/read.ts';
 export type * from './skin/types.ts';
 
 export interface LoadLR2SkinOptions {
@@ -62,6 +64,10 @@ export interface LoadLR2SkinOptions {
    * host that knows the scene's whole state reads the skin for it with {@link readLR2SkinForState} instead.
    */
   parseOps?: Iterable<number>;
+  /** What the player picked for the skin. */
+  config?: LR2SkinConfig;
+  /** A number in [0, 1), for a `#CUSTOMFILE` on `RANDOM`; the first file without it. */
+  random?: () => number;
 }
 
 export async function loadLR2SkinFromFiles(
@@ -138,7 +144,45 @@ export function loadLR2SkinFromSourceFiles(
       ...defaultParseOps(informationTypeToPlayVariant(informationType ?? -1) ?? variant),
       ...(options.parseOps ?? []),
     ],
+    ...(options.config !== undefined ? { config: options.config } : {}),
+    ...(options.random !== undefined ? { pickRandomFile: randomFilePick(options.random) } : {}),
   });
+}
+
+/** A `RANDOM` file from `random`, which gives a number in [0, 1). */
+function randomFilePick(random: () => number): ParseContext['pickRandomFile'] {
+  return (_file, choices) => Math.min(Math.floor(random() * choices.length), choices.length - 1);
+}
+
+/**
+ * The skin as the player's `config` has it: read again from the files it was loaded from. `random` (a number in [0, 1))
+ * draws the files on `RANDOM`, which LR2 does as a screen starts. `resources` replaces the previous scene's slots, for a
+ * previous scene that was read again too.
+ */
+export function readLR2SkinWithConfig(
+  skin: LR2Skin,
+  config: LR2SkinConfig,
+  options: Pick<LoadLR2SkinOptions, 'random' | 'resources'> = {},
+): LR2Skin {
+  const loaded = loadedLR2Skin(skin);
+  const { origin } = loaded;
+  if (origin === undefined) return loaded;
+  return readLR2SkinEntry(loaded.files, {
+    ...entryOf(loaded, origin),
+    ...(options.resources !== undefined ? { inherited: options.resources } : {}),
+    config,
+    ...(options.random !== undefined ? { pickRandomFile: randomFilePick(options.random) } : {}),
+  });
+}
+
+function entryOf(loaded: LR2Skin, origin: LR2SkinOrigin): LR2SkinEntry {
+  return {
+    entryPath: origin.entryPath,
+    ...(loaded.informationType !== undefined ? { informationType: loaded.informationType } : {}),
+    ...(origin.inherited !== undefined ? { inherited: origin.inherited } : {}),
+    stateOps: origin.stateOps,
+    canvas: { width: loaded.width, height: loaded.height },
+  };
 }
 
 /**
@@ -152,11 +196,14 @@ export function readLR2SkinForState(skin: LR2Skin, stateOps: ReadonlySet<number>
   const { origin } = loaded;
   if (origin === undefined || [...origin.conditions].every(([op, held]) => stateOps.has(op) === held)) return loaded;
   const read = readLR2SkinEntry(loaded.files, {
-    entryPath: origin.entryPath,
-    ...(loaded.informationType !== undefined ? { informationType: loaded.informationType } : {}),
-    ...(origin.inherited !== undefined ? { inherited: origin.inherited } : {}),
-    stateOps,
-    canvas: { width: loaded.width, height: loaded.height },
+    ...entryOf(loaded, origin),
+    stateOps: [...stateOps],
+    ...(loaded.config !== undefined ? { config: loaded.config } : {}),
+    // A file on RANDOM stays the one drawn as the skin was loaded.
+    pickRandomFile: (file, choices) => {
+      const drawn = loaded.customFiles.find((entry) => entry.name === file && entry.random)?.value;
+      return Math.max(0, drawn === undefined ? 0 : choices.indexOf(drawn));
+    },
   });
   return { ...read, origin: { ...origin, loaded } };
 }
@@ -169,22 +216,24 @@ export function loadedLR2Skin(skin: LR2Skin): LR2Skin {
 /** One `.lr2skin` to read, and the state its `#IF` rows are evaluated in. */
 interface LR2SkinEntry extends Omit<LR2SkinOrigin, 'conditions' | 'loaded'> {
   readonly informationType?: number;
-  /** The ops that hold as the skin is read. */
-  readonly stateOps: Iterable<number>;
   /**
    * The canvas the skin was loaded with, on one read again: LR2's screen keeps its size, and the destinations of one
    * state alone may not show it.
    */
   readonly canvas?: { readonly width: number; readonly height: number };
+  readonly config?: LR2SkinConfig;
+  /** Which file a `#CUSTOMFILE` on `RANDOM` takes; the first without it. */
+  readonly pickRandomFile?: ParseContext['pickRandomFile'];
 }
 
 function readLR2SkinEntry(
   sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
-  { entryPath, informationType, inherited, stateOps, canvas }: LR2SkinEntry,
+  { entryPath, informationType, inherited, stateOps, canvas, config, pickRandomFile = () => 0 }: LR2SkinEntry,
 ): LR2Skin {
   const sceneOps = [...stateOps].filter((op) => op < 900);
   const createContext = (dialect: LR2SkinDialect): ParseContext => ({
     imagePaths: [],
+    helpFiles: [],
     lr2FontPaths: [],
     systemFonts: [],
     imageSources: [],
@@ -220,6 +269,9 @@ function readLR2SkinEntry(
     barRivals: [],
     barMyLamps: [],
     barRivalLamps: [],
+    barLabels: [],
+    barTrophies: [],
+    barGraph: { destinations: [] },
     barBodySources: [],
     barBodyOffDstGroups: [],
     barBodyOnDstGroups: [],
@@ -230,6 +282,8 @@ function readLR2SkinEntry(
     barLamps: [],
     barRanks: [],
     laneRects: [],
+    config: config ?? {},
+    pickRandomFile,
     customOptions: [],
     customFiles: [],
     customFileEntries: [],
@@ -298,6 +352,7 @@ function readLR2SkinEntry(
     origin: {
       entryPath,
       ...(inherited !== undefined ? { inherited } : {}),
+      stateOps,
       conditions: context.stateConditions,
     },
     name: context.name,
@@ -305,6 +360,7 @@ function readLR2SkinEntry(
     width: context.width,
     height: context.height,
     dialect: context.dialect,
+    helpFiles: context.helpFiles,
     images: createImageElements(context),
     laneRects: context.laneRects,
     noteDeclarationOrder: context.noteDeclarationOrder,
@@ -343,6 +399,8 @@ function readLR2SkinEntry(
     customOptions: context.customOptions,
     customOps: [...context.trueOps].filter((op) => op >= 900 && op < 1000).sort((left, right) => left - right),
     customFiles: context.customFiles,
+    customOffsets: [],
+    ...(config !== undefined ? { config } : {}),
     lr2FontPaths: context.lr2FontPaths,
     systemFonts: context.systemFonts,
     transparentColor: context.dialect === 'lr2' ? (context.transparentColor ?? { r: 0, g: 255, b: 0 }) : undefined,

@@ -101,7 +101,7 @@ export interface ResultRouteDeps {
   /** The family the result is drawn by. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
   /** The LR2 theme's result and course-result skins, and its jingles. */
-  readonly lr2: Pick<LR2ThemeService, 'resultSkin' | 'courseResultSkin' | 'resultJingles'>;
+  readonly lr2: Pick<LR2ThemeService, 'resultSkin' | 'courseResultSkin' | 'startingSkin' | 'resultJingles'>;
   /** The beatoraja theme's result entries, loaded as kits, and its jingles. */
   readonly beatoraja: Pick<BeatorajaThemeService, 'loadBeatorajaResultKit' | 'beatorajaThemeBGM'>;
   /** The Be-Music Skin the built-in family draws with. */
@@ -607,7 +607,8 @@ export class ResultRoute {
     const builtInKit = this.router.play?.recording?.isRecording()
       ? (this.builtIn.recordableKit ?? this.builtIn.builtInKit)
       : this.builtIn.builtInKit;
-    const kit: ResultSceneKit = lr2ResultSkin !== undefined ? { family: 'lr2', skin: lr2ResultSkin } : builtInKit;
+    const kit: ResultSceneKit =
+      lr2ResultSkin !== undefined ? { family: 'lr2', skin: this.lr2.startingSkin(lr2ResultSkin) } : builtInKit;
     // LR2 has counted the play into the totals by its result; beatoraja reads them on select alone.
     const shownFacts =
       chartFacts !== undefined && lr2ResultSkin !== undefined && lr2ResultSkin.dialect !== 'beatoraja'

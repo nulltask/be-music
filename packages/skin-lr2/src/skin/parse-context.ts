@@ -1,5 +1,6 @@
 import type { BeatorajaChartEntry } from './beatoraja-charts.ts';
 import type { BeatorajaDigitColumns, BeatorajaGaugeEntry } from './beatoraja-dialect.ts';
+import type { LR2SkinConfig } from './config.ts';
 import type {
   LR2BarBodyKind,
   LR2BarGraphMuki,
@@ -66,6 +67,12 @@ interface BGASourceEntry {
   noPoor: boolean;
 }
 
+/** beatoraja's `#SRC_BAR_GRAPH`: the cells of a folder's distribution and what it counts. */
+export interface FolderGraphSourceEntry {
+  source: SourceRect;
+  distribution: 'lamp' | 'rank';
+}
+
 interface TextSourceEntry {
   font: number;
   st: number;
@@ -85,6 +92,7 @@ interface SliderSourceEntry {
   type: number;
   muki: LR2SliderMuki;
   range: number;
+  disabled: boolean;
 }
 
 interface ChartSourceEntry {
@@ -152,6 +160,8 @@ export interface PerJudgeRegion<T> extends PerSide<T> {
 
 export interface ParseContext {
   imagePaths: string[];
+  /** `#HELPFILE` paths as authored, the first ten. */
+  helpFiles: string[];
   /** Declared `#LR2FONT` paths (declaration index = font index). */
   lr2FontPaths: string[];
   /** Declared `#FONT,size` sizes for system-font fallback. */
@@ -203,6 +213,12 @@ export interface ParseContext {
   barMyLamps: IndexedSlot<SourceRect>[];
   /** `#SRC_BAR_RIVAL_LAMP` by clear lamp. */
   barRivalLamps: IndexedSlot<SourceRect>[];
+  /** beatoraja's `#SRC_BAR_LABEL` by label. */
+  barLabels: IndexedSlot<SourceRect>[];
+  /** beatoraja's `#SRC_BAR_TROPHY` by trophy. */
+  barTrophies: IndexedSlot<SourceRect>[];
+  /** beatoraja's `#SRC_BAR_GRAPH` / `#DST_BAR_GRAPH`; the last source counts. */
+  barGraph: IndexedSlot<FolderGraphSourceEntry>;
   /**
    * Song-select bar `#SRC_BAR_BODY` definitions (one per kind id 0..9). Sparse — only kinds the skin actually defines
    * have an entry.
@@ -219,7 +235,7 @@ export interface ParseContext {
   barCenter: number;
   /** `#BAR_AVAILABLE,from,to`: the slots a click can move the focus to. */
   barAvailable: { from: number; to: number } | undefined;
-  /** `#SRC_BAR_TITLE` by index (0 a chart's title, 1 a newly added chart's). */
+  /** `#SRC_BAR_TITLE` by index (0 a chart's title, 1 a newly added chart's, 2-10 beatoraja's kinds of bar). */
   barTitles: IndexedSlot<BarTitleSourceEntry>[];
   /** `#SRC_BAR_LEVEL` by difficulty. */
   barLevels: IndexedSlot<DigitsSourceEntry>[];
@@ -230,6 +246,10 @@ export interface ParseContext {
   laneRects: LR2DestinationRect[];
   /** Declaration index of the first `#DST_NOTE`. */
   noteDeclarationOrder?: number;
+  /** What the player picked for the skin. */
+  config: LR2SkinConfig;
+  /** Which of `count` files the `RANDOM` of `file` takes. */
+  pickRandomFile: (file: string, choices: readonly string[]) => number;
   customOptions: LR2CustomOption[];
   customFiles: LR2CustomFile[];
   /** Every resolved `#CUSTOMFILE`, in declaration order. */

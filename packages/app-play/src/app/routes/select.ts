@@ -102,7 +102,7 @@ export interface SelectRouteDeps {
   /** The family that draws the screen, and its sounds. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState' | 'selectSoundSet'>;
   /** The LR2 theme's select skin. */
-  readonly lr2: Pick<LR2ThemeService, 'selectSkin'>;
+  readonly lr2: Pick<LR2ThemeService, 'selectSkin' | 'startingSkin'>;
   /** The beatoraja theme's select entry (loaded once, and handed again while it stays the same) and its options. */
   readonly beatoraja: Pick<
     BeatorajaThemeService,
@@ -120,7 +120,10 @@ export interface SelectRouteDeps {
   /** The Options dialog: its play option controllers, and the render-resolution check on the first select screen. */
   readonly optionsDialog: OptionsDialog;
   /** The skin-options panel of the beatoraja screen showing. */
-  readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaSelectSkinOptions' | 'clear'>;
+  readonly beatorajaSkinOptions: Pick<
+    BeatorajaSkinOptionsPanel,
+    'refreshBeatorajaSelectSkinOptions' | 'refreshLR2SelectSkinOptions' | 'open' | 'clear'
+  >;
   /** Whether the status line describes a play or result, which the select screen replaces with the library's. */
   readonly playStatusShown: () => boolean;
   readonly setStatus: (text: string) => void;
@@ -299,7 +302,7 @@ export class SelectRoute {
         : undefined;
     const lr2SelectSkin =
       activeFamily === 'lr2' && this.lr2.selectSkin !== undefined && this.lr2.selectSkin.barLayout.slots.length > 0
-        ? this.lr2.selectSkin
+        ? this.lr2.startingSkin(this.lr2.selectSkin)
         : undefined;
     const kit: SelectSceneKit =
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
@@ -333,7 +336,7 @@ export class SelectRoute {
       this.lastSelectNavigation = undefined;
       if (navigation) kept.restore(navigation);
       showReplaySlots(kept.focused());
-      if (kit.family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
+      this.showSkinOptions(kit.family);
       return;
     }
     // The screen starts from the play options in force (two-way sync: the screen's own edits come back through
@@ -466,6 +469,8 @@ export class SelectRoute {
           if (action === 'name') this.courseMaker.panel?.focusName();
           else if (course !== undefined) this.courseMaker.panel?.confirmDelete(course.definition);
         },
+        // A skin's own button for its options.
+        skinConfig: () => this.beatorajaSkinOptions.open(),
         // A beatoraja skin's JUDGE TIMING button: the options are kept for the entry and the skin loaded again with
         // them, which also brings the skin-options panel's readout up to date.
         skinConfigChange: (config) => {
@@ -515,8 +520,15 @@ export class SelectRoute {
     if (!(await this.router.show(scene, { role: 'select' }))) return;
     showReplaySlots(scene.focused());
     this.lastSelectNavigation = undefined;
-    if (kit.family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
+    this.showSkinOptions(kit.family);
     this.optionsDialog.scheduleFirstRunResolutionDetect();
+  }
+
+  /** The skin-options panel of the select screen showing: none for the built-in one, which has its Options tab. */
+  private showSkinOptions(family: SelectSceneKit['family']): void {
+    if (family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
+    else if (family === 'lr2') this.beatorajaSkinOptions.refreshLR2SelectSkinOptions();
+    else this.beatorajaSkinOptions.clear();
   }
 
   /**
