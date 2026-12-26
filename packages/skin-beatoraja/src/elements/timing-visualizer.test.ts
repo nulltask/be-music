@@ -2,40 +2,38 @@ import { describe, expect, it } from 'vite-plus/test';
 import { normalizeBeatorajaTimingVisualizers } from './timing-visualizer.ts';
 
 describe('normalizeBeatorajaTimingVisualizers', () => {
-  it('keeps id and falls back to JSONSkin.java upstream defaults (reference-theme shape)', () => {
-    // Defaults mirror `JSONSkin.java:297-311` (`TimingVisualizer`):
-    //   width = 301, judgeWidthMillis = 150, lineWidth = 1, transparent = 0, drawDecay = 1.
-    // The reference theme authors only `{id = "timing"}` and relies on these.
+  it("takes beatoraja's defaults for what a skin leaves out", () => {
+    // `JsonSkin.TimingVisualizer`; the reference theme authors only `{id = "timing"}`.
     expect(normalizeBeatorajaTimingVisualizers([{ id: 'timing' }])).toEqual([
       {
         id: 'timing',
         width: 301,
         judgeWidthMillis: 150,
         lineWidth: 1,
-        transparent: 0,
-        drawDecay: 1,
-        lineColor: '',
-        centerColor: '',
-        pgColor: '',
-        grColor: '',
-        gdColor: '',
-        bdColor: '',
-        prColor: '',
+        drawDecay: true,
+        lineColor: { color: 0x00ff00, alpha: 1 },
+        centerColor: { color: 0xffffff, alpha: 1 },
+        judgeColors: [
+          { color: 0x000088, alpha: 1 },
+          { color: 0x008800, alpha: 1 },
+          { color: 0x888800, alpha: 1 },
+          { color: 0x880000, alpha: 1 },
+          { color: 0x000000, alpha: 1 },
+        ],
         ifCodes: [],
       },
     ]);
   });
 
-  it('parses authored numeric / color fields verbatim', () => {
-    const out = normalizeBeatorajaTimingVisualizers([
+  it('reads the authored sizes and colours, with their opacity', () => {
+    const [element] = normalizeBeatorajaTimingVisualizers([
       {
         id: 'tv',
         width: 401,
-        judgeWidthMillis: 100,
+        judgeWidthMillis: 200,
         lineWidth: 2,
-        transparent: 192,
-        drawDecay: 8,
-        lineColor: 'ffffff',
+        drawDecay: 0,
+        lineColor: 'FFFFFF80',
         centerColor: '00ff00',
         PGColor: 'ffff00',
         GRColor: '00ffff',
@@ -44,36 +42,28 @@ describe('normalizeBeatorajaTimingVisualizers', () => {
         PRColor: 'ff0000',
       },
     ]);
-    expect(out[0]).toMatchObject({
-      width: 401,
-      judgeWidthMillis: 100,
-      lineWidth: 2,
-      transparent: 192,
-      drawDecay: 8,
-      lineColor: 'ffffff',
-      centerColor: '00ff00',
-      pgColor: 'ffff00',
-      grColor: '00ffff',
-      gdColor: '0000ff',
-      bdColor: 'ff00ff',
-      prColor: 'ff0000',
-    });
+    expect(element).toMatchObject({ width: 401, judgeWidthMillis: 200, lineWidth: 2, drawDecay: false });
+    expect(element!.lineColor).toEqual({ color: 0xffffff, alpha: 128 / 255 });
+    expect(element!.centerColor.color).toBe(0x00ff00);
+    expect(element!.judgeColors.map(({ color }) => color)).toEqual([0xffff00, 0x00ffff, 0x0000ff, 0xff00ff, 0xff0000]);
   });
 
-  it('width drives the px/ms rate independently of dst.w (audit A-11)', () => {
-    // Upstream `SkinTimingVisualizer.java:63`:
-    //   judgeWidthRate = width / (judgeWidthMillis * 2 + 1)
-    // The `width` field is INDEPENDENT of the destination's runtime `region.width`. A
-    // `width = 401, judgeWidthMillis = 200` element gives 401/401 = 1 px/ms regardless of
-    // what the dst rect's width animates to.
-    const out = normalizeBeatorajaTimingVisualizers([{ id: 'tv', width: 401, judgeWidthMillis: 200 }]);
-    expect(out[0]?.width).toBe(401);
-    expect(out[0]?.judgeWidthMillis).toBe(200);
+  it('keeps the lines between 1 and 4 pixels wide', () => {
+    const widths = normalizeBeatorajaTimingVisualizers([
+      { id: 1, lineWidth: 0 },
+      { id: 2, lineWidth: 9 },
+    ]).map(({ lineWidth }) => lineWidth);
+    expect(widths).toEqual([1, 4]);
   });
 
-  it('honors lowercase color keys (LR2-style author convention)', () => {
-    const out = normalizeBeatorajaTimingVisualizers([{ id: 'tv', pgColor: 'aabbcc' }]);
-    expect(out[0]?.pgColor).toBe('aabbcc');
+  it("leaves out the empty POOR's band with `transparent`", () => {
+    const [element] = normalizeBeatorajaTimingVisualizers([{ id: 'tv', transparent: 1, PRColor: 'ff0000' }]);
+    expect(element!.judgeColors[4]!.alpha).toBe(0);
+  });
+
+  it('honors lowercase colour keys', () => {
+    const [element] = normalizeBeatorajaTimingVisualizers([{ id: 'tv', pgColor: 'aabbcc' }]);
+    expect(element!.judgeColors[0]!.color).toBe(0xaabbcc);
   });
 
   it('drops entries without an id', () => {

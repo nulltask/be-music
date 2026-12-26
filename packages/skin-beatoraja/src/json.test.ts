@@ -73,6 +73,52 @@ describe('relaxBeatorajaJSON — missing commas', () => {
   });
 });
 
+describe('relaxBeatorajaJSON — comments', () => {
+  it('drops line and block comments, and the comma one of them hides', () => {
+    const before = '{\n// {"id":1},\n"a":[1, 2, // last\n], /* "b": 2,\n*/ "c": 3, // end\n}';
+    expect(JSON.parse(relaxBeatorajaJSON(before))).toEqual({ a: [1, 2], c: 3 });
+  });
+
+  it('sees a missing comma through a comment', () => {
+    expect(JSON.parse(relaxBeatorajaJSON('[{"a":1} // one\n{"b":2}]'))).toEqual([{ a: 1 }, { b: 2 }]);
+  });
+
+  it('keeps comment markers inside strings, and takes an unclosed block comment to the end', () => {
+    expect(relaxBeatorajaJSON('["//a", "/*b*/", "http://c"]')).toBe('["//a", "/*b*/", "http://c"]');
+    expect(JSON.parse(relaxBeatorajaJSON('[1] /* tail'))).toEqual([1]);
+  });
+});
+
+describe('parseBeatorajaSkinJSON — what libGDX accepts', () => {
+  const parse = (text: string): unknown => parseBeatorajaSkinJSON(text);
+
+  it('quotes bare keys and values', () => {
+    expect(parse('{type: 5, name: my skin, "path": a/b.png, on: true, none: null}')).toEqual({
+      type: 5,
+      name: 'my skin',
+      path: 'a/b.png',
+      on: true,
+      none: null,
+    });
+  });
+
+  it('reads the numbers JSON rejects', () => {
+    expect(parse('{"a": 007, "b": +1, "c": .5, "d": 2., "e": -0.5}')).toEqual({ a: 7, b: 1, c: 0.5, d: 2, e: -0.5 });
+  });
+
+  it('takes a line break as a comma', () => {
+    expect(parse('{\n"a": 1\n"b": "x"\n"c": [1\n2]\n}')).toEqual({ a: 1, b: 'x', c: [1, 2] });
+  });
+
+  it('keeps raw line breaks and tabs in strings', () => {
+    expect(parse('{"a": "x\ty\nz"}')).toEqual({ a: 'x\ty\nz' });
+  });
+
+  it('still reports a broken document', () => {
+    expect(() => parse('{"a": [1, 2}')).toThrow(SyntaxError);
+  });
+});
+
 describe('parseBeatorajaSkinJSON', () => {
   it('parses a minimal JSON skin tree', () => {
     const skin = parseBeatorajaSkinJSON(

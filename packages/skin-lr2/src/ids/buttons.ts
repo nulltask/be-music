@@ -3,7 +3,7 @@
  * it edits and steps up on its right half, down on its left (`ButtonByInput`). beatoraja keeps these numbers for its
  * LR2-compatible click events (`act`).
  *
- * All of them are select-screen buttons.
+ * All of them are buttons of the select screen, except the key config's (101-157) and the skin select's (170-226).
  */
 export const LR2_BUTTON = {
   // ─── Panels ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -43,8 +43,40 @@ export const LR2_BUTTON = {
   AUTOPLAY: 16,
   /** Shows the chart's text (readme) file. */
   READ_TEXT: 17,
+  /** Clears the selected chart's tag. */
+  TAG_RESET: 18,
   /** Plays the selected chart's replay. */
   REPLAY: 19,
+
+  // ─── Audio ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  /** Cycles the kind of effect 0. */
+  FX0_NAME: 20,
+  /** Cycles the kind of effect 1. */
+  FX1_NAME: 21,
+  /** Cycles the kind of effect 2. */
+  FX2_NAME: 22,
+  /** Toggles effect 0. */
+  FX0_ON: 23,
+  /** Toggles effect 1. */
+  FX1_ON: 24,
+  /** Toggles effect 2. */
+  FX2_ON: 25,
+  /** Cycles what effect 0 applies to (master / key / BGM). */
+  FX0_TARGET: 26,
+  /** Cycles what effect 1 applies to (master / key / BGM). */
+  FX1_TARGET: 27,
+  /** Cycles what effect 2 applies to (master / key / BGM). */
+  FX2_TARGET: 28,
+  /** Toggles the equalizer. */
+  EQ_ON: 29,
+  /** Cycles the equalizer's presets. */
+  EQ_PRESET: 30,
+  /** Toggles the volume control. */
+  VOLUME_ON: 31,
+  /** Toggles the pitch. */
+  PITCH_ON: 32,
+  /** Cycles what the pitch changes (frequency / pitch / speed). */
+  PITCH_TYPE: 33,
 
   // ─── Play options ───────────────────────────────────────────────────────────────────────────────────────────────
   /** Cycles the 1P gauge. */
@@ -77,6 +109,8 @@ export const LR2_BUTTON = {
   HISPEED_2P: 58,
   /** Toggles the score graph. */
   SCORE_GRAPH: 70,
+  /** Cycles the ghost's position (OFF / A / B / C). */
+  GHOST: 71,
   /** Cycles the BGA (OFF / ON / AUTOPLAY only). */
   BGA: 72,
   /** Toggles the BGA size (NORMAL / EXTEND). */
@@ -85,6 +119,20 @@ export const LR2_BUTTON = {
   JUDGE_TIMING: 74,
   /** Cycles the automatic judge timing (OFF / ON / SILENT; OpenLR2 L10625). */
   JUDGE_AUTO_ADJUST: 75,
+  /** Steps the target rate of the rate target. */
+  TARGET_RATE: 76,
+  /** Cycles the target of the score graph. */
+  TARGET: 77,
+  /** Cycles the screen mode (FULL / WINDOW). */
+  SCREEN_MODE: 80,
+  /** Cycles the color depth. */
+  COLOR_DEPTH: 81,
+  /** Toggles VSYNC. */
+  VSYNC: 82,
+  /** Cycles which replays are saved. */
+  REPLAY_SAVE: 83,
+  /** Cycles the favorite mark of the selected chart. */
+  FAVORITE: 90,
   /** Sets the difficulty filter to ALL. Buttons 91-96 set ALL, BEGINNER … INSANE. */
   DIFFICULTY_FILTER_ALL: 91,
   /** Sets the difficulty filter to BEGINNER. */
@@ -98,11 +146,33 @@ export const LR2_BUTTON = {
   /** Sets the difficulty filter to INSANE. */
   DIFFICULTY_FILTER_INSANE: 96,
 
+  // ─── The key config and the skin select ────────────────────────────────────────────────────────────────────────────
+  /** Picks the key to assign for 1P. Buttons 101-113 are its keys 1-9, scratch up and down, START and SELECT. */
+  KEY_CONFIG_1P: 101,
+  /** Picks the key to assign for 2P. Buttons 121-133 are its keys. */
+  KEY_CONFIG_2P: 121,
+  /** Buttons 140-143: resets the key config, and steps its key mode and sensitivities. */
+  KEY_CONFIG_SETTING: 140,
+  /** Picks the slot to assign. Buttons 150-157 are the slots of a key. */
+  KEY_CONFIG_SLOT: 150,
+  /** Picks the kind of skin to change. Buttons 170-184 are the kinds. */
+  SKIN_TYPE: 170,
+  /** Steps the skin of the kind picked. */
+  SKIN_CHANGE: 190,
+  /** Shows a help file. Buttons 200-209 are the skin's help files 1-10. */
+  HELP_FILE: 200,
+  /** Opens the internet ranking's page of the selected chart. */
+  RANKING_PAGE: 210,
+  /** Steps a setting of the skin. Buttons 220-229 are the settings shown. */
+  SKIN_CUSTOMIZE: 220,
+
   // ─── Making courses (OpenLR2 L11063-L11137) ─────────────────────────────────────────────────────────────────────
   /** Saves the course being made. */
   COURSE_FINISH: 230,
   /** Cancels the course being made. */
   COURSE_CANCEL: 231,
+  /** Edits the selected course. */
+  COURSE_EDIT: 232,
   /** Deletes the selected course of the player's own (after a confirmation). */
   COURSE_DELETE: 233,
   /** Steps the connection after stage 1 of the selected NONSTOP course. Buttons 240-248 are stages 1-9. */
@@ -123,6 +193,12 @@ export const LR2_BUTTON = {
   COURSE_CONNECTION8: 247,
   /** Steps the connection after stage 9. */
   COURSE_CONNECTION9: 248,
+  /** Steps the scroll changes the selected course allows. */
+  COURSE_SOFLAN: 250,
+  /** Steps the selected course's gauge. */
+  COURSE_GAUGE: 251,
+  /** Steps the play options the selected course allows. */
+  COURSE_OPTIONS: 252,
   /**
    * Flags the selected course for IR (its `ir` column): a click turns an unflagged course's flag on, plays
    * `option_change` and makes the course read-only; on a flagged course it draws cell 1 and does nothing (OpenLR2
@@ -145,6 +221,10 @@ export const LR2_BUTTON = {
   RANDOM_MIX_STAGE_COUNT: 266,
   /** Steps the connection a new NONSTOP course gets. */
   COURSE_DEFAULT_CONNECTION: 268,
+  /** Steps the gauge a new course gets. */
+  COURSE_DEFAULT_GAUGE: 269,
+  /** Toggles LIFT (OpenLR2 only). */
+  LIFT: 331,
 } as const;
 
 /** One of LR2's buttons ({@link LR2_BUTTON}). */

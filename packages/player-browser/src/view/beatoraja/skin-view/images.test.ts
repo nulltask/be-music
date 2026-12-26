@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { makeSyntheticChartImage, SYNTHETIC_IMAGE_STAGEFILE_ID } from './images.ts';
+import { makeSyntheticChartImage, SYNTHETIC_IMAGE_STAGEFILE_ID, syntheticImageId } from './images.ts';
+
+describe('syntheticImageId', () => {
+  it('reads a negative number, written as a number or as a string, and no other id', () => {
+    expect([-110, '-111', '-100'].map(syntheticImageId)).toEqual([-110, -111, -100]);
+    expect([0, 110, '110', 'banner', '-', '-1a', ''].map(syntheticImageId)).toEqual(Array(7).fill(undefined));
+  });
+});
 
 describe('makeSyntheticChartImage', () => {
   it('spans the whole texture as one static, inert cell', () => {

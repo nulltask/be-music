@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { blendBeatorajaMode, premultiplyBlendColor, type BeatorajaCustomBlendMode, type BlendColor } from './blend.ts';
+import { blendSkinState, premultiplyBlendColor, type BlendColor } from '../blend-state.ts';
+import { BEATORAJA_BLEND_STATES, type BeatorajaCustomBlendMode } from './blend.ts';
 import { blendCodeToPixi } from './render.ts';
 
 /**
@@ -15,7 +16,7 @@ const MODE: Record<4 | 9, BeatorajaCustomBlendMode> = { 4: 'beatoraja-multiply',
 
 /** What Be-Music's GPU writes: the registered state on Pixi's premultiplied source. */
 function beMusic(code: 4 | 9, src: BlendColor, dst: BlendColor): BlendColor {
-  return blendBeatorajaMode(MODE[code], premultiplyBlendColor(src), dst);
+  return blendSkinState(BEATORAJA_BLEND_STATES[MODE[code]], premultiplyBlendColor(src), dst);
 }
 
 const close = (actual: readonly number[], expected: readonly number[]) =>

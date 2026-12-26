@@ -209,6 +209,27 @@ describe('loadBeatorajaSkin (Lua)', () => {
     expect(result.skin?.name).toBe('from-subdir');
   });
 
+  it('finds the modules of an entry at the root of the bundle', () => {
+    // A theme's own folder dropped on its own leaves the entry without a directory: every path is then below it.
+    const files = makeFiles([
+      ['play.luaskin', 'local t = require("playmain")\nif skin_config then return t.main() else return t.header end'],
+      [
+        'playmain.lua',
+        [
+          'local util = require("result/util")',
+          'local M = {}',
+          'M.header = { type = 0, name = "root", w = 1, h = 1 }',
+          'function M.main() return { type = 0, name = util.tag, w = 1, h = 1 } end',
+          'return M',
+        ].join('\n'),
+      ],
+      ['result/util.lua', 'return { tag = "from-root" }'],
+    ]);
+    const result = loadBeatorajaSkin({ entryPath: 'play.luaskin', files, skinConfig: {} });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.skin?.name).toBe('from-root');
+  });
+
   it('discovers parent-directory `.lua` modules (e.g. shared `play_parts.lua`)', () => {
     const subEntry = enc(
       [
@@ -245,6 +266,11 @@ describe('loadBeatorajaSkin (Lua)', () => {
 });
 
 describe('play timing header', () => {
+  it('takes a file without a type for no screen, and 1280x720 for a skin without a size', () => {
+    expect(extractBeatorajaSkinHeader({ name: 'parts' })).toMatchObject({ type: -1, w: 1280, h: 720 });
+    expect(extractBeatorajaSkinHeader({ type: 0, w: 1920, h: 1080 })).toMatchObject({ type: 0, w: 1920, h: 1080 });
+  });
+
   it('retains the external input, loading and READY interval keys in the Lua header pass', () => {
     expect(extractBeatorajaSkinHeader({ input: 250, loadstart: 100, loadend: 3500, playstart: 1000 })).toMatchObject({
       input: 250,

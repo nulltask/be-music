@@ -4,9 +4,10 @@ import {
   evaluateBeatorajaCustomTimers,
   normalizeBeatorajaCustomEvents,
   normalizeBeatorajaCustomTimers,
+  runBeatorajaCustomEvent,
   type BeatorajaCustomEventState,
 } from './custom-event.ts';
-import { evaluateBeatorajaLuaSkin, isBeatorajaLuaFunctionValue } from '../lua.ts';
+import { evaluateBeatorajaLuaSkin, isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
@@ -58,8 +59,8 @@ describe('normalizeBeatorajaCustomEvents', () => {
   });
 });
 
-describe('evaluateBeatorajaCustomEvents (edge detection + rate limit)', () => {
-  it('fires action exactly once when condition flips false → true', () => {
+describe('evaluateBeatorajaCustomEvents (condition + rate limit)', () => {
+  it('runs the action on every frame the condition holds', () => {
     let fired = 0;
     const result = evaluateBeatorajaLuaSkin({
       entry: enc(
@@ -79,8 +80,9 @@ describe('evaluateBeatorajaCustomEvents (edge detection + rate limit)', () => {
     const state: BeatorajaCustomEventState[] = [];
 
     // Spy the action by wrapping its evaluate.
-    const original = events[0]!.action!.evaluate.bind(events[0]!.action);
-    events[0]!.action!.evaluate = (ctx, args) => {
+    const action = events[0]!.action as BeatorajaLuaFunctionValue;
+    const original = action.evaluate.bind(action);
+    action.evaluate = (ctx, args) => {
       fired += 1;
       return original(ctx, args);
     };
@@ -97,9 +99,9 @@ describe('evaluateBeatorajaCustomEvents (edge detection + rate limit)', () => {
     expect(evaluateBeatorajaCustomEvents(events, state, ctx, 100)).toBe(1);
     expect(fired).toBe(1);
 
-    // Frame 3: condition stays true → no re-fire (edge detection).
-    expect(evaluateBeatorajaCustomEvents(events, state, ctx, 200)).toBe(0);
-    expect(fired).toBe(1);
+    // Frame 3: condition stays true → runs again, as `CustomEvent.update` has no edge detection.
+    expect(evaluateBeatorajaCustomEvents(events, state, ctx, 200)).toBe(1);
+    expect(fired).toBe(2);
 
     // Frame 4: condition flips back to false → no fire.
     condition = false;
@@ -108,10 +110,10 @@ describe('evaluateBeatorajaCustomEvents (edge detection + rate limit)', () => {
     // Frame 5: condition flips back to true → fire again.
     condition = true;
     expect(evaluateBeatorajaCustomEvents(events, state, ctx, 400)).toBe(1);
-    expect(fired).toBe(2);
+    expect(fired).toBe(3);
   });
 
-  it('respects minInterval rate limit between successive flips', () => {
+  it('respects minInterval between runs, whether or not the condition flips', () => {
     let fired = 0;
     const result = evaluateBeatorajaLuaSkin({
       entry: enc(
@@ -131,8 +133,9 @@ describe('evaluateBeatorajaCustomEvents (edge detection + rate limit)', () => {
     const events = normalizeBeatorajaCustomEvents([result.value]);
     const state: BeatorajaCustomEventState[] = [];
 
-    const original = events[0]!.action!.evaluate.bind(events[0]!.action);
-    events[0]!.action!.evaluate = (c, a) => {
+    const action = events[0]!.action as BeatorajaLuaFunctionValue;
+    const original = action.evaluate.bind(action);
+    action.evaluate = (c, a) => {
       fired += 1;
       return original(c, a);
     };
@@ -158,6 +161,47 @@ describe('evaluateBeatorajaCustomEvents (edge detection + rate limit)', () => {
     cond = true;
     evaluateBeatorajaCustomEvents(events, state, ctx, 150);
     expect(fired).toBe(2);
+
+    // Held true: again once 100 ms have passed since that run.
+    evaluateBeatorajaCustomEvents(events, state, ctx, 249);
+    expect(fired).toBe(2);
+    evaluateBeatorajaCustomEvents(events, state, ctx, 250);
+    expect(fired).toBe(3);
+  });
+
+  it('runs numeric actions through the host, in id order, and negates a negative condition', () => {
+    const ran: number[] = [];
+    const events = normalizeBeatorajaCustomEvents([
+      { id: 1002, condition: -33, action: 12 },
+      { id: 1001, condition: 32, action: 11 },
+      { id: 1003, condition: 33, action: 13 },
+      { id: 1002, condition: -33, action: 14 },
+    ]);
+    const context = { option: (id: number) => id === 32 };
+    expect(evaluateBeatorajaCustomEvents(events, [], context, 0, (id) => ran.push(id))).toBe(2);
+    expect(ran).toEqual([11, 14]);
+  });
+});
+
+describe('runBeatorajaCustomEvent', () => {
+  it('runs an event by id without its condition, and starts its interval', () => {
+    const ran: Array<[number, ReadonlyArray<number>]> = [];
+    const events = normalizeBeatorajaCustomEvents([
+      { id: 1000, action: 11 },
+      { id: 1001, condition: 32, action: 12, minInterval: 100 },
+    ]);
+    const state: BeatorajaCustomEventState[] = [];
+    const run = (id: number, args: ReadonlyArray<number>): void => void ran.push([id, args]);
+    const context = { option: () => true };
+    expect(runBeatorajaCustomEvent(events, state, 1000, [2, 3], context, 0, run)).toBe(true);
+    expect(runBeatorajaCustomEvent(events, state, 1001, [], context, 50, run)).toBe(true);
+    expect(runBeatorajaCustomEvent(events, state, 1999, [], context, 0, run)).toBe(false);
+    expect(ran).toEqual([
+      [11, [2, 3]],
+      [12, []],
+    ]);
+    expect(evaluateBeatorajaCustomEvents(events, state, context, 149, run)).toBe(0);
+    expect(evaluateBeatorajaCustomEvents(events, state, context, 150, run)).toBe(1);
   });
 });
 
@@ -179,5 +223,13 @@ describe('normalizeBeatorajaCustomTimers + evaluator', () => {
       [100, 6000],
       [100, 7000],
     ]);
+  });
+
+  it('mirrors a timer given by id, and leaves a passive timer alone', () => {
+    const timers = normalizeBeatorajaCustomTimers([{ id: 10002, timer: 41 }, { id: 10001 }]);
+    expect(timers).toEqual([{ id: 10001 }, { id: 10002, timer: 41 }]);
+    const stamps: Array<[number, number]> = [];
+    evaluateBeatorajaCustomTimers(timers, [], { timer: (id) => id * 10 }, (id, v) => stamps.push([id, v]));
+    expect(stamps).toEqual([[10002, 410]]);
   });
 });

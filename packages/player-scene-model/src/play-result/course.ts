@@ -4,6 +4,7 @@ import { resolveLR2MoneyScore, resolvePlugoutScore } from '@be-music/player-engi
 import type { BeMusicCourseReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import { resolveCourseView } from '../course-view/course-view.ts';
 import type { LibraryCourse } from '../library/entries.ts';
+import type { PlayOptions } from '../play-options/options.ts';
 import type { GaugeHistorySample, ScoreHistorySample } from '../play-state/types.ts';
 import type { PlayResult } from './result.ts';
 
@@ -15,6 +16,8 @@ export interface CourseStageHistory extends CourseRunStageExtras {
   playSeconds?: number;
   /** The scroll modifier the stage ran with (its result's `scrollModifier`), when it had one. */
   scrollModifier?: ScrollModifier;
+  /** The options the stage ran with (its result's `playOptions`), when known. */
+  playOptions?: PlayOptions;
 }
 
 /** A stage without graphs (given up, or played without them). */
@@ -136,6 +139,7 @@ export function playResultFromCourseRun(
     gaugeHistory: [...history.gaugeHistory],
     scoreHistory: [...history.scoreHistory],
     ...(history.scrollModifier !== undefined ? { scrollModifier: history.scrollModifier } : {}),
+    ...(history.playOptions !== undefined ? { playOptions: history.playOptions } : {}),
     lamp: result.lamp,
     gaugeType: result.gauge.type,
     run: course.definition.kind === 'nonstop' ? 'nonstop' : 'course',

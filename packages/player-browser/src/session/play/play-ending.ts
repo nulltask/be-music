@@ -16,6 +16,7 @@ import {
   gaugePercent,
   playResultFromPlayState,
   type LibraryChart,
+  type PlayJudgeWindows,
   type PlayResult,
   type PlayState,
 } from '@be-music/player-scene-model';
@@ -150,6 +151,8 @@ export interface PlayEndingContext {
   readonly practice?: boolean;
   /** The chart as prepared for the engine, which says the scroll modifier it was prepared with. */
   readonly preparedChart?: Pick<PreparedPlaybackChartData, 'scrollModifierApplied'> | undefined;
+  /** The ruleset's judge windows for the chart, once the engine told them. */
+  readonly judgeWindows?: { readonly note: PlayJudgeWindows } | undefined;
   playClock(): number;
   currentSeconds(): number;
   resolveChartDurationSeconds(): number;
@@ -246,6 +249,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     return undefined;
   }
   const gauge = ctx.gaugeState;
+  const judgeWindows = ctx.judgeWindows !== undefined ? { judgeWindows: ctx.judgeWindows.note } : {};
   const result = playResultFromPlayState(ctx.playState, {
     chart: ctx.chart,
     ...(ctx.practice === true ? { practice: true } : {}),
@@ -260,6 +264,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     ...(ctx.preparedChart?.scrollModifierApplied !== undefined
       ? { scrollModifier: ctx.preparedChart.scrollModifierApplied }
       : {}),
+    ...judgeWindows,
   });
   const second = ctx.secondPlayer;
   return {
@@ -272,6 +277,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
             seconds: ctx.currentSeconds(),
             judgeRuleset: ctx.resolveJudgeRuleset(),
             ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
+            ...judgeWindows,
           }),
         }
       : {}),
