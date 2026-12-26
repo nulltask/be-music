@@ -40,13 +40,26 @@ export function resolveBeatorajaBarValue(entry: LibraryEntry): number {
 }
 
 /**
- * Which `songlist.text[]` a bar of `value` takes its title's look from: 2 a song, 4 a folder, and 6-10 the values from
- * 2 on; 0 when the skin has none there. The looks of the charts and folders added within a day (3, 5 and 1) are not
- * used: the library does not keep when it took one in.
+ * Whether a chart the library first held at `addedAtMs` still shows as new at `nowMs`, both in ms since the epoch: for a
+ * day, counted in whole seconds. One whose date is unknown does not.
  */
-export function resolveBeatorajaBarTextIndex(value: number, texts: readonly (object | undefined)[]): number {
-  const status = value >= 2 ? value + 4 : value === BEATORAJA_BAR_VALUE.SONG ? 2 : 4;
-  return texts[status] === undefined ? 0 : status;
+export function isBeatorajaBarNew(addedAtMs: number | undefined, nowMs: number): boolean {
+  return addedAtMs !== undefined && Math.floor(nowMs / 1000) <= Math.floor(addedAtMs / 1000) + 24 * 3600;
+}
+
+/**
+ * Which `songlist.text[]` a bar of `value` takes its title's look from: 2 a song (3 a new one), 4 a folder (5 a new
+ * one), and 6-10 the values from 2 on; without that one, 1 for a new song or folder and 0 for the rest. The library
+ * keeps no date for its folders, so no folder is new.
+ */
+export function resolveBeatorajaBarTextIndex(
+  value: number,
+  texts: readonly (object | undefined)[],
+  isNew = false,
+): number {
+  if (value >= 2) return texts[value + 4] === undefined ? 0 : value + 4;
+  const status = (value === BEATORAJA_BAR_VALUE.SONG ? 2 : 4) + (isNew ? 1 : 0);
+  return texts[status] !== undefined ? status : isNew ? 1 : 0;
 }
 
 /** The level a chart's bar shows: `#PLAYLEVEL` as a whole number, 0 without a readable one (`SongData.setBMSModel`). */

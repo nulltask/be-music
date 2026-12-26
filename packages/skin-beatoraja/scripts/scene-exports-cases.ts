@@ -633,6 +633,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.resolveBeatorajaBarValue(BENCH_SONG_BAR);
     },
   });
+  define('skin-beatoraja.scene.isBeatorajaBarNew', {
+    run: () => {
+      sceneAPI.isBeatorajaBarNew(1_000, 60_000);
+    },
+  });
   define('skin-beatoraja.scene.resolveBeatorajaBarTextIndex', {
     run: () => {
       sceneAPI.resolveBeatorajaBarTextIndex(3, []);
