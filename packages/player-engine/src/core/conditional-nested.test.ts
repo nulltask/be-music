@@ -65,7 +65,7 @@ describe.each(RULESETS)('a nested block under %s', (judgeRuleset) => {
     const { counts, replay } = await playConditional({ lines, script: last, judgeRuleset });
     expect(counts.pgreat).toBe(1);
     expect(replay.chart.notes.filter((note) => note.channel === '27').map((note) => note.timeUs)).toEqual([
-      2_000_000, 2_750_000,
+      2_000_000, 2_250_000, 2_750_000,
     ]);
   });
 });
