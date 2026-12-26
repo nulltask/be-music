@@ -307,6 +307,21 @@ describe('RecordsService records a result is compared with', () => {
     expect(service.peekPlayRecord(chartEntry, 'lr2', replayOf({ battleMode: 'D-BATTLE' }))?.lamp).toBe('EASY');
   });
 
+  test('answers the records LR2 keeps apart, and the hashes, as far as they are known', async () => {
+    const service = records(library({ 'a.bms': 'abc' }));
+    const chartEntry = chart('a');
+    expect(service.separateLampRecords(chartEntry)).toBeUndefined();
+    service.chartBestRecords.set('lr2:path:a.bms', { lamp: 'HARD' });
+    expect(service.separateLampRecords(chartEntry)).toBeUndefined();
+    service.chartBestRecords.set('lr2:d-battle:path:a.bms', { lamp: 'EASY' });
+    service.chartBestRecords.set('beatoraja:extra:path:a.bms', { lamp: 'EASY' });
+    expect(service.separateLampRecords(chartEntry)).toEqual({ 'd-battle': { lamp: 'EASY' } });
+    expect(service.peekChartHashes(chartEntry)).toBeUndefined();
+    expect(hashChart).not.toHaveBeenCalled();
+    await service.resolveChartHashes(chartEntry);
+    expect(service.peekChartHashes(chartEntry)).toMatchObject({ md5: ABC_MD5, sha256: ABC_SHA256 });
+  });
+
   test("answers a course's record by either hash its replay names the stages by", () => {
     const service = records(library({}));
     const stage = { sha256: 'a'.repeat(64), md5: '1'.repeat(32) };

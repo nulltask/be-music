@@ -20,6 +20,7 @@ import {
   type BestRecord,
   type DanRank,
   type LR2ClearOptionsReplay,
+  type LR2RecordSlot,
   type PlayerTotals,
   type RecordPlay,
   type RecordPolicy,
@@ -57,6 +58,8 @@ export interface RecordsServiceOptions {
   /** The wall clock, in ms since the epoch, a record's last play is dated by. */
   readonly now?: () => number;
 }
+
+const LR2_RECORD_SLOTS: readonly LR2RecordSlot[] = ['d-battle', 'sp-to-dp', 'extra'];
 
 /** What a record reads of a play's replay. */
 export type RecordReplay = AssistReplay & LR2ClearOptionsReplay;
@@ -166,6 +169,29 @@ export class RecordsService {
       return undefined;
     }
     return this.currentRulesetRecords().get(chartBestRecordKey(chartEntry, hashes?.sha256));
+  }
+
+  /** A chart's hashes when they are known already, without hashing it. */
+  public peekChartHashes(chartEntry: LibraryChart): ChartFileHashes | undefined {
+    return seededChartFileHashes(chartEntry.chart) ?? this.chartHashCache.get(chartEntry.id) ?? undefined;
+  }
+
+  /**
+   * The chart's records of the plays LR2 keeps a lamp of their own for (D-BATTLE, SP TO DP, EXTRA MODE), under the
+   * current judge ruleset; `undefined` without any. Like {@link peekChartBestRecord} it hashes nothing.
+   */
+  public separateLampRecords(chartEntry: LibraryChart): Partial<Record<LR2RecordSlot, BestRecord>> | undefined {
+    if (this.chartBestRecords.size === 0) return undefined;
+    const key = rulesetRecordKey(
+      this.judgeRuleset(),
+      chartBestRecordKey(chartEntry, this.peekChartHashes(chartEntry)?.sha256),
+    );
+    let found: Partial<Record<LR2RecordSlot, BestRecord>> | undefined;
+    for (const slot of LR2_RECORD_SLOTS) {
+      const record = this.chartBestRecords.get(this.recordKeys.resolve(slotRecordKey(key, slot)));
+      if (record !== undefined) found = { ...found, [slot]: record };
+    }
+    return found;
   }
 
   /** The best records of the current judge ruleset, by chart or course key: the ones the select screen shows. */
