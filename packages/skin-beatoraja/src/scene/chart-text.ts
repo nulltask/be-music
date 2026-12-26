@@ -8,6 +8,9 @@ export interface BeatorajaChartTextInput {
   readonly artist?: string;
   /** The sub-artist line: BMS `#SUBARTIST`, or bmson's `subartists` joined. */
   readonly subartist?: string;
+  /** The chart file's hashes, in hex, when they are known. */
+  readonly md5?: string;
+  readonly sha256?: string;
 }
 
 /** What a skin's own texts read: the skin header's name and author. */
@@ -24,9 +27,9 @@ export function joinBeatorajaText(...parts: readonly (string | undefined)[]): st
 /**
  * A song text (`text[].ref`, `StringPropertyFactory`) of a chart, or `undefined` for another id: the title (10), the
  * subtitle (11), the full title (12, title and subtitle), the genre (13), the artist (14), the sub-artist (15) and the
- * full artist (16, artist and sub-artist). Each reads empty without a chart or without the field. The folder (1000)
- * reads empty off the select screen, as beatoraja's does, and so do the difficulty table's name and level (1001-1003):
- * Be-Music knows of no table a play was picked from.
+ * full artist (16, artist and sub-artist), and the chart file's MD5 (1030) and SHA-256 (1031). Each reads empty without
+ * a chart or without the field. The folder (1000) reads empty off the select screen, as beatoraja's does, and so do the
+ * difficulty table's name and level (1001-1003): Be-Music knows of no table a play was picked from.
  */
 export function resolveBeatorajaChartText(
   id: number,
@@ -47,6 +50,10 @@ export function resolveBeatorajaChartText(
       return chartEntry?.subartist ?? '';
     case BEATORAJA_TEXT.FULLARTIST:
       return joinBeatorajaText(chartEntry?.artist, chartEntry?.subartist);
+    case BEATORAJA_TEXT.SONG_HASH_MD5:
+      return chartEntry?.md5 ?? '';
+    case BEATORAJA_TEXT.SONG_HASH_SHA256:
+      return chartEntry?.sha256 ?? '';
     case BEATORAJA_TEXT.DIRECTORY:
     case BEATORAJA_TEXT.TABLE_NAME:
     case BEATORAJA_TEXT.TABLE_LEVEL:

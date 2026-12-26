@@ -14,15 +14,17 @@ import {
   type BeatorajaGaugeMode,
   type BeatorajaGaugeState,
 } from '../elements/gauge.ts';
-import { BEATORAJA_NUM, BEATORAJA_OP, BEATORAJA_TEXT, computeJudgeExistOps } from '../runtime-ids.ts';
-import { resolveBeatorajaChartOps } from './chart-ops.ts';
 import {
-  resolveBeatorajaSkinText,
-  resolveBeatorajaChartText,
-  resolveBeatorajaPlayerText,
-  type BeatorajaSkinTextInput,
-  type BeatorajaChartTextInput,
-} from './chart-text.ts';
+  BEATORAJA_NUM,
+  BEATORAJA_OP,
+  BEATORAJA_TEXT,
+  computeJudgeExistOps,
+  computeResultRankOp,
+} from '../runtime-ids.ts';
+import { resolveBeatorajaChartOps } from './chart-ops.ts';
+import { resolveBeatorajaScreenOps, type BeatorajaScreenOpInput } from './screen-ops.ts';
+import { resolveBeatorajaScreenText, type BeatorajaScreenTextInput } from './screen-text.ts';
+import { resolveBeatorajaChartText, resolveBeatorajaPlayerText, type BeatorajaChartTextInput } from './chart-text.ts';
 import { beatorajaClearLampOp } from './clear-lamp.ts';
 import {
   resolveBeatorajaComparisonNumber,
@@ -93,7 +95,8 @@ export interface BeatorajaResultFacts {
 }
 
 /** What a result skin reads. */
-export interface BeatorajaResultInput extends BeatorajaScreenNumberInput {
+export interface BeatorajaResultInput
+  extends BeatorajaScreenNumberInput, BeatorajaScreenOpInput, Omit<BeatorajaScreenTextInput, 'result'> {
   readonly result: BeatorajaResultFacts;
   /**
    * The player's best record on the chart (or the course) from before the run; absent when none was stored, which reads
@@ -121,7 +124,6 @@ export interface BeatorajaResultInput extends BeatorajaScreenNumberInput {
   readonly breakdown?: BeatorajaNoteBreakdown;
   /** The chart played. */
   readonly chart?: BeatorajaChartTextInput;
-  readonly skin?: BeatorajaSkinTextInput;
 }
 
 const RESULT_GAUGES = new WeakMap<BeatorajaResultFacts, BeatorajaGaugeInput | undefined>();
@@ -395,6 +397,9 @@ function resultComparisonOps(input: BeatorajaResultInput): number[] {
   );
   if (target !== undefined) {
     compare(score.exScore - target.exScore, BEATORAJA_OP.UPDATE_TARGET, BEATORAJA_OP.DRAW_TARGET);
+    // The target's own rank, on the 2P side's ops.
+    const rank = computeResultRankOp(target.exScore, score.total * 2) - BEATORAJA_OP.RESULT_RANK_AAA_1P;
+    ops.push(BEATORAJA_OP.RESULT_RANK_AAA_2P + rank);
   }
   ops.push(...resolveBeatorajaComparisonOps(score, score.total, resultComparison(input)));
   return ops;
@@ -413,6 +418,7 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
   const { result, facts } = input;
   const score = scoreNumberInput(input).score!;
   const ops = [
+    ...resolveBeatorajaScreenOps(input),
     ...resolveBeatorajaGaugeTypeOps(resultGauge(input)?.type ?? result.gaugeType),
     ...beatorajaRankOps(score, score.total),
     ...beatorajaGenericRankOps(score),
@@ -438,10 +444,16 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
   return ops;
 }
 
+function scoredUnder({ result }: BeatorajaResultInput): BeatorajaScreenTextInput['result'] {
+  const { exScore, total } = result.score;
+  return { exScore, notes: total, ...(result.gaugeType !== undefined ? { gaugeType: result.gaugeType } : {}) };
+}
+
 /**
  * A result skin's text: a course's stage titles (150-159) and, on a course run's result (no stage), the course title as
  * the title and the full title, as beatoraja's `StringPropertyFactory` does for `CourseResult`; the player's name (2)
- * and the target's (1, 3), empty without one; else the chart's song texts and the skin's own.
+ * and the target's (1, 3), empty without one; else the chart's song texts and every screen's
+ * ({@link resolveBeatorajaScreenText}), with what the run was scored under (1014).
  */
 export function resolveBeatorajaResultText(id: number, input: BeatorajaResultInput): string | undefined {
   const course = input.result.course;
@@ -455,7 +467,7 @@ export function resolveBeatorajaResultText(id: number, input: BeatorajaResultInp
   return (
     resolveBeatorajaPlayerText(id, { playerName: input.playerName, targetName: input.target?.name }) ??
     resolveBeatorajaChartText(id, input.chart) ??
-    resolveBeatorajaSkinText(id, input.skin)
+    resolveBeatorajaScreenText(id, { ...input, result: scoredUnder(input) })
   );
 }
 

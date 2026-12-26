@@ -25,6 +25,11 @@ describe('beatorajaSongNumber', () => {
     expect([350, 351, 352, 353].map(read)).toEqual([600, 100, 70, 7]);
     expect([360, 361, 362, 363, 364, 365].map(read)).toEqual([21, 4, 9, 1, 6, 5]);
     expect(read(999)).toBeUndefined();
+    // A difficulty's own folder level (45-49) is the chart's.
+    expect([45, 46, 47, 48, 49].map(read)).toEqual(Array(5).fill(11));
+    // beatoraja's parser starts a chart without `#RANK` at NORMAL.
+    expect(read(400)).toBe(2);
+    expect(beatorajaSongNumber(400, { facts: { judgeRank: 75 } })).toBe(75);
   });
 
   it('falls back on the header BPM, and hides what the chart does not say', () => {

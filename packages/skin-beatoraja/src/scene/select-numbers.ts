@@ -6,7 +6,12 @@ import { BEATORAJA_CLEAR_INDICES } from './option-index.ts';
 import { beatorajaVolumeRate } from './rates.ts';
 import { beatorajaScoreRate, beatorajaUnplayedNumber } from './score.ts';
 import { beatorajaPlayConfigNumber, beatorajaScreenNumber } from './screen-numbers.ts';
-import { beatorajaPlayLevelNumber, beatorajaSongLength } from './song-numbers.ts';
+import {
+  beatorajaJudgeRankNumber,
+  beatorajaPlayLevelNumber,
+  beatorajaSongLength,
+  isBeatorajaLevelNumber,
+} from './song-numbers.ts';
 import { beatorajaSelectNotes, beatorajaSelectScore } from './select-record.ts';
 import type { BeatorajaSelectInput } from './select.ts';
 
@@ -66,10 +71,10 @@ function folderNumber(id: number, input: BeatorajaSelectInput): number | undefin
 
 /**
  * The select screen's number for the bar under the cursor, `undefined` to hide it. On any bar: the clock and the
- * volumes ({@link beatorajaScreenNumber}), the hi-speed, note display time and judge timing (10, 12, 310-313) and the
- * play time, 0 (161 / 162). On a folder bar: its chart count and lamps (300, 320-330). On a chart bar: its `#TOTAL`
- * (368), note kinds and densities (350-353, 360-365), BPMs, `#PLAYLEVEL` and length (1163 / 1164). On a chart or course
- * bar: its notes (74, 106) and its best record ({@link recordNumber}).
+ * volumes ({@link beatorajaScreenNumber}), the hi-speed, note display time and judge timing (10-12, 310-313, 317) and
+ * the play time, 0 (161 / 162). On a folder bar: its chart count and lamps (300, 320-330). On a chart bar: its `#TOTAL`
+ * (368), note kinds and densities (350-353, 360-365), BPMs, `#PLAYLEVEL` (96, 45-49), judge rank (400) and length (1163
+ * / 1164). On a chart or course bar: its notes (74, 106) and its best record ({@link recordNumber}).
  *
  * The main BPM (92) is the one a play shows ({@link BeatorajaChartFacts.mainBPM}), not the header BPM. Decimals are
  * dropped, as beatoraja's `(int)` drops them.
@@ -94,7 +99,10 @@ function chartNumber(id: number, input: BeatorajaSelectInput): number | undefine
   const chart = input.chart;
   const catalog = chartEntry.catalogStats;
   const whole = (bpm: number | undefined): number | undefined => (bpm !== undefined ? Math.trunc(bpm) : undefined);
+  if (isBeatorajaLevelNumber(id)) return beatorajaPlayLevelNumber(chartEntry.playLevel);
   switch (id) {
+    case BEATORAJA_NUM.JUDGERANK:
+      return chart !== undefined ? beatorajaJudgeRankNumber(chart.judgeRank) : undefined;
     case BEATORAJA_NUM.BMS_TOTAL:
       return chart?.total !== undefined && Number.isFinite(chart.total) ? Math.floor(chart.total) : undefined;
     case BEATORAJA_NUM.MAINBPM:
@@ -111,8 +119,6 @@ function chartNumber(id: number, input: BeatorajaSelectInput): number | undefine
       return whole(catalog === undefined ? chart?.bpmRange?.max : catalog.bpm?.max);
     case BEATORAJA_NUM.MINBPM:
       return whole(catalog === undefined ? chart?.bpmRange?.min : catalog.bpm?.min);
-    case BEATORAJA_NUM.PLAYLEVEL:
-      return beatorajaPlayLevelNumber(chartEntry.playLevel);
     case BEATORAJA_NUM.SONGLENGTH_MINUTE:
     case BEATORAJA_NUM.SONGLENGTH_SECOND:
       return beatorajaSongLength(

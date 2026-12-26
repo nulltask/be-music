@@ -1,5 +1,6 @@
 import { gaugePickType, optionValueName, type GaugePick } from '@be-music/player-engine/ruleset';
 import {
+  HIDDEN_SUDDEN_CYCLE,
   laneCoversFromPlayOptions,
   nextChoice,
   type HiddenSuddenMode,
@@ -36,8 +37,6 @@ const CYCLE_BUTTONS: Readonly<Record<number, { key: keyof PlayOptions; choices: 
   343: { key: 'guideSE', choices: [false, true] },
   /** `constant`. */
   400: { key: 'visualConstant', choices: [false, true] },
-  /** `seventonine_pattern`. */
-  360: { key: 'sevenToNinePattern', choices: [0, 1, 2, 3, 4, 5, 6] },
   /** `seventonine_type`. */
   361: { key: 'sevenToNineType', choices: [0, 1, 2] },
 };
@@ -111,8 +110,19 @@ function coverOptions(sudden: boolean, hidden: boolean): Partial<PlayOptions> {
   return { laneCover: true, hiddenSudden1P: mode, hiddenSudden2P: mode };
 }
 
-/** beatoraja's `optiondp` (54) steps `doubleoption`: OFF, FLIP, BATTLE, BATTLE AS. */
+/** beatoraja's `optiondp` (54): OFF, FLIP, DOUBLE MIRROR, DOUBLE MIRROR with the scratch played by AUTO. */
 const DOUBLE_OPTION_BUTTON = 54;
+/** beatoraja's `keymode_convert` (355), the switch of its BATTLE (56) and of the DOUBLE MIRROR's AUTO scratch (356). */
+const KEY_MODE_CONVERT_BUTTON = 355;
+const BATTLE_BUTTON = 56;
+const DOUBLE_MIRROR_SCRATCH_BUTTON = 356;
+/** beatoraja's `seventonine_pattern` (360), whose OFF is KEY MODE CONVERT's. */
+const SEVEN_TO_NINE_BUTTON = 360;
+/** `note_visibility1p` (50) and `note_visibility2p` (51): `NoteVisibility`'s OFF, HIDDEN, SUDDEN, HIDDEN + SUDDEN. */
+const NOTE_VISIBILITY_BUTTONS: Readonly<Record<number, 'hiddenSudden1P' | 'hiddenSudden2P'>> = {
+  50: 'hiddenSudden1P',
+  51: 'hiddenSudden2P',
+};
 /** beatoraja's `extranotedepth` (350) steps the depth through 0-3, though the config holds up to 100. */
 const EXTRA_NOTE_DEPTH_BUTTON = 350;
 
@@ -181,17 +191,61 @@ const DOUBLE_OPTIONS: readonly DoubleOptions[] = [
   { battleMode: 'BATTLE-AS', dpFlip: false },
 ];
 
-/** The `doubleoption` slot: any source's one-player BATTLE reads as beatoraja's BATTLE (ADR 0019). */
+/**
+ * The `doubleoption` slot: any source's one-player BATTLE reads as beatoraja's, which it calls DOUBLE MIRROR now (ADR
+ * 0019).
+ */
 function doubleOptionIndex(options: Partial<DoubleOptions>): number {
   if (options.battleMode !== undefined && optionValueName(options.battleMode) === 'BATTLE') return 2;
   if (options.battleMode === 'BATTLE-AS') return 3;
   return options.dpFlip === true ? 1 : 0;
 }
 
+/** beatoraja's `KeyModeConvert`, by its number. */
+const KEY_MODE_CONVERT = { OFF: 0, SEVEN_TO_NINE: 1, DOUBLE_MIRROR: 2, BATTLE: 3 } as const;
+
+type ConvertOptions = Partial<Pick<PlayOptions, 'battleMode' | 'dpFlip' | 'sevenToNinePattern'>>;
+
+/** What the options convert a chart to: 7 to 9, the one-player BATTLE (DOUBLE MIRROR) or two-player play (BATTLE). */
+function keyModeConvertIndex(options: ConvertOptions): number {
+  if (options.battleMode === 'TWO-PLAYER') return KEY_MODE_CONVERT.BATTLE;
+  if (doubleOptionIndex(options) >= 2) return KEY_MODE_CONVERT.DOUBLE_MIRROR;
+  return (options.sevenToNinePattern ?? 0) > 0 ? KEY_MODE_CONVERT.SEVEN_TO_NINE : KEY_MODE_CONVERT.OFF;
+}
+
 /**
- * The image index of a beatoraja option button's label for the play options: the gauges (40 / 41), the lane options
- * (42 / 43), `doubleoption` (54), the lane cover, LIFT and HIDDEN+ switches (330-332), the depth (350), the
- * {@link CYCLE_BUTTONS} and the {@link LABELS}. `undefined` for any other ref.
+ * The options that convert to `convert` and to nothing else. The pattern of 7 to 9 is the one the player had, else the
+ * first; beatoraja keeps it while the conversion is off, which the play options cannot.
+ */
+function convertOptions(convert: number, options: ConvertOptions): Partial<PlayOptions> {
+  const clearsBattle = keyModeConvertIndex(options) >= KEY_MODE_CONVERT.DOUBLE_MIRROR;
+  const clearsPattern = (options.sevenToNinePattern ?? 0) > 0 && convert !== KEY_MODE_CONVERT.SEVEN_TO_NINE;
+  return {
+    ...(clearsPattern ? { sevenToNinePattern: 0 } : {}),
+    ...(convert === KEY_MODE_CONVERT.SEVEN_TO_NINE ? { sevenToNinePattern: options.sevenToNinePattern || 1 } : {}),
+    ...(convert === KEY_MODE_CONVERT.DOUBLE_MIRROR ? { battleMode: 'beatoraja:BATTLE' } : {}),
+    ...(convert === KEY_MODE_CONVERT.BATTLE ? { battleMode: 'TWO-PLAYER' } : {}),
+    ...(convert < KEY_MODE_CONVERT.DOUBLE_MIRROR && clearsBattle ? { battleMode: 'OFF' } : {}),
+  };
+}
+
+/** The HIDDEN / SUDDEN mode a side shows: none while the lane cover is switched off. */
+function noteVisibilityIndex(options: Partial<PlayOptions>, key: 'hiddenSudden1P' | 'hiddenSudden2P'): number {
+  return options.laneCover === false ? 0 : Math.max(0, HIDDEN_SUDDEN_CYCLE.indexOf(options[key] ?? 'OFF'));
+}
+
+const NOTE_VISIBILITY_LABELS = ['OFF', 'HIDDEN', 'SUDDEN', 'HIDDEN+SUDDEN'] as const;
+
+/** The name of a side's HIDDEN / SUDDEN mode (`NoteVisibility.label()`, strings 84 and 85). */
+export function beatorajaNoteVisibilityLabel(options: Partial<PlayOptions>, side: '1P' | '2P'): string {
+  return NOTE_VISIBILITY_LABELS[noteVisibilityIndex(options, `hiddenSudden${side}`)]!;
+}
+
+/**
+ * The image index of a beatoraja option button's label for the play options: the gauges (40 / 41), the lane options (42
+ * / 43), the HIDDEN / SUDDEN modes (50 / 51), `doubleoption` (54), KEY MODE CONVERT with its BATTLE, AUTO scratch and 7
+ * to 9 (355, 56, 356, 360), the lane cover, LIFT and HIDDEN+ switches (330-332), the depth (350), the {@link
+ * CYCLE_BUTTONS} and the {@link LABELS}. `undefined` for any other ref.
  */
 export function resolveBeatorajaPlayOptionIndex(ref: number, options: Partial<PlayOptions>): number | undefined {
   const random = RANDOM_BUTTONS[ref];
@@ -203,6 +257,12 @@ export function resolveBeatorajaPlayOptionIndex(ref: number, options: Partial<Pl
   if (ref === LANE_COVER_BUTTON) return Number(coverSwitches(options).sudden);
   if (ref === LIFT_BUTTON) return Number(coverSwitches(options).lift);
   if (ref === HIDDEN_BUTTON) return Number(coverSwitches(options).hidden);
+  if (ref === KEY_MODE_CONVERT_BUTTON) return keyModeConvertIndex(options);
+  if (ref === BATTLE_BUTTON) return Number(options.battleMode === 'TWO-PLAYER');
+  if (ref === DOUBLE_MIRROR_SCRATCH_BUTTON) return Number(options.battleMode === 'BATTLE-AS');
+  if (ref === SEVEN_TO_NINE_BUTTON) return options.sevenToNinePattern ?? 0;
+  const visibility = NOTE_VISIBILITY_BUTTONS[ref];
+  if (visibility !== undefined) return noteVisibilityIndex(options, visibility);
   const label = LABELS[ref];
   if (label !== undefined) return options[label.key] === label.on ? 1 : 0;
   const button = CYCLE_BUTTONS[ref];
@@ -211,10 +271,11 @@ export function resolveBeatorajaPlayOptionIndex(ref: number, options: Partial<Pl
 }
 
 /**
- * The play options a click on a beatoraja option button sets (`back`: Shift held, stepping back), as beatoraja's
- * select screen steps them; `undefined` for a button that sets none. The lane option buttons (42 / 43) step through the
+ * The play options a click on a beatoraja option button sets (`back`: Shift held, stepping back), as beatoraja's select
+ * screen steps them; `undefined` for a button that sets none. The lane option buttons (42 / 43) step through the
  * options of the play mode `mode` names, from the current option's slot. The gauge buttons (40 / 41) step beatoraja's
- * six gauges, HS-FIX (55) its five references, and 330-332 switch the lane cover, the LIFT and HIDDEN+.
+ * six gauges, HS-FIX (55) its five references, and 330-332 switch the lane cover, the LIFT and HIDDEN+. KEY MODE
+ * CONVERT (355) makes a chart 7 to 9, the one-player BATTLE or two-player play, one at a time.
  */
 export function resolveBeatorajaOptionButton(
   act: number,
@@ -229,7 +290,35 @@ export function resolveBeatorajaOptionButton(
     return { [random]: choices[(randomSlot(options[random]) + step + choices.length) % choices.length]! };
   }
   if (act === DOUBLE_OPTION_BUTTON) {
-    return { ...nextChoice(DOUBLE_OPTIONS, DOUBLE_OPTIONS[doubleOptionIndex(options)]!, step) };
+    const next = nextChoice(DOUBLE_OPTIONS, DOUBLE_OPTIONS[doubleOptionIndex(options)]!, step);
+    // BATTLE is KEY MODE CONVERT's: only the DOUBLE MIRROR takes its place, and that of 7 to 9.
+    if (next.battleMode !== 'OFF') return { ...convertOptions(KEY_MODE_CONVERT.DOUBLE_MIRROR, options), ...next };
+    return options.battleMode === 'TWO-PLAYER' ? { dpFlip: next.dpFlip } : { ...next };
+  }
+  if (act === KEY_MODE_CONVERT_BUTTON) return convertOptions((keyModeConvertIndex(options) + step + 4) % 4, options);
+  if (act === BATTLE_BUTTON) {
+    const { BATTLE, OFF } = KEY_MODE_CONVERT;
+    return convertOptions(keyModeConvertIndex(options) === BATTLE ? OFF : BATTLE, options);
+  }
+  if (act === DOUBLE_MIRROR_SCRATCH_BUTTON) {
+    // The scratch's side of the DOUBLE MIRROR; the play options have none while it is off.
+    if (doubleOptionIndex(options) < 2) return {};
+    return { battleMode: options.battleMode === 'BATTLE-AS' ? 'beatoraja:BATTLE' : 'BATTLE-AS' };
+  }
+  if (act === SEVEN_TO_NINE_BUTTON) {
+    const pattern = ((options.sevenToNinePattern ?? 0) + step + 7) % 7;
+    if (pattern === 0) return { sevenToNinePattern: 0 };
+    return convertOptions(KEY_MODE_CONVERT.SEVEN_TO_NINE, {
+      ...options,
+      sevenToNinePattern: pattern as PlayOptions['sevenToNinePattern'],
+    });
+  }
+  const visibility = NOTE_VISIBILITY_BUTTONS[act];
+  if (visibility !== undefined) {
+    const mode = HIDDEN_SUDDEN_CYCLE[(noteVisibilityIndex(options, visibility) + step + 4) % 4]!;
+    if (options.laneCover !== false) return { [visibility]: mode };
+    // Switched off, the cover hides the other side's mode too, which stays hidden.
+    return { laneCover: true, hiddenSudden1P: 'OFF', hiddenSudden2P: 'OFF', [visibility]: mode };
   }
   const gauge = GAUGE_BUTTONS[act];
   if (gauge !== undefined)
