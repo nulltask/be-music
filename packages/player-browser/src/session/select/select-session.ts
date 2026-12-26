@@ -78,6 +78,7 @@ import type {
 } from '../../view/types.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { AROUND_ROWS, chartsAround } from './charts-around.ts';
+import { pressHeldKey, RANKING_HOLD_MS, REPLAY_HOLD_MS, type HeldSelectKey } from './held-key.ts';
 import { resolveSelectKeyAction, toggleACBattle } from './select-keys.ts';
 import { steppedListOption, steppedPlayOption } from './select-play-options.ts';
 import {
@@ -99,11 +100,7 @@ import { findReadtextsForChart } from '../../collection/readtext.ts';
 export type SelectStartEntry = Exclude<LibraryEntry, { kind: 'folder' }>;
 
 /** Where the select screen leads, and what it tells the host. */
-/** How long LR2's key 6 is held for the saved replay instead of AUTO, as LR2 holds it (`> 2000`). */
-export const REPLAY_HOLD_MS = 2000;
-
-/** How long LR2's key 4 is held for the chart's ranking. */
-export const RANKING_HOLD_MS = 300;
+export { RANKING_HOLD_MS, REPLAY_HOLD_MS } from './held-key.ts';
 
 /** How long the panel key is held for the panel to show only while it is (LR2's), rather than stay open. */
 export const PANEL_HOLD_MS = 300;
@@ -291,10 +288,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   private panel: number | undefined;
   /** The control buttons held, for beatoraja's START + SELECT. */
   private readonly buttonsHeld = createControlButtonTracker();
-  /** LR2's key 4 or 6 held: which, its key, when it went down, and whether its hold has acted. */
-  private heldKey:
-    | { readonly kind: 'auto' | 'ranking'; readonly code: string; readonly atMs: number; fired?: boolean }
-    | undefined;
+  /** LR2's key 4 or 6 held. */
+  private heldKey: HeldSelectKey | undefined;
   /** Whether LR2's F3 is held, which turns the arrows to the level edit. */
   private levelEditHeld = false;
   /** When the panel key that opened the panel went down, while it is still held. */
@@ -589,10 +584,15 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.reportedFocus = null;
     this.reportedMore = undefined;
     this.reportedAround = undefined;
+    this.releaseKeys();
+    this.options.audio.stopOwned(this);
+  }
+
+  /** Lets the held keys go without acting on them (the window lost focus, the screen left). */
+  public releaseKeys(): void {
     this.heldKey = undefined;
     this.levelEditHeld = false;
     this.buttonsHeld.reset();
-    this.options.audio.stopOwned(this);
   }
 
   public dispose(): void {
@@ -670,12 +670,12 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'auto':
         if (this.focused()?.kind === 'folder') this.activate(atMs);
         // LR2's key 6 waits for its release: let go, it starts in AUTO; held for REPLAY_HOLD_MS, the saved replay.
-        else if (this.policy.keys === 'lr2') this.heldKey ??= { kind: 'auto', code: event.code, atMs };
+        else if (this.policy.keys === 'lr2') this.heldKey = pressHeldKey(this.heldKey, 'auto', event);
         else this.start(true, atMs);
         return true;
       case 'ranking':
         // LR2's key 4: held, the chart's ranking opens (in `frame`); a tap backs out on its release.
-        this.heldKey ??= { kind: 'ranking', code: event.code, atMs };
+        this.heldKey = pressHeldKey(this.heldKey, 'ranking', event);
         return true;
       case 'level-edit':
         this.levelEditHeld = true;

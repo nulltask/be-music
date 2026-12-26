@@ -38,7 +38,7 @@ describe('the volumes', () => {
   });
 
   test('one set on a screen applies at once, in whole percent, and shows in the Options dialog', () => {
-    const { scenes, settings, play, refreshOption } = harness();
+    const { scenes, settings, play, refreshOption, scheduleSettingsSave } = harness();
     scenes.volumes.set('master', 0.333);
     expect(settings.masterVolume).toBe(33);
     expect(setMasterVolume).toHaveBeenLastCalledWith(0.33);
@@ -47,12 +47,15 @@ describe('the volumes', () => {
     scenes.volumes.set('bgm', 1);
     expect(play.setAudioVolume).toHaveBeenLastCalledWith('bgm', 1);
     expect(refreshOption.mock.calls.flat()).toEqual(['masterVolume', 'keyVolume', 'bgmVolume']);
+    // The saved settings are what the next visit starts from, so each change is saved with them.
+    expect(scheduleSettingsSave).toHaveBeenCalledTimes(3);
   });
 
   test('the same percent again does nothing, and Mute stays on', () => {
-    const { scenes, settings, refreshOption } = harness({ muted: true });
+    const { scenes, settings, refreshOption, scheduleSettingsSave } = harness({ muted: true });
     scenes.volumes.set('master', 0.801);
     expect(refreshOption).not.toHaveBeenCalled();
+    expect(scheduleSettingsSave).not.toHaveBeenCalled();
     scenes.volumes.set('master', 0.5);
     expect(settings).toMatchObject({ masterVolume: 50, muted: true });
     expect(setMasterVolume).toHaveBeenLastCalledWith(0);

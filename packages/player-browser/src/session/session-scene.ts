@@ -34,10 +34,10 @@ import {
   type GamepadMenuInput,
 } from '../runtime/gamepad-menu.ts';
 
-/** Where the scene listens for keys: `window` in a browser. */
+/** Where the scene listens for keys, and for losing them (`blur`): `window` in a browser. */
 export interface SessionKeyTarget {
-  addEventListener(type: 'keydown' | 'keyup', listener: (event: KeyboardEvent) => void): void;
-  removeEventListener(type: 'keydown' | 'keyup', listener: (event: KeyboardEvent) => void): void;
+  addEventListener(type: 'keydown' | 'keyup' | 'blur', listener: (event: KeyboardEvent) => void): void;
+  removeEventListener(type: 'keydown' | 'keyup' | 'blur', listener: (event: KeyboardEvent) => void): void;
 }
 
 export interface SessionSceneOptions {
@@ -135,6 +135,7 @@ export class SessionScene<Frame, Intent> implements PixiScene {
   /** The view's screenshot descriptor, when it has one. */
   private stageInfo: (() => { container: Container; width: number; height: number }) | undefined;
   public readonly controller: SceneController<Frame, Intent>;
+  private readonly session: SceneSession<Frame, Intent>;
   private view: FamilyView<Frame, Intent>;
   private readonly keyTarget: SessionKeyTarget | undefined;
   private readonly now: () => number;
@@ -152,6 +153,7 @@ export class SessionScene<Frame, Intent> implements PixiScene {
     options: SessionSceneOptions = {},
   ) {
     this.controller = new SceneController(session);
+    this.session = session;
     this.view = view;
     this.keyTarget = options.keyTarget ?? defaultKeyTarget();
     this.now = options.now ?? defaultNow;
@@ -214,6 +216,7 @@ export class SessionScene<Frame, Intent> implements PixiScene {
     this.controller.enter(this.now());
     this.keyTarget?.addEventListener('keydown', this.onKeyDown);
     this.keyTarget?.addEventListener('keyup', this.onKeyUp);
+    this.keyTarget?.addEventListener('blur', this.onBlur);
     this.gamepad?.start(this.onGamepad);
     host.app.ticker.add(this.tick);
     this.tick();
@@ -233,6 +236,7 @@ export class SessionScene<Frame, Intent> implements PixiScene {
     this.host = undefined;
     this.keyTarget?.removeEventListener('keydown', this.onKeyDown);
     this.keyTarget?.removeEventListener('keyup', this.onKeyUp);
+    this.keyTarget?.removeEventListener('blur', this.onBlur);
     this.gamepad?.stop();
     this.view.detach();
     this.controller.exit();
@@ -311,6 +315,10 @@ export class SessionScene<Frame, Intent> implements PixiScene {
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     this.handleKey('up', event);
+  };
+
+  private readonly onBlur = (): void => {
+    if (this.state === 'entered') this.session.releaseKeys?.();
   };
 
   private readonly onGamepad = (event: GamepadMenuEvent): void => {

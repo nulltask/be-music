@@ -439,6 +439,7 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
 export function disposeGameplayAudioGraphAfterDelay(
   graph: {
     session: WebAudioSession | undefined;
+    nonstopMixer?: NonstopStageMixer | undefined;
     bus: AudioBusHandle | undefined;
     context: AudioContext | undefined;
   },
@@ -446,6 +447,7 @@ export function disposeGameplayAudioGraphAfterDelay(
 ): void {
   const cleanup = (): void => {
     void graph.session?.dispose();
+    graph.nonstopMixer?.dispose();
     graph.bus?.dispose();
     void graph.context?.close();
   };
@@ -476,24 +478,29 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
   // forget the returned promise; the session's dispose path is best-effort.
   const preserveAudioTail = options.preserveAudioTail === true && ctx.chartEnded;
   const audioTailChart = ctx.resolvedChart ?? ctx.chart?.chart;
+  const playTempo = ctx.playbackTempo ?? ctx.tempo;
   const audioTailCleanupDelayMs =
     preserveAudioTail && audioTailChart !== undefined
       ? chartToElapsedSeconds(
-          resolveGameplayAudioTailCleanupDelayMs({
-            chart: audioTailChart,
-            notes: selectNotesInPlay(ctx, ctx.notes),
-            autoSampleTriggers: ctx.autoSampleTriggers,
-            decodedSamples: ctx.decodedSamples,
-            bmsonSlicePlayback: ctx.bmsonSlicePlayback,
-            ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
-            currentSeconds: ctx.currentSeconds(),
-          }),
-          ctx.playbackTempo ?? ctx.tempo,
+          resolveGameplayAudioTailCleanupDelayMs(
+            {
+              chart: audioTailChart,
+              notes: selectNotesInPlay(ctx, ctx.notes),
+              autoSampleTriggers: ctx.autoSampleTriggers,
+              decodedSamples: ctx.decodedSamples,
+              bmsonSlicePlayback: ctx.bmsonSlicePlayback,
+              ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+              currentSeconds: ctx.currentSeconds(),
+            },
+            playTempo / samplePlaybackRate(ctx),
+          ),
+          playTempo,
         )
       : 0;
   const webAudioSession = ctx.webAudioSession;
   ctx.webAudioSession = undefined;
-  ctx.nonstopMixer?.dispose();
+  // A NONSTOP play's background sound runs through its stage gains, so they go with the graph, after the tail.
+  const nonstopMixer = ctx.nonstopMixer;
   ctx.nonstopMixer = undefined;
   const playAudio = ctx.playAudio;
   if (playAudio !== undefined) {
@@ -504,7 +511,10 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
     ctx.audioContext = undefined;
     playAudio.close({
       delayMs: preserveAudioTail ? audioTailCleanupDelayMs : 0,
-      beforeClose: () => webAudioSession?.dispose(),
+      beforeClose: async () => {
+        await webAudioSession?.dispose();
+        nonstopMixer?.dispose();
+      },
     });
     return;
   }
@@ -519,6 +529,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
   disposeGameplayAudioGraphAfterDelay(
     {
       session: webAudioSession,
+      nonstopMixer,
       bus: audioBus,
       context: audioContext,
     },

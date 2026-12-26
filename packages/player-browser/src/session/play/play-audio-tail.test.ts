@@ -1,7 +1,9 @@
 import { createEmptyJSON } from '@be-music/chart-source';
-import { beforeEach, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { runEngineDriver } from '../../runtime/engine-driver.ts';
+import { createNonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import { launchSharedEngine } from './play-engine.ts';
+import { disposePlayAudio, type PlayMediaTeardownContext } from './play-media.ts';
 import type { PlaySessionOptions } from './play-options.ts';
 import { PlaySession } from './play-session.ts';
 
@@ -68,4 +70,79 @@ test('the tail follows the sounds of the #CONDITIONAL branch taken', () => {
   expect(engineEnd()).toBe(8);
   play.autoSampleTriggers = [];
   expect(engineEnd()).toBe(0);
+});
+
+describe('disposePlayAudio after the chart ended', () => {
+  type CloseOptions = { readonly delayMs?: number; readonly beforeClose?: () => void | Promise<void> };
+
+  /** A play that ended at chart second 10, as its last BGM, a buffer of `bufferSeconds`, starts. */
+  function ended(options: PlaySessionOptions, bufferSeconds: number, extra: object = {}) {
+    const chart = createEmptyJSON('bms');
+    chart.resources.wav = { '01': 'tail.wav' };
+    const close = vi.fn<(options: CloseOptions) => void>();
+    const session = { dispose: vi.fn(async () => undefined) };
+    const ctx = {
+      options,
+      chart: { chart },
+      resolvedChart: chart,
+      tempo: options.tempo ?? 1,
+      chartEnded: true,
+      notes: [],
+      autoSampleTriggers: [{ event: { measure: 0, position: [0, 1], channel: '01', value: '01' }, seconds: 10 }],
+      decodedSamples: new Map([['tail.wav', { duration: bufferSeconds } as AudioBuffer]]),
+      currentSeconds: () => 10,
+      playAudio: { close },
+      webAudioSession: session,
+      ...extra,
+    } as unknown as PlayMediaTeardownContext;
+    disposePlayAudio(ctx, { preserveAudioTail: true });
+    return { closed: () => close.mock.calls[0]![0], session };
+  }
+
+  /** The stage gains of a NONSTOP play, on a context that only makes gains. */
+  function stageGains() {
+    const gain = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() };
+    const mixer = createNonstopStageMixer(
+      { currentTime: 0, createGain: () => gain } as unknown as BaseAudioContext,
+      {} as AudioNode,
+      { stages: [{ wavKeys: ['01'], placement: { rate: 1 } }] } as unknown as Parameters<
+        typeof createNonstopStageMixer
+      >[2],
+    );
+    return { mixer, disconnect: gain.disconnect };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  test('keeps the graph for the 6 s a 9 s sample takes at 1.5x, whether it was stretched or plays faster', () => {
+    // Stretched to the tempo, the sample's buffer lasts 6 s and plays at rate 1.
+    expect(ended({ tempo: 1.5, tempoPitchMode: 'keep-pitch' }, 6).closed().delayMs).toBeGreaterThanOrEqual(6000);
+    expect(ended({ tempo: 1.5, tempoPitchMode: 'pitch' }, 9).closed().delayMs).toBeGreaterThanOrEqual(6000);
+  });
+
+  test('keeps a NONSTOP play’s stage gains connected until the graph closes, after its sources', async () => {
+    const { mixer, disconnect } = stageGains();
+    const { closed, session } = ended({}, 10, { nonstopMixer: mixer });
+    expect(closed().delayMs).toBeGreaterThanOrEqual(10_000);
+    expect(disconnect).not.toHaveBeenCalled();
+    await closed().beforeClose?.();
+    expect(session.dispose).toHaveBeenCalledOnce();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  test('keeps the stage gains as long in a graph the play opened itself', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    const { mixer, disconnect } = stageGains();
+    const audioBus = { dispose: vi.fn() };
+    ended({}, 10, { nonstopMixer: mixer, playAudio: undefined, audioBus });
+    vi.advanceTimersByTime(10_000);
+    expect(disconnect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(audioBus.dispose).toHaveBeenCalledOnce();
+  });
 });

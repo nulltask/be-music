@@ -28,6 +28,7 @@ import {
 import type { DecideFrame, DecideIntent, DecideView, IntentSink, SceneViewTiming } from '../types.ts';
 import { readDecideIds, withBeatorajaIds } from './dialect-state.ts';
 import { FrameRate } from '../beatoraja/screen-clock.ts';
+import { releaseLR2FontSheets } from './scene-fonts.ts';
 import { LR2FrameRate, lr2SceneInputs } from './scene-inputs.ts';
 
 const log = logger('decide');
@@ -143,6 +144,7 @@ export class LR2DecideView implements DecideView {
 
   public dispose(): void {
     if (this.disposed) return;
+    const host = this.host;
     this.detach();
     this.disposed = true;
     this.root.parent?.removeChild(this.root);
@@ -157,6 +159,8 @@ export class LR2DecideView implements DecideView {
     } catch (error) {
       log.warn('root.destroy threw', error);
     }
+    releaseLR2FontSheets(host, this.bitmapFonts);
+    this.bitmapFonts = new Map();
   }
 
   public draw(frame: DecideFrame): void {
@@ -227,7 +231,8 @@ export class LR2DecideView implements DecideView {
     const skin = this.kit.skin;
     if (skin.lr2FontPaths.length === 0) return;
     const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files);
-    if (!this.disposed) this.bitmapFonts = loaded;
+    if (this.disposed) releaseLR2FontSheets(this.host, loaded);
+    else this.bitmapFonts = loaded;
   }
 
   /**

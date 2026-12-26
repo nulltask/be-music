@@ -297,6 +297,7 @@ export class PlayApp {
   private readonly scoreboard = new ScoreboardPanel({
     // Read on use: `guiState` is initialized after this field.
     settings: () => this.guiState,
+    saveSettings: () => this.optionsDialog.scheduleSettingsSave(),
     setStatus: (text) => this.status.set(text),
     warn: (message, error) => gamereplay.warn(message, error),
     recorder: REPLAY_RECORDER,

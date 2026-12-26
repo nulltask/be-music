@@ -434,8 +434,8 @@ export class PlaySessionState extends PlayPresentation {
   readonly sceneStageTimeouts: Set<number> = new Set<number>();
   /**
    * True once {@link beginExitSequence} starts the exit (the fade-out, or a failed play's stop) before the host
-   * callback. Re-entry is suppressed so a frantic second ESC press while the fade is animating doesn't leak a second
-   * callback or restart the timeline.
+   * callback. A second ESC while the fade is animating hands over at once; it neither restarts the timeline nor leaves
+   * the first hand-over pending.
    */
   exiting = false;
   /**

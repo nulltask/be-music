@@ -139,6 +139,8 @@ export class LibraryService {
   private readonly displayedBemuseIndexes = new Map<string, BemuseLibraryIndex>();
   /** The Registry releases the Library loaded, so a refresh only adds the new ones. */
   private readonly registryLibraryReleases = new Set<string>();
+  /** Whether the library read changed something its folders do not show yet, as a read a play interrupted leaves it. */
+  private registryLibraryUnlisted = false;
   private readonly catalogCharts = new RegistryCatalogCharts();
   public readonly membership = new LibraryMembership(() => this.relistCourseFolders());
   public readonly explore = new RegistryExplore(this.catalogCharts, () => this.relistCourseFolders());
@@ -1157,6 +1159,8 @@ export class LibraryService {
     const remote = catalogs.flatMap(({ issuer, entries }) => entries.map((entry) => ({ issuer, entry })));
     const files: BrowserDroppedFile[] = [];
     const downloads: RegistryReleaseFiles[] = [];
+    // Kept once their charts are in the library: a play may interrupt this read, which then starts again.
+    const read = new Set(this.registryLibraryReleases);
     const routes = new Map<string, RegistryRoute[]>();
     for (const { issuer, source, entries } of catalogs) {
       for (const entry of entries) {
@@ -1164,7 +1168,7 @@ export class LibraryService {
         if (entry.charts !== undefined) {
           const folder = registryReleaseFolder({ releaseId: entry.releaseId, track: entry });
           this.registryRoutes.setFolder(releaseKey, folder);
-        } else if (!this.registryLibraryReleases.has(releaseKey)) {
+        } else if (!read.has(releaseKey)) {
           try {
             const release = await readRegistryReleaseFiles(entry.manifestURL, {
               signal,
@@ -1173,7 +1177,7 @@ export class LibraryService {
             downloads.push(release);
             files.push(...release.files);
             this.membership.noteRelease(undefined, release);
-            this.registryLibraryReleases.add(releaseKey);
+            read.add(releaseKey);
             this.registryRoutes.setFolder(releaseKey, release.folder);
             this.legacyRegistryChartPaths.set(
               releaseKey,
@@ -1189,16 +1193,16 @@ export class LibraryService {
       }
     }
     this.registryRoutes.setSubscribed(routes);
-    const changed = this.catalogCharts.replace(remote);
+    if (this.catalogCharts.replace(remote)) this.registryLibraryUnlisted = true;
     this.collection = this.catalogCharts.withCollection(this.collection);
     for (const source of external.filter((item) => item.kind === 'manifest')) {
-      if (this.registryLibraryReleases.has(source.url)) continue;
+      if (read.has(source.url)) continue;
       try {
         const release = await readRegistryReleaseFiles(source.url, { signal });
         downloads.push(release);
         files.push(...release.files);
         this.membership.noteRelease(source.url, release);
-        this.registryLibraryReleases.add(source.url);
+        read.add(source.url);
         this.registryRoutes.addLinked(release);
       } catch (error) {
         signal.throwIfAborted();
@@ -1206,14 +1210,13 @@ export class LibraryService {
       }
     }
     this.membership.list(catalogs);
-    const relisted = this.registryRoutes.compose();
-    if (files.length === 0) {
-      // A subscription added or removed moves releases already loaded between the Registry's folders.
-      if (!relisted && !changed) return false;
-      await this.changeCollection(() => this.refreshCourseFolders(signal));
-      return true;
-    }
-    await this.loadCharts(files, { registryRows: registryDownloadRows(downloads) }, signal);
+    // A subscription added or removed moves releases already loaded between the Registry's folders.
+    if (this.registryRoutes.compose() || files.length > 0) this.registryLibraryUnlisted = true;
+    if (!this.registryLibraryUnlisted) return false;
+    const onLoaded = () => read.forEach((key) => this.registryLibraryReleases.add(key));
+    if (files.length === 0) await this.changeCollection(() => this.refreshCourseFolders(signal));
+    else await this.loadCharts(files, { registryRows: registryDownloadRows(downloads), onLoaded }, signal);
+    this.registryLibraryUnlisted = false;
     return true;
   }
 

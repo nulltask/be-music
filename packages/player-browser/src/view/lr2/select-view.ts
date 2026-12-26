@@ -72,6 +72,7 @@ import { SelectPointer, type SelectDesignSize, type SelectPointerContext } from 
 import type { IntentSink, SelectFrame, SelectIntent, SelectText, SelectView } from '../types.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
 import { SelectIds, withBeatorajaIds } from './dialect-state.ts';
+import { releaseLR2FontSheets } from './scene-fonts.ts';
 import { LR2FrameRate, lr2ChartFactsOf, lr2ClockNow, lr2RankingTimerStart } from './scene-inputs.ts';
 import { resolveLR2BarFacts, resolveLR2DialectBarFacts, type LR2BarFacts } from './select-bar-facts.ts';
 import { resolveLR2ButtonIntents } from './select-buttons.ts';
@@ -205,6 +206,7 @@ export class LR2SelectView implements SelectView {
     if (kit.skin === this.kit.skin) return;
     this.kit = kit;
     this.skinTextures.clear();
+    releaseLR2FontSheets(this.host, this.bitmapFonts);
     this.bitmapFonts = new Map();
     this.elements = undefined;
     this.beatorajaIds = undefined;
@@ -277,6 +279,8 @@ export class LR2SelectView implements SelectView {
     } catch (error) {
       log.warn('root.destroy threw', error);
     }
+    releaseLR2FontSheets(this.host, this.bitmapFonts);
+    this.bitmapFonts = new Map();
     this.host = undefined;
   }
 
@@ -600,6 +604,7 @@ export class LR2SelectView implements SelectView {
     void loadSkinBitmapFonts(skin.lr2FontPaths, skin.files)
       .then((fonts) => {
         if (!this.disposed && this.kit.skin === skin) this.bitmapFonts = fonts;
+        else releaseLR2FontSheets(this.host, fonts);
       })
       .catch((error: unknown) => log.warn('skin fonts failed to load', error));
   }

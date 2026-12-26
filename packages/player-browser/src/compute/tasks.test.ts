@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strFromU8, strToU8 } from 'fflate';
 import { parseBMS } from '@be-music/chart-parser';
 import { readdirSync, readFileSync } from 'node:fs';
 import { decodeUTF8Text, parseBMSBytes, parseBmson } from '@be-music/chart-parser';
@@ -66,6 +66,56 @@ test('ZIP limits and skin filtering are applied inside the task', () => {
   expect(Object.keys(unzipTask({ ...input, skin: true }))).toEqual(['a.bms']);
   expect(() => unzipTask({ ...input, limit: 1 })).toThrow('too big');
   expect(() => unzipTask({ ...input, bytes: new Uint8Array([1, 2]) })).toThrow();
+});
+/** Replaces every occurrence of the ASCII `from` in `bytes` with `to`, of the same length. */
+function replaceBytes(bytes: Uint8Array, from: string, to: readonly number[]): Uint8Array {
+  const needle = strToU8(from);
+  expect(to).toHaveLength(needle.length);
+  for (let at = 0; at + needle.length <= bytes.length; at += 1) {
+    if (needle.every((value, index) => bytes[at + index] === value)) bytes.set(to, at);
+  }
+  return bytes;
+}
+/** `name` in the archive as an old archiver writes it: its raw bytes, without the UTF-8 flag. */
+const unflaggedZIP = (path: string, placeholder: string, bytes: readonly number[]) =>
+  replaceBytes(zipSync({ [path]: strToU8('x') }), placeholder, bytes);
+const unzipNames = (bytes: Uint8Array, skin?: boolean) =>
+  Object.keys(unzipTask({ bytes, limit: 4096, limitMessage: 'too big', ...(skin === true ? { skin } : {}) }));
+test.each([
+  // `ドン` ends a character in 0x93; `表` is 0x95 0x5C, whose second byte is no path separator.
+  ['ドン', [0x83, 0x68, 0x83, 0x93]],
+  ['表.', [0x95, 0x5c, 0x2e]],
+  ['ｷｯｸ', [0xb7, 0xaf, 0xb8]],
+])('a ZIP name without the UTF-8 flag is read as Shift_JIS: %s', (name, bytes) => {
+  const placeholder = 'QZXJ'.slice(0, bytes.length);
+  expect(unzipNames(unflaggedZIP(`song/${placeholder}/a.wav`, placeholder, bytes))).toEqual([`song/${name}/a.wav`]);
+  expect(unzipNames(unflaggedZIP(`song/${placeholder}/a.png`, placeholder, bytes), true)).toEqual([
+    `song/${name}/a.png`,
+  ]);
+});
+test('a ZIP name without the UTF-8 flag that is valid UTF-8 is read as UTF-8', () => {
+  expect(unzipNames(unflaggedZIP('song/QZX.wav', 'QZX', [0xe3, 0x83, 0x89]))).toEqual(['song/ド.wav']);
+});
+test('a flagged ZIP name, an ASCII one and one in neither encoding keep the name the archive reader gives', () => {
+  const flagged = ['song/é.wav', 'song/ドン.wav', 'song\\kick.wav', '10.wav'];
+  const names = unzipNames(zipSync(Object.fromEntries(flagged.map((name) => [name, strToU8('x')]))));
+  expect([...names].sort()).toEqual([...flagged].sort());
+  expect(unzipNames(unflaggedZIP('song/QZ.wav', 'QZ', [0xff, 0xfe]))).toEqual(['song/\u00ff\u00fe.wav']);
+});
+test('each ZIP name is read by its own flag, after a skipped folder and in an archive with a comment', () => {
+  const bytes = zipSync(
+    { 'dir/': new Uint8Array(), 'dir/é.wav': strToU8('flagged'), 'dir/QZXJ.wav': strToU8('unflagged') },
+    { comment: 'pack' },
+  );
+  const files = unzipTask({
+    bytes: replaceBytes(bytes, 'QZXJ', [0x83, 0x68, 0x83, 0x93]),
+    limit: 4096,
+    limitMessage: 'too big',
+  });
+  expect(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, strFromU8(content)]))).toEqual({
+    'dir/é.wav': 'flagged',
+    'dir/ドン.wav': 'unflagged',
+  });
 });
 test('stereo WSOLA and task dispatch use the same algorithm', () => {
   const input = {

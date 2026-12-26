@@ -123,3 +123,16 @@ test('a beatoraja BEST CLEAR replay is re-judged under LR2 along LR2’s ladder'
   expect(outcome.result.gauge.type).toBe('GROOVE');
   expect(outcome.result.gauge.values).toMatchObject({ HARD: 0, DEATH: 0 });
 });
+
+test.each(['BEST_CLEAR', 'SELECT_TO_UNDER'] as const)(
+  "LR2's corrected HAZARD takes HAZARD's place on the ladder, and its replay reads back: %s",
+  async (gaugeAutoShift) => {
+    const run = await runRecordedPlay(NOTES, [down(0, 1000000, '11'), down(1, 3000000, '13')], 'lr2', {
+      gauge: 'DEATH-CORRECTED',
+      gaugeAutoShift,
+    });
+    const replay = parseReplay(serializeReplay(run.replay));
+    expect(Object.keys(replay.results!.native!.gauge.values!)).toEqual(['EASY', 'GROOVE', 'HARD', 'DEATH-CORRECTED']);
+    expect(simulateReplay(replay, { ruleset: 'lr2' }).gauge).toEqual(replay.results!.native!.gauge);
+  },
+);

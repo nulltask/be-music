@@ -15,7 +15,7 @@
  *
  * LR2 character codes are NOT Unicode. They follow:
  *
- * - `0..255` — ASCII direct
+ * - `0..255` — ASCII and the single-byte half-width katakana (`161..223`) direct
  * - `256..8126` — Shift-JIS multibyte minus `32832` offset
  * - `8127..15306` — Shift-JIS multibyte minus `49281` offset
  *
@@ -29,6 +29,8 @@ const SJIS_OFFSET_RANGE_2 = 49281;
 const SJIS_RANGE_1_END = 8126;
 const SJIS_RANGE_2_START = 8127;
 const SJIS_RANGE_2_END = 15306;
+const HALF_WIDTH_KATAKANA_START = 0xff61;
+const HALF_WIDTH_KATAKANA_END = 0xff9f;
 
 /** Glyph rect inside a font's source image. */
 export interface LR2FontGlyph {
@@ -117,9 +119,13 @@ function toIntOrZero(value: string | undefined): number {
 export function unicodeToLR2CharCode(char: string): number | undefined {
   if (char.length === 0) return undefined;
   const codePoint = char.codePointAt(0)!;
-  // ASCII branch — LR2 maps `0..255` straight to ASCII.
+  // ASCII branch — LR2 maps `0..255` straight to the single byte.
   if (codePoint < 0x80) {
     return codePoint;
+  }
+  // Half-width katakana (U+FF61..U+FF9F) are the single SJIS bytes 0xA1..0xDF, which LR2 maps straight as well.
+  if (codePoint >= HALF_WIDTH_KATAKANA_START && codePoint <= HALF_WIDTH_KATAKANA_END) {
+    return codePoint - HALF_WIDTH_KATAKANA_START + 0xa1;
   }
   const sjis = unicodeToSJIS(codePoint);
   if (sjis === undefined) return undefined;
