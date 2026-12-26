@@ -1,3 +1,4 @@
+import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
 import { createJudgedZoneStates } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
@@ -119,7 +120,12 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     conditionalCursor,
   };
   const from = config.practiceFromSeconds;
-  if (from !== undefined && Number.isFinite(from) && from > 0) {
+  if (from === undefined || !Number.isFinite(from)) return state;
+  // The `#CONDITIONAL` blocks passed take their branches first, by the values of a play that has judged nothing: that
+  // brings the notes of those branches into play, and the ones before the start are skipped with the rest. A start at 0
+  // skips nothing but can pass a block there, whose sounds a seek then starts by its branch.
+  advanceJudgeConditionalBlocks(state, from);
+  if (from > 0) {
     for (const note of config.scorableNotes) {
       if (note.seconds < from) {
         markScorableJudged(state, note);
