@@ -309,18 +309,18 @@ bmson `key_channels` (beatoraja's hidden notes) are read as invisible notes, and
 
 FREE ZONE (`17` / `27`) applies only to the That-Which-Must-Not-Be-Named families. Under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are ordinary key columns, so they keep whatever length the chart authored (a plain tap stays a tap).
 
-In those families Be-Music places the zones as BM98 does and judges them as it judges KaleidBeat's `SF`–`SI` zones, in every judge ruleset. LR2 and beatoraja drop channel `17` / `27` from 7-key and 14-key charts, and That-Which-Must-Not-Be-Named never had FREE ZONE (it belongs to beatmania 1st / 2ndMIX), so BM98 is the reference for where the zones are.
+In those families a zone is drawn and nothing else, under every judge ruleset:
 
-- Each object is one beat long. An object that starts before the running zone's end plus 6/40 of a beat extends the zone to one beat after itself, so objects close together make one zone. A `#LNOBJ` end or a bmson `l` on the object is ignored, and the object value only sounds as a keysound fallback.
-- The zone is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`). The taps of the scratch lane from its start to its end, both included, are its **inner notes** and are not counted. Long notes are not inner notes.
-- The zone is judged as KaleidBeat's are ([KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone)): a PGREAT when every inner note was hit, a GREAT when it was pressed at all, and a missed POOR otherwise. Full AUTO plays it PGREAT. A press inside it that reaches no note charges no empty POOR.
-- Every view draws the zone on the scratch lane as a pale filled band with no line at either end, not as a long note, under its inner notes, and drops it once its end has passed. A Be-Music Skin gets it as `frame.freeZones`. BM98's zones and KaleidBeat's look the same.
+- Nobody judges the zone. It counts toward no note count, score or gauge, and its object value only sounds as a keysound fallback.
+- The scratch notes inside it (`16` / `26`) are ordinary notes: each one is judged and counted.
+- A scratch press during it is judged as any other press and can charge an empty `POOR`.
+- Each object is one beat long. A `#LNOBJ` end or a bmson `l` on the object is ignored. Objects that overlap, or that start no more than 6/40 of a beat after the previous one ends, draw as one continuous zone.
+- The player views draw the zone on the scratch lane beside its column (`17` → `16`, `27` → `26`) as a pale filled band with no line at either end, not as a long note, under the scratch notes, and drop it once its end has passed. A Be-Music Skin gets it as `frame.freeZones`.
+- A NONSTOP course stitched into one chart leaves the zones out.
 
-Be-Music's choices where it departs from BM98:
+This departs from BM98 on purpose. BM98 judges a zone as one note and does not count the scratch notes inside it. LR2 and beatoraja drop channel `17` / `27` from 7-key and 14-key charts and count those scratch notes one by one, and That-Which-Must-Not-Be-Named never had FREE ZONE (it belongs to beatmania 1st / 2ndMIX). Be-Music takes its note counts from LR2 and beatoraja, so that a chart has the same notes, `EX-SCORE` and gauge as there, and only the drawing from BM98.
 
-- BM98 judges a zone best, intermediate or miss by how its scratches landed. Be-Music uses KaleidBeat's judgment for both kinds of zone instead, so a FREE ZONE scores alike wherever it comes from.
-- The inner notes end at the zone's end: a tap in the 6/40-beat slack after it is judged and counted on its own.
-- A replay records the merged zones with `zoneRule: 'bm98'`. The fingerprint lists the `17` / `27` objects as written.
+A FREE ZONE placed by KaleidBeat's `SF`–`SI` objects is different: it looks the same but is one judged note of the scratch lane beside its column, a PGREAT when every tap inside it was hit, a GREAT when it was pressed at all and a missed POOR otherwise, and the taps inside it are not counted. See [KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone).
 
 ## Lane mode and input
 

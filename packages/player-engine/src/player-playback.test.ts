@@ -680,16 +680,10 @@ describe('player', () => {
     expect(perfect?.seconds).toBeGreaterThan(1.2);
   });
 
-  test('player: counts a FREE ZONE as one note, without the scratch notes inside it', async () => {
+  test('player: ignores free-zone channel for score and judgment totals', async () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
-    json.events = [
-      { measure: 0, channel: '17', position: [0, 1], value: '01' },
-      // Two scratch notes inside the zone's beat, and one after it.
-      { measure: 0, channel: '16', position: [0, 8], value: '01' },
-      { measure: 0, channel: '16', position: [1, 8], value: '01' },
-      { measure: 0, channel: '16', position: [4, 8], value: '01' },
-    ];
+    json.events = [{ measure: 0, channel: '17', position: [0, 1], value: '01' }];
 
     const summary = await autoPlay(json, {
       auto: true,
@@ -699,13 +693,14 @@ describe('player', () => {
       tui: false,
     });
 
-    expect(summary.total).toBe(2);
-    expect(summary.perfect).toBe(2);
+    expect(summary.total).toBe(0);
+    expect(summary.perfect).toBe(0);
     expect(summary.great).toBe(0);
     expect(summary.good).toBe(0);
     expect(summary.bad).toBe(0);
     expect(summary.poor).toBe(0);
-    expect(summary.exScore).toBe(4);
+    expect(summary.exScore).toBe(0);
+    expect(summary.score).toBe(0);
   });
 
   test('player: treats channel 17 as regular lane note in 9-key mode', async () => {
