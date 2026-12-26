@@ -62,14 +62,13 @@ export interface PlacedNote {
 
 /**
  * The notes of `chart` where the play had them: those it played, those a `#CONDITIONAL` block took away or did not bring
- * in, and the places the notes stood at before a branch's tempo first moved them. The replay does not tell where a note
- * stood between two moves.
+ * in or left out for one hit before it, and the places the notes stood at before a branch's tempo first moved them. The
+ * replay does not tell where a note stood between two moves.
  */
 export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
   const { arrangedNotes = [], conditionalBlocks: blocks, notes, reversalTimeUs = Number.MAX_VALUE } = chart;
   if (blocks === undefined) return notes.map((note) => ({ note, taken: true }));
   const movedUs = notes.reduce((firstUs, { movedAtUs = Infinity }) => Math.min(firstUs, movedAtUs), Infinity);
-  const keyOf = ({ channel, timeUs, type }: ReplayNote): string => `${channel}/${type}/${timeUs}`;
   const readEntry = (note: ReplayNote): SimEntry | undefined => {
     const entry = resolveReplayNoteEntry(note, blocks);
     // The judge never gets to a block past an LR2 negative-BPM reversal.
@@ -77,6 +76,12 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
   };
   const placed: PlacedNote[] = [];
   const standing = new Set<string>();
+  const placeOf = ({ channel, timeUs, type }: ReplayNote): string => `${channel}/${timeUs}/${type}`;
+  // The notes of several branches can share a place.
+  const keyOf = (note: ReplayNote): string =>
+    note.conditional === undefined
+      ? placeOf(note)
+      : `${placeOf(note)}/${note.conditional.block}/${note.conditional.branch}`;
   for (const note of notes) {
     const taken = isReplayNotePlayed(note, blocks);
     // A moved note is also left at its first place, for the chart's fingerprint. `arrangedNotes` has it with its block.
@@ -87,12 +92,22 @@ export function placeReplayNotes(chart: ReplayChart): PlacedNote[] {
     if (taken) placed.push({ note, taken, ...(entry !== undefined ? { entry } : {}) });
     else if (entry?.blockUs !== undefined) placed.push({ note, taken, entry: { ...entry, untilUs: entry.blockUs } });
   }
-  if (movedUs === Infinity) return placed;
-  for (const note of arrangedNotes) {
-    if (standing.has(keyOf(note))) continue;
+  // `notes` has a `#DEFAULT` note hit before its block as one of no branch, and leaves out the note that the branch taken
+  // has at that place. A press before the block could still wait for the one left out.
+  const hitEarly = new Set<string>();
+  const gone = arrangedNotes.filter((note) => {
+    if (standing.has(keyOf(note))) return false;
+    const { channel, conditional: tag, timeUs } = note;
+    const isDefault = tag !== undefined && tag.branch === blocks[tag.block]?.defaultBranch;
+    if (!isDefault || !standing.has(placeOf(note))) return true;
+    hitEarly.add(`${channel}/${timeUs}`);
+    return false;
+  });
+  for (const note of gone) {
     const entry = readEntry(note) ?? { fromUs: -Infinity };
-    const leftUs = isReplayNotePlayed(note, blocks) ? movedUs : Math.min(movedUs, entry.blockUs ?? movedUs);
-    placed.push({ note, taken: false, entry: { ...entry, untilUs: leftUs } });
+    const moved = isReplayNotePlayed(note, blocks) && !hitEarly.has(`${note.channel}/${note.timeUs}`);
+    const untilUs = moved ? movedUs : Math.min(movedUs, entry.blockUs ?? movedUs);
+    if (untilUs !== Infinity) placed.push({ note, taken: false, entry: { ...entry, untilUs } });
   }
   return placed;
 }
@@ -192,6 +207,14 @@ export interface SimLane {
    * others from, by time: never judged, but a press before the block found them or waited for them.
    */
   untaken?: { readonly notes: SimNote[]; readonly mines: SimMine[] };
+}
+
+/** The order the play's judge has the notes of a lane in: by time and, at one instant, a long note before a tap. */
+export function compareLaneNotes(
+  left: Pick<SimNote, 'isLong' | 'timeUs'>,
+  right: Pick<SimNote, 'isLong' | 'timeUs'>,
+): number {
+  return left.timeUs - right.timeUs || Number(right.isLong) - Number(left.isLong);
 }
 
 /**

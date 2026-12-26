@@ -2,6 +2,7 @@ import { AnyKeyRoutes, anyKeyRouteKeys } from '../core/any-key.ts';
 import { resolvePlugoutScore } from '../ruleset/plugout.ts';
 import {
   blockAheadUs,
+  compareLaneNotes,
   findWaitingNoteAtOrBefore,
   isAwaited,
   isInView,
@@ -1349,8 +1350,8 @@ class ReplaySimulation {
     const following = lane.notes.slice(lane.notes.indexOf(consumed) + 1);
     // A long note the block takes away stops the chain while it is there. A tap the chain reached was judged, and stayed.
     for (const note of lane.untaken?.notes ?? [])
-      if (note.timeUs >= consumed.timeUs && (note.isLong || isAwaited(note, press))) following.push(note);
-    if (lane.untaken !== undefined) following.sort((left, right) => left.timeUs - right.timeUs);
+      if (compareLaneNotes(note, consumed) >= 0 && (note.isLong || isAwaited(note, press))) following.push(note);
+    if (lane.untaken !== undefined) following.sort(compareLaneNotes);
     for (const note of following) {
       if (note.judged || note.holding || note.zone !== undefined) continue;
       const awaited = isAwaited(note, press);
