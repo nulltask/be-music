@@ -347,6 +347,17 @@ describe('resolveBeatorajaPlayNumber — score rates', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SCORE_RATE_AFTERDOT, odd)).toBe(33);
   });
 
+  it("reads the running EX score on 71, twice the chart's notes on 72, and the distance to the next rank on 154", () => {
+    const read = (numbers: ReturnType<typeof input>) =>
+      [71, 72, 154, 171].map((id) => resolveBeatorajaPlayNumber(id, numbers));
+    // 68 of 200 is 34 %, below the step at 12/27: 12/27 of the 80 points judged so far less 34 % of them is 8.3….
+    expect(read(input({ score }))).toEqual([68, 200, 9, 68]);
+    expect(read(input())).toEqual([0, 0, 0, 0]);
+    // 155 / 156 rate the EX score over every note, as 115 / 116.
+    const odd = input({ score: { ...score, total: 3, exScore: 5 } });
+    expect([155, 156].map((id) => resolveBeatorajaPlayNumber(id, odd))).toEqual([83, 33]);
+  });
+
   it('reads 100 % before the first note is judged and 0 before the engine reports a score', () => {
     const start = input({ score: { ...score, perfect: 0, great: 0, good: 0, exScore: 0 } });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SCORE_RATE, start)).toBe(100);
@@ -371,7 +382,7 @@ describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
 
   it('reads 0 for the records and targets nothing feeds, and the score numbers through the shared table', () => {
     for (const id of [
-      BEATORAJA_NUM.BEST_SCORE,
+      BEATORAJA_NUM.BEST_MISSCOUNT,
       BEATORAJA_NUM.PLAYCOUNT,
       BEATORAJA_NUM.TARGET_SCORE,
       BEATORAJA_NUM.DIFF_EXSCORE,

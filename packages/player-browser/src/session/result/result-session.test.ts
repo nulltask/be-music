@@ -6,6 +6,7 @@ import type {
   ReplaySlotState,
   SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ResultViewTiming } from '../../view/types.ts';
 import type { SessionKeyEvent } from '../session-scene.ts';
@@ -99,6 +100,7 @@ function createSession(
     retry?: boolean;
     timing?: Partial<ResultViewTiming>;
     playChart?: ReturnType<typeof createEmptyJSON>;
+    previousBest?: BeMusicChartBestRecord;
     replaySlots?: () => readonly ReplaySlotState[];
     actions?: ControlActionMap;
     gaugeGraphs?: () => readonly ResultGaugeGraph[];
@@ -116,6 +118,7 @@ function createSession(
     result: options.result ?? playResult(),
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
+    ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
     sounds: options.sounds ?? ALL_JINGLES,
     audio,
     timing: { inputDelayMs: 1500, fadeOutMs: 0, ...options.timing },
@@ -253,6 +256,14 @@ describe('ResultSession', () => {
     session.enter(0);
     expect(session.frame(0).playChart).toBe(playChart);
     expect(createSession().session.frame(0)).not.toHaveProperty('playChart');
+  });
+
+  it('carries the best record from before the play, when there was one', () => {
+    const previousBest = { lamp: 'EASY' as const, exScore: 10 };
+    const { session } = createSession({ previousBest });
+    session.enter(0);
+    expect(session.frame(0).previousBest).toBe(previousBest);
+    expect(createSession().session.frame(0)).not.toHaveProperty('previousBest');
   });
 
   it('retries on a bare R once input is open, on a run that offers it', () => {

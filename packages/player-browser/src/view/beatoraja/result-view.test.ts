@@ -12,6 +12,7 @@ import { resolveResultPresentation, type PlayResult } from '@be-music/player-sce
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
+import type { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
@@ -131,6 +132,30 @@ describe('BeatorajaResultView', () => {
     view.dispose();
     canvas.dispatchEvent(pointerDown('touch'));
     expect(intents).toHaveLength(3);
+  });
+
+  it("compares the run with the frame's previous record: its lamp on 371 and the differences from it", async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => {});
+    const drawn = (previousBest?: ResultFrame['previousBest']) => {
+      view.draw(frame(previousBest !== undefined ? { previousBest } : {}));
+      // What the skin's own Lua reads: the numbers and image indices the view resolves.
+      const { lua } = (view as unknown as { stage: { view: { lua: BeatorajaSkinLuaContext } } }).stage.view;
+      const state = lua.buildLuaRuntimeContext(update.mock.calls.at(-1)![0] as BeatorajaRenderContext);
+      return {
+        lamps: [370, 371].map((ref) => state.eventIndex?.(ref)),
+        numbers: [150, 152, 173, 175, 176, 178, 371].map((ref) => state.number?.(ref)),
+      };
+    };
+    const nothing = [undefined, undefined, undefined, undefined];
+    expect(drawn()).toEqual({ lamps: [1, 0], numbers: [0, 20, ...nothing, 0] });
+    expect(drawn({ lamp: 'EASY', exScore: 14, maxCombo: 6, missCount: 2 })).toEqual({
+      lamps: [1, 4],
+      numbers: [14, 6, 6, 4, 2, -2, 4],
+    });
+    expect(drawn({ lamp: 'ASSIST_EASY' })).toEqual({ lamps: [1, 2], numbers: [0, 20, ...nothing, 2] });
+    view.dispose();
   });
 
   it('lights the replay slot ops of the frame, again when a slot changes', async () => {

@@ -345,7 +345,20 @@ of its own latest judgment [V]
   `AbstractResult.getNewScore()`; on LR2 they are the best record's. The BP is `ScoreData.getMinbp()`: BAD, POOR and
   empty POOR (beatoraja's MISS), plus the notes a run that ended early never judged (`BMSPlayer.createScoreData`). It is
   the BP the run's best record keeps, and a course result's also counts the stages the run never reached
-  (`courseRun.missCount`). A play reads its max combo on 75, and 0 on 71 and 76.
+  (`courseRun.missCount`). A play reads its running EX score on 71 and its max combo on 75, and 0 on 76.
+- A result compares the run with the player's best record from before it (`BeatorajaResultInput.previousBest`), as
+  `AbstractResult.getOldScore()` does: the record's EX score (150, 170), max combo (173), BP (176) and clear lamp (371,
+  as a number and as an image's `ref`), and the run less the record (152 and 172, 175, 178), which is negative for a
+  worse run. Without a record the EX score and the lamp read 0 (NO PLAY), 152 and 172 the run's whole EX score, and 173,
+  175, 176 and 178 draw nothing; so do they for a record that keeps no max combo or BP. A course result compares the run
+  with the course's record, and a stage's with its chart's. The player reads the record before the run updates it
+  (`MusicResult` / `CourseResult.updateScoreDatabase`), and a run that keeps no record, such as a replay or AUTO, is
+  compared with the stored one.
+- On a play and a result, 72 is the highest EX score (the notes × 2) and 155 / 156 the rate over every note, as 115 / 116.
+  154 is the EX score left to the next rank on 27ths, or to the highest EX score from AAA on
+  (`beatorajaNextRankDistance`), as `ScoreDataProperty.getNextRank`: the rate over every note picks the rank, and the
+  distance is taken over the notes judged so far. beatoraja reckons it in `float`, and Be-Music rounds as it does, so a
+  few distances are 1 more than the exact one.
 - During a play, the 1P rank ops (200-207) and their "now" copies (340-347) rank the EX score over the notes judged so
   far, which is 100 % before the first note, so a play starts on AAA, as beatoraja's `createNowRank` reads
   `ScoreDataProperty.nowrate`; a chart without notes lights none (#430).
@@ -382,13 +395,13 @@ of its own latest judgment [V]
 
 ### Known gaps
 
-- The best record and the target do not reach the mapping yet: numbers 150-158 (the pacemaker scores, the differences
-  from them, the rates over them and beatoraja's `NUMBER_DIFF_NEXTRANK`, the distance to the next rank on 27ths), the best record's
-  numbers (71-89, except 75 on a play and 71, 75 and 76 on a result) and the best and target rank ops read 0 or nothing.
-- The record from before the run does not reach a result, so the numbers a result compares the run with always read as
-  beatoraja's do without a stored record, even when the player has one: the record's EX score (150, 170) is 0, the
-  difference from it (152, 172) is the run's whole EX score, and the record's max combo and BP (173, 176) and the
-  differences from them (175, 178) draw nothing.
+- During a play the best record reaches only the score timers (348-352): its EX score (150, 170), the difference from it
+  (152, 172) and its other numbers (76-89) read 0 or nothing.
+- The target reaches only the score timers and numbers 121-123 of a play: its other numbers (108, 128, 135, 136, 151,
+  153, 157, 158), and all of them on a result, read 0 or nothing.
+- A result reads the record from before the run on its numbers and its clear lamp only: the record's score rate (183,
+  184, and graphs 112 and 113), its rank ops (320-327) and the ops of an updated or equalled record (330-332, 335 and
+  1330-1332, 1335) read 0 or nothing.
 
 ## Browser player wiring
 
