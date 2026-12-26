@@ -229,6 +229,7 @@ describe('CourseRoute: starting a course', () => {
     expect(decideSong).toMatchObject({ id: 'a', title: 'Dan' });
     expect(decideSong).not.toHaveProperty('subtitle');
     expect(overrides).toEqual({});
+    expect(h.decided().course).toMatchObject({ title: 'Dan', stageIndex: 0, stages: [{}, {}] });
     expect(h.deps.playChart).not.toHaveBeenCalled();
 
     await h.decided().start();
@@ -730,7 +731,7 @@ describe('CourseRoute: a course replay', () => {
     await h.route.startCourseReplay(grade(), log);
     expect(h.courses.active?.replay?.log).toBe(log);
     expect(h.deps.showDecide.mock.calls[0]![0]).toMatchObject({ id: 'a', title: 'Dan' });
-    expect(h.decided().replay).toBe(true);
+    expect(h.decided()).toMatchObject({ replay: true, course: { title: 'Dan', stageIndex: 0 } });
     await h.decided().start();
     expect(h.deps.playChart).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'a' }),

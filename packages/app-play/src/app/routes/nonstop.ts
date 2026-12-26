@@ -26,6 +26,7 @@ import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts'
 import type { ReplayAutoSave } from '../../services/replays.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
+import type { DecideContinuation } from './decide.ts';
 import type { ResultRoute } from './result.ts';
 import type { TestHookRecorder } from '../../test-hook.ts';
 import type { PlayerGUIState } from '../../types.ts';
@@ -69,7 +70,7 @@ export interface NonstopRouteDeps {
   readonly showDecide: (
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean },
-    then: { start: () => Promise<void>; replay?: boolean },
+    then: DecideContinuation & { readonly course: CourseView },
   ) => Promise<void>;
   /** Plays the stitched chart, with the course's AUTO when it was started with one, or a run's recorded replay. */
   readonly playChart: (
@@ -223,7 +224,7 @@ export class NonstopRoute {
       await this.showDecide(
         prepared.prepared.chart,
         {},
-        { start: play, ...(run !== undefined ? { replay: true } : {}) },
+        { start: play, course: resolveCourseView(course, 0), ...(run !== undefined ? { replay: true } : {}) },
       );
       return;
     }
