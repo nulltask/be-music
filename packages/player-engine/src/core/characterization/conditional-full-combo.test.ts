@@ -67,6 +67,7 @@ async function play(
   expect(native.fullCombo).toBe(summary.fullCombo);
   expect(rejudged.fullCombo).toBe(summary.fullCombo);
   expect(rejudged.judge).toEqual(native.judge);
+  expect(rejudged.noteCount).toBe(native.noteCount);
   const lamp = resolveRulesetResultLamp(native, judgeRuleset);
   expect(resolveRulesetResultLamp(rejudged, judgeRuleset)).toBe(lamp);
   expect(recordPlayFromSummary(summary, native.maxCombo, judgeRuleset).lamp).toBe(lamp);
@@ -135,7 +136,7 @@ describe.each([
   });
 
   test('a play given up before a block that could bring in notes is none', async () => {
-    // The default branch has no notes, so every note counted is hit before the block is evaluated at 2.5 s.
+    // The default branch has no notes, so every note counted is hit before the block is evaluated at 3 s.
     const chart = chartWith(['#00311:0101'], [], []);
     const givenUp = await play(chart, judgeRuleset, [
       ...taps(1000, 2000),
@@ -190,14 +191,14 @@ test('an empty POOR that breaks the combo costs the full combo of a branch, as o
 
 test("plugout's AUTO SCRATCH notes, which it does not count, do not hold a full combo back", async () => {
   // The branch taken adds scratch notes only, still ahead when the play ends.
-  const chart = chartWith(['#00316:0101'], [], []);
+  const chart = chartWith(['#00316:0001'], [], []);
   const { summary } = await play(
     chart,
     'plugout',
-    [...taps(1000, 2000), command(2700, { kind: 'interrupt', reason: 'escape' })],
+    [...taps(1000, 2000), command(3200, { kind: 'interrupt', reason: 'escape' })],
     { autoScratch: true },
   );
-  expect(summary).toMatchObject({ perfect: 2, poor: 0, fullCombo: true });
+  expect(summary).toMatchObject({ total: 2, perfect: 2, poor: 0, fullCombo: true });
 });
 
 test('a chart without the blocks carries no verdict of its own', async () => {

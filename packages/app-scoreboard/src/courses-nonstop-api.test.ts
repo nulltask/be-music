@@ -83,10 +83,14 @@ function presses(chart: Parameters<typeof resolveChart>[0], untilUs = Number.POS
  * (`#RANDOM` drawn) with the course's long-note constraint applied, stitched, played as one chart, and cut into its
  * stages. `untilUs` gives up (ESC) there.
  */
-async function nonstopRun(untilUs?: number, sources: readonly BeMusicJSON[] = SOURCES): Promise<BeMusicCourseReplay> {
+async function nonstopRun(
+  untilUs?: number,
+  sources: readonly BeMusicJSON[] = SOURCES,
+  chartPath?: string,
+): Promise<BeMusicCourseReplay> {
   const constraints = normalizeCourseConstraints(COURSE.constraints);
   const prepared = prepareNonstopCourse(
-    sources.map((chart) => ({ chart })),
+    sources.map((chart) => ({ chart, ...(chartPath !== undefined ? { chartPath } : {}) })),
     { constraints, connections: ['cut'], placement: 'intended', title: COURSE.name, random: () => 0 },
   );
   if (!prepared.ok) throw new Error(`stitch failed: ${prepared.reason}`);
@@ -114,7 +118,12 @@ async function nonstopRun(untilUs?: number, sources: readonly BeMusicJSON[] = SO
   return buildNonstopCourseReplay({ ...COURSE, constraints, release: true }, stitched, replay);
 }
 
-function submit(cookie: string, log: BeMusicCourseReplay, charts: readonly unknown[] = SOURCES): Promise<Response> {
+function submit(
+  cookie: string,
+  log: BeMusicCourseReplay,
+  charts: readonly unknown[] = SOURCES,
+  flags: { pedal?: boolean } = {},
+): Promise<Response> {
   return fetchApp('/api/v0/course-scores', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', cookie },
@@ -123,7 +132,7 @@ function submit(cookie: string, log: BeMusicCourseReplay, charts: readonly unkno
         JSON.stringify({
           courseReplay: log,
           stages: [],
-          stageCharts: charts.map((chart, stage) => ({ stage, chart })),
+          stageCharts: charts.map((chart, stage) => ({ stage, chart, ...flags })),
         }),
       ),
     ),
@@ -245,6 +254,18 @@ test('rebuilds and verifies a NONSTOP course containing bmson and BMS stages', a
     const stored = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
     expect(stored?.verification).toBe('L4');
   }
+});
+
+test('rebuilds a NONSTOP course of charts whose folder marks channel 17 as a foot pedal', async () => {
+  const sources = ['12', '13'].map((lane) =>
+    parseBMS(['#PLAYER 1', '#BPM 240', '#WAV01 a.wav', `#002${lane}:0101`, '#00317:01'].join('\n')),
+  );
+  const log = await nonstopRun(undefined, sources, 'songs/FP/song.bms');
+  const cookie = await signInAnonymously(fetchApp);
+  const unmarked = await submit(cookie, log, sources);
+  expect(await unmarked.json()).toEqual({ error: 'stage-chart-fingerprint-mismatch', detail: 'stage 1' });
+  const response = await submit(cookie, log, sources, { pedal: true });
+  expect(response.status, await response.clone().text()).toBe(201);
 });
 
 test('matches NONSTOP runs by their continuous input sequence', async () => {

@@ -285,6 +285,10 @@ describe('resolveGivenUpPlaySeconds', () => {
       },
     } as unknown as BeMusicReplay;
     expect(resolveGivenUpPlaySeconds(settled)).toBe(9.5);
+    // A #CONDITIONAL branch may move the tail of a long note.
+    const moved = structuredClone(settled);
+    moved.chart.notes[1]!.playedEndTimeUs = 8_500_000;
+    expect(resolveGivenUpPlaySeconds(moved)).toBe(8.5);
     // An abort without its time says nothing.
     expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, aborted: true } })).toBeUndefined();
     expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, aborted: true, abortedAtUs: 3_000_000 } })).toBe(3);

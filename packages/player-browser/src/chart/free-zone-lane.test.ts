@@ -8,6 +8,12 @@ describe('resolveNoteDrawChannel', () => {
     expect(resolveNoteDrawChannel('17', '5')).toBe('16');
   });
 
+  test('a foot pedal on 17 is a lane of its own, not a FREE ZONE', () => {
+    expect(resolveNoteDrawChannel('17', '7', '17')).toBe('17');
+    // Of a chart whose pedal is elsewhere, 17 is the FREE ZONE it always was.
+    expect(resolveNoteDrawChannel('17', '14', '26')).toBe('16');
+  });
+
   test('every other channel draws on its own lane', () => {
     expect(resolveNoteDrawChannel('16', '7')).toBe('16');
     expect(resolveNoteDrawChannel('11', '14')).toBe('11');

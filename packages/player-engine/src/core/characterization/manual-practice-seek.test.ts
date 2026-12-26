@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { parseBMS } from '@be-music/chart-parser/core';
+import { resolvePlayChart } from '../play-chart.ts';
 import { basicChart, longNoteChart } from './charts.ts';
 import { command, observePlay, tap } from './harness.ts';
 
@@ -55,4 +57,39 @@ test('manual practice seeks preserve pause and reset the gauge after earlier mis
   expect(play.frames.generations?.[0]).toMatch(/seconds=3 .*paused/);
   expect(play.frames.generations?.[1]).toMatch(/seconds=0 .*paused/);
   expect(play.ui.filter((entry) => entry.includes('seek'))).toHaveLength(2);
+});
+
+describe('a manual practice seek over a #CONDITIONAL block', () => {
+  // At BPM 240 a measure lasts one second. The branch taken at 3 s plays on at 120 or 480 BPM, with a note of its own.
+  const NOTES = ['#00111:01', '#00213:01', '#00413:01', '#00513:01', '#00613:01'];
+  const branch = ['#00308:01', '#00312:0001'];
+  const missesOf = async (tempo: string, lines: string[], seconds: number, atMs?: number) => {
+    const source = parseBMS(['#BPM 240', '#BPM01 ' + tempo, '#WAV01 a.wav', ...NOTES, ...lines].join('\n'));
+    const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+    const play = await observePlay({
+      driver: 'manual',
+      chart,
+      options: {
+        ...(conditionalChart !== undefined ? { conditionalChart } : {}),
+        judgeRuleset: 'lr2',
+        endOnFailure: false,
+        ...(atMs === undefined ? { startAtSeconds: seconds } : {}),
+      },
+      script: atMs === undefined ? [] : [command(atMs, { kind: 'seek', seconds })],
+    });
+    return play.judges;
+  };
+
+  test.each([
+    ['120', 'forward', 4.5, 500],
+    ['120', 'from the start', 4.5, undefined],
+    ['480', 'forward', 3.4, 500],
+    ['480', 'from the start', 3.4, undefined],
+    ['480', 'back', 2.5, 3800],
+  ] as const)('judges the notes left on the clock of the branch taken: %s BPM, %s', async (tempo, _, seconds, atMs) => {
+    const block = ['#CONDITIONAL 3', '#WHEN COMBO>=0', ...branch, '#DEFAULT', '#00311:0001', '#ENDCONDITIONAL'];
+    const judges = await missesOf(tempo, block, seconds, atMs);
+    expect(judges).toEqual(await missesOf(tempo, branch, seconds, atMs));
+    expect(judges.length).toBeGreaterThan(1);
+  });
 });

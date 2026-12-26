@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
 import {
   countScoredNotes,
+  detectFootPedal,
   isCountedNote,
   isFreeZoneChannel,
   isHeldLongNote,
@@ -259,4 +260,35 @@ describe('isHeldLongNote / isFreeZoneChannel', () => {
     expect(isFreeZoneChannel('17', '9')).toBe(false);
     expect(isFreeZoneChannel('16', '7')).toBe(false);
   });
+});
+
+test('identifies pedal lanes without reinterpreting PMS or double play', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '57', '01')]);
+  expect(detectFootPedal(chart, '7', 'FP.bms')).toBe('17');
+  expect(detectFootPedal(chart, '7', 'FP.pms')).toBeUndefined();
+  expect(detectFootPedal(chart, '7')).toBeUndefined();
+  const second = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(detectFootPedal(second, '14')).toBe('26');
+  second.events.push(event(2, '21', '01'));
+  expect(detectFootPedal(second, '14')).toBeUndefined();
+});
+
+test('recorded pedal and scratch modes take priority over live channel 26 detection', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(resolveChart(chart, { recordedLaneMode: '5 KEY DP' }).footPedalChannel).toBeUndefined();
+  chart.bms.channel26Role = 'scratch';
+  expect(detectFootPedal(chart, '10', 'pedal.bms')).toBeUndefined();
+  expect(resolveChart(chart).footPedalChannel).toBeUndefined();
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+});
+
+test('a bmson chart has a foot pedal only where its preparation says channel 26 is one', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01'), event(2, '17', '01')]);
+  chart.sourceFormat = 'bmson';
+  expect(detectFootPedal(chart, '14', 'FP.bmson')).toBeUndefined();
+  chart.bms.channel26Role = 'pedal';
+  expect(detectFootPedal(chart, '14')).toBe('26');
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+  chart.events = chart.events.filter(({ channel }) => channel !== '26');
+  expect(detectFootPedal(chart, '7', 'FP.bmson')).toBeUndefined();
 });

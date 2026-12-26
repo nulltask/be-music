@@ -40,6 +40,7 @@ function createPlay(options: {
   courseCarryIn?: { combo: number; maxCombo: number };
   judgeRuleset?: 'lr2' | 'beatoraja' | '____';
   chartPlayVariant?: string;
+  footPedalChannel?: string;
   replay?: BeMusicReplay;
 }) {
   const judgeRuleset = options.judgeRuleset ?? 'lr2';
@@ -84,6 +85,7 @@ function createPlay(options: {
     lastPoorAt: 0,
     judgeSideState: { '1P': { judge: '', until: 0, combo: 0 }, '2P': { judge: '', until: 0, combo: 0 } },
     chartPlayVariant: options.chartPlayVariant ?? '7',
+    footPedalChannel: options.footPedalChannel,
     longNotes: new LongNoteTracker(),
     lanePressedAt: new Map<string, number>(),
     laneReleasedAt: new Map<string, number>(),
@@ -781,5 +783,24 @@ describe('ESC on a play whose notes are all judged', () => {
     Object.assign(h.ctx.options, { practiceRange: { startSeconds: 0 } });
     h.judgedAt(4.2, 4);
     expect(finishPlayOnExit(h.ctx)).toBe(false);
+  });
+});
+
+describe('the side and lane class a judgment shows on', () => {
+  test.each([
+    ['14 KEY, 2P scratch', { chartPlayVariant: '14' }, '26', '2P', 'scratch'],
+    ['14 KEY, 2P key', { chartPlayVariant: '14' }, '21', '2P', 'keys'],
+    ['7 KEY scratch', { chartPlayVariant: '7' }, '16', '1P', 'scratch'],
+    ['foot pedal on 26', { chartPlayVariant: '14', footPedalChannel: '26' }, '26', '1P', 'keys'],
+    ['foot pedal on 17', { chartPlayVariant: '7', footPedalChannel: '17' }, '17', '1P', 'keys'],
+    ['the key an 8-key keyboard has on 16', { chartPlayVariant: 'generic-8' }, '16', '1P', 'keys'],
+    ['a 2x key of a 70-key keyboard', { chartPlayVariant: 'generic-70' }, '21', '1P', 'keys'],
+  ] as const)('%s', (_label, chart, channel, side, lane) => {
+    const { ctx, step } = createPlay({ total: 2, ...chart });
+    step(1, {}, [{ judge: 'GREAT', combo: 1, channel, deltaMs: -8 }]);
+    expect(ctx.judgeSideState[side].judge).toBe('GREAT');
+    expect(ctx.judgeSideState[side === '1P' ? '2P' : '1P'].judge).toBe('');
+    expect(ctx.judgeSideState[side].timings).toMatchObject({ [lane]: { judge: 'GREAT', deltaMs: -8 } });
+    expect(ctx.judgeSideState[side].timings?.[lane === 'keys' ? 'scratch' : 'keys']).toBeUndefined();
   });
 });

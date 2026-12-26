@@ -29,10 +29,10 @@ import {
   type NoteDrawWindow,
 } from '../../../chart/note-draw-window.ts';
 import { PIXELS_PER_BEAT } from '../../../stage/design.ts';
-import { isScratch, resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
+import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { renderJudgeArea } from '../judge-area.ts';
 import { resolveButtonColor } from '@be-music/player-skin-sdk';
-import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultNote } from './default-playfield.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
 import type { PlayfieldContext, RuntimeNote } from './context.ts';
@@ -224,7 +224,9 @@ function renderJudgeAreaAndGuides(
     const scrollScales = new Map<object, number>();
     renderJudgeArea({
       lanes: Array.from(ctx.play.laneX, ([channel, lane]) => {
-        const area = { x: lane.x, w: lane.w, top: lane.top, bottom: lane.bottom, scratch: isScratch(channel) };
+        // Only the lanes judged as scratches: not a foot pedal on 26, nor a key on 16 of a keyboard without a scratch.
+        const scratch = resolvePlayLaneKind(ctx.play, channel) === 'scratch';
+        const area = { x: lane.x, w: lane.w, top: lane.top, bottom: lane.bottom, scratch };
         scrollScales.set(area, lane.scrollScale ?? 1);
         return area;
       }),
@@ -249,7 +251,7 @@ function renderJudgeAreaAndGuides(
         pixelsPerBeat,
         pool: ctx.noteLayerPool,
         alphaAt: opacity,
-        lanes: resolveSideLaneRuns(ctx.play.laneX).map((run) => {
+        lanes: resolveSideLaneRuns(ctx.play.laneX, (channel) => resolvePlayLaneSide(ctx.play, channel)).map((run) => {
           const lane = [...ctx.play.laneX.values()].find((lane) => lane.x === run.x) ?? first;
           return { ...run, top: lane.top, bottom: lane.bottom, scrollScale: lane.scrollScale };
         }),
@@ -278,6 +280,7 @@ function renderInvisibleNotes(
       if (isPastDrawWindow(drawWindow, invisible.beat)) {
         break;
       }
+      if (invisible.conditionalHidden === true) continue;
       if (!isDrawnAtTime(drawWindow, invisible.seconds)) continue;
       const alpha = opacity(invisible.seconds);
       if (alpha <= 0) continue;
@@ -303,7 +306,7 @@ function renderInvisibleNotes(
         ctx.skinBinding.addInvisibleNote({
           ...(alpha !== 1 ? { alpha } : {}),
           ...(button !== undefined ? { button } : {}),
-          kind: resolveBeMusicLaneKind(invisible.channel, laneIndex, ctx.play.chartPlayVariant),
+          kind: resolvePlayLaneKind(ctx.play, invisible.channel, laneIndex),
           x: lane.x,
           w: lane.w,
           y,
@@ -348,7 +351,7 @@ function renderPlayableNotes(
       continue;
     }
     // A FREE ZONE column draws on its side's scratch lane.
-    const drawChannel = resolveNoteDrawChannel(note.channel, ctx.play.chartPlayVariant);
+    const drawChannel = resolveNoteDrawChannel(note.channel, ctx.play.chartPlayVariant, ctx.play.footPedalChannel);
     const lane = ctx.play.laneX.get(drawChannel);
     if (!lane || hiddenChannels?.has(drawChannel)) {
       continue;
@@ -554,7 +557,7 @@ function renderFreeZone(
   if (binding) {
     binding.addFreeZone({
       ...(alpha !== 1 ? { alpha } : {}),
-      kind: resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant),
+      kind: resolvePlayLaneKind(ctx.play, channel, laneIndex),
       x: lane.x,
       w: lane.w,
       top,
@@ -650,7 +653,7 @@ function renderSingleNote(
     }
     return;
   }
-  const kind = resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant);
+  const kind = resolvePlayLaneKind(ctx.play, channel, laneIndex);
   const binding = ctx.skinBinding;
   if (binding) {
     const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);

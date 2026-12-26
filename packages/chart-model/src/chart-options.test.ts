@@ -1,3 +1,4 @@
+import { compileChartOptions, resolveChartOptionsAt } from './chart-option-program.ts';
 import { expect, test } from 'vite-plus/test';
 import { cloneJSON, createEmptyJSON } from '@be-music/chart-source';
 import { buildChartOptionTimeline } from './chart-options.ts';
@@ -72,4 +73,27 @@ test('unresolved branch programs are rejected instead of silently choosing parti
   const json = chart();
   json.bms.controlFlow.push({ kind: 'directive', command: 'RANDOM', value: '2' });
   expect(() => buildChartOptionTimeline(json)).toThrow('Resolve BMS control flow');
+});
+
+test('simultaneous A6 changes use chart order within each family, including after seeking', () => {
+  const json = chart();
+  json.bms.options = [];
+  json.bms.changeOption = {
+    ...json.bms.changeOption,
+    '03': '774:HI-SPEED_x2.00',
+    '04': '774:HI-SPEED_x3.00',
+    '05': '774:CRAZY_BIG',
+    '06': '774:CRAZY_OFF',
+    '07': '774:CRAZY_XWAVE',
+  };
+  const events = (measure: number, keys: string[]) => keys.map((value) => ({ ...json.events[0]!, measure, value }));
+  json.events = [
+    ...events(1, ['02', '04', '05', '01', '06', '03', '07']),
+    ...events(2, ['07', '03', '06', '02', '04', '05']),
+  ];
+  const { program, diagnostics } = compileChartOptions(buildChartOptionTimeline(json));
+  expect(diagnostics).toEqual([]);
+  expect(resolveChartOptionsAt(program, 4000000)).toEqual({ hiSpeed: 3, crazySize: 'BIG' });
+  expect(resolveChartOptionsAt(program, 2000000)).toEqual({ hidden: 'STEALTH', hiSpeed: 2, crazyWave: 'XWAVE' });
+  expect(resolveChartOptionsAt(program, 1999999)).toEqual({});
 });

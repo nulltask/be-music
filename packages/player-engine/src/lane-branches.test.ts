@@ -66,6 +66,13 @@ describe('resolveLaneBranchPath', () => {
     expect(resolveLaneBranchPath({ block: 1, branch: 1 }, 3, blocks)).toBeUndefined();
   });
 
+  test("compares an object with its block in the judge's microseconds, as play does", () => {
+    const rounded: LaneBranchBlock[] = [{ seconds: 5.333334, defaultBranch: 1 }];
+    expect(resolveLaneBranchPath({ block: 0, branch: 0 }, 5.3333336, rounded)).toEqual(new Map([[0, 0]]));
+    expect(resolveLaneBranchPath({ block: 0, branch: 1 }, 5.3333336, rounded)).toEqual(new Map([[0, 1]]));
+    expect(resolveLaneBranchPath({ block: 0, branch: 0 }, 5.333333, rounded)).toBeUndefined();
+  });
+
   test('an object of a block the chart does not have is never in play', () => {
     expect(resolveLaneBranchPath({ block: 7, branch: 0 }, 9, blocks)).toBeUndefined();
   });

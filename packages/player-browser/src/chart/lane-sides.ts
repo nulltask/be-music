@@ -9,8 +9,11 @@ import type { PlaySide } from '@be-music/player-scene-model';
  * + `29`; scratch: `26`
  *
  * Anything else (BGM, BGA, BPM, etc.) returns `false` for BOTH sides — those don't appear in `laneX` anyway.
+ *
+ * The foot pedal of a nanasi pedal chart (`footPedalChannel`) belongs to the 1P side, though it can be on `26`.
  */
-export function isChannelOnSide(channel: string, side: PlaySide): boolean {
+export function isChannelOnSide(channel: string, side: PlaySide, footPedalChannel?: string): boolean {
+  if (channel === footPedalChannel) return side === '1P';
   if (channel.length !== 2) return false;
   const head = channel[0];
   if (side === '1P') return head === '1';
@@ -18,6 +21,8 @@ export function isChannelOnSide(channel: string, side: PlaySide): boolean {
 }
 
 /** The play sides with a lane among `channels`, 1P first: the sides a play keeps lane covers for. */
-export function resolveLaneSides(channels: readonly string[]): PlaySide[] {
-  return (['1P', '2P'] as const).filter((side) => channels.some((channel) => isChannelOnSide(channel, side)));
+export function resolveLaneSides(channels: readonly string[], footPedalChannel?: string): PlaySide[] {
+  return (['1P', '2P'] as const).filter((side) =>
+    channels.some((channel) => isChannelOnSide(channel, side, footPedalChannel)),
+  );
 }

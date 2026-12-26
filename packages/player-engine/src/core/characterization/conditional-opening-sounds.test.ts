@@ -7,8 +7,7 @@ import { command, observePlay, tap, type CharacterizationPlay, type ScriptStep }
 
 /**
  * The background sounds of a `#CONDITIONAL` block whose time the audio reaches on the tick that takes its branch: at the
- * chart's start, and after a stall. The branch is the one the judge takes at the block's evaluation, half a second
- * before its time.
+ * chart's start, and after a stall.
  */
 
 interface ConditionalChart {
@@ -133,8 +132,8 @@ test("a volume change at the chart's start comes before the sounds of a block th
   expect(triggered[0]).toBe('97:80');
 });
 
-describe('a stall that runs past the evaluation of a block and its time', () => {
-  // The audible clock moves a second at a time from 2 s to 3 s, over the block's evaluation (2.5 s) and its time (3 s).
+describe('a stall that runs over the time of a block', () => {
+  // The audible clock moves a second at a time: from 2 s to 3 s, the block's time, and on to 4 s.
   const stalled = { quantumMs: 1000 };
   const later = { block: 3, when: ['#00301:02'], fallback: ['#00301:03'] };
 
@@ -148,11 +147,17 @@ describe('a stall that runs past the evaluation of a block and its time', () => 
     }
   });
 
+  test('counts the notes AUTO plays on the same tick, before the block', async () => {
+    const chart = { condition: 'PGREAT>=2', common: ['#00111:01', '#00211:0000000000000001', '#00511:01'], ...later };
+    const observed = await play(chart, { driver: 'auto', audio: stalled });
+    expect(backgroundSounds(observed.audio)).toEqual(['02@3']);
+  });
+
   test.each([
-    // LR2's BAD window is 200 ms, so the note at 2.25 s is missed at 2.45 s and the one at 2.5 s at 2.7 s.
-    ['a miss before the evaluation counts', '#00211:00010000', 0, ['02@3']],
-    ['a miss after the evaluation does not', '#00211:00000100', 1, ['03@3']],
-  ])('takes the branch by the values at its evaluation: %s', async (_name, note, branch, played) => {
+    // LR2's BAD window is 200 ms, so the note at 2.75 s is missed at 2.95 s and the one at 2.875 s at 3.075 s.
+    ['a miss before the block counts', '#00211:0000000000000100', 0, ['02@3']],
+    ['a miss after the block does not', '#00211:0000000000000001', 1, ['03@3']],
+  ])('takes the branch by the values at its time: %s', async (_name, note, branch, played) => {
     const chart = { condition: 'MISS>0', common: [note, '#00511:01'], ...later };
     const smooth = await play(chart, { driver: 'manual' });
     const jumped = await play(chart, { driver: 'manual', audio: stalled });

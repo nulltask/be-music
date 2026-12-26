@@ -11,11 +11,12 @@ import {
 } from './play-timers.ts';
 
 /** A running play the timers read: its play clock, intro, beat and key beams are the test's to set. */
-function createPlay(overrides: { variant?: ChartPlayVariant } = {}) {
+function createPlay(overrides: { variant?: ChartPlayVariant; footPedalChannel?: string } = {}) {
   const state = { now: 0, intro: false, beat: 0, disposed: false };
   const play: LR2PlayTimerSource = {
     chart: {},
     chartPlayVariant: overrides.variant ?? '7',
+    ...(overrides.footPedalChannel !== undefined ? { footPedalChannel: overrides.footPedalChannel } : {}),
     get disposed() {
       return state.disposed;
     },
@@ -103,6 +104,24 @@ describe('LR2PlayTimers', () => {
     timers.handle({ kind: 'judge', judge: 'GREAT', side: '2P', atMs: 350 }, undefined);
     expect(timers.elapsed(LR2_TIMER.JUDGE_2P)).toBe(50);
     expect(timers.elapsed(LR2_TIMER.JUDGE_1P)).toBe(300);
+  });
+
+  test.each([
+    ['17', '7'],
+    ['26', '14'],
+  ] as const)("a pedal chart's lane timers follow the lanes its notes are drawn in (pedal %s)", (pedal, variant) => {
+    const { timers } = createPlay({ variant, footPedalChannel: pedal });
+    const lanes = ['11', '18', '19', pedal, '16'];
+    // A FOOTPEDAL or 9KEYS skin: keys 1-7, the pedal 8, the scratch 9.
+    for (const informationType of [19, 4]) {
+      timers.setSpans({ ...skinWithSpans([], 0), informationType } as LR2Skin);
+      expect(lanes.map((channel) => timers.laneTimer('bomb', channel))).toEqual([51, 56, 57, 58, 59]);
+      expect(lanes.map((channel) => timers.laneTimer('key-on', channel))).toEqual([101, 106, 107, 108, 109]);
+    }
+    // A 14KEYS skin: the pedal is the 2P scratch.
+    timers.setSpans({ ...skinWithSpans([], 0), informationType: 2 } as LR2Skin);
+    expect(lanes.map((channel) => timers.laneTimer('bomb', channel))).toEqual([51, 56, 57, 60, 50]);
+    expect(lanes.map((channel) => timers.laneTimer('key-on', channel))).toEqual([101, 106, 107, 110, 100]);
   });
 
   test('a bomb starts its lane bomb timer until the playfield retires it', () => {

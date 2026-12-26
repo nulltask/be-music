@@ -4,8 +4,7 @@ import { drawLabel } from '../../../stage/draw-label.ts';
  * live ones with the skin's cells, or by default through the Be-Music Skin (or the default playfield's).
  */
 
-import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
-import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind } from '../../../skin/be-music/play-lane.ts';
 import type { BeMusicBomb } from '../../../skin/be-music/types.ts';
 import { renderDefaultBombs } from './default-playfield.ts';
 import type { PlayfieldContext } from './context.ts';
@@ -72,11 +71,7 @@ function renderBombEffects(ctx: PlayfieldContext): void {
     }
     bombs.push({
       channel,
-      kind: resolveBeMusicLaneKind(
-        channel,
-        resolveLR2LaneIndex(channel, ctx.play.chartPlayVariant),
-        ctx.play.chartPlayVariant,
-      ),
+      kind: resolvePlayLaneKind(ctx.play, channel),
       x: lane.x,
       w: lane.w,
       y: lane.bottom,

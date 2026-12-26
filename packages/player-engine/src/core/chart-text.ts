@@ -31,7 +31,10 @@ export function resolveChartTextInput(effect: JudgeCoreEffect): ChartTextInput |
 export class ChartTextController {
   private inputs: ChartTextInput[] = [];
   private readonly stages?: { definition: ChartTextStage; controller: ChartTextController }[];
-  private readonly timeline: ChartTextTimeline;
+  private timeline: ChartTextTimeline;
+  replaceTimeline(timeline: ChartTextTimeline): void {
+    this.timeline = timeline;
+  }
   private readonly freezeSeconds: number;
   constructor(timeline: ChartTextTimeline, freezeSeconds: number = Infinity, stages?: readonly ChartTextStage[]) {
     this.timeline = timeline;

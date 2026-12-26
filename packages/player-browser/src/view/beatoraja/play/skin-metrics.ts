@@ -31,6 +31,17 @@ export function computeAuthoredLaneBottomYPixi(
   return any ? bottom : undefined;
 }
 
+/** How many judge plates the skin has: one past the highest `judge[].index`, `0` without any. */
+export function countJudgePlates(skin: BeatorajaSkin): number {
+  const judges = (skin as { judge?: unknown }).judge;
+  if (!Array.isArray(judges)) return 0;
+  return judges.reduce<number>((plates, judge: unknown) => {
+    if (judge === null || typeof judge !== 'object') return plates;
+    const { index } = judge as { index?: unknown };
+    return Math.max(plates, (typeof index === 'number' ? index : 0) + 1);
+  }, 0);
+}
+
 /**
  * Read the per-side combo-digit metrics needed to compute the judge-word-shift amount.
  * Mirrors upstream's `nowCount.getLength()` formula at `SkinNumber.java:185`:

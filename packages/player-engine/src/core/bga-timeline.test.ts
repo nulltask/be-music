@@ -69,3 +69,10 @@ describe('bga-timeline', () => {
     expect(pickActiveBGAKey(cues, 6)).toBeUndefined();
   });
 });
+
+test('a rounded frame time does not undo an exact BGA transition', () => {
+  const cues = [{ seconds: 2 }, { seconds: 3 }];
+  expect(pickActiveBGACue(cues, 3)).toBe(cues[1]);
+  expect(pickActiveBGACue(cues, 2.999999999999995)).toBe(cues[1]);
+  expect(pickActiveBGACue(cues, 3 - 1e-9)).toBe(cues[0]);
+});

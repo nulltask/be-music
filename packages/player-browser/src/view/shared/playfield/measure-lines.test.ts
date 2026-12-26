@@ -8,7 +8,7 @@ describe('skin measure-line alignment', () => {
     const lines: unknown[] = [];
     const context = {
       play: {
-        chart: { id: 'chart' },
+        resolvedPlayChart: { barLines: [4] },
         playState: { view: { hiSpeed: { locked: false } } },
         laneChannels: ['11', '21'],
         laneX: new Map([
@@ -16,7 +16,6 @@ describe('skin measure-line alignment', () => {
           ['21', { x: 100, w: 40, top: 0, bottom: 200, baseBottom: 400, scrollScale: 0.5 }],
         ]),
       },
-      measureBeatCache: { chartId: 'chart', beats: [4] },
       playfieldSkin: { measureLines: () => undefined },
       skinBinding: { drawsMeasureLines: true, addMeasureLine: (line: unknown) => lines.push(line) },
     } as unknown as PlayfieldContext;
@@ -36,12 +35,11 @@ describe('skin measure-line alignment', () => {
     const positions: number[][] = [];
     const context = {
       play: {
-        chart: { id: 'chart' },
+        resolvedPlayChart: { barLines: [4] },
         playState: { view: { hiSpeed: { locked: false } } },
         laneChannels: ['11'],
         laneX: new Map([['11', { x: 75, w: 54, top: 0, bottom: 725 }]]),
       },
-      measureBeatCache: { chartId: 'chart', beats: [4] },
       playfieldSkin: { measureLines: () => [{ cell: { texture: {} }, x: 75, width: 432, height: 3, yOffset: -3 }] },
       noteLayerPool: {
         acquireSprite() {
@@ -67,5 +65,38 @@ describe('skin measure-line alignment', () => {
     renderMeasureLines(context, window, 100);
     expect(positions).toEqual([[75, 522]]);
     expect(sprites[0]?.height).toBe(3);
+  });
+
+  it('moves to the bar lines of the branch a `#CONDITIONAL` block picks, and back on a seek', () => {
+    const lines: { y: number }[] = [];
+    const play = {
+      resolvedPlayChart: { barLines: [0, 4, 8] },
+      activePlayChart: undefined as { barLines: number[] } | undefined,
+      playState: { view: { hiSpeed: { locked: false } } },
+      laneChannels: ['11'],
+      laneX: new Map([['11', { x: 10, w: 40, top: 0, bottom: 800 }]]),
+    };
+    const context = {
+      play,
+      playfieldSkin: { measureLines: () => undefined },
+      skinBinding: { drawsMeasureLines: true, addMeasureLine: (line: { y: number }) => lines.push(line) },
+    } as unknown as PlayfieldContext;
+    const window = resolveNoteDrawWindow({
+      rules: 'lr2',
+      nowSeconds: 0,
+      currentBeat: 2,
+      laneBeats: 8,
+      overscanBeats: 0,
+    });
+    const draw = (): number[] => {
+      lines.length = 0;
+      renderMeasureLines(context, window, 100);
+      return lines.map((line) => line.y);
+    };
+    expect(draw()).toEqual([600, 200]);
+    play.activePlayChart = { barLines: [0, 4, 6] };
+    expect(draw()).toEqual([600, 400]);
+    play.activePlayChart = undefined;
+    expect(draw()).toEqual([600, 200]);
   });
 });

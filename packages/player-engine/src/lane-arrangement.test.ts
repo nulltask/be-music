@@ -125,6 +125,28 @@ describe('arrangeChartLanes with #CONDITIONAL branches', () => {
     }
   });
 
+  test.each(['lr2:S-RANDOM', 'SCATTER', 'lr2:CONVERGE'] as const)(
+    '%s gives the notes at a block written at a rounded position a lane each',
+    (random1P) => {
+      // The block is written just past two thirds of the measure: the row there is still the branches'.
+      const source = [
+        '#BPM 120',
+        '#CONDITIONAL 2.666667',
+        '#WHEN MISS>=1',
+        ...['11', '12', '18', '19'].map((channel) => `#002${channel}:000001`),
+        '#DEFAULT',
+        ...['11', '12', '13', '14', '15'].map((channel) => `#002${channel}:000001`),
+        '#ENDCONDITIONAL',
+      ].join('\n');
+      for (let seed = 0; seed < 40; seed += 1) {
+        const prepared = prepareBranches(source, '7');
+        arrangeChartLanes(prepared, { selection: { random1P }, randomSeed1P: String(seed), random: noRandom });
+        expect(sharedLanes(prepared, 0, 5)).toEqual([]);
+        expect(sharedLanes(prepared, 1, 5)).toEqual([]);
+      }
+    },
+  );
+
   test('a row one play fills past its lanes is refused, as on a chart without branches', () => {
     // The #DEFAULT long note is held into the other branch, whose notes and the shared ones take all seven lanes.
     const source = BRANCHES.replace('#00213:01', '#00213:01\n#00215:01\n#00219:01');

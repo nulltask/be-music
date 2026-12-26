@@ -12,6 +12,7 @@ import {
   type JudgeCoreEffectSink,
   type JudgeCoreState,
   type JudgeCoreSummary,
+  type WaitingLaneInput,
 } from './judge-core-types.ts';
 
 /**
@@ -277,7 +278,12 @@ export function noteOwesTailMiss(ruleset: RulesetConfig, note: TimedPlayableNote
  * fast / slow — as in the replay simulator, which checks the same at the same points.
  */
 export function isJudgingClosed(state: JudgeCoreState): boolean {
-  return state.config.endOnFailure && state.summary.gauge?.failedMidPlay === true;
+  return !state.judgesWaitingInput && state.config.endOnFailure && state.summary.gauge?.failedMidPlay === true;
+}
+
+/** Leaves `input` waiting for the next `#CONDITIONAL` block (`judgeWaitingInputs`). */
+export function waitForBlock(state: JudgeCoreState, input: WaitingLaneInput): void {
+  state.waitingInputs.push(isJudgingClosed(state) ? { ...input, closed: true } : input);
 }
 
 export function applyResolvedManualJudge(

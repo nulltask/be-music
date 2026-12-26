@@ -17,7 +17,7 @@ import {
   judgmentParticleMultiplier,
 } from './burst-budget.ts';
 import { buttonKeyAlpha, drawButtonKey, drawReticle, sharedShapeBatch } from './draw.ts';
-import { SYN_GLOW_SIZE, SYN_VOID, synGlowTexture } from './style.ts';
+import { SYN_GLOW_SIZE, SYN_LIME, SYN_VOID, synGlowTexture } from './style.ts';
 import {
   audioDrive,
   type BeMusicBomb,
@@ -78,6 +78,7 @@ const LIGHTS: Record<BeMusicLaneKind, LaneLight> = {
   scratch: SCRATCH_LIGHT,
   'wheel-up': SCRATCH_LIGHT,
   'wheel-down': SCRATCH_LIGHT,
+  pedal: { body: 0xb6f03c, glow: SYN_LIME, hue: 0.22 },
 };
 
 /** The colour a lane's beam, rail, key and hold glow burn in: in 9 KEY its button's, as its notes. */

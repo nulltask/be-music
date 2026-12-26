@@ -1,5 +1,12 @@
+import { firesBeforeTempoReversal } from '@be-music/chart-model';
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
-import { isConditionalSoundPlayed, resetConditionalPlay } from './conditional-play.ts';
+import {
+  advanceConditionalPlay,
+  conditionalPlayValues,
+  isConditionalSoundPlayed,
+  nextConditionalSeconds,
+  resetConditionalPlay,
+} from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
@@ -117,17 +124,21 @@ export function applySeek(
   // Up to `from` the sounds still ringing start partway; those from it on fire as the next tick reaches them.
   const soundsFrom = from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
   session.volumeChanges.seek(soundsFrom);
-  const startRingingSounds = (): void =>
+  const resumeBackground = (): void =>
     session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
-      if (!isConditionalSoundPlayed(session.conditional, sound.event.conditional, sound.seconds)) return;
-      audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
+      if (
+        firesBeforeTempoReversal(session.conditional?.reversal?.point, sound.seconds, sound.event.channel) &&
+        isConditionalSoundPlayed(session.conditional, sound.event.conditional, sound.seconds)
+      )
+        audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
     });
   // On a chart with `#CONDITIONAL` blocks they wait for the rebuilt judge to take the blocks' branches.
-  if (session.conditional === undefined) startRingingSounds();
+  if (!session.conditional) resumeBackground();
   // Chain notes queued before the seek are dropped. A replay's rebuild queues its presses' chain notes again, starting
   // the ones already due partway; a live play has no presses before the seek to sound.
   session.chainSounds.clear();
   session.tempoClock.rebase(nowMs, target);
+  if (!session.replay && session.reversalAnchor) session.reversalAnchor.seconds = Infinity;
   session.resetScore();
   resetPlayNotes(session.playbackChart);
   // The rebuilt judge takes the `#CONDITIONAL` blocks again as it passes them.
@@ -135,7 +146,7 @@ export function applySeek(
     if (conditional !== undefined) resetConditionalPlay(conditional, session.playbackChart);
   }
   const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
-  if (session.conditional !== undefined) startRingingSounds();
+  if (session.conditional) resumeBackground();
   session.bmsonBGA?.reset(rebuilt.bmsonBGAInputs);
   session.chartText?.reset(rebuilt.chartTextInputs);
 
@@ -185,6 +196,28 @@ export function applySeek(
   return target;
 }
 
+/**
+ * The chart second a PRACTICE play starts at (`play`) or goes back to (`loop`). The `#CONDITIONAL` blocks ahead of it
+ * can change the tempo there, so they are taken first, with the score the play starts with: the start stays where it is
+ * in the score. The seek there takes the blocks again.
+ */
+export function resolvePracticeStart(session: PlaySession, from: 'play' | 'loop'): number {
+  const { conditional, playbackChart, score, summary } = session;
+  if (conditional?.practiceStart === undefined)
+    return from === 'play' ? session.startAtSeconds : session.practiceLoopStartSeconds;
+  session.resetScore();
+  conditional.isClosed = undefined;
+  resetConditionalPlay(conditional, playbackChart);
+  const { combo, maxCombo } = score.scoreTracker;
+  const values = conditionalPlayValues(conditional, summary, combo, maxCombo);
+  for (let cursor = 0; ;) {
+    const blockSeconds = nextConditionalSeconds(conditional, cursor);
+    const startSeconds = conditional.practiceStart[from];
+    if (blockSeconds === undefined || blockSeconds >= startSeconds) return startSeconds;
+    cursor = advanceConditionalPlay(conditional, playbackChart, cursor, blockSeconds, () => values);
+  }
+}
+
 /** What the play loop knows on a tick when it asks whether a looping PRACTICE play goes back to its start. */
 export interface PracticeLoopTick {
   /** The chart second of the tick. */
@@ -226,6 +259,6 @@ export function restartPractice(
   nowMs: number,
   overshootSeconds = 0,
 ): number | undefined {
-  const loopStart = session.practiceLoopStartSeconds;
+  const loopStart = resolvePracticeStart(session, 'loop');
   return applySeek(session, judge, loopStart + Math.max(0, overshootSeconds), nowMs, loopStart);
 }

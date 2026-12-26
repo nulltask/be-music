@@ -15,12 +15,13 @@ export interface PlugoutLaneSoundState {
   readonly cursor: Map<string, TimedPlayableNote>;
   /** The hidden note that played last on each lane since its last judged press. */
   readonly hidden: Map<string, TimedPlayableNote>;
-  /** How far into `config.invisibleNotes` the hidden notes have played. */
+  /** How far into `config.invisibleNotes` the hidden notes have played, and by which chart second. */
   hiddenIndex: number;
+  hiddenThroughSeconds: number;
 }
 
 export function createPlugoutLaneSoundState(): PlugoutLaneSoundState {
-  return { cursor: new Map(), hidden: new Map(), hiddenIndex: 0 };
+  return { cursor: new Map(), hidden: new Map(), hiddenIndex: 0, hiddenThroughSeconds: Number.NEGATIVE_INFINITY };
 }
 
 /** A press judged `note` on `channel`: the cursor moves to it and a hidden note's sound gives way. */
@@ -54,7 +55,20 @@ export function advancePlugoutHiddenSounds(state: JudgeCoreState, seconds: numbe
   const hidden = state.config.invisibleNotes;
   while (lanes.hiddenIndex < hidden.length && hidden[lanes.hiddenIndex]!.seconds <= seconds) {
     const note = hidden[lanes.hiddenIndex]!;
-    lanes.hidden.set(note.channel, note);
+    // A note of a `#CONDITIONAL` branch the play is not taking does not sound.
+    if (note.conditionalHidden !== true) lanes.hidden.set(note.channel, note);
+    lanes.hiddenIndex += 1;
+  }
+  lanes.hiddenThroughSeconds = Math.max(lanes.hiddenThroughSeconds, seconds);
+}
+
+/** Finds the place in the hidden notes again after a `#CONDITIONAL` branch moved them. */
+export function refreshPlugoutHiddenSounds(state: JudgeCoreState): void {
+  const lanes = state.plugoutLaneSounds;
+  if (lanes === undefined) return;
+  const hidden = state.config.invisibleNotes;
+  lanes.hiddenIndex = 0;
+  while (lanes.hiddenIndex < hidden.length && hidden[lanes.hiddenIndex]!.seconds <= lanes.hiddenThroughSeconds) {
     lanes.hiddenIndex += 1;
   }
 }

@@ -26,6 +26,7 @@ const SOURCE = [
   '#RESULTFIRSTFILE first.wav',
   '#SONGSOUNDMODE EXCLUSIVE',
   '#BGAOVERFLOW 1',
+  '#DISPLAYBPM 150',
   '#TARGETHASH abc',
   '#OPTION CONSTANT, STRICTMINE',
   '#WAV01 a.wav',
@@ -90,8 +91,8 @@ describe('stringifyBMS with KaleidBeat extensions', () => {
     expect(areBMSChartsEquivalent(withoutPreservation('#CNOBJ ZY'), withoutPreservation('#TITLE'))).toBe(false);
   });
 
-  test('writes #4K / #6K back from the kept lines and from the field', () => {
-    for (const mode of [4, 6] as const) {
+  test('writes #4K / #6K / #8K back from the kept lines and from the field', () => {
+    for (const mode of [4, 6, 8] as const) {
       const source = [`#${mode}K`, '#WAV01 a.wav', '#00111:01'].join('\n');
       expect(stringifyBMS(parseBMS(source)).trim().split('\n')).toEqual(source.split('\n'));
       expect(parseBMS(stringifyBMS(withoutPreservation(source))).bms.keyMode).toBe(mode);
@@ -109,4 +110,11 @@ describe('stringifyBMS with KaleidBeat extensions', () => {
     expect(rebuilt.events).toEqual(json.events);
     expect(headers(rebuilt)).toEqual(headers(json));
   });
+});
+
+test('keeps the original bundled chart hash on bmson export', async () => {
+  const { stringifyBmson } = await import('./bmson.ts');
+  const hash = 'ab'.repeat(32);
+  const chart = parseBMS('#TARGETHASH ' + hash + '\n#BPM 120\n#00111:01');
+  expect(JSON.parse(stringifyBmson(chart)).info.target_hash).toBe(hash);
 });

@@ -220,6 +220,19 @@ it('cycles through generic counts in the loaded library once each and drops them
   expect(positions.nextFilter(makeCollection([]), 'KEYS_48', 1)).toBe('ALL');
 });
 
+it('cycles through the key counts BMS charts declare with #4K, #6K and #8K', () => {
+  const positions = new KeyPositions();
+  const rows = ([4, 8, undefined] as const).map((keyMode, i) => {
+    const row = makeChart(String(i), 'pack');
+    if (keyMode !== undefined) row.chart.bms.keyMode = keyMode;
+    return row;
+  });
+  const library = makeCollection(rows);
+  expect(positions.nextFilter(library, 'KEYS_48', 1)).toBe('KEYS_4');
+  expect(positions.nextFilter(library, 'KEYS_4', 1)).toBe('KEYS_8');
+  expect(positions.nextFilter(library, 'KEYS_8', 1)).toBe('ALL');
+});
+
 it('separates sibling folders with identical labels after reordering', () => {
   const positions = new KeyPositions();
   const a = makeCourseFolder('Dan', [makeCourse('A')]);

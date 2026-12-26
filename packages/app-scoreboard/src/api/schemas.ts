@@ -84,6 +84,12 @@ export const courseSubmissionBody = v.object({
             'The stage chart as loaded (`BeMusicJSON`, `#RANDOM` still in); it must hash to the stage’s chart fingerprint. Used to verify the run, never stored.',
           ),
           pms: v.optional(described(v.boolean(), 'Whether the chart is a `.pms` file (a lane-mode input).')),
+          pedal: v.optional(
+            described(
+              v.boolean(),
+              'Whether the chart’s file or folder name marks channel 17 as a foot pedal (a lane-mode input).',
+            ),
+          ),
         }),
       ),
       'The charts of the stages the server rebuilds: every stage the run never reached (their notes count as BP), and every stage of a NONSTOP run (stitched again to verify the play).',

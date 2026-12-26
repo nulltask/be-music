@@ -26,12 +26,14 @@ function drawLanes(
   nowMs = 0,
   channels: string[] = lanesOf(playVariant),
   covers?: { side: '1P' | '2P'; sudden: number; hidden: number; lift: number }[],
+  footPedalChannel?: string,
 ): BeMusicLaneFrame[] {
   let drawn: BeMusicLaneFrame[] = [];
   const ctx = {
     play: {
       laneChannels: channels,
       chartPlayVariant: playVariant,
+      ...(footPedalChannel !== undefined ? { footPedalChannel } : {}),
       laneX: new Map(),
       resolveLaneCovers: () => covers ?? [],
       pressedChannels: new Set(beams.pressed ?? []),
@@ -152,5 +154,45 @@ describe("the shared playfield's key beams", () => {
     }
     expect(lanesOf('14')).toEqual(expect.arrayContaining(['16', '18', '19', '26', '28', '29']));
     expect(lanesOf('9', true)).toEqual(expect.arrayContaining(['22', '23', '24', '25']));
+  });
+});
+
+describe("a foot pedal's lane", () => {
+  // The order the engine binds a nanasi pedal chart's lanes in.
+  const lanesWith = (pedal: string): string[] => ['11', '12', '13', '14', '15', '18', '19', pedal, '16'];
+
+  test.each([
+    ['26', '14'],
+    ['17', '7'],
+  ] as const)('closes a 7 KEY side with the pedal on %s', (pedal, playVariant) => {
+    const lanes = drawLanes(playVariant, { pressed: [pedal] }, 0, lanesWith(pedal), undefined, pedal);
+    const byX = [...lanes].sort((a, b) => a.x - b.x);
+    expect(byX.map((lane) => lane.channel)).toEqual(['16', '11', '12', '13', '14', '15', '18', '19', pedal]);
+    expect(byX.at(-1)).toMatchObject({ kind: 'pedal', beam: 1 });
+    expect(byX.at(-1)!.x).toBeCloseTo(byX.at(-2)!.x + byX.at(-2)!.w);
+    expect(byX.slice(1, 8).map((lane) => lane.kind)).toEqual([
+      'white',
+      'black',
+      'white',
+      'black',
+      'white',
+      'black',
+      'white',
+    ]);
+  });
+
+  test("rises with the 1P side's LIFT", () => {
+    const lanes = drawLanes(
+      '14',
+      {},
+      0,
+      lanesWith('26'),
+      [
+        { side: '1P', sudden: 0, hidden: 0, lift: 0.25 },
+        { side: '2P', sudden: 0, hidden: 0, lift: 0.5 },
+      ],
+      '26',
+    );
+    expect(new Set(lanes.map((lane) => lane.bottom)).size).toBe(1);
   });
 });

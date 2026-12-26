@@ -16,6 +16,7 @@ import {
   formatTargetDiff,
   resolveGameplayLaneGeometry,
   resolveGameplayLayout,
+  resolveLanePlayVariant,
   resolvePlaySideBGARect,
   resolveCabinetLayout,
   resolveScorePace,
@@ -42,6 +43,7 @@ import type { PlayFrame, PlayfieldBGATarget, PlayfieldStage } from '../types.ts'
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../stage/design.ts';
 import { BGA } from '../shared/play-constants.ts';
 import { resolveKeyBeamAlpha } from '../shared/playfield/key-beam.ts';
+import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 
 /** One side's recent judgement state for skinless chrome renderers (the Be-Music Skin type). */
 export type SkinlessGameplayJudgeState = BeMusicJudgmentState;
@@ -100,6 +102,7 @@ export interface LaneGeometryContext {
         twoPlayer: boolean;
         playSide: PlaySide | undefined;
         playVariant: unknown;
+        footPedalChannel: string | undefined;
         layoutMode: unknown;
         stage: BeMusicStage | undefined;
         geometry: ReturnType<typeof resolveGameplayLaneGeometry>;
@@ -156,6 +159,7 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
     cached.laneChannels === ctx.play.laneChannels &&
     cached.laneCount === ctx.play.laneChannels.length &&
     cached.playVariant === ctx.play.chartPlayVariant &&
+    cached.footPedalChannel === ctx.play.footPedalChannel &&
     cached.layoutMode === ctx.layoutMode &&
     cached.twoPlayer === (ctx.play.secondPlayer !== undefined) &&
     cached.playSide === ctx.play.playSide &&
@@ -171,6 +175,7 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
     stage,
     ctx.play.secondPlayer !== undefined,
     ctx.play.playSide,
+    ctx.play.footPedalChannel,
   );
   ctx.laneGeometryCache = {
     laneChannels: ctx.play.laneChannels,
@@ -178,6 +183,7 @@ export function resolveLaneGeometry(ctx: LaneGeometryContext): ReturnType<typeof
     twoPlayer: ctx.play.secondPlayer !== undefined,
     playSide: ctx.play.playSide,
     playVariant: ctx.play.chartPlayVariant,
+    footPedalChannel: ctx.play.footPedalChannel,
     layoutMode: ctx.layoutMode,
     stage,
     geometry,
@@ -190,8 +196,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
   const play = ctx.play.playState;
   const seconds = ctx.play.currentSeconds();
   const chartLengthSeconds = ctx.play.resolveChartDurationSeconds();
-  const usesPlayer2 =
-    ctx.play.chartPlayVariant !== '9' && ctx.play.laneChannels.some((channel) => channel.startsWith('2'));
+  const usesPlayer2 = ctx.play.laneChannels.some((channel) => resolvePlayLaneSide(ctx.play, channel) === '2P');
   const judgeSides: SkinlessGameplayJudgeState[] = [];
   // A chart's HIDJUDGE (#931) hides the judgment display as LR2's SILENT does.
   const hidesJudge =
@@ -275,7 +280,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     clearThreshold: ctx.play.gaugeState.clearThreshold,
     laneCount: ctx.play.laneChannels.length,
     laneChannels: ctx.play.laneChannels,
-    playVariant: ctx.play.chartPlayVariant,
+    playVariant: resolveLanePlayVariant(ctx.play.chartPlayVariant, ctx.play.footPedalChannel),
     lastJudge: seconds <= ctx.play.lastJudgeUntil && !hidesJudge ? ctx.play.lastJudge : undefined,
     judgeSides,
     rank: total <= 0 ? undefined : resolve____RankLabel(ctx.play.score.exScore, total),
@@ -427,6 +432,7 @@ export interface BeMusicLayoutContext extends LaneGeometryContext {
         layoutMode: GameplayLayoutMode;
         channels: readonly string[];
         variant: ChartPlayVariant | undefined;
+        footPedalChannel: string | undefined;
         stage: BeMusicStage;
         layout: BeMusicGameplayLayout;
       }
@@ -532,6 +538,7 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
     cached.channels === ctx.play.laneChannels &&
     cached.layoutMode === ctx.layoutMode &&
     cached.variant === ctx.play.chartPlayVariant &&
+    cached.footPedalChannel === ctx.play.footPedalChannel &&
     cached.twoPlayer === (ctx.play.secondPlayer !== undefined) &&
     cached.playSide === ctx.play.playSide &&
     cached.stage === stage
@@ -542,6 +549,7 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
     {
       laneChannels: ctx.play.laneChannels,
       playVariant: ctx.play.chartPlayVariant,
+      ...(ctx.play.footPedalChannel !== undefined ? { footPedalChannel: ctx.play.footPedalChannel } : {}),
       layoutMode: ctx.layoutMode,
       twoPlayer: ctx.play.secondPlayer !== undefined,
       ...(ctx.play.playSide !== undefined ? { playSide: ctx.play.playSide } : {}),
@@ -554,6 +562,7 @@ export function resolveBeMusicLayout(ctx: BeMusicLayoutContext): BeMusicGameplay
     layoutMode: ctx.layoutMode,
     channels: ctx.play.laneChannels,
     variant: ctx.play.chartPlayVariant,
+    footPedalChannel: ctx.play.footPedalChannel,
     stage,
     layout,
   };

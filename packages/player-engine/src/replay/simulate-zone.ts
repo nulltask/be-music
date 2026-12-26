@@ -55,18 +55,18 @@ interface SimZoneLane<N> {
 export function buildSimZones<N extends SimZoneNote<N>, L extends SimZoneLane<N>>(
   notes: readonly ReplayNote[],
   laneFor: (channel: string) => L | undefined,
-  createNote: (lane: L, timeUs: number) => N,
+  createNote: (lane: L, timeUs: number, recorded: ReplayNote) => N,
 ): void {
   const recorded = notes.filter((note) => note.zone === true && note.type === 'freezone');
   if (recorded.length === 0) return;
   const lanes = new Map<string, L>();
   for (const zoneNote of recorded.sort((left, right) => left.timeUs - right.timeUs)) {
     const channel = judgedZoneLane(zoneNote.channel);
-    const endUs = zoneNote.endTimeUs;
+    const endUs = zoneNote.playedEndTimeUs ?? zoneNote.endTimeUs;
     const lane = channel === undefined ? undefined : laneFor(channel);
     if (channel === undefined || lane === undefined || endUs === undefined || !(endUs > zoneNote.timeUs)) continue;
     lanes.set(channel, lane);
-    const note = createNote(lane, endUs);
+    const note = createNote(lane, endUs, zoneNote);
     // A tap's miss deadline at the zone's end is the last microsecond it could be pressed.
     const closeUs = note.missDeadlineUs;
     note.missDeadlineUs = endUs;
@@ -80,7 +80,7 @@ export function buildSimZones<N extends SimZoneNote<N>, L extends SimZoneLane<N>
     const timeUs = recordedInner.timeUs;
     const zone = lane?.zones?.find((entry) => entry.startUs <= timeUs && timeUs <= entry.endUs);
     if (lane === undefined || zone === undefined) continue;
-    const inner = createNote(lane, timeUs);
+    const inner = createNote(lane, timeUs, recordedInner);
     inner.innerOf = zone;
     zone.inner.push(inner);
     zone.pending.push(inner.missDeadlineUs);

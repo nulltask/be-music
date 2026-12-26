@@ -1709,6 +1709,16 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.isReplayNotePlayed(benchConditionalNote, benchConditionalBlocks);
     },
   });
+  define('player-engine.replay.resolveReplayNotesEndUs', {
+    run: () => {
+      replayAPI.resolveReplayNotesEndUs(BENCH_VERIFIED_REPLAY.chart);
+    },
+  });
+  define('player-engine.replay.resolveReplayArrangedNotes', {
+    run: () => {
+      replayAPI.resolveReplayArrangedNotes({ notes: [] });
+    },
+  });
   define('player-engine.replay.isReplayDefaultNote', {
     run: () => {
       replayAPI.isReplayDefaultNote(benchConditionalNote, benchConditionalBlocks);
@@ -2339,6 +2349,11 @@ function registerDisplayCases(define: DefineBenchmarkCase): void {
       mapper.hasBidirectionalScrollWithinLookahead(2);
     },
   });
+  define('player-engine.display.resolveConditionalBranches', {
+    run: () => {
+      displayAPI.resolveConditionalBranches(BENCH_CONDITIONAL_BLOCKS, [undefined, 0]);
+    },
+  });
   define('player-engine.display.pickActiveBGACue', {
     run: () => {
       displayAPI.pickActiveBGACue(BENCH_BGA_CUES, 37.3);
@@ -2446,6 +2461,10 @@ const BENCH_SPEED_TIMELINE = [
   { beat: 0, speed: 1 },
   { beat: 12, speed: 2 },
 ];
+const BENCH_CONDITIONAL_BLOCKS = Array.from({ length: 16 }, (_, measure) => ({
+  measure,
+  branches: [{ when: 'COMBO>=10' }, { default: true as const }],
+}));
 const BENCH_BGA_CUES = Array.from({ length: 512 }, (_, index) => ({ seconds: index * 0.125, key: `${index}` }));
 
 const BENCH_REPLAY: BeMusicReplay = {

@@ -10,6 +10,7 @@ describe('select LN mode facts', () => {
     for (const format of ['bms', 'bmson'] as const) {
       for (const mode of [1, 2, 3]) {
         const chart = createEmptyJSON(format);
+        chart.bms.displayBPM = '150';
         if (format === 'bms') chart.bms.lnMode = mode;
         else chart.bmson.info.lnType = mode;
         const entry: LibraryChart = {
@@ -24,6 +25,8 @@ describe('select LN mode facts', () => {
           totalNotes: 0,
           chart,
         };
+        expect(selectChartFacts(entry).mainBPM).toBe(150);
+        expect(selectChartFacts(entry).bpmRange).toEqual({ min: 150, max: 150 });
         expect(selectChartFacts(entry).lnMode).toBe(mode);
       }
     }

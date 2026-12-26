@@ -104,6 +104,7 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   const conditionalBranches = conditionalBlocks.map((block) =>
     block.branches.map((branch) => ({
       ...branch,
+      timing: readBmsonTimingEvents(branch.fields, resolution),
       sound: normalizeBmsonSoundChannels(branch.fields.sound_channels),
       key: normalizeBmsonKeyChannels(branch.fields.key_channels),
       mine: normalizeBmsonMineChannels(branch.fields.mine_channels),
@@ -125,7 +126,8 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     ],
     json.bmson.info.modeHint,
   );
-  const timing = collectBmsonTimingEvents(document, resolution);
+  const timing = readBmsonTimingEvents(document, resolution);
+  const timingValues = collectBmsonTimingValues([timing, ...branchList.map((branch) => branch.timing)]);
   // BPM / STOP get one key per distinct value (a gimmick chart with thousands of changes usually repeats a handful of
   // values) and every sound / key / mine channel its own WAV slot. A resource that still needs more than the 1,295
   // base-36 keys moves the chart to base-62 keys rather than letting a key wrap round onto an earlier value.
@@ -147,9 +149,9 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
     .reduce((sum, counts) => sum.map((value, index) => value + counts[index]!));
   const keyBase = resolveBmsonKeyBase([
     wavSlotCount,
-    countDistinctValues(timing.bpmValues),
-    countDistinctValues(timing.stopUnits),
-    countDistinctValues(timing.scrollRates),
+    countDistinctValues(timingValues.bpmValues),
+    countDistinctValues(timingValues.stopUnits),
+    countDistinctValues(timingValues.scrollRates),
     ...extensionValueCounts,
   ]);
   if (keyBase === 62) {
@@ -177,7 +179,11 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   pushBmsonExtensionNotes(context, keyChannels, bmsPlayableChannelToInvisibleChannel, false);
   pushBmsonExtensionNotes(context, mineChannels, bmsPlayableChannelToLandmineChannel, true);
 
-  pushBmsonTimingEvents(json, timing, keyBase, positionResolver);
+  json.preservation.bmson.bpmEvents = timing.bpmEvents;
+  json.preservation.bmson.stopEvents = timing.stopEvents;
+  if (timing.scrollEvents.length > 0) json.preservation.bmson.scrollEvents = timing.scrollEvents;
+  const pushTiming = registerBmsonTimingValues(json, timingValues, keyBase, positionResolver);
+  pushTiming(timing);
 
   // KaleidBeat's fields for its BMS channels (`text_events`, `potion_notes`, `dummy_notes`, ...).
   pushBmsonExtensionEvents(json, document, {
@@ -190,7 +196,7 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
   context.nextWAVIndex += countBmsonFreeZoneSounds(document);
 
   if (conditionalBlocks.length > 0) {
-    collectBmsonConditionalBranches(context, conditionalBlocks, conditionalBranches);
+    collectBmsonConditionalBranches(context, conditionalBlocks, conditionalBranches, pushTiming);
   }
 
   json.events = sortAndNormalizeEvents(json.events, keyBase, true);
@@ -267,124 +273,82 @@ function applyBmsonInfoMetadata(json: BeMusicJSON): void {
   if (json.bmson.info.titleImage) json.metadata.titleImage = json.bmson.info.titleImage;
 }
 
-/** The BPM, STOP and scroll events of a document, collapsed per pulse where the last one in the list wins. */
-interface BmsonTimingEvents {
-  readonly bpmEvents: ReturnType<typeof normalizeBmsonBPMEvents>;
-  readonly bpmByPulse: Map<number, number>;
-  readonly bpmFieldsByPulse: Map<number, ReturnType<typeof readBmsonExtraFields>>;
-  readonly bpmValues: number[];
-  readonly stopEvents: ReturnType<typeof normalizeBmsonStopEvents>;
-  readonly stopUnits: number[];
-  readonly scrollEvents: ReturnType<typeof normalizeBmsonScrollEvents>;
-  readonly scrollRateByPulse: Map<number, number>;
-  readonly scrollFieldsByPulse: Map<number, ReturnType<typeof readBmsonExtraFields>>;
-  readonly scrollRates: number[];
+/** Collapses duplicate pulses within one branch only. A later BPM or scroll wins, while STOP durations add. */
+function lastAtPulse<T extends { y: number }>(events: readonly T[]): T[] {
+  const byPulse = new Map<number, T>();
+  for (const event of events) {
+    byPulse.delete(event.y);
+    byPulse.set(event.y, event);
+  }
+  return [...byPulse.values()];
 }
 
-/** Read the document's BPM, STOP and scroll events and the values their resource keys stand for. */
-function collectBmsonTimingEvents(document: BmsonDocument, resolution: number): BmsonTimingEvents {
-  const bpmEvents = normalizeBmsonBPMEvents(document.bpm_events);
-  const stopEvents = normalizeBmsonStopEvents(document.stop_events);
-  // Spec: `stop_events.duration` is measured in **pulses** at the chart's `resolution`. The downstream timing resolver
-  // reads `resources.stop[key]` through the BMS-style `(value / 192) × (240/bpm)` formula, which expects the value in
-  // "1/192-of-a-measure" units (1 measure = 4 beats = 192 BMS-spec STOP units, so 1 beat = 48 BMS units). To keep the
-  // BMS / bmson paths sharing one formula, convert bmson pulses into the equivalent 1/192-measure units at parse time:
-  //
-  // bms_units = pulses × 48 / resolution
-  //
-  // Default `resolution = 240` → 1 beat (`duration = 240`) becomes `48` BMS units, which the formula evaluates to
-  // `(48 / 192) × (240/bpm) = 60/bpm` seconds — exactly one beat. Without this conversion bmson stops were ~5× longer
-  // than authored at the default resolution.
-  const stopUnits = stopEvents.map((stopEvent) => (stopEvent.duration * 48) / resolution);
-  // Of several BPM changes on one pulse the last one in the list wins (jbms-parser sets the timeline's BPM event by
-  // event). Collapse them here, since `08` events on one position are ordered by key, and keys go by value.
-  const bpmByPulse = new Map<number, number>();
-  for (const bpmEvent of bpmEvents) {
-    bpmByPulse.delete(bpmEvent.y);
-    bpmByPulse.set(bpmEvent.y, bpmEvent.bpm);
-  }
-  const bpmFieldsByPulse = new Map(bpmEvents.map((event) => [event.y, readBmsonExtraFields(event, 'bpm', true)]));
-  const bpmValues = [...bpmByPulse.values()];
-  // beatoraja extension: `scroll_events` set the lane's scroll rate from `y` on, as BMS `#SCROLLxx` on channel `SC`,
-  // and the rate holds until the next event, as in BMS. jbms-parser sets the rate on the timeline at `y`, so of several
-  // events on one pulse the last one in the list wins; collapse them here, since `SC` events on one position are
-  // ordered by key, not by the list.
-  const scrollEvents = normalizeBmsonScrollEvents(document.scroll_events);
-  const scrollRateByPulse = new Map<number, number>();
-  for (const scrollEvent of scrollEvents) {
-    scrollRateByPulse.delete(scrollEvent.y);
-    scrollRateByPulse.set(scrollEvent.y, scrollEvent.rate);
-  }
-  const scrollFieldsByPulse = new Map(
-    scrollEvents.map((event) => [event.y, readBmsonExtraFields(event, 'scroll', true)]),
-  );
-  const scrollRates = [...scrollRateByPulse.values()];
+/** The BPM, STOP and scroll events of a document or of one `conditional_blocks` branch. */
+type BmsonTimingEvents = ReturnType<typeof readBmsonTimingEvents>;
+
+/** Read the BPM, STOP and scroll events of a document or a branch and the values their resource keys stand for. */
+function readBmsonTimingEvents(
+  fields: { bpm_events?: unknown; stop_events?: unknown; scroll_events?: unknown },
+  resolution: number,
+) {
+  const bpmEvents = normalizeBmsonBPMEvents(fields.bpm_events);
+  const stopEvents = normalizeBmsonStopEvents(fields.stop_events);
+  const scrollEvents = normalizeBmsonScrollEvents(fields.scroll_events);
   return {
     bpmEvents,
-    bpmByPulse,
-    bpmFieldsByPulse,
-    bpmValues,
     stopEvents,
-    stopUnits,
     scrollEvents,
-    scrollRateByPulse,
-    scrollFieldsByPulse,
-    scrollRates,
+    // jbms-parser sets the timeline's BPM and scroll rate event by event, so of several on one pulse the last one in
+    // the list wins. Collapse them here, since events on one position are ordered by key, and keys go by value.
+    bpms: lastAtPulse(bpmEvents),
+    scrolls: lastAtPulse(scrollEvents),
+    // BMS STOP uses 48 units per beat. bmson measures the same duration in resolution pulses per beat.
+    stops: stopEvents.map((source) => ({ source, units: (source.duration * 48) / resolution })),
   };
 }
 
-/** Register the BPM, STOP and scroll values as resources and push their `08`, `09` and `SC` events. */
-function pushBmsonTimingEvents(
+/** The values the BPM, STOP and scroll resource keys stand for, across the document and every branch, in that order. */
+function collectBmsonTimingValues(groups: readonly BmsonTimingEvents[]) {
+  return {
+    bpmValues: groups.flatMap((group) => group.bpms.map((event) => event.bpm)),
+    stopUnits: groups.flatMap((group) => group.stops.map((event) => event.units)),
+    scrollRates: groups.flatMap((group) => group.scrolls.map((event) => event.rate)),
+  };
+}
+
+/**
+ * Register the BPM, STOP and scroll values as resources, once across the document and all branches. The returned step
+ * pushes one group's `08`, `09` and `SC` events; each call takes the next keys, so call it in the order of the values.
+ */
+function registerBmsonTimingValues(
   json: BeMusicJSON,
-  timing: BmsonTimingEvents,
+  values: ReturnType<typeof collectBmsonTimingValues>,
   keyBase: 36 | 62,
   positionResolver: BmsonPositionResolver,
-): void {
-  const { bpmByPulse, bpmFieldsByPulse, stopEvents, scrollEvents, scrollRateByPulse, scrollFieldsByPulse } = timing;
-  json.preservation.bmson.bpmEvents = timing.bpmEvents;
-  const bpmKeys = createBmsonValueKeyTable(timing.bpmValues, keyBase);
+): (group: BmsonTimingEvents) => void {
+  const bpmKeys = createBmsonValueKeyTable(values.bpmValues, keyBase);
+  const stopKeys = createBmsonValueKeyTable(values.stopUnits, keyBase);
+  const scrollKeys = createBmsonValueKeyTable(values.scrollRates, keyBase);
   Object.assign(json.resources.bpm, bpmKeys.table);
-  [...bpmByPulse.keys()].forEach((y, index) => {
-    const { measure, position } = positionResolver(y);
-    json.events.push({
-      measure,
-      position,
-      channel: '08',
-      value: bpmKeys.keys[index]!,
-      ...(bpmFieldsByPulse.get(y)?.extraFields ? { bmson: { ...bpmFieldsByPulse.get(y) } } : {}),
-    });
-  });
-
-  // STOPs on one pulse add up (bmson spec), so their order on the pulse does not matter.
-  json.preservation.bmson.stopEvents = stopEvents;
-  const stopKeys = createBmsonValueKeyTable(timing.stopUnits, keyBase);
   Object.assign(json.resources.stop, stopKeys.table);
-  stopEvents.forEach((stopEvent, index) => {
-    const { measure, position } = positionResolver(stopEvent.y);
-    json.events.push({
-      measure,
-      position,
-      channel: '09',
-      value: stopKeys.keys[index]!,
-      ...(stopEvent.extraFields ? { bmson: { ...readBmsonExtraFields(stopEvent, 'stop', true) } } : {}),
-    });
-  });
-
-  if (scrollEvents.length > 0) {
-    json.preservation.bmson.scrollEvents = scrollEvents;
-  }
-  const scrollKeys = createBmsonValueKeyTable(timing.scrollRates, keyBase);
   Object.assign(json.bms.scroll, scrollKeys.table);
-  [...scrollRateByPulse.keys()].forEach((y, index) => {
-    const { measure, position } = positionResolver(y);
+  let nextBPM = 0;
+  let nextStop = 0;
+  let nextScroll = 0;
+  const add = (event: { y: number }, channel: string, value: string, kind: 'bpm' | 'stop' | 'scroll'): void => {
+    const fields = readBmsonExtraFields(event, kind, true);
     json.events.push({
-      measure,
-      position,
-      channel: 'SC',
-      value: scrollKeys.keys[index]!,
-      ...(scrollFieldsByPulse.get(y)?.extraFields ? { bmson: { ...scrollFieldsByPulse.get(y) } } : {}),
+      ...positionResolver(event.y),
+      channel,
+      value,
+      ...(fields.extraFields ? { bmson: fields } : {}),
     });
-  });
+  };
+  return (group) => {
+    for (const event of group.bpms) add(event, '08', bpmKeys.keys[nextBPM++]!, 'bpm');
+    for (const event of group.stops) add(event.source, '09', stopKeys.keys[nextStop++]!, 'stop');
+    for (const event of group.scrolls) add(event, 'SC', scrollKeys.keys[nextScroll++]!, 'scroll');
+  };
 }
 
 type BmsonPositionResolver = ReturnType<typeof createBmsonPositionResolver>;
@@ -511,8 +475,9 @@ function pushBmsonExtensionNotes(
   }
 }
 
-/** A `conditional_blocks` branch with its sound, hidden-note and mine channels normalized. */
+/** A `conditional_blocks` branch with its timing events and its sound, hidden-note and mine channels normalized. */
 type BmsonConditionalBranchChannels = BmsonConditionalBranchSource & {
+  readonly timing: BmsonTimingEvents;
   readonly sound: BmsonSoundChannelEntry[];
   readonly key: BmsonMineChannelEntry[];
   readonly mine: BmsonMineChannelEntry[];
@@ -523,6 +488,7 @@ function collectBmsonConditionalBranches(
   context: BmsonChannelContext,
   conditionalBlocks: BmsonConditionalBlockSource[],
   conditionalBranches: BmsonConditionalBranchChannels[][],
+  pushTiming: (group: BmsonTimingEvents) => void,
 ): void {
   const { json, laneMap, positionResolver, keyBase, resolution } = context;
   const conditional: BmsonConditionalBranches = {
@@ -539,6 +505,7 @@ function collectBmsonConditionalBranches(
   conditionalBranches.forEach((branches, block) =>
     branches.forEach((branch, index) =>
       collectBmsonConditionalBranch(json, { block, branch: index }, branch.default === true, () => {
+        pushTiming(branch.timing);
         const firstWAVIndex = context.nextWAVIndex;
         for (const soundChannel of branch.sound) {
           pushBmsonSoundChannel(context, soundChannel, encodeBmsonKey(context.nextWAVIndex, keyBase)!);
