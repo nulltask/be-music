@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vite-plus/test';
-import { Texture } from 'pixi.js';
+import { Cache, Texture } from 'pixi.js';
 import { loadTextureFromBytes } from '../../media/textures.ts';
+import type { BeatorajaBitmapFont, BeatorajaFallbackBitmapFont } from './bitmap-font.ts';
 import { loadBeatorajaFonts } from './fonts.ts';
 
 const { constructFont } = vi.hoisted(() => ({ constructFont: vi.fn() }));
@@ -47,5 +48,40 @@ char id=66 x=0 y=0 width=8 height=8 xoffset=0 yoffset=0 xadvance=8 page=1 chnl=1
   expect(loadTextureFromBytes).toHaveBeenNthCalledWith(2, 'skin/font/font_01.png', png);
   expect(constructFont).toHaveBeenCalledWith(expect.objectContaining({ textures: [first, second] }));
   expect(cache.kind(0)).toBe('bitmap');
+  cache.dispose();
+});
+
+const FNT = `info face="Test" size=16
+common lineHeight=16 base=12 scaleW=16 scaleH=16 pages=1 packed=0
+page id=0 file="page.png"
+char id=65 x=0 y=0 width=8 height=8 xoffset=0 yoffset=0 xadvance=8 page=0 chnl=15`;
+
+it('loads the pages of a fallback only when a letter on them is needed', async () => {
+  const page = new Texture();
+  vi.mocked(loadTextureFromBytes).mockResolvedValue(page);
+  const fnt = new TextEncoder().encode(FNT);
+  const fallback = [
+    { path: 'other/other.fnt', type: 1 as const },
+    { path: 'missing.fnt', type: 0 as const },
+  ];
+  const cache = await loadBeatorajaFonts({
+    entryPath: 'skin/play.json',
+    fonts: [{ id: 0, path: 'font/font.fnt', type: 1, fallback }],
+    files: new Map([
+      ['skin/font/font.fnt', fnt],
+      ['skin/font/page.png', new Uint8Array([1])],
+      ['skin/other/other.fnt', fnt],
+      ['skin/other/page.png', new Uint8Array([2])],
+    ]),
+  });
+  expect(loadTextureFromBytes).toHaveBeenCalledTimes(1);
+  expect(cache.kind(0)).toBe('bitmap');
+  const font = Cache.get<BeatorajaBitmapFont>(`${cache.family(0)}-bitmap`);
+  expect(font.type).toBe(1);
+  const { fallbacks } = font as unknown as { fallbacks: readonly BeatorajaFallbackBitmapFont[] };
+  expect(fallbacks).toMatchObject([{ type: 1, data: { chars: { A: { id: 65 } } } }]);
+  await expect(fallbacks[0]!.loadPage(0)).resolves.toBe(page);
+  expect(loadTextureFromBytes).toHaveBeenLastCalledWith('skin/other/page.png', new Uint8Array([2]));
+  await expect(fallbacks[0]!.loadPage(5)).resolves.toBeUndefined();
   cache.dispose();
 });
