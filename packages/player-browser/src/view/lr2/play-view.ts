@@ -34,7 +34,7 @@ import {
   type LR2PlayFrame,
 } from '@be-music/skin-lr2/state';
 import { gaugePickType, type GaugeType } from '@be-music/player-engine/ruleset';
-import type { CourseView, PlayOptions, PlaySide } from '@be-music/player-scene-model';
+import type { CourseView, PlaySide } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import { Container, type Application, type Texture } from 'pixi.js';
 import { loadAssetBytes, resolveChartImageAsset } from '../../collection/collection.ts';
@@ -197,7 +197,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** What stays the same for the play: the LR2 state's setup. */
   private lr2Setup: LR2PlaySetup | undefined;
   /** The frame's facts the setup was made of; it is made again when one changes. */
-  private setupSource: Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName'> | undefined;
+  private setupSource: Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName' | 'volumes'> | undefined;
   /** Whether the chart has loaded (LR2 op 81; op 80 before): off from the scene start until READY. */
   private loaded = true;
   /** The stage a stitched NONSTOP play shows. */
@@ -656,15 +656,16 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.refreshState();
   }
 
-  /** Makes the setup again when the frame's options, facts on the chart or player are other ones. */
+  /** Makes the setup again when the frame's options, facts on the chart, player or volumes are other ones. */
   private refreshSetup(frame: PlayFrame): void {
-    const { playOptions, chartFacts, playerName } = frame;
+    const { playOptions, chartFacts, playerName, volumes } = frame;
     const source = this.setupSource;
     if (
       source !== undefined &&
       source.chartFacts === chartFacts &&
       source.playerName === playerName &&
-      hasSameValues(source.playOptions, playOptions)
+      hasSameValues(source.playOptions, playOptions) &&
+      hasSameValues(source.volumes ?? {}, volumes ?? {})
     ) {
       return;
     }
@@ -672,6 +673,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       playOptions,
       ...(chartFacts !== undefined ? { chartFacts } : {}),
       ...(playerName !== undefined ? { playerName } : {}),
+      ...(volumes !== undefined ? { volumes: { ...volumes } } : {}),
     };
     this.lr2Setup = this.createSetup(this.setupSource);
   }
@@ -685,6 +687,8 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       ...(source?.chartFacts !== undefined ? lr2ChartFactsOf(source.chartFacts) : {}),
       ...(bpmRange !== undefined ? { bpmRange: { min: bpmRange.minBPM, max: bpmRange.maxBPM } } : {}),
       ...(source?.playerName !== undefined ? { playerName: source.playerName } : {}),
+      // A play whose host says nothing of the whole mix's volume plays it in full.
+      ...(source?.volumes !== undefined ? { volumes: { ...source.volumes, master: source.volumes.master ?? 1 } } : {}),
       ...(total > 0 ? { gaugeTotal: total } : {}),
       ...(play.chart !== undefined ? { chart: play.chart } : {}),
       lanes: {
@@ -1015,9 +1019,9 @@ function timerPlayerOf(
 }
 
 /** Whether two option sets hold the same values: a running play hands its options over anew every frame. */
-function hasSameValues(left: PlayOptions, right: PlayOptions): boolean {
+function hasSameValues<T extends object>(left: T, right: T): boolean {
   if (left === right) return true;
-  const keys = Object.keys(right) as (keyof PlayOptions)[];
+  const keys = Object.keys(right) as (keyof T)[];
   return keys.length === Object.keys(left).length && keys.every((key) => left[key] === right[key]);
 }
 

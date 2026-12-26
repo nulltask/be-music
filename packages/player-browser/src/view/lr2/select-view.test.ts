@@ -105,7 +105,7 @@ describe('LR2SelectView buttons', () => {
     ]);
   });
 
-  it('toggles a panel, steps the sort and the hi-speed, and sets the difficulty filter', () => {
+  it('toggles a panel, steps the sort and the hi-speed, sets the difficulty filter and opens the key config', () => {
     const { view, intents } = createView();
     view.dispatchButtonClick({ type: 1 }, 1);
     view.dispatchButtonClick({ type: 12 }, -1);
@@ -117,6 +117,7 @@ describe('LR2SelectView buttons', () => {
       { type: 'play-option', key: 'sort', step: 1 },
       { type: 'play-option', key: 'hiSpeed', step: -1 },
       { type: 'set-play-option', key: 'difficultyFilter', value: 'HYPER' },
+      { type: 'key-config' },
     ]);
   });
 
@@ -244,6 +245,17 @@ describe('LR2SelectView sliders', () => {
     expect(view.beginSliderDrag(305, 210)).toBe(false);
     expect(view.beginSliderDrag(400, 210)).toBe(false);
     expect(intents).toEqual([{ type: 'set-play-option', key: 'hiSpeed', value: 5 }]);
+  });
+
+  it('sets a volume the host keeps, and not again at the value it has', () => {
+    const volumes = { master: 1, key: 0.5, bgm: 1 };
+    const { view, intents } = createSkinView<SliderView>([...slider(17, 100), ...slider(18, 200)], { volumes });
+    expect(view.beginSliderDrag(105, 210)).toBe(true);
+    expect(view.beginSliderDrag(205, 210)).toBe(true);
+    expect(intents).toEqual([{ type: 'set-volume', channel: 'master', value: 0.5 }]);
+    const without = createSkinView<SliderView>(slider(17, 100), {});
+    without.view.beginSliderDrag(105, 210);
+    expect(without.intents).toEqual([]);
   });
 
   it('leaves the sliders alone while a text file shows or the search word is typed', () => {

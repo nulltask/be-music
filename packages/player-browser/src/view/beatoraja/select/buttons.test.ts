@@ -11,6 +11,7 @@ function press(act: number, step: 1 | -1 = 1, entries: readonly LibraryEntry[] =
     cursor: 0,
     playOptions: DEFAULT_PLAY_OPTIONS,
     browse: { list: LIST },
+    replayAutoSave: ['never', 'always', 'never'],
   });
 }
 
@@ -36,8 +37,9 @@ describe('resolveBeatorajaSelectButton', () => {
 
   it('plays the replays and steps the rules they are saved by', () => {
     expect([19, 316, 318].map((act) => press(act))).toEqual([0, 1, 3].map((slot) => [{ type: 'replay', slot }]));
-    expect(press(321)).toEqual([{ type: 'replay-auto-save', slot: 0, step: 1 }]);
-    expect(press(324, -1)).toEqual([{ type: 'replay-auto-save', slot: 3, step: -1 }]);
+    expect(press(321)).toEqual([{ type: 'replay-auto-save', slot: 0, rule: 'score-update' }]);
+    expect(press(322, -1)).toEqual([{ type: 'replay-auto-save', slot: 1, rule: 'any-update' }]);
+    expect(press(324)).toEqual([]);
   });
 
   it('steps the options a button of its own has', () => {

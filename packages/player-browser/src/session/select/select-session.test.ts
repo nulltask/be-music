@@ -253,7 +253,7 @@ describe('SelectSession settings', () => {
     expect(cues()).toEqual([]);
     expect(volumes.set).toHaveBeenCalledWith('key', 0.5);
     expect(keyConfig).toHaveBeenCalledOnce();
-    intent({ type: 'replay-auto-save', slot: 2, step: 1 });
+    intent({ type: 'replay-auto-save', slot: 2, rule: 'score-update' });
     expect(cues()).toEqual(['optionChange']);
     expect(replayAutoSave.set).toHaveBeenCalledWith(2, 'score-update');
   });

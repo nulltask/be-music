@@ -10,6 +10,7 @@ import {
   resolveLR2SelectButton,
   stepLR2JudgeTiming,
   stepLR2LaneOption,
+  stepLR2ReplaySave,
   stepLR2TargetRate,
   type LR2CycledOption,
 } from '@be-music/skin-lr2/state';
@@ -25,7 +26,7 @@ export interface LR2ButtonSkin {
 /**
  * What a click on a `#SRC_BUTTON` asks for: a course-maker button (`resolveLR2CourseMakerAction`), one of beatoraja's
  * own on a skin of its dialect, or LR2's action (`resolveLR2SelectButton`). A value button steps by its `plusOnly`
- * column or the `half` clicked. The key config button (13) has no answer yet, so a click on it does nothing.
+ * column or the `half` clicked. The replay save button (83) sets the first replay slot, the one LR2's replay is like.
  */
 export function resolveLR2ButtonIntents(
   button: Pick<LR2ButtonElement, 'type' | 'plusOnly'>,
@@ -83,6 +84,12 @@ export function resolveLR2ButtonIntents(
       const file = skin.helpText?.(action.file);
       return file === undefined ? [] : [{ type: 'skin-text', file }];
     }
+    case 'replay-save': {
+      const rule = frame.replayAutoSave?.[0];
+      return rule === undefined ? [] : [{ type: 'replay-auto-save', slot: 0, rule: stepLR2ReplaySave(rule, step) }];
+    }
+    case 'key-config':
+      return [{ type: 'key-config' }];
     case 'skin-select':
       return [{ type: 'skin-config' }];
     default:

@@ -73,6 +73,13 @@ describe('resolveLR2ButtonIntents', () => {
     expect(click(19)).toEqual([]);
   });
 
+  it('steps the rule of the first replay slot through LR2’s own, when the host keeps the slots', () => {
+    const frame = { replayAutoSave: ['score-update', 'never', 'never', 'never'] } as Partial<SelectFrame>;
+    expect(click(83, { frame })).toEqual([{ type: 'replay-auto-save', slot: 0, rule: 'lr2:clear' }]);
+    expect(click(83, { frame, half: -1 })).toEqual([{ type: 'replay-auto-save', slot: 0, rule: 'always' }]);
+    expect(click(83)).toEqual([]);
+  });
+
   it('shows a help text of the skin, unless its file is missing', () => {
     const file = { name: 'GENERAL.txt', text: 'help' };
     const skin: LR2ButtonSkin = { helpText: (index) => (index === 3 ? file : undefined) };
@@ -80,8 +87,8 @@ describe('resolveLR2ButtonIntents', () => {
     expect(click(204, { skin })).toEqual([]);
   });
 
-  it('opens the skin options, and leaves the key config unanswered', () => {
+  it('opens the skin options and the key config', () => {
     expect(click(14)).toEqual([{ type: 'skin-config' }]);
-    expect(click(13)).toEqual([]);
+    expect(click(13)).toEqual([{ type: 'key-config' }]);
   });
 });
