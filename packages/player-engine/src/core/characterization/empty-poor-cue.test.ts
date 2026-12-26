@@ -68,4 +68,26 @@ test('lr2: a press on a lane whose long note is held cues its empty POOR on that
   expect(play.summary).toMatchObject({ poor: 0, emptyPoor: 0 });
   expect(play.summary!.secondPlayer).toMatchObject({ poor: 0, emptyPoor: 1 });
   expect(poorCues(play.judges)).toEqual([expect.stringMatching(/^2000\.000 POOR combo=\d ch=21$/)]);
+  // The press is timed against the head, 1 s before it.
+  expect(play.emptyPoorDeltasMs).toEqual([1000]);
+});
+
+// 120 BPM: the notes on key 1 are at 1.0 s and 1.5 s.
+const CLOSE = '#PLAYER 1\n#BPM 120\n#TOTAL 300\n#WAV01 a.wav\n#00011:00000101';
+
+test.each([
+  ['late, for the note before', SINGLE, [1000, 3000], 1140, 140],
+  ['early, for the note ahead', SINGLE, [1000, 3000], 2600, -400],
+  ['between two notes in reach, for the nearer one', CLOSE, [1000, 1500], 1140, 140],
+] as const)('beatoraja: an empty POOR tells how far off its press was: %s', async (_, chart, notes, atMs, deltaMs) => {
+  const play = await observePlay({
+    driver: 'manual',
+    chart: parseBMS(chart),
+    script: [...notes.flatMap((at) => tap(at, '11')), ...tap(atMs, '11')].sort((a, b) => a.atMs - b.atMs),
+    options: { judgeRuleset: 'beatoraja' },
+  });
+  expect(play.emptyPoorDeltasMs).toEqual([deltaMs]);
+  // The press counts as neither FAST nor SLOW: the cue has no timing of its own.
+  expect(play.judges.filter((cue) => cue.includes(' POOR '))).toEqual([expect.not.stringContaining('delta=')]);
+  expect(play.summary).toMatchObject({ poor: 0, emptyPoor: 1, fast: 0, slow: 0 });
 });

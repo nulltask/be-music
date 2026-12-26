@@ -397,6 +397,12 @@ export type JudgeCoreEffect =
        * up the notes a stopped play left. Absent for a POOR on a note.
        */
       poor?: 'empty' | 'remaining';
+      /**
+       * How late (ms, < 0 early) the press of an empty POOR is for the nearest note in reach. Apart from
+       * `signedDeltaMs`, because the press judges no note: neither the FAST / SLOW counts nor the automatic judge timing
+       * take it.
+       */
+      emptyPoorDeltaMs?: number;
     }
   /** A no-TUI trace line. */
   | { kind: 'trace'; name: string; seconds: number; fields: readonly JudgeTraceField[] }
