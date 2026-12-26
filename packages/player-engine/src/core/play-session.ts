@@ -611,7 +611,8 @@ function createSessionRealtimeAudio(
   });
   const backgroundAudio = createRealtimeAudioCursor(queuesAudio ? input.backgroundTriggers : [], (trigger) => {
     // A `#CONDITIONAL` branch sounds only where it is played. The judge has taken a block's branch by the time the
-    // write head reaches it (`CONDITIONAL_LOOKAHEAD_SECONDS`). In a two-player play the sounds follow the 1P player's.
+    // write head reaches it (`CONDITIONAL_LOOKAHEAD_SECONDS`), or takes it on that tick: the play loop queues these
+    // sounds after the judge on such a chart. In a two-player play the sounds follow the 1P player's.
     if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
     if (!uiEnabled) {
       writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
