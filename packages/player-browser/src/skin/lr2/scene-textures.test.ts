@@ -56,6 +56,8 @@ function skinWith(overrides: { barLayout?: Record<string, unknown>; [key: string
       rivalIndicators: [],
       myLamps: [],
       rivalLamps: [],
+      labels: [],
+      trophies: [],
       ...barLayout,
     },
   } as unknown as LR2Skin;
@@ -141,18 +143,24 @@ describe('collectSelectSkinTexturePaths', () => {
         rivalIndicators: [element('bar-rival.png')],
         myLamps: [element('bar-my-lamp.png')],
         rivalLamps: [element('bar-rival-lamp.png')],
+        labels: [element('bar-label.png')],
+        trophies: [element('bar-trophy.png')],
+        graph: element('bar-graph.png'),
       },
     });
 
     expectTexturePaths(collectSelectSkinTexturePaths(skin), [
       'bar-body.png',
       'bar-flash.png',
+      'bar-graph.png',
+      'bar-label.png',
       'bar-lamp.png',
       'bar-level.png',
       'bar-my-lamp.png',
       'bar-rank.png',
       'bar-rival-lamp.png',
       'bar-rival.png',
+      'bar-trophy.png',
       'bargraph.png',
       'button.png',
       'cursor.png',
