@@ -49,25 +49,13 @@ export interface BeatorajaPlaySkinViewOptions {
    *   - `1` (gauge 1P) / `6` (gauge 2P) → `summary.gauge.current / summary.gauge.max`
    *   - `2` (chart progress) → `currentSeconds / totalSeconds`
    *   - `102` (load progress) → load %, currently always 1 in our pipeline (assets pre-decode)
+   *   - `110` (EX score rate) / `115` (target's EX score rate) → out of the highest EX score of the chart
    *   - `112` / `113` (a result) → the EX-score rate of the record from before the run
+   *   - `107` (HYPER level) → a tenth of a HYPER chart's level on the select screen, else 0
    *
-   * Polyline-style codes (`110` / `115`) should NOT be answered here — see
-   * `resolveGraphPolyline`. Returning `undefined` for unknown types hides the graph.
+   * Returning `undefined` for unknown types hides the graph.
    */
   resolveGraphValue?: (type: number) => number | undefined;
-  /**
-   * Lookup `graph[].type` → polyline points in `[0, 1] × [0, 1]`. Each point is a normalized
-   * coordinate inside the destination's bounding box (`{x, y}` ∈ `[0, 1]²`); the renderer maps
-   * these onto the dst rect with `y` inverted (so a high score draws toward the top of the box).
-   * Common types:
-   *
-   *   - `110` — current run's EX-score over time
-   *   - `115` — target EX-score over time (DB-backed; not yet available)
-   *
-   * Returning `undefined` falls through to {@link resolveGraphValue} (bar fill). Returning an
-   * empty array hides the polyline (a chart that produced no judges has nothing to plot).
-   */
-  resolveGraphPolyline?: (type: number) => ReadonlyArray<{ x: number; y: number }> | undefined;
   /**
    * Lookup `slider[].type` → translation ratio in `[0, 1]`. The renderer translates the slider
    * sprite by `value * range` skin-pixels along its `angle` axis. Common types:

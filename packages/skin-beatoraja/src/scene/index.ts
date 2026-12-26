@@ -15,7 +15,8 @@
  * - Result: {@link resolveBeatorajaResultNumber}, {@link resolveBeatorajaResultOps}, {@link resolveBeatorajaResultText}
  *   and its graphs, from a `PlayResult`.
  * - Select: {@link resolveBeatorajaSelectBarOps}, {@link resolveBeatorajaSelectNumber},
- *   {@link resolveBeatorajaSelectText}, {@link resolveBeatorajaSelectRefValue}, from the focused library entry.
+ *   {@link resolveBeatorajaSelectText}, {@link resolveBeatorajaSelectRefValue},
+ *   {@link resolveBeatorajaSelectGraphValue}, from the focused library entry.
  * - Course: the course bar, stage and text ids from a `CourseView` / `LibraryCourse`.
  * - Replay slots: the slot ops of the select and result screens and the replay buttons.
  * - System sounds: the cue, select BGM and jingle files of a theme.

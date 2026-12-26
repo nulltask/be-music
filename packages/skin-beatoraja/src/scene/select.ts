@@ -432,3 +432,18 @@ export function resolveBeatorajaSelectRefValue(ref: number, input: BeatorajaSele
 export function resolveBeatorajaSelectSliderValue(type: number): number | undefined {
   return type === 17 || type === 18 || type === 19 ? 1 : undefined;
 }
+
+/**
+ * The select screen's bar graph (`graph[].type`) as a fill ratio, `undefined` for a type it does not draw: the HYPER
+ * level (107, beatoraja's `level_hyper`), a tenth of the focused chart's `#PLAYLEVEL` when its `#DIFFICULTY` is HYPER. 0
+ * on any other chart or bar, and on a chart of a key mode beatoraja does not have.
+ *
+ * beatoraja's `getLevelRate` names a highest level per key mode, but its `switch` has no `break` and ends on 10 for all of
+ * them. So a level above 10 reads more than 1, which the view draws as a full bar.
+ */
+export function resolveBeatorajaSelectGraphValue(type: number, input: BeatorajaSelectInput): number | undefined {
+  if (type !== 107) return undefined;
+  const { focused, chart } = input;
+  if (focused?.kind !== 'chart' || chart?.difficulty !== 3 || beatorajaKeyModeIndex(chart.playVariant) === 0) return 0;
+  return Math.trunc(playLevelNumber(focused.chart.playLevel) ?? 0) / 10;
+}

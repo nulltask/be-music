@@ -35,10 +35,12 @@
 //   - `6`  — 2P groove gauge percentage
 //   - `2`  — chart-time progress (0..1, currentSeconds / totalSeconds)
 //   - `102`— load progress
+//   - `110`/`115` — the EX score rate and the target's, out of the highest EX score of the chart
 //   - `112`/`113` — the score rate of the record from before the run, on a result
-//   - `110`/`115` — score-history polylines (current / target). These are
-//      polyline-style and don't fit the "scale a sub-rect" model — the renderer hides them
-//      until per-frame history tracking ships.
+//   - `107` — the level of a HYPER chart on the select screen (0 elsewhere)
+//
+// Every one of them is a bar: upstream's `SkinGraph` draws one 0..1 value. The gauge over the chart
+// is a line and an element of its own (`gaugegraph[]`, see `elements/gauge-graph.ts`).
 //
 // The renderer only consumes `id`, `src`, `(x,y,w,h)`, `type`, `angle`, and `ifCodes` — anything
 // else is preserved verbatim for forward compat but not interpreted here.

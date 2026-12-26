@@ -10,7 +10,6 @@ import {
   resolveBeatorajaResultJudgeGraph,
   resolveBeatorajaResultNumber,
   resolveBeatorajaResultOps,
-  resolveBeatorajaResultPolyline,
   resolveBeatorajaResultText,
   type BeatorajaResultFacts,
   type BeatorajaResultInput,
@@ -36,10 +35,6 @@ function facts(overrides: Partial<BeatorajaResultFacts> = {}): BeatorajaResultFa
     gaugeHistory: [
       { progress: 0, value: 100 },
       { progress: 1, value: 64 },
-    ],
-    scoreHistory: [
-      { progress: 0, exScore: 0 },
-      { progress: 1, exScore: 14 },
     ],
     judgeTimings: TIMINGS,
     ...overrides,
@@ -387,22 +382,14 @@ describe('resolveBeatorajaResultText', () => {
 });
 
 describe('result graphs', () => {
-  it('fills the gauge and EX-rate bars and draws the score and gauge graphs', () => {
+  it('fills the gauge and EX-rate bars', () => {
     const result = input();
     expect(resolveBeatorajaResultGraphValue(1, result)).toBe(0.64);
     expect(resolveBeatorajaResultGraphValue(6, result)).toBe(0.64);
     expect(resolveBeatorajaResultGraphValue(7, result)).toBe(0.7);
     expect(resolveBeatorajaResultGraphValue(2, result)).toBeUndefined();
     expect(resolveBeatorajaResultGaugePercent(result)).toBe(64);
-    expect(resolveBeatorajaResultPolyline(110, result)).toEqual([
-      { x: 0, y: 0 },
-      { x: 1, y: 0.7 },
-    ]);
-    expect(resolveBeatorajaResultPolyline(107, result)).toEqual([
-      { x: 0, y: 1 },
-      { x: 1, y: 0.64 },
-    ]);
-    expect(resolveBeatorajaResultPolyline(113, result)).toBeUndefined();
+    expect(resolveBeatorajaResultGraphValue(110, result)).toBe(0.7);
     expect(resolveBeatorajaResultGaugeState(result)).toMatchObject({ value: 64, mode: BEATORAJA_GAUGE_MODE.HARD });
   });
 
@@ -414,6 +401,17 @@ describe('result graphs', () => {
     expect(read({ previousBest: { lamp: 'ASSIST_EASY' } })).toEqual([0, 0]);
     const score = { ...facts().score, total: 0 };
     expect(read({ previousBest: { lamp: 'EASY', exScore: 11 }, result: facts({ score }) })).toEqual([0, 0]);
+  });
+
+  it('fills the score rate bar of a chart without notes, as number 115 reads 100 there', () => {
+    const score = { total: 0, perfect: 0, great: 0, good: 0, bad: 0, poor: 0, exScore: 0, score: 0 };
+    const empty = input({ result: facts({ score }) });
+    expect(resolveBeatorajaResultGraphValue(110, empty)).toBe(1);
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.TOTAL_RATE, empty)).toBe(100);
+  });
+
+  it('keeps the HYPER level bar of the select screen empty', () => {
+    expect(resolveBeatorajaResultGraphValue(107, input())).toBe(0);
   });
 
   it('draws the note kinds, the counts and the FAST / SLOW counts as judge graphs', () => {

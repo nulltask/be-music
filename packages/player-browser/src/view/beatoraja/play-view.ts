@@ -493,7 +493,6 @@ export class BeatorajaPlayView implements PlayView {
         resolveFontFamily: kit.fonts !== undefined ? (id) => kit.fonts!.family(id) : undefined,
         resolveFontKind: kit.fonts !== undefined ? (id) => kit.fonts!.kind(id) : undefined,
         resolveGraphValue: (type) => bridge.resolveGraphValue(type),
-        resolveGraphPolyline: (type) => bridge.resolveGraphPolyline(type),
         resolveSliderValue: (type) => bridge.resolveSliderValue(type),
         resolveGaugePercent: () => bridge.resolveGaugePercent(),
         resolveBPMGraphPoints: () => prepared.bpmCurve,

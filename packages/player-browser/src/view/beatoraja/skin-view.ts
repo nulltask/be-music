@@ -61,13 +61,7 @@ import {
 import { BeatorajaChartGraphRenderer, type BPMGraphEntry, type JudgeGraphEntry } from './skin-view/chart-graphs.ts';
 import { applyTextureFilterMode, destroyTextureView } from './skin-view/common.ts';
 import { BeatorajaGaugeRenderer, type GaugeEntry } from './skin-view/gauge.ts';
-import {
-  BeatorajaGraphRenderer,
-  type GaugeGraphEntry,
-  type GraphEntry,
-  type PolylineGraphEntry,
-  type SliderEntry,
-} from './skin-view/graphs.ts';
+import { BeatorajaGraphRenderer, type GaugeGraphEntry, type GraphEntry, type SliderEntry } from './skin-view/graphs.ts';
 import {
   BeatorajaImageRenderer,
   ensureBlackTexture,
@@ -107,7 +101,6 @@ type ViewEntry =
   | FloatValueEntry
   | TextEntry
   | GraphEntry
-  | PolylineGraphEntry
   | BPMGraphEntry
   | JudgeGraphEntry
   | GaugeGraphEntry
@@ -818,8 +811,7 @@ export class BeatorajaPlaySkinView {
     }
     const graphElement = graphById.get(group.id);
     if (graphElement !== undefined) {
-      const graphEntry = this.graphs.buildGraphEntry(group, graphElement, textures);
-      if (graphEntry !== undefined) this.entries.push(graphEntry);
+      this.entries.push(this.graphs.buildGraphEntry(group, graphElement, textures));
       return;
     }
     const bpmGraphElement = bpmGraphById.get(group.id);
@@ -1083,9 +1075,6 @@ export class BeatorajaPlaySkinView {
         case 'graph':
           this.graphs.updateGraphEntry(entry, props, luaContext);
           break;
-        case 'polyline-graph':
-          this.graphs.updatePolylineGraphEntry(entry, props);
-          break;
         case 'bpmgraph':
           this.chartGraphs.updateBPMGraphEntry(entry, props);
           break;
@@ -1182,9 +1171,6 @@ export class BeatorajaPlaySkinView {
         case 'graph':
           entry.sprite.destroy({ children: false, texture: false, textureSource: false });
           entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
-          break;
-        case 'polyline-graph':
-          entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });
           break;
         case 'bpmgraph':
           entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });

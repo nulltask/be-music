@@ -21,7 +21,6 @@ import {
   resolveBeatorajaResultJudgeGraph,
   resolveBeatorajaResultNumber,
   resolveBeatorajaResultOps,
-  resolveBeatorajaResultPolyline,
   resolveBeatorajaResultText,
   type BeatorajaNoteBreakdown,
   type BeatorajaResultInput,
@@ -150,7 +149,6 @@ export class BeatorajaResultView implements ResultView {
         resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
         resolveGraphValue: (type) => this.read((input) => resolveBeatorajaResultGraphValue(type, input)),
-        resolveGraphPolyline: (type) => this.read((input) => resolveBeatorajaResultPolyline(type, input)),
         resolveGaugePercent: () => this.read((input) => resolveBeatorajaResultGaugePercent(input)),
         resolveJudgeGraphBars: (type) => this.read((input) => resolveBeatorajaResultJudgeGraph(type, input)),
         resolveBPMGraphPoints: () => {

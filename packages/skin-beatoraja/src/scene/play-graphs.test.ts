@@ -25,7 +25,6 @@ import {
   resolveBeatorajaPlayGraphValue,
   resolveBeatorajaPlayJudgeGraph,
   resolveBeatorajaPlaySliderValue,
-  resolveBeatorajaScorePolyline,
   writeBeatorajaPlayOffset,
   type BeatorajaPlayOffsetInput,
 } from './play-graphs.ts';
@@ -74,6 +73,23 @@ describe('resolveBeatorajaPlayGraphValue / resolveBeatorajaPlaySliderValue', () 
     expect(resolveBeatorajaPlayGraphValue(1, {})).toBeUndefined();
   });
 
+  it('fills the EX score and target bars out of the highest EX score of the whole chart', () => {
+    const graph = { clock, score: { exScore: 12, total: 10 }, targetEXScore: 16 };
+    expect(resolveBeatorajaPlayGraphValue(110, graph)).toBe(0.6);
+    expect(resolveBeatorajaPlayGraphValue(115, graph)).toBe(0.8);
+    expect(resolveBeatorajaPlayGraphValue(110, { ...graph, score: { exScore: 20, total: 10 } })).toBe(1);
+    // Without a target, a score yet or a note, the bars are empty.
+    expect(resolveBeatorajaPlayGraphValue(115, { clock, score: graph.score })).toBe(0);
+    expect(resolveBeatorajaPlayGraphValue(110, { clock })).toBe(0);
+    expect(resolveBeatorajaPlayGraphValue(110, { ...graph, score: { exScore: 0, total: 0 } })).toBe(0);
+    expect(resolveBeatorajaPlayGraphValue(115, { ...graph, score: { exScore: 0, total: 0 } })).toBe(0);
+    expect(resolveBeatorajaPlayGraphValue(110, { score: graph.score })).toBeUndefined();
+  });
+
+  it('keeps the HYPER level bar of the select screen empty', () => {
+    expect(resolveBeatorajaPlayGraphValue(107, { clock, gauge: { current: 40, max: 80 } })).toBe(0);
+  });
+
   it('moves the lane cover and progress sliders', () => {
     const sliders = { clock, cover: cover({ sudden: 0.4, suddenOn: true }) };
     expect(resolveBeatorajaPlaySliderValue(4, sliders)).toBe(0.4);
@@ -86,24 +102,7 @@ describe('resolveBeatorajaPlayGraphValue / resolveBeatorajaPlaySliderValue', () 
   });
 });
 
-describe('polylines', () => {
-  it('scales the EX-score graph to its maximum and keeps the points while the samples stay', () => {
-    const history = [
-      { progress: 0.1, exScore: 5 },
-      { progress: 1.2, exScore: 30 },
-    ];
-    const points = resolveBeatorajaScorePolyline(history, 10);
-    expect(points).toEqual([
-      { x: 0.1, y: 0.25 },
-      { x: 1, y: 1 },
-    ]);
-    expect(resolveBeatorajaScorePolyline(history, 10)).toBe(points);
-    history.push({ progress: 1, exScore: 20 });
-    expect(resolveBeatorajaScorePolyline(history, 10)).toHaveLength(3);
-    expect(resolveBeatorajaScorePolyline([], 10)).toBeUndefined();
-    expect(resolveBeatorajaScorePolyline(history, 0)).toBeUndefined();
-  });
-
+describe('resolveBeatorajaGaugePolyline', () => {
   it('draws the gauge graph in percent', () => {
     expect(
       resolveBeatorajaGaugePolyline([

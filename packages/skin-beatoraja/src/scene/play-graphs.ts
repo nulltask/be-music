@@ -4,7 +4,6 @@ import {
   resolveLaneCover,
   type GaugeHistorySample,
   type LaneCoverState,
-  type ScoreHistorySample,
 } from '@be-music/player-scene-model';
 import { beatorajaGaugeModeFromString, type BeatorajaGaugeState } from '../elements/gauge.ts';
 import {
@@ -40,18 +39,30 @@ export interface BeatorajaPlayGraphInput {
   /** The engine's latest frame: absent before the first. */
   readonly clock?: BeatorajaPlayClock;
   readonly gauge?: BeatorajaGaugeInput;
+  /** The running score; absent before the first frame. */
+  readonly score?: Pick<BeatorajaScoreInput, 'exScore' | 'total'>;
+  /** The target the play paces against: its EX score over the whole chart. */
+  readonly targetEXScore?: number;
   /** The 1P lane covers. */
   readonly cover?: LaneCoverState;
 }
 
 /**
  * A play skin's bar graph (`graph[].type`) as a fill ratio, or `undefined` for a type the play does not draw (or
- * before the first frame): the gauge (1, and 6 for 2P, which reads the same gauge), the song's progress (2) and the
- * loading progress (102, done: the play mounts once its assets are decoded).
+ * before the first frame):
+ *
+ * - the gauge (1, and 6 for 2P, which reads the same gauge), the song's progress (2) and the loading progress (102,
+ *   done: the play mounts once its assets are decoded);
+ * - the EX score so far (110, beatoraja's `scorerate`) and the target's over the whole chart (115, `targetscorerate`; 0
+ *   without a target), each out of the highest EX score every note can give. Both are 0 on a chart without notes, whose
+ *   play never reaches `ScoreDataProperty.update`;
+ * - the HYPER level (107, `level_hyper`), which has a value on the select screen only
+ *   (`resolveBeatorajaSelectGraphValue`) and is 0 here, as in beatoraja.
  */
 export function resolveBeatorajaPlayGraphValue(type: number, input: BeatorajaPlayGraphInput): number | undefined {
-  const { clock, gauge } = input;
+  const { clock, gauge, score } = input;
   if (clock === undefined) return undefined;
+  const maxEXScore = (score?.total ?? 0) * 2;
   switch (type) {
     case 1:
     case 6:
@@ -60,6 +71,12 @@ export function resolveBeatorajaPlayGraphValue(type: number, input: BeatorajaPla
       return clock.totalSeconds > 0 ? clock.currentSeconds / clock.totalSeconds : 0;
     case 102:
       return 1;
+    case 107:
+      return 0;
+    case 110:
+      return maxEXScore > 0 ? (score?.exScore ?? 0) / maxEXScore : 0;
+    case 115:
+      return maxEXScore > 0 ? (input.targetEXScore ?? 0) / maxEXScore : 0;
     default:
       return undefined;
   }
@@ -89,37 +106,7 @@ function clampUnit(value: number): number {
   return clamp(value, 0, 1);
 }
 
-interface CachedPolyline {
-  readonly length: number;
-  readonly scale: number;
-  readonly points: readonly { x: number; y: number }[];
-}
-
-const SCORE_POLYLINES = new WeakMap<readonly ScoreHistorySample[], CachedPolyline>();
-
-/**
- * The EX-score graph (`graph[].type` 110) as points in the unit square: chart progress across, the EX score in
- * fraction of its maximum (twice `total`) up. `undefined` while the graph has no sample or the chart no notes. Kept per
- * graph while it has the same samples, so a frame that asks again gets the same points.
- */
-export function resolveBeatorajaScorePolyline(
-  history: readonly ScoreHistorySample[],
-  total: number,
-): readonly { x: number; y: number }[] | undefined {
-  if (history.length === 0) return undefined;
-  const maxExScore = total * 2;
-  if (maxExScore <= 0) return undefined;
-  const cached = SCORE_POLYLINES.get(history);
-  if (cached !== undefined && cached.length === history.length && cached.scale === maxExScore) return cached.points;
-  const points = history.map((sample) => ({
-    x: clampUnit(sample.progress),
-    y: clampUnit(sample.exScore / maxExScore),
-  }));
-  SCORE_POLYLINES.set(history, { length: history.length, scale: maxExScore, points });
-  return points;
-}
-
-/** The gauge graph (`graph[].type` 107, `gaugegraph[]`) as points: progress across, the gauge in percent up. */
+/** The gauge graph (`gaugegraph[]`) as points: progress across, the gauge in percent up. */
 export function resolveBeatorajaGaugePolyline(
   history: readonly GaugeHistorySample[],
 ): readonly { x: number; y: number }[] | undefined {

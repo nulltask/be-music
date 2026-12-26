@@ -268,6 +268,7 @@ export class BeatorajaSelectView implements SelectView {
       // The image sets with a `ref`: the MODE, SORT and LNMODE buttons' labels, the lamp.
       resolveRefValue: (ref) => this.skinState.resolveSelectionRefValue(ref),
       resolveSliderValue: (type) => resolveBeatorajaSelectSliderValue(type),
+      resolveGraphValue: (type) => this.skinState.resolveSelectionGraphValue(type),
       onButtonAction: (act, modifiers) => this.handleButtonAction(act, modifiers?.shift === true),
       resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
       resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,

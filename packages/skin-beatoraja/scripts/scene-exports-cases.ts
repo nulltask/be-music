@@ -67,10 +67,6 @@ const BENCH_PLAY_NUMBERS: sceneAPI.BeatorajaPlayNumberInput = {
   fps: 120,
 };
 const BENCH_BREAKDOWN: sceneAPI.BeatorajaNoteBreakdown = { normal: 900, ln: 150, scratch: 120, bss: 30 };
-const BENCH_SCORE_HISTORY = Array.from({ length: 1200 }, (_, index) => ({
-  progress: index / 1200,
-  exScore: Math.round((index * 2000) / 1200),
-}));
 const BENCH_GAUGE_HISTORY = Array.from({ length: 1200 }, (_, index) => ({
   progress: index / 1200,
   value: 20 + ((index * 3) % 80),
@@ -103,7 +99,6 @@ const BENCH_RESULT: sceneAPI.BeatorajaResultInput = {
     cleared: true,
     lamp: 'NORMAL',
     gaugeHistory: BENCH_GAUGE_HISTORY,
-    scoreHistory: BENCH_SCORE_HISTORY,
     judgeTimings: BENCH_TIMINGS,
     course: BENCH_COURSE_VIEW,
   },
@@ -382,11 +377,6 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.resolveBeatorajaPlaySliderValue(6, BENCH_PLAY_NUMBERS);
     },
   });
-  define('skin-beatoraja.scene.resolveBeatorajaScorePolyline', {
-    run: () => {
-      sceneAPI.resolveBeatorajaScorePolyline(BENCH_SCORE_HISTORY, 1200);
-    },
-  });
   define('skin-beatoraja.scene.resolveBeatorajaGaugePolyline', {
     run: () => {
       sceneAPI.resolveBeatorajaGaugePolyline(BENCH_GAUGE_HISTORY);
@@ -509,11 +499,6 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.resolveBeatorajaResultGraphValue(7, BENCH_RESULT);
     },
   });
-  define('skin-beatoraja.scene.resolveBeatorajaResultPolyline', {
-    run: () => {
-      sceneAPI.resolveBeatorajaResultPolyline(107, BENCH_RESULT);
-    },
-  });
   define('skin-beatoraja.scene.resolveBeatorajaResultJudgeGraph', {
     run: () => {
       sceneAPI.resolveBeatorajaResultJudgeGraph(2, BENCH_RESULT);
@@ -571,6 +556,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
   define('skin-beatoraja.scene.resolveBeatorajaSelectRefValue', {
     run: () => {
       sceneAPI.resolveBeatorajaSelectRefValue(308, BENCH_SELECT);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBeatorajaSelectGraphValue', {
+    run: () => {
+      sceneAPI.resolveBeatorajaSelectGraphValue(107, BENCH_SELECT);
     },
   });
   define('skin-beatoraja.scene.resolveBeatorajaSelectSliderValue', {

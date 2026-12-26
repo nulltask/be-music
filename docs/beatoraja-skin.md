@@ -181,7 +181,7 @@ flowchart LR
 
 The mapping is pure and deterministic. It reads no clock and keeps no state between calls: the chart time, the wall
 clock, the time the player has run and the frame rate come in as inputs, and a judgment's or a frame's timers come
-back as data. A few results are kept per input object (a polyline per graph array, the course view per library course,
+back as data. A few results are kept per input object (the bars per note breakdown, the course view per library course,
 the early / late counts per timing list), so a frame that asks again gets the same array. `pnpm run check` holds the
 subpath to the runtime-neutral and deterministic lint rules, and a test checks that it loads neither the Lua VM nor the
 skin parser.
@@ -190,7 +190,7 @@ skin parser.
 | ------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Play   | The play state, the engine's latest frame, the chart's facts, the clock       | `resolveBeatorajaPlayNumber` (the number table), `resolveBeatorajaPlayText`, `resolveBeatorajaPlayStartOps`, `resolveBeatorajaPlayScoreOps`, `resolveBeatorajaCoverOps`, `resolveBeatorajaJudgeEffect`, `resolveBeatorajaLaneTimers`, `resolveBeatorajaFrameTimers`, `resolveBeatorajaSeekTimers`, `resolveBeatorajaGaugeState`, the graph, slider, judge-graph and judge-state resolvers, `writeBeatorajaPlayOffset` |
 | Result | A `PlayResult`, the final gauge, the chart's `#TOTAL` and note kinds          | `resolveBeatorajaResultNumber`, `resolveBeatorajaResultOps`, `resolveBeatorajaResultText`, the result gauge and graph resolvers                                                                                                                                                                                                                                                                                       |
-| Select | The focused `LibraryEntry` and its chart's facts, the list options, the clock | `resolveBeatorajaSelectBarOps`, `resolveBeatorajaSelectNumber`, `resolveBeatorajaSelectText`, `resolveBeatorajaSelectRefValue`, `resolveBeatorajaSelectSliderValue`                                                                                                                                                                                                                                                   |
+| Select | The focused `LibraryEntry` and its chart's facts, the list options, the clock | `resolveBeatorajaSelectBarOps`, `resolveBeatorajaSelectNumber`, `resolveBeatorajaSelectText`, `resolveBeatorajaSelectRefValue`, `resolveBeatorajaSelectGraphValue`, `resolveBeatorajaSelectSliderValue`                                                                                                                                                                                                               |
 | Decide | The `LibraryChart` about to be played, the play's loading progress            | `resolveBeatorajaDecideOps`, `resolveBeatorajaDecideNumber`, `resolveBeatorajaDecideGraphValue`                                                                                                                                                                                                                                                                                                                       |
 | Course | A `LibraryCourse` (a bar) or a `CourseView` (a running course)                | `resolveBeatorajaCourseBarOps`, `resolveBeatorajaCourseStageOps`, `resolveBeatorajaCourseText`                                                                                                                                                                                                                                                                                                                        |
 | Sounds | The theme's file map                                                          | `discoverBeatorajaSystemSoundPaths`, `discoverBeatorajaSelectBGMPath`, `pickBeatorajaThemeBGMPaths`                                                                                                                                                                                                                                                                                                                   |
@@ -338,6 +338,16 @@ of its own latest judgment [V]
   displayed score (#430).
 - The rates are beatoraja's `ScoreDataProperty`: 102 / 103 the EX score over the notes judged so far during a play (100 %
   before the first), 115 / 116 over every note; a result reads both over every note. Each is truncated to hundredths.
+- A `graph[]` with a `type` of 0 or more is a bar that shows one value from 0 to 1, as beatoraja's
+  [`SkinGraph`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinGraph.java#L86-L107)
+  draws it [V]; a line over the chart is an element of its own (`gaugegraph[]`, `bpmgraph[]`). Three types follow
+  [`FloatPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/property/FloatPropertyFactory.java#L291-L302):
+  - 110 (`scorerate`) is the EX score as a rate of every note, on a play and on a result. A result of a chart without
+    notes fills it, as 115 / 116 read 100 % there.
+  - 115 (`targetscorerate`) is the EX score the target ends the chart with, as the same rate, on a play. Without a target
+    it is 0.
+  - 107 (`level_hyper`) is a tenth of the level of the HYPER chart under the cursor on the select screen, whatever the
+    key mode, and 0 on any other bar and screen. A level above 10 fills the bar; beatoraja draws it past the bar's box.
 - Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The early / late rows (421 / 422) read the `MISS` entry, else POOR's; the play bridge passes an empty `MISS` entry, so those rows read 0 during a play.
 - A result reads its max combo as the combo (104) too.
 - On a result, numbers 71, 75 and 76 (and their copies 171, 174 and 177) are the finished run's EX score, max combo and
@@ -407,9 +417,9 @@ of its own latest judgment [V]
 - During a play the best record reaches only the score timers (348-352): its EX score (150, 170), the difference from it
   (152, 172), its score rate (183, 184, and graphs 112 and 113) and its other numbers (76-89) read 0 or nothing, and its
   rank ops (320-327) and the ops that compare the rate with it (335, 1335) are never lit.
-- The target reaches only the score timers and numbers 121-123 of a play: its other numbers (108, 128, 135, 136, 151,
-  153, 157, 158), and all of them on a result, read 0 or nothing. So do its graphs (114, 115), and the ops that compare
-  the run with it (336, 1336 and 352-354) are never lit.
+- The target reaches only the score timers, numbers 121-123 and graph 115 of a play: its other numbers (108, 128, 135,
+  136, 151, 153, 157, 158), and all of them on a result, read 0 or nothing. So do graph 114 on a play and graphs 114 and
+  115 on a result, and the ops that compare the run with it (336, 1336 and 352-354) are never lit.
 
 ## Browser player wiring
 

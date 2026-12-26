@@ -1667,32 +1667,30 @@ describe('BeatorajaPlayBridge — resolveTextContent', () => {
 });
 
 describe("BeatorajaPlayBridge — the play state's graphs", () => {
-  it("reads the score graph and the timings off the play state's judgments", () => {
+  it("reads the timings off the play state's judgments", () => {
     const harness = createHarness();
     harness.frame({ currentSeconds: 10, totalSeconds: 100, summary: { total: 2, exScore: 2 } });
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -4 });
-    expect(harness.state().scoreHistory).toHaveLength(1);
     expect(harness.bridge.resolveTimingSamples()).toHaveLength(1);
-    expect(harness.bridge.resolveGraphPolyline(110)).toBeDefined();
   });
 
-  it('reuses normalized score points until a new judge sample lands', () => {
+  it('fills the EX score bar (110) as the score grows', () => {
     const harness = createHarness();
+    expect(harness.bridge.resolveGraphValue(110)).toBeUndefined();
     harness.frame({ currentSeconds: 10, totalSeconds: 100, summary: { total: 2, exScore: 2 } });
-    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11' });
-    const first = harness.bridge.resolveGraphPolyline(110);
-    expect(first).toEqual([{ x: 0.1, y: 0.5 }]);
-    expect(harness.bridge.resolveGraphPolyline(110)).toBe(first);
-
+    expect(harness.bridge.resolveGraphValue(110)).toBe(0.5);
     harness.frame({ currentSeconds: 20, totalSeconds: 100, summary: { total: 2, exScore: 4 } });
-    harness.judge({ judge: 'PERFECT', combo: 2, channel: '11' });
-    const second = harness.bridge.resolveGraphPolyline(110);
-    expect(second).not.toBe(first);
-    expect(second).toEqual([
-      { x: 0.1, y: 0.5 },
-      { x: 0.2, y: 1 },
-    ]);
-    expect(harness.bridge.resolveGraphPolyline(110)).toBe(second);
+    expect(harness.bridge.resolveGraphValue(110)).toBe(1);
+    expect(harness.bridge.resolveGraphValue(107)).toBe(0);
+  });
+
+  it("fills the target bar (115) with the target's final EX score", () => {
+    const { bridge, state } = createHarness();
+    const engine = engineOf({ currentSeconds: 10, totalSeconds: 100, summary: { total: 2 } });
+    bridge.update({ nowMs: 0, state: state(), engine, events: [], scoreTargets: { targetEXScore: 3 } });
+    expect(bridge.resolveGraphValue(115)).toBe(0.75);
+    bridge.update({ nowMs: 16, state: state(), engine, events: [] });
+    expect(bridge.resolveGraphValue(115)).toBe(0);
   });
 });
 

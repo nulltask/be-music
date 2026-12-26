@@ -2,8 +2,8 @@
  * What the beatoraja select view's skin reads of the screen (`BeatorajaSelectView`), through
  * `@be-music/skin-beatoraja/scene`: the frame's select input (the focused bar and its chart's facts, the folder, the
  * search, the list's key-mode filter and sort, the player's LN MODE, the skin, the judge timing, the bar's best lamp, the
- * clock), the texts, numbers and image-set values resolved from it, and the active ops: the skin's options, the focused
- * bar's ops and the buttons pressed a moment ago.
+ * clock), the texts, numbers, graph values and image-set values resolved from it, and the active ops: the skin's options,
+ * the focused bar's ops and the buttons pressed a moment ago.
  *
  * The part reads the view's state through {@link BeatorajaSelectSkinStateContext}; the select view passes it.
  */
@@ -13,6 +13,7 @@ import {
   beatorajaWallClockOf,
   resolveBeatorajaConstantOps,
   resolveBeatorajaSelectBarOps,
+  resolveBeatorajaSelectGraphValue,
   resolveBeatorajaSelectNumber,
   resolveBeatorajaSelectRefValue,
   resolveBeatorajaSelectText,
@@ -169,6 +170,10 @@ export class BeatorajaSelectSkinState {
 
   resolveSelectionNumber(refOp: number): number | undefined {
     return resolveBeatorajaSelectNumber(refOp, this.selectInput());
+  }
+
+  resolveSelectionGraphValue(type: number): number | undefined {
+    return resolveBeatorajaSelectGraphValue(type, this.selectInput());
   }
 
   resolveSelectionRefValue(refOp: number): number {

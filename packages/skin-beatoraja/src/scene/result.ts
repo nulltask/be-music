@@ -1,13 +1,7 @@
 import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
 import { recordPlayFromResult, type BestRecord } from '@be-music/player-engine/records';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
-import type {
-  CourseView,
-  EarlyLateCount,
-  GaugeHistorySample,
-  JudgmentKind,
-  ScoreHistorySample,
-} from '@be-music/player-scene-model';
+import type { CourseView, EarlyLateCount, GaugeHistorySample, JudgmentKind } from '@be-music/player-scene-model';
 import type { BeatorajaGaugeState } from '../elements/gauge.ts';
 import {
   BEATORAJA_NUM,
@@ -21,13 +15,7 @@ import { beatorajaClearLampOp } from './clear-lamp.ts';
 import { resolveBeatorajaCourseStageOps, resolveBeatorajaCourseText } from './course.ts';
 import { resolveBeatorajaOptionIndex } from './option-index.ts';
 import type { BeatorajaEarlyLate, BeatorajaGaugeInput, BeatorajaNoteBreakdown, BeatorajaScoreInput } from './inputs.ts';
-import {
-  beatorajaJudgeCountBars,
-  beatorajaNoteBreakdownBars,
-  resolveBeatorajaGaugePolyline,
-  resolveBeatorajaGaugeState,
-  resolveBeatorajaScorePolyline,
-} from './play-graphs.ts';
+import { beatorajaJudgeCountBars, beatorajaNoteBreakdownBars, resolveBeatorajaGaugeState } from './play-graphs.ts';
 import {
   beatorajaGenericRankOps,
   beatorajaScoreRate,
@@ -59,7 +47,6 @@ export interface BeatorajaResultFacts {
   readonly cleared: boolean;
   readonly lamp?: ClearLamp;
   readonly gaugeHistory?: readonly GaugeHistorySample[];
-  readonly scoreHistory?: readonly ScoreHistorySample[];
   /** Every timed judgment, oldest first. */
   readonly judgeTimings?: readonly { readonly deltaMs: number; readonly judge: string }[];
   /** The early / late counts, else counted from `judgeTimings`. */
@@ -402,9 +389,11 @@ export function resolveBeatorajaResultGaugePercent(input: BeatorajaResultInput):
 }
 
 /**
- * A result skin's bar graph as a fill ratio: the final gauge (1, and 6 for 2P), the EX score rate (7) and the rate of
- * the record from before the run (113, and 112, the record's up to the notes judged so far, which are all of them on a
- * result). `undefined` for another type.
+ * A result skin's bar graph as a fill ratio: the final gauge (1, and 6 for 2P), the EX score rate (7, and 110,
+ * beatoraja's `scorerate`, which is full on a chart without notes as number 115 is 100 %), the rate of the record from
+ * before the run (113, and 112, the record's up to the notes judged so far, which are all of them on a result) and the
+ * HYPER level (107, `level_hyper`), which has a value on the select screen only and is 0 here, as in beatoraja.
+ * `undefined` for another type.
  */
 export function resolveBeatorajaResultGraphValue(type: number, input: BeatorajaResultInput): number | undefined {
   switch (type) {
@@ -417,29 +406,17 @@ export function resolveBeatorajaResultGraphValue(type: number, input: BeatorajaR
       const max = input.result.score.total * 2;
       return max > 0 ? input.result.score.exScore / max : 0;
     }
+    case 107:
+      return 0;
+    case 110: {
+      const max = input.result.score.total * 2;
+      return max > 0 ? input.result.score.exScore / max : 1;
+    }
     case 112:
     case 113: {
       const max = input.result.score.total * 2;
       return max > 0 ? previousEXScore(input) / max : 0;
     }
-    default:
-      return undefined;
-  }
-}
-
-/**
- * A result skin's line graph: the EX score over the chart (110) and the gauge over the chart (107). `undefined` for
- * another type or a graph without samples.
- */
-export function resolveBeatorajaResultPolyline(
-  type: number,
-  input: BeatorajaResultInput,
-): readonly { x: number; y: number }[] | undefined {
-  switch (type) {
-    case 110:
-      return resolveBeatorajaScorePolyline(input.result.scoreHistory ?? [], input.result.score.total);
-    case 107:
-      return resolveBeatorajaGaugePolyline(input.result.gaugeHistory ?? []);
     default:
       return undefined;
   }

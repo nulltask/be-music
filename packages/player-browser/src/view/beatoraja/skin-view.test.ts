@@ -1,4 +1,4 @@
-import { Texture, TextureSource } from 'pixi.js';
+import { Texture, TextureSource, type Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { evaluateBeatorajaLuaSkin, isBeatorajaLuaFunctionValue } from '@be-music/skin-beatoraja';
 import { parsePomyuChara, type BeatorajaSkin } from '@be-music/skin-beatoraja';
@@ -784,6 +784,37 @@ describe('BeatorajaPlaySkinView', () => {
     view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 1500 });
     expect((view.renderableChildren[0] as { visible: boolean }).visible).toBe(false);
     view.dispose();
+  });
+
+  describe('graph[] rendering', () => {
+    it('draws every type as a bar that follows its value, the score graph (110) growing from the bottom', () => {
+      let rate = 0;
+      const view = new BeatorajaPlaySkinView({
+        skin: {
+          type: 0,
+          w: 1280,
+          h: 720,
+          graph: [{ id: 'graph-now', src: 0, x: 0, y: 0, w: 1, h: 1, type: 110, angle: 1 }],
+          destination: [{ id: 'graph-now', dst: [{ time: 0, x: 100, y: 100, w: 20, h: 200 }] }],
+        },
+        textures: fakeTextureCache([0]),
+        resolveGraphValue: (type) => (type === 110 ? rate : undefined),
+      });
+      expect(view.renderableChildren).toHaveLength(1);
+      const bar = view.renderableChildren[0] as Sprite;
+      const update = (nowMs: number) => view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs });
+      // Empty before the first judgment, then as tall as the rate. The skin's box spans y 420 to 620 from the top, and the
+      // sprite sits on its centre.
+      update(0);
+      expect(bar.visible).toBe(false);
+      rate = 0.25;
+      update(16);
+      expect([bar.visible, bar.x, bar.y, bar.width, bar.height]).toEqual([true, 110, 595, 20, 50]);
+      rate = 1;
+      update(32);
+      expect([bar.y, bar.height]).toEqual([520, 200]);
+      view.dispose();
+    });
   });
 
   describe('judgegraph[] rendering', () => {

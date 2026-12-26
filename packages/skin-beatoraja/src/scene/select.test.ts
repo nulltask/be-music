@@ -11,6 +11,7 @@ import {
   beatorajaLNModeIndex,
   beatorajaSortIndex,
   resolveBeatorajaSelectBarOps,
+  resolveBeatorajaSelectGraphValue,
   resolveBeatorajaSelectNumber,
   resolveBeatorajaSelectRefValue,
   resolveBeatorajaSelectSliderValue,
@@ -298,5 +299,42 @@ describe('resolveBeatorajaSelectRefValue / resolveBeatorajaSelectSliderValue', (
   it('puts the volume sliders at full', () => {
     expect([17, 18, 19].map(resolveBeatorajaSelectSliderValue)).toEqual([1, 1, 1]);
     expect(resolveBeatorajaSelectSliderValue(4)).toBeUndefined();
+  });
+});
+
+describe('resolveBeatorajaSelectGraphValue', () => {
+  const level = (playLevel: LibraryChart['playLevel'], facts: Partial<BeatorajaSelectChartFacts> = {}) =>
+    resolveBeatorajaSelectGraphValue(
+      107,
+      input({ kind: 'chart', chart: { ...SONG, playLevel } }, { chart: { ...FACTS, ...facts } }),
+    );
+
+  it('fills the HYPER level bar with a tenth of the level', () => {
+    expect(level('9')).toBe(0.9);
+    expect(level(7.8)).toBe(0.7);
+    expect(level('12')).toBe(1.2);
+    expect(level('?')).toBe(0);
+    for (const playVariant of ['5', '7', '9', '10', '14', '24', '48'] as const) {
+      expect(level('5', { playVariant }), playVariant).toBe(0.5);
+    }
+  });
+
+  it('empties it on another difficulty, another bar and a key mode beatoraja does not have', () => {
+    expect([undefined, 0, 1, 2, 4, 5].map((difficulty) => level('9', { difficulty }))).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(level('9', { playVariant: undefined })).toBe(0);
+    expect(resolveBeatorajaSelectGraphValue(107, input(SONG_BAR, { chart: undefined }))).toBe(0);
+    expect(resolveBeatorajaSelectGraphValue(107, input(FOLDER_BAR))).toBe(0);
+    expect(resolveBeatorajaSelectGraphValue(107, input(COURSE_BAR))).toBe(0);
+    expect(resolveBeatorajaSelectGraphValue(107, input(undefined))).toBe(0);
+  });
+
+  it('leaves the other types alone', () => {
+    expect([-1, 1, 102, 103, 110].map((type) => resolveBeatorajaSelectGraphValue(type, input(SONG_BAR)))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });

@@ -66,7 +66,6 @@ import {
   resolveBeatorajaPlaySliderValue,
   resolveBeatorajaPlayStartOps,
   resolveBeatorajaPlayText,
-  resolveBeatorajaScorePolyline,
   writeBeatorajaPlayOffset,
   type BeatorajaChartTraits,
   type BeatorajaComboDigitMetric,
@@ -517,7 +516,7 @@ export class BeatorajaPlayBridge {
     this.applyAnimationTimers(frame);
     this.applyState(frame.state);
     this.play.judgeTimingMs = frame.judgeTimingMs ?? 0;
-    // A replay ghost paced as the target: numbers 121-123.
+    // The target the play paces against, a fixed one or a replay ghost: numbers 121-123 and graph 115.
     const targetEXScore = frame.scoreTargets?.targetEXScore;
     if (targetEXScore !== undefined && targetEXScore > 0) this.play.targetEXScore = targetEXScore;
     else delete this.play.targetEXScore;
@@ -1127,16 +1126,12 @@ export class BeatorajaPlayBridge {
     return this.judgeWindows?.note;
   }
 
-  /** A `graph[].type` fill ratio ({@link resolveBeatorajaPlayGraphValue}): the gauge, the song's progress, loading. */
+  /**
+   * A `graph[].type` fill ratio ({@link resolveBeatorajaPlayGraphValue}): the gauge, the song's progress, loading, the EX
+   * score and the target's.
+   */
   public resolveGraphValue(type: number): number | undefined {
     return resolveBeatorajaPlayGraphValue(type, this.play);
-  }
-
-  /** A line graph's points: the play state's EX score over the chart so far (110); `undefined` for another type. */
-  public resolveGraphPolyline(type: number): ReadonlyArray<{ x: number; y: number }> | undefined {
-    return type === 110
-      ? resolveBeatorajaScorePolyline(this.state?.scoreHistory ?? [], this.engine?.summary.total ?? 0)
-      : undefined;
   }
 
   /**

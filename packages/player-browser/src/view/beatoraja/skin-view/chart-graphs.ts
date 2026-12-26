@@ -13,7 +13,7 @@ export interface BPMGraphEntry {
   kind: 'bpmgraph';
   group: BeatorajaDestinationGroup;
   element: BeatorajaBPMGraphElement;
-  /** Pixi `Graphics` painting the BPM curve. Same rebuild-on-change pattern as polyline-graph. */
+  /** Pixi `Graphics` painting the BPM curve. Same rebuild-on-change pattern as `gaugegraph[]`. */
   graphics: Graphics;
   /**
    * Per-frame playhead cursor (thin vertical line at `currentTimeMs / totalMs * width`).

@@ -30,25 +30,6 @@ export interface GraphEntry {
   dynamicCropTexture: Texture | undefined;
 }
 
-export interface PolylineGraphEntry {
-  kind: 'polyline-graph';
-  group: BeatorajaDestinationGroup;
-  element: BeatorajaGraphElement;
-  /**
-   * Pixi `Graphics` painting the polyline. Cleared and rebuilt every frame the points change —
-   * a single `Graphics` is fine here because the polyline cap is small (~few hundred judge
-   * samples), and `Graphics` rebatching is cheap relative to alternatives like keeping one
-   * `Sprite` per segment.
-   */
-  graphics: Graphics;
-  /**
-   * The signature ({@link polylineSignature}) of the polyline last painted, used to skip the rebuild while it is the
-   * same line: it changes when a sample lands and when the line is another one of the same length (a result's gauge
-   * graph stepped to another gauge).
-   */
-  lastPointCount: number;
-}
-
 /**
  * A number that tells one polyline from another: its point count mixed with every point's height. Two lines of the
  * same length differ in it unless their heights agree to a thousandth at every point.
@@ -67,10 +48,14 @@ export interface GaugeGraphEntry {
   element: BeatorajaGaugeGraphElement;
   /**
    * Pixi `Graphics` painting the gauge polyline. Cleared and re-stroked when the host's resolver
-   * returns a different number of points (= a new sample landed); same rebuild-on-change pattern
-   * as `polyline-graph` and `bpmgraph`.
+   * returns another line; same rebuild-on-change pattern as `bpmgraph`.
    */
   graphics: Graphics;
+  /**
+   * The signature ({@link polylineSignature}) of the polyline last painted, used to skip the rebuild while it is the
+   * same line: it changes when a sample lands and when the line is another one of the same length (a result's gauge
+   * graph stepped to another gauge).
+   */
   lastPointCount: number;
 }
 
@@ -96,13 +81,12 @@ type ResolveFloatProperty = (
 ) => number | undefined;
 
 /**
- * Builds and updates the `graph[]` (bar fill and polyline), `slider[]` and `gaugegraph[]` entries of a
+ * Builds and updates the `graph[]` (bar fill), `slider[]` and `gaugegraph[]` entries of a
  * {@link BeatorajaPlaySkinView}.
  */
 export class BeatorajaGraphRenderer {
   private readonly container: Container;
   private readonly resolveGraphValue: (type: number) => number | undefined;
-  private readonly resolveGraphPolyline: (type: number) => ReadonlyArray<{ x: number; y: number }> | undefined;
   private readonly resolveSliderValue: (type: number) => number | undefined;
   private readonly resolveGaugeGraphPoints: () => ReadonlyArray<{ x: number; y: number }> | undefined;
   private readonly resolveFloatProperty: ResolveFloatProperty;
@@ -110,30 +94,17 @@ export class BeatorajaGraphRenderer {
   constructor(container: Container, options: BeatorajaPlaySkinViewOptions, resolveFloatProperty: ResolveFloatProperty) {
     this.container = container;
     this.resolveGraphValue = options.resolveGraphValue ?? (() => undefined);
-    this.resolveGraphPolyline = options.resolveGraphPolyline ?? (() => undefined);
     this.resolveSliderValue = options.resolveSliderValue ?? (() => undefined);
     this.resolveGaugeGraphPoints = options.resolveGaugeGraphPoints ?? (() => undefined);
     this.resolveFloatProperty = resolveFloatProperty;
   }
 
-  /**
-   * Build a graph entry. Polyline-style graphs (whose `type` the host's `resolveGraphPolyline`
-   * answers) get a `PolylineGraphEntry` with a Pixi `Graphics` for line strokes. Everything else
-   * falls through to the bar-fill `GraphEntry` path. The polyline check uses `resolveGraphPolyline`
-   * — if it returns `undefined` for the type at build time, the renderer assumes that type will
-   * never produce polyline data and goes straight to the bar entry.
-   */
+  /** Build a graph entry: a `Sprite` with the graph's source crop, which each frame re-crops along the angle axis. */
   buildGraphEntry(
     group: BeatorajaDestinationGroup,
     element: BeatorajaGraphElement,
     textures: BeatorajaTextureCache,
-  ): GraphEntry | PolylineGraphEntry | undefined {
-    if (this.resolveGraphPolyline(element.type) !== undefined) {
-      const graphics = new Graphics();
-      graphics.alpha = 0;
-      this.container.addChild(graphics);
-      return { kind: 'polyline-graph', group, element, graphics, lastPointCount: -1 };
-    }
+  ): GraphEntry {
     const baseTexture = textures.get(element.src);
     const baseIsBindable = baseTexture !== undefined && baseTexture !== Texture.EMPTY;
     // Pre-build the cell-0 cropped sub-texture for the same WebGPU-bind-group warm-up reasoning
@@ -299,56 +270,6 @@ export class BeatorajaGraphRenderer {
   }
 
   /**
-   * Update a polyline-graph entry. Plots the resolver's `(x, y)` points (each in `[0, 1]²`)
-   * across the destination's bounding box, with `y` inverted so a high score draws toward the
-   * top of the box (matches LR2 / beatoraja's "score climbs upward" convention).
-   *
-   * Skips the rebuild when the point count hasn't grown — polylines accumulate monotonically
-   * during a run, so most frames re-paint the same line; the cache check avoids the
-   * `clear() + moveTo() + lineTo()...` storm on every tick.
-   *
-   * Hidden when:
-   *   - The destination's `props` say so (op gate, timer not started, alpha 0)
-   *   - The resolver returned `undefined` (this graph isn't a polyline after all — should never
-   *     happen since `buildGraphEntry` already checked, but guard anyway)
-   *   - The polyline has fewer than 2 points (a single-point line is invisible)
-   */
-  updatePolylineGraphEntry(entry: PolylineGraphEntry, props: ReturnType<typeof destinationToSpriteProps>): void {
-    const graphics = entry.graphics;
-    graphics.visible = props.visible;
-    if (!props.visible) return;
-    const points = this.resolveGraphPolyline(entry.element.type);
-    if (points === undefined || points.length < 2) {
-      graphics.visible = false;
-      return;
-    }
-    const signature = polylineSignature(points);
-    if (entry.lastPointCount !== signature) {
-      // Re-stroke the polyline. We use `props.tint` as the line color (beatoraja's reference
-      // theme paints score-history graphs with a tinted "line" texture; collapsing to a single
-      // color line is a simplification that loses texture detail but preserves the data shape).
-      graphics.clear();
-      const first = points[0]!;
-      graphics.moveTo(first.x * props.width, (1 - first.y) * props.height);
-      for (let i = 1; i < points.length; i += 1) {
-        const p = points[i]!;
-        graphics.lineTo(p.x * props.width, (1 - p.y) * props.height);
-      }
-      // 2-pixel stroke is readable across most skin canvas sizes (640×480 LR2 → 1920×1080
-      // beatoraja result skins). Authors who need a different thickness can revisit when
-      // we expose a per-graph stroke-width knob.
-      graphics.stroke({ color: props.tint, width: 2, alpha: 1 });
-      entry.lastPointCount = signature;
-    }
-    graphics.x = props.x;
-    graphics.y = props.y;
-    graphics.alpha = props.alpha;
-    graphics.tint = props.tint;
-    graphics.angle = props.angle;
-    graphics.blendMode = props.blendMode;
-  }
-
-  /**
    * Update a gaugegraph entry. Strokes the gauge polyline (`{x ∈ [0, 1], y ∈ [0, 1]}` points,
    * y = `gauge / 100`) across the destination box; y is inverted so a high gauge paints toward
    * the top of the box (matches beatoraja's reference "gauge climbs upward" convention).
@@ -377,8 +298,7 @@ export class BeatorajaGraphRenderer {
       }
       // Reference theme tints gaugegraph per gauge type; we don't surface the player's gauge
       // type to the resolver yet, so paint the line in the destination's tint and let authors
-      // pick the color via dst rgb. 2px stroke matches the polyline-graph and bpmgraph
-      // conventions.
+      // pick the color via dst rgb. 2px stroke matches the bpmgraph convention.
       graphics.stroke({ color: props.tint, width: 2, alpha: 1 });
       entry.lastPointCount = signature;
     }
