@@ -8,7 +8,7 @@
 // dedicated panel keeps the main pane stable and makes the relationship to the on-screen skin obvious.
 //
 // Skin selection itself lives in the Options dialog, not here — this panel is purely the skin's authored
-// `property[]` / `filepath[]` / `offset[]` schema mirror. Mixing the picker in created two competing
+// `property[]` / `filepath[]` / `offset[]` / `number[]` schema mirror. Mixing the picker in created two competing
 // UIs for the same action (Options dialog's switcher + this panel's dropdown), which left the player
 // guessing which one was canonical.
 //
@@ -25,9 +25,10 @@
 // A different skin entry rebuilds the schema; edits to the same entry preserve the panel's tab and folder state.
 import { mountAuxiliaryPanel } from './ui/auxiliary-dock.ts';
 import { OptionFolder } from './ui/options-controls.ts';
-import { defaultOpForBeatorajaSkinProperty } from '@be-music/skin-beatoraja';
+import { clampBeatorajaSkinCustomNumber, defaultOpForBeatorajaSkinProperty } from '@be-music/skin-beatoraja';
 import type {
   BeatorajaSkinConfig,
+  BeatorajaSkinCustomNumber,
   BeatorajaSkinFilepath,
   BeatorajaSkinHeader,
   BeatorajaSkinProperty,
@@ -52,7 +53,7 @@ export interface SetSkinOptions {
   /** Section title shown at the top of the panel. */
   title: string;
   /** Skin header carrying the `property[]` / `filepath[]` / `category[]` schema to expose. */
-  header: Pick<BeatorajaSkinHeader, 'property' | 'filepath' | 'category' | 'offset'>;
+  header: Pick<BeatorajaSkinHeader, 'property' | 'filepath' | 'category' | 'offset' | 'number'>;
   /** Currently-applied skin config. Dropdowns initialize to these picks. */
   config: BeatorajaSkinConfig;
   /**
@@ -110,11 +111,14 @@ export class BeatorajaSkinOptionsGUI {
         a: number;
       }
     >;
+    /** The player's value of each `header.number[]`, as in `BeatorajaSkinConfig.customNumber`. */
+    customNumber: Record<string, number>;
   } = {
     offset: 0,
     option: {},
     file: {},
     customOffset: {},
+    customNumber: {},
   };
   constructor(options: BeatorajaSkinOptionsGUIOptions) {
     this.container = options.container.querySelector<HTMLElement>('#auxiliary-panels') ?? options.container;
@@ -163,15 +167,22 @@ export class BeatorajaSkinOptionsGUI {
         a: prior?.a ?? 0,
       };
     }
+    const numbers: ReadonlyArray<BeatorajaSkinCustomNumber> = options.header.number ?? [];
     this.state = {
       offset: typeof options.config.offset === 'number' ? options.config.offset : 0,
       option: { ...options.config.option },
       file: { ...options.config.file },
       customOffset: customOffsetSeed,
+      customNumber: Object.fromEntries(
+        numbers.map((number) => [
+          number.name,
+          clampBeatorajaSkinCustomNumber(number, options.config.customNumber?.[number.name]),
+        ]),
+      ),
     };
     const properties: ReadonlyArray<BeatorajaSkinProperty> = options.header.property ?? [];
     const filepaths: ReadonlyArray<BeatorajaSkinFilepath> = options.header.filepath ?? [];
-    if (properties.length === 0 && filepaths.length === 0 && !options.header.offset?.length) {
+    if (!properties.length && !filepaths.length && !numbers.length && !options.header.offset?.length) {
       // Nothing to configure — leave the panel empty so the user isn't confused by a useless box.
       // Skin selection itself lives in the Options dialog, so a skin without authored
       // property[] / filepath[] schema simply has no controls to surface here.
@@ -193,11 +204,13 @@ export class BeatorajaSkinOptionsGUI {
         customOffset: Object.fromEntries(
           Object.entries(this.state.customOffset).map(([name, axes]) => [name, { ...axes }]),
         ),
+        customNumber: { ...this.state.customNumber },
       });
     };
     const pageNames = [
       ...(properties.length ? ['Options'] : []),
       ...(filepaths.length ? ['Files'] : []),
+      ...(numbers.length ? ['Numbers'] : []),
       'Timing & offsets',
     ];
     const tabs = gui.addTab({ pages: pageNames.map((title) => ({ title })) });
@@ -242,6 +255,23 @@ export class BeatorajaSkinOptionsGUI {
             { text: AUTO_FILE_LABEL, value: '' },
             ...(options.fileCandidates?.get(file.name) ?? []).map((value) => ({ text: value, value })),
           ],
+        })
+        .on('change', emit);
+    }
+    const numberFolders = new Map<string, OptionFolder>();
+    for (const number of numbers) {
+      const label = labels.get(number.category ?? '') ?? 'Numbers';
+      let folder = numberFolders.get(label);
+      if (!folder) {
+        folder = page('Numbers').addFolder({ title: label });
+        numberFolders.set(label, folder);
+      }
+      folder
+        .addBinding(this.state.customNumber, number.name, {
+          label: number.name,
+          min: number.min,
+          max: number.max,
+          step: 1,
         })
         .on('change', emit);
     }
