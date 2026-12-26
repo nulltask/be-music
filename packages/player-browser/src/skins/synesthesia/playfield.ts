@@ -45,6 +45,7 @@ import {
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
+  TAIL_MARK_COLOR,
 } from '@be-music/player-skin-sdk';
 import {
   type PixiBombsContext,
@@ -368,13 +369,13 @@ export function renderSynesthesiaLongNote({
   if (button) drawButtonNote(graphics, bodyX, top, bodyW, noteHeight, button, tailAlpha);
   else drawNote(graphics, bodyX, top, bodyW, noteHeight, light, tailAlpha);
   if (marks.backSpin || marks.release) {
-    // How the tail is taken, dark-rimmed white over the tail cap: a hollow chevron pointing back up the lane on a
-    // back-spin scratch — spin it back there — and a solid triangle where the release is judged — let go there.
+    // How the tail is taken, dark-rimmed over the tail cap and pointing down at it: a hollow chevron on a back-spin
+    // scratch — spin it back there — and a solid triangle where the release is judged — let go there.
     const tailMark = marks.backSpin
       ? backSpinChevron(bodyX, bodyW, top, noteHeight)
       : releaseTriangle(bodyX, bodyW, top + capBottom, noteHeight, whiteLaneWidth);
     graphics.poly(tailMark).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
-    graphics.poly(tailMark).fill(0xffffff);
+    graphics.poly(tailMark).fill(TAIL_MARK_COLOR);
   }
 }
 
