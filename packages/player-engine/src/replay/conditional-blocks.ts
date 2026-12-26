@@ -94,6 +94,20 @@ export function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[]
   });
 }
 
+/**
+ * Throws {@link ReplayParseError} when a note is tagged with a block the chart does not have. The simulation would leave
+ * the note out as one of a branch not taken, while the chart verification finds it where the chart has it.
+ */
+export function assertConditionalTags(
+  notes: readonly Pick<ReplayNote, 'conditional'>[],
+  blocks: readonly ReplayConditionalBlock[] = [],
+  path = 'chart.notes',
+): void {
+  const index = notes.findIndex((note) => note.conditional !== undefined && !(note.conditional.block < blocks.length));
+  if (index >= 0)
+    throw new ReplayParseError(`${path}[${index}].conditional.block: expected a block of chart.conditionalBlocks`);
+}
+
 /** Reads the `conditional` of a note. Throws {@link ReplayParseError} on structural problems. */
 export function parseConditionalTag(value: unknown, path: string): NonNullable<ReplayNote['conditional']> {
   const { block, branch, clock } = expectRecord(value, path);
