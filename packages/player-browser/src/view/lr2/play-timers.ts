@@ -74,16 +74,34 @@ export interface LR2PlayTimerPlayer {
   readonly gauge?: number;
 }
 
+/** LR2's HARD, DEATH, P-ATTACK and G-ATTACK, in and out of a course, and the class gauges beatoraja has for them. */
+const GAUGES_SHOWN_FULL_FROM_START: ReadonlySet<string> = new Set([
+  'HARD',
+  'DEATH',
+  'DEATH-CORRECTED',
+  'P-ATTACK',
+  'G-ATTACK',
+  'GRADE-HARD',
+  'GRADE-DEATH',
+  'COURSE-HARD',
+  'COURSE-DEATH',
+  'EXCLASS',
+  'EXHARDCLASS',
+]);
+
 /** The gauges of LR2's courses that start full without LR2 showing them so: GROOVE and EASY outside a course. */
 const COURSE_GAUGES_NOT_SHOWN_FULL: ReadonlySet<string> = new Set(['GRADE', 'COURSE', 'COURSE-EASY']);
 
 /**
  * Whether the full gauge's timer (44 / 45) runs from the play's start. LR2 starts it for HARD, DEATH, P-ATTACK and
- * G-ATTACK, and beatoraja for any gauge at its top.
+ * G-ATTACK by the gauge alone, so a course stage entered below 100 % has it until its first judgment. beatoraja runs it
+ * for any gauge at its top. A gauge LR2 lacks goes by its value too.
  */
 function isFullFromStart(gauge: LR2StartGauge | undefined, dialect: LR2Skin['dialect'] | undefined): boolean {
-  if (gauge === undefined || gauge.current < gauge.max) return false;
-  return dialect === 'beatoraja' || !COURSE_GAUGES_NOT_SHOWN_FULL.has(gauge.type ?? '');
+  if (gauge === undefined) return false;
+  const type = gauge.type ?? '';
+  if (dialect !== 'beatoraja' && GAUGES_SHOWN_FULL_FROM_START.has(type)) return true;
+  return gauge.current >= gauge.max && (dialect === 'beatoraja' || !COURSE_GAUGES_NOT_SHOWN_FULL.has(type));
 }
 
 /** The judgments a `#JUDGETIMER` counts, from 0 on. */
@@ -218,6 +236,7 @@ export class LR2PlayTimers {
             ? resolveBeatorajaJudgeTimers(this.judgeRegion(event), this.judgeRegions, event.atMs)
             : resolveLR2PlayTimers({ kind: 'judge', side: event.side, at: event.atMs }),
         );
+        this.stopFullGaugeBelowTop(event);
         if (this.bombJudge !== undefined && event.channel !== undefined && this.setsBombOff(event)) {
           this.startBomb(event.channel, event.atMs);
         }
@@ -299,6 +318,18 @@ export class LR2PlayTimers {
   private setsBombOff(event: Extract<PlayViewEvent, { kind: 'judge' }>): boolean {
     const judge = event.emptyPoor === true ? -1 : BOMB_JUDGES.indexOf(event.judge);
     return judge >= 0 && judge <= (this.bombJudge ?? -1);
+  }
+
+  /**
+   * Stops the full gauge's timer of the player who judged unless their gauge is full. Any judgment does in LR2, one that
+   * leaves the gauge as it is too, which no `gauge` moment tells of.
+   */
+  private stopFullGaugeBelowTop(event: Extract<PlayViewEvent, { kind: 'judge' }>): void {
+    const second = this.play.secondPlayer;
+    const side = second !== undefined ? event.side : '1P';
+    const gauge = (side === '2P' ? second?.gauge : this.play.gaugeState)?.current;
+    if (gauge === undefined) return;
+    this.apply(resolveLR2PlayTimers({ kind: 'gauge', side, previous: gauge, next: gauge, at: event.atMs }));
   }
 
   private startFullGauge(side: PlaySide, at: number): void {

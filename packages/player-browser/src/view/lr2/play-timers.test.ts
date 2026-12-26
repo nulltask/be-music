@@ -303,10 +303,54 @@ describe('LR2PlayTimers', () => {
     expect(startedOn({ type: 'COURSE-HARD', current: 100, max: 100 })).toBe(20);
     expect(startedOn({ type: 'EXHARDCLASS', current: 100, max: 100 })).toBe(20);
     expect(startedOn({ type: 'GROOVE', current: 20, max: 100 })).toBeUndefined();
-    expect(startedOn({ type: 'COURSE-HARD', current: 62, max: 100 })).toBeUndefined();
+    expect(startedOn({ type: 'GROOVE', current: 20, max: 100 }, 'beatoraja')).toBeUndefined();
+    // LR2 goes by the gauge alone, so a course stage entered below 100 % has it too; beatoraja by where the gauge is.
+    expect(startedOn({ type: 'COURSE-HARD', current: 62, max: 100 })).toBe(20);
+    expect(startedOn({ type: 'GRADE-DEATH', current: 62, max: 100 })).toBe(20);
+    expect(startedOn({ type: 'EXCLASS', current: 62, max: 100 })).toBe(20);
+    expect(startedOn({ type: 'GRADE', current: 62, max: 100 })).toBeUndefined();
+    expect(startedOn({ type: 'COURSE-HARD', current: 62, max: 100 }, 'beatoraja')).toBeUndefined();
     // LR2 starts a course's GROOVE at 100 % without the timer; beatoraja runs it for any gauge at its top.
     expect(startedOn({ type: 'GRADE', current: 100, max: 100 })).toBeUndefined();
     expect(startedOn({ type: 'GRADE', current: 100, max: 100 }, 'beatoraja')).toBe(20);
+  });
+
+  test('the first judgment below 100 % stops the timer a course stage started with', () => {
+    const judge = { kind: 'judge', judge: 'GOOD', side: '1P', atMs: 40 } as const;
+    const enter = (current: number) => {
+      const { timers, play } = createPlay();
+      Object.assign(play, { gaugeState: { type: 'GRADE-HARD', current, max: 100 } });
+      timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
+      return timers;
+    };
+    // One that leaves the gauge as it is, and one that raises it.
+    const kept = enter(62);
+    kept.handle(judge, undefined);
+    expect(kept.isActive(LR2_TIMER.GAUGE_MAX_1P)).toBe(false);
+    const raised = enter(62);
+    raised.handle({ kind: 'gauge', previous: 62, next: 62.1, atMs: 40 }, undefined);
+    expect(raised.isActive(LR2_TIMER.GAUGE_MAX_1P)).toBe(false);
+    const full = enter(100);
+    full.handle(judge, undefined);
+    expect(full.startedAt(LR2_TIMER.GAUGE_MAX_1P)).toBe(20);
+  });
+
+  test('a judgment of a two-player play stops the full gauge of its own side', () => {
+    const { timers, play } = createPlay();
+    Object.assign(play, {
+      gaugeState: { type: 'HARD', current: 100, max: 100 },
+      secondPlayer: { playState: { gauge: 62 }, gauge: { type: 'HARD', current: 62, max: 100 } },
+    });
+    const first = { notesDone: false, fullCombo: false, gauge: 100 };
+    timers.handle({ kind: 'play-start', atMs: 20 }, undefined);
+    timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false } }, 0);
+    timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false, gauge: 62 } }, 20);
+    const running = () => [LR2_TIMER.GAUGE_MAX_1P, LR2_TIMER.GAUGE_MAX_2P].map((timer) => timers.isActive(timer));
+    expect(running()).toEqual([true, true]);
+    timers.handle({ kind: 'judge', judge: 'GOOD', side: '1P', atMs: 30 }, undefined);
+    expect(running()).toEqual([true, true]);
+    timers.handle({ kind: 'judge', judge: 'GOOD', side: '2P', atMs: 40 }, undefined);
+    expect(running()).toEqual([true, false]);
   });
 
   test('the first gauge of the 2P player is where it starts, not a rise', () => {
