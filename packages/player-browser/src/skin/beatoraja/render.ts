@@ -194,7 +194,7 @@ interface BeatorajaRegion {
 /**
  * A destination's region at the current frame (`SkinObject.prepare`), or none while it hides:
  *
- * - its `op` codes and functions, `draw` or its parent `if` codes don't pass, or
+ * - its parent `if` codes, or its `draw`, or without one its `op` codes and functions don't pass, or
  * - its timer hasn't started, or
  * - its animation is over (`loop = -1`) or yet to begin, or
  * - the pointer is outside its `mouseRect`, or
@@ -212,9 +212,10 @@ function resolveRegion(
         ? isElementVisible([group.draw], context.activeOps)
         : evaluateBeatorajaLuaBoolean(group.draw, context.lua);
     if (!visible) return undefined;
+  } else {
+    if (!isElementVisible(group.op, context.activeOps)) return undefined;
+    if (group.opFunctions?.some((op) => !evaluateBeatorajaLuaBoolean(op, context.lua))) return undefined;
   }
-  if (!isElementVisible(group.op, context.activeOps)) return undefined;
-  if (group.opFunctions?.some((op) => !evaluateBeatorajaLuaBoolean(op, context.lua))) return undefined;
   const parent = group.parent === undefined ? undefined : resolveRegion(group.parent, context, canvasHeight);
   if (group.parent !== undefined && parent === undefined) return undefined;
 
