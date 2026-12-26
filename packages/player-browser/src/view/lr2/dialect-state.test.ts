@@ -1,4 +1,5 @@
 import { parseChart } from '@be-music/chart-parser';
+import { EMPTY_PLAYER_TOTALS } from '@be-music/player-engine/records';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { LR2_NUM, LR2_OP } from '@be-music/skin-lr2/ids';
 import { describe, expect, test } from 'vite-plus/test';
@@ -132,6 +133,67 @@ describe('beatoraja’s ids by screen', () => {
     expect(ids.button(308)).toBe(2);
     expect(ids.text(1000)).toBe('Folder');
     expect(ids.number(350)).toBe(4);
+  });
+});
+
+describe('the internet ranking on a CSV skin of beatoraja’s dialect', () => {
+  test('beatoraja rules the ops of the ranking and of the rival, which LR2 lights otherwise', () => {
+    const lr2 = {
+      ops: new Set<number>([601, 602, 603, 605, 607, 608, 610, LR2_OP.AUTOPLAY_ON]),
+      number: () => undefined,
+      text: () => undefined,
+      slider: () => undefined,
+      button: () => undefined,
+    };
+    expect([...withBeatorajaIds(lr2, reader({}, [606, 624])).ops].sort((a, b) => a - b)).toEqual([
+      LR2_OP.AUTOPLAY_ON,
+      606,
+      610,
+      624,
+    ]);
+  });
+
+  test('select, decide and the result read it from their frames', () => {
+    const ranking = {
+      state: 'loaded',
+      players: 20,
+      clearedPlayers: 5,
+      myRank: 3,
+      rival: { name: 'RIVAL', exScore: 3, lamp: 'HARD' },
+    } as const;
+    const hostFacts = { ranking, playerTotals: { ...EMPTY_PLAYER_TOTALS, plays: 12 } };
+    const select = new SelectIds({ name: 'skin' }).read({
+      clock,
+      entries: [{ kind: 'chart', chart }],
+      cursor: 0,
+      revision: 0,
+      playOptions: options,
+      browse: { path: [], searchText: '', list: { keysFilter: 'ALL', sort: 'TITLE' } },
+      records: { chart: () => undefined, course: () => undefined, hostFacts: () => hostFacts },
+    } as unknown as SelectFrame);
+    expect([179, 200, 30].map((id) => select.number(id))).toEqual([3, 20, 12]);
+    expect([...select.ops]).toEqual(expect.arrayContaining([51, 625]));
+
+    const decide = readDecideIds(
+      { clock, chart, playChart: json, playOptions: options, chartFacts: hostFacts } as unknown as DecideFrame,
+      new FrameRate(),
+    );
+    expect(decide.number(30)).toBe(12);
+
+    const result = {
+      chart,
+      cleared: true,
+      lamp: 'HARD',
+      score: { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, exScore: 7, score: 7 },
+      maxCombo: 4,
+      playSeconds: 1,
+    } as unknown as PlayResult;
+    const frame = { clock, result, chartFacts: hostFacts } as unknown as ResultFrame;
+    // The place is the sent play's: none to show before it is sent.
+    expect(new ResultIds({ name: 'skin' }).read(frame).number(179)).toBeUndefined();
+    const sent = { ...ranking, myRank: 2, previousRank: 3, sentAtMs: 0 };
+    const shown = new ResultIds({ name: 'skin' }).read({ ...frame, ranking: sent });
+    expect([179, 182, 200].map((id) => shown.number(id))).toEqual([2, 3, 20]);
   });
 });
 

@@ -90,6 +90,7 @@ export function beatorajaPlayBridgeFrame(
     exiting: play.exiting,
     scoreTargets: frame.scoreTargets,
     record: frame.chartFacts?.record,
+    hostFacts: frame.chartFacts,
     playerName: frame.playerName,
     heldButtons: frame.heldButtons,
     volumes: frame.volumes,

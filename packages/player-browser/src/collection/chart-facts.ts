@@ -4,8 +4,9 @@
  * so each screen takes them (`SceneChartFacts`).
  */
 
+import type { LR2RecordSlot, PlayerTotals } from '@be-music/player-engine/records';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import type { ChartRanking, LibraryChart } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { hasReadtextForChart } from './readtext.ts';
 import type { BrowserChartCollection } from './types.ts';
@@ -16,8 +17,25 @@ export interface ChartFolderEntry {
   readonly lamp?: ClearLamp;
 }
 
+/**
+ * What a host keeps of a chart and of the player beside the library and the best records. Each part is optional: a skin
+ * shows nothing for the ones the host leaves out.
+ */
+export interface HostChartFacts {
+  /** The best records of the plays LR2 keeps a lamp of their own for (D-BATTLE, SP TO DP, EXTRA MODE). */
+  readonly separateLamps?: Readonly<Partial<Record<LR2RecordSlot, BeMusicChartBestRecord>>>;
+  /** The chart's internet ranking, and the rival to compare with; no ranking is read when absent. */
+  readonly ranking?: ChartRanking;
+  /** What the player has played over every chart. */
+  readonly playerTotals?: PlayerTotals;
+  /** The hashes of the chart's file, in lowercase hex, when the host has worked them out. */
+  readonly hashes?: { readonly md5?: string; readonly sha256?: string };
+  /** The host itself: its name with the version, and the name of the internet ranking it reads. */
+  readonly app?: { readonly version?: string; readonly rankingName?: string };
+}
+
 /** What the player and the library have on a chart beside the chart itself. */
-export interface SceneChartFacts {
+export interface SceneChartFacts extends HostChartFacts {
   /** The player's best record on the chart, as it stood before the play the screen is of; absent without one. */
   readonly record?: BeMusicChartBestRecord;
   /** The charts of the chart's folder, itself included, in the library's order. */
@@ -69,6 +87,7 @@ export function resolveSceneChartFacts(
   player: {
     readonly recordOf: (chart: LibraryChart) => BeMusicChartBestRecord | undefined;
     readonly replayExists?: boolean;
+    readonly host?: HostChartFacts;
   },
 ): SceneChartFacts {
   const record = player.recordOf(chart);
@@ -77,6 +96,7 @@ export function resolveSceneChartFacts(
     return lamp === undefined ? { chart: each } : { chart: each, lamp };
   });
   return {
+    ...player.host,
     ...(record !== undefined ? { record } : {}),
     // A chart opened on its own (a shared replay's) is in no library; its folder then holds it alone.
     siblings: siblings.length > 0 ? siblings : [{ chart, ...(record !== undefined ? { lamp: record.lamp } : {}) }],

@@ -45,6 +45,7 @@ import {
   resolveBeatorajaChartText,
 } from './scene-frame.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
+import { beatorajaHostInputs, type BeatorajaHostInputs } from './host-inputs.ts';
 import { selectChartFacts } from './select/chart-facts.ts';
 
 const log = logger('decide');
@@ -113,6 +114,7 @@ export class BeatorajaDecideView implements DecideView {
   /** The frame being drawn and what the scene mapping reads of it; the skin view's resolvers read them. */
   private frame: DecideFrame | undefined;
   private input: BeatorajaDecideInput | undefined;
+  private hostInputs: BeatorajaHostInputs | undefined;
   private graphs: ChartGraphs | undefined;
   private readonly frameRate = new FrameRate();
   private baseOps: ReadonlySet<number> | undefined;
@@ -138,7 +140,13 @@ export class BeatorajaDecideView implements DecideView {
         resolveTextContent: (ref) =>
           resolveBeatorajaChartText(ref, {
             ...(this.frame !== undefined
-              ? { chart: this.frame.chart, course: this.frame.course, playerName: this.frame.playerName }
+              ? {
+                  chart: this.frame.chart,
+                  course: this.frame.course,
+                  playerName: this.frame.playerName,
+                  hashes: this.frame.chartFacts?.hashes,
+                  host: this.hostInputs?.host,
+                }
               : {}),
             skin: this.kit.kit.skin,
           }),
@@ -210,11 +218,15 @@ export class BeatorajaDecideView implements DecideView {
     const mainBPM = this.graphs.mainBPM;
     // Without the host's progress or an auto advance, nothing is loading: the play is ready.
     this.frameRate.tick(frame.clock.nowMs);
+    const hostInputs = beatorajaHostInputs(frame.chartFacts, frame.playerName);
+    this.hostInputs = hostInputs;
     const input: BeatorajaDecideInput = {
       chart: frame.chart,
       facts: selectChartFacts(frame.chart),
       bga: showsChartBGA(frame.playOptions.bga, frame.playOptions.autoPlay),
       playConfig: frame.playOptions,
+      online: hostInputs.online,
+      ...(hostInputs.playerTotals !== undefined ? { playerTotals: hostInputs.playerTotals } : {}),
       ...readScreenClock(this.frameRate),
       ...(mainBPM !== undefined ? { mainBPM } : {}),
       progress: frame.progress ?? 1,

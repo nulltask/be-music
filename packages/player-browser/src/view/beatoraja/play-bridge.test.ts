@@ -7,6 +7,7 @@
 import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { manualPlay } from '@be-music/player-engine';
+import { EMPTY_PLAYER_TOTALS } from '@be-music/player-engine/records';
 import type { PlayerUICommand } from '@be-music/player-engine/signals';
 import {
   createPlayState,
@@ -2358,5 +2359,45 @@ describe('what the play reads of the player', () => {
     expect(bridge.hasOp(BEATORAJA_OP.LANECOVER1_CHANGING)).toBe(true);
     bridge.update({ nowMs: 10, state: state(), events: [], ...player, heldButtons: { start: false, select: false } });
     expect(bridge.hasOp(BEATORAJA_OP.LANECOVER1_CHANGING)).toBe(false);
+  });
+});
+
+describe('BeatorajaPlayBridge — what the host tells', () => {
+  const update = (
+    bridge: BeatorajaPlayBridge,
+    frame: Partial<Parameters<BeatorajaPlayBridge['update']>[0]>,
+  ): ReturnType<BeatorajaPlayBridge['update']> =>
+    bridge.update({ nowMs: 0, state: createPlayState({ totalSeconds: 100 }), events: [], ...frame });
+
+  it('is offline until a ranking is read, and reads the totals, the hashes and the app', () => {
+    const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
+    const online = (ctx: { readonly activeOps: ReadonlySet<number> }) => [50, 51].filter((op) => ctx.activeOps.has(op));
+    expect(online(update(bridge, {}))).toEqual([50]);
+    const hostFacts = {
+      app: { version: 'APP 1.0' },
+      hashes: { md5: 'aa' },
+      playerTotals: { ...EMPTY_PLAYER_TOTALS, plays: 12, clears: 7 },
+      ranking: { state: 'waiting' },
+    } as const;
+    expect(online(update(bridge, { hostFacts }))).toEqual([51]);
+    expect([30, 31, 32].map((id) => bridge.resolveNumberValue(id))).toEqual([12, 7, 5]);
+    expect(online(update(bridge, { hostFacts: { ...hostFacts, ranking: { state: 'offline' } } }))).toEqual([50]);
+  });
+
+  it('paces the difference to the best score by its course, or by a share of it', () => {
+    const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
+    const engine = engineOf({
+      currentSeconds: 1,
+      judgedNoteCount: 50,
+      summary: { total: 100, perfect: 40, great: 10, exScore: 90 },
+    });
+    const state = reducePlayState(createPlayState({ totalSeconds: 100 }), {
+      type: 'frame',
+      frame: { totalSeconds: 100, summary: { exScore: 90 } },
+    });
+    update(bridge, { engine, state, scoreTargets: { bestEXScore: 150 } });
+    expect(bridge.resolveNumberValue(152)).toBe(90 - 75);
+    update(bridge, { engine, state, scoreTargets: { bestEXScore: 150, bestPaceEXScore: 60 } });
+    expect(bridge.resolveNumberValue(152)).toBe(90 - 60);
   });
 });

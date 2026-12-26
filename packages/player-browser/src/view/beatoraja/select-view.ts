@@ -57,6 +57,7 @@ import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
 import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
 import { beatorajaSceneNowMs, BeatorajaSkinStage } from './scene-frame.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
+import { beatorajaRankingTimerOnScreen } from './host-inputs.ts';
 import { BeatorajaSelectChartImages, type BeatorajaSelectChartImagesContext } from './select/chart-images.ts';
 import { FolderStatusCache } from './select/folder-status.ts';
 import { resolveListPosition, wrapListIndex } from './select/list-position.ts';
@@ -253,7 +254,9 @@ export class BeatorajaSelectView implements SelectView {
     const context: BeatorajaRenderContext = {
       activeOps: this.withPanelOps(this.skinState.computeActiveOps()),
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black cover).
-      getTimerStart: (timerId) => this.timerStartedAt.get(timerId),
+      getTimerStart: (timerId) =>
+        this.timerStartedAt.get(timerId) ??
+        beatorajaRankingTimerOnScreen(timerId, this.skinState.selectInput().ranking, 'select', frame.clock),
       nowMs: beatorajaSceneNowMs(frame.clock),
       mousePosition: this.stage.pointer,
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
@@ -605,6 +608,10 @@ export class BeatorajaSelectView implements SelectView {
           view.frame?.revision ?? 0,
           (chart) => view.frame?.records.chart(chart),
         ),
+      get hostFacts() {
+        const focused = view.frame?.entries[view.frame.cursor];
+        return view.frame?.records.hostFacts?.(focused?.kind === 'chart' ? focused.chart : undefined);
+      },
       get panel(): number | undefined {
         return view.shownPanel;
       },

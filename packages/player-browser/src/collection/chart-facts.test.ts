@@ -53,6 +53,12 @@ describe('resolveSceneChartFacts', () => {
     expect(resolveSceneChartFacts(loading, normal!, { recordOf: () => undefined }).siblings).toHaveLength(2);
   });
 
+  it('passes on what the host tells of the chart and the player', () => {
+    const only = chart('song/n.bms');
+    const host = { ranking: { state: 'loaded', players: 3 }, hashes: { md5: 'm' }, app: { version: 'V' } } as const;
+    expect(resolveSceneChartFacts(library([only]), only, { recordOf: () => undefined, host })).toMatchObject(host);
+  });
+
   it('holds a chart of no library alone in its folder', () => {
     const lone = chart('song/n.bms');
     const facts = resolveSceneChartFacts(library([]), lone, { recordOf: () => ({ lamp: 'FAILED' }) });

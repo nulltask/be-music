@@ -26,6 +26,7 @@ import {
   resolveChartResultSound,
   resolveResultJingles,
   resolveResultPresentation,
+  type ChartRanking,
   type GaugeHistorySample,
   type PlayResult,
   type PlayRunKind,
@@ -78,6 +79,8 @@ export interface ResultSessionOptions {
   readonly playChart?: BeMusicJSON;
   /** What the player and the library had on the chart before this play, for the frame. */
   readonly chartFacts?: SceneChartFacts;
+  /** The internet ranking the play was sent to, for the frame; read every frame. */
+  readonly ranking?: () => ChartRanking | undefined;
   /** The signed-in player's name, for the frame. */
   readonly playerName?: string;
   /** The player's best record on the chart (or the course) from before the play; the frame carries it. */
@@ -295,11 +298,13 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       this.advanceTo(nowMs);
       this.completeLeaving(this.nowMs);
     }
+    const ranking = this.options.ranking?.();
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
       result: this.shownResult,
       ...(this.options.playChart !== undefined ? { playChart: this.options.playChart } : {}),
       ...(this.options.chartFacts !== undefined ? { chartFacts: this.options.chartFacts } : {}),
+      ...(ranking !== undefined ? { ranking } : {}),
       ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
       ...(this.options.previousBest !== undefined ? { previousBest: this.options.previousBest } : {}),
       presentation: this.presentation,

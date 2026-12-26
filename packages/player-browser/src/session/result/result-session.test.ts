@@ -1,5 +1,6 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import type {
+  ChartRanking,
   LibraryChart,
   PlayResult,
   PlayRunKind,
@@ -101,6 +102,7 @@ function createSession(
     timing?: Partial<ResultViewTiming>;
     playChart?: ReturnType<typeof createEmptyJSON>;
     previousBest?: BeMusicChartBestRecord;
+    ranking?: () => ChartRanking | undefined;
     replaySlots?: () => readonly ReplaySlotState[];
     actions?: ControlActionMap;
     gaugeGraphs?: () => readonly ResultGaugeGraph[];
@@ -119,6 +121,7 @@ function createSession(
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
     ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
+    ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
     sounds: options.sounds ?? ALL_JINGLES,
     audio,
     timing: { inputDelayMs: 1500, fadeOutMs: 0, ...options.timing },
@@ -291,6 +294,17 @@ describe('ResultSession', () => {
     session.enter(0);
     expect(session.frame(0).previousBest).toBe(previousBest);
     expect(createSession().session.frame(0)).not.toHaveProperty('previousBest');
+  });
+
+  it('carries the ranking the play was sent to as it stands each frame, and none before it is sent', () => {
+    let sent: ChartRanking | undefined;
+    const { session } = createSession({ ranking: () => sent });
+    session.enter(0);
+    expect(session.frame(0)).not.toHaveProperty('ranking');
+    sent = { state: 'loading', sinceMs: 5 };
+    expect(session.frame(10).ranking).toBe(sent);
+    sent = { state: 'loaded', sinceMs: 20, players: 4 };
+    expect(session.frame(30).ranking).toBe(sent);
   });
 
   it('retries on a bare R once input is open, on a run that offers it', () => {
