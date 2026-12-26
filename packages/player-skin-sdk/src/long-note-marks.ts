@@ -17,7 +17,8 @@
  * - **BSS**: a charge note on a scratch lane, whose tail is judged on a spin the other way, so a hollow chevron marks the
  *   tail cap ({@link backSpinChevron}) in place of the triangle. A hell-charge BSS zigzags too.
  *
- * The chevron and the triangle both point down the lane and share one colour no note has ({@link TAIL_MARK_COLOR}).
+ * The chevron and the triangle both point down the lane, in one colour ({@link TAIL_MARK_COLOR}) inside a dark rim
+ * ({@link TAIL_MARK_RIM}).
  */
 import { _____LANE_WIDTHS } from './lane-geometry.ts';
 import type { BeMusicLaneKind, BeMusicLongNote, BeMusicLongNoteMode, BeMusicLongNoteState } from './types.ts';
@@ -194,10 +195,18 @@ export function hellChargeZigzag(
 }
 
 /**
- * The colour of the marks on a long note's tail ({@link releaseTriangle}, {@link backSpinChevron}) as `0xRRGGBB`: one no
- * playable note has in any built-in skin, so a mark never reads as part of a note beside it.
+ * The colour of the marks on a long note's tail ({@link releaseTriangle}, {@link backSpinChevron}) as `0xRRGGBB`: a
+ * bright lime, far from white and from the key beams of every built-in skin, since a mark comes down a lane whose beam
+ * is lit while the note is held.
  */
-export const TAIL_MARK_COLOR = 0x00e5ff;
+export const TAIL_MARK_COLOR = 0x7dff00;
+
+/**
+ * The dark rim round a tail mark, stroked with round joins before the mark is filled. It parts the mark from a lit key
+ * beam behind it, whatever the beam's colour. Half the width falls outside the mark, within the gap the mark keeps from
+ * the tail cap.
+ */
+export const TAIL_MARK_RIM = { color: 0x05010a, width: 3 } as const;
 
 /** The dark gap between a tail cap and the point of the mark above it, in px: room for a skin's dark rim round the mark. */
 const TAIL_MARK_GAP = 2;
@@ -247,4 +256,42 @@ export function releaseTriangle(x: number, w: number, y: number, capHeight: numb
   const apex = y - capHeight - TAIL_MARK_GAP;
   const base = apex - half * 0.8;
   return [centre - half, base, centre, apex, centre + half, base];
+}
+
+/** The Canvas 2D calls that draw a tail mark; a `CanvasRenderingContext2D` satisfies it. */
+export interface TailMarkContext {
+  fillStyle: unknown;
+  strokeStyle: unknown;
+  lineWidth: number;
+  lineJoin: string;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  closePath(): void;
+  stroke(): void;
+  fill(): void;
+}
+
+/**
+ * Draws a tail mark ({@link releaseTriangle}, {@link backSpinChevron}) on a Canvas 2D context at the opacity it is set
+ * to: {@link TAIL_MARK_COLOR} inside {@link TAIL_MARK_RIM}. The context's line width and join are left as they were.
+ */
+export function fillTailMark(ctx: TailMarkContext, points: readonly number[]): void {
+  ctx.beginPath();
+  ctx.moveTo(points[0]!, points[1]!);
+  for (let index = 2; index < points.length; index += 2) ctx.lineTo(points[index]!, points[index + 1]!);
+  ctx.closePath();
+  const { lineWidth, lineJoin } = ctx;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = TAIL_MARK_RIM.width;
+  ctx.strokeStyle = cssColor(TAIL_MARK_RIM.color);
+  ctx.stroke();
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = lineJoin;
+  ctx.fillStyle = cssColor(TAIL_MARK_COLOR);
+  ctx.fill();
+}
+
+function cssColor(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
 }
