@@ -35,10 +35,14 @@ export const BEATORAJA_REPLAY_AUTO_SAVE_RULES = [
  * Every auto-save rule: beatoraja's, and the two of LR2's replay save setting (`replaysave` 3 and 4) that beatoraja has
  * no rule for, which look at the play alone: on every clear, and on every full combo.
  */
-export const REPLAY_AUTO_SAVE_RULES = [...BEATORAJA_REPLAY_AUTO_SAVE_RULES, 'lr2:clear', 'lr2:full-combo'] as const;
+export const REPLAY_AUTO_SAVE_RULES: readonly ReplayAutoSaveRule[] = [
+  ...BEATORAJA_REPLAY_AUTO_SAVE_RULES,
+  'lr2:clear',
+  'lr2:full-combo',
+];
 
 /** A slot's auto-save rule (see {@link REPLAY_AUTO_SAVE_RULES}). */
-export type ReplayAutoSaveRule = (typeof REPLAY_AUTO_SAVE_RULES)[number];
+export type ReplayAutoSaveRule = (typeof BEATORAJA_REPLAY_AUTO_SAVE_RULES)[number] | 'lr2:clear' | 'lr2:full-combo';
 
 /**
  * The slot the select screen picks when the cursor lands on a bar (beatoraja's `RESET_REPLAY`): the first that holds a
