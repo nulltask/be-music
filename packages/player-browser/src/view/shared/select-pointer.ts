@@ -22,7 +22,7 @@ import {
   stepWheelScroll,
   type TouchSample,
 } from './touch-scroll.ts';
-import { resolveScaledViewport } from '../../stage/viewport.ts';
+import { resolveScaledViewport, type ScaledViewport } from '../../stage/viewport.ts';
 import { resolveSelectListWindow } from '../../skin/be-music/registry.ts';
 
 /** A skin's design canvas, in design pixels. */
@@ -76,6 +76,10 @@ export interface SelectPointerContext {
   /** Opens the folder or starts the bar under the cursor (`SelectSession.activateFocused`). */
   activateFocused(): void;
   handleThemePointerDown(virtualX: number, virtualY: number): void;
+  /** Takes a press at a design point that grips something of the theme; the pointer then drags it until it lifts. */
+  beginThemeDrag?(virtualX: number, virtualY: number): boolean;
+  moveThemeDrag?(virtualX: number, virtualY: number): void;
+  endThemeDrag?(): void;
   startSelectBGM(): Promise<void>;
 }
 
@@ -105,6 +109,8 @@ export class SelectPointer {
         samples: TouchSample[];
       }
     | undefined;
+  /** The pointer dragging what {@link SelectPointerContext.beginThemeDrag} took. */
+  private themeDragPointer: number | undefined;
   /**
    * The list still gliding after a swipe was let go: its velocity (design pixels per ms, positive = toward earlier
    * entries, as the finger moved down) and when it last advanced.
@@ -132,16 +138,13 @@ export class SelectPointer {
    */
   readonly handlePointerMove = (event: PointerEvent): void => {
     if (!this.ctx.visible) return;
-    const { width: designWidth, height: designHeight, displayAspectRatio } = this.ctx.resolveDesignSize();
-    const viewport = resolveScaledViewport(
-      this.ctx.screen.width,
-      this.ctx.screen.height,
-      designWidth,
-      designHeight,
-      displayAspectRatio,
-    );
+    const viewport = this.designViewport();
     this.ctx.mouseX = (event.offsetX - viewport.x) / (viewport.scaleX ?? viewport.scale);
     this.ctx.mouseY = (event.offsetY - viewport.y) / (viewport.scaleY ?? viewport.scale);
+    if (this.themeDragPointer === event.pointerId) {
+      this.ctx.moveThemeDrag?.(this.ctx.mouseX, this.ctx.mouseY);
+      return;
+    }
     const gesture = this.touchGesture;
     if (gesture === undefined || gesture.pointerId !== event.pointerId) return;
     if (!gesture.dragging) {
@@ -163,6 +166,7 @@ export class SelectPointer {
    * still moving keeps the list gliding and slowing down (see {@link advanceFling}).
    */
   readonly handlePointerUp = (event: PointerEvent): void => {
+    this.releaseThemeDrag(event);
     const gesture = this.touchGesture;
     if (gesture === undefined || gesture.pointerId !== event.pointerId) return;
     this.touchGesture = undefined;
@@ -176,6 +180,32 @@ export class SelectPointer {
       this.fling = { velocity, lastAt: now };
     }
   };
+
+  /** Lets go of what the pointer dragged. */
+  private releaseThemeDrag(event: PointerEvent): void {
+    if (this.themeDragPointer !== event.pointerId) return;
+    this.themeDragPointer = undefined;
+    this.ctx.endThemeDrag?.();
+  }
+
+  /** Whether the press grips something of the theme, which the pointer drags from here on, off the canvas too. */
+  private startThemeDrag(event: PointerEvent): boolean {
+    if (this.ctx.beginThemeDrag === undefined || this.themeDragPointer !== undefined) return false;
+    const viewport = this.designViewport();
+    const x = (event.offsetX - viewport.x) / (viewport.scaleX ?? viewport.scale);
+    const y = (event.offsetY - viewport.y) / (viewport.scaleY ?? viewport.scale);
+    if (!this.ctx.beginThemeDrag(x, y)) return false;
+    this.themeDragPointer = event.pointerId;
+    this.fling = undefined;
+    (event.target as Partial<Element> | null)?.setPointerCapture?.(event.pointerId);
+    return true;
+  }
+
+  /** The skin's canvas on the screen. */
+  private designViewport(): ScaledViewport {
+    const { width, height, displayAspectRatio } = this.ctx.resolveDesignSize();
+    return resolveScaledViewport(this.ctx.screen.width, this.ctx.screen.height, width, height, displayAspectRatio);
+  }
 
   /** Moves a gliding list on by the time since its last frame, stepping the cursor per row travelled. */
   advanceFling(now: number): void {
@@ -229,6 +259,7 @@ export class SelectPointer {
   }
 
   readonly handlePointerCancel = (event: PointerEvent): void => {
+    this.releaseThemeDrag(event);
     if (this.touchGesture?.pointerId === event.pointerId) this.touchGesture = undefined;
   };
 
@@ -260,14 +291,7 @@ export class SelectPointer {
     if (entries.length === 0) return;
     this.fling = undefined;
     if (!isWheelNotch(event)) {
-      const { width: designWidth, height: designHeight, displayAspectRatio } = this.ctx.resolveDesignSize();
-      const viewport = resolveScaledViewport(
-        this.ctx.screen.width,
-        this.ctx.screen.height,
-        designWidth,
-        designHeight,
-        displayAspectRatio,
-      );
+      const viewport = this.designViewport();
       const step = stepWheelScroll(this.listPull, event.deltaY / viewport.scale, this.resolveTouchScrollPitch());
       this.listPull = step.carry;
       this.lastPullInputAt = performance.now();
@@ -289,6 +313,7 @@ export class SelectPointer {
     // the start on entering the scene may have left the context suspended. Cheap to call repeatedly
     // (early-returns when a source is already playing).
     void this.ctx.startSelectBGM();
+    if (this.startThemeDrag(event)) return;
     // A finger may be starting a swipe over the list, so its tap waits for the lift (`handlePointerUp`).
     if (event.pointerType === 'touch' || event.pointerType === 'pen') {
       if (this.touchGesture !== undefined) return;
