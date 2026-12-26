@@ -143,6 +143,7 @@ export function playResultFromCourseRun(
     courseRun: {
       stagesPlayed: result.stagesPlayed,
       ...(result.trophy !== undefined ? { trophy: result.trophy } : {}),
+      missCount: result.missCount,
       ...(options.stageHistories !== undefined ? { stageHistories: options.stageHistories } : {}),
     },
     judgeRuleset,
