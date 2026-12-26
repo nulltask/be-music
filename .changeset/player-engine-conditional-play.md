@@ -18,7 +18,7 @@ Apply LR2 negative-BPM reversals on the selected path, including when the choice
 
 Leave the chart time already played alone when a branch places a BPM, STOP or SCROLL object before its block: that of `#DEFAULT` holds in every branch, and the others are ignored. Such an object moved notes already judged, so re-judging gave another result or the replay failed chart verification.
 
-Rebuild overlapping BPM and STOP changes on the selected path. In practice, keep the selected notes and move the end of the range and loop preview with the music.
+Rebuild overlapping BPM and STOP changes on the selected path. In practice, keep the selected notes and move the start and end of the range and the loop preview with the music. The start stayed on the default clock, so a branch before the range that sped the tempo up skipped notes of the range.
 
 Check replay reversals against the branch choices and timing in the play fingerprint.
 
@@ -48,7 +48,7 @@ End a play when the branches taken end, as the same chart without the block woul
 
 Record `chart.arrangedNotes`, the notes as the play laid them out, when a branch moved, replaced or left out any, so that a playback and a retry can match them with the chart (`resolveReplayArrangedNotes`).
 
-Judge a FREE ZONE by the inner notes of the branch taken, and keep the tail of a long note let go before the block where it was judged.
+Judge a FREE ZONE by the inner notes of the branch taken, and keep the tail of a long note let go before the block where it was judged. Keep a long note hit before a block a long note when the branch speeds the tempo up so much that its tail would come before its head; the replay of such a play could not be read.
 
 Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay. A play in which either player took a branch other than `#DEFAULT` is `unchecked` (`conditional`) too, because the document does not hold that branch's notes, and a `playedEndTimeUs` that no branch explains is a mismatch.
 

@@ -79,6 +79,8 @@ export interface ConditionalPlay {
   earlyHeads?: Map<TimedPlayableNote | TimedLandmineNote, 'hold' | 'keep' | 'omit'>;
   /** The chart second of the last block whose branch moved a note, by note. */
   movedAtSeconds?: Map<TimedPlayableNote | TimedLandmineNote, number>;
+  /** PRACTICE: the chart seconds the play and its loop start at, on the clock of the branches taken. */
+  practiceStart?: { readonly play: number; readonly loop: number };
   /** The long notes let go before their tail. A branch's tempo leaves the tail at the second it was judged against. */
   judgedTails?: Set<TimedPlayableNote>;
   /**
