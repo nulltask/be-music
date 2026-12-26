@@ -20,7 +20,7 @@
  * The chevron and the triangle both point down the lane, in one colour ({@link TAIL_MARK_COLOR}) inside a dark rim
  * ({@link TAIL_MARK_RIM}).
  */
-import { _____LANE_WIDTHS } from './lane-geometry.ts';
+import { DX_LANE_WIDTHS } from './lane-geometry.ts';
 import type { BeMusicLaneKind, BeMusicLongNote, BeMusicLongNoteMode, BeMusicLongNoteState } from './types.ts';
 
 /** The marks a long note carries: see the module comment. */
@@ -250,8 +250,7 @@ export function backSpinChevron(x: number, w: number, y: number, capHeight: numb
  */
 export function releaseTriangle(x: number, w: number, y: number, capHeight: number, whiteLaneWidth?: number): number[] {
   const centre = x + w / 2;
-  const sizingWidth =
-    whiteLaneWidth === undefined ? w : (whiteLaneWidth * _____LANE_WIDTHS.black) / _____LANE_WIDTHS.white;
+  const sizingWidth = whiteLaneWidth === undefined ? w : (whiteLaneWidth * DX_LANE_WIDTHS.black) / DX_LANE_WIDTHS.white;
   const half = Math.max(3, Math.min(sizingWidth * 0.3, 12));
   const apex = y - capHeight - TAIL_MARK_GAP;
   const base = apex - half * 0.8;

@@ -1,6 +1,6 @@
 import { browseBPM, browseLevel, browseNotes } from './metadata.ts';
 import { beatorajaClearType } from '@be-music/player-engine/course';
-import { resolve____RankLabel, type ClearLamp, type ____RankLabel } from '@be-music/player-engine/ruleset';
+import { resolveDXRankLabel, type ClearLamp, type DXRankLabel } from '@be-music/player-engine/ruleset';
 import type {
   Library,
   LibraryChart,
@@ -44,7 +44,7 @@ export interface FolderFilter {
   readonly source: string;
   readonly playableOnly: boolean;
   readonly lamp?: ClearLamp;
-  readonly djLevel?: ____RankLabel | undefined;
+  readonly djLevel?: DXRankLabel | undefined;
   readonly minLevel?: number;
   readonly maxLevel?: number;
   readonly minBPM?: number;
@@ -208,7 +208,7 @@ function filterFolder(
       if (!score || (filter.lamp && score.clear !== beatorajaClearType(filter.lamp))) return false;
       if (filter.djLevel) {
         const notes = chart.catalogStats?.noteCount ?? score.notes ?? chart.totalNotes;
-        if (score.exscore === undefined || notes <= 0 || resolve____RankLabel(score.exscore, notes) !== filter.djLevel)
+        if (score.exscore === undefined || notes <= 0 || resolveDXRankLabel(score.exscore, notes) !== filter.djLevel)
           return false;
       }
     }

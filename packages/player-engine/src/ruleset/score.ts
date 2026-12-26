@@ -26,8 +26,8 @@ export interface ScoreSummary {
   score: number;
 }
 
-export const _____EX_SCORE_PER_PGREAT = 2;
-export const _____EX_SCORE_PER_GREAT = 1;
+export const DX_EX_SCORE_PER_PGREAT = 2;
+export const DX_EX_SCORE_PER_GREAT = 1;
 /** LR2's money-score ceiling: `(4 × PGREAT) × 50000 / notes` reaches exactly this on a full PGREAT clear. */
 export const LR2_MONEY_SCORE_MAX = 200000;
 const LR2_MONEY_SCORE_UNIT = 50000;
@@ -52,46 +52,43 @@ export function computeScoreRate(score: Pick<ScoreSummary, 'total' | 'exScore'>)
   if (score.total <= 0) {
     return 0;
   }
-  const max = score.total * _____EX_SCORE_PER_PGREAT;
+  const max = score.total * DX_EX_SCORE_PER_PGREAT;
   return Math.max(0, Math.min(1, score.exScore / max));
 }
 
-export function resolve____RankIndexFromScore(score: Pick<ScoreSummary, 'total' | 'exScore'>): number | undefined {
+export function resolveDXRankIndexFromScore(score: Pick<ScoreSummary, 'total' | 'exScore'>): number | undefined {
   if (score.total <= 0) {
     return undefined;
   }
-  return resolve____RankIndexFromRate(computeScoreRate(score));
+  return resolveDXRankIndexFromRate(computeScoreRate(score));
 }
 
-export function resolve____RankIndexFromRate(rate: number): number {
-  const index = ____RANK_MIN_RATES.findIndex((minimum) => rate >= minimum);
-  return index < 0 ? ____RANK_MIN_RATES.length : index;
+export function resolveDXRankIndexFromRate(rate: number): number {
+  const index = DX_RANK_MIN_RATES.findIndex((minimum) => rate >= minimum);
+  return index < 0 ? DX_RANK_MIN_RATES.length : index;
 }
 
 /** The lowest score rate of each DJ Rank but the last, best first. */
-const ____RANK_MIN_RATES = [8 / 9, 7 / 9, 6 / 9, 5 / 9, 4 / 9, 3 / 9, 2 / 9] as const;
+const DX_RANK_MIN_RATES = [8 / 9, 7 / 9, 6 / 9, 5 / 9, 4 / 9, 3 / 9, 2 / 9] as const;
 
 /** The DJ Rank above the one `exScore` has, and the EX score points still missing; `undefined` at AAA or without notes. */
-export function resolveNext____Rank(
-  exScore: number,
-  total: number,
-): { rank: ____RankLabel; points: number } | undefined {
-  const index = resolve____RankIndexFromScore({ exScore, total });
+export function resolveNextDXRank(exScore: number, total: number): { rank: DXRankLabel; points: number } | undefined {
+  const index = resolveDXRankIndexFromScore({ exScore, total });
   if (index === undefined || index === 0) return undefined;
-  const rate = ____RANK_MIN_RATES[index - 1]!;
-  const highest = total * _____EX_SCORE_PER_PGREAT;
+  const rate = DX_RANK_MIN_RATES[index - 1]!;
+  const highest = total * DX_EX_SCORE_PER_PGREAT;
   // The first whole EX score `computeScoreRate` puts in that rank, whichever way the product rounds.
   let first = Math.floor(highest * rate);
   while (first / highest < rate) first += 1;
-  return { rank: _____RANK_LABELS[index - 1]!, points: first - exScore };
+  return { rank: DX_RANK_LABELS[index - 1]!, points: first - exScore };
 }
 
-export function resolve____RankLabel(exScore: number, total: number): string {
-  const rankIndex = resolve____RankIndexFromScore({ exScore, total });
+export function resolveDXRankLabel(exScore: number, total: number): string {
+  const rankIndex = resolveDXRankIndexFromScore({ exScore, total });
   if (rankIndex === undefined) {
     return '-';
   }
-  return _____RANK_LABELS[rankIndex]!;
+  return DX_RANK_LABELS[rankIndex]!;
 }
 
 /**
@@ -104,6 +101,6 @@ export function resolveLR2MoneyScore(summary: Pick<ScoreSummary, 'total' | 'perf
   return Math.min(LR2_MONEY_SCORE_MAX, Math.floor((weighted * LR2_MONEY_SCORE_UNIT) / notes));
 }
 
-/** The DJ Ranks (DJ LEVEL) on the That-Which-Must-Not-Be-Named ninths, best first: the labels `resolve____RankLabel` returns. */
-export const _____RANK_LABELS = ['AAA', 'AA', 'A', 'B', 'C', 'D', 'E', 'F'] as const;
-export type ____RankLabel = (typeof _____RANK_LABELS)[number];
+/** The DJ Ranks (DJ LEVEL) on the That-Which-Must-Not-Be-Named ninths, best first: the labels `resolveDXRankLabel` returns. */
+export const DX_RANK_LABELS = ['AAA', 'AA', 'A', 'B', 'C', 'D', 'E', 'F'] as const;
+export type DXRankLabel = (typeof DX_RANK_LABELS)[number];

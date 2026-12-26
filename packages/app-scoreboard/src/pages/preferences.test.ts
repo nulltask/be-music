@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import { resolveDisplayRuleset, safeReturnPath } from './preferences.ts';
 
 describe('display ruleset preference', () => {
@@ -6,7 +7,7 @@ describe('display ruleset preference', () => {
     expect(resolveDisplayRuleset('beatoraja')).toBe('beatoraja');
     expect(resolveDisplayRuleset('dx')).toBe('dx');
     // A cookie from before ADR 0067.
-    expect(resolveDisplayRuleset('____')).toBe('dx');
+    expect(resolveDisplayRuleset(LEGACY_DX_RULESET_ID)).toBe('dx');
     expect(resolveDisplayRuleset(undefined)).toBe('lr2');
     expect(resolveDisplayRuleset('popn')).toBe('lr2');
   });

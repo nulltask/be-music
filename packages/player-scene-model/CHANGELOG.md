@@ -66,7 +66,7 @@
   - Add the play options for LR2's mania drawing options (`lr2Acceleration`, `lr2Earthquake`, `lr2Tornado`, `lr2SuperLoop`, `lr2Char`, `lr2Heartbeat`, `lr2Nabeatsu`, `lr2SinCurve`, `lr2Wave`, `lr2SpiralEffect`, `lr2SideJump`), all off by default.
   - Add the lane options `S-RANDOM-CORRECTED` and `CONVERGE-CORRECTED`, offered next to the faithful LR2 ones: LR2's nine-key S-RANDOM without the tenth destination LR2's draw reaches, and LR2's CONVERGE without that destination and with its 2P target on the key picked.
   - Add `SOFTLANDING-1` and `SOFTLANDING-2` to the `scrollModifier` choices.
-  - The lane options offer RANDOM once instead of once per source, and S-RANDOM as LR2's (which AC shares) and beatoraja's; the LR2 RANDOM button cycle steps the shared RANDOM. Settings and replays holding `lr2:RANDOM`, `beatoraja:RANDOM`, `____:RANDOM` or `____:S-RANDOM` still validate and read as RANDOM and `lr2:S-RANDOM`.
+  - The lane options offer RANDOM once instead of once per source, and S-RANDOM as LR2's (which AC shares) and beatoraja's; the LR2 RANDOM button cycle steps the shared RANDOM. Settings and replays holding `lr2:RANDOM`, `beatoraja:RANDOM`, `dx:RANDOM` or `dx:S-RANDOM` still validate and read as RANDOM and `lr2:S-RANDOM`.
   - Add `chartSeconds` (the chart's length the histories' progress runs over) and `gaugeGraphType` (the gauge the graph shows when it was stepped off the played one) to `PlayResult`.
   - Add the ranking targets (`IR_NEXT_*`, `IR_RANK_*`, `IR_RANKRATE_*`, in beatoraja's default list) and `SCORE_RATE` to `SCORE_TARGET_IDS`, with the `scoreTargetRate` play option, `parseRankingScoreTarget`, `resolveRankingTargetIndex` and `clampScoreTargetRate`. `resolveScoreTarget` takes the rate and the ranking's score.
   - Add `resolveScoreTarget` and `SCORE_TARGET_IDS` (beatoraja's rank-border, MAX and NEXT RANK targets), and the `scoreTarget` play option, `RATE_AAA` by default.
@@ -128,7 +128,7 @@
 
 - 19e3099: The new `applyChartLaneCovers` returns the lane covers to draw under a chart's M-SUDDEN and LINEMOVE. M-SUDDEN shows the player's SUDDEN+ cover at its own height, and LINEMOVE adds to the LIFT up to `CHART_LINE_LIFT_MAX`. The player's covers themselves are left unchanged.
 - abb0a9d: PRACTICE options work under every judge ruleset (#933): `practiceGauge` accepts every ruleset's PRACTICE gauges, and the new `resolvePracticeSelection` and `keepPracticeGauge` turn the stored options into the PRACTICE a play under a ruleset runs (its own gauge, GAUGE CATEGORY under beatoraja only, JUDGERANK and TOTAL except under AC).
-- caec15a: The lane options offer RANDOM, S-RANDOM and CONVERGE once per source under every judge ruleset (`lr2:RANDOM`, `beatoraja:RANDOM`, `____:RANDOM`, ...), with the ruleset's own first, and BATTLE as `beatoraja:BATTLE` and `____:BATTLE` (ADR 0019). `RANDOM_CYCLE` holds LR2's six own lane options (OFF, MIRROR, `lr2:RANDOM`, `lr2:S-RANDOM`, SCATTER, `lr2:CONVERGE`), so an LR2 skin's RANDOM button draws each on its own cell. The new `isRandomModeChoice` accepts these and the bare names older settings hold, which `resolvePlayOptionValue` and `resolvePlayOptions` keep as the ruleset's own.
+- caec15a: The lane options offer RANDOM, S-RANDOM and CONVERGE once per source under every judge ruleset (`lr2:RANDOM`, `beatoraja:RANDOM`, `dx:RANDOM`, ...), with the ruleset's own first, and BATTLE as `beatoraja:BATTLE` and `dx:BATTLE` (ADR 0019). `RANDOM_CYCLE` holds LR2's six own lane options (OFF, MIRROR, `lr2:RANDOM`, `lr2:S-RANDOM`, SCATTER, `lr2:CONVERGE`), so an LR2 skin's RANDOM button draws each on its own cell. The new `isRandomModeChoice` accepts these and the bare names older settings hold, which `resolvePlayOptionValue` and `resolvePlayOptions` keep as the ruleset's own.
 
 ### Patch Changes
 
@@ -174,7 +174,7 @@
 
 ### Patch Changes
 
-- 745a0db: Resolve course results using the `____` identifier for the That-Which-Must-Not-Be-Named ruleset.
+- 745a0db: Resolve course results using the new identifier of the That-Which-Must-Not-Be-Named ruleset.
 - 0f333de: LR2 full combos now show a cleared result even below the gauge border, keeping the result verdict consistent with its FULL COMBO lamp.
 - Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-model@0.7.0`, `@be-music/chart-source@0.5.0`, `@be-music/shared-utils@0.6.0`
 

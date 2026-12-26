@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   computeScoreRate,
   createEmptyScore,
-  _____RANK_LABELS,
+  DX_RANK_LABELS,
   resolveDisplayedPoor,
-  resolve____RankIndexFromScore,
-  resolveNext____Rank,
-  resolve____RankLabel,
+  resolveDXRankIndexFromScore,
+  resolveNextDXRank,
+  resolveDXRankLabel,
   resolveLR2MoneyScore,
 } from './vocabulary.ts';
 
@@ -29,32 +29,32 @@ describe('the score vocabulary', () => {
     expect(computeScoreRate({ total: 100, exScore: 200 })).toBe(1);
     expect(computeScoreRate({ total: 100, exScore: 300 })).toBe(1);
     expect(computeScoreRate({ total: 0, exScore: 0 })).toBe(0);
-    expect(resolve____RankLabel(178, 100)).toBe('AAA');
-    expect(resolve____RankLabel(10, 100)).toBe('F');
-    expect(resolve____RankLabel(0, 0)).toBe('-');
+    expect(resolveDXRankLabel(178, 100)).toBe('AAA');
+    expect(resolveDXRankLabel(10, 100)).toBe('F');
+    expect(resolveDXRankLabel(0, 0)).toBe('-');
   });
 
   test('ranks a score on the That-Which-Must-Not-Be-Named ninths, best first', () => {
     // 8/9 of 200 is 177.8: 178 is AAA, 177 is AA.
-    expect(resolve____RankIndexFromScore({ total: 100, exScore: 178 })).toBe(0);
-    expect(resolve____RankIndexFromScore({ total: 100, exScore: 177 })).toBe(1);
-    expect(resolve____RankIndexFromScore({ total: 100, exScore: 0 })).toBe(_____RANK_LABELS.indexOf('F'));
-    expect(resolve____RankIndexFromScore({ total: 0, exScore: 0 })).toBeUndefined();
+    expect(resolveDXRankIndexFromScore({ total: 100, exScore: 178 })).toBe(0);
+    expect(resolveDXRankIndexFromScore({ total: 100, exScore: 177 })).toBe(1);
+    expect(resolveDXRankIndexFromScore({ total: 100, exScore: 0 })).toBe(DX_RANK_LABELS.indexOf('F'));
+    expect(resolveDXRankIndexFromScore({ total: 0, exScore: 0 })).toBeUndefined();
   });
 
   test('tells the next rank and the EX score points short of it', () => {
-    expect(resolveNext____Rank(177, 100)).toEqual({ rank: 'AAA', points: 1 });
-    expect(resolveNext____Rank(0, 100)).toEqual({ rank: 'E', points: 45 });
-    expect(resolveNext____Rank(178, 100)).toBeUndefined();
-    expect(resolveNext____Rank(0, 0)).toBeUndefined();
+    expect(resolveNextDXRank(177, 100)).toEqual({ rank: 'AAA', points: 1 });
+    expect(resolveNextDXRank(0, 100)).toEqual({ rank: 'E', points: 45 });
+    expect(resolveNextDXRank(178, 100)).toBeUndefined();
+    expect(resolveNextDXRank(0, 0)).toBeUndefined();
     // The points always land on the first score of that rank, on exact ninths (900 notes) too.
     for (const total of [1, 7, 100, 900, 1234]) {
       for (let exScore = 0; exScore < total * 2; exScore += 1) {
-        const next = resolveNext____Rank(exScore, total);
+        const next = resolveNextDXRank(exScore, total);
         if (next === undefined) continue;
-        expect(_____RANK_LABELS.indexOf(next.rank)).toBeLessThan(resolve____RankIndexFromScore({ total, exScore })!);
-        expect(resolve____RankIndexFromScore({ total, exScore: exScore + next.points - 1 })).toBe(
-          resolve____RankIndexFromScore({ total, exScore }),
+        expect(DX_RANK_LABELS.indexOf(next.rank)).toBeLessThan(resolveDXRankIndexFromScore({ total, exScore })!);
+        expect(resolveDXRankIndexFromScore({ total, exScore: exScore + next.points - 1 })).toBe(
+          resolveDXRankIndexFromScore({ total, exScore }),
         );
       }
     }

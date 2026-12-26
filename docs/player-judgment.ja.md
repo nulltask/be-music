@@ -299,8 +299,8 @@ EX-SCORE は 名前を言ってはいけないあのゲーム互換です。
 - `beatoraja` と `dx` は EX-SCORE を返します。これが実機の表示です（名前を言ってはいけないあのゲームは BISTROVER でマネースコアを廃止）。
 
 スコアの定義はルールセットのもので、`@be-music/player-engine/ruleset` が公開します。`ScoreSummary`、`JudgmentKind`、
-`createEmptyScore`、`computeScoreRate`、DJ ランク（`resolve____RankIndexFromScore`、`resolve____RankLabel`、
-`_____RANK_LABELS`）、`resolveLR2MoneyScore`、`resolveDisplayedPoor` です。
+`createEmptyScore`、`computeScoreRate`、DJ ランク（`resolveDXRankIndexFromScore`、`resolveDXRankLabel`、
+`DX_RANK_LABELS`）、`resolveLR2MoneyScore`、`resolveDisplayedPoor` です。
 
 ### 空 POOR
 

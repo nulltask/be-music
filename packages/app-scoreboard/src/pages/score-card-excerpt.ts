@@ -33,9 +33,9 @@ export function excerptLanes(laneMode: string): Array<{ channel: string } & Exce
 }
 
 /** Whether a lane mode's lanes take Synesthesia's fixed That-Which-Must-Not-Be-Named widths (5 / 7 / 10 / 14 KEY) or share one side evenly. */
-export function excerptLaneWidths(laneMode: string): '____' | 'shared' {
+export function excerptLaneWidths(laneMode: string): 'fixed' | 'shared' {
   const variant = layoutOfLaneMode(laneMode)?.variant;
-  return variant === '5' || variant === '7' || variant === '10' || variant === '14' ? '____' : 'shared';
+  return variant === '5' || variant === '7' || variant === '10' || variant === '14' ? 'fixed' : 'shared';
 }
 
 /**

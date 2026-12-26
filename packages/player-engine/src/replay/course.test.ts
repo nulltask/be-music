@@ -1,5 +1,6 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
+import { LEGACY_DX_RULESET_ID } from '../ruleset/definitions.ts';
 import { manualPlay } from '../index.ts';
 import type { PlayerOptions } from '../core/engine.ts';
 import {
@@ -408,8 +409,8 @@ describe('course replays', () => {
     const log = createCourseReplay({ course: COURSE, stages: [{ played: true, replay: played }] });
     log.results = { dx: simulateCourseReplay(log, { ruleset: 'dx' }) };
     const text = serializeCourseReplay(log);
-    const earlier = text.replaceAll(/"dx(?=["/:])/g, '"____');
-    expect(earlier).toContain('"____/0"');
+    const earlier = text.replaceAll(/"dx(?=["/:])/g, `"${LEGACY_DX_RULESET_ID}`);
+    expect(earlier).toContain(`"${LEGACY_DX_RULESET_ID}/0"`);
     expect(parseCourseReplay(earlier)).toEqual(parseCourseReplay(text));
     expect(Object.keys(parseCourseReplay(earlier).results ?? {})).toEqual(['dx']);
   });

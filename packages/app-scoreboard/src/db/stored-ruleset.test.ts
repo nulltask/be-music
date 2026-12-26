@@ -1,4 +1,4 @@
-import { clearLampRank, renameLegacyRuleset } from '@be-music/player-engine/ruleset';
+import { clearLampRank, LEGACY_DX_RULESET_ID, renameLegacyRuleset } from '@be-music/player-engine/ruleset';
 import { eq } from 'drizzle-orm';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
@@ -16,9 +16,9 @@ import { storedLaneOption, storedRuleset } from './stored-ruleset.ts';
 describe('storedRuleset', () => {
   test('stores DX Mode under its earlier id, alone or before the rest of a value, and nothing else changed', () => {
     for (const [value, stored] of [
-      ['dx', '____'],
-      ['dx/0', '____/0'],
-      ['dx:EX-HARD', '____:EX-HARD'],
+      ['dx', LEGACY_DX_RULESET_ID],
+      ['dx/0', `${LEGACY_DX_RULESET_ID}/0`],
+      ['dx:EX-HARD', `${LEGACY_DX_RULESET_ID}:EX-HARD`],
     ] as const) {
       expect(storedRuleset(value)).toBe(stored);
       expect(renameLegacyRuleset(stored)).toBe(value);
@@ -29,7 +29,9 @@ describe('storedRuleset', () => {
   });
 
   test('shows a lane arrangement stored before the rename as one stored today', () => {
-    expect(storedLaneOption('____:M-RAN / ____:RANDOM FLIP')).toBe('DX:M-RAN / DX:RANDOM FLIP');
+    expect(storedLaneOption(`${LEGACY_DX_RULESET_ID}:M-RAN / ${LEGACY_DX_RULESET_ID}:RANDOM FLIP`)).toBe(
+      'DX:M-RAN / DX:RANDOM FLIP',
+    );
     expect(storedLaneOption('LR2:S-RANDOM')).toBe('LR2:S-RANDOM');
   });
 
@@ -112,7 +114,9 @@ describe('reading plays stored under DX Mode', () => {
       expect(dx, path).toMatch(/shared|near|score/);
       expect(dx, path).toBe(await read(path, 'lr2'));
       // A client from before the rename asks for the same list.
-      expect(await read(path, '____'), path).toBe(dx.replaceAll('"ruleset"', '"dx"').replaceAll('"dx":', '"ruleset":'));
+      expect(await read(path, LEGACY_DX_RULESET_ID), path).toBe(
+        dx.replaceAll('"ruleset"', '"dx"').replaceAll('"dx":', '"ruleset":'),
+      );
     }
     const summaries = await read('/api/v0/charts/summaries', 'dx', { chartFingerprints: [shared] });
     expect(summaries).toContain('"players":');
@@ -122,7 +126,7 @@ describe('reading plays stored under DX Mode', () => {
   test('the typed columns and the statistics read the id of today', async () => {
     const db = openDatabase(env.DB);
     const raw = await env.DB.prepare('select distinct ruleset from best_score order by ruleset').all();
-    expect(raw.results).toEqual([{ ruleset: '____' }, { ruleset: 'lr2' }]);
+    expect(raw.results).toEqual([{ ruleset: LEGACY_DX_RULESET_ID }, { ruleset: 'lr2' }]);
     const stored = await db.select().from(bestScore).where(eq(bestScore.ruleset, 'dx'));
     expect(stored.map((row) => row.ruleset)).toEqual(['dx', 'dx', 'dx']);
     const stats = await loadPlayerStats(db, me.userId, 'dx');

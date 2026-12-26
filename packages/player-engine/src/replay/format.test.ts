@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { LEGACY_DX_RULESET_ID } from '../ruleset/definitions.ts';
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
@@ -1360,7 +1361,7 @@ test('the long-note semantics and the Long Note Override survive serialization, 
 });
 
 describe("DX Mode's earlier id in a replay (ADR 0067)", () => {
-  /** A replay as it is written today, and the same one as it was written while DX Mode's id was `____`. */
+  /** A replay as it is written today, and the same one as it was written under {@link LEGACY_DX_RULESET_ID}. */
   function pair(): { today: BeMusicReplay; earlier: string } {
     const today = makeReplay();
     Object.assign(today.play, {
@@ -1375,17 +1376,17 @@ describe("DX Mode's earlier id in a replay (ADR 0067)", () => {
     const { native } = today.results!;
     today.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
     const text = serializeReplay(today);
-    return { today, earlier: text.replaceAll(/"dx(?=["/:])/g, '"____') };
+    return { today, earlier: text.replaceAll(/"dx(?=["/:])/g, `"${LEGACY_DX_RULESET_ID}`) };
   }
 
   test('reads as the id of today, wherever the replay names the ruleset', () => {
     const { today, earlier } = pair();
-    expect(earlier).toContain('"____:BATTLE"');
+    expect(earlier).toContain(`"${LEGACY_DX_RULESET_ID}:BATTLE"`);
     expect(parseReplay(earlier)).toEqual(parseReplay(serializeReplay(today)));
     expect(parseReplay(earlier)).toEqual(today);
   });
 
   test('is not written again', () => {
-    expect(serializeReplay(parseReplay(pair().earlier))).not.toContain('____');
+    expect(serializeReplay(parseReplay(pair().earlier))).not.toContain(LEGACY_DX_RULESET_ID);
   });
 });

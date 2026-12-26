@@ -2,8 +2,8 @@ import { and, count, countDistinct, eq, inArray, isNull, max, min, sql, type SQL
 import {
   compareClearLampRanks,
   computeScoreRate,
-  _____RANK_LABELS,
-  type ____RankLabel,
+  DX_RANK_LABELS,
+  type DXRankLabel,
   type RulesetId,
 } from '@be-music/player-engine/ruleset';
 import type { Database } from '../db/client.ts';
@@ -25,7 +25,7 @@ const LAMPS_HIGH_TO_LOW = Object.keys(LAMP_STYLES)
   .map(Number)
   .sort((a, b) => compareClearLampRanks(b, a));
 
-export type DjRank = ____RankLabel;
+export type DjRank = DXRankLabel;
 
 /** Lamp counts (`{lamp, count}` rows from a GROUP BY) as a distribution over every lamp, highest first. */
 export function lampDistribution(rows: ReadonlyArray<{ lamp: number; count: number }>): Distribution<number> {
@@ -45,7 +45,7 @@ export function djRankDistribution(bests: ReadonlyArray<{ exScore: number; noteC
     counts.set(rank, (counts.get(rank) ?? 0) + 1);
     total += 1;
   }
-  return { total, buckets: _____RANK_LABELS.map((rank) => ({ key: rank, count: counts.get(rank) ?? 0 })) };
+  return { total, buckets: DX_RANK_LABELS.map((rank) => ({ key: rank, count: counts.get(rank) ?? 0 })) };
 }
 
 /** Mean score rate (0–1) of best EX-Scores, or null without any. */

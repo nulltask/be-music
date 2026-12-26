@@ -44,7 +44,7 @@ import {
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
 import { longNoteJudgmentUnits } from '../ruleset/long-note.ts';
-import { resolve____RankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts';
+import { resolveDXRankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts';
 import {
   isReplayDefaultNote,
   resolveReplayConditionalBranch,
@@ -414,7 +414,7 @@ class ReplaySimulation {
       exScore: this.exScore,
       noteCount: this.config.noteCount,
       maxCombo: this.maxCombo,
-      djLevel: resolve____RankLabel(this.exScore, this.config.noteCount),
+      djLevel: resolveDXRankLabel(this.exScore, this.config.noteCount),
       gauge: {
         type: this.gauge.spec.id,
         ...(this.config.gaugeSource !== this.config.rulesetId ? { source: this.config.gaugeSource } : {}),
