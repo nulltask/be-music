@@ -115,7 +115,9 @@ export function collectSharedObjects(resolved: ResolvedChart, blocks: readonly B
 interface LaneSpot {
   readonly at: number;
   /** An object of the long-note channels, or an end object among the normal ones. */
-  readonly long?: 'object' | 'end';
+  readonly long: 'object' | 'end' | undefined;
+  /** The order of its line, where the chart has several for its measure and channel. */
+  readonly order: number | undefined;
 }
 
 /** An object of a branch on a lane. */
@@ -144,7 +146,7 @@ export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, num
     const long = isLong ? 'object' : ends.has(normalizeObjectKey(event.value, base)) ? 'end' : undefined;
     const lane = lanes.get(name) ?? { places: [], shared: [] };
     lanes.set(name, lane);
-    const place: LaneSpot = { at: chartPosition(event), ...(long !== undefined ? { long } : {}) };
+    const place: LaneSpot = { at: chartPosition(event), long, order: event.bmsLineOrder };
     if (tag === undefined) lane.shared.push(place);
     else lane.places.push({ ...place, ...tag });
   }
@@ -228,7 +230,7 @@ function pairLongSpans(objects: readonly LaneSpot[]): Map<string, { from: number
   /** The object an end ties to: the open one of the long-note channels, or the last normal one. */
   let open: number | undefined;
   let last: number | undefined;
-  for (const { at, long } of objects) {
+  for (const { at, long } of keepLaterLines(objects)) {
     if (long === undefined) last = at;
     else if (long === 'end') {
       add(last ?? -Infinity, at);
@@ -242,6 +244,19 @@ function pairLongSpans(objects: readonly LaneSpot[]): Map<string, { from: number
   }
   if (open !== undefined) add(open, Infinity);
   return spans;
+}
+
+/** `objects` without the normal ones that a later line replaces: a lane has one of them at a position. */
+function keepLaterLines(objects: readonly LaneSpot[]): LaneSpot[] {
+  const kept: LaneSpot[] = [];
+  let last = -1;
+  for (const object of objects) {
+    const rival = kept[last];
+    if (object.long === 'object') kept.push(object);
+    else if (rival === undefined || rival.at !== object.at) last = kept.push(object) - 1;
+    else if ((object.order ?? -1) >= (rival.order ?? -1)) kept[last] = object;
+  }
+  return kept;
 }
 
 function indexObjects(items: readonly LaneObject[]): Map<string, LaneObject> {

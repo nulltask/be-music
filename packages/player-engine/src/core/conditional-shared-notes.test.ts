@@ -266,6 +266,21 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
     expect(counts).toEqual({ ...NONE, pgreat: 4 });
   });
 
+  test('gives its place to the end object of a block, which ends the note of another', async () => {
+    // The end object replaces the note at measure 4, so it ties to the note of the second block, not to that one.
+    const lines = [
+      '#LNMODE 2',
+      '#LNOBJ 02',
+      '#00411:01',
+      ...block(TAKEN, ['#00411:02'], []),
+      ...block(TAKEN, ['#00311:01'], [], 3),
+      '#00512:01',
+    ];
+    const script = [...tap(3000, '11', 1000), ...last];
+    const { counts } = await playAsWritten({ lines, picks: [0, 0], judgeRuleset, script });
+    expect(counts).toEqual({ ...NONE, pgreat: 3 });
+  });
+
   test('leaves the objects of a later block to pair as they do without the blocks', async () => {
     // Alone, the object of the second block ends the long note begun outside the blocks. The first block ends it before.
     const lines = (first: readonly string[], shared: readonly string[]) => [
