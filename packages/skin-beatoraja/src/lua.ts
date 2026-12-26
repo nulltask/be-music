@@ -451,7 +451,8 @@ export function evaluateBeatorajaLuaString(
   value: BeatorajaLuaFunctionValue,
   context?: BeatorajaLuaRuntimeContext,
 ): string | undefined {
-  return printedValue(value.evaluate(context));
+  const result = value.evaluate(context);
+  return result === null ? 'nil' : printedValue(result);
 }
 
 /**

@@ -30,7 +30,7 @@ export function numberArrayField(record: Readonly<Record<string, unknown>>, key:
 /**
  * A Lua value as the text LuaJ prints where beatoraja wants a string, so `constantText = main_state.number(106)` shows
  * the number: whole numbers without a fraction, others at the precision of a `float`. `undefined` for a value without a
- * text of its own; a nil that a text's function returns shows nothing here, "nil" in beatoraja.
+ * text of its own.
  */
 export function printedValue(value: unknown): string | undefined {
   switch (typeof value) {
