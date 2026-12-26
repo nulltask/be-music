@@ -1,7 +1,6 @@
 import { CLEAR_LAMPS, clearLampRank, compareClearLamps } from '@be-music/player-engine/ruleset';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
-import { storedRuleset } from './db/stored-ruleset.ts';
 import type { RulesetId } from './rulesets.ts';
 
 /**
@@ -207,7 +206,7 @@ export async function listRivalCharts(
     query.view === 'recent'
       ? sql`join (
           select s.chart_fingerprint, max(s.created_at) as played_at
-          from score s join score_result r on r.score_id = s.id and r.ruleset = ${storedRuleset(query.ruleset)}
+          from score s join score_result r on r.score_id = s.id and r.ruleset = ${query.ruleset}
           where s.user_id = ${rival.user_id} and s.assisted = 0 and s.hidden = 0 and s.moderated = 0
             and s.unranked is null and r.outcome is null
           group by s.chart_fingerprint
@@ -227,7 +226,7 @@ export async function listRivalCharts(
       left join best_score m on m.user_id = ${userId} and m.chart_fingerprint = t.chart_fingerprint
         and m.ruleset = t.ruleset and m.assisted = 0
       ${plays}
-    where t.user_id = ${rival.user_id} and t.ruleset = ${storedRuleset(query.ruleset)} and t.assisted = 0
+    where t.user_id = ${rival.user_id} and t.ruleset = ${query.ruleset} and t.assisted = 0
       and (c.status = 'listed' or m.user_id is not null) and ${where} ${after}
     order by order_first, order_second, t.chart_fingerprint limit ${query.limit + 1}`);
   return toChartPage(rows, query.limit, () => ({ handle: rival.handle, displayName: rival.display_name }));

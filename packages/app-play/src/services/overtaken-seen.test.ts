@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import { OVERTAKEN_SEEN_STORAGE_KEY, OvertakenSeen, parseOvertakenSeen } from './overtaken-seen.ts';
 
 function memory(stored: Record<string, string> = {}) {
@@ -35,8 +34,6 @@ describe('OvertakenSeen', () => {
 
 test('parseOvertakenSeen leaves out what is malformed', () => {
   expect([...parseOvertakenSeen('{"a lr2":1,"b lr2":"2"}')]).toEqual([['a lr2', 1]]);
-  // DX Mode's earlier id (ADR 0067).
-  expect([...parseOvertakenSeen(`{"a ${LEGACY_DX_RULESET_ID}":3}`)]).toEqual([['a dx', 3]]);
   for (const raw of [null, '', '[]', 'x', '3']) expect(parseOvertakenSeen(raw).size).toBe(0);
   expect(OVERTAKEN_SEEN_STORAGE_KEY).toMatch(/^be-music\./);
 });

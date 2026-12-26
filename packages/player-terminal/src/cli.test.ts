@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type readline from 'node:readline';
-import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import {
   applyPersistedPlayerConfigToArgs,
   createPlayLoadingProgressScreenOutput,
@@ -122,9 +121,6 @@ describe('player cli', () => {
 
     expect(parseArgs(['chart.bms', '--ruleset', 'beatoraja']).judgeRuleset).toBe('beatoraja');
     expect(parseArgs(['chart.bms', '--ruleset', 'dx']).judgeRuleset).toBe('dx');
-    // DX Mode's earlier id (ADR 0067).
-    expect(parseArgs(['chart.bms', '--ruleset', LEGACY_DX_RULESET_ID]).judgeRuleset).toBe('dx');
-    expect(parseArgs(['chart.bms', '--gauge', `${LEGACY_DX_RULESET_ID}:hard`]).gauge).toBe('dx:HARD');
     expect(parseArgs(['chart.bms', '--gauge', 'hard']).gauge).toBe('HARD');
     expect(parseArgs(['chart.bms', '--gauge', 'death-corrected']).gauge).toBe('DEATH-CORRECTED');
 

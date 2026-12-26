@@ -37,7 +37,7 @@ import {
   type GaugeShiftBottom,
 } from '../ruleset/gauge-type.ts';
 import type { CourseGaugeSet, CourseJudgeConstraint, RulesetCourseKind } from '../ruleset/course.ts';
-import { isRulesetId, renameLegacyRuleset, RULESET_IDS, type RulesetId } from '../ruleset/definitions.ts';
+import { isRulesetId, RULESET_IDS, type RulesetId } from '../ruleset/definitions.ts';
 import {
   parseReplayTempoChanges,
   parseReplayViewChanges,
@@ -47,7 +47,6 @@ import {
   type ReplayViewState,
 } from './view.ts';
 import {
-  currentRulesetValue,
   parseGaugeValues,
   expectFiniteNumber,
   expectNonNegativeInteger,
@@ -1041,7 +1040,7 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
   if (mode !== 'manual' && mode !== 'auto') {
     throw new ReplayParseError(`play.mode: expected 'manual' | 'auto'`);
   }
-  const gauge = currentRulesetValue(play.gauge);
+  const gauge = play.gauge;
   if (!isGaugePick(gauge)) {
     throw new ReplayParseError(
       `play.gauge: expected one of ${GAUGE_TYPES.join(' | ')}, optionally qualified with its source (lr2:HARD)`,
@@ -1083,26 +1082,24 @@ function parsePlaySettings(play: Record<string, unknown>, parsed: ReplayPlay): v
     parsed.randomLane = {};
     const p1 = optionalString(randomLane.p1, 'play.randomLane.p1');
     const p2 = optionalString(randomLane.p2, 'play.randomLane.p2');
-    if (p1 !== undefined) parsed.randomLane.p1 = renameLegacyRuleset(p1);
-    if (p2 !== undefined) parsed.randomLane.p2 = renameLegacyRuleset(p2);
+    if (p1 !== undefined) parsed.randomLane.p1 = p1;
+    if (p2 !== undefined) parsed.randomLane.p2 = p2;
   }
   if (play.dpFlip !== undefined) parsed.dpFlip = play.dpFlip === true;
   if (play.gauge2P !== undefined) {
-    const gauge2P = currentRulesetValue(play.gauge2P);
-    if (!isGaugePick(gauge2P))
+    if (!isGaugePick(play.gauge2P))
       throw new ReplayParseError(
         `play.gauge2P: expected one of ${GAUGE_TYPES.join(' | ')}, optionally qualified with its source (lr2:HARD)`,
       );
-    parsed.gauge2P = gauge2P;
+    parsed.gauge2P = play.gauge2P;
   }
   const judgeWindowOverrideMs = optionalFiniteNumber(play.judgeWindowOverrideMs, 'play.judgeWindowOverrideMs');
   if (judgeWindowOverrideMs !== undefined) parsed.judgeWindowOverrideMs = judgeWindowOverrideMs;
   if (play.judgeRuleset !== undefined) {
-    const judgeRuleset = currentRulesetValue(play.judgeRuleset);
-    if (!isRulesetId(judgeRuleset)) {
+    if (!isRulesetId(play.judgeRuleset)) {
       throw new ReplayParseError(`play.judgeRuleset: expected ${RULESET_IDS.map((id) => `'${id}'`).join(' | ')}`);
     }
-    parsed.judgeRuleset = judgeRuleset;
+    parsed.judgeRuleset = play.judgeRuleset;
   }
   if (play.randomDraws !== undefined) {
     parsed.randomDraws = parseRandomDraws(play.randomDraws, 'play.randomDraws');
@@ -1268,7 +1265,6 @@ function parsePlayLaneModifiers(play: Record<string, unknown>, parsed: ReplayPla
     parsed.sevenToNineApplied = play.sevenToNineApplied;
   }
   if (play.battleMode !== undefined) {
-    const battleMode = currentRulesetValue(play.battleMode);
     if (
       ![
         'OFF',
@@ -1280,12 +1276,12 @@ function parsePlayLaneModifiers(play: Record<string, unknown>, parsed: ReplayPla
         'dx:BATTLE',
         'BATTLE-AS',
         'TWO-PLAYER',
-      ].includes(battleMode as string)
+      ].includes(play.battleMode as string)
     )
       throw new ReplayParseError(
         'play.battleMode: expected OFF, COUPLE, SP-TO-DP, D-BATTLE, BATTLE (bare, beatoraja: or dx:), BATTLE-AS or TWO-PLAYER',
       );
-    parsed.battleMode = battleMode as EffectiveBattleMode;
+    parsed.battleMode = play.battleMode as EffectiveBattleMode;
   }
   if (play.battleSourceVariant !== undefined) {
     let knownVariant = false;

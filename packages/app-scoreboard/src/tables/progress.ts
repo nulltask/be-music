@@ -1,7 +1,7 @@
 import { asc, eq, gt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { difficultyTable } from '../db/schema.ts';
-import { readRuleset, RULESET_IDS, type RulesetId } from '../rulesets.ts';
+import { isRuleset, RULESET_IDS, type RulesetId } from '../rulesets.ts';
 import { ENTRY_CHART } from './matching.ts';
 import { orderTableLevels } from './format.ts';
 
@@ -86,9 +86,8 @@ export async function loadTableProgress(
   );
   for (const row of lamps) {
     const level = byLevel.get(row.level);
-    const ruleset = readRuleset(row.ruleset);
-    if (level === undefined || ruleset === undefined) continue;
-    const target = level.rulesets[ruleset];
+    if (level === undefined || !isRuleset(row.ruleset)) continue;
+    const target = level.rulesets[row.ruleset];
     target.played += row.count;
     target.lamps.push({ lamp: row.lamp, count: row.count });
   }
@@ -135,8 +134,7 @@ export async function loadTableLevelCharts(
       chart = { title: row.title, artist: row.artist, chartFingerprint: row.chart_fingerprint, lamps: {} };
       charts.set(row.position, chart);
     }
-    const ruleset = readRuleset(row.ruleset ?? undefined);
-    if (ruleset !== undefined && row.lamp !== null) chart.lamps[ruleset] = row.lamp;
+    if (row.ruleset !== null && row.lamp !== null && isRuleset(row.ruleset)) chart.lamps[row.ruleset] = row.lamp;
   }
   return [...charts.values()];
 }

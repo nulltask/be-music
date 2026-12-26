@@ -11,10 +11,9 @@ import { loadChart } from '../pages/data.ts';
 import { chartTitle, RULESET_LABELS } from '../pages/format.ts';
 import { messagesFor } from '../pages/i18n/index.ts';
 import { STYLESHEET_PATH } from '../pages/layout.ts';
-import { RULESET_IDS, readRuleset, type RulesetId } from '../rulesets.ts';
-import { requestedRulesetSchema } from './schemas.ts';
+import { RULESET_IDS, isRuleset, type RulesetId } from '../rulesets.ts';
 
-const query = v.object({ ruleset: v.optional(requestedRulesetSchema, 'lr2') });
+const query = v.object({ ruleset: v.optional(v.picklist(RULESET_IDS), 'lr2') });
 const response = v.object({
   chartFingerprint: v.string(),
   title: v.string(),
@@ -112,8 +111,8 @@ export function mountPublicReads(app: Hono<AppEnv>) {
   );
   app.route('/api/v1', api);
   app.get('/embed/charts/:chartFingerprint', async (c) => {
-    const ruleset = readRuleset(c.req.query('ruleset') ?? 'lr2');
-    if (ruleset === undefined) return c.body(null, 400);
+    const ruleset = c.req.query('ruleset') ?? 'lr2';
+    if (!isRuleset(ruleset)) return c.body(null, 400);
     const lang = c.req.query('lang') === 'ja' ? 'ja' : 'en';
     const t = messagesFor(lang).widget;
     const result = await publicChart(openDatabase(c.env.DB), c.req.param('chartFingerprint'), ruleset);

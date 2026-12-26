@@ -1,5 +1,4 @@
 import { MAX_BINDING_FINGERPRINTS } from '@be-music/registry-schema';
-import { renameLegacyRuleset } from '@be-music/player-engine/ruleset';
 import * as v from 'valibot';
 import { RIVAL_CHART_VIEWS } from '../rival-charts.ts';
 import { PLAYED_RULESET_IDS, RESULT_OUTCOMES, RULESET_IDS } from '../rulesets.ts';
@@ -19,21 +18,13 @@ const described = <T extends v.GenericSchema>(schema: T, description: string) =>
 
 export const rulesetSchema = described(v.picklist(RULESET_IDS), 'Ruleset the figures are simulated under.');
 
-/** {@link rulesetSchema} as a request names it: an earlier id is read as today's (ADR 0067). */
-export const requestedRulesetSchema = v.pipe(
-  v.string(),
-  v.transform(renameLegacyRuleset),
-  v.picklist(RULESET_IDS),
-  v.description('Ruleset the figures are simulated under.'),
-);
-
 const playedRulesetSchema = described(v.picklist(PLAYED_RULESET_IDS), 'Ruleset the player played under.');
 
 const flagSchema = (description: string) =>
   v.optional(described(v.picklist(['0', '1', 'true', 'false']), description), '0');
 
 export const rankingQuery = v.object({
-  ruleset: requestedRulesetSchema,
+  ruleset: rulesetSchema,
   assisted: flagSchema('Rank assisted plays (their own ranking) instead of unassisted ones.'),
   anonymous: flagSchema('Include anonymous players.'),
   played: flagSchema('Only players who played the chart under this ruleset at least once.'),
@@ -46,7 +37,7 @@ export const rankingQuery = v.object({
 });
 
 export const myRankQuery = v.object({
-  ruleset: requestedRulesetSchema,
+  ruleset: rulesetSchema,
   assisted: flagSchema('My rank among assisted plays instead of unassisted ones.'),
 });
 
@@ -280,7 +271,7 @@ const listedChart = v.object({
 
 /** What every list of charts reads by: the ruleset and the page. */
 export const chartPageQuery = v.object({
-  ruleset: requestedRulesetSchema,
+  ruleset: rulesetSchema,
   cursor: v.optional(described(v.pipe(v.string(), v.maxLength(1000)), 'The `nextCursor` of the page before.')),
   limit: v.optional(
     described(v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(1), v.maxValue(100)), 'Charts to return.'),
@@ -325,7 +316,7 @@ export const nearChartsResponse = v.object({
   nextCursor: chartPageResponse.entries.nextCursor,
 });
 
-export const opponentsQuery = v.object({ ruleset: requestedRulesetSchema });
+export const opponentsQuery = v.object({ ruleset: rulesetSchema });
 
 export const opponentsResponse = v.object({
   opponents: v.array(
@@ -358,7 +349,7 @@ export const chartOffersResponse = v.object({
 });
 
 export const chartSummariesBody = v.object({
-  ruleset: requestedRulesetSchema,
+  ruleset: rulesetSchema,
   chartFingerprints: described(
     v.pipe(v.array(v.string()), v.maxLength(MAX_BINDING_FINGERPRINTS)),
     'The charts to summarize, by chart fingerprint.',
@@ -680,7 +671,7 @@ export const courseVisibilityBody = v.object({
 });
 
 export const courseRunsQuery = v.object({
-  ruleset: requestedRulesetSchema,
+  ruleset: rulesetSchema,
   player: v.optional(described(v.string(), 'Only this player’s runs, by handle; anonymous or not.')),
   anonymous: flagSchema('Include anonymous players’ runs.'),
   limit: v.optional(

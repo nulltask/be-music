@@ -107,23 +107,6 @@ export function isRulesetId(value: unknown): value is RulesetId {
   return typeof value === 'string' && (RULESET_IDS as readonly string[]).includes(value);
 }
 
-/**
- * DX Mode's id in data written before it had its name (ADR 0067): replays, Play's stores and the Scoreboard's database.
- * Code spells it here only and reads such data through {@link renameLegacyRuleset}.
- */
-export const LEGACY_DX_RULESET_ID = '____';
-
-/**
- * `value` with {@link LEGACY_DX_RULESET_ID} at its start replaced by `dx`: as a bare id, before the `:` of a qualified
- * option value or a record key (`dx:BATTLE`), or before the `/` of a revision (`dx/0`). Anything else stays as it is.
- * Readers of stored or received data call it before they check the id.
- */
-export function renameLegacyRuleset(value: string): string {
-  const end = value.search(/[:/]/);
-  const id = end < 0 ? value : value.slice(0, end);
-  return id === LEGACY_DX_RULESET_ID ? `dx${value.slice(id.length)}` : value;
-}
-
 export type BeatorajaJudgeAlgorithm = 'combo' | 'duration' | 'lowest' | 'score';
 
 /**

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import {
   OPTION_SETTINGS_STORAGE_KEY,
   captureOptionSettings,
@@ -75,20 +74,17 @@ describe('parseOptionSettingsDocument', () => {
     expect((document?.settings as Record<string, unknown> | undefined)?.peakGain).toBeUndefined();
   });
 
-  test('reads the settings that name DX Mode by its earlier id (ADR 0067)', () => {
+  test('drops a judge ruleset the player does not know, and the options it is the source of', () => {
     const settings = {
-      judgeRuleset: LEGACY_DX_RULESET_ID,
-      gauge: `${LEGACY_DX_RULESET_ID}:HARD`,
-      gauge2P: `${LEGACY_DX_RULESET_ID}:EX-HARD`,
-      random1P: `${LEGACY_DX_RULESET_ID}:SYNCHRONIZE-RANDOM`,
-      battleMode: `${LEGACY_DX_RULESET_ID}:BATTLE`,
+      judgeRuleset: 'other',
+      gauge: 'other:HARD',
+      gauge2P: 'other:EX-HARD',
+      random1P: 'other:SYNCHRONIZE-RANDOM',
+      battleMode: 'other:BATTLE',
+      autoPlay: true,
     };
     const document = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }));
-    const today = parseOptionSettingsDocument(
-      JSON.stringify({ version: 0, updatedAt: 10, settings }).replaceAll(LEGACY_DX_RULESET_ID, 'dx'),
-    );
-    expect(document).toEqual(today);
-    expect(document?.settings).toMatchObject({ judgeRuleset: 'dx', gauge: 'dx:HARD', battleMode: 'dx:BATTLE' });
+    expect(document?.settings).toEqual({ autoPlay: true });
   });
 
   test('keeps a loudness offset within ±12 dB and drops one outside it', () => {

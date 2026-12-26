@@ -1,7 +1,6 @@
-import { renameLegacyRuleset, resolveGaugeClearPercent, splitGaugePick } from '@be-music/player-engine/ruleset';
+import { resolveGaugeClearPercent, splitGaugePick } from '@be-music/player-engine/ruleset';
 import { sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
-import { storedRuleset } from './db/stored-ruleset.ts';
 import {
   chartColumns,
   encodeChartCursor,
@@ -62,7 +61,7 @@ async function nearClears(db: Database, userId: string, ruleset: RulesetId): Pro
       join chart c on c.chart_fingerprint = m.chart_fingerprint
       cross join score s on s.user_id = m.user_id and s.chart_fingerprint = m.chart_fingerprint
       cross join score_result r on r.score_id = s.id and r.ruleset = m.ruleset
-    where m.user_id = ${userId} and m.ruleset = ${storedRuleset(ruleset)} and m.assisted = 0 and not ${isCleared(sql`m.best_lamp`)}
+    where m.user_id = ${userId} and m.ruleset = ${ruleset} and m.assisted = 0 and not ${isCleared(sql`m.best_lamp`)}
       and s.assisted = 0 and s.hidden = 0 and s.moderated = 0 and s.unranked is null and r.outcome is null
       and r.gauge_final > 0
       and r.judges ->> 'pgreat' + r.judges ->> 'great' + r.judges ->> 'good' + r.judges ->> 'bad'
@@ -70,7 +69,7 @@ async function nearClears(db: Database, userId: string, ruleset: RulesetId): Pro
     group by m.chart_fingerprint, s.gauge, r.gauge_type`);
   const nearest = new Map<string, Candidate>();
   for (const row of rows) {
-    const source = splitGaugePick(renameLegacyRuleset(row.gauge))?.source ?? ruleset;
+    const source = splitGaugePick(row.gauge)?.source ?? ruleset;
     const border = resolveGaugeClearPercent(source, row.gauge_type, row.lane_mode ?? '');
     if (border === undefined) continue;
     const gauge = border - row.gauge_final;
@@ -91,7 +90,7 @@ async function nearRanks(db: Database, userId: string, ruleset: RulesetId): Prom
         (select min(o.best_ex) from best_score o where o.chart_fingerprint = m.chart_fingerprint
           and o.ruleset = m.ruleset and o.assisted = 0 and o.best_ex > m.best_ex) as next_ex
       from best_score m join chart c on c.chart_fingerprint = m.chart_fingerprint
-      where m.user_id = ${userId} and m.ruleset = ${storedRuleset(ruleset)} and m.assisted = 0
+      where m.user_id = ${userId} and m.ruleset = ${ruleset} and m.assisted = 0
         and c.status = 'listed' and c.note_count > 0
     ) where (next_ex - best_ex) * 100 <= ${NEAR_RANK_PERCENT} * 2 * note_count`);
   return rows.map((row) => ({ fingerprint: row.chart_fingerprint, distance: row.distance }));
@@ -125,13 +124,13 @@ export async function listNearCharts(
     ChartRow & { best_ex: number; best_lamp: number; min_miss: number; next_ex: number | null; next_rank: number }
   >(sql`
     select n.*, (select count(*) + 1 from best_score o where o.chart_fingerprint = n.chart_fingerprint
-        and o.ruleset = ${storedRuleset(ruleset)} and o.assisted = 0 and o.best_ex > n.next_ex) as next_rank
+        and o.ruleset = ${ruleset} and o.assisted = 0 and o.best_ex > n.next_ex) as next_rank
     from (
       select ${chartColumns}, m.best_ex, m.best_lamp, m.min_miss,
         (select min(o.best_ex) from best_score o where o.chart_fingerprint = m.chart_fingerprint
           and o.ruleset = m.ruleset and o.assisted = 0 and o.best_ex > m.best_ex) as next_ex
       from best_score m join chart c on c.chart_fingerprint = m.chart_fingerprint
-      where m.user_id = ${userId} and m.ruleset = ${storedRuleset(ruleset)} and m.assisted = 0
+      where m.user_id = ${userId} and m.ruleset = ${ruleset} and m.assisted = 0
         and m.chart_fingerprint in (select value from json_each(${JSON.stringify(page.map((c) => c.fingerprint))}))
     ) n`);
   const byFingerprint = new Map(rows.map((row) => [row.chart_fingerprint, row]));

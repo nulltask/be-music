@@ -1,4 +1,4 @@
-import { readRuleset, type RulesetId } from '../rulesets.ts';
+import { isRuleset, type RulesetId } from '../rulesets.ts';
 
 /** Cookie holding the viewer's display ruleset; every page shows its figures under it. */
 export const RULESET_COOKIE = 'lb-ruleset';
@@ -6,7 +6,7 @@ export const DEFAULT_RULESET: RulesetId = 'lr2';
 
 /** The display ruleset from the cookie, or LR2 when it is missing or not a ruleset. */
 export function resolveDisplayRuleset(cookieValue: string | undefined): RulesetId {
-  return readRuleset(cookieValue) ?? DEFAULT_RULESET;
+  return isRuleset(cookieValue) ? cookieValue : DEFAULT_RULESET;
 }
 
 /**

@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
-import { storedRuleset } from './db/stored-ruleset.ts';
 import type { RulesetId } from './rulesets.ts';
 
 /** A player whose best on a chart can be raced as a ghost: the replay of `scoreId` is public. */
@@ -47,15 +46,15 @@ export async function listOpponents(
   }>(sql`
     with mine as (
       select best_ex from best_score where user_id = ${userId} and chart_fingerprint = ${chartFingerprint}
-        and ruleset = ${storedRuleset(ruleset)} and assisted = 0
+        and ruleset = ${ruleset} and assisted = 0
     ), next_place as (
       select min(o.best_ex) as best_ex from best_score o join mine on o.best_ex > mine.best_ex
         join chart c on c.chart_fingerprint = o.chart_fingerprint
-      where o.chart_fingerprint = ${chartFingerprint} and o.ruleset = ${storedRuleset(ruleset)} and o.assisted = 0
+      where o.chart_fingerprint = ${chartFingerprint} and o.ruleset = ${ruleset} and o.assisted = 0
         and c.status = 'listed'
     ), above_me as (
       select o.user_id from best_score o join score s on s.id = o.best_ex_score_id
-      where o.chart_fingerprint = ${chartFingerprint} and o.ruleset = ${storedRuleset(ruleset)} and o.assisted = 0
+      where o.chart_fingerprint = ${chartFingerprint} and o.ruleset = ${ruleset} and o.assisted = 0
         and o.best_ex = (select best_ex from next_place)
         and s.replay_visibility = 'public' and s.hidden = 0 and s.moderated = 0
       order by o.best_ex_at, o.user_id limit 1
@@ -67,7 +66,7 @@ export async function listOpponents(
       o.user_id in (select user_id from my_rivals) as rival, o.user_id in (select user_id from above_me) as above
     from (select user_id from my_rivals union select user_id from above_me) t
       cross join best_score o on o.user_id = t.user_id and o.chart_fingerprint = ${chartFingerprint}
-        and o.ruleset = ${storedRuleset(ruleset)} and o.assisted = 0
+        and o.ruleset = ${ruleset} and o.assisted = 0
       join score s on s.id = o.best_ex_score_id
       join profile p on p.user_id = o.user_id
       join user u on u.id = o.user_id

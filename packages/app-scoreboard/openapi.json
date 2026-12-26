@@ -2013,12 +2013,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -2254,12 +2254,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -3101,12 +3101,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -4234,12 +4234,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -4499,12 +4499,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -5468,12 +5468,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -5796,12 +5796,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -6469,12 +6469,12 @@
                 "type": "object",
                 "properties": {
                   "ruleset": {
-                    "type": "string",
                     "enum": [
                       "lr2",
                       "beatoraja",
                       "dx"
                     ],
+                    "type": "string",
                     "description": "Ruleset the figures are simulated under."
                   },
                   "chartFingerprints": {
@@ -6782,12 +6782,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."
@@ -6977,12 +6977,12 @@
             "in": "query",
             "name": "ruleset",
             "schema": {
-              "type": "string",
               "enum": [
                 "lr2",
                 "beatoraja",
                 "dx"
-              ]
+              ],
+              "type": "string"
             },
             "required": true,
             "description": "Ruleset the figures are simulated under."

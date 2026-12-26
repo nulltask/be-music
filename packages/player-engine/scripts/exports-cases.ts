@@ -1791,12 +1791,6 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.resolveJudgeWindowsMs(fixtures.sampleBmsJSON, 250);
     },
   });
-  define('player-engine.ruleset.renameLegacyRuleset', {
-    run: () => {
-      rulesetAPI.renameLegacyRuleset(`${rulesetAPI.LEGACY_DX_RULESET_ID}:BATTLE`);
-      rulesetAPI.renameLegacyRuleset('lr2:HARD');
-    },
-  });
   define('player-engine.ruleset.isRulesetId', {
     run: () => {
       rulesetAPI.isRulesetId('beatoraja');

@@ -1,4 +1,4 @@
-import { renameLegacyRuleset, RULESET_IDS as ENGINE_RULESET_IDS } from '@be-music/player-engine/ruleset';
+import { RULESET_IDS as ENGINE_RULESET_IDS } from '@be-music/player-engine/ruleset';
 
 /**
  * Why a stored result is kept but takes no place in a ranking and moves no personal best:
@@ -29,12 +29,6 @@ export type PlayedRulesetId = (typeof ENGINE_RULESET_IDS)[number];
 
 export function isRuleset(value: string | undefined): value is RulesetId {
   return value !== undefined && (RULESET_IDS as readonly string[]).includes(value);
-}
-
-/** The ruleset a request, a link, a cookie or a stored row names, by today's id or an earlier one (ADR 0067). */
-export function readRuleset(value: string | undefined): RulesetId | undefined {
-  const id = value === undefined ? undefined : renameLegacyRuleset(value);
-  return isRuleset(id) ? id : undefined;
 }
 
 /** Orders anything keyed by ruleset in {@link RULESET_IDS} order. */

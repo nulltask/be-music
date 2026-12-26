@@ -2,7 +2,7 @@ import type { Hono } from 'hono';
 import { setCookie } from 'hono/cookie';
 import { Scalar } from '@scalar/hono-api-reference';
 import type { AppEnv } from '../app.ts';
-import { readRuleset } from '../rulesets.ts';
+import { isRuleset } from '../rulesets.ts';
 import { isLocale, LOCALE_COOKIE } from './i18n/index.ts';
 import { aboutPage } from './about.ts';
 import { avatarImage } from './avatar.ts';
@@ -68,8 +68,8 @@ export function mountPages(app: Hono<AppEnv>): void {
   // Switches the display ruleset and goes back to the page it was switched on. A dedicated URL keeps the setting out of
   // shareable page URLs, so opening someone's link never changes the viewer's setting.
   app.get('/ruleset/:ruleset', (c) => {
-    const ruleset = readRuleset(c.req.param('ruleset'));
-    if (ruleset !== undefined) {
+    const ruleset = c.req.param('ruleset');
+    if (isRuleset(ruleset)) {
       setCookie(c, RULESET_COOKIE, ruleset, {
         path: '/',
         maxAge: RULESET_COOKIE_MAX_AGE,

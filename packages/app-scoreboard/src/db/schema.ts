@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { RESULT_OUTCOMES, type PlayedRulesetId } from '../rulesets.ts';
-import { laneOptionText, rulesetText } from './stored-ruleset.ts';
+import { PLAYED_RULESET_IDS, RESULT_OUTCOMES } from '../rulesets.ts';
 import type { CourseStageFigures } from '../courses/figures.ts';
 import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
@@ -285,14 +284,14 @@ export const score = sqliteTable(
      * The lane arrangement the play used (`RANDOM`, `MIRROR / RANDOM` for the two sides of a double play, ` FLIP`
      * appended for a swapped double play), `OFF` for none. Null until filled in from the replay.
      */
-    laneOption: laneOptionText('lane_option'),
+    laneOption: text('lane_option'),
     /**
      * Whether the play's chart is a KaleidBeat `.bmd` file (`chart.bmd` of the replay), whose sounds a synthesizer may
      * render. Such a play is ranked like any other; the pages mark it.
      */
     bmd: integer('bmd', { mode: 'boolean' }).notNull().default(false),
-    playedRuleset: rulesetText<PlayedRulesetId>('played_ruleset').notNull(),
-    gauge: rulesetText('gauge').notNull(),
+    playedRuleset: text('played_ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
+    gauge: text('gauge').notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
     assistFlags: text('assist_flags', { mode: 'json' }).$type<string[]>().notNull(),
     /** Highest verification layer the play passed (`L3`, `L4`, ... — docs/scoreboard.md section 5.3). */
@@ -370,8 +369,8 @@ export const scoreResult = sqliteTable(
     scoreId: text('score_id')
       .notNull()
       .references(() => score.id, { onDelete: 'cascade' }),
-    ruleset: rulesetText<PlayedRulesetId>('ruleset').notNull(),
-    rulesetRevision: rulesetText('ruleset_revision').notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
+    rulesetRevision: text('ruleset_revision').notNull(),
     exScore: integer('ex_score').notNull(),
     noteCount: integer('note_count').notNull(),
     clearLamp: integer('clear_lamp').notNull(),
@@ -404,7 +403,7 @@ export const bestScore = sqliteTable(
     chartFingerprint: text('chart_fingerprint')
       .notNull()
       .references(() => chart.chartFingerprint),
-    ruleset: rulesetText<PlayedRulesetId>('ruleset').notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
     bestEx: integer('best_ex').notNull(),
     bestExScoreId: text('best_ex_score_id').notNull(),
@@ -461,9 +460,9 @@ export const courseScore = sqliteTable(
     courseFingerprint: text('course_fingerprint')
       .notNull()
       .references(() => course.courseFingerprint),
-    playedRuleset: rulesetText<PlayedRulesetId>('played_ruleset').notNull(),
+    playedRuleset: text('played_ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     /** The gauge the player picked on the last stage played, which the course lamp follows. */
-    gauge: rulesetText('gauge').notNull(),
+    gauge: text('gauge').notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
     assistFlags: text('assist_flags', { mode: 'json' }).$type<string[]>().notNull(),
     /** The lowest verification layer its stages passed (`L3`, `L4`, ...). */
@@ -508,8 +507,8 @@ export const courseScoreResult = sqliteTable(
     courseScoreId: text('course_score_id')
       .notNull()
       .references(() => courseScore.id, { onDelete: 'cascade' }),
-    ruleset: rulesetText<PlayedRulesetId>('ruleset').notNull(),
-    rulesetRevision: rulesetText('ruleset_revision').notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
+    rulesetRevision: text('ruleset_revision').notNull(),
     exScore: integer('ex_score').notNull(),
     /** Judgment notes over every stage, reached or not. */
     noteCount: integer('note_count').notNull(),
@@ -547,7 +546,7 @@ export const courseBestScore = sqliteTable(
     courseFingerprint: text('course_fingerprint')
       .notNull()
       .references(() => course.courseFingerprint),
-    ruleset: rulesetText<PlayedRulesetId>('ruleset').notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
     bestEx: integer('best_ex').notNull(),
     bestExScoreId: text('best_ex_score_id').notNull(),
@@ -646,7 +645,7 @@ export const event = sqliteTable(
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
     /** The ruleset the event ranks under. */
-    ruleset: rulesetText<PlayedRulesetId>('ruleset').notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     /** Plays accepted from `startsAt` up to, not including, `endsAt` count. */
     startsAt: integer('starts_at', { mode: 'timestamp_ms' }).notNull(),
     endsAt: integer('ends_at', { mode: 'timestamp_ms' }).notNull(),

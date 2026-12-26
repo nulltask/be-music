@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
@@ -13,6 +11,7 @@ import {
   type TestChart,
 } from './test-support/support.ts';
 import { courseBody, courseRun, submitCourse, type CourseOutcome } from './test-support/courses.ts';
+import { runMigration, undoDXModeMigration } from './test-support/migrations.ts';
 import { createApp } from './app.ts';
 import { rebuildCourseBestScores } from './courses/bests.ts';
 import { openDatabase } from './db/client.ts';
@@ -79,9 +78,11 @@ async function rebuildAll(): Promise<void> {
     await rebuildCourseBestScores(db, row.userId, [row.courseFingerprint], clock);
 }
 
+/** Runs the migration on the rows as it finds them, DX Mode's under the earlier id, and the one that renames those. */
 async function migrate(): Promise<void> {
-  const text = await readFile(join(import.meta.dirname, '..', 'migrations', '0028_legacy_long_notes.sql'), 'utf8');
-  for (const statement of text.split('--> statement-breakpoint')) await env.DB.prepare(statement).run();
+  await undoDXModeMigration(env.DB);
+  await runMigration(env.DB, '0028_legacy_long_notes');
+  await runMigration(env.DB, '0029_dx_mode');
 }
 
 /** Both best tables, without the time of the last write. */
