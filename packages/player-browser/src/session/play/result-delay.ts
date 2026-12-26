@@ -61,8 +61,15 @@ export function resolveAudioEndSeconds(sounds: PlaySounds, chartSecondsPerSample
   );
 }
 
-export function resolveGameplayAudioTailCleanupDelayMs(options: PlaySounds & { currentSeconds: number }): number {
-  const latestEndSeconds = resolveAudioEndSeconds(options);
+/**
+ * How long the play's audio graph stays from `currentSeconds` on, in chart time, for its last sound to ring out.
+ * `chartSecondsPerSampleSecond` is {@link resolveAudioEndSeconds}'s.
+ */
+export function resolveGameplayAudioTailCleanupDelayMs(
+  options: PlaySounds & { currentSeconds: number },
+  chartSecondsPerSampleSecond = 1,
+): number {
+  const latestEndSeconds = resolveAudioEndSeconds(options, chartSecondsPerSampleSecond);
   if (!Number.isFinite(latestEndSeconds) || latestEndSeconds <= options.currentSeconds) return 0;
   const remainingMs = Math.ceil((latestEndSeconds - options.currentSeconds) * 1000) + AUDIO_TAIL_PAD_MS;
   return Math.max(0, Math.min(AUDIO_TAIL_MAX_MS, remainingMs));

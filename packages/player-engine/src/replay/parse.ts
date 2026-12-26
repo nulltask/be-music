@@ -157,6 +157,8 @@ const COURSE_GAUGE_LADDERS = RULESET_IDS.flatMap((ruleset) =>
 const SHIFT_GAUGE_IDS = new Set([
   ...RULESET_IDS.flatMap((ruleset) => resolveGaugeShiftLadder(ruleset)),
   ...COURSE_GAUGE_LADDERS.flat(),
+  // Picked on LR2, the corrected HAZARD stands in HAZARD's place on the ladder.
+  'DEATH-CORRECTED',
 ]);
 
 /**

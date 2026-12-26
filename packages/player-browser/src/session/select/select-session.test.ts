@@ -18,6 +18,7 @@ import {
   chartsAround,
   PANEL_HOLD_MS,
   RANKING_HOLD_MS,
+  REPLAY_HOLD_MS,
   SelectSession,
   type ScoreboardSortRequest,
   type SelectSessionEvents,
@@ -1179,6 +1180,61 @@ describe('SelectSession LR2 held keys', () => {
     expect(ranking).toHaveBeenCalledOnce();
     up(held.session, 'KeyD', RANKING_HOLD_MS + 10);
     expect(held.advance(10).browse.path).toHaveLength(1);
+  });
+
+  describe('whose release the screen misses', () => {
+    /** A chart with a saved replay in slot 1, and what key 6 starts. */
+    function withReplay() {
+      const starts: Array<{ autoPlay: boolean; replaySlot: number | undefined }> = [];
+      const ranking = vi.fn();
+      const made = createSession({
+        browse: { folderPath: ['pack'], cursors: [1, 0] },
+        records: { chart: () => undefined, course: () => undefined, replaySlots: () => [true, false, false, false] },
+        on: {
+          ranking,
+          start: (_entry, { autoPlay, replaySlot }) => void starts.push({ autoPlay, replaySlot }),
+        },
+      });
+      return { ...made, starts, ranking };
+    }
+
+    it('starts the hold of key 6 afresh on the next press, so a tap starts AUTO and not the replay', () => {
+      const { session, key, advance, starts } = withReplay();
+      key('KeyF', 'f');
+      advance(REPLAY_HOLD_MS + 1000);
+      key('KeyF', 'f');
+      up(session, 'KeyF', REPLAY_HOLD_MS + 1060);
+      expect(starts).toEqual([{ autoPlay: true, replaySlot: undefined }]);
+    });
+
+    it('keeps the time of the press through its auto-repeats', () => {
+      const { session, advance, starts } = withReplay();
+      session.handleKey(keyEvent('KeyF', 'f', 0));
+      session.handleKey({ ...keyEvent('KeyF', 'f', REPLAY_HOLD_MS - 10), repeat: true });
+      advance(REPLAY_HOLD_MS);
+      up(session, 'KeyF', REPLAY_HOLD_MS);
+      expect(starts).toEqual([{ autoPlay: false, replaySlot: 0 }]);
+    });
+
+    it('lets the keys go as the window loses focus: no ranking, no start, and the arrows move the cursor', () => {
+      const { session, key, advance, starts, ranking } = withReplay();
+      key('KeyD', 'd');
+      session.releaseKeys();
+      advance(RANKING_HOLD_MS + 10);
+      expect(ranking).not.toHaveBeenCalled();
+      key('KeyF', 'f');
+      session.releaseKeys();
+      // Still down as the focus comes back: its repeats and its release do nothing.
+      session.handleKey({ ...keyEvent('KeyF', 'f', 1000), repeat: true });
+      up(session, 'KeyF', 1010);
+      expect(starts).toEqual([]);
+      const focused = session.focused();
+      key('F3');
+      session.releaseKeys();
+      key('ArrowDown');
+      advance(10);
+      expect(session.focused()).not.toEqual(focused);
+    });
   });
 
   it('steps the chart’s difficulty and level with F3 held and the arrows, and the arrows move the cursor again after', () => {

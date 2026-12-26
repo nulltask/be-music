@@ -363,6 +363,19 @@ describe('public pages', () => {
     ).toMatch(/ライブラリにあります（Artist『[^』]+』）/);
   });
 
+  test('search Artists by a text of any length, its wildcards taken literally', async () => {
+    const as = 'browse-long';
+    const name = 'とても長い名前のアーティストの名義です';
+    const publisherId = await registry.artistOf(as, 'browse_long', name);
+    await published(as, 'Browse Long', 'public', publisherId);
+    const link = 'href="/artists/browse_long"';
+    expect(await text(`/artists?q=${encodeURIComponent(name)}`)).toContain(link);
+    expect(await text('/artists?q=BROWSE_LONG')).toContain(link);
+    for (const q of ['あ'.repeat(64), 'a'.repeat(64), 'browse%long', 'browse-long']) {
+      expect(await text(`/artists?q=${encodeURIComponent(q)}`)).not.toContain(link);
+    }
+  });
+
   test('show only releases anyone may find', async () => {
     const unlisted = await published('browse-cat', 'Hidden Delta', 'unlisted');
     const shown = await published('browse-cat', 'Shown Epsilon');

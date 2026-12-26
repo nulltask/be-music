@@ -1037,7 +1037,9 @@ function recordSettledNotes(
     const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
     const isDefault = isReplayDefaultNote(entry, blocks);
     // The clock is the 1P player's, and only its moves are recorded above. The 2P player's branches can end a note too.
-    const endSeconds = 'endSeconds' in note ? note.endSeconds : undefined;
+    // A note the clock moved off its default place, untaken, was played nowhere: its entry there keeps its own tail.
+    const isInPlace = entry.timeUs === secondsToMicroseconds(note.seconds);
+    const endSeconds = isInPlace && 'endSeconds' in note ? note.endSeconds : undefined;
     const endTimeUs = endSeconds === undefined ? undefined : secondsToMicroseconds(endSeconds);
     if (entry.endTimeUs !== undefined && endTimeUs !== undefined && endTimeUs !== readPlayedEndTimeUs(entry)) {
       if (isDefault) entry.playedEndTimeUs = endTimeUs;

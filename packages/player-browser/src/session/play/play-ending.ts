@@ -170,9 +170,13 @@ export interface ExitSequenceOptions {
   fadeAudio?: boolean;
 }
 
+/** The plays whose exit has handed over to the host. */
+const handedOver = new WeakSet<PlayEndingContext>();
+
 /**
- * Drives the theme's scene-exit timeline before handing control back to the host. Idempotent: re-entry while one is in
- * flight calls `callback` at once (a frantic second ESC press does not double-fire the host callback twice over).
+ * Drives the theme's scene-exit timeline before handing control back to the host, once per play: re-entry while one is
+ * in flight calls `callback` at once in place of the pending one (a second ESC cuts the fade-out short), and once the
+ * exit has handed over, a further exit does nothing.
  *
  * - **A normal exit** (the chart's end, Escape, F5) raises `exit-fade-out` (LR2 timer 2, beatoraja `TIMER_FADEOUT`)
  *   and fades the picture (and, unless `fadeAudio` is `false`, the sound) over the theme's fade-out (LR2 `#FADEOUT`,
@@ -192,8 +196,14 @@ export function beginExitSequence(
   callback: () => void,
   options: ExitSequenceOptions = {},
 ): void {
-  if (ctx.exiting || ctx.disposed) {
+  if (handedOver.has(ctx)) return;
+  const handOver = (): void => {
+    handedOver.add(ctx);
     callback();
+  };
+  if (ctx.exiting || ctx.disposed) {
+    cancelPendingHandOver(ctx);
+    handOver();
     return;
   }
   ctx.exiting = true;
@@ -216,14 +226,14 @@ export function beginExitSequence(
     ctx.exitCloseHandle = window.setTimeout(() => {
       ctx.exitCloseHandle = undefined;
       if (ctx.disposed) return;
-      callback();
+      handOver();
     }, holdMs);
     return;
   }
   const fadeOutMs = ctx.theme.timing().fadeOutMs;
   ctx.exitFadeOutMs = fadeOutMs;
   if (fadeOutMs <= 0) {
-    callback();
+    handOver();
     return;
   }
   ctx.exitFadeStartedAt = at;
@@ -235,8 +245,20 @@ export function beginExitSequence(
   ctx.exitFadeOutHandle = window.setTimeout(() => {
     ctx.exitFadeOutHandle = undefined;
     if (ctx.disposed) return;
-    callback();
+    handOver();
   }, fadeOutMs);
+}
+
+/** Drops the hand-over a running exit is waiting for (its fade-out's end, or a failed play's close). */
+export function cancelPendingHandOver(ctx: Pick<PlayEndingContext, 'exitFadeOutHandle' | 'exitCloseHandle'>): void {
+  if (ctx.exitFadeOutHandle !== undefined) {
+    window.clearTimeout(ctx.exitFadeOutHandle);
+    ctx.exitFadeOutHandle = undefined;
+  }
+  if (ctx.exitCloseHandle !== undefined) {
+    window.clearTimeout(ctx.exitCloseHandle);
+    ctx.exitCloseHandle = undefined;
+  }
 }
 
 /**

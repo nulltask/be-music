@@ -1,5 +1,5 @@
 import { createHiSpeedState, createPlayState } from '@be-music/player-scene-model';
-import { describe, expect, test, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createPlayerInputSignalBus } from '@be-music/player-engine/signals';
 import {
   handleSharedEngineExitKey,
@@ -13,6 +13,7 @@ import {
   windowHoldsStart,
 } from './play-input.ts';
 import { HISPEED_STEP } from '@be-music/player-scene-model';
+import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { PlaySession } from './play-session.ts';
 import * as viewSettings from './play-view-settings.ts';
 
@@ -339,6 +340,56 @@ describe('START and SELECT in a play', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('the START and SELECT hold', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    /** A play holding START and SELECT, and its exits. */
+    function holding() {
+      const play = new PlaySession();
+      const exit = vi.spyOn(play, 'requestExit').mockImplementation(() => {});
+      const hold = () => {
+        handleSharedEngineExitKey(play, key('KeyQ'));
+        handleSharedEngineExitKey(play, key('KeyW'));
+      };
+      return { play, exit, hold };
+    }
+
+    test.each([
+      ['the two came up', (play: PlaySession) => ['KeyQ', 'KeyW'].forEach((code) => release(play, code))],
+      ['one of them came up', (play: PlaySession) => release(play, 'KeyW')],
+      ['the window lost focus', (play: PlaySession) => play.cancelQuitHold()],
+    ])('starts over once %s', (_case, letGo) => {
+      const { play, exit, hold } = holding();
+      hold();
+      vi.advanceTimersByTime(START_SELECT_QUIT_MS - 100);
+      letGo(play);
+      hold();
+      vi.advanceTimersByTime(START_SELECT_QUIT_MS - 1);
+      expect(exit).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(exit).toHaveBeenCalledOnce();
+    });
+
+    test('does not quit a play that left the stage', () => {
+      const target = { addEventListener: () => undefined, removeEventListener: () => undefined };
+      vi.stubGlobal('window', { ...target, setInterval, clearInterval });
+      vi.stubGlobal('document', { ...target, hidden: false, visibilityState: 'visible', hasFocus: () => true });
+      const { play, exit, hold } = holding();
+      play.attachInput({ app: { canvas: target } } as unknown as PixiSceneHost);
+      hold();
+      play.detachInput();
+      expect(heldStartSelect(play)).toEqual({ start: false, select: false });
+      vi.advanceTimersByTime(START_SELECT_QUIT_MS);
+      expect(exit).not.toHaveBeenCalled();
+    });
   });
 
   test('the quit key held for QUICK_RETRY_HOLD_MS asks for a quick retry', () => {

@@ -185,6 +185,32 @@ describe('beginExitSequence', () => {
     expect(exit.moments).toHaveLength(1);
   });
 
+  test.each([
+    ['fade-out', {}],
+    ['close of a failed play', { failed: true }],
+  ])('a second exit during the %s takes the place of the pending hand-over', (_stage, options) => {
+    const exit = createExit(lr2);
+    beginExitSequence(exit.ctx, exit.callback, options);
+    vi.advanceTimersByTime(100);
+    const second = vi.fn();
+    beginExitSequence(exit.ctx, second);
+    vi.advanceTimersByTime(5000);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(exit.callback).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['with a fade-out', lr2],
+    ['without one', { fadeOutMs: 0, closeMs: 0 }],
+  ])('an exit after the hand-over does nothing, on a theme %s', (_theme, viewTiming) => {
+    const exit = createExit(viewTiming);
+    beginExitSequence(exit.ctx, exit.callback);
+    vi.advanceTimersByTime(5000);
+    beginExitSequence(exit.ctx, exit.callback);
+    vi.advanceTimersByTime(5000);
+    expect(exit.callback).toHaveBeenCalledTimes(1);
+  });
+
   test('disposing during fade-out suppresses the pending callback', () => {
     const exit = createExit(lr2);
     beginExitSequence(exit.ctx, exit.callback);

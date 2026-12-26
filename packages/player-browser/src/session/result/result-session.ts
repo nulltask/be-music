@@ -241,10 +241,15 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
   public exit(): void {
     if (!this.entered) return;
     this.entered = false;
-    this.buttons.reset();
-    this.leaveKeyDownAtMs = undefined;
+    this.releaseKeys();
     this.deferredAdvance = undefined;
     this.options.audio.stopOwned(this);
+  }
+
+  /** Lets the held keys go without acting on them (the window lost focus, the screen left). */
+  public releaseKeys(): void {
+    this.buttons.reset();
+    this.leaveKeyDownAtMs = undefined;
   }
 
   public dispose(): void {
