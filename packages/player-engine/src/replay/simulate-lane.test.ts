@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import type { ReplayChart, ReplayNote } from './format.ts';
-import { blockAheadUs, isAwaited, isInView, placeReplayNotes } from './simulate-lane.ts';
+import { blockAheadUs, compareLaneNotes, isAwaited, isInView, placeReplayNotes } from './simulate-lane.ts';
 
 const BLOCK_US = 2_000_000;
 
@@ -78,6 +78,49 @@ describe('placeReplayNotes', () => {
       { at: '13@3400', taken: false, entry: { ...first, blockUs: BLOCK_US, untilUs: BLOCK_US } },
     ]);
   });
+});
+
+test.each([
+  ['a note outside every branch', undefined],
+  ['a note of the default, hit before the block', { block: 0, branch: 1 }],
+])('has the first place of a note a branch moved from where %s stays', (_, conditional) => {
+  const conditionalBlocks = [{ timeUs: BLOCK_US, defaultBranch: 1, branch: 0 }];
+  const taken = { conditional: { block: 0, branch: 0 } };
+  const chart = {
+    conditionalBlocks,
+    arrangedNotes: [note('11', 2_100_000, conditional && { conditional }), note('11', 2_100_000, taken)],
+    notes: [note('11', 2_050_000, { ...taken, movedAtUs: BLOCK_US }), note('11', 2_100_000)],
+  };
+  const entry = { fromUs: BLOCK_US, blockUs: BLOCK_US };
+  expect(placesOf(chart)).toEqual([
+    { at: '11@2050', taken: true, entry: { ...entry, awaitedFromUs: BLOCK_US } },
+    { at: '11@2100', taken: true },
+    { at: '11@2100', taken: false, entry: { ...entry, untilUs: BLOCK_US } },
+  ]);
+});
+
+test('has the note of the branch taken that one hit before the block replaced', () => {
+  const taken = { conditional: { block: 0, branch: 0 } };
+  const chart = {
+    conditionalBlocks: [{ timeUs: BLOCK_US, defaultBranch: 1, branch: 0 }],
+    arrangedNotes: [note('11', 2_100_000, { conditional: { block: 0, branch: 1 } }), note('11', 2_100_000, taken)],
+    notes: [note('11', 2_100_000)],
+  };
+  const entry = { fromUs: BLOCK_US, blockUs: BLOCK_US };
+  expect(placesOf(chart)).toEqual([
+    { at: '11@2100', taken: true },
+    { at: '11@2100', taken: false, entry: { ...entry, untilUs: BLOCK_US } },
+  ]);
+  // The judge never gets to a block past an LR2 negative-BPM reversal.
+  expect(placesOf({ ...chart, reversalTimeUs: 1_500_000 })).toEqual([{ at: '11@2100', taken: true }]);
+});
+
+test('orders the notes of a lane by time, a long note before a tap at one instant', () => {
+  const tap = { isLong: false, timeUs: 1_000 };
+  const long = { isLong: true, timeUs: 1_000 };
+  const later = { isLong: true, timeUs: 2_000 };
+  expect([later, tap, long].sort(compareLaneNotes)).toEqual([long, tap, later]);
+  expect(compareLaneNotes(tap, { ...tap })).toBe(0);
 });
 
 test('what a press sees of a note before and after its block', () => {
