@@ -1,4 +1,5 @@
 import { playerText } from './player-copy.ts';
+import type { ResolvedPlayChart } from '@be-music/player-engine';
 import {
   CourseRun,
   createRandomMixCourse,
@@ -21,6 +22,7 @@ import {
 } from '@be-music/player-engine/replay';
 import {
   canStartCourse,
+  resolveCourseRunScore,
   resolveCourseView,
   resolveLibraryChartKeyMode,
   type CourseView,
@@ -33,7 +35,12 @@ import type { RandomMixDrawnStage } from './random-mix-draw.ts';
 import type { RandomMixRun } from './random-mix-save.ts';
 import { EMPTY_COURSE_STAGE_HISTORY, type CourseStageHistory } from './course-result.ts';
 import type { NonstopPlayFailure } from './nonstop-course.ts';
-import { courseRunKeepsRecord, courseRunRecordPlay, type RecordPlay } from '@be-music/player-engine/records';
+import {
+  courseRunKeepsRecord,
+  courseRunRecordPlay,
+  resolveLR2ClearOptions,
+  type RecordPlay,
+} from '@be-music/player-engine/records';
 import { rulesetRecordKey } from './chart-best-records.ts';
 import { resolveDanRankUpdate } from './dan-ranks.ts';
 import type { DanRank } from '@be-music/player-engine/records';
@@ -85,6 +92,11 @@ export interface ActiveCourse {
   unkept?: true;
   /** Set on a RANDOM MIX run: what it was started with, for the save dialog once it is over. */
   randomMix?: RandomMixRun;
+  /**
+   * The chart of the stage last played, as its play played it (its `#RANDOM` branches drawn): beatoraja's course result
+   * still holds that stage's song data, so its skin's chart graphs and numbers read it.
+   */
+  lastStageChart?: ResolvedPlayChart['chart'] | undefined;
 }
 
 /** The draw an endless RANDOM MIX takes its stages from, and the stages drawn so far. */
@@ -374,7 +386,16 @@ export function resolveCourseBestRecordUpdate(
 ): { key: string; play: RecordPlay } | undefined {
   const ruleset = resolveCoursePlayedRuleset(courseLog);
   if (ruleset === undefined || !courseRunKeepsRecord(courseLog)) return undefined;
-  return { key: rulesetRecordKey(ruleset, key), play: courseRunRecordPlay(result) };
+  // The options a course was cleared with are its last stage's, as LR2 reads them at the course's result.
+  const lastReplay =
+    courseLog.nonstop?.replay ?? [...courseLog.stages].reverse().find((entry) => entry.played === true)?.replay;
+  return {
+    key: rulesetRecordKey(ruleset, key),
+    play: {
+      ...courseRunRecordPlay(result, resolveCourseRunScore(result, ruleset)),
+      ...(lastReplay !== undefined ? { lr2ClearOptions: resolveLR2ClearOptions(lastReplay, result.lamp) } : {}),
+    },
+  };
 }
 
 /**

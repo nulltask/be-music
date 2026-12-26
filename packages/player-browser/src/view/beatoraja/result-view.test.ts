@@ -9,7 +9,7 @@ import {
 import { resolveBeatorajaResultNumber } from '@be-music/skin-beatoraja/scene';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
-import { resolveResultPresentation, type PlayResult } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, resolveResultPresentation, type PlayResult } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
@@ -331,16 +331,32 @@ describe('readBeatorajaResult', () => {
     expect(numbersOf({ ...RESULT, score, maxCombo: 4, run: 'course', courseRun })).toEqual([8, 4, 27]);
   });
 
-  it('plots the BPM the play ran at: flat after scroll REMOVE, else the changes the chart writes', () => {
+  it('plots the chart as the play ran it: flat after scroll REMOVE, at the drawn SCROLL values after ADD', () => {
     const playChart = parseChart(['#BPM 60', '#00111:01', '#00203:F0', '#00211:01'].join('\n'), 'bms');
-    const tempoOf = (result: PlayResult) =>
-      readBeatorajaResult(result, playChart, SKIN).distribution?.bpmSegments.map(({ bpm }) => bpm);
-    expect(tempoOf(RESULT)).toEqual([60, 240]);
-    expect(tempoOf({ ...RESULT, scrollModifier: 'REMOVE' })).toEqual([60]);
-    // ADD changes the SCROLL values and keeps the BPM changes.
-    expect(tempoOf({ ...RESULT, scrollModifier: 'ADD' })).toEqual([60, 240]);
+    const valuesOf = (result: PlayResult) =>
+      readBeatorajaResult(result, playChart, SKIN).bpmGraph?.segments.map((segment) => segment.bpm);
+    expect(valuesOf(RESULT)).toEqual([60, 240]);
+    expect(valuesOf({ ...RESULT, scrollModifier: 'REMOVE' })).toEqual([60]);
     // A replay played back brings no replay of its own, only what it ran with.
-    expect(tempoOf({ ...RESULT, fromReplay: true, scrollModifier: 'REMOVE' })).toEqual([60]);
+    expect(valuesOf({ ...RESULT, fromReplay: true, scrollModifier: 'REMOVE' })).toEqual([60]);
+    const scrollModifierTimeline = [
+      { beat: 0, speed: 1 },
+      { beat: 4, speed: 1.5 },
+    ];
+    expect(valuesOf({ ...RESULT, scrollModifier: 'ADD', scrollModifierTimeline })).toEqual([60, 90, 360]);
+  });
+
+  it('reads how it was played: a practice could not better the score, and names the options and the ruleset', () => {
+    const read = (changes: Partial<PlayResult>) =>
+      readBeatorajaResult({ ...RESULT, playOptions: DEFAULT_PLAY_OPTIONS, ...changes }, undefined, SKIN);
+    const saveOps = (changes: Partial<PlayResult>) => read(changes).ops.filter((op) => op >= 60 && op <= 62);
+    expect(saveOps({})).toEqual([61, 62]);
+    expect(saveOps({ practice: true })).toEqual([60]);
+    const { input, ops } = read({ judgeRuleset: 'beatoraja' });
+    expect(input).toMatchObject({ options: DEFAULT_PLAY_OPTIONS, judgeRuleset: 'beatoraja' });
+    expect(ops).not.toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
+    const battle = read({ playOptions: { ...DEFAULT_PLAY_OPTIONS, battleMode: 'D-BATTLE' } });
+    expect(battle.ops).toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
   });
 
   it('reads nothing of the chart without the chart as played', () => {
@@ -348,5 +364,6 @@ describe('readBeatorajaResult', () => {
     expect(reading.input).not.toHaveProperty('chartTotal');
     expect(reading.input.breakdown).toBeUndefined();
     expect(reading.distribution).toBeUndefined();
+    expect(reading.bpmGraph).toBeUndefined();
   });
 });

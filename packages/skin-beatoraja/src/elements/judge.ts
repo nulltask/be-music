@@ -196,7 +196,8 @@ export function expandBeatorajaJudgeDestinations(
       if (judgeWordShiftOffsetId !== undefined && (i < 3 || i === 6)) {
         withGate = appendOffset(withGate, judgeWordShiftOffsetId);
       }
-      words.push(addOpGate(withGate, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN));
+      // `SkinJudge` draws its word and number itself, past the clip `Skin.drawObject` puts around an object.
+      words.push({ ...addOpGate(withGate, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN), ignoresClip: true });
     }
     // judge.numbers[] (the ms / count readouts paired with each judge tier) are only emitted
     // for the top three tiers (PG / GR / GD) per beatoraja's `SkinJudge.java:96`:
@@ -204,15 +205,8 @@ export function expandBeatorajaJudgeDestinations(
     // Tiers 3..5 (BD / PR / MS) get NO number — beatoraja deliberately hides the readout on
     // failed judgments so a stale combo / FAST-SLOW digit doesn't linger over a miss splash.
     //
-    // Position fold: `judge.numbers[i].dst` is RELATIVE to the matching `judge.images[i].dst`
-    // — beatoraja's `SkinJudge.draw()` paints the number at `(parent.x + child.x, parent.y +
-    // child.y)`. The previous TS impl emitted children verbatim with their `(child.x, child.y)`
-    // as ABSOLUTE skin coords, so default `play5.json`'s `judgen-pg` at `{x:200, y:0}` painted
-    // at the bottom of the screen (Y-UP `y=0`) next to DURATION instead of "to the right of
-    // the PERFECT word". Folded dst keyframes are emitted per parent variant (the parent's
-    // `if[layout]`-gated rect drives the absolute position; the child's `(x, y, w, h)` adds the
-    // offset and overrides the size). Pure-time keyframes (e.g. `{time:500}` fade-out) pass
-    // through unchanged so the animation timeline survives the fold.
+    // A number's place is relative to its word's as the word stands each frame, offsets and motion included, and it
+    // shows only with the word. So each number carries its word (`parent`), before the `shift` that moves the word alone.
     const slots: Array<{ number: number; word: number; gate: number; gaugeGate?: number }> = [];
     for (let i = 0; i < Math.min(judge.numbers.length, 3); i += 1) slots.push({ number: i, word: i, gate: ops[i]! });
     // With the gauge full, PERFECT's number stands beside whichever word shows, and slot 6 replaces it when authored.
@@ -231,7 +225,7 @@ export function expandBeatorajaJudgeDestinations(
       const valueId = typeof child.id === 'string' || typeof child.id === 'number' ? child.id : undefined;
       const originalValue = valueId !== undefined ? valuesById?.get(valueId as BeatorajaImageId) : undefined;
       const valueDigit = originalValue !== undefined ? Math.max(1, Math.trunc(originalValue.digit)) : undefined;
-      const folded = parent !== undefined ? foldChildDestIntoParent(child, parent, valueDigit) : child;
+      const number = valueDigit !== undefined ? centreDigits(child, valueDigit) : child;
       // Each plate reads its own latched combo (`SkinJudge.java:108`, `getNowCombo(player)`), so each gets its own clone.
       const perPlateRef =
         side === 1
@@ -239,24 +233,25 @@ export function expandBeatorajaJudgeDestinations(
           : side === 2
             ? SYNTHETIC_NUM_JUDGE_COMBO_2P
             : SYNTHETIC_NUM_JUDGE_COMBO_3P;
-      let foldedId = (folded as { id?: unknown }).id;
+      let numberId = number.id;
       if (originalValue !== undefined && valuesById !== undefined && valueId !== undefined) {
         const clonedId = `${String(valueId)}__plate${side}` as unknown as BeatorajaImageId;
         if (!valuesById.has(clonedId)) {
           valuesById.set(clonedId, { ...originalValue, id: clonedId, align: 2, ref: perPlateRef });
         }
-        foldedId = clonedId;
+        numberId = clonedId;
       }
       // Stamp the (possibly-cloned) value id on the destination so the renderer's value lookup
       // picks up THIS plate's ref / align rather than the shared original's.
-      const idStamped =
-        foldedId !== undefined && foldedId !== (folded as { id?: unknown }).id
-          ? ({ ...folded, id: foldedId } as Readonly<Record<string, unknown>>)
-          : folded;
-      let gated = addOpGate(idStamped, slot.gate);
+      let gated = addOpGate(numberId === number.id ? number : { ...number, id: numberId }, slot.gate);
       if (slot.gaugeGate !== undefined) gated = addOpGate(gated, slot.gaugeGate);
       // `setRelative(true)`: the number takes its place from the word, which already carries the shared offsets.
-      out.push({ ...addOpGate(gated, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN), relative: true });
+      out.push({
+        ...addOpGate(gated, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN),
+        ...(parent !== undefined ? { parent } : {}),
+        relative: true,
+        ignoresClip: true,
+      });
     }
     out.push(...words);
   }
@@ -298,104 +293,31 @@ export function placeBeatorajaJudgeDestinations(
     }
     const op = Array.isArray(record.dst) && record.dst.length > 0 && Array.isArray(record.op) ? record.op : [];
     for (const expanded of expandBeatorajaJudgeDestinations([judge], valuesById)) {
-      out.push(op.reduce<Readonly<Record<string, unknown>>>((acc, code) => addOpGate(acc, code as number), expanded));
+      out.push(op.reduce<Readonly<Record<string, unknown>>>((acc, code) => addOpGate(acc, code), expanded));
     }
   }
   return out;
 }
 
 /**
- * Fold each child dst keyframe's `(x, y)` into the matching parent's authored position so the
- * combined record paints at the parent's anchor + child offset. The CHILD'S `(w, h)` overrides
- * the parent (numbers are typically smaller than the judgef word sprite); other fields like
- * `r/g/b/a/angle` pass through from the child verbatim.
- *
- * Layout-variant handling: parent dst entries wrapped in `{if:[...], value:{...}}` (= dst alts
- * gated on layout option ops) emit one matching `{if:[...], value:{...}}` entry per parent
- * variant in the output, joined with the child's position-defining keyframe. Direct keyframes
- * (`{time:N, x:X, ...}`) on the parent emit one position-folded keyframe per child position
- * keyframe at that parent's coords. Pure-time child keyframes (e.g. `{time:500}` fade) pass
- * through unchanged.
+ * A combo number with each keyframe's `x` moved left by half its digits' width, so the authored `x` is their middle
+ * (`JsonPlaySkinObjectLoader`: `ani.x -= ani.w * value.digit / 2`). A keyframe without an `x` carries the one before it.
  */
-function foldChildDestIntoParent(
-  child: Readonly<Record<string, unknown>>,
-  parent: Readonly<Record<string, unknown>>,
-  /**
-   * When set, applies upstream's combo-digit pre-shift `(ckf.w * digit) / 2` to each
-   * folded x. Mirrors `JsonPlaySkinObjectLoader.java:267-270`. Skipped when `undefined`
-   * (= the child isn't a judge.numbers entry, or no matching value declaration is
-   * available to read `digit` from).
-   */
-  valueDigitForPreShift?: number,
-): Readonly<Record<string, unknown>> {
-  const childDst = Array.isArray(child.dst) ? (child.dst as ReadonlyArray<unknown>) : [];
-  const parentDst = Array.isArray(parent.dst) ? (parent.dst as ReadonlyArray<unknown>) : [];
-  if (childDst.length === 0 || parentDst.length === 0) return child;
-
-  // Split the child's keyframes: position-bearing entries get folded against parent positions;
-  // pure-time entries (no x/y) survive verbatim as fade-out / hold cues.
-  const childPositionKfs: Array<Readonly<Record<string, unknown>>> = [];
-  const childPureKfs: Array<Readonly<Record<string, unknown>>> = [];
-  for (const kf of childDst) {
-    if (kf === null || typeof kf !== 'object') continue;
-    const obj = kf as Readonly<Record<string, unknown>>;
-    if (typeof obj.x === 'number' || typeof obj.y === 'number') childPositionKfs.push(obj);
-    else childPureKfs.push(obj);
-  }
-  if (childPositionKfs.length === 0) return child;
-
-  // Walk parent keyframes. For each one that defines a position, emit folded child variants.
-  const out: Array<Readonly<Record<string, unknown>>> = [];
-  let parentHadPositionedKf = false;
-  for (const parentKf of parentDst) {
-    if (parentKf === null || typeof parentKf !== 'object') continue;
-    const parentObj = parentKf as Readonly<Record<string, unknown>>;
-    // `{if:[...], value:{...}}` wrapper — preserve the if-gating around the folded child entries.
-    if (Array.isArray(parentObj.if) && parentObj.value !== undefined) {
-      const inner = parentObj.value as Readonly<Record<string, unknown>>;
-      if (typeof inner.x === 'number' || typeof inner.y === 'number') {
-        parentHadPositionedKf = true;
-        const px = numberOrZero(inner.x);
-        const py = numberOrZero(inner.y);
-        for (const ckf of childPositionKfs) {
-          const folded: Record<string, unknown> = { ...ckf };
-          const preShiftX = valueDigitForPreShift !== undefined ? (numberOrZero(ckf.w) * valueDigitForPreShift) / 2 : 0;
-          folded.x = px + numberOrZero(ckf.x) - preShiftX;
-          folded.y = py + numberOrZero(ckf.y);
-          out.push({ if: parentObj.if, value: folded });
-        }
-      }
-      continue;
-    }
-    // Direct keyframe with x/y. Combine with each child position kf.
-    if (typeof parentObj.x === 'number' || typeof parentObj.y === 'number') {
-      parentHadPositionedKf = true;
-      const px = numberOrZero(parentObj.x);
-      const py = numberOrZero(parentObj.y);
-      for (const ckf of childPositionKfs) {
-        const folded: Record<string, unknown> = { ...ckf };
-        const preShiftX = valueDigitForPreShift !== undefined ? (numberOrZero(ckf.w) * valueDigitForPreShift) / 2 : 0;
-        folded.x = px + numberOrZero(ckf.x) - preShiftX;
-        folded.y = py + numberOrZero(ckf.y);
-        out.push(folded);
-      }
-    }
-  }
-  // Parent never authored a positioned keyframe → no fold to perform. Pass the child through
-  // verbatim so authors that intentionally pin numbers to absolute coords (rare; no in-tree
-  // skin currently does this) keep their authored layout.
-  if (!parentHadPositionedKf) return child;
-  for (const kf of childPureKfs) out.push(kf);
-  // SkinNumber.prepare receives the already-offset judge word's position, then applies its own offsets.
-  // Keep the parent's ids separate: its dimensions, alpha and rotation do not belong to the child number.
-  const parentOffsets = Array.isArray(parent.offsets) ? [...parent.offsets] : [];
-  const parentOffset = numberField(parent, 'offset', 0);
-  if (parentOffset !== 0) parentOffsets.push(parentOffset);
-  return { ...child, dst: out, ...(parentOffsets.length > 0 ? { parentOffsets } : {}) };
+function centreDigits(number: Readonly<Record<string, unknown>>, digit: number): Readonly<Record<string, unknown>> {
+  if (!Array.isArray(number.dst)) return number;
+  const centre = (keyframe: unknown): unknown => {
+    if (Array.isArray(keyframe)) return keyframe.map(centre);
+    if (!isRecord(keyframe)) return keyframe;
+    if (isRecord(keyframe.value)) return { ...keyframe, value: centre(keyframe.value) };
+    if (Array.isArray(keyframe.values)) return { ...keyframe, values: keyframe.values.map(centre) };
+    const x = finiteNumber(keyframe.x);
+    return x === undefined ? keyframe : { ...keyframe, x: x - Math.trunc((numberField(keyframe, 'w', 0) * digit) / 2) };
+  };
+  return { ...number, dst: number.dst.map(centre) };
 }
 
-function numberOrZero(v: unknown): number {
-  return finiteNumber(v) ?? 0;
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**
@@ -413,8 +335,8 @@ function appendOffset(child: Readonly<Record<string, unknown>>, offsetId: number
  * array is set. Other fields pass through unchanged — this is a lightweight clone that doesn't
  * deep-copy the `dst[]` keyframes (those are read-only at this point).
  */
-function addOpGate(child: Readonly<Record<string, unknown>>, gateOp: number): Readonly<Record<string, unknown>> {
-  return { ...child, op: [...numberArrayField(child, 'op'), gateOp] };
+function addOpGate(child: Readonly<Record<string, unknown>>, gateOp: unknown): Readonly<Record<string, unknown>> {
+  return { ...child, op: [...(Array.isArray(child.op) ? (child.op as readonly unknown[]) : []), gateOp] };
 }
 
 function arrayField(value: unknown): ReadonlyArray<Readonly<Record<string, unknown>>> {

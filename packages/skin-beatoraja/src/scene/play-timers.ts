@@ -24,6 +24,7 @@ import {
   type BeatorajaSide,
 } from '../runtime-ids.ts';
 import { beatorajaFastSlowOp } from './play-ops.ts';
+import { shownBeatorajaDeltaMs } from './split-judge.ts';
 
 /**
  * Timers a change of the play starts and stops, as data: `start` (re)starts each timer now, `startOnce` starts each one
@@ -183,12 +184,6 @@ export function beatorajaJudgeIndex(judge: string): number {
   }
 }
 
-/** The offset (ms, > 0 late) a judgment shows on a beatoraja skin: an empty POOR's is its press's. */
-function shownDeltaMs(judge: Omit<BeatorajaJudgeInput, 'combo'>): number | undefined {
-  const deltaMs = judge.emptyPoor === true ? judge.emptyPoorDeltaMs : judge.deltaMs;
-  return deltaMs !== undefined && Number.isFinite(deltaMs) ? deltaMs : undefined;
-}
-
 /** The value of a lane (refs 500-519) from the head of an LN until its tail is judged (`JudgeManager.java` L266, L438). */
 export const BEATORAJA_LANE_HOLD_VALUE = 8;
 
@@ -202,7 +197,7 @@ export function beatorajaLaneJudgeValue(judge: Omit<BeatorajaJudgeInput, 'combo'
   const index = judge.emptyPoor === true ? beatorajaJudgeIndex('MISS') : beatorajaJudgeIndex(judge.judge);
   if (index < 0 || index === beatorajaJudgeIndex('POOR')) return undefined;
   if (index === 0) return 1;
-  const deltaMs = shownDeltaMs(judge);
+  const deltaMs = shownBeatorajaDeltaMs(judge);
   return index * 2 + (deltaMs !== undefined && deltaMs < 0 ? 0 : 1);
 }
 
@@ -256,7 +251,7 @@ export function resolveBeatorajaJudgeEffect(
  * (`JudgeManager` L256-L280).
  */
 function judgeTiming(plate: BeatorajaSide, judge: BeatorajaJudgeInput): BeatorajaJudgeEffect['timing'] {
-  const deltaMs = shownDeltaMs(judge);
+  const deltaMs = shownBeatorajaDeltaMs(judge);
   if (isPerfectJudge(judge.judge)) return { deltaMs: deltaMs ?? 0 };
   if (deltaMs === undefined) return undefined;
   const fastSlowOp = beatorajaFastSlowOp(plate, deltaMs);

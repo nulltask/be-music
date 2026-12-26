@@ -149,8 +149,10 @@ export interface PlayEndingContext {
   /** The replay the play plays back, when it is one. */
   readonly options: { readonly replay?: BeMusicReplay | undefined; readonly autoPlay?: boolean | undefined };
   readonly practice?: boolean;
-  /** The chart as prepared for the engine, which says the scroll modifier it was prepared with. */
-  readonly preparedChart?: Pick<PreparedPlaybackChartData, 'scrollModifierApplied'> | undefined;
+  /** The chart as prepared for the engine, which says the scroll modifier it was prepared with and what that drew. */
+  readonly preparedChart?:
+    | Pick<PreparedPlaybackChartData, 'scrollModifierApplied' | 'scrollModifierTimeline'>
+    | undefined;
   /** The ruleset's judge windows for the chart, once the engine told them. */
   readonly judgeWindows?: { readonly note: PlayJudgeWindows } | undefined;
   playClock(): number;
@@ -263,6 +265,9 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
     ...(ctx.preparedChart?.scrollModifierApplied !== undefined
       ? { scrollModifier: ctx.preparedChart.scrollModifierApplied }
+      : {}),
+    ...(ctx.preparedChart?.scrollModifierTimeline !== undefined
+      ? { scrollModifierTimeline: ctx.preparedChart.scrollModifierTimeline }
       : {}),
     ...judgeWindows,
   });

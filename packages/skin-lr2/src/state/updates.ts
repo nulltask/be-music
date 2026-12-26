@@ -1,30 +1,39 @@
-import { mergeBestRecord, type RecordPlay } from '@be-music/player-engine/records';
+import { mergeBestRecord, type BestRecord, type RecordPlay, type RecordPolicy } from '@be-music/player-engine/records';
 import { LR2_NUM, LR2_OP } from '../ids/index.ts';
 import type { LR2BestRecord } from './chart-facts.ts';
 import { lr2MissCount, lr2Percent, lr2PercentAfterDot, lr2RankIndex, type LR2PlayerStats } from './score.ts';
 
 /**
  * The best record once `play` is saved, as LR2 has it on the result screen (OpenLR2 `SaveResult`): the better lamp, the
- * higher EX score with its judgments and money score, the higher max combo, the fewer BAD + POOR and one more play.
+ * higher EX score with its judgments and money score, the higher max combo, the fewer BAD + POOR, one more play that
+ * cleared or failed, and the options it was cleared with. `policy` is what the play's options let it change: an assisted
+ * play moves no score, one saved nowhere leaves the record as it was, and one with a lamp of its own (D-BATTLE, SP TO
+ * DP, EXTRA MODE) adds to the counts alone.
  */
 export function lr2RecordAfter(
   before: LR2BestRecord | undefined,
-  play: Omit<RecordPlay, 'missCount'>,
+  play: Omit<RecordPlay, 'missCount' | 'score' | 'judgments'>,
   player: LR2PlayerStats,
-): LR2BestRecord {
-  const merged = mergeBestRecord(before === undefined ? undefined : { ...before, lamp: before.lamp ?? 'NO_PLAY' }, {
-    ...play,
-    missCount: lr2MissCount(player),
-  });
-  if (before?.exScore !== undefined && play.exScore <= before.exScore) {
-    return {
-      ...merged,
-      ...(before.score !== undefined ? { score: before.score } : {}),
-      ...(before.judgments !== undefined ? { judgments: before.judgments } : {}),
-    };
-  }
+  policy?: RecordPolicy,
+): LR2BestRecord | undefined {
+  if (policy?.keepsRecord === false) return before;
   const { score, perfect, great, good, bad, poor } = player;
-  return { ...merged, score, judgments: { perfect, great, good, bad, poor } };
+  const merged = mergeBestRecord(
+    before !== undefined ? engineRecord(before) : undefined,
+    { ...play, missCount: lr2MissCount(player), score, judgments: { perfect, great, good, bad, poor, emptyPoor: 0 } },
+    policy,
+  );
+  if (policy === undefined || policy.recordSlot === 'main') return merged;
+  return { ...merged, lamp: before?.lamp ?? 'NO_PLAY', lr2ClearOptions: before?.lr2ClearOptions ?? 0 };
+}
+
+/** `record` as the engine merges records: with a lamp, and the empty POORs counted. */
+function engineRecord({ judgments, ...record }: LR2BestRecord): BestRecord {
+  return {
+    ...record,
+    lamp: record.lamp ?? 'NO_PLAY',
+    ...(judgments !== undefined ? { judgments: { ...judgments, emptyPoor: judgments.emptyPoor ?? 0 } } : {}),
+  };
 }
 
 /** How many ninths of the highest EX score a score holds: LR2's rank before it names one. */

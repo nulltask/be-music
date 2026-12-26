@@ -1,5 +1,6 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import type {
+  ChartRanking,
   LibraryChart,
   PlayResult,
   PlayRunKind,
@@ -101,6 +102,7 @@ function createSession(
     timing?: Partial<ResultViewTiming>;
     playChart?: ReturnType<typeof createEmptyJSON>;
     previousBest?: BeMusicChartBestRecord;
+    ranking?: () => ChartRanking | undefined;
     replaySlots?: () => readonly ReplaySlotState[];
     actions?: ControlActionMap;
     gaugeGraphs?: () => readonly ResultGaugeGraph[];
@@ -119,6 +121,7 @@ function createSession(
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
     ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
+    ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
     sounds: options.sounds ?? ALL_JINGLES,
     audio,
     timing: { inputDelayMs: 1500, fadeOutMs: 0, ...options.timing },
@@ -133,6 +136,22 @@ function createSession(
 }
 
 describe('ResultSession', () => {
+  it('shows the player’s volumes, and sets one a view asks for', () => {
+    const volumes = { read: () => ({ master: 1, key: 0.5, bgm: 0.5 }), set: vi.fn() };
+    const session = new ResultSession({
+      result: playResult(),
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      volumes,
+      on: { continue: vi.fn() },
+    });
+    session.enter(0);
+    expect(session.frame(0).volumes).toEqual(volumes.read());
+    session.dispatch({ type: 'set-volume', channel: 'master', value: 0.25 });
+    expect(volumes.set.mock.calls).toEqual([['master', 0.25]]);
+  });
+
   it('defers leaving until recording finishes, then starts the normal result fade', () => {
     const { session, on } = createSession({ timing: { inputDelayMs: 0, fadeOutMs: 500, skipsResultSteps: true } });
     session.setRecordingHeld(true);
@@ -187,6 +206,16 @@ describe('ResultSession', () => {
     session.handleKey(key('Enter', 3999));
     expect(on.continue).not.toHaveBeenCalled();
     session.handleKey(key('Enter', 4000));
+    expect(on.continue).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the record update with the graphs where the skin has no step for it', () => {
+    const { session, on } = createSession({
+      timing: { inputDelayMs: 300, graphs: { startMs: 0, endMs: 0 }, showsUpdateWithGraphs: true },
+    });
+    session.enter(1000);
+    expect(session.frame(1016)).toMatchObject({ graphShownAtMs: 1000, updateShownAtMs: 1000 });
+    session.handleKey(key('Enter', 1300));
     expect(on.continue).toHaveBeenCalledTimes(1);
   });
 
@@ -291,6 +320,17 @@ describe('ResultSession', () => {
     session.enter(0);
     expect(session.frame(0).previousBest).toBe(previousBest);
     expect(createSession().session.frame(0)).not.toHaveProperty('previousBest');
+  });
+
+  it('carries the ranking the play was sent to as it stands each frame, and none before it is sent', () => {
+    let sent: ChartRanking | undefined;
+    const { session } = createSession({ ranking: () => sent });
+    session.enter(0);
+    expect(session.frame(0)).not.toHaveProperty('ranking');
+    sent = { state: 'loading', sinceMs: 5 };
+    expect(session.frame(10).ranking).toBe(sent);
+    sent = { state: 'loaded', sinceMs: 20, players: 4 };
+    expect(session.frame(30).ranking).toBe(sent);
   });
 
   it('retries on a bare R once input is open, on a run that offers it', () => {

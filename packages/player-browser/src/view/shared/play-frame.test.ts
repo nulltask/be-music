@@ -46,7 +46,10 @@ test('overflow draws over covers and clips notes only inside SUD+, HID+ and LIFT
     laneX: new Map([['11', { x: 10, w: 50, top: 0, bottom: 100 }]]),
     resolveLaneCovers: () => [{ side: '1P', sudden: 0.2, hidden: 0.2, lift: 0.1 }],
   };
-  renderShutter({ ...ctx, play, drawsLift: true } as unknown as Parameters<typeof renderShutter>[0], overflowCoverMask);
+  renderShutter(
+    { ...ctx, play, drawsLift: true, playfieldSkin: {} } as unknown as Parameters<typeof renderShutter>[0],
+    overflowCoverMask,
+  );
   for (let frame = 0; frame < 2; frame++) {
     orderBGALayer(designRoot, bgaLayer, skin, true);
     orderLaneCover(ctx, true);
@@ -65,4 +68,23 @@ test('overflow draws over covers and clips notes only inside SUD+, HID+ and LIFT
   expect(designRoot.children).toEqual([bgaLayer, skin, noteLayer, shutterLayer, overflowCoverMask]);
   expect(noteLayer.mask).toBeUndefined();
   expect(overflowCoverMask.visible).toBe(false);
+});
+
+test('a cover the skin draws itself is not painted, but still clips the notes', () => {
+  const play = {
+    laneX: new Map([['11', { x: 10, w: 50, top: 0, bottom: 100 }]]),
+    resolveLaneCovers: () => [{ side: '1P', sudden: 0.2, hidden: 0.2, lift: 0.1 }],
+  };
+  const paint = (ownCovers: ReadonlySet<string>) => {
+    const shutterLayer = new Graphics();
+    const mask = new Graphics();
+    const ctx = { shutterLayer, play, drawsLift: true, playfieldSkin: { ownCovers } };
+    renderShutter(ctx as unknown as Parameters<typeof renderShutter>[0], mask);
+    const at = (graphics: Graphics) => [10, 50, 75, 95].map((y) => graphics.containsPoint(new Point(20, y)));
+    return { painted: at(shutterLayer), clipped: at(mask) };
+  };
+  expect(paint(new Set()).painted).toEqual([true, false, true, true]);
+  expect(paint(new Set(['lift'])).painted).toEqual([true, false, true, false]);
+  expect(paint(new Set(['sudden', 'hidden', 'lift'])).painted).toEqual([false, false, false, false]);
+  expect(paint(new Set(['sudden', 'hidden', 'lift'])).clipped).toEqual(paint(new Set()).clipped);
 });

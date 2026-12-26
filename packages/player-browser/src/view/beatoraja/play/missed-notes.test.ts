@@ -26,6 +26,20 @@ describe('MissedNotes', () => {
     expect(notes.map((entry) => missed.has(entry))).toEqual([false, true, false, false]);
   });
 
+  it('finds the note of a judgment the page took in some frames after the engine made it', () => {
+    const missed = new MissedNotes();
+    // Missed 200 ms late, at 1.2 and 2.3 s; the page's clock had gone on, or was still behind.
+    missed.follow([judgment('POOR', '11', 1.233, 200), judgment('POOR', '13', 2.285, 200)], notes);
+    expect(notes.map((entry) => missed.has(entry))).toEqual([true, false, false, true]);
+  });
+
+  it('gives each of two close misses on a lane a note of its own', () => {
+    const missed = new MissedNotes();
+    const stream = [note('11', 1), note('11', 1.04), note('11', 1.5)];
+    missed.follow([judgment('POOR', '11', 1.225, 200), judgment('POOR', '11', 1.265, 200)], stream);
+    expect(stream.map((entry) => missed.has(entry))).toEqual([true, true, false]);
+  });
+
   it('takes the judgments added since and keeps the earlier ones', () => {
     const missed = new MissedNotes();
     const first = [judgment('POOR', '11', 1.2, 200)];

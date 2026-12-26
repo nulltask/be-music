@@ -24,6 +24,7 @@ import {
 import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { DecideFrame, DecideIntent, SceneLeaving, SceneViewTiming } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import {
   DEFAULT_CONTROL_ACTIONS,
@@ -89,6 +90,10 @@ export interface DecideSessionOptions {
    * the screen shows how much of its auto advance has gone by.
    */
   readonly progress?: () => number | undefined;
+  /** The player's volume settings, for the frame and a skin's volume sliders. */
+  readonly volumes?: SceneVolumeSettings;
+  /** Whether the play about to start may better the record's score. */
+  readonly savesScore?: boolean;
   /** The random source the chart's `#RANDOM` / `#SWITCH` branches are drawn with, in `[0, 1)`. Defaults to `Math.random`. */
   readonly random?: () => number;
   /**
@@ -196,7 +201,8 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
 
   public dispatch(intent: DecideIntent): void {
     if (!this.entered) return;
-    this.request(intent.type, this.nowMs);
+    if (intent.type === 'set-volume') setSceneVolume(this.options.volumes, intent);
+    else this.request(intent.type, this.nowMs);
   }
 
   public frame(nowMs: number): DecideFrame {
@@ -219,6 +225,8 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
       ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
       ...(this.options.replay === true ? { replay: true } : {}),
       ...(progress !== undefined ? { progress } : {}),
+      ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
+      ...(this.options.savesScore !== undefined ? { savesScore: this.options.savesScore } : {}),
       inputOpenAtMs: this.inputOpenAtMs,
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };

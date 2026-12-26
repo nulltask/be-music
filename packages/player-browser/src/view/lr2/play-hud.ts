@@ -17,6 +17,7 @@ import { LR2_LANE_TIMER_BANK_SIZE, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
   applyDestinationToSprite,
   createCroppedTexture,
+  filterLR2Texture,
   normalizeRect,
   resolveSourceCell,
   type SpriteSink,
@@ -204,7 +205,7 @@ export function renderGrooveGaugeElement(
       continue;
     }
     const sprite = sink.acquireSprite();
-    sprite.texture = cellTexture;
+    sprite.texture = filterLR2Texture(cellTexture, dst);
     sprite.label = beadLabel(unitIndex, frameIndex, cellIndex);
     sprite.position.set(size.x + gauge.addX * unitIndex, size.y + gauge.addY * unitIndex);
     sprite.width = size.w;
@@ -287,7 +288,7 @@ export function renderBeatorajaGaugeElement(
     const texture = createCroppedTexture(baseTexture, resolveSourceCell(element.source, cell, baseTexture));
     if (!texture || part.w === 0 || part.h === 0) return;
     const sprite = sink.acquireSprite();
-    sprite.texture = texture;
+    sprite.texture = filterLR2Texture(texture, look);
     sprite.label = `gauge-part[cell=${cell}]`;
     sprite.position.set(part.x, part.y);
     sprite.width = part.w;
@@ -364,5 +365,6 @@ function collectMaxKeyframeTimePerTimer(skin: LR2Skin, minTimer: number, maxTime
   for (const text of skin.texts) visit(text);
   for (const bargraph of skin.bargraphs) visit(bargraph);
   for (const slider of skin.sliders) visit(slider);
+  for (const imageSet of skin.dialectElements?.imageSets ?? []) visit(imageSet);
   return result;
 }

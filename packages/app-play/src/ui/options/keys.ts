@@ -105,10 +105,12 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
     repaintActionKeys?.();
   });
   const groups = Object.keys(GROUP_TITLES) as LaneKeyGroup[];
-  const pages = this.place('keyConfigPages').addTab({
+  const tabs = this.place('keyConfigPages').addTab({
     // The screens' keys first, then each lane group's: 5 / 7 / 10 / 14 KEY, then 9 KEY.
     pages: [{ title: SCREENS_PAGE_TITLE }, ...groups.map((group) => ({ title: GROUP_TITLES[group] }))],
-  }).pages;
+  });
+  this.keyConfigTabs = tabs;
+  const { pages } = tabs;
   const screensPage = pages[0];
   if (screensPage !== undefined) repaintActionKeys = buildActionKeyPage.call(this, screensPage);
   const views: (() => void)[] = [];

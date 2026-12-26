@@ -4,6 +4,7 @@ import { BEATORAJA_NUM, BEATORAJA_OP } from '../runtime-ids.ts';
 import { beatorajaDifficultyOps, resolveBeatorajaChartOps } from './chart-ops.ts';
 import type { BeatorajaChartFacts } from './inputs.ts';
 import { beatorajaVolumeRate } from './rates.ts';
+import { resolveBeatorajaScreenOps, type BeatorajaScreenOpInput } from './screen-ops.ts';
 import { beatorajaUnplayedNumber } from './score.ts';
 import {
   beatorajaPlayConfigNumber,
@@ -14,7 +15,7 @@ import {
 import { beatorajaSongNumber } from './song-numbers.ts';
 
 /** What the decide screen's skin reads: the chart about to be played, and how far the play behind it has loaded. */
-export interface BeatorajaDecideInput extends BeatorajaScreenNumberInput {
+export interface BeatorajaDecideInput extends BeatorajaScreenNumberInput, BeatorajaScreenOpInput {
   readonly chart: Pick<LibraryChart, 'playLevel' | 'bpm' | 'chart'> & Partial<Pick<LibraryChart, 'totalNotes'>>;
   /** What the screen reads of the chart beyond its library entry; only its difficulty lights ops without them. */
   readonly facts?: BeatorajaChartFacts;
@@ -37,13 +38,14 @@ function clampUnit(value: number): number {
 }
 
 /**
- * The ops the decide screen lights: the chart's ({@link resolveBeatorajaChartOps}; only its difficulty without facts),
- * the BGA's, and `NOW_LOADING` while the play loads, then `LOADED` (the loading bar shows on the one, a "press to
- * continue" prompt on the other). beatoraja loads on the play screen and lights those two there alone; Be-Music's
- * decide screen covers the load, so it lights them too.
+ * The ops the decide screen lights: every screen's ({@link resolveBeatorajaScreenOps}), the chart's ({@link
+ * resolveBeatorajaChartOps}; only its difficulty without facts), the BGA's, and `NOW_LOADING` while the play loads,
+ * then `LOADED` (the loading bar shows on the one, a "press to continue" prompt on the other). beatoraja loads on the
+ * play screen and lights those two there alone; Be-Music's decide screen covers the load, so it lights them too.
  */
 export function resolveBeatorajaDecideOps(input: BeatorajaDecideInput): number[] {
   return [
+    ...resolveBeatorajaScreenOps(input),
     ...(input.facts !== undefined
       ? resolveBeatorajaChartOps(input.facts)
       : beatorajaDifficultyOps(resolveLibraryChartDifficultyValue(input.chart))),

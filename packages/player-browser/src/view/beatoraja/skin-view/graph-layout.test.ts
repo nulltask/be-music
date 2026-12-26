@@ -5,12 +5,13 @@ import {
   layoutBPMGraph,
   layoutGaugeGraphBackdrop,
   layoutGaugeGraphLine,
+  visibleLineWidth,
   layoutGraphBar,
   layoutNoteGraphBackdrop,
   layoutNoteGraphStacks,
   noteGraphColors,
-  type BPMGraphData,
 } from './graph-layout.ts';
+import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 
 describe('layoutGraphBar', () => {
   const cell = { x: 10, y: 20, w: 100, h: 40 };
@@ -117,12 +118,15 @@ describe('layoutBPMGraph', () => {
     stopLineColor: 5,
     transitionLineColor: 6,
   };
-  const data = (bpmSegments: BPMGraphData['bpmSegments'], extra: Partial<BPMGraphData> = {}): BPMGraphData => ({
-    bpmSegments,
+  const data = (
+    segments: BeatorajaBPMGraph['segments'],
+    extra: Partial<BeatorajaBPMGraph> = {},
+  ): BeatorajaBPMGraph => ({
+    segments,
     mainBPM: 100,
     minBPM: 100,
     maxBPM: 100,
-    totalMs: 9000,
+    totalMs: 10000,
     ...extra,
   });
 
@@ -156,6 +160,59 @@ describe('layoutBPMGraph', () => {
       { x: 60, y: 22, width: 2, height: 18, color: 6 },
       { x: 60, y: 20, width: 40, height: 2, color: 1 },
     ]);
+  });
+
+  it('gives the lowest, the highest and any other value their colours, on a log scale', () => {
+    const rects = layoutBPMGraph(
+      data(
+        [
+          { timeMs: 0, bpm: 50 },
+          { timeMs: 2500, bpm: 800 },
+          { timeMs: 5000, bpm: 200 },
+        ],
+        { minBPM: 50, maxBPM: 800 },
+      ),
+      STYLE,
+      100,
+      62,
+    );
+    expect(rects.filter((rect) => rect.color !== STYLE.transitionLineColor)).toEqual([
+      { x: 0, y: 40, width: 27, height: 2, color: 2 },
+      { x: 25, y: 0, width: 27, height: 2, color: 3 },
+      { x: 50, y: 20, width: 50, height: 2, color: 4 },
+    ]);
+  });
+
+  it('keeps values past eight times and below an eighth of the main BPM at the edges, a backward scroll as a STOP', () => {
+    const rects = layoutBPMGraph(
+      data([
+        { timeMs: 0, bpm: 5000 },
+        { timeMs: 5000, bpm: -100 },
+      ]),
+      STYLE,
+      100,
+      62,
+    );
+    expect(rects.filter((rect) => rect.color !== STYLE.transitionLineColor)).toEqual([
+      { x: 0, y: 0, width: 52, height: 2, color: 4 },
+      { x: 50, y: 60, width: 50, height: 2, color: 5 },
+    ]);
+  });
+
+  it('joins no two lines that touch', () => {
+    const near = data([
+      { timeMs: 0, bpm: 100 },
+      { timeMs: 5000, bpm: 101 },
+    ]);
+    expect(layoutBPMGraph(near, STYLE, 100, 62).some((rect) => rect.color === STYLE.transitionLineColor)).toBe(false);
+  });
+
+  it('ends where the graph does, whatever changes after it', () => {
+    const segments = [
+      { timeMs: 0, bpm: 100 },
+      { timeMs: 12_000, bpm: 200 },
+    ];
+    expect(layoutBPMGraph(data(segments), STYLE, 100, 42)).toEqual([{ x: 0, y: 20, width: 100, height: 2, color: 1 }]);
   });
 
   it('draws nothing without a main BPM', () => {
@@ -198,6 +255,20 @@ describe('the gauge graph', () => {
       { x: 50, y: 0, width: 2, height: 52, ...COLORS.borderLine },
       { x: 50, y: 0, width: 50, height: 2, ...COLORS.borderLine },
     ]);
+  });
+
+  it('draws the gauge as wide a line as the skin asks for', () => {
+    const graph = { border: 0, points: [{ progress: 0, value: 1 }], sections: [] };
+    expect(layoutGaugeGraphLine(graph, COLORS, 100, 52, 5)).toEqual([
+      { x: 0, y: 0, width: 100, height: 5, ...COLORS.borderLine },
+    ]);
+  });
+
+  it('widens a line that would be thinner than a pixel of the canvas', () => {
+    expect(visibleLineWidth(1, 0.5)).toBe(2);
+    expect(visibleLineWidth(2, 1)).toBe(2);
+    expect(visibleLineWidth(0, 0.5)).toBe(0);
+    expect(visibleLineWidth(1, 0)).toBe(1);
   });
 
   it("draws a line where a course's stages meet", () => {

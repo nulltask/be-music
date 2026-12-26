@@ -24,6 +24,8 @@ import {
   type SelectCourseMaker,
   type SelectSessionEvents,
 } from '../session/select/select-session.ts';
+import type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
+import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { BeatorajaSelectView } from '../view/beatoraja/select-view.ts';
 import { BuiltInSelectView } from '../view/built-in/select-view.ts';
@@ -33,7 +35,7 @@ import type { SelectFrame, SelectIntent, SelectRecords, SelectView } from '../vi
 import type { LR2Kit, SelectKit } from './family-kit.ts';
 import { resolveControlScheme } from '../session/controls/control-buttons.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
-import { BEATORAJA_KEYS_FILTERS, BEATORAJA_SORTS } from '@be-music/skin-beatoraja/scene';
+import { BEATORAJA_KEYS_FILTER_CYCLE, BEATORAJA_SORTS } from '@be-music/skin-beatoraja/scene';
 
 const log = logger('select');
 
@@ -78,6 +80,21 @@ export interface SelectSceneOptions extends SessionSceneOptions {
   readonly scoreboardSorts?: ScoreboardSortSource;
   /** The signed-in player's name now, as an LR2 or beatoraja skin shows it; read each frame, as it may change. */
   readonly playerName?: () => string | undefined;
+  /**
+   * The player's volume settings, which a classic skin shows and its volume sliders change: `read` is asked every
+   * frame, `set` when the player moves one. Without them a skin's volume sliders do nothing.
+   */
+  readonly volumes?: SceneVolumeSettings;
+  /**
+   * Whether a play started now may better the record's score, which a beatoraja skin shows (ops 60-62): not with an
+   * assist on.
+   */
+  readonly savesScore?: () => boolean;
+  /**
+   * The replay slots' auto-save rules, which a classic skin shows and its buttons step: every slot's on a beatoraja skin
+   * (321-324), the first slot's on an LR2 skin (83).
+   */
+  readonly replayAutoSave?: ReplayAutoSaveSettings;
   /** What the screen tells the host: a chart or a course started, the play options changed, and the rest. */
   readonly on: SelectSceneEvents;
 }
@@ -308,11 +325,14 @@ export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptio
     ...(options.courseMaker !== undefined ? { courseMaker: options.courseMaker } : {}),
     ...(options.scoreboardSorts !== undefined ? { scoreboardSorts: options.scoreboardSorts } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
+    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
+    ...(options.replayAutoSave !== undefined ? { replayAutoSave: options.replayAutoSave } : {}),
     policy: {
       ...SELECT_POLICIES[kit.family],
       keys: scheme,
       ...(kit.family === 'beatoraja'
-        ? { listCycles: { sort: BEATORAJA_SORTS, keysFilter: BEATORAJA_KEYS_FILTERS } }
+        ? { listCycles: { sort: BEATORAJA_SORTS, keysFilter: BEATORAJA_KEYS_FILTER_CYCLE } }
         : {}),
     },
     actions: resolveFamilyControlActions(kit.family, options.controls),

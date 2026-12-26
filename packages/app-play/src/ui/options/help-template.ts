@@ -751,9 +751,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>Slot 1 auto-save</dt>
           <dd>
-            (Replay slots) When a result saves its replay into slot 1, by beatoraja's rules: a better (or equal) EX
-            score, BP, max combo or clear lamp, any of them, always, or never. Saving by hand (key 1) works whatever it
-            says.
+            (Replay slots) When a result saves its replay into slot 1. By beatoraja's rules: a better (or equal) EX
+            score, BP, max combo or clear lamp, any of them, always, or never. By LR2's: every clear, or every full
+            combo. Saving by hand (key 1) works whatever it says.
           </dd>
           <dt>Slot 2 auto-save</dt>
           <dd>

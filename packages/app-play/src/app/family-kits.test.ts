@@ -83,6 +83,7 @@ function fakes(
     selectSkin: undefined,
     decideSkin: loaded.decideSkin,
     resultSkin: undefined,
+    startingSkin: vi.fn((starting) => starting),
     selectSoundSet: vi.fn(() => LR2_SOUNDS),
   };
   const beatoraja: Fakes['beatoraja'] = {

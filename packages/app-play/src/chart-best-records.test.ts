@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
+import type { BestRecord } from '@be-music/player-engine/records';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import { seedPlaceholderChartFingerprint } from './services/library-chart-fingerprint.ts';
@@ -73,6 +74,47 @@ describe('parseChartBestRecords / serializeChartBestRecords', () => {
     expect(parseChartBestRecords(serializeChartBestRecords(records))).toEqual(records);
     const current = new Map([['beatoraja:a', { lamp: 'EX_HARD' as const }]]);
     expect(parseChartBestRecords(serializeChartBestRecords(current))).toEqual(current);
+  });
+
+  it('round-trips the counts and facts of the plays', () => {
+    const records = new Map<string, BestRecord>([
+      [
+        'lr2:sha256:abc',
+        {
+          lamp: 'HARD',
+          exScore: 900,
+          playCount: 3,
+          clearCount: 2,
+          failCount: 1,
+          score: 180_000,
+          judgments: { perfect: 400, great: 100, good: 10, bad: 3, poor: 2, emptyPoor: 7 },
+          earlyLate: {
+            PERFECT: { early: 200, late: 200 },
+            GREAT: { early: 60, late: 40 },
+            GOOD: { early: 4, late: 6 },
+            BAD: { early: 1, late: 2 },
+            POOR: { early: 0, late: 2 },
+          },
+          lastPlayedAtMs: 1_700_000_000_000,
+          lr2ClearOptions: 0x10102,
+        },
+      ],
+    ]);
+    expect(parseChartBestRecords(serializeChartBestRecords(records))).toEqual(records);
+  });
+
+  it('drops judgment counts that are not a whole list of counts, and keeps the rest of the record', () => {
+    const record = (fields: object) =>
+      JSON.stringify({ version: 0, records: { 'lr2:a': { lamp: 'HARD', ...fields } } });
+    for (const fields of [
+      { judgments: [1, 2, 3] },
+      { judgments: [1, 2, 3, 4, 5, -6] },
+      { judgments: { perfect: 1 } },
+      { earlyLate: [1, 2] },
+      { earlyLate: 'x' },
+      { lastPlayedAtMs: 'yesterday', lr2ClearOptions: -1 },
+    ])
+      expect(parseChartBestRecords(record(fields)).get('lr2:a')).toEqual({ lamp: 'HARD' });
   });
 
   it('yields no records for missing, unreadable, or older data', () => {

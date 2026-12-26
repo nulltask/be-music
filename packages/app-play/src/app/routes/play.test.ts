@@ -193,8 +193,13 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
         return key;
       }),
       recordPlayUnder: vi.fn<PlayRouteDeps['records']['recordPlayUnder']>(),
+      countPlay: vi.fn<PlayRouteDeps['records']['countPlay']>(),
     },
     scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>() },
+    sceneSettings: {
+      volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
+      savesScore: vi.fn<PlayRouteDeps['sceneSettings']['savesScore']>(() => true),
+    },
     familyKits: {
       selectSoundSet: vi.fn(() => ({})),
       resolvePlayKit: vi.fn<PlayRouteDeps['familyKits']['resolvePlayKit']>(async (): Promise<ResolvedPlayKit> => ({
@@ -310,6 +315,14 @@ describe('PlayRoute: what a play puts in force, and when', () => {
     vi.mocked(h.deps.records.lookupChartBestRecord).mockReturnValue({ lamp: 'NORMAL', exScore: 42 });
     const play = await playing(h, chartEntry('a'));
     expect(play.options.scoreTargets).toEqual({ bestEXScore: 42 });
+  });
+
+  test('hands the play the player’s volumes, and whether it may better the record', async () => {
+    const h = await harness();
+    vi.mocked(h.deps.sceneSettings.savesScore).mockReturnValue(false);
+    const play = await playing(h, chartEntry('a'));
+    expect(play.options).toMatchObject({ volumes: h.deps.sceneSettings.volumes, savesScore: false });
+    expect(h.deps.sceneSettings.savesScore).toHaveBeenLastCalledWith({ practice: false });
   });
 
   test('a play loading behind a decide screen, or one backed out of, puts nothing in force', async () => {
@@ -729,6 +742,8 @@ describe('PlayRoute: where a play leads', () => {
     // The course asked for its next stage: the run goes on.
     expect(h.onInterrupt).not.toHaveBeenCalled();
     expect(h.deps.results.showPlayResult).not.toHaveBeenCalled();
+    // The course result reads the chart of the stage last played.
+    expect(active.lastStageChart).toBe(play.resolved.chart);
   });
 
   test('a course stage whose result shows goes to the result screen', async () => {
@@ -738,6 +753,7 @@ describe('PlayRoute: where a play leads', () => {
     play.options.on.finish(resultOf(chartEntry('a')), undefined);
     expect(h.deps.results.showPlayResult).toHaveBeenCalledOnce();
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
+    expect(active.lastStageChart).toBe(play.resolved.chart);
   });
 
   test('Escape leaves a single play for the select screen', async () => {
@@ -769,9 +785,19 @@ describe('PlayRoute: where a play leads', () => {
     await vi.waitFor(() =>
       expect(h.deps.records.recordPlayUnder).toHaveBeenCalledWith(
         key,
-        { lamp: 'FAILED', exScore: 7, maxCombo: 4, missCount: 8 },
+        {
+          lamp: 'FAILED',
+          exScore: 7,
+          maxCombo: 4,
+          missCount: 8,
+          judgments: { perfect: 3, great: 1, good: 0, bad: 1, poor: 1, emptyPoor: 2 },
+        },
         replay,
       ),
+    );
+    // It counts among the player's plays as a failed one.
+    expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ cleared: false, replay }),
     );
     await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 7));
   });
@@ -832,6 +858,7 @@ describe('PlayRoute: where a play leads', () => {
     expect(h.deps.courses.active).toBe(active);
     // A stage with no result to go on from ends the run.
     expect(active.run.finished).toBe(true);
+    expect(active.lastStageChart).toBe(play.resolved.chart);
     expect(h.deps.showSelect).not.toHaveBeenCalled();
   });
 

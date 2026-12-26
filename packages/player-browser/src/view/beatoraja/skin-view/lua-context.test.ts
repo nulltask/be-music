@@ -160,4 +160,38 @@ describe('what `main_state` reads of the screen', () => {
     // Without a window, the skin's own canvas.
     expect(contextOf().lua.screenSize?.()).toEqual({ width: 1920, height: 1080 });
   });
+
+  test("reads the frame's keyboard and pointer, and the inputs the play holds", () => {
+    const { lua } = contextOf({ resolveInputHeld: (index) => index === 7 });
+    expect([lua.inputPressed?.(7), lua.inputPressed?.(0)]).toEqual([true, false]);
+    expect(lua.input?.()).toBeUndefined();
+    const { context, frame } = setup();
+    const input = { keys: new Set([19]) } as unknown as NonNullable<BeatorajaRenderContext['input']>;
+    expect(context.buildLuaRuntimeContext({ ...frame, input }).input?.()).toBe(input);
+  });
+});
+
+describe("the player's volumes", () => {
+  test('are read as the slider rates 17 to 19 and set through the host', () => {
+    const set: [number, number][] = [];
+    const context = new BeatorajaSkinLuaContext({
+      resolveSliderValue: (id) => ({ 17: 0.8, 18: 0.6, 19: 0.4 })[id],
+      onSetRate: (id, value) => set.push([id, value]),
+    });
+    const lua = context.buildLuaRuntimeContext({ activeOps: new Set(), nowMs: 0, getTimerStart: () => undefined });
+    expect([lua.volumeSys?.(), lua.volumeKey?.(), lua.volumeBg?.()]).toEqual([0.8, 0.6, 0.4]);
+    expect(lua.setVolumeSys?.(0.5)).toBe(true);
+    lua.setVolumeKey?.(0.25);
+    lua.setVolumeBg?.(0);
+    expect(set).toEqual([
+      [17, 0.5],
+      [18, 0.25],
+      [19, 0],
+    ]);
+  });
+
+  test('stay as they are where the host takes none', () => {
+    const lua = setup().lua;
+    expect(lua.setVolumeSys?.(0.5)).toBe(false);
+  });
 });

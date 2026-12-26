@@ -57,10 +57,18 @@ without hard-coding integer literals.
 ## Lua sandbox
 
 `evaluateBeatorajaLuaSkin()` runs the entry script under a hand-built sandbox built on Fengari. `base`, `table`,
-`string`, `math` and `utf8` are open. `debug` and `coroutine` are taken out, `loadfile`, `load`, `loadstring` and
-`collectgarbage` are nil, and `package`, `io`, `os`, `luajava` and `dofile` are replaced by versions that reach only the
-theme's own files (for example `dofile(skin_config.get_path("Play/lua/sp/info.lua"))`), so a malicious skin can't reach
-beyond them.
+`string`, `math`, `utf8` and `coroutine` are open. `package`, `io`, `os`, `luajava` and `dofile` are replaced by versions
+that reach only the theme's own files (for example `dofile(skin_config.get_path("Play/lua/sp/info.lua"))`), so a
+malicious skin can't reach beyond them. `load` and `loadfile` take Lua source, never bytecode, and a chunk they load sees
+the sandbox's globals, or the table it is given ([`lua-load.ts`](../packages/skin-beatoraja/src/lua-load.ts)).
+`loadstring` is nil, as in beatoraja, whose LuaJ 3 has none. `debug` holds `getmetatable` alone, and `collectgarbage` does
+nothing.
+
+A script may run 100,000,000 instructions while the skin loads, and a function 10,000,000 in one call of a frame
+([`lua-limits.ts`](../packages/skin-beatoraja/src/lua-limits.ts), `BeatorajaLuaInstructions`). The count goes on inside
+coroutines and loaded chunks, `pcall` does not stop it, and a function that ran over is not called again. The work inside
+one library call, such as `string.rep` with a huge count, is not counted. beatoraja has no limit: this is a Be-Music
+policy, so that a skin cannot hang the tab. The real skins tried need about 214,000 instructions to load.
 
 beatoraja runs skins on LuaJ, a Lua 5.2, and Fengari is a Lua 5.3. Where a skin can tell them apart, the sandbox behaves
 as LuaJ:
@@ -86,10 +94,11 @@ beatoraja gives a skin real files through `io.open` [V] ([SkinLuaAccessor](https
 - A file exists once the skin has written it, and reads back what was written. `os.remove` and `os.rename` act on the same files.
 - Opening a file the skin never wrote for reading fails as Lua specifies (`nil`, a message, error number 2), and `io.lines` on it raises an error, so a skin's existence check and its `pcall` paths see that there is no file. A handle used after `close`, or against its mode, reports the failure too.
 - Nothing is persisted and no real file is read: a history or rotation list a skin keeps starts empty on every scene. Skins that write without checking `io.open`'s result (ModernChic's result screen does) keep running.
-- `luajava` knows one class, `java.io.File`, as a view of the theme's files and of what the skin wrote: `exists`, `isFile`, `isDirectory`, `listFiles`, `getName`, `getPath` and `mkdir(s)` ([`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)). Another class is an empty table, so a method call on it is a Lua error the skin can catch with `pcall`.
+- `luajava` knows `java.io.File`, as a view of the theme's files and of what the skin wrote: `exists`, `isFile`, `isDirectory`, `listFiles`, `getName`, `getPath` and `mkdir(s)` ([`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)). It also knows `com.badlogic.gdx.Gdx`, the `Input` of `Gdx.input` with its `Keys` and `Buttons`, and `com.badlogic.gdx.controllers.Controllers`, which lists no controller. Another class is an empty table, so a method call on it is a Lua error the skin can catch with `pcall`; beatoraja raises an error on the class itself.
 - `skin_config.file_path` maps each `filepath[].name` to the name of the file or folder picked, as in beatoraja.
 
-`main_state` answers the calls of beatoraja's `MainStatePropertyLuaApiExporter` ([`lua-main-state.ts`](../packages/skin-beatoraja/src/lua-main-state.ts)) from the same resolvers as the skin's elements, by id or by property name: `option`, `number`, `float_number`, `text`, `event_index`, `timer`, `offset`, the score, the best record and the rival, the gauge, and the volumes. `event_index(id)` is the image index of `image.ref` ([lane judgment values](#lane-judgment-values) included); MODE/SORT and LNMODE are zero based, and HS-FIX and CLEAR use beatoraja's order. `set_timer(id, start)` writes only the custom animation timers 10000–19999, in microseconds, and `timer_off_value` stops one; the elements see the write in the same frame, an invalid one returns false, and the engine's timers never change. Custom timers belong to one skin instance. What a browser skin must not reach is refused the way beatoraja refuses it when it is off: HTTP, `open_url`, the equalizer and the effects. The keyboard and the pointer read as untouched.
+`main_state` answers the calls of beatoraja's `MainStatePropertyLuaApiExporter` ([`lua-main-state.ts`](../packages/skin-beatoraja/src/lua-main-state.ts)) from the same resolvers as the skin's elements, by id or by property name: `option`, `number`, `float_number`, `text`, `event_index`, `timer`, `offset`, the score, the best record and the rival, the gauge, and the volumes. `event_index(id)` is the image index of `image.ref` ([lane judgment values](#lane-judgment-values) included); MODE/SORT and LNMODE are zero based, and HS-FIX and CLEAR use beatoraja's order. `set_timer(id, start)` writes only the custom animation timers 10000–19999, in microseconds, and `timer_off_value` stops one; the elements see the write in the same frame, an invalid one returns false, and the engine's timers never change. Custom timers belong to one skin instance. What a browser skin must not reach is refused the way beatoraja refuses it when it is off: HTTP, `open_url`, the equalizer and the effects.
+`key_pressed`, `mouse_x`, `mouse_y` and the calls beside them read the keyboard and the pointer of the frame, with libGDX's key names and codes. The pointer counts from the bottom left of the skin's canvas and reads -1 until it first moves. `input_pressed` reads the lanes held, during a play only. The view passes plain values (`BeatorajaLuaInput`), and the skin listens to nothing itself.
 
 Result timers 150–152 start at entry for JSON/Lua skins. Play skins receive score thresholds 348–352, authoritative HCN active/damage timers and POMYU character timers. `PlaySceneOptions.scoreTargets` supplies optional `bestEXScore` and `targetEXScore` (zero when absent); the player supplies its chart record. Beatoraja's normal ending waits five chart seconds after the last note/event, raises MUSIC_END (908), then waits `finishmargin` before fade-out. The existing engine loop drives that gate through pauses, speed changes and seeks. A chart's `#CHARFILE` character replaces the skin's 2P-side `pmchara[]` character: its `.chp` motions run on the POMYU timers, whose lengths come from the file, and types 1–5 draw its background, name, face and icon images. The skin's own character packs still draw as static sprites. See [historical commands](./research/historical-bms-commands.md#follow-ups).
 
@@ -108,6 +117,33 @@ end
 
 Pass `skinConfig: undefined` for the first phase and a populated `BeatorajaLuaSkinConfig` for the second
 (`loadBeatorajaSkin()` takes a `BeatorajaSkinConfig` and passes it on).
+
+## Names and scripts as texts
+
+Where beatoraja takes a property, a text is the property's name (`"draw": "autoplay_on"`, with `!name` for its opposite,
+[`property-names.ts`](../packages/skin-beatoraja/src/property-names.ts)) and, when it is none, a Lua script
+(`"value": "number(71) .. \"!\""`, [`lua-scripts.ts`](../packages/skin-beatoraja/src/lua-scripts.ts)). A Lua function may
+also stand inside an `op` list.
+
+- In a JSON skin the calls of `main_state`, `timer_util` and `event_util` are globals beside `skin_config`, and an id in
+  quotes is a script.
+- In a Lua skin they come from `require`, an id in quotes is an id, and events go by name too.
+- A script that does not compile leaves the property out and warns in the console.
+
+## Custom numbers, includes and clips
+
+- **`number[]`** (beatoraja 0.9): `{ name, min, max, def }` in whole numbers. Limits the wrong way round are swapped, and
+  the default is kept within them. The player sets the value in the Numbers tab of the skin options, and the skin reads
+  it in `skin_config.number[name]`.
+- **`include`**: `{ "include": "parts/play.json" }` stands for the entries of that file in a list, or for the object or
+  list it replaces. The path is relative to the file that names it. A missing file stands for nothing, and an included
+  file may include others. The JSON is read again when the path goes through a `filepath` the player picks.
+- **`clip_x`, `clip_y`, `clip_w`, `clip_h`** of a keyframe cut the destination, with y up, and move between keyframes like
+  the other fields. The clip also limits where a button can be clicked; in beatoraja the whole rect stays clickable.
+- **`offsetcenter`** 1-9, placed as on a numeric keypad, is the point that stays put when an offset changes the size. 0 is
+  the middle.
+- **Fonts** take a `type` (0 a bitmap font, 1 and 2 distance fields) and a `fallback` (paths, or `{ path, type }`).
+- **`overflow`** of a text: 0 lets it run over its box, 1 squeezes it and 2 cuts it at the box. A `wrapping` text ignores it.
 
 ## Conditional groups
 
@@ -354,6 +390,11 @@ Be-Music differs from beatoraja in these points:
 - An empty POOR that LR2's judgment charges while a long note is held is timed against the head of the long note, as its
   [lane value](#lane-judgment-values) is.
 
+beatoraja 0.9 also gives each plate's keys and scratch a readout of their own [V], which a skin may draw apart: the timing
+numbers 528-530 (keys) and 531-533 (scratch) for plates 1 to 3, the timers 240-242 and 243-245, and the FAST / SLOW ops
+from 1244 on. They follow the table above, for the latest judgment on that part of the plate, and a number shows nothing
+until its part is judged. A seek clears them.
+
 ### Judgment image on the judge plate
 
 A `judge[]` entry has an image per judgment, in the order PERFECT, GREAT, GOOD, BAD, POOR, MISS. Each plate draws the one
@@ -447,28 +488,29 @@ of its own latest judgment [V]
 
 ### Known gaps
 
-Be-Music does not keep the data, so the ids read nothing:
+Be-Music does not have the data, so the ids read nothing:
 
-- the best record's displayed score and judgment counts (80-89, 100, 110-114 and 410-427 on the select screen), the clear and
-  fail counts (78, 79), the date of the last play (243-249) and the player's totals (17-19, 30-37, 333);
-- the internet ranking (numbers 179-182, 200-242 and 380-399, texts 120-129, slider 8, timers 172-174, ops 50, 51, 602 and 606)
-  and the rival's judgment counts (280-289);
-- the texts 1010, 1020, 1021 and 1030, and 1001-1003 on a chart no difficulty table lists.
+- the clear counts of the ranking by lamp (202-219, 222-225 and 230-240), except FULL COMBO, the players of its list (380-399,
+  texts 120-129) and a rival's judgment counts (280-289), which the Scoreboard's summary does not carry;
+- the texts 1001-1003 of a play that did not start from a difficulty table's level folder. Only the built-in select
+  screen lists those folders;
+- the date of the last play (243-249) on the decide, play and result screens.
 
-Not implemented:
+A record from before Be-Music kept judgment counts hides them (80-89, 110-114 and 410-427 on the select screen) until a
+better EX score is set, and its earlier plays count as neither cleared nor failed (78 / 79).
 
-- the volumes on the select screen, and changing one (sliders 17-19, `set_volume_*`); a play shows the key and BGM volumes, and
-  the system volume reads 100 %;
-- the lanes' assignment (450-469) on the result;
-- beatoraja 0.9's custom numbers (`skin_config.number`), its split judge ids for keys and the scratch (528-533) and its
-  equalizer and effect buttons;
-- the practice op (1080), the ops for the score-save setting (60-62), the auto-save slots (321-324) and the button for the
-  key config (13);
-- dragging a slider, and a rival's lamps on the bars (`songlist.rivallamp`);
-- the bar titles for what the library took in within a day (`songlist.text` 1, 3 and 5), since it keeps no such date;
-- `include`, `clip_x` / `clip_y` / `clip_w` / `clip_h`, `offsetcenter`, `overflow` 2 of a text, and a Lua function inside `op`;
-- a string used as a Lua script for a value, and `coroutine`, `load` and `loadstring`;
-- the keyboard and the pointer in Lua (`key_pressed`, `mouse_x`).
+Not implemented, for want of the feature or the screen:
+
+- the equalizer and the effects: numbers 50-56 and 60-65 read 0, images 20-29 stay off, and buttons 20-29 and sliders 10-16
+  and 20-25 do nothing;
+- the practice menu inside the play (op 1080, slider 27), since Be-Music sets PRACTICE in a dialog before the play;
+- the skin select and key-config screens (slider 7, ops 401, 402 and 3100-3116) and the ranking's own page (slider 8
+  shows the place and takes no drag);
+- the trophy ops of a course's score (118, 119, 121, 125-131 and 1128-1131);
+- the select screen's text 3, the target's name;
+- the buttons 73, 79, 80, 82, 88, 211-213, 289, 290, 342, 344 and 345, and the images 40, 61-63, 80, 82, 342 and 400, which
+  read 0;
+- game controllers in Lua, and a tap that does not move the pointer Lua reads.
 
 ## Browser player wiring
 
@@ -487,7 +529,9 @@ The select, decide, play and result screens are player-browser's beatoraja famil
 draw the sessions' frames through the select, decide and result resolvers, the result view reading a `PlayResult`
 directly, and read beatoraja's scene timers off each frame. The select view reads the browse position's list options for
 the MODE and SORT image sets (`BEATORAJA_KEYS_FILTERS` and `BEATORAJA_SORTS` give their order, `beatorajaKeysFilterIndex`
-and `beatorajaSortIndex` an option's place); its buttons come back to the select session as intents. The option buttons
+and `beatorajaSortIndex` an option's place); its buttons come back to the select session as intents. The MODE button and
+the keyboard step in the order of beatoraja's `ModeFilter`: ALL, 7, 14, 9, 5, 10, 24 and 24 DOUBLE
+(`BEATORAJA_KEYS_FILTER_CYCLE`). The option buttons
 step the play options as beatoraja's select screen does (`resolveBeatorajaOptionButton`): LNMODE (308) the LN MODE,
 `optiondp` (54) OFF / FLIP / BATTLE / BATTLE AS, and 75, 78, 340, 341, 350-353, 360 and 361 the display-timing
 auto-adjust, gauge auto shift, judgment algorithm, bottom shiftable gauge, EXTRA NOTE depth, mine, scroll and long-note
@@ -502,6 +546,25 @@ screens and the played chart's long-note mode on the play and result screens, as
 The play view draws through `BeatorajaPlayBridge`: the play's state is the play session's `PlayState`, and the bridge
 applies the ops and timers the mapping resolves for each frame, judgment and lane action
 ([player-browser.md](./player-browser-scenes.md#the-play-screen)).
+
+A skin reads and sets the player's own settings, and what it sets shows in the Options dialog and is remembered:
+
+- **Volumes** (numbers 57-59, sliders 17-19, `main_state.volume_*` and `set_volume_*`) are Master, Key sound and BGM, on
+  every screen and in whole percent. Mute is Be-Music's own switch: a skin reads and sets the level beneath it.
+- **Sliders** with `changeable` follow a press and every move while it is held, over a track as wide as the slider that
+  runs along `range` from the rect's own edge, as `SkinSlider` has it. The volumes take a drag on every screen and the song
+  list (type 1) on the select screen. The others show their value only, most of them in beatoraja too.
+- **Replay slots** (images and buttons 321-324, select) show and step each slot's save rule, back with Shift or on the
+  button's other half. An LR2 rule draws the image of the nearest beatoraja one.
+- **Button 13** opens the Options dialog on the lanes' keys, and button 14 the skin's own options.
+- **Ops 60-62** say whether the play may better the record's score. Select, decide and play go by the options picked, and
+  the result by the recorded replay. PRACTICE and a play that seeked never save.
+
+The Scoreboard answers for beatoraja's internet ranking while the player is signed in: numbers 179, 180, 182, 200, 220,
+226-229, 241 and 242, slider 8, timers 172-174, ops 50, 51, 603, 604, 606 and 608, and texts 1020 (its name) and 1021 (the
+player's name on it). The rival is the one whose folder is open, or the one with the best EX score on the chart: its score
+and what compares with it, its lamp (371, `songlist.rivallamp`), text 1 and ops 624 and 625. Signed out, the ranking reads
+as offline.
 
 The browser gameplay path mounts every chart variant the parser discovers — `5`, `7`, `9`, `10`, `14`, `24`, and
 `24d`. The keyboard modes address their lanes through the `1000`-block timer bases upstream's `play24main.lua` uses
@@ -519,21 +582,38 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
   makes a bar or a distribution graph run the other way.
 - **Offsets**: a play skin has four the player may set besides its own (`normalizeBeatorajaSkinCustomOffsets`): "All
   offset(%)" (10) moves and scales the whole skin from its bottom left, and "Notes offset" (30), "Judge offset" (32) and
-  "Judge Detail offset" (33) apply to what lists them.
+  "Judge Detail offset" (33) apply to what lists them. The offsets a skin declares apply on every screen.
 - **Notes**: as tall as `note.size` or the lane's image, stepped by the image's timer and cycle, growing with the beat
   (`note.expansionrate`). A hell charge note shows the body of what it does to the gauge. With `note.dst2`, a missed note
   falls below the judgement line.
-- **Judge**: a word's `shift` moves it left by half the combo digits; the digits sit at their own place from the word.
-- **Texts**: the top of the capitals goes on the destination's top, as libGDX has it. A TTF text draws its shadow (`shadowOffsetX` / `shadowOffsetY`) in half its colour. The outline is for
-  distance-field fonts only, as in beatoraja.
+- **Judge**: a word's `shift` moves it left by half the combo digits; the digits sit at their own place from the word and
+  stay beside it while it moves. The lanes are spread over the judge plates the skin has (`lane * plates / lanes`), so a
+  skin with one plate shows every judgment there, in 9 KEY and double play too.
+- **Texts**: the top of the capitals goes on the destination's top, as libGDX has it. A TTF or `.fnt` text draws its
+  shadow (`shadowOffsetX` / `shadowOffsetY`) in half its colour. A distance-field font also draws its outline and a
+  smoothed shadow with beatoraja's shader; other fonts have no outline, as in beatoraja. A letter the font lacks comes
+  from its `fallback` fonts, then from the browser. A text whose Lua function returns nil prints "nil", and one whose
+  function fails is empty.
+- **BGA**: a `bga` destination without a `stretch` takes the player's BGA size. EXTEND fits the picture inside and keeps
+  its aspect ratio, as beatoraja's default does, and NORMAL draws it at its own size. What it leaves of the destination shows
+  the skin. A chart with `#BGAOVERFLOW` keeps the whole destination.
+- **Gauge**: the cells keep their number when the gauge changes during a play. A play whose mode an option changed (7 TO 9,
+  BATTLE) deals them again so that a cell ends on every border of that mode (`resolveBeatorajaGaugeParts`): 50 cells become
+  96 on 7 TO 9 with beatoraja's rules.
 - **Graphs**: the BPM, note, judge, gauge and timing graphs are laid out in beatoraja's own pixels and stretched over the
-  destination.
+  destination. They run over whole seconds to the end of the chart, the note graph a second longer than the judge graphs,
+  and the BPM graph plots the BPM times `#SCROLL`, a stop at 0.
 - **Movies**: a `source[]` that is a video plays in a loop from the start of the screen, without sound, and an image cut
   from it shows the whole picture. What the browser cannot play is converted first, as a BGA is.
 - **Song list**: `songlist` as `BarRenderer` draws it. Each slot's bar takes the image of its `imageset` for what it holds (a
   song, a folder, a table, a course, a missing chart), and the title, level, lamp, trophy, labels (LN, CN, HCN, RANDOM,
   mines) and folder graph sit on it, counted from its bottom-left corner, one kind after another over all the bars. The
-  bars glide to the next slot after the cursor. `resolveBeatorajaBar*` hold the rules, and `view/beatoraja/select/bars.ts` draws them.
+  bars glide to the next slot after the cursor, always on whole pixels. A chart the library took in within the last 24
+  hours, and a folder that holds one, takes the titles 1, 3 and 5 of `songlist.text`. `resolveBeatorajaBar*` hold the
+  rules, and `view/beatoraja/select/bars.ts` draws them.
+- **Clicks on the list**: a click on a bar in `songlist.clickable` opens the folder or starts the chart, and any other
+  mouse button closes the folder. The wheel moves the cursor a bar a notch. While an option panel is open the list takes
+  neither.
 - **Pointer**: a destination with a `mouseRect` shows while the pointer is over it, on every screen. Until the pointer first
   moves it counts as off the canvas.
 - **Load-time state**: a result skin that reads the play as it is loaded (Lua, and `main_state` in it) gets the play it is
@@ -541,16 +621,19 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
 
 What it draws differently from beatoraja:
 
-- A `bga` destination without a `stretch` keeps the picture's aspect ratio; beatoraja takes the setting of the player.
-- The outline and shadow of a distance-field `.fnt` font, and the shadow of any `.fnt` font, are not drawn.
-- The combo digits follow the place the judge word has, not a word that moves over time.
-- A chart's graphs end at its last note or tempo change, and the BPM graph leaves `#SCROLL` out.
-- The gauge keeps the number of cells its skin sets when the gauge changes during a play.
-- A click on a bar moves the cursor to it, and a click on the bar under the cursor opens it; beatoraja opens a bar on the first
-  click. A moving bar is not cut to whole pixels.
+- beatoraja's third BGA size, FULL, which stretches the picture over the destination, has no Be-Music value.
+- Letters taken from the browser inside a `type` 0 `.fnt` text get no outline, and `.fnt` pages have no mipmaps, so a font
+  drawn far below its size is a little rougher.
+- A judge's digits without a judge word are drawn; beatoraja draws nothing.
+- The BPM graph starts at the chart's own time 0; beatoraja first puts up to a second in front of a chart whose first note
+  comes sooner.
+- On a course's result, or one without a replay, the gauge keeps the number of cells its skin sets in a mode an option changed.
+- A click starts the chart of the bar clicked, where beatoraja plays the focused one, and the cursor glides to it. By touch or
+  pen the first tap moves the cursor and a tap on the bar under it opens it, so that a stray tap starts no play.
+- The rival of the list is chosen per chart; beatoraja picks one for the whole list.
 - A select skin without a `songlist` lists the titles in a plain grid, so that it can be used at all.
 - The lamps and graphs of the folders on the list are counted over a few frames, 2,000 charts in each.
-- A text whose Lua function returns nil shows nothing; beatoraja prints "nil".
+- Number 100 of a record is Be-Music's displayed score, where beatoraja works out points of its own.
 
 ## Compatibility boundary
 

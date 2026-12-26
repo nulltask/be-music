@@ -389,3 +389,23 @@ function pickNode(nodes: ReadonlyArray<BeatorajaImageId>, index: number): Beator
   if (index >= nodes.length) return nodes[nodes.length - 1];
   return nodes[index];
 }
+
+/**
+ * How many cells a gauge of `parts` has once a chart option has changed the play mode (`SkinGauge.prepare`): for each
+ * gauge the mode has, the fewest from `parts` up to its maximum whose edges meet its clear border, and the most of
+ * those. beatoraja counts in 32-bit floats, in which a third or a seventh of a gauge meets nothing.
+ */
+export function resolveBeatorajaGaugeParts(
+  parts: number,
+  gauges: Iterable<{ readonly max: number; readonly border: number }>,
+): number {
+  let most = parts;
+  for (const { max, border } of gauges) {
+    for (let count = Math.max(1, parts); count <= max; count += 1) {
+      if (border % Math.fround(max / count) !== 0) continue;
+      most = Math.max(most, count);
+      break;
+    }
+  }
+  return most;
+}

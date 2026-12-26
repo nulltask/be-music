@@ -15,6 +15,7 @@ import {
   destinationToSpriteProps,
   type BeatorajaRenderContext,
 } from '../../../skin/beatoraja/render.ts';
+import { BeatorajaClipMask, hasBeatorajaClip } from '../skin-view/clip.ts';
 
 /** The sprites of a stack an image can go to: the base (or the POOR image in its place), the overlays over it. */
 export type BGAImageSlot = 'sprite' | 'layer' | 'layer2' | 'poor';
@@ -76,11 +77,22 @@ export function resolveBGAStretchRect(
   return { x: stretched.x, y: stretched.y, w: stretched.width, h: stretched.height };
 }
 
+/**
+ * How a BGA fills a destination without a `stretch` (`SkinBGA`), by the player's BGA size: EXTEND fits the picture into
+ * it whole, as beatoraja's default "keep aspect ratio" does, and NORMAL does not enlarge it, as its "off". beatoraja's
+ * "full", which ignores the aspect ratio, has no BGA size of its own.
+ */
+export function resolveBGASizeStretch(size: 'NORMAL' | 'EXTEND' | undefined): number {
+  return size === 'NORMAL' ? BEATORAJA_STRETCH.NO_EXPANDING : BEATORAJA_STRETCH.FIT_INNER;
+}
+
 /** The BGA in one `bga` destination of the skin. A skin may place several, each drawn where and while it says. */
 export class BeatorajaBGASurface {
   readonly container: Container = new Container();
   private background: Sprite | undefined;
   private clip?: Graphics;
+  /** The destination's own clip, over whatever its picture is cut to. */
+  private readonly destinationClip: BeatorajaClipMask | undefined;
   private readonly keyBoundSprite = new Sprite({ visible: false, label: 'bga/key-bound' });
   /** The camera's picture, made the first time a camera shows. */
   private cameraSprite: Sprite | undefined;
@@ -93,13 +105,23 @@ export class BeatorajaBGASurface {
   private readonly group: BeatorajaDestinationGroup | undefined;
   private readonly canvasHeight: number;
   private readonly overflow: BGAOverflow | undefined;
+  private readonly stretch: number;
 
-  constructor(group: BeatorajaDestinationGroup | undefined, canvasHeight: number, overflow: BGAOverflow | undefined) {
+  /** `defaultStretch` is for a destination without a `stretch`; an overflowing BGA always takes the whole of one. */
+  constructor(
+    group: BeatorajaDestinationGroup | undefined,
+    canvasHeight: number,
+    overflow: BGAOverflow | undefined,
+    defaultStretch: number,
+  ) {
     this.group = group;
     this.canvasHeight = canvasHeight;
     this.overflow = overflow;
+    this.stretch =
+      group?.hasStretch === true ? group.stretch : overflow === undefined ? defaultStretch : BEATORAJA_STRETCH.STRETCH;
     // Mounted with no texture: `draw` puts the active BGA texture in per frame, so a chart with no BGA stays clean.
     this.pairAt(0);
+    if (group !== undefined && hasBeatorajaClip(group)) this.destinationClip = new BeatorajaClipMask(this.container);
   }
 
   /** Draws `picture`, or the camera in its place, where the destination stands this frame. */
@@ -107,6 +129,7 @@ export class BeatorajaBGASurface {
     this.hide();
     if (this.group === undefined) return;
     const props = destinationToSpriteProps(this.group, context, this.canvasHeight);
+    this.destinationClip?.set(props.clip);
     if ('stacks' in picture) this.drawPicture(props, picture);
     else this.drawCamera(props, picture);
   }
@@ -128,7 +151,7 @@ export class BeatorajaBGASurface {
   }
 
   private drawPicture(props: BGADestinationProps, picture: BGASurfacePicture): void {
-    const stretch = this.group?.stretch ?? BEATORAJA_STRETCH.STRETCH;
+    const { stretch } = this;
     if (picture.clipped || TRIMMED_STRETCHES.has(stretch)) this.placeClip(props);
     if (props.visible && !this.coversItself(picture, stretch)) this.drawBackground(props);
     picture.stacks.forEach((images, index) => {
@@ -147,8 +170,8 @@ export class BeatorajaBGASurface {
 
   /**
    * Whether the picture stands without the black behind it: beatoraja fills the destination black only while no base
-   * image shows, and leaves the bands beside a fitted one to the skin (`BGAProcessor.drawBGA`). Only a stretch the
-   * skin set asks for it here: a NONSTOP seam fades from black, and a chart's BGAMODE leaves black around its image.
+   * image shows, and leaves the bands beside a fitted one to the skin (`BGAProcessor.drawBGA`). A NONSTOP seam
+   * fades from black, and a chart's BGAMODE leaves black around its image.
    */
   private coversItself(picture: BGASurfacePicture, stretch: number): boolean {
     if (stretch === BEATORAJA_STRETCH.STRETCH || picture.clipped || picture.stacks.length !== 1) return false;

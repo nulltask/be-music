@@ -9,7 +9,7 @@ import {
 } from '@be-music/skin-beatoraja';
 import type { SelectRecords } from '../types.ts';
 import { Container, EventBoundary, FederatedPointerEvent, Matrix, Sprite, Text, Texture } from 'pixi.js';
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { BrowserChartCollection } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { SILENT_AUDIO } from '../../runtime/audio-analysis.ts';
@@ -25,7 +25,20 @@ import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
 import type { SelectFrame } from '../types.ts';
 import { BeatorajaSelectView, type BeatorajaSelectViewOptions } from './select-view.ts';
 
-const HOST = { app: { screen: { width: 1280, height: 720 } } } as unknown as PixiSceneHost;
+let canvas = new EventTarget();
+beforeEach(() => {
+  canvas = new EventTarget();
+});
+const HOST = {
+  app: {
+    get canvas() {
+      return canvas;
+    },
+    screen: { width: 1280, height: 720 },
+  },
+} as unknown as PixiSceneHost;
+const MOUSE = { button: 0, pointerType: 'mouse' };
+const FINGER = { button: 0, pointerType: 'touch' };
 
 function beatorajaSelectKit(skinConfig?: BeatorajaSkinConfig): BeatorajaKit {
   const skin: BeatorajaSkin = { type: 5, w: 1280, h: 720, image: [], destination: [] };
@@ -58,9 +71,9 @@ function createAudio(): SelectAudio {
 type ViewInternals = {
   scrollPosition: number;
   handleButtonAction(act: number, back: boolean): void;
-  handleRowPointerTap(rowOffset: number): void;
+  handleRowPointerTap(rowOffset: number, pointer: { button: number; pointerType: string }): void;
   rows: { centreRowIndex: number };
-  skinState: { resolveSelectionRefValue(ref: number): number };
+  skinState: { resolveSelectionRefValue(ref: number): number; resolveSelectionText(ref: number): string | undefined };
   chartImages: { resolveChartImageForFocus(id: number): Texture | undefined };
 };
 
@@ -151,7 +164,8 @@ describe('BeatorajaSelectView', () => {
   it('steps the browse position’s key filter and sort on MODE and SORT, Shift stepping back', () => {
     const { draw, press } = setup(makeCollection([makeChart('a', 'pack')]));
     draw();
-    expect(press(BEATORAJA_BUTTON.MODE).browse.list.keysFilter).toBe('KEYS_5');
+    // beatoraja's `ModeFilter` steps to 7 KEYS first, whatever the order of the images.
+    expect(press(BEATORAJA_BUTTON.MODE).browse.list.keysFilter).toBe('KEYS_7');
     expect(press(BEATORAJA_BUTTON.MODE, true).browse.list.keysFilter).toBe('ALL');
     expect(press(BEATORAJA_BUTTON.MODE, true).browse.list.keysFilter).toBe('KEYS_48');
     expect(press(BEATORAJA_BUTTON.SORT).browse.list.sort).toBe('TITLE');
@@ -166,7 +180,7 @@ describe('BeatorajaSelectView', () => {
     internals.handleButtonAction(BEATORAJA_BUTTON.SORT, false);
     internals.handleButtonAction(BEATORAJA_BUTTON.MODE, false);
     internals.handleButtonAction(BEATORAJA_BUTTON.MODE, false);
-    expect(draw().browse.list).toMatchObject({ sort: 'ARTIST', keysFilter: 'KEYS_7' });
+    expect(draw().browse.list).toMatchObject({ sort: 'ARTIST', keysFilter: 'KEYS_14' });
   });
 
   it("draws the focused chart's record: its numbers, its rank and its rates", () => {
@@ -235,17 +249,89 @@ describe('BeatorajaSelectView', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ kind: 'course' }), { autoPlay: true });
   });
 
-  it('moves the cursor onto a clicked bar by the rows between, and takes it when it is the focused one', () => {
+  it('moves the cursor onto a bar tapped by the rows between, and takes it when it is the focused one', () => {
     const { draw, internals } = setup(makeCollection([makeChart('a', 'one'), makeChart('b', 'two')]));
     draw();
-    internals.handleRowPointerTap(internals.rows.centreRowIndex + 1);
+    internals.handleRowPointerTap(internals.rows.centreRowIndex + 1, FINGER);
     let frame = draw();
     expect(focused(frame)).toBe('two');
-    // Let the list glide onto the bar, then click it.
+    // Let the list glide onto the bar, then tap it.
     frame = draw(1000);
-    internals.handleRowPointerTap(internals.rows.centreRowIndex);
+    internals.handleRowPointerTap(internals.rows.centreRowIndex, FINGER);
     frame = draw();
     expect(frame.browse.path.map((folder) => folder.label)).toEqual(['two']);
+  });
+
+  it('opens a bar at the first click of a mouse and closes the folder with its right button', () => {
+    const { draw, internals } = setup(makeCollection([makeChart('a', 'one'), makeChart('b', 'two')]));
+    draw();
+    internals.handleRowPointerTap(internals.rows.centreRowIndex + 1, MOUSE);
+    expect(draw().browse.path.map((folder) => folder.label)).toEqual(['two']);
+    internals.handleRowPointerTap(internals.rows.centreRowIndex, { button: 2, pointerType: 'mouse' });
+    const frame = draw();
+    expect([frame.browse.path, focused(frame)]).toEqual([[], 'two']);
+  });
+
+  it('moves the cursor a bar a notch of the wheel, and leaves the list alone while a panel is open', () => {
+    const { draw, internals, session } = setup(makeCollection([makeChart('a', 'one'), makeChart('b', 'two')]));
+    draw();
+    const wheel = () =>
+      canvas.dispatchEvent(
+        Object.assign(new Event('wheel', { cancelable: true }), { deltaMode: 0, deltaY: 120, wheelDeltaY: -120 }),
+      );
+    // Taken from the page, which would scroll.
+    expect(wheel()).toBe(false);
+    expect(draw().cursor).toBe(1);
+    session.dispatch({ type: 'panel', panel: 1 });
+    draw();
+    wheel();
+    internals.handleRowPointerTap(internals.rows.centreRowIndex, MOUSE);
+    const frame = draw();
+    expect([frame.cursor, frame.browse.path]).toEqual([1, []]);
+  });
+
+  it('scrolls the list to where its slider is dragged, and asks for a volume', () => {
+    const library = makeCollection(['one', 'two', 'three', 'four'].map((pack) => makeChart(pack, pack)));
+    const { draw, view } = setup(library);
+    draw();
+    const { stage } = view as unknown as { stage: { view: { lua: { options: BeatorajaPlaySkinViewOptions } } } };
+    const { onSetRate } = stage.view.lua.options;
+    onSetRate?.(1, 0.5);
+    expect(draw().cursor).toBe(2);
+    onSetRate?.(1, 1);
+    expect(draw().cursor).toBe(2);
+    const emit = vi.fn();
+    view.attach(HOST, emit);
+    onSetRate?.(17, 0.3);
+    expect(emit.mock.calls).toEqual([[{ type: 'set-volume', channel: 'master', value: 0.3 }]]);
+  });
+
+  it("lights the comparison with a chart's rival and names them", () => {
+    const records: SelectRecords = {
+      chart: () => undefined,
+      course: () => undefined,
+      hostFacts: (chart) => ({
+        ranking: {
+          state: 'loaded',
+          ...(chart?.id === 'a' ? { rival: { name: 'RIVAL', exScore: 10, lamp: 'HARD' } } : {}),
+        },
+      }),
+    };
+    const { draw, context, session, internals } = setup(
+      makeCollection([makeChart('a', 'pack'), makeChart('b', 'pack')]),
+      {
+        records,
+      },
+    );
+    session.dispatch({ type: 'activate' });
+    draw();
+    expect([624, 625].map((op) => context().activeOps.has(op))).toEqual([false, true]);
+    expect(internals.skinState.resolveSelectionText(1)).toBe('RIVAL');
+    expect(internals.skinState.resolveSelectionRefValue(371)).toBe(6);
+    session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
+    draw();
+    expect([624, 625].map((op) => context().activeOps.has(op))).toEqual([true, false]);
+    expect(internals.skinState.resolveSelectionText(1)).toBe('');
   });
 
   it("takes the skin's own cursor slot for the bar under the cursor", () => {
@@ -256,13 +342,14 @@ describe('BeatorajaSelectView', () => {
     const { draw, internals } = setup(library, { kit: { ...kit, kit: { ...kit.kit, skin } } });
     draw();
     expect(internals.rows.centreRowIndex).toBe(2);
-    internals.handleRowPointerTap(3);
+    internals.handleRowPointerTap(3, FINGER);
     expect(draw().cursor).toBe(1);
   });
 
   it('tells the skin where the pointer is on its canvas, off it until the pointer moves', () => {
     const { view, draw, context } = setup(makeCollection([makeChart('a', 'pack')]));
-    view.attach({ app: { screen: { width: 640, height: 360 } } } as unknown as PixiSceneHost, () => undefined);
+    const small = { app: { canvas: new EventTarget(), screen: { width: 640, height: 360 } } };
+    view.attach(small as unknown as PixiSceneHost, () => undefined);
     draw();
     expect(context().mousePosition).toEqual({ x: -1, y: -1 });
 

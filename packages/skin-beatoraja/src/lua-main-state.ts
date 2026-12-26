@@ -14,6 +14,7 @@ import {
   pushJSValueAsLua,
   pushLuaNumber,
 } from './lua-values.ts';
+import { defineLuaInput } from './lua-input.ts';
 import { MAIN_STATE_LUA_SOURCE } from './lua-util-modules.ts';
 import { beatorajaPropertyId, isBeatorajaNumberId } from './property-names.ts';
 
@@ -150,14 +151,10 @@ export function pushBeatorajaMainState(
   defineCommand('set_volume_key', (state) => context().setVolumeKey?.(lua_tonumber(state, 1)));
   defineCommand('set_volume_bg', (state) => context().setVolumeBg?.(lua_tonumber(state, 1)));
 
-  // Input. Be-Music hands a skin the START and SELECT buttons; the keyboard and the pointer read as untouched.
+  // Input.
   defineBoolean('start_pressed', () => context().startPressed?.());
   defineBoolean('select_pressed', () => context().selectPressed?.());
-  for (const key of ['key_pressed', 'key_just_pressed', 'input_pressed', 'mouse_pressed', 'mouse_just_pressed']) {
-    defineBoolean(key, () => false);
-  }
-  defineNumber('mouse_x', () => 0);
-  defineNumber('mouse_y', () => 0);
+  defineLuaInput(L, runtime);
   defineNumber('screen_width', () => context().screenSize?.().width);
   defineNumber('screen_height', () => context().screenSize?.().height);
 

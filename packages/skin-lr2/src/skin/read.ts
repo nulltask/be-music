@@ -1,7 +1,7 @@
 import { dirname } from '@be-music/shared-utils/core';
 import { asLoadedBytes } from '../file-lookup.ts';
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
-import { listLR2PatternFiles, normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
+import { listLR2PatternFiles, listLR2PatternFolder, normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
 import { decodeText, parseRows } from '../csv.ts';
 import {
   appendDestinationKeyframe,
@@ -16,6 +16,7 @@ import {
   toNumber,
 } from './fields.ts';
 import { readBeatorajaChartCommand } from './beatoraja-charts.ts';
+import { readBeatorajaCommand } from './beatoraja-commands.ts';
 import { parseBeatorajaDigitColumns, parseBeatorajaGauge } from './beatoraja-dialect.ts';
 import { indexedSlot } from './parse-context.ts';
 import type {
@@ -99,6 +100,10 @@ const BEATORAJA_COMMANDS: ReadonlySet<string> = new Set([
   '#SRC_BAR_GRAPH',
   '#DST_NOTE2',
   '#DST_NOTE_EXPANSION_RATE',
+  '#DST_PM_CHARA_1P',
+  '#DST_PM_CHARA_2P',
+  '#DST_PM_CHARA_ANIMATION',
+  '#SRC_PM_CHARA_IMAGE',
   '#JUDGETIMER',
   '#FINISHMARGIN',
 ]);
@@ -187,6 +192,11 @@ export function readLR2Path(
       continue;
     }
     // Each reader handles its own commands and reports whether it did; any other command is ignored.
+    if (context.dialect === 'beatoraja') {
+      const expandPath = (rawPath: string): string => expandCustomFile(context, sourceFiles, dirname(path), rawPath);
+      if (readBeatorajaCommand(context, command, row, expandPath)) continue;
+      if (readBeatorajaChartCommand(context, command, row)) continue;
+    }
     if (readHeaderCommand(sourceFiles, path, context, files, command, row)) continue;
     if (readImageCommand(context, command, row)) continue;
     if (readWidgetCommand(context, command, row)) continue;
@@ -206,6 +216,14 @@ function readHeaderCommand(
 ): boolean {
   if (command === '#INFORMATION') {
     context.name = row[2] || context.name;
+    // OpenLR2 takes the screen's size from the 6th and 7th columns when both are given, at least 640 × 480.
+    const width = Math.trunc(toNumber(row[6], 0));
+    const height = Math.trunc(toNumber(row[7], 0));
+    if (width !== 0 && height !== 0) {
+      context.width = Math.max(width, 640);
+      context.height = Math.max(height, 480);
+      context.explicitResolution = true;
+    }
   } else if (command === '#RESOLUTION') {
     // beatoraja's LR2 dialect uses 0=SD, 1=HD, 2=FHD, 3=UHD. Also retain the explicit width,height form.
     const indexedSizes = [
@@ -229,6 +247,8 @@ function readHeaderCommand(
     context.imagePaths.push(
       command === '#IMAGE' ? expandCustomFile(context, sourceFiles, dirname(path), row[1] ?? '') : 'CONTINUE',
     );
+  } else if (command === '#HELPFILE') {
+    if (context.helpFiles.length < 10) context.helpFiles.push(row[1] ?? '');
   } else if (command === '#LR2FONT') {
     // `#LR2FONT,relativePath[,1=force-bitmap]` is the **bitmap
     // font** registry. It's indexed independently from the
@@ -483,6 +503,7 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
       muki: parseSliderMuki(row[11]),
       range: Math.max(0, Math.trunc(toNumber(row[12], 0))),
       type: Math.max(0, Math.trunc(toNumber(row[13], 0))),
+      disabled: Math.trunc(toNumber(row[14], 0)) !== 0,
     });
     context.sliderDstGroups.push([]);
   } else if (command === '#DST_SLIDER') {
@@ -554,7 +575,11 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
     if (lane >= 0 && context.laneRects[lane] === undefined) {
       const group: LR2DestinationRect[] = [];
       appendDestinationKeyframe(group, row, context);
-      context.laneRects[lane] = group[0]!;
+      const rect = group[0]!;
+      // beatoraja reads the offsets of the notes from the first lane it places.
+      const placed = context.laneRects.find((other) => other !== undefined);
+      if (placed?.offsets !== undefined) rect.offsets = placed.offsets;
+      context.laneRects[lane] = rect;
       context.noteDeclarationOrder ??= context.destinationOrders.get(group);
     }
   } else if (command === '#DST_POTION') {
@@ -594,6 +619,22 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
     setSlotSource(context.barRivalLamps, row, BAR_PART_COUNT, parseSource(row));
   } else if (command === '#DST_BAR_RIVAL_LAMP') {
     addSlotDestination(context, context.barRivalLamps, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_LABEL') {
+    // #SRC_BAR_LABEL,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=LN / 1=#RANDOM / 2=mines / 3=CN / 4=HCN
+    setSlotSource(context.barLabels, row, BAR_PART_COUNT, parseSource(row));
+  } else if (command === '#DST_BAR_LABEL') {
+    addSlotDestination(context, context.barLabels, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_TROPHY') {
+    // #SRC_BAR_TROPHY,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=bronze / 1=silver / 2=gold
+    setSlotSource(context.barTrophies, row, BAR_PART_COUNT, parseSource(row));
+  } else if (command === '#DST_BAR_TROPHY') {
+    addSlotDestination(context, context.barTrophies, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_GRAPH') {
+    // #SRC_BAR_GRAPH,type,gr,x,y,w,h,divx,divy,cycle,timer type 0=clear lamps, anything else=ranks
+    const distribution = Math.trunc(toNumber(row[1], 0)) === 0 ? 'lamp' : 'rank';
+    context.barGraph.source = { source: parseSource(row), distribution };
+  } else if (command === '#DST_BAR_GRAPH') {
+    appendDestinationKeyframe(context.barGraph.destinations, row, context);
   } else if (command === '#SRC_BAR_BODY') {
     // #SRC_BAR_BODY,kind,gr,x,y,w,h,divx,divy,cycle,timer
     const kind = parseBarBodyKind(row[1]);
@@ -626,7 +667,8 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
       to: Math.max(0, Math.trunc(toNumber(row[2], 0))),
     };
   } else if (command === '#SRC_BAR_TITLE') {
-    // #SRC_BAR_TITLE,index,font,(NULL),align index 0 = a title / 1 = the title of a newly added chart
+    // #SRC_BAR_TITLE,index,font,(NULL),align index 0 = a title / 1 = the title of a newly added chart /
+    // 2-10 = beatoraja's kinds of bar
     setSlotSource(context.barTitles, row, BAR_PART_COUNT, {
       font: Math.max(0, Math.trunc(toNumber(row[2], 0))),
       alignment: parseTextAlignment(row[4]),
@@ -654,6 +696,10 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
   return true;
 }
 
+/**
+ * `#CUSTOMOPTION,name,op,label,...`: choice `n` holds op `op + n`. The player's pick holds, or the first choice when
+ * nothing is picked or the pick is not among them (LR2 checks the saved op the same way).
+ */
 function registerCustomOption(context: ParseContext, row: string[]): void {
   const name = (row[1] ?? '').trim();
   const defaultOp = toNumber(row[2], 0);
@@ -661,9 +707,14 @@ function registerCustomOption(context: ParseContext, row: string[]): void {
   if (!name || defaultOp <= 0 || labels.length === 0) {
     return;
   }
-  context.customOptions.push({ name, defaultOp, numChoices: labels.length });
-  context.trueOps.add(defaultOp);
+  const picked = context.config.options?.[name];
+  const op = picked !== undefined && picked >= defaultOp && picked < defaultOp + labels.length ? picked : defaultOp;
+  context.customOptions.push({ name, defaultOp, numChoices: labels.length, labels, op });
+  context.trueOps.add(op);
 }
+
+/** What a `#CUSTOMFILE` holds, as the player's pick or as the skin's default, for another file at each screen start. */
+export const LR2_RANDOM_FILE = 'RANDOM';
 
 /** `#CUSTOMFILE,name,pattern,default` and `#CUSTOMFOLDER`, which stands for a folder inside a longer path. */
 function registerCustomFile(
@@ -673,27 +724,45 @@ function registerCustomFile(
   row: string[],
 ): void {
   const name = (row[1] ?? '').trim();
-  const pattern = normalizeLR2Path((row[2] ?? '').trim());
+  const declared = normalizeLR2Path((row[2] ?? '').trim());
+  const pattern = dropPatternTag(declared);
   const value = (row[3] ?? '').trim();
   if (!name || !pattern || !value) {
     return;
   }
-  // A pattern that ends with its `*` names folders, which the steps below find.
-  const choices = pattern.endsWith('*') ? [] : listLR2PatternFiles(sourceFiles, pattern);
-  // A default that is not among the choices (a renamed file, or RANDOM) shows nothing in LR2 until the player picks one.
-  // Be-Music has no such setting, so it takes the first.
-  const choice = choices.find((file) => file.value.toLowerCase() === value.toLowerCase()) ?? choices[0];
+  const files = pattern.endsWith('*')
+    ? listLR2PatternFolder(sourceFiles, pattern)
+    : listLR2PatternFiles(sourceFiles, pattern);
+  const named = (wanted: string | undefined) => (wanted === undefined ? undefined : findCustomFile(files, wanted));
+  // LR2 lists no choice of a `#CUSTOMFOLDER` for the player.
+  const choices = row[0]?.trim().toUpperCase() === '#CUSTOMFOLDER' ? [] : files.map((file) => file.value);
+  const picked = choices.length > 0 ? context.config.files?.[name] : undefined;
+  // A pick that is gone falls back to the skin's default, as in LR2.
+  const wanted = picked === LR2_RANDOM_FILE || named(picked) !== undefined ? picked! : value;
+  const random = choices.length > 0 && wanted.toUpperCase() === LR2_RANDOM_FILE && named(wanted) === undefined;
+  // A default that is not among the choices (a renamed file) shows nothing in LR2 until the player picks one. Be-Music
+  // takes the first.
+  const choice = random ? files[context.pickRandomFile(name, choices)] : (named(wanted) ?? files[0]);
   if (choice !== undefined) {
-    context.customFiles.push({ name, path: choice.path });
-    context.customFileEntries.push({ pattern: pattern.toLowerCase(), ...choice });
+    context.customFiles.push({ name, path: choice.path, choices, value: choice.value, random });
+    context.customFileEntries.push({ pattern: declared.toLowerCase(), ...choice });
     return;
   }
   const expanded = pattern.replaceAll('*', value);
   const path = resolveLR2IncludePath(sourceFiles, baseDirectory, expanded) ?? resolveFolder(sourceFiles, expanded);
   if (path !== undefined) {
-    context.customFiles.push({ name, path });
-    context.customFileEntries.push({ pattern: pattern.toLowerCase(), value, path });
+    context.customFiles.push({ name, path, choices, value, random: false });
+    context.customFileEntries.push({ pattern: declared.toLowerCase(), value, path });
   }
+}
+
+/** The file or folder `wanted` names, with or without its extension: LR2 names a file up to its first `.`. */
+function findCustomFile<T extends { readonly value: string }>(files: readonly T[], wanted: string): T | undefined {
+  const lower = wanted.toLowerCase();
+  return (
+    files.find((file) => file.value.toLowerCase() === lower) ??
+    files.find((file) => file.value.toLowerCase().replace(/\.[^.]*$/u, '') === lower)
+  );
 }
 
 /** The folder in the dropped tree that a path written from LR2's own folder names, or `undefined` when it has no file. */
@@ -732,8 +801,16 @@ function expandCustomFile(
   if (lower === entry.pattern) {
     return entry.path;
   }
-  const expanded = normalized.replaceAll('*', entry.value);
+  const expanded = dropPatternTag(normalized).replaceAll('*', entry.value);
   return resolveLR2IncludePath(sourceFiles, baseDirectory, expanded) ?? expanded;
+}
+
+/**
+ * A `#CUSTOMFILE` pattern without the `|...|` after its `*`. The text between the bars only tells two patterns over one
+ * folder apart (`chara/*|1P|`, `chara/*|2P|`); no Windows file name has a bar, so LR2 finds nothing by such a pattern.
+ */
+function dropPatternTag(path: string): string {
+  return path.replace(/\|.*\|/u, '');
 }
 
 /** How many indices LR2 accepts for the parts of a song-select bar; beatoraja reads one more lamp. */
