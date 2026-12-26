@@ -7,6 +7,7 @@
 import { TIMER_RESULTGRAPH_BEGIN, TIMER_RESULTGRAPH_END, TIMER_RESULT_UPDATESCORE } from '@be-music/skin-beatoraja';
 import {
   BEATORAJA_TEXT,
+  normalizeBeatorajaSkinCustomOffsets,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_READY,
@@ -14,6 +15,7 @@ import {
   TIMER_STARTINPUT,
   type BeatorajaLuaInput,
   type BeatorajaSkin,
+  type BeatorajaSkinConfig,
   type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
 import {
@@ -57,6 +59,28 @@ interface BeatorajaStageView {
 }
 
 const SONG_TEXTS = new WeakMap<LibraryChart, { chart: LibraryChart['chart']; text: BeatorajaChartTextInput }>();
+
+/**
+ * What the player set the skin's custom offsets to (`BeatorajaSkinConfig.customOffset`), by the ids of its `offset[]`:
+ * the axes each slot offers, so a destination that lists the id (`offsets: [50]`) moves. beatoraja applies them on every
+ * screen (`MainState.applySkinOffsets`); the offsets every play skin has count on a play.
+ */
+export function resolveSkinCustomOffsets(kit: {
+  readonly skin: { readonly type: number; readonly offset?: unknown };
+  readonly skinConfig?: Pick<BeatorajaSkinConfig, 'customOffset'>;
+}): ReadonlyMap<number, Readonly<BeatorajaSkinOffsetValue>> {
+  const picks = kit.skinConfig?.customOffset;
+  const offsets = new Map<number, BeatorajaSkinOffsetValue>();
+  if (picks === undefined) return offsets;
+  for (const slot of normalizeBeatorajaSkinCustomOffsets(kit.skin.offset, kit.skin.type) ?? []) {
+    const axes = picks[slot.name];
+    if (axes === undefined) continue;
+    const value: BeatorajaSkinOffsetValue = { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 };
+    for (const axis of ['x', 'y', 'w', 'h', 'r', 'a'] as const) if (slot[axis]) value[axis] = axes[axis] ?? 0;
+    offsets.set(slot.id, value);
+  }
+  return offsets;
+}
 
 /** What a beatoraja skin's song texts read of a library chart (read once for each parsed chart its entry takes). */
 export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): BeatorajaChartTextInput | undefined {

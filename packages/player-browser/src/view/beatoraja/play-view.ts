@@ -38,7 +38,6 @@ import {
   buildBaseOpSet,
   compilePomyuChara,
   normalizeBeatorajaNote,
-  normalizeBeatorajaSkinCustomOffsets,
   normalizeBeatorajaSliders,
   OFFSET_ALL,
   type BeatorajaSkin,
@@ -92,7 +91,7 @@ import {
   type BeatorajaPreparedScroll,
 } from './play/scroll-placement.ts';
 import { countJudgePlates, readJudgeComboMetrics } from './play/skin-metrics.ts';
-import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs } from './scene-frame.ts';
+import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs, resolveSkinCustomOffsets } from './scene-frame.ts';
 
 const log = logger('beatoraja-gameplay');
 
@@ -483,7 +482,7 @@ export class BeatorajaPlayView implements PlayView {
       judgeComboMetrics: readJudgeComboMetrics(skin),
       ...(this.options.skinSounds !== undefined ? { skinSounds: this.options.skinSounds } : {}),
     });
-    applyCustomOffsets(bridge, skin, skinConfig?.customOffset);
+    for (const [id, value] of resolveSkinCustomOffsets({ skin, skinConfig })) bridge.setOffset(id, value);
     return bridge;
   }
 
@@ -754,7 +753,7 @@ export class BeatorajaPlayView implements PlayView {
     const bridge = this.bridge;
     if (bridge === undefined) return;
     bridge.setBaseOps(resolveSkinConfigOps(kit.kit.skinConfig, this.options.course));
-    applyCustomOffsets(bridge, kit.kit.skin, kit.kit.skinConfig?.customOffset);
+    for (const [id, value] of resolveSkinCustomOffsets(kit.kit)) bridge.setOffset(id, value);
     this.buildStage();
     log.info('beatoraja play skin replaced', {
       canvas: { w: this.stage?.width, h: this.stage?.height },
@@ -885,31 +884,6 @@ export class BeatorajaPlayView implements PlayView {
     else if (elapsed < INDICATOR_HOLD_MS + INDICATOR_FADE_MS) {
       indicator.alpha = 1 - (elapsed - INDICATOR_HOLD_MS) / INDICATOR_FADE_MS;
     } else indicator.visible = false;
-  }
-}
-
-/**
- * Hands the bridge the player's custom offsets (`BeatorajaSkinConfig.customOffset`) by the skin's offset ids
- * (`header.offset[]`): the axes each slot exposes, so a destination that lists the id (`offsets: [50]`) moves. The
- * offsets every play skin has count too.
- */
-export function applyCustomOffsets(
-  bridge: Pick<BeatorajaPlayBridge, 'setOffset'>,
-  skin: { readonly type: number; readonly offset?: unknown },
-  picks: BeatorajaSkinConfig['customOffset'],
-): void {
-  if (picks === undefined) return;
-  for (const slot of normalizeBeatorajaSkinCustomOffsets(skin.offset, skin.type) ?? []) {
-    const axes = picks[slot.name];
-    if (axes === undefined) continue;
-    const next: Partial<{ x: number; y: number; w: number; h: number; r: number; a: number }> = {};
-    if (slot.x && axes.x !== undefined) next.x = axes.x;
-    if (slot.y && axes.y !== undefined) next.y = axes.y;
-    if (slot.w && axes.w !== undefined) next.w = axes.w;
-    if (slot.h && axes.h !== undefined) next.h = axes.h;
-    if (slot.r && axes.r !== undefined) next.r = axes.r;
-    if (slot.a && axes.a !== undefined) next.a = axes.a;
-    bridge.setOffset(slot.id, next);
   }
 }
 

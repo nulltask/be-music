@@ -62,6 +62,7 @@ import {
   resolveBeatorajaFadeOutMs,
   resolveBeatorajaSceneTimers,
   resolveBeatorajaSkinTimingMs,
+  resolveSkinCustomOffsets,
 } from './scene-frame.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
 import { selectChartFacts } from './select/chart-facts.ts';
@@ -225,6 +226,8 @@ export class BeatorajaResultView implements ResultView {
   public readonly family = 'beatoraja' as const;
   public readonly timing: ResultViewTiming;
   private kit: BeatorajaKit;
+  /** The player's custom offsets of the skin. */
+  private offsets: ReturnType<typeof resolveSkinCustomOffsets>;
   private readonly options: BeatorajaResultViewOptions;
   private readonly stage: BeatorajaSkinStage;
   private readonly chartImages: BeatorajaViewChartImages;
@@ -243,6 +246,7 @@ export class BeatorajaResultView implements ResultView {
 
   public constructor(kit: BeatorajaKit, options: BeatorajaResultViewOptions = {}) {
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.options = options;
     this.chartImages = new BeatorajaViewChartImages(options.chart, options.source);
     const { skin, textures, fonts } = kit.kit;
@@ -290,6 +294,7 @@ export class BeatorajaResultView implements ResultView {
       return;
     }
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.baseOps = undefined;
     this.activeOps = undefined;
   }
@@ -347,6 +352,7 @@ export class BeatorajaResultView implements ResultView {
       nowMs: beatorajaSceneNowMs(frame.clock),
       mousePosition: this.stage.pointer,
       input: this.stage.input,
+      resolveOffset: (id) => this.offsets.get(id),
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),
