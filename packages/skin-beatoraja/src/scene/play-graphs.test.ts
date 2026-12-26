@@ -269,7 +269,7 @@ describe('lane judgments', () => {
     for (const side of [1, 2] as const) {
       expect(initialBeatorajaLaneJudgeValues('10', side)).toEqual(lanes(7));
       expect(initialBeatorajaLaneJudgeValues('14', side)).toEqual(lanes(9));
-      expect(initialBeatorajaLaneJudgeValues('24d', side)).toEqual(lanes(10));
+      expect(initialBeatorajaLaneJudgeValues('48', side)).toEqual(lanes(10));
     }
     expect(initialBeatorajaLaneJudgeValues('generic-6', 1)).toEqual(lanes(10));
   });
