@@ -207,7 +207,7 @@ export async function loadBeatorajaSceneKit(
     if (!headerLoad.ok) return { ok: false, stage: 'header', message: headerLoad.error.message };
     header = headerLoad.header;
     skinConfig = resolveBeatorajaSkinConfig(caches, entryPath, header, files);
-    if (headerLoad.format === 'json' && headerLoad.needsFilePicks !== true) load = headerLoad;
+    if (headerLoad.format === 'json' && headerLoad.needsOptions !== true) load = headerLoad;
   }
   const runtimeContext = options.runtimeContext?.(skinConfig);
   load ??= loadBeatorajaSkin({
