@@ -356,14 +356,16 @@ describe('resolveBeatorajaPlayNumber — score rates', () => {
 });
 
 describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
-  it("reads each plate's combo at its latest judgment and the latest offset, truncated", () => {
-    const numbers = input({ plateCombos: [12, 0, 7], lastJudgeDeltaMs: -12.7, maxCombo: 40 });
+  it("reads each plate's combo and offset at its latest judgment, the offset truncated", () => {
+    const numbers = input({ plateCombos: [12, 0, 7], plateDeltasMs: [-12.7, 140.9, -0.4], maxCombo: 40 });
     expect(resolveBeatorajaPlayNumber(SYNTHETIC_NUM_JUDGE_COMBO_1P, numbers)).toBe(12);
     expect(resolveBeatorajaPlayNumber(SYNTHETIC_NUM_JUDGE_COMBO_2P, numbers)).toBe(0);
     expect(resolveBeatorajaPlayNumber(SYNTHETIC_NUM_JUDGE_COMBO_3P, numbers)).toBe(7);
     // An early press (a negative offset here) reads positive, as beatoraja's judge timing does.
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_1P_OFFSET_MS, numbers)).toBe(12);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_1P_OFFSET_MS, input())).toBe(0);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_2P_OFFSET_MS, numbers)).toBe(-140);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_3P_OFFSET_MS, numbers)).toBe(0);
+    for (const id of [525, 526, 527]) expect(resolveBeatorajaPlayNumber(id, input())).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.BEST_MAXCOMBO, numbers)).toBe(40);
   });
 

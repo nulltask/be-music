@@ -139,10 +139,11 @@ export interface BeatorajaJudgeEffect {
   /** The plate's judgment op (`_1p_perfect` …), replacing the plate's previous one; none for a kind the plate lacks. */
   readonly judgeOp?: number;
   /**
-   * Present for a timed judgment: the plate's FAST / SLOW op, replacing its previous one (none on time). An untimed
-   * judgment (AUTO PLAY, a mine, a miss) leaves the previous one lit.
+   * Present for a timed judgment, a missed POOR (late) and an empty POOR (its press) included: the offset (ms, > 0
+   * late) the plate's timing number (525-527) reads, and the plate's FAST / SLOW op, replacing its previous one (none on
+   * time). An untimed judgment (AUTO PLAY, a mine) leaves the plate's previous timing.
    */
-  readonly timing?: { readonly fastSlowOp?: number };
+  readonly timing?: { readonly deltaMs: number; readonly fastSlowOp?: number };
   readonly timers: BeatorajaTimerChanges;
   /**
    * The lane's new value (refs 500-519, {@link beatorajaLaneJudgeValue}); absent when the lane keeps the one it has, or
@@ -183,6 +184,12 @@ export function beatorajaJudgeIndex(judge: string): number {
   }
 }
 
+/** The offset (ms, > 0 late) a judgment shows on a beatoraja skin: an empty POOR's is its press's. */
+function shownDeltaMs(judge: Omit<BeatorajaJudgeInput, 'combo'>): number | undefined {
+  const deltaMs = judge.emptyPoor === true ? judge.emptyPoorDeltaMs : judge.deltaMs;
+  return deltaMs !== undefined && Number.isFinite(deltaMs) ? deltaMs : undefined;
+}
+
 /** The value of a lane (refs 500-519) from the head of an LN until its tail is judged (`JudgeManager.java` L266, L438). */
 export const BEATORAJA_LANE_HOLD_VALUE = 8;
 
@@ -196,13 +203,13 @@ export function beatorajaLaneJudgeValue(judge: Omit<BeatorajaJudgeInput, 'combo'
   const index = judge.emptyPoor === true ? beatorajaJudgeIndex('MISS') : beatorajaJudgeIndex(judge.judge);
   if (index < 0 || index === beatorajaJudgeIndex('POOR')) return undefined;
   if (index === 0) return 1;
-  const deltaMs = judge.emptyPoor === true ? judge.emptyPoorDeltaMs : judge.deltaMs;
+  const deltaMs = shownDeltaMs(judge);
   return index * 2 + (deltaMs !== undefined && deltaMs < 0 ? 0 : 1);
 }
 
 /**
- * What one judgment changes on a play skin (beatoraja `JudgeManager.notifyJudge`), on the lane it was on (`placement`;
- * absent for one without a lane): the plate's judgment op and, when timed, its FAST / SLOW op; the plate's judge timer;
+ * What one judgment changes on a play skin (beatoraja `JudgeManager.updateMicro`), on the lane it was on (`placement`;
+ * absent for one without a lane): the plate's judgment op and, when timed, its timing; the plate's judge timer;
  * its combo timer while the combo keeps going; on a clean hit the lane's bomb timer and the side's gauge sparkle; and
  * once the combo reaches every note (`total`), the side's full-combo timer, once; and the lane's value.
  * `options.fullCombo`, the engine's own verdict, decides instead where it gives one: `total` is not the notes played on
@@ -226,20 +233,19 @@ export function resolveBeatorajaJudgeEffect(
   const fullCombo = options.fullCombo ?? (total > 0 && judge.combo >= total);
   const startOnce = fullCombo ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
   const judgeOp = judgeOpForKind(plate, judge.judge);
-  const deltaMs = judge.deltaMs;
+  const deltaMs = shownDeltaMs(judge);
   const laneJudge = placement?.lane !== undefined ? beatorajaLaneJudgeValue(judge) : undefined;
   return {
     ...(judgeOp !== undefined ? { judgeOp } : {}),
-    ...(typeof deltaMs === 'number' && Number.isFinite(deltaMs)
-      ? { timing: withFastSlow(beatorajaFastSlowOp(plate, deltaMs)) }
-      : {}),
+    ...(deltaMs !== undefined ? { timing: judgeTiming(plate, deltaMs) } : {}),
     timers: { start, startOnce, stop: [] },
     ...(laneJudge !== undefined ? { laneJudge } : {}),
   };
 }
 
-function withFastSlow(fastSlowOp: number | undefined): { readonly fastSlowOp?: number } {
-  return fastSlowOp !== undefined ? { fastSlowOp } : {};
+function judgeTiming(plate: BeatorajaSide, deltaMs: number): NonNullable<BeatorajaJudgeEffect['timing']> {
+  const fastSlowOp = beatorajaFastSlowOp(plate, deltaMs);
+  return fastSlowOp !== undefined ? { deltaMs, fastSlowOp } : { deltaMs };
 }
 
 /** What a play skin's frame timers read of two engine frames in a row. */
