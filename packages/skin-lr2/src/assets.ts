@@ -176,6 +176,31 @@ export function resolveLR2IncludePath(
   return bucket[0]?.originalKey;
 }
 
+/**
+ * The files a `#CUSTOMFILE` pattern offers, in name order as LR2 lists them, each with the part its `*` stands for. They
+ * lie in the pattern's own folder, wherever in the dropped tree that is, and LR2 leaves the `.txt` files out.
+ */
+export function listLR2PatternFiles(
+  files: ReadonlyMap<string, unknown>,
+  pattern: string,
+): { readonly path: string; readonly value: string }[] {
+  const normalized = normalizeLR2Path(pattern);
+  for (let suffix = normalized; suffix.includes('/'); suffix = suffix.slice(suffix.indexOf('/') + 1)) {
+    const escaped = suffix
+      .replace(/[.+?^${}()|[\]\\]/gu, '\\$&')
+      .replace('*', '([^/]*)')
+      .replaceAll('*', '[^/]*');
+    const expression = new RegExp(`(?:^|/)${escaped}$`, 'iu');
+    const matches: { path: string; value: string }[] = [];
+    for (const path of files.keys()) {
+      const match = expression.exec(path);
+      if (match && !path.toLowerCase().endsWith('.txt')) matches.push({ path, value: match[1] ?? '' });
+    }
+    if (matches.length > 0) return matches.sort((a, b) => (a.path.toLowerCase() < b.path.toLowerCase() ? -1 : 1));
+  }
+  return [];
+}
+
 export function resolveLR2AssetBytes(skin: LR2Skin, rawPath: string): Uint8Array | undefined {
   const normalized = normalizeLR2Path(rawPath);
   const candidates = [normalized, basename(normalized)];
@@ -238,7 +263,8 @@ export function resolveLR2AssetBytes(skin: LR2Skin, rawPath: string): Uint8Array
 }
 
 export function normalizeLR2Path(path: string): string {
-  return normalizePath(path.replace(/^\.\\?/u, ''));
+  // A spreadsheet that saved a skin may leave quotes behind, and no Windows file name has one.
+  return normalizePath(path.replaceAll('"', '').replace(/^\.\\?/u, ''));
 }
 
 export function wildcardToRegExp(pattern: string): RegExp {

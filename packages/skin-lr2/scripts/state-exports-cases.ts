@@ -184,6 +184,11 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       state.bargraph(2);
     },
   });
+  define('skin-lr2.state.showsLR2RankingCounts', {
+    run: () => {
+      lr2StateAPI.showsLR2RankingCounts({ numbers: [] });
+    },
+  });
   define('skin-lr2.state.resolveLR2ResultTimers', {
     run: () => {
       lr2StateAPI.resolveLR2ResultTimers({
@@ -224,6 +229,12 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
     run: () => {
       lr2StateAPI.stepLR2JudgeTiming(98, 1);
       lr2StateAPI.stepLR2JudgeTiming(-99, -1);
+    },
+  });
+  define('skin-lr2.state.isLR2RedGauge', {
+    run: () => {
+      lr2StateAPI.isLR2RedGauge('GROOVE');
+      lr2StateAPI.isLR2RedGauge('beatoraja:HARD');
     },
   });
   define('skin-lr2.state.stepLR2LaneOption', {
