@@ -93,4 +93,4 @@ Choose the `plugout` ruleset for plugout judgment and gauge behavior. [Ruleset d
 
 Extended cues retain layers 203 and 204, crops, transforms and animation keyframes in `lrx.bga`. The browser compositor uses a 1280 × 720 canvas. Other hosts use the common BGA planes. Channels 205–298 are skipped with a warning.
 
-The parser maps LRX onto the shared event model with `sourceFormat: 'lrx'`. Be-Music JSON retains format-specific header values, note properties and extended BGA cues. Exporting to BMS or bmson can lose LRX-only properties such as chain playback and per-note audio. [JSON representation](./json-spec.md)
+The parser maps LRX onto the shared event model with `sourceFormat: 'lrx'`. Be-Music JSON retains format-specific header values, note properties and extended BGA cues. Exporting to BMS or bmson keeps charge notes as long notes of `#LNMODE 2` (`ln_type` 2) and can lose LRX-only properties such as chain playback and per-note audio. [JSON representation](./json-spec.md)

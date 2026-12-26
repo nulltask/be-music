@@ -1,3 +1,4 @@
+import { computeChartFingerprint } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { parseJSONDocument } from './bms-json-document.ts';
@@ -28,6 +29,19 @@ describe('parseJSONDocument', () => {
     expect(json.metadata.title).toBe('Doc');
     expect(json.resources.wav).toEqual({ '01': 'kick.wav' });
     expect(json).toEqual(parseChart(text, 'json'));
+  });
+
+  test('keeps the case of #BASE 62 ids in branches and preserved lines', () => {
+    const source = parseBMS(
+      ['#BASE 62', '#WAVaa a.wav', '#WAVAA b.wav', '#00111:aa', '#RANDOM 1', '#IF 1', '#00112:aaAA', '#ENDIF'].join(
+        '\n',
+      ),
+    );
+    const read = parseChart(JSON.stringify(source), 'json');
+    expect(read.bms.controlFlow).toEqual(source.bms.controlFlow);
+    expect(read.preservation.bms).toEqual(source.preservation.bms);
+    const options = { chartPath: 'chart.bms' };
+    expect(computeChartFingerprint(read, options)).toBe(computeChartFingerprint(source, options));
   });
 
   test('moves known BMS extension headers out of metadata.extras', () => {
