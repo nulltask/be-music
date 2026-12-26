@@ -19,6 +19,7 @@
 import {
   buildBaseOpSet,
   buildDefaultSkinConfigFiles,
+  buildDefaultSkinConfigNumbers,
   buildDefaultSkinConfigOptions,
   bundleBeatorajaSources,
   loadBeatorajaSkin,
@@ -78,8 +79,8 @@ export function releaseBeatorajaSceneKitAssets(caches: BeatorajaSceneKitCaches):
 }
 
 /**
- * The options an entry starts with: each `property[]`'s default item, each `filepath[]`'s default file, no timing offset
- * and no custom offsets. The default file is matched against the theme's files, so the author's default wins over the
+ * The options an entry starts with: each `property[]`'s default item, each `filepath[]`'s default file, each `number[]`'s
+ * default, no timing offset and no custom offsets. The default file is matched against the theme's files, so the author's default wins over the
  * first file a wildcard sorts to (ModernChic's `key` filepath would otherwise pick `#default.png` over `harf.png`).
  */
 export function defaultBeatorajaSkinConfig(
@@ -90,7 +91,13 @@ export function defaultBeatorajaSkinConfig(
   const file = buildDefaultSkinConfigFiles(header, files, entryPath);
   // `customOffset` starts empty (an options panel zero-fills each slot when it is built), so a kept config and one the
   // panel sends back have the same keys.
-  return { offset: 0, option: buildDefaultSkinConfigOptions(header), file, customOffset: {} };
+  return {
+    offset: 0,
+    option: buildDefaultSkinConfigOptions(header),
+    file,
+    customOffset: {},
+    customNumber: buildDefaultSkinConfigNumbers(header),
+  };
 }
 
 /**
