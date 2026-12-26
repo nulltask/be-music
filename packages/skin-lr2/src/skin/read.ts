@@ -206,6 +206,14 @@ function readHeaderCommand(
 ): boolean {
   if (command === '#INFORMATION') {
     context.name = row[2] || context.name;
+    // OpenLR2 takes the screen's size from the 6th and 7th columns when both are given, at least 640 × 480.
+    const width = Math.trunc(toNumber(row[6], 0));
+    const height = Math.trunc(toNumber(row[7], 0));
+    if (width !== 0 && height !== 0) {
+      context.width = Math.max(width, 640);
+      context.height = Math.max(height, 480);
+      context.explicitResolution = true;
+    }
   } else if (command === '#RESOLUTION') {
     // beatoraja's LR2 dialect uses 0=SD, 1=HD, 2=FHD, 3=UHD. Also retain the explicit width,height form.
     const indexedSizes = [
