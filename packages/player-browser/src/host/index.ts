@@ -27,6 +27,7 @@ export { createDecideScene, type DecideScene, type DecideSceneKit, type DecideSc
 export type { DecideSessionEvents } from '../session/decide/decide-session.ts';
 export { createResultScene, type ResultScene, type ResultSceneKit, type ResultSceneOptions } from './result.ts';
 export type { ResultGaugeGraph, ResultSessionEvents } from '../session/result/result-session.ts';
+export { createBeatorajaResultLoadState, type BeatorajaResultLoadInput } from '../view/beatoraja/result-view.ts';
 export {
   createPlayScene,
   type BGACamera,
@@ -62,6 +63,10 @@ export type {
   SelectSessionEvents,
   SelectStartEntry,
 } from '../session/select/select-session.ts';
+
+export type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
+export type { SceneVolumeSettings } from '../session/scene-volumes.ts';
+export type { SceneVolumeChannel, SceneVolumes } from '../view/types.ts';
 
 export { SceneController, createSelectController, type SceneStore } from './controllers.ts';
 

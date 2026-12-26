@@ -11,6 +11,7 @@ import {
 } from '@be-music/skin-beatoraja';
 import {
   applyBeatorajaStretchRect,
+  resolveBeatorajaStretch,
   BEATORAJA_STRETCH,
   blendCodeToPixi,
   createCroppedBeatorajaTexture,
@@ -189,15 +190,24 @@ describe('destinationToSpriteProps', () => {
     expect(props.visible).toBe(false);
   });
 
-  it('honors runtime Lua draw functions before op gates', () => {
+  it('takes a runtime Lua draw function on top of the op codes', () => {
     const draw = luaFunction('function() return true end');
     try {
       const g = groupOf({ op: [901], draw });
-      const props = destinationToSpriteProps(g, ctx({ activeOps: new Set(), nowMs: 0 }), TEST_CANVAS_HEIGHT);
-      expect(props.visible).toBe(true);
+      const isVisible = (activeOps: Set<number>) =>
+        destinationToSpriteProps(g, ctx({ activeOps, nowMs: 0 }), TEST_CANVAS_HEIGHT).visible;
+      expect(isVisible(new Set([901]))).toBe(true);
+      expect(isVisible(new Set())).toBe(false);
     } finally {
       draw.dispose();
     }
+  });
+
+  it('hides a destination without a width or a height, unless it is asked to keep it', () => {
+    const g = groupOf({ dst: [{ time: 0, x: 5, y: 10, w: 0, h: 20 }] });
+    expect(destinationToSpriteProps(g, ctx(), TEST_CANVAS_HEIGHT).visible).toBe(false);
+    const kept = destinationToSpriteProps(g, ctx(), TEST_CANVAS_HEIGHT, undefined, true);
+    expect(kept).toMatchObject({ visible: true, x: 5, width: 0, height: 20 });
   });
 
   it('hides when a runtime Lua draw function returns false', () => {
@@ -274,7 +284,8 @@ describe('destinationToSpriteProps', () => {
   });
 
   it('moves relative combo numbers with their parent offsets without inheriting its size, alpha or angle', () => {
-    const g = groupOf({ parentOffsets: [3], dst: [{ time: 0, x: 50, y: 100, w: 40, h: 30, a: 255 }] });
+    const parent = { id: 'word', offsets: [3], dst: [{ time: 0, x: 0, y: 0, w: 90, h: 30 }] };
+    const g = groupOf({ parent, dst: [{ time: 0, x: 50, y: 100, w: 40, h: 30, a: 255 }] });
     const props = destinationToSpriteProps(
       g,
       { ...ctx(), resolveOffset: (id) => (id === 3 ? { x: 10, y: 145, w: 20, h: 10, a: -255, r: 90 } : undefined) },
@@ -306,7 +317,7 @@ describe('destinationToSpriteProps', () => {
       ]);
       const input = {
         laneHeight: 580,
-        maxCombo: 16,
+        plateCombos: [16, 0, 0] as const,
         comboDigits: { 1: { width: 50, space: 0 }, 2: { width: 50, space: 0 } },
         cover: { side: '1P' as const, sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift, liftOn },
       };
@@ -323,7 +334,7 @@ describe('destinationToSpriteProps', () => {
           TEST_CANVAS_HEIGHT,
         ),
       );
-      const [word, combo, bomb, keys] = props;
+      const [combo, word, bomb, keys] = props;
       expect(props.every((p) => p.visible)).toBe(true);
       expect(word!.y + word!.height).toBe(570 - expectedRise);
       expect(combo!.y + combo!.height).toBe(570 - expectedRise);
@@ -339,7 +350,6 @@ describe('destinationToSpriteProps', () => {
       3,
       {
         laneHeight: 580,
-        maxCombo: 0,
         comboDigits: { 1: { width: 40, space: 0 }, 2: { width: 40, space: 0 } },
         cover: { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0.25 },
       },
@@ -439,10 +449,9 @@ describe('destinationToSpriteProps', () => {
   });
 
   it('honors `relative: true` to skip the centering shift (judgement-digit numbers)', () => {
-    // beatoraja's `JsonPlaySkinObjectLoader` calls `setRelative(true)` on per-digit numbers in
-    // the judgement-detail value — those digits are positioned at fixed slot offsets and must
-    // NOT re-center when the parent number's offset.w/h grows. With `relative=true` the rect
-    // grows from the top-left corner instead.
+    // beatoraja's `JsonPlaySkinObjectLoader` calls `setRelative(true)` on a judge's combo numbers,
+    // which take their place from the judge word and must NOT re-center when an offset.w/h grows.
+    // With `relative=true` the rect grows from its corner instead.
     const g = groupOf({
       offset: 3,
       relative: true,
@@ -461,6 +470,40 @@ describe('destinationToSpriteProps', () => {
     expect(props.width).toBe(140);
     expect(props.y).toBe(930);
     expect(props.height).toBe(70);
+  });
+
+  it('leaves the position of a `relative` destination to its parent and still takes the size', () => {
+    // `SkinObject.applyOffsets` moves only what is not relative: the judge word already carries the same offset.
+    const g = groupOf({
+      offset: 32,
+      relative: true,
+      parent: { id: 'word', offsets: [32], dst: [{ time: 0, x: 0, y: 0, w: 90, h: 30 }] },
+      dst: [{ time: 0, x: 100, y: 200, w: 30, h: 40, a: 255 }],
+    });
+    const props = destinationToSpriteProps(
+      g,
+      { ...ctx(), resolveOffset: (id) => (id === 32 ? { x: 12, y: 50, w: 4, h: 6, r: 0, a: 0 } : undefined) },
+      TEST_CANVAS_HEIGHT,
+    );
+    // The word's corner moved by (12 - 4 / 2, 50 - 6 / 2); the number adds nothing of its own.
+    expect(props).toMatchObject({ x: 110, width: 34, height: 46, y: TEST_CANVAS_HEIGHT - 247 - 46 });
+  });
+
+  it('keeps the point `offsetcenter` names in place as an offset changes the size', () => {
+    const offset = { x: 5, y: 3, w: 40, h: 20, r: 0, a: 0 };
+    const place = (fields: Record<string, unknown>) => {
+      const g = groupOf({ offset: 3, dst: [{ time: 0, x: 100, y: 200, w: 60, h: 50 }], ...fields });
+      const context = { ...ctx(), resolveOffset: () => offset };
+      const { x, y, width, height } = destinationToSpriteProps(g, context, TEST_CANVAS_HEIGHT);
+      return { left: x, bottom: TEST_CANVAS_HEIGHT - y - height, width, height };
+    };
+    // 0 grows about the middle, 1 keeps the bottom left corner, 9 the top right one.
+    expect(place({})).toEqual({ left: 85, bottom: 193, width: 100, height: 70 });
+    expect(place({ offsetcenter: 1 })).toEqual({ left: 105, bottom: 203, width: 100, height: 70 });
+    expect(place({ offsetcenter: 9 })).toEqual({ left: 65, bottom: 183, width: 100, height: 70 });
+    // A relative rect leaves the move to its parent and still keeps a point it names.
+    expect(place({ relative: true })).toMatchObject({ left: 100, bottom: 200 });
+    expect(place({ relative: true, offsetcenter: 5 })).toMatchObject({ left: 80, bottom: 190 });
   });
 
   it('combines the singular `offset` and plural `offsets[]` additively', () => {
@@ -609,9 +652,8 @@ describe('blendCodeToPixi', () => {
     expect(blendCodeToPixi(0)).toBe('normal');
     expect(blendCodeToPixi(1)).toBe('normal');
     expect(blendCodeToPixi(2)).toBe('add');
-    // Code 3 = beatoraja's GL_FUNC_SUBTRACT — Pixi's 'subtract' (advanced-blend-modes) matches
-    // exactly. Previous mapping was 'screen' (brighten-only), the opposite operation.
-    expect(blendCodeToPixi(3)).toBe('subtract');
+    // beatoraja puts GL_FUNC_ADD back before the batch draws, so its unfinished subtract code adds.
+    expect(blendCodeToPixi(3)).toBe('add');
     expect(blendCodeToPixi(4)).toBe('beatoraja-multiply');
     expect(blendCodeToPixi(9)).toBe('beatoraja-invert');
     expect(blendCodeToPixi(99)).toBe('normal'); // unknown code falls back
@@ -767,5 +809,114 @@ describe('applyBeatorajaStretchRect', () => {
       height: 100,
       trim: false,
     });
+  });
+});
+
+describe('resolveBeatorajaStretch', () => {
+  const dst = { x: 100, y: 100, width: 200, height: 100 };
+  const cell = { x: 10, y: 20, w: 100, h: 100 };
+
+  it('shows the whole cell without a TRIMMED stretch', () => {
+    expect(resolveBeatorajaStretch(dst, cell, BEATORAJA_STRETCH.FIT_OUTER)).toEqual({
+      rect: { x: 100, y: 50, width: 200, height: 200 },
+      source: cell,
+    });
+  });
+
+  it('cuts the cell to the destination around its middle', () => {
+    expect(resolveBeatorajaStretch(dst, cell, BEATORAJA_STRETCH.FIT_OUTER_TRIMMED)).toEqual({
+      rect: dst,
+      source: { x: 10, y: 45, w: 100, h: 50 },
+    });
+    expect(resolveBeatorajaStretch(dst, { ...cell, w: 400 }, BEATORAJA_STRETCH.FIT_HEIGHT_TRIMMED)).toEqual({
+      rect: dst,
+      source: { x: 110, y: 20, w: 200, h: 100 },
+    });
+  });
+
+  it('cuts only the side that reaches past the destination', () => {
+    expect(resolveBeatorajaStretch(dst, { x: 0, y: 0, w: 50, h: 300 }, BEATORAJA_STRETCH.NO_RESIZE_TRIMMED)).toEqual({
+      rect: { x: 175, y: 100, width: 50, height: 100 },
+      source: { x: 0, y: 100, w: 50, h: 100 },
+    });
+  });
+});
+
+describe('a combo number and its judge word', () => {
+  const [number] = normalizeBeatorajaDestinations(
+    expandBeatorajaJudgeDestinations(
+      normalizeBeatorajaJudges([
+        {
+          id: 'judge',
+          index: 0,
+          shift: true,
+          images: [
+            {
+              id: 'word',
+              timer: 46,
+              loop: -1,
+              dst: [{ time: 0, x: 100, y: 300, w: 180, h: 40 }, { time: 200, x: 140, y: 400 }, { time: 500 }],
+            },
+          ],
+          numbers: [
+            { id: 'count', timer: 46, loop: 300, dst: [{ time: 0, x: 200, y: 5, w: 40, h: 40 }, { time: 300 }] },
+          ],
+        },
+      ]),
+    ),
+  );
+  const at = (nowMs: number) =>
+    destinationToSpriteProps(number!, ctx({ nowMs, activeOps: new Set([241]) }), TEST_CANVAS_HEIGHT);
+
+  it('keeps beside a word that moves, wherever the word is this frame', () => {
+    expect(at(0)).toMatchObject({ visible: true, x: 300, y: TEST_CANVAS_HEIGHT - 305 - 40 });
+    expect(at(100)).toMatchObject({ x: 320, y: TEST_CANVAS_HEIGHT - 355 - 40 });
+    expect(at(400)).toMatchObject({ x: 340, y: TEST_CANVAS_HEIGHT - 405 - 40 });
+  });
+
+  it('goes with the word', () => {
+    expect(at(501).visible).toBe(false);
+  });
+});
+
+describe('a clipped destination', () => {
+  const clip = (nowMs: number, fields: Record<string, unknown>, offset = { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 }) =>
+    destinationToSpriteProps(
+      groupOf({ offset: 3, ...fields }),
+      { ...ctx({ nowMs }), resolveOffset: () => offset },
+      TEST_CANVAS_HEIGHT,
+    ).clip;
+  const dst = [
+    { time: 0, x: 0, y: 0, w: 100, h: 50, clip_x: 10, clip_y: 20, clip_w: 30, clip_h: 40 },
+    { time: 100, clip_x: 50 },
+  ];
+
+  it('moves its clip with its keyframes and its offsets', () => {
+    expect(clip(0, { dst })).toEqual({ x: 10, y: 940, width: 30, height: 40 });
+    expect(clip(50, { dst })).toEqual({ x: 30, y: 940, width: 30, height: 40 });
+    expect(clip(0, { dst }, { x: 5, y: 7, w: 10, h: 0, r: 0, a: 0 })).toEqual({ x: 10, y: 933, width: 40, height: 40 });
+  });
+
+  it('has none until all four sides are given, and none without a size', () => {
+    expect(clip(0, { dst: [{ time: 0, x: 0, y: 0, w: 9, h: 9, clip_x: 1, clip_y: 1, clip_w: 5 }] })).toBeUndefined();
+    expect(clip(0, { dst }, { x: 0, y: 0, w: -30, h: 0, r: 0, a: 0 })).toBeUndefined();
+    expect(clip(0, {})).toBeUndefined();
+  });
+});
+
+describe('a Lua function among `op`', () => {
+  it('is a condition like the codes', () => {
+    const evaluated = evaluateBeatorajaLuaSkin({
+      entry: enc('return { yes = function() return true end, no = function() return false end }'),
+      modules: [],
+      skinConfig: {},
+    });
+    const { yes, no } = (evaluated.ok ? evaluated.value : {}) as Record<string, BeatorajaLuaFunctionValue>;
+    const visible = (op: unknown[], ops: number[] = []) =>
+      destinationToSpriteProps(groupOf({ op }), ctx({ activeOps: new Set(ops) }), TEST_CANVAS_HEIGHT).visible;
+    expect(visible([yes])).toBe(true);
+    expect(visible([yes, no])).toBe(false);
+    expect(visible([32, yes])).toBe(false);
+    expect(visible([32, yes], [32])).toBe(true);
   });
 });

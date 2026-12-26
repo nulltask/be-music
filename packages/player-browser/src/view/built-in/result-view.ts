@@ -4,7 +4,7 @@
  * plays the jingle and steps the screen.
  */
 
-import { computeScoreRate, resolve____RankLabel } from '@be-music/player-engine/ruleset';
+import { computeScoreRate, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import { resolveStageOrientation } from '@be-music/player-skin-sdk';
 import { Color, Container, Graphics } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -39,7 +39,7 @@ export const BUILT_IN_RESULT_TIMING: SceneViewTiming = {
 
 /** The rank label a skin shows: the That-Which-Must-Not-Be-Named rank of the EX score, `AAA` for a chart without notes. */
 export function resolveBuiltInRankLabel(exScore: number, total: number): string {
-  return total <= 0 ? 'AAA' : resolve____RankLabel(exScore, total);
+  return total <= 0 ? 'AAA' : resolveDXRankLabel(exScore, total);
 }
 
 export interface BuiltInResultViewOptions {

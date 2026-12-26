@@ -457,17 +457,17 @@ describe('player', () => {
     expect(beatoraja.gauge?.type).toBe('NORMAL');
     expect(beatoraja.gauge?.effectiveTotal).toBe(260);
 
-    const ____ = await autoPlay(json, {
+    const dx = await autoPlay(json, {
       auto: true,
       speed: 48,
       leadInMs: 0,
       audio: false,
       tui: false,
-      judgeRuleset: '____',
+      judgeRuleset: 'dx',
       gauge: 'EX-HARD',
     });
-    expect(____.gauge?.type).toBe('EX-HARD');
-    expect(____.gauge?.survival).toBe(true);
+    expect(dx.gauge?.type).toBe('EX-HARD');
+    expect(dx.gauge?.survival).toBe(true);
     // That-Which-Must-Not-Be-Named has no HAZARD-style gauge, and refuses a bare `'DEATH'` rather than playing EX-HARD.
     await expect(
       autoPlay(json, {
@@ -476,7 +476,7 @@ describe('player', () => {
         leadInMs: 0,
         audio: false,
         tui: false,
-        judgeRuleset: '____',
+        judgeRuleset: 'dx',
         gauge: 'DEATH',
       }),
     ).rejects.toThrow(RangeError);
@@ -1256,14 +1256,14 @@ describe('player', () => {
 
     const lr2 = await manualPlay(json, { ...base });
     const beatoraja = await manualPlay(json, { ...base, judgeRuleset: 'beatoraja' });
-    const ____ = await manualPlay(json, { ...base, judgeRuleset: '____' });
+    const dx = await manualPlay(json, { ...base, judgeRuleset: 'dx' });
 
     expect(lr2.great).toBe(1);
     expect(lr2.good).toBe(0);
     expect(beatoraja.great).toBe(1);
     expect(beatoraja.good).toBe(0);
-    expect(____.great).toBe(0);
-    expect(____.good).toBe(1);
+    expect(dx.great).toBe(0);
+    expect(dx.good).toBe(1);
   });
 
   test("player: beatoraja's asymmetric BAD window reaches further late than early", async () => {

@@ -1,46 +1,62 @@
-import { drawLabel } from '../../stage/draw-label.ts';
 /**
- * The elements of an LR2 play skin, drawn for one frame: `#DST_IMAGE` (with the scratch turntable and the key-beam and
- * long-note-hold release fades), `#DST_JUDGELINE`, numbers, the groove gauge, bar graphs, sliders, texts (bitmap fonts
- * and system-font fallback), the judge and combo assembly, and the parts the LR2 view gives the shared playfield (lane
- * rects, note cells, measure lines, BGA rects). The values come from the frame's LR2 state (`resolveLR2PlayState`) and
- * the LR2 timers (`LR2PlayTimers`), which gate each element's destination.
+ * The elements of an LR2 play skin, drawn for one frame in the order the skin declares them, as LR2 draws them: images
+ * (with the scratch turntable and the key-beam and long-note-hold release fades), buttons, judgement lines, numbers,
+ * the groove gauge, bar graphs, sliders, texts, and each side's judge plate and combo. The chart's BGA and the notes
+ * are drawn by the shared playfield, so the elements go into three layers around them. Here are also the parts the LR2
+ * view gives that playfield (lane rects, note cells, measure lines, BGA rects). The values come from the frame's LR2
+ * state (`resolveLR2PlayState`) and the LR2 timers (`LR2PlayTimers`), which gate each element's destination.
  *
  * The functions read the view through {@link LR2PlayElementsContext}; the LR2 play view passes itself.
  */
 
 import {
-  isLR2SpecialGraphic,
   LR2_SPECIAL_GRAPHIC,
   listLR2LongNoteSourceKinds,
   type LR2NoteSourceKind,
   type LR2BarGraphElement,
+  type LR2BeatorajaChartElement,
+  type LR2ButtonElement,
   type LR2DestinationRect,
+  type LR2GrooveGaugeElement,
   type LR2ImageElement,
   type LR2ImageRect,
+  type LR2ImageSetElement,
+  type LR2JudgeElement,
+  type LR2JudgeElements,
   type LR2JudgeLineElement,
+  type LR2JudgeRegion,
+  type LR2MeasureLineElement,
+  type LR2NowComboElement,
+  type LR2NumberElement,
   type LR2Skin,
   type LR2SliderElement,
   type LR2TextElement,
 } from '@be-music/skin-lr2';
-import { LR2_LANE_TIMER_BANK_SIZE, LR2_NUM, LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
+import { resolveBeatorajaGaugeState } from '@be-music/skin-beatoraja/scene';
+import { LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { isLR2AutoLane, resolveLR2JudgeCombo, type LR2PlayState } from '@be-music/skin-lr2/state';
 import type { CourseView } from '@be-music/player-scene-model';
 import { PLAYFIELD } from '@be-music/player-skin-sdk';
-import { Container, TextStyle, type Texture } from 'pixi.js';
-import { BLUE } from '../shared/play-constants.ts';
-import { LR2_JUDGE_FALLBACK_FONT, LR2_TEXT_FALLBACK_FONT } from '../shared/fonts.ts';
+import type { Container, Texture } from 'pixi.js';
+import { drawLabel } from '../../stage/draw-label.ts';
 import type { ChildPool } from '../../stage/pixi-utils.ts';
-import { makeLR2BitmapTextSprite, type LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
 import { resolveInvertedTexture } from '../../stage/inverted-texture.ts';
+import { pickLR2ImageSetSource, resolveLR2RateValue } from '../../skin/lr2/dialect-elements.ts';
+import { evaluateElementDestination } from '../../skin/lr2/keyframes.ts';
+import { applyLR2Offsets, resizeByLR2Offsets, type LR2OffsetResolver } from '../../skin/lr2/offsets.ts';
 import {
   applyDestinationToSprite,
   createCroppedTexture,
-  evaluateElementDestination,
-  evaluateKeyframes,
+  filterLR2Texture,
   normalizeRect,
   pickAnimatedCell,
   renderNumberElement,
+  resolveLR2BargraphRect,
+  resolveLR2CellTexture,
+  resolveLR2SliderShift,
+  resolveSourceCell,
+  resolveLR2ButtonCell,
+  resolveSourceElapsed,
 } from '../../skin/lr2/render.ts';
 import type { PlayfieldRuntime } from '../shared/playfield/context.ts';
 import type {
@@ -52,13 +68,20 @@ import type {
   PlayfieldNoteKind,
   PlayfieldStage,
 } from '../types.ts';
+import type { LR2DialectCharts } from './dialect-charts.ts';
+import { resolveBeatorajaLaneTop } from './dialect-geometry.ts';
+import type { LR2DialectPlay } from './dialect-play.ts';
+import type { LR2DrawSlice } from './draw-slice.ts';
 import {
-  isLR2OverlayImage,
-  lastJudgeToNowComboKind,
+  layoutBeatorajaJudge,
+  layoutLR2Judge,
+  renderBeatorajaGaugeElement,
   renderGrooveGaugeElement,
-  renderNowComboElement,
   resolveJudgeSkinKind,
+  resolveLR2GaugeFlicker,
 } from './play-hud.ts';
+import type { LR2JudgeRegionState } from './judge-regions.ts';
+import type { LR2PlayText } from './play-text.ts';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { LR2PlayTimers } from './play-timers.ts';
 import type { LR2Turntable } from './play-turntable.ts';
@@ -80,15 +103,24 @@ export interface LR2PlayElementsContext {
   readonly turntable: LR2Turntable;
   /** The frame's LR2 state: its ops gate the skin's `#DST_*`, its values fill it. */
   readonly lr2State: LR2PlayState | undefined;
+  /** The last judgment of a place the skin shows judgments in, or `undefined` before one. */
+  judgeStateOf(region: LR2JudgeRegion): LR2JudgeRegionState | undefined;
   /** The course's kind, for the combo an expert or grade course shows. */
   readonly courseKind: CourseView['kind'] | undefined;
+  /** The layers the skin draws in, bottom first: under the BGA, between it and the notes, and over the notes. */
+  readonly backLayer: Container;
   readonly skinLayer: Container;
   readonly overlayLayer: Container;
   readonly bgaLayer: Container;
-  readonly skinLayerPool: ChildPool;
-  readonly overlayLayerPool: ChildPool;
+  readonly backSlice: LR2DrawSlice;
+  readonly skinSlice: LR2DrawSlice;
+  readonly overlaySlice: LR2DrawSlice;
   readonly textLayerPool: ChildPool;
   readonly text: LR2PlayText;
+  /** The graphs of a skin of beatoraja's dialect, once the chart is there. */
+  readonly dialectCharts: LR2DialectCharts | undefined;
+  /** What only a skin of beatoraja's dialect draws and moves; absent on an LR2 skin. */
+  readonly dialect?: LR2DialectPlay | undefined;
 }
 
 /** Whether `op` holds this frame: op 0 always; op 999 is a `#CUSTOMOPTION` op like 900-998 (OpenLR2 `GetOptionFlag_dst`). */
@@ -114,19 +146,26 @@ export function isLR2DestinationVisible(ctx: LR2PlayElementsContext, destination
   return evaluateOps(ctx, destination.ops);
 }
 
-/** An element's destination now: its keyframes interpolated against its timer, or its static destination. */
+/**
+ * Where an element stands this frame, or `undefined` when it does not show: its timer, ops and rows (`#DST_*`), and on
+ * a skin of beatoraja's dialect the `offsets` it names.
+ */
 export function evaluateLR2ElementDst(
   ctx: LR2PlayElementsContext,
   element: { destination: LR2DestinationRect; keyframes: LR2DestinationRect[] },
-): LR2DestinationRect {
-  return evaluateElementDestination(element, (timer) => ctx.timers.elapsed(timer));
+  offsets: LR2OffsetResolver | undefined = ctx.dialect?.offsetOf,
+): LR2DestinationRect | undefined {
+  if (!isLR2DestinationVisible(ctx, element.destination)) return undefined;
+  const dst = evaluateElementDestination(element, ctx.timers.elapsedSince);
+  return dst === undefined || offsets === undefined ? dst : applyLR2Offsets(element, dst, offsets);
 }
 
 /**
  * `#DST_NOTE`'s rect of the lane at LR2 lane index `laneIndex` on a stage of `stage` (the skin scaled to fit it,
  * centred), or `undefined` when the skin places no note there. 1P lanes are indices 0-9 and 2P lanes 10-19, so a DP
  * chart's 2P notes land on the 2P rects the skin authored. `y` is the top of the judgement-line bar; the judgement line
- * a note lands on is its bottom edge (`y + h`: y = 321 in the LR2 default 7-keys skin, where the keys begin).
+ * a note lands on is its bottom edge (`y + h`: y = 321 in the LR2 default 7-keys skin, where the keys begin). The lane
+ * begins at the top of the stage, or on a skin of beatoraja's dialect under its lane cover.
  */
 export function resolveLR2LaneRect(
   skin: LR2Skin,
@@ -139,10 +178,11 @@ export function resolveLR2LaneRect(
   const skinX = (stage.width - skin.width * scale) / 2;
   const skinY = (stage.height - skin.height * scale) / 2;
   const judgeBottom = lane.y + Math.abs(lane.h);
+  const laneTop = skin.dialect === 'beatoraja' ? resolveBeatorajaLaneTop(skin) : 0;
   return {
     x: skinX + lane.x * scale,
     w: Math.max(4, lane.w * scale),
-    top: skinY,
+    top: skinY + laneTop * scale,
     bottom: skinY + judgeBottom * scale,
   };
 }
@@ -163,8 +203,7 @@ export function resolveLR2NoteCell(
     const greenNoteSrc = ctx.invisibleNoteSkin?.notes.note?.[3];
     const greenBaseTexture = greenNoteSrc ? ctx.textures.get(greenNoteSrc.imagePath) : undefined;
     if (!greenNoteSrc || !greenBaseTexture) return undefined;
-    const cell = pickAnimatedCell(greenNoteSrc, ctx.timers.elapsed(greenNoteSrc.timer));
-    return { texture: createCroppedTexture(greenBaseTexture, cell), width: cell.w, height: cell.h };
+    return cellOf(ctx, greenNoteSrc, greenBaseTexture);
   }
   if (kind === 'potion') {
     // KaleidBeat draws a potion with `#SRC_POTION`, else with the mine image inverted.
@@ -176,19 +215,59 @@ export function resolveLR2NoteCell(
     if (!mineTexture) return undefined;
     return cellOf(ctx, mineSrc, resolveInvertedTexture(mineTexture) ?? mineTexture);
   }
+  const longNote = kind === 'lnstart' || kind === 'lnend' || kind === 'lnbody';
   const src =
-    look !== undefined && (kind === 'lnstart' || kind === 'lnend' || kind === 'lnbody')
+    look !== undefined && longNote
       ? resolveLongNoteSource(ctx, kind, laneIndex, look)
       : resolveNoteSource(ctx, kind, laneIndex);
   if (!src) return undefined;
-  if (kind === 'lnstart' || kind === 'lnend') return cellOf(ctx, src, ctx.textures.get(src.imagePath));
   const baseTexture = ctx.textures.get(src.imagePath);
-  if (!baseTexture) return undefined;
-  return cellOf(ctx, src, baseTexture);
+  // A cap whose image is still loading has no texture; any other part is the playfield's to draw.
+  if (!baseTexture) return kind === 'lnstart' || kind === 'lnend' ? cellOf(ctx, src, undefined) : undefined;
+  // beatoraja keeps the body it was given for both states still until it is held.
+  const isStill =
+    ctx.dialect !== undefined &&
+    look?.body === 'inactive' &&
+    HELD_BODY_KINDS.some((body) => ctx.skin.notes[body]?.[laneIndex] === src);
+  const cell = isStill ? cellOf(ctx, src, baseTexture, 0) : cellOf(ctx, src, baseTexture);
+  // LR2 filters long notes only (`AddDrawingBuffer_LN` against `AddDrawingBuffer_PlayArea`), and beatoraja no notes.
+  const lane = longNote && ctx.skin.dialect === 'lr2' ? ctx.skin.laneRects[laneIndex] : undefined;
+  if (lane === undefined || cell.texture === undefined) return cell;
+  return { ...cell, texture: filterLR2Texture(cell.texture, lane) };
 }
 
-function cellOf(ctx: LR2PlayElementsContext, src: LR2ImageRect, texture: Texture | undefined): PlayfieldCell {
-  const cell = pickAnimatedCell(src, ctx.timers.elapsed(src.timer));
+/** The long-note bodies a skin gives for a held note, which an unheld one falls back on. */
+const HELD_BODY_KINDS = ['lnbody', 'cnbody', 'hcnbody'] as const;
+
+/**
+ * {@link resolveLR2NoteCell} on a skin of beatoraja's dialect: a note takes the whole of its `#DST_NOTE`, moved and
+ * grown by the offsets and the beat, and `isMissed` one on its way down only the beat. A plain long note has no picture
+ * at its end, and the body of one nobody holds stands still on its first cell.
+ */
+export function resolveBeatorajaDialectNoteCell(
+  ctx: LR2PlayElementsContext,
+  kind: PlayfieldNoteKind,
+  laneIndex: number,
+  look?: PlayfieldLongNoteLook,
+  isMissed = false,
+): PlayfieldCell | undefined {
+  const cell = resolveLR2NoteCell(ctx, kind, laneIndex, look);
+  const box = kind === 'invisible' ? undefined : ctx.dialect?.noteBox(laneIndex, isMissed);
+  if (cell === undefined || box === undefined) return cell;
+  if (kind === 'lnend' && look?.family === 'ln') return { ...cell, texture: undefined };
+  return { texture: cell.texture, ...box, ...(kind === 'lnbody' ? { headInset: box.height } : {}) };
+}
+
+/** The size a source reads its cells from while its image is still loading. */
+const NO_TEXTURE_SIZE = { width: 0, height: 0 } as const;
+
+function cellOf(
+  ctx: LR2PlayElementsContext,
+  src: LR2ImageRect,
+  texture: Texture | undefined,
+  elapsedMs = ctx.timers.elapsed(src.timer),
+): PlayfieldCell {
+  const cell = pickAnimatedCell(src, elapsedMs, texture ?? NO_TEXTURE_SIZE);
   return { texture: createCroppedTexture(texture, cell), width: cell.w, height: cell.h };
 }
 
@@ -248,38 +327,52 @@ const NO_OPS: ReadonlySet<number> = new Set<number>();
 export function resolveLR2MeasureLines(ctx: LR2PlayElementsContext): readonly PlayfieldMeasureLine[] | undefined {
   const skinLines = ctx.skin.measureLines.filter((entry) => ctx.textures.has(entry.source.imagePath));
   if (skinLines.length === 0) return undefined;
-  const lines: PlayfieldMeasureLine[] = [];
-  for (const skinLine of skinLines) {
-    if (!isLR2DestinationVisible(ctx, skinLine.destination)) continue;
-    const baseTexture = ctx.textures.get(skinLine.source.imagePath);
-    if (!baseTexture) continue;
-    const lineDst = evaluateLR2ElementDst(ctx, skinLine);
-    const cell = pickAnimatedCell(skinLine.source, ctx.timers.elapsed(skinLine.source.timer));
-    const cropped = createCroppedTexture(baseTexture, cell);
-    if (!cropped) continue;
-    const lane = ctx.skin.laneRects.slice(skinLine.index * 10, skinLine.index * 10 + 10).find(Boolean);
-    const timingY = lane ? lane.y + Math.abs(lane.h) : lineDst.y + Math.abs(lineDst.h);
-    lines.push({
-      cell: { texture: cropped, width: cell.w, height: cell.h },
-      x: lineDst.x,
-      width: lineDst.w,
-      height: Math.max(1, Math.abs(lineDst.h)),
-      // DST_LINE and DST_NOTE specify their own top edges; both scroll from the note's bottom edge.
-      yOffset: lineDst.y - timingY,
-      applyToSprite: (sprite) => applyDestinationToSprite(sprite, lineDst),
-    });
-  }
-  return lines;
+  return skinLines.map((line) => resolveScrolledLine(ctx, line)).filter((line) => line !== undefined);
+}
+
+/**
+ * A line of the skin (`#SRC_LINE` / `#DST_LINE`) as it scrolls over its side's lanes, or `undefined` while it does not
+ * show.
+ */
+export function resolveScrolledLine(
+  ctx: LR2PlayElementsContext,
+  line: Pick<LR2MeasureLineElement, 'index' | 'source' | 'destination' | 'keyframes'>,
+): PlayfieldMeasureLine | undefined {
+  const baseTexture = ctx.textures.get(line.source.imagePath);
+  // The lanes it scrolls over have moved with LIFT already.
+  const lineDst = evaluateLR2ElementDst(ctx, line, ctx.dialect?.laneOffsetOf);
+  if (!baseTexture || !lineDst) return undefined;
+  const cell = pickAnimatedCell(line.source, ctx.timers.elapsed(line.source.timer), baseTexture);
+  const cropped = createCroppedTexture(baseTexture, cell);
+  if (!cropped) return undefined;
+  const lane = ctx.skin.laneRects.slice(line.index * 10, line.index * 10 + 10).find(Boolean);
+  const timingY = lane ? lane.y + Math.abs(lane.h) : lineDst.y + Math.abs(lineDst.h);
+  return {
+    cell: {
+      // LR2 leaves the line unfiltered, as it does the notes.
+      texture: ctx.skin.dialect === 'lr2' ? cropped : filterLR2Texture(cropped, lineDst),
+      width: cell.w,
+      height: cell.h,
+    },
+    x: lineDst.x,
+    width: lineDst.w,
+    height: Math.max(1, Math.abs(lineDst.h)),
+    // DST_LINE and DST_NOTE specify their own top edges; both scroll from the note's bottom edge.
+    yOffset: lineDst.y - timingY,
+    applyToSprite: (sprite) => applyDestinationToSprite(sprite, lineDst),
+  };
 }
 
 /**
  * Every `#DST_BGA` rect whose ops hold this frame. SP skins author op 30 (BGA NORMAL) and op 31 (BGA EXTEND), one at a
  * time; DP skins (`14keys/14_LR0.csv`) author a big op-31 square and two op-30 panels stacked on the right, all drawn.
+ * A `#NOBGA` skin shows none.
  */
 export function collectLR2BGATargets(ctx: LR2PlayElementsContext, out: PlayfieldBGATarget[]): void {
+  if (ctx.skin.noBGA) return;
   for (const entry of ctx.skin.bgas) {
-    if (!isLR2DestinationVisible(ctx, entry.destination)) continue;
     const dst = evaluateLR2ElementDst(ctx, entry);
+    if (!dst) continue;
     const { x, y, w, h } = normalizeRect(dst);
     out.push({
       x,
@@ -289,6 +382,7 @@ export function collectLR2BGATargets(ctx: LR2PlayElementsContext, out: Playfield
       noBase: entry.noBase,
       noLayer: entry.noLayer,
       noPoor: entry.noPoor,
+      smooth: dst.filter !== 0,
       applyToSprite: (sprite) => applyDestinationToSprite(sprite, dst),
     });
   }
@@ -303,10 +397,9 @@ export function collectLR2BGAReadouts(ctx: LR2PlayElementsContext): { x: number;
   const { skin, lr2State } = ctx;
   const rects: { x: number; y: number; w: number; h: number }[] = [];
   const add = (element: Parameters<typeof evaluateLR2ElementDst>[1], cells = 1, anchor = 0) => {
-    if (!isLR2DestinationVisible(ctx, element.destination)) return;
     const dst = evaluateLR2ElementDst(ctx, element);
     // A title shown while the chart loads fades out and stays, transparent.
-    if (!(dst.alpha > 0)) return;
+    if (!dst || !(dst.alpha > 0)) return;
     const { x, y, w, h } = normalizeRect(dst);
     rects.push({ x: x - w * anchor, y, w: w * cells, h });
   };
@@ -320,92 +413,91 @@ export function collectLR2BGAReadouts(ctx: LR2PlayElementsContext): { x: number;
   return rects;
 }
 
+/** One element of the skin with the function that draws it into a slice. */
+interface LR2PlayDrawEntry {
+  readonly order: number;
+  readonly draw: (ctx: LR2PlayElementsContext, slice: LR2DrawSlice) => void;
+}
+
+const DRAW_LISTS = new WeakMap<LR2Skin, readonly LR2PlayDrawEntry[]>();
+
+/** The skin's elements in the order it declares them, whatever their kind, listed once per skin. */
+function drawListOf(skin: LR2Skin): readonly LR2PlayDrawEntry[] {
+  let list = DRAW_LISTS.get(skin);
+  if (list === undefined) {
+    list = createDrawList(skin);
+    DRAW_LISTS.set(skin, list);
+  }
+  return list;
+}
+
+function createDrawList(skin: LR2Skin): LR2PlayDrawEntry[] {
+  const entries: LR2PlayDrawEntry[] = [];
+  const add = <T extends { readonly declarationOrder: number }>(
+    elements: readonly T[],
+    draw: (ctx: LR2PlayElementsContext, slice: LR2DrawSlice, element: T) => void,
+  ): void => {
+    for (const element of elements) {
+      entries.push({ order: element.declarationOrder, draw: (ctx, slice) => draw(ctx, slice, element) });
+    }
+  };
+  add(skin.images, drawImage);
+  add(skin.buttons, drawButton);
+  add(skin.judgeLines, drawJudgeLine);
+  add(skin.numbers, drawNumber);
+  add(skin.grooveGauges, drawGrooveGauge);
+  add(skin.bargraphs, drawBarGraph);
+  add(skin.sliders, drawSlider);
+  add(skin.texts, drawText);
+  add(skin.beatorajaCharts ?? [], drawDialectChart);
+  add(skin.dialectElements?.imageSets ?? [], drawImageSet);
+  add(skin.dialectElements?.covers ?? [], (ctx, slice, cover) => ctx.dialect?.drawCover(ctx, slice, cover));
+  add(skin.dialectElements?.characters ?? [], (ctx, slice, element) => ctx.dialect?.drawCharacter(ctx, slice, element));
+  const regions = { '1P': skin.judges, '2P': skin.judges2P, '3P': skin.judges3P ?? {} };
+  for (const [side, judges] of Object.entries(regions) as [LR2JudgeRegion, LR2JudgeElements][]) {
+    for (const [kind, judge] of Object.entries(judges) as [keyof LR2JudgeElements, LR2JudgeElement][]) {
+      const comboOf = (comboKind: string) =>
+        skin.nowCombos.find((element) => element.side === side && element.kind === comboKind);
+      const nowCombo = comboOf(kind) ?? (kind === 'maxPerfect' ? comboOf('perfect') : undefined);
+      add([judge], (ctx, slice) => drawJudgePlate(ctx, slice, side, kind, judge, nowCombo));
+      if (nowCombo) add([nowCombo], (ctx, slice) => drawNowCombo(ctx, slice, side, kind, judge, nowCombo));
+    }
+    const orders = Object.values(judges).map((judge) => judge.declarationOrder);
+    if (skin.dialect === 'beatoraja' && orders.length > 0) {
+      const order = Math.min(...orders);
+      entries.push({ order, draw: (ctx, slice) => ctx.dialect?.drawJudgeDetail(ctx, slice, side) });
+    }
+  }
+  return entries.sort((a, b) => a.order - b.order);
+}
+
 /**
- * Draws the skin for this frame into the skin and overlay layers, scaled to fit a stage of `width` x `height`, and
- * puts the BGA layer on the same transform. Images draw in two passes so the judgement line lands between the static
- * frame and the timer-driven overlays (bombs 50-69, long-note holds 70-89, key beams 100-139), which punch through it.
+ * Draws the skin for this frame, scaled to fit a stage of `width` x `height`, and puts the BGA layer on the same
+ * transform. An element the skin declares before the BGA it shows goes under it, one it declares before its lanes
+ * (`#DST_NOTE`) between the BGA and the notes, and the others over the notes.
  */
 export function drawLR2PlaySkin(ctx: LR2PlayElementsContext, width: number, height: number): void {
-  const skin = ctx.skin;
-  ctx.skinLayerPool.begin();
-  ctx.overlayLayerPool.begin();
-  ctx.text.beginFrame();
+  const { skin } = ctx;
   const scale = Math.min(width / skin.width, height / skin.height);
-  ctx.skinLayer.scale.set(scale);
-  ctx.skinLayer.position.set((width - skin.width * scale) / 2, (height - skin.height * scale) / 2);
-  ctx.overlayLayer.scale.set(scale);
-  ctx.overlayLayer.position.copyFrom(ctx.skinLayer.position);
-  ctx.bgaLayer.scale.set(scale);
-  ctx.bgaLayer.position.copyFrom(ctx.skinLayer.position);
-  for (const image of skin.images) {
-    if (isLR2OverlayImage(image)) continue;
-    drawImage(ctx, image);
+  const x = (width - skin.width * scale) / 2;
+  const y = (height - skin.height * scale) / 2;
+  for (const layer of [ctx.backLayer, ctx.bgaLayer, ctx.skinLayer, ctx.overlayLayer]) {
+    layer.scale.set(scale);
+    layer.position.set(x, y);
   }
-  for (const judgeLine of skin.judgeLines) {
-    // Every side's line: a DP skin authors `#DST_JUDGELINE,0` (1P) and `#DST_JUDGELINE,1` (2P).
-    drawJudgeLine(ctx, judgeLine);
+  const bga = skin.noBGA ? undefined : skin.bgas.find((entry) => isLR2DestinationVisible(ctx, entry.destination));
+  const bgaOrder = bga?.declarationOrder ?? Number.NEGATIVE_INFINITY;
+  const noteOrder = skin.noteDeclarationOrder ?? Number.POSITIVE_INFINITY;
+  const slices = [ctx.backSlice, ctx.skinSlice, ctx.overlaySlice];
+  for (const slice of slices) slice.begin();
+  for (const { order, draw } of drawListOf(skin)) {
+    draw(ctx, order < bgaOrder ? ctx.backSlice : order < noteOrder ? ctx.skinSlice : ctx.overlaySlice);
   }
-  for (const image of skin.images) {
-    if (!isLR2OverlayImage(image)) continue;
-    drawImage(ctx, image);
-  }
-  for (const number of skin.numbers) {
-    if (!isLR2DestinationVisible(ctx, number.destination)) continue;
-    // In an expert or grade course the combo numbers count the whole course.
-    const value = ctx.lr2State?.number(number.source.num);
-    if (value === undefined) continue;
-    renderNumberElement(ctx.skinLayerPool, number, value, ctx.textures, evaluateLR2ElementDst(ctx, number), {
-      // The groove-gauge percentage is variable-length; LR2 default skins give it keta 3, which would print "020".
-      suppressLeadingZeros: number.source.num === LR2_NUM.GAUGE,
-    });
-  }
-  for (const gauge of skin.grooveGauges) {
-    // The 2P gauge (index 1) is a two-player BATTLE's 2P player's; without one only the 1P gauge draws.
-    const gaugeState = gauge.index === 0 ? ctx.play.gaugeState : ctx.play.secondPlayer?.gauge;
-    if (gauge.index > 1 || gaugeState === undefined) continue;
-    if (!isLR2DestinationVisible(ctx, gauge.destination)) continue;
-    renderGrooveGaugeElement(
-      ctx.skinLayerPool,
-      gauge,
-      gaugeState.current,
-      ctx.textures,
-      evaluateLR2ElementDst(ctx, gauge),
-      {
-        // Survival gauges (HARD / DEATH) have no 80 % clear border in LR2: the whole bar draws in the red cell.
-        survivalGauge: gaugeState.survival === true,
-        // The 4-cell x N-frame animation (the lit tip's scan), on the SRC's timer.
-        elapsedMs: ctx.timers.elapsed(gauge.source.timer),
-      },
-    );
-  }
-  for (const bargraph of skin.bargraphs) {
-    if (!isLR2DestinationVisible(ctx, bargraph.destination)) continue;
-    drawBarGraph(ctx, bargraph);
-  }
-  for (const slider of skin.sliders) {
-    if (!isLR2DestinationVisible(ctx, slider.destination)) continue;
-    drawSlider(ctx, slider);
-  }
-  for (const text of skin.texts) {
-    if (!isLR2DestinationVisible(ctx, text.destination)) continue;
-    drawText(ctx, text);
-  }
-  // LR2's SILENT automatic judge timing draws no judgment or combo (OpenLR2 `LR2f.cpp` 2513); nor does a chart's
-  // HIDJUDGE (#931).
-  if (!hidesLR2Judge(ctx)) {
-    drawJudgeAndCombo(ctx, '1P');
-    // A 9 KEY (PMS) chart can keep lanes in the 2x channels but is single-side: only DP shows a 2P judge and combo.
-    const usesPlayer2 =
-      ctx.play.chartPlayVariant !== '9' && ctx.play.laneChannels.some((channel) => channel.startsWith('2'));
-    if (usesPlayer2) drawJudgeAndCombo(ctx, '2P');
-  }
-  ctx.skinLayerPool.end();
-  ctx.overlayLayerPool.end();
-  ctx.text.endFrame(ctx.skinLayer);
+  for (const slice of slices) slice.end();
 }
 
 /** LR2's SILENT automatic judge timing, a chart's HIDJUDGE (#931) and the player's own switch draw no judgment or combo. */
-function hidesLR2Judge(ctx: Pick<LR2PlayElementsContext, 'options' | 'play' | 'playOptions'>): boolean {
+export function hidesLR2Judge(ctx: Pick<LR2PlayElementsContext, 'options' | 'play' | 'playOptions'>): boolean {
   return (
     ctx.options.judgeTimingAutoAdjust === 'LR2-SILENT' ||
     ctx.play.engineFrame?.chartOptions?.crazyJudge === 'HIDJUDGE' ||
@@ -430,11 +522,10 @@ export function drawLR2FallbackJudge(ctx: LR2PlayElementsContext, seconds: numbe
   judge.position.set(PLAYFIELD.x + PLAYFIELD.w / 2, 230);
 }
 
-/** Whether the skin draws `judge` on either side (a 2P judge falls back to the 1P one). */
+/** Whether the skin draws `judge` on either side. */
 function hasSkinnedJudge(skin: LR2Skin, judge: string): boolean {
   const kind = resolveJudgeSkinKind(judge);
-  if (!kind) return false;
-  return Boolean(skin.judges[kind]?.length || skin.judges2P[kind]?.length);
+  return kind !== undefined && (skin.judges[kind] ?? skin.judges2P[kind]) !== undefined;
 }
 
 /** The texture key of KaleidBeat's `#LOADINGFILE` in an LR2 play view. */
@@ -462,386 +553,267 @@ function resolveLR2ImageTextureKey(ctx: LR2PlayElementsContext, path: string): s
 }
 
 /** One `#SRC_IMAGE` + `#DST_IMAGE` element. */
-function drawImage(ctx: LR2PlayElementsContext, image: LR2ImageElement): void {
-  if (!isLR2DestinationVisible(ctx, image.destination)) return;
-  const elapsed = ctx.timers.elapsed(image.destination.timer);
-  const dst = image.keyframes.length > 1 ? evaluateKeyframes(image.keyframes, elapsed) : image.destination;
-  // A DST with w = 0 or h = 0 draws nothing; a negative w / h grows the other way.
-  if (dst.w === 0 || dst.h === 0) return;
-  const baseTexture = ctx.textures.get(resolveLR2ImageTextureKey(ctx, image.source.imagePath));
-  if (!baseTexture) return;
-  let texture: Texture | undefined;
-  if (isLR2SpecialGraphic(image.source.imagePath)) {
-    // The chart's STAGEFILE / BACKBMP / BANNER (`gr=100..111`) is the whole image, not a cell of a grid.
-    texture = baseTexture;
-  } else {
-    // SRC cycling and DST keyframe looping are independent in LR2. Only the one-shot overlays (FC 48 / 49, bombs
-    // 50-69) clamp their SRC at the last cell (`dst.loop`); everything else keeps cycling (the stock skin's blinking
-    // DONE plate on timer 40). The texture extents resolve LR2's `w = 0` / `h = 0` "native size" shorthand.
-    const dstTimer = image.destination.timer;
-    const isOneShotOverlayTimer =
-      dstTimer === LR2_TIMER.FULL_COMBO_1P ||
-      dstTimer === LR2_TIMER.FULL_COMBO_2P ||
-      (dstTimer >= LR2_TIMER.BOMB_1P && dstTimer < LR2_TIMER.BOMB_2P + LR2_LANE_TIMER_BANK_SIZE);
-    const srcLoop = isOneShotOverlayTimer ? dst.loop : undefined;
-    const cellRect = pickAnimatedCell(image.source, ctx.timers.elapsed(image.source.timer), srcLoop, {
-      width: baseTexture.width,
-      height: baseTexture.height,
-    });
-    if (cellRect.w <= 0 || cellRect.h <= 0) return;
-    texture = createCroppedTexture(baseTexture, cellRect);
-  }
-  if (!texture) return;
-  // The AUTOPLAY label (any image on op 33) draws with the judge plate, above the falling notes.
-  const targetPool = image.destination.ops.includes(LR2_OP.AUTOPLAY_ON) ? ctx.overlayLayerPool : ctx.skinLayerPool;
-  const sprite = targetPool.acquireSprite();
-  sprite.texture = texture;
-  sprite.label = drawLabel(image, 'image', image.source.imagePath);
-  const { x, y, w, h } = normalizeRect(dst);
+function drawImage(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, image: LR2ImageElement): void {
+  const path = image.source.imagePath;
+  const baseTexture = ctx.textures.get(resolveLR2ImageTextureKey(ctx, path));
+  const dst = evaluateLR2ElementDst(ctx, image);
+  if (!baseTexture || !dst) return;
+  const sprite = drawCell(slice, dst, dst, cellTexture(ctx, image, baseTexture));
+  if (!sprite) return;
+  sprite.label = drawLabel(image, 'image', path);
   // op4 = 1 / 2 mark the 1P / 2P scratch turntable: the sprite spins about its centre with the turntable's angle.
   if (dst.op4 === 1 || dst.op4 === 2) {
+    const { x, y, w, h } = normalizeRect(dst);
     sprite.anchor.set(0.5, 0.5);
     sprite.position.set(x + w / 2, y + h / 2);
     sprite.rotation = ctx.turntable.angleOf(dst.op4 === 1 ? '1' : '2');
-  } else {
-    sprite.position.set(x, y);
   }
-  sprite.width = w;
-  sprite.height = h;
-  applyDestinationToSprite(sprite, dst);
   // A key beam (100-119) or long-note hold (70-89) fading out after its release tapers to nothing.
   const fadeAlpha = ctx.timers.releaseFadeAlpha(image.destination.timer);
   if (fadeAlpha !== undefined) sprite.alpha = fadeAlpha;
 }
 
-/** The `#DST_JUDGELINE` bar; its source cell carries the colour. */
-function drawJudgeLine(ctx: LR2PlayElementsContext, judgeLine: LR2JudgeLineElement): void {
-  if (!isLR2DestinationVisible(ctx, judgeLine.destination)) return;
-  const dst = evaluateLR2ElementDst(ctx, judgeLine);
-  if (dst.w === 0 || dst.h === 0) return;
-  const baseTexture = ctx.textures.get(judgeLine.source.imagePath);
-  if (!baseTexture) return;
-  const texture = createCroppedTexture(baseTexture, judgeLine.source);
-  if (!texture) return;
-  const sprite = ctx.skinLayerPool.acquireSprite();
-  sprite.texture = texture;
-  sprite.label = drawLabel(judgeLine, 'judgeline', judgeLine.index);
-  sprite.position.set(dst.x, dst.y);
-  sprite.width = dst.w;
-  sprite.height = dst.h;
-  applyDestinationToSprite(sprite, dst);
+/** A `#SRC_IMAGESET`: the picture its value picks. */
+function drawImageSet(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, imageSet: LR2ImageSetElement): void {
+  const source = pickLR2ImageSetSource(imageSet, ctx.lr2State?.button(imageSet.ref));
+  const texture = source && ctx.textures.get(source.imagePath);
+  const dst = texture && evaluateLR2ElementDst(ctx, imageSet);
+  if (!dst) return;
+  const cell = pickAnimatedCell(source, ctx.timers.elapsed(source.timer), texture);
+  const sprite = drawCell(slice, dst, dst, resolveLR2CellTexture(source.imagePath, texture, cell));
+  if (!sprite) return;
+  sprite.label = drawLabel(imageSet, 'imageset', imageSet.ref);
+  const fadeAlpha = ctx.timers.releaseFadeAlpha(imageSet.destination.timer);
+  if (fadeAlpha !== undefined) sprite.alpha = fadeAlpha;
 }
 
-/**
- * A `#DST_TEXT`: its string from the LR2 state, in the skin's `#LR2FONT` bitmap font when it has loaded, else a system
- * font sized to the destination's height. `w = 0` is LR2's "no width constraint"; a wider string is squeezed to `w`.
- */
-function drawText(ctx: LR2PlayElementsContext, text: LR2TextElement): void {
-  const interpolated = evaluateLR2ElementDst(ctx, text);
-  const { x, y, w, h } = normalizeRect(interpolated);
-  if (h === 0) return;
-  const value = ctx.lr2State?.text(text.st);
-  if (!value) return;
-  const loaded = ctx.text.font(text.font);
-  if (loaded) {
-    ctx.text.showBitmapText(text, value, interpolated, loaded);
+/** The current cell of an element whose picture is `texture`. */
+function cellTexture(
+  ctx: LR2PlayElementsContext,
+  element: Parameters<typeof resolveSourceElapsed>[0] & { readonly source: LR2ImageRect },
+  texture: Texture,
+): Texture | undefined {
+  const elapsed = resolveSourceElapsed(element, ctx.timers.elapsedSince);
+  return resolveLR2CellTexture(element.source.imagePath, texture, pickAnimatedCell(element.source, elapsed, texture));
+}
+
+/** Draws `texture` over `rect` with the colour, blend and angle of `dst`; a rect without a width or height is nothing. */
+function drawCell(
+  slice: LR2DrawSlice,
+  rect: { x: number; y: number; w: number; h: number },
+  dst: LR2DestinationRect,
+  texture: Texture | undefined,
+): ReturnType<LR2DrawSlice['acquireSprite']> | undefined {
+  const { x, y, w, h } = normalizeRect(rect);
+  if (!texture || w === 0 || h === 0) return undefined;
+  const sprite = slice.acquireSprite();
+  sprite.texture = filterLR2Texture(texture, dst);
+  sprite.position.set(x, y);
+  sprite.width = w;
+  sprite.height = h;
+  applyDestinationToSprite(sprite, dst);
+  return sprite;
+}
+
+/** A `#SRC_BUTTON` on the cell of the option it shows, the last one for a value past its cells. */
+function drawButton(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, button: LR2ButtonElement): void {
+  const { source } = button;
+  const texture = ctx.textures.get(source.imagePath);
+  const dst = evaluateLR2ElementDst(ctx, button);
+  if (!texture || !dst) return;
+  const value = ctx.lr2State?.button(button.type) ?? 0;
+  const index = resolveLR2ButtonCell(button, value, ctx.timers.elapsedSince(source.timer));
+  const cell = resolveLR2CellTexture(source.imagePath, texture, resolveSourceCell(source, index, texture));
+  const sprite = drawCell(slice, dst, dst, cell);
+  if (sprite) sprite.label = drawLabel(button, 'button', button.type);
+}
+
+/** The `#DST_JUDGELINE` bar; its source cell carries the colour. A DP skin has one per side. */
+function drawJudgeLine(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, judgeLine: LR2JudgeLineElement): void {
+  const baseTexture = ctx.textures.get(judgeLine.source.imagePath);
+  const dst = evaluateLR2ElementDst(ctx, judgeLine);
+  if (!baseTexture || !dst) return;
+  // LR2 leaves the bar unfiltered, as it does the notes.
+  const look = ctx.skin.dialect === 'lr2' ? { ...dst, filter: 0 } : dst;
+  const sprite = drawCell(slice, dst, look, cellTexture(ctx, judgeLine, baseTexture));
+  if (sprite) sprite.label = drawLabel(judgeLine, 'judgeline', judgeLine.index);
+}
+
+/** A `#SRC_NUMBER`; in an expert or grade course the combo numbers count the whole course. */
+function drawNumber(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, number: LR2NumberElement): void {
+  const value = ctx.lr2State?.number(number.source.num);
+  if (value === undefined) return;
+  const dst = evaluateLR2ElementDst(ctx, number);
+  if (dst) renderNumberElement(slice, number, value, dst, spriteOptions(ctx));
+}
+
+/** One side's groove gauge: the 2P gauge (index 1) is a two-player BATTLE's 2P player's, so only one draws it. */
+function drawGrooveGauge(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, gauge: LR2GrooveGaugeElement): void {
+  // beatoraja's 2P gauge shows the 1P player's outside a two-player play; LR2's shows nothing.
+  const gaugeState =
+    gauge.index === 0
+      ? ctx.play.gaugeState
+      : (ctx.play.secondPlayer?.gauge ?? (gauge.beatoraja === undefined ? undefined : ctx.play.gaugeState));
+  if (gauge.index > 1 || gaugeState === undefined) return;
+  const dst = evaluateLR2ElementDst(ctx, gauge);
+  if (!dst) return;
+  if (gauge.beatoraja !== undefined) {
+    const state = resolveBeatorajaGaugeState(gaugeState);
+    if (state === undefined) return;
+    renderBeatorajaGaugeElement(slice, gauge, gauge.beatoraja, state, ctx.textures, dst, {
+      elapsedMs: ctx.timers.elapsed(gauge.source.timer),
+      clockMs: ctx.play.playClock(),
+    });
     return;
   }
-  const fontSize = Math.max(8, Math.min(64, h * 0.8));
-  const tint = (interpolated.r << 16) | (interpolated.g << 8) | interpolated.b;
-  const style = ctx.text.textStyle(text.st, fontSize, tint);
-  const node = ctx.skinLayerPool.acquireText(value, style);
-  if (node.style !== style) node.style = style;
-  node.text = value;
-  node.label = drawLabel(text, 'text', text.st);
-  node.alpha = interpolated.alpha;
-  node.scale.set(1, 1);
-  // `#SRC_TEXT` align: 0 puts the left edge at the DST x, 1 the centre, 2 the right edge.
-  if (text.alignment === 'center') {
-    node.anchor.set(0.5, 0.5);
-  } else if (text.alignment === 'right') {
-    node.anchor.set(1, 0.5);
-  } else {
-    node.anchor.set(0, 0.5);
-  }
-  node.position.set(x, y + h / 2);
-  // Shrink-to-fit about the anchor, so the aligned edge stays put.
-  if (w > 0 && node.width > w) {
-    node.scale.x = w / node.width;
-  }
+  renderGrooveGaugeElement(slice, gauge, gaugeState.current, ctx.textures, dst, {
+    // Survival gauges (HARD / DEATH) and a course's have no 80 % clear border in LR2: the whole bar is red.
+    survivalGauge: gaugeState.survival === true || ctx.courseKind !== undefined,
+    flicker: resolveLR2GaugeFlicker(ctx.play.playClock()),
+    elapsedMs: ctx.timers.elapsed(gauge.source.timer),
+  });
 }
 
-/**
- * A `#SRC_BARGRAPH`: the source stretched over the share of the destination its value fills, along its width (or, for
- * a vertical bar, its height, filling upward).
- */
-function drawBarGraph(ctx: LR2PlayElementsContext, bargraph: LR2BarGraphElement): void {
-  const interpolated = evaluateLR2ElementDst(ctx, bargraph);
-  const { x, y, w, h } = normalizeRect(interpolated);
-  if (w === 0 || h === 0) return;
+/** A `#DST_TEXT`: its string from the LR2 state. */
+function drawText(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, text: LR2TextElement): void {
+  const value = ctx.lr2State?.text(text.st);
+  if (!value) return;
+  const dst = evaluateLR2ElementDst(ctx, text);
+  if (dst) ctx.text.draw(slice, text, value, dst);
+}
+
+/** A `#SRC_BARGRAPH` filled to its value (0..1) from the LR2 state. */
+function drawDialectChart(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, chart: LR2BeatorajaChartElement): void {
+  const dst = ctx.dialectCharts !== undefined ? evaluateLR2ElementDst(ctx, chart) : undefined;
+  if (dst === undefined) return;
+  const clock = { nowMs: ctx.timers.elapsed(LR2_TIMER.SCENE_START), playing: ctx.timers.isActive(LR2_TIMER.PLAY) };
+  const node = ctx.dialectCharts?.draw(chart, dst, clock);
+  if (node !== undefined) slice.addNode(node);
+}
+
+function drawBarGraph(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, bargraph: LR2BarGraphElement): void {
   const baseTexture = ctx.textures.get(bargraph.source.imagePath);
-  if (!baseTexture) return;
-  const progress = ctx.lr2State?.bargraph(bargraph.type) ?? 0;
-  if (progress <= 0) return;
-  const cropTexture = createCroppedTexture(baseTexture, bargraph.source);
-  if (!cropTexture) return;
-  const sprite = ctx.skinLayerPool.acquireSprite();
-  sprite.texture = cropTexture;
-  sprite.label = drawLabel(bargraph, 'bargraph', bargraph.type);
-  if (bargraph.muki === 'vertical') {
-    const filledHeight = Math.round(h * progress);
-    sprite.position.set(x, y + (h - filledHeight));
-    sprite.width = w;
-    sprite.height = filledHeight;
-  } else {
-    sprite.position.set(x, y);
-    sprite.width = Math.round(w * progress);
-    sprite.height = h;
-  }
-  applyDestinationToSprite(sprite, interpolated);
+  const dst = evaluateLR2ElementDst(ctx, bargraph);
+  const rate = resolveLR2RateValue(
+    bargraph,
+    (num) => ctx.lr2State?.number(num),
+    (type) => ctx.lr2State?.bargraph(type) ?? 0,
+  );
+  const bar = dst && rate !== undefined && resolveLR2BargraphRect(bargraph, dst, rate);
+  if (!baseTexture || !bar) return;
+  const cell = pickAnimatedCell(bargraph.source, ctx.timers.elapsed(bargraph.source.timer), baseTexture);
+  const sprite = drawCell(slice, bar, dst, resolveLR2CellTexture(bargraph.source.imagePath, baseTexture, cell));
+  if (sprite) sprite.label = drawLabel(bargraph, 'bargraph', bargraph.type);
 }
 
 /** A `#SRC_SLIDER`: its knob moved along its `range` by its value (0..1) from the LR2 state. */
-function drawSlider(ctx: LR2PlayElementsContext, slider: LR2SliderElement): void {
-  const interpolated = evaluateLR2ElementDst(ctx, slider);
-  const { x, y, w, h } = normalizeRect(interpolated);
-  if (w === 0 || h === 0) return;
+function drawSlider(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, slider: LR2SliderElement): void {
+  // LR2 draws no slider without a range; beatoraja leaves its knob where it stands.
+  if (slider.range < 1 && ctx.skin.dialect === undefined) return;
   const baseTexture = ctx.textures.get(slider.source.imagePath);
-  if (!baseTexture) return;
-  const cropTexture = createCroppedTexture(baseTexture, slider.source);
-  if (!cropTexture) return;
-  const offset = slider.range * (ctx.lr2State?.slider(slider.type) ?? 0);
-  let drawX = x;
-  let drawY = y;
-  switch (slider.muki) {
-    case 'down':
-      drawY = y + offset;
-      break;
-    case 'up':
-      drawY = y - offset;
-      break;
-    case 'right':
-      drawX = x + offset;
-      break;
-    case 'left':
-      drawX = x - offset;
-      break;
-  }
-  const sprite = ctx.skinLayerPool.acquireSprite();
-  sprite.texture = cropTexture;
-  sprite.label = drawLabel(slider, 'slider', slider.type);
-  sprite.position.set(drawX, drawY);
-  sprite.width = w;
-  sprite.height = h;
-  applyDestinationToSprite(sprite, interpolated);
+  const dst = evaluateLR2ElementDst(ctx, slider);
+  const rate = resolveLR2RateValue(
+    slider,
+    (num) => ctx.lr2State?.number(num),
+    (type) => ctx.lr2State?.slider(type) ?? 0,
+  );
+  if (!baseTexture || !dst || rate === undefined) return;
+  const shift = resolveLR2SliderShift(slider, rate);
+  const knob = { x: dst.x + shift.x, y: dst.y + shift.y, w: dst.w, h: dst.h };
+  const sprite = drawCell(slice, knob, dst, cellTexture(ctx, slider, baseTexture));
+  if (sprite) sprite.label = drawLabel(slider, 'slider', slider.type);
 }
 
 /**
- * One side's judge plate and NOWCOMBO digits, as one assembly centred on that side's lanes and drawn above the notes.
- * Each side reads its own judgment and combo as of its last hit, so a DP play's sides tick independently. A side the
- * skin authors no elements for falls back to the 1P ones.
+ * How far one side's plate and combo of judgment `kind` move, with the combo shown, or `undefined` while that side's
+ * last judgment is another one. Each side reads its own judgment and combo as of its last hit, so a DP play's sides
+ * tick independently.
  */
-function drawJudgeAndCombo(ctx: LR2PlayElementsContext, side: '1P' | '2P'): void {
-  const skin = ctx.skin;
-  const state = ctx.play.judgeSideState[side];
-  if (!state.judge || ctx.play.currentSeconds() > state.until) return;
-  const judgeKind = resolveJudgeSkinKind(state.judge);
-  if (!judgeKind) return;
-  const comboKind = lastJudgeToNowComboKind(state.judge);
-  const judgeElements = (side === '2P' ? skin.judges2P : skin.judges)[judgeKind] ?? skin.judges[judgeKind];
-  const judgeAnchor = judgeElements?.[0]?.destination;
-  if (!judgeElements?.length || !judgeAnchor) return;
-  const comboElement = comboKind
-    ? (skin.nowCombos.find(
-        (entry) => entry.kind === comboKind && entry.side === side && isLR2DestinationVisible(ctx, entry.destination),
-      ) ?? skin.nowCombos.find((entry) => entry.kind === comboKind && isLR2DestinationVisible(ctx, entry.destination)))
-    : undefined;
-  // During an expert or grade course LR2 shows the course combo here, as numbers 104 / 105 do.
-  const combo = resolveLR2JudgeCombo(state.combo, state.courseCombo, ctx.courseKind);
-  const visibleCombo = comboKind && combo > 0 ? combo : 0;
-  // Centre the plate and the combo together on the side's lanes, rather than at LR2's static x = 73 / 185.
-  const laneCenter = resolveLaneCenter(skin, side);
-  const judgeRight = judgeAnchor.x + judgeAnchor.w;
-  let assemblyRight = judgeRight;
-  if (comboElement && visibleCombo > 0) {
-    const comboLeft = judgeAnchor.x + comboElement.destination.x;
-    assemblyRight = Math.max(judgeRight, comboLeft + comboElement.destination.w * visibleCombo.toString().length);
-  }
-  const offsetX = laneCenter - (judgeAnchor.x + assemblyRight) / 2;
-  // The plate animates on its side's judge timer (46 / 47), restarted on every hit there.
-  const judgeElapsed = ctx.timers.elapsed(side === '2P' ? LR2_TIMER.JUDGE_2P : LR2_TIMER.JUDGE_1P);
-  for (const element of judgeElements) {
-    if (!isLR2DestinationVisible(ctx, element.destination)) continue;
-    const dst = evaluateLR2ElementDst(ctx, element);
-    if (dst.w === 0 || dst.h === 0) continue;
-    const baseTexture = ctx.textures.get(element.source.imagePath);
-    if (!baseTexture) continue;
-    const texture = createCroppedTexture(baseTexture, pickAnimatedCell(element.source, judgeElapsed));
-    if (!texture) continue;
-    const sprite = ctx.overlayLayerPool.acquireSprite();
-    sprite.texture = texture;
-    sprite.label = `nowjudge[side=${side},kind=${judgeKind}]`;
-    sprite.position.set(dst.x + offsetX, dst.y);
-    sprite.width = dst.w;
-    sprite.height = dst.h;
-    applyDestinationToSprite(sprite, dst);
-  }
-  if (comboElement && visibleCombo > 0) {
-    renderNowComboElement(
-      ctx.overlayLayerPool,
-      comboElement,
-      visibleCombo,
-      judgeAnchor,
-      ctx.textures,
-      judgeElapsed,
-      offsetX,
-      evaluateLR2ElementDst(ctx, comboElement),
-    );
-  }
+function resolveJudgeLayout(
+  ctx: LR2PlayElementsContext,
+  side: LR2JudgeRegion,
+  kind: keyof LR2JudgeElements,
+  judge: LR2JudgeElement,
+  nowCombo: LR2NowComboElement | undefined,
+): { plate: number; comboShift: number; combo: number } | undefined {
+  const state = ctx.judgeStateOf(side);
+  if (state === undefined || shownJudgeKind(ctx, side, state) !== kind || hidesLR2Judge(ctx)) return undefined;
+  // During an expert or grade course LR2 shows the course combo here, as numbers 104 / 105 do. No combo stands by a POOR
+  // or BAD: LR2's skins have no `#SRC_NOWCOMBO` for them either.
+  const combo = nowCombo ? resolveLR2JudgeCombo(state.combo, state.courseCombo, ctx.courseKind) : 0;
+  const digits = nowCombo && evaluateElementDestination(nowCombo, () => ctx.timers.elapsed(judge.destination.timer));
+  const digitWidth = digits?.w ?? 0;
+  const layout =
+    nowCombo?.source.beatorajaDigits === undefined
+      ? layoutLR2Judge(combo, digitWidth, judge.noShift)
+      : layoutBeatorajaJudge(
+          combo,
+          digitWidth,
+          nowCombo.source.beatorajaDigits,
+          nowCombo.source.alignment,
+          judge.noShift,
+        );
+  return { plate: layout.plate, comboShift: layout.combo, combo };
 }
 
-/**
- * The horizontal centre of one side's lanes in the skin's `#DST_NOTE` rects (1P indices 0-9, 2P 10-19), or of the
- * built-in playfield when the side has none.
- */
-function resolveLaneCenter(skin: LR2Skin, side: '1P' | '2P'): number {
-  const sideLanes: LR2DestinationRect[] = [];
-  skin.laneRects.forEach((rect, index) => {
-    if (!rect) return;
-    if (index >= 10 !== (side === '2P')) return;
-    sideLanes.push(rect);
-  });
-  if (sideLanes.length === 0) return PLAYFIELD.x + PLAYFIELD.w / 2;
-  const leftmost = sideLanes.reduce((acc, lane) => Math.min(acc, lane.x), sideLanes[0]!.x);
-  const rightmost = sideLanes.reduce((acc, lane) => Math.max(acc, lane.x + lane.w), sideLanes[0]!.x + sideLanes[0]!.w);
-  return (leftmost + rightmost) / 2;
+/** The plate a place shows for its last judgment: a skin may have one of its own for a PERFECT at a full gauge. */
+function shownJudgeKind(
+  ctx: LR2PlayElementsContext,
+  side: LR2JudgeRegion,
+  state: LR2JudgeRegionState,
+): keyof LR2JudgeElements | undefined {
+  const kind = resolveJudgeSkinKind(state.judge, state.emptyPoor);
+  if (kind !== 'perfect') return kind;
+  const { judges, judges2P, judges3P } = ctx.skin;
+  const plates = side === '1P' ? judges : side === '2P' ? judges2P : judges3P;
+  if (plates?.maxPerfect === undefined) return kind;
+  const gauge = (side === '2P' ? ctx.play.secondPlayer?.gauge : undefined) ?? ctx.play.gaugeState;
+  return gauge.current >= gauge.max ? 'maxPerfect' : kind;
 }
 
-/**
- * The skin's text drawing state: the `#LR2FONT` bitmap fonts once loaded, the glyph containers of bitmap-font texts on
- * their own sub-layer of the skin layer, and the system-font styles.
- *
- * A bitmap-font text is a whole `Container` of glyph sprites (`makeLR2BitmapTextSprite`), which the layer pools cannot
- * recycle, so each element keeps its container while its string, size, tint and alpha stay the same (only its position
- * follows the destination), and the sub-layer holds exactly the containers the frame shows.
- */
-export class LR2PlayText {
-  /** The sub-layer of the skin layer the bitmap-font texts draw on, kept last so their glyphs sit on the chrome. */
-  public readonly layer: Container = new Container();
-  private fonts: ReadonlyMap<number, LR2LoadedFont> = new Map();
-  private readonly cache = new Map<LR2TextElement, { key: string; font: LR2LoadedFont; node: Container }>();
-  private readonly shown: Container[] = [];
-  private extras: Container[] = [];
-  private previousExtras: Container[] = [];
-  /**
-   * System-font styles by `(st, fontSize, tint)`: the same `TextStyle` every frame, as a new one (even an equal one)
-   * makes Pixi lay the paragraph out again.
-   */
-  private readonly styles = new Map<string, TextStyle>();
-  private judgeStyle: TextStyle | undefined;
+/** One side's `#DST_NOWJUDGE` plate for judgment `kind`. It animates on its side's judge timer (46 / 47). */
+function drawJudgePlate(
+  ctx: LR2PlayElementsContext,
+  slice: LR2DrawSlice,
+  side: LR2JudgeRegion,
+  kind: keyof LR2JudgeElements,
+  judge: LR2JudgeElement,
+  nowCombo: LR2NowComboElement | undefined,
+): void {
+  const layout = resolveJudgeLayout(ctx, side, kind, judge, nowCombo);
+  const baseTexture = ctx.textures.get(judge.source.imagePath);
+  const dst = layout && evaluateLR2ElementDst(ctx, judge);
+  if (!baseTexture || !dst) return;
+  const plate = { x: dst.x + layout.plate, y: dst.y, w: dst.w, h: dst.h };
+  const sprite = drawCell(slice, plate, dst, cellTexture(ctx, judge, baseTexture));
+  if (sprite) sprite.label = `nowjudge[side=${side},kind=${kind}]`;
+}
 
-  public constructor() {
-    this.layer.eventMode = 'none';
-  }
+/** The combo beside one side's plate: a number whose destination counts from the plate's. */
+function drawNowCombo(
+  ctx: LR2PlayElementsContext,
+  slice: LR2DrawSlice,
+  side: LR2JudgeRegion,
+  kind: keyof LR2JudgeElements,
+  judge: LR2JudgeElement,
+  nowCombo: LR2NowComboElement,
+): void {
+  const layout = resolveJudgeLayout(ctx, side, kind, judge, nowCombo);
+  if (!layout || layout.combo <= 0) return;
+  const offsets = ctx.dialect?.offsetOf;
+  const row = evaluateElementDestination(judge, ctx.timers.elapsedSince);
+  const plate = row && offsets !== undefined ? applyLR2Offsets(judge, row, offsets) : row;
+  // The combo stands from its plate, which has moved by the offsets: they only change its size.
+  const comboRow =
+    plate && isLR2DestinationVisible(ctx, nowCombo.destination)
+      ? evaluateElementDestination(nowCombo, ctx.timers.elapsedSince)
+      : undefined;
+  const dst = comboRow && offsets !== undefined ? resizeByLR2Offsets(nowCombo, comboRow, offsets) : comboRow;
+  if (!plate || !dst) return;
+  const shift = { x: plate.x + layout.comboShift, y: plate.y };
+  renderNumberElement(slice, nowCombo, layout.combo, dst, spriteOptions(ctx), shift);
+}
 
-  /** The skin's bitmap fonts have loaded. */
-  public setFonts(fonts: ReadonlyMap<number, LR2LoadedFont>): void {
-    this.fonts = fonts;
-  }
-
-  public font(index: number): LR2LoadedFont | undefined {
-    return this.fonts.get(index);
-  }
-
-  /** The system-font style of text `st` at `fontSize` in `tint`. */
-  public textStyle(st: number, fontSize: number, tint: number): TextStyle {
-    const key = `${st}:${fontSize}:${tint}`;
-    let style = this.styles.get(key);
-    if (!style) {
-      style = new TextStyle({ fill: tint, fontSize, fontWeight: '600', fontFamily: LR2_TEXT_FALLBACK_FONT });
-      this.styles.set(key, style);
-    }
-    return style;
-  }
-
-  /** The style of the judgement drawn as text when the skin draws none. */
-  public fallbackJudgeStyle(): TextStyle {
-    this.judgeStyle ??= new TextStyle({
-      fill: BLUE,
-      stroke: { color: 0xffffff, width: 2 },
-      fontSize: 32,
-      fontWeight: '800',
-      fontFamily: LR2_JUDGE_FALLBACK_FONT,
-    });
-    return this.judgeStyle;
-  }
-
-  public beginFrame(): void {
-    this.shown.length = 0;
-  }
-
-  /**
-   * Shows `text`'s `value` this frame in bitmap font `loaded`: its cached container while unchanged (moved to the
-   * destination), else a new one. An element drawn twice in one frame gets an uncached second container for the frame.
-   */
-  public showBitmapText(
-    text: LR2TextElement,
-    value: string,
-    interpolated: LR2DestinationRect,
-    loaded: LR2LoadedFont,
-  ): void {
-    const rect = normalizeRect(interpolated);
-    const key = `${value}\u0000${rect.w}|${rect.h}|${interpolated.r}|${interpolated.g}|${interpolated.b}|${interpolated.alpha}`;
-    const cached = this.cache.get(text);
-    if (cached !== undefined && this.shown.includes(cached.node)) {
-      const extra = makeLR2BitmapTextSprite(value, text, interpolated, loaded);
-      this.extras.push(extra);
-      this.shown.push(extra);
-      return;
-    }
-    if (cached !== undefined && cached.key === key && cached.font === loaded) {
-      cached.node.position.set(rect.x, rect.y);
-      this.shown.push(cached.node);
-      return;
-    }
-    cached?.node.destroy({ children: true });
-    const node = makeLR2BitmapTextSprite(value, text, interpolated, loaded);
-    this.cache.set(text, { key, font: loaded, node });
-    this.shown.push(node);
-  }
-
-  /**
-   * Brings the sub-layer in line with this frame's containers (touching it only when they changed), frees last frame's
-   * uncached ones, and keeps the sub-layer last in `skinLayer`: a pool that grew adds its children at the end. It is
-   * re-added only when not last, as re-adding a child Pixi holds rebuilds the render group's draw list.
-   */
-  public endFrame(skinLayer: Container): void {
-    const layer = this.layer;
-    let same = layer.children.length === this.shown.length;
-    for (let index = 0; same && index < this.shown.length; index += 1) {
-      same = layer.children[index] === this.shown[index];
-    }
-    if (!same) {
-      layer.removeChildren();
-      if (this.shown.length > 0) layer.addChild(...this.shown);
-    }
-    for (const extra of this.previousExtras) extra.destroy({ children: true });
-    this.previousExtras = this.extras;
-    this.extras = [];
-    const skinChildren = skinLayer.children;
-    if (skinChildren[skinChildren.length - 1] !== layer) skinLayer.addChild(layer);
-  }
-
-  /** Drops the cached containers, the fonts and the styles: the skin is gone. */
-  public clear(): void {
-    this.layer.removeChildren();
-    for (const { node } of this.cache.values()) node.destroy({ children: true });
-    this.cache.clear();
-    this.shown.length = 0;
-    for (const extra of [...this.extras, ...this.previousExtras]) extra.destroy({ children: true });
-    this.extras = [];
-    this.previousExtras = [];
-    this.fonts = new Map();
-    this.styles.clear();
-  }
+function spriteOptions(ctx: LR2PlayElementsContext): Parameters<typeof renderNumberElement>[4] {
+  return { textures: ctx.textures, elapsedSinceTimer: ctx.timers.elapsedSince };
 }

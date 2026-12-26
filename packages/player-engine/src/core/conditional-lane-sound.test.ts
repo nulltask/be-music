@@ -9,7 +9,7 @@ import { resolvePlayChart } from './play-chart.ts';
  * as it is played, never of a note only another branch has. At BPM 240 a measure lasts one second.
  */
 
-const RULESETS = ['lr2', 'beatoraja', '____', 'plugout'] as const;
+const RULESETS = ['lr2', 'beatoraja', 'dx', 'plugout'] as const;
 const HEADER = ['#BPM 240', '#RANK 3', '#WAV01 a.wav', '#WAV02 b.wav', '#WAV03 c.wav'];
 
 async function playSounds(lines: readonly string[], judgeRuleset: (typeof RULESETS)[number]) {

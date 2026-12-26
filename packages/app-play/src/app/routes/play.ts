@@ -1,4 +1,5 @@
 import { resolveChart } from '@be-music/chart-model';
+import type { LR2Skin } from '@be-music/skin-lr2';
 import { CLEAR_LAMPS, isBmsonRecoveryDisabled } from '@be-music/player-engine/ruleset';
 import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 // The play route: the play screen (`createPlayScene`), whichever family draws it. A chart plays at once (no decide
@@ -10,13 +11,14 @@ import { clampFloatingHiSpeed } from '@be-music/player-scene-model';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { resolvePlayChart } from '@be-music/player-engine/replay';
 import type { AudioService } from '@be-music/player-browser/audio';
-import { resolveChartSource, type ChartFileHashes } from '@be-music/player-browser/collection';
+import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '@be-music/player-browser/collection';
 import {
   createPlayScene,
   PlayOptionMismatchError,
   type PixiSceneHost,
   type PlayScene,
   type PlaySceneKit,
+  type PlaySceneOptions,
   type PlaySceneSettings,
   type SelectScene,
   type SkinAdjust,
@@ -55,12 +57,14 @@ import type { LibraryService } from '../../services/library.ts';
 import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import {
   createGhostSource,
+  createBestScoreReplaySource,
   ghostModeDrawsOnPlayfield,
   toGhostPresentationMode,
   type GhostSourceDeps,
 } from '../../services/ghost.ts';
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import { libraryChartReplaySlotTarget } from '../../services/replay-slots.ts';
 import {
   resolveRankingTargetEXScore,
@@ -104,6 +108,8 @@ interface PlayLatches {
 }
 
 export interface PlayRouteDeps {
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: Pick<SceneSettings, 'volumes' | 'savesScore'>;
   /** The scene router: the select scene it keeps, the play it holds, and the navigation a play shows in. */
   readonly router: Pick<
     SceneRouter<PlayerScene, PlayScene, SelectScene>,
@@ -126,6 +132,7 @@ export interface PlayRouteDeps {
     | 'recordActiveCourseStage'
     | 'takeActivePlayRecordKey'
     | 'recordPlayUnder'
+    | 'countPlay'
   >;
   /** The Scoreboard: a single play given up with ESC is sent as a failed play. */
   readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit'> & Partial<Pick<ScoreboardPanel, 'playerName'>>;
@@ -139,8 +146,8 @@ export interface PlayRouteDeps {
   readonly courseRoute: Pick<CourseRoute, 'continueCourse' | 'showCourseResult'>;
   /** A NONSTOP run's result, and its restitch on F5. */
   readonly nonstopRoute: Pick<NonstopRoute, 'showNonstopCourseResult' | 'startNonstopCourse'>;
-  /** The play's result, and the beatoraja chart its graphs plot. */
-  readonly results: Pick<ResultRoute, 'lastBeatorajaChart' | 'showResult' | 'showBeatorajaPlayResult'>;
+  /** The play's result, on the skin the result screen takes. */
+  readonly results: Pick<ResultRoute, 'showPlayResult'>;
   /** The play options in force: the covers, HS-FIX, BGA and score graph the play is made with. */
   readonly playOptions: Pick<PlayOptionsService, 'current'> &
     Partial<Pick<PlayOptionsService, 'arrangementFor' | 'rememberArrangement'>>;
@@ -170,6 +177,8 @@ export interface PlayRouteDeps {
   readonly compressorMode: 'split' | 'legacy';
   /** The device: the built-in play's layout follows it. */
   readonly deviceProfile: DeviceProfile;
+  /** What the player and the library have on a chart, which the screens of a classic skin show. */
+  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
   readonly audio: AudioService;
   /** The host the play shows on: it builds its layers as it loads. */
   readonly sceneHost: PixiSceneHost;
@@ -201,6 +210,8 @@ export interface PlayRouteDeps {
   readonly showPlayOptionMismatch: (options: readonly string[], onClose: () => void) => void;
   /** Keeps a play option for every screen and play, and pushes it to the select screen. */
   readonly setPlayOptions: (changes: Partial<PlayOptions>) => void;
+  /** A play has taken the stage, with what it was made with in force. */
+  readonly playShown?: () => void;
 }
 
 /** What a play's exit, finish and restart callbacks need from the play {@link PlayRoute.buildPlayScene} made. */
@@ -239,6 +250,8 @@ export class PlayRoute {
         nonstop?: NonstopPlay;
         preResolved?: ResolvedPlayChart;
         replay?: BeMusicReplay;
+        /** The LR2 skin it is drawn with. */
+        lr2Skin?: LR2Skin;
       }
     | undefined;
   private readonly router: PlayRouteDeps['router'];
@@ -259,8 +272,10 @@ export class PlayRoute {
   private readonly fetchRankingPage: PlayRouteDeps['fetchRankingPage'];
   private readonly fetchRivalOrder: PlayRouteDeps['fetchRivalOrder'];
   private readonly optionsDialog: PlayRouteDeps['optionsDialog'];
+  private readonly sceneSettings: PlayRouteDeps['sceneSettings'];
   private readonly compressorMode: PlayRouteDeps['compressorMode'];
   private readonly deviceProfile: PlayRouteDeps['deviceProfile'];
+  private readonly chartFacts: PlayRouteDeps['chartFacts'];
   private readonly audio: PlayRouteDeps['audio'];
   private readonly sceneHost: PlayRouteDeps['sceneHost'];
   private readonly replayRecorder: PlayRouteDeps['replayRecorder'];
@@ -278,6 +293,7 @@ export class PlayRoute {
   private readonly practiceNoteShare: PlayRouteDeps['practiceNoteShare'];
   private readonly showPlayOptionMismatch: PlayRouteDeps['showPlayOptionMismatch'];
   private readonly setPlayOptions: PlayRouteDeps['setPlayOptions'];
+  private readonly playShown: PlayRouteDeps['playShown'];
 
   public constructor(deps: PlayRouteDeps) {
     this.router = deps.router;
@@ -298,8 +314,10 @@ export class PlayRoute {
     this.fetchRankingPage = deps.fetchRankingPage;
     this.fetchRivalOrder = deps.fetchRivalOrder;
     this.optionsDialog = deps.optionsDialog;
+    this.sceneSettings = deps.sceneSettings;
     this.compressorMode = deps.compressorMode;
     this.deviceProfile = deps.deviceProfile;
+    this.chartFacts = deps.chartFacts;
     this.audio = deps.audio;
     this.sceneHost = deps.sceneHost;
     this.replayRecorder = deps.replayRecorder;
@@ -317,6 +335,7 @@ export class PlayRoute {
     this.practiceNoteShare = deps.practiceNoteShare;
     this.showPlayOptionMismatch = deps.showPlayOptionMismatch;
     this.setPlayOptions = deps.setPlayOptions;
+    this.playShown = deps.playShown;
   }
 
   /** The select screen (`createSelectScene`), whichever family draws it, kept by the router across the other screens. */
@@ -353,6 +372,22 @@ export class PlayRoute {
         target.id.startsWith('sha256:') ? `the Scoreboard does not know chart ${target.id}` : 'nothing to read it from',
       );
     return { ghost: source, ghostMode: toGhostPresentationMode(ghostMode) };
+  }
+
+  /**
+   * The replay the best score on `chartEntry` was made in, for the pacemakers of the classic skins. The built-in screens
+   * pace by a share of the score.
+   */
+  private resolveBestScoreReplay(
+    chartEntry: LibraryChart,
+    family: PlaySceneKit['family'],
+    bestEXScore: number,
+  ): Pick<PlaySceneOptions, 'bestScoreReplay'> {
+    const replays = this.ghostSources?.replays;
+    if (family === 'built-in' || bestEXScore === 0 || replays === undefined) return {};
+    const target = libraryChartReplaySlotTarget(chartEntry);
+    const source = target && createBestScoreReplaySource(replays, target, bestEXScore);
+    return source !== undefined ? { bestScoreReplay: source } : {};
   }
 
   /**
@@ -417,6 +452,7 @@ export class PlayRoute {
       replay: overrides.replay,
       ...(overrides.courseStage !== undefined ? { courseStage: overrides.courseStage } : {}),
       ...(overrides.nonstop !== undefined ? { nonstop: overrides.nonstop } : {}),
+      ...(kit.family === 'lr2' ? { lr2Skin: kit.skin } : {}),
     };
     // "Play without practice" on the PRACTICE bar picker plays the chart as a regular play, leaving PRACTICE on.
     const playOptions = {
@@ -516,6 +552,7 @@ export class PlayRoute {
     const source = resolveChartSource(this.library.collection, chartEntry);
     const practiceRange = practicing ? this.practiceRange?.(chartEntry) : undefined;
     const rankingTarget = this.rankingTargetOf(chartEntry);
+    const bestEXScore = this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0;
     const view = createPlayScene(kit, {
       chart: chartEntry,
       allowSeek: 'practice',
@@ -546,17 +583,22 @@ export class PlayRoute {
       audio: this.audio,
       sounds: this.familyKits.selectSoundSet(kit.family),
       host: this.sceneHost,
+      volumes: this.sceneSettings.volumes,
+      savesScore: this.sceneSettings.savesScore({
+        practice: playOptions.practice,
+        ...(replay !== undefined ? { replay } : {}),
+      }),
       playOptions,
       // A PRACTICE play paces against the best record cut down to the bars it loops.
       scoreTargets: {
         bestEXScore: practicing
-          ? practiceBestEXScore(
-              this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0,
-              this.practiceNoteShare?.(chartEntry) ?? 1,
-            )
-          : (this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0),
+          ? practiceBestEXScore(bestEXScore, this.practiceNoteShare?.(chartEntry) ?? 1)
+          : bestEXScore,
       },
+      // A NONSTOP run and a PRACTICE play other notes than the record is of.
+      ...(practicing || nonstop !== undefined ? {} : this.resolveBestScoreReplay(chartEntry, kit.family, bestEXScore)),
       ...(rankingTarget !== undefined ? { rankingTarget } : {}),
+      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
       ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       on: {
         exit: onExit,
@@ -590,7 +632,7 @@ export class PlayRoute {
 
   /** ESC during a play: gives a course stage up, ends a NONSTOP run, or saves a single play given up as a failed one. */
   private exitGameplay(context: PlayCallbackContext): void {
-    const { chartEntry, kit, playOptions, autoPlay, replay, courseStage, nonstop, practicing } = context;
+    const { chartEntry, playOptions, autoPlay, replay, courseStage, nonstop, practicing } = context;
     // ESC gives a running course's stage up, recorded once the engine hands its replay over. The course gauge's
     // rule decides what follows (`courseGoesOnAfterGivingUp`): LR2's goes on to the next stage while the gauge holds,
     // the other sources end the run as a failed one and show the course result.
@@ -604,6 +646,7 @@ export class PlayRoute {
     }
     const exit = resolveGameplayExit({ courseStage: active !== undefined, nonstop: nonstop !== undefined });
     if (exit === 'give-up-course') {
+      active!.lastStageChart = view?.resolved?.chart;
       void (async () => {
         const replay = await view?.waitForReplay();
         const progress = view?.progress();
@@ -624,23 +667,19 @@ export class PlayRoute {
             cleared: false,
             lamp: 'FAILED',
           };
-          if (kit.family === 'beatoraja') {
-            const resolved = view?.resolved;
-            if (resolved !== undefined) this.results.lastBeatorajaChart = { resolved, chartPath: chartEntry.chartPath };
-            void this.results.showBeatorajaPlayResult(data, true);
-          } else {
-            void this.results.showResult(data);
-          }
+          void this.results.showPlayResult(data, { courseStage: true, played: view?.resolved });
           return;
         }
         this.testHook?.recordReplay(replay);
+        if (progress !== undefined)
+          this.records.countPlay({ ...progress, ...(replay ? { replay } : {}) }, 'course-stage');
         this.courses.giveUp(active!, replay, progress);
         this.courseRoute.continueCourse();
       })();
       return;
     }
     if (exit === 'nonstop-result') {
-      // The stitched chart as the play played it, for a beatoraja result skin's graphs.
+      // The stitched chart as the play played it, for a result skin's graphs.
       const resolved = view?.resolved;
       void (async () => {
         await this.nonstopRoute.showNonstopCourseResult(
@@ -673,6 +712,11 @@ export class PlayRoute {
       if (recordKey !== undefined || sends) {
         void view?.waitForReplay().then((abortedReplay) => {
           if (recordKey !== undefined) this.records.recordPlayUnder(recordKey, aborted, abortedReplay);
+          this.records.countPlay({
+            ...progress!,
+            cleared: false,
+            ...(abortedReplay !== undefined ? { replay: abortedReplay } : {}),
+          });
           if (sends) this.scoreboard.maybeSubmit(abortedReplay, chartEntry, aborted.exScore);
         });
       }
@@ -683,7 +727,7 @@ export class PlayRoute {
 
   /** A play reached its end: loops a PRACTICE range, goes on with a course, or shows the result. */
   private finishChart(context: PlayCallbackContext, finished: PlayResult): void {
-    const { chartEntry, kit, autoPlay, replay, courseStage, nonstop, practicing } = context;
+    const { chartEntry, autoPlay, replay, courseStage, nonstop, practicing } = context;
     // A course replay's stage that its run gave up shows FAILED, as the stage given up live did.
     const result: PlayResult =
       courseStage !== undefined &&
@@ -703,6 +747,9 @@ export class PlayRoute {
       void this.nonstopRoute.showNonstopCourseResult(nonstop, result.replay, result, resolved);
       return;
     }
+    if (courseStage !== undefined && this.activeCourse !== undefined) {
+      this.activeCourse.lastStageChart = this.gameplayView?.resolved?.chart;
+    }
     // A course stage with stage results skipped (or an auto-played one the course goes on after, as LR2 skips it)
     // goes straight on to the next stage (or the course result). So does the stage a course replay's run gave up,
     // as the run did.
@@ -719,6 +766,7 @@ export class PlayRoute {
       void (async () => {
         this.testHook?.recordReplay(result.replay);
         if (this.activeCourse !== undefined) recordCourseStage(this.activeCourse, result);
+        this.records.countPlay(result, 'course-stage');
         if (
           !result.practice &&
           (result.replay === undefined ||
@@ -733,14 +781,10 @@ export class PlayRoute {
       })();
       return;
     }
-    if (kit.family === 'beatoraja') {
-      // The beatoraja result plots the chart as the play played it.
-      const resolved = this.gameplayView?.resolved;
-      if (resolved !== undefined) this.results.lastBeatorajaChart = { resolved, chartPath: chartEntry.chartPath };
-      void this.results.showBeatorajaPlayResult(result, courseStage !== undefined);
-      return;
-    }
-    void this.results.showResult(result);
+    void this.results.showPlayResult(result, {
+      courseStage: courseStage !== undefined,
+      played: this.gameplayView?.resolved,
+    });
   }
 
   /** F5 during a play: restitches a NONSTOP run, gives a course up, or plays a single chart again. */
@@ -794,6 +838,12 @@ export class PlayRoute {
     await view.replaceFamily(resolved.kit);
     if (view.disposed) return;
     this.beatoraja.activeBeatorajaPlay = resolved.beatorajaPlay;
+    drawing.lr2Skin = resolved.kit.family === 'lr2' ? resolved.kit.skin : undefined;
+  }
+
+  /** The LR2 skin the latest play is drawn with. */
+  public get lr2PlaySkin(): LR2Skin | undefined {
+    return this.liveDrawing?.lr2Skin;
   }
 
   public latchPlay(view: PlayScene): void {
@@ -804,6 +854,7 @@ export class PlayRoute {
     this.records.activePlayRecordKey = latches.playRecordKey;
     this.records.activeStageRecordKey = latches.stageRecordKey;
     this.beatoraja.activeBeatorajaPlay = latches.beatorajaPlay;
+    this.playShown?.();
   }
 
   public async playChart(

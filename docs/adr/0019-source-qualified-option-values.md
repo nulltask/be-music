@@ -4,7 +4,7 @@
 
 Play options are being lifted off the judge ruleset ([#774](https://github.com/nulltask/be-music/issues/774)). Most of them have one source, but a few names mean different things in different sources:
 
-| Name                      | LR2                          | beatoraja                               | AC (`____`)          |
+| Name                      | LR2                          | beatoraja                               | AC (`dx`)            |
 | ------------------------- | ---------------------------- | --------------------------------------- | -------------------- |
 | RANDOM                    | shuffle with randFix         | per-lane draw on Java `Random`          | LR2's, provisionally |
 | S-RANDOM                  | free lane, no jack threshold | avoids jacks under 40 ms                | LR2's, provisionally |
@@ -18,7 +18,7 @@ BATTLE is already apart at the value level: LR2's BATTLE is stored as `TWO-PLAYE
 
 ## Decision
 
-**A colliding value carries its source**, as `<source>:<NAME>`: `lr2:S-RANDOM`, `beatoraja:S-RANDOM`, `beatoraja:HARD`, `____:HARD`. The source is `lr2`, `beatoraja` or `____`.
+**A colliding value carries its source**, as `<source>:<NAME>`: `lr2:S-RANDOM`, `beatoraja:S-RANDOM`, `beatoraja:HARD`, `dx:HARD`. The source is `lr2`, `beatoraja` or `dx`.
 
 - **Which names are qualified:** only names that two sources define with different behavior. A name only one source defines (SPIRAL, SCATTER, H-RANDOM, P-ATTACK, ...) stays bare, and a registry in `@be-music/player-engine` maps each to its source.
 - **A bare colliding value is ruleset-relative:** it means "the ruleset's own". That is what every existing value means today, so existing settings, replays and Scoreboard results keep their meaning without rewriting.
@@ -57,8 +57,8 @@ flowchart LR
 
 Implementing the decision settled four details:
 
-- **BATTLE collides twice.** Besides LR2's two-player BATTLE (`TWO-PLAYER`), beatoraja's and AC's one-player BATTLE differ in chart support (5 / 7 / 24KEY against 7KEY) and in what a play keeps (LIGHT_ASSIST against no score saved). The one-player copy is therefore qualified as `beatoraja:BATTLE` and `____:BATTLE`. `TWO-PLAYER` stays bare and is offered under every ruleset; under beatoraja rules, which have no two-player play, LR2's construction builds the chart and each player is judged by beatoraja's rules.
-- **AC's RANDOM and S-RANDOM are qualified too** (`____:RANDOM`, `____:S-RANDOM`), although they run LR2's algorithm for now, so a later AC algorithm does not change what a stored value means. AC defines no CONVERGE.
+- **BATTLE collides twice.** Besides LR2's two-player BATTLE (`TWO-PLAYER`), beatoraja's and AC's one-player BATTLE differ in chart support (5 / 7 / 24KEY against 7KEY) and in what a play keeps (LIGHT_ASSIST against no score saved). The one-player copy is therefore qualified as `beatoraja:BATTLE` and `dx:BATTLE`. `TWO-PLAYER` stays bare and is offered under every ruleset; under beatoraja rules, which have no two-player play, LR2's construction builds the chart and each player is judged by beatoraja's rules.
+- **AC's RANDOM and S-RANDOM are qualified too** (`dx:RANDOM`, `dx:S-RANDOM`), although they run LR2's algorithm for now, so a later AC algorithm does not change what a stored value means. AC defines no CONVERGE.
 - **Settings migrate as they are read.** The settings document is still at version 0, whose shape may change without a bump, so no version is added: a bare value takes the document's stored judge ruleset (LR2 when absent), and the next save writes the qualified value.
 - **Skin buttons.** beatoraja's lane and `optiondp` buttons step beatoraja's own values. LR2's RANDOM buttons step LR2's own lane values, OFF, MIRROR, `lr2:RANDOM`, `lr2:S-RANDOM`, `SCATTER` and `lr2:CONVERGE` (OpenLR2's `random` 0–5), since #933; until then they stepped through every lane option. Both read another source's value by its bare name, and an LR2 button steps on from the cell of that name (a value LR2 lacks moves to OFF).
 
@@ -94,14 +94,14 @@ The registry is `QUALIFIED_OPTION_SOURCES` in `@be-music/player-engine/ruleset`.
 A comparison of the lane options across LR2 (OpenLR2), beatoraja and the AC / PC edition found two qualified values that do not change what is played:
 
 - **RANDOM is one option.** LR2, beatoraja and AC all shuffle the keys once for the whole chart and leave the scratch, so every arrangement is equally likely in each. They differ only in how a draw turns into an arrangement, and Be-Music cannot reproduce LR2's random stream anyway. RANDOM is therefore bare and no longer qualified: it draws as beatoraja's `LaneRandomShuffleModifier` does (so a seed gives beatoraja's arrangement), and LR2's fixed key (`randFix`) then moves the original 1P key 1 to the chosen key outside nine-key play under every ruleset. RANDOM ignores Fixed key 2P as LR2 does. [#1093](https://github.com/nulltask/be-music/issues/1093)
-- **AC's S-RANDOM is LR2's.** Both place notes one at a time without avoiding jacks; beatoraja's avoids jacks within 40 ms and stays separate. S-RANDOM is qualified only as `lr2:S-RANDOM` and `beatoraja:S-RANDOM`, and a bare S-RANDOM under AC rules reads as `lr2:S-RANDOM`. The Options dialog labels it **S-RANDOM (LR2 / ????)**.
-- **Older values keep working.** `lr2:RANDOM`, `beatoraja:RANDOM`, `____:RANDOM` and `____:S-RANDOM` read as `RANDOM` and `lr2:S-RANDOM` (`canonicalOptionValue`): saved settings migrate as they are read, and replays, which record the arrangement, are not rewritten. An LR2 RANDOM button steps OFF, MIRROR, RANDOM, `lr2:S-RANDOM`, SCATTER and `lr2:CONVERGE`; a beatoraja button's RANDOM slot is the bare RANDOM.
+- **AC's S-RANDOM is LR2's.** Both place notes one at a time without avoiding jacks; beatoraja's avoids jacks within 40 ms and stays separate. S-RANDOM is qualified only as `lr2:S-RANDOM` and `beatoraja:S-RANDOM`, and a bare S-RANDOM under AC rules reads as `lr2:S-RANDOM`. The Options dialog labels it **S-RANDOM (LR2 / DX Mode)**.
+- **Older values keep working.** `lr2:RANDOM`, `beatoraja:RANDOM`, `dx:RANDOM` and `dx:S-RANDOM` read as `RANDOM` and `lr2:S-RANDOM` (`canonicalOptionValue`): saved settings migrate as they are read, and replays, which record the arrangement, are not rewritten. An LR2 RANDOM button steps OFF, MIRROR, RANDOM, `lr2:S-RANDOM`, SCATTER and `lr2:CONVERGE`; a beatoraja button's RANDOM slot is the bare RANDOM.
 
 CONVERGE and BATTLE stay qualified: their sources define them differently. The differences the comparison found that remain are tracked in [#1076](https://github.com/nulltask/be-music/issues/1076) and [#1077](https://github.com/nulltask/be-music/issues/1077).
 
 ## Amendment: a source-qualified gauge keeps its source under every ruleset (#1171)
 
-The decision table already lists the gauge as carried with a qualified value keeping its source; the engine implemented only the bare reading. A gauge pick now takes its source (`lr2:HARD`, `beatoraja:EX-HARD`, `____:ASSIST-EASY`), and the pick keeps that source whichever ruleset judges the play.
+The decision table already lists the gauge as carried with a qualified value keeping its source; the engine implemented only the bare reading. A gauge pick now takes its source (`lr2:HARD`, `beatoraja:EX-HARD`, `dx:ASSIST-EASY`), and the pick keeps that source whichever ruleset judges the play.
 
 ```mermaid
 flowchart LR
@@ -115,13 +115,13 @@ flowchart LR
 - **What follows the gauge's source:** the gauge table and its TOTAL reading (LR2's integer TOTAL and default curve, beatoraja's mode tables, AC's unit), the 2 % mine floor of LR2's GROOVE and EASY, the gauge auto-shift ladder, the lowest auto-shift gauge read on that ladder, SURVIVAL TO GROOVE's fallback gauge, the course gauge the pick maps to with the value carried between stages, the rule that ends a course stage (LR2's course gauges below 2 %, a class gauge at 0), and the lamp a clear on that gauge earns.
 - **What stays with the judge ruleset:** judgment windows, note selection, long-note style, mine trigger and its POOR count, the HCN tick rule, the score, the top lamp and the full-combo lamps, and LR2's rule that a course clears only with every note judged.
 - **Note count.** A source's gauge scales over the number of judgments the judge ruleset issues, so a play of PGREATs still recovers the source's TOTAL. LR2's gauge under AC judging therefore counts a charge note twice, as AC judges it [I]. No reference defines this combination; it is a Be-Music composition.
-- **A qualified pick names a gauge its own source's menu offers** (`resolveGaugeTypes`): `lr2:EX-HARD`, `beatoraja:P-ATTACK` and `____:DEATH` are refused, never mapped to a lookalike. A pick qualified with the judge ruleset is that ruleset's bare gauge. PRACTICE's GAUGE TYPE took qualified picks later (see the next amendment).
+- **A qualified pick names a gauge its own source's menu offers** (`resolveGaugeTypes`): `lr2:EX-HARD`, `beatoraja:P-ATTACK` and `dx:DEATH` are refused, never mapped to a lookalike. A pick qualified with the judge ruleset is that ruleset's bare gauge. PRACTICE's GAUGE TYPE took qualified picks later (see the next amendment).
 - **Replays.** `play.gauge` and `play.gauge2P` hold the pick as selected. A result whose gauge is another source's names it in `gauge.source`; an absent field is the judging ruleset's own, so existing replays and results keep their meaning. A qualified pick is never a reason for `not-simulated`: `lr2:P-ATTACK` is re-judged under beatoraja and AC on LR2's P.ATTACK. A reader that predates this refuses a qualified gauge, which is the intended failure (see Consequences).
 - **Hosts.** The terminal player takes a qualified pick through `--gauge`. The Options dialog lists the judge ruleset's own gauges as bare values, then the other sources' as qualified picks named with their source (`HARD (LR2)`), grouped like the lane options. A ruleset change keeps a qualified pick and resets a bare one the new ruleset lacks to GROOVE (`keepGaugePick`). Skin buttons keep their source's cells: they label a qualified pick by its gauge type and step on from it to a bare gauge. LR2's GRADE-course reset of EASY and G.ATTACK reads the gauge type and keeps the source (`beatoraja:EASY` plays on `beatoraja:GROOVE`) [I]. These readings ship under the development revision `/0`.
 
 ## Amendment: PRACTICE's GAUGE TYPE takes another source's gauge
 
-The #1171 amendment kept PRACTICE on the judge ruleset's own gauge list, which left a gauge rule selectable everywhere but in PRACTICE: beatoraja's ASSIST EASY could not be practised under LR2 judging. PRACTICE's GAUGE TYPE now takes a source-qualified pick too (`beatoraja:ASSIST-EASY`, `lr2:G-ATTACK`, `____:ASSISTED-EASY`), as the play's gauge pick does.
+The #1171 amendment kept PRACTICE on the judge ruleset's own gauge list, which left a gauge rule selectable everywhere but in PRACTICE: beatoraja's ASSIST EASY could not be practised under LR2 judging. PRACTICE's GAUGE TYPE now takes a source-qualified pick too (`beatoraja:ASSIST-EASY`, `lr2:G-ATTACK`, `dx:ASSISTED-EASY`), as the play's gauge pick does.
 
 - **What follows the gauge's source:** the gauge as that source's PRACTICE builds it, its TOTAL reading of PRACTICE's TOTAL (LR2 uses it as is; beatoraja scales it by the notes left in the range for NORMAL and gentler gauges; AC reads none), GAUGE VALUE clamped to that gauge's range, beatoraja's GAUGE CATEGORY for a beatoraja gauge, and the gauge auto-shift ladder. The gauge counts the judgments the judge ruleset issues, as a qualified gauge pick does.
 - **What follows the judge ruleset:** the windows and PRACTICE's JUDGERANK, and whether JUDGERANK and TOTAL are offered at all (AC rules offer neither) [I].

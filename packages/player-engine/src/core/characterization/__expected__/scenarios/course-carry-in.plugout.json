@@ -146,8 +146,8 @@
         "gauge": {"type":"EXCLASS","final":68.700012,"cleared":true},
         "course": {"combo":4,"maxCombo":30}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":6,"great":2,"good":1,"bad":1,"poor":1,"emptyPoor":1},
         "fast": 1,
         "slow": 2,
@@ -589,8 +589,8 @@
         "gauge": {"type":"EXCLASS","final":78.150017,"cleared":true},
         "course": {"combo":18,"maxCombo":30}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":11,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,

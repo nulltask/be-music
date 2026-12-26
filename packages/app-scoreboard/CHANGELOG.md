@@ -122,7 +122,7 @@
 
 ### Patch Changes
 
-- 7e0797c: Display `????` for the That-Which-Must-Not-Be-Named ruleset and use `____` in API values, rankings and score-card excerpt data.
+- 7e0797c: Rename the That-Which-Must-Not-Be-Named ruleset, and use its new id in API values, rankings and score-card excerpt data.
 - 3f39d5d: Rebuild and verify intended-placement NONSTOP submissions containing bmson stages with the shared stitching pipeline, including mixed BMS/bmson courses and their stage-specific judge ranks.
 - 15c8321: A play's BP now counts the notes it never judged because it failed or was given up mid-way, under every ruleset, so a play that dies early no longer lowers a player's fewest BP. A single play given up with ESC is accepted and ranked as a failed play instead of being refused as `aborted`. BP stored before this change is left as it was.
 - c8c795f: Use the shared service footer on the Scoreboard, and keep About, Help, the API, GitHub and the beta notice in this site's own row.

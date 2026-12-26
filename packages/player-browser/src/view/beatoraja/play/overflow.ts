@@ -5,14 +5,14 @@ export function mountOverflow(
   parent: Container,
   markers: Container,
   notes: Container,
-  bga: Container,
+  bga: readonly Container[],
   covers: readonly Container[],
 ) {
   for (const cover of covers) {
     parent.removeChild(cover);
     parent.addChildAt(cover, parent.getChildIndex(markers));
   }
-  parent.addChildAt(bga, parent.getChildIndex(markers));
+  for (const surface of bga) parent.addChildAt(surface, parent.getChildIndex(markers));
   const mask = parent.addChild(new Graphics());
   mask.visible = false;
   return {

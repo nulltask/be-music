@@ -159,7 +159,7 @@ function validateRandomMode(
     throw new RangeError('Corrected SCATTER is a nine-key arrangement.');
   if (mode === 'S-RANDOM-CORRECTED' && options.playVariant !== '9')
     throw new RangeError(`${mode} is a nine-key arrangement.`);
-  if (mode === 'CONVERGE' && source === '____') throw new RangeError('CONVERGE is unavailable for this ruleset.');
+  if (mode === 'CONVERGE' && source === 'dx') throw new RangeError('CONVERGE is unavailable for this ruleset.');
   if (mode === 'CONVERGE' && source === 'beatoraja' && options.playVariant !== '9')
     throw new RangeError('beatoraja CONVERGE is a PMS arrangement.');
   if ((mode === 'RANDOM_PLAYABLE' || mode === 'S_RANDOM_PLAYABLE') && options.playVariant !== '9')

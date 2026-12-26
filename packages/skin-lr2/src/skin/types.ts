@@ -1,4 +1,8 @@
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
+import type { LR2SkinConfig } from './config.ts';
+import type { LR2DialectElements, LR2NumberRange } from './dialect-types.ts';
+
+export type * from './dialect-types.ts';
 
 export interface LR2ImageRect {
   imagePath: string;
@@ -28,9 +32,8 @@ export interface LR2DestinationRect {
   w: number;
   h: number;
   /**
-   * Easing applied to the segment **into** this keyframe (LR2 spec):
-   *
-   * 0 = constant (linear) / 1 = accelerate (ease-in) / 2 = decelerate (ease-out) / 3 = discontinuous (snap).
+   * How the segment **from** this keyframe to the next moves: 0 evenly, 1 speeding up, 2 slowing down, 3 not at all
+   * until the next keyframe.
    */
   acc: number;
   /** 0..1 normalized from LR2's 0..255 alpha. */
@@ -39,15 +42,18 @@ export interface LR2DestinationRect {
   r: number;
   g: number;
   b: number;
-  /** Blend mode (0=none, 1=alpha, 2=add, 3=sub, 4=multiply, 6=xor, 9..11 specials). */
+  /**
+   * Blend mode: 0 = none (the alpha is ignored), 1 = alpha, 2 = add, 3 = subtract, 4 = multiply, 5 = subtract the
+   * destination, 9 = inverted destination, 10 = inverted source, 11 = multiply by alpha.
+   */
   blend: number;
-  /** 1 enables bilinear filter on scaling. */
+  /** How the image is sampled when it is scaled: 0 by the nearest pixel, 1 (and any other value) bilinearly. */
   filter: number;
   /** Rotation in degrees (LR2 spec, 360 = full revolution). */
   angle: number;
-  /** Numpad-layout rotation pivot (0=center, 1..9=corners/edges). */
+  /** Numpad-layout rotation pivot (1..9 = corners and edges, anything else = center). */
   center: number;
-  /** Loop offset (-1 disables / hides after, 0 loops to time=0, otherwise loops to that time). */
+  /** Time the element loops back to after its last keyframe; negative hides it there. */
   loop: number;
   /** Time-base timer index (see timer.txt). */
   timer: number;
@@ -58,6 +64,11 @@ export interface LR2DestinationRect {
    * turntable's `#DST_IMAGE` to mean "spin this sprite at the scratch rate". Most other elements leave it 0.
    */
   op4: number;
+  /**
+   * The ids of the offsets the element follows, on a skin of beatoraja's dialect: the LIFT, the covers and what the
+   * player set (`LR2Skin.customOffsets`). Absent when it follows none.
+   */
+  offsets?: readonly number[];
 }
 
 export interface LR2ImageElement {
@@ -73,21 +84,48 @@ export interface LR2ImageElement {
    */
   keyframes: LR2DestinationRect[];
   /**
-   * Monotonic CSV-stream index — see {@link LR2SliderElement.declarationOrder}. Renderers stratify chrome around the
-   * bar list using this field (e.g. `#IMAGE` declared after `#SRC_BAR_BODY` should overlay the bars).
+   * Where the element's first `#DST_*` row stands among all of the skin's. LR2 sorts everything it draws in a frame by
+   * that line, whatever kind of element it is, so a renderer that follows this order draws the elements over each other
+   * the way LR2 does.
    */
   declarationOrder: number;
+}
+
+/** `#SRC_NOWJUDGE_*` + `#DST_NOWJUDGE_*`: the plate of one judgment. */
+export interface LR2JudgeElement extends LR2ImageElement {
+  /**
+   * `noshift` (column 11). When it is false, the plate moves left by half the combo's width while a combo is shown, so
+   * that the plate and the digits stay centered together.
+   */
+  noShift: boolean;
 }
 
 export interface LR2CustomOption {
   name: string;
   defaultOp: number;
   numChoices: number;
+  /** The choices' labels: choice `n` is op `defaultOp + n`. */
+  labels: string[];
+  /** The op of the choice the skin was read with. */
+  op: number;
 }
 
 export interface LR2CustomFile {
   name: string;
   path: string;
+  /** What the pattern's `*` can stand for, in name order. Empty for a `#CUSTOMFOLDER`, which LR2 offers no choice of. */
+  choices: string[];
+  /** What the `*` stands for as the skin was read. */
+  value: string;
+  /** `RANDOM` is picked, by the player or as the skin's default: another file each time a screen starts. */
+  random: boolean;
+}
+
+/** One `#CUSTOMOFFSET` of a skin of beatoraja's dialect, and the values the skin lets the player set. */
+export interface LR2CustomOffset {
+  id: number;
+  name: string;
+  axes: readonly ('x' | 'y' | 'w' | 'h' | 'r' | 'a')[];
 }
 
 export type LR2NumberAlignment = 'right' | 'left' | 'center';
@@ -96,6 +134,22 @@ export interface LR2NumberSourceRect extends LR2ImageRect {
   num: number;
   alignment: LR2NumberAlignment;
   padding: number;
+  /** Set on a skin of beatoraja's dialect, whose numbers follow beatoraja's layout. */
+  beatorajaDigits?: LR2BeatorajaDigits;
+}
+
+/** How beatoraja lays out a number of its LR2 CSV dialect (`SkinNumber`). */
+export interface LR2BeatorajaDigits {
+  /** The cells of one set. A sheet with more cells plays through its sets. */
+  setSize: number;
+  /** The set holds a sign (cell 11), and the same twelve cells again for negative numbers. */
+  signed: boolean;
+  /** The places the number fills, with the sign's. */
+  places: number;
+  /** What a place without a digit shows: nothing (0), a zero (1) or the blank cell (2). */
+  zeroPadding: number;
+  /** The pixels added between two places. */
+  space: number;
 }
 
 export interface LR2NumberElement {
@@ -116,22 +170,56 @@ export interface LR2GrooveGaugeElement {
   addX: number;
   /** Per-cell vertical advance (pixels). */
   addY: number;
+  /** Set on a skin of beatoraja's dialect, whose gauge follows beatoraja's cells, parts and animation. */
+  beatoraja?: LR2BeatorajaGauge;
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
-export type LR2NowComboKind = 'good' | 'great' | 'perfect';
+/** The columns beatoraja adds to `#SRC_GROOVEGAUGE`, and how the sheet of its `_EX` form is cut (`SkinGauge`). */
+export interface LR2BeatorajaGauge {
+  /** The cells of one frame. A sheet with more cells plays through its frames. */
+  frameCells: number;
+  /** The cell of a frame each of beatoraja's 36 gauge nodes shows: six per gauge kind. */
+  nodes: readonly number[];
+  /** How many parts the gauge is drawn in. */
+  parts: number;
+  /** The animation: 0 random, 1 increase, 2 decrease, 3 flickering. */
+  type: number;
+  /** How many parts the animation covers. */
+  range: number;
+  /** The time between two steps of the animation, in ms. */
+  cycleMs: number;
+  /** When a result screen's gauge starts filling up from its minimum, and when it reaches the final value, in ms. */
+  riseStartMs: number;
+  riseEndMs: number;
+}
+
+/** `maxPerfect` is the PERFECT of a full gauge, which beatoraja's dialect declares at index 6. */
+export type LR2NowComboKind = 'good' | 'great' | 'perfect' | 'maxPerfect';
+
+/** One of the places a skin shows judgments in. LR2 has one per player; beatoraja's 9-key skins split one player's. */
+export type LR2JudgeRegion = '1P' | '2P' | '3P';
 
 export interface LR2NowComboElement {
-  source: LR2ImageRect & { alignment: LR2NumberAlignment; padding: number };
+  source: LR2ImageRect & {
+    alignment: LR2NumberAlignment;
+    padding: number;
+    /** See {@link LR2NumberSourceRect.beatorajaDigits}. */
+    beatorajaDigits?: LR2BeatorajaDigits;
+  };
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
-  /** Which judgement triggers this combo style ('good' | 'great' | 'perfect'). */
+  /** Which judgment shows this combo. */
   kind: LR2NowComboKind;
   /**
    * Player side this combo definition belongs to. `#SRC_NOWCOMBO_1P` → `'1P'`, `#SRC_NOWCOMBO_2P` → `'2P'`. DP charts
    * need the 2P entry to render at the correct screen-x; SP charts only have 1P, so the renderer falls back to 1P on
    * the 2P side when no 2P element was authored.
    */
-  side: '1P' | '2P';
+  side: LR2JudgeRegion;
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
@@ -145,6 +233,8 @@ export interface LR2JudgeLineElement {
   keyframes: LR2DestinationRect[];
   /** Side: 0 = 1P, 1 = 2P. */
   index: number;
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
@@ -158,6 +248,8 @@ export interface LR2MeasureLineElement {
   keyframes: LR2DestinationRect[];
   /** Side: 0 = 1P, 1 = 2P. */
   index: number;
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
@@ -175,6 +267,8 @@ export interface LR2BGAElement {
   noLayer: boolean;
   /** When true the POOR BGA (channel 06 / bmson `bga.poorEvents`) is hidden. */
   noPoor: boolean;
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
@@ -193,10 +287,7 @@ export interface LR2TextElement {
   /** Source type — what string to render (10 = title, 14 = artist, …). */
   st: number;
   alignment: LR2TextAlignment;
-  /**
-   * `edit=1` makes the text field clickable for in-place editing. We don't yet ship a text-edit UI, so this is purely
-   * informational for skins that gate UI on it.
-   */
+  /** 1 lets a click on the text edit it: the select screen's search word asks for a search. */
   edit: number;
   /**
    * Panel gate (-1 = only when no panel open, 0 = always, 1..9 = matching panel only). LR2 default skins use this to
@@ -215,25 +306,24 @@ export interface LR2TextElement {
 export type LR2BarGraphMuki = 'horizontal' | 'vertical';
 
 /**
- * `#SRC_BARGRAPH` + `#DST_BARGRAPH`. A bargraph is a sprite that is progressively revealed from one edge based on a
- * runtime value (gauge, loading progress, score graph, …). The `type` enum in `bargraph.txt` controls which value
- * drives the fill.
+ * `#SRC_BARGRAPH` + `#DST_BARGRAPH`: a sprite stretched by a runtime value (score, loading progress, …) along its
+ * `muki`, from the destination's origin. A negative destination height or width makes the bar grow upward or leftward.
+ * `type` (`bargraph.txt`) picks the value.
  */
 export interface LR2BarGraphElement {
   source: LR2ImageRect;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
-  /** Bargraph type code (see lr2skinhelp/bargraph.txt). */
+  /** Bargraph type code (see lr2skinhelp/bargraph.txt); -1 with a {@link numberRange}. */
   type: number;
   muki: LR2BarGraphMuki;
+  /** `#SRC_BARGRAPH_REFNUMBER`, on a skin of beatoraja's dialect: the bar follows a number. */
+  numberRange?: LR2NumberRange;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
 
-/**
- * `#SRC_SLIDER` orientation. Column 11 (`muki`): 0=down, 1=up, 2=right, 3=left — i.e. the direction the slider travels
- * as its value grows.
- */
+/** `#SRC_SLIDER` orientation (`muki`, column 11): the way the knob moves as its value grows. 0=up, 1=right, 2=down, 3=left. */
 export type LR2SliderMuki = 'down' | 'up' | 'right' | 'left';
 
 /**
@@ -244,18 +334,16 @@ export interface LR2SliderElement {
   source: LR2ImageRect;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
-  /** Slider type code (see lr2skinhelp/slider.txt). */
+  /** Slider type code (see lr2skinhelp/slider.txt); -1 with a {@link numberRange}. */
   type: number;
   muki: LR2SliderMuki;
   /** Travel range in design pixels. */
   range: number;
-  /**
-   * Monotonic counter capturing where this slider's `#SRC_SLIDER` appeared in the skin's CSV stream relative to the
-   * other tagged elements (`LR2BarLayout.declarationOrder` for bars). The renderer uses this to decide whether the
-   * slider is drawn behind or in front of the song-list bars — a slider declared AFTER `#SRC_BAR_BODY` should overlay
-   * the list (e.g. the LR2 default scroll-position slider on the right edge of the bar area), while one declared before
-   * sits in the chrome behind everything.
-   */
+  /** The `disable` column: the knob shows its value and the pointer cannot drag it. */
+  disabled: boolean;
+  /** `#SRC_SLIDER_REFNUMBER`, on a skin of beatoraja's dialect: the knob follows a number. */
+  numberRange?: LR2NumberRange;
+  /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
 
@@ -321,14 +409,36 @@ export interface LR2ScoreChartElement {
   declarationOrder: number;
 }
 
+/** Which of beatoraja's graphs a {@link LR2BeatorajaChartElement} is. */
+export type LR2BeatorajaChartKind = 'note' | 'bpm' | 'timing' | 'timing-distribution' | 'gauge';
+
+/**
+ * A graph only beatoraja's reader of LR2 skins knows: `#SRC_NOTECHART(_1P)` (`note`), `#SRC_BPMCHART` (`bpm`),
+ * `#SRC_TIMING_1P` (`timing`) and `#SRC_TIMINGCHART_1P` (`timing-distribution`), each with its `#DST_*` rows. The rows
+ * place the graph's bottom left corner and the source gives its size, so the rects here are already the graph's box.
+ *
+ * beatoraja draws `#SRC_GAUGECHART_1P` / `_2P` as a graph of its own too (`gauge`), so a skin of its dialect has them
+ * here and none in `LR2Skin.gaugeCharts`.
+ */
+export interface LR2BeatorajaChartElement {
+  kind: LR2BeatorajaChartKind;
+  /**
+   * The source's columns under the names beatoraja's JSON skins give them (`judgegraph`, `bpmgraph`, `timingvisualizer`
+   * and `timingdistributiongraph`). The colours are the skin's text. A gauge graph has `lineWidth`, `delay` (the ms its
+   * line takes to show) and `player` (0 the 1P, 1 the 2P of a BATTLE).
+   */
+  style: Readonly<Record<string, number | string>>;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
+
 /**
  * `#SRC_BUTTON` + `#DST_BUTTON`. A button element shows a per-state cell from a sprite sheet: `divx*divy` cells
  * correspond to the possible states of the button's `type` (sort, difficulty filter, play-mode, panel toggle, etc.) —
  * see the `# button_type` list (`# button_type 一覧` in the original Japanese spec) in
  * `docs/LR2SkinHelp.md` (lines 5887+) for the full enum.
- *
- * State management & click handling aren't wired yet; the renderer just paints the cell at the current button state
- * index (cell 0 by default) so the static frame shows the right artwork.
  */
 export interface LR2ButtonElement {
   source: LR2ImageRect;
@@ -342,6 +452,11 @@ export interface LR2ButtonElement {
   panel: number;
   /** -1 = `value -` only, 0 = both, 1 = `value +` only. Optional in spec. */
   plusOnly: number;
+  /**
+   * How many states the cells are split into, on a skin of beatoraja's dialect: each state plays its share of the cells
+   * over the source's `cycle`. Absent, every cell is a state.
+   */
+  states?: number;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
@@ -374,30 +489,51 @@ export interface LR2BarFlashElement {
   source: LR2ImageRect;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
- * `#SRC_BAR_RIVAL` (rival mode WIN/LOSE/DRAW per-bar overlay). One SRC per outcome (`win` / `lose` / `draw`) plus a
- * single shared DST keyframe set. Renderer skipped until rival mode lands; parsed so the data is available when it
- * does.
+ * One indexed part of a song-select bar, such as `#SRC_BAR_LAMP,3` with `#DST_BAR_LAMP,3`. LR2 keeps a destination for
+ * every index, so each picture has its own place; its coordinates are relative to the bar's.
  */
-export type LR2BarRivalKind = 'win' | 'lose' | 'draw';
-export interface LR2BarRivalSource {
-  kind: LR2BarRivalKind;
+export interface LR2BarPart<Kind extends string, Source extends LR2ImageRect = LR2ImageRect> {
+  kind: Kind;
+  source: Source;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
+
+/** `#SRC_BAR_RIVAL` index: how the player's best compares with the rival's. `noplay` is a chart without the player's. */
+export type LR2BarRivalKind = 'win' | 'lose' | 'draw' | 'noplay';
+export type LR2BarRivalPart = LR2BarPart<LR2BarRivalKind>;
+
+/**
+ * A part of a bar that beatoraja adds to the format, by its command's index. `#SRC_BAR_LABEL`: 0 LN, 1 `#RANDOM`, 2
+ * mines, 3 CN, 4 HCN. `#SRC_BAR_TROPHY`: 0 bronze, 1 silver, 2 gold.
+ */
+export interface LR2BarIndexedPart {
+  index: number;
   source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
- * `#SRC_BAR_MY_LAMP` / `#SRC_BAR_RIVAL_LAMP` rival-folder lamp variants. Use the same `LR2BarLampKind` enum as the
- * regular `#SRC_BAR_LAMP`. Parsed but not yet rendered (rival mode is TBD).
+ * beatoraja's `#SRC_BAR_GRAPH`: how a folder's charts share out over the clear lamps (type 0, 11 cells from NO PLAY to
+ * MAX) or over the ranks (any other type, 28 cells). Cells past one set are further frames.
  */
-export interface LR2BarRivalLampSet {
-  myLamps: LR2BarLampSource[];
-  myLampDestination?: LR2DestinationRect;
-  myLampKeyframes: LR2DestinationRect[];
-  rivalLamps: LR2BarLampSource[];
-  rivalLampDestination?: LR2DestinationRect;
-  rivalLampKeyframes: LR2DestinationRect[];
+export interface LR2BarGraphPart {
+  distribution: 'lamp' | 'rank';
+  source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
@@ -460,22 +596,31 @@ export interface LR2BarBodySource {
  */
 export interface LR2BarBodySlot {
   index: number;
-  off?: LR2DestinationRect;
-  offKeyframes: LR2DestinationRect[];
-  on?: LR2DestinationRect;
-  onKeyframes: LR2DestinationRect[];
+  /** `#DST_BAR_BODY_OFF`: where the slot's bar stands. */
+  off?: LR2BarBodyPlacement;
+  /** `#DST_BAR_BODY_ON`: where it stands while it is the focused one. */
+  on?: LR2BarBodyPlacement;
+}
+
+export interface LR2BarBodyPlacement {
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
  * `#SRC_BAR_TITLE` / `#DST_BAR_TITLE`: the per-bar song title overlay. DST coordinates are **relative** to the bar
- * slot's `BAR_BODY` rect (LR2 spec: "DST coordinates are relative to the bar's xy"). Only one SRC + DST pair is allowed
- * per skin.
+ * slot's `BAR_BODY` rect (LR2 spec: "DST coordinates are relative to the bar's xy").
  */
 export interface LR2BarTitleElement {
   /** Font index (references the skin's `#LR2FONT` order). */
   font: number;
+  alignment: LR2TextAlignment;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
 }
 
 /**
@@ -486,21 +631,27 @@ export interface LR2BarTitleElement {
  */
 export type LR2BarLevelKind = 'undefined' | 'beginner' | 'normal' | 'hyper' | 'another' | 'insane' | 'irRanking';
 
-export interface LR2BarLevelSource {
-  kind: LR2BarLevelKind;
-  source: LR2NumberSourceRect;
-}
+export type LR2BarLevelPart = LR2BarPart<LR2BarLevelKind, LR2NumberSourceRect>;
 
 /**
  * `#SRC_BAR_LAMP` index → clear-lamp kind. 0 = NO PLAY / 1 = FAILED / 2 = EASY / 3 = CLEAR / 4 = HARD / 5 = full combo.
- * `#SRC_BAR_MY_LAMP` / `#SRC_BAR_RIVAL_LAMP` (rival-folder variants) aren't parsed yet — only the plain track is.
+ * `#SRC_BAR_MY_LAMP` / `#SRC_BAR_RIVAL_LAMP` use the same indices. The last five kinds come from beatoraja's reading of
+ * the format, which counts 5 = EX HARD / 6 = full combo / 7 = PERFECT / 8 = MAX / 9 = ASSIST EASY / 10 = LIGHT ASSIST.
  */
-export type LR2BarLampKind = 'noplay' | 'failed' | 'easy' | 'clear' | 'hard' | 'fullcombo';
+export type LR2BarLampKind =
+  | 'noplay'
+  | 'failed'
+  | 'easy'
+  | 'clear'
+  | 'hard'
+  | 'fullcombo'
+  | 'exhard'
+  | 'perfect'
+  | 'max'
+  | 'assist'
+  | 'lightassist';
 
-export interface LR2BarLampSource {
-  kind: LR2BarLampKind;
-  source: LR2ImageRect;
-}
+export type LR2BarLampPart = LR2BarPart<LR2BarLampKind>;
 
 /**
  * `#SRC_BAR_RANK` index → clear-rank kind. 0 = no play / 1 = F / 2 = E / 3 = D / 4 = C / 5 = B / 6 = A / 7 = AA / 8 =
@@ -508,10 +659,7 @@ export interface LR2BarLampSource {
  */
 export type LR2BarRankKind = 'noplay' | 'F' | 'E' | 'D' | 'C' | 'B' | 'A' | 'AA' | 'AAA';
 
-export interface LR2BarRankSource {
-  kind: LR2BarRankKind;
-  source: LR2ImageRect;
-}
+export type LR2BarRankPart = LR2BarPart<LR2BarRankKind>;
 
 /**
  * Aggregate of the song-select-bar definitions in an LR2 skin. When a skin has no bar definitions (e.g. play-only
@@ -523,52 +671,47 @@ export interface LR2BarLayout {
   /** `#BAR_CENTER`: the slot index that should hold the focused song. */
   center: number;
   /**
-   * `#BAR_AVAILABLE`: number of slots that are clickable / focus-able. Slots outside this range only render as
-   * scrolling decoration.
+   * `#BAR_AVAILABLE,from,to`: a click on a slot in this range moves the focus there, and a click on any other slot
+   * scrolls the list. `undefined` when the skin declares none.
    */
-  available: number;
+  available?: { from: number; to: number };
+  /** `#SRC_BAR_TITLE,0`: a bar's title. */
   title?: LR2BarTitleElement;
+  /** `#SRC_BAR_TITLE,1`: the title of a chart added within the new-song period. */
+  newTitle?: LR2BarTitleElement;
   /**
-   * `#SRC_BAR_LEVEL` artworks keyed by difficulty. The renderer picks one entry based on the focused-song's
-   * `#DIFFICULTY` and uses the single shared `levelDestination` (DST_BAR_LEVEL keyframes are not indexed per kind in
-   * LR2).
+   * Every `#SRC_BAR_TITLE` by index, a hole where the skin has none. LR2 draws the two above; beatoraja goes by the kind
+   * of the bar: 2 a chart, 3 a new one, 4 a folder, 5 a new one, 6 a table, 7 a course, 8 a missing chart or course, 9 a
+   * command, 10 a search.
    */
-  levels: LR2BarLevelSource[];
-  levelDestination?: LR2DestinationRect;
-  levelKeyframes: LR2DestinationRect[];
-  /** `#SRC_BAR_LAMP` artworks per clear-lamp kind. */
-  lamps: LR2BarLampSource[];
-  lampDestination?: LR2DestinationRect;
-  lampKeyframes: LR2DestinationRect[];
-  /** `#SRC_BAR_RANK` artworks per clear-rank kind. */
-  ranks: LR2BarRankSource[];
-  rankDestination?: LR2DestinationRect;
-  rankKeyframes: LR2DestinationRect[];
+  titles: readonly (LR2BarTitleElement | undefined)[];
+  /** `#SRC_BAR_LEVEL` digits per difficulty. */
+  levels: LR2BarLevelPart[];
+  /** `#SRC_BAR_LAMP` pictures per clear lamp. */
+  lamps: LR2BarLampPart[];
+  /** `#SRC_BAR_RANK` pictures per clear rank. */
+  ranks: LR2BarRankPart[];
   /**
    * `#SRC_BAR_FLASH` overlay on the focused bar. LR2 spec: only one SRC + DST pair allowed. Rendered relative to the
    * focused bar's `BAR_BODY_ON` rect.
    */
   flash?: LR2BarFlashElement;
-  /**
-   * `#SRC_BAR_RIVAL` artworks (WIN/LOSE/DRAW) drawn on rival-folder bars. Parsed; renderer skipped until rival mode
-   * lands.
-   */
-  rivalIndicators: LR2BarRivalSource[];
-  rivalDestination?: LR2DestinationRect;
-  rivalKeyframes: LR2DestinationRect[];
-  /** Rival-mode lamp variants (`#SRC_BAR_MY_LAMP` / `_RIVAL_LAMP`). */
-  rivalLamps: LR2BarRivalLampSet;
-  /**
-   * Monotonic counter capturing where the FIRST `#SRC_BAR_BODY` appeared in the skin's CSV stream. Compared against
-   * `LR2SliderElement.declarationOrder` so the renderer can stratify chrome elements into "before bars" (skinLayer,
-   * drawn behind the list) vs "after bars" (foreground layer, drawn on top of the list). `undefined` when the skin has
-   * no bar list.
-   */
-  declarationOrder: number | undefined;
+  /** `#SRC_BAR_RIVAL` pictures (WIN / LOSE / DRAW), drawn on charts the rival has played. */
+  rivalIndicators: LR2BarRivalPart[];
+  /** `#SRC_BAR_MY_LAMP`: the player's lamp on a chart the rival has played. */
+  myLamps: LR2BarLampPart[];
+  /** `#SRC_BAR_RIVAL_LAMP`: the rival's lamp on a chart the rival has played. */
+  rivalLamps: LR2BarLampPart[];
+  /** beatoraja's `#SRC_BAR_LABEL`: what a chart holds. */
+  labels: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_TROPHY`: the best trophy of a course. */
+  trophies: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_GRAPH`, on folders. */
+  graph?: LR2BarGraphPart;
 }
 
 /**
- * Scene-timing directives (`#STARTINPUT` / `#FADEOUT` / `#CLOSE` / `#LOADSTART` / `#LOADEND` / `#PLAYSTART` / `#SKIP`).
+ * Scene-timing directives (`#STARTINPUT` / `#FADEOUT` / `#CLOSE` / `#LOADSTART` / `#LOADEND` / `#PLAYSTART`).
  * Each value is a millisecond offset from the scene's main timer (timer 0). The select-screen renderer uses
  * `startInput` to gate timer-1 anchored elements; `fadeOut` / `close` would drive scene-exit transitions.
  */
@@ -577,41 +720,50 @@ export interface LR2SkinTiming {
   sceneTime?: number;
   /** ms after scene mount before timer 1 (input start) fires. */
   startInput?: number;
+  /** `#STARTINPUT` column 2: ms after scene mount before timer 151 (the rank appears) fires. */
+  startInputRank?: number;
+  /** `#STARTINPUT` column 3: ms after scene mount before timer 152 (the record update appears) fires. */
+  startInputUpdate?: number;
   /** ms duration of fade-out before scene exits (drives timer 2). */
   fadeOut?: number;
-  /** ms before the scene closes (drives timer 3). */
+  /** `#CLOSE`, or `#SKIP` in a result skin: ms before the scene closes (drives timer 3). */
   close?: number;
   /** Play-skin only: load-start / load-end / play-start anchors. */
   loadStart?: number;
   loadEnd?: number;
   playStart?: number;
-  /** Result skin only: `#SKIP` ms — minimum input wait before chart-draw skip. */
-  skip?: number;
 }
 
 /**
- * Scratch-side / DP-flip behavior declared by the skin (`#SCRATCH`, `#FLIPSIDE`, `#FLIPRESULT`, `#DISABLEFLIP`). All
- * optional — the renderer reads these to decide which side renders the scratch and whether to apply the LR2 "DP flip"
- * mirror.
+ * Side and flip declarations of a play or result skin.
  *
- * Spec values (`docs/LR2SkinHelp.md`): - `#SCRATCH,1P,2P` — `1P` / `2P` flag for which side has scratch. `0 = no
- * scratch`, `1 = has scratch` per side. - `#FLIPSIDE` — declares the skin is the flippable kind. - `#FLIPRESULT` — flip
- * persists into the result screen. - `#DISABLEFLIP` — skin opts out of flip entirely.
+ * `#FLIPSIDE` needs no field: like LR2, the parser swaps every 1P element with its 2P counterpart when it finishes
+ * reading the skin.
  */
 export interface LR2ScratchFlip {
-  /** `1` if the 1P side has a scratch lane, `0` otherwise. */
-  scratch1P?: number;
-  /** `1` if the 2P side has a scratch lane, `0` otherwise. */
-  scratch2P?: number;
-  /** True when the skin declares `#FLIPSIDE`. */
+  /**
+   * `#SCRATCHSIDE,1P,2P`: 1 when the scratch lane of a side stands on the right. It places a 5KEY chart's five keys
+   * next to the scratch lane when the chart is played on a 7KEY skin. Without the command the 1P scratch stands on the
+   * left and the 2P one on the right.
+   */
+  scratchSide1P: number;
+  scratchSide2P: number;
+  /** `#FLIPSIDE` was read, so the elements are already swapped. */
   flipSide: boolean;
-  /** True when `#FLIPRESULT` is present (flip carries into result). */
-  flipResult: boolean;
-  /** True when `#DISABLEFLIP` is present (skin disables flip). */
-  disableFlip: boolean;
+  /**
+   * `#FLIPRESULT` (true) or `#DISABLEFLIP` (false), whichever came last: the result shows the play on the 2P side (ops
+   * 350 / 351). Absent when the skin names neither: a result skin then keeps what the play skin asked for.
+   */
+  flipResult?: boolean;
   /** True when the skin declares `#RELOADBANNER` (banner reloads on cursor move). */
   reloadBanner: boolean;
 }
+
+/**
+ * Which program's reading of the CSV format a skin was written for. beatoraja reads LR2 skins too, with commands and
+ * columns of its own, and reads a few shared columns differently.
+ */
+export type LR2SkinDialect = 'lr2' | 'beatoraja';
 
 /** Resource slots carried across LR2 scene changes by IMAGE/LR2FONT CONTINUE. */
 export interface LR2SkinResources {
@@ -619,15 +771,52 @@ export interface LR2SkinResources {
   readonly fonts: readonly string[];
 }
 
+/**
+ * A side's judgment plates by verdict. `emptyPoor` is the plate for a press without a note (index 0), which LR2 keeps
+ * apart from the POOR of a missed note (index 1). A skin of beatoraja's dialect may add `maxPerfect` (index 6), the
+ * PERFECT of a full gauge.
+ */
+export type LR2JudgeElements = Partial<
+  Record<'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'emptyPoor' | 'maxPerfect', LR2JudgeElement>
+>;
+
+/** `#FONT,size,thickness,type,name`: a system font. LR2 ignores the name and takes the font the player set up. */
+export interface LR2SystemFont {
+  size: number;
+  /** The CSS weight of its thickness (1-9), or `undefined` for the system's own. */
+  weight: number | undefined;
+  /** Whether its characters have a black edge (types 1 and 3). */
+  edged: boolean;
+}
+
+/** What a skin was read from, so that it can be read again for another state of its scene. */
+export interface LR2SkinOrigin {
+  /** The `.lr2skin` (or the lone `.csv`) read. */
+  readonly entryPath: string;
+  /** The resource slots of the previous scene, for `#IMAGE` / `#LR2FONT` CONTINUE. */
+  readonly inherited?: LR2SkinResources;
+  /** The ops the skin was read with. */
+  readonly stateOps: readonly number[];
+  /** The scene's ops the skin's `#IF` rows asked for, and whether each held. The skin's own ops are not among them. */
+  readonly conditions: ReadonlyMap<number, boolean>;
+  /** The skin as it was loaded, on one read again for a scene. */
+  readonly loaded?: LR2Skin;
+}
+
 export interface LR2Skin {
   informationType?: number;
+  /** What the skin was read from; absent on one made by hand. */
+  origin?: LR2SkinOrigin;
   /** Effective resource slots, including those inherited from an earlier scene. */
   resources?: LR2SkinResources;
   name: string;
   width: number;
   height: number;
+  dialect: LR2SkinDialect;
   images: LR2ImageElement[];
   laneRects: LR2DestinationRect[];
+  /** Order of the first `#DST_NOTE` row, comparable with {@link LR2ImageElement.declarationOrder}. */
+  noteDeclarationOrder: number | undefined;
   notes: Partial<
     Record<
       | 'note'
@@ -672,14 +861,18 @@ export interface LR2Skin {
    * falling back to 1P on the 2P side (because the skin omitted 2P) is acceptable — it parks the plate at the 1P-side
    * coordinates, which is wrong for DP but no worse than the SP-only implementation it replaces.
    */
-  judges: Partial<Record<'perfect' | 'great' | 'good' | 'bad' | 'poor', LR2ImageElement[]>>;
-  judges2P: Partial<Record<'perfect' | 'great' | 'good' | 'bad' | 'poor', LR2ImageElement[]>>;
+  judges: LR2JudgeElements;
+  judges2P: LR2JudgeElements;
+  /** `#SRC_NOWJUDGE_3P`, the third place of a 9-key skin of beatoraja's dialect. */
+  judges3P?: LR2JudgeElements;
   numbers: LR2NumberElement[];
   grooveGauges: LR2GrooveGaugeElement[];
   nowCombos: LR2NowComboElement[];
   judgeLines: LR2JudgeLineElement[];
   measureLines: LR2MeasureLineElement[];
   bgas: LR2BGAElement[];
+  /** `#NOBGA`: the skin shows no BGA, so LR2 does not load the chart's. */
+  noBGA: boolean;
   texts: LR2TextElement[];
   bargraphs: LR2BarGraphElement[];
   sliders: LR2SliderElement[];
@@ -693,8 +886,14 @@ export interface LR2Skin {
    * sibling).
    */
   scoreCharts: LR2ScoreChartElement[];
+  /** The graphs of a skin of beatoraja's dialect; absent on any other. */
+  beatorajaCharts?: LR2BeatorajaChartElement[];
+  /** The rest of what only beatoraja reads, on a skin of its dialect; absent on any other. */
+  dialectElements?: LR2DialectElements;
   buttons: LR2ButtonElement[];
   onMouseElements: LR2OnMouseElement[];
+  /** The paths of the `#HELPFILE` texts, which help buttons 200-209 show by their place (`readLR2HelpFile`). */
+  helpFiles: readonly string[];
   /** `#SRC_README` viewer entries. Parsed; renderer integration is TBD. */
   readmes: LR2ReadmeElement[];
   /**
@@ -709,22 +908,36 @@ export interface LR2Skin {
   /** Song-select bar layout. Only populated when the skin defines `#SRC_BAR_BODY` etc. */
   barLayout: LR2BarLayout;
   customOptions: LR2CustomOption[];
+  /**
+   * The skin's own ops (900-999) that are on once the skin is read: the selected choice of every `#CUSTOMOPTION`, after
+   * the skin's `#SETOPTION` lines.
+   */
+  customOps: number[];
   customFiles: LR2CustomFile[];
+  /**
+   * The offsets the player can set, on a skin of beatoraja's dialect: beatoraja's own on a play skin, then those of
+   * `#CUSTOMOFFSET`. Empty on any other.
+   */
+  customOffsets: readonly LR2CustomOffset[];
+  /** What the player picked for the skin; its `offsets` move the elements that name them. */
+  config?: LR2SkinConfig;
   /**
    * `#LR2FONT,path` declarations in CSV-stream order. Each entry is the resolved relative path (post-CUSTOMFILE
    * substitution).
    *
-   * Indexed independently from `systemFontSizes`: the `font` field in `#SRC_TEXT` first looks up `lr2FontPaths[font]`
-   * (bitmap path) and only falls through to `systemFontSizes[font]` (system size) on miss. The two registries are
+   * Indexed independently from `systemFonts`: the `font` field in `#SRC_TEXT` first looks up `lr2FontPaths[font]`
+   * (bitmap path) and only falls through to `systemFonts[font]` on miss. The two registries are
    * PAIRED by per-kind index — slot 0 means "the 1st bitmap font OR the 1st system font", not "global declaration #0".
    */
   lr2FontPaths: string[];
   /**
-   * `#FONT,size,...` declarations in CSV-stream order. See {@link LR2Skin.lr2FontPaths} for the per-kind indexing
-   * model. Sizes are the only `#FONT` field LR2 honors — the family / weight / style triplet is ignored because LR2
-   * always reads the user's SET UP option for those.
+   * `#FONT` declarations in CSV-stream order. See {@link LR2Skin.lr2FontPaths} for the per-kind indexing model.
    */
-  systemFontSizes: number[];
+  systemFonts: LR2SystemFont[];
+  /**
+   * `#TRANSCOLOR`, or LR2's green without one: the colour that is transparent in a picture without an alpha channel.
+   * Absent on a skin of beatoraja's dialect, which has no transparent colour.
+   */
   transparentColor?: { r: number; g: number; b: number };
   files: ReadonlyMap<string, LR2SkinFileEntry>;
 }

@@ -1,5 +1,5 @@
 import type { BestRecord } from '@be-music/player-engine/records';
-import { compareClearLamps, resolveNext____Rank, type ____RankLabel } from '@be-music/player-engine/ruleset';
+import { compareClearLamps, resolveNextDXRank, type DXRankLabel } from '@be-music/player-engine/ruleset';
 import type { LibraryChart, LibraryFolder } from './entries.ts';
 
 /*
@@ -16,7 +16,7 @@ export const NEAR_FULL_COMBO_BP = 3;
 
 /** A goal a best record is just short of, and what it is short by: `distance` is that as a share of the most allowed. */
 export type NearGoal =
-  | { readonly kind: 'rank'; readonly rank: ____RankLabel; readonly points: number; readonly distance: number }
+  | { readonly kind: 'rank'; readonly rank: DXRankLabel; readonly points: number; readonly distance: number }
   | { readonly kind: 'full-combo'; readonly bp: number; readonly distance: number };
 
 /** The words of {@link nearGoalFolder}. */
@@ -37,7 +37,7 @@ export interface NearGoalLabels {
 export function nearGoalOf(record: BestRecord, totalNotes: number): NearGoal | undefined {
   const { lamp, exScore, missCount } = record;
   if (lamp === 'NO_PLAY') return undefined;
-  const next = exScore === undefined ? undefined : resolveNext____Rank(exScore, totalNotes);
+  const next = exScore === undefined ? undefined : resolveNextDXRank(exScore, totalNotes);
   if (next !== undefined) {
     const distance = next.points / (totalNotes * 2) / NEAR_RANK_SHARE;
     if (distance <= 1) return { kind: 'rank', ...next, distance };

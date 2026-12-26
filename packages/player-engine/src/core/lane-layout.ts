@@ -222,12 +222,12 @@ export function resolveSideRelativeLaneIndex(channel: string, playVariant?: Char
 }
 
 /** The That-Which-Must-Not-Be-Named scratch lanes (`16` / `26`), whatever the play variant. */
-const _____SCRATCH_CHANNELS: ReadonlySet<string> = new Set(
+const DX_SCRATCH_CHANNELS: ReadonlySet<string> = new Set(
   PLAY_MODE_LAYOUTS['14'].lanes.filter((lane) => lane.kind === 'scratch').map((lane) => lane.channel),
 );
 
 export function isScratch(channel: string): boolean {
-  return _____SCRATCH_CHANNELS.has(channel);
+  return DX_SCRATCH_CHANNELS.has(channel);
 }
 
 /**
@@ -299,14 +299,14 @@ function preferredLaneOrder(playVariant?: ChartPlayVariant): readonly string[] {
   if (playVariant?.startsWith('generic-')) return layoutChannels(getPlayModeLayouts(playVariant)[0]!);
   if (playVariant === '24' || playVariant === '48') return KEYBOARD_LANE_ORDER[playVariant];
   if (playVariant === '9') return POPN_9KEY_LANE_ORDER;
-  return _____LANE_ORDER;
+  return DX_LANE_ORDER;
 }
 
 function layoutChannels(layout: PlayModeLayout): readonly string[] {
   return layout.lanes.map((lane) => lane.channel);
 }
 
-const _____LANE_ORDER: readonly string[] = [...PLAY_MODE_LAYOUTS['14'].lanes]
+const DX_LANE_ORDER: readonly string[] = [...PLAY_MODE_LAYOUTS['14'].lanes]
   .sort((left, right) => left.side.localeCompare(right.side) || left.slot - right.slot)
   .map((lane) => lane.channel);
 const KEYBOARD_LANE_ORDER: Record<'24' | '48', readonly string[]> = {
@@ -345,7 +345,7 @@ export function resolvePlayVariantLaneChannels(
 }
 
 /** Default keys of the That-Which-Must-Not-Be-Named lanes: `Z S X D C F V` (1P) and `B H N J M K ,` (2P), the scratches on the Shift keys. */
-const _____DEFAULT_KEYS: Record<string, { keyLabel: string; token: string }> = {
+const DX_DEFAULT_KEYS: Record<string, { keyLabel: string; token: string }> = {
   '16': { keyLabel: 'LShift', token: 'shift-left' },
   '11': { keyLabel: 'z', token: 'z' },
   '12': { keyLabel: 's', token: 's' },
@@ -374,14 +374,14 @@ export const LANE_KEY_CONFIG: Readonly<Record<LaneKeyGroup, readonly LaneKeyConf
       id: channel,
       side: channel.startsWith('1') ? '1P' : '2P',
       scratch: channel === '16' || channel === '26',
-      defaultToken: _____DEFAULT_KEYS[channel]!.token,
+      defaultToken: DX_DEFAULT_KEYS[channel]!.token,
     }),
   ),
   footPedal: ['11', '12', '13', '14', '15', '18', '19', 'fp', '16'].map((id) => ({
     id,
     side: '1P',
     scratch: id === '16',
-    defaultToken: id === 'fp' ? 'b' : _____DEFAULT_KEYS[id]!.token,
+    defaultToken: id === 'fp' ? 'b' : DX_DEFAULT_KEYS[id]!.token,
   })),
   popn: POPN_DEFAULT_KEYS.map((token, index) => ({
     id: String(index + 1),
@@ -453,7 +453,7 @@ function createFixedBindings(layout: PlayModeLayout): FixedLaneDefinition[] {
       const key = POPN_DEFAULT_KEYS[lane.slot - 1]!;
       return { keyLabel: key, token: key };
     }
-    return _____DEFAULT_KEYS[lane.channel]!;
+    return DX_DEFAULT_KEYS[lane.channel]!;
   };
   return layout.lanes.map((lane) => {
     const key = defaultKey(lane);
@@ -617,7 +617,7 @@ export function appendFreeZoneInputChannels(
     }
   };
 
-  for (const zone of _____FREE_ZONES) {
+  for (const zone of DX_FREE_ZONES) {
     appendAlias(zone.channel, zone.scratch);
   }
 }
@@ -711,11 +711,11 @@ function countExistingChannels(existing: ReadonlySet<string>, channels: readonly
 }
 
 /** The That-Which-Must-Not-Be-Named FREE ZONE channels, each played on its side's scratch (`17` → `16`, `27` → `26`). */
-const _____FREE_ZONES = PLAY_MODE_LAYOUTS['14'].freeZones;
+const DX_FREE_ZONES = PLAY_MODE_LAYOUTS['14'].freeZones;
 
 function resolveFreeZoneScratchChannel(channel: string): string | undefined {
   const normalized = normalizeChannel(channel);
-  return _____FREE_ZONES.find((zone) => zone.channel === normalized)?.scratch;
+  return DX_FREE_ZONES.find((zone) => zone.channel === normalized)?.scratch;
 }
 
 const EXTENDED_LANE_DIGITS = '123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';

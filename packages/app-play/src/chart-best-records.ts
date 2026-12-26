@@ -7,6 +7,8 @@ import {
   courseStageKeepsRecord,
   playKeepsRecord,
   type BestRecord,
+  type RecordEarlyLate,
+  type RecordJudgments,
   type RecordPlayKind,
   type RecordSlot,
 } from '@be-music/player-engine/records';
@@ -250,6 +252,56 @@ export class BestRecordKeyIndex {
   }
 }
 
+/** A stored list of `length` counts, or `undefined` for anything else. */
+function storedCounts(value: unknown, length: number): number[] | undefined {
+  return Array.isArray(value) && value.length === length && value.every(isStoredCount)
+    ? (value as number[])
+    : undefined;
+}
+
+function isStoredCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+const JUDGMENT_KINDS = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'] as const;
+
+/** The judgments of a record as a list, best first and the empty POORs last: the store holds a record per played chart. */
+function packJudgments({ perfect, great, good, bad, poor, emptyPoor }: RecordJudgments): number[] {
+  return [perfect, great, good, bad, poor, emptyPoor];
+}
+
+function unpackJudgments(value: unknown): RecordJudgments | undefined {
+  const counts = storedCounts(value, 6);
+  if (counts === undefined) return undefined;
+  const [perfect, great, good, bad, poor, emptyPoor] = counts as [number, number, number, number, number, number];
+  return { perfect, great, good, bad, poor, emptyPoor };
+}
+
+/** The early and the late hits of each judgment, best first: `[early, late, early, late, …]`. */
+function packEarlyLate(earlyLate: RecordEarlyLate): number[] {
+  return JUDGMENT_KINDS.flatMap((kind) => [earlyLate[kind].early, earlyLate[kind].late]);
+}
+
+function unpackEarlyLate(value: unknown): RecordEarlyLate | undefined {
+  const counts = storedCounts(value, JUDGMENT_KINDS.length * 2);
+  if (counts === undefined) return undefined;
+  const count = (index: number) => ({ early: counts[index * 2]!, late: counts[index * 2 + 1]! });
+  return { PERFECT: count(0), GREAT: count(1), GOOD: count(2), BAD: count(3), POOR: count(4) };
+}
+
+/** The whole counts of a record, each kept as it is. */
+const COUNT_FIELDS = [
+  'exScore',
+  'maxCombo',
+  'missCount',
+  'playCount',
+  'clearCount',
+  'failCount',
+  'score',
+  'lastPlayedAtMs',
+  'lr2ClearOptions',
+] as const satisfies readonly (keyof BestRecord)[];
+
 /**
  * Parses stored records, keyed by {@link rulesetRecordKey}. Entries whose lamp is unknown (or whose key names no judge
  * ruleset) are dropped and malformed counts are left out, so a hand-edited or stale store can't hand a skin junk;
@@ -273,18 +325,34 @@ export function parseChartBestRecords(raw: string | null | undefined): Map<strin
     const { lamp } = entry as { lamp?: unknown };
     if (!isClearLamp(lamp)) continue;
     const record: BestRecord = { lamp };
-    for (const field of ['exScore', 'maxCombo', 'missCount', 'playCount'] as const) {
-      const value = (entry as Record<string, unknown>)[field];
-      if (typeof value === 'number' && Number.isInteger(value) && value >= 0) record[field] = value;
+    const fields = entry as Record<string, unknown>;
+    for (const field of COUNT_FIELDS) {
+      const value = fields[field];
+      if (isStoredCount(value)) record[field] = value;
     }
+    const judgments = unpackJudgments(fields.judgments);
+    if (judgments !== undefined) record.judgments = judgments;
+    const earlyLate = unpackEarlyLate(fields.earlyLate);
+    if (earlyLate !== undefined) record.earlyLate = earlyLate;
     records.set(key, record);
   }
   return records;
 }
 
-/** Serializes records as `{ version: 0, records: { [rulesetRecordKey]: BestRecord } }`. */
+/**
+ * Serializes records as `{ version: 0, records: { [rulesetRecordKey]: BestRecord } }`, the judgments and the early / late
+ * hits as lists of counts.
+ */
 export function serializeChartBestRecords(records: ReadonlyMap<string, BestRecord>): string {
-  return JSON.stringify({ version: STORAGE_VERSION, records: Object.fromEntries(records) });
+  const stored = Array.from(records, ([key, { judgments, earlyLate, ...record }]) => [
+    key,
+    {
+      ...record,
+      ...(judgments !== undefined ? { judgments: packJudgments(judgments) } : {}),
+      ...(earlyLate !== undefined ? { earlyLate: packEarlyLate(earlyLate) } : {}),
+    },
+  ]);
+  return JSON.stringify({ version: STORAGE_VERSION, records: Object.fromEntries(stored) });
 }
 
 export function readStoredChartBestRecords(): Map<string, BestRecord> {

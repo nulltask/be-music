@@ -10,6 +10,7 @@ import {
   resolveCabinetLayout,
   resolveDifficultyName,
   formatPacemakerLabel,
+  formatRulesetLabel,
   resolveScorePace,
   resolveStageLabel,
   type BeMusicGameplayLayout,
@@ -398,11 +399,10 @@ function drawStage(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, contr
     },
     pool,
   );
-  const ruleset = runtime.rulesetLabel?.toUpperCase();
-  if (ruleset) {
+  if (runtime.rulesetLabel) {
     addHUDText(
       layer,
-      ruleset,
+      formatRulesetLabel(runtime.rulesetLabel),
       ends.x + ends.w - 10,
       ends.y + 7,
       { ...displayStyle(8, accent), letterSpacing: 2, anchorX: 1, maxWidth: 70 },

@@ -11,7 +11,10 @@ export type OptionHelpChoices = Readonly<Record<string, Readonly<Record<string, 
 // The union of every ruleset's gauges: the help drops the ones the list does not offer under the rules in force.
 const GAUGES: readonly OptionHelpChoice[] = [
   ['GROOVE', "LR2's normal gauge: starts at 20 % and clears when it ends at 80 % or more (default under LR2 rules)."],
-  ['NORMAL', 'The normal gauge: clears when it ends at its border or above (default under beatoraja and ???? rules).'],
+  [
+    'NORMAL',
+    'The normal gauge: clears when it ends at its border or above (default under beatoraja and DX Mode rules).',
+  ],
   ['EASY', 'A recovery gauge that loses less on a miss than the normal gauge, with the same clear border.'],
   ['ASSIST EASY', "beatoraja's gentlest gauge, with a lower clear border: 60 % in 7-key play, 50 % in 5-key play."],
   ['ASSISTED EASY', "AC's gentlest gauge: clears at 60 % and earns the ASSIST EASY lamp."],
@@ -40,7 +43,7 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
   ['MIRROR', 'Reverses the order of the key lanes; the scratch stays.'],
   ['RANDOM', 'Shuffles the key lanes once for the whole chart; the scratch stays.'],
   [
-    'S-RANDOM (LR2 / ????)',
+    'S-RANDOM (LR2 / DX Mode)',
     'Puts each note on a random key lane, timeline by timeline, without avoiding repeated hits on one lane.',
   ],
   [
@@ -79,8 +82,8 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
     '9KEY only: places notes timeline by timeline, keeping chords of three to six notes in playable shapes.',
   ],
   ['CONVERGE (beatoraja)', '9KEY only: sends each note to the free lane with the longest current streak.'],
-  ['SYNCHRONIZE RANDOM (????)', 'One RANDOM for the 1P keys; the 2P keys take the same lane numbers.'],
-  ['SYMMETRY RANDOM (????)', 'One RANDOM for the 1P keys; the 2P keys take its mirror image.'],
+  ['SYNCHRONIZE RANDOM (DX Mode)', 'One RANDOM for the 1P keys; the 2P keys take the same lane numbers.'],
+  ['SYMMETRY RANDOM (DX Mode)', 'One RANDOM for the 1P keys; the 2P keys take its mirror image.'],
 ];
 
 const LANE_COVERS: readonly OptionHelpChoice[] = [
@@ -102,6 +105,8 @@ const REPLAY_AUTO_SAVE_RULES: readonly OptionHelpChoice[] = [
   ['Better or equal clear lamp', 'Saves when the clear lamp beats or equals the best record.'],
   ['Any of them better', 'Saves when the EX score, BP, max combo or clear lamp is better.'],
   ['Always', "Saves every play that may keep a score, so the slot holds the latest (slot 4's default)."],
+  ['Clear (LR2)', 'Saves every clear, whatever the best record is.'],
+  ['Full combo (LR2)', 'Saves every full combo, whatever the best record is.'],
 ];
 
 export const OPTION_HELP_CHOICES: OptionHelpChoices = {
@@ -109,7 +114,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     'Judgment windows': [
       ['LR2', "LR2's windows, gauges and lamps; a long note is judged at its head only (default)."],
       ['beatoraja', "beatoraja's windows and gauges, with the CUSTOM JUDGE and judge algorithm choices."],
-      ['????', "AC's fixed windows and its gauges; every long note is a charge note, and ANY KEY (PC) is offered."],
+      ['DX Mode', "AC's fixed windows and its gauges; every long note is a charge note, and ANY KEY (PC) is offered."],
       [
         'plugout',
         "plugout4 -ARCADE EDITION-'s windows by rank, its gauges, 100,000-point score and lamps; every long note is a charge note.",
@@ -117,7 +122,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
     Gauge: GAUGES,
     'Judge algorithm': [
-      ['Source default', 'LR2 and ???? rules always judge the earliest note in reach.'],
+      ['Source default', 'LR2 and DX Mode rules always judge the earliest note in reach.'],
       ['Combo', 'Moves to a later note only once the earlier one is past its GOOD window (default).'],
       ['Duration', 'Judges the note closest in time to the press.'],
       ['Lowest', 'Always judges the earliest note in reach.'],
@@ -216,9 +221,9 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'One player on both sides: a 5, 7 or 24KEY chart is copied onto the 2P side, mines included.',
       ],
       ['BATTLE AS (beatoraja)', "BATTLE (beatoraja) with both sides' scratch notes as background sound."],
-      ['BATTLE (????)', 'One player on both sides of a copied 7KEY chart; the play saves no record.'],
+      ['BATTLE (DX Mode)', 'One player on both sides of a copied 7KEY chart; the play saves no record.'],
       [
-        '2P PLAY (????)',
+        '2P PLAY (DX Mode)',
         'Both players get the full 5KEY or 7KEY chart, including mines, with separate judgments and gauges.',
       ],
     ],

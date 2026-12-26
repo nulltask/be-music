@@ -24,12 +24,12 @@ test('PRACTICE lists the judge ruleset’s own gauges', () => {
     'DEATH-CORRECTED',
   ]);
   expect(resolvePracticeGaugeTypes('lr2')).toBe(LR2_PRACTICE_GAUGE_TYPES);
-  expect(resolvePracticeGaugeTypes('____')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
+  expect(resolvePracticeGaugeTypes('dx')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
 });
 
 test('every ruleset’s gauges are a valid stored PRACTICE gauge, each once', () => {
   expect(new Set(PRACTICE_GAUGE_TYPES).size).toBe(PRACTICE_GAUGE_TYPES.length);
-  for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const)
+  for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const)
     for (const gauge of resolvePracticeGaugeTypes(ruleset)) {
       expect(PRACTICE_GAUGE_TYPES).toContain(gauge);
       expect(isPracticeGaugeType(gauge, ruleset)).toBe(true);
@@ -44,21 +44,21 @@ test('every ruleset’s gauges are a valid stored PRACTICE gauge, each once', ()
 test('each ruleset starts PRACTICE on its default recovery gauge', () => {
   expect(resolveDefaultPracticeGauge('lr2')).toBe('GROOVE');
   expect(resolveDefaultPracticeGauge('beatoraja')).toBe('NORMAL');
-  expect(resolveDefaultPracticeGauge('____')).toBe('NORMAL');
-  for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const)
+  expect(resolveDefaultPracticeGauge('dx')).toBe('NORMAL');
+  for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const)
     expect(isPracticeGaugeType(resolveDefaultPracticeGauge(ruleset), ruleset)).toBe(true);
 });
 
 test('JUDGERANK and TOTAL take effect except under AC rules', () => {
   expect(practiceReadsJudgeRankAndTotal('lr2')).toBe(true);
   expect(practiceReadsJudgeRankAndTotal('beatoraja')).toBe(true);
-  expect(practiceReadsJudgeRankAndTotal('____')).toBe(false);
+  expect(practiceReadsJudgeRankAndTotal('dx')).toBe(false);
 });
 
 test('a PRACTICE gauge pick names a bare gauge or another source’s, qualified with it (ADR 0019)', () => {
   expect(splitPracticeGaugePick('GROOVE')).toEqual({ source: undefined, type: 'GROOVE' });
   expect(splitPracticeGaugePick('beatoraja:ASSIST-EASY')).toEqual({ source: 'beatoraja', type: 'ASSIST-EASY' });
-  expect(splitPracticeGaugePick('____:ASSISTED-EASY')).toEqual({ source: '____', type: 'ASSISTED-EASY' });
+  expect(splitPracticeGaugePick('dx:ASSISTED-EASY')).toEqual({ source: 'dx', type: 'ASSISTED-EASY' });
   // A source's pick is on that source's own list, never a lookalike of another's.
   expect(splitPracticeGaugePick('lr2:ASSIST-EASY')).toBeUndefined();
   expect(splitPracticeGaugePick('beatoraja:GROOVE')).toBeUndefined();

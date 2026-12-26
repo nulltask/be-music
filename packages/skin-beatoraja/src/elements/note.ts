@@ -18,6 +18,7 @@ import { clamp } from '@be-music/shared-utils/core';
 // Lane" in the play24 reference).
 
 import { isElementVisible } from './base.ts';
+import { finiteNumber } from './convert.ts';
 
 /**
  * Per-lane sprite-ID lists for each note kind. Each array's index `i` is the lane index (0 = lane 1, 1 =
@@ -123,13 +124,21 @@ export interface BeatorajaNoteSection {
   stop: ReadonlyArray<Readonly<Record<string, unknown>>>;
   time: ReadonlyArray<Readonly<Record<string, unknown>>>;
   /**
-   * Optional pair of integer percentages `[xPct, yPct]` that scale every painted note past the
-   * authored `dst[]` rect's natural size. Default 9K's `play9.json` authors `[115, 112]` (= 1.15×
-   * width, 1.12× height) for popn-style chunkier notes. `[100, 100]` (or omission) leaves notes
-   * at their authored size. Values are clamped to `[1, 1000]` to defensively reject NaN /
-   * negative entries.
+   * How much larger notes get on each quarter note, in percent of their size `[xPct, yPct]`: they grow to it and shrink
+   * back within 159 ms (`LaneRenderer`). The default 9 KEY skin's `[115, 112]` makes them beat; `[100, 100]`, the
+   * default, keeps their size. Values are clamped to `[0, 1000]`.
    */
   expansionRate: { x: number; y: number };
+  /**
+   * Per-lane note heights in skin pixels, for notes, mines and the ends of long notes alike. A lane past the end of the
+   * list takes its note image's height.
+   */
+  size: ReadonlyArray<number>;
+  /**
+   * The lowest y (Y-up) a missed note falls to below the judgement line (9 KEY's POOR notes), when the skin lets them
+   * fall; `undefined` keeps every note on the line until it goes.
+   */
+  dst2: number | undefined;
 }
 
 /** One `dst` group from the note section — gated by `op` codes that must all be active. */
@@ -181,6 +190,8 @@ const EMPTY_SECTION: BeatorajaNoteSection = Object.freeze({
   stop: [],
   time: [],
   expansionRate: { x: 100, y: 100 },
+  size: [],
+  dst2: undefined,
 });
 
 /**
@@ -249,6 +260,8 @@ export function normalizeBeatorajaNote(input: unknown): BeatorajaNoteSection {
     stop: rawObjectArray(obj.stop),
     time: rawObjectArray(obj.time),
     expansionRate: parseExpansionRate(obj.expansionrate),
+    size: Array.isArray(obj.size) ? obj.size.map((height) => toNumber(height, 0)) : [],
+    dst2: typeof obj.dst2 === 'number' && Number.isFinite(obj.dst2) ? obj.dst2 : undefined,
   };
 }
 
@@ -265,8 +278,9 @@ function parseExpansionRate(input: unknown): { x: number; y: number } {
   return { x, y };
 }
 
-function clampPercent(value: unknown, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+function clampPercent(input: unknown, fallback: number): number {
+  const value = finiteNumber(input);
+  if (value === undefined) return fallback;
   // Audit 3.2 — allow `0` so authors can set `expansionrate = [0, 0]` to hide notes entirely
   // (a "preview without notes" debug mode some skins use). The previous `value < 1 → 1`
   // clamp silently lifted 0 to 1, which made an authored-zero scale render at 1% (= almost
@@ -314,7 +328,8 @@ function stringArray(input: unknown): ReadonlyArray<string> {
   if (!Array.isArray(input)) return [];
   const out: string[] = [];
   for (const v of input) {
-    out.push(typeof v === 'string' ? v : '');
+    // beatoraja reads a numeric id as text.
+    out.push(typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
   }
   return out;
 }
@@ -367,11 +382,12 @@ function collectIfCodes(input: unknown): ReadonlyArray<number> {
   if (!Array.isArray(input)) return [];
   const out: number[] = [];
   for (const v of input) {
-    if (typeof v === 'number' && Number.isFinite(v)) out.push(v);
+    const number = finiteNumber(v);
+    if (number !== undefined) out.push(number);
   }
   return out;
 }
 
 function toNumber(input: unknown, fallback: number): number {
-  return typeof input === 'number' && Number.isFinite(input) ? input : fallback;
+  return finiteNumber(input) ?? fallback;
 }

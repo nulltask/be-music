@@ -43,7 +43,7 @@ describe('mergeDanRank / listDanRanks', () => {
       { keyMode: 7, rank: 'dan-9', label: '九段' },
       { keyMode: 14, rank: 'dan-2', label: '二段' },
     ]);
-    expect(listDanRanks(ranks, '____')).toEqual([]);
+    expect(listDanRanks(ranks, 'dx')).toEqual([]);
   });
 });
 

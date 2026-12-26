@@ -2,10 +2,11 @@
  * The result screen's behaviour, whatever family draws it. The session plays the result's jingle, steps the screen on
  * as the player presses (LR2's result timers) and says where it leads:
  *
- * - Input opens after the view's input delay (LR2's `#STARTINPUT`), and the result's graphs start drawing then.
- * - The graphs finish drawing by themselves {@link RESULT_GRAPH_DRAW_MS} later. Enter, Space or a click before that
- *   skips them; the next press shows the record update, and the one after that continues. A skin without those steps
- *   (`ResultViewTiming.skipsResultSteps`, beatoraja's) continues on the first press.
+ * - Input opens after the view's input delay (LR2's `#STARTINPUT`). The result's graphs draw when the skin says
+ *   (`ResultViewTiming.graphs`), else from then on for {@link RESULT_GRAPH_DRAW_MS}.
+ * - Enter, Space or a click before the graphs have drawn skips them; the next press shows the record update, and the
+ *   one after that continues, each once the skin's wait for it is over (`updateDelayMs`, `leaveDelayMs`). A skin
+ *   without those steps (`ResultViewTiming.skipsResultSteps`, beatoraja's) continues on the first press.
  * - Escape continues at any time, or once input is open when the skin holds every key back until then (beatoraja's).
  * - R plays the chart again once input is open, when the run offers a quick retry (`ResultPresentation.quickRetry`) and
  *   the host can retry it.
@@ -25,6 +26,7 @@ import {
   resolveChartResultSound,
   resolveResultJingles,
   resolveResultPresentation,
+  type ChartRanking,
   type GaugeHistorySample,
   type PlayResult,
   type PlayRunKind,
@@ -34,8 +36,10 @@ import {
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
+import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { ResultFrame, ResultIntent, ResultViewTiming, SceneLeaving } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { resolveResultKeyAction } from './result-keys.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
@@ -44,7 +48,7 @@ import { createControlButtonTracker } from '../controls/button-tracker.ts';
 import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 import { playChartLayeredSound } from '../chart-sounds.ts';
 
-/** How long the result's graphs take to draw once input opens (LR2's default result skin draws for about 3 s). */
+/** How long the result's graphs take to draw once input opens, for a skin that does not say when they draw. */
 export const RESULT_GRAPH_DRAW_MS = 3000;
 
 /** The part of the audio service the result screen uses. */
@@ -74,6 +78,12 @@ export interface ResultSessionOptions {
   readonly result: PlayResult;
   /** The chart as the play played it, for the skin's chart graphs; the frame carries it. */
   readonly playChart?: BeMusicJSON;
+  /** What the player and the library had on the chart before this play, for the frame. */
+  readonly chartFacts?: SceneChartFacts;
+  /** The internet ranking the play was sent to, for the frame; read every frame. */
+  readonly ranking?: () => ChartRanking | undefined;
+  /** The signed-in player's name, for the frame. */
+  readonly playerName?: string;
   /** The player's best record on the chart (or the course) from before the play; the frame carries it. */
   readonly previousBest?: BeMusicChartBestRecord;
   /** Which play the result is of; the result's own `run` without one. Decides the jingles and the quick retry. */
@@ -92,6 +102,8 @@ export interface ResultSessionOptions {
   readonly timing: ResultViewTiming;
   /** Each replay slot's state for the frame, read every frame (the host saves asynchronously). */
   readonly replaySlots?: () => readonly ReplaySlotState[];
+  /** The player's volume settings, for the frame and a skin's volume sliders. */
+  readonly volumes?: SceneVolumeSettings;
   /** The player's keys for the screen's operations. Defaults to the default keys. */
   readonly actions?: ControlActionMap;
   /**
@@ -183,9 +195,23 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
     return resolveResultJingles([this.options.sounds], this.presentation.courseJingles).close;
   }
 
-  /** On the clock, when input opens and the graphs start drawing. */
+  /** On the clock, when input opens. */
   private get inputOpenAtMs(): number {
     return this.enteredAtMs + Math.max(0, this.options.timing.inputDelayMs);
+  }
+
+  /** On the clock, when the graphs start drawing. */
+  private get graphStartAtMs(): number {
+    const graphs = this.options.timing.graphs;
+    return graphs === undefined ? this.inputOpenAtMs : this.enteredAtMs + Math.max(0, graphs.startMs);
+  }
+
+  /** On the clock, when the graphs have drawn by themselves. */
+  private get graphEndAtMs(): number {
+    const graphs = this.options.timing.graphs;
+    return graphs === undefined
+      ? this.inputOpenAtMs + RESULT_GRAPH_DRAW_MS
+      : this.enteredAtMs + Math.max(0, graphs.startMs, graphs.endMs);
   }
 
   /** Starts the screen from `nowMs` and plays the result's jingle. */
@@ -267,6 +293,10 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       this.saveReplay(intent.slot, this.nowMs);
       return;
     }
+    if (intent.type === 'set-volume') {
+      setSceneVolume(this.options.volumes, intent);
+      return;
+    }
     this.step(this.nowMs);
   }
 
@@ -275,30 +305,40 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       this.advanceTo(nowMs);
       this.completeLeaving(this.nowMs);
     }
+    const ranking = this.options.ranking?.();
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
       result: this.shownResult,
       ...(this.options.playChart !== undefined ? { playChart: this.options.playChart } : {}),
+      ...(this.options.chartFacts !== undefined ? { chartFacts: this.options.chartFacts } : {}),
+      ...(ranking !== undefined ? { ranking } : {}),
+      ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
       ...(this.options.previousBest !== undefined ? { previousBest: this.options.previousBest } : {}),
       presentation: this.presentation,
       inputOpenAtMs: this.inputOpenAtMs,
+      ...(this.options.timing.graphs !== undefined ? { graphStartAtMs: this.graphStartAtMs } : {}),
       ...(this.graphShownAtMs !== undefined ? { graphShownAtMs: this.graphShownAtMs } : {}),
       ...(this.updateShownAtMs !== undefined ? { updateShownAtMs: this.updateShownAtMs } : {}),
       ...(this.options.replaySlots !== undefined ? { replaySlots: this.options.replaySlots() } : {}),
+      ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };
   }
 
-  /** Moves the clock on to `atMs`: the graphs finish drawing by themselves once their time is up. */
+  /**
+   * Moves the clock on to `atMs`: the graphs finish drawing by themselves once their time is up, and the record update
+   * shows with them where the skin has no step for it (`showsUpdateWithGraphs`).
+   */
   private advanceTo(atMs: number): void {
     this.nowMs = Math.max(this.nowMs, atMs);
-    const drawnAtMs = this.inputOpenAtMs + RESULT_GRAPH_DRAW_MS;
+    const drawnAtMs = this.graphEndAtMs;
     if (this.graphShownAtMs === undefined && this.nowMs >= drawnAtMs) this.graphShownAtMs = drawnAtMs;
+    if (this.options.timing.showsUpdateWithGraphs === true) this.updateShownAtMs ??= this.graphShownAtMs;
   }
 
   /**
    * One press on, at `atMs`: skip the graphs, then show the record update, then continue (at once without those steps).
-   * Waits for input to open.
+   * Waits for input to open, and for the skin's wait before each step.
    */
   private step(atMs: number): void {
     if (this.leaving !== undefined) return;
@@ -316,11 +356,12 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       this.graphShownAtMs = this.nowMs;
       return;
     }
+    const { updateDelayMs = 0, leaveDelayMs = 0 } = this.options.timing;
     if (this.updateShownAtMs === undefined) {
-      this.updateShownAtMs = this.nowMs;
+      if (this.nowMs - this.graphShownAtMs >= updateDelayMs) this.updateShownAtMs = this.nowMs;
       return;
     }
-    this.leave('continue', this.nowMs);
+    if (this.nowMs - this.updateShownAtMs >= leaveDelayMs) this.leave('continue', this.nowMs);
   }
 
   /** Continues on Escape, at once, or once input is open when the skin holds every key back until then. */

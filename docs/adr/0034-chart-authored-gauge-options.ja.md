@@ -26,7 +26,7 @@ nanasigroove では、譜面の初期 `#OPTION` で `774:GAMELEVEL_*`（BEGINNER
 | HYPER             | HARD   | HARD        | EX-HARD | EX-HARD  |
 | DANGER            | DEATH  | DEATH       | DEATH   | DEATH    |
 
-GAMELEVEL のない EXTRA は、nanasigroove の既定である NORMAL に適用します。ruleset にないゲージは GROOVE 側へ 1 段ずつ戻します。LR2 は ASSIST-EASY を EASY、EX-HARD を HARD とし、`____` は DEATH を EX-HARD とします（beatoraja はすべてを持ち、DEATH は HAZARD です）。GAMELEVEL と EXTRA はそれぞれ後の宣言が勝ち、`EXTRA_OFF` は EXTRA を解除します。旧 `GLV-*` 別名は未対応のままです。**判定幅は変えません**。カタログはこれらをゲージ条件としてだけ説明しています。
+GAMELEVEL のない EXTRA は、nanasigroove の既定である NORMAL に適用します。ruleset にないゲージは GROOVE 側へ 1 段ずつ戻します。LR2 は ASSIST-EASY を EASY、EX-HARD を HARD とし、`dx` は DEATH を EX-HARD とします（beatoraja はすべてを持ち、DEATH は HAZARD です）。GAMELEVEL と EXTRA はそれぞれ後の宣言が勝ち、`EXTRA_OFF` は EXTRA を解除します。旧 `GLV-*` 別名は未対応のままです。**判定幅は変えません**。カタログはこれらをゲージ条件としてだけ説明しています。
 
 **優先順位。** 譜面のゲージはプレイヤーのゲージ選択を置き換え、2 人プレイでは両プレイヤーの選択を置き換えます。コースのステージはコースのゲージ規則を保ちます。ゲージの持ち越し方を決めるのは譜面ではなくコースだからです。NONSTOP はステージのオプションを持たない連結譜面を遊びます。beatoraja PRACTICE は自身のゲージを保ちます。プレイヤーのゲージオートシフトは譜面が設定しない別のオプションなので、譜面のゲージを起点に引き続き働きます。
 

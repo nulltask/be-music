@@ -12,10 +12,16 @@ import {
   type FolderListing,
 } from './folder-listing.ts';
 import { isSameFolder } from './folder-handle.ts';
+import type { ChartDateBook } from './chart-additions.ts';
 
 /** A chart file of a snapshot: how the walk found it, and its parsed-chart cache key when the load worked one out. */
 export interface FolderSnapshotChart extends FolderChartStat {
   readonly key?: string;
+  /**
+   * When the library first held the file as it is, in ms since the epoch: when the folder was added or a later walk found
+   * the file new or changed. Unknown for the files of a snapshot from before this was kept.
+   */
+  readonly addedAt?: number;
 }
 
 /** A folder's listing ({@link FolderListing}) and its charts' cache keys, as of the last load. */
@@ -155,6 +161,13 @@ export interface RememberedFolderSessionDeps {
   ) => Promise<FolderListing>;
   /** Where the folder's snapshot is kept; without one every visit walks the folder. */
   readonly snapshots: FolderSnapshotStore | undefined;
+  /** The wall clock, in ms since the epoch, the files a walk finds are dated by. */
+  readonly now?: () => number;
+}
+
+/** The file is as large and as old as before, so it is taken to be the same. */
+function isSameFile(before: FolderChartStat | undefined, file: FolderChartStat): boolean {
+  return before?.size === file.size && before.lastModified === file.lastModified;
 }
 
 /**
@@ -165,11 +178,13 @@ export interface RememberedFolderSessionDeps {
  * on disk is read again. The first load of a visit takes the folder from its snapshot ({@link restore}), which may be
  * out of date: {@link verify} then walks the folder, and when it changed the library reads it again ({@link read}).
  */
-export class RememberedFolderSession implements ChartCacheKeyBook {
+export class RememberedFolderSession implements ChartCacheKeyBook, ChartDateBook {
   /** The listing the library was last loaded from. */
   private listing: FolderListing | undefined;
   /** The cache keys of the chart files of {@link listing}, by path. */
   private keys = new Map<string, string>();
+  /** When the library first held the chart files of {@link listing}, by path, where that is known. */
+  private added = new Map<string, number>();
   /** A walk that found the folder changed, which the next {@link read} takes instead of walking again. */
   private walked: FolderListing | undefined;
   /** The folder could not be walked: the next {@link read} lists nothing. */
@@ -186,6 +201,19 @@ export class RememberedFolderSession implements ChartCacheKeyBook {
 
   public known(path: string): string | undefined {
     return this.keys.get(path);
+  }
+
+  public addedAtMs(path: string): number | undefined {
+    return this.added.get(path);
+  }
+
+  /** The player added the folder at `atMs`: it dates the chart files that have no date yet. */
+  public noteAddition(atMs: number): void {
+    for (const { path } of this.listing?.charts ?? []) {
+      if (this.added.has(path)) continue;
+      this.added.set(path, atMs);
+      this.unsaved = true;
+    }
   }
 
   public learned(path: string, key: string): void {
@@ -205,8 +233,10 @@ export class RememberedFolderSession implements ChartCacheKeyBook {
     if (snapshot === undefined) return undefined;
     this.listing = { text: snapshot.text, fileCount: snapshot.fileCount, charts: snapshot.charts };
     this.keys = new Map();
+    this.added = new Map();
     for (const chart of snapshot.charts) {
       if (chart.key !== undefined) this.keys.set(chart.path, chart.key);
+      if (chart.addedAt !== undefined) this.added.set(chart.path, chart.addedAt);
     }
     this.unsaved = false;
     return openFolderListing(this.folder, snapshot.text);
@@ -224,21 +254,20 @@ export class RememberedFolderSession implements ChartCacheKeyBook {
     this.walked = undefined;
     const previous = new Map(this.listing?.charts.map((chart) => [chart.path, chart]));
     const keys = new Map<string, string>();
+    const added = new Map<string, number>();
+    const now = (this.deps.now ?? Date.now)();
     for (const chart of listing.charts) {
-      const before = previous.get(chart.path);
+      const same = isSameFile(previous.get(chart.path), chart);
       const key = this.keys.get(chart.path);
-      if (
-        key !== undefined &&
-        before !== undefined &&
-        before.size === chart.size &&
-        before.lastModified === chart.lastModified
-      ) {
-        keys.set(chart.path, key);
-      }
+      if (same && key !== undefined) keys.set(chart.path, key);
+      // The first walk of a folder does not say when its files came: the player added it then, or long before.
+      const at = same || this.listing === undefined ? this.added.get(chart.path) : now;
+      if (at !== undefined) added.set(chart.path, at);
     }
     if (this.listing === undefined || !sameFolderListing(this.listing, listing)) this.unsaved = true;
     this.listing = listing;
     this.keys = keys;
+    this.added = added;
     return openFolderListing(this.folder, listing.text);
   }
 
@@ -263,17 +292,25 @@ export class RememberedFolderSession implements ChartCacheKeyBook {
 
   /**
    * Lists the folder once its charts were loaded another way (a drop's entries, which name the same paths) and keeps
-   * its snapshot: the keys that load {@link learned} stay with the chart files the walk finds.
+   * its snapshot: the keys that load {@link learned} stay with the chart files the walk finds. The player added the
+   * folder at `addedAtMs`, which dates the files an earlier snapshot of it does not hold.
    */
-  public async capture(): Promise<void> {
+  public async capture(addedAtMs: number): Promise<void> {
     const listing = await this.deps.list(this.folder);
+    const kept = await this.deps.snapshots?.read(this.folder).catch(() => undefined);
+    const before = new Map(kept?.charts.map((chart) => [chart.path, chart]));
     const keys = new Map<string, string>();
+    const added = new Map<string, number>();
     for (const chart of listing.charts) {
       const key = this.keys.get(chart.path);
       if (key !== undefined) keys.set(chart.path, key);
+      const held = before.get(chart.path);
+      const at = isSameFile(held, chart) ? held?.addedAt : addedAtMs;
+      if (at !== undefined) added.set(chart.path, at);
     }
     this.listing = listing;
     this.keys = keys;
+    this.added = added;
     this.unsaved = true;
     await this.save();
   }
@@ -288,8 +325,16 @@ export class RememberedFolderSession implements ChartCacheKeyBook {
       text,
       fileCount,
       charts: charts.map((chart) => {
-        const key = this.keys.get(chart.path);
-        return key === undefined ? { ...chart } : { ...chart, key };
+        const { path, size, lastModified } = chart;
+        const key = this.keys.get(path);
+        const addedAt = this.added.get(path);
+        return {
+          path,
+          size,
+          lastModified,
+          ...(key !== undefined ? { key } : {}),
+          ...(addedAt !== undefined ? { addedAt } : {}),
+        };
       }),
     });
   }

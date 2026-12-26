@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   collectBeatorajaChartTimedEntries,
   collectBeatorajaChartTimingEntries,
-  computeBeatorajaMeasureLayout,
+  computeBeatorajaMeasureBaseBeats,
   hasBeatorajaEventValue,
   isBeatorajaBPMEventChannel,
   isBeatorajaStopEventChannel,
@@ -38,10 +38,7 @@ describe('beatoraja timing helpers', () => {
       events: [{ measure: 3, channel: '11', position: [0, 1], value: '01' }],
     });
 
-    expect(computeBeatorajaMeasureLayout(chart)).toEqual({
-      measureBaseBeat: [0, 2, 6, 14],
-      totalBeats: 18,
-    });
+    expect(computeBeatorajaMeasureBaseBeats(chart)).toEqual([0, 2, 6, 14]);
   });
 
   it.each([

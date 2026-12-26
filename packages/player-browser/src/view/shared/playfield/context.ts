@@ -138,6 +138,8 @@ export interface PlayfieldRuntime {
     '1P' | '2P',
     {
       judge: JudgmentKind | '';
+      /** The POOR is an empty one, for a press no note was near. */
+      emptyPoor?: true;
       until: number;
       combo: number;
       courseCombo?: number;
@@ -204,7 +206,17 @@ export interface PlayfieldRuntime {
   readonly lastPoorAt: number;
   readonly engineFrame?: Pick<
     PlayerUIFramePayload,
-    'keyBoundBGA' | 'bmsonBGA' | 'reversalActivation' | 'currentSeconds' | 'chartOptions' | 'summary'
+    | 'keyBoundBGA'
+    | 'bmsonBGA'
+    | 'reversalActivation'
+    | 'reversalSeconds'
+    | 'currentSeconds'
+    | 'currentBeat'
+    | 'chartOptions'
+    | 'summary'
+    | 'summary2P'
+    | 'hcnLanes'
+    | 'judgedNoteCount'
   >;
   readonly bgaTextures: Map<string, Texture>;
   readonly bgaLayerTextures: Map<string, Texture>;

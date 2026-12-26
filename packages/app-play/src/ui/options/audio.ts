@@ -1,8 +1,8 @@
 // The Options dialog's Audio folder: the volumes, "Play in silent mode", loudness normalization and its offset, the output
 // buffer, latency compensation, and the Compressor folder. It is built with the dialog as `this` (`OptionsDialog`).
-import { LOUDNESS_OFFSET_MAX_DB, setMasterVolume, supportsSystemAudioSession } from '@be-music/player-browser/audio';
+import { LOUDNESS_OFFSET_MAX_DB, supportsSystemAudioSession } from '@be-music/player-browser/audio';
 import { selectBinding } from '../../pane-controls.ts';
-import { storeVolumes } from '../../services/settings.ts';
+import { applyVolumeOption, type VolumeOption } from '../../services/scene-settings.ts';
 import { onPlayerLangChange, playerLang } from '../../player-copy.ts';
 import { SILENT_MODE_STRINGS, mountStartSilentModeOption } from '../../silent-mode-playback.ts';
 import type { OptionsDialog } from './index.ts';
@@ -12,35 +12,19 @@ import type { OptionsDialog } from './index.ts';
  * split-mode stage toggles, and every compressor's parameters.
  */
 export function buildAudioFolder(this: OptionsDialog): void {
-  const rememberVolumes = () =>
-    storeVolumes({
-      masterVolume: this.guiState.masterVolume,
-      muted: this.guiState.muted,
-      keyVolume: this.guiState.keyVolume,
-      bgmVolume: this.guiState.bgmVolume,
-    });
-  const onVolumeChange = (channel: 'key' | 'bgm') => (value: number) => {
-    this.gameplayView?.setAudioVolume(channel, value / 100);
-    rememberVolumes();
-  };
+  const applyVolume = (option: VolumeOption) => applyVolumeOption(option, this.guiState, this.gameplayView);
   this.place('muted')
     .addBinding(this.guiState, 'muted', { label: 'Mute' })
-    .on('change', ({ value }) => {
-      setMasterVolume(value ? 0 : this.guiState.masterVolume / 100);
-      rememberVolumes();
-    });
-  this.place('masterVolume')
-    .addBinding(this.guiState, 'masterVolume', { label: 'Master (%)', min: 0, max: 100, step: 1 })
-    .on('change', ({ value }) => {
-      setMasterVolume(this.guiState.muted ? 0 : value / 100);
-      rememberVolumes();
-    });
-  this.place('keyVolume')
-    .addBinding(this.guiState, 'keyVolume', { label: 'Key sound (%)', min: 0, max: 100, step: 1 })
-    .on('change', (event) => onVolumeChange('key')(event.value));
-  this.place('bgmVolume')
-    .addBinding(this.guiState, 'bgmVolume', { label: 'BGM (%)', min: 0, max: 100, step: 1 })
-    .on('change', (event) => onVolumeChange('bgm')(event.value));
+    .on('change', () => applyVolume('masterVolume'));
+  for (const [option, label] of [
+    ['masterVolume', 'Master (%)'],
+    ['keyVolume', 'Key sound (%)'],
+    ['bgmVolume', 'BGM (%)'],
+  ] as const) {
+    this.sceneSettingControllers[option] = this.place(option)
+      .addBinding(this.guiState, option, { label, min: 0, max: 100, step: 1 })
+      .on('change', () => applyVolume(option));
+  }
   // Safari / iOS only (`navigator.audioSession`): elsewhere web audio has no silent switch to get past, so the row is
   // left out rather than shown disabled.
   if (supportsSystemAudioSession()) {

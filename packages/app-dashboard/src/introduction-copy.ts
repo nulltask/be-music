@@ -93,7 +93,7 @@ const ja: IntroductionCopy = {
       items: [
         {
           title: 'リプレイから採点',
-          text: '送られたリプレイをサーバーで判定し直し、LR2、beatoraja、名前を言ってはいけないあのゲームの 3\u00a0つのルールでランキングに載せます。',
+          text: '送られたリプレイをサーバーで判定し直し、LR2、beatoraja、DX Mode の 3\u00a0つのルールでランキングに載せます。',
         },
         {
           title: '抜かれたらわかる',
@@ -257,7 +257,7 @@ const en: IntroductionCopy = {
       items: [
         {
           title: 'Scored from the replay',
-          text: 'The server judges the replay you send again and ranks it under three rules: LR2, beatoraja and That-Which-Must-Not-Be-Named.',
+          text: 'The server judges the replay you send again and ranks it under three rules: LR2, beatoraja and DX Mode.',
         },
         {
           title: 'Know when you are passed',

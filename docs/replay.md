@@ -13,7 +13,7 @@ A Be-Music replay stores the chart as played, the player’s inputs and the sett
 - [Recording](#recording)
   - [Input without key releases](#input-without-key-releases)
 - [Compat rulesets](#compat-rulesets)
-- [Re-deriving LR2 / beatoraja / That-Which-Must-Not-Be-Named results](#re-deriving-lr2--beatoraja--that-which-must-not-be-named-results)
+- [Re-deriving LR2 / beatoraja / DX Mode results](#re-deriving-lr2--beatoraja--dx-mode-results)
   - [Re-judging under another ruleset](#re-judging-under-another-ruleset)
   - [Fidelity notes](#fidelity-notes)
 - [Course replays](#course-replays)
@@ -250,7 +250,7 @@ releases, and the live play, its replay and the simulators agree.
 ## Compat rulesets
 
 **The player has no judge logic of its own.** Every live play runs under one of four compat rulesets —
-`'lr2'` (the default), `'beatoraja'`, `'____'`, or `'plugout'` ([ADR 0044](./adr/0044-plugout-ruleset.md)) — selected with `PlayerOptions.judgeRuleset`, and the ruleset
+`'lr2'` (the default), `'beatoraja'`, `'dx'`, or `'plugout'` ([ADR 0044](./adr/0044-plugout-ruleset.md)) — selected with `PlayerOptions.judgeRuleset`, and the ruleset
 owns the whole decision surface:
 
 - judge windows, signed and per context (key vs scratch, note vs long-note end), including LR2's `#EXRANKxx`
@@ -271,16 +271,16 @@ Gauge selection is separate (`PlayerOptions.gauge`) and spelled in LR2's names �
 `DEATH` — which each ruleset maps onto its own line-up (`GROOVE` is beatoraja's `NORMAL`, `DEATH` its `HAZARD`,
 and That-Which-Must-Not-Be-Named has no HAZARD so `DEATH` folds onto `EX-HARD`).
 
-`bms-player` exposes both as `--ruleset <lr2|beatoraja|____>` and `--gauge <GROOVE|EASY|HARD|DEATH>`.
+`bms-player` exposes both as `--ruleset <lr2|beatoraja|dx>` and `--gauge <GROOVE|EASY|HARD|DEATH>`.
 
-## Re-deriving LR2 / beatoraja / That-Which-Must-Not-Be-Named results
+## Re-deriving LR2 / beatoraja / DX Mode results
 
 `simulateReplay(replay, { ruleset })` (from `@be-music/player-engine/replay`) replays the input stream through one
 ruleset; `simulateReplayRulesets(replay)` runs all three. Each ruleset differs in judge windows, note selection,
 long-note semantics, empty-POOR behavior, and gauge tables — the constants are documented per source in
 [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts):
 
-| aspect                  | LR2 (`lr2/0`)                                     | beatoraja (`beatoraja/0`)                                   | That-Which-Must-Not-Be-Named (`____/0`)                                |
+| aspect                  | LR2 (`lr2/0`)                                     | beatoraja (`beatoraja/0`)                                   | DX Mode (`dx/0`)                                                       |
 | ----------------------- | ------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
 | source                  | lr2oraja / OpenLR2                                | beatoraja master                                            | community measurements (https://iidx.org)                              |
 | windows (NORMAL-rank)   | ±18/±40/±100/±200 ms                              | ±15/±45/±112.5/late 210 · early 165 ms (7K, judgerank 75 %) | ±16.67/±33.33/±116.67/±250 ms                                          |
@@ -315,10 +315,10 @@ flowchart TD
 ```
 
 - **not-simulated**, with a reason (`findReplayNotSimulatedReason`): `gauge` when the bare gauge is not one the target
-  defines (`P-ATTACK` under beatoraja, `EX-HARD` or `ASSIST-EASY` under LR2, `DEATH` under ???? outside a course); it is
+  defines (`P-ATTACK` under beatoraja, `EX-HARD` or `ASSIST-EASY` under LR2, `DEATH` under DX Mode outside a course); it is
   never mapped to a lookalike. `custom-judge` when the replay used CUSTOM JUDGE, which stays beatoraja's. Gauge
   auto-shift is no reason: it is carried, along the target's own gauge ladder ([Play options](./play-options-modifiers.md#gauge-auto-shift)).
-  Older replays that recorded a bare `DEATH` as EX-HARD under That-Which-Must-Not-Be-Named report `gauge` under the
+  Older replays that recorded a bare `DEATH` as EX-HARD under DX Mode report `gauge` under the
   played ruleset too. When another ruleset can read the gauge, the simulator uses the old EX-HARD curve to find where
   the recording stopped on failure. Each target uses a source-qualified gauge (`play.gauge: "lr2:P-ATTACK"`) with its
   own ladder and course gauges, and reports the source in `gauge.source` ([ADR 0019](./adr/0019-source-qualified-option-values.md)).
@@ -436,10 +436,10 @@ RULESET        EX     RATE     DJ   PG     GR     GD    BD    PR    EPR   FAST  
 be-music/native 1180  83.10%  AA   ...
 lr2/0          1180   83.10%   AA   ...                                          ...    140000  96.0% GROOVE CLEAR
 beatoraja/0    1174   82.68%   AA   ...
-????/0         1102   77.61%   AA   ...
+DX Mode/0         1102   77.61%   AA   ...
 ```
 
-Options: `--ruleset=lr2,beatoraja,____|all`, `--gauge=<id>` (ruleset-scoped gauge override),
+Options: `--ruleset=lr2,beatoraja,dx|all`, `--gauge=<id>` (ruleset-scoped gauge override),
 `--algorithm=combo|duration|lowest|score` (beatoraja note selection), `--json`.
 
 ## Versioning
@@ -457,11 +457,12 @@ release computes. `1` will be the first stable revision; from then on a correcte
 simply re-simulates existing files. Releases before the development revision wrote `/1` ids.
 
 Only the current revision of each ruleset is implemented. A log whose cached `results` carry an older id still parses
-(the ids are kept as written), and re-simulating or replaying it applies the current rules; there is no compatibility path that
+(the ids are kept as written, except that DX Mode's earlier revision id reads as `dx/0`), and re-simulating or replaying it applies the current rules; there is no compatibility path that
 replays the old ones, so its numbers can change. The cache is never authoritative, so such entries are simply stale.
 
-- **`lr2/0`, `beatoraja/0`, `____/0`** Development revision (see above). Since `/1`, mines follow the ruleset's rule: LR2beta3 now uses strict ahead-only GREAT on key-down, held crossing and one POOR/BP per mine; `____`, which has no mines, imports LR2's policy on its own GREAT window (it replaced a provisional symmetric-PGREAT, gauge-only model, whose results are not kept); under `beatoraja` only a key down as the mine crosses detonates it (engine). Negative-BPM charts follow LR2's reverse scroll: inputs past the reversal are judged on the mirrored clock, mines there stay frozen, and a run left with notes unjudged is FAILED. Under `lr2` the DEATH gauge follows LR2: no recovery, and an empty POOR costs nothing. Under `lr2`, a BMS chart's `#DEFEXRANK` (`chart.judgeRank.sourceExRank`) and `#EXRANKxx` scale the `#RANK 2` windows instead of being interpolated between LR2's ranks; `chart.judgeRank.percent` is no longer what those charts are judged by.
-- **Long-note kinds** (every `/0`). A play records `play.longNoteSemantics: 1`: each note's `lnMode` is the kind it was judged as, under every ruleset. A replay without it was played while `lr2` made every long note an LN, and `____` and `plugout` made every one a CN or HCN. It is read through that conversion, so its results stay as they were (`withJudgedLongNotes`, [ADR 0063](./adr/0063-long-note-kinds.md)). `hasLegacyLongNoteStructure` tells whether a result counts other judgments than a play today. A reader from before this ignores the field and would still convert the notes.
+- **`dx`** (DX Mode) had another id before, with the same rules. A replay that names the earlier id, as its ruleset or as the source of its gauge or BATTLE, is rejected as one of an unknown ruleset, and a reader from before the change rejects `dx` ([ADR 0067](./adr/0067-dx-mode-ruleset.md)).
+- **`lr2/0`, `beatoraja/0`, `dx/0`** Development revision (see above). Since `/1`, mines follow the ruleset's rule: LR2beta3 now uses strict ahead-only GREAT on key-down, held crossing and one POOR/BP per mine; `dx`, which has no mines, imports LR2's policy on its own GREAT window (it replaced a provisional symmetric-PGREAT, gauge-only model, whose results are not kept); under `beatoraja` only a key down as the mine crosses detonates it (engine). Negative-BPM charts follow LR2's reverse scroll: inputs past the reversal are judged on the mirrored clock, mines there stay frozen, and a run left with notes unjudged is FAILED. Under `lr2` the DEATH gauge follows LR2: no recovery, and an empty POOR costs nothing. Under `lr2`, a BMS chart's `#DEFEXRANK` (`chart.judgeRank.sourceExRank`) and `#EXRANKxx` scale the `#RANK 2` windows instead of being interpolated between LR2's ranks; `chart.judgeRank.percent` is no longer what those charts are judged by.
+- **Long-note kinds** (every `/0`). A play records `play.longNoteSemantics: 1`: each note's `lnMode` is the kind it was judged as, under every ruleset. A replay without it was played while `lr2` made every long note an LN, and `dx` and `plugout` made every one a CN or HCN. It is read through that conversion, so its results stay as they were (`withJudgedLongNotes`, [ADR 0063](./adr/0063-long-note-kinds.md)). `hasLegacyLongNoteStructure` tells whether a result counts other judgments than a play today. A reader from before this ignores the field and would still convert the notes.
 - **`#CONDITIONAL` note counts** (every `/0`). Re-judging counts only the `#DEFAULT` branches for the note count and TOTAL, as the live play does. It counted every branch before, which made the gauge of such a replay recover too little.
 - **`#CONDITIONAL` full combos** (every `/0`). A play of a chart with `#CONDITIONAL` blocks is a full combo when every note it judges is GOOD or better, live and re-judged. The hits were compared with the note count before, so a branch longer than `#DEFAULT` could give a full combo in spite of a miss, and a shorter one could never give one. A result stored without `fullCombo` keeps its lamp until it is re-judged.
 - **`#CONDITIONAL` unjudged notes** (every `/0`). BP and an LR2 course's clear count the notes left unjudged against the notes of the branches taken (`playedNoteCount`), live and re-judged. They were counted against the note count before, so a shorter branch played to its end had too high a BP, a longer one given up too low a BP, and an LR2 course failed on a single miss in such a stage. A result stored without `playedNoteCount` keeps its BP until it is re-judged.

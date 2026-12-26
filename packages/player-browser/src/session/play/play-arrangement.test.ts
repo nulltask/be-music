@@ -51,7 +51,7 @@ test('manual source seeds reproduce each side independently, including LN channe
 
 test.each([
   ['lr2', 'RANDOM', 'lr2:S-RANDOM'],
-  ['____', 'RANDOM', 'SCATTER'],
+  ['dx', 'RANDOM', 'SCATTER'],
   ['lr2', 'beatoraja:S-RANDOM', 'SPIRAL'],
 ] as const)('%s rules seed the %s and %s arrangements too (#933)', (judgeRuleset, random1P, random2P) => {
   const options = { judgeRuleset, random1P, random2P, randomSeed1P: '12345', randomSeed2P: '67890' } as const;
@@ -331,7 +331,7 @@ test.each(['ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL'] as const)(
       // Long-note addition is offered under every judge ruleset (#774); the source's generated type is kept, and the
       // judge reads it as the ruleset's own long notes.
       random.mockReturnValue(0);
-      for (const judgeRuleset of ['lr2', '____'] as const) {
+      for (const judgeRuleset of ['lr2', 'dx'] as const) {
         const other = prepare({ judgeRuleset, longNoteModifier, longNoteRate: 0.5 }, entry);
         expect(other.preparedChart!.longNoteModifierChangeCount).toBe(2);
         expect(other.notes.filter((note) => note.generatedLongNote)).toHaveLength(2);
@@ -621,7 +621,7 @@ const sp7: LibraryChart = {
   ),
 };
 
-test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
+test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
   'source-specific lane options arrange the chart under %s rules (#774)',
   (judgeRuleset) => {
     for (const random1P of [
@@ -655,7 +655,7 @@ test('a chart copied onto both sides takes the battle arrangements and two-playe
       .filter((note) => note.channel.startsWith(side) && note.channel !== `${side}6`)
       .map((note) => note.channel.slice(1));
   expect(keys('2')).toEqual(keys('1'));
-  const dBattle = prepare({ judgeRuleset: '____', battleMode: 'D-BATTLE', random1P: 'SYMMETRY-RANDOM' }, sp7);
+  const dBattle = prepare({ judgeRuleset: 'dx', battleMode: 'D-BATTLE', random1P: 'SYMMETRY-RANDOM' }, sp7);
   expect(dBattle.preparedChart!.battleMode).toBe('D-BATTLE');
   const mRan = prepare(
     { judgeRuleset: 'lr2', battleMode: 'TWO-PLAYER', random1P: 'RANDOM', random2P: 'RANDOM', mRan2P: true },
@@ -834,7 +834,7 @@ test('the Long Note Override and LN MODE read the same under every judge ruleset
     chart: parseChart('#BPM 120\n#LNTYPE 1\n#LNMODE 4\n#00051:01\n#00151:01', 'bms'),
   };
   const plain = { ...chart, chart: parseChart('#BPM 120\n#LNTYPE 1\n#00051:01\n#00151:01', 'bms') };
-  for (const judgeRuleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+  for (const judgeRuleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     const mode = (longNoteOverride?: 'AUTO' | 'FORCE_LN' | 'FORCE_CN' | 'FORCE_HCN') =>
       prepare({ judgeRuleset, ...(longNoteOverride !== undefined ? { longNoteOverride } : {}) }, entry).notes[0]
         ?.longNoteMode;

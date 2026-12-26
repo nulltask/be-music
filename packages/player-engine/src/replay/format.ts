@@ -550,7 +550,7 @@ export interface ReplayGaugeResult {
 }
 
 export interface ReplayRulesetResult {
-  /** Ruleset identifier + revision (e.g. `'lr2/0'`, `'beatoraja/0'`, `'____/0'`, `'be-music/native'`). */
+  /** Ruleset identifier + revision (e.g. `'lr2/0'`, `'beatoraja/0'`, `'dx/0'`, `'be-music/native'`). */
   ruleset: string;
   judge: ReplayJudgmentCounts;
   fast: number;
@@ -1273,13 +1273,13 @@ function parsePlayLaneModifiers(play: Record<string, unknown>, parsed: ReplayPla
         'D-BATTLE',
         'BATTLE',
         'beatoraja:BATTLE',
-        '____:BATTLE',
+        'dx:BATTLE',
         'BATTLE-AS',
         'TWO-PLAYER',
       ].includes(play.battleMode as string)
     )
       throw new ReplayParseError(
-        'play.battleMode: expected OFF, COUPLE, SP-TO-DP, D-BATTLE, BATTLE (bare, beatoraja: or ____:), BATTLE-AS or TWO-PLAYER',
+        'play.battleMode: expected OFF, COUPLE, SP-TO-DP, D-BATTLE, BATTLE (bare, beatoraja: or dx:), BATTLE-AS or TWO-PLAYER',
       );
     parsed.battleMode = play.battleMode as EffectiveBattleMode;
   }

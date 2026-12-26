@@ -6,7 +6,7 @@ import { command, observePlay, tap } from './harness.ts';
 
 /** AUTO taking the lanes of a manual play and handing them back (`play-takeover.ts`), without a seek. */
 describe('AUTO takeover of a manual play', () => {
-  for (const judgeRuleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+  for (const judgeRuleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     test(`${judgeRuleset}: AUTO plays the rest and keeps the score so far`, async () => {
       const play = await observePlay({
         driver: 'manual',

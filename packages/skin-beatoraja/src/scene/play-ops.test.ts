@@ -5,75 +5,71 @@ import {
   BEATORAJA_COVER_OPS,
   BEATORAJA_PLAY_STARTED_OPS,
   beatorajaFastSlowOp,
-  beatorajaKeysongOp,
-  resolveBeatorajaChartTraitOps,
   resolveBeatorajaConstantOps,
   resolveBeatorajaCoverOps,
   resolveBeatorajaJudgeDisplayOps,
   resolveBeatorajaPlayStartOps,
+  resolveBeatorajaPoorBGAOps,
   resolveBeatorajaGaugeTypeOps,
 } from './play-ops.ts';
 
-describe('resolveBeatorajaChartTraitOps', () => {
-  it('lights the HAS or NO op of each trait given and nothing for one left out', () => {
-    expect(
-      resolveBeatorajaChartTraitOps({
-        longNote: true,
-        bpmChange: false,
-        stop: true,
-        text: false,
-        bga: true,
-        stageFile: true,
-        banner: false,
-        backBMP: false,
-      }),
-    ).toEqual([
-      BEATORAJA_OP.HAS_LN,
-      BEATORAJA_OP.NO_BPMCHANGE,
-      BEATORAJA_OP.HAS_BPMSTOP,
-      BEATORAJA_OP.NO_TEXT,
-      BEATORAJA_OP.HAS_BGA,
-      BEATORAJA_OP.HAS_STAGEFILE,
-      BEATORAJA_OP.NO_BANNER,
-      BEATORAJA_OP.NO_BACKBMP,
-    ]);
-    // A chart without STOPs lights no stop op; `random` only when given.
-    expect(resolveBeatorajaChartTraitOps({ stop: false, random: false })).toEqual([BEATORAJA_OP.NO_RANDOMSEQUENCE]);
-    expect(resolveBeatorajaChartTraitOps({ random: true })).toEqual([BEATORAJA_OP.HAS_RANDOMSEQUENCE]);
-    expect(resolveBeatorajaChartTraitOps({})).toEqual([]);
-  });
-});
-
-describe('beatorajaKeysongOp', () => {
-  it('maps every play variant onto its key-mode op', () => {
-    expect(['5', '7', '9', '10', '14', '24', '48'].map(beatorajaKeysongOp)).toEqual([
-      BEATORAJA_OP.KEYSONG_5K,
-      BEATORAJA_OP.KEYSONG_7K,
-      BEATORAJA_OP.KEYSONG_9K,
-      BEATORAJA_OP.KEYSONG_10K,
-      BEATORAJA_OP.KEYSONG_14K,
-      BEATORAJA_OP.KEYSONG_24K,
-      BEATORAJA_OP.KEYSONG_24K_DP,
-    ]);
-    expect(beatorajaKeysongOp('popn')).toBeUndefined();
-    expect(beatorajaKeysongOp(undefined)).toBeUndefined();
-  });
-});
-
 describe('resolveBeatorajaPlayStartOps', () => {
+  // Every screen's ops: no online ranking, a play that saves its score, no result flip.
+  const SCREEN = [50, 61, 62, 350];
+
   it('starts loading with the autoplay, gauge, key-mode and trait ops', () => {
     expect(resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: false, traits: { longNote: false } })).toEqual([
+      ...SCREEN,
       BEATORAJA_OP.AUTOPLAY_OFF,
       BEATORAJA_OP.NOW_LOADING,
+      BEATORAJA_OP.REPLAY_OFF,
       BEATORAJA_OP.KEYSONG_7K,
       BEATORAJA_OP.NO_LN,
+      // A chart without #DIFFICULTY and #RANK.
+      BEATORAJA_OP.DIFFICULTY_UNDEFINED,
+      BEATORAJA_OP.JUDGE_NORMAL,
     ]);
     expect(resolveBeatorajaPlayStartOps({ playVariant: '48', autoPlay: true })).toEqual([
+      ...SCREEN,
       BEATORAJA_OP.AUTOPLAY_ON,
       BEATORAJA_OP.NOW_LOADING,
       BEATORAJA_OP.KEYSONG_24K_DP,
     ]);
     expect(BEATORAJA_PLAY_STARTED_OPS).toEqual({ on: BEATORAJA_OP.LOADED, off: BEATORAJA_OP.NOW_LOADING });
+  });
+
+  it("lights the replay, the BGA setting and the chart's difficulty and judge rank", () => {
+    const ops = resolveBeatorajaPlayStartOps({
+      playVariant: '7',
+      autoPlay: false,
+      replay: true,
+      bga: false,
+      traits: {},
+      difficulty: 4,
+      judgeRank: 1,
+    });
+    expect(ops).toEqual([
+      ...SCREEN,
+      BEATORAJA_OP.AUTOPLAY_OFF,
+      BEATORAJA_OP.NOW_LOADING,
+      BEATORAJA_OP.REPLAY_PLAYING,
+      BEATORAJA_OP.BGA_OFF,
+      BEATORAJA_OP.KEYSONG_7K,
+      BEATORAJA_OP.LEVEL_ANOTHER,
+      BEATORAJA_OP.DIFFICULTY_ANOTHER,
+      BEATORAJA_OP.JUDGE_HARD,
+    ]);
+    expect(resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: true, online: true })).toContain(
+      BEATORAJA_OP.ONLINE,
+    );
+    expect(resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: true, online: false })).toContain(
+      BEATORAJA_OP.OFFLINE,
+    );
+    // beatoraja's AUTO PLAY is neither a play nor a replay.
+    const auto = resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: true, bga: true });
+    expect(auto).toContain(BEATORAJA_OP.BGA_ON);
+    expect(auto).not.toContain(BEATORAJA_OP.REPLAY_OFF);
+    expect(auto).not.toContain(BEATORAJA_OP.REPLAY_PLAYING);
   });
 });
 
@@ -109,7 +105,7 @@ describe('resolveBeatorajaCoverOps', () => {
     ...overrides,
   });
 
-  it('lights the lane cover and LIFT ops while drawn, and the changing op while changing', () => {
+  it('lights the lane cover, LIFT and HIDDEN+ ops while on, and the changing op while changing', () => {
     expect(resolveBeatorajaCoverOps(cover({ sudden: 0.3, suddenOn: true, lift: 0.1 }), true)).toEqual([
       BEATORAJA_OP.LANECOVER1_CHANGING,
       BEATORAJA_OP.LANECOVER1_ON,
@@ -117,11 +113,19 @@ describe('resolveBeatorajaCoverOps', () => {
     ]);
     // A cover switched off keeps its height but is not drawn.
     expect(resolveBeatorajaCoverOps(cover({ sudden: 0.3 }), false)).toEqual([]);
+    // One switched on is, however far it comes (`PlayConfig.isEnablelift`, `isEnablehidden`).
+    expect(resolveBeatorajaCoverOps(cover({ suddenOn: true, liftOn: true, hiddenOn: true }), false)).toEqual([
+      BEATORAJA_OP.LANECOVER1_ON,
+      BEATORAJA_OP.LIFT1_ON,
+      BEATORAJA_OP.HIDDEN1_ON,
+    ]);
+    expect(resolveBeatorajaCoverOps(cover({ lift: 0.1, liftOn: false }), false)).toEqual([]);
     expect(resolveBeatorajaCoverOps(undefined, true)).toEqual([BEATORAJA_OP.LANECOVER1_CHANGING]);
     expect(BEATORAJA_COVER_OPS).toEqual([
       BEATORAJA_OP.LANECOVER1_CHANGING,
       BEATORAJA_OP.LANECOVER1_ON,
       BEATORAJA_OP.LIFT1_ON,
+      BEATORAJA_OP.HIDDEN1_ON,
     ]);
   });
 });
@@ -159,4 +163,13 @@ it.each([
   [undefined, []],
 ] as const)('shares the gauge renderer mapping for %s', (type, expected) => {
   expect(resolveBeatorajaGaugeTypeOps(type)).toEqual(expected);
+});
+
+describe('resolveBeatorajaPoorBGAOps', () => {
+  it("lights one op of each player's pair, the 2P side's only when two players play", () => {
+    expect(resolveBeatorajaPoorBGAOps({ p1: false })).toEqual([BEATORAJA_OP.P1_POOR_BGA_OFF]);
+    expect(resolveBeatorajaPoorBGAOps({ p1: true })).toEqual([BEATORAJA_OP.P1_POOR_BGA_ON]);
+    expect(resolveBeatorajaPoorBGAOps({ p1: true, p2: false })).toEqual([248, 267]);
+    expect(resolveBeatorajaPoorBGAOps({ p1: false, p2: true })).toEqual([247, 268]);
+  });
 });

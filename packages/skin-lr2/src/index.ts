@@ -10,6 +10,7 @@ export {
   type LR2SkinInformationType,
   type ScoreSkinPathOptions,
 } from './paths.ts';
+export type * from './skin/config.ts';
 export {
   listLR2LongNoteSourceKinds,
   type LR2LongNoteBodyState,
@@ -17,6 +18,8 @@ export {
   type LR2NoteSourceKind,
 } from './skin/note-materials.ts';
 export * from './play-skin.ts';
+export { JUDGE_DETAIL_LABELS, JUDGE_DETAIL_OFF_OP } from './skin/beatoraja-offsets.ts';
 export * from './skin.ts';
+export type * from './skin/config.ts';
 export * from './tga.ts';
 export type { LR2SkinFileEntry, LR2SkinInputFile } from './file-lookup.ts';

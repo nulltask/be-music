@@ -203,6 +203,14 @@ export function resolveRankingTargetIndex(
   return ownIndex === undefined ? 0 : Math.max(Math.min(ownIndex, count - 1) - target.value, 0);
 }
 
+/** The name of a target, whatever chart it is for; SCORE RATE names its `rate` ({@link DEFAULT_SCORE_TARGET_RATE}). */
+export function scoreTargetLabel(id: ScoreTargetId, rate: number = DEFAULT_SCORE_TARGET_RATE): string {
+  if (id === 'MAX') return 'MAX';
+  if (id === 'RANK_NEXT') return 'NEXT RANK';
+  if (id === 'SCORE_RATE') return `SCORE RATE ${clampScoreTargetRate(rate)}%`;
+  return parseRankingScoreTarget(id)?.label ?? RANK_TARGETS[id as keyof typeof RANK_TARGETS]?.label ?? '';
+}
+
 /**
  * The target `id` names for a chart of `totalNotes` notes, or `undefined` without notes. NEXT RANK is the first border
  * from 15/27 up that the best EX score has not reached (`ceil(max × i / 27)`), or MAX past the last. SCORE RATE is
@@ -220,24 +228,24 @@ export function resolveScoreTarget(
 ): ScoreTarget | undefined {
   if (!Number.isFinite(chart.totalNotes) || chart.totalNotes <= 0) return undefined;
   const max = Math.trunc(chart.totalNotes) * 2;
-  if (id === 'MAX') return { label: 'MAX', exScore: max };
+  const label = scoreTargetLabel(id, chart.rate);
+  if (id === 'MAX') return { label, exScore: max };
   if (id === 'SCORE_RATE') {
     const rate = clampScoreTargetRate(chart.rate ?? DEFAULT_SCORE_TARGET_RATE);
-    return { label: `SCORE RATE ${rate}%`, exScore: Math.min(max, rateBorder(max, rate)) };
+    return { label, exScore: Math.min(max, rateBorder(max, rate)) };
   }
-  const ranking = parseRankingScoreTarget(id);
-  if (ranking !== undefined) {
+  if (parseRankingScoreTarget(id) !== undefined) {
     if (chart.rankingEXScore === undefined || !Number.isFinite(chart.rankingEXScore)) return undefined;
-    return { label: ranking.label, exScore: Math.max(0, Math.min(max, Math.trunc(chart.rankingEXScore))) };
+    return { label, exScore: Math.max(0, Math.min(max, Math.trunc(chart.rankingEXScore))) };
   }
   if (id === 'RANK_NEXT') {
     const best = chart.bestEXScore ?? 0;
     for (let steps = 15; steps < 27; steps += 1) {
       const border = Math.ceil(Math.fround((max * steps) / Math.fround(27)));
-      if (best < border) return { label: 'NEXT RANK', exScore: border };
+      if (best < border) return { label, exScore: border };
     }
-    return { label: 'NEXT RANK', exScore: max };
+    return { label, exScore: max };
   }
   const rank = RANK_TARGETS[id as keyof typeof RANK_TARGETS];
-  return { label: rank.label, exScore: Math.min(max, rankBorder(max, rank.steps)) };
+  return { label, exScore: Math.min(max, rankBorder(max, rank.steps)) };
 }

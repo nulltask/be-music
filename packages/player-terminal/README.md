@@ -46,7 +46,7 @@ See the [Terminal player implementation notes](../../docs/player-tui.md) and the
 - Synthesized sounds of KaleidBeat `.bmd` charts (`--soundfont`; see [`@be-music/audio-sample`](../audio-sample/README.md#synthesized-sounds-of-bmd-charts))
 - Structured log output (`~/.be-music/logs/player.ndjson`, overwritten with `--log-file`)
 - Node worker split for gameplay, TUI rendering, and video BGA decoding
-- `bms-replay` CLI that re-derives LR2 / beatoraja / That-Which-Must-Not-Be-Named results from a recorded replay (see [Replay specification](../../docs/replay.md))
+- `bms-replay` CLI that re-derives LR2 / beatoraja / DX Mode results from a recorded replay (see [Replay specification](../../docs/replay.md))
 
 ## Usage
 

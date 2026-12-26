@@ -1,12 +1,9 @@
-import { LR2_BAR_BODY, LR2_BAR_LAMP } from '../ids/bar.ts';
+import { LR2_BAR_BODY } from '../ids/bar.ts';
+import { parseOffsetIds } from './offset-ids.ts';
 import type { ParseContext, SourceRect } from './parse-context.ts';
 import type {
   LR2BarBodyKind,
   LR2BarGraphMuki,
-  LR2BarLampKind,
-  LR2BarLevelKind,
-  LR2BarRankKind,
-  LR2BarRivalKind,
   LR2DestinationRect,
   LR2NumberAlignment,
   LR2SliderMuki,
@@ -20,21 +17,19 @@ export function clampColorByte(value: number): number {
   return Math.min(255, Math.max(0, Math.trunc(value)));
 }
 
-export function parseSource(row: string[], context: ParseContext): SourceRect {
+export function parseSource(row: string[]): SourceRect {
   return {
     gr: toNumber(row[2], 0),
-    x: toNumber(row[3], 0),
-    y: toNumber(row[4], 0),
-    w: toNumber(row[5], 0),
-    h: toNumber(row[6], 0),
+    // LR2 reads a corner before the image as its edge, and a negative size (`-1`) as the whole image's.
+    x: Math.max(0, Math.trunc(toNumber(row[3], 0))),
+    y: Math.max(0, Math.trunc(toNumber(row[4], 0))),
+    w: Math.trunc(toNumber(row[5], 0)),
+    h: Math.trunc(toNumber(row[6], 0)),
     // LR2 frequently sets divx/divy=0 to mean "treat as 1" (single cell).
     divx: Math.max(1, Math.trunc(toNumber(row[7], 1)) || 1),
     divy: Math.max(1, Math.trunc(toNumber(row[8], 1)) || 1),
     cycle: Math.max(0, Math.trunc(toNumber(row[9], 0))),
     timer: Math.max(0, Math.trunc(toNumber(row[10], 0))),
-    // Stamp every parsed source with the next free CSV-stream index so the renderer can compare it against the bar
-    // layout's own index to decide which side of the bar list this element sits on.
-    declarationOrder: context.nextDeclarationOrder++,
   };
 }
 
@@ -52,11 +47,12 @@ export function parseDestination(row: string[]): LR2DestinationRect {
   const timerProvided = typeof timerRaw === 'string' && timerRaw.trim() !== '';
   const timer = timerProvided ? Math.max(0, Math.trunc(toNumber(timerRaw, 0))) : -1;
   return {
-    time: Math.max(0, toNumber(row[2], 0)),
-    x: toNumber(row[3], 0),
-    y: toNumber(row[4], 0),
-    w: toNumber(row[5], 0),
-    h: toNumber(row[6], 0),
+    // LR2 keeps every column but the angle as a whole number.
+    time: Math.max(0, Math.trunc(toNumber(row[2], 0))),
+    x: Math.trunc(toNumber(row[3], 0)),
+    y: Math.trunc(toNumber(row[4], 0)),
+    w: Math.trunc(toNumber(row[5], 0)),
+    h: Math.trunc(toNumber(row[6], 0)),
     acc: Math.max(0, Math.min(3, Math.trunc(toNumber(row[7], 0)))),
     alpha: Math.max(0, Math.min(1, toNumber(row[8], 255) / 255)),
     r: clampColorByte(toNumber(row[9], 255)),
@@ -66,39 +62,52 @@ export function parseDestination(row: string[]): LR2DestinationRect {
     filter: Math.max(0, Math.trunc(toNumber(row[13], 0))),
     angle: toNumber(row[14], 0),
     center: Math.max(0, Math.trunc(toNumber(row[15], 0))),
-    loop: toNumber(row[16], 0),
+    loop: Math.trunc(toNumber(row[16], 0)),
     timer,
     ops,
     op4: Math.trunc(toNumber(row[21], 0)),
   };
 }
 
-/** Append geometry keyframes while retaining the first row's element-wide controls (OpenLR2 ReadDST). */
-export function appendDestinationKeyframe(group: LR2DestinationRect[], row: string[], context?: ParseContext): void {
+/**
+ * Append geometry keyframes while retaining the first row's element-wide controls (OpenLR2 ReadDST). The first row also
+ * gives the element its place in the drawing order.
+ */
+export function appendDestinationKeyframe(group: LR2DestinationRect[], row: string[], context: ParseContext): void {
   const dst = parseDestination(row);
   const first = group[0];
+  if (context.dialect === 'beatoraja') {
+    // The offsets are the element's too, from the first row that names any.
+    const offsets = first?.offsets ?? parseOffsetIds(row);
+    if (offsets !== undefined) for (const keyframe of [...group, dst]) keyframe.offsets = offsets;
+    // beatoraja turns the same angle the other way around.
+    if (dst.angle !== 0) dst.angle = -dst.angle;
+  }
   if (first) {
     dst.timer = first.timer;
     dst.loop = first.loop;
     dst.ops = first.ops;
     dst.op4 = first.op4;
-    if (isBlank(row[7])) dst.acc = group[group.length - 1]!.acc;
-  } else if (dst.timer === -1) {
-    dst.timer = 0;
+  } else {
+    if (dst.timer === -1) {
+      dst.timer = 0;
+    }
+    context.destinationOrders.set(group, context.nextDeclarationOrder++);
+  }
+  if (context.dialect === 'beatoraja') {
+    // The filter is the whole element's, from the first row that has one (`SkinObject.setDestination`).
+    const filter = first?.filter === undefined || first.filter === 0 ? dst.filter : first.filter;
+    for (const keyframe of [...group, dst]) keyframe.filter = filter;
   }
   group.push(dst);
   // Feed the right-bottom corner into the canvas auto-detector's sample set. We skip entries with negative `x` or
   // `y` (animation slide-in / slide-out start points authored off-screen) so the detector's percentile is dominated
   // by ON-screen authored geometry. Entries with zero width / height also drop out — they don't render anything
-  // and add noise at the origin. `context` is optional so callers that just want the inheritance semantics
-  // (currently none, but the signature stays open for unit tests) can pass `undefined`.
-  if (context !== undefined && dst.x >= 0 && dst.y >= 0 && dst.w > 0 && dst.h > 0) {
+  // and add noise at the origin.
+  if (dst.x >= 0 && dst.y >= 0 && dst.w > 0 && dst.h > 0) {
     context.observedDstCorners.push([dst.x + dst.w, dst.y + dst.h]);
+    if (dst.x === 0 && dst.y === 0) context.observedOriginSizes.push([dst.w, dst.h]);
   }
-}
-
-function isBlank(value: string | undefined): boolean {
-  return typeof value !== 'string' || value.trim() === '';
 }
 
 export function parseNumberAlignment(value: string | undefined): LR2NumberAlignment {
@@ -143,23 +152,17 @@ export function parseBarGraphMuki(value: string | undefined): LR2BarGraphMuki {
   return toNumber(value, 0) === 1 ? 'vertical' : 'horizontal';
 }
 
-/**
- * LR2 SRC_SLIDER `muki`: empirically derived from the LR2 default 7-keys skin's song-progress slider
- * (`#SRC_SLIDER,…,muki=2,range=278,type=6`) and the verified behavior that the indicator travels top → bottom over 278
- * px starting at y=15. So muki=2 ⇒ "down" — vertical, growing downward.
- *
- * 0=right (horizontal default), 1=left, 2=down, 3=up.
- */
+/** LR2 SRC_SLIDER `muki`, the way the knob moves as its value grows: 0=up, 1=right, 2=down, 3=left. */
 export function parseSliderMuki(value: string | undefined): LR2SliderMuki {
   switch (toNumber(value, 0)) {
     case 1:
-      return 'left';
+      return 'right';
     case 2:
       return 'down';
     case 3:
-      return 'up';
+      return 'left';
     default:
-      return 'right';
+      return 'up';
   }
 }
 
@@ -190,85 +193,10 @@ export function parseBarBodyKind(value: string | undefined): LR2BarBodyKind | un
   }
 }
 
-export function parseBarLevelKind(value: string | undefined): LR2BarLevelKind | undefined {
-  switch (Math.trunc(toNumber(value, -1))) {
-    case 0:
-      return 'undefined';
-    case 1:
-      return 'beginner';
-    case 2:
-      return 'normal';
-    case 3:
-      return 'hyper';
-    case 4:
-      return 'another';
-    case 5:
-      return 'insane';
-    case 6:
-      return 'irRanking';
-    default:
-      return undefined;
-  }
-}
-
-export function parseBarLampKind(value: string | undefined): LR2BarLampKind | undefined {
-  switch (Math.trunc(toNumber(value, -1))) {
-    case LR2_BAR_LAMP.NO_PLAY:
-      return 'noplay';
-    case LR2_BAR_LAMP.FAILED:
-      return 'failed';
-    case LR2_BAR_LAMP.EASY:
-      return 'easy';
-    case LR2_BAR_LAMP.CLEAR:
-      return 'clear';
-    case LR2_BAR_LAMP.HARD:
-      return 'hard';
-    case LR2_BAR_LAMP.FULL_COMBO:
-      return 'fullcombo';
-    default:
-      return undefined;
-  }
-}
-
-export function parseBarRankKind(value: string | undefined): LR2BarRankKind | undefined {
-  switch (Math.trunc(toNumber(value, -1))) {
-    case 0:
-      return 'noplay';
-    case 1:
-      return 'F';
-    case 2:
-      return 'E';
-    case 3:
-      return 'D';
-    case 4:
-      return 'C';
-    case 5:
-      return 'B';
-    case 6:
-      return 'A';
-    case 7:
-      return 'AA';
-    case 8:
-      return 'AAA';
-    default:
-      return undefined;
-  }
-}
-
-export function parseBarRivalKind(value: string | undefined): LR2BarRivalKind | undefined {
-  switch (Math.trunc(toNumber(value, -1))) {
-    case 0:
-      return 'win';
-    case 1:
-      return 'lose';
-    case 2:
-      return 'draw';
-    default:
-      return undefined;
-  }
-}
-
 export function toNumber(value: string | undefined, fallback: number): number {
-  const number = Number.parseFloat(value ?? '');
-  return Number.isFinite(number) ? number : fallback;
+  // LR2 reads `!160` as -160 in every column: a draw condition turned around.
+  const negated = value?.startsWith('!') === true;
+  const number = Number.parseFloat(negated ? value.slice(1) : (value ?? ''));
+  if (!Number.isFinite(number)) return fallback;
+  return negated && number !== 0 ? -number : number;
 }

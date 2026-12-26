@@ -1,12 +1,17 @@
-import { Rectangle, Texture } from 'pixi.js';
+import { ImageSource, Rectangle, Texture } from 'pixi.js';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   createCroppedTexture,
-  evaluateElementDestination,
+  createLR2CellSprite,
   makeLR2BargraphSprite,
   makeLR2SliderSprite,
   makeLR2StaticImageSprite,
+  pickAnimatedCell,
+  resolveLR2ButtonCell,
+  resolveSourceCell,
+  resolveSourceElapsed,
 } from './render.ts';
+import { evaluateElementDestination } from './keyframes.ts';
 import type {
   LR2BarGraphElement,
   LR2DestinationRect,
@@ -64,7 +69,7 @@ function texture(width = 64, height = 64): Texture {
 
 describe('evaluateElementDestination', () => {
   test('returns static destinations without reading timer state', () => {
-    const staticDestination = destination({ x: 12 });
+    const staticDestination = destination({ x: 12, loop: 0 });
     const element = {
       destination: staticDestination,
       keyframes: [staticDestination],
@@ -84,7 +89,7 @@ describe('evaluateElementDestination', () => {
       (timer) => (timer === 7 ? 25 : 0),
     );
 
-    expect(resolved.x).toBe(25);
+    expect(resolved?.x).toBe(25);
   });
 });
 
@@ -129,22 +134,104 @@ describe('createCroppedTexture', () => {
   });
 });
 
+const options = { textures: new Map([['skin.png', texture()]]), elapsedSinceTimer: () => 0 };
+
 describe('makeLR2BargraphSprite', () => {
-  test('clips vertical bars from the bottom up', () => {
-    const bargraph: LR2BarGraphElement = {
-      source: source({ h: 80 }),
-      destination: destination({ h: 100 }),
+  function bargraph(muki: LR2BarGraphElement['muki'], dst: Partial<LR2DestinationRect>): LR2BarGraphElement {
+    return {
+      source: source({ h: 40 }),
+      destination: destination(dst),
       keyframes: [],
       type: 1,
-      muki: 'vertical',
+      muki,
       declarationOrder: 0,
     };
+  }
 
-    const sprite = makeLR2BargraphSprite(bargraph, bargraph.destination, 0.25, new Map([['skin.png', texture()]]));
+  test('stretches the whole picture from the origin of the destination', () => {
+    const element = bargraph('vertical', { h: 100 });
+    const sprite = makeLR2BargraphSprite(element, element.destination, 0.25, options);
+
+    expect(sprite?.position.y).toBe(20);
+    expect(sprite?.height).toBe(25);
+    expect(sprite?.texture.frame.height).toBe(40);
+  });
+
+  test('grows a bar with a negative height upward', () => {
+    const element = bargraph('vertical', { y: 120, h: -100 });
+    const sprite = makeLR2BargraphSprite(element, element.destination, 0.25, options);
 
     expect(sprite?.position.y).toBe(95);
     expect(sprite?.height).toBe(25);
-    expect(sprite?.texture.frame.height).toBe(20);
+  });
+
+  test('draws nothing while the bar is empty', () => {
+    const element = bargraph('horizontal', {});
+    expect(makeLR2BargraphSprite(element, element.destination, 0, options)).toBeUndefined();
+  });
+
+  test('draws a black or white bar (`gr` 110 / 111) from the whole one-pixel picture', () => {
+    const element = bargraph('horizontal', { w: 200 });
+    element.source = source({ imagePath: LR2_SPECIAL_GRAPHIC.WHITE, x: 8, y: 8 });
+    const textures = new Map([[LR2_SPECIAL_GRAPHIC.WHITE as string, Texture.WHITE]]);
+    const sprite = makeLR2BargraphSprite(element, element.destination, 0.5, { ...options, textures });
+
+    expect(sprite?.texture).toBe(Texture.WHITE);
+    expect(sprite?.width).toBe(100);
+  });
+});
+
+describe('source cells', () => {
+  const sheet = source({ x: 4, y: 6, w: 40, h: 30, divx: 4, divy: 3, cycle: 1200 });
+
+  test('counts the cells of a sheet by rows', () => {
+    expect(resolveSourceCell(sheet, 0, texture())).toEqual({ x: 4, y: 6, w: 10, h: 10 });
+    expect(resolveSourceCell(sheet, 6, texture())).toEqual({ x: 24, y: 16, w: 10, h: 10 });
+  });
+
+  test('takes the size of the image for a size of -1', () => {
+    expect(resolveSourceCell(source({ w: -1, h: -1, divx: 2 }), 1, texture(64, 32))).toEqual({
+      x: 32,
+      y: 0,
+      w: 32,
+      h: 32,
+    });
+  });
+
+  test('plays the cells once per cycle, and holds the first before the timer starts', () => {
+    expect(pickAnimatedCell(sheet, 100, texture())).toEqual(resolveSourceCell(sheet, 1, texture()));
+    expect(pickAnimatedCell(sheet, 1200, texture())).toEqual(resolveSourceCell(sheet, 0, texture()));
+    expect(pickAnimatedCell(sheet, -1, texture())).toEqual(resolveSourceCell(sheet, 0, texture()));
+  });
+
+  test('starts an animation with its destination when they share a timer', () => {
+    const element = (timer: number) => ({
+      source: { timer },
+      destination: { timer: 46, time: 500 },
+      keyframes: [{ time: 300 }, { time: 500 }],
+    });
+    expect(resolveSourceElapsed(element(46), () => 450)).toBe(150);
+    expect(resolveSourceElapsed(element(0), () => 450)).toBe(450);
+  });
+});
+
+describe('resolveLR2ButtonCell', () => {
+  const source = { divx: 6, divy: 11, cycle: 192 };
+
+  test('shows the cell of the value, and the last one past the cells', () => {
+    expect(resolveLR2ButtonCell({ source }, 9, 0)).toBe(9);
+    expect(resolveLR2ButtonCell({ source }, 99, 0)).toBe(65);
+    expect(resolveLR2ButtonCell({ source }, -1, 0)).toBe(0);
+  });
+
+  test('plays the cells of the state when the button splits them', () => {
+    const button = { source, states: 11 };
+    expect(resolveLR2ButtonCell(button, 9, 0)).toBe(54);
+    expect(resolveLR2ButtonCell(button, 9, 96)).toBe(57);
+    expect(resolveLR2ButtonCell(button, 9, 192)).toBe(54);
+    // A value past the states shows the first.
+    expect(resolveLR2ButtonCell(button, 11, 32)).toBe(1);
+    expect(resolveLR2ButtonCell({ source: { ...source, cycle: 0 }, states: 11 }, 2, 96)).toBe(12);
   });
 });
 
@@ -156,14 +243,28 @@ describe('makeLR2SliderSprite', () => {
       keyframes: [],
       type: 1,
       muki: 'right',
+      disabled: false,
       range: 100,
       declarationOrder: 0,
     };
 
-    const sprite = makeLR2SliderSprite(slider, slider.destination, 0.3, new Map([['skin.png', texture()]]));
+    const sprite = makeLR2SliderSprite(slider, slider.destination, 0.3, options);
 
     expect(sprite?.position.x).toBe(40);
     expect(sprite?.position.y).toBe(20);
     expect(sprite?.texture.frame.width).toBe(20);
+  });
+});
+
+describe('createLR2CellSprite', () => {
+  test('samples the picture as the filter column asks', () => {
+    const sheet = new Texture({
+      source: new ImageSource({ resource: { width: 8, height: 8 } as unknown as ImageBitmap, scaleMode: 'nearest' }),
+    });
+    const modeOf = (filter: number) => {
+      const dst = destination({ filter });
+      return createLR2CellSprite(sheet, dst, dst, 'cell')?.texture.source.scaleMode;
+    };
+    expect([0, 1, 2].map(modeOf)).toEqual(['nearest', 'linear', 'linear']);
   });
 });

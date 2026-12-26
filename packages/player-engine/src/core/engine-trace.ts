@@ -19,7 +19,7 @@ import {
 import { type LaneBinding } from './lane-layout.ts';
 import { formatSeconds } from '../utils.ts';
 import { type PlaybackStateLogger } from './playback-support.ts';
-import { _____EX_SCORE_PER_PGREAT, LR2_MONEY_SCORE_MAX } from './scoring.ts';
+import { DX_EX_SCORE_PER_PGREAT, LR2_MONEY_SCORE_MAX } from './scoring.ts';
 import { resolveBMSJudgeWindowsMsForExRankValue } from './judge-window.ts';
 import { type JudgeWindowSetUs } from '../ruleset/index.ts';
 import { RULESET_JUDGE_KINDS } from './judge-rules.ts';
@@ -776,7 +776,7 @@ function formatGrooveGaugeStatus(summary: PlayerSummary): string {
 }
 
 export function renderSummary(summary: PlayerSummary, moneyScore: boolean | number): string {
-  const maxExScore = Math.max(0, summary.total * _____EX_SCORE_PER_PGREAT);
+  const maxExScore = Math.max(0, summary.total * DX_EX_SCORE_PER_PGREAT);
   const exScoreRate = maxExScore > 0 ? summary.exScore / maxExScore : 0;
   // `true` is LR2's money score; a number is a ruleset score's maximum (plugout's 100000).
   const scoreMax = moneyScore === true ? LR2_MONEY_SCORE_MAX : moneyScore === false ? undefined : moneyScore;

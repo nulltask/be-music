@@ -1,3 +1,4 @@
+import { parseChart } from '@be-music/chart-parser';
 import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
 import { describe, expect, test, vi } from 'vite-plus/test';
@@ -42,5 +43,22 @@ describe('BeatorajaSelectChartImages', () => {
     expect(images.resolveChartImageForFocus(-102)).toBe(normalBanner);
     // A chart without a stage file shows none.
     expect(images.resolveChartImageForFocus(-100)).toBeUndefined();
+  });
+
+  test("works out the focused chart's BPM graph once, and has none for another kind of bar", () => {
+    const parsed = parseChart(['#BPM 120', '#BPM01 240', '#00111:01', '#00208:01', '#00211:01'].join('\n'), 'bms');
+    const entry = makeChartWith('soflan', 'track', { chartPath: 'track/soflan.bms' }, { chart: parsed });
+    const ctx = {
+      decodeChartImages: undefined,
+      disposed: false,
+      entries: [{ kind: 'chart', chart: entry }, { kind: 'folder' }] as unknown as LibraryEntry[],
+      currentIndex: 0,
+    };
+    const images = new BeatorajaSelectChartImages(ctx);
+    const graph = images.resolveBPMGraphDataForFocus();
+    expect(graph?.segments.map((segment) => segment.bpm)).toEqual([120, 240]);
+    expect(images.resolveBPMGraphDataForFocus()).toBe(graph);
+    ctx.currentIndex = 1;
+    expect(images.resolveBPMGraphDataForFocus()).toBeUndefined();
   });
 });

@@ -54,6 +54,21 @@ describe('discoverLR2Themes', () => {
     expect(themes[0]!.files).toHaveLength(1);
   });
 
+  it('gives every theme LR2’s help texts, which lie outside the themes', () => {
+    const themes = discoverLR2Themes([
+      file('LR2/LR2files/Help/General.txt'),
+      file('LR2/LR2files/Help/picture.png'),
+      file('LR2/LR2files/Theme/a/Select/select.lr2skin'),
+      file('LR2/LR2files/Theme/b/Select/select.lr2skin'),
+    ]);
+    expect(themes.map((theme) => theme.files.map(({ name }) => name))).toEqual([
+      ['select.lr2skin', 'General.txt'],
+      ['select.lr2skin', 'General.txt'],
+    ]);
+    // The help texts alone make no theme.
+    expect(discoverLR2Themes([file('LR2files/Help/General.txt')])).toEqual([]);
+  });
+
   it('excludes subdirectories that have NO .lr2skin (theme-less helper folders)', () => {
     // A `Theme/Screenshots/` folder ships only thumbnails — not a real theme. The picker should hide it so the user
     // never sees a non-selectable option.

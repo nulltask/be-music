@@ -1,11 +1,11 @@
 /**
- * A chart's POMYU character (`#CHARFILE`, a `.chp` file and its images) as a beatoraja skin's `pmchara[]` destinations
- * draw it. beatoraja takes the character from the skin's own pack; here the chart names it.
+ * A POMYU character (a `.chp` file and its images) as a beatoraja skin draws it. beatoraja takes the character from the
+ * skin's own pack, as a skin in LR2's CSV format does here; a chart may name one too (`#CHARFILE`).
  */
 
 import { parsePomyuChara, type PomyuCharaFile, type PomyuCharaImageSlot } from '@be-music/skin-beatoraja';
 import { Texture } from 'pixi.js';
-import { loadAssetBytes } from '../../collection/file-lookup.ts';
+import { loadFileEntryBytes } from '@be-music/shared-utils/core';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { logger } from '../../logger.ts';
 import { destroyTextureAndRevokeBlobURL, loadImageBitmapFromBytes } from '../../media/textures.ts';
@@ -70,21 +70,30 @@ export async function loadBeatorajaPomyuChara(
     if (chpPath !== undefined) break;
   }
   chpPath ??= findPomyuCharaFileByName(source.files.keys(), charFile);
-  const chpEntry = chpPath === undefined ? undefined : source.files.get(chpPath);
-  if (chpPath === undefined || chpEntry === undefined) return undefined;
-  const chpBytes = await loadAssetBytes(chpEntry);
+  return chpPath === undefined ? undefined : readPomyuChara(source.files, chpPath);
+}
+
+/**
+ * Reads the character file at `chpPath` of `files` with the images it names, next to it; `undefined` when it is not
+ * there.
+ */
+export async function readPomyuChara(
+  files: ReadonlyMap<string, Uint8Array | Pick<File, 'arrayBuffer'>>,
+  chpPath: string,
+): Promise<BeatorajaPomyuChara | undefined> {
+  const chpBytes = await loadFileEntryBytes(files.get(chpPath));
   if (chpBytes === undefined) return undefined;
   const file = parsePomyuChara(new TextDecoder('shift_jis').decode(chpBytes));
 
   const folder = chpPath.slice(0, chpPath.lastIndexOf('/') + 1);
-  const lookup = new Map([...source.files.keys()].map((path) => [path.toLowerCase(), path] as const));
+  const lookup = new Map([...files.keys()].map((path) => [path.toLowerCase(), path] as const));
   const textures = new Map<PomyuCharaImageSlot, Texture>();
   await Promise.all(
     (Object.entries(file.images) as [PomyuCharaImageSlot, string][]).map(async ([slot, relPath]) => {
       const path = lookup.get(`${folder}${relPath}`.toLowerCase());
-      const entry = path === undefined ? undefined : source.files.get(path);
+      const entry = path === undefined ? undefined : files.get(path);
       if (path === undefined || entry === undefined) return;
-      const bytes = await loadAssetBytes(entry);
+      const bytes = await loadFileEntryBytes(entry);
       if (bytes === undefined) return;
       // The select icon is drawn whole; every other image keys out the colour of its bottom-right pixel.
       const texture = await decodeCharaImage(path, bytes, slot !== 'selectCG' && slot !== 'selectCG2P');

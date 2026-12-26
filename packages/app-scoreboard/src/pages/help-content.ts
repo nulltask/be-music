@@ -251,8 +251,8 @@ const en: HelpContent = {
               'beatoraja adds PERFECT (no GOOD) and MAX (all PGREAT) above FULL COMBO.',
             ],
             [
-              t.rules.name(RULESET_LABELS.____!),
-              'That-Which-Must-Not-Be-Named uses charge notes. FULL COMBO is the highest lamp.',
+              t.rules.name(RULESET_LABELS.dx!),
+              'That-Which-Must-Not-Be-Named’s, with charge notes. FULL COMBO is the highest lamp.',
             ],
             [Tag({ children: t.score.selected }), 'The ruleset used to display the result.'],
             [Tag({ children: t.score.playedWith }), 'The ruleset used during play.'],
@@ -299,8 +299,8 @@ const en: HelpContent = {
       t: t,
       children: html`<p>
           The Scoreboard does not publish the score an app sends. It judges the key presses in the replay again and
-          calculates the score itself, under three rulesets: LR2, beatoraja and That-Which-Must-Not-Be-Named. Each
-          ruleset has its own result.
+          calculates the score itself, under three rulesets: LR2, beatoraja and DX Mode. Each ruleset has its own
+          result.
         </p>
         <p>
           The Scoreboard checks a replay in steps L0 to L5. Every play it keeps has passed L0 to L3; a play’s
@@ -419,7 +419,7 @@ const ja: HelpContent = {
               'beatoraja のもの。FULL COMBO の上に PERFECT（GOOD なし）と MAX（すべて PGREAT）があります。',
             ],
             [
-              t.rules.name(RULESET_LABELS.____!),
+              t.rules.name(RULESET_LABELS.dx!),
               '名前を言ってはいけないあのゲームのもの（チャージノート付き）。最上位のランプは FULL COMBO。',
             ],
             [Tag({ children: t.score.selected }), '現在の結果表示に使っているルール。'],
@@ -471,7 +471,7 @@ const ja: HelpContent = {
       children: html`<p>
           Scoreboard
           は、アプリが送ってきたスコアをそのまま載せず、リプレイに記録された打鍵を判定し直して計算します。判定には
-          LR2、beatoraja、名前を言ってはいけないあのゲームの 3 つのルールを使い、結果をルールごとに表示します。
+          LR2、beatoraja、DX Mode の 3 つのルールを使い、結果をルールごとに表示します。
         </p>
         <p>
           リプレイは L0 から L5 までの段階で確認します。保存されるプレイはすべて L0〜L3

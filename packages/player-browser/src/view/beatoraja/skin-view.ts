@@ -9,12 +9,11 @@ import {
   evaluateBeatorajaCustomTimers,
   normalizeBeatorajaCustomEvents,
   normalizeBeatorajaCustomTimers,
-  expandBeatorajaJudgeDestinations,
-  flattenBeatorajaElements,
   imageFrameRect,
   normalizeBeatorajaBPMGraphs,
   normalizeBeatorajaDestinations,
   normalizeBeatorajaGaugeGraphs,
+  normalizeBeatorajaHitErrorVisualizers,
   normalizeBeatorajaJudgeGraphs,
   normalizeBeatorajaTimingDistributionGraphs,
   normalizeBeatorajaTimingVisualizers,
@@ -23,6 +22,7 @@ import {
   normalizeBeatorajaImages,
   normalizeBeatorajaImagesets,
   normalizeBeatorajaPmCharas,
+  placeBeatorajaJudgeDestinations,
   resolvePomyuCharaChartSources,
   normalizeBeatorajaNote,
   normalizeBeatorajaJudges,
@@ -30,6 +30,7 @@ import {
   normalizeBeatorajaTexts,
   normalizeBeatorajaFloatValues,
   normalizeBeatorajaValues,
+  runBeatorajaCustomEvent,
   OFFSET_HIDDEN_COVER,
   OFFSET_LIFT,
   OFFSET_LANECOVER,
@@ -39,6 +40,7 @@ import {
   type BeatorajaCustomTimer,
   type BeatorajaDestinationGroup,
   type BeatorajaGaugeGraphElement,
+  type BeatorajaHitErrorVisualizerElement,
   type BeatorajaJudgeGraphElement,
   type BeatorajaTimingDistributionGraphElement,
   type BeatorajaTimingVisualizerElement,
@@ -58,14 +60,17 @@ import {
   destinationToSpriteProps,
   type BeatorajaRenderContext,
 } from '../../skin/beatoraja/render.ts';
+import { playBeatorajaMovies, withMoviePicture } from '../../skin/beatoraja/movies.ts';
 import { BeatorajaChartGraphRenderer, type BPMGraphEntry, type JudgeGraphEntry } from './skin-view/chart-graphs.ts';
-import { applyTextureFilterMode, destroyTextureView } from './skin-view/common.ts';
+import { bindBeatorajaButton, type BeatorajaButtonPress } from './skin-view/buttons.ts';
+import { BeatorajaClipMask, hasBeatorajaClip } from './skin-view/clip.ts';
+import { applyTextureFilterMode, destroyTextureView, withNaturalSourceSize } from './skin-view/common.ts';
 import { BeatorajaGaugeRenderer, type GaugeEntry } from './skin-view/gauge.ts';
 import {
   BeatorajaGraphRenderer,
+  type DistributionGraphEntry,
   type GaugeGraphEntry,
   type GraphEntry,
-  type PolylineGraphEntry,
   type SliderEntry,
 } from './skin-view/graphs.ts';
 import {
@@ -77,6 +82,8 @@ import {
   SYNTHETIC_IMAGE_BANNER_ID,
   SYNTHETIC_IMAGE_BLACK_ID,
   SYNTHETIC_IMAGE_STAGEFILE_ID,
+  SYNTHETIC_IMAGE_WHITE_ID,
+  syntheticImageId,
   type ImagesetEntry,
   type PmCharaEntry,
   type SpriteEntry,
@@ -84,9 +91,11 @@ import {
 import { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
 import { BeatorajaNumberRenderer, type FloatValueEntry, type ValueEntry } from './skin-view/numbers.ts';
 import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
+import type { BeatorajaSliderWrite } from './skin-view/slider-drag.ts';
 import { BeatorajaTextRenderer, type TextEntry } from './skin-view/text.ts';
 import {
   BeatorajaTimingGraphRenderer,
+  type HitErrorVisualizerEntry,
   type TimingDistributionEntry,
   type TimingVisualizerEntry,
 } from './skin-view/timing-graphs.ts';
@@ -107,11 +116,12 @@ type ViewEntry =
   | FloatValueEntry
   | TextEntry
   | GraphEntry
-  | PolylineGraphEntry
+  | DistributionGraphEntry
   | BPMGraphEntry
   | JudgeGraphEntry
   | GaugeGraphEntry
   | TimingVisualizerEntry
+  | HitErrorVisualizerEntry
   | TimingDistributionEntry
   | SliderEntry
   | ImagesetEntry
@@ -123,6 +133,9 @@ type ViewEntry =
 // select scene's skins author it, so most other scenes' destinations carry no `songlist`
 // entry and the anchor is a no-op there.
 const SONG_LIST_ANCHOR_ID: BeatorajaImageId = 'songlist';
+
+/** The first id of a skin's own events (`SkinProperty.EVENT_CUSTOM_BEGIN`); the ones below are built in. */
+const CUSTOM_EVENT_MIN = 1000;
 
 /** Every element table a destination id can resolve to, deduplicated by beatoraja's resolution priority. */
 interface SkinElementTables {
@@ -139,6 +152,7 @@ interface SkinElementTables {
   judgeGraphById: Map<BeatorajaImageId, BeatorajaJudgeGraphElement>;
   gaugeGraphById: Map<BeatorajaImageId, BeatorajaGaugeGraphElement>;
   timingVisualizerById: Map<BeatorajaImageId, BeatorajaTimingVisualizerElement>;
+  hitErrorVisualizerById: Map<BeatorajaImageId, BeatorajaHitErrorVisualizerElement>;
   timingDistributionById: Map<BeatorajaImageId, BeatorajaTimingDistributionGraphElement>;
   gaugeElement: BeatorajaGaugeElement | undefined;
   pmcharaById: Map<BeatorajaImageId, BeatorajaPmCharaElement>;
@@ -168,7 +182,7 @@ function collectSkinElementTables(skin: BeatorajaPlaySkinViewOptions['skin']): S
   // ids never reach the destination's offset application path.
   const hiddenCoverIds = new Set<BeatorajaImageId>();
   const liftCoverIds = new Set<BeatorajaImageId>();
-  for (const cover of normalizeBeatorajaImages(skin.hiddenCover)) {
+  for (const cover of normalizeBeatorajaImages(skin.hiddenCover, true)) {
     if (!imageById.has(cover.id)) imageById.set(cover.id, cover);
     hiddenCoverIds.add(cover.id);
   }
@@ -176,174 +190,35 @@ function collectSkinElementTables(skin: BeatorajaPlaySkinViewOptions['skin']): S
     if (!imageById.has(cover.id)) imageById.set(cover.id, cover);
     liftCoverIds.add(cover.id);
   }
-  // Element-kind resolution priority follows beatoraja's `JSONSkinObjectLoader.loadSkinObject`
-  // which walks `sk.image -> sk.imageset -> sk.value -> sk.floatvalue -> sk.text -> sk.slider
-  // -> sk.graph` with an early-return on each match. Earlier kinds claim id collisions ahead
-  // of later ones — most importantly `imageset[]` outranks `value/text/graph/slider`. Our
-  // previous registration (imageset dead last) silently dropped imageset paint when authors
-  // reused the same id for a value/text/graph dst — common in skins that name their dst
-  // semantically (`"info-panel"`) and bind multiple representations to it.
-  //
-  // Each map's "is this id already claimed?" check enumerates every higher-priority map.
-  // Lower-priority kinds appended at the end inherit the same chain via the `claimedBy`
-  // helper so adding new element types keeps the registration order honest.
-  //
-  // `imageset[]` — multi-state images (lane keybeams, bomb cycles) flipping between sub-images
-  // by a runtime ref op. Mirrors upstream's #2 priority (right after `image[]`).
-  const imagesetById = new Map<BeatorajaImageId, BeatorajaImagesetElement>();
-  for (const imageset of normalizeBeatorajaImagesets(skin.imageset)) {
-    if (!imageById.has(imageset.id)) imagesetById.set(imageset.id, imageset);
-  }
-  // `value[]` — numeric formatting metadata (`digit` / `padding` / `divx`) over the
-  // `composeBeatorajaValueCells` digit composer.
-  const valueById = new Map<BeatorajaImageId, BeatorajaValueElement>();
-  for (const value of normalizeBeatorajaValues(skin.value)) {
-    if (!imageById.has(value.id) && !imagesetById.has(value.id)) {
-      valueById.set(value.id, value);
+  // A destination's id names the first match of `JsonSkinObjectLoader.loadSkinObject`, which walks the kinds in this
+  // order, so an id the skin gives to two kinds belongs to the earlier one.
+  const claimed = new Set<BeatorajaImageId>(imageById.keys());
+  const claim = <T extends { readonly id: BeatorajaImageId }>(elements: Iterable<T>): Map<BeatorajaImageId, T> => {
+    const byId = new Map<BeatorajaImageId, T>();
+    for (const element of elements) {
+      if (!claimed.has(element.id)) byId.set(element.id, element);
     }
-  }
-  // `floatvalue[]` — decimal-number readouts (BPM, accuracy %, timing deltas). Same digit
-  // strip as `value[]` plus `iketa` / `fketa` / `gain` for the integer-dot-fractional
-  // composition. Lives between value and text in upstream's resolution order.
-  const floatValueById = new Map<BeatorajaImageId, BeatorajaFloatValueElement>();
-  for (const fv of normalizeBeatorajaFloatValues((skin as { floatvalue?: unknown }).floatvalue)) {
-    if (!imageById.has(fv.id) && !imagesetById.has(fv.id) && !valueById.has(fv.id)) {
-      floatValueById.set(fv.id, fv);
-    }
-  }
-  // `text[]` — font / size / ref pairs the runtime resolves into strings. Skin TTFS aren't
-  // loaded yet (engine integration handles that); placeholders use the browser's default
-  // sans-serif so positions and sizes are visible.
-  const textById = new Map<BeatorajaImageId, BeatorajaTextElement>();
-  for (const text of normalizeBeatorajaTexts(skin.text)) {
-    if (
-      !imageById.has(text.id) &&
-      !imagesetById.has(text.id) &&
-      !valueById.has(text.id) &&
-      !floatValueById.has(text.id)
-    ) {
-      textById.set(text.id, text);
-    }
-  }
-  // `slider[]` — translatable sprites driven by a runtime value (lanecover line, hispeed
-  // lift, volume sliders).
-  const sliderById = new Map<BeatorajaImageId, BeatorajaSliderElement>();
-  for (const slider of normalizeBeatorajaSliders((skin as { slider?: unknown }).slider)) {
-    if (
-      !imageById.has(slider.id) &&
-      !imagesetById.has(slider.id) &&
-      !valueById.has(slider.id) &&
-      !textById.has(slider.id)
-    ) {
-      sliderById.set(slider.id, slider);
-    }
-  }
-  // `graph[]` — scaling-bar overlays (gauge fills, chart-progress bars).
-  const graphById = new Map<BeatorajaImageId, BeatorajaGraphElement>();
-  for (const graph of normalizeBeatorajaGraphs(skin.graph)) {
-    if (
-      !imageById.has(graph.id) &&
-      !imagesetById.has(graph.id) &&
-      !valueById.has(graph.id) &&
-      !textById.has(graph.id) &&
-      !sliderById.has(graph.id)
-    ) {
-      graphById.set(graph.id, graph);
-    }
-  }
-  // Helper closure tracking every claimed-by-higher-priority map. New low-priority element
-  // kinds (bpmgraph / judgegraph / gaugegraph / timingvisualizer / timingdistribution)
-  // funnel through this so the precedence chain stays authoritative.
-  const claimedBy = (id: BeatorajaImageId): boolean =>
-    imageById.has(id) ||
-    imagesetById.has(id) ||
-    valueById.has(id) ||
-    floatValueById.has(id) ||
-    textById.has(id) ||
-    sliderById.has(id) ||
-    graphById.has(id);
-
-  // `bpmgraph[]` — chart's BPM curve plotted across a destination box.
-  const bpmGraphById = new Map<BeatorajaImageId, BeatorajaBPMGraphElement>();
-  for (const bpmGraph of normalizeBeatorajaBPMGraphs((skin as { bpmgraph?: unknown }).bpmgraph)) {
-    if (!claimedBy(bpmGraph.id)) bpmGraphById.set(bpmGraph.id, bpmGraph);
-  }
-  // `judgegraph[]` — judgement / early-late histogram.
-  const judgeGraphById = new Map<BeatorajaImageId, BeatorajaJudgeGraphElement>();
-  for (const judgeGraph of normalizeBeatorajaJudgeGraphs((skin as { judgegraph?: unknown }).judgegraph)) {
-    if (!claimedBy(judgeGraph.id) && !bpmGraphById.has(judgeGraph.id)) {
-      judgeGraphById.set(judgeGraph.id, judgeGraph);
-    }
-  }
-  // `gaugegraph[]` — gauge polyline on the result scene.
-  const gaugeGraphById = new Map<BeatorajaImageId, BeatorajaGaugeGraphElement>();
-  for (const gaugeGraph of normalizeBeatorajaGaugeGraphs((skin as { gaugegraph?: unknown }).gaugegraph)) {
-    if (!claimedBy(gaugeGraph.id) && !bpmGraphById.has(gaugeGraph.id) && !judgeGraphById.has(gaugeGraph.id)) {
-      gaugeGraphById.set(gaugeGraph.id, gaugeGraph);
-    }
-  }
-  // `timingvisualizer[]` / `hiterrorvisualizer[]` — recent-timing tick visualizer.
-  const timingVisualizerById = new Map<BeatorajaImageId, BeatorajaTimingVisualizerElement>();
-  const collectTimingVisualizers = (input: unknown): void => {
-    for (const tv of normalizeBeatorajaTimingVisualizers(input)) {
-      if (!claimedBy(tv.id) && !bpmGraphById.has(tv.id) && !judgeGraphById.has(tv.id) && !gaugeGraphById.has(tv.id)) {
-        timingVisualizerById.set(tv.id, tv);
-      }
-    }
+    for (const id of byId.keys()) claimed.add(id);
+    return byId;
   };
-  collectTimingVisualizers((skin as { timingvisualizer?: unknown }).timingvisualizer);
-  collectTimingVisualizers((skin as { hiterrorvisualizer?: unknown }).hiterrorvisualizer);
-  // `timingdistributiongraph[]` — full-run timing histogram on the result scene.
-  const timingDistributionById = new Map<BeatorajaImageId, BeatorajaTimingDistributionGraphElement>();
-  for (const tdg of normalizeBeatorajaTimingDistributionGraphs(
-    (skin as { timingdistributiongraph?: unknown }).timingdistributiongraph,
-  )) {
-    if (
-      !claimedBy(tdg.id) &&
-      !bpmGraphById.has(tdg.id) &&
-      !judgeGraphById.has(tdg.id) &&
-      !gaugeGraphById.has(tdg.id) &&
-      !timingVisualizerById.has(tdg.id)
-    ) {
-      timingDistributionById.set(tdg.id, tdg);
-    }
-  }
-  // `gauge` element (singular — beatoraja's reference theme authors at most one gauge per
-  // skin). Same id-namespace contention rule as the others.
+  const imagesetById = claim(normalizeBeatorajaImagesets(skin.imageset));
+  const valueById = claim(normalizeBeatorajaValues(skin.value));
+  const floatValueById = claim(normalizeBeatorajaFloatValues(skin.floatvalue));
+  const textById = claim(normalizeBeatorajaTexts(skin.text));
+  const sliderById = claim(normalizeBeatorajaSliders(skin.slider));
+  const graphById = claim(normalizeBeatorajaGraphs(skin.graph));
+  const gaugeGraphById = claim(normalizeBeatorajaGaugeGraphs(skin.gaugegraph));
+  const judgeGraphById = claim(normalizeBeatorajaJudgeGraphs(skin.judgegraph));
+  const bpmGraphById = claim(normalizeBeatorajaBPMGraphs(skin.bpmgraph));
+  const hitErrorVisualizerById = claim(normalizeBeatorajaHitErrorVisualizers(skin.hiterrorvisualizer));
+  const timingVisualizerById = claim(normalizeBeatorajaTimingVisualizers(skin.timingvisualizer));
+  const timingDistributionById = claim(normalizeBeatorajaTimingDistributionGraphs(skin.timingdistributiongraph));
   const gauge = normalizeBeatorajaGauge(skin.gauge);
-  let gaugeElement: BeatorajaGaugeElement | undefined;
-  if (
-    gauge !== undefined &&
-    !claimedBy(gauge.id) &&
-    !bpmGraphById.has(gauge.id) &&
-    !judgeGraphById.has(gauge.id) &&
-    !gaugeGraphById.has(gauge.id) &&
-    !timingVisualizerById.has(gauge.id) &&
-    !timingDistributionById.has(gauge.id)
-  ) {
-    gaugeElement = gauge;
-  }
-
-  // `pmchara[]` — POMYU character display block, popn-style 9K skin only
-  // (`default/play9.json`). Same id-namespace contention rule as the others; loses to every
-  // prior kind on collision. Skins without `pmchara[]` get an empty map and the rest of the
-  // pipeline runs unchanged.
-  const pmcharaById = new Map<BeatorajaImageId, BeatorajaPmCharaElement>();
-  const pmcharas = normalizeBeatorajaPmCharas((skin as { pmchara?: unknown }).pmchara);
+  const gaugeElement = gauge === undefined ? undefined : [...claim([gauge]).values()][0];
+  // `pmchara[]`: the 9 KEY skins' characters.
+  const pmcharas = normalizeBeatorajaPmCharas(skin.pmchara);
   const chartCharaSources = resolvePomyuCharaChartSources(pmcharas);
-  for (const pmchara of pmcharas) {
-    if (
-      !claimedBy(pmchara.id) &&
-      !bpmGraphById.has(pmchara.id) &&
-      !judgeGraphById.has(pmchara.id) &&
-      !gaugeGraphById.has(pmchara.id) &&
-      !timingVisualizerById.has(pmchara.id) &&
-      !timingDistributionById.has(pmchara.id) &&
-      gaugeElement?.id !== pmchara.id
-    ) {
-      pmcharaById.set(pmchara.id, pmchara);
-    }
-  }
+  const pmcharaById = claim(pmcharas);
   return {
     imageById,
     hiddenCoverIds,
@@ -358,6 +233,7 @@ function collectSkinElementTables(skin: BeatorajaPlaySkinViewOptions['skin']): S
     judgeGraphById,
     gaugeGraphById,
     timingVisualizerById,
+    hitErrorVisualizerById,
     timingDistributionById,
     gaugeElement,
     pmcharaById,
@@ -366,8 +242,8 @@ function collectSkinElementTables(skin: BeatorajaPlaySkinViewOptions['skin']): S
 }
 
 /**
- * Builds the sorted destination groups: the authored destinations (with layer anchors kept) plus the expanded
- * `judge[]` destinations, with the implicit cover offsets appended.
+ * Builds the sorted destination groups: the authored destinations (with layer anchors kept), each judge anchor replaced
+ * by its expanded words and numbers, with the implicit cover offsets appended.
  */
 function buildDestinationGroups(
   options: BeatorajaPlaySkinViewOptions,
@@ -378,44 +254,7 @@ function buildDestinationGroups(
   bgaAnchorId: BeatorajaImageId | undefined;
 } {
   const { valueById, hiddenCoverIds, liftCoverIds } = tables;
-  // Expand `judge[]` entries into synthetic destinations gated on the matching judge ops
-  // (`P1_JUDGE_PERFECT = 241` etc.). The expansion adds one destination per (judge entry ×
-  // image / number sub-entry × judge kind), each with the per-judge op appended to the gate.
-  // Concatenated with `skin.destination` so the standard destination pipeline handles them.
   const judges = normalizeBeatorajaJudges(options.skin.judge);
-  // Walk `skin.destination` (recursively descending into `if`/`values` wrappers) to
-  // collect every authored destination id — used to filter `parts.judge[]` so only entries
-  // actually referenced by `parts.destination` get expanded. Mirrors upstream's
-  // `JsonPlaySkinObjectLoader.java:220-221`:
-  //
-  //     for (JSONSkin.Judgment judge : sk.judge) {
-  //         if (dst.id.equals(judge.id)) { ... instantiate ... }
-  //     }
-  //
-  // upstream iterates the FLATTENED destination list, so an `id` nested under
-  // `{ "if": [920], "values": [...] }` is reachable. Our previous filter only walked the
-  // raw top-level array and missed nested ids — default 5K (`play5.json`) wraps the
-  // judge anchor `{ "id": 2010 }` inside the 1P/2P side `if:[920]/[921]` blocks, so the
-  // filter incorrectly skipped the judge expansion and the popup's text / combo never
-  // rendered. ModernChic's separate-layout judges (`def`, `laneCoverRest_*`,
-  // `constantRest_*`) live at the top level of `parts.destination`, so the flat fallback
-  // still catches them.
-  //
-  // We use the package's `flattenBeatorajaElements` so the recursion semantics match the
-  // standard destination pipeline exactly (including `if/value` single-keyframe wrappers).
-  const referencedJudgeIds = new Set<string>();
-  if (Array.isArray(options.skin.destination)) {
-    for (const entry of flattenBeatorajaElements(options.skin.destination)) {
-      const id = entry.fields.id;
-      if (typeof id === 'string') referencedJudgeIds.add(id);
-      else if (typeof id === 'number') referencedJudgeIds.add(String(id));
-    }
-  }
-  // Pass `valueById` so `judge[].numbers[]` (combo digits) get upstream's pre-shift
-  // (`ckf.w * digit / 2`) applied to each fold AND have their value declarations'
-  // `align` mutated to 2 (CENTER). Without these, "GREAT 46" rendered with a 160 px gap
-  // between the judge word and combo digit.
-  const expandedJudgeDestinations = expandBeatorajaJudgeDestinations(judges, valueById, referencedJudgeIds);
   // Beatoraja themes mark the playfield's z-order with a `{id = noteSection.id, offset = N}`
   // destination — the "notes anchor". Skin authors typically write it WITHOUT a `dst[]` field
   // since it carries no visual content (`table.insert(skin.destination, {id = "notes", offset =
@@ -444,7 +283,9 @@ function buildDestinationGroups(
   const rawDestinations: ReadonlyArray<unknown> = Array.isArray(options.skin.destination)
     ? options.skin.destination.map((entry) => ensureLayerAnchorDst(entry, layerAnchorIds))
     : [];
-  const allDestinations: ReadonlyArray<unknown> = [...rawDestinations, ...expandedJudgeDestinations];
+  // Each judge word and combo number becomes a destination of its own, gated on its judgment (`P1_JUDGE_PERFECT = 241`
+  // etc.), at the place of the destination that names the judge. The number entries join `valueById` on the way.
+  const allDestinations = placeBeatorajaJudgeDestinations(rawDestinations, judges, valueById);
   const groups = normalizeBeatorajaDestinations(allDestinations, options.skinConfigOps);
 
   // Render order: PURELY by author declaration order. Beatoraja's `JSONSkinLoader.loadJSONSkin`
@@ -458,8 +299,7 @@ function buildDestinationGroups(
   // sequence the reference themes rely on.
   //
   // `normalizeBeatorajaDestinations` assigns `declarationOrder = i` walking the input array, so
-  // the groups are already in the right order — this sort is a no-op for already-ordered input,
-  // but is kept defensively for the (rare) case where merging emits judges out of order.
+  // the groups are already in the right order; the sort only makes the rule explicit.
   groups.sort((a, b) => a.declarationOrder - b.declarationOrder);
 
   // Auto-append the implicit offset ids that beatoraja's `JsonPlaySkinObjectLoader` adds
@@ -483,6 +323,12 @@ function buildDestinationGroups(
     groups[i] = { ...group, offsets: next };
   }
   return { groups, noteAnchorId, bgaAnchorId };
+}
+
+/** A `bga` destination, and how many of the view's entries the skin draws before it. */
+interface BGAAnchor {
+  readonly group: BeatorajaDestinationGroup;
+  readonly entryIndex: number;
 }
 
 export class BeatorajaPlaySkinView {
@@ -526,22 +372,18 @@ export class BeatorajaPlaySkinView {
    * anchor entirely.
    */
   readonly noteLayerInsertIndex: number;
+  /** The `OFFSET_*` ids of the notes destination, which move and size every note the host draws there. */
+  readonly noteOffsetIds: readonly number[] = [];
   readonly laneCoverLayers: Container[] = [];
   /**
-   * Index inside `container.children` where the host should splice in its BGA layer (the
-   * play scene's chart-time-driven background animation). Beatoraja's play skins author a
-   * `{id = skin.bga.id}` destination — typically `"bga"` — at the position where the BGA
-   * should sit in the z-stack: chrome declared earlier (background, lane bg) paints
-   * behind, chrome declared after (judgegraph / bpmgraph / HUD readouts) paints on top.
-   * Mirrors upstream `JSONSkinLoader`'s `for (Destination dst : sk.destination)` loop
-   * which adds each constructed `SkinObject` (including the `SkinBGA` returned by
-   * `JsonPlaySkinObjectLoader.loadSkinObject` for the matching id) to the render list in
-   * array order, so later destinations naturally paint on top.
-   *
-   * Defaults to `container.children.length` (= top-of-stack) when the skin doesn't author
-   * a BGA destination (rare — most play skins do).
+   * One empty container per `{id = skin.bga.id}` destination, at its place in the skin's order, for the host to put its
+   * BGA layer's surfaces in (the play scene's chart-time-driven background animation): chrome declared earlier
+   * (background, lane bg) paints behind, chrome declared after (judgegraph / bpmgraph / HUD readouts) paints on top.
+   * Mirrors upstream `JSONSkinLoader`'s `for (Destination dst : sk.destination)` loop, which adds each constructed
+   * `SkinObject` — one `SkinBGA` per matching destination — to the render list in array order. Empty when the
+   * skin places no BGA.
    */
-  readonly bgaLayerInsertIndex: number;
+  readonly bgaSlots: readonly Container[];
   /**
    * Index inside `container.children` where the host should splice in its song-list overlay (the
    * select-scene's per-row labels). Beatoraja's select skins author a `{id = "songlist"}`
@@ -554,13 +396,14 @@ export class BeatorajaPlaySkinView {
    */
   readonly songListLayerInsertIndex: number;
   private readonly entries: ViewEntry[] = [];
-  /** The BGA's destination, and how many of `entries` the skin draws before it. */
-  private readonly bgaAnchor: { readonly group: BeatorajaDestinationGroup; readonly entryIndex: number } | undefined;
+  /** The entries whose destination has a clip, each in a container of its own. */
+  private readonly clips = new Map<ViewEntry, { readonly slot: Container; readonly mask: BeatorajaClipMask }>();
+  /** The BGA's destinations, and how many of `entries` the skin draws before each. */
+  private readonly bgaAnchors: readonly BGAAnchor[];
   /** The context the last {@link update} drew with. */
   private renderContext: BeatorajaRenderContext | undefined;
-  private readonly onButtonAction:
-    | ((act: number, modifiers?: { shift: boolean; ctrl: boolean; alt: boolean }) => void)
-    | undefined;
+  private readonly onButtonAction: BeatorajaPlaySkinViewOptions['onButtonAction'];
+  private readonly onSetRate: BeatorajaPlaySkinViewOptions['onSetRate'];
   private readonly chartImageProvider: ((syntheticId: number) => Texture | undefined) | undefined;
   private readonly customEvents: ReadonlyArray<BeatorajaCustomEvent>;
   private readonly customEventState: BeatorajaCustomEventState[] = [];
@@ -575,8 +418,11 @@ export class BeatorajaPlaySkinView {
   private readonly timingGraphs: BeatorajaTimingGraphRenderer;
   private readonly gauges: BeatorajaGaugeRenderer;
   private disposed = false;
+  /** Stops the skin's movies, unless another view of it still shows them. */
+  private readonly releaseMovies: () => void;
 
   constructor(options: BeatorajaPlaySkinViewOptions) {
+    this.releaseMovies = playBeatorajaMovies(options.textures);
     // Skin canvas size is authored per-skin in the top-level `w` / `h` (= `skin.w` / `skin.h` in Lua,
     // or top-level `"w"` / `"h"` in JSON). LR2 default is 640×480; beatoraja default is typically
     // 1280×720 — and skin authors freely pick other values. We MUST track each skin's authored size,
@@ -590,27 +436,30 @@ export class BeatorajaPlaySkinView {
     this.width = typeof rawW === 'number' && Number.isFinite(rawW) && rawW > 0 ? rawW : 1280;
     this.height = typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0 ? rawH : 720;
     this.onButtonAction = options.onButtonAction;
+    this.onSetRate = options.onSetRate;
     this.chartImageProvider = options.chartImageProvider;
-    this.lua = new BeatorajaSkinLuaContext(options);
-    this.images = new BeatorajaImageRenderer(this.container, this.height, options, (property, luaContext) =>
-      this.lua.resolveIntegerProperty(property, luaContext),
+    this.lua = new BeatorajaSkinLuaContext(options, (id, args) => this.runCustomEvent(id, args));
+    this.images = new BeatorajaImageRenderer(
+      this.container,
+      this.height,
+      options,
+      (property, luaContext) => this.lua.resolveIntegerProperty(property, luaContext),
+      this.pressButton,
     );
-    this.numbers = new BeatorajaNumberRenderer(this.container, options, (property, luaContext) =>
-      this.lua.resolveIntegerProperty(property, luaContext),
-    );
+    this.numbers = new BeatorajaNumberRenderer(this.container, options, this.lua);
     this.texts = new BeatorajaTextRenderer(this.container, options, (property, luaContext) =>
       this.lua.resolveStringProperty(property, luaContext),
     );
-    this.graphs = new BeatorajaGraphRenderer(this.container, options, (property, luaContext, kind) =>
-      this.lua.resolveFloatProperty(property, luaContext, kind),
+    this.graphs = new BeatorajaGraphRenderer(
+      this.container,
+      options,
+      (property, luaContext) => this.lua.resolveFloatProperty(property, luaContext),
+      this.writeSlider,
     );
     this.chartGraphs = new BeatorajaChartGraphRenderer(this.container, options);
     this.timingGraphs = new BeatorajaTimingGraphRenderer(this.container, options);
     this.gauges = new BeatorajaGaugeRenderer(this.container, options);
-    // Parse customEvents / customTimers once at view construction. The per-frame evaluator
-    // reads `this.customEventState` / `this.customTimerState` for edge detection / change
-    // tracking — see `update()`. ModernChic + GdbG_Skin both populate these so panel-toggle
-    // SE / fullcombo voice / IR-update notifications fire at the right moments (audit 2.2).
+    // `customEvents` / `customTimers`, which run each frame ({@link update}): panel-toggle sounds, fullcombo voices.
     this.customEvents = normalizeBeatorajaCustomEvents((options.skin as { customEvents?: unknown }).customEvents);
     this.customTimers = normalizeBeatorajaCustomTimers((options.skin as { customTimers?: unknown }).customTimers);
 
@@ -623,8 +472,8 @@ export class BeatorajaPlaySkinView {
     // chrome over the song bars).
     let noteAnchorIndex: number | undefined;
     let songListAnchorIndex: number | undefined;
-    let bgaAnchorIndex: number | undefined;
-    let bgaAnchor: typeof this.bgaAnchor;
+    const bgaAnchors: BGAAnchor[] = [];
+    const bgaSlots: Container[] = [];
 
     for (const group of groups) {
       // Notes anchor: skip the sprite, record where in `container.children` the host should insert
@@ -632,19 +481,15 @@ export class BeatorajaPlaySkinView {
       // (uncommon in well-formed themes) are ignored.
       if (noteAnchorId !== undefined && group.id === noteAnchorId && noteAnchorIndex === undefined) {
         noteAnchorIndex = this.container.children.length;
+        this.noteOffsetIds = [...group.offsets, group.offset].filter((id) => id !== 0);
         continue;
       }
-      // BGA anchor: same pattern as the notes anchor. The skin authors `bga = {id = "bga"}`
-      // and a matching `destination[]` entry whose dst rect / `if[]` keyframes describe
-      // where the BGA should sit. We capture the index now so the host can splice in its
-      // chart-time-driven `BeatorajaBGALayer` exactly there — matching upstream's
-      // destination[]-array-order render priority. Falling through to a generic match
-      // would have the BGA-id destination silently drop (no image / value / text element
-      // matches that id), and the host's BGA layer mounted at index 0 would land behind
-      // every authored backdrop.
-      if (bgaAnchorId !== undefined && group.id === bgaAnchorId && bgaAnchorIndex === undefined) {
-        bgaAnchorIndex = this.container.children.length;
-        bgaAnchor = { group, entryIndex: this.entries.length };
+      // BGA anchors: the skin authors `bga = {id = "bga"}` and the `destination[]` entries whose dst rect / `if[]`
+      // keyframes describe where the BGA should sit. Each is a BGA object of its own in upstream's array-order render
+      // priority (a dimmed backdrop and the BGA window, or one per layout), so each gets a slot there.
+      if (bgaAnchorId !== undefined && group.id === bgaAnchorId) {
+        bgaAnchors.push({ group, entryIndex: this.entries.length });
+        bgaSlots.push(this.container.addChild(new Container({ label: 'bga-slot', eventMode: 'none' })));
         continue;
       }
       // Songlist anchor — same idea, different layer. Tells the select scene where to splice its
@@ -654,7 +499,10 @@ export class BeatorajaPlaySkinView {
         songListAnchorIndex = this.container.children.length;
         continue;
       }
+      const firstChild = this.container.children.length;
+      const entryCount = this.entries.length;
       this.mountDestination(group, tables, options.textures);
+      if (this.entries.length > entryCount && hasBeatorajaClip(group)) this.mountClip(firstChild);
     }
 
     // Resolve each layer-anchor's insert position. Anchors were captured during the destination
@@ -663,8 +511,8 @@ export class BeatorajaPlaySkinView {
     // anchor, which matches the previous layering.
     this.noteLayerInsertIndex = noteAnchorIndex ?? this.container.children.length;
     this.songListLayerInsertIndex = songListAnchorIndex ?? this.container.children.length;
-    this.bgaLayerInsertIndex = bgaAnchorIndex ?? this.container.children.length;
-    this.bgaAnchor = bgaAnchor;
+    this.bgaSlots = bgaSlots;
+    this.bgaAnchors = bgaAnchors;
 
     // Install the canvas-edge clip mask LAST so the mask sits at top of the child stack and
     // its bounds inherit the full `(0, 0, width, height)` rect of the container's local space.
@@ -684,8 +532,21 @@ export class BeatorajaPlaySkinView {
       bgaAnchorId,
       noteAnchorFound: noteAnchorIndex !== undefined,
       songListAnchorFound: songListAnchorIndex !== undefined,
-      bgaAnchorFound: bgaAnchorIndex !== undefined,
+      bgaAnchorCount: bgaAnchors.length,
     });
+  }
+
+  /** Puts what the last destination mounted, from child `firstChild` on, into a container cut to its clip. */
+  private mountClip(firstChild: number): void {
+    const slot = new Container({ label: 'clip-slot' });
+    for (const child of this.container.children.slice(firstChild)) {
+      slot.addChild(child);
+      // A host reorders the lane covers among the skin's own children.
+      const cover = this.laneCoverLayers.indexOf(child);
+      if (cover >= 0) this.laneCoverLayers[cover] = slot;
+    }
+    this.container.addChild(slot);
+    this.clips.set(this.entries.at(-1)!, { slot, mask: new BeatorajaClipMask(slot) });
   }
 
   /** Mounts one destination group as a synthetic image, a non-image element, or a regular image sprite. */
@@ -696,21 +557,23 @@ export class BeatorajaPlaySkinView {
   ): void {
     // Synthetic image ids — beatoraja's renderer treats these as virtual images that don't
     // need a `source[]` declaration. Skin authors reference them directly:
-    //   -110 BLACK — solid black panel (transitions / overlays / "letterbox-style" frames).
+    //   -110 BLACK — solid black panel (transitions / overlays / "letterbox-style" frames); -111 WHITE.
     //   -100 STAGEFILE / -101 BACKBMP / -102 BANNER — chart-bitmap virtual sources keyed off
     //     the host's `chartImageProvider` callback. Resolves to `undefined` (hidden) when no
     //     chart imagery is available.
     // Without virtual handling, these destinations get filtered as "no matching image" and
     // never render. ModernChic's decide pane authors a -110 panel that fades to fullscreen
     // on FADEOUT and a -100 stagefile preview that scales out from the centre.
-    if (group.id === SYNTHETIC_IMAGE_BLACK_ID) {
-      const sprite = new Sprite({ texture: ensureBlackTexture(), alpha: 0 });
+    const syntheticId = syntheticImageId(group.id);
+    if (syntheticId === SYNTHETIC_IMAGE_BLACK_ID || syntheticId === SYNTHETIC_IMAGE_WHITE_ID) {
+      const texture = syntheticId === SYNTHETIC_IMAGE_BLACK_ID ? ensureBlackTexture() : Texture.WHITE;
+      const sprite = new Sprite({ texture, alpha: 0 });
       this.container.addChild(sprite);
       this.entries.push({
         kind: 'image',
         group,
-        image: SYNTHETIC_BLACK_IMAGE,
-        baseTexture: ensureBlackTexture(),
+        image: { ...SYNTHETIC_BLACK_IMAGE, id: syntheticId },
+        baseTexture: texture,
         sprite,
         currentFrame: 0,
         lastDisapearRatio: 1,
@@ -719,16 +582,15 @@ export class BeatorajaPlaySkinView {
       return;
     }
     if (
-      group.id === SYNTHETIC_IMAGE_STAGEFILE_ID ||
-      group.id === SYNTHETIC_IMAGE_BACKBMP_ID ||
-      group.id === SYNTHETIC_IMAGE_BANNER_ID
+      syntheticId === SYNTHETIC_IMAGE_STAGEFILE_ID ||
+      syntheticId === SYNTHETIC_IMAGE_BACKBMP_ID ||
+      syntheticId === SYNTHETIC_IMAGE_BANNER_ID
     ) {
-      const provided = this.chartImageProvider?.(group.id);
+      const provided = this.chartImageProvider?.(syntheticId);
       const present = provided !== undefined && provided !== Texture.EMPTY;
-      // The stage file's slot is asked again every frame: a play shows KaleidBeat's `#LOADINGFILE` / `#READYFILE` in
-      // it by phase, so it keeps an entry, hidden while it has no image.
-      const varies = group.id === SYNTHETIC_IMAGE_STAGEFILE_ID && this.chartImageProvider !== undefined;
-      if (present || varies) {
+      // The slot is asked again every frame, and its entry is hidden while it has no image: the select screen's chart
+      // changes under the cursor, and a play shows KaleidBeat's `#LOADINGFILE` / `#READYFILE` by phase.
+      if (this.chartImageProvider !== undefined) {
         const sprite = new Sprite({ texture: present ? provided : Texture.EMPTY, alpha: 0 });
         this.container.addChild(sprite);
         this.entries.push({
@@ -736,13 +598,13 @@ export class BeatorajaPlaySkinView {
           group,
           // Synthesised image: source rect spans the texture's natural pixel bounds so the
           // dst-rect scaling math works the same as for any normal image source.
-          image: makeSyntheticChartImage(group.id, present ? provided.width : 1, present ? provided.height : 1),
+          image: makeSyntheticChartImage(syntheticId, present ? provided.width : 1, present ? provided.height : 1),
           baseTexture: present ? provided : undefined,
           sprite,
           currentFrame: 0,
           lastDisapearRatio: 1,
           dynamicCropTexture: undefined,
-          ...(varies ? { chartImageId: group.id } : {}),
+          chartImageId: syntheticId,
         });
       }
       return;
@@ -773,6 +635,7 @@ export class BeatorajaPlaySkinView {
       judgeGraphById,
       gaugeGraphById,
       timingVisualizerById,
+      hitErrorVisualizerById,
       timingDistributionById,
       pmcharaById,
       chartCharaSources,
@@ -842,6 +705,11 @@ export class BeatorajaPlaySkinView {
       this.entries.push(this.timingGraphs.buildTimingVisualizerEntry(group, timingElement));
       return;
     }
+    const hitErrorElement = hitErrorVisualizerById.get(group.id);
+    if (hitErrorElement !== undefined) {
+      this.entries.push(this.timingGraphs.buildHitErrorVisualizerEntry(group, hitErrorElement));
+      return;
+    }
     const tdgElement = timingDistributionById.get(group.id);
     if (tdgElement !== undefined) {
       this.entries.push(this.timingGraphs.buildTimingDistributionEntry(group, tdgElement));
@@ -872,11 +740,12 @@ export class BeatorajaPlaySkinView {
   /** Mounts a regular `image[]` destination as a sprite, wiring its button action when it has one. */
   private mountImageEntry(
     group: BeatorajaDestinationGroup,
-    image: BeatorajaImageElement,
+    declared: BeatorajaImageElement,
     { hiddenCoverIds, liftCoverIds }: SkinElementTables,
     textures: BeatorajaPlaySkinViewOptions['textures'],
   ): void {
-    const baseTexture = textures.get(image.src);
+    const baseTexture = textures.get(declared.src);
+    const image = withMoviePicture(withNaturalSourceSize(declared, baseTexture), baseTexture);
     // Mount with `visible = true` (Pixi default) + `alpha = 0` instead of `visible = false`. PixiJS v8 batchers
     // skip texture-binding setup for invisible sprites on the first render pass, and the second-pass flip-on
     // crashes the bind-group cache (`textureSource1` null on WebGPU, `addressModeU` null on WebGL2). Painting
@@ -908,32 +777,7 @@ export class BeatorajaPlaySkinView {
     if (hiddenCoverIds.has(group.id) || liftCoverIds.has(group.id) || group.offsets.includes(OFFSET_LANECOVER))
       this.laneCoverLayers.push(sprite);
     applyTextureFilterMode(baseTexture, group.filter);
-    // Skin-authored interactive button — `image.act` carries beatoraja's `button_type` action
-    // code (15=play, 16=autoplay, 315=practice, 19/316/317/318=replay slots, etc.). When set,
-    // wire the sprite up as a clickable surface and forward the action code to the host's
-    // `onButtonAction` callback. The host (= scene) maps the code onto its real action
-    // (start play, start autoplay, restore replay slot, …).
-    //
-    // Modifier keys (shift / ctrl / alt) are sniffed from the underlying DOM event and
-    // forwarded — beatoraja convention is "Shift = invert" on increment-style buttons
-    // (JUDGE_TIMING decrement, sort previous, etc.).
-    if (image.act > 0 && this.onButtonAction !== undefined) {
-      sprite.eventMode = 'static';
-      sprite.cursor = 'pointer';
-      const handler = this.onButtonAction;
-      const actCode = image.act;
-      sprite.on('pointertap', (event) => {
-        // Pixi's `FederatedPointerEvent` exposes the originating DOM event for modifier-key
-        // inspection. The `originalEvent` chain ends at a `KeyboardEvent`-shaped object that
-        // has the `shiftKey` / `ctrlKey` / `altKey` flags we need.
-        const orig = event as unknown as { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean };
-        handler(actCode, {
-          shift: orig.shiftKey === true,
-          ctrl: orig.ctrlKey === true,
-          alt: orig.altKey === true,
-        });
-      });
-    }
+    bindBeatorajaButton(sprite, image, this.pressButton);
     this.entries.push({
       kind: 'image',
       group,
@@ -955,7 +799,7 @@ export class BeatorajaPlaySkinView {
       bgaAnchorId: BeatorajaImageId | undefined;
       noteAnchorFound: boolean;
       songListAnchorFound: boolean;
-      bgaAnchorFound: boolean;
+      bgaAnchorCount: number;
     },
   ): void {
     const { imageById, imagesetById, valueById, textById } = tables;
@@ -972,7 +816,7 @@ export class BeatorajaPlaySkinView {
     );
     const noteAnchorConsumed = anchors.noteAnchorFound ? 1 : 0;
     const songListAnchorConsumed = anchors.songListAnchorFound ? 1 : 0;
-    const bgaAnchorConsumed = anchors.bgaAnchorFound ? 1 : 0;
+    const bgaAnchorConsumed = anchors.bgaAnchorCount;
     const skipped =
       groups.length - this.entries.length - noteAnchorConsumed - songListAnchorConsumed - bgaAnchorConsumed;
     // eslint-disable-next-line no-console
@@ -991,7 +835,7 @@ export class BeatorajaPlaySkinView {
           index: this.songListLayerInsertIndex,
           found: anchors.songListAnchorFound,
         },
-        bgaAnchor: { id: bgaAnchorId, index: this.bgaLayerInsertIndex, found: anchors.bgaAnchorFound },
+        bgaAnchor: { id: bgaAnchorId, count: anchors.bgaAnchorCount },
       }),
     );
     if (skipped > 0) {
@@ -1019,9 +863,36 @@ export class BeatorajaPlaySkinView {
     }
   }
 
+  /** Runs one of the skin's custom events by id, whatever its condition says; nothing when it has none. */
+  private runCustomEvent(id: number, args: readonly number[]): void {
+    const context = this.renderContext;
+    if (context === undefined) return;
+    const { customEvents, customEventState } = this;
+    runBeatorajaCustomEvent(customEvents, customEventState, id, args, context.lua, context.nowMs, this.runEvent);
+  }
+
+  /** An event a custom event runs by id that is none of the skin's own: a built-in button, stepped back below 0. */
+  private readonly runEvent = (id: number, args: readonly number[]): void => {
+    this.onButtonAction?.(id, { shift: (args[0] ?? 0) < 0, ctrl: false, alt: false });
+  };
+
   /**
-   * Re-sample every destination at `context.nowMs` and update the matching `Sprite` / `Text`. Call once per frame.
+   * A click on a skin's button (`EventFactory.getEvent`): a Lua function and the skin's own events run here with the
+   * step, 1 or -1, and any other id is the host's.
    */
+  private readonly pressButton: BeatorajaButtonPress = (act, modifiers) => {
+    const step = modifiers.shift ? -1 : 1;
+    if (typeof act !== 'number') act.evaluate(this.renderContext?.lua, [step]);
+    else if (act >= CUSTOM_EVENT_MIN) this.runCustomEvent(act, [step]);
+    else this.onButtonAction?.(act, modifiers);
+  };
+
+  /** A drag on a slider: a Lua function takes the value here, and a rate is the host's to set. */
+  private readonly writeSlider: BeatorajaSliderWrite = (writer, value) => {
+    if (typeof writer === 'number') this.onSetRate?.(writer, value);
+    else writer.evaluate(this.renderContext?.lua, [value]);
+  };
+
   /**
    * Takes the chart image slot's texture as the host gives it this frame: a new one replaces the entry's base texture,
    * with a source rect of its own size, and none hides the entry.
@@ -1035,6 +906,14 @@ export class BeatorajaPlaySkinView {
     if (texture !== undefined) entry.image = makeSyntheticChartImage(syntheticId, texture.width, texture.height);
   }
 
+  /** What the last {@link update} drew with, for what a scene draws into the skin itself (the song list). */
+  get frameContext(): BeatorajaRenderContext | undefined {
+    return this.renderContext;
+  }
+
+  /**
+   * Re-sample every destination at `context.nowMs` and update the matching `Sprite` / `Text`. Call once per frame.
+   */
   update(context: BeatorajaRenderContext): void {
     if (this.disposed) return;
     const luaContext = this.lua.buildLuaRuntimeContext(context);
@@ -1044,18 +923,16 @@ export class BeatorajaPlaySkinView {
       getTimerStart: this.lua.getTimerStart,
     };
     this.renderContext = renderContext;
-    // customEvents / customTimers (audit 2.2). Fire any condition-flipped event actions and
-    // stamp any updated custom timers BEFORE walking the destination entries — that way
-    // BooleanProperty closures evaluated during destination paint observe the freshly-fired
-    // events and freshly-stamped timers in the same frame.
-    if (this.customEvents.length > 0) {
-      evaluateBeatorajaCustomEvents(this.customEvents, this.customEventState, luaContext, context.nowMs);
-    }
+    // The skin's own timers, then its events (`Skin.updateCustomObjects`), before the destinations: those see this
+    // frame's timers and what the events did. The timers live in the skin's Lua overlay.
     if (this.customTimers.length > 0) {
-      // Custom animation timers share the per-skin Lua overlay; destinations observe writes in this frame.
       evaluateBeatorajaCustomTimers(this.customTimers, this.customTimerState, luaContext, (id, value) => {
         luaContext.setTimer?.(id, value);
       });
+    }
+    if (this.customEvents.length > 0) {
+      const { customEvents, customEventState } = this;
+      evaluateBeatorajaCustomEvents(customEvents, customEventState, luaContext, context.nowMs, this.runEvent);
     }
     // Pass the skin's authored canvas height into the renderer so it can flip Y-UP dst rects
     // (libGDX origin at canvas bottom-left) into Pixi Y-DOWN screen coords. The view owns this
@@ -1064,8 +941,10 @@ export class BeatorajaPlaySkinView {
     // Entry renderers consume props synchronously. Keep the hidden sentinel separate from writable storage.
     let scratch: ReturnType<typeof destinationToSpriteProps> | undefined;
     for (const entry of this.entries) {
-      const props = destinationToSpriteProps(entry.group, renderContext, canvasHeight, scratch);
+      const isText = entry.kind === 'text';
+      const props = destinationToSpriteProps(entry.group, renderContext, canvasHeight, scratch, isText);
       if (props.visible) scratch = props;
+      this.clips.get(entry)?.mask.set(props.clip);
       switch (entry.kind) {
         case 'image':
           if (entry.chartImageId !== undefined) this.refreshChartImage(entry, entry.chartImageId);
@@ -1081,28 +960,31 @@ export class BeatorajaPlaySkinView {
           this.texts.updateTextEntry(entry, props, luaContext);
           break;
         case 'graph':
-          this.graphs.updateGraphEntry(entry, props, luaContext);
+          this.graphs.updateGraphEntry(entry, props, luaContext, renderContext);
           break;
-        case 'polyline-graph':
-          this.graphs.updatePolylineGraphEntry(entry, props);
+        case 'distribution-graph':
+          this.graphs.updateDistributionGraphEntry(entry, props, renderContext);
           break;
         case 'bpmgraph':
-          this.chartGraphs.updateBPMGraphEntry(entry, props);
+          this.chartGraphs.updateBPMGraphEntry(entry, props, renderContext);
           break;
         case 'judgegraph':
-          this.chartGraphs.updateJudgeGraphEntry(entry, props);
+          this.chartGraphs.updateJudgeGraphEntry(entry, props, renderContext);
           break;
         case 'gaugegraph':
-          this.graphs.updateGaugeGraphEntry(entry, props);
+          this.graphs.updateGaugeGraphEntry(entry, props, renderContext);
           break;
         case 'timingvisualizer':
           this.timingGraphs.updateTimingVisualizerEntry(entry, props);
+          break;
+        case 'hiterrorvisualizer':
+          this.timingGraphs.updateHitErrorVisualizerEntry(entry, props);
           break;
         case 'timingdistribution':
           this.timingGraphs.updateTimingDistributionEntry(entry, props);
           break;
         case 'slider':
-          this.graphs.updateSliderEntry(entry, props, luaContext);
+          this.graphs.updateSliderEntry(entry, props, luaContext, renderContext);
           break;
         case 'imageset':
           this.images.updateImagesetEntry(entry, renderContext, props, luaContext);
@@ -1117,11 +999,22 @@ export class BeatorajaPlaySkinView {
     }
   }
 
-  /** The BGA's rect as of the last {@link update}, or none while the skin hides it. */
+  /**
+   * The BGA's rect as of the last {@link update}, or none while the skin hides it. Of several, the one the skin draws
+   * last: a dimmed full-screen BGA goes behind the BGA window.
+   */
   bgaFrames(): readonly BeatorajaViewRect[] {
-    if (this.bgaAnchor === undefined || this.renderContext === undefined) return [];
-    const props = destinationToSpriteProps(this.bgaAnchor.group, this.renderContext, this.height);
-    return props.visible ? [{ x: props.x, y: props.y, w: props.width, h: props.height }] : [];
+    const shown = this.shownBGA();
+    return shown === undefined ? [] : [shown.rect];
+  }
+
+  private shownBGA(): { readonly anchor: BGAAnchor; readonly rect: BeatorajaViewRect } | undefined {
+    if (this.renderContext === undefined) return undefined;
+    for (const anchor of [...this.bgaAnchors].reverse()) {
+      const props = destinationToSpriteProps(anchor.group, this.renderContext, this.height);
+      if (props.visible) return { anchor, rect: { x: props.x, y: props.y, w: props.width, h: props.height } };
+    }
+    return undefined;
   }
 
   /**
@@ -1130,14 +1023,15 @@ export class BeatorajaPlaySkinView {
    */
   bgaReadouts(): readonly BeatorajaViewRect[] {
     const context = this.renderContext;
-    if (this.bgaAnchor === undefined || context === undefined) return [];
+    const anchor = this.shownBGA()?.anchor ?? this.bgaAnchors.at(-1);
+    if (anchor === undefined || context === undefined) return [];
     const rects: BeatorajaViewRect[] = [];
-    for (const entry of this.entries.slice(this.bgaAnchor.entryIndex)) {
+    for (const entry of this.entries.slice(anchor.entryIndex)) {
       // Images are the skin's frames and backdrops, most of them as large as the BGA itself.
       if (entry.kind === 'image' || entry.kind === 'imageset' || entry.kind === 'slider' || entry.kind === 'pmchara') {
         continue;
       }
-      const props = destinationToSpriteProps(entry.group, context, this.height);
+      const props = destinationToSpriteProps(entry.group, context, this.height, undefined, entry.kind === 'text');
       if (!props.visible) continue;
       const { x, y, height: h } = props;
       let { width: w } = props;
@@ -1158,6 +1052,7 @@ export class BeatorajaPlaySkinView {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.releaseMovies();
     for (const entry of this.entries) {
       switch (entry.kind) {
         case 'image':
@@ -1178,26 +1073,24 @@ export class BeatorajaPlaySkinView {
           // Pixi `Text` owns an internal canvas-rendered texture not tracked by our texture cache —
           // destroy along with the node.
           entry.text.destroy({ children: false, texture: true, textureSource: true });
+          entry.shadow?.destroy({ children: false, texture: true, textureSource: true });
           break;
         case 'graph':
           entry.sprite.destroy({ children: false, texture: false, textureSource: false });
           entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
           break;
-        case 'polyline-graph':
-          entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });
-          break;
-        case 'bpmgraph':
-          entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });
+        case 'distribution-graph':
+          for (const sprite of entry.sprites) {
+            sprite.destroy({ children: false, texture: false, textureSource: false });
+          }
           break;
         case 'judgegraph':
-          entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });
-          break;
         case 'gaugegraph':
-          entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });
-          break;
         case 'timingvisualizer':
-          entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });
+          entry.root.destroy({ children: true, texture: false, textureSource: false, context: true });
           break;
+        case 'bpmgraph':
+        case 'hiterrorvisualizer':
         case 'timingdistribution':
           entry.graphics.destroy({ children: false, texture: false, textureSource: false, context: true });
           break;
@@ -1206,6 +1099,7 @@ export class BeatorajaPlaySkinView {
           break;
         case 'imageset':
           entry.sprite.destroy({ children: false, texture: false, textureSource: false });
+          entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
           break;
         case 'gauge':
           for (const cell of entry.cells) {
@@ -1219,6 +1113,12 @@ export class BeatorajaPlaySkinView {
       }
     }
     this.entries.length = 0;
+    for (const { slot, mask } of this.clips.values()) {
+      mask.dispose();
+      slot.destroy();
+    }
+    this.clips.clear();
+    for (const slot of this.bgaSlots) slot.destroy();
     // Detach the clip mask reference before destroy so Pixi doesn't keep the (already-pending-
     // destruction) Graphics alive through the container's `mask` slot. Destroy the mask
     // explicitly — it doesn't appear in `entries[]` and would otherwise leak its
