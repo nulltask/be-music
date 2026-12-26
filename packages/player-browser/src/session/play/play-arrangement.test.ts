@@ -145,6 +145,44 @@ test('previous arrangement keeps recorded BMS branch draws instead of a newly pr
   expect(fresh.notes.map((note) => note.channel)).toEqual(first.notes.map((note) => note.channel));
 });
 
+test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay', () => {
+  // A row of eleven notes at the block, of which a play of either branch shows six.
+  const entry = {
+    ...chart,
+    chart: parseChart(
+      [
+        '#BPM 120',
+        '#LNTYPE 1',
+        '#00011:01',
+        '#00219:01',
+        '#CONDITIONAL 2',
+        '#WHEN MISS>=1',
+        ...['11', '12', '13', '14', '15'].map((channel) => `#002${channel}:0101`),
+        '#DEFAULT',
+        ...['51', '52', '53', '54', '55'].map((channel) => `#002${channel}:0101`),
+        '#ENDCONDITIONAL',
+      ].join('\n'),
+      'bms',
+    ),
+  };
+  const lanes = (play: PlaySession) =>
+    play.notes.map((note) => [note.seconds, note.event.conditional?.branch, note.event.channel, note.channel]);
+  const original = prepare({ judgeRuleset: 'lr2', random1P: 'S-RANDOM', randomSeed1P: '7' }, entry);
+  const replay = parseReplay(
+    serializeReplay(
+      createReplayRecorder({
+        json: entry.chart,
+        chart: original.preparedChart!,
+        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2', options: { randomSeed1P: '7' } },
+      }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
+    ),
+  );
+  expect(lanes(prepare({ judgeRuleset: 'lr2', fixedArrangement: replay }, entry))).toEqual(lanes(original));
+  expect(lanes(prepare({ judgeRuleset: 'lr2', random1P: 'S-RANDOM', randomSeed1P: '7' }, entry))).toEqual(
+    lanes(original),
+  );
+});
+
 test('mine REMOVE removes the same mines from the browser judgment and view bundle', () => {
   const entry = { ...chart, chart: parseChart('#BPM 120\n#00011:01\n#000D1:01', 'bms') };
   const play = prepare({ judgeRuleset: 'beatoraja', mineModifier: 'REMOVE' }, entry);
