@@ -251,6 +251,8 @@ export interface ReplayRecorder {
    * Records a press or release from `source` (numbered into `play.inputSources`); `inferred` marks a release the engine
    * inferred from input without releases, `spin` the way a scratch press turned the turntable, `code` the physical
    * input (`ReplayInputEvent.code`). An input without a source is recorded under {@link UNKNOWN_INPUT_SOURCE}.
+   * `undecided` is what a press shortly before a `#CONDITIONAL` block had ahead on its lanes, in chart seconds
+   * (`ReplayInputEvent.undecided`).
    */
   recordInput(
     action: ReplayInputAction,
@@ -260,7 +262,10 @@ export interface ReplayRecorder {
     inferred?: boolean,
     spin?: ScratchSpin,
     code?: string,
+    undecided?: { noteSeconds?: number },
   ): void;
+  /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
+  recordWait(): void;
   /** Counts an LR2-style empty POOR — cached into the native result for diagnostics. */
   recordEmptyPoor(): void;
   /** Records a press or release of a control button (`ReplayControlInputEvent`) at a chart time. */
@@ -288,6 +293,8 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
   let discarded = false;
   let seq = 0;
   let emptyPoorCount = 0;
+  /** The last input, when it is a press that was recorded. */
+  let lastPress: ReplayInputEvent | undefined;
   const viewChanges: ReplayViewChange[] = [];
   const controlInputs: ReplayControlInputEvent[] = [];
   const initialOptions = options.play.options === undefined ? undefined : parseReplayOptionState(options.play.options);
@@ -307,7 +314,8 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       tempoChanges.length = 0;
       emptyPoorCount = 0;
     },
-    recordInput: (action, timeSeconds, source, channels, inferred, spin, code): void => {
+    recordInput: (action, timeSeconds, source, channels, inferred, spin, code, undecided): void => {
+      lastPress = undefined;
       if (discarded) return;
       const channelList = [...channels];
       if (channelList.length === 0) {
@@ -329,7 +337,15 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (spin !== undefined && action === 'down') {
         event.spin = spin;
       }
+      if (undecided !== undefined && action === 'down') {
+        const { noteSeconds } = undecided;
+        event.undecided = noteSeconds === undefined ? {} : { noteTimeUs: secondsToMicroseconds(noteSeconds) };
+      }
       inputs.push(event);
+      if (action === 'down') lastPress = event;
+    },
+    recordWait: (): void => {
+      if (lastPress !== undefined) lastPress.undecided = { waited: true, ...lastPress.undecided };
     },
     recordEmptyPoor: (): void => {
       if (discarded) return;
@@ -952,23 +968,26 @@ function recordSelectedNotes(
           'endSeconds' in note && note.endSeconds !== undefined && entry.endTimeUs !== undefined
             ? secondsToMicroseconds(note.endSeconds)
             : entry.endTimeUs;
-        if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) continue;
+        const movedAtSeconds = conditional.movedAtSeconds?.get(note);
+        const movedAtUs = movedAtSeconds === undefined ? undefined : secondsToMicroseconds(movedAtSeconds);
+        if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) {
+          // A later branch can bring the note back to where it started.
+          if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
+          continue;
+        }
         changed = true;
         const tag = entry.conditional;
         const owner = tag ? blocks[tag.block] : undefined;
         // The 2P player takes branches of their own, but the 1P player's moved the note.
         const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
-        const onClock = (branch: number): ReplayNote['conditional'] => ({
-          block: first,
-          branch,
-          ...(player === conditional2P ? { clock: true } : {}),
-        });
+        const onClock = (branch: number): ReplayNote['conditional'] => ({ block: first, branch, clock: true });
         // The default layout remains available to the fingerprint verifier. A
         // changed shared head belongs to the first choice that left that path.
         if (!tag || tag.branch === owner?.defaultBranch) {
           if (timeUs === entry.timeUs) {
             // Only the tail lies behind the choice: the note is played either way, its head possibly before it.
             entry.playedEndTimeUs = endTimeUs;
+            if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
             continue;
           }
           const taken = tag && player.selections[tag.block];
@@ -977,7 +996,7 @@ function recordSelectedNotes(
             owner &&
             taken !== undefined &&
             taken !== owner.defaultBranch &&
-            note.seconds >= player.blocks[tag!.block]!.seconds
+            timeUs >= secondsToMicroseconds(player.blocks[tag!.block]!.seconds)
           ) {
             entry.conditional = onClock(anchor.defaultBranch);
             continue;
@@ -985,6 +1004,7 @@ function recordSelectedNotes(
           chart.notes.push({ ...entry, conditional: onClock(anchor.defaultBranch) });
           entry.conditional = onClock(anchor.branch!);
         }
+        if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
         entry.timeUs = timeUs;
         if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;
       }

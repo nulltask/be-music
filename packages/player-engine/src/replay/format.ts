@@ -150,9 +150,15 @@ export interface ReplayNote {
   /**
    * A note of a KaleidBeat `#CONDITIONAL` branch: `block` indexes `chart.conditionalBlocks`, `branch` the block's
    * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}). `clock` marks a
-   * note of the 2P player that the tempo of the 1P player's branch moved: the 1P player's branch decides it.
+   * note outside every branch that the tempo of a branch moved, on the lanes of either player: it is recorded where it
+   * was and where it went, and the 1P player's branch of `block` decides which was played.
    */
   conditional?: { block: number; branch: number; clock?: true };
+  /**
+   * The chart µs from which the note was at `timeUs`: the time of the last `#CONDITIONAL` block whose branch moved it.
+   * A press before it saw the note somewhere else.
+   */
+  movedAtUs?: number;
 }
 
 /**
@@ -205,6 +211,13 @@ export interface ReplayInputEvent {
    * grace. Diagnostic only: replays and simulators read it as any release.
    */
   inferred?: true;
+  /**
+   * On a `down` within a second of the next `#CONDITIONAL` block: what the notes of the replay, which are those of the
+   * branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose notes it could
+   * reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty POOR is measured
+   * against.
+   */
+  undecided?: { waited?: true; noteTimeUs?: number };
 }
 
 /**
@@ -920,8 +933,9 @@ function parseNote(value: unknown, path: string): ReplayNote {
     note.zoneInner = true;
   }
   if (record.conditional !== undefined) {
-    note.conditional = parseConditionalTag(record.conditional, `${path}.conditional`, note.channel);
+    note.conditional = parseConditionalTag(record.conditional, `${path}.conditional`);
   }
+  if (record.movedAtUs !== undefined) note.movedAtUs = expectFiniteNumber(record.movedAtUs, `${path}.movedAtUs`);
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
       throw new ReplayParseError(`${path}.silent: expected a mine boolean`);
@@ -969,8 +983,21 @@ function parseInputs(value: unknown): ReplayInputEvent[] {
       }
       event.inferred = true;
     }
+    if (record.undecided !== undefined) {
+      if (action !== 'down') throw new ReplayParseError(`inputs[${index}].undecided: expected on a 'down' only`);
+      event.undecided = parseUndecidedPress(record.undecided, `inputs[${index}].undecided`);
+    }
     return event;
   });
+}
+
+function parseUndecidedPress(value: unknown, path: string): NonNullable<ReplayInputEvent['undecided']> {
+  const { waited, noteTimeUs } = expectRecord(value, path);
+  if (waited !== undefined && waited !== true) throw new ReplayParseError(`${path}.waited: expected true`);
+  return {
+    ...(waited === true ? { waited } : {}),
+    ...(noteTimeUs !== undefined ? { noteTimeUs: expectFiniteNumber(noteTimeUs, `${path}.noteTimeUs`) } : {}),
+  };
 }
 
 function parseControlInputs(value: unknown): ReplayControlInputEvent[] {

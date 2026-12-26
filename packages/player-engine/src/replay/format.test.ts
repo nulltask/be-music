@@ -16,6 +16,7 @@ import {
   type ReplayConditionalBlock,
   type ReplayNote,
 } from './format.ts';
+import { resolveReplayNoteEntry } from './conditional-blocks.ts';
 
 function makeReplay(): BeMusicReplay {
   return {
@@ -1228,7 +1229,7 @@ test('replay chart: a two-player play keeps the branches of each player', () => 
   }
 });
 
-test("replay chart: the 1P player's branch decides the 2P notes its tempo moved", () => {
+test("replay chart: the 1P player's branch decides the notes its tempo moved, on either side", () => {
   const replay = makeReplay();
   replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 1 } }];
   const withNote = (channel: string, branch: number, clock: unknown = true) => ({
@@ -1243,10 +1244,57 @@ test("replay chart: the 1P player's branch decides the 2P notes its tempo moved"
     expect(chart.notes[0]!.conditional).toEqual({ block: 0, branch, clock: true });
     return isReplayNotePlayed(chart.notes[0]!, chart.conditionalBlocks);
   };
-  expect(played('21', 0)).toBe(true);
-  expect(played('21', 1)).toBe(false);
-  expect(() => parseReplay(withNote('11', 0))).toThrow(/conditional\.clock/);
+  for (const channel of ['11', '21']) {
+    expect(played(channel, 0)).toBe(true);
+    expect(played(channel, 1)).toBe(false);
+  }
   expect(() => parseReplay(withNote('21', 0, 1))).toThrow(/conditional\.clock/);
+});
+
+test('replay chart: when a branch put a note where it is recorded', () => {
+  const blocks = [
+    { timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 0, timeUs: 3_000_000 } },
+    { timeUs: 4_000_000, defaultBranch: 1, branch: 0 },
+  ];
+  const entry = (note: Partial<ReplayNote>) =>
+    resolveReplayNoteEntry({ channel: '11', ...note }, blocks) as { fromUs: number; awaitedUntilUs?: number };
+  expect(entry({})).toBeUndefined();
+  expect(entry({ conditional: { block: 0, branch: 1 } })).toBeUndefined();
+  expect(entry({ conditional: { block: 0, branch: 0 } })).toEqual({ fromUs: 2_000_000, awaitedUntilUs: 2_000_000 });
+  // The 2P player reached the block of their own at another time.
+  expect(entry({ channel: '21', conditional: { block: 0, branch: 0 } })).toEqual({
+    fromUs: 3_000_000,
+    awaitedUntilUs: 3_000_000,
+  });
+  // A later block moved the note its branch had brought in, or one that belongs to no branch.
+  expect(entry({ conditional: { block: 0, branch: 0 }, movedAtUs: 4_000_000 })).toEqual({
+    fromUs: 4_000_000,
+    awaitedUntilUs: 2_000_000,
+  });
+  expect(entry({ conditional: { block: 0, branch: 0, clock: true }, movedAtUs: 4_000_000 })).toEqual({
+    fromUs: 4_000_000,
+  });
+});
+
+test('what a press near a block had ahead survives serialization, and bad values are refused', () => {
+  const replay = makeReplay();
+  const down = (undecided: unknown, action = 'down') => ({
+    ...replay,
+    inputs: [{ ...replay.inputs[0]!, action, undecided }],
+  });
+  for (const undecided of [{}, { waited: true }, { noteTimeUs: 1_500 }, { waited: true, noteTimeUs: 1_500 }]) {
+    const parsed = parseReplay(serializeReplay(parseReplay(down(undecided))));
+    expect(parsed.inputs[0]!.undecided).toEqual(undecided);
+  }
+  expect(() => parseReplay(down({}, 'up'))).toThrow(/inputs\[0\]\.undecided/);
+  expect(() => parseReplay(down({ waited: false }))).toThrow(/undecided\.waited/);
+  expect(() => parseReplay(down({ noteTimeUs: 'soon' }))).toThrow(/undecided\.noteTimeUs/);
+  const moved = (movedAtUs: unknown) => ({
+    ...replay,
+    chart: { ...replay.chart, notes: [{ id: 0, channel: '11', type: 'normal', timeUs: 1_000, movedAtUs }] },
+  });
+  expect(parseReplay(serializeReplay(parseReplay(moved(500)))).chart.notes[0]!.movedAtUs).toBe(500);
+  expect(() => parseReplay(moved('soon'))).toThrow(/movedAtUs/);
 });
 
 test('the long-note semantics and the Long Note Override survive serialization, and bad values are refused', () => {

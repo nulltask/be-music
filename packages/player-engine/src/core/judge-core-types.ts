@@ -187,8 +187,6 @@ export interface JudgeCoreState {
   readonly autoScratchNotes: TimedPlayableNote[];
   /** Per-lane sorted note times — the reference notes a phantom press is measured against for an empty POOR. */
   scorableNoteSecondsByChannel: ReadonlyMap<string, readonly number[]>;
-  /** Per lane, the reference notes a `#CONDITIONAL` block ahead decides: {@link scorableNoteSecondsByChannel} leaves them out. */
-  undecidedNotesByChannel: ReadonlyMap<string, readonly TimedPlayableNote[]>;
   autoScratchCursor: number;
   scorableMissCursor: number;
   landmineExpireCursor: number;
@@ -213,8 +211,10 @@ export interface JudgeCoreState {
   judgedZoneCursor: number;
   /** `#CONDITIONAL` blocks before this index are evaluated (`judge-core-conditional.ts`). */
   conditionalCursor: number;
-  /** The inputs waiting for the next `#CONDITIONAL` block, in the order they happened. */
+  /** The inputs waiting for the next `#CONDITIONAL` block, in the order they happened (`waitForBlock`). */
   waitingInputs: WaitingLaneInput[];
+  /** An input that waited is being judged: it counts though the gauge has emptied since it was made. */
+  judgesWaitingInput: boolean;
 }
 
 /**
@@ -231,6 +231,8 @@ export interface WaitingLaneInput {
   readonly claims?: TimedPlayableNote;
   /** Judges the input at its own instant. Called once the block has picked its branch. */
   readonly judge: (emit: JudgeCoreEffectSink) => void;
+  /** The input came after judging had stopped (`isJudgingClosed`), so it counts for nothing. */
+  readonly closed?: true;
 }
 
 /** A judged FREE ZONE during a play: what the player did in it so far. */
@@ -334,7 +336,11 @@ export type JudgeCoreEffect =
       spin?: ScratchSpin;
       /** The physical input (`ReplayInputEvent.code`). */
       code?: string;
+      /** A press shortly before a `#CONDITIONAL` block (`ReplayInputEvent.undecided`), in chart seconds. */
+      undecided?: { noteSeconds?: number };
     }
+  /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
+  | { kind: 'record-wait' }
   /** Count an empty POOR in the replay's native result. */
   | { kind: 'record-empty-poor' }
   /** An input is about to be judged at `seconds` (replay): flush time-scheduled trace output up to it first. */

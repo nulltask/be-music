@@ -5,11 +5,11 @@ import {
   forEachReachableNote,
   handleLanePress,
   handleLaneRelease,
-  playLaneSound,
   recordLanePress,
+  startWaiting,
   type LanePressInput,
 } from './judge-core-press.ts';
-import { resolveMissDeadlineUs, toJudgeClock, toJudgeUs } from './judge-core-score.ts';
+import { resolveMissDeadlineUs, toJudgeClock, toJudgeUs, waitForBlock } from './judge-core-score.ts';
 import type { JudgeCoreEffectSink, JudgeCoreInput, JudgeCoreState } from './judge-core-types.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 
@@ -104,16 +104,16 @@ export function pressAnyKey(state: JudgeCoreState, input: LanePressInput, emit: 
   if (route.undecided) {
     let { waited } = input;
     if (waited === undefined) {
-      recordLanePress(input, emit);
+      recordLanePress(state, input, emit);
       // The keys hold no lane until the press is routed.
       state.anyKeyRoutes.release(keys, []);
       const judgeSec = toJudgeClock(state.config, input.nowSec);
-      waited = { sounded: playLaneSound(state, route.channels, judgeSec, input.nowSec, emit) };
+      waited = startWaiting(state, route.channels, { judgeSec, nowSec: input.nowSec }, emit, own);
     }
     // The driver may reuse the set it handed over.
     const channels = new Set(own);
     const resumed = { ...input, channels, recordedChannels: channels, waited };
-    state.waitingInputs.push({
+    waitForBlock(state, {
       channels,
       keys,
       ...(route.note !== undefined ? { claims: route.note } : {}),
@@ -150,5 +150,5 @@ export function releaseAnyKey(
   if (!recorded) handleLaneRelease(state, { ...input, channels: new Set() }, emit, input.channels);
   const channels = new Set(input.channels);
   const release = { ...input, channels, tokens: [...input.tokens] };
-  state.waitingInputs.push({ channels, keys, judge: (sink) => releaseAnyKey(state, release, sink, true) });
+  waitForBlock(state, { channels, keys, judge: (sink) => releaseAnyKey(state, release, sink, true) });
 }
