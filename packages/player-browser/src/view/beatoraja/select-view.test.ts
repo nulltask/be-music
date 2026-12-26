@@ -8,12 +8,14 @@ import {
   type BeatorajaSkinConfig,
 } from '@be-music/skin-beatoraja';
 import type { SelectRecords } from '../types.ts';
-import { Container, EventBoundary, Matrix, Sprite, Text, Texture } from 'pixi.js';
+import { Container, EventBoundary, FederatedPointerEvent, Matrix, Sprite, Text, Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { BrowserChartCollection } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { SILENT_AUDIO } from '../../runtime/audio-analysis.ts';
+import { BEATORAJA_SORTS } from '@be-music/skin-beatoraja/scene';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
+import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { SELECT_POLICIES } from '../../session/select/select-policy.ts';
 import { SelectSession, type SelectAudio } from '../../session/select/select-session.ts';
@@ -167,6 +169,45 @@ describe('BeatorajaSelectView', () => {
     expect(draw().browse.list).toMatchObject({ sort: 'ARTIST', keysFilter: 'KEYS_7' });
   });
 
+  it("draws the focused chart's record: its numbers, its rank and its rates", () => {
+    const chart = { ...makeChart('a', 'pack'), totalNotes: 100 };
+    const { draw, context, session, view } = setup(makeCollection([chart, makeChart('b', 'pack')]), {
+      records: {
+        chart: ({ id }) => (id === 'a' ? { lamp: 'HARD', playCount: 4, exScore: 160, maxCombo: 90 } : undefined),
+        course: () => undefined,
+      },
+    });
+    draw();
+    session.dispatch({ type: 'activate' });
+    draw();
+    const { stage } = view as unknown as { stage: { view: { lua: { options: BeatorajaPlaySkinViewOptions } } } };
+    const { resolveNumberValue, resolveGraphValue } = stage.view.lua.options;
+    expect([71, 75, 77].map((id) => resolveNumberValue?.(id))).toEqual([160, 90, 4]);
+    // 80 %: AA (seven ninths and more).
+    expect(resolveGraphValue?.(110)).toBeCloseTo(0.8);
+    expect(context().activeOps.has(BEATORAJA_OP.RANK_AA)).toBe(true);
+    session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
+    draw();
+    expect(resolveNumberValue?.(71)).toBeUndefined();
+    expect(context().activeOps.has(BEATORAJA_OP.RANK_AA)).toBe(false);
+  });
+
+  it('steps through every sort, those that share an image too', () => {
+    const { draw, press } = setup(makeCollection([makeChart('a', 'pack')]));
+    draw();
+    const sorts = BEATORAJA_SORTS.map(() => press(BEATORAJA_BUTTON.SORT).browse.list.sort);
+    expect(sorts).toEqual([...BEATORAJA_SORTS.slice(1), 'OFF']);
+  });
+
+  it('opens the skin settings from SKINSELECT', () => {
+    const { draw, internals, view } = setup(makeCollection([makeChart('a', 'pack')]));
+    const emit = vi.fn();
+    view.attach(HOST, emit);
+    draw();
+    internals.handleButtonAction(BEATORAJA_BUTTON.SKINSELECT, false);
+    expect(emit).toHaveBeenCalledWith({ type: 'skin-config' });
+  });
+
   it('starts the chart from PLAY, AUTO and PRACTICE, and marks its favourites', () => {
     const { draw, press, start, session } = setup(makeCollection([makeChart('a', 'pack')]));
     session.dispatch({ type: 'activate' });
@@ -205,6 +246,36 @@ describe('BeatorajaSelectView', () => {
     internals.handleRowPointerTap(internals.rows.centreRowIndex);
     frame = draw();
     expect(frame.browse.path.map((folder) => folder.label)).toEqual(['two']);
+  });
+
+  it("takes the skin's own cursor slot for the bar under the cursor", () => {
+    const kit = beatorajaSelectKit();
+    const liston = [0, 1, 2, 3].map((slot) => ({ id: 'bar', dst: [{ x: 0, y: 300 - slot * 40, w: 500, h: 36 }] }));
+    const skin: BeatorajaSkin = { ...kit.kit.skin, songlist: { center: 2, clickable: [0, 1, 2, 3], liston } };
+    const library = makeCollection([makeChart('a', 'one'), makeChart('b', 'two'), makeChart('c', 'three')]);
+    const { draw, internals } = setup(library, { kit: { ...kit, kit: { ...kit.kit, skin } } });
+    draw();
+    expect(internals.rows.centreRowIndex).toBe(2);
+    internals.handleRowPointerTap(3);
+    expect(draw().cursor).toBe(1);
+  });
+
+  it('tells the skin where the pointer is on its canvas, off it until the pointer moves', () => {
+    const { view, draw, context } = setup(makeCollection([makeChart('a', 'pack')]));
+    view.attach({ app: { screen: { width: 640, height: 360 } } } as unknown as PixiSceneHost, () => undefined);
+    draw();
+    expect(context().mousePosition).toEqual({ x: -1, y: -1 });
+
+    const boundary = new EventBoundary(view.root);
+    const move = new FederatedPointerEvent(boundary);
+    Object.assign(move, { type: 'pointermove', pointerType: 'mouse', pointerId: 1 });
+    move.global.set(100, 50);
+    boundary.mapEvent(move);
+    draw();
+    // The 1280x720 canvas is drawn at half its size.
+    expect(context().mousePosition).toEqual({ x: 200, y: 100 });
+    // The listener takes no click of its own.
+    expect(boundary.hitTest(100, 50)).toBeFalsy();
   });
 
   it('glides the short way round when the cursor wraps', () => {

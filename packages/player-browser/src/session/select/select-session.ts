@@ -226,6 +226,8 @@ export interface SelectSessionOptions {
   readonly courseMaker?: SelectCourseMaker;
   /** The sorts by the Be-Music Scoreboard's records, on the built-in screen; without it, it has none. */
   readonly scoreboardSorts?: ScoreboardSortSource;
+  /** The signed-in player's name now, as a skin shows it. */
+  readonly playerName?: () => string | undefined;
   readonly on: SelectSessionEvents;
 }
 
@@ -905,6 +907,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       sortChoices: this.sortChoices(),
       ...(this.panel !== undefined ? { panel: this.panel } : {}),
       records: this.records,
+      playerName: this.options.playerName?.(),
       searchEditing: this.searchEditing,
       ...(searchError !== undefined ? { searchError } : {}),
       ...(this.launch !== undefined ? { startedAtMs: this.launch.atMs } : {}),

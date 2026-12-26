@@ -1,0 +1,53 @@
+// The notes a play missed, for a beatoraja skin that lets them fall below the judgement line (`note.dst2`). The engine's
+// frame notes say only that they were judged, so the play's judgments tell which came to nothing.
+
+import type { PlayerUIFrameNote } from '@be-music/player-engine/signals';
+import type { PlayJudgment } from '@be-music/player-scene-model';
+import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
+
+/** How far a judgment's time less its offset may lie from its note's own time, in seconds. */
+const SAME_NOTE_SECONDS = 0.002;
+
+export class MissedNotes {
+  private readonly missed = new Set<PlayerUIFrameNote>();
+  private judgments: readonly PlayJudgment[] = [];
+  private notes: readonly PlayerUIFrameNote[] | undefined;
+
+  /**
+   * Takes the judgments added since the last call, those of the play so far, oldest first; starts over for a list that
+   * does not continue the last one (after a seek) or for other notes. `notes` are the play's, in the chart's order.
+   */
+  public follow(judgments: readonly PlayJudgment[], notes: readonly PlayerUIFrameNote[]): void {
+    if (judgments === this.judgments && notes === this.notes) return;
+    const taken = this.judgments.length;
+    const continues = notes === this.notes && (taken === 0 || judgments[taken - 1] === this.judgments[taken - 1]);
+    if (!continues) this.missed.clear();
+    for (let index = continues ? taken : 0; index < judgments.length; index += 1) {
+      const judgment = judgments[index]!;
+      if (judgment.judge !== 'BAD' && judgment.judge !== 'POOR') continue;
+      const note = findJudgedNote(judgment, notes);
+      if (note !== undefined) this.missed.add(note);
+    }
+    this.judgments = judgments;
+    this.notes = notes;
+  }
+
+  /** Whether `note` was judged a BAD or a POOR. */
+  public has(note: PlayerUIFrameNote): boolean {
+    return this.missed.has(note);
+  }
+}
+
+function findJudgedNote(
+  { seconds, deltaMs = 0, channel }: PlayJudgment,
+  notes: readonly PlayerUIFrameNote[],
+): PlayerUIFrameNote | undefined {
+  const noteSeconds = seconds - deltaMs / 1000;
+  const first = findFirstIndexAtOrAfter(notes, noteSeconds - SAME_NOTE_SECONDS, (note) => note.seconds);
+  for (let index = first; index < notes.length; index += 1) {
+    const note = notes[index]!;
+    if (note.seconds > noteSeconds + SAME_NOTE_SECONDS) return undefined;
+    if (note.channel === channel) return note;
+  }
+  return undefined;
+}

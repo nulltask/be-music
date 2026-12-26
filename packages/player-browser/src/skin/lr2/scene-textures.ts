@@ -1,4 +1,5 @@
 import { Texture } from 'pixi.js';
+import { BLACK_TEXTURE } from '../../stage/solid-textures.ts';
 import { type LR2Skin, type LR2SpecialGraphic, LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic } from '@be-music/skin-lr2';
 import { destroyTextureAndRevokeBlobURL, loadSkinAssetTexture, loadTextureFromBytes } from './textures.ts';
 import { chartAssetKey } from '../../collection/chart-asset-key.ts';
@@ -7,11 +8,16 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetSource, BrowserChartCollection } from '../../collection/types.ts';
 
 type TextureLoadValidity = () => boolean;
-type SkinTexturePathCollector = (paths: Set<string>, skin: LR2Skin) => void;
-type SkinTextureSourceElement = { source: { imagePath: string } };
+type SkinTextureSourceElement = { readonly source: { readonly imagePath: string } };
+
+/** The images a skin draws without a file: `gr` 110 (black) and 111 (white). */
+export const LR2_SOLID_TEXTURES: ReadonlyArray<readonly [LR2SpecialGraphic, Texture]> = [
+  [LR2_SPECIAL_GRAPHIC.BLACK, BLACK_TEXTURE],
+  [LR2_SPECIAL_GRAPHIC.WHITE, Texture.WHITE],
+];
 
 export class LR2SkinTextureStore {
-  private readonly textures = new Map<string, Texture>();
+  private readonly textures = new Map<string, Texture>(LR2_SOLID_TEXTURES);
   private loadSerial = 0;
   private disposed = false;
 
@@ -26,6 +32,7 @@ export class LR2SkinTextureStore {
   public clear(): void {
     this.loadSerial += 1;
     destroyTextureMap(this.textures);
+    for (const [path, texture] of LR2_SOLID_TEXTURES) this.textures.set(path, texture);
   }
 
   public dispose(): void {
@@ -74,8 +81,8 @@ export class LR2ChartGraphicTextureStore {
   }
 
   /**
-   * As {@link resolve}, for a chart whose files are `source`: the texture of `path` for `song` once loaded, the solid
-   * one for `*BLACK` / `*WHITE`. Without a source nothing loads.
+   * As {@link resolve}, for a chart whose files are `source`: the texture of `path` for `chartEntry` once loaded. Without
+   * a source nothing loads.
    */
   public resolveFromSource(
     source: BrowserAssetSource | undefined,
@@ -92,10 +99,6 @@ export class LR2ChartGraphicTextureStore {
     path: LR2SpecialGraphic,
     onLoaded: () => void,
   ): Texture | undefined {
-    const solidTexture = resolveSolidSpecialGraphicTexture(path);
-    if (solidTexture) {
-      return solidTexture;
-    }
     const cacheKey = chartGraphicCacheKey(chartEntry, path);
     const cached = this.textures.get(cacheKey);
     if (cached) {
@@ -158,28 +161,51 @@ export class LR2ChartGraphicTextureStore {
   }
 }
 
+/** The image files a select skin draws: its scene elements, hover pictures, mouse cursor and bar list. */
 export function collectSelectSkinTexturePaths(skin: LR2Skin): Set<string> {
-  return collectSkinTexturePaths(skin, [
-    addImageTexturePaths,
-    addNumberTexturePaths,
-    addSliderTexturePaths,
-    addBarBodyTexturePaths,
-    addBarLevelTexturePaths,
-    addBarLampTexturePaths,
-    addBarRankTexturePaths,
-    addButtonTexturePaths,
-    addOnMouseTexturePaths,
-    addMouseCursorTexturePaths,
-    addBarFlashTexturePath,
+  const { barLayout } = skin;
+  return collectTexturePaths([
+    ...listSceneSources(skin),
+    ...skin.onMouseElements,
+    ...skin.mouseCursors,
+    ...barLayout.bodies,
+    ...barLayout.levels,
+    ...barLayout.lamps,
+    ...barLayout.ranks,
+    ...barLayout.rivalIndicators,
+    ...barLayout.myLamps,
+    ...barLayout.rivalLamps,
+    ...(barLayout.flash ? [barLayout.flash] : []),
   ]);
 }
 
-export function collectResultSkinTexturePaths(skin: LR2Skin): Set<string> {
-  return collectBaseSkinTexturePaths(skin);
+/** The image files a decide, result or course-result skin draws. */
+export function collectSceneSkinTexturePaths(skin: LR2Skin): Set<string> {
+  return collectTexturePaths(listSceneSources(skin));
 }
 
-export function collectDecideSkinTexturePaths(skin: LR2Skin): Set<string> {
-  return collectSkinTexturePaths(skin, [addImageTexturePaths, addNumberTexturePaths]);
+/** The image files a play skin draws. */
+export function collectPlaySkinTexturePaths(skin: LR2Skin): Set<string> {
+  return collectTexturePaths([
+    ...listSceneSources(skin),
+    ...Object.values(skin.judges),
+    ...Object.values(skin.judges2P),
+    ...Object.values(skin.judges3P ?? {}),
+    ...skin.nowCombos,
+    ...skin.grooveGauges,
+    ...skin.judgeLines,
+    ...skin.measureLines,
+    ...Object.values(skin.notes).flatMap((sources) => (sources ?? []).map((source) => ({ source }))),
+  ]);
+}
+
+function listSceneSources(skin: LR2Skin): SkinTextureSourceElement[] {
+  return [...skin.images, ...skin.buttons, ...skin.numbers, ...skin.bargraphs, ...skin.sliders];
+}
+
+/** The files of `elements`; LR2's special images (`gr` 100-111) have none. */
+function collectTexturePaths(elements: readonly SkinTextureSourceElement[]): Set<string> {
+  return new Set(elements.map((element) => element.source.imagePath).filter((path) => !isLR2SpecialGraphic(path)));
 }
 
 function resolveSpecialGraphicAssetPath(chartEntry: LibraryChart, path: LR2SpecialGraphic): string | undefined {
@@ -191,89 +217,6 @@ function resolveSpecialGraphicAssetPath(chartEntry: LibraryChart, path: LR2Speci
       : path === LR2_SPECIAL_GRAPHIC.STAGEFILE
         ? meta.stageFile
         : undefined;
-}
-
-function collectBaseSkinTexturePaths(skin: LR2Skin): Set<string> {
-  return collectSkinTexturePaths(skin, [
-    addImageTexturePaths,
-    addNumberTexturePaths,
-    addBargraphTexturePaths,
-    addSliderTexturePaths,
-  ]);
-}
-
-function collectSkinTexturePaths(skin: LR2Skin, collectors: readonly SkinTexturePathCollector[]): Set<string> {
-  const paths = new Set<string>();
-  for (const collector of collectors) {
-    collector(paths, skin);
-  }
-  return paths;
-}
-
-function addImageTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.images);
-}
-
-function addNumberTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.numbers);
-}
-
-function addBargraphTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.bargraphs);
-}
-
-function addSliderTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.sliders);
-}
-
-function addBarBodyTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.barLayout.bodies);
-}
-
-function addBarLevelTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.barLayout.levels);
-}
-
-function addBarLampTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.barLayout.lamps);
-}
-
-function addBarRankTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.barLayout.ranks);
-}
-
-function addButtonTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.buttons);
-}
-
-function addOnMouseTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.onMouseElements);
-}
-
-function addMouseCursorTexturePaths(paths: Set<string>, skin: LR2Skin): void {
-  addSourceTexturePaths(paths, skin.mouseCursors);
-}
-
-function addBarFlashTexturePath(paths: Set<string>, skin: LR2Skin): void {
-  if (skin.barLayout.flash) {
-    addSkinTexturePath(paths, skin.barLayout.flash.source.imagePath);
-  }
-}
-
-function addSourceTexturePaths(paths: Set<string>, elements: readonly SkinTextureSourceElement[]): void {
-  for (const element of elements) {
-    addSkinTexturePath(paths, element.source.imagePath);
-  }
-}
-
-function addSkinTexturePath(paths: Set<string>, path: string): void {
-  if (!isLR2SpecialGraphic(path)) {
-    paths.add(path);
-  }
-}
-
-export function resolveSolidSpecialGraphicTexture(path: LR2SpecialGraphic): Texture | undefined {
-  return path === LR2_SPECIAL_GRAPHIC.BLACK || path === LR2_SPECIAL_GRAPHIC.WHITE ? Texture.WHITE : undefined;
 }
 
 /**

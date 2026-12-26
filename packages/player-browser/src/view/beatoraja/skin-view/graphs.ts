@@ -1,18 +1,48 @@
 import { clamp } from '@be-music/shared-utils/core';
-import { Graphics, Sprite, Texture, type Container } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
-  centerToAnchor,
+  beatorajaNumberRate,
+  imageFrameAt,
+  imageFrameRect,
+  resolveBeatorajaGaugeGraphColors,
   type BeatorajaDestinationGroup,
+  type BeatorajaDistributionKind,
   type BeatorajaFloatPropertyRef,
   type BeatorajaGaugeGraphElement,
   type BeatorajaGraphElement,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaSliderElement,
 } from '@be-music/skin-beatoraja';
-import { createCroppedBeatorajaTexture, type destinationToSpriteProps } from '../../../skin/beatoraja/render.ts';
+import type { BeatorajaGaugeGraph } from '@be-music/skin-beatoraja/scene';
+import {
+  createCroppedBeatorajaTexture,
+  type BeatorajaRenderContext,
+  type BeatorajaSpriteProps,
+  type destinationToSpriteProps,
+} from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
-import { applyTextureFilterMode, updateDynamicCropTexture } from './common.ts';
+import {
+  applyTextureFilterMode,
+  placeBeatorajaSprite,
+  sourceAnimationElapsed,
+  updateDynamicCropTexture,
+  withNaturalSourceSize,
+} from './common.ts';
+import { paintGraphRects, placeGraph } from './graph-canvas.ts';
+import {
+  clipGraphRects,
+  graphOpening,
+  layoutGaugeGraphBackdrop,
+  layoutGaugeGraphLine,
+  layoutGraphBar,
+} from './graph-layout.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
+
+/** The bands of a folder's distribution: beatoraja's clear lamps, and its 27ths of the maximum score with the maximum. */
+const LAMP_BANDS = 11;
+const RANK_BANDS = 28;
+/** How long a gauge graph takes to open (`SkinGaugeGraphObject.delay`, which no skin sets). */
+const GAUGE_GRAPH_DELAY_MS = 1500;
 
 export interface GraphEntry {
   kind: 'graph';
@@ -30,48 +60,28 @@ export interface GraphEntry {
   dynamicCropTexture: Texture | undefined;
 }
 
-export interface PolylineGraphEntry {
-  kind: 'polyline-graph';
+/**
+ * A `graph[]` that shows how the focused folder's charts spread over the clear lamps or the ranks: a sprite per band, side
+ * by side across the destination, the best on the left.
+ */
+export interface DistributionGraphEntry {
+  kind: 'distribution-graph';
   group: BeatorajaDestinationGroup;
   element: BeatorajaGraphElement;
-  /**
-   * Pixi `Graphics` painting the polyline. Cleared and rebuilt every frame the points change —
-   * a single `Graphics` is fine here because the polyline cap is small (~few hundred judge
-   * samples), and `Graphics` rebatching is cheap relative to alternatives like keeping one
-   * `Sprite` per segment.
-   */
-  graphics: Graphics;
-  /**
-   * The signature ({@link polylineSignature}) of the polyline last painted, used to skip the rebuild while it is the
-   * same line: it changes when a sample lands and when the line is another one of the same length (a result's gauge
-   * graph stepped to another gauge).
-   */
-  lastPointCount: number;
-}
-
-/**
- * A number that tells one polyline from another: its point count mixed with every point's height. Two lines of the
- * same length differ in it unless their heights agree to a thousandth at every point.
- */
-export function polylineSignature(points: readonly { readonly x: number; readonly y: number }[]): number {
-  let hash = points.length;
-  for (let index = 0; index < points.length; index += 1) {
-    hash = (Math.imul(hash, 31) + Math.round(points[index]!.y * 1000) + index) | 0;
-  }
-  return hash;
+  baseTexture: ReturnType<BeatorajaTextureCache['get']>;
+  /** By band, the worst first. */
+  sprites: Sprite[];
 }
 
 export interface GaugeGraphEntry {
   kind: 'gaugegraph';
   group: BeatorajaDestinationGroup;
   element: BeatorajaGaugeGraphElement;
-  /**
-   * Pixi `Graphics` painting the gauge polyline. Cleared and re-stroked when the host's resolver
-   * returns a different number of points (= a new sample landed); same rebuild-on-change pattern
-   * as `polyline-graph` and `bpmgraph`.
-   */
-  graphics: Graphics;
-  lastPointCount: number;
+  root: Container;
+  backdrop: Graphics;
+  /** The gauge's line, painted again while the graph opens. */
+  line: Graphics;
+  painted: { graph: BeatorajaGaugeGraph; width: number; height: number; limit: number } | undefined;
 }
 
 export interface SliderEntry {
@@ -92,61 +102,47 @@ export interface SliderEntry {
 type ResolveFloatProperty = (
   property: BeatorajaFloatPropertyRef,
   luaContext: BeatorajaLuaRuntimeContext,
-  kind: 'graph' | 'slider',
 ) => number | undefined;
 
 /**
- * Builds and updates the `graph[]` (bar fill and polyline), `slider[]` and `gaugegraph[]` entries of a
+ * Builds and updates the `graph[]` (bar fill and distribution), `slider[]` and `gaugegraph[]` entries of a
  * {@link BeatorajaPlaySkinView}.
  */
 export class BeatorajaGraphRenderer {
   private readonly container: Container;
   private readonly resolveGraphValue: (type: number) => number | undefined;
-  private readonly resolveGraphPolyline: (type: number) => ReadonlyArray<{ x: number; y: number }> | undefined;
+  private readonly resolveNumberValue: (id: number) => number | undefined;
+  private readonly resolveFolderDistribution: (kind: BeatorajaDistributionKind) => readonly number[] | undefined;
   private readonly resolveSliderValue: (type: number) => number | undefined;
-  private readonly resolveGaugeGraphPoints: () => ReadonlyArray<{ x: number; y: number }> | undefined;
+  private readonly resolveGaugeGraph: () => BeatorajaGaugeGraph | undefined;
   private readonly resolveFloatProperty: ResolveFloatProperty;
 
   constructor(container: Container, options: BeatorajaPlaySkinViewOptions, resolveFloatProperty: ResolveFloatProperty) {
     this.container = container;
     this.resolveGraphValue = options.resolveGraphValue ?? (() => undefined);
-    this.resolveGraphPolyline = options.resolveGraphPolyline ?? (() => undefined);
+    this.resolveNumberValue = options.resolveNumberValue ?? (() => undefined);
+    this.resolveFolderDistribution = options.resolveFolderDistribution ?? (() => undefined);
     this.resolveSliderValue = options.resolveSliderValue ?? (() => undefined);
-    this.resolveGaugeGraphPoints = options.resolveGaugeGraphPoints ?? (() => undefined);
+    this.resolveGaugeGraph = options.resolveGaugeGraph ?? (() => undefined);
     this.resolveFloatProperty = resolveFloatProperty;
   }
 
-  /**
-   * Build a graph entry. Polyline-style graphs (whose `type` the host's `resolveGraphPolyline`
-   * answers) get a `PolylineGraphEntry` with a Pixi `Graphics` for line strokes. Everything else
-   * falls through to the bar-fill `GraphEntry` path. The polyline check uses `resolveGraphPolyline`
-   * — if it returns `undefined` for the type at build time, the renderer assumes that type will
-   * never produce polyline data and goes straight to the bar entry.
-   */
+  /** Builds a graph entry: a folder's distribution for a negative `type`, a bar that fills for any other. */
   buildGraphEntry(
     group: BeatorajaDestinationGroup,
-    element: BeatorajaGraphElement,
+    declared: BeatorajaGraphElement,
     textures: BeatorajaTextureCache,
-  ): GraphEntry | PolylineGraphEntry | undefined {
-    if (this.resolveGraphPolyline(element.type) !== undefined) {
-      const graphics = new Graphics();
-      graphics.alpha = 0;
-      this.container.addChild(graphics);
-      return { kind: 'polyline-graph', group, element, graphics, lastPointCount: -1 };
-    }
-    const baseTexture = textures.get(element.src);
+  ): GraphEntry | DistributionGraphEntry | undefined {
+    const baseTexture = textures.get(declared.src);
+    const element = withNaturalSourceSize(declared, baseTexture);
+    if (element.distribution !== undefined) return this.buildDistributionGraphEntry(group, element, baseTexture);
     const baseIsBindable = baseTexture !== undefined && baseTexture !== Texture.EMPTY;
     // Pre-build the cell-0 cropped sub-texture for the same WebGPU-bind-group warm-up reasoning
     // used by `image` entries. The first render pass needs a fully-resolved texture; the per-frame
     // sampling re-crops along the angle axis.
     let initialTexture: Texture | undefined;
     if (baseIsBindable) {
-      const cropped = createCroppedBeatorajaTexture(baseTexture, {
-        x: element.x,
-        y: element.y,
-        w: element.w,
-        h: element.h,
-      });
+      const cropped = createCroppedBeatorajaTexture(baseTexture, imageFrameRect(element, 0));
       if (cropped !== undefined) initialTexture = cropped;
     }
     const sprite = new Sprite({ texture: initialTexture, alpha: 0 });
@@ -155,26 +151,38 @@ export class BeatorajaGraphRenderer {
     return { kind: 'graph', group, element, baseTexture, sprite, dynamicCropTexture: undefined };
   }
 
+  private buildDistributionGraphEntry(
+    group: BeatorajaDestinationGroup,
+    element: BeatorajaGraphElement,
+    baseTexture: GraphEntry['baseTexture'],
+  ): DistributionGraphEntry | undefined {
+    if (baseTexture === undefined || baseTexture === Texture.EMPTY) return undefined;
+    const bands = element.distribution === 'lamp' ? LAMP_BANDS : RANK_BANDS;
+    // The cells are dealt out over the bands, so fewer cells than bands draw nothing.
+    if (element.divx * element.divy < bands) return undefined;
+    const sprites = Array.from({ length: bands }, (_, band) => {
+      const texture = createCroppedBeatorajaTexture(baseTexture, imageFrameRect(element, band));
+      return this.container.addChild(new Sprite({ texture, alpha: 0 }));
+    });
+    applyTextureFilterMode(baseTexture, group.filter);
+    return { kind: 'distribution-graph', group, element, baseTexture, sprites };
+  }
+
   /**
-   * Build a slider entry — a `Sprite` with a fixed source-rect crop that translates within its
-   * destination box per frame. The base texture is captured once at build time; per-frame updates
-   * only adjust position (no re-cropping needed since the slider's crop is constant).
+   * Build a slider entry — a `Sprite` that translates within its destination box per frame. The base texture is captured
+   * once at build time; its cells step on the element's own timer and cycle.
    */
   buildSliderEntry(
     group: BeatorajaDestinationGroup,
-    element: BeatorajaSliderElement,
+    declared: BeatorajaSliderElement,
     textures: BeatorajaTextureCache,
   ): SliderEntry | undefined {
-    const baseTexture = textures.get(element.src);
+    const baseTexture = textures.get(declared.src);
+    const element = withNaturalSourceSize(declared, baseTexture);
     const baseIsBindable = baseTexture !== undefined && baseTexture !== Texture.EMPTY;
     let initialTexture: Texture | undefined;
     if (baseIsBindable) {
-      const cropped = createCroppedBeatorajaTexture(baseTexture, {
-        x: element.x,
-        y: element.y,
-        w: element.w,
-        h: element.h,
-      });
+      const cropped = createCroppedBeatorajaTexture(baseTexture, imageFrameRect(element, 0));
       if (cropped !== undefined) initialTexture = cropped;
     }
     const sprite = new Sprite({ texture: initialTexture, alpha: 0 });
@@ -183,37 +191,23 @@ export class BeatorajaGraphRenderer {
     return { kind: 'slider', group, element, baseTexture, sprite };
   }
 
-  /** Build a gaugegraph entry — same Graphics-node + rebuild-on-change pattern as bpmgraph. */
   buildGaugeGraphEntry(group: BeatorajaDestinationGroup, element: BeatorajaGaugeGraphElement): GaugeGraphEntry {
-    const graphics = new Graphics();
-    graphics.alpha = 0;
-    this.container.addChild(graphics);
-    return { kind: 'gaugegraph', group, element, graphics, lastPointCount: -1 };
+    const root = this.container.addChild(new Container());
+    root.alpha = 0;
+    const backdrop = root.addChild(new Graphics());
+    const line = root.addChild(new Graphics());
+    return { kind: 'gaugegraph', group, element, root, backdrop, line, painted: undefined };
   }
 
   /**
-   * Update a graph entry's sprite for the current frame. Renders the source crop into the
-   * destination box, then scales the painted region along `angle` by the resolver's 0..1 ratio.
-   *
-   * The crop semantics depend on the fill direction:
-   *   - `right` / `left`: scale source-rect width AND destination-rect width by `ratio`
-   *   - `up` / `down`: scale height by `ratio`
-   *
-   * For `left` and `up` the source rect is anchored to its right / bottom edge respectively, so
-   * the bar appears to "fill" inward from the opposite side. This matches LR2 / beatoraja's
-   * documented graph-direction semantics.
-   *
-   * Hidden when:
-   *   - The destination's standard `props` say so (op gate, timer not started, etc.)
-   *   - The graph's runtime resolver returns `undefined` (unknown / unsupported `type`)
-   *   - The base texture isn't bindable
-   *   - `ratio === 0` (the bar is empty — could also paint a 0-width sprite, but skipping the
-   *     bind-group setup avoids per-frame `Texture` allocations for hidden bars)
+   * Fills a bar as far as its rate says ({@link layoutGraphBar}). Hidden while the destination is, at a rate of 0, and
+   * for a `type` the screen has no value for.
    */
   updateGraphEntry(
     entry: GraphEntry,
     props: ReturnType<typeof destinationToSpriteProps>,
     luaContext: BeatorajaLuaRuntimeContext,
+    context: BeatorajaRenderContext,
   ): void {
     const sprite = entry.sprite;
     sprite.visible = props.visible;
@@ -223,10 +217,7 @@ export class BeatorajaGraphRenderer {
       sprite.visible = false;
       return;
     }
-    const rawRatio =
-      entry.element.valueProperty !== undefined
-        ? this.resolveFloatProperty(entry.element.valueProperty, luaContext, 'graph')
-        : this.resolveGraphValue(entry.element.type);
+    const rawRatio = this.resolveRate(entry.element, luaContext, 'graph');
     if (rawRatio === undefined) {
       sprite.visible = false;
       return;
@@ -237,163 +228,98 @@ export class BeatorajaGraphRenderer {
       return;
     }
     const el = entry.element;
-    // Mirror upstream `SkinGraph.java:99-106`. Two cases only:
-    //
-    //   if (direction == 1) {
-    //       // vertical: take the BOTTOM `ratio*h` portion of the source, paint into the
-    //       // BOTTOM `ratio*h` of the dst rect (libGDX Y-UP — bar grows UPWARD visually).
-    //       current.setRegion(currentImage, 0, h - ratio*h, w, ratio*h);
-    //       draw(sprite, current, region.x, region.y, region.width, region.height * ratio);
-    //   } else {
-    //       // horizontal: take the LEFT `ratio*w` portion, paint into the LEFT `ratio*w` of
-    //       // the dst rect — bar grows RIGHTWARD visually.
-    //       current.setRegion(currentImage, 0, 0, ratio*w, h);
-    //       draw(sprite, current, region.x, region.y, region.width * ratio, region.height);
-    //   }
-    //
-    // For 'vertical' in Pixi Y-DOWN: the libGDX bar's bottom edge stays at the dst rect's
-    // bottom. Pixi's bottom-y of the dst = `props.y + props.height`. The bar's height is
-    // `props.height * ratio` and its TOP-y = bottom-y - bar.height = `props.y + props.height
-    // * (1 - ratio)`. Source crop's BOTTOM is at `el.y + el.h` in skin coords; we crop the
-    // BOTTOM `el.h * ratio` portion → cropY = `el.y + el.h * (1 - ratio)`, cropH = `el.h * ratio`.
-    let cropX = el.x;
-    let cropY = el.y;
-    let cropW = el.w;
-    let cropH = el.h;
-    let destX = props.x;
-    let destY = props.y;
-    let destW = props.width;
-    let destH = props.height;
-    if (el.angle === 'vertical') {
-      cropY = el.y + el.h * (1 - ratio);
-      cropH = el.h * ratio;
-      destY = props.y + props.height * (1 - ratio);
-      destH = props.height * ratio;
-    } else {
-      // 'horizontal' — fill from left edge.
-      cropW = el.w * ratio;
-      destW = props.width * ratio;
-    }
-    entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, baseTexture, {
-      x: cropX,
-      y: cropY,
-      w: cropW,
-      h: cropH,
-    });
+    const cell = imageFrameRect(el, imageFrameAt(el, sourceAnimationElapsed(el, context)));
+    const { crop, rect } = layoutGraphBar(cell, props, el.angle, ratio);
+    entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, baseTexture, crop);
     const cropped = entry.dynamicCropTexture;
     if (cropped === undefined) {
       sprite.visible = false;
       return;
     }
     if (sprite.texture !== cropped) sprite.texture = cropped;
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = destX + center.x * destW;
-    sprite.y = destY + center.y * destH;
-    sprite.width = destW;
-    sprite.height = destH;
+    placeBeatorajaSprite(sprite, rect, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
+  }
+
+  /** The rate a bar or a slider follows: its `value`, the number its `type` names between two bounds, or its `type`. */
+  private resolveRate(
+    element: BeatorajaGraphElement | BeatorajaSliderElement,
+    luaContext: BeatorajaLuaRuntimeContext,
+    kind: 'graph' | 'slider',
+  ): number | undefined {
+    if (element.valueProperty !== undefined) return this.resolveFloatProperty(element.valueProperty, luaContext);
+    if (element.numberBounds !== undefined) {
+      return beatorajaNumberRate(this.resolveNumberValue(element.type), element.numberBounds);
+    }
+    return kind === 'graph' ? this.resolveGraphValue(element.type) : this.resolveSliderValue(element.type);
   }
 
   /**
-   * Update a polyline-graph entry. Plots the resolver's `(x, y)` points (each in `[0, 1]²`)
-   * across the destination's bounding box, with `y` inverted so a high score draws toward the
-   * top of the box (matches LR2 / beatoraja's "score climbs upward" convention).
-   *
-   * Skips the rebuild when the point count hasn't grown — polylines accumulate monotonically
-   * during a run, so most frames re-paint the same line; the cache check avoids the
-   * `clear() + moveTo() + lineTo()...` storm on every tick.
-   *
-   * Hidden when:
-   *   - The destination's `props` say so (op gate, timer not started, alpha 0)
-   *   - The resolver returned `undefined` (this graph isn't a polyline after all — should never
-   *     happen since `buildGraphEntry` already checked, but guard anyway)
-   *   - The polyline has fewer than 2 points (a single-point line is invisible)
+   * Lays a distribution graph's bands across its destination (`SkinDistributionGraph.draw`): the best lamp or rank from
+   * the left, each as wide as its share of the charts. Hidden off a folder bar and for a folder without charts.
    */
-  updatePolylineGraphEntry(entry: PolylineGraphEntry, props: ReturnType<typeof destinationToSpriteProps>): void {
-    const graphics = entry.graphics;
-    graphics.visible = props.visible;
-    if (!props.visible) return;
-    const points = this.resolveGraphPolyline(entry.element.type);
-    if (points === undefined || points.length < 2) {
-      graphics.visible = false;
-      return;
-    }
-    const signature = polylineSignature(points);
-    if (entry.lastPointCount !== signature) {
-      // Re-stroke the polyline. We use `props.tint` as the line color (beatoraja's reference
-      // theme paints score-history graphs with a tinted "line" texture; collapsing to a single
-      // color line is a simplification that loses texture detail but preserves the data shape).
-      graphics.clear();
-      const first = points[0]!;
-      graphics.moveTo(first.x * props.width, (1 - first.y) * props.height);
-      for (let i = 1; i < points.length; i += 1) {
-        const p = points[i]!;
-        graphics.lineTo(p.x * props.width, (1 - p.y) * props.height);
+  updateDistributionGraphEntry(
+    entry: DistributionGraphEntry,
+    props: ReturnType<typeof destinationToSpriteProps>,
+    context: BeatorajaRenderContext,
+  ): void {
+    const { element, sprites } = entry;
+    const counts = props.visible ? this.resolveFolderDistribution(element.distribution!) : undefined;
+    const total = counts?.reduce((sum, count) => sum + count, 0) ?? 0;
+    const steps = Math.floor((element.divx * element.divy) / sprites.length);
+    const step = imageFrameAt(
+      { cycle: element.cycle, divx: steps, divy: 1 },
+      total > 0 ? sourceAnimationElapsed(element, context) : 0,
+    );
+    let drawn = 0;
+    for (let band = sprites.length - 1; band >= 0; band -= 1) {
+      const sprite = sprites[band]!;
+      const count = counts?.[band] ?? 0;
+      const texture =
+        total > 0 && count > 0
+          ? createCroppedBeatorajaTexture(entry.baseTexture, imageFrameRect(element, step * sprites.length + band))
+          : undefined;
+      sprite.visible = texture !== undefined;
+      if (texture === undefined) {
+        drawn += count;
+        continue;
       }
-      // 2-pixel stroke is readable across most skin canvas sizes (640×480 LR2 → 1920×1080
-      // beatoraja result skins). Authors who need a different thickness can revisit when
-      // we expose a per-graph stroke-width knob.
-      graphics.stroke({ color: props.tint, width: 2, alpha: 1 });
-      entry.lastPointCount = signature;
+      sprite.texture = texture;
+      const width = (count * props.width) / total;
+      const start = (drawn * props.width) / total;
+      const x = props.x + (props.mirrorX ? props.width - start - width : start);
+      placeBeatorajaSprite(sprite, { x, y: props.y, width, height: props.height }, entry.group.center, props);
+      sprite.alpha = props.alpha;
+      drawn += count;
     }
-    graphics.x = props.x;
-    graphics.y = props.y;
-    graphics.alpha = props.alpha;
-    graphics.tint = props.tint;
-    graphics.angle = props.angle;
-    graphics.blendMode = props.blendMode;
   }
 
   /**
-   * Update a gaugegraph entry. Strokes the gauge polyline (`{x ∈ [0, 1], y ∈ [0, 1]}` points,
-   * y = `gauge / 100`) across the destination box; y is inverted so a high gauge paints toward
-   * the top of the box (matches beatoraja's reference "gauge climbs upward" convention).
-   *
-   * Hidden when:
-   *   - The destination's standard `props` say so (op gate, alpha 0)
-   *   - The resolver returned `undefined` or fewer than 2 points (no run history yet)
+   * Draws the gauge over the play (`SkinGaugeGraphObject`): the backdrop at once, the line from the left over the first
+   * {@link GAUGE_GRAPH_DELAY_MS} of the scene. Hidden without a gauge history.
    */
-  updateGaugeGraphEntry(entry: GaugeGraphEntry, props: ReturnType<typeof destinationToSpriteProps>): void {
-    const graphics = entry.graphics;
-    graphics.visible = props.visible;
-    if (!props.visible) return;
-    const points = this.resolveGaugeGraphPoints();
-    if (points === undefined || points.length < 2) {
-      graphics.visible = false;
-      return;
+  updateGaugeGraphEntry(entry: GaugeGraphEntry, props: BeatorajaSpriteProps, context: BeatorajaRenderContext): void {
+    const { root, element, painted } = entry;
+    const graph = props.visible ? this.resolveGaugeGraph() : undefined;
+    const width = Math.trunc(props.width);
+    const height = Math.trunc(props.height);
+    root.visible = graph !== undefined && width > 0 && height > 0;
+    if (graph === undefined || !root.visible) return;
+    const limit = Math.trunc(width * graphOpening(context.nowMs, GAUGE_GRAPH_DELAY_MS));
+    const isSameSize = painted?.graph === graph && painted.width === width && painted.height === height;
+    if (!isSameSize || painted.limit !== limit) {
+      const colors = resolveBeatorajaGaugeGraphColors(element, graph.mode);
+      if (!isSameSize) paintGraphRects(entry.backdrop, layoutGaugeGraphBackdrop(graph.border, colors, width, height));
+      paintGraphRects(entry.line, clipGraphRects(layoutGaugeGraphLine(graph, colors, width, height), limit));
+      entry.painted = { graph, width, height, limit };
     }
-    const signature = polylineSignature(points);
-    if (entry.lastPointCount !== signature) {
-      graphics.clear();
-      const first = points[0]!;
-      graphics.moveTo(first.x * props.width, (1 - first.y) * props.height);
-      for (let i = 1; i < points.length; i += 1) {
-        const p = points[i]!;
-        graphics.lineTo(p.x * props.width, (1 - p.y) * props.height);
-      }
-      // Reference theme tints gaugegraph per gauge type; we don't surface the player's gauge
-      // type to the resolver yet, so paint the line in the destination's tint and let authors
-      // pick the color via dst rgb. 2px stroke matches the polyline-graph and bpmgraph
-      // conventions.
-      graphics.stroke({ color: props.tint, width: 2, alpha: 1 });
-      entry.lastPointCount = signature;
-    }
-    graphics.x = props.x;
-    graphics.y = props.y;
-    graphics.alpha = props.alpha;
-    graphics.tint = props.tint;
-    graphics.angle = props.angle;
-    graphics.blendMode = props.blendMode;
+    placeGraph(root, { width, height }, entry.group.center, props);
   }
 
   /**
    * Update a slider entry. Translates the sprite within the destination box by
-   * `value * range` skin-pixels along its angle axis, leaving width / height at the source-rect
-   * crop's natural size (sliders don't scale — they translate).
+   * `value * range` skin-pixels along its angle axis, leaving width / height at the destination's
+   * size (sliders don't scale — they translate). A value from a Lua function is taken as it is, past 0 and 1 too.
    *
    * Hidden when the resolver returns `undefined` (the runtime doesn't have data for this slider's
    * `type`) or `props.visible` says so. Defaulting to `value = 0` (slider at home position) when
@@ -404,6 +330,7 @@ export class BeatorajaGraphRenderer {
     entry: SliderEntry,
     props: ReturnType<typeof destinationToSpriteProps>,
     luaContext: BeatorajaLuaRuntimeContext,
+    context: BeatorajaRenderContext,
   ): void {
     const sprite = entry.sprite;
     sprite.visible = props.visible;
@@ -412,16 +339,19 @@ export class BeatorajaGraphRenderer {
       sprite.visible = false;
       return;
     }
-    const rawValue =
-      entry.element.valueProperty !== undefined
-        ? this.resolveFloatProperty(entry.element.valueProperty, luaContext, 'slider')
-        : this.resolveSliderValue(entry.element.type);
-    if (rawValue === undefined) {
+    const rawValue = this.resolveRate(entry.element, luaContext, 'slider');
+    if (rawValue === undefined || !Number.isFinite(rawValue)) {
       sprite.visible = false;
       return;
     }
-    const value = clampUnit01(rawValue);
-    const offset = value * entry.element.range;
+    const { element } = entry;
+    if (element.cycle > 0 && element.divx * element.divy > 1) {
+      const cell = imageFrameRect(element, imageFrameAt(element, sourceAnimationElapsed(element, context)));
+      const texture = createCroppedBeatorajaTexture(entry.baseTexture, cell);
+      if (texture !== undefined) sprite.texture = texture;
+    }
+    const value = element.valueProperty !== undefined ? rawValue : clampUnit01(rawValue);
+    const offset = value * element.range;
     let dx = 0;
     let dy = 0;
     switch (entry.element.angle) {
@@ -438,16 +368,9 @@ export class BeatorajaGraphRenderer {
         dy = offset;
         break;
     }
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = props.x + dx + center.x * props.width;
-    sprite.y = props.y + dy + center.y * props.height;
-    sprite.width = props.width;
-    sprite.height = props.height;
+    const { width, height } = props;
+    placeBeatorajaSprite(sprite, { x: props.x + dx, y: props.y + dy, width, height }, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
   }
 }
 

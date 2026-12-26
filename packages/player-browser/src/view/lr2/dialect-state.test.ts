@@ -1,0 +1,137 @@
+import { parseChart } from '@be-music/chart-parser';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
+import { LR2_NUM, LR2_OP } from '@be-music/skin-lr2/ids';
+import { describe, expect, test } from 'vite-plus/test';
+import type { DecideFrame, ResultFrame, SelectFrame } from '../types.ts';
+import { FrameRate } from '../beatoraja/screen-clock.ts';
+import {
+  beatorajaButtonIntents,
+  readDecideIds,
+  ResultIds,
+  SelectIds,
+  withBeatorajaIds,
+  type BeatorajaIdReader,
+} from './dialect-state.ts';
+
+const json = parseChart('#TITLE a\n#BPM 150\n#LNMODE 2\n#00111:01010101', 'bms');
+const chart = { id: 'a', title: 'a', chartPath: 'a.bms', chart: json, bpm: 150, totalNotes: 4 } as LibraryChart;
+const clock = { nowMs: 1000, enteredAtMs: 0 } as DecideFrame['clock'];
+const options = { ...DEFAULT_PLAY_OPTIONS, longNoteMode: 'HCN', hiSpeed: 2.5, judgeTimingMs: 12 } as const;
+
+/** A beatoraja reader that knows the given numbers. */
+function reader(numbers: Record<number, number>, ops: number[] = []): BeatorajaIdReader {
+  return { ops, number: (id) => numbers[id], text: () => undefined, button: () => undefined };
+}
+
+describe('withBeatorajaIds', () => {
+  const state = {
+    ops: new Set<number>([LR2_OP.AUTOPLAY_ON]),
+    number: (num: number) => (num === LR2_NUM.BPM ? 150 : num === LR2_NUM.BEST_EXSCORE ? 5 : undefined),
+    text: () => undefined,
+    slider: () => undefined,
+    button: () => undefined,
+  };
+
+  test('beatoraja answers a number first and LR2 one beatoraja leaves open', () => {
+    const merged = withBeatorajaIds(state, reader({ [LR2_NUM.BEST_EXSCORE]: 9, 410: 7 }));
+    expect(merged.number(LR2_NUM.BPM)).toBe(150);
+    expect(merged.number(LR2_NUM.BEST_EXSCORE)).toBe(9);
+    expect(merged.number(410)).toBe(7);
+    expect(merged.number(411)).toBeUndefined();
+  });
+
+  test('beatoraja’s own ops hold, and an op LR2 has keeps LR2’s answer', () => {
+    const merged = withBeatorajaIds(state, reader({}, [LR2_OP.AUTOPLAY_OFF, 1242]));
+    expect([...merged.ops]).toEqual([LR2_OP.AUTOPLAY_ON, 1242]);
+  });
+});
+
+describe('beatoraja’s ids by screen', () => {
+  test('decide shows the chart’s long-note mode, or the player’s', () => {
+    const frame = { clock, chart, playChart: json, playOptions: options } as unknown as DecideFrame;
+    expect(readDecideIds(frame, new FrameRate()).button(308)).toBe(1);
+    const plain = { ...frame, playChart: parseChart('#00111:01', 'bms') };
+    expect(readDecideIds(plain, new FrameRate()).button(308)).toBe(2);
+  });
+
+  test('select graphs show the chart under the cursor and nothing on another bar', () => {
+    const entries = [{ kind: 'chart', chart }, { kind: 'folder' }] as unknown as SelectFrame['entries'];
+    const frame = {
+      clock,
+      entries,
+      cursor: 0,
+      playOptions: options,
+      browse: { searchText: '', path: [], list: { keysFilter: 'all', sort: 'off' } },
+      records: { chart: () => undefined, course: () => undefined },
+    } as unknown as SelectFrame;
+    const ids = new SelectIds({ name: 'skin' });
+    ids.read(frame);
+    const shown = ids.charts.resolveNoteDistribution?.();
+    expect(shown?.buckets.length).toBeGreaterThan(0);
+    // The same reading until the cursor moves, so the graph is painted once.
+    expect(ids.charts.resolveBPMGraphData?.()).toBe(shown);
+    ids.read({ ...frame, cursor: 1 });
+    expect(ids.charts.resolveNoteDistribution?.()).toBeUndefined();
+  });
+
+  test('result counts early and late judgments and names the lamps', () => {
+    const score = { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, exScore: 7, score: 7 };
+    const result = {
+      chart,
+      cleared: true,
+      lamp: 'HARD',
+      score,
+      maxCombo: 4,
+      earlyLate: { PERFECT: { early: 2, late: 1 }, GREAT: { early: 0, late: 1 } },
+      playSeconds: 1,
+    } as unknown as PlayResult;
+    const frame = {
+      clock,
+      result,
+      chartFacts: { record: { lamp: 'EASY', exScore: 5 } },
+      replaySlots: ['exists', 'none', 'none', 'none'],
+    } as unknown as ResultFrame;
+    const ids = new ResultIds({ name: 'skin' }).read(frame);
+    expect([410, 411, 412, 413].map((id) => ids.number(id))).toEqual([2, 1, 0, 1]);
+    // The lamp of the play (370) and of the record before it (371).
+    expect([ids.button(370), ids.button(371)]).toEqual([6, 4]);
+    expect([...ids.ops]).toEqual(expect.arrayContaining([197, 1196, 1199, 1202]));
+  });
+
+  test('select reads the focused chart’s record and the player’s LN MODE', () => {
+    const record = { lamp: 'HARD', exScore: 5, maxCombo: 4, missCount: 0, playCount: 3 };
+    const frame = {
+      clock,
+      entries: [{ kind: 'chart', chart }],
+      cursor: 0,
+      revision: 0,
+      playOptions: options,
+      browse: { path: [{ label: 'Folder' }], searchText: '', list: { keysFilter: 'ALL', sort: 'TITLE' } },
+      records: { chart: () => record, course: () => undefined },
+    } as unknown as SelectFrame;
+    const ids = new SelectIds({ name: 'skin' }).read(frame);
+    expect(ids.button(308)).toBe(2);
+    expect(ids.text(1000)).toBe('Folder');
+    expect(ids.number(350)).toBe(4);
+  });
+});
+
+describe('beatorajaButtonIntents', () => {
+  const frame = { entries: [{ kind: 'chart', chart }], cursor: 0, playOptions: options } as unknown as SelectFrame;
+
+  test('an option steps through beatoraja’s choices either way', () => {
+    // 42 is RANDOM: NORMAL, MIRROR, RANDOM, … in beatoraja's order.
+    expect(beatorajaButtonIntents(42, 1, frame)).toEqual([
+      { type: 'set-play-option', key: 'random1P', value: 'MIRROR' },
+    ]);
+    // 308 is LN MODE: LN, CN, HCN.
+    expect(beatorajaButtonIntents(308, -1, frame)).toEqual([
+      { type: 'set-play-option', key: 'longNoteMode', value: 'CN' },
+    ]);
+  });
+
+  test('a replay button asks for its slot, and a panel button is LR2’s', () => {
+    expect(beatorajaButtonIntents(316, 1, frame)).toEqual([{ type: 'replay', slot: 1 }]);
+    expect(beatorajaButtonIntents(1, 1, frame)).toBeUndefined();
+  });
+});

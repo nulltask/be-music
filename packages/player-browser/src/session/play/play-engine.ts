@@ -399,6 +399,7 @@ function publishJudge(
   );
   ctx.judgeSideState[side] = {
     judge,
+    ...(state.poor === 'empty' ? { emptyPoor: true } : {}),
     until,
     combo,
     ...(courseCombo !== undefined ? { courseCombo: courseCombo.combo } : {}),
@@ -1160,7 +1161,8 @@ function applyEngineJudgeCombo(ctx: PlayEngineContext, state: Readonly<PlayerJud
   if (state.judge === 'READY') return;
   const judgeKind = state.judge as JudgmentKind;
   const seconds = ctx.currentSeconds();
-  // Autoplay hits, mine BADs, and missed notes carry no `deltaMs`: the play state keeps no timing for them.
+  // Autoplay hits and mine BADs carry no `deltaMs`: the play state keeps no timing for them. A missed note is late by
+  // its window.
   // A two-player play's 2P judgment is the 2P player's; in a double play both sides are the one player's.
   const second = state.channel?.startsWith('2') === true ? ctx.secondPlayer : undefined;
   if (second !== undefined) {
