@@ -731,6 +731,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.pickBeatorajaGaugeNode(fixtures().gauge, 39, BENCH_GAUGE_STATE, 2);
     },
   });
+  define('skin-beatoraja.resolveBeatorajaGaugeParts', {
+    run: () => {
+      skinAPI.resolveBeatorajaGaugeParts(50, [{ max: 120, border: 85 }, BENCH_GAUGE_STATE]);
+    },
+  });
   define('skin-beatoraja.normalizeBeatorajaJudges', {
     run: () => {
       skinAPI.normalizeBeatorajaJudges(fixtures().play5.judge);
