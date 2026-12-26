@@ -119,6 +119,21 @@ test('a live seek back drops the branch the play took: its judge starts afresh',
   expect(sounds(audio)).toEqual([EARLY_SOUND, DEFAULT_SOUND]);
 });
 
+test("a live seek to the chart's start starts the sound of a block there", async () => {
+  const source = ['#PLAYER 1', '#BPM 240', '#WAV02 a.wav', '#WAV03 b.wav', '#CONDITIONAL 0', '#WHEN MISS<1'];
+  source.push('#00001:02', '#DEFAULT', '#00001:03', '#ENDCONDITIONAL', '#00211:02');
+  const { chart, conditionalChart } = resolvePlayChart(parseChart(source.join('\n'), 'bms'), {
+    conditionalBranches: true,
+  });
+  const { audio } = await observePlay({
+    driver: 'manual',
+    chart,
+    script: [seekTo(1500, 0)],
+    options: { conditionalChart },
+  });
+  expect(sounds(audio)).toEqual([WHEN_SOUND]);
+});
+
 test('AUTO play judges its way to the block again on a seek', async () => {
   for (const [atMs, seconds] of [
     [500, 3.5],

@@ -81,7 +81,10 @@ export interface JudgeCoreConfig {
    * it on, nothing is scored (see `isJudgingClosed`).
    */
   endOnFailure: boolean;
-  /** Practice starts here: earlier note heads (including their tails) are consumed without scoring. */
+  /**
+   * Practice starts here: earlier note heads (including their tails) are consumed without scoring, those of the branches
+   * the `#CONDITIONAL` blocks passed take included.
+   */
   practiceFromSeconds?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
   conditional?: ConditionalPlay;
