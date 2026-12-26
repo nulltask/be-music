@@ -20,6 +20,7 @@ import {
   buttonNoteBody,
   fillButtonNote,
   fillRoundBar,
+  fillTailMark,
   FREE_ZONE_LOOK,
   hellChargeZigzag,
   findWhiteLaneWidth,
@@ -29,7 +30,6 @@ import {
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
-  TAIL_MARK_COLOR,
   resolveSongInfoLayers,
 } from '@be-music/player-skin-sdk';
 import {
@@ -277,8 +277,7 @@ function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
     if (marks.backSpin || marks.release) {
       // How the tail is taken: a hollow chevron to spin back, a solid triangle to let go.
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = css(TAIL_MARK_COLOR);
-      fillPolygon(
+      fillTailMark(
         ctx,
         marks.backSpin
           ? backSpinChevron(note.x, note.w, note.top, noteHeight)

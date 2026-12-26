@@ -2,12 +2,14 @@ import { describe, expect, test } from 'vite-plus/test';
 import { BUTTON_NOTE_LOOKS } from './button-notes.ts';
 import {
   backSpinChevron,
+  fillTailMark,
   hellChargeZigzag,
   isBackSpinScratchLongNote,
   releaseTriangle,
   resolveHellChargeLook,
   resolveLongNoteMarks,
   TAIL_MARK_COLOR,
+  TAIL_MARK_RIM,
 } from './long-note-marks.ts';
 
 describe('long-note marks', () => {
@@ -158,6 +160,40 @@ describe('long-note marks', () => {
   test('the tail marks have a colour of their own, neither white nor any 9 KEY button', () => {
     const faces = Object.values(BUTTON_NOTE_LOOKS).map((look) => look.face);
     expect([0xffffff, ...faces]).not.toContain(TAIL_MARK_COLOR);
+  });
+
+  test('a tail mark is filled inside a dark rim with round corners, and the line style is put back', () => {
+    const calls: string[] = [];
+    const ctx = {
+      fillStyle: '' as unknown,
+      strokeStyle: '' as unknown,
+      lineWidth: 1,
+      lineJoin: 'miter',
+      beginPath: () => calls.push('beginPath'),
+      moveTo: (x: number, y: number) => calls.push(`moveTo ${x},${y}`),
+      lineTo: (x: number, y: number) => calls.push(`lineTo ${x},${y}`),
+      closePath: () => calls.push('closePath'),
+      stroke: () => calls.push(`stroke ${String(ctx.strokeStyle)} ${ctx.lineWidth} ${ctx.lineJoin}`),
+      fill: () => calls.push(`fill ${String(ctx.fillStyle)}`),
+    };
+    fillTailMark(ctx, [8, 0, 20, 10, 32, 0]);
+    expect(calls).toEqual([
+      'beginPath',
+      'moveTo 8,0',
+      'lineTo 20,10',
+      'lineTo 32,0',
+      'closePath',
+      'stroke #05010a 3 round',
+      'fill #7dff00',
+    ]);
+    // The canvas keeps its state between frames, so a leaked width would thicken the next frame's outlines.
+    expect(ctx).toMatchObject({ lineWidth: 1, lineJoin: 'miter' });
+  });
+
+  test('the rim fits in the gap between a mark and the tail cap', () => {
+    // Caps 8 px and 4 px tall standing on y = 200.
+    expect(releaseTriangle(0, 40, 200, 8)[3]! + TAIL_MARK_RIM.width / 2).toBeLessThanOrEqual(192);
+    expect(backSpinChevron(0, 40, 200, 4)[3]! + TAIL_MARK_RIM.width / 2).toBeLessThanOrEqual(196);
   });
 
   test('the release triangle is as large on every lane as on a black key when the white lane width is known', () => {
