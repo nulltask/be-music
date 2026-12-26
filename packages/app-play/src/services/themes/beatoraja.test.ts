@@ -310,6 +310,18 @@ describe('BeatorajaThemeService kits', () => {
     expect(loadKit.mock.calls[1]![0].reloadTextures).toBeUndefined();
   });
 
+  test('a Lua select entry goes on while its screen is up, until the player picks another', async () => {
+    const { service } = harness();
+    await drop(service, FULL());
+    const first = await service.loadBeatorajaSelectKit();
+    expect(await service.loadBeatorajaSelectKit(true)).toBe(first);
+    expect(loadKit).toHaveBeenCalledTimes(1);
+    // A new theme's is another entry, whatever is up.
+    await drop(service, FULL());
+    expect(await service.loadBeatorajaSelectKit(true)).not.toBe(first);
+    expect(loadKit).toHaveBeenCalledTimes(2);
+  });
+
   test('a JSON select entry is loaded once per theme and entry, and taken again on each return', async () => {
     const { service, options } = harness();
     const theme = (): BeatorajaThemeBundle => bundle([SELECT_JSON, DECIDE], { selectSkin: SELECT_JSON });
