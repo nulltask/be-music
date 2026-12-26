@@ -120,7 +120,11 @@ describe('resolveChart', () => {
     json.bms.defExRank = 120;
     json.bms.exRank['01'] = '50';
     const resolved = resolveChart(json);
-    expect(resolved.judgeRank).toEqual({ rank: 3, exRank: 120, changes: [{ seconds: 2, exRankValue: 50 }] });
+    expect(resolved.judgeRank).toEqual({
+      rank: 3,
+      exRank: 120,
+      changes: [{ seconds: 2, exRankValue: 50, event: json.events[0] }],
+    });
     expect(resolved.total).toEqual({ value: 300, unit: 'absolute' });
   });
 

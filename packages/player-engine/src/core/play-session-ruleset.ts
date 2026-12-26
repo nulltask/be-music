@@ -7,6 +7,7 @@ import {
   resolveGaugeEndOnFailure,
   resolveRuleset,
   rulesetChartFactsFromChart,
+  toRulesetRankTimeline,
   type RulesetConfig,
 } from '../ruleset/index.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
@@ -37,6 +38,8 @@ export interface SessionRulesetInput {
   readonly autoScratch: boolean;
   /** Dynamic `#EXRANKxx` changes, a chart fact recorded under every ruleset. */
   readonly judgeRankChanges: ResolvedChart['judgeRank']['changes'];
+  /** The `#CONDITIONAL` blocks whose branches the chart's `#EXRANKxx` changes follow: the 1P player's. */
+  readonly conditional: ConditionalPlay | undefined;
   readonly chartJudge: ChartJudgeOption;
 }
 
@@ -86,7 +89,8 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
         playbackChart.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel),
       )
     : undefined;
-  const ruleset = resolveRuleset(
+  const ruleset = resolvePlayRuleset(
+    input.conditional,
     rulesetChartFactsFromChart(resolvedJSON, factsChart, judgeRankChanges, options.stageRanks),
     options.judgeRuleset ?? 'lr2',
     {
@@ -111,6 +115,32 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
     options.course === undefined ? ruleset.gaugeSource : undefined,
   );
   return { ruleset, chartGauge, selectedGauge, twoPlayer, autoScratchChannels, endOnFailure };
+}
+
+/**
+ * {@link resolveRuleset}, with the windows on the `#EXRANKxx` changes of the `#CONDITIONAL` branches in play
+ * (`ConditionalPlay.judgeRankChanges`): worked out again each time a branch changes them.
+ */
+function resolvePlayRuleset(
+  conditional: ConditionalPlay | undefined,
+  ...[facts, rulesetId, options]: Parameters<typeof resolveRuleset>
+): RulesetConfig {
+  const ruleset = resolveRuleset(facts, rulesetId, options);
+  const changes = conditional?.judgeRankChanges;
+  if (changes === undefined) return ruleset;
+  let { windowsAt } = ruleset;
+  let revision: number | undefined;
+  return {
+    ...ruleset,
+    windowsAt: (timeUs) => {
+      if (revision !== conditional!.revision) {
+        revision = conditional!.revision;
+        const timeline = toRulesetRankTimeline(changes());
+        ({ windowsAt } = resolveRuleset({ ...facts, judgeRank: { ...facts.judgeRank, timeline } }, rulesetId, options));
+      }
+      return windowsAt(timeUs);
+    },
+  };
 }
 
 /** A PRACTICE play's own gauge, TOTAL and judge rank over the notes of its whole chart. */
@@ -159,6 +189,7 @@ export function createSessionScores(
           input.resolvedJSON,
           playbackChart,
           input.judgeRankChanges,
+          input.conditional,
           options,
           resolved.selectedGauge,
           resolved.chartGauge,
@@ -278,6 +309,7 @@ function createSecondPlayer(
   resolvedJSON: BeMusicJSON,
   playbackChart: PreparedPlaybackChartData,
   judgeRankChanges: ResolvedChart['judgeRank']['changes'],
+  conditional: ConditionalPlay | undefined,
   options: PlayerOptions,
   selectedGauge: PlayerOptions['gauge'],
   chartGauge: PlayerOptions['gauge'],
@@ -287,7 +319,8 @@ function createSecondPlayer(
 ): SecondPlayer {
   const gauge = chartGauge ?? options.gauge2P ?? selectedGauge;
   const side = selectPlaybackChartSide(playbackChart, 2);
-  const ruleset = resolveRuleset(
+  const ruleset = resolvePlayRuleset(
+    conditional,
     rulesetChartFactsFromChart(resolvedJSON, side, judgeRankChanges),
     options.judgeRuleset ?? 'lr2',
     {

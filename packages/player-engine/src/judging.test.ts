@@ -70,4 +70,15 @@ describe('judging helpers', () => {
 
     expect(findLaneSoundCandidate(notes, channels, 0.94, 0.05)).toBeUndefined();
   });
+
+  test('findLaneSoundCandidate passes over the notes that are not on the lane', () => {
+    const channels = new Set(['11']);
+    const notes = [
+      { channel: '11', seconds: 1.0, hidden: false },
+      { channel: '11', seconds: 1.2, hidden: true },
+    ];
+
+    expect(findLaneSoundCandidate(notes, channels, 1.3, 0.05)).toBe(notes[1]);
+    expect(findLaneSoundCandidate(notes, channels, 1.3, 0.05, (note) => !note.hidden)).toBe(notes[0]);
+  });
 });

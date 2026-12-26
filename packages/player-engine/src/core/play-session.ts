@@ -58,7 +58,7 @@ import type {
   PlayerSummary,
   PlayerUIRuntime,
 } from './engine-types.ts';
-import { createRealtimeAudioCursor, type RealtimeAudioCursor } from './play-audio-cursor.ts';
+import { createRealtimeAudioCursor, createVolumeChangeCursor, type RealtimeAudioCursor } from './play-audio-cursor.ts';
 import { createChainSoundQueue, type ChainSoundQueue } from './chain-audio.ts';
 import type { JudgeStrategy } from './play-strategy.ts';
 import {
@@ -234,6 +234,7 @@ export async function createPlaySession(
     replay,
     autoScratch,
     judgeRankChanges,
+    conditional: chart.conditional,
     chartJudge,
   };
   const sessionRuleset = resolveSessionRuleset(rulesetInput);
@@ -671,7 +672,8 @@ function createSessionRealtimeAudio(
     }
     audioSession?.triggerEvent?.(event);
   };
-  const volumeChanges = createRealtimeAudioCursor(queuesAudio ? input.volumeEvents : [], (change) => {
+  const { conditional } = input;
+  const volumeChanges = createVolumeChangeCursor(queuesAudio ? input.volumeEvents : [], conditional, (change) => {
     if (!uiEnabled) {
       writeRealtimeVolumeEventLog(writeOutput, change.seconds, change.event);
     }
@@ -682,15 +684,15 @@ function createSessionRealtimeAudio(
     (trigger) => {
       // A `#CONDITIONAL` branch sounds only where it is played: the play loop queues these sounds after the judge on such
       // a chart, so a block the tick reaches has taken its branch. In a two-player play they follow the 1P player's.
-      if (!firesBeforeTempoReversal(input.conditional?.reversal?.point, trigger.seconds, trigger.channel)) return;
-      if (!isConditionalSoundPlayed(input.conditional, trigger.event.conditional, trigger.seconds)) return;
+      if (!firesBeforeTempoReversal(conditional?.reversal?.point, trigger.seconds, trigger.channel)) return;
+      if (!isConditionalSoundPlayed(conditional, trigger.event.conditional, trigger.seconds)) return;
       if (!uiEnabled) {
         writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
       }
       queueAudioEvent(trigger.event, trigger.seconds);
     },
     undefined,
-    input.conditional,
+    conditional,
   );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
 }

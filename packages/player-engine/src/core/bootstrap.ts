@@ -1,6 +1,6 @@
 import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder } from './note-order.ts';
-import { addConditionalAlternatives } from './conditional-branches.ts';
+import { addConditionalAlternatives, type ConditionalChanges } from './conditional-branches.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -206,6 +206,8 @@ export interface PreparedPlaybackChartData {
   ) => void;
   conditionalTimeline?: BeMusicJSON;
   conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
+  /** The volume and `#EXRANKxx` changes of every `#CONDITIONAL` branch, when the chart has any. */
+  conditionalChanges?: ConditionalChanges;
 }
 
 export interface InitializedPlayerUIRuntime {
@@ -379,7 +381,8 @@ export function preparePlaybackChart(
   const converted = convertPlaybackChart(resolved, options, random);
   const { lr2ExtraMode, lr2Extra, battleSourceVariant, chartNotes, battleMode, battleAssist1P, battleAssist2P } =
     converted;
-  const { battle, scrollAddition, softLanding, scrollResult, conditionalTimeline, conditionalTimings } = converted;
+  const { battle, scrollAddition, softLanding, scrollResult } = converted;
+  const { conditionalTimeline, conditionalTimings, conditionalChanges } = converted;
   const placed = placePlaybackNotes(converted, options, random);
   const { notes, mania, longMode, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
   const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
@@ -467,6 +470,7 @@ export function preparePlaybackChart(
     resolvedChart: resolved,
     ...(conditionalTimeline ? { conditionalTimeline } : {}),
     ...(conditionalTimings ? { conditionalTimings } : {}),
+    ...(conditionalChanges ? { conditionalChanges } : {}),
     ...(scrollAddition
       ? {
           scrollSection: scrollAddition.section,
@@ -511,6 +515,7 @@ function convertPlaybackChart(
   // dormant until their block takes them (`conditional-play.ts`).
   let conditionalTimeline: BeMusicJSON | undefined;
   let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
+  let conditionalChanges: ConditionalChanges | undefined;
   if (options.conditionalChart !== undefined) {
     const alternatives = addConditionalAlternatives(
       resolved,
@@ -528,6 +533,7 @@ function convertPlaybackChart(
     resolved = alternatives.chart;
     conditionalTimeline = alternatives.carry;
     conditionalTimings = alternatives.timings;
+    conditionalChanges = alternatives.changes;
   }
   const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
   const lr2Extra = lr2ExtraMode
@@ -586,6 +592,7 @@ function convertPlaybackChart(
     scrollResult,
     conditionalTimeline,
     conditionalTimings,
+    conditionalChanges,
   };
 }
 

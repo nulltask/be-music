@@ -787,7 +787,6 @@ describe('practice start', () => {
       startSeconds: [3],
       lamp: 0,
       auto: false,
-      noteCount: 3,
       selections: [undefined],
     });
 

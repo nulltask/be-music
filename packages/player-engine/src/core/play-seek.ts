@@ -143,7 +143,6 @@ export function applySeek(
   audioSession?.seek?.(target);
   // Up to `from` the sounds still ringing start partway; those from it on fire as the next tick reaches them.
   const soundsFrom = from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
-  session.volumeChanges.seek(soundsFrom);
   const resumeBackground = (): void =>
     session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
       if (
@@ -153,7 +152,10 @@ export function applySeek(
         audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
     });
   // On a chart with `#CONDITIONAL` blocks they wait for the rebuilt judge to take the blocks' branches.
-  if (!session.conditional) resumeBackground();
+  if (!session.conditional) {
+    session.volumeChanges.seek(soundsFrom);
+    resumeBackground();
+  }
   // Chain notes queued before the seek are dropped. A replay's rebuild queues its presses' chain notes again, starting
   // the ones already due partway; a live play has no presses before the seek to sound.
   session.chainSounds.clear();
@@ -165,6 +167,9 @@ export function applySeek(
   for (const conditional of [session.conditional, session.secondPlayer?.conditional]) {
     if (conditional !== undefined) resetConditionalPlay(conditional, session.playbackChart);
   }
+  // The volume changes up to the first block. Those behind one apply as the rebuild takes its branch, before the rebuild
+  // starts the notes' sounds still ringing.
+  if (session.conditional) session.volumeChanges.seek(soundsFrom);
   const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
   if (session.conditional) resumeBackground();
   session.bmsonBGA?.reset(rebuilt.bmsonBGAInputs);
@@ -224,7 +229,7 @@ export function resolvePracticeStart(session: PlaySession, from: 'play' | 'loop'
   conditional.isClosed = undefined;
   resetConditionalPlay(conditional, playbackChart);
   const { combo, maxCombo } = score.scoreTracker;
-  const values = conditionalPlayValues(conditional, summary, combo, maxCombo);
+  const values = conditionalPlayValues(conditional, session.ruleset.noteCount, summary, combo, maxCombo);
   for (let cursor = 0; ;) {
     const blockSeconds = nextConditionalSeconds(conditional, cursor);
     const startSeconds = conditional.practiceStart[from];
