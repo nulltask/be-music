@@ -26,6 +26,7 @@ import {
   ZERO_BEATORAJA_OFFSET,
   type BeatorajaDestinationGroup,
   type BeatorajaDestinationKeyframe,
+  type BeatorajaLuaInput,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
@@ -136,6 +137,8 @@ export interface BeatorajaRenderContext {
    * the live cursor coords every frame.
    */
   mousePosition?: { x: number; y: number };
+  /** The keyboard and the pointer in this frame, for the skin's Lua; without it they read untouched. */
+  input?: BeatorajaLuaInput;
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   TIMER_READY,
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
+  type BeatorajaLuaInput,
   type BeatorajaSkin,
   type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
@@ -41,6 +42,7 @@ import {
   type BeatorajaChartImages,
 } from '../../skin/beatoraja/chart-images.ts';
 import type { SceneClock } from '../types.ts';
+import { BeatorajaSkinInput } from './skin-input.ts';
 import type { LoadScreenPhase } from '../../chart/load-screen-images.ts';
 
 export interface BeatorajaStageFitState {
@@ -199,6 +201,7 @@ export class BeatorajaSkinStage {
   /** Hears every pointer move over the screen and is never hit itself: it has nothing to draw and no hit area. */
   private readonly pointerListener = new Container({ label: 'pointer-listener', eventMode: 'static' });
   private pointerPosition = { x: -1, y: -1 };
+  private readonly skinInput = new BeatorajaSkinInput();
   private fit: BeatorajaStageFitState = { width: 0, height: 0 };
   private disposed = false;
 
@@ -208,6 +211,7 @@ export class BeatorajaSkinStage {
     this.pointerListener.on('globalpointermove', (event) => {
       const { x, y } = view.container.toLocal(event.global);
       this.pointerPosition = { x, y };
+      this.skinInput.movePointer(event.global, { x, y: view.height - y });
     });
     this.root.addChild(this.pointerListener, this.backdrop, view.container);
   }
@@ -220,8 +224,15 @@ export class BeatorajaSkinStage {
     return this.pointerPosition;
   }
 
-  /** Fits the skin's canvas to `host`'s screen, when the screen's size changed since the last fit. */
+  /** The keyboard and the pointer in the frame being drawn, for the skin's Lua. */
+  public get input(): BeatorajaLuaInput {
+    return this.skinInput;
+  }
+
+  /** Starts a frame: fits the skin's canvas to `host`'s screen, when its size changed, and takes the frame's input. */
   public fitTo(host: PixiSceneHost): void {
+    if (typeof window !== 'undefined') this.skinInput.listen(window, host.app.canvas);
+    this.skinInput.nextFrame();
     const fitted = fitBeatorajaViewToStage(host, this.view, this.backdrop, this.fit, this.overallOffset);
     if (fitted !== undefined) this.fit = fitted;
   }
@@ -234,6 +245,7 @@ export class BeatorajaSkinStage {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.skinInput.dispose();
     this.root.parent?.removeChild(this.root);
     this.view.dispose();
     if (!this.pointerListener.destroyed) this.pointerListener.destroy();

@@ -112,6 +112,7 @@ import {
 import type { BeatorajaSkinAudio } from '../../skin/beatoraja/audio.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
+import { laneInputs } from './play/lane-inputs.ts';
 import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
 
@@ -1180,6 +1181,18 @@ export class BeatorajaPlayBridge {
   /** Whether START and SELECT are held, for a skin's Lua. */
   public resolveHeldButtons(): { readonly start: boolean; readonly select: boolean } {
     return this.heldButtons ?? { start: false, select: false };
+  }
+
+  /**
+   * Whether a lane whose keys include input `index` is held, for a skin's Lua. The play knows no direction of a
+   * scratch, so both of its inputs read held.
+   */
+  public isInputHeld(index: number): boolean {
+    for (const channel of this.pressedChannels) {
+      const { side, lane } = this.placementOf(channel);
+      if (lane !== undefined && laneInputs(this.chartPlayVariant, side, lane).includes(index)) return true;
+    }
+    return false;
   }
 
   /**

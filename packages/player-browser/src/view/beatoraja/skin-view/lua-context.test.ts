@@ -160,4 +160,13 @@ describe('what `main_state` reads of the screen', () => {
     // Without a window, the skin's own canvas.
     expect(contextOf().lua.screenSize?.()).toEqual({ width: 1920, height: 1080 });
   });
+
+  test("reads the frame's keyboard and pointer, and the inputs the play holds", () => {
+    const { lua } = contextOf({ resolveInputHeld: (index) => index === 7 });
+    expect([lua.inputPressed?.(7), lua.inputPressed?.(0)]).toEqual([true, false]);
+    expect(lua.input?.()).toBeUndefined();
+    const { context, frame } = setup();
+    const input = { keys: new Set([19]) } as unknown as NonNullable<BeatorajaRenderContext['input']>;
+    expect(context.buildLuaRuntimeContext({ ...frame, input }).input?.()).toBe(input);
+  });
 });

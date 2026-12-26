@@ -180,6 +180,8 @@ describe('BeatorajaSkinStage', () => {
     boundary.mapEvent(move);
     // Drawn at twice its size, 100 down the screen.
     expect(stage.pointer).toEqual({ x: 100, y: 100 });
+    // Lua counts from the bottom of the canvas, and has the place on the screen too.
+    expect(stage.input).toMatchObject({ mouseX: 100, mouseY: 400, screenX: 200, screenY: 300 });
     // The listener takes no click of its own.
     expect(boundary.hitTest(200, 300)).toBeFalsy();
   });

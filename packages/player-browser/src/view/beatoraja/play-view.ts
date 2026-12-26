@@ -519,6 +519,7 @@ export class BeatorajaPlayView implements PlayView {
         resolveFloatValue: (id) => bridge.resolveFloatValue(id),
         resolveBestRecord: () => bridge.resolveBestRecord(),
         resolveHeldButtons: () => bridge.resolveHeldButtons(),
+        resolveInputHeld: (index) => bridge.isInputHeld(index),
         screenSize: () =>
           this.host !== undefined
             ? { width: this.host.app.screen.width, height: this.host.app.screen.height }

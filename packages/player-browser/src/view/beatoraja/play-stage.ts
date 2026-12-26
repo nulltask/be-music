@@ -310,6 +310,7 @@ export class BeatorajaPlayStage {
     this.noteLayer.setLift(cover?.lift ?? 0);
     this.overflow?.update(view.width, authored, cover);
     context.mousePosition = this.stage.pointer;
+    context.input = this.stage.input;
     view.update(context);
     this.guideLayer.visible =
       clock !== undefined &&
