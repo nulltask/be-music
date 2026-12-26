@@ -335,10 +335,10 @@ describe('a JSON skin with includes', () => {
 
   it("takes the header's lists, conditional entries and the player's file from them", () => {
     const header = loadBeatorajaSkin({ entryPath: 'skin/play.json', files });
-    expect(header.ok && [header.header.property?.[0]?.name, header.needsFilePicks]).toEqual(['Side', true]);
+    expect(header.ok && [header.header.property?.[0]?.name, header.needsOptions]).toEqual(['Side', true]);
     const skinConfig = { option: { Side: 921 }, file: { Frame: 'skin/frame/b.json' } };
     const load = loadBeatorajaSkin({ entryPath: 'skin/play.json', files, skinConfig });
     expect(load.ok && load.skin?.image).toEqual([{ id: 'right' }, { id: 'both' }, { id: 'frame-b' }]);
-    expect(load.ok && load.needsFilePicks).toBeUndefined();
+    expect(load.ok && load.needsOptions).toBeUndefined();
   });
 });
