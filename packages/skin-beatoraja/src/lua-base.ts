@@ -1,6 +1,6 @@
 // The parts of LuaJ's standard library that Lua 5.3 has otherwise or no longer has: the order `next` and `pairs` go
-// through a table in, the functions 5.3 took out of `math`, `bit32`, and what `collectgarbage` answers. LuaJ's numbers
-// are in the VM itself (`scripts/patch-fengari.ts`).
+// through a table in, `table.sort`, the functions 5.3 took out of `math`, `bit32`, and what `collectgarbage` answers.
+// LuaJ's numbers are in the VM itself (`scripts/patch-fengari.ts`).
 
 import fengariWeb from 'fengari-web';
 import type { LuaCFunction, lua_State } from 'fengari-web';
@@ -8,10 +8,14 @@ import { pushLuaNumber } from './lua-values.ts';
 
 const { lauxlib, lua, to_luastring } = fengariWeb;
 const {
+  LUA_OPLT,
+  LUA_TFUNCTION,
   LUA_TNIL,
   LUA_TNUMBER,
   LUA_TSTRING,
   LUA_TTABLE,
+  lua_call,
+  lua_compare,
   lua_createtable,
   lua_getglobal,
   lua_gettop,
@@ -25,11 +29,15 @@ const {
   lua_pushnil,
   lua_pushvalue,
   lua_rawgeti,
+  lua_rawlen,
+  lua_rawseti,
   lua_setfield,
   lua_setglobal,
   lua_settop,
+  lua_toboolean,
   lua_tointeger,
   lua_tojsstring,
+  lua_topointer,
   lua_type,
 } = lua;
 const { luaL_checkinteger, luaL_checknumber, luaL_error, luaL_optinteger } = lauxlib;
@@ -43,6 +51,10 @@ export function setupLuaBase(L: lua_State): void {
 
   lua_getglobal(L, to_luastring('math'));
   setFunctions(L, MATH_FUNCTIONS);
+  lua_pop(L, 1);
+
+  lua_getglobal(L, to_luastring('table'));
+  setFunctions(L, { sort });
   lua_pop(L, 1);
 
   // 5.3 added this one.
@@ -96,9 +108,11 @@ const next: LuaCFunction = (L) => {
   checkTable(L, 'next');
   lua_settop(L, 2);
   if (lua_type(L, 2) === LUA_TNIL || isArrayIndex(L, 2)) {
-    const index = lua_type(L, 2) === LUA_TNIL ? 1 : lua_tointeger(L, 2) + 1;
+    const starts = lua_type(L, 2) === LUA_TNIL;
+    if (starts) arrayTraversals.delete(lua_topointer(L, 1)!);
+    const index = starts ? 1 : lua_tointeger(L, 2) + 1;
     if (pushArrayEntry(L, index)) return 2;
-    const later = nextArrayIndex(L, index);
+    const later = nextIndexPastGap(L, index);
     if (later !== undefined) {
       pushArrayEntry(L, later);
       return 2;
@@ -141,19 +155,111 @@ function pushArrayEntry(L: lua_State, index: number): boolean {
   return true;
 }
 
-/** The first index of the table at 1 past a gap at `gap`. */
-function nextArrayIndex(L: lua_State, gap: number): number | undefined {
-  let first: number | undefined;
-  lua_pushnil(L);
-  while (lua_next(L, 1) !== 0) {
-    if (isArrayIndex(L, -2)) {
-      const index = lua_tointeger(L, -2);
-      if (index > gap && (first === undefined || index < first)) first = index;
+/** The indexes of a table with gaps, in order, and the place of the one its traversal is at. */
+interface ArrayTraversal {
+  readonly indexes: readonly number[];
+  at: number;
+}
+
+/**
+ * The traversals under way of tables with gaps, by the table: each gap would otherwise look through the whole table for
+ * the index after it.
+ */
+const arrayTraversals = new WeakMap<object, ArrayTraversal>();
+
+/** The first index of the table at 1 past a gap at `gap`, whose predecessor the traversal is at. */
+function nextIndexPastGap(L: lua_State, gap: number): number | undefined {
+  const table = lua_topointer(L, 1)!;
+  let traversal = arrayTraversals.get(table);
+  if (traversal !== undefined) skipTo(traversal, gap);
+  // One that is not at the entry before the gap belongs to another loop over the table.
+  if (traversal === undefined || traversal.indexes[traversal.at] !== gap - 1) {
+    traversal = { indexes: arrayIndexes(L), at: -1 };
+    skipTo(traversal, gap);
+    arrayTraversals.set(table, traversal);
+  }
+  for (let at = traversal.at + 1; at < traversal.indexes.length; at += 1) {
+    const index = traversal.indexes[at]!;
+    // The loop may have cleared an entry it had not come to.
+    if (lua_rawgeti(L, 1, index) !== LUA_TNIL) {
+      lua_pop(L, 1);
+      traversal.at = at;
+      return index;
     }
     lua_pop(L, 1);
   }
-  return first;
+  arrayTraversals.delete(table);
+  return undefined;
 }
+
+/** Moves a traversal over the entries before `gap`, which the loop took without asking for them. */
+function skipTo(traversal: ArrayTraversal, gap: number): void {
+  while ((traversal.indexes[traversal.at + 1] ?? gap) < gap) traversal.at += 1;
+}
+
+/** Every index of the table at 1, in order. */
+function arrayIndexes(L: lua_State): number[] {
+  const indexes: number[] = [];
+  lua_pushnil(L);
+  while (lua_next(L, 1) !== 0) {
+    if (isArrayIndex(L, -2)) indexes.push(lua_tointeger(L, -2));
+    lua_pop(L, 1);
+  }
+  return indexes.sort((left, right) => left - right);
+}
+
+/**
+ * `table.sort` by the heap sort of LuaJ (`LuaTable.heapSort`). The quicksort of 5.3 raises "invalid order function" for
+ * a function that holds an entry before its equal (`a <= b`), and leaves entries that tie in another order.
+ */
+const sort: LuaCFunction = (L) => {
+  checkTable(L, 'sort');
+  const byFunction = lua_type(L, 2) === LUA_TFUNCTION;
+  if (!byFunction && lua_type(L, 2) > LUA_TNIL) {
+    return luaL_error(L, to_luastring("bad argument #2 to 'sort' (function expected)"));
+  }
+  lua_settop(L, 2);
+
+  /** Whether the entry at `left` goes before the one at `right`. */
+  const before = (left: number, right: number): boolean => {
+    if (byFunction) lua_pushvalue(L, 2);
+    const holds = lua_rawgeti(L, 1, left) !== LUA_TNIL && lua_rawgeti(L, 1, right) !== LUA_TNIL;
+    let result = false;
+    if (holds && byFunction) {
+      lua_call(L, 2, 1);
+      result = Boolean(lua_toboolean(L, -1));
+    } else if (holds) {
+      result = Boolean(lua_compare(L, -2, -1, LUA_OPLT));
+    }
+    lua_settop(L, 2);
+    return result;
+  };
+  const swap = (left: number, right: number): void => {
+    lua_rawgeti(L, 1, left);
+    lua_rawgeti(L, 1, right);
+    lua_rawseti(L, 1, left);
+    lua_rawseti(L, 1, right);
+  };
+  /** Sinks the entry at `start` below the larger ones under it, in the heap that ends at `end`. */
+  const siftDown = (start: number, end: number): void => {
+    let root = start;
+    while (root * 2 <= end) {
+      let child = root * 2;
+      if (child < end && before(child, child + 1)) child += 1;
+      if (!before(root, child)) return;
+      swap(root, child);
+      root = child;
+    }
+  };
+
+  const count = lua_rawlen(L, 1);
+  for (let start = Math.floor(count / 2); start >= 1; start -= 1) siftDown(start, count);
+  for (let end = count; end > 1; end -= 1) {
+    swap(end, 1);
+    siftDown(1, end - 1);
+  }
+  return 0;
+};
 
 const unary =
   (compute: (x: number) => number): LuaCFunction =>

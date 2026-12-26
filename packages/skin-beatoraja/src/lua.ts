@@ -61,6 +61,7 @@ const {
   lua_getglobal,
   lua_gettop,
   lua_isinteger,
+  lua_isnumber,
   lua_next,
   lua_pcall,
   lua_pop,
@@ -80,7 +81,7 @@ const {
   lua_tonumber,
   lua_type,
 } = lua;
-const { luaL_dostring, luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, luaL_unref } = lauxlib;
+const { luaL_checknumber, luaL_dostring, luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, luaL_unref } = lauxlib;
 const { luaL_openlibs } = lualib;
 
 export { BEATORAJA_LUA_NUMBER_UNSET, BEATORAJA_LUA_TIMER_OFF_VALUE } from './lua-values.ts';
@@ -657,12 +658,13 @@ function setupDofile(L: lua_State, resolver: ((path: string) => Uint8Array | und
  */
 function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   // ── `os` ────────────────────────────────────────────────────────────────────────
-  // Tiny shim covering `os.time()` and `os.date()` which themes use for log file naming
-  // and "today's banner" effects. `os.execute` and `os.getenv` return nil: there is no
-  // process or environment to reach.
+  // The clock and the calendar, which themes use for log file naming and "today's banner"
+  // effects. `os.execute` and `os.getenv` return nil: there is no process or environment to
+  // reach.
   lua_createtable(L, 0, 4);
   const osTimeFn: LuaCFunction = (state) => {
-    lua_pushnumber(state, Math.floor(Date.now() / 1000));
+    // LuaJ keeps the milliseconds of the time now.
+    lua_pushnumber(state, (lua_type(state, 1) <= LUA_TNIL ? Date.now() : readLuaDate(state)) / 1000);
     return 1;
   };
   const osDateFn: LuaCFunction = (state) => {
@@ -693,6 +695,10 @@ function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   });
   pushClosureField(L, 'time', osTimeFn);
   pushClosureField(L, 'date', osDateFn);
+  pushClosureField(L, 'difftime', (state) => {
+    lua_pushnumber(state, luaL_checknumber(state, 1) - luaL_checknumber(state, 2));
+    return 1;
+  });
   pushClosureField(L, 'execute', noOpReturnNil);
   // `os.remove` / `os.rename` act on the same in-memory files as `io`.
   pushLuaVirtualFileOps(L, owner.files);
@@ -712,6 +718,23 @@ function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   // it in `package.loaded`).
   pushLuajavaStub(L, owner);
   lua_setglobal(L, to_luastring('luajava'));
+}
+
+/** The local time in ms of the table `os.time` is given: noon without an `hour`, and `month = 14` runs into the next year. */
+function readLuaDate(L: lua_State): number {
+  if (lua_type(L, 1) !== LUA_TTABLE) luaL_error(L, to_luastring("bad argument #1 to 'time' (table expected)"));
+  const field = (key: string, missing?: number): number => {
+    const type = lua_getfield(L, 1, to_luastring(key));
+    if (!lua_isnumber(L, -1) && (type !== LUA_TNIL || missing === undefined)) {
+      luaL_error(L, to_luastring(`field '${key}' missing in date table`));
+    }
+    const value = type === LUA_TNIL ? missing! : Math.trunc(lua_tonumber(L, -1));
+    lua_pop(L, 1);
+    return value;
+  };
+  const date = new Date(0);
+  date.setFullYear(field('year'), field('month') - 1, field('day'));
+  return date.setHours(field('hour', 12), field('min', 0), field('sec', 0), 0);
 }
 
 /** The field a stand-in class keeps its name in. */

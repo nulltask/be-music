@@ -36,6 +36,20 @@ describe('the numbers of LuaJ', () => {
     expect(run('local n = -2147483647 - 1 return { v = -n .. "" }')).toBe('2147483648');
   });
 
+  it('reads a numeral past 32 bits as it stands', () => {
+    expect(value('0xFFFFFFFF')).toBe(0xffffffff);
+    expect(value('0xFFFFFFFFFF')).toBe(0xffffffffff);
+    expect(value('-0xFFFFFFFF')).toBe(-0xffffffff);
+    expect(value('tonumber("0xFFFFFFFF")')).toBe(0xffffffff);
+    expect(value('tonumber("FFFFFFFF", 16)')).toBe(0xffffffff);
+    expect(value('"0xFFFFFFFF" + 0')).toBe(0xffffffff);
+    expect(value('-2147483648 .. ""')).toBe('-2147483648');
+    expect(value('tonumber("2147483648") .. ""')).toBe('2147483648');
+    // A colour's channels, as skins split it.
+    expect(value('math.floor(0xFF8040C0 / 0x1000000)')).toBe(0xff);
+    expect(run('local t = { [0x10] = "a" } return { v = t[16] }')).toBe('a');
+  });
+
   it('prints a fraction as a Java float', () => {
     expect(value('tostring(1 / 3)')).toBe('0.33333334');
     expect(value('tostring(0.1 + 0.2)')).toBe('0.3');
@@ -71,6 +85,19 @@ describe('the numbers of LuaJ', () => {
     expect(loop('1.5, 3')).toBe('1.5 2.5');
   });
 
+  it('ends a `for` at the bounds of 32 bits', () => {
+    const loop = (range: string): unknown =>
+      run(`local seen = {}
+        for i = ${range} do seen[#seen + 1] = i if #seen > 8 then break end end
+        return { v = table.concat(seen, " ") }`);
+    expect(loop('2147483645, 2147483647')).toBe('2147483645 2147483646 2147483647');
+    expect(loop('2147483646, 2147483649')).toBe('2147483646 2147483647 2147483648 2147483649');
+    expect(loop('-2147483647, -2147483648, -1')).toBe('-2147483647 -2147483648');
+    expect(loop('-2147483648, -2147483646')).toBe('-2147483648 -2147483647 -2147483646');
+    expect(loop('1, 3000000000, 1000000000')).toBe('1 1000000001 2000000001');
+    expect(run('for i = 1, math.huge do if i == 3 then return { v = i } end end')).toBe(3);
+  });
+
   it('keys a table alike by a whole number', () => {
     expect(run('local t = { "a", "b" } return { v = t[4 / 2] }')).toBe('b');
     expect(run('local t = {} t[4 / 2] = "b" t[1] = "a" return { v = #t }')).toBe(2);
@@ -95,6 +122,31 @@ describe('pairs and next', () => {
     expect(keys('{ nil, "b", nil, "d" }')).toBe('2 4');
   });
 
+  it('goes through a large table with a gap at every entry', () => {
+    // Looking for the entry after each gap took the square of this many steps, minutes rather than a blink.
+    const body = `local t, sum, last, ordered = {}, 0, 0, true
+      for i = 60000, 1, -1 do t[i * 3] = i t[i * 3 + 1] = i t["k" .. i] = i end
+      for k, v in pairs(t) do
+        if type(k) == "number" then ordered = ordered and k > last last = k end
+        sum = sum + v
+      end
+      return { v = tostring(ordered) .. " " .. sum }`;
+    expect(run(body)).toBe(`true ${3 * ((60000 * 60001) / 2)}`);
+  });
+
+  it('keeps two loops over one table with gaps apart', () => {
+    const seen = `local t, seen = { [2] = 1, [4] = 1, [5] = 1, [9] = 1 }, {}
+      for a in pairs(t) do for b in pairs(t) do seen[#seen + 1] = a .. b end end`;
+    expect(run(`${seen} return { v = table.concat(seen, " ") }`)).toBe(
+      '22 24 25 29 42 44 45 49 52 54 55 59 92 94 95 99',
+    );
+    const changed = `local t, seen = { [2] = 1, [9] = 1 }, {}
+      for k in pairs(t) do break end
+      t[1] = 1 t[5] = 1
+      for k in pairs(t) do seen[#seen + 1] = k end`;
+    expect(run(`${changed} return { v = table.concat(seen, " ") }`)).toBe('1 2 5 9');
+  });
+
   it('lets a loop clear and change the entries it goes through', () => {
     const body = (table: string): string => `local t, seen = ${table}, {}
       for k in pairs(t) do seen[#seen + 1] = tostring(k) t[k] = nil end
@@ -117,6 +169,38 @@ describe('pairs and next', () => {
   it('wants a table', () => {
     expect(() => value('pairs(nil)')).toThrow(/bad argument #1 to 'pairs'/);
     expect(() => value('next("text")')).toThrow(/bad argument #1 to 'next'/);
+  });
+});
+
+describe('table.sort', () => {
+  const sorted = (table: string, before = ''): unknown =>
+    run(`local t = ${table} table.sort(t${before && `, ${before}`}) return { v = table.concat(t, " ") }`);
+
+  it('sorts numbers and strings, and by a function', () => {
+    expect(sorted('{ 5, 3, 10, 1, 4 }')).toBe('1 3 4 5 10');
+    expect(sorted('{ "b", "a", "c" }')).toBe('a b c');
+    expect(sorted('{ 5, 3, 10, 1, 4 }', 'function(a, b) return a > b end')).toBe('10 5 4 3 1');
+    expect(sorted('{}')).toBe('');
+    expect(sorted('{ 1 }')).toBe('1');
+  });
+
+  it('takes a function that holds an entry before its equal', () => {
+    expect(sorted('{ 5, 3, 3, 1, 4, 3, 2 }', 'function(a, b) return a <= b end')).toBe('1 2 3 3 3 4 5');
+    expect(sorted('{ 5, 3, 3, 1, 4, 3, 2 }', 'function(a, b) return true end')).toBe('1 4 3 5 3 3 2');
+  });
+
+  it('leaves the entries that tie in the order of LuaJ', () => {
+    const body = `local t = { "1a", "1b", "1c", "0d", "1e" }
+      table.sort(t, function(a, b) return a:sub(1, 1) < b:sub(1, 1) end)
+      return { v = table.concat(t, " ") }`;
+    expect(run(body)).toBe('0d 1c 1b 1e 1a');
+  });
+
+  it('raises what it cannot compare', () => {
+    expect(() => value('table.sort({ 3, "a" })')).toThrow(/attempt to compare/);
+    expect(() => value('table.sort({ 2, 1 }, 5)')).toThrow(/function expected/);
+    expect(() => value('table.sort()')).toThrow(/table expected/);
+    expect(() => value('table.sort({ 2, 1 }, function() error("mine") end)')).toThrow(/mine/);
   });
 });
 
