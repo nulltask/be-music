@@ -13,6 +13,8 @@ import {
 } from './paths.ts';
 import { LR2_OP } from './ids/ops.ts';
 import { createBarLayout } from './skin/bar-layout.ts';
+import { addDefaultGuideLines, createBeatorajaParseState, createDialectElements } from './skin/beatoraja-commands.ts';
+import { JUDGE_DETAIL_OFF_OP, listCustomOffsets, listPlayCustomOptions } from './skin/beatoraja-offsets.ts';
 import { autoDetectCanvasFromObservedCoordinates } from './skin/canvas.ts';
 import {
   createBarGraphElements,
@@ -157,7 +159,8 @@ export function readLR2SkinForState(skin: LR2Skin, stateOps: ReadonlySet<number>
     ...(origin.inherited !== undefined ? { inherited: origin.inherited } : {}),
     stateOps,
   });
-  return { ...read, origin: { ...origin, loaded } };
+  const config = skin.config ?? loaded.config;
+  return { ...read, origin: { ...origin, loaded }, ...(config !== undefined ? { config } : {}) };
 }
 
 /** The skin `skin` was loaded as, before {@link readLR2SkinForState} read it for a scene: two readings share it. */
@@ -203,6 +206,7 @@ function readLR2SkinEntry(
     gaugeCharts: { '1P': [], '2P': [] },
     scoreCharts: [],
     beatorajaCharts: [],
+    beatoraja: createBeatorajaParseState(),
     buttonSources: [],
     buttonDstGroups: [],
     onMouseSources: [],
@@ -227,7 +231,7 @@ function readLR2SkinEntry(
     customOptions: [],
     customFiles: [],
     customFileEntries: [],
-    trueOps: new Set([...sceneOps, ...(dialect === 'beatoraja' ? [BEATORAJA_JUDGE_DETAIL_OFF] : [])]),
+    trueOps: new Set([...sceneOps, ...(dialect === 'beatoraja' ? [JUDGE_DETAIL_OFF_OP] : [])]),
     stateConditions: new Map(),
     ownOps: new Set(),
     timing: {},
@@ -255,10 +259,12 @@ function readLR2SkinEntry(
     context = createContext('beatoraja');
     readLR2Path(sourceFiles, entryPath, context);
   }
+  const playSkin = informationType !== undefined && informationTypeToKind(informationType) === 'play';
   if (context.scratchFlip.flipSide) {
     applyFlipSide(context);
   }
   if (context.dialect === 'beatoraja') {
+    addDefaultGuideLines(context);
     applyBeatorajaDialect(context);
   } else {
     dropUnreadConditions(context);
@@ -286,6 +292,7 @@ function readLR2SkinEntry(
     }
   }
 
+  const dialectElements = context.dialect === 'beatoraja' ? createDialectElements(context, playSkin) : undefined;
   return {
     informationType,
     origin: {
@@ -325,7 +332,9 @@ function readLR2SkinEntry(
     sliders: createSliderElements(context),
     gaugeCharts: createGaugeChartElements(context),
     scoreCharts: createScoreChartElements(context),
-    ...(context.dialect === 'beatoraja' ? { beatorajaCharts: createBeatorajaChartElements(context) } : {}),
+    ...(dialectElements !== undefined
+      ? { beatorajaCharts: createBeatorajaChartElements(context), dialectElements }
+      : {}),
     buttons: createButtonElements(context),
     onMouseElements: createOnMouseElements(context),
     readmes: createReadmeElements(context),
@@ -333,18 +342,19 @@ function readLR2SkinEntry(
     timing: { ...context.timing },
     scratchFlip: { ...context.scratchFlip },
     barLayout: createBarLayout(context),
-    customOptions: context.customOptions,
+    customOptions: [
+      ...(dialectElements !== undefined ? listPlayCustomOptions(dialectElements.builtInOptions) : []),
+      ...context.customOptions,
+    ],
     customOps: [...context.trueOps].filter((op) => op >= 900 && op < 1000).sort((left, right) => left - right),
     customFiles: context.customFiles,
+    customOffsets: context.dialect === 'beatoraja' ? listCustomOffsets(context.beatoraja.customOffsets, playSkin) : [],
     lr2FontPaths: context.lr2FontPaths,
     systemFonts: context.systemFonts,
     transparentColor: context.dialect === 'lr2' ? (context.transparentColor ?? { r: 0, g: 255, b: 0 }) : undefined,
     files: sourceFiles,
   };
 }
-
-/** beatoraja's own option of an LR2 skin's judge detail, OFF (1997; 1998 FAST/SLOW, 1999 milliseconds). */
-const BEATORAJA_JUDGE_DETAIL_OFF = 1997;
 
 /**
  * Static ops that are conventionally true at parse time so that `#IF` / `#ELSEIF` chains in the LR2 default skins

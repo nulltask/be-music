@@ -1,4 +1,5 @@
 import type { BeatorajaChartEntry } from './beatoraja-charts.ts';
+import type { BeatorajaParseState } from './beatoraja-commands.ts';
 import type { BeatorajaDigitColumns, BeatorajaGaugeEntry } from './beatoraja-dialect.ts';
 import type {
   LR2BarBodyKind,
@@ -7,6 +8,7 @@ import type {
   LR2CustomOption,
   LR2DestinationRect,
   LR2NumberAlignment,
+  LR2NumberRange,
   LR2ScratchFlip,
   LR2SkinDialect,
   LR2SkinTiming,
@@ -78,6 +80,7 @@ interface BarGraphSourceEntry {
   source: SourceRect;
   type: number;
   muki: LR2BarGraphMuki;
+  numberRange?: LR2NumberRange;
 }
 
 interface SliderSourceEntry {
@@ -85,6 +88,7 @@ interface SliderSourceEntry {
   type: number;
   muki: LR2SliderMuki;
   range: number;
+  numberRange?: LR2NumberRange;
 }
 
 interface ChartSourceEntry {
@@ -187,6 +191,8 @@ export interface ParseContext {
   scoreCharts: IndexedSlot<ChartSourceEntry>[];
   /** The graphs only beatoraja draws, in order, with their destinations. */
   beatorajaCharts: BeatorajaChartEntry[];
+  /** The rest of what only beatoraja reads. */
+  beatoraja: BeatorajaParseState;
   buttonSources: ButtonSourceEntry[];
   buttonDstGroups: LR2DestinationRect[][];
   onMouseSources: OnMouseSourceEntry[];
