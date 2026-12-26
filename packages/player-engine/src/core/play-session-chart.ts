@@ -54,6 +54,9 @@ import { isTwoPlayerChart, selectPlaybackChartSide } from './two-player.ts';
  * that a host-prepared chart carries the options the player picked.
  */
 
+/** The shortest long note there is: a microsecond, the unit the judge and a replay time notes in. */
+const SHORTEST_LONG_NOTE_SECONDS = 1e-6;
+
 /**
  * A copy of the options for one run, with the calibration a host-prepared chart was built with filled in where the
  * player left it unset. The run may change its copy (LR2's automatic judge timing does), never the caller's.
@@ -499,8 +502,13 @@ export async function prepareSessionChart(
       options.chartOptionProgram === undefined && !replay && all.events.some((event) => event.channel === 'A6');
     const remove = playbackChart.scrollModifierApplied === 'REMOVE';
     const resize = remove || blocks.some((block) => block.measureLengths);
-    const practiceEndBeat = options.practice ? defaultBeat(playbackChart.totalSeconds) : undefined;
-    const { tails, positions } = conditionalTailPositions(playbackChart, resize, practiceEndBeat);
+    const defaultStart = { play: startAtSeconds, loop: practiceLoopStartSeconds };
+    const practiceBeats = options.practice && {
+      play: defaultBeat(startAtSeconds),
+      loop: defaultBeat(practiceLoopStartSeconds),
+      end: defaultBeat(playbackChart.totalSeconds),
+    };
+    const { tails, positions } = conditionalTailPositions(playbackChart, resize, Object.values(practiceBeats ?? {}));
     let currentBeat = defaultBeat;
     beatAtSeconds = (seconds) => currentBeat(seconds);
     conditional.rebuildTiming = (index) => {
@@ -562,8 +570,13 @@ export async function prepareSessionChart(
             if (endBeat >= from) {
               if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
               note.endBeat = endBeat;
-              if (index === undefined || !keepsJudgedTail(conditional, note))
-                note.endSeconds = timing.beatToSeconds(endBeat);
+              if (index === undefined || !keepsJudgedTail(conditional, note)) {
+                const endSeconds = timing.beatToSeconds(endBeat);
+                // The clock can bring the tail to before the second the head was judged at. The note stays a long one.
+                note.endSeconds = headJudged
+                  ? Math.max(endSeconds, note.seconds + SHORTEST_LONG_NOTE_SECONDS)
+                  : endSeconds;
+              }
             }
           }
         }
@@ -586,16 +599,28 @@ export async function prepareSessionChart(
         if (replay && reversal.reversalAnchor && Number.isFinite(reversal.reversalAnchor.seconds))
           reversal.reversalAnchor.beat = currentBeat(reversal.reversalAnchor.seconds);
       }
-      if (practiceEndBeat !== undefined) {
+      if (practiceBeats) {
         // Keep the picked objects and rest bars fixed in the score, even when their clock moves.
-        const pos = positions.get(practiceEndBeat);
-        const lastBeat = pos ? resolver.measureToBeat(...pos) : practiceEndBeat;
+        const placed = (beat: number): number => {
+          const pos = positions.get(beat);
+          return pos ? resolver.measureToBeat(...pos) : beat;
+        };
+        const lastBeat = placed(practiceBeats.end);
         const end = index === undefined ? playbackChart.totalSeconds : timing.beatToSeconds(lastBeat);
         conditional.endSeconds = index === undefined ? undefined : end;
+        // A start the host gave is a chart second, not a place in the score.
+        const start =
+          index === undefined || options.startAtSeconds !== undefined
+            ? defaultStart
+            : {
+                play: timing.beatToSeconds(placed(practiceBeats.play)),
+                loop: timing.beatToSeconds(placed(practiceBeats.loop)),
+              };
+        conditional.practiceStart = start;
         const shift = playbackChart.practicePreviewShift;
         if (shift) {
-          shift.seconds = end - practiceLoopStartSeconds;
-          shift.beats = lastBeat - currentBeat(practiceLoopStartSeconds);
+          shift.seconds = end - start.loop;
+          shift.beats = lastBeat - currentBeat(start.loop);
         }
       }
     };
@@ -655,7 +680,11 @@ function createSessionPlayEnd(
   return createConditionalPlayEnd(conditional, content, chart.conditional2P);
 }
 
-function conditionalTailPositions(playbackChart: PreparedPlaybackChartData, resize: boolean, practiceEndBeat?: number) {
+function conditionalTailPositions(
+  playbackChart: PreparedPlaybackChartData,
+  resize: boolean,
+  practiceBeats: readonly number[],
+) {
   const resolvedChart = playbackChart.resolvedChart;
   const tails = new Map(resize ? playbackChart.notes.map((note) => [note, note.endBeat] as const) : []);
   // REMOVE stores display beats. Recover the original LN endpoint before changing clocks.
@@ -667,7 +696,7 @@ function conditionalTailPositions(playbackChart: PreparedPlaybackChartData, resi
   // LN tails carry a beat rather than a source event. Recover their original measure fraction once.
   const positions = new Map<number, [number, number]>();
   if (resize)
-    for (const key of [...tails.values(), practiceEndBeat]) {
+    for (const key of [...tails.values(), ...practiceBeats]) {
       if (key === undefined || positions.has(key)) continue;
       const beat = originalBeat ? originalBeat(resolvedChart.timing.beatToSeconds(key)) : key;
       positions.set(key, measurePosition(base, beat));

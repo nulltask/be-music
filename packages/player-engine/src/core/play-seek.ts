@@ -1,6 +1,12 @@
 import { firesBeforeTempoReversal } from '@be-music/chart-model';
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
-import { isConditionalSoundPlayed, resetConditionalPlay } from './conditional-play.ts';
+import {
+  advanceConditionalPlay,
+  conditionalPlayValues,
+  isConditionalSoundPlayed,
+  nextConditionalSeconds,
+  resetConditionalPlay,
+} from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
@@ -190,6 +196,28 @@ export function applySeek(
   return target;
 }
 
+/**
+ * The chart second a PRACTICE play starts at (`play`) or goes back to (`loop`). The `#CONDITIONAL` blocks ahead of it
+ * can change the tempo there, so they are taken first, with the score the play starts with: the start stays where it is
+ * in the score. The seek there takes the blocks again.
+ */
+export function resolvePracticeStart(session: PlaySession, from: 'play' | 'loop'): number {
+  const { conditional, playbackChart, score, summary } = session;
+  if (conditional?.practiceStart === undefined)
+    return from === 'play' ? session.startAtSeconds : session.practiceLoopStartSeconds;
+  session.resetScore();
+  conditional.isClosed = undefined;
+  resetConditionalPlay(conditional, playbackChart);
+  const { combo, maxCombo } = score.scoreTracker;
+  const values = conditionalPlayValues(conditional, summary, combo, maxCombo);
+  for (let cursor = 0; ;) {
+    const blockSeconds = nextConditionalSeconds(conditional, cursor);
+    const startSeconds = conditional.practiceStart[from];
+    if (blockSeconds === undefined || blockSeconds >= startSeconds) return startSeconds;
+    cursor = advanceConditionalPlay(conditional, playbackChart, cursor, blockSeconds, () => values);
+  }
+}
+
 /** What the play loop knows on a tick when it asks whether a looping PRACTICE play goes back to its start. */
 export interface PracticeLoopTick {
   /** The chart second of the tick. */
@@ -231,6 +259,6 @@ export function restartPractice(
   nowMs: number,
   overshootSeconds = 0,
 ): number | undefined {
-  const loopStart = session.practiceLoopStartSeconds;
+  const loopStart = resolvePracticeStart(session, 'loop');
   return applySeek(session, judge, loopStart + Math.max(0, overshootSeconds), nowMs, loopStart);
 }
