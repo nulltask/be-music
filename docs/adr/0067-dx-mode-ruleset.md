@@ -18,11 +18,7 @@ The earlier id and label are gone: from the code, the interface and the document
 
 The Scoreboard's rows are renamed instead. The migration `0029_dx_mode.sql` rewrites the ruleset, the revision, the gauge and the lane option of every play, course run, best and event. No figure, best or rank changes. It and `0028_legacy_long_notes.sql`, which runs before it and reads the same rows, are the only files besides their tests that spell the earlier id.
 
-Migrations run before the deploy, so for the minutes in between, the running Worker looks DX Mode up by an id that no row has any more, and stores new plays under it. Its DX Mode rankings are empty until the new Worker is up. The migration can run again: a second run after the deploy renames what was stored in between and folds the bests of those plays again.
-
-```bash
-pnpm --filter @be-music/app-scoreboard exec cf d1 query <database-id> --sql="$(cat packages/app-scoreboard/migrations/0029_dx_mode.sql)"
-```
+Migrations run before the deploy, so for the minutes in between, the running Worker looks DX Mode up by an id that no row has any more, and stores new plays under it. Its DX Mode rankings are empty until the new Worker is up. The migration can run again, and the Deploy workflow runs it once more as its last step (`db:rerun-0029:*`): that renames what was stored in between and folds the bests of those plays again. The step comes last so that its failure holds no service back. Remove it, its script `scripts/cloudflare/d1-rerun.ts` and the package commands once production has deployed with the migration.
 
 ## Consequences
 
