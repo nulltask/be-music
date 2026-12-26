@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { normalizeBeatorajaGaugeGraphs } from './gauge-graph.ts';
+import { BEATORAJA_GAUGE_MODE } from './gauge.ts';
+import { normalizeBeatorajaGaugeGraphs, resolveBeatorajaGaugeGraphColors } from './gauge-graph.ts';
 
 describe('normalizeBeatorajaGaugeGraphs', () => {
   it('keeps id + color list', () => {
@@ -63,5 +64,40 @@ describe('normalizeBeatorajaGaugeGraphs', () => {
     expect(out[0]?.borderColor).toBe('123456');
     // Untouched fields keep their defaults.
     expect(out[0]?.exHardLineColor).toBe('ffff00');
+  });
+});
+
+describe('resolveBeatorajaGaugeGraphColors', () => {
+  const opaque = (color: number) => ({ color, alpha: 1 });
+
+  it('takes four colours of `color[]` per kind of gauge, black where the list ends', () => {
+    const color = Array.from({ length: 18 }, (_, index) => (index + 1).toString(16).padStart(6, '0'));
+    const [graph] = normalizeBeatorajaGaugeGraphs([{ id: 'gg', color }]);
+    expect(resolveBeatorajaGaugeGraphColors(graph!, BEATORAJA_GAUGE_MODE.EASY)).toEqual({
+      borderLine: opaque(5),
+      borderFill: opaque(6),
+      line: opaque(7),
+      fill: opaque(8),
+    });
+    expect(resolveBeatorajaGaugeGraphColors(graph!, BEATORAJA_GAUGE_MODE.EXCLASS)).toEqual({
+      borderLine: opaque(17),
+      borderFill: opaque(18),
+      line: opaque(0),
+      fill: opaque(0),
+    });
+  });
+
+  it('takes the named colours without a list', () => {
+    const [graph] = normalizeBeatorajaGaugeGraphs([{ id: 'gg' }]);
+    expect(resolveBeatorajaGaugeGraphColors(graph!, BEATORAJA_GAUGE_MODE.NORMAL)).toEqual({
+      borderLine: opaque(0xff0000),
+      borderFill: opaque(0x440000),
+      line: opaque(0x00ff00),
+      fill: opaque(0x004400),
+    });
+    const [line, fill] = [opaque(0xff0000), opaque(0x440000)];
+    const hard = { borderLine: line, borderFill: fill, line, fill };
+    expect(resolveBeatorajaGaugeGraphColors(graph!, BEATORAJA_GAUGE_MODE.HARD)).toEqual(hard);
+    expect(resolveBeatorajaGaugeGraphColors(graph!, BEATORAJA_GAUGE_MODE.CLASS)).toEqual(hard);
   });
 });

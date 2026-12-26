@@ -17,9 +17,12 @@ export interface BeatorajaScoreNumberInput {
   readonly chartTotal?: number;
 }
 
-/** The integer part of a percentage and its first two decimals, as beatoraja's `*_AFTERDOT` pairs show it. */
-function afterDot(percent: number): number {
-  return Math.floor((percent - Math.floor(percent)) * 100);
+/**
+ * The gauge's digit after the dot (number 407, `createGrooveGaugeAfterDotProperty`): one digit, not two, and 1 for a
+ * gauge above 0 that would round down to it, so a gauge that is not empty never reads 0.0.
+ */
+function gaugeAfterDot(value: number): number {
+  return value > 0 && value < 0.1 ? 1 : Math.trunc(value * 10) % 10;
 }
 
 /** A rate as beatoraja's numbers draw it: the whole percent and its two digits after the dot. */
@@ -63,12 +66,53 @@ export function beatorajaChartTotalReadout(
   return typeof chartTotal === 'number' && Number.isFinite(chartTotal) ? Math.floor(chartTotal) : undefined;
 }
 
-function early(earlyLate: BeatorajaEarlyLate | undefined, judge: keyof NonNullable<BeatorajaEarlyLate>): number {
+/**
+ * 0 for the score numbers that read 0 without a score, on the decide screen and on a bar never played: the score (100)
+ * and its maximum (72), the judgment counts (110-114, 410-427), the best EX score, its rate and the points to the next
+ * rank (150, 152, 154, 170, 172, 183 / 184) and the play time (161 / 162). `undefined` for the others, which hide
+ * (`Integer.MIN_VALUE`).
+ */
+export function beatorajaUnplayedNumber(id: number): 0 | undefined {
+  switch (id) {
+    case BEATORAJA_NUM.POINT:
+    case BEATORAJA_NUM.BEST_MAXSCORE:
+    case BEATORAJA_NUM.HIGHSCORE:
+    case BEATORAJA_NUM.HIGHSCORE2:
+    case BEATORAJA_NUM.DIFF_HIGHSCORE:
+    case BEATORAJA_NUM.DIFF_HIGHSCORE2:
+    case BEATORAJA_NUM.DIFF_NEXTRANK:
+    case BEATORAJA_NUM.BEST_RATE:
+    case BEATORAJA_NUM.BEST_RATE_AFTERDOT:
+    case BEATORAJA_NUM.PLAYTIME_MINUTE:
+    case BEATORAJA_NUM.PLAYTIME_SECOND:
+      return 0;
+    default:
+      return (id >= BEATORAJA_NUM.PERFECT && id <= BEATORAJA_NUM.POOR) ||
+        (id >= BEATORAJA_NUM.EARLY_PERFECT && id <= BEATORAJA_NUM.BAD_PLUS_POOR_PLUS_MISS)
+        ? 0
+        : undefined;
+  }
+}
+
+type EarlyLateJudge = keyof NonNullable<BeatorajaEarlyLate>;
+
+function early({ earlyLate, score }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
+  // The engine gives an empty POOR no offset. Its window reaches much further before a note than after it (beatoraja's
+  // -150 .. +500 ms; LR2 has only the early part), so one without a side counts as early and 421 + 422 stays 420.
+  if (judge === 'MISS' && earlyLate?.MISS === undefined) return score?.emptyPoor ?? 0;
   return earlyLate?.[judge]?.early ?? 0;
 }
 
-function late(earlyLate: BeatorajaEarlyLate | undefined, judge: keyof NonNullable<BeatorajaEarlyLate>): number {
+function late({ earlyLate }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
   return earlyLate?.[judge]?.late ?? 0;
+}
+
+/** The judgments the early / late totals (423 / 424) count: every one but PERFECT (`getJudgeCount(1 … 5)`). */
+const TOTAL_EARLY_LATE_JUDGES: readonly EarlyLateJudge[] = ['GREAT', 'GOOD', 'BAD', 'POOR', 'MISS'];
+
+function judgeCount(score: BeatorajaScoreInput | undefined, index: number): number {
+  if (score === undefined) return 0;
+  return [score.perfect, score.great, score.good, score.bad, score.poor][index] ?? 0;
 }
 
 /**
@@ -76,51 +120,75 @@ function late(earlyLate: BeatorajaEarlyLate | undefined, judge: keyof NonNullabl
  * combo, the judgment counts and their early / late split, the gauge and the chart TOTAL. `undefined` for an id that is
  * not one of them.
  *
- * - `POINT` (100) shows the displayed score and `SCORE2` (101) the EX score (beatoraja's `createScoreProperty`, LR2's
- *   number 101); `TOTAL_RATE` (115 / 116) the EX score as a rate of every note ({@link beatorajaScoreRate}), and so does
- *   `SCORE_RATE` (102 / 103) here: a finished run's rate, as beatoraja's result reads it (a play reads it over the notes
- *   judged so far, `resolveBeatorajaPlayNumber`). The rates read 0 before the engine reports a score.
- * - `MISS` (420) reads empty POORs separately from note POORs. Its early / late rows (421 / 422) read the
- *   `MISS` entry of the early / late counts, else POOR's.
+ * - `POINT` (100) shows the displayed score; 71, 101 and 171 the EX score of the play (`createScoreProperty`, LR2's
+ *   number 101) and 72 its maximum. `TOTAL_RATE` (115 / 116, 155 / 156) is the EX score as a rate of every note
+ *   ({@link beatorajaScoreRate}), and so is `SCORE_RATE` (102 / 103) here: a finished run's rate, as beatoraja's result
+ *   reads it (a play reads it over the notes judged so far, `resolveBeatorajaPlayNumber`). The rates read 0 before the
+ *   engine reports a score.
+ * - 75, 105 and 174 are the run's max combo. 80-84 count its judgments as 110-114 do, 85-89 in percent of its notes.
+ * - The gauge (107 / 407) is the gauge's own value, not a percentage of its maximum: a 120 gauge at 114 reads 114.
+ * - `MISS` (420) reads empty POORs separately from note POORs, with their own early / late rows (421 / 422).
+ * - The early / late totals (423 / 424) count every judgment but PERFECT, a missed note among the late ones. LR2's FAST /
+ *   SLOW counts (GREAT and GOOD alone) stand in without early / late counts.
  * - `COMBOBREAK` (425) counts BAD + POOR; 426 adds empty POORs to POOR and 427 adds them to BAD + POOR.
  */
 export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNumberInput): number | undefined {
   const { score, earlyLate } = input;
+  if (id >= BEATORAJA_NUM.EARLY_PERFECT && id <= BEATORAJA_NUM.LATE_MISS && id !== BEATORAJA_NUM.MISS) {
+    return resolveEarlyLateNumber(id, input);
+  }
   switch (id) {
     case BEATORAJA_NUM.POINT:
       return score?.score ?? 0;
+    case BEATORAJA_NUM.BEST_SCORE:
     case BEATORAJA_NUM.SCORE2:
+    case BEATORAJA_NUM.SCORE3:
       return score?.exScore ?? 0;
+    case BEATORAJA_NUM.BEST_MAXSCORE:
+      return (score?.total ?? 0) * 2;
     case BEATORAJA_NUM.SCORE_RATE:
     case BEATORAJA_NUM.TOTAL_RATE:
+    case BEATORAJA_NUM.SCORE_RATE2:
       return score !== undefined ? beatorajaScoreRate(score.exScore, score.total).whole : 0;
     case BEATORAJA_NUM.SCORE_RATE_AFTERDOT:
     case BEATORAJA_NUM.TOTAL_RATE_AFTERDOT:
+    case BEATORAJA_NUM.SCORE_RATE_AFTERDOT2:
       return score !== undefined ? beatorajaScoreRate(score.exScore, score.total).afterDot : 0;
     case BEATORAJA_NUM.COMBO:
       return input.combo;
+    case BEATORAJA_NUM.BEST_MAXCOMBO:
     case BEATORAJA_NUM.MAXCOMBO_LIVE:
+    case BEATORAJA_NUM.MAXCOMBO3:
       return input.maxCombo;
     case BEATORAJA_NUM.TOTALNOTES:
     case BEATORAJA_NUM.TOTALNOTES_LIVE:
       return score?.total ?? 0;
     case BEATORAJA_NUM.GROOVEGAUGE:
-    case BEATORAJA_NUM.GROOVEGAUGE_AFTERDOT: {
-      const percent = input.gauge !== undefined ? gaugePercent(input.gauge) : 0;
-      return id === BEATORAJA_NUM.GROOVEGAUGE ? Math.floor(percent) : afterDot(percent);
-    }
+      return Math.trunc(input.gauge?.current ?? 0);
+    case BEATORAJA_NUM.GROOVEGAUGE_AFTERDOT:
+      return gaugeAfterDot(input.gauge?.current ?? 0);
     case BEATORAJA_NUM.BMS_TOTAL:
       return beatorajaChartTotalReadout(input.gauge, input.chartTotal) ?? 0;
+    case BEATORAJA_NUM.BEST_PERFECT:
+    case BEATORAJA_NUM.BEST_GREAT:
+    case BEATORAJA_NUM.BEST_GOOD:
+    case BEATORAJA_NUM.BEST_BAD:
+    case BEATORAJA_NUM.BEST_POOR:
+      return judgeCount(score, id - BEATORAJA_NUM.BEST_PERFECT);
+    case BEATORAJA_NUM.PERFECT_RATE:
+    case BEATORAJA_NUM.GREAT_RATE:
+    case BEATORAJA_NUM.GOOD_RATE:
+    case BEATORAJA_NUM.BAD_RATE:
+    case BEATORAJA_NUM.POOR_RATE:
+      return score !== undefined && score.total > 0
+        ? Math.trunc((judgeCount(score, id - BEATORAJA_NUM.PERFECT_RATE) * 100) / score.total)
+        : undefined;
     case BEATORAJA_NUM.PERFECT:
-      return score?.perfect ?? 0;
     case BEATORAJA_NUM.GREAT:
-      return score?.great ?? 0;
     case BEATORAJA_NUM.GOOD:
-      return score?.good ?? 0;
     case BEATORAJA_NUM.BAD:
-      return score?.bad ?? 0;
     case BEATORAJA_NUM.POOR:
-      return score?.poor ?? 0;
+      return judgeCount(score, id - BEATORAJA_NUM.PERFECT);
     case BEATORAJA_NUM.MISS:
       return score?.emptyPoor ?? 0;
     case BEATORAJA_NUM.POOR_PLUS_MISS:
@@ -130,36 +198,25 @@ export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNum
     case BEATORAJA_NUM.BAD_PLUS_POOR_PLUS_MISS:
       return (score?.bad ?? 0) + (score?.poor ?? 0) + (score?.emptyPoor ?? 0);
     case BEATORAJA_NUM.TOTALEARLY:
-      return score?.fast ?? 0;
+      if (earlyLate === undefined) return score?.fast ?? 0;
+      return TOTAL_EARLY_LATE_JUDGES.reduce((sum, judge) => sum + early(input, judge), 0);
     case BEATORAJA_NUM.TOTALLATE:
-      return score?.slow ?? 0;
-    case BEATORAJA_NUM.EARLY_PERFECT:
-      return early(earlyLate, 'PERFECT');
-    case BEATORAJA_NUM.LATE_PERFECT:
-      return late(earlyLate, 'PERFECT');
-    case BEATORAJA_NUM.EARLY_GREAT:
-      return early(earlyLate, 'GREAT');
-    case BEATORAJA_NUM.LATE_GREAT:
-      return late(earlyLate, 'GREAT');
-    case BEATORAJA_NUM.EARLY_GOOD:
-      return early(earlyLate, 'GOOD');
-    case BEATORAJA_NUM.LATE_GOOD:
-      return late(earlyLate, 'GOOD');
-    case BEATORAJA_NUM.EARLY_BAD:
-      return early(earlyLate, 'BAD');
-    case BEATORAJA_NUM.LATE_BAD:
-      return late(earlyLate, 'BAD');
-    case BEATORAJA_NUM.EARLY_POOR:
-      return early(earlyLate, 'POOR');
-    case BEATORAJA_NUM.LATE_POOR:
-      return late(earlyLate, 'POOR');
-    case BEATORAJA_NUM.EARLY_MISS:
-      return early(earlyLate, earlyLate?.MISS !== undefined ? 'MISS' : 'POOR');
-    case BEATORAJA_NUM.LATE_MISS:
-      return late(earlyLate, earlyLate?.MISS !== undefined ? 'MISS' : 'POOR');
+      if (earlyLate === undefined) return score?.slow ?? 0;
+      return TOTAL_EARLY_LATE_JUDGES.reduce((sum, judge) => sum + late(input, judge), 0);
     default:
       return undefined;
   }
+}
+
+/** The judgments of the early / late rows in order: 410 / 411 PERFECT … 418 / 419 POOR; MISS is 421 / 422. */
+const EARLY_LATE_ROWS: readonly EarlyLateJudge[] = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'];
+
+function resolveEarlyLateNumber(id: number, input: BeatorajaScoreNumberInput): number {
+  if (id === BEATORAJA_NUM.EARLY_MISS) return early(input, 'MISS');
+  if (id === BEATORAJA_NUM.LATE_MISS) return late(input, 'MISS');
+  const row = id - BEATORAJA_NUM.EARLY_PERFECT;
+  const judge = EARLY_LATE_ROWS[Math.floor(row / 2)]!;
+  return row % 2 === 0 ? early(input, judge) : late(input, judge);
 }
 
 /** The 1P gauge range ops (230-240: 0-9 % … 90-99 %, 100 %), lowest first. */
@@ -188,19 +245,20 @@ function gaugeRangeOp(gauge: Pick<BeatorajaGaugeInput, 'current' | 'max'>): numb
 }
 
 /** The 27ths of the highest EX score each rank starts at, AAA first (beatoraja `BooleanPropertyFactory`). */
-const RANK_BORDERS_IN_27THS = [24, 21, 18, 15, 12, 9, 6, 0] as const;
+export const RANK_BORDERS_IN_27THS = [24, 21, 18, 15, 12, 9, 6, 0] as const;
 
 /**
- * The 1P rank op (200 AAA … 207 F) of a play: the rank of the EX score over the notes judged so far, as beatoraja's
- * `createNowRank` reads `ScoreDataProperty.nowrate` (`exscore / (notes judged × 2)`, 100 % before the first note, so a
- * play starts on AAA); none on a chart without notes. The rate is compared with each border exactly, in 27ths.
+ * The rank ops of a score over the notes judged so far, AAA first in each block: the 1P rank (200-207), the "now" rank
+ * (340-347) and the result rank (300-307), which are one property in beatoraja on every screen (`createNowRank`,
+ * `ScoreDataProperty.nowrate`: `exscore / (notes judged × 2)`, 100 % before the first note, so a play starts on AAA). A
+ * finished run has judged every note. None on a chart without notes. The rate is compared with each border exactly, in
+ * 27ths.
  */
-function beatorajaPlayRankOp(score: BeatorajaScoreInput): number | undefined {
-  if (score.total <= 0) return undefined;
-  const judged = beatorajaNotesJudged(score);
+export function beatorajaRankOps(score: Pick<BeatorajaScoreInput, 'exScore' | 'total'>, judged: number): number[] {
+  if (score.total <= 0) return [];
   const index =
     judged === 0 ? 0 : RANK_BORDERS_IN_27THS.findIndex((border) => score.exScore * 27 >= border * judged * 2);
-  return BEATORAJA_OP.P1_RANK_AAA + index;
+  return [BEATORAJA_OP.P1_RANK_AAA + index, BEATORAJA_OP.NOW_AAA_1P + index, BEATORAJA_OP.RESULT_RANK_AAA_1P + index];
 }
 
 /** The generic rank ops (220 AAA … 227 F), AAA first, in the order of {@link RANK_BORDERS_IN_27THS}. */
@@ -232,16 +290,8 @@ export function beatorajaGenericRankOps(score: Pick<BeatorajaScoreInput, 'exScor
 }
 
 /**
- * The "now" rank op (340-347, `NOW_*_1P`) for a 1P rank op (200-207): the same rank in the block beatoraja keeps for
- * the rank being played (both read `createNowRank`).
- */
-function nowRankOp(sideRank: number): number {
-  return sideRank - BEATORAJA_OP.P1_RANK_AAA + BEATORAJA_OP.NOW_AAA_1P;
-}
-
-/**
- * The ops a play's running score and gauge light on a play skin, as of the engine's latest frame: the 1P and "now"
- * rank ops over the notes judged so far ({@link beatorajaPlayRankOp}), the generic rank ops the EX score reaches
+ * The ops a play's running score and gauge light on a play skin, as of the engine's latest frame: the rank ops over the
+ * notes judged so far ({@link beatorajaRankOps}), the generic rank ops the EX score reaches
  * ({@link beatorajaGenericRankOps}) and its judgment-exists ops (2241-2246); and with a gauge, its range op (230-240),
  * `P1_BAND_BORDER_OR_MORE` (1240) while the gauge would clear (beatoraja `Gauge.isQualified`: above 0 and at its border
  * or more), and `GAUGE_NOW_AT_MAX_1P` while it is full.
@@ -250,10 +300,9 @@ export function resolveBeatorajaPlayScoreOps(
   score: BeatorajaScoreInput,
   gauge: Pick<BeatorajaGaugeInput, 'current' | 'max' | 'clearThreshold' | 'type'> | undefined,
 ): number[] {
-  const sideRank = beatorajaPlayRankOp(score);
   const ops = [
     ...resolveBeatorajaGaugeTypeOps(gauge?.type),
-    ...(sideRank !== undefined ? [sideRank, nowRankOp(sideRank)] : []),
+    ...beatorajaRankOps(score, beatorajaNotesJudged(score)),
     ...beatorajaGenericRankOps(score),
     ...computeJudgeExistOps(score),
   ];

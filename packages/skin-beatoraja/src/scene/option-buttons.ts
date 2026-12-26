@@ -1,5 +1,12 @@
-import { optionValueName } from '@be-music/player-engine/ruleset';
-import { nextChoice, type PlayOptions, type RandomMode } from '@be-music/player-scene-model';
+import { gaugePickType, optionValueName, type GaugePick } from '@be-music/player-engine/ruleset';
+import {
+  laneCoversFromPlayOptions,
+  nextChoice,
+  type HiddenSuddenMode,
+  type PlayOptions,
+  type RandomMode,
+} from '@be-music/player-scene-model';
+import { BEATORAJA_GAUGE_MODE, beatorajaGaugeModeFromString } from '../elements/gauge.ts';
 
 /**
  * beatoraja's select-screen option buttons (`EventFactory`) and the image indices of their labels
@@ -7,6 +14,8 @@ import { nextChoice, type PlayOptions, type RandomMode } from '@be-music/player-
  * so its index is the label's image index.
  */
 const CYCLE_BUTTONS: Readonly<Record<number, { key: keyof PlayOptions; choices: readonly unknown[] }>> = {
+  /** `bga`: ON, AUTO (in AUTO PLAY only), OFF. */
+  72: { key: 'bga', choices: ['ON', 'AUTOPLAY_ONLY', 'OFF'] },
   /** `notesdisplaytimingautoadjust`: off, or beatoraja's calibration (LR2's modes read as off). */
   75: { key: 'judgeTimingAutoAdjust', choices: ['OFF', 'BEATORAJA'] },
   /** `gaugeautoshift`: NONE, CONTINUE, SURVIVAL TO GROOVE, BEST CLEAR, SELECT TO UNDER. */
@@ -23,11 +32,84 @@ const CYCLE_BUTTONS: Readonly<Record<number, { key: keyof PlayOptions; choices: 
   352: { key: 'scrollModifier', choices: ['OFF', 'REMOVE', 'ADD'] },
   /** `longnotemode`: OFF, then `LongNoteModifier.Mode` (AC LEGACY NOTE is no beatoraja mode). */
   353: { key: 'longNoteModifier', choices: ['OFF', 'REMOVE', 'ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL'] },
+  /** `guidese`. */
+  343: { key: 'guideSE', choices: [false, true] },
+  /** `constant`. */
+  400: { key: 'visualConstant', choices: [false, true] },
   /** `seventonine_pattern`. */
   360: { key: 'sevenToNinePattern', choices: [0, 1, 2, 3, 4, 5, 6] },
   /** `seventonine_type`. */
   361: { key: 'sevenToNineType', choices: [0, 1, 2] },
 };
+
+/**
+ * The labels of the options beatoraja's select screen steps with a key and not with a button: the event table has no
+ * event 301-307, so a click on one changes nothing.
+ */
+const LABELS: Readonly<Record<number, { key: keyof PlayOptions; on: unknown }>> = {
+  /** `customjudge`. */
+  301: { key: 'customJudge', on: true },
+  /** The old CONSTANT assist: `scrollmode` 1. */
+  302: { key: 'scrollModifier', on: 'REMOVE' },
+  /** `showjudgearea`. */
+  303: { key: 'showJudgeArea', on: true },
+  /** The old LEGACY NOTE assist: `longnotemode` 1. */
+  304: { key: 'longNoteModifier', on: 'REMOVE' },
+  /** `markprocessednote`. */
+  305: { key: 'markProcessedNotes', on: true },
+  /** `bpmguide`. */
+  306: { key: 'bpmGuide', on: true },
+  /** The old NO MINE assist: `minemode` 1. */
+  307: { key: 'mineModifier', on: 'REMOVE' },
+};
+
+/** beatoraja's `gauge1p` (40) and `gauge2p` (41). */
+const GAUGE_BUTTONS: Readonly<Record<number, 'gauge1P' | 'gauge2P'>> = { 40: 'gauge1P', 41: 'gauge2P' };
+
+/**
+ * beatoraja's gauge option in its order: ASSIST EASY, EASY, NORMAL, HARD, EX-HARD, HAZARD. The gauges some judge
+ * ruleset lacks are beatoraja's own, which every ruleset plays; the others are the judge ruleset's (ADR 0019).
+ */
+const GAUGE_OPTIONS: readonly GaugePick[] = [
+  'beatoraja:ASSIST-EASY',
+  'EASY',
+  'GROOVE',
+  'HARD',
+  'beatoraja:EX-HARD',
+  'beatoraja:DEATH',
+];
+
+/** The gauge option's slot of a gauge pick: the gauge class it runs on; NORMAL for one beatoraja does not have. */
+function gaugeSlot(pick: GaugePick | undefined): number {
+  const mode = beatorajaGaugeModeFromString(pick !== undefined ? gaugePickType(pick) : undefined);
+  return mode < GAUGE_OPTIONS.length ? mode : BEATORAJA_GAUGE_MODE.NORMAL;
+}
+
+/** beatoraja's `hsfix` (55): OFF, the start, highest, main and lowest BPM. */
+const HS_FIX_BUTTON = 55;
+const HS_FIX_OPTIONS: readonly PlayOptions['hsFix'][] = ['OFF', 'STARTBPM', 'MAXBPM', 'AVERAGE', 'MINBPM'];
+
+/** beatoraja's lane cover switches: `lanecover` (330), `lift` (331) and `hidden` (332). */
+const LANE_COVER_BUTTON = 330;
+const LIFT_BUTTON = 331;
+const HIDDEN_BUTTON = 332;
+
+/** The play options the lane cover switches read and set. */
+type CoverOptions = Pick<PlayOptions, 'laneCover' | 'hiddenSudden1P' | 'hiddenSudden2P' | 'shutter' | 'liftOn1P'>;
+
+/** Whether the lane cover, the LIFT and HIDDEN+ are on, on the 1P side: the side a beatoraja play config covers. */
+function coverSwitches(options: Partial<PlayOptions>): { sudden: boolean; hidden: boolean; lift: boolean } {
+  const [cover] = laneCoversFromPlayOptions(options as CoverOptions, ['1P']);
+  return { sudden: cover!.suddenOn, hidden: cover!.hiddenOn, lift: cover!.liftOn === true };
+}
+
+/** The play options with the lane cover and HIDDEN+ as given, on both sides as beatoraja's one play config is. */
+function coverOptions(sudden: boolean, hidden: boolean): Partial<PlayOptions> {
+  // With neither on, the player's HIDDEN / SUDDEN mode stays as it was: only the cover goes off.
+  if (!sudden && !hidden) return { laneCover: false };
+  const mode: HiddenSuddenMode = sudden && hidden ? 'HID+SUD' : sudden ? 'SUDDEN' : 'HIDDEN';
+  return { laneCover: true, hiddenSudden1P: mode, hiddenSudden2P: mode };
+}
 
 /** beatoraja's `optiondp` (54) steps `doubleoption`: OFF, FLIP, BATTLE, BATTLE AS. */
 const DOUBLE_OPTION_BUTTON = 54;
@@ -107,14 +189,22 @@ function doubleOptionIndex(options: Partial<DoubleOptions>): number {
 }
 
 /**
- * The image index of a beatoraja option button's label for the play options: the lane options (42 / 43), `doubleoption`
- * (54), the depth (350) and the {@link CYCLE_BUTTONS}. `undefined` for any other ref.
+ * The image index of a beatoraja option button's label for the play options: the gauges (40 / 41), the lane options
+ * (42 / 43), `doubleoption` (54), the lane cover, LIFT and HIDDEN+ switches (330-332), the depth (350), the
+ * {@link CYCLE_BUTTONS} and the {@link LABELS}. `undefined` for any other ref.
  */
 export function resolveBeatorajaPlayOptionIndex(ref: number, options: Partial<PlayOptions>): number | undefined {
   const random = RANDOM_BUTTONS[ref];
   if (random !== undefined) return randomSlot(options[random]);
   if (ref === DOUBLE_OPTION_BUTTON) return doubleOptionIndex(options);
   if (ref === EXTRA_NOTE_DEPTH_BUTTON) return options.extraNoteDepth ?? 0;
+  const gauge = GAUGE_BUTTONS[ref];
+  if (gauge !== undefined) return gaugeSlot(options[gauge]);
+  if (ref === LANE_COVER_BUTTON) return Number(coverSwitches(options).sudden);
+  if (ref === LIFT_BUTTON) return Number(coverSwitches(options).lift);
+  if (ref === HIDDEN_BUTTON) return Number(coverSwitches(options).hidden);
+  const label = LABELS[ref];
+  if (label !== undefined) return options[label.key] === label.on ? 1 : 0;
   const button = CYCLE_BUTTONS[ref];
   if (button === undefined) return undefined;
   return Math.max(0, button.choices.indexOf(options[button.key] ?? button.choices[0]));
@@ -123,7 +213,8 @@ export function resolveBeatorajaPlayOptionIndex(ref: number, options: Partial<Pl
 /**
  * The play options a click on a beatoraja option button sets (`back`: Shift held, stepping back), as beatoraja's
  * select screen steps them; `undefined` for a button that sets none. The lane option buttons (42 / 43) step through the
- * options of the play mode `mode` names, from the current option's slot.
+ * options of the play mode `mode` names, from the current option's slot. The gauge buttons (40 / 41) step beatoraja's
+ * six gauges, HS-FIX (55) its five references, and 330-332 switch the lane cover, the LIFT and HIDDEN+.
  */
 export function resolveBeatorajaOptionButton(
   act: number,
@@ -139,6 +230,22 @@ export function resolveBeatorajaOptionButton(
   }
   if (act === DOUBLE_OPTION_BUTTON) {
     return { ...nextChoice(DOUBLE_OPTIONS, DOUBLE_OPTIONS[doubleOptionIndex(options)]!, step) };
+  }
+  const gauge = GAUGE_BUTTONS[act];
+  if (gauge !== undefined)
+    return { [gauge]: nextChoice(GAUGE_OPTIONS, GAUGE_OPTIONS[gaugeSlot(options[gauge])]!, step) };
+  if (act === HS_FIX_BUTTON) {
+    // CONSTANT scrolls from the main BPM too (`BeatorajaOptionIndexInput.hsFix`), so it steps on from there.
+    const current = options.hsFix === 'CONSTANT' ? 'AVERAGE' : (options.hsFix ?? 'OFF');
+    return { hsFix: nextChoice(HS_FIX_OPTIONS, current, step) };
+  }
+  if (act === LANE_COVER_BUTTON || act === HIDDEN_BUTTON) {
+    const { sudden, hidden } = coverSwitches(options);
+    return act === LANE_COVER_BUTTON ? coverOptions(!sudden, hidden) : coverOptions(sudden, !hidden);
+  }
+  if (act === LIFT_BUTTON) {
+    const lift = !coverSwitches(options).lift;
+    return { liftOn1P: lift, liftOn2P: lift };
   }
   if (act === EXTRA_NOTE_DEPTH_BUTTON) return { extraNoteDepth: ((options.extraNoteDepth ?? 0) + (back ? 3 : 1)) % 4 };
   const button = CYCLE_BUTTONS[act];

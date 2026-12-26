@@ -144,10 +144,29 @@ export interface BeatorajaSkinCustomOffset {
   a: boolean;
 }
 
-export function normalizeBeatorajaSkinCustomOffsets(input: unknown): BeatorajaSkinCustomOffset[] | undefined {
-  if (!Array.isArray(input)) return undefined;
+/**
+ * The offsets every play skin has without declaring them (`JSONSkinLoader.loadJsonSkinHeader`): the whole screen in
+ * percent of the canvas, the notes' height, the judge words and the FAST/SLOW details.
+ */
+const PLAY_SKIN_OFFSETS: readonly BeatorajaSkinCustomOffset[] = [
+  { name: 'All offset(%)', id: 10, x: true, y: true, w: true, h: true, r: false, a: false },
+  { name: 'Notes offset', id: 30, x: false, y: false, w: false, h: true, r: false, a: false },
+  { name: 'Judge offset', id: 32, x: true, y: true, w: true, h: true, r: false, a: true },
+  { name: 'Judge Detail offset', id: 33, x: true, y: true, w: true, h: true, r: false, a: true },
+];
+
+/**
+ * A skin's `offset[]`. With the `skinType` of a play skin, the offsets every play skin has follow the skin's own, except
+ * one whose id the skin declares itself.
+ */
+export function normalizeBeatorajaSkinCustomOffsets(
+  input: unknown,
+  skinType?: number,
+): BeatorajaSkinCustomOffset[] | undefined {
+  const isPlaySkin = skinType !== undefined && sceneForSkinType(skinType) === 'play';
+  if (!Array.isArray(input) && !isPlaySkin) return undefined;
   const out: BeatorajaSkinCustomOffset[] = [];
-  for (const entry of input) {
+  for (const entry of Array.isArray(input) ? input : []) {
     if (entry === null || typeof entry !== 'object') continue;
     const obj = entry as Readonly<Record<string, unknown>>;
     const name = obj.name;
@@ -165,7 +184,9 @@ export function normalizeBeatorajaSkinCustomOffsets(input: unknown): BeatorajaSk
       a: boolField(obj.a),
     });
   }
-  return out;
+  if (!isPlaySkin) return out;
+  const declared = new Set(out.map(({ id }) => id));
+  return [...out, ...PLAY_SKIN_OFFSETS.filter(({ id }) => !declared.has(id))];
 }
 
 function boolField(value: unknown): boolean {

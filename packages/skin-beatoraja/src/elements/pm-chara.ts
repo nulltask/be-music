@@ -22,6 +22,7 @@
 // even load character textures, so the static-only behavior is graceful out of the box.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import { numberField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
 import type { BeatorajaSkinSourceId } from '../types.ts';
 
@@ -95,11 +96,6 @@ function normalizeOne(entry: NormalizedElement): BeatorajaPmCharaElement | undef
     side: sideField(f.side),
     ifCodes: entry.ifCodes,
   };
-}
-
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
 function sideField(value: unknown): BeatorajaPmCharaSide {
