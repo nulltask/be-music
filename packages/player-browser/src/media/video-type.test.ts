@@ -31,7 +31,7 @@ describe('guessVideoMIMEType', () => {
     expect(guessVideoMIMEType('a.webm')).toBe('video/webm');
     expect(guessVideoMIMEType('a.ogv')).toBe('video/ogg');
     expect(guessVideoMIMEType('a.mov')).toBe('video/quicktime');
-    expect(guessVideoMIMEType('a.mpg')).toBe('video/mpeg');
+    for (const path of ['a.mpg', 'a.mpeg', 'a.m1v', 'a.M2V']) expect(guessVideoMIMEType(path)).toBe('video/mpeg');
     expect(guessVideoMIMEType('a.wmv')).toBe('video/mp4');
   });
 });

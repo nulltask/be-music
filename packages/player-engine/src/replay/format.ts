@@ -210,10 +210,10 @@ export interface ReplayInputEvent {
    */
   inferred?: true;
   /**
-   * On a `down` within a second of the next `#CONDITIONAL` block: what the notes of the replay, which are those of the
-   * branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose notes it could
-   * reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty POOR is measured
-   * against.
+   * On a `down` within a second of chart time before the next `#CONDITIONAL` block: what the notes of the replay, which
+   * are those of the branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose
+   * notes it could reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty
+   * POOR is measured against.
    */
   undecided?: { waited?: true; noteTimeUs?: number };
 }

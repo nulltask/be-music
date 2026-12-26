@@ -1,6 +1,7 @@
 // Parsed charts kept across page loads in IndexedDB (`be-music-charts`), keyed by the SHA-256 of each chart file and
 // the kind of its name (`parsedChartCacheKey`), so a folder dropped again lists its charts without parsing them again.
-// What a parse produces belongs to the build that parsed it: a build with another stamp clears the store first.
+// What a parse produces belongs to the build that parsed it: a build with another stamp clears the store first, and a tab
+// of the earlier build that is still open neither reads nor writes it from then on.
 
 import type { ParseChartTaskResult } from '@be-music/player-browser';
 import type { ParsedChartCache } from '@be-music/player-browser/collection';
@@ -86,6 +87,22 @@ async function openForBuild(factory: IDBFactory, stamp: string): Promise<IDBData
   }
 }
 
+/** The parse results under `keys`, none of them once a tab of another build has taken the store over. */
+async function readForBuild(
+  db: IDBDatabase,
+  stamp: string,
+  keys: readonly string[],
+): Promise<(ParseChartTaskResult | undefined)[]> {
+  // One transaction for the lot: each request still answers on its own, but none waits for another's round trip.
+  const transaction = db.transaction([PARSED_CHARTS_STORE, META_STORE], 'readonly');
+  const store = transaction.objectStore(PARSED_CHARTS_STORE);
+  const [build, ...values]: unknown[] = await Promise.all([
+    request<unknown>(transaction.objectStore(META_STORE).get(BUILD_KEY)),
+    ...keys.map((key) => request<unknown>(store.get(key))),
+  ]);
+  return values.map((value) => (build === stamp && value !== undefined ? (value as ParseChartTaskResult) : undefined));
+}
+
 /**
  * The parsed-chart cache in IndexedDB, or `undefined` where there is no IndexedDB or no build stamp. The database
  * opens on the first lookup and stays open for the page; if it cannot be opened, every lookup misses and nothing is
@@ -102,26 +119,23 @@ export function createIndexedDBParsedChartCache(
   return {
     async get(key) {
       const db = await database();
-      if (db === undefined) return undefined;
-      const value: unknown = await request(
-        db.transaction(PARSED_CHARTS_STORE, 'readonly').objectStore(PARSED_CHARTS_STORE).get(key),
-      );
-      return value === undefined ? undefined : (value as ParseChartTaskResult);
+      return db === undefined ? undefined : (await readForBuild(db, stamp, [key]))[0];
     },
     async getMany(keys) {
       const db = await database();
-      if (db === undefined) return keys.map(() => undefined);
-      // One transaction for the lot: each request still answers on its own, but none waits for another's round trip.
-      const store = db.transaction(PARSED_CHARTS_STORE, 'readonly').objectStore(PARSED_CHARTS_STORE);
-      const values: unknown[] = await Promise.all(keys.map((key) => request(store.get(key))));
-      return values.map((value) => (value === undefined ? undefined : (value as ParseChartTaskResult)));
+      return db === undefined ? keys.map(() => undefined) : readForBuild(db, stamp, keys);
     },
     async set(key, value) {
       const db = await database();
       if (db === undefined) return;
-      const transaction = db.transaction(PARSED_CHARTS_STORE, 'readwrite');
+      const transaction = db.transaction([PARSED_CHARTS_STORE, META_STORE], 'readwrite');
       // `put` copies the value now; the write lands on its own. A quota error only aborts this one entry.
       transaction.objectStore(PARSED_CHARTS_STORE).put(value, key);
+      // Once a tab of another build has taken the store over, what this build parses has no place in it.
+      const build = transaction.objectStore(META_STORE).get(BUILD_KEY);
+      build.onsuccess = () => {
+        if (build.result !== stamp) transaction.abort();
+      };
       transaction.onabort = () => undefined;
       transaction.onerror = (event) => event.preventDefault();
     },

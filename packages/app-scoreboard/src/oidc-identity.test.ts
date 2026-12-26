@@ -16,6 +16,7 @@ import {
   user,
 } from './db/schema.ts';
 import type { Env } from './env.ts';
+import { resolveFormerHandle } from './profiles.ts';
 let env: Env;
 let dispose: () => Promise<void>;
 beforeAll(async () => {
@@ -187,6 +188,50 @@ describe('OIDC player identities', () => {
       expect(await db.query.user.findFirst({ where: eq(user.id, guest) })).toBeUndefined();
     }
     expect(steps).toBeGreaterThan(10);
+  });
+  test('gives a handle to the account Accounts gave it to, whoever held it here', async () => {
+    const issuer = 'https://accounts.example/api/auth';
+    const profiles: Record<string, { handle: string; displayName: string }> = {
+      holder: { handle: 'first_handle', displayName: 'Holder' },
+    };
+    const settings = {
+      ...env,
+      AUTH_ISSUER: issuer,
+      ACCOUNTS: {
+        fetch: async (request: Request) => {
+          const found = profiles[decodeURIComponent(new URL(request.url).pathname.split('/').at(-1)!)];
+          if (found === undefined) return new Response(null, { status: 404 });
+          return Response.json({ ...found, avatarURL: `https://accounts.example/profiles/${found.handle}/avatar?v=g` });
+        },
+      },
+    } as unknown as Env;
+    const sync = (sub: string) => syncIdentity(settings, { issuer, sub, name: sub, anonymous: false });
+    const db = openDatabase(env.DB);
+    const profileOf = (userId: string) => db.query.profile.findFirst({ where: eq(profile.userId, userId) });
+
+    const holder = await sync('holder');
+    profiles.holder!.handle = 'second_handle';
+    expect(await sync('holder')).toBe(holder);
+    expect(await resolveFormerHandle(db, 'first_handle')).toBe('second_handle');
+    // Accounts merged the holder into another account, which freed both the handle and the former one.
+    delete profiles.holder;
+    profiles.newcomer = { handle: 'second_handle', displayName: 'Newcomer' };
+    profiles.other = { handle: 'first_handle', displayName: 'Other' };
+    const newcomer = await sync('newcomer');
+    const other = await sync('other');
+    expect(await profileOf(newcomer)).toMatchObject({ handle: 'second_handle', displayName: 'Newcomer' });
+    expect(await profileOf(other)).toMatchObject({ handle: 'first_handle', displayName: 'Other' });
+    expect(await resolveFormerHandle(db, 'first_handle')).toBeUndefined();
+    expect(await profileOf(holder)).toMatchObject({
+      handle: expect.stringMatching(/^player_[a-z0-9]{8}$/),
+      displayName: 'Holder',
+      avatarKey: null,
+    });
+    // A holder who is still an account elsewhere takes the handle Accounts names on their next request.
+    profiles.holder = { handle: 'third_handle', displayName: 'Holder' };
+    expect(await sync('holder')).toBe(holder);
+    expect(await profileOf(holder)).toMatchObject({ handle: 'third_handle' });
+    expect(await profileOf(newcomer)).toMatchObject({ handle: 'second_handle' });
   });
   test('reads a guest token as the account it has become, and refuses one of a merged guest', async () => {
     const issuer = 'https://accounts.example/api/auth';

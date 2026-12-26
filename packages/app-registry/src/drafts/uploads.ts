@@ -381,6 +381,24 @@ async function partBody(
   return { body: fixed.readable, sha256 };
 }
 
+/**
+ * Puts the uploaded parts together and returns the stored object's size. R2 completes a multipart upload once, so a
+ * retry after the database write failed finds the object an earlier attempt left under the session's own key.
+ */
+async function storeParts(
+  bucket: R2Bucket,
+  session: { r2Key: string; uploadId: string },
+  parts: R2UploadedPart[],
+): Promise<number> {
+  try {
+    return (await bucket.resumeMultipartUpload(session.r2Key, session.uploadId).complete(parts)).size;
+  } catch (error) {
+    const stored = await bucket.head(session.r2Key);
+    if (stored === null) throw error;
+    return stored.size;
+  }
+}
+
 /** Completes the upload once every part arrived, then checks the stored object's size against the declared one. */
 export async function completeUploadSession(
   c: AppContext,
@@ -407,12 +425,14 @@ export async function completeUploadSession(
     throw new Problem(409, 'upload-incomplete', `Part ${missing[0] ?? partCount} has not arrived.`);
   }
   const bucket = staging(c);
-  const object = await bucket
-    .resumeMultipartUpload(session.r2Key, session.uploadId)
-    .complete(parts.map((part) => ({ partNumber: part.partNumber, etag: part.etag })));
-  if (object.size !== session.expectedSize) {
+  const size = await storeParts(
+    bucket,
+    session,
+    parts.map((part) => ({ partNumber: part.partNumber, etag: part.etag })),
+  );
+  if (size !== session.expectedSize) {
     await bucket.delete(session.r2Key);
-    throw new Problem(409, 'upload-incomplete', `The file is ${object.size} bytes, not ${session.expectedSize}.`);
+    throw new Problem(409, 'upload-incomplete', `The file is ${size} bytes, not ${session.expectedSize}.`);
   }
   await c.env.DB.batch([
     c.env.DB.prepare(`update upload_sessions set state = 'completed' where id = ? and state = 'open'`).bind(sessionId),
@@ -421,7 +441,7 @@ export async function completeUploadSession(
       publisherId: draft.publisherId,
       action: 'upload.complete',
       targetId: sessionId,
-      detail: { draftId: draft.id, size: object.size },
+      detail: { draftId: draft.id, size },
     }),
   ]);
   return sessionView(c, { ...session, state: 'completed' });

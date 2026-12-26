@@ -177,12 +177,20 @@ test('accepts chart-only add-ons on the track page and honors approval and autom
   await sweepAndDispatch(env, registry.scanRunner);
   expect(await env.DB.prepare('select id from releases where draft_id = ?').bind(rejected.id).first()).toBeNull();
   expect(await env.DB.prepare('select id from releases where draft_id = ?').bind(automatic.id).first()).not.toBeNull();
+  const track = (await (await registry.request(`/v0/tracks/${trackId}`)).json()) as {
+    distributions: { release: { id: string } }[];
+  };
+  expect(track.distributions.map(({ release }) => release.id)).toEqual(
+    expect.arrayContaining([mainRelease.id, approved!.id]),
+  );
 
   await registry.request(`/v0/releases/${mainRelease.id}/yank`, { method: 'POST', as: main, json: {} });
   await registry.runBackground();
   expect((await registry.request(`/v0/releases/${approved!.id}/manifest`)).status).toBe(410);
   const catalog = (await (await registry.request(`/v0/catalogs/track/${trackId}`)).json()) as { entries: unknown[] };
   expect(catalog.entries).toEqual([]);
+  // Nothing of the track is left to read, so the API does not name its add-ons either.
+  expect((await registry.request(`/v0/tracks/${trackId}`)).status).toBe(404);
 });
 
 test('accepts add-ons after approval on a track whose registration chose no policy', async () => {

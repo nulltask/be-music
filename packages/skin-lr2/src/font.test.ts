@@ -31,3 +31,29 @@ describe('unicodeToLR2CharCode', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('the IBM extension characters of an LR2 font', () => {
+  it("have IBM's own codes, as Windows encodes them, not NEC's copy of them", () => {
+    expect(['髙', '﨑', 'ⅰ'].map(unicodeToLR2CharCode)).toEqual([codeOf(0xfbfc), codeOf(0xfab1), codeOf(0xfa40)]);
+    // Those in the older rows as well keep those codes.
+    expect(['Ⅰ', '㈱', '∵', '￢'].map(unicodeToLR2CharCode)).toEqual([
+      codeOf(0x8754),
+      codeOf(0x878a),
+      codeOf(0x81e6),
+      codeOf(0x81ca),
+    ]);
+  });
+
+  it("are all there without NEC's copy", () => {
+    const decoder = new TextDecoder('shift-jis');
+    const copies: string[] = [];
+    for (const high of [0xed, 0xee]) {
+      for (let low = 0x40; low <= 0xfc; low += 1) {
+        const char = decoder.decode(Uint8Array.of(high, low));
+        if (low !== 0x7f && char.length === 1 && char !== '\ufffd') copies.push(char);
+      }
+    }
+    expect(copies.length).toBeGreaterThan(300);
+    expect(copies.filter((char) => unicodeToLR2CharCode(char) === undefined)).toEqual([]);
+  });
+});

@@ -4,6 +4,7 @@ import { ImageSource, Texture } from 'pixi.js';
 import { BLACK_TEXTURE } from '../../stage/solid-textures.ts';
 import {
   collectPlaySkinTexturePaths,
+  collectResultSkinTexturePaths,
   collectSceneSkinTexturePaths,
   collectSelectSkinTexturePaths,
   listPlaySkinTextures,
@@ -42,6 +43,8 @@ function skinWith(overrides: { barLayout?: Record<string, unknown>; [key: string
     judges2P: {},
     nowCombos: [],
     grooveGauges: [],
+    gaugeCharts: [],
+    scoreCharts: [],
     judgeLines: [],
     measureLines: [],
     notes: {},
@@ -66,6 +69,30 @@ function skinWith(overrides: { barLayout?: Record<string, unknown>; [key: string
 function expectTexturePaths(paths: Set<string>, expected: string[]): void {
   expect([...paths].sort()).toEqual([...expected].sort());
 }
+
+describe('collectResultSkinTexturePaths', () => {
+  const skin = {
+    images: [element('frame.png')],
+    gaugeCharts: [element('gauge-graph.png')],
+    scoreCharts: [element('score-graph.png')],
+    grooveGauges: [element('gauge.png')],
+  };
+
+  test("collects the pictures of the gauge and score graphs beside the scene's", () => {
+    const paths = collectResultSkinTexturePaths(skinWith(skin));
+    expectTexturePaths(paths, ['frame.png', 'gauge-graph.png', 'score-graph.png']);
+  });
+
+  test('leaves out a graph that names no picture', () => {
+    const paths = collectResultSkinTexturePaths(skinWith({ ...skin, gaugeCharts: [element('')] }));
+    expectTexturePaths(paths, ['frame.png', 'score-graph.png']);
+  });
+
+  test("adds the final gauge's in beatoraja's dialect", () => {
+    const paths = collectResultSkinTexturePaths(skinWith({ ...skin, dialect: 'beatoraja' }));
+    expectTexturePaths(paths, ['frame.png', 'gauge-graph.png', 'gauge.png', 'score-graph.png']);
+  });
+});
 
 describe('collectSceneSkinTexturePaths', () => {
   test('collects every kind of element a scene draws, and no special graphic', () => {

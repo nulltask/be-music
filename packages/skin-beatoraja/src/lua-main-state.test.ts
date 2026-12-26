@@ -212,6 +212,20 @@ describe('main_state.file_*', () => {
     ).toEqual([3, 'a\nb', true, false, false]);
     expect(bundle.get('Theme/data/list.txt')).toBe('one\r\ntwo\n');
   });
+
+  it('reads back text cut inside a letter as it was written', () => {
+    expect(
+      run(
+        `local cut = string.sub("あい", 1, 5)
+        m.file_write("title.txt", cut)
+        m.file_append("title.txt", cut .. "\\nう")
+        local lines = m.file_read_lines("title.txt")
+        return { lines[1] == cut .. cut, lines[2] }`,
+        {},
+        options,
+      ),
+    ).toEqual([true, 'う']);
+  });
 });
 
 describe('timer_util', () => {

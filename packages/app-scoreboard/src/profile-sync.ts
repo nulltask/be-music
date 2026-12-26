@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Env } from './env.ts';
 import { openDatabase } from './db/client.ts';
 import { oidcIdentity, profile } from './db/schema.ts';
-import { updateProfile } from './profiles.ts';
+import { followProfile } from './profiles.ts';
 
 /** Pull the authoritative public profile from Accounts; this never accepts caller-provided profile values. */
 export async function syncAccountProfile(env: Env, subject: string, userId?: string): Promise<void> {
@@ -26,7 +26,7 @@ export async function syncAccountProfile(env: Env, subject: string, userId?: str
   const avatar = new URL(value.avatarURL);
   if (avatar.origin !== url.origin || !avatar.pathname.startsWith('/profiles/'))
     throw new Error('Invalid Accounts avatar');
-  const updated = await updateProfile(db, userId, { handle: value.handle, displayName: value.displayName });
+  const updated = await followProfile(db, userId, { handle: value.handle, displayName: value.displayName });
   if (!updated.ok) throw new Error('Profile projection conflicts with Accounts');
   await db.update(profile).set({ avatarKey: avatar.href }).where(eq(profile.userId, userId));
 }

@@ -349,8 +349,8 @@ function findEmptyPoorPress(
   return undefined;
 }
 
-/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in ms. */
-const EMPTY_POOR_REACH_MS = 1000;
+/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart seconds. */
+const EMPTY_POOR_REACH_SECONDS = 1;
 
 /**
  * What the replay records of a press on `channels` when a `#CONDITIONAL` block is so near that the notes after it could
@@ -364,7 +364,8 @@ function readUndecidedPress(
 ): { noteSeconds?: number } | undefined {
   const { config } = state;
   const next = nextConditionalSeconds(config.conditional, state.conditionalCursor);
-  if (next === undefined || (next - nowSec) * config.judgeMsPerChartSecond > EMPTY_POOR_REACH_MS) return undefined;
+  // Notes are judged on the chart's time, whatever tempo it plays at.
+  if (next === undefined || next - nowSec > EMPTY_POOR_REACH_SECONDS) return undefined;
   const judgeSec = toJudgeClock(config, nowSec);
   let noteSeconds: number | undefined;
   for (const channel of channels) {

@@ -173,6 +173,40 @@ describe('uploads', () => {
     expect((await registry.request(`/v0/uploads/${session.id}`, { as: 'ben' })).status).toBe(404);
   }, 30_000);
 
+  test('complete on a retry after the database write failed with the file already put together', async () => {
+    const draft = await newDraft('eve-retry');
+    const session = await json(await startUpload('eve-retry', draft.id, 'song/kick.wav', 4));
+    expect((await putPart('eve-retry', session.id, 1, new TextEncoder().encode('RIFF'))).status).toBe(200);
+    const { DB } = env;
+    let failures = 1;
+    env.DB = new Proxy(DB, {
+      get(target, name) {
+        if (name === 'batch') {
+          return async (statements: D1PreparedStatement[]) => {
+            if (failures === 0) return target.batch(statements);
+            failures -= 1;
+            throw new Error('D1_ERROR: Network connection lost.');
+          };
+        }
+        const value: unknown = Reflect.get(target, name);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    try {
+      expect((await complete('eve-retry', session.id)).status).toBe(500);
+    } finally {
+      env.DB = DB;
+    }
+    expect(failures).toBe(0);
+    expect(await json(await registry.request(`/v0/uploads/${session.id}`, { as: 'eve-retry' }))).toMatchObject({
+      state: 'open',
+    });
+    const retried = await complete('eve-retry', session.id);
+    expect(retried.status).toBe(200);
+    expect(await json(retried)).toMatchObject({ state: 'completed' });
+    expect(await (await env.STAGING!.get(`drafts/${draft.id}/uploads/${session.id}`))!.text()).toBe('RIFF');
+  });
+
   test('refuse unsafe or colliding paths and replace a file sent again', async () => {
     const draft = await newDraft('fay');
     expect((await startUpload('fay', draft.id, '../evil.bms', 1)).status).toBe(422);

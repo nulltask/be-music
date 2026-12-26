@@ -2,6 +2,7 @@
 
 import { centerToAnchor, type BeatorajaSourceAnimation } from '@be-music/skin-beatoraja';
 import { Rectangle, Texture, type Sprite } from 'pixi.js';
+import { setTextureSmoothing } from '../../../stage/smooth-texture.ts';
 import {
   timerStartFromLuaFunction,
   type BeatorajaRenderContext,
@@ -12,8 +13,8 @@ export const BEATORAJA_VIEW_DIAGNOSTICS = false;
 
 /**
  * Apply the destination's `filter` field to the underlying texture source. Any value but `0` requests
- * bilinear filtering (`SkinObject.draw`); `0` is a no-op (sources default to `'nearest'` at decode
- * time, set by `decodeAsset` in `skin/beatoraja/textures.ts`). Filter is set on the source rather
+ * bilinear filtering (`SkinObject.draw`); `0` is a no-op (the view starts every source at `'nearest'`,
+ * as a picture kept from an earlier load may have been smoothed for it). Filter is set on the source rather
  * than the sprite — Pixi v8 exposes scale mode at the source level — so every sprite sharing
  * the source picks up the change. In practice skin authors apply `filter` to atlases where
  * every cell wants the same treatment, so the source-level scope is the right granularity.
@@ -21,7 +22,7 @@ export const BEATORAJA_VIEW_DIAGNOSTICS = false;
 export function applyTextureFilterMode(texture: Texture | undefined, filter: number): void {
   if (filter === 0) return;
   if (texture === undefined || texture === Texture.EMPTY) return;
-  if (texture.source) texture.source.scaleMode = 'linear';
+  if (texture.source) setTextureSmoothing(texture, true);
 }
 
 /**
