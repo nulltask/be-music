@@ -425,7 +425,8 @@ export class SelectRoute {
           const { tableCharts, rivals, unachieved, explore } = this.library;
           if (!tableCharts.more(id) && !rivals.more(id) && !unachieved.more(id)) explore.more(id);
         },
-        around: (charts, path) => this.chartSummaries.around(charts, path),
+        // The classic skins show a signed-in player's ranking and rival alone.
+        around: (charts, path) => this.chartSummaries.around(charts, path, kit.family !== 'built-in'),
         // Every skin can open history. Beatoraja draws its own slot controls.
         focus: (entry) => {
           // A Scoreboard list read a while ago is read again once its folder is opened.

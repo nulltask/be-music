@@ -277,6 +277,19 @@ function lastMade(h: ReturnType<typeof harness>): FakeSelect {
 }
 
 describe('SelectRoute: the first select screen', () => {
+  test.each([
+    ['built-in', false],
+    ['lr2', true],
+    ['beatoraja', true],
+  ] as const)('a %s screen reads the Scoreboard’s summaries signed in only: %s', async (family, signedInOnly) => {
+    const h = harness();
+    h.setFamily(family);
+    await h.route.showSelect();
+    const chart = { id: 'a' } as LibraryChart;
+    lastMade(h).options.on.around?.([chart], []);
+    expect(h.deps.chartSummaries.around).toHaveBeenCalledWith([chart], [], signedInOnly);
+  });
+
   test('it starts from the play options in force, the library and the cursor, with its family’s sounds', async () => {
     const h = harness();
     h.route.lastSelectNavigation = AT_FOLDER;

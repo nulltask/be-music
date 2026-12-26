@@ -70,6 +70,8 @@ export class ChartSummaries {
   private readonly unnamed = new WeakSet<LibraryChart['chart']>();
   private charts: readonly LibraryChart[] = [];
   private opponent: FolderOpponent | undefined;
+  /** Whether the screen shows what it is told to a signed-in player only. */
+  private signedInOnly = false;
   /** The summaries asked for and not answered yet, by the same keys. */
   private asking = new Set<string>();
   /** Moves when summaries asked for before no longer say how things stand: another player, or a play of theirs sent. */
@@ -95,10 +97,14 @@ export class ChartSummaries {
     };
   }
 
-  /** The charts around the cursor, the nearest first, in the folders of `path` (`on.around` of the select screen). */
-  public around(charts: readonly LibraryChart[], path: readonly LibraryFolder[]): void {
+  /**
+   * The charts around the cursor, the nearest first, in the folders of `path` (`on.around` of the select screen).
+   * `signedInOnly` asks nothing while nobody is signed in, for a screen that then shows none of it ({@link ranking}).
+   */
+  public around(charts: readonly LibraryChart[], path: readonly LibraryFolder[], signedInOnly = false): void {
     if (localOnly) return;
     this.charts = charts;
+    this.signedInOnly = signedInOnly;
     this.opponent = this.deps.opponentIn(path);
     this.ask();
   }
@@ -214,6 +220,7 @@ export class ChartSummaries {
 
   private ask(): void {
     this.turn += 1;
+    if (this.signedInOnly && this.player === undefined) return;
     if (this.charts.length > 0 && rankedRuleset(this.deps.ruleset()) !== undefined) void this.read(this.turn);
   }
 
