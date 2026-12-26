@@ -40,6 +40,13 @@ describe('withBeatorajaIds', () => {
     expect(merged.number(411)).toBeUndefined();
   });
 
+  test('beatoraja answers a slider first where it has one', () => {
+    const lr2 = { ...state, slider: (type: number) => type / 100 };
+    const merged = withBeatorajaIds(lr2, { ...reader({}), slider: (type) => (type === 4 ? 0.5 : undefined) });
+    expect([4, 6].map((type) => merged.slider(type))).toEqual([0.5, 0.06]);
+    expect(withBeatorajaIds(lr2, reader({})).slider(4)).toBe(0.04);
+  });
+
   test('beatoraja’s own ops hold, and an op LR2 has keeps LR2’s answer', () => {
     const merged = withBeatorajaIds(state, reader({}, [LR2_OP.AUTOPLAY_OFF, 1242]));
     expect([...merged.ops]).toEqual([LR2_OP.AUTOPLAY_ON, 1242]);
