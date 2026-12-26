@@ -36,9 +36,9 @@ flowchart TD
   pms -->|はい| nine["9 KEY"]
   pms -->|いいえ| sig{"9 KEY の<br/>レーン配置?"}
   sig -->|はい| nine
-  sig -->|いいえ| ____{"18 / 19 / 28 / 29<br/>を使う?"}
-  ____ -->|"はい: 2P ? 14 : 7"| seven["7 KEY SP / 14 KEY DP"]
-  ____ -->|"いいえ: 2P ? 10 : 5"| five["5 KEY SP / 5 KEY DP"]
+  sig -->|いいえ| keys67{"18 / 19 / 28 / 29<br/>を使う?"}
+  keys67 -->|"はい: 2P ? 14 : 7"| seven["7 KEY SP / 14 KEY DP"]
+  keys67 -->|"いいえ: 2P ? 10 : 5"| five["5 KEY SP / 5 KEY DP"]
 ```
 
 ターミナルプレイヤーで各モードのチャンネルがどのキーに割り当たるかは [`@be-music/player-terminal` — レーンの入力割り当て](../player-terminal/README.ja.md#レーンの入力割り当て) を参照してください。

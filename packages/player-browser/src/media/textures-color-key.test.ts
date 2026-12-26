@@ -212,3 +212,45 @@ test('SWBGA composes its key with EXBMP on an alpha-less source without restorin
   expect([...uploaded[0]!.data]).toEqual([255, 255, 255, 0, 237, 23, 75, 0, 0, 0, 0, 255]);
   texture!.destroy(true);
 });
+
+/** A PNG header of the given colour type, with a `tRNS` chunk when `keyed`; the decoder is stubbed. */
+function png(colorType: number, keyed = false): Uint8Array {
+  const bytes = new Uint8Array(80);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x89504e47);
+  view.setUint8(25, colorType);
+  if (keyed) {
+    view.setUint32(33, 6);
+    view.setUint32(37, 0x74524e53);
+  }
+  view.setUint32(keyed ? 55 : 37, 0x49444154);
+  return bytes;
+}
+
+test.each([
+  ['an RGB PNG', png(2), 0],
+  ['a palette PNG', png(3), 0],
+  ['an RGBA PNG', png(6), 255],
+  ['a palette PNG with alpha', png(3, true), 255],
+])("applies an LR2 skin's transparent colour to %s only without alpha", async (_, bytes, alpha) => {
+  const texture = await loadTextureFromBytes('parts.png', bytes, { r: 127, g: 127, b: 127 });
+  expect([...uploaded[0]!.data]).toEqual([127, 127, 127, alpha, 0, 0, 0, 255]);
+  texture!.destroy(true);
+});
+
+test("applies an LR2 skin's transparent colour to a TGA only without alpha", async () => {
+  const tga = (bits: 24 | 32) => {
+    const bytes = new Uint8Array(18 + bits / 8).fill(255, 18);
+    bytes[2] = 2;
+    bytes[12] = 1;
+    bytes[14] = 1;
+    bytes[16] = bits;
+    if (bits === 32) bytes[17] = 8;
+    return bytes;
+  };
+  for (const bits of [24, 32] as const) {
+    const texture = await loadTextureFromBytes('parts.tga', tga(bits), { r: 255, g: 255, b: 255 });
+    texture!.destroy(true);
+  }
+  expect(uploaded.map((pixels) => pixels.data[3])).toEqual([0, 255]);
+});

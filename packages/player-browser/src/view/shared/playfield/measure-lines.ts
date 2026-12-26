@@ -17,6 +17,7 @@ import {
 import { resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { PlayfieldContext } from './context.ts';
 import { resolveSideLaneRuns, type SideLaneRun } from './measure-line-runs.ts';
+import { drawSkinLine } from './skin-line.ts';
 
 /**
  * The bar lines of the path in play: one per measure start up to the last measure, using the `#xxx02` lengths of the
@@ -78,7 +79,8 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
     ? (toBeat: number): number => ctx.play.scrollMapper!.distanceBetween(currentBeat, toBeat)
     : (toBeat: number): number => toBeat - currentBeat;
   const drawBottom = resolveDrawBottom(drawWindow, bottom);
-  const lineY = (beat: number): number => resolveDrawY(drawWindow, bottom - beatDistance(beat) * pixelsPerBeat, bottom);
+  const lineY = (beat: number): number =>
+    resolveDrawY(drawWindow, bottom - beatDistance(beat) * pixelsPerBeat * (left.scrollScale ?? 1), bottom);
   const constant = resolveConstantVisibility({
     enabled: ctx.options?.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
     durationMs: resolvePlayfieldConstantDurationMs(ctx, drawWindow.nowSeconds),
@@ -94,8 +96,7 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
     // Each of the skin's lines (one per side under double play) at every boundary, in the skin's order.
     for (let lineIndex = 0; lineIndex < skinLines.length; lineIndex += 1) {
       const line = skinLines[lineIndex]!;
-      const texture = line.cell.texture;
-      if (texture === undefined) continue;
+      if (line.cell.texture === undefined) continue;
       for (let beatIndex = firstBeatIndex; beatIndex < beats.length; beatIndex += 1) {
         const beat = beats[beatIndex]!;
         if (beat > maxBeat) {
@@ -107,14 +108,7 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
         }
         const alpha = alphaAt(beat);
         if (alpha <= 0) continue;
-        const sprite = ctx.noteLayerPool.acquireSprite();
-        sprite.texture = texture;
-        sprite.label = drawLabel(ctx, 'measure-line', lineIndex, beat);
-        sprite.position.set(line.x, Math.round(y + (line.yOffset ?? 0)));
-        sprite.width = line.width;
-        sprite.height = line.height;
-        line.applyToSprite?.(sprite);
-        if (alpha !== 1) sprite.alpha *= alpha;
+        drawSkinLine(ctx.noteLayerPool, line, y, alpha, drawLabel(ctx, 'measure-line', lineIndex, beat));
       }
     }
     return;

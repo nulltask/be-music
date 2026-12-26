@@ -1,37 +1,36 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import {
-  centerToAnchor,
-  compilePomyuChara,
-  evaluateBeatorajaLuaNumber,
   imageFrameAt,
   imageFrameRect,
   imageListIndex,
   imageRefFrame,
-  POMYU_CHARA_TYPE,
-  resolvePomyuCharaPlayBinding,
-  resolvePomyuCharaStill,
-  resolvePomyuCharaTypeMotion,
-  samplePomyuCharaSegment,
   type BeatorajaDestinationGroup,
   type BeatorajaImageElement,
   type BeatorajaImageId,
   type BeatorajaImagesetElement,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaPmCharaElement,
-  type PomyuCharaPart,
-  type PomyuCharaRect,
 } from '@be-music/skin-beatoraja';
 import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import {
-  applyBeatorajaStretchRect,
   createCroppedBeatorajaTexture,
+  resolveBeatorajaStretch,
   type BeatorajaRenderContext,
   type destinationToSpriteProps,
 } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
-import { applyTextureFilterMode, destroyTextureView, updateDynamicCropTexture } from './common.ts';
+import { bindBeatorajaButton, type BeatorajaButtonPress } from './buttons.ts';
+import {
+  applyTextureFilterMode,
+  destroyTextureView,
+  placeBeatorajaSprite,
+  sourceAnimationElapsed,
+  updateDynamicCropTexture,
+  withNaturalSourceSize,
+} from './common.ts';
 import type { BeatorajaSkinLuaContext } from './lua-context.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
+import { createPmCharaDrawing, destroyPmCharaDrawing, updatePmCharaDrawing, type PmCharaDrawing } from './pm-chara.ts';
 
 export interface SpriteEntry {
   kind: 'image';
@@ -64,8 +63,7 @@ export interface ImagesetEntry {
    * Pre-resolved sub-image data, one entry per `images[]` slot. Each carries the matching
    * `BeatorajaImageElement` (so per-frame stepping still works inside a sub-image with
    * `divx` / `divy`) plus the cropped cell-0 texture for fast first-frame rendering. Slots
-   * whose image lookup failed are `undefined`; the renderer falls back to the previous valid
-   * slot (or hides the entry if none).
+   * whose image lookup failed are `undefined`, and hide the entry while the ref picks them.
    */
   subImages: ReadonlyArray<
     | {
@@ -77,8 +75,10 @@ export interface ImagesetEntry {
   sprite: Sprite;
   /** Last `images[]` index painted, used to skip the texture rebuild when the ref hasn't changed. */
   lastSubIndex: number;
-  /** Last frame index uploaded to the sprite. -1 = never uploaded. */
+  /** Last frame index uploaded to the sprite. -1 = never uploaded, or cropped to the destination. */
   lastFrame: number;
+  /** The view of a sub-image a TRIMMED stretch crops to the destination. */
+  dynamicCropTexture: Texture | undefined;
 }
 
 /**
@@ -102,22 +102,6 @@ export interface PmCharaEntry {
   chara?: PmCharaDrawing;
 }
 
-/** A chart's character on one `pmchara` destination: a sprite per motion line, or one for a still image. */
-interface PmCharaDrawing {
-  readonly source: BeatorajaPomyuChara;
-  readonly size: { readonly w: number; readonly h: number };
-  readonly layers: Container;
-  readonly parts: {
-    readonly part: PomyuCharaPart;
-    /** The timer the motion runs on; `undefined` runs it on the destination's own timer, which draws it whenever shown. */
-    readonly timer: number | undefined;
-    readonly ops: readonly number[];
-    readonly sprite: Sprite;
-    crop: Texture | undefined;
-  }[];
-  readonly still: { readonly sprite: Sprite; readonly crop: Texture | undefined } | undefined;
-}
-
 /**
  * Updates the `image[]` entries of a {@link BeatorajaPlaySkinView}, and builds and updates its `imageset[]` and
  * `pmchara[]` entries.
@@ -126,9 +110,7 @@ export class BeatorajaImageRenderer {
   private readonly container: Container;
   private readonly height: number;
   private readonly resolveRefValue: (refOp: number) => number;
-  private readonly onButtonAction:
-    | ((act: number, modifiers?: { shift: boolean; ctrl: boolean; alt: boolean }) => void)
-    | undefined;
+  private readonly pressButton: BeatorajaButtonPress | undefined;
   private readonly resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'];
   private readonly pomyuCharaProvider: (() => BeatorajaPomyuChara | undefined) | undefined;
 
@@ -137,11 +119,12 @@ export class BeatorajaImageRenderer {
     height: number,
     options: BeatorajaPlaySkinViewOptions,
     resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'],
+    pressButton: BeatorajaButtonPress | undefined,
   ) {
     this.container = container;
     this.height = height;
     this.resolveRefValue = options.resolveRefValue ?? (() => 0);
-    this.onButtonAction = options.onButtonAction;
+    this.pressButton = pressButton;
     this.resolveIntegerProperty = resolveIntegerProperty;
     this.pomyuCharaProvider = options.pomyuCharaProvider;
   }
@@ -163,7 +146,7 @@ export class BeatorajaImageRenderer {
       if (image === undefined) return undefined;
       const baseTexture = textures.get(image.src);
       if (baseTexture === undefined) return undefined;
-      return { image, baseTexture };
+      return { image: withNaturalSourceSize(image, baseTexture), baseTexture };
     });
     if (subImages.every((s) => s === undefined)) return undefined;
     // Pre-bind the first non-undefined sub-image's cell-0 texture so the first render pass has
@@ -188,26 +171,17 @@ export class BeatorajaImageRenderer {
         break;
       }
     }
-    // Click dispatch (audit 2.5). `imageset[].act` was previously dropped at the parser layer,
-    // so default's `modeset` (act:11 cycles keymode filter) and similar imageset-driven cycle
-    // buttons in GdbG / ModernChic didn't react to clicks. Mirror the `image[]` interactive
-    // wiring — when `act > 0` and the host wires `onButtonAction`, hook a `pointertap`
-    // handler that forwards the action code.
-    if (element.act > 0 && this.onButtonAction !== undefined) {
-      sprite.eventMode = 'static';
-      sprite.cursor = 'pointer';
-      const handler = this.onButtonAction;
-      const actCode = element.act;
-      sprite.on('pointertap', (event) => {
-        const orig = event as unknown as { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean };
-        handler(actCode, {
-          shift: orig.shiftKey === true,
-          ctrl: orig.ctrlKey === true,
-          alt: orig.altKey === true,
-        });
-      });
-    }
-    return { kind: 'imageset', group, element, subImages, sprite, lastSubIndex: -1, lastFrame: -1 };
+    bindBeatorajaButton(sprite, element, this.pressButton);
+    return {
+      kind: 'imageset',
+      group,
+      element,
+      subImages,
+      sprite,
+      lastSubIndex: -1,
+      lastFrame: -1,
+      dynamicCropTexture: undefined,
+    };
   }
 
   /**
@@ -228,43 +202,6 @@ export class BeatorajaImageRenderer {
     this.container.addChild(sprite);
     applyTextureFilterMode(baseTexture, group.filter);
     return { kind: 'pmchara', group, element, baseTexture, sprite, chartChara };
-  }
-
-  /**
-   * The sprites of a chart's character on a destination, right above its static sprite. A play destination (type 0)
-   * gets the motions of its side, each on its play timer; types 6-15 one motion on the destination's own timer; types
-   * 1-5 a still image.
-   */
-  private buildPmCharaDrawing(entry: PmCharaEntry, source: BeatorajaPomyuChara): PmCharaDrawing {
-    const { type, side, color } = entry.element;
-    const layers = new Container();
-    this.container.addChildAt(layers, this.container.getChildIndex(entry.sprite) + 1);
-    const available = new Set(source.textures.keys());
-    const motions = compilePomyuChara(source.file, { color, available });
-    const drawing: PmCharaDrawing = { source, size: source.file.size, layers, parts: [], still: undefined };
-    const sprite = () => layers.addChild(new Sprite({ texture: Texture.EMPTY, visible: false }));
-    const stillOf = resolvePomyuCharaStill(source.file, type, { color: motions?.color ?? 1, available });
-    if (stillOf !== undefined) {
-      const texture = source.textures.get(stillOf.image);
-      const crop = stillOf.rect === undefined ? undefined : updateDynamicCropTexture(undefined, texture, stillOf.rect);
-      const shown = stillOf.rect === undefined ? texture : crop;
-      if (shown === undefined) return drawing;
-      const still = sprite();
-      still.texture = shown;
-      return { ...drawing, still: { sprite: still, crop } };
-    }
-    if (motions === undefined) return drawing;
-    const single = resolvePomyuCharaTypeMotion(type);
-    for (const part of motions.parts) {
-      if (type === POMYU_CHARA_TYPE.PLAY) {
-        const binding = resolvePomyuCharaPlayBinding(part.motion, side);
-        if (binding === undefined) continue;
-        drawing.parts.push({ part, timer: binding.timer, ops: binding.ops, sprite: sprite(), crop: undefined });
-      } else if (single !== undefined && part.motion === single) {
-        drawing.parts.push({ part, timer: undefined, ops: [], sprite: sprite(), crop: undefined });
-      }
-    }
-    return drawing;
   }
 
   /** Destroys what an entry built for a chart's character. */
@@ -291,10 +228,12 @@ export class BeatorajaImageRenderer {
     sprite.visible = props.visible;
     if (!props.visible) return;
 
-    // `len` groups the cells and `ref` picks the group — that's how lamp / judge-icon textures swap between cells.
-    const { image } = entry;
-    const refValue = image.len > 1 && image.ref !== 0 ? this.resolveRefValue(image.ref) : 0;
-    const frameIndex = imageRefFrame(image, refValue, computeAnimationElapsed(image, context));
+    // `ref` picks one of `len` images, each with its own cells — that's how lamp / judge-icon textures swap.
+    const frameIndex = imageRefFrame(
+      entry.image,
+      entry.image.len > 1 && entry.image.ref !== 0 ? this.resolveRefValue(entry.image.ref) : 0,
+      sourceAnimationElapsed(entry.image, context),
+    );
     if (frameIndex === undefined) {
       sprite.visible = false;
       return;
@@ -315,36 +254,27 @@ export class BeatorajaImageRenderer {
       sprite.visible = false;
       return;
     }
-    const visibleHeight = props.height * disapearRatio;
-
-    if (frameIndex !== entry.currentFrame || disapearRatio !== entry.lastDisapearRatio) {
-      const cell = imageFrameRect(entry.image, frameIndex);
-      // ModernChic `Play/lua/sp/bomb.lua` (and similar Lua-driven skins) author `image[]`
-      // entries with `w = -1, h = -1` — beatoraja's loader interprets that as "use the
-      // texture's natural size, no crop" rather than as a flip flag (audit 3.17). Without
-      // honoring the sentinel our impl returned `undefined` from the cropper and the bomb
-      // sprites were silently hidden. Detect the sentinel here and pass the base texture
-      // through unscaled — `disapearRatio < 1` cases still use the cropper for their partial
-      // re-crop, but those are mutually exclusive with the "full texture" sentinel.
-      const useFullTexture = entry.image.w <= 0 || entry.image.h <= 0;
+    // The destination's `stretch`: `0` fills the rect, and the others keep the cell's own aspect ratio or size, the
+    // TRIMMED ones showing only the part of the cell inside the rect.
+    const cell = imageFrameRect(entry.image, frameIndex);
+    const { rect, source } = resolveBeatorajaStretch(
+      { x: props.x, y: props.y, width: props.width, height: props.height * disapearRatio },
+      { x: cell.x, y: cell.y, w: cell.w, h: cell.h * disapearRatio },
+      entry.group.stretch,
+    );
+    const trimmed = source.w !== cell.w || source.h !== cell.h;
+    if (trimmed || frameIndex !== entry.currentFrame || disapearRatio !== entry.lastDisapearRatio) {
       let cropped: Texture | undefined;
-      if (useFullTexture) {
+      if (entry.image.w <= 0 || entry.image.h <= 0) {
+        // A synthetic image with no size of its own shows its whole texture.
         entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
         cropped = entry.baseTexture;
+      } else if (trimmed) {
+        entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, entry.baseTexture, source);
+        cropped = entry.dynamicCropTexture;
       } else {
-        const rect = {
-          x: cell.x,
-          y: cell.y,
-          w: cell.w,
-          h: cell.h * disapearRatio,
-        };
-        if (disapearRatio === 1) {
-          entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
-          cropped = createCroppedBeatorajaTexture(entry.baseTexture, rect);
-        } else {
-          entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, entry.baseTexture, rect);
-          cropped = entry.dynamicCropTexture;
-        }
+        entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
+        cropped = createCroppedBeatorajaTexture(entry.baseTexture, cell);
       }
       if (cropped === undefined) {
         // Cell width/height collapsed to 0 — hiding avoids the same null-source bind-group crash above.
@@ -352,42 +282,12 @@ export class BeatorajaImageRenderer {
         return;
       }
       sprite.texture = cropped;
-      entry.currentFrame = frameIndex;
+      // A trimmed crop follows the destination, so the next frame works it out again.
+      entry.currentFrame = trimmed ? -1 : frameIndex;
       entry.lastDisapearRatio = disapearRatio;
     }
-
-    // Apply the destination's `stretch` mode (audit 2.12). `stretch=0` (default = STRETCH)
-    // is a no-op; FIT_INNER / FIT_OUTER / FIT_WIDTH / FIT_HEIGHT / NO_RESIZE / NO_EXPANDING
-    // all preserve the source sprite's natural aspect ratio in some way. Without this the
-    // dst rect always wins, so banner / jacket / stagefile elements that author `stretch:1`
-    // got squashed to the dst rect's aspect (most visible: ModernChic Result mainmenu's
-    // stagefile thumbnail authored `stretch = MAIN.STRETCH.FIT_OUTER_TRIMMED`).
-    //
-    // `stretchSource` reflects the source sprite's natural cell size from the texture; for
-    // multi-cell `divx/divy` strips this is the cell size, not the entire atlas dimensions.
-    const cellRectAtFrame = imageFrameRect(entry.image, entry.currentFrame);
-    const stretched = applyBeatorajaStretchRect(
-      { x: props.x, y: props.y, width: props.width, height: visibleHeight },
-      { width: cellRectAtFrame.w, height: cellRectAtFrame.h },
-      entry.group.stretch,
-    );
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = stretched.x + center.x * stretched.width;
-    // Top edge is fixed at the stretched y; clip-trimmed bottom uses `visibleHeight`-scaled
-    // height (already absorbed into `stretched.height` via the dst rect we passed in).
-    sprite.y = stretched.y + center.y * stretched.height;
-    sprite.width = stretched.width;
-    sprite.height = stretched.height;
-    // Honor the destination's authored mirror flag (negative `w` / `h` in beatoraja's skin).
-    // `props.width` is already non-negative; we apply the mirror via `scale` so the texture
-    // flips horizontally without disturbing the positioning math above.
-    if (props.mirrorX) sprite.scale.x = -Math.abs(sprite.scale.x);
-    if (props.mirrorY) sprite.scale.y = -Math.abs(sprite.scale.y);
+    placeBeatorajaSprite(sprite, rect, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
     // Note: `dst.filter` (= `SkinObject.java:536-538`) is applied at BUILD time via
     // `applyTextureFilterMode(baseTexture, group.filter)` higher up in this file. Pixi's
     // `scaleMode` lives on the texture source (not the sprite), so a single application
@@ -396,17 +296,13 @@ export class BeatorajaImageRenderer {
   }
 
   /**
-   * Update an imageset entry. Resolves the runtime ref op to a sub-image index
-   * (`imageListIndex`), then paints the matching sub-image's cell-0 texture into the sprite. The
-   * sub-image's own `divx` / `divy` / `timer` / `cycle` settings still apply — multi-frame
-   * sub-images animate the same way regular `image[]` entries do, with the extra wrinkle that
-   * the active sub-image switches based on `ref`.
+   * Update an imageset entry: its ref or `value` picks the sub-image, whose cells step on its own timer and cycle
+   * (`SkinImage.prepare`). A value past the last sub-image shows the first, and one below 0 none. The `ref` and `len`
+   * of the sub-image's own `image[]` entry say nothing here.
    *
    * Hidden when:
    *   - The destination's standard `props` say so
-   *   - The ref value is negative
-   *   - The resolved sub-image is `undefined` (skin omitted that slot)
-   *   - The sub-image's frame crop fails (degenerate `divx` / `divy` / source-rect)
+   *   - The value is below 0, or picks a sub-image the skin lacks or whose source did not load
    */
   updateImagesetEntry(
     entry: ImagesetEntry,
@@ -417,35 +313,22 @@ export class BeatorajaImageRenderer {
     const sprite = entry.sprite;
     sprite.visible = props.visible;
     if (!props.visible) return;
-    // Resolve the sub-image index from the ref op. `ref = 0` means "no ref" → always slot 0.
-    let subIndex: number | undefined = 0;
-    if (entry.element.valueProperty !== undefined || entry.element.ref !== 0) {
-      const raw =
-        entry.element.valueProperty !== undefined
-          ? this.resolveIntegerProperty(entry.element.valueProperty, luaContext)
-          : this.resolveRefValue(entry.element.ref);
-      subIndex = imageListIndex(raw, entry.element.images.length);
-    }
+    // `ref = 0` means "no ref" → always slot 0.
+    const { valueProperty, ref } = entry.element;
+    const raw =
+      valueProperty !== undefined
+        ? this.resolveIntegerProperty(valueProperty, luaContext)
+        : ref !== 0
+          ? this.resolveRefValue(ref)
+          : 0;
+    const subIndex = raw !== undefined ? imageListIndex(raw, entry.element.images.length) : undefined;
     if (subIndex === undefined) {
       sprite.visible = false;
       return;
     }
     const sub = entry.subImages[subIndex];
     if (sub === undefined) {
-      // Fall back to the first valid slot — better than blanking when the skin authored a sub-id
-      // that didn't resolve to a known image.
-      let fallback: (typeof entry.subImages)[number];
-      for (const s of entry.subImages) {
-        if (s !== undefined) {
-          fallback = s;
-          break;
-        }
-      }
-      if (fallback === undefined) {
-        sprite.visible = false;
-        return;
-      }
-      this.paintImagesetSprite(sprite, fallback, entry, context, props);
+      sprite.visible = false;
       return;
     }
     // Track the last index so we can short-circuit the texture rebuild when the ref didn't change.
@@ -457,11 +340,7 @@ export class BeatorajaImageRenderer {
     this.paintImagesetSprite(sprite, sub, entry, context, props);
   }
 
-  /**
-   * Helper for `updateImagesetEntry`. Computes the active frame index for the picked sub-image
-   * (using its own `divx` / `divy` / `timer` / `cycle`), crops the matching cell, and writes
-   * sprite props. Extracted because the resolver-fallback path needs the same logic.
-   */
+  /** Crops the picked sub-image's cell of the moment into the sprite and writes the sprite's props. */
   private paintImagesetSprite(
     sprite: Sprite,
     sub: NonNullable<ImagesetEntry['subImages'][number]>,
@@ -474,29 +353,28 @@ export class BeatorajaImageRenderer {
       sprite.visible = false;
       return;
     }
-    // Every cell advances by timer / cycle: beatoraja reads neither `len` nor `ref` of an image inside an imageset
-    // (`JsonSkinObjectLoader` L74-L91). The imageset's own `ref` already picked the sub-image in `updateImagesetEntry`.
-    const frame = imageFrameAt(sub.image, computeAnimationElapsed(sub.image, context));
-    if (frame !== entry.lastFrame) {
-      entry.lastFrame = frame;
-      const cell = imageFrameRect(sub.image, frame);
-      const cropped = createCroppedBeatorajaTexture(baseTexture, cell);
+    const frame = imageFrameAt(sub.image, sourceAnimationElapsed(sub.image, context));
+    const cell = imageFrameRect(sub.image, frame);
+    const { rect, source } = resolveBeatorajaStretch(props, cell, entry.group.stretch);
+    const trimmed = source.w !== cell.w || source.h !== cell.h;
+    if (trimmed || frame !== entry.lastFrame) {
+      let cropped: Texture | undefined;
+      if (trimmed) {
+        entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, baseTexture, source);
+        cropped = entry.dynamicCropTexture;
+      } else {
+        entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
+        cropped = createCroppedBeatorajaTexture(baseTexture, cell);
+      }
+      entry.lastFrame = trimmed ? -1 : frame;
       if (cropped === undefined) {
         sprite.visible = false;
         return;
       }
       sprite.texture = cropped;
     }
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = props.x + center.x * props.width;
-    sprite.y = props.y + center.y * props.height;
-    sprite.width = props.width;
-    sprite.height = props.height;
+    placeBeatorajaSprite(sprite, rect, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
   }
 
   /**
@@ -523,9 +401,14 @@ export class BeatorajaImageRenderer {
       entry.chara = undefined;
     }
     if (source !== undefined) {
-      entry.chara ??= this.buildPmCharaDrawing(entry, source);
+      if (entry.chara === undefined) {
+        entry.chara = createPmCharaDrawing(source, entry.element);
+        // Right above the static sprite it replaces.
+        const parent = sprite.parent ?? this.container;
+        parent.addChildAt(entry.chara.layers, parent.getChildIndex(sprite) + 1);
+      }
       sprite.visible = false;
-      updatePmCharaDrawing(entry, entry.chara, props, context);
+      updatePmCharaDrawing(entry.chara, entry.group.timer, props, context);
       return;
     }
     if (!props.visible || entry.baseTexture === undefined || entry.baseTexture === Texture.EMPTY) {
@@ -534,40 +417,9 @@ export class BeatorajaImageRenderer {
     }
     sprite.visible = true;
     sprite.texture = entry.baseTexture;
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = props.x + center.x * props.width;
-    sprite.y = props.y + center.y * props.height;
-    sprite.width = props.width;
-    sprite.height = props.height;
+    placeBeatorajaSprite(sprite, props, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
   }
-}
-
-/**
- * An image's animation clock. Imageset sub-images animate independently of one another even though they share an
- * enclosing destination.
- */
-function computeAnimationElapsed(image: BeatorajaImageElement, context: BeatorajaRenderContext): number {
-  // Animation timer defaults to "scene start" when the image's `timer` is 0. Otherwise wait for the named timer to
-  // fire before advancing the cycle (mirrors beatoraja's behavior — a key-bomb animation only animates after the
-  // matching key-bomb timer started).
-  const start = imageTimerStart(image, context);
-  if (start === undefined) return 0;
-  return Math.max(0, context.nowMs - start);
-}
-
-function imageTimerStart(image: BeatorajaImageElement, context: BeatorajaRenderContext): number | undefined {
-  if (image.timerFunction !== undefined) {
-    const value = evaluateBeatorajaLuaNumber(image.timerFunction, context.lua);
-    if (value === undefined || value < 0) return undefined;
-    return value / 1000;
-  }
-  if (image.timer === 0) return 0;
-  return context.getTimerStart(image.timer);
 }
 
 /**
@@ -606,12 +458,23 @@ function computeDisapearVisibleRatio(
  * backings without bundling a black PNG.
  */
 export const SYNTHETIC_IMAGE_BLACK_ID = -110;
+/** `-111` WHITE — a virtual solid-white panel, which a destination's colour tints. */
+export const SYNTHETIC_IMAGE_WHITE_ID = -111;
 /** `-100` STAGEFILE — the chart's `#STAGEFILE` bitmap (loading-screen art). */
 export const SYNTHETIC_IMAGE_STAGEFILE_ID = -100;
 /** `-101` BACKBMP — the chart's `#BACKBMP` bitmap (select-scene preview). */
 export const SYNTHETIC_IMAGE_BACKBMP_ID = -101;
 /** `-102` BANNER — the chart's `#BANNER` bitmap (small song-bar banner). */
 export const SYNTHETIC_IMAGE_BANNER_ID = -102;
+
+/**
+ * The image a destination's negative id names (`JSONSkinLoader`: any id that reads as a negative number, a string too);
+ * `undefined` for an id of the skin's own.
+ */
+export function syntheticImageId(id: number | string): number | undefined {
+  const value = typeof id === 'number' ? id : /^-\d+$/.test(id) ? Number(id) : 0;
+  return value < 0 ? value : undefined;
+}
 
 /**
  * Build a synthetic `BeatorajaImageElement` for one of the chart-image sentinel ids. `w / h` are
@@ -641,9 +504,9 @@ export function makeSyntheticChartImage(id: number, w: number, h: number): Beato
 }
 
 /**
- * `BeatorajaImageElement` shape for the synthetic black panel. The `src` is irrelevant since we
- * supply the texture directly (1×1 black canvas via `ensureBlackTexture`); the `w / h` need to
- * be `1 × 1` so the destination's cell-cropping math leaves the texture intact.
+ * `BeatorajaImageElement` shape for the synthetic black panel, and the white one's but for the id. The `src` is
+ * irrelevant since we supply the texture directly (1×1 black canvas via `ensureBlackTexture`, Pixi's own white one);
+ * the `w / h` need to be `1 × 1` so the destination's cell-cropping math leaves the texture intact.
  */
 export const SYNTHETIC_BLACK_IMAGE: BeatorajaImageElement = {
   id: SYNTHETIC_IMAGE_BLACK_ID,
@@ -689,106 +552,4 @@ export function ensureBlackTexture(): Texture {
   ctx.fillRect(0, 0, 1, 1);
   blackTextureCache = Texture.from(canvas);
   return blackTextureCache;
-}
-
-function destroyPmCharaDrawing(drawing: PmCharaDrawing): void {
-  for (const part of drawing.parts) part.crop = destroyTextureView(part.crop);
-  destroyTextureView(drawing.still?.crop);
-  if (!drawing.layers.destroyed) drawing.layers.destroy({ children: true, texture: false, textureSource: false });
-}
-
-/**
- * Draws a chart's character inside the destination's rectangle, which stands for the character's own canvas
- * (`#Size`). Each motion line shows the frame of its segment at the time since its timer started.
- */
-function updatePmCharaDrawing(
-  entry: PmCharaEntry,
-  drawing: PmCharaDrawing,
-  props: ReturnType<typeof destinationToSpriteProps>,
-  context: BeatorajaRenderContext,
-): void {
-  drawing.layers.visible = props.visible;
-  if (!props.visible) return;
-  if (drawing.still !== undefined) {
-    place(drawing.still.sprite, props.x, props.y, props.width, props.height, props.alpha, props.angle);
-    drawing.still.sprite.blendMode = props.blendMode;
-    return;
-  }
-  const scaleX = props.width / drawing.size.w;
-  const scaleY = props.height / drawing.size.h;
-  for (const item of drawing.parts) {
-    item.sprite.visible = false;
-    let elapsed: number;
-    if (item.timer === undefined) {
-      const started = entry.group.timer > 0 ? context.getTimerStart(entry.group.timer) : 0;
-      if (started === undefined) continue;
-      elapsed = context.nowMs - started;
-    } else {
-      const started = context.getTimerStart(item.timer);
-      if (started === undefined || !item.ops.every((op) => opHolds(op, context.activeOps))) continue;
-      elapsed = context.nowMs - started;
-    }
-    let state: ReturnType<typeof samplePomyuCharaSegment>;
-    for (const segment of item.part.segments) {
-      state = samplePomyuCharaSegment(segment, elapsed);
-      if (state !== undefined) break;
-    }
-    if (state === undefined || state.source === undefined || state.w <= 0 || state.h <= 0) continue;
-    const texture = cropOf(item, drawing.source.textures.get(item.part.image), state.source);
-    if (texture === undefined) continue;
-    item.sprite.texture = texture;
-    place(
-      item.sprite,
-      props.x + state.x * scaleX,
-      props.y + state.y * scaleY,
-      state.w * scaleX,
-      state.h * scaleY,
-      (props.alpha * state.alpha) / 255,
-      // Skin angles turn counter-clockwise with y up; Pixi turns clockwise with y down.
-      -state.angle,
-    );
-  }
-}
-
-function cropOf(
-  item: PmCharaDrawing['parts'][number],
-  base: Texture | undefined,
-  rect: PomyuCharaRect,
-): Texture | undefined {
-  const frame = item.crop?.frame;
-  if (
-    frame === undefined ||
-    frame.x !== rect.x ||
-    frame.y !== rect.y ||
-    frame.width !== rect.w ||
-    frame.height !== rect.h
-  ) {
-    item.crop = updateDynamicCropTexture(item.crop, base, rect);
-  }
-  return item.crop;
-}
-
-/** Puts a sprite on a rectangle, turned about the rectangle's centre. */
-function place(
-  sprite: Sprite,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  alpha: number,
-  angle: number,
-): void {
-  sprite.visible = true;
-  sprite.anchor.set(0.5, 0.5);
-  sprite.x = x + width / 2;
-  sprite.y = y + height / 2;
-  sprite.width = width;
-  sprite.height = height;
-  sprite.alpha = alpha;
-  sprite.angle = angle;
-}
-
-/** A draw condition: an op that must be on, or a negative one whose op must be off. */
-function opHolds(op: number, active: ReadonlySet<number>): boolean {
-  return op < 0 ? !active.has(-op) : active.has(op);
 }

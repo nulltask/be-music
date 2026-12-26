@@ -126,3 +126,9 @@ jobs:
 
       - name: Deploy the Player
         run: pnpm --filter @be-music/worker-play run "deploy$SUFFIX"
+
+      # Until its deploy, the earlier Scoreboard Worker stores DX Mode plays under the ruleset's earlier id; this takes them
+      # in (docs/adr/0067-dx-mode-ruleset.md). It runs last, so that a failure holds no service back, and changes nothing
+      # when there is nothing to take in. Remove it once production has deployed with migration 0029.
+      - name: Rename the DX Mode plays stored during the deploy
+        run: pnpm --filter @be-music/app-scoreboard run "db:rerun-0029:$DB_ENV"

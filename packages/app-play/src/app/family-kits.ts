@@ -4,9 +4,8 @@ import type { ResolvedPlayChart } from '@be-music/player-engine';
 
 import type { DecideSceneKit, PlaySceneKit, SelectSceneKit } from '@be-music/player-browser/host';
 import type { SkinFamilyId } from '@be-music/player-browser/skin';
-import { pickLR2PlaySkin, pickLR2PlaySkinVariant } from '@be-music/skin-lr2';
+import { pickLR2PlaySkin } from '@be-music/skin-lr2';
 import {
-  resolveCourseView,
   resolveListedChart,
   type LibraryChart,
   type LibraryCourse,
@@ -24,7 +23,7 @@ export interface FamilyKitsOptions {
   /** The LR2 theme: its skins and its select sounds. */
   readonly lr2: Pick<
     LR2ThemeService,
-    'playSkins' | 'selectSkin' | 'decideSkin' | 'resultSkin' | 'courseLR2Skin' | 'selectSoundSet'
+    'playSkins' | 'selectSkin' | 'decideSkin' | 'resultSkin' | 'selectSoundSet' | 'startingSkin'
   >;
   /** The beatoraja theme: its entries loaded as kits, and its select sounds. */
   readonly beatoraja: Pick<
@@ -99,7 +98,9 @@ export class FamilyKits {
       case 'beatoraja':
         return this.beatoraja.loadBeatorajaDecideKit(chartEntry);
       case 'lr2':
-        return this.lr2.decideSkin !== undefined ? { family: 'lr2', skin: this.lr2.decideSkin } : undefined;
+        return this.lr2.decideSkin !== undefined
+          ? { family: 'lr2', skin: this.lr2.startingSkin(this.lr2.decideSkin) }
+          : undefined;
       default:
         return this.builtIn.beMusicSkin.decide !== undefined && !playsOnBeatoraja ? this.builtIn.builtInKit : undefined;
     }
@@ -145,23 +146,18 @@ export class FamilyKits {
     };
     // Without a decide screen's draws, the lanes are the listed chart's: a `#CONDITIONAL` default can add some.
     const skinChart = { ...chartEntry, chart: overrides.preResolved?.chart ?? resolveListedChart(chartEntry.chart) };
-    const playSkin =
-      gameplayFamily !== 'lr2'
-        ? undefined
-        : overrides.courseStage !== undefined || overrides.nonstop !== undefined
-          ? this.lr2.courseLR2Skin(
-              pickLR2PlaySkin(this.lr2.playSkins, skinChart, battle),
-              overrides.courseStage?.courseInfo ?? resolveCourseView(overrides.nonstop!.course, 0),
-              { kind: 'play', playVariant: pickLR2PlaySkinVariant(this.lr2.playSkins, skinChart, battle) },
-            )
-          : pickLR2PlaySkin(this.lr2.playSkins, skinChart, battle);
+    const playSkin = gameplayFamily === 'lr2' ? pickLR2PlaySkin(this.lr2.playSkins, skinChart, battle) : undefined;
     if (playSkin === undefined) {
       const { builtInKit, recordableKit } = this.builtIn;
       return { kit: this.guiState.recordGameplay ? (recordableKit ?? builtInKit) : builtInKit };
     }
     const invisibleNoteSkin = this.lr2.playSkins['9'];
     return {
-      kit: { family: 'lr2', skin: playSkin, ...(invisibleNoteSkin !== undefined ? { invisibleNoteSkin } : {}) },
+      kit: {
+        family: 'lr2',
+        skin: this.lr2.startingSkin(playSkin),
+        ...(invisibleNoteSkin !== undefined ? { invisibleNoteSkin } : {}),
+      },
     };
   }
 

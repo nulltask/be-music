@@ -1,4 +1,5 @@
-import type { BeatorajaSkin } from '@be-music/skin-beatoraja';
+import { flattenBeatorajaElements, type BeatorajaSkin } from '@be-music/skin-beatoraja';
+import type { BeatorajaLanePlacement } from '@be-music/skin-beatoraja/scene';
 import { flipRectToPixi } from '../../../skin/beatoraja/render.ts';
 
 // Values the beatoraja play scene reads off its skin at construction: the lane's authored bottom, the judge combo digit
@@ -31,15 +32,38 @@ export function computeAuthoredLaneBottomYPixi(
   return any ? bottom : undefined;
 }
 
-/** How many judge plates the skin has: one past the highest `judge[].index`, `0` without any. */
+/** The `judge[]` entries a destination names: the only ones beatoraja builds (`JsonPlaySkinObjectLoader`). */
+function placedJudges(skin: BeatorajaSkin): Array<Readonly<Record<string, unknown>>> {
+  const { judge, destination } = skin as { judge?: unknown; destination?: unknown };
+  if (!Array.isArray(judge)) return [];
+  const named = new Set(flattenBeatorajaElements(destination).map(({ fields }) => String(fields.id)));
+  return judge.filter(
+    (entry): entry is Readonly<Record<string, unknown>> =>
+      entry !== null && typeof entry === 'object' && named.has(String((entry as { id?: unknown }).id)),
+  );
+}
+
+/** How many judge plates the skin has: one past the highest index of the judges it draws, `0` without any. */
 export function countJudgePlates(skin: BeatorajaSkin): number {
-  const judges = (skin as { judge?: unknown }).judge;
-  if (!Array.isArray(judges)) return 0;
-  return judges.reduce<number>((plates, judge: unknown) => {
-    if (judge === null || typeof judge !== 'object') return plates;
-    const { index } = judge as { index?: unknown };
-    return Math.max(plates, (typeof index === 'number' ? index : 0) + 1);
-  }, 0);
+  return placedJudges(skin).reduce(
+    (plates, { index }) => Math.max(plates, (typeof index === 'number' ? index : 0) + 1),
+    0,
+  );
+}
+
+/**
+ * The judge plate a lane's judgments show on for a skin of `plates` plates: beatoraja spreads the lanes over the plates
+ * there are (`lane * plates / lanes`, `AbstractJudgeManager`), so a skin of one plate shows every judgment on it.
+ * Without any (`0`) or unknown, the plate of a skin with one for each side, or three for the nine lanes.
+ */
+export function resolveJudgePlate(
+  placement: BeatorajaLanePlacement,
+  playVariant: string,
+  plates: number | undefined,
+): BeatorajaLanePlacement['plate'] {
+  if (plates === 1) return 1;
+  if (plates === 2 && playVariant === '9' && placement.lane !== undefined) return placement.lane <= 5 ? 1 : 2;
+  return placement.plate;
 }
 
 /**
@@ -49,7 +73,7 @@ export function countJudgePlates(skin: BeatorajaSkin): number {
  *     length = (region.width + space) * (currentImages.length - shiftbase)
  *
  * For the shift's purposes we need `region.width + space` as the per-digit pitch — that's
- * what we capture here. Two skin sources contribute:
+ * what we capture here. Only the judges a destination names count. Two skin sources contribute:
  *
  *   - `skin.judge[i].numbers[0].dst[0].w` — the per-digit cell width (= `region.width` at
  *     runtime, before any offsets[].w grows it).
@@ -69,8 +93,6 @@ export function readJudgeComboMetrics(skin: BeatorajaSkin): {
     1: { width: 40, space: 0 },
     2: { width: 40, space: 0 },
   };
-  const judges = (skin as { judge?: unknown }).judge;
-  if (!Array.isArray(judges)) return result;
   // Build a quick `value[].id → value` map so we can look up the `space` field for each
   // judge.numbers[0].id without re-scanning value[] for every judge.
   const valuesById = new Map<string | number, { space?: number }>();
@@ -85,10 +107,10 @@ export function readJudgeComboMetrics(skin: BeatorajaSkin): {
       }
     }
   }
-  for (const judge of judges) {
-    if (judge === null || typeof judge !== 'object') continue;
-    const obj = judge as Readonly<Record<string, unknown>>;
+  for (const obj of placedJudges(skin)) {
     const index = typeof obj.index === 'number' ? obj.index : 0;
+    // 9 KEY's third plate has no metrics of its own.
+    if (index > 1) continue;
     const side: 1 | 2 = index === 1 ? 2 : 1;
     const numbers = Array.isArray(obj.numbers) ? obj.numbers : [];
     const first = numbers[0];

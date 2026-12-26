@@ -154,8 +154,8 @@ test.each([
 test.each([
   ['lr2', 'lr2:S-RANDOM'],
   ['beatoraja', 'lr2:S-RANDOM'],
-  ['____', 'lr2:S-RANDOM'],
-  ['____', 'S-RANDOM'],
+  ['dx', 'lr2:S-RANDOM'],
+  ['dx', 'S-RANDOM'],
 ] as const)('%s judging runs LR2 14 KEY scratch avoidance for %s', (ruleset, mode) => {
   const json = parseChart('#BPM 120\n#PLAYER 3\n#00116:01\n#00111:01\n#00219:01\n#00229:01', 'bms');
   const entry: LibraryChart = {

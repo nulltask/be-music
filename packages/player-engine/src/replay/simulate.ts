@@ -44,7 +44,7 @@ import {
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
 import { longNoteJudgmentUnits } from '../ruleset/long-note.ts';
-import { resolve____RankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts';
+import { resolveDXRankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts';
 import {
   isReplayDefaultNote,
   resolveReplayConditionalBranch,
@@ -95,7 +95,7 @@ export {
   resolveRulesetConfig,
   resolveLR2DefaultTotal,
   resolveBeatorajaDefaultTotal,
-  resolve____GaugeUnit,
+  resolveDXGaugeUnit,
   resolveLR2HardDamageMultiplier,
   resolveBeatorajaHardRecoverMultiplier,
 } from './rulesets.ts';
@@ -150,10 +150,10 @@ export type ReplayJudgmentObserver = (event: ReplayJudgmentEvent) => void;
 const JUDGMENT_KINDS: readonly ReplayJudgmentKind[] = ['pgreat', 'great', 'good', 'bad', 'poor', 'empty-poor'];
 
 /** The rulesets `simulateReplay` scores under, in display order. */
-export const REPLAY_SIMULATOR_RULESETS: readonly ['lr2', 'beatoraja', '____', 'plugout'] = [
+export const REPLAY_SIMULATOR_RULESETS: readonly ['lr2', 'beatoraja', 'dx', 'plugout'] = [
   'lr2',
   'beatoraja',
-  '____',
+  'dx',
   'plugout',
 ];
 
@@ -259,7 +259,7 @@ interface GaugeTrack {
   samples: { atUs: number; gauge: number }[];
 }
 
-/** Runs {@link simulateReplay} for each requested ruleset (default: LR2, beatoraja, That-Which-Must-Not-Be-Named). */
+/** Runs {@link simulateReplay} for each requested ruleset (default: LR2, beatoraja, DX Mode). */
 export function simulateReplayRulesets(
   replay: BeMusicReplay,
   rulesets: readonly RulesetId[] = REPLAY_SIMULATOR_RULESETS,
@@ -414,7 +414,7 @@ class ReplaySimulation {
       exScore: this.exScore,
       noteCount: this.config.noteCount,
       maxCombo: this.maxCombo,
-      djLevel: resolve____RankLabel(this.exScore, this.config.noteCount),
+      djLevel: resolveDXRankLabel(this.exScore, this.config.noteCount),
       gauge: {
         type: this.gauge.spec.id,
         ...(this.config.gaugeSource !== this.config.rulesetId ? { source: this.config.gaugeSource } : {}),

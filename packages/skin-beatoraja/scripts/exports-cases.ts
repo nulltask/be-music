@@ -78,6 +78,7 @@ const BENCH_FLOAT_VALUE_INPUT = [
   },
 ];
 const BENCH_GAUGE_GRAPH_INPUT = [{ id: 'gaugegraph', color: ['ff8888', '442222', 'ff00ff', '440044'] }];
+const [BENCH_GAUGE_GRAPH] = skinAPI.normalizeBeatorajaGaugeGraphs(BENCH_GAUGE_GRAPH_INPUT);
 const BENCH_TIMING_VISUALIZER_INPUT = [
   { id: 'timing', width: 301, judgeWidthMillis: 150, lineWidth: 1, drawDecay: 1, pgColor: '00ffff' },
 ];
@@ -110,6 +111,10 @@ const BENCH_POMYU_CHARA_SEGMENT = skinAPI.compilePomyuChara(BENCH_POMYU_CHARA_FI
   color: 1,
   available: BENCH_POMYU_CHARA_AVAILABLE,
 })!.parts[1].segments[0];
+const BENCH_CUSTOM_NUMBER_INPUT = [
+  { name: 'Lane speed', min: 0, max: 200, def: 100, category: 'main' },
+  { name: 'Panel', min: -50, max: 50, def: 0 },
+] satisfies [skinAPI.BeatorajaSkinCustomNumber, ...skinAPI.BeatorajaSkinCustomNumber[]];
 const BENCH_CUSTOM_OFFSET_INPUT = [
   { name: 'Judgment position', id: 40, x: true, y: true },
   { name: 'Lane cover', id: 41, y: true, a: 1 },
@@ -346,6 +351,21 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.normalizeBeatorajaSkinCustomOffsets(BENCH_CUSTOM_OFFSET_INPUT);
     },
   });
+  define('skin-beatoraja.normalizeBeatorajaSkinCustomNumbers', {
+    run: () => {
+      skinAPI.normalizeBeatorajaSkinCustomNumbers(BENCH_CUSTOM_NUMBER_INPUT);
+    },
+  });
+  define('skin-beatoraja.clampBeatorajaSkinCustomNumber', {
+    run: () => {
+      skinAPI.clampBeatorajaSkinCustomNumber(BENCH_CUSTOM_NUMBER_INPUT[0], 250);
+    },
+  });
+  define('skin-beatoraja.buildDefaultSkinConfigNumbers', {
+    run: () => {
+      skinAPI.buildDefaultSkinConfigNumbers({ number: BENCH_CUSTOM_NUMBER_INPUT });
+    },
+  });
   define('skin-beatoraja.defaultOpForBeatorajaSkinProperty', {
     run: () => {
       const property = fixtures().play5Header.property?.[3];
@@ -384,6 +404,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.evaluateBeatorajaLuaString', {
     run: () => {
       skinAPI.evaluateBeatorajaLuaString(fixtures().luaText, BENCH_LUA_CONTEXT);
+    },
+  });
+  define('skin-beatoraja.gdxKeyOfCode', {
+    run: () => {
+      skinAPI.gdxKeyOfCode('ArrowUp');
     },
   });
   define('skin-beatoraja.evaluateBeatorajaLuaSkin', {
@@ -430,6 +455,12 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.parseBeatorajaSkinJSONHeader', {
     run: () => {
       skinAPI.parseBeatorajaSkinJSONHeader(fixtures().play5Text);
+    },
+  });
+  define('skin-beatoraja.resolveBeatorajaSkinConditions', {
+    run: () => {
+      const { play5, defaultOptions } = fixtures();
+      skinAPI.resolveBeatorajaSkinConditions(play5, defaultOptions);
     },
   });
   define('skin-beatoraja.relaxBeatorajaJSON', {
@@ -546,6 +577,12 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.evaluateBeatorajaCustomEvents(customEvents, customEventState, BENCH_LUA_CONTEXT, 64_500);
     },
   });
+  define('skin-beatoraja.runBeatorajaCustomEvent', {
+    run: () => {
+      const { customEvents, customEventState } = fixtures();
+      skinAPI.runBeatorajaCustomEvent(customEvents, customEventState, 1000, [], BENCH_LUA_CONTEXT, 64_500);
+    },
+  });
   define('skin-beatoraja.evaluateBeatorajaCustomTimers', {
     run: () => {
       const { customTimers, customTimerState } = fixtures();
@@ -573,6 +610,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.applyBeatorajaOffsetAlpha', {
     run: () => {
       skinAPI.applyBeatorajaOffsetAlpha(0.8, BENCH_OFFSET_IDS, resolveBenchOffset);
+    },
+  });
+  define('skin-beatoraja.beatorajaOffsetShift', {
+    run: () => {
+      skinAPI.beatorajaOffsetShift({ relative: false, offsetCenter: 5 }, { x: 4, y: 8, w: 20, h: 10 });
     },
   });
   define('skin-beatoraja.centerToAnchor', {
@@ -612,6 +654,16 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.normalizeBeatorajaGaugeGraphs(BENCH_GAUGE_GRAPH_INPUT);
     },
   });
+  define('skin-beatoraja.resolveBeatorajaGaugeGraphColors', {
+    run: () => {
+      skinAPI.resolveBeatorajaGaugeGraphColors(BENCH_GAUGE_GRAPH!, 3);
+    },
+  });
+  define('skin-beatoraja.normalizeBeatorajaHitErrorVisualizers', {
+    run: () => {
+      skinAPI.normalizeBeatorajaHitErrorVisualizers(BENCH_TIMING_VISUALIZER_INPUT);
+    },
+  });
   define('skin-beatoraja.normalizeBeatorajaTimingVisualizers', {
     run: () => {
       skinAPI.normalizeBeatorajaTimingVisualizers(BENCH_TIMING_VISUALIZER_INPUT);
@@ -620,6 +672,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.normalizeBeatorajaTimingDistributionGraphs', {
     run: () => {
       skinAPI.normalizeBeatorajaTimingDistributionGraphs(BENCH_TIMING_DISTRIBUTION_INPUT);
+    },
+  });
+  define('skin-beatoraja.beatorajaNumberRate', {
+    run: () => {
+      skinAPI.beatorajaNumberRate(640, { min: 0, max: 2000 });
     },
   });
   define('skin-beatoraja.normalizeBeatorajaSliders', {
@@ -649,6 +706,21 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.gaugeExBase(skinAPI.BEATORAJA_GAUGE_MODE.EXCLASS);
     },
   });
+  define('skin-beatoraja.beatorajaGaugeFlickerAlpha', {
+    run() {
+      skinAPI.beatorajaGaugeFlickerAlpha(fixtures().gauge, 64_537);
+    },
+  });
+  define('skin-beatoraja.expandBeatorajaGaugeNodes', {
+    run() {
+      skinAPI.expandBeatorajaGaugeNodes(['lit-over', 'lit-under', 'off-over', 'off-under']);
+    },
+  });
+  define('skin-beatoraja.resolveBeatorajaResultGaugeFill', {
+    run() {
+      skinAPI.resolveBeatorajaResultGaugeFill(fixtures().gauge, BENCH_GAUGE_STATE, 250);
+    },
+  });
   define('skin-beatoraja.normalizeBeatorajaGauge', {
     run: () => {
       skinAPI.normalizeBeatorajaGauge(fixtures().play5.gauge);
@@ -657,6 +729,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.pickBeatorajaGaugeNode', {
     run: () => {
       skinAPI.pickBeatorajaGaugeNode(fixtures().gauge, 39, BENCH_GAUGE_STATE, 2);
+    },
+  });
+  define('skin-beatoraja.resolveBeatorajaGaugeParts', {
+    run: () => {
+      skinAPI.resolveBeatorajaGaugeParts(50, [{ max: 120, border: 85 }, BENCH_GAUGE_STATE]);
     },
   });
   define('skin-beatoraja.normalizeBeatorajaJudges', {
@@ -669,6 +746,16 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       // The lookup gains a cloned combo value per plate, so each call starts from the skin's own values.
       const { judges, values } = fixtures();
       skinAPI.expandBeatorajaJudgeDestinations(judges, new Map(values.map((entry) => [entry.id, entry])));
+    },
+  });
+  define('skin-beatoraja.placeBeatorajaJudgeDestinations', {
+    run: () => {
+      const { judges, play5, values } = fixtures();
+      skinAPI.placeBeatorajaJudgeDestinations(
+        play5.destination,
+        judges,
+        new Map(values.map((entry) => [entry.id, entry])),
+      );
     },
   });
   define('skin-beatoraja.normalizeBeatorajaNote', {

@@ -21,8 +21,10 @@ import {
   type PlayOptions,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { DecideFrame, DecideIntent, SceneLeaving, SceneViewTiming } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import {
   DEFAULT_CONTROL_ACTIONS,
@@ -70,6 +72,12 @@ export interface DecideSessionOptions {
   readonly course?: CourseView;
   /** The options the play will run with. Defaults to `DEFAULT_PLAY_OPTIONS`. */
   readonly playOptions?: PlayOptions;
+  /** What the player and the library have on the chart, for the frame. */
+  readonly chartFacts?: SceneChartFacts;
+  /** The signed-in player's name, for the frame. */
+  readonly playerName?: string;
+  /** Whether the play about to start is a replay played back, for the frame. */
+  readonly replay?: boolean;
   /** The theme's sounds: the decide jingle is `decideBGM`, none without it. */
   readonly sounds: SystemSoundSet;
   /** The chart's own sounds (KaleidBeat's): its `decide` plays in place of `decideBGM`, or with it under MIX. */
@@ -82,6 +90,10 @@ export interface DecideSessionOptions {
    * the screen shows how much of its auto advance has gone by.
    */
   readonly progress?: () => number | undefined;
+  /** The player's volume settings, for the frame and a skin's volume sliders. */
+  readonly volumes?: SceneVolumeSettings;
+  /** Whether the play about to start may better the record's score. */
+  readonly savesScore?: boolean;
   /** The random source the chart's `#RANDOM` / `#SWITCH` branches are drawn with, in `[0, 1)`. Defaults to `Math.random`. */
   readonly random?: () => number;
   /**
@@ -189,7 +201,8 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
 
   public dispatch(intent: DecideIntent): void {
     if (!this.entered) return;
-    this.request(intent.type, this.nowMs);
+    if (intent.type === 'set-volume') setSceneVolume(this.options.volumes, intent);
+    else this.request(intent.type, this.nowMs);
   }
 
   public frame(nowMs: number): DecideFrame {
@@ -208,7 +221,12 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
       playChart: this.resolved.chart,
       ...(this.options.course !== undefined ? { course: this.options.course } : {}),
       playOptions: this.playOptions,
+      ...(this.options.chartFacts !== undefined ? { chartFacts: this.options.chartFacts } : {}),
+      ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
+      ...(this.options.replay === true ? { replay: true } : {}),
       ...(progress !== undefined ? { progress } : {}),
+      ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
+      ...(this.options.savesScore !== undefined ? { savesScore: this.options.savesScore } : {}),
       inputOpenAtMs: this.inputOpenAtMs,
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };

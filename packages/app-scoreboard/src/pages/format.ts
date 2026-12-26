@@ -1,4 +1,4 @@
-import { clearLampRank, computeScoreRate, resolve____RankLabel } from '@be-music/player-engine/ruleset';
+import { clearLampRank, computeScoreRate, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import { en, type Messages } from './i18n/en.ts';
 
 /** Display name and colour of each clear lamp, LR2 / beatoraja style, by the rank the Scoreboard stores it as. */
@@ -46,7 +46,7 @@ export function lampStyle(lamp: number): { label: string; color: string; meaning
 export const RULESET_LABELS: Readonly<Record<string, string>> = {
   lr2: 'LR2',
   beatoraja: 'beatoraja',
-  ____: '????',
+  dx: 'DX Mode',
   plugout: 'plugout',
 };
 
@@ -68,7 +68,7 @@ export function formatScoreRate(exScore: number, noteCount: number): string {
 }
 
 /** DJ LEVEL on the That-Which-Must-Not-Be-Named ninths (AAA from 8/9 of the maximum EX score down to F), or `-` without notes. */
-export const djLevel = (exScore: number, noteCount: number): string => resolve____RankLabel(exScore, noteCount);
+export const djLevel = (exScore: number, noteCount: number): string => resolveDXRankLabel(exScore, noteCount);
 
 /** A length of time for totals: `3h 25m`, `25m 12s`, `48s`. */
 export function formatPlayTime(ms: number, duration: Messages['duration'] = en.duration): string {

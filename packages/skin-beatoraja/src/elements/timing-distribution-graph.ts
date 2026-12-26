@@ -1,43 +1,30 @@
-// Strict-typed normalization for beatoraja `timingdistributiongraph[]` declarations.
+// Strict-typed normalization for beatoraja `timingdistributiongraph[]` declarations (`JsonSkin.TimingDistributionGraph`).
 //
-// `timingdistributiongraph` is the result-screen counterpart to `timingvisualizer`. It plots a
-// histogram of every judgement's timing offset across the entire run — one bar per millisecond
-// bucket, height proportional to the count of judgements that landed at that delta. Optionally
-// overlays the run's average and standard-deviation guides so the player can see whether they
-// were consistently early/late and how clustered their hits were.
-//
-// Beatoraja's `SkinTimingDistributionGraph` (java) takes:
-//   - `lineWidth` — pixel thickness of each histogram bar (also doubles as the bin width).
-//   - `graphColor` / `averageColor` / `devColor` — backdrop, average-line, deviation-band colors.
-//   - `PGColor` / `GRColor` / `GDColor` / `BDColor` / `PRColor` — per-judge-tier bar colors.
-//   - `drawAverage` / `drawDev` — `1` = draw the overlay, `0` = skip.
-//
-// Authors typically write `{id = "timingdistribution"}` and rely on engine-side defaults; we
-// preserve every authored field verbatim so the renderer can either honor them when supplied or
-// pick its own defaults.
+// The result screen's histogram of the play's timing (`SkinTimingDistributionGraph`): a bar per ms off the note, over
+// bands that show the judge windows, with lines for the average and the deviation. Early judgments are right of the
+// centre.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
-import { numberField, pickHex, stringField } from './fields.ts';
+import { timingGraphColor, type BeatorajaGraphColor } from './color.ts';
+import { numberField } from './fields.ts';
 import type { BeatorajaImageId } from './image.ts';
 
 export interface BeatorajaTimingDistributionGraphElement {
   /** Destination id this graph targets. */
   id: BeatorajaImageId;
-  /** Pixel thickness of each histogram bar (also bin width). `0` = renderer fallback. */
+  /** The graph's width in its own pixels, which the destination rect stretches. */
+  width: number;
+  /** How wide a ms is drawn: the graph covers `width / lineWidth` ms. */
   lineWidth: number;
-  /** Whether to draw the average-line overlay. `1` = draw, `0` = skip. */
-  drawAverage: number;
-  /** Whether to draw the deviation-band overlay. `1` = draw, `0` = skip. */
-  drawDev: number;
-  /** Colors. Empty string = renderer fallback. */
-  graphColor: string;
-  averageColor: string;
-  devColor: string;
-  pgColor: string;
-  grColor: string;
-  gdColor: string;
-  bdColor: string;
-  prColor: string;
+  /** Whether the lines of the average and of the deviation either side of it are drawn. */
+  drawAverage: boolean;
+  drawDev: boolean;
+  /** The bars. */
+  graphColor: BeatorajaGraphColor;
+  averageColor: BeatorajaGraphColor;
+  devColor: BeatorajaGraphColor;
+  /** The bands of the judge windows, PERFECT first; the last is for the empty POOR's. */
+  judgeColors: readonly BeatorajaGraphColor[];
   /** `if` codes that gate visibility (AND-merged with the destination's `op[]`). */
   ifCodes: ReadonlyArray<number>;
 }
@@ -56,19 +43,23 @@ function normalizeOne(entry: NormalizedElement): BeatorajaTimingDistributionGrap
   const f = entry.fields;
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
+  const width = Math.max(1, Math.trunc(numberField(f, 'width', 301)));
   return {
     id,
-    lineWidth: numberField(f, 'lineWidth', 0),
-    drawAverage: numberField(f, 'drawAverage', 0),
-    drawDev: numberField(f, 'drawDev', 0),
-    graphColor: stringField(f, 'graphColor', ''),
-    averageColor: stringField(f, 'averageColor', ''),
-    devColor: stringField(f, 'devColor', ''),
-    pgColor: pickHex(f, ['pgColor', 'PGColor']),
-    grColor: pickHex(f, ['grColor', 'GRColor']),
-    gdColor: pickHex(f, ['gdColor', 'GDColor']),
-    bdColor: pickHex(f, ['bdColor', 'BDColor']),
-    prColor: pickHex(f, ['prColor', 'PRColor']),
+    width,
+    lineWidth: Math.min(width, Math.max(1, Math.trunc(numberField(f, 'lineWidth', 1)))),
+    drawAverage: numberField(f, 'drawAverage', 1) === 1,
+    drawDev: numberField(f, 'drawDev', 1) === 1,
+    graphColor: timingGraphColor(f.graphColor, '00FF00FF'),
+    averageColor: timingGraphColor(f.averageColor, 'FFFFFFFF'),
+    devColor: timingGraphColor(f.devColor, 'FFFFFFFF'),
+    judgeColors: [
+      timingGraphColor(f.PGColor, '000088FF'),
+      timingGraphColor(f.GRColor, '008800FF'),
+      timingGraphColor(f.GDColor, '888800FF'),
+      timingGraphColor(f.BDColor, '880000FF'),
+      timingGraphColor(f.PRColor, '000000FF'),
+    ],
     ifCodes: entry.ifCodes,
   };
 }

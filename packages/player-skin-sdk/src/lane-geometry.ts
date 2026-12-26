@@ -23,14 +23,14 @@ const FALLBACK_SCRATCH_LANE_WEIGHT = 1.55;
  * span. Every mode uses the same widths, so a 5K or DP chart never stretches its lanes sideways; the playfield just
  * gets narrower or wider.
  */
-export const _____LANE_WIDTHS = { scratch: 41, white: 24, black: 19 } as const;
+export const DX_LANE_WIDTHS = { scratch: 41, white: 24, black: 19 } as const;
 
 /**
  * Gap between the 1P and 2P banks in That-Which-Must-Not-Be-Named double play (10 / 14 KEY), in design px. The arcade cabinet splits the two
  * sides by about 0.31 of a side's width (the turntable housings sit between them); on the 194 px 7K side that is 60 px.
  * Keyboard double play (48 KEY) keeps its banks together.
  */
-export const _____DP_SIDE_GAP = 60;
+export const DX_DP_SIDE_GAP = 60;
 
 /**
  * A note's height as a share of its lane's width. On the arcade cabinet a white key's note is about 7 px tall in a 32 px
@@ -131,11 +131,11 @@ const COMPACT_GENERIC_KEYBOARDS: ReadonlyMap<
   Array.from({ length: MAX_COMPACT_GENERIC_KEYS }, (_, index) => {
     const layout = PLAY_MODE_LAYOUTS[`generic-${index + 1}`];
     const tones = new Map(layout.lanes.map((lane) => [lane.channel, lane.tone ?? 'white'] as const));
-    const units = [...tones.values()].reduce((sum, tone) => sum + _____LANE_WIDTHS[tone], 0);
+    const units = [...tones.values()].reduce((sum, tone) => sum + DX_LANE_WIDTHS[tone], 0);
     const scale = Math.min(COMPACT_GENERIC_MAX_LANE_SCALE, FALLBACK_PLAYFIELD_SPAN.w / units);
     // Whole pixels, so every lane edge is as crisp as 7 KEY's.
-    const white = Math.floor(_____LANE_WIDTHS.white * scale);
-    const black = Math.floor(_____LANE_WIDTHS.black * scale);
+    const white = Math.floor(DX_LANE_WIDTHS.white * scale);
+    const black = Math.floor(DX_LANE_WIDTHS.black * scale);
     return [layout.variant, { tones, widths: { scratch: white, white, black } }] as const;
   }),
 );
@@ -218,7 +218,7 @@ export function resolveSkinlessLaneLayout(
     w: span.w,
     preserveSideWidth: shouldPreserveFallbackSideWidth(channels, playVariant),
     fixedWidths,
-    sideGap: fixedWidths ? _____DP_SIDE_GAP : undefined,
+    sideGap: fixedWidths ? DX_DP_SIDE_GAP : undefined,
   });
   const lanesRight = Math.max(span.x, ...lanes.map((lane) => lane.x + lane.w));
   // Fixed-width lanes define the playfield; shared-out lanes keep at least one side's span.
@@ -226,19 +226,19 @@ export function resolveSkinlessLaneLayout(
   return { lanes, left: span.x, right };
 }
 
-/** Whether `playVariant` is an That-Which-Must-Not-Be-Named family (5 / 7 / 10 / 14 KEY), whose lanes use {@link _____LANE_WIDTHS}. */
-export function uses____LaneWidths(playVariant?: ChartPlayVariant): boolean {
+/** Whether `playVariant` is an That-Which-Must-Not-Be-Named family (5 / 7 / 10 / 14 KEY), whose lanes use {@link DX_LANE_WIDTHS}. */
+export function usesDXLaneWidths(playVariant?: ChartPlayVariant): boolean {
   return playVariant === '5' || playVariant === '7' || playVariant === '10' || playVariant === '14';
 }
 
 /**
- * The standard layout's lane widths of a play variant whose lanes have one by kind: {@link _____LANE_WIDTHS} for the 5 / 7 / 10 /
+ * The standard layout's lane widths of a play variant whose lanes have one by kind: {@link DX_LANE_WIDTHS} for the 5 / 7 / 10 /
  * 14 KEY modes, and wider keys in the same proportions for a compact generic keyboard. `undefined` for a variant whose
  * lanes share the playfield out.
  */
 export function resolveFixedLaneWidths(playVariant?: ChartPlayVariant): Readonly<FixedLaneWidths> | undefined {
   if (playVariant === undefined) return undefined;
-  if (uses____LaneWidths(playVariant)) return _____LANE_WIDTHS;
+  if (usesDXLaneWidths(playVariant)) return DX_LANE_WIDTHS;
   return COMPACT_GENERIC_KEYBOARDS.get(playVariant)?.widths;
 }
 

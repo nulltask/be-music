@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   createGhostSource,
+  createBestScoreReplaySource,
   createOwnBestGhostSource,
   createReplayFileGhostSource,
   createReplaySlotGhostSource,
@@ -227,6 +228,27 @@ describe('selectOwnBestReplaySlot', () => {
         ?.slot,
     ).toBe(2);
     expect(selectOwnBestReplaySlot([undefined, undefined, undefined, undefined])).toBeUndefined();
+  });
+});
+
+describe('createBestScoreReplaySource', () => {
+  test('reads the latest slot of that very score, and there is none when no slot keeps it', async () => {
+    const reads: number[] = [];
+    const store = {
+      slots: () => [
+        record(0, 150, '2026-01-01T00:00:00.000Z'),
+        record(1, 180),
+        record(2, 150, '2026-02-01T00:00:00.000Z'),
+        undefined,
+      ],
+      read: (_target: ReplaySlotTarget, slot: number) => {
+        reads.push(slot);
+        return Promise.resolve(undefined);
+      },
+    };
+    await createBestScoreReplaySource(store, TARGET, 150)?.load();
+    expect(reads).toEqual([2]);
+    expect(createBestScoreReplaySource(store, TARGET, 160)).toBeUndefined();
   });
 });
 

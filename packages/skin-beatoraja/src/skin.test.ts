@@ -209,6 +209,27 @@ describe('loadBeatorajaSkin (Lua)', () => {
     expect(result.skin?.name).toBe('from-subdir');
   });
 
+  it('finds the modules of an entry at the root of the bundle', () => {
+    // A theme's own folder dropped on its own leaves the entry without a directory: every path is then below it.
+    const files = makeFiles([
+      ['play.luaskin', 'local t = require("playmain")\nif skin_config then return t.main() else return t.header end'],
+      [
+        'playmain.lua',
+        [
+          'local util = require("result/util")',
+          'local M = {}',
+          'M.header = { type = 0, name = "root", w = 1, h = 1 }',
+          'function M.main() return { type = 0, name = util.tag, w = 1, h = 1 } end',
+          'return M',
+        ].join('\n'),
+      ],
+      ['result/util.lua', 'return { tag = "from-root" }'],
+    ]);
+    const result = loadBeatorajaSkin({ entryPath: 'play.luaskin', files, skinConfig: {} });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.skin?.name).toBe('from-root');
+  });
+
   it('discovers parent-directory `.lua` modules (e.g. shared `play_parts.lua`)', () => {
     const subEntry = enc(
       [
@@ -245,6 +266,11 @@ describe('loadBeatorajaSkin (Lua)', () => {
 });
 
 describe('play timing header', () => {
+  it('takes a file without a type for no screen, and 1280x720 for a skin without a size', () => {
+    expect(extractBeatorajaSkinHeader({ name: 'parts' })).toMatchObject({ type: -1, w: 1280, h: 720 });
+    expect(extractBeatorajaSkinHeader({ type: 0, w: 1920, h: 1080 })).toMatchObject({ type: 0, w: 1920, h: 1080 });
+  });
+
   it('retains the external input, loading and READY interval keys in the Lua header pass', () => {
     expect(extractBeatorajaSkinHeader({ input: 250, loadstart: 100, loadend: 3500, playstart: 1000 })).toMatchObject({
       input: 250,
@@ -256,5 +282,63 @@ describe('play timing header', () => {
       loadstart: undefined,
       loadend: undefined,
     });
+  });
+});
+
+describe('custom numbers', () => {
+  const files = makeFiles([
+    [
+      'skin/play.luaskin',
+      [
+        'local header = { type = 0, w = 1280, h = 720, number = { { name = "Speed", min = 0, max = 9, def = 3 } } }',
+        'if not skin_config then return header end',
+        'header.name = tostring(skin_config.number.Speed) .. "," .. tostring(skin_config.number.Other)',
+        'return header',
+      ].join('\n'),
+    ],
+    ['skin/play.json', '{"type": 0, "number": [{"name": "Speed", "min": 9, "max": 0, "def": 12}]}'],
+  ]);
+  const nameWith = (customNumber?: Readonly<Record<string, number>>): string | undefined => {
+    const result = loadBeatorajaSkin({ entryPath: 'skin/play.luaskin', files, skinConfig: { customNumber } });
+    return result.ok ? result.skin?.name : undefined;
+  };
+
+  it('lists them in the header of either format', () => {
+    for (const [entryPath, def] of [
+      ['skin/play.luaskin', 3],
+      ['skin/play.json', 9],
+    ] as const) {
+      const result = loadBeatorajaSkin({ entryPath, files });
+      expect(result.ok && result.header.number).toEqual([{ name: 'Speed', min: 0, max: 9, def }]);
+    }
+  });
+
+  it("hands a script the player's value, or the default when the options have none", () => {
+    expect(nameWith({ Speed: 7 })).toBe('7,nil');
+    expect(nameWith()).toBe('3,nil');
+  });
+});
+
+describe('a JSON skin with includes', () => {
+  const files = makeFiles([
+    [
+      'skin/play.json',
+      `{"type": 0, "property": {"include": "parts/options.json"},
+        "filepath": [{"name": "Frame", "path": "frame/*.json", "def": "b"}],
+        "image": [{"include": "parts/images.json"}, {"include": "frame/*.json"}, {"include": "../../outside.json"}]}`,
+    ],
+    ['skin/parts/options.json', '[{"name": "Side", "item": [{"name": "1P", "op": 920}, {"name": "2P", "op": 921},]}]'],
+    ['skin/parts/images.json', '[{"if": [921], "value": {"id": "right"}}, {"id": "both"} // a comment\n]'],
+    ['skin/frame/a.json', '{"id": "frame-a"}'],
+    ['skin/frame/b.json', '{"id": "frame-b"}'],
+  ]);
+
+  it("takes the header's lists, conditional entries and the player's file from them", () => {
+    const header = loadBeatorajaSkin({ entryPath: 'skin/play.json', files });
+    expect(header.ok && [header.header.property?.[0]?.name, header.needsOptions]).toEqual(['Side', true]);
+    const skinConfig = { option: { Side: 921 }, file: { Frame: 'skin/frame/b.json' } };
+    const load = loadBeatorajaSkin({ entryPath: 'skin/play.json', files, skinConfig });
+    expect(load.ok && load.skin?.image).toEqual([{ id: 'right' }, { id: 'both' }, { id: 'frame-b' }]);
+    expect(load.ok && load.needsOptions).toBeUndefined();
   });
 });

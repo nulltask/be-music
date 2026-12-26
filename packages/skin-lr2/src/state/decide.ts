@@ -1,40 +1,62 @@
-import { resolveLibraryChartDifficultyValue, type CourseView, type LibraryChart } from '@be-music/player-scene-model';
-import { LR2_OP, LR2_TIMER } from '../ids/index.ts';
-import { resolveLR2ChartText, resolveLR2DifficultyOp, resolveLR2KeyModeOp } from './chart.ts';
-import { resolveLR2CourseNumber, resolveLR2CourseOps, resolveLR2CourseText } from './course.ts';
-import type { LR2SceneState } from './scene-state.ts';
+import type { LibraryChart } from '@be-music/player-scene-model';
+import { LR2_NUM, LR2_OP, LR2_TIMER } from '../ids/index.ts';
+import { isLR2CatalogGap, lr2UnansweredNumber } from './chart-facts.ts';
+import { resolveLR2KeyModeOp } from './chart.ts';
+import { isLR2HostNumber, lr2ClockNumber, type LR2Clock, type LR2SceneState } from './scene-state.ts';
+import {
+  resolveLR2SongSceneBargraph,
+  resolveLR2SongSceneButton,
+  resolveLR2SongSceneNumber,
+  resolveLR2SongSceneOps,
+  resolveLR2SongSceneSlider,
+  resolveLR2SongSceneText,
+  type LR2SongSceneInput,
+} from './song-scene.ts';
 
-/** What the LR2 decide screen shows: the chart about to be played, and the course it is a stage of. */
-export interface LR2DecideInput {
+/** What the LR2 decide screen shows: the chart about to be played, what the player has on it and the options. */
+export interface LR2DecideInput extends LR2SongSceneInput {
   /** The chart about to be played. */
   readonly chart: LibraryChart;
-  /** The course the chart is a stage of (with the stage being played): the course ops, numbers and texts. */
-  readonly course?: CourseView;
-  /** The skin's `#CUSTOMOPTION` choices: their ops (900-999). */
-  readonly customOps?: Iterable<number>;
+  /** Whether the play about to start is a replay (ops 41, 60 / 61, 82 / 84). */
+  readonly replay?: boolean;
+  /** The time of day (numbers 21-26). */
+  readonly clock?: LR2Clock;
+  /** The frame rate (number 20). */
+  readonly fps?: number;
 }
 
-/** Ops the decide screen always lights: no internet ranking, and the chart is ready. */
-const DECIDE_BASE_OPS: readonly number[] = [LR2_OP.OFFLINE, LR2_OP.LOADED];
+/** The LR2 decide screen's state: a {@link LR2SceneState}, the fill of each bar graph and the cell of each button. */
+export interface LR2DecideState extends LR2SceneState {
+  /** How full a `#SRC_BARGRAPH` of this `type` is, 0..1; `undefined` leaves it undrawn. */
+  bargraph(type: number): number | undefined;
+  /** The cell a `#SRC_BUTTON` of this `type` draws; `undefined` for a button that shows no option the input has. */
+  button(type: number): number | undefined;
+}
 
 /**
- * The LR2 decide screen's state: the base ops, the chart's difficulty (150-155; the generic plate for none) and key
- * mode (160-164) ops, the chart's texts (10-28) and, for a course stage, the course ops, numbers and texts. It draws
- * no slider.
+ * The LR2 decide screen's state: LR2 answers the ids it answered on select for the bar still chosen there, so the ops
+ * are the chart's, the player's facts on it, the options' and the course's, and the numbers, texts, sliders, bar graphs
+ * and buttons read the same. Nothing has loaded (op 80) or been played yet.
  */
-export function resolveLR2DecideState(input: LR2DecideInput): LR2SceneState {
-  const { chart, course } = input;
-  const ops = new Set<number>(DECIDE_BASE_OPS);
-  for (const op of input.customOps ?? []) ops.add(op);
-  ops.add(resolveLR2DifficultyOp(resolveLibraryChartDifficultyValue(chart)));
-  ops.add(resolveLR2KeyModeOp(chart));
-  if (course !== undefined) for (const op of resolveLR2CourseOps(course)) ops.add(op);
+export function resolveLR2DecideState(input: LR2DecideInput): LR2DecideState {
+  const { chart } = input;
+  const ops = resolveLR2SongSceneOps(chart, input, {
+    autoPlay: input.options?.autoPlay === true,
+    replay: input.replay === true,
+  });
+  ops.add(LR2_OP.LOADING);
   return {
     ops,
-    number: (num) => (course !== undefined ? resolveLR2CourseNumber(num, course) : undefined),
-    text: (st) =>
-      (course !== undefined ? resolveLR2CourseText(st, course) : undefined) ?? resolveLR2ChartText(st, chart),
-    slider: () => undefined,
+    number: (num) => {
+      if (num === LR2_NUM.FPS) return input.fps !== undefined ? Math.round(input.fps) : undefined;
+      if (isLR2HostNumber(num)) return lr2ClockNumber(num, input.clock);
+      if (isLR2CatalogGap(num, chart)) return undefined;
+      return resolveLR2SongSceneNumber(num, chart, input) ?? lr2UnansweredNumber(num);
+    },
+    text: (st) => resolveLR2SongSceneText(st, chart, input, undefined, resolveLR2KeyModeOp(chart)),
+    slider: (type) => resolveLR2SongSceneSlider(type, input),
+    bargraph: (type) => resolveLR2SongSceneBargraph(type, chart, input),
+    button: (type) => resolveLR2SongSceneButton(type, input),
   };
 }
 

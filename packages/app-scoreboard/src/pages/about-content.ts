@@ -41,7 +41,7 @@ const en: AboutContent = {
     },
     {
       title: 'One play, three rulesets',
-      text: 'The Scoreboard scores every play under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. Each ranking compares all players under the same rules.',
+      text: 'The Scoreboard scores every play under LR2, beatoraja and DX Mode rules. Each ranking compares all players under the same rules.',
       more: 'scoring',
     },
     {
@@ -196,7 +196,7 @@ const ja: AboutContent = {
     },
     {
       title: '1 プレイを 3 つのルールで採点',
-      text: 'すべてのプレイを LR2・beatoraja・名前を言ってはいけないあのゲームのルールで採点します。どのルールで遊んでも、各ランキングでは全員のスコアを同じ基準で比較できます。',
+      text: 'すべてのプレイを LR2・beatoraja・DX Mode のルールで採点します。どのルールで遊んでも、各ランキングでは全員のスコアを同じ基準で比較できます。',
       more: 'scoring',
     },
     {

@@ -197,6 +197,13 @@
       "when": 1797650000000,
       "tag": "0028_legacy_long_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798250000000,
+      "tag": "0029_dx_mode",
+      "breakpoints": true
     }
   ]
 }

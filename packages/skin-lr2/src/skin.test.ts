@@ -53,8 +53,8 @@ describe('loadLR2SkinFromSourceFiles', () => {
     ]);
     const skin = loadLR2SkinFromSourceFiles(files);
     expect(skin?.customOptions).toEqual([
-      { name: 'PLAYSIDE', defaultOp: 900, numChoices: 2 },
-      { name: 'LANESIZE', defaultOp: 910, numChoices: 3 },
+      { name: 'PLAYSIDE', defaultOp: 900, numChoices: 2, labels: ['LEFT', 'RIGHT'], op: 900 },
+      { name: 'LANESIZE', defaultOp: 910, numChoices: 3, labels: ['NORMAL', 'WIDE', 'WIDE+'], op: 910 },
     ]);
     expect(imagePathsOf(skin)).toEqual(['left.png', 'normal.png']);
   });
@@ -161,28 +161,32 @@ describe('loadLR2SkinFromSourceFiles', () => {
     expect(imagePathsOf(loadLR2SkinFromSourceFiles(files))).toEqual(['c.png']);
   });
 
-  it('treats negative ops as negation', () => {
-    const files = new Map<string, Uint8Array>([
-      [
-        'skin/main.lr2skin',
-        lines(
-          '#CUSTOMOPTION,PLAYSIDE,900,LEFT,RIGHT',
-          '#ENDOFHEADER',
-          '#IF,-901',
-          '#INCLUDE,not-right.csv',
-          '#ENDIF',
-          '#IF,-900',
-          '#INCLUDE,not-left.csv',
-          '#ENDIF',
-        ),
-      ],
-      ['skin/not-right.csv', imageCSV('nr')],
-      ['skin/not-left.csv', imageCSV('nl')],
-    ]);
-    expect(imagePathsOf(loadLR2SkinFromSourceFiles(files))).toEqual(['nr.png']);
+  it('treats negative ops as negation on a skin written for beatoraja, and as never true on an LR2 one', () => {
+    const files = (...rows: string[]) =>
+      new Map<string, Uint8Array>([
+        [
+          'skin/main.lr2skin',
+          lines(
+            '#CUSTOMOPTION,PLAYSIDE,900,LEFT,RIGHT',
+            '#ENDOFHEADER',
+            '#IF,-901',
+            '#INCLUDE,not-right.csv',
+            '#ENDIF',
+            '#IF,!900',
+            '#INCLUDE,not-left.csv',
+            '#ENDIF',
+            ...rows,
+          ),
+        ],
+        ['skin/not-right.csv', imageCSV('nr')],
+        ['skin/not-left.csv', imageCSV('nl')],
+      ]);
+    // The row that tells the dialect may come after the conditions.
+    expect(imagePathsOf(loadLR2SkinFromSourceFiles(files('#STRETCH,1')))).toEqual(['nr.png']);
+    expect(imagePathsOf(loadLR2SkinFromSourceFiles(files()))).toEqual([]);
   });
 
-  it('evaluates nested IFS against the parent active state', () => {
+  it('reads the block of an #IF inside a block that holds', () => {
     const files = new Map<string, Uint8Array>([
       [
         'skin/main.lr2skin',
@@ -208,6 +212,30 @@ describe('loadLR2SkinFromSourceFiles', () => {
     expect(imagePathsOf(loadLR2SkinFromSourceFiles(files))).toEqual(['ln.png']);
   });
 
+  it('goes by the innermost #IF alone, as LR2 does', () => {
+    const imagesOf = (...rows: string[]): string[] =>
+      imagePathsOf(
+        loadLR2SkinFromSourceFiles(
+          new Map<string, Uint8Array>([
+            ['skin/main.lr2skin', lines('#CUSTOMOPTION,SIDE,900,LEFT,RIGHT', '#ENDOFHEADER', ...rows)],
+            ['skin/left.csv', imageCSV('left')],
+            ['skin/right.csv', imageCSV('right')],
+            ['skin/after.csv', imageCSV('after')],
+          ]),
+        ),
+      );
+    // LEFT (900) is picked. Skins set one #IF after another and leave the #ENDIF out.
+    expect(imagesOf('#IF,901', '#INCLUDE,right.csv', '#IF,900', '#INCLUDE,left.csv')).toEqual(['left.png']);
+    expect(imagesOf('#IF,900', '#INCLUDE,left.csv', '#IF,901', '#INCLUDE,right.csv')).toEqual(['left.png']);
+    expect(imagesOf('#IF,901', '#IF,901', '#INCLUDE,right.csv', '#ELSE', '#INCLUDE,left.csv', '#ENDIF')).toEqual([
+      'left.png',
+    ]);
+    // The #ENDIF of the inner block goes back to the outer one.
+    expect(imagesOf('#IF,901', '#IF,900', '#INCLUDE,left.csv', '#ENDIF', '#INCLUDE,after.csv', '#ENDIF')).toEqual([
+      'left.png',
+    ]);
+  });
+
   it('maps NOWJUDGE_1P indices per the LR2 spec (1=POOR, 2=BAD, 3=GOOD, 4=GREAT, 5=PERFECT)', () => {
     const files = new Map<string, Uint8Array>([
       [
@@ -230,7 +258,7 @@ describe('loadLR2SkinFromSourceFiles', () => {
     const skin = loadLR2SkinFromSourceFiles(files);
     // The judge SRC keeps the FULL multi-cell rectangle (w=200, divx=2) so the renderer can pick the active animation
     // cell at runtime; cell width equals w/divx = 100 px.
-    expect(skin?.judges.poor?.[0]?.source).toMatchObject({
+    expect(skin?.judges.poor?.source).toMatchObject({
       imagePath: 'judge.png',
       x: 0,
       y: 0,
@@ -239,11 +267,11 @@ describe('loadLR2SkinFromSourceFiles', () => {
       divx: 2,
       divy: 1,
     });
-    expect(skin?.judges.bad?.[0]?.source).toMatchObject({ x: 0, y: 30, w: 200, h: 30, divx: 2, divy: 1 });
-    expect(skin?.judges.good?.[0]?.source).toMatchObject({ x: 0, y: 60, w: 200, h: 30, divx: 2, divy: 1 });
-    expect(skin?.judges.great?.[0]?.source).toMatchObject({ x: 0, y: 90, w: 200, h: 30, divx: 2, divy: 1 });
-    expect(skin?.judges.perfect?.[0]?.source).toMatchObject({ x: 0, y: 120, w: 200, h: 30, divx: 2, divy: 1 });
-    expect(skin?.judges.perfect?.[0]?.destination).toMatchObject({ x: 10, y: 260, w: 100, h: 30, alpha: 1 });
+    expect(skin?.judges.bad?.source).toMatchObject({ x: 0, y: 30, w: 200, h: 30, divx: 2, divy: 1 });
+    expect(skin?.judges.good?.source).toMatchObject({ x: 0, y: 60, w: 200, h: 30, divx: 2, divy: 1 });
+    expect(skin?.judges.great?.source).toMatchObject({ x: 0, y: 90, w: 200, h: 30, divx: 2, divy: 1 });
+    expect(skin?.judges.perfect?.source).toMatchObject({ x: 0, y: 120, w: 200, h: 30, divx: 2, divy: 1 });
+    expect(skin?.judges.perfect?.destination).toMatchObject({ x: 10, y: 260, w: 100, h: 30, alpha: 1 });
   });
 
   it('captures the full DST_NOWJUDGE_1P keyframe chain (incl. fade-out) per id', () => {
@@ -260,17 +288,17 @@ describe('loadLR2SkinFromSourceFiles', () => {
       ],
     ]);
     const skin = loadLR2SkinFromSourceFiles(files);
-    expect(skin?.judges.perfect).toHaveLength(1);
+    expect(skin?.judges.perfect).toBeDefined();
     // The destination is the FINAL keyframe (used for visibility checks); for the LR2 judge fade chain that's the
     // 0-alpha terminal frame.
-    expect(skin?.judges.perfect?.[0]?.destination.alpha).toBe(0);
+    expect(skin?.judges.perfect?.destination.alpha).toBe(0);
     // Full keyframe chain is captured for the renderer to interpolate.
-    expect(skin?.judges.perfect?.[0]?.keyframes).toHaveLength(3);
-    expect(skin?.judges.perfect?.[0]?.keyframes[0]?.alpha).toBe(1);
-    expect(skin?.judges.perfect?.[0]?.keyframes[2]?.alpha).toBe(0);
+    expect(skin?.judges.perfect?.keyframes).toHaveLength(3);
+    expect(skin?.judges.perfect?.keyframes[0]?.alpha).toBe(1);
+    expect(skin?.judges.perfect?.keyframes[2]?.alpha).toBe(0);
   });
 
-  it('treats NOWJUDGE_1P id 0 (early POOR) and id 1 (POOR) as the same `poor` kind', () => {
+  it('keeps NOWJUDGE_1P id 0 (early POOR) apart from id 1 (POOR)', () => {
     const files = new Map<string, Uint8Array>([
       [
         'skin/main.csv',
@@ -284,9 +312,10 @@ describe('loadLR2SkinFromSourceFiles', () => {
       ],
     ]);
     const skin = loadLR2SkinFromSourceFiles(files);
-    // The regular POOR (id=1) overwrites the early POOR (id=0) so the surviving entry is the second one.
-    expect(skin?.judges.poor?.[0]?.source).toMatchObject({ y: 30 });
-    expect(skin?.judges.poor?.[0]?.destination).toMatchObject({ y: 200 });
+    expect(skin?.judges.emptyPoor?.source).toMatchObject({ y: 0 });
+    expect(skin?.judges.emptyPoor?.destination).toMatchObject({ y: 100 });
+    expect(skin?.judges.poor?.source).toMatchObject({ y: 30 });
+    expect(skin?.judges.poor?.destination).toMatchObject({ y: 200 });
   });
 
   it('parses NOWCOMBO_1P with judgement-specific kinds and align values', () => {
@@ -433,8 +462,20 @@ describe('loadLR2SkinFromSourceFiles', () => {
     ]);
     const skin = loadLR2SkinFromSourceFiles(files);
     expect(skin?.customFiles).toEqual([
-      { name: 'BOMB', path: 'skin/Play/bomb/LR2 default.tga' },
-      { name: 'FRAME', path: 'skin/Play/frame/LR2 default.tga' },
+      {
+        name: 'BOMB',
+        path: 'skin/Play/bomb/LR2 default.tga',
+        choices: ['LR2 default'],
+        value: 'LR2 default',
+        random: false,
+      },
+      {
+        name: 'FRAME',
+        path: 'skin/Play/frame/LR2 default.tga',
+        choices: ['LR2 default'],
+        value: 'LR2 default',
+        random: false,
+      },
     ]);
   });
 
@@ -447,6 +488,41 @@ describe('loadLR2SkinFromSourceFiles', () => {
     ]);
     const skin = loadLR2SkinFromSourceFiles(files);
     expect(skin?.customFiles).toEqual([]);
+  });
+
+  it('takes a custom file from its own folder when the default is missing there', () => {
+    // WMIX_HD: the default was renamed in this folder, and the folder above has a file of that name.
+    const load = (fallback: string) =>
+      loadLR2SkinFromSourceFiles(
+        new Map(
+          Object.entries({
+            'theme/play/main.lr2skin': `#CUSTOMFILE,JUDGE,LR2files\\Theme\\play\\judge\\ac\\*.png,${fallback}\n#IMAGE,LR2files\\Theme\\play\\judge\\ac\\*.png\n#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0\n#DST_IMAGE,0,0,0,0,1,1,0,255,255,255,255`,
+            'theme/play/judge/dark.png': '',
+            'theme/play/judge/ac/readme.txt': '',
+            'theme/play/judge/ac/old.png': '',
+            'theme/play/judge/ac/Bisque.png': '',
+          }).map(([path, text]) => [path, new TextEncoder().encode(text)]),
+        ),
+      );
+    expect(load('dark')?.customFiles).toEqual([
+      {
+        name: 'JUDGE',
+        path: 'theme/play/judge/ac/Bisque.png',
+        choices: ['Bisque', 'old'],
+        value: 'Bisque',
+        random: false,
+      },
+    ]);
+    expect(load('dark')?.images[0]?.source.imagePath).toBe('theme/play/judge/ac/Bisque.png');
+    expect(load('OLD')?.customFiles).toEqual([
+      {
+        name: 'JUDGE',
+        path: 'theme/play/judge/ac/old.png',
+        choices: ['Bisque', 'old'],
+        value: 'old',
+        random: false,
+      },
+    ]);
   });
 
   it('expands #IMAGE wildcard paths via the matching #CUSTOMFILE default', () => {
@@ -535,6 +611,13 @@ describe('loadLR2SkinFromSourceFiles', () => {
     expect(skin?.transparentColor).toEqual({ r: 255, g: 0, b: 255 });
   });
 
+  it('makes green transparent without a TRANSCOLOR, and nothing on a skin written for beatoraja', () => {
+    const load = (...rows: string[]) =>
+      loadLR2SkinFromSourceFiles(new Map([['skin/main.csv', lines(...rows, '#IMAGE,a.png')]]));
+    expect(load()?.transparentColor).toEqual({ r: 0, g: 255, b: 0 });
+    expect(load('#TRANSCOLOR,255,0,255', '#STRETCH,1')?.transparentColor).toBeUndefined();
+  });
+
   it('reproduces the LR2 official 7keys layout: 1 of 12 includes is taken', () => {
     const branches: string[] = [];
     for (const side of [900, 901]) {
@@ -572,7 +655,7 @@ describe('loadLR2SkinFromSourceFiles', () => {
       [
         'LR2files/Theme/LR2/Play/play_7.lr2skin',
         lines(
-          '#INFORMATION,7,LR2 PLAY,author,',
+          '#INFORMATION,0,LR2 PLAY,author,',
           '#IMAGE,play.png',
           '#SRC_IMAGE,0,0,0,0,10,10,1,1,0,0',
           '#DST_IMAGE,0,0,0,0,10,10,0,255,255,255,255',
@@ -614,7 +697,7 @@ describe('loadLR2SkinFromSourceFiles', () => {
           '#DST_BAR_BODY_ON,0,0,280,80,340,40,0,255,255,255,255',
           '#DST_BAR_BODY_OFF,1,0,300,124,300,40,0,255,255,255,255',
           '#BAR_CENTER,5',
-          '#BAR_AVAILABLE,11',
+          '#BAR_AVAILABLE,6,14',
         ),
       ],
     ]);
@@ -625,12 +708,12 @@ describe('loadLR2SkinFromSourceFiles', () => {
     expect(skin?.barLayout.bodies[1]).toMatchObject({ kind: 'folder' });
     expect(skin?.barLayout.bodies[1]?.source.imagePath).toBe('folder.png');
     expect(skin?.barLayout.slots).toHaveLength(2);
-    expect(skin?.barLayout.slots[0]?.off).toMatchObject({ x: 300, y: 80, w: 300, h: 40 });
-    expect(skin?.barLayout.slots[0]?.on).toMatchObject({ x: 280, y: 80, w: 340, h: 40 });
-    expect(skin?.barLayout.slots[1]?.off).toMatchObject({ x: 300, y: 124 });
+    expect(skin?.barLayout.slots[0]?.off?.destination).toMatchObject({ x: 300, y: 80, w: 300, h: 40 });
+    expect(skin?.barLayout.slots[0]?.on?.destination).toMatchObject({ x: 280, y: 80, w: 340, h: 40 });
+    expect(skin?.barLayout.slots[1]?.off?.destination).toMatchObject({ x: 300, y: 124 });
     expect(skin?.barLayout.slots[1]?.on).toBeUndefined();
     expect(skin?.barLayout.center).toBe(5);
-    expect(skin?.barLayout.available).toBe(11);
+    expect(skin?.barLayout.available).toEqual({ from: 6, to: 14 });
   });
 
   it('parses #SRC_BAR_LEVEL / _LAMP / _RANK with their per-difficulty / per-state kinds', () => {
@@ -646,15 +729,21 @@ describe('loadLR2SkinFromSourceFiles', () => {
           '#SRC_BAR_LEVEL,1,0,0,0,200,30,10,1,0,0,0,0,2',
           '#SRC_BAR_LEVEL,3,0,0,30,200,30,10,1,0,0,0,0,2',
           '#SRC_BAR_LEVEL,4,0,0,60,200,30,10,1,0,0,0,0,2',
-          '#DST_BAR_LEVEL,0,0,260,2,20,16,0,255,255,255,255',
+          '#DST_BAR_LEVEL,1,0,260,2,20,16,0,255,255,255,255',
+          '#DST_BAR_LEVEL,3,0,262,2,20,16,0,255,255,255,255',
+          '#DST_BAR_LEVEL,4,0,264,2,20,16,0,255,255,255,255',
           // BAR_LAMP kinds 2 (EASY) and 4 (HARD)
           '#SRC_BAR_LAMP,2,1,0,0,40,16,1,1,0,0',
           '#SRC_BAR_LAMP,4,1,0,16,40,16,1,1,0,0',
-          '#DST_BAR_LAMP,0,0,290,12,40,16,0,255,255,255,255',
+          '#DST_BAR_LAMP,2,0,290,12,40,16,0,255,255,255,255',
+          '#DST_BAR_LAMP,4,0,290,16,40,16,0,255,255,255,255',
           // BAR_RANK kinds 1 (F), 8 (AAA)
           '#SRC_BAR_RANK,1,2,0,0,32,32,1,1,0,0',
           '#SRC_BAR_RANK,8,2,32,0,32,32,1,1,0,0',
-          '#DST_BAR_RANK,0,0,330,4,32,32,0,255,255,255,255',
+          '#DST_BAR_RANK,1,0,330,4,32,32,0,255,255,255,255',
+          '#DST_BAR_RANK,8,0,340,4,32,32,0,255,255,255,255',
+          // An index without a destination is never drawn.
+          '#SRC_BAR_RANK,2,2,64,0,32,32,1,1,0,0',
         ),
       ],
     ]);
@@ -662,13 +751,15 @@ describe('loadLR2SkinFromSourceFiles', () => {
     expect(skin?.barLayout.levels.map((entry) => entry.kind)).toEqual(['beginner', 'hyper', 'another']);
     expect(skin?.barLayout.levels[0]?.source.imagePath).toBe('levels.png');
     expect(skin?.barLayout.levels[0]?.source).toMatchObject({ alignment: 'right', padding: 2 });
-    expect(skin?.barLayout.levelDestination).toMatchObject({ x: 260, y: 2, w: 20, h: 16 });
+    expect(skin?.barLayout.levels[0]?.destination).toMatchObject({ x: 260, y: 2, w: 20, h: 16 });
+    expect(skin?.barLayout.levels.map((entry) => entry.destination.x)).toEqual([260, 262, 264]);
     expect(skin?.barLayout.lamps.map((entry) => entry.kind)).toEqual(['easy', 'hard']);
     expect(skin?.barLayout.lamps[0]?.source.imagePath).toBe('lamps.png');
-    expect(skin?.barLayout.lampDestination).toMatchObject({ x: 290, y: 12, w: 40, h: 16 });
+    expect(skin?.barLayout.lamps[0]?.destination).toMatchObject({ x: 290, y: 12, w: 40, h: 16 });
+    expect(skin?.barLayout.lamps[1]?.destination).toMatchObject({ x: 290, y: 16 });
     expect(skin?.barLayout.ranks.map((entry) => entry.kind)).toEqual(['F', 'AAA']);
     expect(skin?.barLayout.ranks[0]?.source.imagePath).toBe('ranks.png');
-    expect(skin?.barLayout.rankDestination).toMatchObject({ x: 330, y: 4, w: 32, h: 32 });
+    expect(skin?.barLayout.ranks.map((entry) => entry.destination.x)).toEqual([330, 340]);
   });
 
   it('marks LR2 special-graphic gr indices (100=STAGEFILE / 101=BACKBMP / 102=BANNER) with sentinel paths', () => {
@@ -819,10 +910,17 @@ describe('loadLR2SkinFromSourceFiles', () => {
         ['Theme/T/Select/select.lr2skin', informationCSV(5, 'real-select')],
       ]);
       expect(imagePathsOf(loadLR2SkinFromSourceFiles(files, { kind: 'select' }))).toEqual(['real-select.png']);
-      // Play has no valid candidate after the type filter rejects the misplaced one. The legacy single-skin fallback
-      // for kind: play kicks in and grabs the misplaced file regardless of its declared type — same behaviour as
-      // before this change for the "one .lr2skin in the bundle" case. Documenting that explicitly here.
-      expect(imagePathsOf(loadLR2SkinFromSourceFiles(files, { kind: 'play' }))).toEqual(['misplaced.png']);
+      // Play has no candidate either: the fallback takes only a skin that declares no scene.
+      expect(loadLR2SkinFromSourceFiles(files, { kind: 'play' })).toBeUndefined();
+    });
+
+    it('has no play skin in a theme of other screens alone', () => {
+      const decideOnly = new Map<string, Uint8Array>([
+        ['simple/decide.lr2skin', informationCSV(6, 'decide')],
+        ['simple/parts.csv', lines('#IMAGE,parts.png')],
+      ]);
+      expect(loadLR2SkinFromSourceFiles(decideOnly, { kind: 'play' })).toBeUndefined();
+      expect(imagePathsOf(loadLR2SkinFromSourceFiles(decideOnly, { kind: 'decide' }))).toEqual(['decide.png']);
     });
 
     it('prefers play_<variant>.lr2skin over a type-only AC<N>.lr2skin in the same bundle', () => {
@@ -1181,6 +1279,39 @@ describe('autoDetectCanvasFromObservedCoordinates', () => {
     for (let i = 0; i < 100; i += 1) corners.push([4000, 3000]);
     expect(autoDetectCanvasFromObservedCoordinates(corners)).toEqual({ width: 2560, height: 1440 });
   });
+
+  it('takes the canvas most destinations at the origin cover, before the corners', () => {
+    const corners = Array.from({ length: 10 }, () => [1100, 700] as const);
+    const sizes = [
+      [640, 480],
+      [640, 480],
+      [1280, 720],
+      [300, 20],
+    ] as const;
+    expect(autoDetectCanvasFromObservedCoordinates(corners, sizes)).toEqual({ width: 640, height: 480 });
+    expect(autoDetectCanvasFromObservedCoordinates(corners, sizes.slice(1))).toEqual({ width: 1280, height: 720 });
+    expect(autoDetectCanvasFromObservedCoordinates(corners, sizes.slice(3))).toEqual({ width: 1280, height: 720 });
+  });
+
+  it('reads the canvas of a 640×480 skin whose panels slide in from outside', () => {
+    const skin = loadLR2SkinFromSourceFiles(
+      new Map([
+        [
+          'skin/main.csv',
+          lines(
+            '#IMAGE,a.png',
+            '#SRC_IMAGE,0,0,0,0,640,480,1,1,0,0',
+            '#DST_IMAGE,0,0,0,0,640,480,0,255,255,255,255,0,0,0,0,0,0,0,0,0',
+            ...[1, 2, 3].flatMap(() => [
+              '#SRC_IMAGE,0,0,0,0,200,300,1,1,0,0',
+              '#DST_IMAGE,0,0,900,300,200,300,0,255,255,255,255,0,0,0,0,0,0,0,0,0',
+            ]),
+          ),
+        ],
+      ]),
+    );
+    expect(skin).toMatchObject({ width: 640, height: 480 });
+  });
 });
 
 describe('loadLR2SkinFromSourceFiles — #RESOLUTION-less canvas auto-detection', () => {
@@ -1271,7 +1402,7 @@ it('carries bitmap font slots from the previous scene and indexes system fallbac
   const next = loadLR2SkinFromSourceFiles(files, { resources: { images: [], fonts: ['select/fonts/menu.lr2font'] } });
   expect(next?.lr2FontPaths).toEqual(['select/fonts/menu.lr2font', 'scene/fonts/title.lr2font']);
   expect(next?.resources?.fonts).toEqual(['select/fonts/menu.lr2font', 'scene/fonts/title.lr2font']);
-  expect(next?.systemFontSizes).toEqual([18, 26]);
+  expect(next?.systemFonts.map((font) => font.size)).toEqual([18, 26]);
 });
 
 it('sets the scene timer, scratch and flip values declared by the skin', () => {
@@ -1280,16 +1411,14 @@ it('sets the scene timer, scratch and flip values declared by the skin', () => {
       [
         'skin/play.lr2skin',
         lines(
-          '#STARTINPUT,150',
+          '#STARTINPUT,150,1200,1800',
           '#SCENETIME,5500',
           '#FADEOUT,600',
           '#CLOSE,850',
           '#LOADSTART,100',
           '#LOADEND,350',
           '#PLAYSTART,450',
-          '#SKIP,125',
-          '#SCRATCH,1,0',
-          '#FLIPSIDE',
+          '#SCRATCHSIDE,1,0',
           '#FLIPRESULT',
           '#RELOADBANNER',
         ),
@@ -1298,20 +1427,20 @@ it('sets the scene timer, scratch and flip values declared by the skin', () => {
   );
   expect(skin?.timing).toEqual({
     startInput: 150,
+    startInputRank: 1200,
+    startInputUpdate: 1800,
     sceneTime: 5500,
     fadeOut: 600,
     close: 850,
     loadStart: 100,
     loadEnd: 350,
     playStart: 450,
-    skip: 125,
   });
   expect(skin?.scratchFlip).toEqual({
-    scratch1P: 1,
-    scratch2P: 0,
-    flipSide: true,
+    scratchSide1P: 1,
+    scratchSide2P: 0,
+    flipSide: false,
     flipResult: true,
-    disableFlip: false,
     reloadBanner: true,
   });
 });
@@ -1320,13 +1449,7 @@ it('clears a default option and applies the replacement across included files', 
   const files = new Map([
     [
       'skin/main.lr2skin',
-      lines(
-        '#CUSTOMOPTION,Layout,900,Normal,Wide',
-        '#SETOPTION,-900',
-        '#SETOPTION,901',
-        '#INCLUDE,layout.csv',
-        '#INCLUDE,layout.csv',
-      ),
+      lines('#CUSTOMOPTION,Layout,900,Normal,Wide', '#SETOPTION,900,0', '#SETOPTION,901,1', '#INCLUDE,layout.csv'),
     ],
     [
       'skin/layout.csv',

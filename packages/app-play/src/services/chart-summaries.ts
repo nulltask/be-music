@@ -4,7 +4,13 @@ import { localOnly } from '../local-only.ts';
 // minutes and never stored.
 
 import { clearLampAtRank } from '@be-music/player-engine/ruleset';
-import type { LibraryChart, LibraryFolder } from '@be-music/player-scene-model';
+import {
+  OFFLINE_RANKING,
+  type ChartRanking,
+  type ChartRankingState,
+  type LibraryChart,
+  type LibraryFolder,
+} from '@be-music/player-scene-model';
 import type { BeMusicChartScoreboard } from '@be-music/player-skin-sdk';
 import { rowChartFingerprint } from './library-chart-fingerprint.ts';
 import { LIST_RETRY_MS, RetryLaterError } from './paged-list.ts';
@@ -40,6 +46,8 @@ export interface ChartSummariesDeps {
   readonly redraw: () => void;
   readonly warn: (message: string, error: unknown) => void;
   readonly now?: () => number;
+  /** The clock of the screens, which a ranking's state is dated by. */
+  readonly screenNow?: () => number;
   /** Waits before going on: the cursor's rest, or a break (0) that lets the screen draw. */
   readonly wait?: (ms: number) => Promise<void>;
   readonly fingerprintOf?: (chart: LibraryChart) => string | undefined;
@@ -58,8 +66,12 @@ export class ChartSummaries {
   private kept = new Map<string, KeptSummary>();
   /** The fingerprints worked out so far, by parsed chart: drawing a row never works one out. */
   private readonly fingerprints = new WeakMap<LibraryChart['chart'], string>();
+  /** The charts no fingerprint can be worked out of, such as one the library does not hold: no ranking is theirs. */
+  private readonly unnamed = new WeakSet<LibraryChart['chart']>();
   private charts: readonly LibraryChart[] = [];
   private opponent: FolderOpponent | undefined;
+  /** Whether the screen shows what it is told to a signed-in player only. */
+  private signedInOnly = false;
   /** The summaries asked for and not answered yet, by the same keys. */
   private asking = new Set<string>();
   /** Moves when summaries asked for before no longer say how things stand: another player, or a play of theirs sent. */
@@ -69,10 +81,15 @@ export class ChartSummaries {
   /** Moves with everything that makes an ask not sent yet pointless: the cursor, the player, the ruleset. */
   private turn = 0;
   private pausedUntil = Number.NEGATIVE_INFINITY;
+  /** The summaries whose last reading failed, by the same keys. */
+  private failed = new Set<string>();
+  /** The ranking state last shown, of which chart, and since when. */
+  private shown: { state: ChartRankingState; chart: LibraryChart | undefined; sinceMs: number } | undefined;
 
   public constructor(deps: ChartSummariesDeps) {
     this.deps = {
       now: () => Date.now(),
+      screenNow: () => performance.now(),
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       fingerprintOf: rowChartFingerprint,
       read: (query) => fetchChartSummaries(query),
@@ -80,10 +97,14 @@ export class ChartSummaries {
     };
   }
 
-  /** The charts around the cursor, the nearest first, in the folders of `path` (`on.around` of the select screen). */
-  public around(charts: readonly LibraryChart[], path: readonly LibraryFolder[]): void {
+  /**
+   * The charts around the cursor, the nearest first, in the folders of `path` (`on.around` of the select screen).
+   * `signedInOnly` asks nothing while nobody is signed in, for a screen that then shows none of it ({@link ranking}).
+   */
+  public around(charts: readonly LibraryChart[], path: readonly LibraryFolder[], signedInOnly = false): void {
     if (localOnly) return;
     this.charts = charts;
+    this.signedInOnly = signedInOnly;
     this.opponent = this.deps.opponentIn(path);
     this.ask();
   }
@@ -128,6 +149,57 @@ export class ChartSummaries {
     };
   }
 
+  /**
+   * The chart's internet ranking as far as it is known now, for the classic skins; without a chart (a folder's or a
+   * course's bar) whether one is read at all. A ranking is read for a signed-in player and a ranked ruleset, and offline
+   * otherwise. A summary being read again shows as it was. The state is dated by when the bar under the cursor came to
+   * it: going from one read chart to another does not start it again (beatoraja), a new wait does (LR2).
+   */
+  public ranking(chart: LibraryChart | undefined): ChartRanking {
+    const ruleset = rankedRuleset(this.deps.ruleset());
+    if (localOnly || this.player === undefined || ruleset === undefined) {
+      this.shown = undefined;
+      return OFFLINE_RANKING;
+    }
+    const fingerprint = chart && this.fingerprints.get(chart.chart);
+    const key = fingerprint === undefined ? undefined : summaryKey(ruleset, fingerprint);
+    const kept = key === undefined ? undefined : this.kept.get(key);
+    const state = this.rankingState(chart, key, kept);
+    const { shown } = this;
+    const lasts = shown?.state === state && (state !== 'waiting' || shown.chart === chart);
+    const sinceMs = lasts ? shown.sinceMs : this.deps.screenNow();
+    if (!lasts) this.shown = { state, chart, sinceMs };
+    if (state !== 'loaded' || fingerprint === undefined) return { state, sinceMs };
+    const summary = kept?.summary;
+    const rival = summary && this.rivalOn(fingerprint, summary);
+    return {
+      state,
+      sinceMs,
+      players: summary?.players ?? 0,
+      clearedPlayers: summary?.clearedPlayers ?? 0,
+      // A Scoreboard that does not count them says nothing of them.
+      ...(summary === undefined
+        ? { fullComboPlayers: 0 }
+        : summary.fullComboPlayers !== undefined
+          ? { fullComboPlayers: summary.fullComboPlayers }
+          : {}),
+      ...(summary?.myRank !== undefined ? { myRank: summary.myRank } : {}),
+      ...(rival !== undefined ? { rival } : {}),
+    };
+  }
+
+  private rankingState(
+    chart: LibraryChart | undefined,
+    key: string | undefined,
+    kept: KeptSummary | undefined,
+  ): ChartRankingState {
+    if (chart === undefined || this.unnamed.has(chart.chart)) return 'none';
+    if (kept !== undefined) return 'loaded';
+    if (key === undefined) return 'waiting';
+    if (this.asking.has(key)) return 'loading';
+    return this.failed.has(key) ? 'failed' : 'waiting';
+  }
+
   /** In a rival's folder that rival, elsewhere the one with the best EX score on the chart. */
   private rivalOn(fingerprint: string, summary: ChartSummary): BeMusicChartScoreboard['rival'] {
     const { opponent } = this;
@@ -143,10 +215,12 @@ export class ChartSummaries {
   private outdate(): void {
     this.epoch += 1;
     this.asking = new Set();
+    this.failed = new Set();
   }
 
   private ask(): void {
     this.turn += 1;
+    if (this.signedInOnly && this.player === undefined) return;
     if (this.charts.length > 0 && rankedRuleset(this.deps.ruleset()) !== undefined) void this.read(this.turn);
   }
 
@@ -164,7 +238,10 @@ export class ChartSummaries {
     const { epoch, asking } = this;
     const readAt = this.deps.now();
     const keys = asked.fingerprints.map((fingerprint) => summaryKey(ruleset, fingerprint));
-    for (const key of keys) asking.add(key);
+    for (const key of keys) {
+      asking.add(key);
+      this.failed.delete(key);
+    }
     try {
       const summaries = await this.deps.read({ ruleset, chartFingerprints: asked.fingerprints });
       // The cursor may have moved on: what arrived is kept all the same.
@@ -176,6 +253,7 @@ export class ChartSummaries {
     } catch (error) {
       const waitMs = error instanceof RetryLaterError ? error.retryAfterMs : LIST_RETRY_MS;
       this.pausedUntil = this.deps.now() + waitMs;
+      if (epoch === this.epoch) for (const key of keys) this.failed.add(key);
       this.deps.warn('Scoreboard: the charts’ summaries could not be read', error);
     } finally {
       for (const key of keys) asking.delete(key);
@@ -198,7 +276,10 @@ export class ChartSummaries {
       let fingerprint = this.fingerprints.get(chart.chart);
       if (fingerprint === undefined) {
         fingerprint = this.deps.fingerprintOf(chart);
-        if (fingerprint === undefined) continue;
+        if (fingerprint === undefined) {
+          this.unnamed.add(chart.chart);
+          continue;
+        }
         this.fingerprints.set(chart.chart, fingerprint);
         named = true;
         if (this.deps.now() >= until) {

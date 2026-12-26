@@ -17,8 +17,8 @@ import {
 import type { PlaySessionOptions } from './play-options.ts';
 
 /**
- * How a source-qualified value reads: `beatoraja:CONVERGE` as `CONVERGE (beatoraja)`, `____:BATTLE` as `BATTLE (????)`,
- * a value two sources share with both, `lr2:S-RANDOM` as `S-RANDOM (LR2 / ????)`, and a merged one as its current option.
+ * How a source-qualified value reads: `beatoraja:CONVERGE` as `CONVERGE (beatoraja)`, `dx:BATTLE` as `BATTLE (DX Mode)`,
+ * a value two sources share with both, `lr2:S-RANDOM` as `S-RANDOM (LR2 / DX Mode)`, and a merged one as its current option.
  */
 function optionLabel(value: string): string {
   const current = canonicalOptionValue(value);
@@ -29,7 +29,7 @@ function optionLabel(value: string): string {
 }
 
 function sourceLabel(source: RulesetId): string {
-  return source === 'lr2' ? 'LR2' : source === '____' ? '????' : source;
+  return source === 'lr2' ? 'LR2' : source === 'dx' ? 'DX Mode' : source;
 }
 
 /**

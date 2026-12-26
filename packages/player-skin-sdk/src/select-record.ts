@@ -1,4 +1,4 @@
-import { CLEAR_LAMPS, computeScoreRate, resolve____RankLabel } from '@be-music/player-engine/ruleset';
+import { CLEAR_LAMPS, computeScoreRate, resolveDXRankLabel } from '@be-music/player-engine/ruleset';
 import type { BeMusicChartBestRecord, BeMusicClearLamp, BeMusicFolderLamps } from './chart.ts';
 
 /** How a select screen names each clear lamp: `HARD CLEAR`, `FULL COMBO`, `NO PLAY`. */
@@ -164,7 +164,7 @@ export function describeBestRecord(
   summary.rate = rate;
   // Cut, not rounded, so 99.999% never reads 100.00%; the epsilon keeps 85.42 from reading 85.41 in binary.
   summary.rateLabel = `${(Math.floor(rate * 10000 + 1e-6) / 100).toFixed(2)}%`;
-  summary.rank = resolve____RankLabel(record.exScore, totalNotes);
+  summary.rank = resolveDXRankLabel(record.exScore, totalNotes);
   return summary;
 }
 

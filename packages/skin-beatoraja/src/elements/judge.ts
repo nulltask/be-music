@@ -13,10 +13,11 @@
 // judge kind visible, and the existing timer / dst-keyframe sampler handles the per-judge
 // fly-in / fade-out animation.
 //
-// `index` selects the player side (0 = 1P, 1 = 2P). `shift` is unused in our path (no FAST /
-// SLOW label displacement yet — surfaced via `BEATORAJA_OP.P*_JUDGE_EARLY` / `_LATE` ops).
+// `index` selects the player side (0 = 1P, 1 = 2P, 2 = the third plate of 9 KEYS). `shift` slides the word left by half
+// the width of its combo number.
 
 import { flattenBeatorajaElements } from './base.ts';
+import { finiteNumber, numberArrayField, numberField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
 import {
   SYNTHETIC_NUM_JUDGE_COMBO_1P,
@@ -39,12 +40,9 @@ export interface BeatorajaJudgeElement {
   index: number;
   /** Per-judge image destinations (PG / GR / GD / BD / PR / MS, in that order). */
   images: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  /** Per-judge number destinations — typically the early/late ms readout. Same order as images. */
+  /** Per-judge combo number destinations. Same order as images; BAD, POOR and MISS draw none. */
   numbers: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  /**
-   * `shift` flag from the source. Authors set this to displace the readout based on FAST /
-   * SLOW; the renderer doesn't honor this yet (parsed for forward compatibility).
-   */
+  /** Slides the word left by half the width of its combo number, so the two stay centred together. */
   shift: boolean;
 }
 
@@ -69,10 +67,8 @@ export function normalizeBeatorajaJudges(input: unknown): BeatorajaJudgeElement[
 /**
  * Per-judge op codes per side (1P / 2P / 3P), in PG → MS order. From prop.lua's `_*p_*` block.
  *
- * Side 3 is the POPN-9 third judge plate (`play9.json` `id: 2012`, `index: 2`). Upstream only
- * defines PERFECT / GREAT / GOOD ops for the 3P plate (`SkinProperty.java:844-848`), but its
- * `SkinJudge.prepare()` picks `judge[judgenow]` from the plate's own latest judgment without any
- * op, so BAD / POOR / MISS use the synthetic `BEATORAJA_OP.P3_JUDGE_*` ops, inline as below.
+ * Side 3 is the POPN-9 third judge plate (`play9.json` `id: 2012`, `index: 2`), whose ops beatoraja 0.9 names
+ * `OPTION_3P_*`; `SkinJudge` itself reads the plate's latest judgment, so each plate shows its own BAD, POOR and MISS.
  */
 const SIDE_JUDGE_OPS: Record<1 | 2 | 3, ReadonlyArray<number>> = {
   1: [
@@ -95,9 +91,9 @@ const SIDE_JUDGE_OPS: Record<1 | 2 | 3, ReadonlyArray<number>> = {
     361, // _3p_perfect
     362, // _3p_great
     363, // _3p_good
-    90103, // Synthetic: upstream has no `_3p_bad/poor/miss`.
-    90104,
-    90105,
+    364, // OPTION_3P_BAD
+    365, // OPTION_3P_POOR
+    366, // OPTION_3P_MISS
   ],
 };
 
@@ -115,18 +111,12 @@ const SIDE_GAUGE_MAX_OPS: Record<1 | 2 | 3, number> = { 1: 90100, 2: 90101, 3: 9
  * gate so only the active judge kind paints. The existing op gate (if the author set one) is
  * preserved by appending — both must be active for visibility.
  *
- * Indices beyond the 6-tier `PG/GR/GD/BD/PR/MS` set alias back to PERFECT — beatoraja themes
- * use the extra slots for popn-style PG-only secondary effects. Default 9K's `play9.json`
- * authors a 7-image judge with `judgef-pg2` at index 6, and the engine fires both that AND
- * the standard `judgef-pg` simultaneously on a PERFECT verdict. Without this aliasing the
- * 7th entry was silently dropped (`i < ops.length` cap), so 9K plays missed half of the
- * authored PG splash.
+ * Slot 6 replaces PERFECT's word and number while the gauge is full (`SkinJudge.prepare`); default 9K's `play9.json`
+ * authors one. Every image and number is also gated on NOT `SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN`, so a play that hides
+ * the judgment display (LR2's SILENT automatic judge timing) lights that op and the whole `judge[]` display goes.
  *
- * Every image and number is also gated on NOT `SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN`, so a play that hides the judgment
- * display (LR2's SILENT automatic judge timing) lights that op and the whole `judge[]` display goes.
- *
- * Returns the freshly-allocated destination records; caller concats them with `skin.destination`
- * before passing to `normalizeBeatorajaDestinations`.
+ * A judge's numbers come before its words, because `SkinJudge.draw` paints the combo first and the word over it.
+ * {@link placeBeatorajaJudgeDestinations} puts the records where the skin's `destination[]` names the judge.
  */
 export function expandBeatorajaJudgeDestinations(
   judges: ReadonlyArray<BeatorajaJudgeElement>,
@@ -138,16 +128,12 @@ export function expandBeatorajaJudgeDestinations(
    *      `JsonPlaySkinObjectLoader.java:267-270` (`for ani: ani.x -= ani.w * value.digit / 2`).
    *      Effectively converts the authored child.x from "left edge of digit row" to "centre of
    *      digit row".
-   *   2. ALIGN OVERRIDE: the matching value's `align` is mutated to `2` (CENTER), mirroring
-   *      `SkinJudge`'s hard-coded center-align mode for combo digits regardless of any
-   *      `value.align` the JSON authored.
-   *   3. PER-PLATE REF + ID CLONE: each non-1P plate's combo digit gets a freshly-cloned value
-   *      entry with a plate-suffixed id (`judgen-pg__plate2` / `__plate3`) so the renderer sees
-   *      a distinct `value.ref` per plate. Without the clone, all plates referencing the same
-   *      original `judgen-*` id share a single `value` object and the last-processed plate's
-   *      ref overwrites the others' — making every plate display the same `lastJudgeCombo`.
-   *      The matching destination's `id` is rewritten to the clone so it picks up the cloned
-   *      value at render time.
+   *   2. PER-PLATE CLONE: each plate's combo digit gets its own value entry with a plate-suffixed
+   *      id (`judgen-pg__plate1` … `__plate3`), centred (`align` 2, which `SkinJudge` hard-codes
+   *      whatever the JSON authored) and reading that plate's combo. The matching destination's
+   *      `id` is rewritten to the clone. The authored entry stays as it is: beatoraja builds a
+   *      `SkinNumber` of its own for the judge, so another destination of the same value still
+   *      shows the number its `ref` names.
    *
    * Without these, default `play5.json`'s combo digit "46" rendered far to the right of the
    * judge popup (= 4 leading-blank slot widths × 40 px = 160 px gap before the visible "46"),
@@ -158,36 +144,9 @@ export function expandBeatorajaJudgeDestinations(
    * align override) — useful for tests that don't need the full skin context.
    */
   valuesById?: Map<BeatorajaImageId, BeatorajaValueElement>,
-  /**
-   * Optional set of judge-element ids that the skin's `parts.destination` actually
-   * references — produced upstream by walking `parts.destination[]` and collecting every
-   * destination's `id`. When provided, judge entries whose `id` is NOT in the set are
-   * SKIPPED entirely.
-   *
-   * Mirrors upstream `JsonPlaySkinObjectLoader.java:220-221`'s instantiation guard:
-   *
-   *     for (JSONSkin.Judgment judge : sk.judge) {
-   *         if (dst.id.equals(judge.id)) { ... instantiate ... }
-   *     }
-   *
-   * Only the judge whose `id` matches the current destination's id is built; the rest of
-   * `parts.judge[]` is dead authoring kept as alternate layouts. ModernChic's `judge.lua`
-   * authors 5 judge entries (`def`, `laneCoverRest_{1,2}`, `constantRest_{1,2}`) and toggles
-   * which one's id appears in `parts.destination` based on user options. Without honoring
-   * this filter our expansion emitted destinations for ALL 5 layouts simultaneously — even
-   * when the user-selected layout was just `def`, the other 4 still painted (gated by their
-   * `draw` predicates), so a single judge fire produced up to 3 stacked image sprites with
-   * different alphas / cycle phases. Visually that reads as "the judge popup is flickering"
-   * and "the wrong verdict image is showing" — the user-reported symptoms.
-   *
-   * Omitting the set falls back to "expand every judge entry" (the previous behaviour),
-   * which keeps tests / hosts that haven't wired the destination scan working.
-   */
-  referencedJudgeIds?: ReadonlySet<string>,
 ): Array<Readonly<Record<string, unknown>>> {
   const out: Array<Readonly<Record<string, unknown>>> = [];
   for (const judge of judges) {
-    if (referencedJudgeIds !== undefined && !referencedJudgeIds.has(judge.id)) continue;
     // `judge.index` is the plate index in upstream's `judge[]` array (`SkinJudge(images,
     // numbers, judge.index, judge.shift)`). 0 = 1P plate, 1 = 2P plate, 2 = POPN-9 third plate
     // (only present in `play9.json`-class skins). Map to our `BeatorajaSide` (1 / 2 / 3); any
@@ -212,13 +171,13 @@ export function expandBeatorajaJudgeDestinations(
     // authors `"shift": false` on every plate so this path doesn't fire in practice for POPN-9,
     // but the fallback keeps the contract well-defined if a future skin opts in. Both 1P and 2P
     // shift offsets resolve to a per-plate `-combo_width/2` value in the adapter; a 3P plate
-    // sharing the 2P resolver would still produce a sensible centre-of-digit-row shift, just
-    // computed against `maxCombo` rather than the plate-3 latch.
+    // would shift by the 2P plate's combo.
     const judgeWordShiftOffsetId = judge.shift
       ? side === 1
         ? SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P
         : SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P
       : undefined;
+    const words: Array<Readonly<Record<string, unknown>>> = [];
     for (let i = 0; i < judge.images.length; i += 1) {
       const child = judge.images[i];
       if (child === undefined) continue;
@@ -232,12 +191,13 @@ export function expandBeatorajaJudgeDestinations(
       } else if (hasFullgaugeSubstitute && i === 6) {
         withGate = addOpGate(withGate, gaugeMaxOp);
       }
-      // Append the judge-word-shift offset so each judgef-* destination picks up the
-      // dynamic `-combo_width/2` x adjustment from the adapter.
-      if (judgeWordShiftOffsetId !== undefined) {
+      // Append the judge-word-shift offset so each judgef-* destination that has a combo beside it picks up
+      // the dynamic `-combo_width/2` x adjustment from the adapter. BAD, POOR and MISS have none and stay put.
+      if (judgeWordShiftOffsetId !== undefined && (i < 3 || i === 6)) {
         withGate = appendOffset(withGate, judgeWordShiftOffsetId);
       }
-      out.push(addOpGate(withGate, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN));
+      // `SkinJudge` draws its word and number itself, past the clip `Skin.drawObject` puts around an object.
+      words.push({ ...addOpGate(withGate, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN), ignoresClip: true });
     }
     // judge.numbers[] (the ms / count readouts paired with each judge tier) are only emitted
     // for the top three tiers (PG / GR / GD) per beatoraja's `SkinJudge.java:96`:
@@ -245,167 +205,128 @@ export function expandBeatorajaJudgeDestinations(
     // Tiers 3..5 (BD / PR / MS) get NO number — beatoraja deliberately hides the readout on
     // failed judgments so a stale combo / FAST-SLOW digit doesn't linger over a miss splash.
     //
-    // Position fold: `judge.numbers[i].dst` is RELATIVE to the matching `judge.images[i].dst`
-    // — beatoraja's `SkinJudge.draw()` paints the number at `(parent.x + child.x, parent.y +
-    // child.y)`. The previous TS impl emitted children verbatim with their `(child.x, child.y)`
-    // as ABSOLUTE skin coords, so default `play5.json`'s `judgen-pg` at `{x:200, y:0}` painted
-    // at the bottom of the screen (Y-UP `y=0`) next to DURATION instead of "to the right of
-    // the PERFECT word". Folded dst keyframes are emitted per parent variant (the parent's
-    // `if[layout]`-gated rect drives the absolute position; the child's `(x, y, w, h)` adds the
-    // offset and overrides the size). Pure-time keyframes (e.g. `{time:500}` fade-out) pass
-    // through unchanged so the animation timeline survives the fold.
-    const numberLimit = Math.min(judge.numbers.length, 3);
-    for (let i = 0; i < numberLimit; i += 1) {
-      const child = judge.numbers[i];
-      const parent = judge.images[i];
+    // A number's place is relative to its word's as the word stands each frame, offsets and motion included, and it
+    // shows only with the word. So each number carries its word (`parent`), before the `shift` that moves the word alone.
+    const slots: Array<{ number: number; word: number; gate: number; gaugeGate?: number }> = [];
+    for (let i = 0; i < Math.min(judge.numbers.length, 3); i += 1) slots.push({ number: i, word: i, gate: ops[i]! });
+    // With the gauge full, PERFECT's number stands beside whichever word shows, and slot 6 replaces it when authored.
+    const hasFullgaugeNumber = judge.numbers.length > 6 && judge.numbers[6] !== undefined;
+    if (slots.length > 0 && (hasFullgaugeSubstitute || hasFullgaugeNumber)) {
+      slots[0]!.gaugeGate = -gaugeMaxOp;
+      const [number, word] = [hasFullgaugeNumber ? 6 : 0, hasFullgaugeSubstitute ? 6 : 0];
+      slots.push({ number, word, gate: ops[0]!, gaugeGate: gaugeMaxOp });
+    }
+    for (const slot of slots) {
+      const child = judge.numbers[slot.number];
+      const parent = judge.images[slot.word];
       if (child === undefined) continue;
-      const gate = ops[i] ?? ops[0]!;
       // Look up the matching `value[]` declaration to apply the combo-digit-specific
       // adjustments (see {@link expandBeatorajaJudgeDestinations}'s `valuesById` doc).
       const valueId = typeof child.id === 'string' || typeof child.id === 'number' ? child.id : undefined;
       const originalValue = valueId !== undefined ? valuesById?.get(valueId as BeatorajaImageId) : undefined;
       const valueDigit = originalValue !== undefined ? Math.max(1, Math.trunc(originalValue.digit)) : undefined;
-      const folded = parent !== undefined ? foldChildDestIntoParent(child, parent, valueDigit) : child;
-      // Resolve the per-plate combo-ref + matching value-id. Plate 1 keeps the original `value[]`
-      // entry; plates 2 / 3 get a freshly-cloned value with a plate-suffixed id so each plate's
-      // `value.ref` is independent. Without the clone, every `judgen-pg` reference across the
-      // three judge entries would point at the same `value` object, and the last expansion's
-      // ref write would overwrite the earlier plates' refs — making all three plates display
-      // the same `lastJudgeCombo`. Mirrors upstream's per-`(plate, player)` combo display in
-      // `SkinJudge.prepare()` (`SkinJudge.java:108`) where `getNowCombo(player)` returns the
-      // plate-local latched value.
+      const number = valueDigit !== undefined ? centreDigits(child, valueDigit) : child;
+      // Each plate reads its own latched combo (`SkinJudge.java:108`, `getNowCombo(player)`), so each gets its own clone.
       const perPlateRef =
         side === 1
           ? SYNTHETIC_NUM_JUDGE_COMBO_1P
           : side === 2
             ? SYNTHETIC_NUM_JUDGE_COMBO_2P
             : SYNTHETIC_NUM_JUDGE_COMBO_3P;
-      let foldedId = (folded as { id?: unknown }).id;
+      let numberId = number.id;
       if (originalValue !== undefined && valuesById !== undefined && valueId !== undefined) {
-        if (side === 1) {
-          // Plate 1 mutates the original value in place — there's only one plate-1 entry per
-          // chart, so the mutation is unambiguous and there's no shared-aliasing risk.
-          (originalValue as { align: number }).align = 2;
-          (originalValue as { ref: number }).ref = perPlateRef;
-        } else {
-          const clonedId = `${String(valueId)}__plate${side}` as unknown as BeatorajaImageId;
-          let clone = valuesById.get(clonedId);
-          if (clone === undefined) {
-            clone = { ...originalValue, id: clonedId, align: 2, ref: perPlateRef } as BeatorajaValueElement;
-            valuesById.set(clonedId, clone);
-          } else {
-            // Per-frame idempotency: an earlier walk over the same judge already cloned this
-            // value; re-apply the per-plate mutations defensively so a future caller can't
-            // race the clone state into an unexpected combination.
-            (clone as { align: number }).align = 2;
-            (clone as { ref: number }).ref = perPlateRef;
-          }
-          foldedId = clonedId;
+        const clonedId = `${String(valueId)}__plate${side}` as unknown as BeatorajaImageId;
+        if (!valuesById.has(clonedId)) {
+          valuesById.set(clonedId, { ...originalValue, id: clonedId, align: 2, ref: perPlateRef });
         }
+        numberId = clonedId;
       }
       // Stamp the (possibly-cloned) value id on the destination so the renderer's value lookup
       // picks up THIS plate's ref / align rather than the shared original's.
-      const idStamped =
-        foldedId !== undefined && foldedId !== (folded as { id?: unknown }).id
-          ? ({ ...folded, id: foldedId } as Readonly<Record<string, unknown>>)
-          : folded;
-      out.push(addOpGate(addOpGate(idStamped, gate), -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN));
+      let gated = addOpGate(numberId === number.id ? number : { ...number, id: numberId }, slot.gate);
+      if (slot.gaugeGate !== undefined) gated = addOpGate(gated, slot.gaugeGate);
+      // `setRelative(true)`: the number takes its place from the word, which already carries the shared offsets.
+      out.push({
+        ...addOpGate(gated, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN),
+        ...(parent !== undefined ? { parent } : {}),
+        relative: true,
+        ignoresClip: true,
+      });
+    }
+    out.push(...words);
+  }
+  return out;
+}
+
+/**
+ * Replaces each `destination[]` entry that names a `judge[]` element with that judge's expanded records, so the judge
+ * words and combo numbers are drawn at the entry's place in the skin's order (`JSONSkinLoader` adds one `SkinJudge`
+ * there). A judge no destination names is never drawn: ModernChic declares five layouts and names the chosen one.
+ *
+ * An entry inside an `if` / `values` group stays inside it. Conditions of an entry count only when it has keyframes of
+ * its own, since beatoraja sets them along with the keyframes.
+ */
+export function placeBeatorajaJudgeDestinations(
+  destinations: unknown,
+  judges: ReadonlyArray<BeatorajaJudgeElement>,
+  valuesById?: Map<BeatorajaImageId, BeatorajaValueElement>,
+): ReadonlyArray<unknown> {
+  if (!Array.isArray(destinations)) return [];
+  if (judges.length === 0) return destinations;
+  const out: unknown[] = [];
+  for (const entry of destinations as ReadonlyArray<unknown>) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      out.push(entry);
+      continue;
+    }
+    const record = entry as Readonly<Record<string, unknown>>;
+    if (Array.isArray(record.if)) {
+      const nested = Array.isArray(record.values) ? record.values : record.value === undefined ? [] : [record.value];
+      out.push({ if: record.if, values: placeBeatorajaJudgeDestinations(nested, judges, valuesById) });
+      continue;
+    }
+    const id = typeof record.id === 'string' || typeof record.id === 'number' ? String(record.id) : undefined;
+    const judge = id === undefined ? undefined : judges.find((candidate) => candidate.id === id);
+    if (judge === undefined) {
+      out.push(entry);
+      continue;
+    }
+    const op = Array.isArray(record.dst) && record.dst.length > 0 && Array.isArray(record.op) ? record.op : [];
+    for (const expanded of expandBeatorajaJudgeDestinations([judge], valuesById)) {
+      out.push(op.reduce<Readonly<Record<string, unknown>>>((acc, code) => addOpGate(acc, code), expanded));
     }
   }
   return out;
 }
 
 /**
- * Fold each child dst keyframe's `(x, y)` into the matching parent's authored position so the
- * combined record paints at the parent's anchor + child offset. The CHILD'S `(w, h)` overrides
- * the parent (numbers are typically smaller than the judgef word sprite); other fields like
- * `r/g/b/a/angle` pass through from the child verbatim.
- *
- * Layout-variant handling: parent dst entries wrapped in `{if:[...], value:{...}}` (= dst alts
- * gated on layout option ops) emit one matching `{if:[...], value:{...}}` entry per parent
- * variant in the output, joined with the child's position-defining keyframe. Direct keyframes
- * (`{time:N, x:X, ...}`) on the parent emit one position-folded keyframe per child position
- * keyframe at that parent's coords. Pure-time child keyframes (e.g. `{time:500}` fade) pass
- * through unchanged.
+ * A combo number with each keyframe's `x` moved left by half its digits' width, so the authored `x` is their middle
+ * (`JsonPlaySkinObjectLoader`: `ani.x -= ani.w * value.digit / 2`). A keyframe without an `x` carries the one before it.
  */
-function foldChildDestIntoParent(
-  child: Readonly<Record<string, unknown>>,
-  parent: Readonly<Record<string, unknown>>,
-  /**
-   * When set, applies upstream's combo-digit pre-shift `(ckf.w * digit) / 2` to each
-   * folded x. Mirrors `JsonPlaySkinObjectLoader.java:267-270`. Skipped when `undefined`
-   * (= the child isn't a judge.numbers entry, or no matching value declaration is
-   * available to read `digit` from).
-   */
-  valueDigitForPreShift?: number,
-): Readonly<Record<string, unknown>> {
-  const childDst = Array.isArray(child.dst) ? (child.dst as ReadonlyArray<unknown>) : [];
-  const parentDst = Array.isArray(parent.dst) ? (parent.dst as ReadonlyArray<unknown>) : [];
-  if (childDst.length === 0 || parentDst.length === 0) return child;
-
-  // Split the child's keyframes: position-bearing entries get folded against parent positions;
-  // pure-time entries (no x/y) survive verbatim as fade-out / hold cues.
-  const childPositionKfs: Array<Readonly<Record<string, unknown>>> = [];
-  const childPureKfs: Array<Readonly<Record<string, unknown>>> = [];
-  for (const kf of childDst) {
-    if (kf === null || typeof kf !== 'object') continue;
-    const obj = kf as Readonly<Record<string, unknown>>;
-    if (typeof obj.x === 'number' || typeof obj.y === 'number') childPositionKfs.push(obj);
-    else childPureKfs.push(obj);
-  }
-  if (childPositionKfs.length === 0) return child;
-
-  // Walk parent keyframes. For each one that defines a position, emit folded child variants.
-  const out: Array<Readonly<Record<string, unknown>>> = [];
-  let parentHadPositionedKf = false;
-  for (const parentKf of parentDst) {
-    if (parentKf === null || typeof parentKf !== 'object') continue;
-    const parentObj = parentKf as Readonly<Record<string, unknown>>;
-    // `{if:[...], value:{...}}` wrapper — preserve the if-gating around the folded child entries.
-    if (Array.isArray(parentObj.if) && parentObj.value !== undefined) {
-      const inner = parentObj.value as Readonly<Record<string, unknown>>;
-      if (typeof inner.x === 'number' || typeof inner.y === 'number') {
-        parentHadPositionedKf = true;
-        const px = numberOrZero(inner.x);
-        const py = numberOrZero(inner.y);
-        for (const ckf of childPositionKfs) {
-          const folded: Record<string, unknown> = { ...ckf };
-          const preShiftX = valueDigitForPreShift !== undefined ? (numberOrZero(ckf.w) * valueDigitForPreShift) / 2 : 0;
-          folded.x = px + numberOrZero(ckf.x) - preShiftX;
-          folded.y = py + numberOrZero(ckf.y);
-          out.push({ if: parentObj.if, value: folded });
-        }
-      }
-      continue;
-    }
-    // Direct keyframe with x/y. Combine with each child position kf.
-    if (typeof parentObj.x === 'number' || typeof parentObj.y === 'number') {
-      parentHadPositionedKf = true;
-      const px = numberOrZero(parentObj.x);
-      const py = numberOrZero(parentObj.y);
-      for (const ckf of childPositionKfs) {
-        const folded: Record<string, unknown> = { ...ckf };
-        const preShiftX = valueDigitForPreShift !== undefined ? (numberOrZero(ckf.w) * valueDigitForPreShift) / 2 : 0;
-        folded.x = px + numberOrZero(ckf.x) - preShiftX;
-        folded.y = py + numberOrZero(ckf.y);
-        out.push(folded);
-      }
-    }
-  }
-  // Parent never authored a positioned keyframe → no fold to perform. Pass the child through
-  // verbatim so authors that intentionally pin numbers to absolute coords (rare; no in-tree
-  // skin currently does this) keep their authored layout.
-  if (!parentHadPositionedKf) return child;
-  for (const kf of childPureKfs) out.push(kf);
-  // SkinNumber.prepare receives the already-offset judge word's position, then applies its own offsets.
-  // Keep the parent's ids separate: its dimensions, alpha and rotation do not belong to the child number.
-  const parentOffsets = Array.isArray(parent.offsets) ? [...parent.offsets] : [];
-  if (typeof parent.offset === 'number' && parent.offset !== 0) parentOffsets.push(parent.offset);
-  return { ...child, dst: out, ...(parentOffsets.length > 0 ? { parentOffsets } : {}) };
+function centreDigits(number: Readonly<Record<string, unknown>>, digit: number): Readonly<Record<string, unknown>> {
+  if (!Array.isArray(number.dst)) return number;
+  const centre = (keyframe: unknown): unknown => {
+    if (Array.isArray(keyframe)) return keyframe.map(centre);
+    if (!isRecord(keyframe)) return keyframe;
+    if (isRecord(keyframe.value)) return { ...keyframe, value: centre(keyframe.value) };
+    if (Array.isArray(keyframe.values)) return { ...keyframe, values: keyframe.values.map(centre) };
+    const x = finiteNumber(keyframe.x);
+    return x === undefined ? keyframe : { ...keyframe, x: x - Math.trunc((numberField(keyframe, 'w', 0) * digit) / 2) };
+  };
+  return { ...number, dst: number.dst.map(centre) };
 }
 
-function numberOrZero(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Append an offset id to the destination's `offsets[]` array. Used to plumb the
+ * synthetic judge-word-shift id through the standard offset-summing path so the runtime
+ * adapter's `resolveOffset` can supply the dynamic `-combo_width/2` x offset.
+ */
+function appendOffset(child: Readonly<Record<string, unknown>>, offsetId: number): Readonly<Record<string, unknown>> {
+  return { ...child, offsets: [...numberArrayField(child, 'offsets'), offsetId] };
 }
 
 /**
@@ -414,38 +335,8 @@ function numberOrZero(v: unknown): number {
  * array is set. Other fields pass through unchanged — this is a lightweight clone that doesn't
  * deep-copy the `dst[]` keyframes (those are read-only at this point).
  */
-/**
- * Append an offset id to the destination's `offsets[]` array. Used to plumb the
- * synthetic judge-word-shift id through the standard offset-summing path so the runtime
- * adapter's `resolveOffset` can supply the dynamic `-combo_width/2` x offset.
- */
-function appendOffset(child: Readonly<Record<string, unknown>>, offsetId: number): Readonly<Record<string, unknown>> {
-  const existing = child.offsets;
-  const merged: number[] = [];
-  if (Array.isArray(existing)) {
-    for (const v of existing) {
-      if (typeof v === 'number' && Number.isFinite(v)) merged.push(v);
-    }
-  }
-  merged.push(offsetId);
-  return { ...child, offsets: merged };
-}
-
-function addOpGate(child: Readonly<Record<string, unknown>>, gateOp: number): Readonly<Record<string, unknown>> {
-  const existingOp = child.op;
-  const merged: number[] = [];
-  if (Array.isArray(existingOp)) {
-    for (const v of existingOp) {
-      if (typeof v === 'number' && Number.isFinite(v)) merged.push(v);
-    }
-  }
-  merged.push(gateOp);
-  return { ...child, op: merged };
-}
-
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+function addOpGate(child: Readonly<Record<string, unknown>>, gateOp: unknown): Readonly<Record<string, unknown>> {
+  return { ...child, op: [...(Array.isArray(child.op) ? (child.op as readonly unknown[]) : []), gateOp] };
 }
 
 function arrayField(value: unknown): ReadonlyArray<Readonly<Record<string, unknown>>> {

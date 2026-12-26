@@ -5,7 +5,8 @@
  * A host keeps one {@link BeatorajaSceneKitCaches} and calls {@link loadBeatorajaSceneKit} each time it makes a
  * beatoraja scene:
  *
- * 1. JSON skins return their header and full definition in one load. A Lua skin first returns its header
+ * 1. JSON skins return their header and full definition in one load, unless they include a file the player picks. A Lua
+ *    skin first returns its header
  *    (`property[]`, `filepath[]`, `offset[]`), whose defaults seed the player's options for the entry
  *    ({@link resolveBeatorajaSkinConfig}). It then runs `main()` with those options to build its `source[]` and
  *    `destination[]`. Options supplied by the host skip the header pass.
@@ -19,10 +20,12 @@
 import {
   buildBaseOpSet,
   buildDefaultSkinConfigFiles,
+  buildDefaultSkinConfigNumbers,
   buildDefaultSkinConfigOptions,
   bundleBeatorajaSources,
   loadBeatorajaSkin,
   normalizeBeatorajaFonts,
+  resolveBeatorajaSkinConditions,
   type BeatorajaLuaRuntimeContext,
   type BeatorajaSkin,
   type BeatorajaSkinConfig,
@@ -77,8 +80,8 @@ export function releaseBeatorajaSceneKitAssets(caches: BeatorajaSceneKitCaches):
 }
 
 /**
- * The options an entry starts with: each `property[]`'s default item, each `filepath[]`'s default file, no timing offset
- * and no custom offsets. The default file is matched against the theme's files, so the author's default wins over the
+ * The options an entry starts with: each `property[]`'s default item, each `filepath[]`'s default file, each `number[]`'s
+ * default, no timing offset and no custom offsets. The default file is matched against the theme's files, so the author's default wins over the
  * first file a wildcard sorts to (ModernChic's `key` filepath would otherwise pick `#default.png` over `harf.png`).
  */
 export function defaultBeatorajaSkinConfig(
@@ -89,7 +92,13 @@ export function defaultBeatorajaSkinConfig(
   const file = buildDefaultSkinConfigFiles(header, files, entryPath);
   // `customOffset` starts empty (an options panel zero-fills each slot when it is built), so a kept config and one the
   // panel sends back have the same keys.
-  return { offset: 0, option: buildDefaultSkinConfigOptions(header), file, customOffset: {} };
+  return {
+    offset: 0,
+    option: buildDefaultSkinConfigOptions(header),
+    file,
+    customOffset: {},
+    customNumber: buildDefaultSkinConfigNumbers(header),
+  };
 }
 
 /**
@@ -116,6 +125,11 @@ export interface BeatorajaSkinLoadContextOptions {
   readonly difficulty?: number;
   /** The options the skin is loaded with; their ops are lit. */
   readonly skinConfig: BeatorajaSkinConfig;
+  /**
+   * What the screen the skin is loaded for can already tell (`createBeatorajaResultLoadState` for a result); without it
+   * every number, text and op but the ones above reads its default.
+   */
+  readonly state?: BeatorajaLuaRuntimeContext;
   /** Plays the Lua `main_state.audio_play` / `audio_loop` / `audio_stop` sounds; without one they do nothing. */
   readonly skinAudio?: BeatorajaSkinAudio;
 }
@@ -123,15 +137,16 @@ export interface BeatorajaSkinLoadContextOptions {
 /**
  * The `main_state` a skin sees while its `main()` runs, for skins that work values out at load time. ModernChic's
  * decide and result skins, for one, look up a colour by `main_state.option(DIFFICULTY*)` and fail to load when no
- * difficulty op is lit. It lights the chart's difficulty ops (`beatorajaDifficultyOps`) and the options' ops, and
- * routes the Lua sounds to `skinAudio`; every other accessor keeps its default.
+ * difficulty op is lit. It lights the chart's difficulty ops (`beatorajaDifficultyOps`) and the options' ops, routes
+ * the Lua sounds to `skinAudio`, and reads everything else from `state`.
  */
 export function createBeatorajaSkinLoadContext(options: BeatorajaSkinLoadContextOptions): BeatorajaLuaRuntimeContext {
   const ops = new Set(buildBaseOpSet(options.skinConfig.option));
   for (const op of beatorajaDifficultyOps(options.difficulty)) ops.add(op);
-  const audio = options.skinAudio;
+  const { skinAudio: audio, state } = options;
   return {
-    option: (id) => ops.has(id),
+    ...state,
+    option: (id) => ops.has(id) || state?.option?.(id) === true,
     audioPlay: audio === undefined ? undefined : (path, vol) => audio.play(path, vol),
     audioLoop: audio === undefined ? undefined : (path, vol) => audio.loop(path, vol),
     audioStop: audio === undefined ? undefined : (path) => audio.stop(path),
@@ -192,7 +207,7 @@ export async function loadBeatorajaSceneKit(
     if (!headerLoad.ok) return { ok: false, stage: 'header', message: headerLoad.error.message };
     header = headerLoad.header;
     skinConfig = resolveBeatorajaSkinConfig(caches, entryPath, header, files);
-    if (headerLoad.format === 'json') load = headerLoad;
+    if (headerLoad.format === 'json' && headerLoad.needsOptions !== true) load = headerLoad;
   }
   const runtimeContext = options.runtimeContext?.(skinConfig);
   load ??= loadBeatorajaSkin({
@@ -204,7 +219,8 @@ export async function loadBeatorajaSceneKit(
   if (!load.ok || !load.skin) {
     return { ok: false, stage: 'skin', message: load.ok ? 'skin payload missing' : load.error.message };
   }
-  const skin = load.skin;
+  // The header pass of a JSON skin is its only one: its conditional parts wait for the options it has just seeded.
+  const skin = load.format === 'json' ? resolveBeatorajaSkinConditions(load.skin, skinConfig.option) : load.skin;
 
   // Option changes can alter `source[]`, so a reload drops the kept textures before decoding them again.
   if (options.reloadTextures === true) caches.textures.delete(entryPath);

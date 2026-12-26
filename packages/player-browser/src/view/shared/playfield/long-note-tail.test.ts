@@ -2,17 +2,14 @@ import { describe, expect, it } from 'vite-plus/test';
 import { resolveLongNoteTail } from './long-note-tail.ts';
 
 describe('resolveLongNoteTail', () => {
-  it.each(['lr2', 'beatoraja', '____', 'plugout'])(
-    'lets go of a charge note on a key or a wheel under %s',
-    (ruleset) => {
-      for (const kind of ['white', 'black', 'wheel-up', 'wheel-down'] as const) {
-        expect(resolveLongNoteTail(kind, 'cn', ruleset)).toEqual({ releaseTail: true });
-        expect(resolveLongNoteTail(kind, 'hcn', ruleset)).toEqual({ releaseTail: true });
-      }
-    },
-  );
+  it.each(['lr2', 'beatoraja', 'dx', 'plugout'])('lets go of a charge note on a key or a wheel under %s', (ruleset) => {
+    for (const kind of ['white', 'black', 'wheel-up', 'wheel-down'] as const) {
+      expect(resolveLongNoteTail(kind, 'cn', ruleset)).toEqual({ releaseTail: true });
+      expect(resolveLongNoteTail(kind, 'hcn', ruleset)).toEqual({ releaseTail: true });
+    }
+  });
 
-  it.each(['lr2', 'beatoraja', '____'])('spins a scratch charge note back under %s', (ruleset) => {
+  it.each(['lr2', 'beatoraja', 'dx'])('spins a scratch charge note back under %s', (ruleset) => {
     expect(resolveLongNoteTail('scratch', 'cn', ruleset)).toEqual({ backSpinScratch: true });
     expect(resolveLongNoteTail('scratch', 'hcn', ruleset)).toEqual({ backSpinScratch: true });
   });

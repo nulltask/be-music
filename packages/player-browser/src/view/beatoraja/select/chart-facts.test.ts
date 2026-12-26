@@ -94,3 +94,22 @@ test('reads the #DEFAULT branches of #CONDITIONAL blocks', () => {
   expect(inBlock).toMatchObject({ judgeRank: 0, total: 500, lnMode: 2 });
   expect(read(`${header}\n#CONDITIONAL 2\n#WHEN MISS>=1\n${lines}\n#ENDCONDITIONAL`)).toEqual(read(header));
 });
+
+test('cuts the BPM range to whole BPM, and reads #DEFEXRANK over #RANK', () => {
+  const entryOf = (source: string): LibraryChart => ({
+    id: source,
+    sourceId: 'source',
+    sourceLabel: 'Source',
+    sourceKind: 'files',
+    chartPath: 'chart.bms',
+    directoryLabel: '',
+    fileLabel: 'chart.bms',
+    title: 'Chart',
+    totalNotes: 0,
+    chart: parseChart(source, 'bms'),
+  });
+  const facts = selectChartFacts(entryOf('#BPM 150.9\n#BPM01 99.5\n#RANK 1\n#DEFEXRANK 120\n#00108:01\n#00111:01'));
+  expect(facts.bpmRange).toEqual({ min: 99, max: 150 });
+  expect(facts.judgeRank).toBe(120);
+  expect(selectChartFacts(entryOf('#BPM 150\n#RANK 1\n#00111:01')).judgeRank).toBe(1);
+});

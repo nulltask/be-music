@@ -117,7 +117,7 @@
 
 ### Patch Changes
 
-- 7e0797c: Use `____` for the That-Which-Must-Not-Be-Named ruleset CLI argument and `????` in replay comparison reports.
+- 7e0797c: Rename the That-Which-Must-Not-Be-Named ruleset in the CLI argument and in replay comparison reports.
 - e929109: Honor POOR BGA overlay and hidden modes in ANSI and Kitty rendering. Preserve PNG transparency for overlays and keep the normal BGA cache intact when POOR display is disabled.
 - Updated dependencies: `@be-music/player-engine@0.11.0`, `@be-music/chart-audio-renderer@0.4.1`, `@be-music/chart-model@0.7.0`, `@be-music/chart-parser@0.5.0`, `@be-music/chart-source@0.5.0`, `@be-music/player-node-audio@0.2.0`, `@be-music/shared-utils@0.6.0`
 
@@ -162,7 +162,7 @@
 
 - e72aa0c: Add `--ruleset` and `--gauge` to `bms-player`.
   
-  `--ruleset <lr2|beatoraja|____>` picks the compat ruleset the engine judges under (default `lr2`) and
+  `--ruleset <lr2|beatoraja|dx>` picks the compat ruleset the engine judges under (default `lr2`) and
   `--gauge <GROOVE|EASY|HARD|DEATH>` picks the gauge (default `GROOVE`, mapped onto each ruleset's own line-up).
   Unknown values are rejected with the list of accepted ones rather than silently falling back. The TUI result block
   prints the SCORE line only for rulesets that define a money score, and now also prints the empty-POOR count.

@@ -7,13 +7,6 @@ export const BEATS_PER_STANDARD_MEASURE = 4;
 /** STOP table units (channel `09` references). 192 units = one 4-beat measure. */
 export const STOP_UNITS_PER_MEASURE = 192;
 
-export interface BeatorajaMeasureLayout {
-  /** Beat offset for each measure index present in the chart. */
-  measureBaseBeat: number[];
-  /** Beat offset immediately after the final known measure. */
-  totalBeats: number;
-}
-
 export type BeatorajaChartTimingEntry =
   | { beat: number; kind: 'bpm'; bpm: number }
   | { beat: number; kind: 'stop'; durationBeats: number };
@@ -36,7 +29,8 @@ export function isBeatorajaStopEventChannel(channel: string): boolean {
   return channel === '09';
 }
 
-export function computeBeatorajaMeasureLayout(chart: BeMusicJSON): BeatorajaMeasureLayout {
+/** The beat each measure of the chart starts at, by measure index. */
+export function computeBeatorajaMeasureBaseBeats(chart: BeMusicJSON): number[] {
   let maxMeasure = 0;
   for (const event of chart.events ?? []) {
     if (event.measure > maxMeasure) maxMeasure = event.measure;
@@ -50,11 +44,7 @@ export function computeBeatorajaMeasureLayout(chart: BeMusicJSON): BeatorajaMeas
   for (let m = 0; m <= maxMeasure; m += 1) {
     measureBaseBeat.push(measureToBeat(m));
   }
-  return { measureBaseBeat, totalBeats: measureToBeat(maxMeasure + 1) };
-}
-
-export function computeBeatorajaMeasureBaseBeats(chart: BeMusicJSON): number[] {
-  return computeBeatorajaMeasureLayout(chart).measureBaseBeat;
+  return measureBaseBeat;
 }
 
 export function resolveBeatorajaBPMEventValue(

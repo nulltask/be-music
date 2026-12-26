@@ -10,7 +10,7 @@ import { command, observePlay, tap, type CharacterizationPlay, type ScriptStep }
  * they take are skipped before the target, as every other note is, and judged from it on.
  */
 
-const RULESETS = ['lr2', 'beatoraja', '____', 'plugout'] as const;
+const RULESETS = ['lr2', 'beatoraja', 'dx', 'plugout'] as const;
 
 /** `MISS<1` holds for a judge that starts afresh, so its `#WHEN` branch is taken; `MISS>0` leaves `#DEFAULT`. */
 const TAKES_WHEN = 'MISS<1';

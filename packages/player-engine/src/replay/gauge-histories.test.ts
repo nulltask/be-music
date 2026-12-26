@@ -88,7 +88,7 @@ describe('resolveReplayGaugeHistories', () => {
     ]);
   });
 
-  test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
+  test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
     'matches individual %s runs with mines, HCN ticks and a qualified gauge',
     (ruleset) => {
       const replay = makeReplay(

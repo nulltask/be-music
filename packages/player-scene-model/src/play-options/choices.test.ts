@@ -197,7 +197,7 @@ test('R-RANDOM is offered under every ruleset without changing LR2 button indice
   // An LR2 button cycles the shared RANDOM and LR2's own S-RANDOM (ADR 0019).
   expect(RANDOM_CYCLE).toEqual(['OFF', 'MIRROR', 'RANDOM', 'lr2:S-RANDOM', 'SCATTER', 'lr2:CONVERGE']);
   expect(resolveRandomModes('lr2')).toContain('R-RANDOM');
-  for (const source of ['beatoraja', '____'] as const) expect(resolveRandomModes(source)).toContain('R-RANDOM');
+  for (const source of ['beatoraja', 'dx'] as const) expect(resolveRandomModes(source)).toContain('R-RANDOM');
   expect(resolvePlayOptions({ random1P: 'R-RANDOM', random2P: 'R-RANDOM' })).toMatchObject({
     random1P: 'R-RANDOM',
     random2P: 'R-RANDOM',
@@ -206,7 +206,7 @@ test('R-RANDOM is offered under every ruleset without changing LR2 button indice
 
 test('SPIRAL, a beatoraja arrangement, is offered under every ruleset', () => {
   expect(resolveRandomModes('beatoraja')).toContain('SPIRAL');
-  expect(resolveRandomModes('____')).toContain('SPIRAL');
+  expect(resolveRandomModes('dx')).toContain('SPIRAL');
   expect(resolveRandomModes('lr2')).toContain('SPIRAL');
   expect(resolvePlayOptionValue('random1P', 'SPIRAL')).toBe('SPIRAL');
 });
@@ -214,7 +214,7 @@ test('SPIRAL, a beatoraja arrangement, is offered under every ruleset', () => {
 test('H-RANDOM is offered under every ruleset and the source threshold is validated', () => {
   expect(resolveRandomModes('beatoraja')).toContain('H-RANDOM');
   expect(resolveRandomModes('lr2')).toContain('H-RANDOM');
-  expect(resolveRandomModes('____')).toContain('H-RANDOM');
+  expect(resolveRandomModes('dx')).toContain('H-RANDOM');
   expect(resolvePlayOptionValue('hRandomThresholdBPM', 0)).toBe(1);
   expect(resolvePlayOptionValue('hRandomThresholdBPM', 2000)).toBe(1000);
   expect(DEFAULT_PLAY_OPTIONS.hRandomThresholdBPM).toBe(120);
@@ -223,13 +223,13 @@ test('H-RANDOM is offered under every ruleset and the source threshold is valida
 test('LR2 CONVERGE and fixed-lane source settings are selectable and validated', () => {
   // CONVERGE names LR2's concentration and beatoraja's PMS arrangement: each is offered with its source under every
   // ruleset (ADR 0019), and the bare name of older settings stays valid as the ruleset's own.
-  for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+  for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     expect(resolveRandomModes(ruleset)).toContain('lr2:CONVERGE');
     expect(resolveRandomModes(ruleset)).toContain('beatoraja:CONVERGE');
     expect(resolveRandomModes(ruleset)).not.toContain('CONVERGE');
   }
   expect(resolvePlayOptionValue('random1P', 'lr2:CONVERGE')).toBe('lr2:CONVERGE');
-  expect(resolvePlayOptionValue('random1P', '____:CONVERGE')).toBeUndefined();
+  expect(resolvePlayOptionValue('random1P', 'dx:CONVERGE')).toBeUndefined();
   expect(resolvePlayOptions({ random1P: 'CONVERGE', randomFixedLane1P: 4, randomFixedLane2P: 0 })).toMatchObject({
     random1P: 'CONVERGE',
     randomFixedLane1P: 4,
@@ -244,7 +244,7 @@ test('LR2 CONVERGE and fixed-lane source settings are selectable and validated',
 test('ALL-SCR, a beatoraja arrangement, is selectable under every ruleset', () => {
   expect(resolveRandomModes('beatoraja')).toContain('ALL-SCR');
   expect(resolveRandomModes('lr2')).toContain('ALL-SCR');
-  expect(resolveRandomModes('____')).toContain('ALL-SCR');
+  expect(resolveRandomModes('dx')).toContain('ALL-SCR');
   expect(resolvePlayOptions({ random1P: 'ALL-SCR', random2P: 'ALL-SCR' })).toMatchObject({
     random1P: 'ALL-SCR',
     random2P: 'ALL-SCR',
@@ -254,28 +254,28 @@ test('ALL-SCR, a beatoraja arrangement, is selectable under every ruleset', () =
 test('RANDOM-EX is a separate beatoraja option offered under every ruleset', () => {
   expect(resolveRandomModes('beatoraja')).toContain('RANDOM-EX');
   expect(resolveRandomModes('lr2')).toContain('RANDOM-EX');
-  expect(resolveRandomModes('____')).toContain('RANDOM-EX');
+  expect(resolveRandomModes('dx')).toContain('RANDOM-EX');
   expect(resolvePlayOptionValue('random1P', 'RANDOM-EX')).toBe('RANDOM-EX');
 });
 
 test('PMS RANDOM_PLAYABLE uses the source option name under every ruleset and survives validation', () => {
   expect(resolveRandomModes('beatoraja')).toContain('RANDOM_PLAYABLE');
   expect(resolveRandomModes('lr2')).toContain('RANDOM_PLAYABLE');
-  expect(resolveRandomModes('____')).toContain('RANDOM_PLAYABLE');
+  expect(resolveRandomModes('dx')).toContain('RANDOM_PLAYABLE');
   expect(resolvePlayOptionValue('random1P', 'RANDOM_PLAYABLE')).toBe('RANDOM_PLAYABLE');
 });
 
 test('PMS S_RANDOM_PLAYABLE preserves the source option name under every ruleset', () => {
   expect(resolveRandomModes('beatoraja')).toContain('S_RANDOM_PLAYABLE');
   expect(resolveRandomModes('lr2')).toContain('S_RANDOM_PLAYABLE');
-  expect(resolveRandomModes('____')).toContain('S_RANDOM_PLAYABLE');
+  expect(resolveRandomModes('dx')).toContain('S_RANDOM_PLAYABLE');
   expect(resolvePlayOptionValue('random1P', 'S_RANDOM_PLAYABLE')).toBe('S_RANDOM_PLAYABLE');
 });
 
 test('S-RANDOM-EX is a separate beatoraja option offered under every ruleset', () => {
   expect(resolveRandomModes('beatoraja')).toContain('S-RANDOM-EX');
   expect(resolveRandomModes('lr2')).toContain('S-RANDOM-EX');
-  expect(resolveRandomModes('____')).toContain('S-RANDOM-EX');
+  expect(resolveRandomModes('dx')).toContain('S-RANDOM-EX');
   expect(resolvePlayOptionValue('random1P', 'S-RANDOM-EX')).toBe('S-RANDOM-EX');
 });
 
@@ -341,14 +341,14 @@ test('mixed long notes use ADD_ALL rather than the mine ADD_BLANK identifier', (
 test('SCATTER, an LR2 arrangement, is offered under every ruleset', () => {
   expect(resolveRandomModes('lr2')).toContain('SCATTER');
   expect(resolveRandomModes('beatoraja')).toContain('SCATTER');
-  expect(resolveRandomModes('____')).toContain('SCATTER');
+  expect(resolveRandomModes('dx')).toContain('SCATTER');
 });
 
 test('the separately selected corrected SCATTER mode persists under every ruleset', () => {
   expect(resolvePlayOptions({ random1P: 'SCATTER-CORRECTED' }).random1P).toBe('SCATTER-CORRECTED');
   expect(resolveRandomModes('lr2')).toContain('SCATTER-CORRECTED');
   expect(resolveRandomModes('beatoraja')).toContain('SCATTER-CORRECTED');
-  expect(resolveRandomModes('____')).toContain('SCATTER-CORRECTED');
+  expect(resolveRandomModes('dx')).toContain('SCATTER-CORRECTED');
 });
 
 test('scroll REMOVE defaults off and remains separate from visual CONSTANT', () => {
@@ -433,7 +433,7 @@ test('7-to-9 accepts only the source six patterns and three scratch types', () =
 });
 
 test('battle arrangements follow a chart copied onto both sides, and CONVERGE stays with LR2 and beatoraja', () => {
-  for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+  for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     expect(resolveRandomModes(ruleset)).not.toContain('SYNCHRONIZE-RANDOM');
     expect(resolveRandomModes(ruleset, true)).toEqual(
       expect.arrayContaining(['SYNCHRONIZE-RANDOM', 'SYMMETRY-RANDOM']),
@@ -443,7 +443,7 @@ test('battle arrangements follow a chart copied onto both sides, and CONVERGE st
   for (const mode of ['OFF', 'TWO-PLAYER', 'SP-TO-DP', undefined] as const)
     expect(isDuplicatedBattleChoice(mode)).toBe(false);
   // CONVERGE names LR2's concentration and beatoraja's PMS arrangement, so it is not offered across rulesets.
-  expect(resolveRandomModes('____')).not.toContain('CONVERGE');
+  expect(resolveRandomModes('dx')).not.toContain('CONVERGE');
 });
 
 test('bmson TOTAL mode is opt-in and validates both choices', () => {
@@ -454,7 +454,7 @@ test('bmson TOTAL mode is opt-in and validates both choices', () => {
 });
 
 test('RANDOM is one option and S-RANDOM is offered once per source, the judge ruleset own first (ADR 0019)', () => {
-  for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+  for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     expect(resolveRandomModes(ruleset)).toContain('RANDOM');
     expect(resolveRandomModes(ruleset).filter((mode) => mode.endsWith(':RANDOM'))).toEqual([]);
   }
@@ -463,16 +463,16 @@ test('RANDOM is one option and S-RANDOM is offered once per source, the judge ru
     'lr2:S-RANDOM',
   ]);
   // AC's S-RANDOM is LR2's.
-  expect(resolveRandomModes('____').filter((mode) => mode.endsWith(':S-RANDOM'))).toEqual([
+  expect(resolveRandomModes('dx').filter((mode) => mode.endsWith(':S-RANDOM'))).toEqual([
     'lr2:S-RANDOM',
     'beatoraja:S-RANDOM',
   ]);
   // Values merged since then still validate and read as the option they were merged into.
-  for (const value of ['lr2:RANDOM', 'beatoraja:RANDOM', '____:RANDOM']) {
+  for (const value of ['lr2:RANDOM', 'beatoraja:RANDOM', 'dx:RANDOM']) {
     expect(isRandomModeChoice(value)).toBe(true);
     expect(resolvePlayOptionValue('random1P', value)).toBe('RANDOM');
   }
-  expect(resolvePlayOptionValue('random2P', '____:S-RANDOM')).toBe('lr2:S-RANDOM');
+  expect(resolvePlayOptionValue('random2P', 'dx:S-RANDOM')).toBe('lr2:S-RANDOM');
   // Bare values from before the qualification still validate; an unknown source does not.
   expect(isRandomModeChoice('S-RANDOM')).toBe(true);
   expect(isRandomModeChoice('pms:RANDOM')).toBe(false);
@@ -485,11 +485,11 @@ test('RANDOM is one option and S-RANDOM is offered once per source, the judge ru
 });
 
 test('BATTLE is offered with its source, and a bare BATTLE of older settings stays valid', () => {
-  expect(PLAY_OPTION_CHOICES.battleMode).toEqual(expect.arrayContaining(['beatoraja:BATTLE', '____:BATTLE']));
+  expect(PLAY_OPTION_CHOICES.battleMode).toEqual(expect.arrayContaining(['beatoraja:BATTLE', 'dx:BATTLE']));
   expect(PLAY_OPTION_CHOICES.battleMode).not.toContain('BATTLE');
   expect(resolvePlayOptionValue('battleMode', 'BATTLE')).toBe('BATTLE');
   expect(resolvePlayOptionValue('battleMode', 'lr2:BATTLE')).toBeUndefined();
-  for (const mode of ['BATTLE', 'beatoraja:BATTLE', '____:BATTLE'] as const)
+  for (const mode of ['BATTLE', 'beatoraja:BATTLE', 'dx:BATTLE'] as const)
     expect(isDuplicatedBattleChoice(mode)).toBe(true);
 });
 
@@ -498,11 +498,11 @@ describe('source-qualified gauge picks (ADR 0019, #1171)', () => {
     expect(resolvePlayOptionValue('gauge1P', 'HARD')).toBe('HARD');
     expect(resolvePlayOptionValue('gauge1P', 'lr2:HARD')).toBe('lr2:HARD');
     expect(resolvePlayOptionValue('gauge2P', 'beatoraja:EX-HARD')).toBe('beatoraja:EX-HARD');
-    expect(resolvePlayOptionValue('gauge1P', '____:ASSIST-EASY')).toBe('____:ASSIST-EASY');
+    expect(resolvePlayOptionValue('gauge1P', 'dx:ASSIST-EASY')).toBe('dx:ASSIST-EASY');
     // A source's menu does not offer these, and they are never mapped to a lookalike.
     expect(resolvePlayOptionValue('gauge1P', 'lr2:EX-HARD')).toBeUndefined();
     expect(resolvePlayOptionValue('gauge1P', 'beatoraja:P-ATTACK')).toBeUndefined();
-    expect(resolvePlayOptionValue('gauge1P', '____:DEATH')).toBeUndefined();
+    expect(resolvePlayOptionValue('gauge1P', 'dx:DEATH')).toBeUndefined();
     expect(resolvePlayOptionValue('gauge1P', 'unknown:HARD')).toBeUndefined();
     expect(resolvePlayOptions({ gauge1P: 'lr2:HARD', gauge2P: 'lr2:EX-HARD' })).toMatchObject({
       gauge1P: 'lr2:HARD',
@@ -526,17 +526,17 @@ describe('source-qualified gauge picks (ADR 0019, #1171)', () => {
   });
 
   test('a ruleset change keeps a qualified pick and resets a bare one the ruleset lacks', () => {
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       expect(keepGaugePick('lr2:P-ATTACK', ruleset)).toBe('lr2:P-ATTACK');
       expect(keepGaugePick('beatoraja:EX-HARD', ruleset)).toBe('beatoraja:EX-HARD');
-      expect(keepGaugePick('____:ASSIST-EASY', ruleset)).toBe('____:ASSIST-EASY');
+      expect(keepGaugePick('dx:ASSIST-EASY', ruleset)).toBe('dx:ASSIST-EASY');
       expect(keepGaugePick('HARD', ruleset)).toBe('HARD');
     }
     expect(keepGaugePick('P-ATTACK', 'lr2')).toBe('P-ATTACK');
     expect(keepGaugePick('P-ATTACK', 'beatoraja')).toBe('GROOVE');
     expect(keepGaugePick('EX-HARD', 'lr2')).toBe('GROOVE');
-    expect(keepGaugePick('EX-HARD', '____')).toBe('EX-HARD');
-    expect(keepGaugePick('DEATH', '____')).toBe('GROOVE');
+    expect(keepGaugePick('EX-HARD', 'dx')).toBe('EX-HARD');
+    expect(keepGaugePick('DEATH', 'dx')).toBe('GROOVE');
     expect(keepGaugePick('DEATH-CORRECTED', 'beatoraja')).toBe('GROOVE');
     // A value that is no gauge pick falls back too.
     expect(keepGaugePick('lr2:EX-HARD' as 'lr2:HARD', 'lr2')).toBe('GROOVE');

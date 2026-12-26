@@ -18,6 +18,7 @@ import {
   resolveDifficultyName,
   resolveScorePace,
   formatPacemakerLabel,
+  formatRulesetLabel,
   resolveStageLabel,
 } from './cabinet.ts';
 import { resolveGameplayLayout } from './layout.ts';
@@ -528,6 +529,15 @@ it('scratch input moves clockwise or counterclockwise and preserves its initial 
   expect(resolveScratchAngle(0, { angle: 1, direction: 1, atMs: 100 }, 100)).toBeCloseTo(1);
   expect(resolveScratchAngle(0, { angle: 1, direction: 1, atMs: 100 }, 220)).toBeGreaterThan(1);
   expect(resolveScratchAngle(0, { angle: 1, direction: -1, atMs: 100 }, 160)).toBeLessThan(1);
+});
+
+it('formatRulesetLabel names each ruleset in capitals, DX Mode by its name', () => {
+  expect(['lr2', 'beatoraja', 'dx', 'plugout'].map(formatRulesetLabel)).toEqual([
+    'LR2',
+    'BEATORAJA',
+    'DX MODE',
+    'PLUGOUT',
+  ]);
 });
 
 describe('formatPacemakerLabel', () => {

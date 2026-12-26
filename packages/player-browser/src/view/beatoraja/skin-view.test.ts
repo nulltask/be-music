@@ -1,7 +1,8 @@
-import { Texture, TextureSource } from 'pixi.js';
+import { Texture, TextureSource, type Container, type Graphics } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { evaluateBeatorajaLuaSkin, isBeatorajaLuaFunctionValue } from '@be-music/skin-beatoraja';
 import { parsePomyuChara, type BeatorajaSkin } from '@be-music/skin-beatoraja';
+import type { BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
 
@@ -256,6 +257,87 @@ describe('BeatorajaPlaySkinView', () => {
     const view = new BeatorajaPlaySkinView({ skin, textures: fakeTextureCache([0]), resolveRefValue });
     view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
     expect(resolveRefValue).toHaveBeenCalledWith(370);
+    view.dispose();
+  });
+
+  it("spreads a folder's charts over a distribution graph, the best lamp on the left", () => {
+    const counts = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3];
+    let shown: readonly number[] | undefined = counts;
+    const resolveFolderDistribution = vi.fn(() => shown);
+    const view = new BeatorajaPlaySkinView({
+      skin: makeSkin({
+        graph: [{ id: 'lamps', src: 0, x: 0, y: 0, w: 11, h: 1, divx: 11, type: -1 }],
+        destination: [{ id: 'lamps', dst: [{ time: 0, x: 100, y: 0, w: 400, h: 10 }] }],
+      }),
+      textures: fakeTextureCache([0]),
+      resolveFolderDistribution,
+    });
+    const frame = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
+    view.update(frame);
+    expect(resolveFolderDistribution).toHaveBeenCalledWith('lamp');
+    const bands = view.renderableChildren as unknown as { visible: boolean; x: number; width: number }[];
+    expect(bands).toHaveLength(11);
+    expect(bands.map(({ visible }) => visible)).toEqual(counts.map((count) => count > 0));
+    // Placed by their centres: 100-400 and 400-500.
+    expect([bands[10]!.x, bands[10]!.width]).toEqual([250, 300]);
+    expect([bands[0]!.x, bands[0]!.width]).toEqual([450, 100]);
+    // Off a folder bar.
+    shown = undefined;
+    view.update(frame);
+    expect(bands.some(({ visible }) => visible)).toBe(false);
+    view.dispose();
+  });
+
+  it('fills an `isRefNum` graph by where its number lies between the bounds', () => {
+    let score: number | undefined = 500;
+    const view = new BeatorajaPlaySkinView({
+      skin: makeSkin({
+        graph: [{ id: 'bar', src: 0, x: 0, y: 0, w: 1, h: 1, angle: 0, type: 71, isRefNum: true, min: 0, max: 2000 }],
+        destination: [{ id: 'bar', dst: [{ time: 0, x: 0, y: 0, w: 400, h: 10 }] }],
+      }),
+      textures: fakeTextureCache([0]),
+      resolveNumberValue: (id) => (id === 71 ? score : undefined),
+    });
+    const frame = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
+    view.update(frame);
+    const bar = view.renderableChildren[0] as unknown as { visible: boolean; width: number };
+    expect(bar.width).toBe(100);
+    score = undefined;
+    view.update(frame);
+    expect(bar.visible).toBe(false);
+    view.dispose();
+  });
+
+  it('draws the white panel (-111), the ids of the built-in images as text too', () => {
+    const panel = (id: string | number) => ({ id, dst: [{ time: 0, x: 0, y: 0, w: 1280, h: 720 }] });
+    const view = new BeatorajaPlaySkinView({
+      skin: makeSkin({ destination: [panel(-111), panel('-111'), panel('-110'), panel(-109)] }),
+      textures: fakeTextureCache([]),
+    });
+    view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
+    const panels = view.renderableChildren as unknown as { visible: boolean; texture: Texture }[];
+    // -109 is no built-in image. The black panel (-110) has no texture without a DOM canvas, so it is only placed here.
+    expect(panels).toHaveLength(3);
+    expect(panels.slice(0, 2).map(({ visible }) => visible)).toEqual([true, true]);
+    expect(panels.map(({ texture }) => texture === Texture.WHITE)).toEqual([true, true, false]);
+    view.dispose();
+  });
+
+  it("draws a chart image that arrives after the skin is built, as a select screen's banner does", () => {
+    const banner = fakeTextureCache([0]).get(0)!;
+    let provided: Texture | undefined;
+    const view = new BeatorajaPlaySkinView({
+      skin: makeSkin({ destination: [{ id: -102, dst: [{ time: 0, x: 0, y: 0, w: 300, h: 80 }] }] }),
+      textures: fakeTextureCache([]),
+      chartImageProvider: (id) => (id === -102 ? provided : undefined),
+    });
+    const frame = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
+    view.update(frame);
+    const slot = view.renderableChildren[0] as unknown as { visible: boolean };
+    expect(slot.visible).toBe(false);
+    provided = banner;
+    view.update(frame);
+    expect(slot.visible).toBe(true);
     view.dispose();
   });
 
@@ -786,48 +868,123 @@ describe('BeatorajaPlaySkinView', () => {
     view.dispose();
   });
 
-  describe('judgegraph[] rendering', () => {
-    it('mounts a Graphics node per judgegraph destination', () => {
-      const skin: BeatorajaSkin = {
-        type: 0,
-        w: 1280,
-        h: 720,
-        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-        ...({ judgegraph: [{ id: 'jg', type: 1, backTexOff: 1 }] } as Partial<BeatorajaSkin>),
-        destination: [{ id: 'jg', dst: [{ time: 0, x: 100, y: 100, w: 200, h: 100 }] }],
-      };
+  describe('bpmgraph[] rendering', () => {
+    const skin: BeatorajaSkin = {
+      type: 7,
+      w: 1280,
+      h: 720,
+      ...({ bpmgraph: [{ id: 'bg' }] } as Partial<BeatorajaSkin>),
+      destination: [{ id: 'bg', dst: [{ time: 0, x: 100, y: 60, w: 200, h: 102, r: 255, g: 0, b: 0 }] }],
+    };
+    const steady: BeatorajaBPMGraph = {
+      segments: [{ timeMs: 0, bpm: 120 }],
+      mainBPM: 120,
+      minBPM: 120,
+      maxBPM: 120,
+      totalMs: 3000,
+    };
+
+    it("draws the host's graph into its destination, again only for another graph", () => {
+      let graph: BeatorajaBPMGraph | undefined = steady;
       const view = new BeatorajaPlaySkinView({
         skin,
         textures: fakeTextureCache([0]),
-        resolveJudgeGraphBars: (type) => (type === 1 ? [10, 5, 2, 1, 0] : undefined),
+        resolveBPMGraphData: () => graph,
       });
-      view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
-      // Two Graphics children mounted per judgegraph entry: the bars graph + the playhead
-      // cursor overlay (only used for type=0, hidden here on type=1).
-      expect(view.renderableChildren).toHaveLength(2);
-      // After update with non-zero bars, the histogram Graphics is visible; the cursor stays
-      // hidden because type=1 doesn't carry a time axis.
-      expect((view.renderableChildren[0] as { visible: boolean }).visible).toBe(true);
-      expect((view.renderableChildren[1] as { visible: boolean }).visible).toBe(false);
+      const lines = view.renderableChildren[0] as Graphics;
+      const clear = vi.spyOn(lines, 'clear');
+      const update = () => view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
+      update();
+      update();
+      expect(clear).toHaveBeenCalledOnce();
+      expect(lines.visible).toBe(true);
+      // One 2 px line across the box, halfway up it.
+      expect(lines.getLocalBounds()).toMatchObject({ x: 0, y: 50, width: 200, height: 2 });
+
+      graph = { ...steady, segments: [...steady.segments, { timeMs: 1500, bpm: 960 }], maxBPM: 960 };
+      update();
+      expect(clear).toHaveBeenCalledTimes(2);
+      expect(lines.getLocalBounds()).toMatchObject({ x: 0, y: 0, width: 200, height: 52 });
+
+      graph = undefined;
+      update();
+      expect(lines.visible).toBe(false);
+      view.dispose();
+    });
+  });
+
+  describe('judgegraph[] rendering', () => {
+    const judgeGraphSkin = (type: number, extra: object = {}): BeatorajaSkin => ({
+      type: 0,
+      w: 1280,
+      h: 720,
+      judgegraph: [{ id: 'jg', type, ...extra }],
+      destination: [{ id: 'jg', dst: [{ time: 0, x: 100, y: 100, w: 200, h: 100 }] }],
+    });
+    /** Three seconds of a judge graph, a note in the first and the last. */
+    const judged = {
+      buckets: [
+        [1, 0],
+        [0, 0],
+        [0, 1],
+      ],
+      maxCount: 20,
+      totalMs: 2500,
+    };
+
+    it("stretches the graph's seconds and notes over its destination, once there is one", () => {
+      let graph: typeof judged | undefined;
+      const asked: number[] = [];
+      const view = new BeatorajaPlaySkinView({
+        skin: judgeGraphSkin(1),
+        textures: fakeTextureCache([0]),
+        resolveJudgeStateBuckets: (type) => {
+          asked.push(type);
+          return graph;
+        },
+      });
+      const context = { activeOps: new Set<number>(), getTimerStart: () => undefined, nowMs: 0 };
+      view.update(context);
+      expect(view.renderableChildren).toHaveLength(1);
+      const root = view.renderableChildren[0] as Container;
+      expect(root.visible).toBe(false);
+      graph = judged;
+      view.update(context);
+      expect(asked).toEqual([1, 1]);
+      expect(root.visible).toBe(true);
+      // A cell of five pixels per second and per note.
+      expect(root.scale.x).toBeCloseTo(200 / 15);
+      expect(root.scale.y).toBeCloseTo(100 / 100);
       view.dispose();
     });
 
-    it('hides the histogram until at least one judgement has fired', () => {
-      const skin: BeatorajaSkin = {
-        type: 0,
-        w: 1280,
-        h: 720,
-        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-        ...({ judgegraph: [{ id: 'jg', type: 1 }] } as Partial<BeatorajaSkin>),
-        destination: [{ id: 'jg', dst: [{ time: 0, x: 0, y: 0, w: 100, h: 100 }] }],
-      };
+    it('opens the notes over the delay, shows the backdrop at once, and the playhead while the play runs', () => {
+      let playing = false;
       const view = new BeatorajaPlaySkinView({
-        skin,
+        skin: judgeGraphSkin(0, { delay: 1000 }),
         textures: fakeTextureCache([0]),
-        resolveJudgeGraphBars: () => [0, 0, 0, 0, 0],
+        resolveNoteDistribution: () => judged,
+        resolveCurrentTimeMs: () => 2000,
       });
-      view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
-      expect((view.renderableChildren[0] as { visible: boolean }).visible).toBe(false);
+      const contextAt = (nowMs: number) => ({
+        activeOps: new Set<number>(),
+        getTimerStart: () => (playing ? 0 : undefined),
+        nowMs,
+      });
+      view.update(contextAt(0));
+      const [backdrop, stacks, cursor] = (view.renderableChildren[0] as Container).children as [
+        Graphics,
+        Container,
+        Container,
+      ];
+      expect(backdrop.context.instructions.length).toBeGreaterThan(0);
+      expect(stacks.children[0]!.visible).toBe(false);
+      expect(cursor.visible).toBe(false);
+      playing = true;
+      view.update(contextAt(1000));
+      expect(stacks.children[0]!.visible).toBe(true);
+      expect(cursor.visible).toBe(true);
+      expect(cursor.x).toBe(10);
       view.dispose();
     });
   });
@@ -1206,6 +1363,23 @@ describe('BeatorajaPlaySkinView BGA rects', () => {
     none.update(context);
     expect(none.bgaFrames()).toEqual([]);
     expect(none.bgaReadouts()).toEqual([]);
+    none.dispose();
+  });
+
+  it('gives each BGA destination a slot of its own in the draw order, and the window on top as the frame', () => {
+    const view = build([
+      dst(1, 0, 0, 100, 100),
+      dst('bga', 0, 0, 1280, 720),
+      dst(1, 0, 0, 100, 100),
+      dst('bga', 440, 50, 800, 650),
+      dst('bga', 0, 50, 400, 400, { op: [901] }),
+    ]);
+    expect(view.bgaSlots.map((slot) => view.container.getChildIndex(slot))).toEqual([1, 3, 4]);
+    view.update(context);
+    expect(view.bgaFrames()).toEqual([{ x: 440, y: 20, w: 800, h: 650 }]);
+    view.dispose();
+    const none = build([dst(1, 0, 0, 100, 100)]);
+    expect(none.bgaSlots).toEqual([]);
     none.dispose();
   });
 

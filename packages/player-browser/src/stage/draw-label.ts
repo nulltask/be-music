@@ -15,12 +15,17 @@ type DrawLabelKind =
   | 'bomb'
   | 'measure-line'
   | 'image'
+  | 'button'
   | 'number'
   | 'judgeline'
   | 'text'
   | 'bargraph'
   | 'slider'
-  | 'nowcombo';
+  | 'nowcombo'
+  | 'missed-note'
+  | 'imageset'
+  | 'cover'
+  | 'character';
 
 const labels = new WeakMap<object, Map<DrawLabelKind, Map<LabelValue, Map<LabelValue | undefined, string>>>>();
 
@@ -48,6 +53,16 @@ export function drawLabel(owner: object, kind: DrawLabelKind, first: LabelValue,
       break;
     case 'number':
       label = `number[num=${first},cell=${second}]`;
+      break;
+    case 'missed-note':
+      label = `missed-note[ch=${first}]`;
+      break;
+    case 'imageset':
+      label = `imageset[ref=${first}]`;
+      break;
+    case 'cover':
+    case 'character':
+      label = `${kind}[${first}]`;
       break;
     case 'judgeline':
       label = `judgeline[idx=${first}]`;

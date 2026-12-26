@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  beatorajaGaugeFlickerAlpha,
   beatorajaGaugeModeFromString,
   BEATORAJA_GAUGE_ANIMATION,
   BEATORAJA_GAUGE_MODE,
   computeBeatorajaGaugeAnimation,
+  expandBeatorajaGaugeNodes,
   gaugeExBase,
   normalizeBeatorajaGauge,
   pickBeatorajaGaugeNode,
+  resolveBeatorajaGaugeParts,
+  resolveBeatorajaResultGaugeFill,
   type BeatorajaGaugeElement,
   type BeatorajaGaugeState,
 } from './gauge.ts';
@@ -227,5 +231,84 @@ describe('normalizeBeatorajaGauge', () => {
       cycle: 1500,
       parts: 24,
     });
+  });
+});
+
+describe('expandBeatorajaGaugeNodes', () => {
+  const names = (count: number) => Array.from({ length: count }, (_, index) => `n${index}`);
+
+  it('repeats 4 nodes in every gauge mode, the tip as the lit cell', () => {
+    const slab = ['n0', 'n1', 'n2', 'n3', 'n0', 'n1'];
+    expect(expandBeatorajaGaugeNodes(names(4))).toEqual([...slab, ...slab, ...slab, ...slab, ...slab, ...slab]);
+  });
+
+  it('gives NORMAL and HARD the first 4 of 8 nodes and the other modes the rest', () => {
+    const own = ['n0', 'n1', 'n2', 'n3', 'n0', 'n1'];
+    const other = ['n4', 'n5', 'n6', 'n7', 'n4', 'n5'];
+    expect(expandBeatorajaGaugeNodes(names(8))).toEqual([...other, ...other, ...own, ...own, ...other, ...other]);
+  });
+
+  it('takes the tips of 12 nodes from the last 4', () => {
+    const own = ['n0', 'n1', 'n2', 'n3', 'n8', 'n9'];
+    const other = ['n4', 'n5', 'n6', 'n7', 'n10', 'n11'];
+    expect(expandBeatorajaGaugeNodes(names(12))).toEqual([...other, ...other, ...own, ...own, ...other, ...other]);
+  });
+
+  it('keeps 36 nodes, and any other count, as authored', () => {
+    expect(expandBeatorajaGaugeNodes(names(36))).toEqual(names(36));
+    expect(expandBeatorajaGaugeNodes(names(6))).toEqual(names(6));
+  });
+
+  it('expands the nodes of a normalized gauge, so each mode finds its own', () => {
+    const gauge = normalizeBeatorajaGauge({ id: 'g', nodes: ['red', 'blue', 'red-off', 'blue-off'], parts: 10 })!;
+    expect(gauge.nodes).toHaveLength(36);
+    expect(pickBeatorajaGaugeNode(gauge, 9, state(100), 0)?.nodeId).toBe('red');
+    expect(pickBeatorajaGaugeNode(gauge, 0, state(100), 0)?.nodeId).toBe('blue');
+    expect(pickBeatorajaGaugeNode(gauge, 9, state(10, 100, 0, BEATORAJA_GAUGE_MODE.EXHARD), 0)?.nodeId).toBe('red-off');
+  });
+});
+
+describe('beatorajaGaugeFlickerAlpha', () => {
+  it('runs up over half the cycle and down over the other', () => {
+    expect(beatorajaGaugeFlickerAlpha({ cycle: 102 }, 0)).toBe(0);
+    expect(beatorajaGaugeFlickerAlpha({ cycle: 102 }, 25)).toBe(0.5);
+    expect(beatorajaGaugeFlickerAlpha({ cycle: 102 }, 50)).toBe(1);
+    expect(beatorajaGaugeFlickerAlpha({ cycle: 102 }, 51)).toBe(1);
+    expect(beatorajaGaugeFlickerAlpha({ cycle: 102 }, 101)).toBe(0);
+    expect(beatorajaGaugeFlickerAlpha({ cycle: 102 }, 102 + 25)).toBe(0.5);
+  });
+  it('stays lit for a cycle too short to flicker', () => {
+    expect(beatorajaGaugeFlickerAlpha({ cycle: 0 }, 10)).toBe(1);
+  });
+});
+
+describe('resolveBeatorajaResultGaugeFill', () => {
+  const gauge = { starttime: 1000, endtime: 2000 };
+  it('holds the minimum, then fills up to the final value', () => {
+    const at = (ms: number, mode?: number) =>
+      resolveBeatorajaResultGaugeFill(gauge, state(60, 100, 80, mode), ms).value;
+    expect(at(0)).toBe(2);
+    expect(at(0, BEATORAJA_GAUGE_MODE.HARD)).toBe(0);
+    expect(at(1010)).toBe(2);
+    expect(at(1300)).toBe(30);
+    expect(at(1700)).toBe(60);
+    expect(at(2000)).toBe(60);
+  });
+});
+
+describe('resolveBeatorajaGaugeParts', () => {
+  const survival = { max: 100, border: 0 };
+  it('keeps the cells whose edges meet every border', () => {
+    expect(resolveBeatorajaGaugeParts(50, [{ max: 100, border: 60 }, { max: 100, border: 80 }, survival])).toBe(50);
+  });
+  it('takes the most cells a border asks for', () => {
+    // 72 cells of a gauge of 120 would meet 85 but for the 32-bit floats; 96 cells of 1.25 do.
+    expect(resolveBeatorajaGaugeParts(50, [{ max: 120, border: 65 }, { max: 120, border: 85 }, survival])).toBe(96);
+    expect(resolveBeatorajaGaugeParts(100, [{ max: 120, border: 85 }, survival])).toBe(120);
+    expect(resolveBeatorajaGaugeParts(50, [{ max: 100, border: 75 }])).toBe(64);
+  });
+  it('keeps the parts when nothing up to the maximum meets a border', () => {
+    expect(resolveBeatorajaGaugeParts(50, [])).toBe(50);
+    expect(resolveBeatorajaGaugeParts(200, [{ max: 100, border: 80 }])).toBe(200);
   });
 });

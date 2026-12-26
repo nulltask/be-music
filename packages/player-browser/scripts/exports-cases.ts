@@ -55,10 +55,13 @@ const BENCH_LR2_DECIDE_SKIN = {
   height: 480,
   timing: { startInput: 300 },
   images: [],
+  buttons: [],
   numbers: [],
   texts: [],
+  bargraphs: [],
+  sliders: [],
   lr2FontPaths: [],
-  systemFontSizes: [],
+  systemFonts: [],
   files: new Map(),
 } as unknown as LR2Skin;
 /** An LR2 result skin with nothing to draw, for the LR2 result scene. */
@@ -67,6 +70,7 @@ const BENCH_LR2_RESULT_SKIN = {
   height: 480,
   timing: { startInput: 300 },
   images: [],
+  buttons: [],
   numbers: [],
   texts: [],
   bargraphs: [],
@@ -74,7 +78,7 @@ const BENCH_LR2_RESULT_SKIN = {
   gaugeCharts: [],
   scoreCharts: [],
   lr2FontPaths: [],
-  systemFontSizes: [],
+  systemFonts: [],
   files: new Map(),
 } as unknown as LR2Skin;
 /** No keys reach a benchmarked scene. */
@@ -449,6 +453,12 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       }
     },
   });
+  define('player-browser.createBeatorajaResultLoadState', {
+    run: () => {
+      playerBrowserAPI.createBeatorajaResultLoadState({ result: BENCH_PLAY_RESULT, playerName: 'DJ' }).number?.(71);
+    },
+  });
+
   define('player-browser.createResultScene', {
     run: () => {
       const kits: playerBrowserAPI.ResultSceneKit[] = [
@@ -556,6 +566,15 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       );
     },
   });
+  define('player-browser.resolveBeatorajaStretch', {
+    run: () => {
+      playerBrowserAPI.resolveBeatorajaStretch(
+        { x: 0, y: 0, width: 256, height: 256 },
+        { x: 0, y: 0, w: 640, h: 480 },
+        2,
+      );
+    },
+  });
   define('player-browser.DeferredDroppedFile', {
     run: async () => {
       const file = new playerBrowserAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav');
@@ -617,6 +636,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.createChartHashLookup', {
     run: () => {
       playerBrowserAPI.createChartHashLookup(BENCH_HASHED_SONGS);
+    },
+  });
+  define('player-browser.resolveSceneChartFacts', {
+    run: () => {
+      playerBrowserAPI.resolveSceneChartFacts(BENCH_COLLECTION, BENCH_SONG, { recordOf: () => undefined });
     },
   });
   define('player-browser.resolveCourseFolders', {

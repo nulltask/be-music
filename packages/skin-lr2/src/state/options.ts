@@ -11,8 +11,6 @@ import {
   BGA_SIZE_CYCLE,
   DIFFICULTY_FILTER_CYCLE,
   HIDDEN_SUDDEN_CYCLE,
-  HISPEED_MAX,
-  HISPEED_MIN,
   HS_FIX_CYCLE,
   KEYS_FILTER_CYCLE,
   RANDOM_CYCLE,
@@ -52,6 +50,15 @@ export function stepLR2JudgeTiming(currentMs: number, step: number): number {
   return currentMs;
 }
 
+/**
+ * The score rate after a click on LR2's target rate button (76): 1 % up or down (`step`'s sign) within 50-100 %, going
+ * round at either end (`ButtonByInput`).
+ */
+export function stepLR2TargetRate(current: number, step: number): number {
+  const next = Math.trunc(current) + (step < 0 ? -1 : 1);
+  return next > 100 ? 50 : next < 50 ? 100 : next;
+}
+
 /** The automatic judge-timing label of the option panel (text 80): OFF, ON or SILENT. */
 function judgeAutoAdjustLabel(mode: PlayOptions['judgeTimingAutoAdjust']): string {
   return mode === 'LR2-ON' ? 'ON' : mode === 'LR2-SILENT' ? 'SILENT' : 'OFF';
@@ -76,7 +83,7 @@ function battleLabel(battle: PlayOptions['battleMode'], keyModeOp: number | unde
       return double || nine ? 'DISABLE' : 'D-BATTLE';
     case 'BATTLE':
     case 'beatoraja:BATTLE':
-    case '____:BATTLE':
+    case 'dx:BATTLE':
       // beatoraja's and That-Which-Must-Not-Be-Named's one-player BATTLE, picked from the Options dialog: the nearest LR2
       // label is its own BATTLE (ADR 0019).
       return double || nine ? 'DISABLE' : 'BATTLE';
@@ -105,17 +112,28 @@ export function resolveLR2BattleOps(options: Partial<Pick<PlayOptions, 'keysFilt
 }
 
 /**
- * Whether a gauge is one of LR2's red (survival) gauges: HARD and DEATH (corrected or not). A source-qualified pick
- * (`beatoraja:HARD`) reads as its gauge type.
+ * Whether a gauge is one of LR2's red gauges: every one but GROOVE and EASY (OpenLR2 `GetOptionFlag_dst` 42-45), so
+ * HARD, DEATH, P-ATTACK and G-ATTACK, with the corrected DEATH and beatoraja's EX-HARD and EX-DEATH. A source-qualified
+ * pick (`beatoraja:HARD`) reads as its gauge type.
  */
-export function isLR2RedGauge(pick: GaugePick): boolean {
+export function isLR2RedGauge(pick: GaugePick | GaugeType): boolean {
   // A bare pick is its own gauge type; only a source-qualified one needs splitting.
   return isRedGaugeType(pick) || (pick.includes(':') && isRedGaugeType(gaugePickType(pick)));
 }
 
 function isRedGaugeType(gauge: string): boolean {
-  return gauge === 'HARD' || gauge === 'DEATH' || gauge === 'DEATH-CORRECTED' || gauge === 'EX-HARD';
+  return RED_GAUGE_TYPES.has(gauge);
 }
+
+const RED_GAUGE_TYPES: ReadonlySet<string> = new Set<GaugeType>([
+  'HARD',
+  'DEATH',
+  'DEATH-CORRECTED',
+  'P-ATTACK',
+  'G-ATTACK',
+  'EX-HARD',
+  'EX-DEATH',
+]);
 
 /**
  * The LR2 gauge cell a pick draws on: beatoraja's and AC's extra gauges and the corrected HAZARD on their nearest, and a
@@ -132,28 +150,150 @@ function lr2GaugeCell(pick: GaugePick): GaugeType {
         : gauge;
 }
 
-/** Whether the BGA shows: ON, or AUTOPLAY ONLY while AUTOPLAY is on. */
-export function isLR2BGAShown(bga: BGAMode, autoPlay: boolean): boolean {
-  return bga === 'ON' || (bga === 'AUTOPLAY_ONLY' && autoPlay);
+/**
+ * The BGA op of the BGA setting: 40 for OFF, 41 for ON and for AUTOPLAY ONLY during AUTOPLAY or a replay. AUTOPLAY ONLY
+ * in any other play lights neither (OpenLR2 `GetOptionFlag_dst` 40 / 41).
+ */
+function bgaOps(bga: BGAMode, plays: boolean): number[] {
+  if (bga === 'OFF') return [LR2_OP.BGA_OFF];
+  return bga === 'ON' || plays ? [LR2_OP.BGA_ON] : [];
+}
+
+/** The play options the option ops read; a missing one reads as LR2's default. */
+export type LR2OpOptions = Partial<
+  Pick<
+    PlayOptions,
+    | 'keysFilter'
+    | 'battleMode'
+    | 'bga'
+    | 'bgaSize'
+    | 'scoreGraph'
+    | 'autoScratch1P'
+    | 'autoScratch2P'
+    | 'gauge1P'
+    | 'gauge2P'
+    | 'lr2ExtraMode'
+    | 'lr2AddMines'
+    | 'lr2AddLongNotes'
+    | 'lr2Loudness'
+    | 'lr2AddNotes'
+    | 'hsFix'
+    | 'random1P'
+    | 'random2P'
+  >
+>;
+
+/** What a screen knows of the play the options are for. */
+export interface LR2OpContext {
+  /** Whether the play runs in AUTOPLAY (ops 32 / 33, 41). */
+  readonly autoPlay?: boolean;
+  /** Whether the play is a replay played back (ops 41, 60 / 61, 82 / 84). */
+  readonly replay?: boolean;
+  /** Whether a course runs: its gauge reads as the red one on both sides (OpenLR2 `GetOptionFlag_dst` 42-45). */
+  readonly course?: boolean;
+  /** Whether the chart is a double-play one, whose 2P auto scratch assists the play. */
+  readonly doublePlay?: boolean;
+  /** The size of the BGA the skin fixed with a custom option on op 30 / 31: the player's is left out. */
+  readonly customBGASize?: boolean;
+}
+
+/** Whether a lane option scatters the notes over the lanes, which LR2 counts as an assist: SCATTER or CONVERGE. */
+function isScatterOrBeyond(option: PlayOptions['random1P'] | undefined): boolean {
+  if (option === undefined) return false;
+  const name = optionValueName(option);
+  return name === 'SCATTER' || name === 'CONVERGE';
+}
+
+/** Whether the options add or fill in notes (LR2's mania options), which keeps no clear lamp. */
+function addsNotes(options: LR2OpOptions): boolean {
+  return [options.lr2AddMines, options.lr2AddLongNotes, options.lr2Loudness, options.lr2AddNotes].some(
+    (amount) => (amount ?? 0) > 0,
+  );
+}
+
+/** Whether the options assist the play as LR2 counts it: an auto scratch, a CONSTANT scroll, SCATTER or CONVERGE. */
+function isAssisted(options: LR2OpOptions, context: LR2OpContext): boolean {
+  return (
+    isScatterOrBeyond(options.random1P) ||
+    isScatterOrBeyond(options.random2P) ||
+    options.hsFix === 'CONSTANT' ||
+    options.autoScratch1P === true ||
+    (options.autoScratch2P === true && context.doublePlay === true)
+  );
 }
 
 /**
- * The play-option ops a select screen lights from the player's options: the BGA (40 / 41) and its size (30 / 31), the
- * score graph (38 / 39), each side's auto scratch (54-57) and gauge (42-45: HARD and DEATH are the red gauges) and the
- * difficulty filter (46 / 47).
+ * Whether a play with these options saves its score (ops 60 / 61, OpenLR2 `CheckCourseScoreSaveCondition`): not in a
+ * battle mode, in EXTRA MODE, with notes added, assisted, or played back from a replay. It is what LR2 shows;
+ * Be-Music's records keep their own rules.
  */
-export function resolveLR2PlayOptionOps(options: PlayOptions): number[] {
-  return [
+function savesScore(options: LR2OpOptions, context: LR2OpContext): boolean {
+  const battle = options.battleMode ?? 'OFF';
+  return (
+    (battle === 'OFF' || battle === 'AUTO') &&
+    options.lr2ExtraMode !== true &&
+    !addsNotes(options) &&
+    !isAssisted(options, context) &&
+    context.replay !== true
+  );
+}
+
+/**
+ * The op of the best clear lamp a play with these options can save (62 none … 66, OpenLR2 `CheckClearLampChallenge`):
+ * none in a two-player BATTLE or with notes added, EASY when assisted or on the EASY gauge, NORMAL on GROOVE, HARD on
+ * HARD and G-ATTACK, and FULL COMBO on DEATH and P-ATTACK.
+ */
+function clearSaveOp(options: LR2OpOptions, context: LR2OpContext): number {
+  if (addsNotes(options) || options.battleMode === 'TWO-PLAYER' || options.battleMode === 'COUPLE') {
+    return LR2_OP.CLEAR_SAVE_OFF;
+  }
+  if (isAssisted(options, context)) return LR2_OP.CLEAR_SAVE_EASY;
+  switch (lr2GaugeCell(options.gauge1P ?? 'GROOVE')) {
+    case 'EASY':
+      return LR2_OP.CLEAR_SAVE_EASY;
+    case 'HARD':
+    case 'G-ATTACK':
+      return LR2_OP.CLEAR_SAVE_HARD;
+    case 'DEATH':
+    case 'EX-DEATH':
+    case 'P-ATTACK':
+      return LR2_OP.CLEAR_SAVE_FULL_COMBO;
+    default:
+      return LR2_OP.CLEAR_SAVE_NORMAL;
+  }
+}
+
+/**
+ * The ops LR2 reads off the player's options on every screen: the battle modes (10-13), the BGA (40 / 41) and its size
+ * (30 / 31), AUTOPLAY (32 / 33), the ghost, which Be-Music does not have (34), the score graph (38 / 39), each side's
+ * gauge (42-45) and auto scratch (54-57), the difficulty filter (46: LR2's config can take it away, which Be-Music's
+ * cannot), EXTRA MODE (52 / 53), what the play can save (60-66), and the replay (82 / 84).
+ */
+export function resolveLR2PlayOptionOps(options: LR2OpOptions, context: LR2OpContext = {}): number[] {
+  const autoPlay = context.autoPlay === true;
+  const replay = context.replay === true;
+  const redGauge = (gauge: GaugePick | undefined): boolean =>
+    context.course === true || isLR2RedGauge(gauge ?? 'GROOVE');
+  const ops = [
     ...resolveLR2BattleOps(options),
-    isLR2BGAShown(options.bga, options.autoPlay) ? LR2_OP.BGA_ON : LR2_OP.BGA_OFF,
-    options.bgaSize === 'EXTEND' ? LR2_OP.BGA_EXTEND : LR2_OP.BGA_NORMAL,
-    options.scoreGraph ? LR2_OP.SCORE_GRAPH_ON : LR2_OP.SCORE_GRAPH_OFF,
-    options.autoScratch1P ? LR2_OP.AUTO_SCRATCH_1P_ON : LR2_OP.AUTO_SCRATCH_1P_OFF,
-    options.autoScratch2P ? LR2_OP.AUTO_SCRATCH_2P_ON : LR2_OP.AUTO_SCRATCH_2P_OFF,
-    isLR2RedGauge(options.gauge1P) ? LR2_OP.GAUGE_1P_RED : LR2_OP.GAUGE_1P_NORMAL,
-    isLR2RedGauge(options.gauge2P) ? LR2_OP.GAUGE_2P_RED : LR2_OP.GAUGE_2P_NORMAL,
-    options.difficultyFilter !== 'ALL' ? LR2_OP.DIFFICULTY_FILTER_ON : LR2_OP.DIFFICULTY_FILTER_OFF,
+    ...bgaOps(options.bga ?? 'ON', autoPlay || replay),
+    autoPlay ? LR2_OP.AUTOPLAY_ON : LR2_OP.AUTOPLAY_OFF,
+    LR2_OP.GHOST_OFF,
+    options.scoreGraph === true ? LR2_OP.SCORE_GRAPH_ON : LR2_OP.SCORE_GRAPH_OFF,
+    redGauge(options.gauge1P) ? LR2_OP.GAUGE_1P_RED : LR2_OP.GAUGE_1P_NORMAL,
+    redGauge(options.gauge2P) ? LR2_OP.GAUGE_2P_RED : LR2_OP.GAUGE_2P_NORMAL,
+    LR2_OP.DIFFICULTY_FILTER_ON,
+    options.lr2ExtraMode === true ? LR2_OP.EXTRA_MODE_ON : LR2_OP.EXTRA_MODE_OFF,
+    options.autoScratch1P === true ? LR2_OP.AUTO_SCRATCH_1P_ON : LR2_OP.AUTO_SCRATCH_1P_OFF,
+    options.autoScratch2P === true ? LR2_OP.AUTO_SCRATCH_2P_ON : LR2_OP.AUTO_SCRATCH_2P_OFF,
+    savesScore(options, context) ? LR2_OP.SCORE_SAVE_ON : LR2_OP.SCORE_SAVE_OFF,
+    clearSaveOp(options, context),
+    replay ? LR2_OP.REPLAY_PLAYING : LR2_OP.REPLAY_OFF,
   ];
+  if (context.customBGASize !== true) {
+    ops.push(options.bgaSize === 'EXTEND' ? LR2_OP.BGA_EXTEND : LR2_OP.BGA_NORMAL);
+  }
+  return ops;
 }
 
 /** The difficulty filter each of LR2's direct difficulty buttons (91 ALL … 96 INSANE) sets. */
@@ -184,16 +324,45 @@ function playStyleLabel(keyModeOp: number | undefined): string {
   }
 }
 
+/** The play option each option label reads. */
+const TEXT_OPTIONS: Readonly<Record<number, keyof PlayOptions>> = {
+  [LR2_TEXT.OPTION_SORT]: 'sort',
+  [LR2_TEXT.OPTION_DIFFICULTY_FILTER]: 'difficultyFilter',
+  [LR2_TEXT.OPTION_RANDOM_1P]: 'random1P',
+  [LR2_TEXT.OPTION_RANDOM_2P]: 'random2P',
+  [LR2_TEXT.OPTION_GAUGE_1P]: 'gauge1P',
+  [LR2_TEXT.OPTION_GAUGE_2P]: 'gauge2P',
+  [LR2_TEXT.OPTION_ASSIST_1P]: 'autoScratch1P',
+  [LR2_TEXT.OPTION_ASSIST_2P]: 'autoScratch2P',
+  [LR2_TEXT.OPTION_FLIP]: 'dpFlip',
+  [LR2_TEXT.OPTION_SCORE_GRAPH]: 'scoreGraph',
+  [LR2_TEXT.OPTION_LANE_COVER]: 'laneCover',
+  [LR2_TEXT.OPTION_BGA_SIZE]: 'bgaSize',
+  [LR2_TEXT.OPTION_BGA]: 'bga',
+  [LR2_TEXT.OPTION_EFFECT_1P]: 'hiddenSudden1P',
+  [LR2_TEXT.OPTION_EFFECT_2P]: 'hiddenSudden2P',
+  [LR2_TEXT.OPTION_BATTLE]: 'battleMode',
+  [LR2_TEXT.OPTION_SCROLL_TYPE]: 'hsFix',
+  [LR2_TEXT.OPTION_JUDGE_AUTO_ADJUST]: 'judgeTimingAutoAdjust',
+};
+
 /**
  * The option panel's labels (texts 60-85): each option's setting as the LR2 default skin names it, the play style from
  * the selected chart's key-mode op (`SINGLE` without one). The options Be-Music does not have read as their off
- * setting. `undefined` for any other text.
+ * setting. LR2 keeps the labels through the later screens. `undefined` for any other text and for an option a screen
+ * does not have.
  */
 export function resolveLR2OptionText(
   st: number,
-  options: PlayOptions,
+  options: Partial<PlayOptions>,
   keyModeOp: number | undefined,
 ): string | undefined {
+  const option = TEXT_OPTIONS[st];
+  if (option !== undefined && options[option] === undefined) return undefined;
+  return optionLabel(st, options as PlayOptions, keyModeOp);
+}
+
+function optionLabel(st: number, options: PlayOptions, keyModeOp: number | undefined): string | undefined {
   switch (st) {
     case LR2_TEXT.OPTION_PLAY_STYLE:
       return playStyleLabel(keyModeOp);
@@ -234,8 +403,10 @@ export function resolveLR2OptionText(
       return battleLabel(options.battleMode, keyModeOp);
     case LR2_TEXT.OPTION_JUDGE_AUTO_ADJUST:
       return judgeAutoAdjustLabel(options.judgeTimingAutoAdjust);
-    case LR2_TEXT.OPTION_GHOST:
+    // LR2 names the HS-FIX setting here (`SetObjectStrings_SongSelect`).
     case LR2_TEXT.OPTION_SCROLL_TYPE:
+      return options.hsFix;
+    case LR2_TEXT.OPTION_GHOST:
     case LR2_TEXT.OPTION_REPLAY_SAVE:
       return 'OFF';
     case LR2_TEXT.OPTION_COLOR_DEPTH:
@@ -252,54 +423,117 @@ export function resolveLR2OptionText(
   }
 }
 
+/** The play options the option numbers and sliders read. */
+export type LR2LaneOptions = Partial<
+  Pick<
+    PlayOptions,
+    'hiSpeed' | 'judgeTimingMs' | 'shutter' | 'laneCover' | 'lift1P' | 'lift2P' | 'liftOn1P' | 'liftOn2P'
+  >
+> &
+  LR2TargetOptions;
+
+/** A height of the lane, 0..1, as LR2's lane cover numbers draw it: 0 to 100. */
+export function lr2LaneHeightNumber(height: number): number {
+  return Math.round(Math.max(0, Math.min(1, height)) * 100);
+}
+
 /**
- * The option numbers (10-15): each side's hi-speed × 100 (both sides read the one hi-speed) and the judge timing in
- * milliseconds (12). The target rate and the lane cover numbers read 0 until the options exist. `undefined` for any
+ * The option numbers: each side's hi-speed × 100 (10 / 11; both sides read the one hi-speed), the judge timing in
+ * milliseconds (12), the rate of the score rate target (13), each side's lane cover from 0 to 100, also while it is off
+ * (14 / 15; both sides read the one height), and OpenLR2's LIFT on the same scale (421 / 422). `undefined` for any
  * other number.
  */
-export function resolveLR2OptionNumber(
-  num: number,
-  options: Pick<PlayOptions, 'hiSpeed' | 'judgeTimingMs'>,
-): number | undefined {
+export function resolveLR2OptionNumber(num: number, options: LR2LaneOptions): number | undefined {
   switch (num) {
     case LR2_NUM.HISPEED_1P:
     case LR2_NUM.HISPEED_2P:
-      return Math.round(options.hiSpeed * 100);
+      return Math.round((options.hiSpeed ?? 1) * 100);
     case LR2_NUM.JUDGE_TIMING:
-      return options.judgeTimingMs;
+      return options.judgeTimingMs ?? 0;
     case LR2_NUM.TARGET_RATE:
+      return Math.trunc(options.scoreTargetRate ?? 0);
     case LR2_NUM.LANE_COVER_1P:
     case LR2_NUM.LANE_COVER_2P:
-      return 0;
+      return lr2LaneHeightNumber(options.shutter ?? 0);
+    case LR2_NUM.LIFT_1P:
+      return lr2LaneHeightNumber(options.lift1P ?? 0);
+    case LR2_NUM.LIFT_2P:
+      // Only a two-player BATTLE has a LIFT of its own on 2P (OpenLR2 `SetObjectValue_Num` 422).
+      return lr2LaneHeightNumber((options.battleMode === 'TWO-PLAYER' ? options.lift2P : options.lift1P) ?? 0);
     default:
       return undefined;
   }
 }
 
 /**
- * The hi-speed and lane cover sliders (2-5): each side's hi-speed over the hi-speed range and the lane cover height
- * (both sides read the one setting). `undefined` for any other slider.
+ * The hi-speed, lane cover and lift sliders (2-5, 27 / 28): each side's hi-speed over LR2's range and the lane cover
+ * and lift heights, 0 while they are off (OpenLR2 `SetObjectValue_Slider`). `undefined` for any other slider.
  */
-export function resolveLR2OptionSlider(
-  type: number,
-  options: Pick<PlayOptions, 'hiSpeed' | 'shutter'>,
-): number | undefined {
+export function resolveLR2OptionSlider(type: number, options: LR2LaneOptions): number | undefined {
+  const height = (value: number | undefined, on: boolean | undefined): number =>
+    on === true ? Math.max(0, Math.min(1, value ?? 0)) : 0;
   switch (type) {
     case LR2_SLIDER.HISPEED_1P:
     case LR2_SLIDER.HISPEED_2P:
-      return lr2HiSpeedSlider(options.hiSpeed);
+      return lr2HiSpeedSlider(options.hiSpeed ?? 1);
     case LR2_SLIDER.LANE_COVER_1P:
     case LR2_SLIDER.LANE_COVER_2P:
-      return Math.max(0, Math.min(1, options.shutter));
+      return height(options.shutter, options.laneCover);
+    case LR2_SLIDER.LIFT_1P:
+      return height(options.lift1P, options.liftOn1P);
+    case LR2_SLIDER.LIFT_2P:
+      return options.battleMode === 'TWO-PLAYER'
+        ? height(options.lift2P, options.liftOn2P)
+        : height(options.lift1P, options.liftOn1P);
     default:
       return undefined;
   }
 }
 
-/** A hi-speed as a slider position: its place in the hi-speed range, 0..1. */
+/** A hi-speed as a slider position: its place in LR2's range of 0.10 to 9.90, 0..1. */
 export function lr2HiSpeedSlider(hiSpeed: number): number {
-  const span = HISPEED_MAX - HISPEED_MIN;
-  return span <= 0 ? 0 : Math.max(0, Math.min(1, (hiSpeed - HISPEED_MIN) / span));
+  return Math.max(0, Math.min(1, (hiSpeed * 100 - 10) / (990 - 10)));
+}
+
+/** The play options a target's name and rate come from. */
+export type LR2TargetOptions = Partial<Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate' | 'battleMode'>>;
+
+/**
+ * LR2's targets (`config.play.p1_target`) Be-Music has, by the cell of its TARGET button (77): 0 NO TARGET and 1 MY
+ * BEST have no counterpart, then the ranks AAA, AA and A, a score rate, and the top of the ranking and the next place
+ * on it. 8, the ranking's average, has none either.
+ */
+export const LR2_SCORE_TARGET_CYCLE: readonly PlayOptions['scoreTarget'][] = [
+  'RATE_AAA',
+  'RATE_AA',
+  'RATE_A',
+  'SCORE_RATE',
+  'IR_RANK_1',
+  'IR_NEXT_1',
+];
+const FIRST_TARGET_CELL = 2;
+
+/**
+ * The name of the target the options pick (text 1), as LR2 writes its own (`SetObjectStrings_SongSelect`): RANK AAA,
+ * RANK AA, RANK A, a score rate as `90%`, IR TOP and IR NEXT. `undefined` for a target LR2 does not have.
+ */
+export function lr2TargetName(options: LR2TargetOptions): string | undefined {
+  switch (options.scoreTarget) {
+    case 'RATE_AAA':
+      return 'RANK AAA';
+    case 'RATE_AA':
+      return 'RANK AA';
+    case 'RATE_A':
+      return 'RANK A';
+    case 'SCORE_RATE':
+      return `${options.scoreTargetRate ?? 0}%`;
+    case 'IR_RANK_1':
+      return 'IR TOP';
+    case 'IR_NEXT_1':
+      return 'IR NEXT';
+    default:
+      return undefined;
+  }
 }
 
 /** The index of `value` in `choices`, 0 when it is not one of them. */
@@ -326,12 +560,50 @@ export function stepLR2LaneOption(current: PlayOptions['random1P'] | undefined, 
 }
 
 /**
- * The cell an option button draws (`#SRC_BUTTON` types 10-12, 40-46, 50-55, 70-73, 75, 91-96): the index of the option's
- * value in its LR2 cycle order (an on / off option: 0 off, 1 on; a direct difficulty button: 1 while its difficulty
- * is the filter). `undefined` for any other button; the caller clamps it to the button's cells.
+ * The cell an option button draws (`#SRC_BUTTON` types 10-12, 40-46, 50-56, 70, 72, 73, 75, 77, 91-96, 331): the index of
+ * the option's value in its LR2 cycle order (an on / off option: 0 off, 1 on; a direct difficulty button: 1 while its
+ * difficulty is the filter). LR2 draws its buttons on every screen from the same options, so every state answers with
+ * this. `undefined` for any other button and for an option a screen does not have; the caller clamps it to the button's
+ * cells.
  */
-export function resolveLR2OptionButton(type: number, options: PlayOptions): number | undefined {
+export function resolveLR2OptionButton(type: number, options: Partial<PlayOptions>): number | undefined {
+  const option = LR2_BUTTON_OPTIONS[type];
+  if (option !== undefined && options[option] === undefined) return undefined;
+  return optionButtonCell(type, options as PlayOptions);
+}
+
+/** The play option each LR2 option button draws and, on the select screen, cycles. */
+export const LR2_BUTTON_OPTIONS: Readonly<
+  Record<number, Exclude<keyof PlayOptions, 'hiSpeed' | 'shutter' | 'autoPlay'>>
+> = {
+  [LR2_BUTTON.DIFFICULTY_FILTER]: 'difficultyFilter',
+  [LR2_BUTTON.KEY_MODE_FILTER]: 'keysFilter',
+  [LR2_BUTTON.SORT]: 'sort',
+  [LR2_BUTTON.GAUGE_1P]: 'gauge1P',
+  [LR2_BUTTON.GAUGE_2P]: 'gauge2P',
+  [LR2_BUTTON.RANDOM_1P]: 'random1P',
+  [LR2_BUTTON.RANDOM_2P]: 'random2P',
+  [LR2_BUTTON.AUTO_SCRATCH_1P]: 'autoScratch1P',
+  [LR2_BUTTON.AUTO_SCRATCH_2P]: 'autoScratch2P',
+  [LR2_BUTTON.LANE_COVER]: 'laneCover',
+  [LR2_BUTTON.EFFECT_1P]: 'hiddenSudden1P',
+  [LR2_BUTTON.EFFECT_2P]: 'hiddenSudden2P',
+  [LR2_BUTTON.FLIP]: 'dpFlip',
+  [LR2_BUTTON.BATTLE]: 'battleMode',
+  [LR2_BUTTON.HS_FIX]: 'hsFix',
+  [LR2_BUTTON.SCORE_GRAPH]: 'scoreGraph',
+  [LR2_BUTTON.BGA]: 'bga',
+  [LR2_BUTTON.BGA_SIZE]: 'bgaSize',
+  [LR2_BUTTON.JUDGE_AUTO_ADJUST]: 'judgeTimingAutoAdjust',
+  [LR2_BUTTON.TARGET]: 'scoreTarget',
+};
+
+function optionButtonCell(type: number, options: PlayOptions): number | undefined {
   switch (type) {
+    case LR2_BUTTON.TARGET: {
+      const index = LR2_SCORE_TARGET_CYCLE.indexOf(options.scoreTarget);
+      return index < 0 ? 0 : index + FIRST_TARGET_CELL;
+    }
     case LR2_BUTTON.BGA:
       return cell(BGA_CYCLE, options.bga);
     case LR2_BUTTON.BGA_SIZE:
@@ -352,6 +624,8 @@ export function resolveLR2OptionButton(type: number, options: PlayOptions): numb
       return cell(HIDDEN_SUDDEN_CYCLE, options.hiddenSudden2P);
     case LR2_BUTTON.LANE_COVER:
       return options.laneCover ? 1 : 0;
+    case LR2_BUTTON.LIFT:
+      return options.liftOn1P === undefined ? undefined : options.liftOn1P ? 1 : 0;
     case LR2_BUTTON.AUTO_SCRATCH_1P:
       return options.autoScratch1P ? 1 : 0;
     case LR2_BUTTON.AUTO_SCRATCH_2P:
@@ -372,7 +646,7 @@ export function resolveLR2OptionButton(type: number, options: PlayOptions): numb
       return cell(LR2_GAUGE_TYPES, lr2GaugeCell(options.gauge2P));
     default: {
       const difficulty = LR2_DIFFICULTY_FILTER_BUTTONS[type];
-      if (difficulty === undefined) return undefined;
+      if (difficulty === undefined || options.difficultyFilter === undefined) return undefined;
       return options.difficultyFilter === difficulty ? 1 : 0;
     }
   }

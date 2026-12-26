@@ -10,8 +10,9 @@
 //     `text[]`)
 //   - `src` — source image index (matches `source[].id`, NOT `image[].src`)
 //   - `(x, y, w, h)` — source-rect crop inside that source image
-//   - `type` — what runtime value drives the bar (rank by prop.lua-ish op codes; common values
-//     listed below)
+//   - `type` — what runtime value drives the bar (listed below), or a folder's distribution
+//   - `divx` / `divy` / `timer` / `cycle` — the source rect's cells and their animation, as on `image[]`
+//   - `isRefNum` / `min` / `max` — `type` is a number's id then, rated between the bounds
 //   - `angle` — fill direction. **Upstream `SkinGraph.java:99-106` recognizes only TWO values:**
 //
 //         if (direction == 1) { /* vertical: scale region.height by value */ }
@@ -29,22 +30,24 @@
 //     4-direction code (see `elements/slider.ts`); the two element types share a JSON
 //     field name but NOT the value space.
 //
-// Common `type` codes the renderer surfaces:
+// `type` codes (`FloatPropertyFactory.RateType`, which `slider[]` reads too):
 //
-//   - `1`  — 1P groove gauge percentage (0..1)
-//   - `6`  — 2P groove gauge percentage
-//   - `2`  — chart-time progress (0..1, currentSeconds / totalSeconds)
-//   - `102`— load progress
-//   - `112`/`113` — the score rate of the record from before the run, on a result
-//   - `110`/`115` — score-history polylines (current / target). These are
-//      polyline-style and don't fit the "scale a sub-rect" model — the renderer hides them
-//      until per-frame history tracking ships.
-//
-// The renderer only consumes `id`, `src`, `(x,y,w,h)`, `type`, `angle`, and `ifCodes` — anything
-// else is preserved verbatim for forward compat but not interpreted here.
+//   - `1` — place in the select list; `4` / `5` — lane covers; `17` / `18` / `19` — volumes
+//   - `6` / `101` — song progress; `102` — load progress
+//   - `103`, `105`-`109` — the focused chart's level, for any difficulty or for one
+//   - `110` / `111` — score rate over all notes / over the notes judged so far
+//   - `112` / `113` — the best score's rate now / at the end; `114` / `115` — the target's
+//   - `140`-`145` — PERFECT to POOR and max combo over the notes; `147` — the best score's rate
+//   - `-1` / any other negative — the focused folder's clear lamps / ranks (`SkinDistributionGraph`)
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
 import { floatPropertyField, numberField, sourceIdField } from './fields.ts';
+import {
+  rateBoundsField,
+  sourceAnimationFields,
+  type BeatorajaRateBounds,
+  type BeatorajaSourceAnimation,
+} from './rate-source.ts';
 import type { BeatorajaLuaFunctionValue } from '../lua.ts';
 import type { BeatorajaImageId } from './image.ts';
 import type { BeatorajaSkinSourceId } from '../types.ts';
@@ -64,7 +67,10 @@ export type BeatorajaFloatPropertyRef = number | BeatorajaLuaFunctionValue;
  */
 export type BeatorajaGraphFillDirection = 'vertical' | 'horizontal';
 
-export interface BeatorajaGraphElement {
+/** What a distribution graph counts over the focused folder's charts: clear lamps (11 bands) or ranks (28). */
+export type BeatorajaDistributionKind = 'lamp' | 'rank';
+
+export interface BeatorajaGraphElement extends BeatorajaSourceAnimation {
   /** Destination id this graph targets. Same id space as `image[]` / `value[]` / `text[]`. */
   id: BeatorajaImageId;
   /** `source[].id` reference this graph crops out of. Numeric and symbolic string ids are both valid. */
@@ -74,15 +80,15 @@ export interface BeatorajaGraphElement {
   y: number;
   w: number;
   h: number;
-  /**
-   * Runtime data source. The renderer interprets this against a fixed table (gauge / progress /
-   * load) and falls back to "no data" for codes it doesn't understand. Authors typically use
-   * codes from a known per-skin convention; see the file header for the live values surfaced.
-   */
+  /** What drives the bar: a code of the file header, or a number's id with {@link numberBounds}. */
   type: number;
+  /** Set with `isRefNum`: the bounds the number `type` names is rated between. */
+  numberBounds?: BeatorajaRateBounds;
+  /** Set for a negative `type`: the graph is a folder's distribution, its cells dealt out over the bands. */
+  distribution?: BeatorajaDistributionKind;
   /** Optional `value` FloatProperty. Beatoraja evaluates this instead of `type` when authored. */
   valueProperty?: BeatorajaFloatPropertyRef;
-  /** Fill direction. Defaults to `'right'` (LR2-compatible default). */
+  /** Fill direction. Defaults to `'vertical'`, as `JsonSkin.Graph.angle` is 1. */
   angle: BeatorajaGraphFillDirection;
   /** `if` codes that gate visibility (AND-merged with the destination's `op[]`). */
   ifCodes: ReadonlyArray<number>;
@@ -103,6 +109,8 @@ function normalizeOne(entry: NormalizedElement): BeatorajaGraphElement | undefin
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
   const valueProperty = floatPropertyField(f.value);
+  const numberBounds = rateBoundsField(f);
+  const type = numberField(f, 'type', 0);
   return {
     id,
     src: sourceIdField(f, 'src', 0),
@@ -110,7 +118,10 @@ function normalizeOne(entry: NormalizedElement): BeatorajaGraphElement | undefin
     y: numberField(f, 'y', 0),
     w: numberField(f, 'w', 0),
     h: numberField(f, 'h', 0),
-    type: numberField(f, 'type', 0),
+    ...sourceAnimationFields(f),
+    type,
+    ...(numberBounds !== undefined ? { numberBounds } : {}),
+    ...(type < 0 ? { distribution: type === -1 ? 'lamp' : 'rank' } : {}),
     ...(valueProperty !== undefined ? { valueProperty } : {}),
     angle: angleField(f.angle),
     ifCodes: entry.ifCodes,

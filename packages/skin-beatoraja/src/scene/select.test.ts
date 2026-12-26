@@ -4,20 +4,20 @@ import { BEATORAJA_BUTTON, BEATORAJA_NUM, BEATORAJA_OP, BEATORAJA_TEXT } from '.
 import {
   BEATORAJA_KEYS_FILTERS,
   BEATORAJA_SORTS,
-  beatorajaDifficultyOps,
-  beatorajaJudgeRankOp,
-  beatorajaKeyModeIndex,
   beatorajaKeysFilterIndex,
-  beatorajaLNModeIndex,
   beatorajaSortIndex,
+} from './list-buttons.ts';
+import {
+  beatorajaKeyModeIndex,
+  beatorajaLNModeIndex,
   resolveBeatorajaSelectBarOps,
-  resolveBeatorajaSelectNumber,
   resolveBeatorajaSelectRefValue,
-  resolveBeatorajaSelectSliderValue,
+  resolveBeatorajaSelectScreenOps,
   resolveBeatorajaSelectText,
-  type BeatorajaSelectChartFacts,
   type BeatorajaSelectInput,
 } from './select.ts';
+import { resolveBeatorajaSelectNumber, resolveBeatorajaSelectSliderValue } from './select-numbers.ts';
+import type { BeatorajaChartFacts } from './inputs.ts';
 
 const SONG: LibraryChart = {
   id: 'song-1',
@@ -37,7 +37,7 @@ const SONG: LibraryChart = {
   chart: { metadata: {}, bmson: { info: {} } } as unknown as LibraryChart['chart'],
 };
 
-const FACTS: BeatorajaSelectChartFacts = {
+const FACTS: BeatorajaChartFacts = {
   playVariant: '14',
   traits: { longNote: true, bga: false, bpmChange: true, random: false, stop: true, stageFile: true },
   difficulty: 3,
@@ -86,8 +86,20 @@ const COURSE_BAR: LibraryEntry = { kind: 'course', course: COURSE };
 describe('button orders', () => {
   it("follows beatoraja's MODE and SORT buttons", () => {
     expect(BEATORAJA_KEYS_FILTERS.map(beatorajaKeysFilterIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    expect(BEATORAJA_SORTS.map(beatorajaSortIndex)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    expect(beatorajaSortIndex('CLEAR')).toBe(0);
+    // `BarSorter`: TITLE, ARTIST, BPM, LENGTH, LEVEL, CLEAR, SCORE, MISS COUNT.
+    expect(BEATORAJA_SORTS.map((sort) => [sort, beatorajaSortIndex(sort)])).toEqual([
+      ['OFF', 0],
+      ['TITLE', 0],
+      ['ARTIST', 1],
+      ['GENRE', 1],
+      ['BPM', 2],
+      ['NOTES', 3],
+      ['LEVEL', 4],
+      ['CLEAR', 5],
+      ['LASTPLAY', 0],
+    ]);
+    // The Scoreboard's sorts, which another screen may have left on, show what they compare.
+    expect((['CLEAR_RATE', 'RANK', 'RIVAL_DIFF'] as const).map(beatorajaSortIndex)).toEqual([5, 6, 6]);
     expect(['5', '7', '10', '14', '9', '24', '48', 'x', undefined].map(beatorajaKeyModeIndex)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 0, 0,
     ]);
@@ -96,37 +108,52 @@ describe('button orders', () => {
   });
 });
 
-describe('beatorajaDifficultyOps / beatorajaJudgeRankOp', () => {
-  it('lights the LEVEL and DIFFICULTY ops of a difficulty, and the judge rank op', () => {
-    expect(beatorajaDifficultyOps(1)).toEqual([BEATORAJA_OP.LEVEL_BEGINNER, BEATORAJA_OP.DIFFICULTY_BEGINNER]);
-    expect(beatorajaDifficultyOps(5)).toEqual([BEATORAJA_OP.LEVEL_INSANE, BEATORAJA_OP.DIFFICULTY_INSANE]);
-    expect(beatorajaDifficultyOps(undefined)).toEqual([BEATORAJA_OP.DIFFICULTY_UNDEFINED]);
-    expect([0, 1, 2, 3, 4, undefined].map(beatorajaJudgeRankOp)).toEqual([
-      BEATORAJA_OP.JUDGE_VERYHARD,
-      BEATORAJA_OP.JUDGE_HARD,
-      BEATORAJA_OP.JUDGE_NORMAL,
-      BEATORAJA_OP.JUDGE_EASY,
-      BEATORAJA_OP.JUDGE_VERYEASY,
-      BEATORAJA_OP.JUDGE_NORMAL,
+describe('resolveBeatorajaSelectScreenOps', () => {
+  it('lights the screen itself on any bar and on none', () => {
+    // The play's own ops, `LOADED` and `REPLAY_OFF`, are not the select screen's.
+    for (const bar of [SONG_BAR, FOLDER_BAR, undefined]) {
+      expect(resolveBeatorajaSelectScreenOps(input(bar))).toEqual([
+        BEATORAJA_OP.OFFLINE,
+        BEATORAJA_OP.ENABLE_SAVE_SCORE,
+        BEATORAJA_OP.NO_SAVE_CLEAR,
+        BEATORAJA_OP.DISABLE_RESULT_FLIP,
+        // Offline there is no ranking to read and no rival to compare with.
+        BEATORAJA_OP.NOT_COMPARE_RIVAL,
+        BEATORAJA_OP.IR_WAITING,
+      ]);
+    }
+  });
+
+  it('lights the assists that keep the score out and the play style', () => {
+    const ops = resolveBeatorajaSelectScreenOps(input(SONG_BAR, { savesScore: false, playStyle: 'BATTLE' }));
+    expect(ops).toEqual([50, 60, 350, 11, 12, 13, BEATORAJA_OP.NOT_COMPARE_RIVAL, BEATORAJA_OP.IR_WAITING]);
+  });
+
+  it("lights the internet ranking's state and the rival on any bar", () => {
+    const rival = { name: 'RIVAL', exScore: 1, lamp: 'EASY' } as const;
+    const ranking = { state: 'loaded', players: 3, rival } as const;
+    expect(resolveBeatorajaSelectScreenOps(input(SONG_BAR, { ranking }))).toEqual([
+      BEATORAJA_OP.ONLINE,
+      BEATORAJA_OP.ENABLE_SAVE_SCORE,
+      BEATORAJA_OP.NO_SAVE_CLEAR,
+      BEATORAJA_OP.DISABLE_RESULT_FLIP,
+      BEATORAJA_OP.COMPARE_RIVAL,
+    ]);
+    expect(resolveBeatorajaSelectScreenOps(input(FOLDER_BAR, { ranking: { state: 'none' } })).slice(-2)).toEqual([
+      BEATORAJA_OP.NOT_COMPARE_RIVAL,
+      BEATORAJA_OP.IR_WAITING,
     ]);
   });
 });
 
 describe('resolveBeatorajaSelectBarOps', () => {
-  const fixed = [
-    BEATORAJA_OP.LOADED,
-    BEATORAJA_OP.OFFLINE,
-    BEATORAJA_OP.REPLAY_OFF,
-    BEATORAJA_OP.DISABLE_SAVE_SCORE,
-    BEATORAJA_OP.NO_SAVE_CLEAR,
-    BEATORAJA_OP.BGA_ON,
-  ];
+  /** A bar never played: beatoraja rates its missing record F and its missing score above it. */
+  const NEVER_PLAYED = [BEATORAJA_OP.BEST_F_1P, BEATORAJA_OP.UPDATE_SCORERANK];
   /** Every replay slot empty (196, 1196, 1199, 1202). */
   const NO_REPLAYS = [196, 1196, 1199, 1202];
 
   it('lights a chart bar with its key mode, traits, difficulty, judge rank and lamp', () => {
     expect(resolveBeatorajaSelectBarOps(input(SONG_BAR, { lampOp: BEATORAJA_OP.CLEAR_LAMP_HARD }))).toEqual([
-      ...fixed,
       BEATORAJA_OP.SONGBAR,
       BEATORAJA_OP.PLAYABLEBAR,
       BEATORAJA_OP.KEYSONG_14K,
@@ -140,9 +167,15 @@ describe('resolveBeatorajaSelectBarOps', () => {
       BEATORAJA_OP.DIFFICULTY_HYPER,
       BEATORAJA_OP.JUDGE_HARD,
       BEATORAJA_OP.CLEAR_LAMP_HARD,
+      ...NEVER_PLAYED,
       ...NO_REPLAYS,
     ]);
-    expect(resolveBeatorajaSelectBarOps(input(SONG_BAR)).at(-5)).toBe(BEATORAJA_OP.CLEAR_LAMP_NOPLAY);
+    expect(resolveBeatorajaSelectBarOps(input(SONG_BAR)).at(-7)).toBe(BEATORAJA_OP.CLEAR_LAMP_NOPLAY);
+  });
+
+  it('lights the BGA setting when the host says it', () => {
+    expect(resolveBeatorajaSelectBarOps(input(SONG_BAR, { bga: true }))).toContain(BEATORAJA_OP.BGA_ON);
+    expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR, { bga: false }))).toContain(BEATORAJA_OP.BGA_OFF);
   });
 
   it('lights the replay slots of a chart or course bar, and the slot REPLAY plays', () => {
@@ -153,12 +186,12 @@ describe('resolveBeatorajaSelectBarOps', () => {
   });
 
   it('lights a folder bar and a course bar', () => {
-    expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR))).toEqual([...fixed, BEATORAJA_OP.FOLDERBAR]);
+    expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR))).toEqual([BEATORAJA_OP.FOLDERBAR]);
     expect(resolveBeatorajaSelectBarOps(input(COURSE_BAR))).toEqual([
-      ...fixed,
       BEATORAJA_OP.GRADEBAR,
       BEATORAJA_OP.GRADEBAR_MIRROR,
       BEATORAJA_OP.CLEAR_LAMP_NOPLAY,
+      ...NEVER_PLAYED,
       ...NO_REPLAYS,
     ]);
     expect(resolveBeatorajaSelectBarOps(input(undefined))).toEqual([]);
@@ -176,7 +209,24 @@ describe('resolveBeatorajaSelectText', () => {
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.SEARCHWORD, bar)).toBe('son');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.TABLE_FULL, bar)).toBe('');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.SKIN_NAME, bar)).toBe('Select');
-    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, bar)).toBeUndefined();
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, bar)).toBe('');
+    const ranking = { state: 'loaded', rival: { name: 'RIVAL', exScore: 1, lamp: 'EASY' } } as const;
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, input(SONG_BAR, { ranking }))).toBe('RIVAL');
+    // No target is set.
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.TARGET, bar)).toBe('');
+    expect(
+      resolveBeatorajaSelectText(BEATORAJA_TEXT.TARGET, input(SONG_BAR, { options: { scoreTarget: 'RATE_AAA' } })),
+    ).toBe('RANK AAA');
+    // The filters and the sort are the list's own, not the player's saved ones.
+    const saved = input(SONG_BAR, { options: { keysFilter: 'KEYS_9', sort: 'TITLE' } });
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.MODE, saved)).toBe('14KEY');
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.SORT, saved)).toBe('BPM');
+    // The hashes are the chart's: none on another bar.
+    const hashes = { md5: 'm', sha256: 's' };
+    expect(resolveBeatorajaSelectText(1030, input(SONG_BAR, { hashes }))).toBe('m');
+    expect(resolveBeatorajaSelectText(1031, input(SONG_BAR, { hashes }))).toBe('s');
+    expect(resolveBeatorajaSelectText(1030, input(FOLDER_BAR, { hashes }))).toBe('');
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.PLAYER, input(SONG_BAR, { playerName: 'DJ' }))).toBe('DJ');
   });
 
   it("reads a folder bar's label as its title and empty song texts", () => {
@@ -223,16 +273,17 @@ describe('resolveBeatorajaSelectNumber', () => {
     ).toEqual([21, 4, 9, 0, 6, 5]);
     expect(read(BEATORAJA_NUM.TOTALNOTES)).toBe(777);
     expect(read(BEATORAJA_NUM.TOTALNOTES_LIVE)).toBe(777);
-    expect(read(BEATORAJA_NUM.MAINBPM)).toBe(150);
-    expect(read(BEATORAJA_NUM.NOWBPM)).toBe(150);
+    expect(read(BEATORAJA_NUM.MAINBPM)).toBe(149);
+    expect(read(BEATORAJA_NUM.NOWBPM)).toBe(149);
     expect(read(BEATORAJA_NUM.MAXBPM)).toBe(300);
     expect(read(BEATORAJA_NUM.MINBPM)).toBe(75);
     expect(read(BEATORAJA_NUM.PLAYLEVEL)).toBe(9);
     expect(read(BEATORAJA_NUM.JUDGETIMING)).toBe(-12);
     expect(read(BEATORAJA_NUM.SONGLENGTH_MINUTE)).toBe(2);
     expect(read(BEATORAJA_NUM.SONGLENGTH_SECOND)).toBe(5);
+    // A bar never played: beatoraja counts 0 points and hides the gauge.
     expect(read(BEATORAJA_NUM.POINT)).toBe(0);
-    expect(read(BEATORAJA_NUM.GROOVEGAUGE)).toBe(0);
+    expect(read(BEATORAJA_NUM.GROOVEGAUGE)).toBeUndefined();
     expect(read(BEATORAJA_NUM.FOLDER_TOTALSONGS)).toBeUndefined();
     expect(read(BEATORAJA_NUM.HISPEED)).toBeUndefined();
   });
@@ -258,13 +309,13 @@ describe('resolveBeatorajaSelectNumber', () => {
   });
 
   it('reads the main BPM a play shows on 92, the header BPM without one', () => {
-    const read = (facts: BeatorajaSelectChartFacts, id: number): number | undefined =>
+    const read = (facts: BeatorajaChartFacts, id: number): number | undefined =>
       resolveBeatorajaSelectNumber(id, input(SONG_BAR, { chart: facts }));
     expect(read({ ...FACTS, mainBPM: 180.4 }, BEATORAJA_NUM.MAINBPM)).toBe(180);
     // The header BPM stays on the current-BPM number.
-    expect(read({ ...FACTS, mainBPM: 180.4 }, BEATORAJA_NUM.NOWBPM)).toBe(150);
-    expect(read(FACTS, BEATORAJA_NUM.MAINBPM)).toBe(150);
-    expect(read({ ...FACTS, mainBPM: 0 }, BEATORAJA_NUM.MAINBPM)).toBe(150);
+    expect(read({ ...FACTS, mainBPM: 180.4 }, BEATORAJA_NUM.NOWBPM)).toBe(149);
+    expect(read(FACTS, BEATORAJA_NUM.MAINBPM)).toBe(149);
+    expect(read({ ...FACTS, mainBPM: 0 }, BEATORAJA_NUM.MAINBPM)).toBe(149);
   });
 
   it('reads the folder bar count and the clock on any bar, the chart numbers on a chart bar only', () => {
@@ -287,7 +338,7 @@ describe('resolveBeatorajaSelectRefValue / resolveBeatorajaSelectSliderValue', (
   it('picks the MODE, SORT and LNMODE images and NO PLAY for the lamp', () => {
     const bar = input(SONG_BAR);
     expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.MODE, bar)).toBe(4);
-    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.SORT, bar)).toBe(5);
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.SORT, bar)).toBe(2);
     expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.LNMODE, bar)).toBe(1);
     expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.LNMODE, input(SONG_BAR, { lnMode: 2 }))).toBe(2);
     expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.LNMODE, input(FOLDER_BAR))).toBe(0);
@@ -295,8 +346,28 @@ describe('resolveBeatorajaSelectRefValue / resolveBeatorajaSelectSliderValue', (
     expect(resolveBeatorajaSelectRefValue(999, bar)).toBe(0);
   });
 
-  it('puts the volume sliders at full', () => {
-    expect([17, 18, 19].map(resolveBeatorajaSelectSliderValue)).toEqual([1, 1, 1]);
-    expect(resolveBeatorajaSelectSliderValue(4)).toBeUndefined();
+  it("picks the difficulty filter's image and each replay slot's auto-save rule", () => {
+    const list = { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'BEGINNER' } as const;
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.DIFFICULTY_FILTER, input(SONG_BAR))).toBe(0);
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.DIFFICULTY_FILTER, input(SONG_BAR, { list }))).toBe(1);
+    const saving = input(FOLDER_BAR, { replayAutoSave: ['always', 'score-update', 'never', 'clear-update'] });
+    expect([321, 322, 323, 324].map((ref) => resolveBeatorajaSelectRefValue(ref, saving))).toEqual([10, 1, 0, 7]);
+  });
+
+  it('picks the favourite marks of the focused chart, hidden off a chart bar', () => {
+    const marked = input(SONG_BAR, { favorites: { music: true, chart: false } });
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.FAVORITTE_SONG, marked)).toBe(1);
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.FAVORITTE_CHART, marked)).toBe(0);
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.FAVORITTE_SONG, input(FOLDER_BAR))).toBeLessThan(0);
+  });
+
+  it('puts the volume sliders at the volumes and the list slider at the cursor', () => {
+    const bar = input(SONG_BAR, {
+      volumes: { system: 1, key: 0.5, background: 0.25 },
+      position: { index: 3, count: 12 },
+    });
+    expect([17, 18, 19, 1].map((type) => resolveBeatorajaSelectSliderValue(type, bar))).toEqual([1, 0.5, 0.25, 0.25]);
+    expect(resolveBeatorajaSelectSliderValue(1, input(SONG_BAR))).toBe(0);
+    expect(resolveBeatorajaSelectSliderValue(4, bar)).toBe(0);
   });
 });

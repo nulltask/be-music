@@ -175,7 +175,7 @@ CLI は `~/.be-music/player.json` に次の設定を保存します。
 terminal player は LR2 skin file や beatoraja skin file を読み込みません。
 独自の TUI を描画し、note、scoring、gauge、input、timing、BGA cue、result summary は共有 engine semantics を使います。
 
-互換ルールセットとゲージは選択できます: `--ruleset <lr2|beatoraja|____>`（既定 `lr2`）と
+互換ルールセットとゲージは選択できます: `--ruleset <lr2|beatoraja|dx>`（既定 `lr2`）と
 `--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>`（既定 `GROOVE`）。各ルールセットが何を支配するかは
 [判定とゲージ](./player-judgment.ja.md) を参照してください。サバイバル系ゲージが尽きるとその場でプレイを終えます。
 `--no-end-on-failure` は練習用に最後まで判定を続けます（`PlayerOptions.endOnFailure: false`）。

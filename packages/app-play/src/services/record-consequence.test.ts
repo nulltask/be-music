@@ -17,7 +17,7 @@ const state = (changes: Partial<RecordConsequenceState> = {}): RecordConsequence
 describe('plannedPlayOf', () => {
   test('takes each option as a play takes it', () => {
     expect(plannedPlayOf(state({ anyKey: true })).anyKey).toBe(false);
-    expect(plannedPlayOf(state({ anyKey: true, judgeRuleset: '____' })).anyKey).toBe(true);
+    expect(plannedPlayOf(state({ anyKey: true, judgeRuleset: 'dx' })).anyKey).toBe(true);
     expect(plannedPlayOf(state({ customJudge: true })).customJudge).toBeUndefined();
     expect(plannedPlayOf(state({ customJudge: true, judgeRuleset: 'beatoraja' })).customJudge).toBeDefined();
     // HS-FIX is off while a hi-speed mode of its own scrolls the notes.
@@ -38,7 +38,7 @@ describe('plannedPlayOf', () => {
 
 describe('describeRecordConsequence', () => {
   test('the default options keep the whole record under every ruleset', () => {
-    for (const judgeRuleset of ['lr2', 'beatoraja', '____', 'plugout'] as const)
+    for (const judgeRuleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const)
       expect(describeRecordConsequence(state({ judgeRuleset }))).toBe(
         'Record: score, lamp and play count are saved · Scoreboard: main board',
       );
@@ -51,7 +51,7 @@ describe('describeRecordConsequence', () => {
     expect(describeRecordConsequence(state({ autoScratch1P: true, judgeRuleset: 'beatoraja' }))).toBe(
       'LIGHT ASSIST (AUTO SCRATCH): LIGHT ASSIST EASY lamp and play count only, no score · Scoreboard: assisted board',
     );
-    expect(describeRecordConsequence(state({ random1P: 'H-RANDOM', judgeRuleset: '____' }))).toContain(
+    expect(describeRecordConsequence(state({ random1P: 'H-RANDOM', judgeRuleset: 'dx' }))).toContain(
       'LIGHT ASSIST (H-RANDOM): ASSIST EASY lamp',
     );
     // LR2's separate lamps keep the lamp apart, uncapped without another assist.
