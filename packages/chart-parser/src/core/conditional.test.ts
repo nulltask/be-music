@@ -102,6 +102,26 @@ describe('#CONDITIONAL', () => {
     expect(reparsed.events).toEqual(resolved.events);
   });
 
+  test('lists the blocks by position, those at one position as written, wherever the file has them', () => {
+    const block = (measure: number, value: string) => [
+      `#CONDITIONAL ${measure}`,
+      '#WHEN COMBO>0',
+      `#00${measure}11:${value}`,
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+    ];
+    const lines = [...block(5, '01'), '#00111:09', ...block(3, '02'), ...block(4, '03'), ...block(3, '04')];
+    const all = resolveBMSControlFlowWithDraws(parseBMS(lines.join('\n')), [], { conditionalBranches: true });
+    expect(all.bms.conditionalBlocks?.map(({ measure }) => measure)).toEqual([3, 3, 4, 5]);
+    expect(all.events.map(({ value, conditional }) => [value, conditional?.block])).toEqual([
+      ['09', undefined],
+      ['02', 0],
+      ['04', 1],
+      ['03', 2],
+      ['01', 3],
+    ]);
+  });
+
   test('a block is reached only where the frames around it are active; nested blocks retain the parent branch', () => {
     const chart = [
       '#RANDOM 2',
