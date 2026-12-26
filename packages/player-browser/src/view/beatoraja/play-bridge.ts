@@ -693,16 +693,24 @@ export class BeatorajaPlayBridge {
     this.characterJudge = event.judgments.at(-1)?.judge;
     this.characterState = { lastNotes: [0, 0] };
     this.initJudgeState();
+    for (const judgment of event.judgments) {
+      if (judgment.poor === 'empty') continue;
+      this.moveJudgedNote(judgment.judge, judgment.seconds * 1000 - (judgment.deltaMs ?? 0));
+    }
+  }
+
+  /**
+   * Moves the note at `noteMs` of chart time to its judgment in the judge-state graph. Not for an empty POOR, which
+   * takes no note: beatoraja leaves the note's state as it was (`judgeVanish` in `JudgeProperty`).
+   */
+  private moveJudgedNote(judge: string, noteMs: number): void {
     const graph = this.judgeState;
     if (graph === undefined) return;
-    for (const judgment of event.judgments) {
-      const noteMs = judgment.seconds * 1000 - (judgment.deltaMs ?? 0);
-      const move = resolveBeatorajaJudgeStateMove(graph, judgment.judge, noteMs);
-      if (move === undefined) continue;
-      const bucket = graph.buckets[move.bucket]!;
-      bucket[0] = bucket[0]! - 1;
-      bucket[move.slot] = bucket[move.slot]! + 1;
-    }
+    const move = resolveBeatorajaJudgeStateMove(graph, judge, noteMs);
+    if (move === undefined) return;
+    const bucket = graph.buckets[move.bucket]!;
+    bucket[0] = bucket[0]! - 1;
+    bucket[move.slot] = bucket[move.slot]! + 1;
   }
 
   /**
@@ -930,15 +938,9 @@ export class BeatorajaPlayBridge {
       this.pending.push({ atMs: this.nowMs + LN_TAIL_BOMB_HOLD_MS, channel, action: 'hold-end' });
     }
     if (channel !== undefined && effect.laneJudge !== undefined) this.setLaneJudgeValue(channel, effect.laneJudge);
-    if (this.judgeState !== undefined) {
+    if (event.emptyPoor !== true) {
       // The note's chart time: the engine frame's time less the judgment's offset (beatoraja reads each note's state).
-      const noteMs = (this.engine?.currentSeconds ?? 0) * 1000 - (event.deltaMs ?? 0);
-      const move = resolveBeatorajaJudgeStateMove(this.judgeState, event.judge, noteMs);
-      if (move !== undefined) {
-        const bucket = this.judgeState.buckets[move.bucket]!;
-        bucket[0] = bucket[0]! - 1;
-        bucket[move.slot] = bucket[move.slot]! + 1;
-      }
+      this.moveJudgedNote(event.judge, (this.engine?.currentSeconds ?? 0) * 1000 - (event.deltaMs ?? 0));
     }
   }
 

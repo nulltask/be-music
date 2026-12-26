@@ -391,13 +391,19 @@ export type PlayViewEvent =
    * The play sought to chart second `seconds`, its gauge `gauge` percent there: what the view started for the judgments
    * and the lanes before (skin timers, bombs, plates) is void; the frame's state is the one at `seconds`, `judgments` are
    * the judgments before it, both players' in a two-player play (each at its chart second, with its timing when it has
-   * one), and the long notes held across it come again as `lane-hold` / `long-note-start` events.
+   * one, and `poor` on a POOR that takes no note), and the long notes held across it come again as `lane-hold` /
+   * `long-note-start` events.
    */
   | {
       readonly kind: 'seek';
       readonly seconds: number;
       readonly gauge: number;
-      readonly judgments: readonly { readonly judge: string; readonly seconds: number; readonly deltaMs?: number }[];
+      readonly judgments: readonly {
+        readonly judge: string;
+        readonly seconds: number;
+        readonly deltaMs?: number;
+        readonly poor?: 'empty' | 'remaining';
+      }[];
       readonly atMs: number;
     };
 
