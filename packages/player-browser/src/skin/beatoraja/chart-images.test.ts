@@ -83,6 +83,20 @@ describe('loadBeatorajaChartImages', () => {
     expect(decoded).toEqual(['stage.png', 'song/broken.png']);
   });
 
+  it('leaves out an image that is listed but cannot be read, as on a Bemuse server without it', async () => {
+    const files = source({ 'song/stage.png': 1 });
+    const unreadable = Object.assign(new File([], 'back.png'), {
+      arrayBuffer: () => Promise.reject(new Error('HTTP 404')),
+    });
+    const images = await loadBeatorajaChartImages(
+      chart('song/chart.bms', { stageFile: 'stage.png', backBMP: 'back.png', banner: 'banner.png' }),
+      { ...files, files: new Map([...files.files, ['song/back.png', unreadable], ['song/banner.png', unreadable]]) },
+    );
+    expect(labelOf(images.stageFile)).toBe('song/stage.png');
+    expect(images).not.toHaveProperty('backBMP');
+    expect(images).not.toHaveProperty('banner');
+  });
+
   it('decodes the load-screen images only when asked', async () => {
     const json = chart('song/chart.bmc', { stageFile: 'stage.png' });
     Object.assign(json.chart.bms, { loadingFile: 'loading.gif', readyFile: 'ready.png' });
