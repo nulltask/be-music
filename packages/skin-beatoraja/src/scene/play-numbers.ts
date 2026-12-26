@@ -203,11 +203,12 @@ function storedLift(input: BeatorajaPlayNumberInput): number {
 }
 
 /**
- * `(int) (value * 1000)` on beatoraja's `float`s (`IntegerPropertyFactory` 14 / 314), so a cover moved up ten 0.01
- * steps (0.09999999999999999 as a double) reads 100, not 99.
+ * `(int) (value * scale)` on beatoraja's `float`s (`IntegerPropertyFactory` 10 / 14 / 310 / 311 / 314), so a cover moved
+ * up ten 0.01 steps (0.09999999999999999 as a double) reads 100 per mille, not 99, and a hi-speed of 1.05 (1.04999995 as
+ * a `float`) reads 104, not 105.
  */
-function beatorajaPerMille(value: number): number {
-  return Math.trunc(Math.fround(Math.fround(value) * 1000));
+function castScaledFloat(value: number, scale: number): number {
+  return Math.trunc(Math.fround(Math.fround(value) * scale));
 }
 
 function mainBPM(chart: BeatorajaPlayChartFacts): number {
@@ -230,7 +231,7 @@ function playLevelNumber(level: number | string | undefined): number {
  *
  * - the score rate (102 / 103) over the notes judged so far, 100 % before the first (beatoraja's `nowrate`; 115 / 116
  *   are over every note);
- * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated as beatoraja's `(int)` casts),
+ * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated from beatoraja's `float`),
  *   the lane cover (of the lane above the LIFT) and the LIFT in per mille (14, 314), both kept while they are off;
  * - the white and green numbers: 312 / 313 at the BPM, `#SCROLL` and `#SPEED` in effect, less the lane cover while it is
  *   on, and 1312-1327 at the current, main, lowest and highest BPM, less the lane cover (kept while it is off) and
@@ -253,15 +254,15 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
       return id === BEATORAJA_NUM.SCORE_RATE ? rate.whole : rate.afterDot;
     }
     case BEATORAJA_NUM.HISPEED:
-      return Math.trunc(hiSpeed);
+      return castScaledFloat(hiSpeed, 1);
     case BEATORAJA_NUM.HISPEED_LR2:
-      return Math.trunc(hiSpeed * 100);
+      return castScaledFloat(hiSpeed, 100);
     case BEATORAJA_NUM.HISPEED_AFTERDOT:
-      return Math.trunc(hiSpeed * 100) % 100;
+      return castScaledFloat(hiSpeed, 100) % 100;
     case BEATORAJA_NUM.LANECOVER1:
-      return beatorajaPerMille(storedLaneCover(input));
+      return castScaledFloat(storedLaneCover(input), 1000);
     case BEATORAJA_NUM.LIFT1:
-      return beatorajaPerMille(storedLift(input));
+      return castScaledFloat(storedLift(input), 1000);
     case BEATORAJA_NUM.JUDGETIMING:
       return typeof input.judgeTimingMs === 'number' && Number.isFinite(input.judgeTimingMs)
         ? Math.trunc(input.judgeTimingMs)
