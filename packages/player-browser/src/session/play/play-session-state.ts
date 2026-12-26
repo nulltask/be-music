@@ -100,6 +100,8 @@ export class PlaySessionState extends PlayPresentation {
    * lines and tempo differ from {@link resolvedPlayChart}, the play follows this.
    */
   activePlayChart: ResolvedChart | undefined;
+  /** In a two-player play, the events of {@link conditionalChart} the 2P player's branches leave in play. */
+  secondPlayerEvents: readonly BeMusicEvent[] | undefined = undefined;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at, taken as the chart starts (`ChartConstantLatch`). */
   readonly chartConstant = new ChartConstantLatch();
   /** The `#RANDOM` / `#SWITCH` draws {@link resolvedChart} was resolved with; handed to the engine with it. */

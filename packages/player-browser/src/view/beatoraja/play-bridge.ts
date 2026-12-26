@@ -25,7 +25,7 @@ import {
 } from '@be-music/skin-beatoraja/scene';
 import type { PlayerHCNLaneState } from '@be-music/player-engine/signals';
 import type { PlayFrame } from '../types.ts';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   BEATORAJA_OP,
   JUDGE_LANE_REF_RANGE,
@@ -436,13 +436,26 @@ export class BeatorajaPlayBridge {
   /**
    * Reads the tempo, the scroll rate and the end of the notes from the path a `#CONDITIONAL` play takes: `path` is the
    * chart with the branches picked so far, `scroll` its scroll. What stands for the chart as a whole, such as the main
-   * BPM and the graphs, stays that of its `#DEFAULT` branches.
+   * BPM and the graphs, stays that of its `#DEFAULT` branches. In a two-player play `path` is the 1P player's, and the
+   * 2P player's notes end by `secondPlayerEvents`, those of their own branches.
    */
-  public followPath(path: BeMusicJSON, scroll: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'rateAtSeconds'>): void {
+  public followPath(
+    path: BeMusicJSON,
+    scroll: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'rateAtSeconds'>,
+    secondPlayerEvents?: readonly BeMusicEvent[],
+  ): void {
     const { mainBPM = 0 } = this.play.chart;
     const { bpmSegments } = computeBeatorajaChartNoteDistribution(path);
     this.rateAtSeconds = scroll.rateAtSeconds;
-    this.lastNoteBeats = computeBeatorajaLastNoteBeats(path, scroll.eventToBeat);
+    const { 1: first, 2: second } = computeBeatorajaLastNoteBeats(path, scroll.eventToBeat);
+    const last2P =
+      secondPlayerEvents === undefined
+        ? second
+        : computeBeatorajaLastNoteBeats({ ...path, events: [...secondPlayerEvents] }, scroll.eventToBeat)[2];
+    this.lastNoteBeats = {
+      ...(first !== undefined ? { 1: first } : {}),
+      ...(last2P !== undefined ? { 2: last2P } : {}),
+    };
     this.play.chart = beatorajaPlayChartFacts(this.chart, { mainBPM, bpmSegments }, this.steadyBPM, this.rateAtSeconds);
   }
 

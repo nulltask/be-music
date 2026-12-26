@@ -437,6 +437,36 @@ test('a branch that lengthens a measure lengthens the lookback for the long note
   expect(play.maxLongNoteBeatSpan).toBe(16);
 });
 
+test("keeps the chart's events with the 2P player's branches beside the 1P player's path", () => {
+  const chart = parseChart(
+    '#BPM 120\n#WAV01 a.wav\n#00111:01\n#CONDITIONAL 2\n#WHEN MISS>0\n#00221:01\n#DEFAULT\n#00321:01\n#ENDCONDITIONAL',
+    'bms',
+  );
+  const entry: LibraryChart = {
+    id: 'sides',
+    sourceId: 'sides',
+    sourceLabel: 'sides',
+    sourceKind: 'directory',
+    chartPath: 'sides.bms',
+    directoryLabel: '',
+    fileLabel: 'sides.bms',
+    title: 'sides',
+    totalNotes: 2,
+    chart,
+  };
+  const play = new PlaySession({ judgeRuleset: 'lr2' });
+  play.chart = entry;
+  prepareChart(play, entry);
+  expect(play.secondPlayerEvents).toBeUndefined();
+  const path = resolveChart(play.resolvedChart!);
+  play.preparedChart!.onConditionalTimeline!(path, [1], [0]);
+  expect(play.activePlayChart).toBe(path);
+  expect(play.secondPlayerEvents!.map((event) => event.measure)).toEqual([1, 2]);
+  // A one-player play reports one path.
+  play.preparedChart!.onConditionalTimeline!(path, [1]);
+  expect(play.secondPlayerEvents).toBeUndefined();
+});
+
 test('the play is as long as the #CONDITIONAL branches in play, their background sounds on their own clock', () => {
   const chart = parseChart(
     [

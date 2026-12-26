@@ -192,6 +192,8 @@ export interface PlayChartContext {
   resolvedPlayChart: ResolvedChart | undefined;
   /** The chart on the path its `#CONDITIONAL` blocks have picked so far. */
   activePlayChart: ResolvedChart | undefined;
+  /** In a two-player play, the events of {@link conditionalChart} the 2P player's branches leave in play. */
+  secondPlayerEvents?: readonly BeMusicEvent[] | undefined;
   randomDraws: RandomDraws | undefined;
   /** The chart with every KaleidBeat `#CONDITIONAL` branch, when it has blocks the play takes (`resolvePlayChart`). */
   conditionalChart?: BeMusicJSON | undefined;
@@ -395,6 +397,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   const resolvedPlay = prepared.resolvedChart;
   ctx.resolvedPlayChart = resolvedPlay;
   ctx.activePlayChart = undefined;
+  ctx.secondPlayerEvents = undefined;
   adoptChartLayout(ctx, prepared);
   adoptChartTimelines(ctx, resolved, resolvedPlay, resolveConditionalBranches(conditionalChart?.bms.conditionalBlocks));
   adoptPlayLength(ctx);
@@ -426,8 +429,13 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       conditionalChart.events.some((event) => ['04', '06', '07', '0A'].includes(event.channel))
     )
       ctx.hasBGA = true;
-    prepared.onConditionalTimeline = (active, branches) => {
+    prepared.onConditionalTimeline = (active, branches, secondPlayerBranches) => {
       ctx.activePlayChart = active;
+      ctx.secondPlayerEvents =
+        secondPlayerBranches &&
+        conditionalChart.events.filter(
+          ({ conditional: tag }) => tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
+        );
       ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, active.timing);
       adoptPlayLength(ctx);
       ctx.timingResolver = active.timing;

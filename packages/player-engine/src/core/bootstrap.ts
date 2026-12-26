@@ -196,9 +196,14 @@ export interface PreparedPlaybackChartData {
   resolvedChart: ResolvedChart;
   /**
    * Refresh host timelines after a branch switch or seek. `branches` holds the branch in play of each `#CONDITIONAL`
-   * block, as `resolveConditionalBranches` gives it.
+   * block, as `resolveConditionalBranches` gives it. In a two-player play it is the 1P player's, whose branches `active`
+   * is made of, and `secondPlayerBranches` holds the 2P player's, who plays the notes of their own.
    */
-  onConditionalTimeline?: (active: ResolvedChart, branches: readonly (number | undefined)[]) => void;
+  onConditionalTimeline?: (
+    active: ResolvedChart,
+    branches: readonly (number | undefined)[],
+    secondPlayerBranches?: readonly (number | undefined)[],
+  ) => void;
   conditionalTimeline?: BeMusicJSON;
   conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
 }

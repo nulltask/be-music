@@ -42,7 +42,7 @@ import {
   type BeatorajaSkinCustomOffset,
 } from '@be-music/skin-beatoraja';
 import { withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   createBeatAtSecondsResolverFromTimingResolver,
   resolveChartPlayfieldVisual,
@@ -151,6 +151,8 @@ function resolveSkinConfigOps(
 /** What the beatoraja play view reads of the running play: the play session's members of these names. */
 export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPreparedScroll {
   readonly conditionalChart?: BeMusicJSON;
+  /** In a two-player play, the chart's events with the 2P player's branches, once the engine reports a path. */
+  readonly secondPlayerEvents?: readonly BeMusicEvent[] | undefined;
   /** The scratch lanes AUTO SCRATCH plays; empty when it is off. */
   readonly autoScratchChannels: ReadonlySet<string>;
   readonly chart: LibraryChart | undefined;
@@ -405,7 +407,7 @@ export class BeatorajaPlayView implements PlayView {
         const path = this.options.dpFlip === true ? flipDPChart(active.source) : active.source;
         const pathPlay = { resolvedPlayChart: active, preparedChart: play.preparedChart };
         const pathScroll = resolveBeatorajaPlayScroll(path, pathPlay, scrollOptions);
-        bridge.followPath(path, pathScroll);
+        bridge.followPath(path, pathScroll, play.secondPlayerEvents);
         return pathScroll;
       });
       this.prepared = { ...this.prepared, layout: { ...layout, activeLayout } };
