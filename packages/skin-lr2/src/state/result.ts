@@ -1,53 +1,75 @@
-import { resolveClearLamp, resolve____RankIndexFromScore } from '@be-music/player-engine/ruleset';
+import { resolveClearLamp, type ClearLamp, type GaugeType } from '@be-music/player-engine/ruleset';
+import { isAutoPlayResult, type PlayOptions, type PlayResult } from '@be-music/player-scene-model';
+import { LR2_BARGRAPH, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
+import { lr2UnansweredNumber, type LR2BestRecord } from './chart-facts.ts';
+import { resolveLR2KeyModeOp } from './chart.ts';
+import { resolveLR2OptionSlider } from './options.ts';
+import { resolveLR2GaugeRangeOp } from './play.ts';
 import {
-  isAutoPlayResult,
-  resolveLibraryChartDifficultyValue,
-  type CourseView,
-  type PlayResult,
-} from '@be-music/player-scene-model';
-import { LR2_NUM, LR2_OP, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
-import { resolveLR2ChartText, resolveLR2DifficultyOp, resolveLR2KeyModeOp } from './chart.ts';
-import { resolveLR2CourseNumber, resolveLR2CourseOps, resolveLR2CourseText } from './course.ts';
-import { resolveLR2LampOp } from './records.ts';
-import { resolveLR2RateNumber } from './score.ts';
-import type { LR2SceneState } from './scene-state.ts';
+  lr2EmptyStats,
+  lr2FastSlowOf,
+  lr2PlayerStats,
+  lr2RankIndex,
+  lr2TargetStats,
+  resolveLR2FastSlowBargraph,
+  resolveLR2FastSlowNumber,
+  resolveLR2PaceBargraph,
+  resolveLR2PaceNumber,
+  resolveLR2PlayerBargraph,
+  resolveLR2PlayerNumber,
+  resolveLR2ScoreOps,
+  type LR2FastSlow,
+  type LR2Paces,
+  type LR2PlayerStats,
+} from './score.ts';
+import { isLR2HostNumber, lr2ClockNumber, type LR2Clock, type LR2SceneState } from './scene-state.ts';
+import {
+  resolveLR2SongSceneBargraph,
+  resolveLR2SongSceneButton,
+  resolveLR2SongSceneNumber,
+  resolveLR2SongSceneOps,
+  resolveLR2SongSceneText,
+  type LR2SongSceneInput,
+} from './song-scene.ts';
+import { lr2RecordAfter, resolveLR2UpdateNumber, resolveLR2UpdateOps } from './updates.ts';
 
-/** What the LR2 result screen shows: a play's result, the course it belongs to, and the skins' facts. */
-export interface LR2ResultInput {
+/**
+ * What the LR2 result screen shows: a play's result, the course it belongs to, what the player has on the chart and the
+ * skins' facts. `record` is the best record the play met, from before it: the numbers before the play (170-184) and the
+ * updates (320-335) read it, and the best record's own (70-89, ops 100-117) what the play made of it.
+ */
+export interface LR2ResultInput extends LR2SongSceneInput {
   /** The result of the play (a single play, a course stage, a course run or a NONSTOP run). */
   readonly result: PlayResult;
-  /** The course the result belongs to: a stage of a running course (with its `stageIndex`) or a whole course run. */
-  readonly course?: CourseView;
-  /** Whether the play skin declared `#FLIPRESULT` (op 351; 350 otherwise). */
+  /**
+   * Whether the result is flipped to the 2P side: `#FLIPRESULT` in the play skin, which `#DISABLEFLIP` in the result
+   * skin takes back (op 351; 350 otherwise). LR2 then swaps the players, so the play reads as the second one (numbers
+   * 120-136) and the target or the 2P player as the first.
+   */
   readonly flipResult?: boolean;
-  /** The result skin's `#CUSTOMOPTION` choices: their ops (900-999). */
-  readonly customOps?: Iterable<number>;
+  /**
+   * The target the play paced against: its EX score over the chart and its name (text 1). It is numbers 151, 153 and
+   * 157, bar graphs 14 / 15 and, outside a two-player BATTLE, the second player (numbers 108 and 120-136).
+   */
+  readonly target?: { readonly exScore: number; readonly name?: string };
+  /**
+   * Whether the skin shows the internet ranking's lamp counts ({@link showsLR2RankingCounts}): numbers 212-218 are then
+   * the ranking's, as in LR2, and not OpenLR2's FAST and SLOW hits, combo breaks and notes judged.
+   */
+  readonly rankingCounts?: boolean;
+  /** The time of day (numbers 21-26). */
+  readonly clock?: LR2Clock;
+  /** The frame rate (number 20). */
+  readonly fps?: number;
 }
 
-/** The LR2 result screen's state: a {@link LR2SceneState} and the fill of each bar graph. */
+/** The LR2 result screen's state: a {@link LR2SceneState}, the fill of each bar graph and the cell of each button. */
 export interface LR2ResultState extends LR2SceneState {
   /** How full a `#SRC_BARGRAPH` of this `type` is, 0..1; `undefined` leaves it undrawn. */
   bargraph(type: number): number | undefined;
+  /** The cell a `#SRC_BUTTON` of this `type` draws; `undefined` for a button that shows no option the input has. */
+  button(type: number): number | undefined;
 }
-
-/**
- * Ops the result screen always lights: no GHOST, score graph, live BGA, difficulty filter, internet ranking, auto scratch
- * or score saving; the normal gauges.
- */
-const RESULT_BASE_OPS: readonly number[] = [
-  LR2_OP.GHOST_OFF,
-  LR2_OP.SCORE_GRAPH_OFF,
-  LR2_OP.BGA_OFF,
-  LR2_OP.GAUGE_1P_NORMAL,
-  LR2_OP.GAUGE_2P_NORMAL,
-  LR2_OP.DIFFICULTY_FILTER_OFF,
-  LR2_OP.OFFLINE,
-  LR2_OP.AUTO_SCRATCH_1P_OFF,
-  LR2_OP.AUTO_SCRATCH_2P_OFF,
-  LR2_OP.SCORE_SAVE_OFF,
-  LR2_OP.CLEAR_SAVE_OFF,
-  LR2_OP.LOADED,
-];
 
 /**
  * The key-config op (400-402) for a key-mode op: 7 / 14 KEYS share 400, 9 KEYS is 401, 5 / 10 KEYS share 402. The
@@ -60,159 +82,190 @@ function keyConfigOp(keyModeOp: number): number {
 }
 
 /**
- * The play's rank, 0 AAA … 7 F, by its EX score; AAA for a chart without notes, so the rank panel still draws
- * something.
+ * Whether a skin's numbers show how many players of the internet ranking hold each lamp: LR2's counts (210-218, even)
+ * with their shares of the ranking (211-219, odd). OpenLR2 reads 212, 214, 216 and 218 as the play's own instead, which
+ * a skin draws without the shares.
  */
-function rankIndex(result: PlayResult): number {
-  return resolve____RankIndexFromScore(result.score) ?? 0;
+export function showsLR2RankingCounts(skin: {
+  readonly numbers: readonly { readonly source: { readonly num: number } }[];
+}): boolean {
+  return skin.numbers.some(
+    ({ source: { num } }) =>
+      num >= LR2_NUM.IR_FAILED_COUNT &&
+      num <= LR2_NUM.IR_FULL_COMBO_COUNT + 1 &&
+      (num - LR2_NUM.IR_FAILED_COUNT) % 2 === 1,
+  );
 }
 
-function resultOps(input: LR2ResultInput): number[] {
-  const { result } = input;
-  const ops = [...RESULT_BASE_OPS];
-  for (const op of input.customOps ?? []) ops.push(op);
-  ops.push(result.cleared ? LR2_OP.RESULT_CLEAR : LR2_OP.RESULT_FAIL);
-  // LR2 keeps its replay status through the results of a replay (a course replay's too, OpenLR2 L4740-L4741).
-  ops.push(result.fromReplay === true ? LR2_OP.REPLAY_PLAYING : LR2_OP.REPLAY_OFF);
-  // AUTOPLAY is the play's mode, kept through its results as the replay status is.
-  ops.push(isAutoPlayResult(result) ? LR2_OP.AUTOPLAY_ON : LR2_OP.AUTOPLAY_OFF);
-  // The result is always on a chart.
-  ops.push(LR2_OP.SONG_BAR, LR2_OP.PLAYABLE_BAR);
-  // The key mode in both ranges, as skins gate on either.
-  const keyModeOp = resolveLR2KeyModeOp(result.chart);
-  ops.push(keyModeOp, keyConfigOp(keyModeOp));
-  // A chart without a difficulty reads NORMAL here: the stock skin ships per-difficulty panels for 152-155 only.
-  const difficultyOp = resolveLR2DifficultyOp(resolveLibraryChartDifficultyValue(result.chart));
-  ops.push(difficultyOp === LR2_OP.DIFFICULTY_UNDEFINED ? LR2_OP.DIFFICULTY_NORMAL : difficultyOp);
-  // The play's lamp, else the one clear-lamp rule over its result.
-  const lamp =
+/** A result as LR2 keeps the player's status after a play. */
+function resultStats(result: PlayResult): LR2PlayerStats {
+  return lr2PlayerStats(result.score, {
+    // Where the result's POOR leaves the empty POORs out, it is the POOR judgments alone already.
+    judgedPoor: result.judgedPoor ?? result.score.poor,
+    // No running combo on the result: the stock skin's max-combo panel falls back to number 104.
+    combo: result.maxCombo,
+    maxCombo: result.maxCombo,
+    gauge: result.gauge,
+  });
+}
+
+/** The play's lamp, else the one clear-lamp rule over its result. */
+function resultLamp(result: PlayResult): ClearLamp {
+  return (
     result.lamp ??
     resolveClearLamp({
       cleared: result.cleared,
       score: result.score,
       ...(result.gaugeType !== undefined ? { gauge: result.gaugeType } : {}),
       ...(result.judgeRuleset !== undefined ? { ruleset: result.judgeRuleset } : {}),
-    });
-  ops.push(resolveLR2LampOp(lamp));
-  // The rank now and after the update (300-308 / 340-347); without score history there was no rank before (328) and
-  // every play updates the best score, max combo, BP and rank (330-335).
-  const rank = rankIndex(result);
-  ops.push(LR2_OP.RESULT_RANK_AAA + rank, LR2_OP.UPDATED_RANK_AAA + rank, LR2_OP.PREVIOUS_RANK_0);
-  ops.push(LR2_OP.SCORE_UPDATED, LR2_OP.MAX_COMBO_UPDATED, LR2_OP.MIN_BP_UPDATED, LR2_OP.RANK_UPDATED);
-  ops.push(input.flipResult === true ? LR2_OP.RESULT_FLIP_ON : LR2_OP.RESULT_FLIP_OFF);
-  if (input.course !== undefined) ops.push(...resolveLR2CourseOps(input.course));
+    })
+  );
+}
+
+/** The result as LR2 keeps it: the play, both players' slots, the paces and the record before and after. */
+interface ResultScene {
+  /** The input with the best record the play leaves, which every best-record id reads. */
+  readonly input: LR2ResultInput;
+  /** The player's own play, whichever slot it is in. */
+  readonly own: LR2PlayerStats;
+  /** The first and second players as they are drawn: swapped on a flipped result. */
+  readonly player: LR2PlayerStats;
+  readonly second: LR2PlayerStats;
+  /** The result in the second slot, for the 2P player's graphs; none when the target or nothing fills it. */
+  readonly secondResult?: PlayResult;
+  readonly firstResult?: PlayResult;
+  readonly paces: LR2Paces;
+  readonly before?: LR2BestRecord;
+}
+
+function resultScene(source: LR2ResultInput): ResultScene {
+  const { result, target, record: before } = source;
+  const own = resultStats(result);
+  const rival = result.secondPlayer;
+  const other =
+    rival !== undefined
+      ? resultStats(rival)
+      : target !== undefined
+        ? lr2TargetStats(target.exScore, own.rateNotes, own.total)
+        : lr2EmptyStats(own.total);
+  // An AUTO play saves nothing. A replay's play is one of the record's already, so it stands for a record not passed.
+  const saved = !isAutoPlayResult(result) && (result.fromReplay !== true || before === undefined);
+  const play = { lamp: resultLamp(result), exScore: own.exScore, maxCombo: own.maxCombo };
+  const record = saved ? lr2RecordAfter(before, play, own) : before;
+  const flipped = source.flipResult === true;
+  const first = flipped ? rival : result;
+  const last = flipped ? result : rival;
+  const { record: _before, ...rest } = source;
+  return {
+    input: { ...rest, ...(record !== undefined ? { record } : {}) },
+    own,
+    player: flipped ? other : own,
+    second: flipped ? own : other,
+    ...(first !== undefined ? { firstResult: first } : {}),
+    ...(last !== undefined ? { secondResult: last } : {}),
+    paces: {
+      ...(before?.exScore !== undefined ? { best: { exScore: before.exScore, finalEXScore: before.exScore } } : {}),
+      ...(target !== undefined ? { target: { exScore: target.exScore, finalEXScore: target.exScore } } : {}),
+    },
+    ...(before !== undefined ? { before } : {}),
+  };
+}
+
+/** The options the result was played with: those passed, with what the result itself says of the gauges and players. */
+function resultOptions(input: LR2ResultInput): Partial<PlayOptions> {
+  const { result } = input;
+  const gauge1P = result.gaugeType as GaugeType | undefined;
+  const gauge2P = result.secondPlayer?.gaugeType as GaugeType | undefined;
+  return {
+    ...(result.secondPlayer !== undefined ? { battleMode: 'TWO-PLAYER' as const } : {}),
+    ...input.options,
+    ...(gauge1P !== undefined ? { gauge1P, gauge2P: gauge2P ?? gauge1P } : {}),
+  };
+}
+
+function resultOps(scene: ResultScene): Set<number> {
+  const { input, own, player, second } = scene;
+  const { result } = input;
+  const ops = resolveLR2SongSceneOps(
+    result.chart,
+    { ...input, options: resultOptions(input) },
+    // AUTOPLAY is the play's mode, kept through its results as the replay status is (a course replay's too).
+    { autoPlay: isAutoPlayResult(result), replay: result.fromReplay === true },
+  );
+  // LR2 reads LOADED off the play's READY timer, which runs on the play screen only.
+  ops.add(LR2_OP.LOADING);
+  ops.add(result.cleared ? LR2_OP.RESULT_CLEAR : LR2_OP.RESULT_FAIL);
+  // The key mode in both ranges, as skins gate on either.
+  ops.add(keyConfigOp(resolveLR2KeyModeOp(result.chart)));
+  ops.add(input.flipResult === true ? LR2_OP.RESULT_FLIP_ON : LR2_OP.RESULT_FLIP_OFF);
+  for (const op of resolveLR2ScoreOps(player, second, own)) ops.add(op);
+  for (const op of resolveLR2UpdateOps(own, scene.before)) ops.add(op);
+  // The rank over the notes judged and the gauge range stay as the play left them; a target judges no note.
+  for (const [slot, stats, rank, gauge] of [
+    [scene.firstResult, player, LR2_OP.RANK_1P_AAA, '1P'],
+    [scene.secondResult, second, LR2_OP.RANK_2P_AAA, '2P'],
+  ] as const) {
+    if (slot === undefined) continue;
+    const index = lr2RankIndex(stats.exScore, stats.rateNotes);
+    if (index !== undefined) ops.add(rank + index);
+    ops.add(resolveLR2GaugeRangeOp(slot.gauge, gauge));
+  }
   return ops;
 }
 
-/**
- * A result's numbers. Without score history the best record's numbers (70-89) read this play's, and before / after
- * (170-184) read nothing before it: 0, or every note BAD for the fewest BAD + POOR, so the difference shows an
- * improvement.
- */
-function resultNumber(num: number, result: PlayResult): number | undefined {
-  const { score } = result;
-  const rateNumber = resolveLR2RateNumber(num, score);
-  if (rateNumber !== undefined) return rateNumber;
-  const totalNotes = score.total;
-  const exMax = totalNotes * 2;
-  const minBp = score.bad + score.poor;
-  // The best record's rates as LR2 draws them: whole percents, truncated (OpenLR2 `SetObjectValue_Num` 73, 85-89).
-  const percentOfNotes = (count: number): number => (totalNotes > 0 ? Math.floor((count * 100) / totalNotes) : 0);
+function resultFastSlow(result: PlayResult | undefined): LR2FastSlow | undefined {
+  if (result?.earlyLate !== undefined) return lr2FastSlowOf(result.earlyLate);
+  if (result?.fast === undefined && result?.slow === undefined) return undefined;
+  return { fast: result.fast ?? 0, slow: result.slow ?? 0 };
+}
+
+function resultNumber(num: number, scene: ResultScene): number | undefined {
+  const { input, own, player, second } = scene;
+  const { result } = input;
+  const remaining = Math.max(0, (result.chartSeconds ?? result.playSeconds) - result.playSeconds);
   switch (num) {
-    case LR2_NUM.BEST_SCORE:
-    case LR2_NUM.SCORE:
-      return score.score;
-    case LR2_NUM.BEST_EXSCORE:
-    case LR2_NUM.EXSCORE:
-    case LR2_NUM.RESULT_EXSCORE:
-    case LR2_NUM.RESULT_EXSCORE_DIFF:
-      return score.exScore;
-    case LR2_NUM.EXSCORE_MAX:
-      return exMax;
-    case LR2_NUM.BEST_RATE:
-      return exMax > 0 ? Math.floor((score.exScore * 100) / exMax) : 0;
-    case LR2_NUM.TOTAL_NOTES:
-    case LR2_NUM.NOTES:
-      return totalNotes;
-    case LR2_NUM.BEST_MAX_COMBO:
-    case LR2_NUM.MAX_COMBO:
-    case LR2_NUM.RESULT_MAX_COMBO:
-    case LR2_NUM.RESULT_MAX_COMBO_DIFF:
-      return result.maxCombo;
-    case LR2_NUM.COMBO:
-      // No running combo on the result: the stock skin's max-combo panel falls back to number 104.
-      return result.maxCombo;
-    case LR2_NUM.BEST_MIN_BP:
-    case LR2_NUM.RESULT_MIN_BP:
-      return minBp;
-    case LR2_NUM.PLAY_COUNT:
-    case LR2_NUM.CLEAR_COUNT:
-    case LR2_NUM.FAIL_COUNT:
-    case LR2_NUM.RESULT_EXSCORE_BEFORE:
-    case LR2_NUM.RESULT_MAX_COMBO_BEFORE:
-    case LR2_NUM.RESULT_RATE_BEFORE:
-    case LR2_NUM.RESULT_RATE_BEFORE_AFTERDOT:
-      return 0;
-    case LR2_NUM.BEST_PERFECT:
-    case LR2_NUM.PERFECT:
-      return score.perfect;
-    case LR2_NUM.BEST_GREAT:
-    case LR2_NUM.GREAT:
-      return score.great;
-    case LR2_NUM.BEST_GOOD:
-    case LR2_NUM.GOOD:
-      return score.good;
-    case LR2_NUM.BEST_BAD:
-    case LR2_NUM.BAD:
-      return score.bad;
-    case LR2_NUM.BEST_POOR:
-    case LR2_NUM.POOR:
-      return score.poor;
-    case LR2_NUM.BEST_PERFECT_RATE:
-      return percentOfNotes(score.perfect);
-    case LR2_NUM.BEST_GREAT_RATE:
-      return percentOfNotes(score.great);
-    case LR2_NUM.BEST_GOOD_RATE:
-      return percentOfNotes(score.good);
-    case LR2_NUM.BEST_BAD_RATE:
-      return percentOfNotes(score.bad);
-    case LR2_NUM.BEST_POOR_RATE:
-      return percentOfNotes(score.poor);
-    case LR2_NUM.MAX_BPM:
-    case LR2_NUM.MIN_BPM:
-      return result.chart.bpm ?? result.chart.chart.metadata.bpm;
-    case LR2_NUM.GAUGE:
-      return Math.round(result.gauge);
+    case LR2_NUM.FPS:
+      return input.fps !== undefined ? Math.round(input.fps) : undefined;
+    case LR2_NUM.BPM:
+      // LR2 leaves the BPM the play ended at, which a result does not say.
+      return undefined;
     case LR2_NUM.PLAY_MINUTE:
       return Math.floor(result.playSeconds / 60);
     case LR2_NUM.PLAY_SECOND:
       return Math.floor(result.playSeconds % 60);
+    case LR2_NUM.REMAINING_MINUTE:
+      return Math.floor(remaining / 60);
+    case LR2_NUM.REMAINING_SECOND:
+      return Math.floor(remaining % 60);
     case LR2_NUM.LOADING_PROGRESS:
       return 100;
-    case LR2_NUM.RESULT_MIN_BP_BEFORE:
-      return totalNotes;
-    case LR2_NUM.RESULT_MIN_BP_DIFF:
-      return Math.max(0, totalNotes - minBp);
-    default:
-      return undefined;
   }
+  if (isLR2HostNumber(num)) return lr2ClockNumber(num, input.clock);
+  const judgedPoor = scene.firstResult?.judgedPoor ?? scene.firstResult?.score.poor ?? 0;
+  return (
+    resolveLR2PlayerNumber(num, player, second, resolveLR2KeyModeOp(result.chart)) ??
+    resolveLR2PaceNumber(num, player, scene.paces) ??
+    resolveLR2UpdateNumber(num, own, scene.before) ??
+    (input.rankingCounts === true
+      ? undefined
+      : resolveLR2FastSlowNumber(num, resultFastSlow(scene.firstResult), player.bad + judgedPoor, player.rateNotes)) ??
+    resolveLR2SongSceneNumber(
+      num,
+      result.chart,
+      input.gaugeTotal === undefined && result.gaugeTotal !== undefined
+        ? { ...input, gaugeTotal: result.gaugeTotal }
+        : input,
+    ) ??
+    lr2UnansweredNumber(num)
+  );
 }
 
 function resultText(st: number, input: LR2ResultInput): string | undefined {
-  const courseText = input.course !== undefined ? resolveLR2CourseText(st, input.course) : undefined;
-  if (courseText !== undefined) return courseText;
-  switch (st) {
-    case LR2_TEXT.RIVAL:
-      return 'TARGET';
-    case LR2_TEXT.PLAYER:
-      return 'PLAYER';
-    case LR2_TEXT.TITLE_ALT:
-      // LR2 reuses text 20 for the internet ranking's message once a play is saved (OpenLR2 `SaveResult` clears it,
-      // `ProcI_Result` sets it): with no internet ranking there is none.
-      return '';
-    default:
-      return resolveLR2ChartText(st, input.result.chart);
-  }
+  // LR2 reuses text 20 for the internet ranking's message once a play is saved (OpenLR2 `SaveResult` clears it,
+  // `ProcI_Result` sets it): with no internet ranking there is none.
+  if (st === LR2_TEXT.TITLE_ALT) return '';
+  const { chart } = input.result;
+  return resolveLR2SongSceneText(st, chart, input, input.target, resolveLR2KeyModeOp(chart));
 }
 
 function resultProgress(result: PlayResult): number | undefined {
@@ -222,72 +275,42 @@ function resultProgress(result: PlayResult): number | undefined {
 }
 
 /**
- * How full a result `#SRC_BARGRAPH` of `type` is, as LR2 fills it (OpenLR2 `SetObjectValue_Bargraph`, `LR2f.cpp`
- * L6814-L6990): 1 the play's progress, 2 loading (done), 10 the EX score rate, 11 the rate over the notes judged so far,
- * 14 the 2P player's EX score rate in a BATTLE play, 20-25 the 1P judgement counts and max combo over the notes, 26 the
- * money score, 27 the EX score, and 30-37 the same for the 2P player. Types 12 / 13 (the best record) and 14 / 15 (the
- * target) outside BATTLE stay undrawn: the result carries no score history and no target, and a native type never
- * stands in for another statistic. Select-screen types (3-9) and any other are undrawn too.
+ * How full a result `#SRC_BARGRAPH` of `type` is, as LR2 fills it (OpenLR2 `SetObjectValue_Bargraph`): 1 the play's
+ * progress, 2 loading (done), 3 and 5-9 the levels, 10-15 the score graph's (the best record's from before the play),
+ * 20-27 and 30-37 each player's counts, 40-47 the best record's, and OpenLR2's SLOW and FAST shares (48 / 49, 58 / 59).
+ * An empty graph (0) draws nothing, as in LR2; `undefined` for any other type.
  */
-function resultBargraph(type: number, result: PlayResult): number | undefined {
-  const score = result.score;
-  const ratio = (value: number, max: number) => (max > 0 ? Math.max(0, Math.min(1, value / max)) : 0);
-  switch (type) {
-    case 1:
-      return resultProgress(result);
-    case 2:
-      return 1;
-    case 10:
-    case 27:
-      return ratio(score.exScore, score.total * 2);
-    case 11: {
-      const judged = score.perfect + score.great + score.good + score.bad + (result.judgedPoor ?? score.poor);
-      return judged > 0 ? ratio(score.exScore, judged * 2) : undefined;
-    }
-    case 14:
-      return result.secondPlayer ? resultBargraph(10, result.secondPlayer) : undefined;
-    case 20:
-      return ratio(score.perfect, score.total);
-    case 21:
-      return ratio(score.great, score.total);
-    case 22:
-      return ratio(score.good, score.total);
-    case 23:
-      return ratio(score.bad, score.total);
-    case 24:
-      return ratio(score.poor, score.total);
-    case 25:
-      return ratio(result.maxCombo, score.total);
-    case 26:
-      return result.judgeRuleset === 'lr2' ? ratio(score.score, 200000) : undefined;
-    // The best record (12 / 13) and the target (15) need score history the result does not carry.
-    case 12:
-    case 13:
-    case 15:
-      return undefined;
-    default:
-      // The 2P player's counts, max combo, score and EX score (30-37 mirror 20-27).
-      return type >= 30 && type <= 37 && result.secondPlayer
-        ? resultBargraph(type - 10, result.secondPlayer)
-        : undefined;
-  }
+function resultBargraph(type: number, scene: ResultScene): number | undefined {
+  const { input, player, second, firstResult, secondResult } = scene;
+  const { result } = input;
+  if (type === LR2_BARGRAPH.PLAY_PROGRESS) return resultProgress(result);
+  if (type === LR2_BARGRAPH.LOADING_PROGRESS) return 1;
+  return (
+    resolveLR2PaceBargraph(type, player, scene.paces, result.secondPlayer !== undefined ? second : undefined) ??
+    resolveLR2PlayerBargraph(type, player, second) ??
+    resolveLR2FastSlowBargraph(type, resultFastSlow(firstResult), resultFastSlow(secondResult)) ??
+    resolveLR2SongSceneBargraph(type, result.chart, input)
+  );
 }
 
 /**
- * The LR2 result screen's state for a play's result: the result ops (cleared / failed, the chart's key mode in the
- * select and key-config ranges, its difficulty, the lamp, the ranks and updates, the result flip, the course), the
- * numbers (this play's score, counts, rates, combo, gauge and time, and the best-record and before / after numbers
- * read off it), the chart's and the course's texts, and the bar graphs and the play progress slider.
+ * The LR2 result screen's state for a play's result. The ops are the chart's and the player's facts on it, the options,
+ * cleared / failed, the ranks and what the play changed in the record, the result flip and the course. The numbers,
+ * texts, sliders, bar graphs and buttons are everything LR2 answers on the result screen: this play's score against the
+ * second player's or the target's, the record before and after it, and the chart's own.
  */
 export function resolveLR2ResultState(input: LR2ResultInput): LR2ResultState {
-  const { result, course } = input;
+  const scene = resultScene(input);
   return {
-    ops: new Set(resultOps(input)),
-    number: (num) =>
-      (course !== undefined ? resolveLR2CourseNumber(num, course) : undefined) ?? resultNumber(num, result),
+    ops: resultOps(scene),
+    number: (num) => resultNumber(num, scene),
     text: (st) => resultText(st, input),
-    slider: (type) => (type === 6 ? resultProgress(result) : undefined),
-    bargraph: (type) => resultBargraph(type, result),
+    slider: (type) =>
+      type === LR2_SLIDER.PLAY_PROGRESS
+        ? resultProgress(input.result)
+        : resolveLR2OptionSlider(type, input.options ?? {}),
+    bargraph: (type) => resultBargraph(type, scene),
+    button: (type) => resolveLR2SongSceneButton(type, input),
   };
 }
 
@@ -295,37 +318,42 @@ export function resolveLR2ResultState(input: LR2ResultInput): LR2ResultState {
 export interface LR2ResultTimerInput {
   /** The time now, and when the screen was entered. */
   readonly clock: { readonly nowMs: number; readonly enteredAtMs: number };
-  /** When input opens: the skin's `#STARTINPUT` after the entry. The graphs start drawing then. */
+  /** When input opens: the skin's `#STARTINPUT` after the entry. */
   readonly inputOpenAtMs: number;
+  /** When the graphs start drawing: the `start` of the skin's gauge graph after the entry. `inputOpenAtMs` without one. */
+  readonly graphStartAtMs?: number;
   /** When the graphs finished drawing, by themselves or skipped by the player; absent until then. */
   readonly graphShownAtMs?: number;
   /** When the player pressed on to the record update; absent until then. */
   readonly updateShownAtMs?: number;
+  /** The screen's fade-out, once it has started. */
+  readonly leaving?: { readonly atMs: number };
 }
 
 /**
  * The LR2 timers running on a moment of the result screen, each with when it started:
  *
  * - timer 0 (the scene) from the screen's entry;
- * - timers 1 (input) and 150 (the graphs start drawing) once input has opened;
+ * - timer 1 (input) once input has opened, and timer 150 (the graphs start drawing) at the graphs' start;
  * - timer 151 (the graphs drawn: the rank and the score show) once the graphs have drawn or been skipped;
- * - timer 152 (the record update) once the player has pressed on to it.
+ * - timer 152 (the record update) once the player has pressed on to it;
+ * - timer 2 (the fade-out) once the screen leaves.
  */
 export function resolveLR2ResultTimers(input: LR2ResultTimerInput): ReadonlyMap<number, number> {
   const timers = new Map<number, number>([[LR2_TIMER.SCENE_START, input.clock.enteredAtMs]]);
-  if (input.clock.nowMs >= input.inputOpenAtMs) {
-    timers.set(LR2_TIMER.START_INPUT, input.inputOpenAtMs);
-    timers.set(LR2_TIMER.RESULT_GRAPH_START, input.inputOpenAtMs);
-  }
+  if (input.clock.nowMs >= input.inputOpenAtMs) timers.set(LR2_TIMER.START_INPUT, input.inputOpenAtMs);
+  const graphStartAtMs = input.graphStartAtMs ?? input.inputOpenAtMs;
+  if (input.clock.nowMs >= graphStartAtMs) timers.set(LR2_TIMER.RESULT_GRAPH_START, graphStartAtMs);
   if (input.graphShownAtMs !== undefined) timers.set(LR2_TIMER.RESULT_GRAPH_END, input.graphShownAtMs);
   if (input.updateShownAtMs !== undefined) timers.set(LR2_TIMER.RESULT_UPDATE, input.updateShownAtMs);
+  if (input.leaving !== undefined) timers.set(LR2_TIMER.FADE_OUT, input.leaving.atMs);
   return timers;
 }
 
 /**
- * How much of a result graph shows, 0..1, `elapsedMs` after its timer started (`undefined`: not started): nothing before
- * the graph's `start` ms, then a linear sweep to all of it at `end` ms. LR2's stock result skin sweeps from 500 to
- * 2000 ms after timer 150.
+ * How much of a result graph shows, 0..1, `elapsedMs` after the screen's entry (`undefined`: not entered): nothing
+ * before the graph's `start` ms, then a linear sweep to all of it at `end` ms. LR2 counts from timer 0 whatever timer the
+ * graph's destination is on; its stock result skin sweeps from 500 to 2000 ms.
  */
 export function resolveLR2GraphReveal(elapsedMs: number | undefined, start: number, end: number): number {
   if (elapsedMs === undefined || elapsedMs < start) return 0;

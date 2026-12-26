@@ -15,16 +15,26 @@ export const LR2_TIMER = {
   FADE_OUT: 2,
   /** The play failed and the scene closes (`#CLOSE`); the stock skin's STAGE FAILED runs on it. */
   FAILED: 3,
+  /** Typing into a text field ended. */
+  TEXT_INPUT_END: 4,
+  /** Typing into a text field started. */
+  TEXT_INPUT_START: 5,
 
   // ─── Select ─────────────────────────────────────────────────────────────────────────────────────────────────────
-  /** The cursor moved on the bar list. */
+  /** The bar list is moving; it stops as the list comes to rest. */
   SONG_BAR_MOVE: 10,
   /** The selected bar changed; the stock skins slide their bars on it. */
   SONG_BAR_CHANGE: 11,
-  /** The cursor moved up. */
+  /** The cursor moved up (LR2's list of timers marks 12-14 as not implemented). */
   SONG_BAR_UP: 12,
   /** The cursor moved down. */
   SONG_BAR_DOWN: 13,
+  /** The bar list came to rest (marked as not implemented, like 12 and 13). */
+  SONG_BAR_STOP: 14,
+  /** The chart's text (readme) file opened; it runs while the text shows. */
+  READ_TEXT_OPEN: 15,
+  /** The chart's text (readme) file closed. */
+  READ_TEXT_CLOSE: 16,
   /** Making a course started (OpenLR2 L12151). */
   COURSE_MAKING_START: 17,
   /** Making a course ended: saved or cancelled (OpenLR2 L11067, L11090). */
@@ -105,6 +115,12 @@ export const LR2_TIMER = {
   KEY_OFF_2P: 130,
   /** The beat: one beat counts as 1000 ms whatever the BPM. */
   RHYTHM: 140,
+  /** The chart starts playing, with `PLAY` (OpenLR2 `ProcB_Play`; not in LR2's list of timers). */
+  PLAY_ALT: 142,
+  /** 1P's last note was judged; the stock skins' finish effects run on it. */
+  LAST_NOTE_1P: 143,
+  /** 2P's last note was judged. */
+  LAST_NOTE_2P: 144,
 
   // ─── Result ─────────────────────────────────────────────────────────────────────────────────────────────────────
   /** The graphs start drawing. */
@@ -113,6 +129,20 @@ export const LR2_TIMER = {
   RESULT_GRAPH_END: 151,
   /** The player pressed on to the high-score update. */
   RESULT_UPDATE: 152,
+
+  // ─── Select: the song database, the internet ranking and the preview ───────────────────────────────────────────────
+  /** The song database is loading. */
+  DATABASE_LOADING: 170,
+  /** The song database has loaded. */
+  DATABASE_LOADED: 171,
+  /** The internet ranking of the selected bar is loading. */
+  IR_LOADING: 172,
+  /** The internet ranking of the selected bar has loaded. */
+  IR_LOADED: 173,
+  /** The internet ranking of the selected bar could not be loaded. */
+  IR_FAILED: 174,
+  /** The internet ranking waits before it refreshes. */
+  IR_WAIT: 177,
 } as const;
 
 /** One of LR2's timers ({@link LR2_TIMER}); a lane bank names only its scratch timer. */
