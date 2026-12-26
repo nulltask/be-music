@@ -14,7 +14,8 @@
  * 3. Its `font[]` is registered.
  *
  * Textures, fonts and options are kept per entry path, so the next scene on the same entry reuses them. Textures are
- * never destroyed (see `textures.ts`): a new theme only forgets them ({@link releaseBeatorajaSceneKitAssets}).
+ * never destroyed (see `textures.ts`): a new theme only forgets them ({@link releaseBeatorajaSceneKitAssets}). The files
+ * the theme's skins write are kept for all of its entries, as on beatoraja's disk.
  */
 
 import {
@@ -50,7 +51,7 @@ export interface BeatorajaSceneKit {
   readonly files: ReadonlyMap<string, BeatorajaSkinFileEntry>;
 }
 
-/** What a host keeps between scene kit loads, each keyed by the entry's path (`BeatorajaSkinEntry.entryPath`). */
+/** What a host keeps between scene kit loads, mostly keyed by the entry's path (`BeatorajaSkinEntry.entryPath`). */
 export interface BeatorajaSceneKitCaches {
   /** The decoded textures. Never destroyed: see `textures.ts`. */
   readonly textures: Map<string, BeatorajaTextureCache>;
@@ -61,20 +62,26 @@ export interface BeatorajaSceneKitCaches {
    * changes them (an options panel, a skin's own button). A select skin and a play skin keep their own.
    */
   readonly skinConfigs: Map<string, BeatorajaSkinConfig>;
+  /**
+   * What the theme's skins have written, by the path they used: a skin finds a state it keeps in a file again when its
+   * screen comes back, and one entry reads what another wrote (`LoadBeatorajaSkinOptions.writtenFiles`).
+   */
+  readonly writtenFiles: Map<string, string>;
 }
 
 /** Empty caches for {@link loadBeatorajaSceneKit}. */
 export function createBeatorajaSceneKitCaches(): BeatorajaSceneKitCaches {
-  return { textures: new Map(), fonts: new Map(), skinConfigs: new Map() };
+  return { textures: new Map(), fonts: new Map(), skinConfigs: new Map(), writtenFiles: new Map() };
 }
 
 /**
- * Forgets the decoded textures and disposes the registered fonts, for a new theme. The textures are dropped, not
- * destroyed (see `textures.ts`), and the fonts leave `document.fonts` and Pixi's bitmap-font cache. The player's options
- * stay, as they are kept by entry path.
+ * Forgets the decoded textures and the files the skins wrote and disposes the registered fonts, for a new theme. The
+ * textures are dropped, not destroyed (see `textures.ts`), and the fonts leave `document.fonts` and Pixi's bitmap-font
+ * cache. The player's options stay, as they are kept by entry path.
  */
 export function releaseBeatorajaSceneKitAssets(caches: BeatorajaSceneKitCaches): void {
   caches.textures.clear();
+  caches.writtenFiles.clear();
   for (const fonts of caches.fonts.values()) fonts.dispose();
   caches.fonts.clear();
 }
@@ -197,13 +204,14 @@ export async function loadBeatorajaSceneKit(
   options: LoadBeatorajaSceneKitOptions,
 ): Promise<LoadBeatorajaSceneKitResult> {
   const { files, entryPath, caches } = options;
+  const { writtenFiles } = caches;
   let header: BeatorajaSkinHeader | undefined;
   let load: ReturnType<typeof loadBeatorajaSkin> | undefined;
   let skinConfig = options.skinConfig;
   if (skinConfig === undefined) {
     // The header pass picks up the skin's `property[]` schema; the second pass re-runs `main()` with the option picks so
     // dynamic `source[]` / `destination[]` populate.
-    const headerLoad = loadBeatorajaSkin({ entryPath, files });
+    const headerLoad = loadBeatorajaSkin({ entryPath, files, writtenFiles });
     if (!headerLoad.ok) return { ok: false, stage: 'header', message: headerLoad.error.message };
     header = headerLoad.header;
     skinConfig = resolveBeatorajaSkinConfig(caches, entryPath, header, files);
@@ -214,6 +222,7 @@ export async function loadBeatorajaSceneKit(
     entryPath,
     files,
     skinConfig,
+    writtenFiles,
     ...(runtimeContext === undefined ? {} : { runtimeContext }),
   });
   if (!load.ok || !load.skin) {
