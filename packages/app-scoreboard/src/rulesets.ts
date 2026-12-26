@@ -15,7 +15,7 @@ export type ResultOutcome = (typeof RESULT_OUTCOMES)[number];
  * The rulesets the Scoreboard scores and ranks every play under, in display order: the one list the API schemas and
  * pages read. A play can be played under any ruleset of the engine ({@link PLAYED_RULESET_IDS}).
  */
-export const RULESET_IDS = ['lr2', 'beatoraja', '____'] as const satisfies readonly PlayedRulesetId[];
+export const RULESET_IDS = ['lr2', 'beatoraja', 'dx'] as const satisfies readonly PlayedRulesetId[];
 
 export type RulesetId = (typeof RULESET_IDS)[number];
 

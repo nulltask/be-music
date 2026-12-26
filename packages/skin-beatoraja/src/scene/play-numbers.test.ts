@@ -265,7 +265,8 @@ describe('resolveBeatorajaPlayNumber — BPMs and time', () => {
   it('reads the chart BPMs and #PLAYLEVEL', () => {
     const numbers = input({ chart: { ...chart, minBPM: 89.6, maxBPM: 240.4 } });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAXBPM, numbers)).toBe(240);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MINBPM, numbers)).toBe(90);
+    // beatoraja keeps the chart's BPMs as ints: 89.6 is 89.
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MINBPM, numbers)).toBe(89);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAINBPM, numbers)).toBe(150);
     // The main BPM falls back on the header BPM.
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAINBPM, input({ chart: { ...chart, mainBPM: 0 } }))).toBe(120);
@@ -292,11 +293,12 @@ describe('resolveBeatorajaPlayNumber — BPMs and time', () => {
   });
 
   it('times the play, the time left and the song from the engine clock', () => {
+    // The time left counts the 5 s a play goes on after its last note, and a second more: 190 + 5 - 125.5 + 1 = 70.5.
     const numbers = input({ clock: { currentSeconds: 125.5, totalSeconds: 190 } });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_MINUTE, numbers)).toBe(2);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_SECOND, numbers)).toBe(5);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_MINUTE, numbers)).toBe(1);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_SECOND, numbers)).toBe(4);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_SECOND, numbers)).toBe(10);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_MINUTE, numbers)).toBe(3);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_SECOND, numbers)).toBe(10);
     // Past the end the time left stays at 0; before the first frame everything reads 0.
@@ -380,15 +382,24 @@ describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.BEST_MAXCOMBO, numbers)).toBe(40);
   });
 
-  it('reads 0 for the records and targets nothing feeds, and the score numbers through the shared table', () => {
+  it('reads 0 without a record, hides without a target, and the score numbers through the shared table', () => {
     for (const id of [
-      BEATORAJA_NUM.BEST_MISSCOUNT,
-      BEATORAJA_NUM.PLAYCOUNT,
-      BEATORAJA_NUM.TARGET_SCORE,
-      BEATORAJA_NUM.DIFF_EXSCORE,
+      BEATORAJA_NUM.BEST_SCORE,
+      BEATORAJA_NUM.HIGHSCORE,
+      BEATORAJA_NUM.BEST_RATE,
       BEATORAJA_NUM.TOTALPLAYTIME_HOUR,
     ]) {
       expect(resolveBeatorajaPlayNumber(id, input())).toBe(0);
+    }
+    for (const id of [
+      BEATORAJA_NUM.TARGET_SCORE,
+      BEATORAJA_NUM.DIFF_EXSCORE,
+      BEATORAJA_NUM.TARGET_SCORE_RATE,
+      // The play counts and the miss count belong to the select and result screens.
+      BEATORAJA_NUM.PLAYCOUNT,
+      BEATORAJA_NUM.BEST_MISSCOUNT,
+    ]) {
+      expect(resolveBeatorajaPlayNumber(id, input())).toBeUndefined();
     }
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.COMBO, input({ combo: 9 }))).toBe(9);
     expect(resolveBeatorajaPlayNumber(99_999, input())).toBeUndefined();
@@ -401,7 +412,59 @@ describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
     // 455 / 600 = 75.83 %.
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE, paced)).toBe(75);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE_AFTERDOT, paced)).toBe(83);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE, input({ score }))).toBe(0);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE, input({ score }))).toBeUndefined();
+  });
+
+  it("reads each plate's own offset, the volumes and the chart's note kinds", () => {
+    const numbers = input({
+      plateDeltasMs: [-12.7, 0, 4],
+      volumes: { system: 1, key: 0.29, background: 0.5 },
+      chart: {
+        bpm: 130,
+        minBPM: 130,
+        maxBPM: 130,
+        noteBreakdown: { normal: 600, ln: 100, scratch: 70, bss: 7 },
+        density: {
+          peak: { whole: 21, afterDot: 4 },
+          end: { whole: 9, afterDot: 0 },
+          average: { whole: 6, afterDot: 5 },
+        },
+      },
+    });
+    const read = (id: number): number | undefined => resolveBeatorajaPlayNumber(id, numbers);
+    expect([525, 526, 527].map(read)).toEqual([12, 0, -4]);
+    // (int)(0.29f * 100) is 29 on beatoraja's floats, not the 28 a double gives.
+    expect([57, 58, 59].map(read)).toEqual([100, 29, 50]);
+    expect([350, 351, 352, 353, 360, 361, 364].map(read)).toEqual([600, 100, 70, 7, 21, 4, 6]);
+    expect(resolveBeatorajaPlayNumber(57, input())).toBeUndefined();
+  });
+
+  it("reads the offset of each plate's keys and scratch, hidden until one is judged", () => {
+    const numbers = input({ splitDeltasMs: [-12.7, undefined, 4, 0, undefined, undefined] });
+    expect([528, 529, 530, 531, 532, 533].map((id) => resolveBeatorajaPlayNumber(id, numbers))).toEqual([
+      12,
+      undefined,
+      -4,
+      0,
+      undefined,
+      undefined,
+    ]);
+    expect(resolveBeatorajaPlayNumber(528, input())).toBeUndefined();
+  });
+
+  it("reads the chart's judge rank and level, and the 2P side's covers as the 1P side's", () => {
+    const chart = { bpm: 130, minBPM: 130, maxBPM: 130, playLevel: 11 };
+    expect(resolveBeatorajaPlayNumber(400, input({ chart: { ...chart, judgeRank: 3 } }))).toBe(3);
+    expect(resolveBeatorajaPlayNumber(400, input({ chart }))).toBe(2);
+    expect([45, 49, 96].map((id) => resolveBeatorajaPlayNumber(id, input({ chart })))).toEqual([11, 11, 11]);
+    const numbers = input({ hiSpeed: 2.3, chart });
+    for (const [second, first] of [
+      [11, 10],
+      [15, 14],
+      [317, 312],
+    ] as const) {
+      expect(resolveBeatorajaPlayNumber(second, numbers)).toBe(resolveBeatorajaPlayNumber(first, numbers));
+    }
   });
 });
 

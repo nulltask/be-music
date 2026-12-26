@@ -13,9 +13,9 @@ test('overflow covers both shutters but leaves markers, notes and judgment in fr
     new Container(),
   ] as const;
   parent.addChild(back, markers, notes, upper, lower, judge);
-  const bga = new Container();
-  const layer = mountOverflow(parent, markers, notes, bga, [upper, lower]);
-  expect(parent.children.slice(0, 7)).toEqual([back, upper, lower, bga, markers, notes, judge]);
+  const [backdrop, bga] = [new Container(), new Container()] as const;
+  const layer = mountOverflow(parent, markers, notes, [backdrop, bga], [upper, lower]);
+  expect(parent.children.slice(0, 8)).toEqual([back, upper, lower, backdrop, bga, markers, notes, judge]);
   layer.update(640, { topY: 10, bottomY: 410 }, { sudden: 0.25, hidden: 0.1, lift: 0.1 });
   const mask = notes.mask as Graphics;
   expect(mask.containsPoint(new Point(10, 109))).toBe(true);

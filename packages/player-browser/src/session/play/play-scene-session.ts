@@ -14,22 +14,25 @@ import {
  * rather than through the scene; the view's touch lanes reach it as `lane` intents.
  */
 
-import type { CourseView, LibraryChart, PlayOptions, SystemSoundSet } from '@be-music/player-scene-model';
+import type { CourseView, LibraryChart, PlayOptions, PlayResult, SystemSoundSet } from '@be-music/player-scene-model';
 import { SILENT_AUDIO } from '@be-music/player-skin-sdk';
+import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { PlayDisposeOptions } from './play-options.ts';
 import type { PlayFrame, PlayIntent, PlayStage, PlayViewEvent } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { drainSharedEngineSignals } from './play-engine.ts';
-import { handleTouchLaneIntent } from './play-input.ts';
+import { handleTouchLaneIntent, heldCoverKeys, heldStartSelect } from './play-input.ts';
 import type { PlaySession } from './play-session.ts';
-import type { GhostPaceScore, GhostPresentation } from './ghost/ghost.ts';
+import type { GhostPaceScore, GhostPresentation, GhostSource } from './ghost/ghost.ts';
 import { canSeekPlay } from './play-seek.ts';
 import type { PlayMoment } from './play-session-theme.ts';
 import { playViewEventFromMoment } from './play-view-events.ts';
 import { changePlayView, updateReplayView } from './play-view-settings.ts';
 import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 import { playChartLayeredSound } from '../chart-sounds.ts';
+import { loadBestScorePace, resolveBestPaceEXScore, type BestScorePace } from './ghost/best-pace.ts';
 
 /**
  * What a play's frames carry besides the play itself: the chart picked, its course stage and the play options; and the
@@ -41,12 +44,20 @@ export interface PlaySceneFacts {
   readonly course?: CourseView;
   readonly playOptions: PlayOptions;
   readonly scoreTargets?: PlayFrame['scoreTargets'];
+  /** The replay of the best record's play, when the host keeps one: the frames pace against it (`best-pace.ts`). */
+  readonly bestScoreReplay?: GhostSource;
   /**
    * The EX score at a ranking target's place on the chart's ranking, or `undefined` when the chart has no ranking (or
    * no host fetches one). Asked once per target the play shows; the target is drawn from when it settles.
    */
   readonly rankingTarget?: (target: RankingScoreTarget) => Promise<number | undefined>;
+  /** What the player and the library had on the chart as the play started, for the frames. */
+  readonly chartFacts?: SceneChartFacts;
   readonly playerName?: string;
+  /** The player's volume settings, for the frames and a skin's volume sliders; the play's own gains without. */
+  readonly volumes?: SceneVolumeSettings;
+  /** Whether the play may better the record's score by its options; a practice may not. */
+  readonly savesScore?: boolean;
   readonly audio?: Pick<AudioService, 'stopOwned' | 'playCue'>;
   readonly sounds?: SystemSoundSet;
   /** The chart's own sounds (KaleidBeat's): its `playStop` plays in place of the theme's, or with it under MIX. */
@@ -69,15 +80,25 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   private pending: PlayViewEvent[] = [];
   /** The play options the frames carry: the ones the play started with, and its display options as changed since. */
   private playOptions: PlayOptions;
+  /** The options and the score targets of the last frame drawn, for the play's result. */
+  private lastFrame: Pick<PlayFrame, 'playOptions' | 'scoreTargets'> | undefined;
   private enteredAtMs = 0;
   private failureSoundPlayed = false;
   /** Between `enter` and `exit`: a sound read later than that does not play. */
   private onStage = false;
+  /** The course of the best score, once its replay has been read. */
+  private bestPace: BestScorePace | undefined;
 
   public constructor(play: PlaySession, facts: PlaySceneFacts) {
     this.play = play;
     this.facts = facts;
     this.playOptions = facts.playOptions;
+    // Beside the chart's load, and never waited for: the play paces by a share of the best score until it is read.
+    if (facts.bestScoreReplay !== undefined) {
+      void loadBestScorePace(facts.bestScoreReplay, () => !play.disposed).then((pace) => {
+        this.bestPace = pace;
+      });
+    }
   }
 
   /** A moment the play raised for its view (the session's theme `moment`), queued for the next frame. */
@@ -147,6 +168,9 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
         if (live !== undefined) this.playOptions = { ...this.playOptions, ...live };
         return;
       }
+      case 'set-volume':
+        setSceneVolume(this.facts.volumes, intent);
+        return;
       case 'pause':
         play.requestTogglePause();
         return;
@@ -169,9 +193,26 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   }
 
   /**
-   * Advances the play to now — the engine's UI signals drained into the play state, the replay's view recorded or
-   * replayed, the score readout eased — and returns what the view draws.
+   * What `result` carries of the frames beside the play itself, for the skins of the result screen: the options as they
+   * stood at the end and the target the play paced against.
    */
+  public completeResult(result: PlayResult): PlayResult {
+    const { playOptions, scoreTargets } = this.lastFrame ?? { playOptions: this.playOptions };
+    const target = scoreTargets?.targetEXScore;
+    return {
+      ...result,
+      playOptions,
+      ...(target !== undefined
+        ? {
+            target: {
+              exScore: target,
+              ...(scoreTargets?.targetLabel !== undefined ? { name: scoreTargets.targetLabel } : {}),
+            },
+          }
+        : {}),
+    };
+  }
+
   /** The host's score targets with the fixed target, kept while the target, the note count and the host's object stay. */
   private fixedScoreTargets:
     | {
@@ -222,6 +263,10 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     return resolved;
   }
 
+  /**
+   * Advances the play to now — the engine's UI signals drained into the play state, the replay's view recorded or
+   * replayed, the score readout eased — and returns what the view draws.
+   */
   public frame(nowMs: number): PlayFrame {
     const play = this.play;
     // A paused play drains too: a seek moves it while it stays paused.
@@ -285,17 +330,21 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     const running = ghost !== undefined && (shows || !ghost.drawsOnPlayfield) ? ghost : undefined;
     running?.update(seconds, play.playClock());
     const playfield = running !== undefined && shows ? running.present(play) : play;
-    const scoreTargets = resolveFrameScoreTargets(
+    const paced = resolveFrameScoreTargets(
       this.resolveHostScoreTargets(playOptions, play.score.total),
       running,
       play.score,
     );
+    const bestPaceEXScore = resolveBestPaceEXScore(this.bestPace, paced?.bestEXScore, play.score);
+    const scoreTargets = bestPaceEXScore !== undefined ? { ...paced, bestPaceEXScore } : paced;
+    this.lastFrame = { playOptions, ...(scoreTargets !== undefined ? { scoreTargets } : {}) };
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
       chart: play.chart ?? this.facts.chart,
       ...(this.facts.course !== undefined ? { course: this.facts.course } : {}),
       playOptions,
       ...(scoreTargets !== undefined ? { scoreTargets } : {}),
+      ...(this.facts.chartFacts !== undefined ? { chartFacts: this.facts.chartFacts } : {}),
       ...(this.facts.playerName !== undefined ? { playerName: this.facts.playerName } : {}),
       state: play.playState,
       ...(playfield.secondPlayer !== undefined ? { state2P: playfield.secondPlayer.playState } : {}),
@@ -310,6 +359,10 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       replay: play.options.replay !== undefined,
       notes: { notes: play.notes, mines: play.mineNotes, invisible: play.invisibleNotes },
       heldLanes: play.pressedChannels,
+      heldButtons: heldStartSelect(play),
+      coverKeysHeld: heldCoverKeys(play),
+      volumes: this.facts.volumes?.read() ?? play.audioVolumes,
+      savesScore: this.facts.savesScore !== false && !play.practice,
       events,
       // Analysed only when a view reads it: only audio-reactive skins do, and the analysis (an FFT and the waveform,
       // every frame) is wasted on the rest and with effects off.

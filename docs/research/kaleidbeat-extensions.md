@@ -87,11 +87,11 @@ An HLN is a long note with one judgment and no tail: letting go before the end c
 
 An HLN plays this way under every Be-Music ruleset ([ADR 0063](../adr/0063-long-note-kinds.md)). Only the judgment windows and the size of a tick are the ruleset's:
 
-| Ruleset                               | Gauge tick                                                                                |
-| ------------------------------------- | ----------------------------------------------------------------------------------------- |
-| LR2                                   | Supplied: half a GREAT up and half a BAD down on LR2's gauge, as LR2 has no tick. **[I]** |
-| beatoraja                             | The HCN tick: half a GREAT up and half a BAD down.                                        |
-| That-Which-Must-Not-Be-Named, plugout | Supplied from the ruleset's HCN: a PGREAT up and an empty POOR down. **[I]**              |
+| Ruleset          | Gauge tick                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| LR2              | Supplied: half a GREAT up and half a BAD down on LR2's gauge, as LR2 has no tick. **[I]** |
+| beatoraja        | The HCN tick: half a GREAT up and half a BAD down.                                        |
+| DX Mode, plugout | Supplied from the ruleset's HCN: a PGREAT up and an empty POOR down. **[I]**              |
 
 KaleidBeat plays an HLN the same way in each of its judge modes. It is counted as one note, like an LN, and drawn as an HCN. A replay records the mode as `lnMode: 4`.
 

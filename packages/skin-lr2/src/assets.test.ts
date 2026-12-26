@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { LR2SkinFileEntry } from './file-lookup.ts';
-import { normalizeLR2Path, resolveLR2AssetBytes, resolveLR2IncludePath, wildcardToRegExp } from './assets.ts';
+import {
+  listLR2PatternFiles,
+  normalizeLR2Path,
+  readLR2HelpFile,
+  resolveLR2AssetBytes,
+  resolveLR2IncludePath,
+  wildcardToRegExp,
+} from './assets.ts';
 import type { LR2Skin } from './skin.ts';
 
 const BYTES_A = new Uint8Array([1, 2, 3]);
@@ -31,6 +38,23 @@ describe('resolveLR2IncludePath', () => {
   });
 });
 
+describe('readLR2HelpFile', () => {
+  const files = new Map<string, LR2SkinFileEntry>([
+    ['theme/select/help/GENERAL.txt', BYTES_A],
+    ['theme/readme.txt', BYTES_B],
+  ]);
+  const helpFiles = ['LR2files\\Theme\\stock\\select\\help\\general.txt', 'LR2files\\Help\\readme.txt'];
+
+  it('finds a text by its folder and name, whatever lies above them', () => {
+    expect(readLR2HelpFile({ files, helpFiles }, 0)).toEqual({ name: 'GENERAL.txt', bytes: BYTES_A });
+  });
+
+  it('takes no text of the same name from another folder, and none the skin does not name', () => {
+    expect(readLR2HelpFile({ files, helpFiles }, 1)).toBeUndefined();
+    expect(readLR2HelpFile({ files, helpFiles }, 2)).toBeUndefined();
+  });
+});
+
 describe('resolveLR2AssetBytes', () => {
   it('returns already-loaded bytes via case-insensitive exact matching', () => {
     const skin = skinWithFiles(new Map([['LR2files/Theme/Parts.TGA', BYTES_A]]));
@@ -55,11 +79,37 @@ describe('resolveLR2AssetBytes', () => {
 describe('LR2 asset path helpers', () => {
   it('normalizes LR2 backslash paths and leading dot prefixes', () => {
     expect(normalizeLR2Path(String.raw`.\Result\parts.tga`)).toBe('Result/parts.tga');
+    expect(normalizeLR2Path(String.raw`.\Play\beam\*.png""`)).toBe('Play/beam/*.png');
   });
 
   it('converts wildcard patterns into case-insensitive full-match regexps', () => {
     const regexp = wildcardToRegExp('parts_*.tga');
     expect(regexp.test('PARTS_CLEAR.tga')).toBe(true);
     expect(regexp.test('xparts_clear.tga')).toBe(false);
+  });
+});
+
+describe('listLR2PatternFiles', () => {
+  const files = new Map(
+    [
+      'skin/play/note/a.png',
+      'skin/play/note/B.png',
+      'skin/play/note/dp/a.png',
+      'skin/play/note/readme.txt',
+      'skin/play/a.png',
+    ].map((path) => [path, BYTES_A]),
+  );
+
+  it("lists the files of the pattern's own folder in name order, with what the * stands for", () => {
+    expect(listLR2PatternFiles(files, 'LR2files\\Theme\\skin\\play\\note\\*.png')).toEqual([
+      { path: 'skin/play/note/a.png', value: 'a' },
+      { path: 'skin/play/note/B.png', value: 'B' },
+    ]);
+    expect(listLR2PatternFiles(files, 'note/dp/*.png').map((file) => file.path)).toEqual(['skin/play/note/dp/a.png']);
+  });
+
+  it('leaves text files out, and looks in no other folder', () => {
+    expect(listLR2PatternFiles(files, 'play/note/*.txt')).toEqual([]);
+    expect(listLR2PatternFiles(files, 'play/judge/*.png')).toEqual([]);
   });
 });

@@ -219,7 +219,7 @@ describe('resolveLaneChannels', () => {
     const notes = [
       { channel: '11' },
       { channel: '15' },
-      { channel: '17' }, // FREE ZONE on ____-side — should NOT participate
+      { channel: '17' }, // FREE ZONE on dx-side — should NOT participate
       { channel: '18' },
       { channel: '19' },
     ];

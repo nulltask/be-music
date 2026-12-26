@@ -7,22 +7,29 @@
 import { TIMER_RESULTGRAPH_BEGIN, TIMER_RESULTGRAPH_END, TIMER_RESULT_UPDATESCORE } from '@be-music/skin-beatoraja';
 import {
   BEATORAJA_TEXT,
+  normalizeBeatorajaSkinCustomOffsets,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_READY,
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
+  type BeatorajaLuaInput,
   type BeatorajaSkin,
+  type BeatorajaSkinConfig,
+  type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
 import {
-  resolveBeatorajaSkinText,
+  resolveBeatorajaPlayerText,
+  resolveBeatorajaScreenText,
   resolveBeatorajaChartText as resolveBeatorajaChartTextOf,
   type BeatorajaChartTextInput,
+  type BeatorajaHostTextInput,
 } from '@be-music/skin-beatoraja/scene';
 import { resolveNonstopSongInfoState } from '@be-music/player-engine/course';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import type { CourseView, LibraryChart, PlayOptions } from '@be-music/player-scene-model';
 import { Container, Graphics, type Texture } from 'pixi.js';
 import { extractChartSubartist } from '../../chart/beatoraja/meta.ts';
+import type { HostChartFacts } from '../../collection/chart-facts.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../media/textures.ts';
 import {
@@ -30,6 +37,7 @@ import {
   loadBeatorajaPomyuChara,
   type BeatorajaPomyuChara,
 } from '../../skin/beatoraja/pomyu-chara.ts';
+import { beatorajaHostChartText } from './host-inputs.ts';
 import type { BeatorajaPlaySkinView } from './skin-view.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import {
@@ -39,6 +47,7 @@ import {
   type BeatorajaChartImages,
 } from '../../skin/beatoraja/chart-images.ts';
 import type { SceneClock } from '../types.ts';
+import { BeatorajaSkinInput } from './skin-input.ts';
 import type { LoadScreenPhase } from '../../chart/load-screen-images.ts';
 
 export interface BeatorajaStageFitState {
@@ -54,7 +63,29 @@ interface BeatorajaStageView {
 
 const SONG_TEXTS = new WeakMap<LibraryChart, { chart: LibraryChart['chart']; text: BeatorajaChartTextInput }>();
 
-/** What a beatoraja skin's song texts read of a library chart (read once for each parsed chart its entry takes). */
+/**
+ * What the player set the skin's custom offsets to (`BeatorajaSkinConfig.customOffset`), by the ids of its `offset[]`:
+ * the axes each slot offers, so a destination that lists the id (`offsets: [50]`) moves. beatoraja applies them on every
+ * screen (`MainState.applySkinOffsets`); the offsets every play skin has count on a play.
+ */
+export function resolveSkinCustomOffsets(kit: {
+  readonly skin: { readonly type: number; readonly offset?: unknown };
+  readonly skinConfig?: Pick<BeatorajaSkinConfig, 'customOffset'>;
+}): ReadonlyMap<number, Readonly<BeatorajaSkinOffsetValue>> {
+  const picks = kit.skinConfig?.customOffset;
+  const offsets = new Map<number, BeatorajaSkinOffsetValue>();
+  if (picks === undefined) return offsets;
+  for (const slot of normalizeBeatorajaSkinCustomOffsets(kit.skin.offset, kit.skin.type) ?? []) {
+    const axes = picks[slot.name];
+    if (axes === undefined) continue;
+    const value: BeatorajaSkinOffsetValue = { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 };
+    for (const axis of ['x', 'y', 'w', 'h', 'r', 'a'] as const) if (slot[axis]) value[axis] = axes[axis] ?? 0;
+    offsets.set(slot.id, value);
+  }
+  return offsets;
+}
+
+/** What a beatoraja skin's song texts read of a library chart, read once for each parsed chart its entry takes. */
 export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): BeatorajaChartTextInput | undefined {
   if (chartEntry === undefined) return undefined;
   const kept = SONG_TEXTS.get(chartEntry);
@@ -66,7 +97,6 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
       genre: chartEntry.genre,
       artist: chartEntry.artist,
       subartist: extractChartSubartist(chartEntry.chart),
-      directory: chartEntry.directoryLabel,
     };
     SONG_TEXTS.set(chartEntry, { chart: chartEntry.chart, text });
   }
@@ -74,34 +104,45 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
 }
 
 /**
- * The song and skin texts of the decide and result screens (`@be-music/skin-beatoraja/scene`); the difficulty-table
- * texts read `tableTextFallback`.
+ * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's, the skin's own and
+ * the options', and the host's. Before a course stage the title and the full title are the course's, as beatoraja's
+ * `MusicDecide` shows them.
  */
 export function resolveBeatorajaChartText(
   refOp: number,
   options: {
     chart?: LibraryChart;
-    skin: BeatorajaSkin;
-    tableTextFallback?: string;
+    skin: Pick<BeatorajaSkin, 'name' | 'author'>;
+    playerName?: string;
+    playOptions?: PlayOptions;
+    course?: Pick<CourseView, 'title'>;
+    hostFacts?: HostChartFacts;
+    host?: BeatorajaHostTextInput;
   },
 ): string | undefined {
-  switch (refOp) {
-    case BEATORAJA_TEXT.TABLE_NAME:
-    case BEATORAJA_TEXT.TABLE_LEVEL:
-    case BEATORAJA_TEXT.TABLE_FULL:
-      return options.tableTextFallback;
+  if (options.course !== undefined && (refOp === BEATORAJA_TEXT.TITLE || refOp === BEATORAJA_TEXT.FULLTITLE)) {
+    return options.course.title;
   }
   return (
-    resolveBeatorajaChartTextOf(refOp, beatorajaChartTextOf(options.chart)) ??
-    resolveBeatorajaSkinText(refOp, options.skin)
+    resolveBeatorajaPlayerText(refOp, options) ??
+    resolveBeatorajaChartTextOf(refOp, {
+      ...beatorajaChartTextOf(options.chart),
+      ...beatorajaHostChartText(options.hostFacts),
+    }) ??
+    resolveBeatorajaScreenText(refOp, { skin: options.skin, options: options.playOptions, host: options.host })
   );
 }
 
+/** `OFFSET_ALL`: a move of the whole skin, and by how much it grows from its bottom left, in percent of its canvas. */
+export type BeatorajaOverallOffset = Readonly<Pick<BeatorajaSkinOffsetValue, 'x' | 'y' | 'w' | 'h'>>;
+
+/** Scales the skin's canvas to fit the screen and centres it, moved by the player's `overall` offset (`Skin.transform`). */
 export function fitBeatorajaViewToStage(
   host: PixiSceneHost | undefined,
   view: BeatorajaStageView,
   backdrop: Graphics,
   previous: BeatorajaStageFitState,
+  overall: BeatorajaOverallOffset = { x: 0, y: 0, w: 0, h: 0 },
 ): BeatorajaStageFitState | undefined {
   if (!host) return undefined;
   const { width, height } = host.app.screen;
@@ -110,9 +151,9 @@ export function fitBeatorajaViewToStage(
   const scale = Math.min(width / view.width, height / view.height);
   if (!Number.isFinite(scale) || scale <= 0) return undefined;
   const c = view.container;
-  c.scale.set(scale, scale);
-  c.x = (width - view.width * scale) / 2;
-  c.y = (height - view.height * scale) / 2;
+  c.scale.set((scale * (100 + overall.w)) / 100, (scale * (100 + overall.h)) / 100);
+  c.x = (width - view.width * scale) / 2 + (view.width * scale * overall.x) / 100;
+  c.y = (height - view.height * scale) / 2 - (view.height * scale * (overall.y + overall.h)) / 100;
   backdrop.clear().rect(0, 0, width, height).fill(0x000000);
   return { width, height };
 }
@@ -189,18 +230,44 @@ export function resolveBeatorajaSceneTimers(
 export class BeatorajaSkinStage {
   public readonly root: Container = new Container();
   public readonly view: BeatorajaPlaySkinView;
+  private readonly overallOffset: BeatorajaOverallOffset | undefined;
   private readonly backdrop: Graphics = new Graphics();
+  /** Hears every pointer move over the screen and is never hit itself: it has nothing to draw and no hit area. */
+  private readonly pointerListener = new Container({ label: 'pointer-listener', eventMode: 'static' });
+  private pointerPosition = { x: -1, y: -1 };
+  private readonly skinInput = new BeatorajaSkinInput();
   private fit: BeatorajaStageFitState = { width: 0, height: 0 };
   private disposed = false;
 
-  public constructor(view: BeatorajaPlaySkinView) {
+  public constructor(view: BeatorajaPlaySkinView, overallOffset?: BeatorajaOverallOffset) {
     this.view = view;
-    this.root.addChild(this.backdrop, view.container);
+    this.overallOffset = overallOffset;
+    this.pointerListener.on('globalpointermove', (event) => {
+      const { x, y } = view.container.toLocal(event.global);
+      this.pointerPosition = { x, y };
+      this.skinInput.movePointer(event.global, { x, y: view.height - y });
+    });
+    this.root.addChild(this.pointerListener, this.backdrop, view.container);
   }
 
-  /** Fits the skin's canvas to `host`'s screen, when the screen's size changed since the last fit. */
+  /**
+   * The pointer on the skin's canvas, for the destinations drawn under it alone (`mouseRect`). Off the canvas until it
+   * first moves, so nothing shows as pointed at on a screen no pointer has touched.
+   */
+  public get pointer(): { readonly x: number; readonly y: number } {
+    return this.pointerPosition;
+  }
+
+  /** The keyboard and the pointer in the frame being drawn, for the skin's Lua. */
+  public get input(): BeatorajaLuaInput {
+    return this.skinInput;
+  }
+
+  /** Starts a frame: fits the skin's canvas to `host`'s screen, when its size changed, and takes the frame's input. */
   public fitTo(host: PixiSceneHost): void {
-    const fitted = fitBeatorajaViewToStage(host, this.view, this.backdrop, this.fit);
+    if (typeof window !== 'undefined') this.skinInput.listen(window, host.app.canvas);
+    this.skinInput.nextFrame();
+    const fitted = fitBeatorajaViewToStage(host, this.view, this.backdrop, this.fit, this.overallOffset);
     if (fitted !== undefined) this.fit = fitted;
   }
 
@@ -212,8 +279,10 @@ export class BeatorajaSkinStage {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.skinInput.dispose();
     this.root.parent?.removeChild(this.root);
     this.view.dispose();
+    if (!this.pointerListener.destroyed) this.pointerListener.destroy();
     if (!this.backdrop.destroyed) this.backdrop.destroy({ children: false, context: true });
     if (!this.root.destroyed) this.root.destroy({ children: false });
   }

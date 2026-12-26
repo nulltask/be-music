@@ -9,6 +9,7 @@ declare module 'fengari' {
   }
 
   export type LuaCFunction = (L: lua_State) => number;
+  export type LuaHook = (L: lua_State, activation: unknown) => void;
 
   export const lua: {
     LUA_OK: number;
@@ -25,6 +26,7 @@ declare module 'fengari' {
     LUA_TTHREAD: number;
     LUA_REGISTRYINDEX: number;
     LUA_MULTRET: number;
+    LUA_MASKCOUNT: number;
 
     lua_call: (L: lua_State, nargs: number, nresults: number) => void;
     lua_pcall: (L: lua_State, nargs: number, nresults: number, errfunc: number) => number;
@@ -57,6 +59,7 @@ declare module 'fengari' {
     lua_tonumber: (L: lua_State, idx: number) => number;
     lua_tostring: (L: lua_State, idx: number) => Uint8Array;
     lua_tojsstring: (L: lua_State, idx: number) => string;
+    lua_tocfunction: (L: lua_State, idx: number) => LuaCFunction | null;
     lua_toboolean: (L: lua_State, idx: number) => boolean;
     lua_next: (L: lua_State, idx: number) => number;
     lua_rawlen: (L: lua_State, idx: number) => number;
@@ -68,6 +71,9 @@ declare module 'fengari' {
     lua_concat: (L: lua_State, n: number) => void;
     lua_setmetatable: (L: lua_State, idx: number) => number;
     lua_getmetatable: (L: lua_State, idx: number) => number;
+    lua_setupvalue: (L: lua_State, funcindex: number, n: number) => Uint8Array | null;
+    lua_sethook: (L: lua_State, hook: LuaHook | null, mask: number, count: number) => void;
+    lua_gethookcount: (L: lua_State) => number;
     lua_close: (L: lua_State) => void;
   };
 

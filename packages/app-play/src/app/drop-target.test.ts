@@ -406,7 +406,10 @@ describe('remembered folders', () => {
     await target.handleDrop(drop.transfer);
     await vi.waitFor(() => expect(snapshots.kept).toBeDefined());
     expect(remembered.saved).toEqual([folder]);
-    expect(snapshots.kept?.charts).toEqual([{ path: 'Pack/a.bms', size: 8, lastModified: 1, key: 'dropped-key' }]);
+    // The drop dates the chart as one the player added.
+    expect(snapshots.kept?.charts).toEqual([
+      { path: 'Pack/a.bms', size: 8, lastModified: 1, key: 'dropped-key', addedAt: expect.any(Number) },
+    ]);
     expect(snapshots.prune).toHaveBeenCalledWith([folder]);
   });
 });

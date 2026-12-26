@@ -414,6 +414,13 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolveScoreTarget('RANK_NEXT', { totalNotes: 1234, bestEXScore: 2000 });
     },
   });
+  define('player-scene-model.scoreTargetLabel', {
+    run: () => {
+      sceneModelAPI.scoreTargetLabel('RATE_AAA');
+      sceneModelAPI.scoreTargetLabel('SCORE_RATE', 87.5);
+      sceneModelAPI.scoreTargetLabel('IR_NEXT_3');
+    },
+  });
   define('player-scene-model.clampScoreTargetRate', {
     run: () => {
       sceneModelAPI.clampScoreTargetRate(85.54);
@@ -479,7 +486,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.resolvePracticeSelection', {
     run: () => {
       sceneModelAPI.resolvePracticeSelection(sceneModelAPI.DEFAULT_PLAY_OPTIONS, 'lr2');
-      sceneModelAPI.resolvePracticeSelection(sceneModelAPI.DEFAULT_PLAY_OPTIONS, '____', {
+      sceneModelAPI.resolvePracticeSelection(sceneModelAPI.DEFAULT_PLAY_OPTIONS, 'dx', {
         startMs: 2000,
         endMs: 6000,
       });
@@ -785,6 +792,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.joinCourseStageHistories', {
     run: () => {
       sceneModelAPI.joinCourseStageHistories([BENCH_STAGE_HISTORY, BENCH_STAGE_HISTORY], [120, 90, 100]);
+    },
+  });
+  define('player-scene-model.resolveCourseRunScore', {
+    run: () => {
+      sceneModelAPI.resolveCourseRunScore(BENCH_COURSE_RESULT, 'lr2');
     },
   });
   define('player-scene-model.playResultFromCourseRun', {

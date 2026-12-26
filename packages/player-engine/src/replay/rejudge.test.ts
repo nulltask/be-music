@@ -59,14 +59,14 @@ describe('findReplayNotSimulatedReason', () => {
     expect(findReplayNotSimulatedReason(makeReplay({ gauge: 'EX-HARD', judgeRuleset: 'beatoraja' }), 'lr2')).toBe(
       'gauge',
     );
-    expect(findReplayNotSimulatedReason(makeReplay({ gauge: 'DEATH' }), '____')).toBe('gauge');
+    expect(findReplayNotSimulatedReason(makeReplay({ gauge: 'DEATH' }), 'dx')).toBe('gauge');
     // A course stage plays the pick on the course gauges, which AC takes from beatoraja.
-    expect(findReplayNotSimulatedReason(makeReplay({ gauge: 'DEATH', course: { kind: 'grade' } }), '____')).toBe(
+    expect(findReplayNotSimulatedReason(makeReplay({ gauge: 'DEATH', course: { kind: 'grade' } }), 'dx')).toBe(
       undefined,
     );
     // A bare DEATH recorded under That-Which-Must-Not-Be-Named before the engine refused it is reported under its own
     // ruleset too, not played as the EX-HARD it once was.
-    expect(findReplayNotSimulatedReason(makeReplay({ gauge: 'DEATH', judgeRuleset: '____' }), '____')).toBe('gauge');
+    expect(findReplayNotSimulatedReason(makeReplay({ gauge: 'DEATH', judgeRuleset: 'dx' }), 'dx')).toBe('gauge');
     // The second player's own gauge decides for that side.
     const couple = makeReplay({ gauge: 'GROOVE', gauge2P: 'G-ATTACK', battleMode: 'TWO-PLAYER' });
     expect(findReplayNotSimulatedReason(couple, 'beatoraja', 1)).toBeUndefined();
@@ -85,7 +85,7 @@ describe('findReplayNotSimulatedReason', () => {
   test('gauge auto-shift is carried under every ruleset (#933)', () => {
     for (const gaugeAutoShift of ['CONTINUE', 'SURVIVAL_TO_GROOVE', 'BEST_CLEAR', 'SELECT_TO_UNDER'] as const) {
       const autoShift = makeReplay({ judgeRuleset: 'beatoraja', gaugeAutoShift });
-      for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const)
+      for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const)
         expect(findReplayNotSimulatedReason(autoShift, ruleset)).toBeUndefined();
     }
   });
@@ -99,9 +99,9 @@ describe('rejudgeReplay', () => {
     expect(rejudgeReplay(replay, { ruleset: 'lr2' }).status).toBe('simulated');
   });
 
-  test('uses the legacy failure stop when re-judging a bare DEATH recorded under ____', () => {
-    const legacy = makeReplay({ gauge: 'DEATH', judgeRuleset: '____', endOnFailure: true });
-    expect(rejudgeReplay(legacy, { ruleset: '____' })).toEqual({ status: 'not-simulated', reason: 'gauge' });
+  test('uses the legacy failure stop when re-judging a bare DEATH recorded under dx', () => {
+    const legacy = makeReplay({ gauge: 'DEATH', judgeRuleset: 'dx', endOnFailure: true });
+    expect(rejudgeReplay(legacy, { ruleset: 'dx' })).toEqual({ status: 'not-simulated', reason: 'gauge' });
     expect(rejudgeReplay(legacy, { ruleset: 'beatoraja' })).toMatchObject({
       status: 'simulated',
       result: { gauge: { type: 'HAZARD' } },
@@ -145,12 +145,12 @@ describe('rejudgeReplay', () => {
   });
 
   test('rejudgeReplayRulesets keys each ruleset’s outcome', () => {
-    const outcomes = rejudgeReplayRulesets(FAILED_EARLY, ['lr2', 'beatoraja', '____', 'plugout']);
+    const outcomes = rejudgeReplayRulesets(FAILED_EARLY, ['lr2', 'beatoraja', 'dx', 'plugout']);
     expect(Object.fromEntries(Object.entries(outcomes).map(([ruleset, outcome]) => [ruleset, outcome.status]))).toEqual(
       {
         lr2: 'simulated',
         beatoraja: 'truncated',
-        ____: 'not-simulated',
+        dx: 'not-simulated',
         // DEATH reads as plugout's HAZARD, and 110 ms early is a BAD there too: it fails at the same point.
         plugout: 'simulated',
       },
@@ -226,7 +226,7 @@ describe('rejudgeCourseReplay', () => {
       expect(rejudgeCourseReplay(course, { ruleset: 'beatoraja' }).status).toBe('simulated');
       expect(rejudgeCourseReplay(course, { ruleset: 'lr2' }).status).toBe('truncated');
       // That-Which-Must-Not-Be-Named's courses run on beatoraja's class gauges, which end the run there too.
-      expect(rejudgeCourseReplay(course, { ruleset: '____' }).status).toBe('simulated');
+      expect(rejudgeCourseReplay(course, { ruleset: 'dx' }).status).toBe('simulated');
     });
 
     test('a run LR2 went on with past a stage given up stops there under a class gauge, and is FAILED under LR2', () => {

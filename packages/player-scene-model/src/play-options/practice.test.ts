@@ -26,8 +26,8 @@ test('a PRACTICE gauge is the judge ruleset’s own, else its default', () => {
   expect(keepPracticeGauge('HAZARD', 'lr2')).toBe('GROOVE');
   expect(keepPracticeGauge('DEATH', 'lr2')).toBe('DEATH');
   expect(keepPracticeGauge('GROOVE', 'beatoraja')).toBe('NORMAL');
-  expect(keepPracticeGauge('ASSISTED-EASY', '____')).toBe('ASSISTED-EASY');
-  expect(keepPracticeGauge('EXCLASS', '____')).toBe('NORMAL');
+  expect(keepPracticeGauge('ASSISTED-EASY', 'dx')).toBe('ASSISTED-EASY');
+  expect(keepPracticeGauge('EXCLASS', 'dx')).toBe('NORMAL');
 });
 
 test('beatoraja PRACTICE takes every setting', () => {
@@ -60,7 +60,7 @@ test('LR2 PRACTICE has no GAUGE CATEGORY and reads JUDGERANK and TOTAL (#933)', 
 });
 
 test('AC PRACTICE sets only the range and the gauge (#933)', () => {
-  expect(resolvePracticeSelection({ ...OPTIONS, practiceGauge: 'EX-HARD' }, '____', RANGE)).toEqual({
+  expect(resolvePracticeSelection({ ...OPTIONS, practiceGauge: 'EX-HARD' }, 'dx', RANGE)).toEqual({
     startMs: 3000,
     endMs: 9000,
     gauge: 'EX-HARD',

@@ -65,11 +65,17 @@ function loadedFont(): LR2LoadedFont {
 }
 
 describe('makeLR2BitmapTextSprite', () => {
-  test('fades missing-glyph boxes together with the bitmap text', () => {
-    const root = makeLR2BitmapTextSprite('AZ', textElement('left'), { ...destination(), alpha: 0 }, loadedFont());
-    expect(root.alpha).toBe(0);
+  test('draws nothing for a character the font lacks, or its `?` when it has one', () => {
+    const root = makeLR2BitmapTextSprite('AZ', textElement('left'), destination({ blend: 1 }), loadedFont());
+    expect(root.alpha).toBe(0.75);
     const inner = root.children[0]!;
-    expect(inner.children).toHaveLength(2);
+    expect(inner.children).toHaveLength(1);
+
+    const font = loadedFont();
+    font.font.glyphs.set(63, { gr: 0, x: 0, y: 0, w: 8, h: 20 });
+    expect(makeLR2BitmapTextSprite('AZ', textElement('left'), destination(), font).children[0]!.children).toHaveLength(
+      2,
+    );
   });
 
   test('anchors right-aligned text at the destination x coordinate', () => {
@@ -77,17 +83,16 @@ describe('makeLR2BitmapTextSprite', () => {
     const inner = root.children[0]!;
 
     expect(root.position.x).toBe(120);
-    // The first glyph starts left of the anchor. `B` has a shorter source height than the font base size, so its
-    // measured width uses per-glyph scaling; this pins the alignment math that keeps LR2 option labels
-    // centered/right-aligned correctly.
-    expect(inner.children[0]!.position.x).toBe(-44);
+    // Glyphs keep their own size, whatever their height: 10 + 2 + 16.
+    expect(inner.position.x).toBe(-28);
+    expect(inner.children[0]!.position.x).toBe(0);
   });
 
   test('shrinks horizontally when the rendered bitmap text exceeds dst.w', () => {
     const root = makeLR2BitmapTextSprite('ABAB', textElement('left'), destination({ w: 40 }), loadedFont());
     const inner = root.children[0]!;
 
-    expect(inner.scale.x).toBeCloseTo(40 / 90);
+    expect(inner.scale.x).toBeCloseTo(40 / 58);
     expect(inner.scale.y).toBe(1);
   });
 });

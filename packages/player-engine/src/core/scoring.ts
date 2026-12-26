@@ -1,7 +1,7 @@
 import { resolvePlugoutScore } from '../ruleset/plugout.ts';
 import {
-  _____EX_SCORE_PER_GREAT,
-  _____EX_SCORE_PER_PGREAT,
+  DX_EX_SCORE_PER_GREAT,
+  DX_EX_SCORE_PER_PGREAT,
   resolveLR2MoneyScore,
   type JudgmentKind,
   type ScoreSummary,
@@ -12,16 +12,16 @@ import {
 export {
   computeScoreRate,
   createEmptyScore,
-  _____EX_SCORE_PER_GREAT,
-  _____EX_SCORE_PER_PGREAT,
-  _____RANK_LABELS,
+  DX_EX_SCORE_PER_GREAT,
+  DX_EX_SCORE_PER_PGREAT,
+  DX_RANK_LABELS,
   LR2_MONEY_SCORE_MAX,
   resolveDisplayedPoor,
-  resolve____RankIndexFromRate,
-  resolve____RankIndexFromScore,
-  resolve____RankLabel,
+  resolveDXRankIndexFromRate,
+  resolveDXRankIndexFromScore,
+  resolveDXRankLabel,
   resolveLR2MoneyScore,
-  type ____RankLabel,
+  type DXRankLabel,
   type JudgmentKind,
   type ScoreSummary,
 } from '../ruleset/score.ts';
@@ -106,10 +106,10 @@ export function applyJudgeToSummary(summary: ScoreSummary, judge: JudgmentKind, 
 
 function resolveExScoreDelta(judge: JudgmentKind): number {
   if (judge === 'PERFECT') {
-    return _____EX_SCORE_PER_PGREAT;
+    return DX_EX_SCORE_PER_PGREAT;
   }
   if (judge === 'GREAT') {
-    return _____EX_SCORE_PER_GREAT;
+    return DX_EX_SCORE_PER_GREAT;
   }
   return 0;
 }

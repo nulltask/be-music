@@ -825,9 +825,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolveBeatorajaDefaultTotal(1200);
     },
   });
-  define('player-engine.replay.resolve____GaugeUnit', {
+  define('player-engine.replay.resolveDXGaugeUnit', {
     run: () => {
-      replayAPI.resolve____GaugeUnit(1200);
+      replayAPI.resolveDXGaugeUnit(1200);
     },
   });
   define('player-engine.replay.resolveLR2HardDamageMultiplier', {
@@ -869,7 +869,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.findReplayNotSimulatedReason', {
     run: () => {
       replayAPI.findReplayNotSimulatedReason(BENCH_REPLAY, 'beatoraja');
-      replayAPI.findReplayNotSimulatedReason(BENCH_COUPLE_REPLAY, '____', 2);
+      replayAPI.findReplayNotSimulatedReason(BENCH_COUPLE_REPLAY, 'dx', 2);
     },
   });
   define('player-engine.replay.rejudgeReplay', {
@@ -879,7 +879,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.replay.rejudgeReplayRulesets', {
     run: () => {
-      replayAPI.rejudgeReplayRulesets(BENCH_REPLAY, ['lr2', 'beatoraja', '____']);
+      replayAPI.rejudgeReplayRulesets(BENCH_REPLAY, ['lr2', 'beatoraja', 'dx']);
     },
   });
   const benchCourseInfo = {
@@ -1015,6 +1015,24 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       recordsAPI.courseRunRecordPlay(benchRecordPlay);
     },
   });
+  define('player-engine.records.resolveLR2ClearOptions', {
+    run: () => {
+      recordsAPI.resolveLR2ClearOptions({ play: { gauge: 'HARD', autoScratch: false } }, 'HARD');
+    },
+  });
+  const benchJudgments = Array.from({ length: 1000 }, (_, i) =>
+    i % 100 === 99 ? ('POOR' as const) : ('PERFECT' as const),
+  );
+  define('player-engine.records.resolvePlayComboRuns', {
+    run: () => {
+      recordsAPI.resolvePlayComboRuns(benchJudgments);
+    },
+  });
+  define('player-engine.records.addPlayToTotals', {
+    run: () => {
+      recordsAPI.addPlayToTotals(recordsAPI.EMPTY_PLAYER_TOTALS, { cleared: true, playSeconds: 120 });
+    },
+  });
   define('player-engine.records.playKeepsRecord', {
     run: () => {
       recordsAPI.playKeepsRecord(benchRecordKind);
@@ -1135,12 +1153,17 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.resolveChartGaugeType', {
     run() {
-      rulesetAPI.resolveChartGaugeType({ gameLevel: 'DANGER', extra: 'HARD' }, '____');
+      rulesetAPI.resolveChartGaugeType({ gameLevel: 'DANGER', extra: 'HARD' }, 'dx');
     },
   });
   define('player-engine.ruleset.resolveGaugeClearPercent', {
     run() {
       rulesetAPI.resolveGaugeClearPercent('beatoraja', 'NORMAL', '7K');
+    },
+  });
+  define('player-engine.ruleset.resolveGaugeBorders', {
+    run() {
+      rulesetAPI.resolveGaugeBorders('beatoraja', '9');
     },
   });
   define('player-engine.ruleset.isQualifiedOptionName', {
@@ -1175,7 +1198,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.canonicalOptionValue', {
     run() {
-      rulesetAPI.canonicalOptionValue('____:S-RANDOM');
+      rulesetAPI.canonicalOptionValue('dx:S-RANDOM');
     },
   });
   define('player-engine.ruleset.optionValueSources', {
@@ -1185,7 +1208,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.isKnownOptionSource', {
     run() {
-      rulesetAPI.isKnownOptionSource('____:CONVERGE');
+      rulesetAPI.isKnownOptionSource('dx:CONVERGE');
     },
   });
   define('player-engine.applyChartPlayOptions', {
@@ -1354,20 +1377,20 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     run() {
       rulesetAPI.resolvePracticeGaugeTypes('lr2');
       rulesetAPI.resolvePracticeGaugeTypes('beatoraja');
-      rulesetAPI.resolvePracticeGaugeTypes('____');
+      rulesetAPI.resolvePracticeGaugeTypes('dx');
     },
   });
   define('player-engine.ruleset.resolveDefaultPracticeGauge', {
     run() {
       rulesetAPI.resolveDefaultPracticeGauge('lr2');
-      rulesetAPI.resolveDefaultPracticeGauge('____');
+      rulesetAPI.resolveDefaultPracticeGauge('dx');
     },
   });
   define('player-engine.ruleset.isPracticeGaugeType', {
     run() {
       rulesetAPI.isPracticeGaugeType('HAZARD');
       rulesetAPI.isPracticeGaugeType('GROOVE', 'lr2');
-      rulesetAPI.isPracticeGaugeType('HAZARD', '____');
+      rulesetAPI.isPracticeGaugeType('HAZARD', 'dx');
     },
   });
   define('player-engine.ruleset.splitPracticeGaugePick', {
@@ -1393,7 +1416,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.ruleset.practiceReadsJudgeRankAndTotal', {
     run() {
       rulesetAPI.practiceReadsJudgeRankAndTotal('lr2');
-      rulesetAPI.practiceReadsJudgeRankAndTotal('____');
+      rulesetAPI.practiceReadsJudgeRankAndTotal('dx');
     },
   });
   define('player-engine.ruleset.resolveGaugeTypes', {
@@ -1441,19 +1464,19 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.computeScoreRate({ total: 1000, exScore: 1650 });
     },
   });
-  define('player-engine.ruleset.resolve____RankIndexFromScore', {
+  define('player-engine.ruleset.resolveDXRankIndexFromScore', {
     run: () => {
-      rulesetAPI.resolve____RankIndexFromScore({ total: 1000, exScore: 1650 });
+      rulesetAPI.resolveDXRankIndexFromScore({ total: 1000, exScore: 1650 });
     },
   });
-  define('player-engine.ruleset.resolveNext____Rank', {
+  define('player-engine.ruleset.resolveNextDXRank', {
     run: () => {
-      rulesetAPI.resolveNext____Rank(1650, 1000);
+      rulesetAPI.resolveNextDXRank(1650, 1000);
     },
   });
-  define('player-engine.ruleset.resolve____RankLabel', {
+  define('player-engine.ruleset.resolveDXRankLabel', {
     run: () => {
-      rulesetAPI.resolve____RankLabel(1650, 1000);
+      rulesetAPI.resolveDXRankLabel(1650, 1000);
     },
   });
   define('player-engine.ruleset.resolveLR2MoneyScore', {
@@ -1585,7 +1608,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.replay.legacyLongNoteMode', {
     run: () => {
-      replayAPI.legacyLongNoteMode('____', 4);
+      replayAPI.legacyLongNoteMode('dx', 4);
     },
   });
   define('player-engine.replay.resolveReplayNoteStatistics', {
@@ -1595,7 +1618,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.replay.withJudgedLongNotes', {
     run: () => {
-      replayAPI.withJudgedLongNotes(BENCH_REPLAY, '____');
+      replayAPI.withJudgedLongNotes(BENCH_REPLAY, 'dx');
     },
   });
   define('player-engine.replay.createCourseFingerprintDocument', {

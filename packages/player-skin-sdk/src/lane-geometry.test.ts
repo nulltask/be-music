@@ -2,7 +2,7 @@ import { MAX_COMPACT_GENERIC_KEYS, PLAY_MODE_LAYOUTS } from '@be-music/chart-mod
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { describe, expect, it, test } from 'vite-plus/test';
 import {
-  _____DP_SIDE_GAP,
+  DX_DP_SIDE_GAP,
   FOOT_PEDAL_LANE_WIDTH,
   findWhiteLaneWidth,
   isCompactGenericVariant,
@@ -17,7 +17,7 @@ import {
   resolveLaneSide,
   resolveSkinlessLaneLayout,
   shouldPreserveFallbackSideWidth,
-  uses____LaneWidths,
+  usesDXLaneWidths,
 } from './lane-geometry.ts';
 
 describe('resolveBeMusicLaneKind', () => {
@@ -257,10 +257,10 @@ describe('resolveSkinlessLaneLayout', () => {
   });
 });
 
-describe('uses____LaneWidths', () => {
+describe('usesDXLaneWidths', () => {
   it('covers the 5 / 7 / 10 / 14 KEY families only', () => {
-    for (const variant of ['5', '7', '10', '14'] as const) expect(uses____LaneWidths(variant)).toBe(true);
-    for (const variant of [undefined, '9', '24', '48'] as const) expect(uses____LaneWidths(variant)).toBe(false);
+    for (const variant of ['5', '7', '10', '14'] as const) expect(usesDXLaneWidths(variant)).toBe(true);
+    for (const variant of [undefined, '9', '24', '48'] as const) expect(usesDXLaneWidths(variant)).toBe(false);
   });
 });
 
@@ -294,10 +294,10 @@ describe('resolveSkinlessLaneLayout fixed That-Which-Must-Not-Be-Named widths', 
     expect(tenKey.widths['26']).toBe(41);
     expect(tenKey.widths['21']).toBe(24);
     expect(tenKey.widths['22']).toBe(19);
-    expect(tenKey.layout.right).toBe(33 + (41 + 24 * 3 + 19 * 2) * 2 + _____DP_SIDE_GAP);
+    expect(tenKey.layout.right).toBe(33 + (41 + 24 * 3 + 19 * 2) * 2 + DX_DP_SIDE_GAP);
     expect(fourteenKey.widths['29']).toBe(24);
     expect(fourteenKey.widths['28']).toBe(19);
-    expect(fourteenKey.layout.right).toBe(33 + 194 * 2 + _____DP_SIDE_GAP);
+    expect(fourteenKey.layout.right).toBe(33 + 194 * 2 + DX_DP_SIDE_GAP);
   });
 
   it('opens the arcade gap between the DP banks', () => {
@@ -310,9 +310,9 @@ describe('resolveSkinlessLaneLayout fixed That-Which-Must-Not-Be-Named widths', 
     const oneRight = Math.max(...oneP.map((lane) => lane.x + lane.w));
     const twoLeft = Math.min(...twoP.map((lane) => lane.x));
     expect(oneRight).toBe(33 + 194);
-    expect(twoLeft - oneRight).toBe(_____DP_SIDE_GAP);
+    expect(twoLeft - oneRight).toBe(DX_DP_SIDE_GAP);
     // About 0.31 of a side, as on the cabinet.
-    expect(_____DP_SIDE_GAP / 194).toBeCloseTo(0.31, 1);
+    expect(DX_DP_SIDE_GAP / 194).toBeCloseTo(0.31, 1);
   });
 
   it('keeps the 48 KEY banks together', () => {

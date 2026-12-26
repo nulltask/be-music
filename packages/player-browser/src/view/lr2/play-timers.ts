@@ -1,16 +1,17 @@
 /**
  * The LR2 timers of the play screen, as the LR2 play view keeps them: each timer an LR2 skin's `#DST_*` and `#SRC_*`
  * entries count from, with when it started on the play clock (`PlayfieldRuntime.playClock`). The view starts and stops
- * them from the play's moments (`PlayFrame.events`, through `resolveLR2PlayTimers`), and retires the one-shot ones once
- * their skin animation has played out. The key-on bank (100-119) is the play's own key beams: the session keeps them
- * by channel (`PlayfieldRuntime.keyBeamStartedAt`), and the timers map each lit channel onto its key-on timer
- * (`resolveLR2LaneTimer('key-on', …)`).
+ * them from the play's moments (`PlayFrame.events`, through `resolveLR2PlayTimers`). As in LR2, a timer runs on once
+ * its animation has played: the skin's `loop` says whether the element goes, stays or repeats. The key-on bank
+ * (100-119) is the play's own key beams: the session keeps them by channel (`PlayfieldRuntime.keyBeamStartedAt`), and
+ * the timers map each lit channel onto its key-on timer (`resolveLR2LaneTimer('key-on', …)`).
  *
  * The LR2 timer ids and the lane index stay here and in the LR2 view: the session and the shared playfield go by
  * channel.
  */
 
-import type { LR2Skin } from '@be-music/skin-lr2';
+import { resolveBeatorajaScoreTimers, type BeatorajaScoreTimerInput } from '@be-music/skin-beatoraja/scene';
+import type { LR2JudgeRegion, LR2Skin } from '@be-music/skin-lr2';
 import { LR2_LANE_TIMER_BANK_SIZE, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
   resolveLR2LaneTimer,
@@ -21,28 +22,19 @@ import {
 } from '@be-music/skin-lr2/state';
 import { resolveSideRelativeLaneIndex } from '@be-music/player-engine/lanes';
 import type { ChartPlayVariant } from '@be-music/chart-model';
+import type { JudgmentKind } from '@be-music/player-engine/ruleset';
 import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
+import { resolveScratchSideSlot } from '../../chart/scratch-side.ts';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
 import type { PlayViewEvent } from '../types.ts';
-import {
-  computeBombDurationsMs,
-  computeFullComboDurationMs,
-  computeGaugeTimerDurationsMs,
-  computeKeyOnFadeDurationsMs,
-  computeLNHoldDurationsMs,
-} from './play-hud.ts';
+import { countLR2JudgeRegions, resolveBeatorajaJudgeTimers, resolveLR2JudgeRegion } from './judge-regions.ts';
+import { computeBombDurationsMs, computeKeyOnFadeDurationsMs, computeLNHoldDurationsMs } from './play-hud.ts';
 
 /**
  * How long a bomb (timers 50-69) lasts on a lane the skin draws no bomb animation for: the 150 ms of the LR2 default
  * 7-keys skin's bomb cycle. A skin's own span is the longest keyframe time of its elements on that timer.
  */
 export const LR2_BOMB_FALLBACK_MS = 150;
-
-/** How long the gauge-rise flash (timer 42) lasts when the skin draws nothing on it: a comfortable sparkle window. */
-export const LR2_GAUGE_RISE_FALLBACK_MS = 300;
-
-/** How long the full-combo animation (timers 48 / 49) lasts when the skin draws nothing on it. */
-const FULL_COMBO_FALLBACK_MS = 3000;
 
 /** What the timers read of the running play (`PlayfieldRuntime`'s members of these names). */
 export interface LR2PlayTimerSource {
@@ -57,11 +49,26 @@ export interface LR2PlayTimerSource {
   readonly keyBeamStartedAt: Map<string, number>;
   readonly keyBeamFadeStartedAt: Map<string, number>;
   readonly pressedChannels: ReadonlySet<string>;
+  /** The 2P player of a two-player play: its gauge as a seek leaves it, and that the full combo is one side's. */
+  readonly secondPlayer?: { readonly playState: { readonly gauge: number } } | undefined;
   playClock(): number;
   isIntroPlaying(): boolean;
   currentSeconds(): number;
   currentBeat(seconds: number): number;
 }
+
+/** A player of the frame being drawn, for the timers no moment of the play starts ({@link LR2PlayTimers.follow}). */
+export interface LR2PlayTimerPlayer {
+  /** Whether every note of the chart is judged. */
+  readonly notesDone: boolean;
+  /** Whether the play is a full combo so far with every note judged. */
+  readonly fullCombo: boolean;
+  /** The gauge in percent. */
+  readonly gauge: number;
+}
+
+/** The judgments a `#JUDGETIMER` counts, from 0 on. */
+const BOMB_JUDGES: readonly JudgmentKind[] = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'];
 
 type TimerHandle = ReturnType<typeof setTimeout>;
 
@@ -70,20 +77,17 @@ export class LR2PlayTimers {
   private readonly play: LR2PlayTimerSource;
   /** The timers the view started, by id, with their start on the play clock. */
   private readonly started = new Map<number, number>();
-  /** When the scene started (timer 0), on the play clock; the judge timers count from it before the first judgment. */
-  private sceneStartAt = 0;
   /** The skin's spans per timer: the longest keyframe time of its elements on that timer. */
   private readonly keyOnFadeSpans = new Map<number, number>();
   private readonly keyOffTimers = new Set<number>();
   private readonly bombSpans = new Map<number, number>();
   private readonly lnHoldSpans = new Map<number, number>();
-  private readonly gaugeSpans = new Map<number, number>();
-  private fullComboSpan = FULL_COMBO_FALLBACK_MS;
-  /** The skin's `#INFORMATION` type, which says where a pedal chart's lanes go. */
-  private skinType: number | undefined;
+  /** The skin, whose `#INFORMATION` type and `#SCRATCHSIDE` say where some charts' lanes go. */
+  private skin: LR2Skin | undefined;
   /** When each long-note hold timer (70-89) began fading after its release, on the play clock. */
   private readonly lnHoldFadeOutStart = new Map<number, number>();
-  private gaugeRiseTimeout: TimerHandle | undefined;
+  /** The players as the last frame showed them. */
+  private players: Parameters<LR2PlayTimers['follow']>[0] | undefined;
   private startInputTimeout: TimerHandle | undefined;
   private readonly lnHoldTimeouts = new Set<TimerHandle>();
   private disposed = false;
@@ -93,14 +97,13 @@ export class LR2PlayTimers {
   }
 
   /**
-   * Takes the skin's timer spans, the key-beam, bomb, long-note hold, gauge and full-combo animation lengths, and the
-   * type it numbers its lanes by.
+   * Takes the skin's timer spans (the lengths of its key-beam, bomb and long-note hold animations) and the type it
+   * numbers its lanes by.
    */
   public setSpans(skin: LR2Skin): void {
-    this.skinType = skin.informationType;
-    this.fullComboSpan = computeFullComboDurationMs(skin);
+    this.skin = skin;
     this.keyOffTimers.clear();
-    for (const image of skin.images) {
+    for (const image of [...skin.images, ...(skin.dialectElements?.imageSets ?? [])]) {
       const timer = image.destination.timer;
       if (timer >= LR2_TIMER.KEY_OFF_1P && timer < LR2_TIMER.KEY_OFF_2P + LR2_LANE_TIMER_BANK_SIZE) {
         this.keyOffTimers.add(timer);
@@ -109,17 +112,17 @@ export class LR2PlayTimers {
     replace(this.keyOnFadeSpans, computeKeyOnFadeDurationsMs(skin));
     replace(this.bombSpans, computeBombDurationsMs(skin));
     replace(this.lnHoldSpans, computeLNHoldDurationsMs(skin));
-    replace(this.gaugeSpans, computeGaugeTimerDurationsMs(skin));
   }
 
   /**
    * `channel`'s lane as LR2's lane timer banks address it: its index on its side and the play variant. A pedal chart's
-   * lanes are the ones the skin draws its notes in (`resolvePedalSkinLane`).
+   * lanes are the ones the skin draws its notes in (`resolvePedalSkinLane`), and so are a 5KEYS chart's on a skin with
+   * seven keys (`resolveScratchSideSlot`).
    */
   public lane(channel: string): LR2Lane {
     const pedal = this.play.footPedalChannel;
     if (pedal !== undefined) {
-      const lane = resolvePedalSkinLane(channel, pedal, this.skinType);
+      const lane = resolvePedalSkinLane(channel, pedal, this.skin?.informationType);
       return {
         channel: lane?.side === 2 ? '26' : channel,
         laneIndex: lane?.slot ?? -1,
@@ -127,7 +130,22 @@ export class LR2PlayTimers {
       };
     }
     const playVariant = this.play.chartPlayVariant;
-    return { channel, laneIndex: resolveSideRelativeLaneIndex(channel, playVariant), playVariant };
+    const slot = resolveSideRelativeLaneIndex(channel, playVariant);
+    const side = channel.startsWith('2') ? 2 : 1;
+    const laneIndex = this.skin === undefined ? slot : resolveScratchSideSlot(slot, side, playVariant, this.skin);
+    return { channel, laneIndex, playVariant };
+  }
+
+  /** How many places the skin splits a player's judgments into ({@link countLR2JudgeRegions}). */
+  public get judgeRegions(): number {
+    return this.skin === undefined ? 1 : countLR2JudgeRegions(this.skin, this.play.chartPlayVariant);
+  }
+
+  /** The place that shows a judgment: its player's, or its lane's where the skin splits a player's judgments. */
+  public judgeRegion(event: { readonly side: '1P' | '2P'; readonly channel?: string }): LR2JudgeRegion {
+    const regions = this.judgeRegions;
+    if (regions === 1 || event.channel === undefined) return event.side;
+    return resolveLR2JudgeRegion(this.lane(event.channel).laneIndex, regions);
   }
 
   /** The LR2 timer of `channel`'s lane in a timer bank (`resolveLR2LaneTimer`). */
@@ -151,7 +169,6 @@ export class LR2PlayTimers {
         // Timer 0 at once and timer 1 after `#STARTINPUT`; timers 40 (READY) and 41 (play start) follow with their own
         // moments. Timer 2 (FADEOUT) starts only as the play ends normally, and timer 3 (FAILED) only as it fails, so the
         // LR2 default 7-keys shutters and FAILED plate (timer 3) paint on a failure alone.
-        this.sceneStartAt = event.atMs;
         this.apply(resolveLR2PlayTimers({ kind: 'scene-start', at: event.atMs }));
         this.seedStartInput(event.atMs, startInputMs);
         return;
@@ -159,21 +176,36 @@ export class LR2PlayTimers {
       case 'play-start':
       case 'exit-fade-out':
       case 'exit-close':
-      case 'full-combo':
         this.apply(resolveLR2PlayTimers({ kind: event.kind, at: event.atMs }));
+        return;
+      case 'full-combo':
+        // The moment is the 1P player's; the 2P player of a two-player play has its own (`follow`).
+        this.apply(
+          resolveLR2PlayTimers({
+            kind: 'full-combo',
+            ...(this.play.secondPlayer !== undefined ? { side: '1P' } : {}),
+            at: event.atMs,
+          }),
+        );
         return;
       case 'judge':
         // Timer 46 (1P) / 47 (2P) restarts on every judgement on its side, so the `#DST_NOWJUDGE` / `#DST_NOWCOMBO`
         // chains animate from time 0 per hit.
-        this.apply(resolveLR2PlayTimers({ kind: 'judge', side: event.side, at: event.atMs }));
+        this.apply(
+          this.skin?.dialect === 'beatoraja'
+            ? resolveBeatorajaJudgeTimers(this.judgeRegion(event), this.judgeRegions, event.atMs)
+            : resolveLR2PlayTimers({ kind: 'judge', side: event.side, at: event.atMs }),
+        );
+        if (this.bombJudge !== undefined && event.channel !== undefined && this.setsBombOff(event)) {
+          this.startBomb(event.channel, event.atMs);
+        }
         return;
       case 'gauge':
-        this.gaugeMoved(event.previous, event.next, event.atMs);
+        this.apply(resolveLR2PlayTimers({ kind: 'gauge', previous: event.previous, next: event.next, at: event.atMs }));
         return;
       case 'bomb':
-        this.apply(
-          resolveLR2PlayTimers({ kind: 'lane', bank: 'bomb', lane: this.lane(event.channel), at: event.atMs }),
-        );
+        // A skin that moves the worst judgment with a bomb has its bombs from the judgments themselves.
+        if (this.bombJudge === undefined) this.startBomb(event.channel, event.atMs);
         return;
       case 'lane': {
         const timer = this.laneTimer('key-off', event.channel);
@@ -195,8 +227,63 @@ export class LR2PlayTimers {
     }
   }
 
+  /**
+   * Starts the timers the play raises no moment for, from the players as the frame at `at` shows them: the last note of
+   * each (143 / 144), and the gauge rise, the full gauge and the full combo of the 2P player of a two-player play. A
+   * seek before the last note arms its timer again.
+   */
+  public follow(players: { readonly '1P': LR2PlayTimerPlayer; readonly '2P'?: LR2PlayTimerPlayer }, at: number): void {
+    const before = this.players;
+    this.players = players;
+    if (before === undefined) return;
+    if (players['1P'].notesDone && !before['1P'].notesDone) this.apply(resolveLR2PlayTimers({ kind: 'last-note', at }));
+    const second = players['2P'];
+    const previous = before['2P'];
+    if (second === undefined || previous === undefined) return;
+    if (second.gauge !== previous.gauge) {
+      this.apply(resolveLR2PlayTimers({ kind: 'gauge', side: '2P', previous: previous.gauge, next: second.gauge, at }));
+    }
+    if (second.notesDone && !previous.notesDone) {
+      this.apply(resolveLR2PlayTimers({ kind: 'last-note', side: '2P', at }));
+    }
+    if (second.fullCombo && !previous.fullCombo) {
+      this.apply(resolveLR2PlayTimers({ kind: 'full-combo', side: '2P', at }));
+    }
+  }
+
+  /**
+   * Switches the timers beatoraja keeps on for a score past the A, AA and AAA marks (348-350), the best score (351) and
+   * the target's (352). LR2 has no such timers, so only a skin of beatoraja's dialect has them.
+   */
+  public followScore(score: Omit<BeatorajaScoreTimerInput, 'started'>, at: number): void {
+    if (this.skin?.dialect !== 'beatoraja') return;
+    const { start, stop } = resolveBeatorajaScoreTimers({ ...score, started: new Set(this.started.keys()) });
+    if (start.length === 0 && stop.length === 0) return;
+    this.apply({ start: new Map(start.map((timer) => [timer, at])), stop });
+  }
+
+  /**
+   * The worst judgment that sets a bomb off, on a skin that moves it (`#JUDGETIMER`): 0 a PERFECT, 3 a BAD. By itself it
+   * is a GREAT, as LR2 has it.
+   */
+  private get bombJudge(): number | undefined {
+    const judge = this.skin?.dialectElements?.judgeTimer;
+    return judge === 1 ? undefined : judge;
+  }
+
+  private setsBombOff(event: Extract<PlayViewEvent, { kind: 'judge' }>): boolean {
+    const judge = event.emptyPoor === true ? -1 : BOMB_JUDGES.indexOf(event.judge);
+    return judge >= 0 && judge <= (this.bombJudge ?? -1);
+  }
+
+  private startBomb(channel: string, at: number): void {
+    this.apply(resolveLR2PlayTimers({ kind: 'lane', bank: 'bomb', lane: this.lane(channel), at }));
+  }
+
   /** `channel`'s bomb went out: its bomb timer stops with it. */
   public bombRetired(channel: string): void {
+    // One a judgment set off runs on, as beatoraja's does.
+    if (this.bombJudge !== undefined) return;
     const timer = this.laneTimer('bomb', channel);
     if (timer !== undefined) this.started.delete(timer);
   }
@@ -228,29 +315,22 @@ export class LR2PlayTimers {
   }
 
   /**
-   * Whether `timer` runs now. A `#DST_*` shows only while its timer counts: a started timer, the judge timers 46 / 47
-   * (whose drawing the judge's own window gates), and the rhythm timer 140 once the chart plays (not through the
-   * LOADING intro, so the lane-bottom aura does not pulse over the empty playfield).
+   * Whether `timer` runs now. A `#DST_*` shows only while its timer counts: a started timer, and the rhythm timer 140
+   * once the chart plays (not through the LOADING intro, so the lane-bottom aura does not pulse over the empty
+   * playfield).
    */
   public isActive(timer: number): boolean {
     if (this.startedAt(timer) !== undefined) return true;
-    if (timer === LR2_TIMER.JUDGE_1P || timer === LR2_TIMER.JUDGE_2P) return true;
     if (timer === LR2_TIMER.RHYTHM) return this.play.chart !== undefined && !this.play.isIntroPlaying();
     return false;
   }
 
   /**
    * Milliseconds since `timer` started, for the `cycle` of a `#SRC_*` and the keyframes of a `#DST_*`; 0 for one not
-   * started. The judge timers count from the scene start until the first judgment on their side; the rhythm timer 140
-   * treats one beat as 1000 ms ("this timer treats one beat as 1000"), so the stock skin's lane-bottom aura stays
-   * beat-locked under BPM changes, STOPs and hi-speed changes.
+   * started. The rhythm timer 140 treats one beat as 1000 ms ("this timer treats one beat as 1000"), so the stock
+   * skin's lane-bottom aura stays beat-locked under BPM changes, STOPs and hi-speed changes.
    */
   public elapsed(timer: number): number {
-    if (timer === LR2_TIMER.JUDGE_1P || timer === LR2_TIMER.JUDGE_2P) {
-      const judgedAt = this.startedAt(timer);
-      const now = this.play.playClock();
-      return Math.max(0, now - (judgedAt ?? this.sceneStartAt));
-    }
     if (timer === LR2_TIMER.RHYTHM) {
       if (this.play.chart === undefined) return 0;
       const beat = this.play.currentBeat(this.play.currentSeconds());
@@ -262,6 +342,9 @@ export class LR2PlayTimers {
     const started = this.startedAt(timer);
     return started === undefined ? 0 : Math.max(0, this.play.playClock() - started);
   }
+
+  /** {@link elapsed} as a function of its own, for the drawing helpers. */
+  public readonly elapsedSince = (timer: number): number => this.elapsed(timer);
 
   /**
    * The alpha a sprite on `timer` fades to while its key beam (key-on timers 100-119) or long-note hold (70-89) fades
@@ -300,36 +383,23 @@ export class LR2PlayTimers {
   }
 
   /**
-   * Retires timers 48 / 49 once the full-combo animation has played out, so the skin's "play once and clamp" FC
-   * graphic does not stay on its last frame for the rest of the play.
-   */
-  public retireFullCombo(): void {
-    const startedAt = this.started.get(LR2_TIMER.FULL_COMBO_1P);
-    if (startedAt === undefined) return;
-    if (this.play.playClock() - startedAt < this.fullComboSpan) return;
-    this.started.delete(LR2_TIMER.FULL_COMBO_1P);
-    this.started.delete(LR2_TIMER.FULL_COMBO_2P);
-  }
-
-  /**
    * The play sought: the timers the judgments and the lanes started stop, with the deferred work that would have stopped
    * them (`resolveLR2PlayTimers`), and the gauge-max timer runs again from `at` when the gauge is full there. The scene's
    * timers run on.
    */
   private sought(gauge: number, at: number): void {
-    if (this.gaugeRiseTimeout !== undefined) clearTimeout(this.gaugeRiseTimeout);
-    this.gaugeRiseTimeout = undefined;
     for (const timeout of this.lnHoldTimeouts) clearTimeout(timeout);
     this.lnHoldTimeouts.clear();
     this.lnHoldFadeOutStart.clear();
-    this.apply(resolveLR2PlayTimers({ kind: 'seek', gauge, at }));
+    const gauge2P = this.play.secondPlayer?.playState.gauge;
+    this.apply(resolveLR2PlayTimers({ kind: 'seek', gauge, ...(gauge2P !== undefined ? { gauge2P } : {}), at }));
+    // The players jump with the seek: the next frame is what the timers go on from.
+    this.players = undefined;
   }
 
   /** Cancels the timers' deferred work; the play is gone. */
   public dispose(): void {
     this.disposed = true;
-    if (this.gaugeRiseTimeout !== undefined) clearTimeout(this.gaugeRiseTimeout);
-    this.gaugeRiseTimeout = undefined;
     if (this.startInputTimeout !== undefined) clearTimeout(this.startInputTimeout);
     this.startInputTimeout = undefined;
     for (const timeout of this.lnHoldTimeouts) clearTimeout(timeout);
@@ -352,21 +422,6 @@ export class LR2PlayTimers {
     this.startInputTimeout = this.after(offset - (this.play.playClock() - at), () => {
       this.startInputTimeout = undefined;
       this.started.set(LR2_TIMER.START_INPUT, this.play.playClock());
-    });
-  }
-
-  /**
-   * The gauge moved from `previous` to `next` at `at`: timer 42 starts on a rise and stops once the skin's rise flash
-   * has played out; timer 44 runs from reaching 100 % until the gauge drops below it.
-   */
-  private gaugeMoved(previous: number, next: number, at: number): void {
-    this.apply(resolveLR2PlayTimers({ kind: 'gauge', previous, next, at }));
-    if (next <= previous) return;
-    if (this.gaugeRiseTimeout !== undefined) clearTimeout(this.gaugeRiseTimeout);
-    const fadeMs = this.gaugeSpans.get(LR2_TIMER.GAUGE_UP_1P) ?? LR2_GAUGE_RISE_FALLBACK_MS;
-    this.gaugeRiseTimeout = this.after(fadeMs - (this.play.playClock() - at), () => {
-      this.gaugeRiseTimeout = undefined;
-      this.started.delete(LR2_TIMER.GAUGE_UP_1P);
     });
   }
 

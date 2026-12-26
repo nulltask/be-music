@@ -4,7 +4,7 @@
 
 ## Context
 
-The judge ruleset decided how a chart's long notes played. `lr2` played every one as an LN, and `____` and `plugout` played every one as a CN or HCN. The same chart therefore asked for other inputs, yielded another number of judgments and scored out of another total under each ruleset, and an explicit `#LNMODE` or `#HLNOBJ` was dropped without notice. A player who wanted another kind could only get it by changing every other judge rule too.
+The judge ruleset decided how a chart's long notes played. `lr2` played every one as an LN, and `dx` and `plugout` played every one as a CN or HCN. The same chart therefore asked for other inputs, yielded another number of judgments and scored out of another total under each ruleset, and an explicit `#LNMODE` or `#HLNOBJ` was dropped without notice. A player who wanted another kind could only get it by changing every other judge rule too.
 
 LR2, That-Which-Must-Not-Be-Named and plugout each know only their own kind, so none of them says how its windows should judge another.
 
@@ -31,15 +31,15 @@ flowchart TD
   | HCN  | 2         | Yes         | Yes                         | Judges the tail; the ticks go on           |
   | HLN  | 1         | No          | Yes                         | Costs no judgment; the ticks go on         |
 
-- **The ruleset evaluates.** It may read the kind to pick a window or a value. It may not change it, drop a judgment or add one, except that a rule it owns may settle a tail early: under `____` and `plugout` a BAD or missed head still takes the tail with it.
+- **The ruleset evaluates.** It may read the kind to pick a window or a value. It may not change it, drop a judgment or add one, except that a rule it owns may settle a tail early: under `dx` and `plugout` a BAD or missed head still takes the tail with it.
 - **What a ruleset's source does not define is supplied, not converted.** The order is a value of the ruleset's own, then one shared by the rulesets, then the kind's source specification:
 
   | Ruleset     | Supplied                                                                                                                                                                                                                                                                              |
   | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | `lr2`       | CN, HCN: a head and a tail each judged on LR2's windows, the head with a late BAD. A press while one is held is an empty POOR. A scratch one is a back-spin scratch, as beatoraja's. HCN, HLN: the shared tick, every 200 ms, half a GREAT up and half a BAD down on the gauge in use |
   | `beatoraja` | HLN only: one judgment, and the HCN tick                                                                                                                                                                                                                                              |
-  | `____`      | LN: one judgment, the worse of the head and the release, as beatoraja's. HLN: one judgment, with the ruleset's own HCN tick                                                                                                                                                           |
-  | `plugout`   | LN: as `____`. HCN, HLN: the tick `____` uses                                                                                                                                                                                                                                         |
+  | `dx`        | LN: one judgment, the worse of the head and the release, as beatoraja's. HLN: one judgment, with the ruleset's own HCN tick                                                                                                                                                           |
+  | `plugout`   | LN: as `dx`. HCN, HLN: the tick `dx` uses                                                                                                                                                                                                                                             |
 
   These make a play possible. They do not reproduce a game, since none plays that combination **[I]**.
 
@@ -57,10 +57,10 @@ An old replay judged by a converting ruleset counts other judgments than a play 
 
 ## Consequences
 
-- An explicit CN or HCN now has two judgments under `lr2`, and a plain LN one under `____` and `plugout`. Scores, TOTAL-based gauges and EX-SCORE totals of those charts differ from before.
-- Nearly every stored `____` result on a chart with long notes leaves its ranking, since most charts are plain LN charts. The same plays stay ranked under `lr2` and `beatoraja`.
+- An explicit CN or HCN now has two judgments under `lr2`, and a plain LN one under `dx` and `plugout`. Scores, TOTAL-based gauges and EX-SCORE totals of those charts differ from before.
+- Nearly every stored `dx` result on a chart with long notes leaves its ranking, since most charts are plain LN charts. The same plays stay ranked under `lr2` and `beatoraja`.
 - The stored HLN results the migration cannot tell apart, on a chart whose HLNs come only from `#HLNOBJ`, stay as they are: under `lr2` they have the same note count as today.
-- A player who wants charge notes under `____` picks FORCE CN, or CHARGE NOTE in LN MODE for charts that name no kind.
+- A player who wants charge notes under `dx` picks FORCE CN, or CHARGE NOTE in LN MODE for charts that name no kind.
 - A new ruleset has to supply parameters for all four kinds. `RulesetConfig` requires the tick, so leaving it out is a type error.
 
 ## Considered options

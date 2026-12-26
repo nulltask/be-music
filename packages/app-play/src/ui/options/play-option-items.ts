@@ -35,7 +35,7 @@ export interface PlayOptionItem<T> {
 const SOURCE_LABELS: Readonly<Record<RulesetId, string>> = {
   lr2: 'LR2',
   beatoraja: 'beatoraja',
-  ____: '????',
+  dx: 'DX Mode',
   plugout: 'plugout',
 };
 
@@ -53,8 +53,8 @@ const LANE_OPTION_SOURCES: Readonly<Record<string, RulesetId>> = {
   'SCATTER-CORRECTED': 'lr2',
   'S-RANDOM-CORRECTED': 'lr2',
   'CONVERGE-CORRECTED': 'lr2',
-  'SYNCHRONIZE-RANDOM': '____',
-  'SYMMETRY-RANDOM': '____',
+  'SYNCHRONIZE-RANDOM': 'dx',
+  'SYMMETRY-RANDOM': 'dx',
 };
 
 /** How the Options dialog spells a lane option's name. */
@@ -91,7 +91,7 @@ function laneOptionSources(mode: RandomMode): readonly RulesetId[] {
 /**
  * The Options dialog's lane options under `ruleset`, grouped by source (ADR 0019): OFF, MIRROR and RANDOM, then the judge
  * ruleset's own source's options, then the other sources'. Each source-specific option names its sources, so
- * `lr2:S-RANDOM` reads `S-RANDOM (LR2 / ????)` and `beatoraja:S-RANDOM` reads `S-RANDOM (beatoraja)`; a shared one sits
+ * `lr2:S-RANDOM` reads `S-RANDOM (LR2 / DX Mode)` and `beatoraja:S-RANDOM` reads `S-RANDOM (beatoraja)`; a shared one sits
  * in the group of the first source in that order.
  */
 export function laneOptionItems(ruleset: RulesetId, duplicatedBattle1P = false): PlayOptionItem<RandomMode>[] {
@@ -115,13 +115,13 @@ export function laneOptionItems(ruleset: RulesetId, duplicatedBattle1P = false):
 /**
  * The Options dialog's battle and conversion modes under `ruleset`, grouped by source like the lane options. BATTLE names
  * LR2's two-player play (`TWO-PLAYER`, offered under every ruleset; That-Which-Must-Not-Be-Named calls it 2P PLAY) and
- * the beatoraja and That-Which-Must-Not-Be-Named one-player copies (`beatoraja:BATTLE`, `____:BATTLE`), so each
+ * the beatoraja and That-Which-Must-Not-Be-Named one-player copies (`beatoraja:BATTLE`, `dx:BATTLE`), so each
  * carries its source. COUPLE stays with LR2 rules.
  */
 export function battleModeItems(ruleset: RulesetId): PlayOptionItem<PlayOptions['battleMode']>[] {
   const groups: Record<RulesetId, PlayOptionItem<PlayOptions['battleMode']>[]> = {
     lr2: [
-      ...(ruleset === '____' ? [] : [{ text: 'BATTLE (LR2)', value: 'TWO-PLAYER' as const }]),
+      ...(ruleset === 'dx' ? [] : [{ text: 'BATTLE (LR2)', value: 'TWO-PLAYER' as const }]),
       ...(ruleset === 'lr2' ? [{ text: 'COUPLE (LR2)', value: 'COUPLE' as const }] : []),
       { text: 'D-BATTLE (LR2)', value: 'D-BATTLE' },
       { text: 'SP TO DP (LR2)', value: 'SP-TO-DP' },
@@ -131,9 +131,9 @@ export function battleModeItems(ruleset: RulesetId): PlayOptionItem<PlayOptions[
       { text: 'BATTLE (beatoraja)', value: 'beatoraja:BATTLE' },
       { text: 'BATTLE AS (beatoraja)', value: 'BATTLE-AS' },
     ],
-    ____: [
-      { text: 'BATTLE (????)', value: '____:BATTLE' },
-      ...(ruleset === '____' ? [{ text: '2P PLAY (????)', value: 'TWO-PLAYER' as const }] : []),
+    dx: [
+      { text: 'BATTLE (DX Mode)', value: 'dx:BATTLE' },
+      ...(ruleset === 'dx' ? [{ text: '2P PLAY (DX Mode)', value: 'TWO-PLAYER' as const }] : []),
     ],
     // plugout's two-player play is LR2's BATTLE, listed under LR2.
     plugout: [],
@@ -158,7 +158,7 @@ const PLUGOUT_GAUGE_NAMES: Partial<Readonly<Record<GaugeType, string>>> = {
 /** A gauge's name as its source spells it: beatoraja's and AC's GROOVE is NORMAL, beatoraja's DEATH its HAZARD. */
 function gaugeName(source: RulesetId, type: GaugeType): string {
   if (source === 'plugout') return PLUGOUT_GAUGE_NAMES[type] ?? formatGaugeLabel(type) ?? type;
-  if (type === 'ASSIST-EASY') return source === '____' ? 'ASSISTED EASY' : 'ASSIST EASY';
+  if (type === 'ASSIST-EASY') return source === 'dx' ? 'ASSISTED EASY' : 'ASSIST EASY';
   if (type === 'DEATH' && source === 'beatoraja') return 'HAZARD';
   if (type === 'GROOVE' && source !== 'lr2') return 'NORMAL';
   return formatGaugeLabel(type) ?? type;
@@ -256,7 +256,7 @@ export function bottomShiftableGaugeItems(ruleset: RulesetId): PlayOptionItem<Pl
       { text: ruleset === 'lr2' ? 'GROOVE' : 'NORMAL', value: 'GROOVE' },
     ];
   return [
-    { text: ruleset === '____' ? 'ASSISTED EASY' : 'ASSIST EASY', value: 'ASSIST-EASY' },
+    { text: ruleset === 'dx' ? 'ASSISTED EASY' : 'ASSIST EASY', value: 'ASSIST-EASY' },
     { text: 'EASY', value: 'EASY' },
     { text: 'NORMAL', value: 'GROOVE' },
   ];

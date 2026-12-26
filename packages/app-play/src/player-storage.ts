@@ -5,12 +5,12 @@ import { LOCAL_ONLY_KEY, visibleLibraryKey } from './services/library-owner.ts';
 export const PLAYER_STORAGE_PREFIX = 'be-music.';
 
 /**
- * Stored keys "Reset settings" leaves alone: the best records are play data, not settings, and have their own
- * "Clear best records" button.
+ * Stored keys "Reset settings" leaves alone: the best records and the player's totals are play data, not settings.
  */
 export const PLAYER_STORAGE_KEYS_KEPT_ON_RESET: readonly string[] = [
   LOCAL_ONLY_KEY,
   `${PLAYER_STORAGE_PREFIX}chart-best-records`,
+  `${PLAYER_STORAGE_PREFIX}player-totals`,
 ];
 
 /** Minimal storage surface, so tests can hand in a stub and blocked storage can throw. */

@@ -1,6 +1,10 @@
 import type { PlayOptions } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveBeatorajaOptionButton, resolveBeatorajaPlayOptionIndex } from './option-buttons.ts';
+import {
+  beatorajaNoteVisibilityLabel,
+  resolveBeatorajaOptionButton,
+  resolveBeatorajaPlayOptionIndex,
+} from './option-buttons.ts';
 
 describe('beatoraja option buttons', () => {
   test('optiondp (54) steps OFF, FLIP, BATTLE and BATTLE AS, Shift stepping back', () => {
@@ -23,8 +27,8 @@ describe('beatoraja option buttons', () => {
     });
     expect(resolveBeatorajaPlayOptionIndex(54, { battleMode: 'BATTLE' })).toBe(2);
     // Any source's one-player BATTLE shows on the BATTLE slot.
-    expect(resolveBeatorajaPlayOptionIndex(54, { battleMode: '____:BATTLE' })).toBe(2);
-    expect(resolveBeatorajaOptionButton(54, { battleMode: '____:BATTLE' }, false)).toEqual({
+    expect(resolveBeatorajaPlayOptionIndex(54, { battleMode: 'dx:BATTLE' })).toBe(2);
+    expect(resolveBeatorajaOptionButton(54, { battleMode: 'dx:BATTLE' }, false)).toEqual({
       battleMode: 'BATTLE-AS',
       dpFlip: false,
     });
@@ -138,6 +142,142 @@ describe('beatoraja option buttons', () => {
     });
     // An option beatoraja does not offer reads as slot 0 (OFF).
     expect(resolveBeatorajaOptionButton(42, { random1P: 'SCATTER' }, false)).toEqual({ random1P: 'MIRROR' });
+  });
+
+  test('gauge1p / gauge2p (40 / 41) step the six gauges beatoraja selects', () => {
+    const order = ['EASY', 'GROOVE', 'HARD', 'beatoraja:EX-HARD', 'beatoraja:DEATH', 'beatoraja:ASSIST-EASY'];
+    const seen: unknown[] = [];
+    let options: Partial<PlayOptions> = { gauge1P: 'beatoraja:ASSIST-EASY' };
+    for (let i = 0; i < order.length; i += 1) {
+      options = resolveBeatorajaOptionButton(40, options, false)!;
+      seen.push(options.gauge1P);
+      expect(resolveBeatorajaPlayOptionIndex(40, options)).toBe((i + 1) % order.length);
+    }
+    expect(seen).toEqual(order);
+    expect(resolveBeatorajaOptionButton(41, { gauge2P: 'HARD' }, true)).toEqual({ gauge2P: 'GROOVE' });
+    // Without a pick the label shows NORMAL, beatoraja's third gauge.
+    expect(resolveBeatorajaPlayOptionIndex(40, {})).toBe(2);
+  });
+
+  test('hsfix (55) steps the five references; CONSTANT scrolls from the main BPM', () => {
+    const steps = ['OFF', 'STARTBPM', 'MAXBPM', 'AVERAGE', 'MINBPM'] as const;
+    for (const [index, hsFix] of steps.entries()) {
+      expect(resolveBeatorajaOptionButton(55, { hsFix }, false)).toEqual({ hsFix: steps[(index + 1) % steps.length] });
+    }
+    expect(resolveBeatorajaOptionButton(55, { hsFix: 'CONSTANT' }, false)).toEqual({ hsFix: 'MINBPM' });
+  });
+
+  test('bga (72), guidese (343) and constant (400) step their switches', () => {
+    expect(resolveBeatorajaOptionButton(72, { bga: 'ON' }, false)).toEqual({ bga: 'AUTOPLAY_ONLY' });
+    expect(resolveBeatorajaPlayOptionIndex(72, { bga: 'OFF' })).toBe(2);
+    expect(resolveBeatorajaOptionButton(343, { guideSE: false }, false)).toEqual({ guideSE: true });
+    expect(resolveBeatorajaOptionButton(400, { visualConstant: true }, false)).toEqual({ visualConstant: false });
+    expect(resolveBeatorajaPlayOptionIndex(400, { visualConstant: true })).toBe(1);
+  });
+
+  test('lanecover, lift and hidden (330-332) each switch their own cover and keep the others', () => {
+    const off: Partial<PlayOptions> = { laneCover: false, hiddenSudden1P: 'OFF', hiddenSudden2P: 'OFF' };
+    const index = (options: Partial<PlayOptions>): (number | undefined)[] =>
+      [330, 331, 332].map((ref) => resolveBeatorajaPlayOptionIndex(ref, options));
+    expect(index(off)).toEqual([0, 0, 0]);
+    const sudden = { ...off, ...resolveBeatorajaOptionButton(330, off, false) };
+    expect(index(sudden)).toEqual([1, 0, 0]);
+    const both = { ...sudden, ...resolveBeatorajaOptionButton(332, sudden, false) };
+    expect(both).toMatchObject({ laneCover: true, hiddenSudden1P: 'HID+SUD', hiddenSudden2P: 'HID+SUD' });
+    expect(index(both)).toEqual([1, 0, 1]);
+    const lifted = { ...both, ...resolveBeatorajaOptionButton(331, both, false) };
+    expect(index(lifted)).toEqual([1, 1, 1]);
+    const hiddenOnly = { ...lifted, ...resolveBeatorajaOptionButton(330, lifted, false) };
+    expect(index(hiddenOnly)).toEqual([0, 1, 1]);
+    expect(index({ ...hiddenOnly, ...resolveBeatorajaOptionButton(332, hiddenOnly, false) })).toEqual([0, 1, 0]);
+  });
+
+  test('301-307 label the assist options, which beatoraja has no button for', () => {
+    expect(
+      resolveBeatorajaPlayOptionIndex(301, { customJudge: true }) === 1 &&
+        resolveBeatorajaPlayOptionIndex(303, { showJudgeArea: true }) === 1 &&
+        resolveBeatorajaPlayOptionIndex(305, { markProcessedNotes: true }) === 1 &&
+        resolveBeatorajaPlayOptionIndex(306, { bpmGuide: true }) === 1,
+    ).toBe(true);
+    // The old CONSTANT, LEGACY NOTE and NO MINE assists are now modes of 352, 353 and 351.
+    expect(resolveBeatorajaPlayOptionIndex(302, { scrollModifier: 'REMOVE' })).toBe(1);
+    expect(resolveBeatorajaPlayOptionIndex(302, { scrollModifier: 'ADD' })).toBe(0);
+    expect(resolveBeatorajaPlayOptionIndex(304, { longNoteModifier: 'REMOVE' })).toBe(1);
+    expect(resolveBeatorajaPlayOptionIndex(307, { mineModifier: 'REMOVE' })).toBe(1);
+    for (let act = 301; act <= 307; act += 1) expect(resolveBeatorajaOptionButton(act, {}, false)).toBeUndefined();
+  });
+
+  test('keymode_convert (355) steps OFF, 7 to 9, DOUBLE MIRROR and BATTLE, one at a time', () => {
+    let options: Partial<PlayOptions> = { battleMode: 'OFF', sevenToNinePattern: 0 };
+    const seen: unknown[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      options = { ...options, ...resolveBeatorajaOptionButton(355, options, false) };
+      seen.push([resolveBeatorajaPlayOptionIndex(355, options), options.battleMode, options.sevenToNinePattern]);
+    }
+    expect(seen).toEqual([
+      [1, 'OFF', 1],
+      [2, 'beatoraja:BATTLE', 0],
+      [3, 'TWO-PLAYER', 0],
+      [0, 'OFF', 0],
+    ]);
+    expect(resolveBeatorajaOptionButton(355, { battleMode: 'OFF' }, true)).toEqual({ battleMode: 'TWO-PLAYER' });
+    // LR2's own battle modes are no conversion of beatoraja's.
+    expect(resolveBeatorajaPlayOptionIndex(355, { battleMode: 'SP-TO-DP' })).toBe(0);
+  });
+
+  test('battle (56) switches two-player play, over any other conversion', () => {
+    expect(resolveBeatorajaOptionButton(56, { battleMode: 'OFF', sevenToNinePattern: 3 }, false)).toEqual({
+      battleMode: 'TWO-PLAYER',
+      sevenToNinePattern: 0,
+    });
+    expect(resolveBeatorajaOptionButton(56, { battleMode: 'TWO-PLAYER' }, false)).toEqual({ battleMode: 'OFF' });
+    expect(resolveBeatorajaPlayOptionIndex(56, { battleMode: 'TWO-PLAYER' })).toBe(1);
+    expect(resolveBeatorajaPlayOptionIndex(56, { battleMode: 'beatoraja:BATTLE' })).toBe(0);
+    // `doubleoption` leaves two-player play alone: only DOUBLE MIRROR takes its place, and that of 7 to 9.
+    expect(resolveBeatorajaOptionButton(54, { battleMode: 'TWO-PLAYER' }, false)).toEqual({ dpFlip: true });
+    expect(resolveBeatorajaOptionButton(54, { battleMode: 'OFF', dpFlip: true, sevenToNinePattern: 2 }, false)).toEqual(
+      { battleMode: 'beatoraja:BATTLE', dpFlip: false, sevenToNinePattern: 0 },
+    );
+  });
+
+  test('356 switches the scratch of the DOUBLE MIRROR to AUTO, and nothing while it is off', () => {
+    expect(resolveBeatorajaOptionButton(356, { battleMode: 'beatoraja:BATTLE' }, false)).toEqual({
+      battleMode: 'BATTLE-AS',
+    });
+    expect(resolveBeatorajaOptionButton(356, { battleMode: 'BATTLE-AS' }, false)).toEqual({
+      battleMode: 'beatoraja:BATTLE',
+    });
+    expect(resolveBeatorajaOptionButton(356, { battleMode: 'OFF' }, false)).toEqual({});
+    expect(resolveBeatorajaPlayOptionIndex(356, { battleMode: 'BATTLE-AS' })).toBe(1);
+  });
+
+  test('seventonine_pattern (360) steps off and the six patterns, turning the other conversions off', () => {
+    expect(resolveBeatorajaOptionButton(360, { battleMode: 'OFF', sevenToNinePattern: 1 }, false)).toEqual({
+      sevenToNinePattern: 2,
+    });
+    expect(resolveBeatorajaOptionButton(360, { battleMode: 'BATTLE-AS' }, true)).toEqual({
+      battleMode: 'OFF',
+      sevenToNinePattern: 6,
+    });
+    expect(resolveBeatorajaOptionButton(360, { sevenToNinePattern: 6 }, false)).toEqual({ sevenToNinePattern: 0 });
+    expect(resolveBeatorajaPlayOptionIndex(360, { sevenToNinePattern: 4 })).toBe(4);
+  });
+
+  test("note_visibility (50 / 51) steps a side's HIDDEN / SUDDEN mode, off while the lane cover is", () => {
+    const options: Partial<PlayOptions> = { laneCover: true, hiddenSudden1P: 'HIDDEN', hiddenSudden2P: 'HID+SUD' };
+    expect([50, 51].map((ref) => resolveBeatorajaPlayOptionIndex(ref, options))).toEqual([1, 3]);
+    expect(resolveBeatorajaOptionButton(50, options, false)).toEqual({ hiddenSudden1P: 'SUDDEN' });
+    expect(resolveBeatorajaOptionButton(51, options, false)).toEqual({ hiddenSudden2P: 'OFF' });
+    const off: Partial<PlayOptions> = { ...options, laneCover: false };
+    expect([50, 51].map((ref) => resolveBeatorajaPlayOptionIndex(ref, off))).toEqual([0, 0]);
+    // Switching one side on leaves the other as it showed: off.
+    expect(resolveBeatorajaOptionButton(51, off, false)).toEqual({
+      laneCover: true,
+      hiddenSudden1P: 'OFF',
+      hiddenSudden2P: 'HIDDEN',
+    });
+    expect(beatorajaNoteVisibilityLabel(options, '2P')).toBe('HIDDEN+SUDDEN');
+    expect(beatorajaNoteVisibilityLabel(off, '2P')).toBe('OFF');
   });
 
   test('the lane option labels (42 / 43) show the option slot', () => {

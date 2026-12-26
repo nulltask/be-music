@@ -9,7 +9,9 @@ import {
   type ConstantVisibility,
   resolveLaneCover,
   type LaneCoverState,
+  type PlayJudgment,
 } from '@be-music/player-scene-model';
+import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 /**
  * One beatoraja play skin on the stage: the skin's elements (`BeatorajaPlaySkinView`) with the play's layers spliced in
  * where the skin authored them — the lane markers under the notes at the skin's note anchor, and the BGA at its `bga`
@@ -53,9 +55,10 @@ import {
   beatorajaPixelsPerBeat,
   type BeatorajaNoteClock,
 } from './play/notes.ts';
+import { beatorajaNoteFallDelayMs } from './play/note-geometry.ts';
 import { resolveBeatorajaScrollPlacement } from './play/scroll-placement.ts';
 import { computeAuthoredLaneBottomYPixi } from './play/skin-metrics.ts';
-import { BeatorajaSkinStage } from './scene-frame.ts';
+import { BeatorajaSkinStage, type BeatorajaOverallOffset } from './scene-frame.ts';
 
 /** The guide kinds whose lines the guide draws itself on a beatoraja skin: the ones its marker images do not cover. */
 const GUIDE_LINE_KINDS: ReadonlySet<BPMGuideKind> = new Set(['scroll', 'speed']);
@@ -87,6 +90,8 @@ export interface BeatorajaPlayBGA {
   readonly layerTextures: ReadonlyMap<string, Texture>;
   readonly videos: ReadonlyMap<string, HTMLVideoElement>;
   readonly poorBGAMode?: 0 | 1 | 2;
+  /** The stretch of a `bga` destination that sets none, by the player's BGA size. */
+  readonly defaultStretch: number;
   /** KaleidBeat's BGA overflow: the BGA draws over the skin, under the notes, and spills out of its frame. */
   readonly overflow?: BGAOverflow;
   readonly chartOptionProgram?: ChartOptionProgram;
@@ -128,12 +133,13 @@ export class BeatorajaPlayStage {
     skinConfigOps: ReadonlySet<number>,
     layout: BeatorajaPlayChartLayout,
     resolvers: Omit<BeatorajaPlaySkinViewOptions, 'skin' | 'textures' | 'skinConfigOps'>,
+    overallOffset?: BeatorajaOverallOffset,
   ) {
     this.kit = kit;
     this.skinConfigOps = skinConfigOps;
     this.layout = layout;
     const view = new BeatorajaPlaySkinView({ skin: kit.skin, textures: kit.textures, skinConfigOps, ...resolvers });
-    this.stage = new BeatorajaSkinStage(view);
+    this.stage = new BeatorajaSkinStage(view, overallOffset);
     // The note layer crops each lane's note images out of the skin's `image[]` entries.
     const images = new Map<BeatorajaImageId, BeatorajaImageElement>();
     for (const image of normalizeBeatorajaImages(kit.skin.image)) images.set(image.id, image);
@@ -151,6 +157,7 @@ export class BeatorajaPlayStage {
       timelineBeats: layout.timelineBeats,
       autoplay: layout.autoPlay,
       reversal: layout.reversal,
+      offsetIds: view.noteOffsetIds,
     });
     // Bar lines sit their authored distance above the lane bottom (`LaneRenderer.java:373`'s `y - hl`), so ModernChic's,
     // authored 12 px up, cross the note heads through their middle.
@@ -207,8 +214,8 @@ export class BeatorajaPlayStage {
   }
 
   /**
-   * Puts the BGA layer in, at the skin's `bga` destination (`bgaLayerInsertIndex`): later elements draw over it, so the
-   * default skin's full-canvas background does not cover it.
+   * Puts the BGA layer in, a surface at each `bga` destination of the skin (`bgaSlots`): later elements draw over it,
+   * so the default skin's full-canvas background does not cover it.
    */
   public addBGA(bga: BeatorajaPlayBGA): void {
     if (this.bgaLayer !== undefined) return;
@@ -221,7 +228,9 @@ export class BeatorajaPlayStage {
       videoElements: bga.videos,
       cues: bga.cues,
       poorBGAMode: bga.poorBGAMode,
+      defaultStretch: bga.defaultStretch,
       nonstop: bga.nonstop,
+      overflow: bga.overflow,
       chartOptionProgram: bga.chartOptionProgram,
       skinConfigOps: this.skinConfigOps,
     });
@@ -230,10 +239,10 @@ export class BeatorajaPlayStage {
         view.container,
         this.markerLayer.container,
         this.noteLayer.container,
-        this.bgaLayer.container,
+        this.bgaLayer.containers,
         view.laneCoverLayers,
       );
-    } else view.container.addChildAt(this.bgaLayer.container, view.bgaLayerInsertIndex);
+    } else this.bgaLayer.containers.forEach((surface, index) => view.bgaSlots[index]?.addChild(surface));
   }
 
   /** Plays the BGA's current video again after a pause (the play paused every video). */
@@ -264,6 +273,7 @@ export class BeatorajaPlayStage {
     hiSpeed: number,
     lanes: {
       isLaneLNHeld(channel: string): boolean;
+      hellChargeState?(channel: string, beat: number): 'gaining' | 'draining' | undefined;
       isPoorBGAActive(seconds: number): boolean;
       readonly laneCover?: LaneCoverState;
       setLaneHeight?(height: number): void;
@@ -283,10 +293,14 @@ export class BeatorajaPlayStage {
       hiddenNoteChannels?: ReadonlySet<string>;
       /** beatoraja's mark processed note. */
       markProcessedNotes?: boolean;
+      /** The play's judgments so far, oldest first, which tell the notes that fall in a 9 KEY skin. */
+      judgments?: readonly PlayJudgment[];
+      /** The windows the play is judged by, which time that fall. */
+      judgeWindows?: Pick<BeMusicJudgeWindows, 'note'>;
       /** AC 34's lane brightness as the opacity of the black layer over the lanes. */
       laneDim?: number;
       /** beatoraja's judge area: the windows to draw as bands above the judge line, while the option is on. */
-      judgeArea?: Pick<import('@be-music/player-skin-sdk').BeMusicJudgeWindows, 'note' | 'scratch'>;
+      judgeArea?: Pick<BeMusicJudgeWindows, 'note' | 'scratch'>;
       /** The camera to show in the BGA frame in place of the chart's BGA. */
       camera?: BGAFeed;
     } = {},
@@ -298,6 +312,8 @@ export class BeatorajaPlayStage {
     const cover = lanes.laneCover ? resolveLaneCover(lanes.laneCover) : undefined;
     this.noteLayer.setLift(cover?.lift ?? 0);
     this.overflow?.update(view.width, authored, cover);
+    context.mousePosition = this.stage.pointer;
+    context.input = this.stage.input;
     view.update(context);
     this.guideLayer.visible =
       clock !== undefined &&
@@ -322,6 +338,14 @@ export class BeatorajaPlayStage {
       playback.hiddenNoteChannels,
       playback.markProcessedNotes === true,
       layout,
+      {
+        context,
+        hellCharge: (channel, beat) => lanes.hellChargeState?.(channel, beat),
+        barLines: layout.markers.group,
+        judgments: playback.judgments,
+        fallAfterMs: beatorajaNoteFallDelayMs(playback.judgeWindows?.note),
+        beatAtSeconds: layout.beatAtSeconds,
+      },
     );
     // The markers scroll with the notes' per-beat distance (`rxhs / 4 * hispeed`, `LaneRenderer.java:271-276`) on the
     // lane the active dst block resolves; skin-canvas defaults when no lane matched.
@@ -433,7 +457,7 @@ export class BeatorajaPlayStage {
       });
     }
     this.guidePool.end();
-    if (this.bgaLayer !== undefined) this.bgaLayer.container.visible = !chartPlayfield.hideBGA;
+    for (const surface of this.bgaLayer?.containers ?? []) surface.visible = !chartPlayfield.hideBGA;
     if (chartPlayfield.hideBGA) return;
     // The BGA freezes on what showed at a reversal (clamped, not mirrored), as LR2 stops its cues there.
     this.bgaLayer?.update(

@@ -64,7 +64,7 @@ describe('clear lamp ranks', () => {
 
   it('tops LR2 and That-Which-Must-Not-Be-Named at FULL COMBO, beatoraja and unknown rulesets at MAX', () => {
     expect(topClearLamp('lr2')).toBe('FULL_COMBO');
-    expect(topClearLamp('____')).toBe('FULL_COMBO');
+    expect(topClearLamp('dx')).toBe('FULL_COMBO');
     expect(topClearLamp('beatoraja')).toBe('MAX');
     expect(topClearLamp(undefined)).toBe('MAX');
   });
@@ -136,7 +136,7 @@ describe('resolveClearLamp under a ruleset', () => {
   it('LR2 and That-Which-Must-Not-Be-Named stop at FULL COMBO, beatoraja keeps PERFECT and MAX', () => {
     const max = score(100, 0, 0);
     expect(resolveClearLamp({ cleared: true, score: max, ruleset: 'lr2' })).toBe('FULL_COMBO');
-    expect(resolveClearLamp({ cleared: true, score: max, ruleset: '____' })).toBe('FULL_COMBO');
+    expect(resolveClearLamp({ cleared: true, score: max, ruleset: 'dx' })).toBe('FULL_COMBO');
     expect(resolveClearLamp({ cleared: true, score: max, ruleset: 'beatoraja' })).toBe('MAX');
     expect(resolveClearLamp({ cleared: true, score: score(90, 10, 0), ruleset: 'beatoraja' })).toBe('PERFECT');
     expect(resolveClearLamp({ cleared: true, score: max })).toBe('MAX');
@@ -196,7 +196,7 @@ describe('resolveCourseClearLamp', () => {
   it('follows the class gauge under beatoraja and That-Which-Must-Not-Be-Named', () => {
     expect(resolveCourseClearLamp(run({ ruleset: 'beatoraja', gauge: 'CLASS' }))).toBe('NORMAL');
     expect(resolveCourseClearLamp(run({ ruleset: 'beatoraja', gauge: 'EXCLASS' }))).toBe('HARD');
-    expect(resolveCourseClearLamp(run({ ruleset: '____', gauge: 'EXHARDCLASS' }))).toBe('EX_HARD');
+    expect(resolveCourseClearLamp(run({ ruleset: 'dx', gauge: 'EXHARDCLASS' }))).toBe('EX_HARD');
   });
 
   it('is a full combo when the course max combo covers every note, kept to the ruleset’s lamps', () => {
@@ -237,7 +237,7 @@ it('awards LR2 FULL COMBO before a failed GROOVE gauge, while other rulesets sti
   const play = { cleared: false, gauge: 'GROOVE', score: score(80, 15, 5) };
   expect(resolveClearLamp({ ...play, ruleset: 'lr2' })).toBe('FULL_COMBO');
   expect(resolveClearLamp({ ...play, ruleset: 'beatoraja' })).toBe('FAILED');
-  expect(resolveClearLamp({ ...play, ruleset: '____' })).toBe('FAILED');
+  expect(resolveClearLamp({ ...play, ruleset: 'dx' })).toBe('FAILED');
   expect(resolveClearLamp({ ...play, ruleset: 'lr2', score: score(80, 15, 4) })).toBe('FAILED');
 });
 

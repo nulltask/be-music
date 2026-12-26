@@ -103,6 +103,31 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       lr2StateAPI.resolveLR2BarLamp('EX_HARD');
     },
   });
+  define('skin-lr2.state.isLR2NewChart', {
+    run: () => {
+      lr2StateAPI.isLR2NewChart({ addedAtMs: 1_000 }, 60_000);
+    },
+  });
+  define('skin-lr2.state.pickLR2DialectBarBody', {
+    run: () => {
+      lr2StateAPI.pickLR2DialectBarBody(BENCH_BAR_BODIES, 1);
+    },
+  });
+  define('skin-lr2.state.resolveLR2BarLamps', {
+    run: () => {
+      lr2StateAPI.resolveLR2BarLamps('HARD', { exScore: 100, lamp: 'NORMAL' });
+    },
+  });
+  define('skin-lr2.state.resolveLR2BarRival', {
+    run: () => {
+      lr2StateAPI.resolveLR2BarRival(100, 200);
+    },
+  });
+  define('skin-lr2.state.resolveLR2DialectBarLamps', {
+    run: () => {
+      lr2StateAPI.resolveLR2DialectBarLamps({ lamps: [], myLamps: [], rivalLamps: [] }, 7, 6);
+    },
+  });
   define('skin-lr2.state.resolveLR2BarLevel', {
     run: () => {
       lr2StateAPI.resolveLR2BarLevel(BENCH_CHART);
@@ -184,6 +209,11 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       state.bargraph(2);
     },
   });
+  define('skin-lr2.state.showsLR2RankingCounts', {
+    run: () => {
+      lr2StateAPI.showsLR2RankingCounts({ numbers: [] });
+    },
+  });
   define('skin-lr2.state.resolveLR2ResultTimers', {
     run: () => {
       lr2StateAPI.resolveLR2ResultTimers({
@@ -214,16 +244,56 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       lr2StateAPI.resolveLR2LampOp('FULL_COMBO');
     },
   });
+  define('skin-lr2.state.resolveLR2ListSlider', {
+    run: () => {
+      lr2StateAPI.resolveLR2ListSlider(12.5, 200);
+    },
+  });
+  define('skin-lr2.state.stepLR2ReplaySave', {
+    run: () => {
+      lr2StateAPI.stepLR2ReplaySave('score-update', 1);
+    },
+  });
+  define('skin-lr2.state.resolveLR2SliderChange', {
+    run: () => {
+      lr2StateAPI.resolveLR2SliderChange(1, 0.4, {}, 200);
+      lr2StateAPI.resolveLR2SliderChange(4, 0.4, { laneCover: true }, 200);
+    },
+  });
+  define('skin-lr2.state.resolveLR2SliderGrip', {
+    run: () => {
+      const slider = { type: 1, muki: 'down', range: 300, disabled: false } as const;
+      lr2StateAPI.resolveLR2SliderGrip(slider, { x: 600, y: 60, w: 12, h: 20 }, { x: 604, y: 200 });
+    },
+  });
   define('skin-lr2.state.resolveLR2SelectButton', {
     run: () => {
       lr2StateAPI.resolveLR2SelectButton(12);
       lr2StateAPI.resolveLR2SelectButton(93);
     },
   });
+  define('skin-lr2.state.resolveLR2ButtonStep', {
+    run: () => {
+      lr2StateAPI.resolveLR2ButtonStep(0, -1);
+      lr2StateAPI.resolveLR2ButtonStep(2, 1);
+    },
+  });
+  define('skin-lr2.state.stepLR2TargetRate', {
+    run: () => {
+      lr2StateAPI.stepLR2TargetRate(100, 1);
+      lr2StateAPI.stepLR2TargetRate(75, -1);
+    },
+  });
   define('skin-lr2.state.stepLR2JudgeTiming', {
     run: () => {
       lr2StateAPI.stepLR2JudgeTiming(98, 1);
       lr2StateAPI.stepLR2JudgeTiming(-99, -1);
+    },
+  });
+  define('skin-lr2.state.isLR2RedGauge', {
+    run: () => {
+      lr2StateAPI.isLR2RedGauge('GROOVE');
+      lr2StateAPI.isLR2RedGauge('beatoraja:HARD');
     },
   });
   define('skin-lr2.state.stepLR2LaneOption', {

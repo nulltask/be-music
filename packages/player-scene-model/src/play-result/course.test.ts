@@ -3,7 +3,7 @@ import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
-import { joinCourseStageHistories, playResultFromCourseRun } from './course.ts';
+import { joinCourseStageHistories, playResultFromCourseRun, resolveCourseRunScore } from './course.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -127,6 +127,11 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), history)).not.toHaveProperty(
       'scrollModifier',
     );
+    const added = { ...history, scrollModifier: 'ADD' as const, scrollModifierTimeline: [{ beat: 0, speed: 1.5 }] };
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), added)).toMatchObject({
+      scrollModifier: 'ADD',
+      scrollModifierTimeline: added.scrollModifierTimeline,
+    });
   });
 
   test('keeps every stage graph for a joined course graph', () => {
@@ -134,6 +139,14 @@ describe('playResultFromCourseRun', () => {
     const data = playResultFromCourseRun(course(), result, courseLog(), stage, { stageHistories: [stage, stage] });
     expect(data.courseRun?.stageHistories).toEqual([stage, stage]);
   });
+});
+
+test.each([
+  ['lr2', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 200_000],
+  ['plugout', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 100_000],
+  ['beatoraja', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 30],
+])('scores a perfect course run under %s', (ruleset, judge, expected) => {
+  expect(resolveCourseRunScore({ judge, noteCount: 15, exScore: 30 }, ruleset)).toBe(expected);
 });
 
 describe('joinCourseStageHistories', () => {
@@ -179,6 +192,19 @@ describe('joinCourseStageHistories', () => {
       { progress: 0.75, exScore: 40 },
       { progress: 1, exScore: 40 },
     ]);
+  });
+
+  test('keeps the scroll modifier of the last stage played, whose chart the course result plots', () => {
+    const stage = { gaugeHistory: [], scoreHistory: [] };
+    const removed = { ...stage, scrollModifier: 'REMOVE' as const };
+    const added = { ...stage, scrollModifier: 'ADD' as const, scrollModifierTimeline: [{ beat: 0, speed: 1.5 }] };
+    expect(joinCourseStageHistories([removed, added], [1, 1, 1])).toMatchObject({
+      scrollModifier: 'ADD',
+      scrollModifierTimeline: added.scrollModifierTimeline,
+    });
+    const joined = joinCourseStageHistories([added, stage], [1, 1]);
+    expect(joined).not.toHaveProperty('scrollModifier');
+    expect(joined).not.toHaveProperty('scrollModifierTimeline');
   });
 
   test('shares the width evenly when no stage has a length', () => {

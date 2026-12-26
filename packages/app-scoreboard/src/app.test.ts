@@ -130,7 +130,7 @@ describe('POST /api/v0/scores', () => {
       results: Array<{ ruleset: string; rulesetRevision: string; exScore: number; clearLamp: number; rank: number }>;
     };
     expect(body.chartFingerprint).toBe(chart.chartFingerprint);
-    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____']);
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', 'dx']);
     for (const result of body.results) {
       expect(result.exScore).toBe(20); // ten PGREATs
       expect(result.rank).toBe(1);
@@ -521,13 +521,13 @@ describe('rankings', () => {
       clearLampAtRank(results.find((result) => result.ruleset === ruleset)!.clearLamp);
     expect(lampOf('lr2')).toBe('EASY');
     expect(lampOf('beatoraja')).toBe('LIGHT_ASSIST_EASY');
-    expect(lampOf('____')).toBe('ASSIST_EASY');
+    expect(lampOf('dx')).toBe('ASSIST_EASY');
 
     // That-Which-Must-Not-Be-Named's BATTLE saves no score data: the play is stored, not ranked.
     const battle = makeReplay(assistedChart, {
       noteCount: 10,
       hits: 9,
-      play: { battleMode: 'BATTLE', judgeRuleset: '____' },
+      play: { battleMode: 'BATTLE', judgeRuleset: 'dx' },
     });
     const stored = await submit(
       cookie,
@@ -550,7 +550,7 @@ describe('rulesets the Scoreboard does not rank', () => {
     expect(outcome.results.map(({ ruleset, rank }) => [ruleset, rank])).toEqual([
       ['lr2', 1],
       ['beatoraja', 1],
-      ['____', 1],
+      ['dx', 1],
     ]);
 
     // A plugout result from when the Scoreboard ranked it stays stored, and nothing answers it.
@@ -560,10 +560,10 @@ describe('rulesets the Scoreboard does not rank', () => {
     const detail = await (await fetchApp(`/api/v0/scores/${outcome.scoreId}`)).json();
     expect(detail).toMatchObject({
       playedRuleset: 'plugout',
-      results: [{ ruleset: 'lr2' }, { ruleset: 'beatoraja' }, { ruleset: '____' }],
+      results: [{ ruleset: 'lr2' }, { ruleset: 'beatoraja' }, { ruleset: 'dx' }],
     });
     const again = (await (await submit(cookie, body)).json()) as { results: Array<{ ruleset: string }> };
-    expect(again.results.map(({ ruleset }) => ruleset)).toEqual(['lr2', 'beatoraja', '____']);
+    expect(again.results.map(({ ruleset }) => ruleset)).toEqual(['lr2', 'beatoraja', 'dx']);
     const page = await (await fetchApp(`/scores/${outcome.scoreId}`)).text();
     expect(page).toContain('plugout rules'); // what it was played under
     expect(page).toContain('EX 20 (LR2 rules)');

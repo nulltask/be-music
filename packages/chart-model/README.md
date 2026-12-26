@@ -36,9 +36,9 @@ flowchart TD
   pms -->|yes| nine["9 KEY"]
   pms -->|no| sig{"9 KEY lane<br/>pattern?"}
   sig -->|yes| nine
-  sig -->|no| ____{"18 / 19 / 28 / 29<br/>in use?"}
-  ____ -->|"yes: 2P ? 14 : 7"| seven["7 KEY SP / 14 KEY DP"]
-  ____ -->|"no: 2P ? 10 : 5"| five["5 KEY SP / 5 KEY DP"]
+  sig -->|no| keys67{"18 / 19 / 28 / 29<br/>in use?"}
+  keys67 -->|"yes: 2P ? 14 : 7"| seven["7 KEY SP / 14 KEY DP"]
+  keys67 -->|"no: 2P ? 10 : 5"| five["5 KEY SP / 5 KEY DP"]
 ```
 
 The keys each mode's channels map to in the terminal player are listed in [`@be-music/player-terminal` — Lane input assignment](../player-terminal/README.md#lane-input-assignment).

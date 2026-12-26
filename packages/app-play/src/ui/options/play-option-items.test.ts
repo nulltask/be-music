@@ -13,7 +13,7 @@ import {
 } from './play-option-items.ts';
 
 test('PRACTICE lists the judge ruleset’s own gauges first, named as it names them (#933)', () => {
-  const own = (ruleset: 'lr2' | 'beatoraja' | '____', count: number) =>
+  const own = (ruleset: 'lr2' | 'beatoraja' | 'dx', count: number) =>
     practiceGaugeItems(ruleset)
       .slice(0, count)
       .map((item) => item.text);
@@ -31,7 +31,7 @@ test('PRACTICE lists the judge ruleset’s own gauges first, named as it names t
     'EX GRADE',
     'EXHARD GRADE',
   ]);
-  expect(own('____', 5)).toEqual(['ASSISTED EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
+  expect(own('dx', 5)).toEqual(['ASSISTED EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
 });
 
 test('PRACTICE then lists the other sources’ gauges, qualified and named with their source (ADR 0019)', () => {
@@ -39,7 +39,7 @@ test('PRACTICE then lists the other sources’ gauges, qualified and named with 
   // LR2's own seven, then beatoraja's nine, AC's five and plugout's eight.
   expect(lr2).toHaveLength(7 + 9 + 5 + 8);
   expect(lr2[7]).toEqual({ text: 'ASSIST EASY (beatoraja)', value: 'beatoraja:ASSIST-EASY' });
-  expect(lr2[7 + 9 + 4]).toEqual({ text: 'EX-HARD (????)', value: '____:EX-HARD' });
+  expect(lr2[7 + 9 + 4]).toEqual({ text: 'EX-HARD (DX Mode)', value: 'dx:EX-HARD' });
   expect(lr2.slice(-8).every((item) => item.value.startsWith('plugout:'))).toBe(true);
   expect(practiceGaugeItems('beatoraja')).toContainEqual({ text: 'HAZARD (LR2)', value: 'lr2:DEATH' });
   // A pick qualified with the judge ruleset itself is listed after the own gauges only while it is selected.
@@ -58,39 +58,39 @@ test('the lowest auto-shift gauge reads as the ruleset’s own gauges; LR2 start
     { text: 'EASY', value: 'EASY' },
     { text: 'NORMAL', value: 'GROOVE' },
   ]);
-  expect(bottomShiftableGaugeItems('____')[0]).toEqual({ text: 'ASSISTED EASY', value: 'ASSIST-EASY' });
+  expect(bottomShiftableGaugeItems('dx')[0]).toEqual({ text: 'ASSISTED EASY', value: 'ASSIST-EASY' });
 });
 
 test('lane options are grouped by source, the judge ruleset own first, and name their source', () => {
   const items = laneOptionItems('beatoraja', true);
   expect(items.slice(0, 4).map((item) => item.text)).toEqual(['OFF', 'MIRROR', 'RANDOM', 'R-RANDOM (beatoraja)']);
   const sources = items.slice(3).map((item) => laneOptionSource(item.value));
-  // One block per source: beatoraja, then LR2, then ????.
-  expect([...new Set(sources)]).toEqual(['beatoraja', 'lr2', '____']);
+  // One block per source: beatoraja, then LR2, then DX Mode.
+  expect([...new Set(sources)]).toEqual(['beatoraja', 'lr2', 'dx']);
   expect(sources).toEqual(
-    [...sources].sort((a, b) => ['beatoraja', 'lr2', '____'].indexOf(a!) - ['beatoraja', 'lr2', '____'].indexOf(b!)),
+    [...sources].sort((a, b) => ['beatoraja', 'lr2', 'dx'].indexOf(a!) - ['beatoraja', 'lr2', 'dx'].indexOf(b!)),
   );
   expect(items).toContainEqual({ text: 'RANDOM', value: 'RANDOM' });
-  expect(items).toContainEqual({ text: 'S-RANDOM (LR2 / ????)', value: 'lr2:S-RANDOM' });
-  expect(items.map((item) => item.value)).not.toContain('____:S-RANDOM');
+  expect(items).toContainEqual({ text: 'S-RANDOM (LR2 / DX Mode)', value: 'lr2:S-RANDOM' });
+  expect(items.map((item) => item.value)).not.toContain('dx:S-RANDOM');
   expect(items).toContainEqual({ text: 'CONVERGE (beatoraja)', value: 'beatoraja:CONVERGE' });
   expect(items).toContainEqual({ text: 'SCATTER 9KEY corrected (LR2)', value: 'SCATTER-CORRECTED' });
 });
 
 test('the S-RANDOM AC shares with LR2 sits in the AC group under AC rules', () => {
-  const values = laneOptionItems('____').map((item) => item.value);
+  const values = laneOptionItems('dx').map((item) => item.value);
   expect(values.slice(0, 3)).toEqual(['OFF', 'MIRROR', 'RANDOM']);
   expect(values[3]).toBe('lr2:S-RANDOM');
 });
 
 test('every lane option the scene model offers is listed once under every ruleset', () => {
-  for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const)
+  for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const)
     for (const duplicated of [false, true]) {
       const values = laneOptionItems(ruleset, duplicated).map((item) => item.value);
       expect([...values].sort()).toEqual([...resolveRandomModes(ruleset, duplicated)].sort());
     }
   expect(laneOptionItems('lr2', true)).toContainEqual({
-    text: 'SYNCHRONIZE RANDOM (????)',
+    text: 'SYNCHRONIZE RANDOM (DX Mode)',
     value: 'SYNCHRONIZE-RANDOM',
   });
 });
@@ -106,16 +106,16 @@ test('battle modes carry their source and two-player play is offered under every
     'SP TO DP corrected (LR2)',
     'BATTLE (beatoraja)',
     'BATTLE AS (beatoraja)',
-    'BATTLE (????)',
+    'BATTLE (DX Mode)',
   ]);
   const beatoraja = battleModeItems('beatoraja');
   expect(beatoraja.slice(2, 4).map((item) => item.value)).toEqual(['beatoraja:BATTLE', 'BATTLE-AS']);
   expect(beatoraja).toContainEqual({ text: 'BATTLE (LR2)', value: 'TWO-PLAYER' });
   expect(beatoraja.map((item) => item.value)).not.toContain('COUPLE');
-  const ac = battleModeItems('____');
+  const ac = battleModeItems('dx');
   expect(ac.slice(2, 4)).toEqual([
-    { text: 'BATTLE (????)', value: '____:BATTLE' },
-    { text: '2P PLAY (????)', value: 'TWO-PLAYER' },
+    { text: 'BATTLE (DX Mode)', value: 'dx:BATTLE' },
+    { text: '2P PLAY (DX Mode)', value: 'TWO-PLAYER' },
   ]);
   expect(ac.filter((item) => item.value === 'TWO-PLAYER')).toHaveLength(1);
 });
@@ -151,11 +151,11 @@ test('the gauges list the judge ruleset’s own first, then the other sources’
     { text: 'HAZARD (beatoraja)', value: 'beatoraja:DEATH' },
     { text: 'EASY (beatoraja)', value: 'beatoraja:EASY' },
     { text: 'ASSIST EASY (beatoraja)', value: 'beatoraja:ASSIST-EASY' },
-    { text: 'NORMAL (????)', value: '____:GROOVE' },
-    { text: 'HARD (????)', value: '____:HARD' },
-    { text: 'EX-HARD (????)', value: '____:EX-HARD' },
-    { text: 'EASY (????)', value: '____:EASY' },
-    { text: 'ASSISTED EASY (????)', value: '____:ASSIST-EASY' },
+    { text: 'NORMAL (DX Mode)', value: 'dx:GROOVE' },
+    { text: 'HARD (DX Mode)', value: 'dx:HARD' },
+    { text: 'EX-HARD (DX Mode)', value: 'dx:EX-HARD' },
+    { text: 'EASY (DX Mode)', value: 'dx:EASY' },
+    { text: 'ASSISTED EASY (DX Mode)', value: 'dx:ASSIST-EASY' },
     { text: 'NORMAL (plugout)', value: 'plugout:GROOVE' },
     { text: 'HARD (plugout)', value: 'plugout:HARD' },
     { text: 'HAZARD (plugout)', value: 'plugout:DEATH' },
@@ -179,11 +179,11 @@ test('the gauges list the judge ruleset’s own first, then the other sources’
     'P.ATTACK (LR2)',
     'G.ATTACK (LR2)',
     'DEATH corrected (LR2)',
-    'NORMAL (????)',
-    'HARD (????)',
-    'EX-HARD (????)',
-    'EASY (????)',
-    'ASSISTED EASY (????)',
+    'NORMAL (DX Mode)',
+    'HARD (DX Mode)',
+    'EX-HARD (DX Mode)',
+    'EASY (DX Mode)',
+    'ASSISTED EASY (DX Mode)',
     'NORMAL (plugout)',
     'HARD (plugout)',
     'HAZARD (plugout)',
@@ -193,7 +193,7 @@ test('the gauges list the judge ruleset’s own first, then the other sources’
     'EXHAZARD (plugout)',
     'EX EASY (plugout)',
   ]);
-  expect(gaugeItems('____').map((item) => item.value)).toEqual([
+  expect(gaugeItems('dx').map((item) => item.value)).toEqual([
     'GROOVE',
     'HARD',
     'EX-HARD',

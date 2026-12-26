@@ -1,8 +1,11 @@
 import { Sprite, type Container, type Texture } from 'pixi.js';
 import {
-  centerToAnchor,
+  beatorajaGaugeFlickerAlpha,
   computeBeatorajaGaugeAnimation,
+  resolveBeatorajaGaugeParts,
+  imageFrameRect,
   pickBeatorajaGaugeNode,
+  resolveBeatorajaResultGaugeFill,
   type BeatorajaDestinationGroup,
   type BeatorajaGaugeElement,
   type BeatorajaImageElement,
@@ -14,7 +17,7 @@ import {
   type destinationToSpriteProps,
 } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
-import { applyTextureFilterMode, BEATORAJA_VIEW_DIAGNOSTICS } from './common.ts';
+import { applyTextureFilterMode, BEATORAJA_VIEW_DIAGNOSTICS, placeBeatorajaSprite } from './common.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
 
 /**
@@ -40,9 +43,12 @@ interface GaugeDiagState {
 export interface GaugeEntry {
   kind: 'gauge';
   group: BeatorajaDestinationGroup;
+  /** The skin's gauge, its `parts` made to fit a play mode the chart options changed. */
   element: BeatorajaGaugeElement;
+  /** Whether `parts` was looked at for that, with the first gauge drawn. */
+  partsChecked: boolean;
   /**
-   * Per-cell sprite pool — sized to `element.parts` at build time. Each cell paints one of the
+   * Per-cell sprite pool — sized to `element.parts`. Each cell paints one of the
    * `nodes[]` images, swapped per frame as the gauge value crosses thresholds. The cells share
    * the destination's keyframe-driven (x, y, w, h) — total width is divided by `parts` for the
    * per-cell width.
@@ -72,10 +78,12 @@ export interface GaugeEntry {
 export class BeatorajaGaugeRenderer {
   private readonly container: Container;
   private readonly resolveGaugePercent: () => number | undefined;
+  private readonly resolveChangedModeGauges: NonNullable<BeatorajaPlaySkinViewOptions['resolveChangedModeGauges']>;
 
   constructor(container: Container, options: BeatorajaPlaySkinViewOptions) {
     this.container = container;
     this.resolveGaugePercent = options.resolveGaugePercent ?? (() => undefined);
+    this.resolveChangedModeGauges = options.resolveChangedModeGauges ?? (() => undefined);
   }
 
   /**
@@ -97,12 +105,8 @@ export class BeatorajaGaugeRenderer {
       if (image === undefined) continue;
       const baseTexture = textures.get(image.src);
       if (baseTexture === undefined) continue;
-      const cropped = createCroppedBeatorajaTexture(baseTexture, {
-        x: image.x,
-        y: image.y,
-        w: image.w,
-        h: image.h,
-      });
+      // A gauge's image shows its first cell: `SkinGauge` gives its sources no timer and no cycle.
+      const cropped = createCroppedBeatorajaTexture(baseTexture, imageFrameRect(image, 0));
       if (cropped !== undefined) nodeTextures.set(nodeId, cropped);
     }
     if (nodeTextures.size === 0) return undefined;
@@ -156,11 +160,26 @@ export class BeatorajaGaugeRenderer {
       kind: 'gauge',
       group,
       element,
+      partsChecked: false,
       cells,
       overlay,
       nodeTextures,
       diag: { initialDeclLogged: false, lastSnapshotKey: '', allHiddenLogged: false },
     };
+  }
+
+  /** Deals the gauge into the cells that fit a changed play mode, the new ones under the overlay. */
+  private fitParts(entry: GaugeEntry): void {
+    entry.partsChecked = true;
+    const gauges = this.resolveChangedModeGauges();
+    if (gauges === undefined) return;
+    const parts = resolveBeatorajaGaugeParts(entry.element.parts, gauges);
+    entry.element = { ...entry.element, parts };
+    while (entry.cells.length < parts) {
+      const sprite = new Sprite({ texture: entry.overlay.texture, alpha: 0 });
+      this.container.addChildAt(sprite, this.container.getChildIndex(entry.overlay));
+      entry.cells.push(sprite);
+    }
   }
 
   /**
@@ -186,16 +205,20 @@ export class BeatorajaGaugeRenderer {
     // `resolveGaugeState` (= the test path or pre-frame state). `mode` defaults to NORMAL
     // (= 2) which produces beatoraja's groove-gauge slab.
     const fullState = context.resolveGaugeState?.();
-    const state =
-      fullState ??
-      (() => {
-        const pct = this.resolveGaugePercent() ?? 0;
-        return { value: pct, max: 100, border: 80, mode: 2 };
-      })();
+    if (!entry.partsChecked && fullState !== undefined) this.fitParts(entry);
+    const current = fullState ?? { value: this.resolveGaugePercent() ?? 0, max: 100, border: 80, mode: 2 };
+    const state = context.gaugeFillsUp
+      ? resolveBeatorajaResultGaugeFill(entry.element, current, context.nowMs)
+      : current;
     // Compute animation phase once per frame — the picker reads it for non-FLICKERING types.
     const animation = computeBeatorajaGaugeAnimation(entry.element, context.nowMs);
     const cellWidth = props.width / Math.max(1, entry.element.parts);
-    const center = centerToAnchor(entry.group.center);
+    const place = (sprite: Sprite, index: number): void => {
+      // A negative width (`region.width / parts` per cell) lays the cells out leftwards, each mirrored.
+      const slot = props.mirrorX ? entry.cells.length - 1 - index : index;
+      const rect = { x: props.x + slot * cellWidth, y: props.y, width: cellWidth, height: props.height };
+      placeBeatorajaSprite(sprite, rect, entry.group.center, props);
+    };
     // Track the topmost lit cell's overlay request — only one cell receives `flickerOverlayId`
     // per frame (the picker emits it for `i == notes` only). Defer the overlay paint until
     // after the cell loop so it lands on the resolved cell coordinates.
@@ -227,24 +250,15 @@ export class BeatorajaGaugeRenderer {
       cell.visible = true;
       visibleCellCount += 1;
       cell.texture = texture;
-      cell.anchor.set(center.x, center.y);
-      cell.x = props.x + i * cellWidth + center.x * cellWidth;
-      cell.y = props.y + center.y * props.height;
-      cell.width = cellWidth;
-      cell.height = props.height;
+      place(cell, i);
       cell.alpha = props.alpha;
-      cell.tint = props.tint;
-      cell.angle = props.angle;
-      cell.blendMode = props.blendMode;
       if (pick.flickerOverlayId !== undefined) {
         overlayCellIndex = i;
         overlayNodeId = pick.flickerOverlayId;
       }
     }
     // FLICKERING overlay paint — beatoraja's `SkinGauge.draw` blits the highlight node ON TOP
-    // of the topmost lit cell as a second sprite. Mirror that here: position on the resolved
-    // cell, share the cell's tint/alpha/blend so the overlay reads as a true compositing pass
-    // rather than a separately-styled element.
+    // of the topmost lit cell as a second sprite, whose alpha pulses with the cycle.
     if (overlayCellIndex < 0 || overlayNodeId === undefined) {
       entry.overlay.visible = false;
     } else {
@@ -254,15 +268,8 @@ export class BeatorajaGaugeRenderer {
       } else {
         entry.overlay.visible = true;
         entry.overlay.texture = overlayTexture;
-        entry.overlay.anchor.set(center.x, center.y);
-        entry.overlay.x = props.x + overlayCellIndex * cellWidth + center.x * cellWidth;
-        entry.overlay.y = props.y + center.y * props.height;
-        entry.overlay.width = cellWidth;
-        entry.overlay.height = props.height;
-        entry.overlay.alpha = props.alpha;
-        entry.overlay.tint = props.tint;
-        entry.overlay.angle = props.angle;
-        entry.overlay.blendMode = props.blendMode;
+        place(entry.overlay, overlayCellIndex);
+        entry.overlay.alpha = props.alpha * beatorajaGaugeFlickerAlpha(entry.element, context.nowMs);
       }
     }
     if (BEATORAJA_VIEW_DIAGNOSTICS) {

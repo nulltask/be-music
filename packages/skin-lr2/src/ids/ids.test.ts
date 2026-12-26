@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  LR2_BARGRAPH,
   LR2_BAR_BODY,
   LR2_BAR_BODY_KINDS,
   LR2_BAR_LAMP,
   LR2_BAR_LAMP_KINDS,
+  LR2_BAR_LEVEL_KINDS,
   LR2_BUTTON,
   LR2_GR,
   LR2_LANE_INDEX_MAX,
@@ -15,7 +17,18 @@ import {
   LR2_TIMER,
 } from './index.ts';
 
-const TABLES = { LR2_OP, LR2_TIMER, LR2_NUM, LR2_TEXT, LR2_BUTTON, LR2_SLIDER, LR2_BAR_BODY, LR2_BAR_LAMP, LR2_GR };
+const TABLES = {
+  LR2_OP,
+  LR2_TIMER,
+  LR2_NUM,
+  LR2_TEXT,
+  LR2_BUTTON,
+  LR2_SLIDER,
+  LR2_BARGRAPH,
+  LR2_BAR_BODY,
+  LR2_BAR_LAMP,
+  LR2_GR,
+};
 
 /** The ids `[first, first + count)`. */
 function range(first: number, count: number): number[] {
@@ -72,7 +85,7 @@ describe('LR2_OP anchors', () => {
     ]).toEqual(range(21, 9));
   });
 
-  it('numbers the course ops as LR2 lights them (OpenLR2 L5403-L5444, the binary for 292 / 293)', () => {
+  it('numbers the course ops as LR2 lights them (OpenLR2 L5403-L5444, LR2 itself for 292 / 293)', () => {
     expect([LR2_OP.COURSE, LR2_OP.COURSE_NONSTOP, LR2_OP.COURSE_EXPERT, LR2_OP.COURSE_GRADE]).toEqual([
       290, 291, 292, 293,
     ]);
@@ -139,6 +152,28 @@ describe('LR2_OP anchors', () => {
     expect([LR2_OP.RESULT_RANK_AAA, LR2_OP.RESULT_RANK_F, LR2_OP.RESULT_RANK_0]).toEqual([300, 307, 308]);
     expect([LR2_OP.PREVIOUS_RANK_AAA, LR2_OP.PREVIOUS_RANK_0]).toEqual([320, 328]);
     expect([LR2_OP.UPDATED_RANK_AAA, LR2_OP.UPDATED_RANK_F]).toEqual([340, 347]);
+    expect([LR2_OP.RANK_SECURED_AAA, LR2_OP.RANK_SECURED_F]).toEqual([220, 227]);
+    expect([LR2_OP.RESULT_RANK_2P_AAA, LR2_OP.RESULT_RANK_2P_F, LR2_OP.RESULT_RANK_2P_0]).toEqual([310, 317, 318]);
+    expect([LR2_OP.RESULT_WIN, LR2_OP.RESULT_LOSE, LR2_OP.RESULT_DRAW]).toEqual(range(352, 3));
+  });
+
+  it('numbers the level limits and the charts of the folder by difficulty', () => {
+    expect([LR2_OP.LEVEL_WITHIN_BEGINNER, LR2_OP.LEVEL_WITHIN_INSANE]).toEqual([70, 74]);
+    expect([LR2_OP.LEVEL_OVER_BEGINNER, LR2_OP.LEVEL_OVER_INSANE]).toEqual([75, 79]);
+    expect([LR2_OP.FOLDER_NO_BEGINNER, LR2_OP.FOLDER_HAS_BEGINNER]).toEqual([500, 505]);
+    expect([LR2_OP.FOLDER_ONE_BEGINNER, LR2_OP.FOLDER_SEVERAL_BEGINNER]).toEqual([510, 515]);
+    // Difficulty d (0-4) at lamp n (0-5): 520 + 10 d + n.
+    expect(LR2_OP.FOLDER_DIFFICULTY_LAMP + 10 * 4 + 5).toBe(565);
+  });
+
+  it('numbers the POOR BGA, lane cover and internet ranking ops', () => {
+    expect([LR2_OP.POOR_BGA_OFF_1P, LR2_OP.POOR_BGA_ON_1P]).toEqual([247, 248]);
+    expect([LR2_OP.POOR_BGA_OFF_2P, LR2_OP.POOR_BGA_ON_2P]).toEqual([267, 268]);
+    expect([LR2_OP.LANE_COVER_CHANGING_1P, LR2_OP.LANE_COVER_CHANGING_2P]).toEqual([270, 271]);
+    expect([LR2_OP.IR_NONE, LR2_OP.IR_BUSY, LR2_OP.RANKING_EMPTY]).toEqual([600, 608, 610]);
+    expect([LR2_OP.RANKING_HIDDEN, LR2_OP.GHOST_BATTLE_OFF, LR2_OP.RIVAL_SCORE_NONE]).toEqual([620, 622, 624]);
+    expect([LR2_OP.RIVAL_LAMP_NO_PLAY, LR2_OP.RIVAL_LAMP_FULL_COMBO]).toEqual([640, 645]);
+    expect([LR2_OP.RIVAL_RANK_AAA, LR2_OP.RIVAL_RANK_F]).toEqual([650, 657]);
   });
 });
 
@@ -146,6 +181,7 @@ describe('LR2_TIMER anchors', () => {
   it('numbers the scene and play timers', () => {
     expect([LR2_TIMER.SCENE_START, LR2_TIMER.START_INPUT, LR2_TIMER.FADE_OUT, LR2_TIMER.FAILED]).toEqual(range(0, 4));
     expect([LR2_TIMER.READY, LR2_TIMER.PLAY, LR2_TIMER.JUDGE_1P, LR2_TIMER.FULL_COMBO_1P]).toEqual([40, 41, 46, 48]);
+    expect([LR2_TIMER.LAST_NOTE_1P, LR2_TIMER.LAST_NOTE_2P]).toEqual([143, 144]);
     expect([LR2_TIMER.RESULT_GRAPH_START, LR2_TIMER.RESULT_GRAPH_END, LR2_TIMER.RESULT_UPDATE]).toEqual(range(150, 3));
   });
 
@@ -164,6 +200,31 @@ describe('LR2_TIMER anchors', () => {
     expect([LR2_TIMER.KEY_ON_1P, LR2_TIMER.KEY_ON_2P, LR2_TIMER.KEY_OFF_1P, LR2_TIMER.KEY_OFF_2P]).toEqual([
       100, 110, 120, 130,
     ]);
+  });
+});
+
+describe('LR2_NUM, LR2_SLIDER and LR2_BARGRAPH anchors', () => {
+  it("numbers the 2P player's numbers and graphs a fixed distance from the 1P player's", () => {
+    expect(LR2_NUM.SCORE_2P - LR2_NUM.SCORE).toBe(20);
+    expect(LR2_NUM.POOR_2P - LR2_NUM.POOR).toBe(20);
+    expect(LR2_BARGRAPH.PERFECT_2P - LR2_BARGRAPH.PERFECT).toBe(10);
+    expect(LR2_BARGRAPH.EXSCORE_2P - LR2_BARGRAPH.EXSCORE_ALT).toBe(10);
+    expect(LR2_BARGRAPH.BEST_EXSCORE - LR2_BARGRAPH.EXSCORE_ALT).toBe(20);
+  });
+
+  it("numbers the rival's record 200 above the best one", () => {
+    expect(LR2_NUM.RIVAL_SCORE - LR2_NUM.BEST_SCORE).toBe(200);
+    expect(LR2_NUM.RIVAL_POOR_RATE - LR2_NUM.BEST_POOR_RATE).toBe(200);
+    expect([LR2_NUM.MAX_BPM_ALT, LR2_NUM.MIN_BPM_ALT]).toEqual([290, 291]);
+  });
+
+  it('numbers the levels, the audio sliders and the graphs after the documents', () => {
+    expect([LR2_NUM.PLAY_LEVEL, LR2_NUM.PLAY_LEVEL_ALT, LR2_NUM.FOLDER_LEVEL_BEGINNER]).toEqual([42, 96, 45]);
+    expect([LR2_NUM.HIGH_SCORE_RATE, LR2_NUM.TARGET_SCORE_RATE]).toEqual([155, 157]);
+    expect([LR2_SLIDER.MASTER_VOLUME, LR2_SLIDER.KEY_VOLUME, LR2_SLIDER.BGM_VOLUME]).toEqual(range(17, 3));
+    expect(LR2_SLIDER.PITCH).toBe(26);
+    expect([LR2_BARGRAPH.FOLDER_LEVEL_BEGINNER, LR2_BARGRAPH.FOLDER_LEVEL_INSANE]).toEqual([5, 9]);
+    expect([LR2_BARGRAPH.EXSCORE, LR2_BARGRAPH.TARGET_SCORE_FINAL]).toEqual([10, 15]);
   });
 });
 
@@ -215,5 +276,15 @@ describe('LR2 bar tables', () => {
     expect(LR2_BAR_LAMP_KINDS).toHaveLength(Object.keys(LR2_BAR_LAMP).length);
     expect(LR2_BAR_LAMP_KINDS[LR2_BAR_LAMP.CLEAR]).toBe('clear');
     expect(LR2_BAR_LAMP_KINDS[LR2_BAR_LAMP.FULL_COMBO]).toBe('fullcombo');
+  });
+
+  it('lists each bar level kind at its difficulty, then the internet ranking’s', () => {
+    expect(LR2_BAR_LEVEL_KINDS).toHaveLength(7);
+    expect([1, 3, 5, 6].map((index) => LR2_BAR_LEVEL_KINDS[index])).toEqual([
+      'beginner',
+      'hyper',
+      'insane',
+      'irRanking',
+    ]);
   });
 });

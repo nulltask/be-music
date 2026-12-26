@@ -26,7 +26,7 @@ The catalog does not say how these values scale with the note count or TOTAL, an
 | HYPER             | HARD   | HARD        | EX-HARD | EX-HARD  |
 | DANGER            | DEATH  | DEATH       | DEATH   | DEATH    |
 
-An EXTRA without a GAMELEVEL applies to NORMAL, nanasigroove's default. A gauge the ruleset lacks falls back one step toward GROOVE: LR2 plays ASSIST-EASY as EASY and EX-HARD as HARD, and `____` plays DEATH as EX-HARD (beatoraja has the whole line-up; its DEATH is HAZARD). Later declarations win within GAMELEVEL and within EXTRA; `EXTRA_OFF` clears EXTRA; legacy `GLV-*` aliases stay unsupported. **Judge windows are unchanged**: the catalog describes these options as gauge conditions only.
+An EXTRA without a GAMELEVEL applies to NORMAL, nanasigroove's default. A gauge the ruleset lacks falls back one step toward GROOVE: LR2 plays ASSIST-EASY as EASY and EX-HARD as HARD, and `dx` plays DEATH as EX-HARD (beatoraja has the whole line-up; its DEATH is HAZARD). Later declarations win within GAMELEVEL and within EXTRA; `EXTRA_OFF` clears EXTRA; legacy `GLV-*` aliases stay unsupported. **Judge windows are unchanged**: the catalog describes these options as gauge conditions only.
 
 **Precedence.** The chart's gauge replaces the player's gauge pick, and in a two-player play both players' picks. A course stage keeps its course gauge rule, because the course, not the chart, defines how a run carries its gauge. NONSTOP plays a stitched chart without stage options. beatoraja PRACTICE keeps its own gauge. The player's gauge auto-shift policy still applies, starting from the chart's gauge: it is a separate option the chart does not set.
 

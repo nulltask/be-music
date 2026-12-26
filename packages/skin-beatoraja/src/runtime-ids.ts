@@ -22,7 +22,9 @@
 // `@be-music/skin-lr2/ids` (`LR2_OP` / `LR2_TIMER` / `LR2_NUM` / `LR2_TEXT` / `LR2_BUTTON`) under the beatoraja name;
 // only beatoraja's own ids are numbered here. (`X as typeof X` keeps the literal type under `isolatedDeclarations`.)
 
-import { LR2_BUTTON, LR2_LANE_INDEX_MAX, LR2_NUM, LR2_OP, LR2_TEXT, LR2_TIMER } from '@be-music/skin-lr2/ids';
+import { LR2_BUTTON, LR2_LANE_INDEX_MAX, LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
+
+export { BEATORAJA_NUM, BEATORAJA_TEXT } from './runtime-value-ids.ts';
 
 /**
  * Discriminator for a beatoraja "side" — single-play / 1P-side of double / first-half of 9key uses `1`;
@@ -42,7 +44,7 @@ import { LR2_BUTTON, LR2_LANE_INDEX_MAX, LR2_NUM, LR2_OP, LR2_TEXT, LR2_TIMER } 
  * (`JudgeManager.java:700`) dispatches each judgement to a plate via
  * `judgeindex = state.lane / (lanelength / judgenow.length)`. The third plate uses dedicated
  * upstream timer / op constants (`TIMER_JUDGE_3P = 247`, `TIMER_COMBO_3P = 448`, `OPTION_3P_*`
- * = 361 / 362 / 363 / 1362 / 1363), so we extend the side enum to `3` here. Lane-timer banks
+ * = 361-366 / 1362 / 1363), so we extend the side enum to `3` here. Lane-timer banks
  * (bomb / key-on / LN-hold) still only use sides `1` / `2` and collapse onto `1` under POPN-9.
  */
 export type BeatorajaSide = 1 | 2 | 3;
@@ -88,6 +90,13 @@ export const TIMER_JUDGE_2P: typeof LR2_TIMER.JUDGE_2P = LR2_TIMER.JUDGE_2P;
  * (`id: 2012, index: 2`) against it.
  */
 export const TIMER_JUDGE_3P = 247;
+
+/**
+ * SkinProperty `TIMER_JUDGE_1P_KEYS = 240` … `TIMER_JUDGE_3P_SCRATCH = 245`: a judge plate's timer split between its
+ * keys (240-242, by plate) and its scratch (243-245).
+ */
+export const TIMER_JUDGE_1P_KEYS = 240;
+export const TIMER_JUDGE_1P_SCRATCH = 243;
 
 /** prop.lua `combo_1p` / `combo_2p` / `combo_3p` — restarts when the combo counter advances. */
 export const TIMER_COMBO_1P = 446;
@@ -162,6 +171,10 @@ export const TIMER_SCORE_AA = 349;
 export const TIMER_SCORE_AAA = 350;
 export const TIMER_SCORE_BEST = 351;
 export const TIMER_SCORE_TARGET = 352;
+/** SkinProperty `TIMER_IR_CONNECT_BEGIN = 172` / `_SUCCESS = 173` / `_FAIL = 174`: the internet ranking's connection. */
+export const TIMER_IR_CONNECT_BEGIN = 172;
+export const TIMER_IR_CONNECT_SUCCESS = 173;
+export const TIMER_IR_CONNECT_FAIL = 174;
 export const TIMER_RESULTGRAPH_BEGIN = 150;
 export const TIMER_RESULTGRAPH_END = 151;
 export const TIMER_RESULT_UPDATESCORE = 152;
@@ -316,15 +329,18 @@ export const BEATORAJA_OP = {
   /** prop.lua `loaded = 81`. */
   LOADED: LR2_OP.LOADED as typeof LR2_OP.LOADED,
 
-  // ─── IR / save-state / replay ops (50, 51, 60-66, 82-84) ──────────────────────────────────
-  // SkinProperty: OFFLINE / ONLINE — IR (online ranking) connection state. We have no IR
-  // integration today so the select scene fires OFFLINE; chrome that gates on ONLINE stays
-  // hidden, OFFLINE-gated chrome shows.
+  // ─── IR / save-state / replay ops (50, 51, 60-66, 82-84, 603-608) ──────────────
+  // SkinProperty: OFFLINE / ONLINE — whether an internet ranking is read at all, on every screen.
   OFFLINE: LR2_OP.OFFLINE as typeof LR2_OP.OFFLINE,
   ONLINE: LR2_OP.ONLINE as typeof LR2_OP.ONLINE,
-  // Save-state ops — declare whether the DB will save this run's score / clear lamp. Without a
-  // score DB we permanently fire DISABLE_SAVE_SCORE / NO_SAVE_CLEAR; chrome that gates on the
-  // ENABLE_* / *_SAVE_CLEAR variants stays hidden.
+  // How the reading of the focused chart's ranking stands, on the select screen (`OPTION_IR_*`).
+  IR_NOPLAYER: LR2_OP.IR_NO_PLAYERS as typeof LR2_OP.IR_NO_PLAYERS,
+  IR_FAILED: LR2_OP.IR_FAILED as typeof LR2_OP.IR_FAILED,
+  IR_WAITING: LR2_OP.IR_WAITING as typeof LR2_OP.IR_WAITING,
+  /** `OPTION_IR_BUSY = 608`, which beatoraja lights while it reads the ranking (LR2 has 607 for that). */
+  IR_BUSY: 608,
+  // Save-state ops: whether the play may better the record's score. beatoraja lights 60 when it may
+  // not, and 61 and 62 both when it may; it has no property for the clear-save ops 63-66.
   DISABLE_SAVE_SCORE: LR2_OP.SCORE_SAVE_OFF as typeof LR2_OP.SCORE_SAVE_OFF,
   ENABLE_SAVE_SCORE: LR2_OP.SCORE_SAVE_ON as typeof LR2_OP.SCORE_SAVE_ON,
   NO_SAVE_CLEAR: LR2_OP.CLEAR_SAVE_OFF as typeof LR2_OP.CLEAR_SAVE_OFF,
@@ -332,8 +348,8 @@ export const BEATORAJA_OP = {
   NORMAL_SAVE_CLEAR: LR2_OP.CLEAR_SAVE_NORMAL as typeof LR2_OP.CLEAR_SAVE_NORMAL,
   HARD_SAVE_CLEAR: LR2_OP.CLEAR_SAVE_HARD as typeof LR2_OP.CLEAR_SAVE_HARD,
   FULLCOMBO_SAVE_CLEAR: LR2_OP.CLEAR_SAVE_FULL_COMBO as typeof LR2_OP.CLEAR_SAVE_FULL_COMBO,
-  // Replay system state — we have no replay capture / playback today, so REPLAY_OFF fires
-  // permanently. Chrome that gates on REPLAY_RECORDING / REPLAY_PLAYING stays hidden.
+  // Replay state of a play: REPLAY_PLAYING while a replay plays, REPLAY_OFF while the player does. beatoraja lights
+  // REPLAY_RECORDING nowhere.
   REPLAY_OFF: LR2_OP.REPLAY_OFF as typeof LR2_OP.REPLAY_OFF,
   REPLAY_RECORDING: LR2_OP.REPLAY_RECORDING as typeof LR2_OP.REPLAY_RECORDING,
   REPLAY_PLAYING: LR2_OP.REPLAY_PLAYING as typeof LR2_OP.REPLAY_PLAYING,
@@ -365,6 +381,22 @@ export const BEATORAJA_OP = {
   /** prop.lua `_1p_late = 1243` (current judge was on the late side of its window). */
   P1_JUDGE_LATE: 1243,
 
+  /**
+   * SkinProperty `OPTION_1P_KEYS_EARLY = 1244` … `OPTION_1P_SCRATCH_LATE = 1247`: the early / late pair for the keys
+   * alone and the scratch alone; the second and third plates' are 1264-1267 and 1364-1367.
+   */
+  P1_KEYS_EARLY: 1244,
+  P1_KEYS_LATE: 1245,
+  P1_SCRATCH_EARLY: 1246,
+  P1_SCRATCH_LATE: 1247,
+  /**
+   * SkinProperty `OPTION_1P_POORBGA_OFF = 247` / `_ON = 248`: whether the POOR BGA shows; the 2P side's in a BATTLE.
+   */
+  P1_POOR_BGA_OFF: 247,
+  P1_POOR_BGA_ON: 248,
+  P2_POOR_BGA_OFF: 267,
+  P2_POOR_BGA_ON: 268,
+
   // ─── 2P last-judge op (prop.lua `_2p_*`) ─────────────────────────────────────────────────────
   P2_JUDGE_PERFECT: LR2_OP.JUDGE_2P_PERFECT as typeof LR2_OP.JUDGE_2P_PERFECT,
   P2_JUDGE_GREAT: LR2_OP.JUDGE_2P_GREAT as typeof LR2_OP.JUDGE_2P_GREAT,
@@ -377,22 +409,34 @@ export const BEATORAJA_OP = {
   P2_JUDGE_EARLY: 1262,
   /** prop.lua `_2p_late = 1263`. */
   P2_JUDGE_LATE: 1263,
+  P2_KEYS_EARLY: 1264,
+  P2_KEYS_LATE: 1265,
+  P2_SCRATCH_EARLY: 1266,
+  P2_SCRATCH_LATE: 1267,
 
   // ─── 3P last-judge op (prop.lua `_3p_*`) ─────────────────────────────────────────────────────
-  // Only addressed under POPN-9 (`judgenow.length >= 3` in the upstream sense). Upstream
-  // `SkinProperty.java:844-848` defines PERFECT / GREAT / EARLY / GOOD / LATE for the 3P plate and no
-  // BAD / POOR / MISS. Its `SkinJudge` still draws those images on the plate, so they have synthetic ops
-  // (`P3_JUDGE_BAD` and on, below).
+  // Only addressed under POPN-9 (`judgenow.length >= 3` in the upstream sense). beatoraja 0.9 names every judgment of
+  // the plate (`OPTION_3P_*`, 361-366); 0.8 had only PERFECT / GREAT / GOOD and the early / late pair.
   /** prop.lua `_3p_perfect = 361`. */
   P3_JUDGE_PERFECT: 361,
   /** prop.lua `_3p_great = 362`. */
   P3_JUDGE_GREAT: 362,
   /** prop.lua `_3p_good = 363`. */
   P3_JUDGE_GOOD: 363,
+  /** `OPTION_3P_BAD`. */
+  P3_JUDGE_BAD: 364,
+  /** `OPTION_3P_POOR`. */
+  P3_JUDGE_POOR: 365,
+  /** `OPTION_3P_MISS`. */
+  P3_JUDGE_MISS: 366,
   /** prop.lua `_3p_early = 1362`. */
   P3_JUDGE_EARLY: 1362,
   /** prop.lua `_3p_late = 1363`. */
   P3_JUDGE_LATE: 1363,
+  P3_KEYS_EARLY: 1364,
+  P3_KEYS_LATE: 1365,
+  P3_SCRATCH_EARLY: 1366,
+  P3_SCRATCH_LATE: 1367,
 
   // ─── Live rank ops (prop.lua `_1p_aaa = 200` ... `_1p_f = 207`) ────────────────────────────
   // Set live during gameplay from the EX score over the notes judged so far (beatoraja
@@ -449,8 +493,12 @@ export const BEATORAJA_OP = {
   RESULT_RANK_D_1P: LR2_OP.RESULT_RANK_D as typeof LR2_OP.RESULT_RANK_D,
   RESULT_RANK_E_1P: LR2_OP.RESULT_RANK_E as typeof LR2_OP.RESULT_RANK_E,
   RESULT_RANK_F_1P: LR2_OP.RESULT_RANK_F as typeof LR2_OP.RESULT_RANK_F,
-  /** prop.lua `result_0_1p = 308` — no score (POOR everything). */
+  /** prop.lua `result_0_1p = 308`: LR2's op for an EX score of 0. beatoraja never lights it. */
   RESULT_RANK_ZERO_1P: LR2_OP.RESULT_RANK_0 as typeof LR2_OP.RESULT_RANK_0,
+  /**
+   * The first of the target's result ranks (`OPTION_RESULT_AAA_2P` … `F_2P`, 310-317), in the order of the player's.
+   */
+  RESULT_RANK_AAA_2P: LR2_OP.RESULT_RANK_2P_AAA as typeof LR2_OP.RESULT_RANK_2P_AAA,
 
   // ─── Per-judge "exists" gates (prop.lua `perfect_exist = 2241` …) ─────────────────────────
   // Active when at least one judgement of that kind has been observed this run. Skins use these
@@ -638,6 +686,21 @@ export const BEATORAJA_OP = {
   LIFT1_ON: 272,
   HIDDEN1_ON: 273,
 
+  // ─── Play style and rival (10-13, 350-351, 624-625) ──────────────────────────────────────────
+  /** SkinProperty `OPTION_PLAYSTYLE_DOUBLE = 10` … `OPTION_PLAYSTYLE_BATTLE_OR_GHOST_BATTLE = 13`. */
+  PLAYSTYLE_DOUBLE: LR2_OP.DOUBLE as typeof LR2_OP.DOUBLE,
+  PLAYSTYLE_BATTLE: LR2_OP.BATTLE as typeof LR2_OP.BATTLE,
+  PLAYSTYLE_DOUBLE_OR_BATTLE: LR2_OP.DOUBLE_OR_BATTLE as typeof LR2_OP.DOUBLE_OR_BATTLE,
+  PLAYSTYLE_BATTLE_OR_GHOST_BATTLE: LR2_OP.GHOST_BATTLE_OR_BATTLE as typeof LR2_OP.GHOST_BATTLE_OR_BATTLE,
+  /** SkinProperty `OPTION_DISABLE_RESULTFLIP = 350` / `_ENABLE_ = 351`: beatoraja's results never flip. */
+  DISABLE_RESULT_FLIP: 350,
+  /**
+   * SkinProperty `OPTION_NOT_COMPARE_RIVAL = 624` / `OPTION_COMPARE_RIVAL = 625`: whether music select compares the
+   * focused chart with a rival.
+   */
+  NOT_COMPARE_RIVAL: 624,
+  COMPARE_RIVAL: 625,
+
   /** SkinProperty `OPTION_CONSTANT`: the player's CONSTANT setting is on (LR2 uses 400 for its key-config page). */
   CONSTANT: 400,
 
@@ -682,6 +745,14 @@ export const BEATORAJA_OP = {
   NOW_E_1P: LR2_OP.UPDATED_RANK_E as typeof LR2_OP.UPDATED_RANK_E,
   NOW_F_1P: LR2_OP.UPDATED_RANK_F as typeof LR2_OP.UPDATED_RANK_F,
 
+  // ─── The target, on a result (SkinProperty 336, 1336, 352-354) ─────────────────────────────
+  UPDATE_TARGET: 336,
+  DRAW_TARGET: 1336,
+  /** `OPTION_1PWIN` / `OPTION_2PWIN` / `OPTION_DRAW`: the EX score against the target's. */
+  RESULT_1P_WIN: 352,
+  RESULT_2P_WIN: 353,
+  RESULT_DRAW: 354,
+
   // ─── 1P gauge range ops (prop.lua `_1p_0_9 = 230` ... `_1p_100 = 240`, `_1p_border_or_more = 1240`) ──
   // The 1P gauge's tenth: exactly one of 230-240 is lit during a play, 240 for a full gauge (beatoraja
   // `GaugeDrawCondition`, LR2's `LR2_OP.GAUGE_1P_*`). 1240 is lit while the gauge would clear: above 0 and at its
@@ -724,16 +795,6 @@ export const BEATORAJA_OP = {
   GAUGE_NOW_AT_MAX_2P: 90101,
   /** {@link SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN}: lit while the play hides the `judge[]` display. Synthetic. */
   JUDGE_DISPLAY_HIDDEN: SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN as typeof SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN,
-  /**
-   * POPN 9 KEY's third plate shows a BAD. prop.lua has no `_3p_bad` / `_3p_poor` / `_3p_miss`, yet beatoraja's
-   * `SkinJudge.prepare()` draws `judge[judgenow]` on every plate alike, so `expandBeatorajaJudgeDestinations` gates
-   * those images of the third plate on ops of its own. Synthetic.
-   */
-  P3_JUDGE_BAD: 90103,
-  /** The third plate shows a missed POOR ({@link BEATORAJA_OP.P3_JUDGE_BAD}). Synthetic. */
-  P3_JUDGE_POOR: 90104,
-  /** The third plate shows a MISS, an empty POOR ({@link BEATORAJA_OP.P3_JUDGE_BAD}). Synthetic. */
-  P3_JUDGE_MISS: 90105,
 } as const;
 
 /**
@@ -758,6 +819,8 @@ export const BEATORAJA_REPLAY_SLOT_OP = {
  * highlight while the click is in flight.
  */
 export const BEATORAJA_BUTTON = {
+  /** SkinProperty `BUTTON_DIFFICULTY = 10`: cycle the difficulty filter. */
+  DIFFICULTY_FILTER: LR2_BUTTON.DIFFICULTY_FILTER as typeof LR2_BUTTON.DIFFICULTY_FILTER,
   /** Cycle keymode filter (5K / 7K / 9K / 10K / 14K / 24K / 24K-DP / ALL). */
   MODE: LR2_BUTTON.KEY_MODE_FILTER as typeof LR2_BUTTON.KEY_MODE_FILTER,
   /** Cycle sort order (default / title / artist / level / bpm / etc.). */
@@ -786,6 +849,16 @@ export const BEATORAJA_BUTTON = {
   BGA: LR2_BUTTON.BGA as typeof LR2_BUTTON.BGA,
   /** Adjust note offset by ±1 ms (Shift = decrement). */
   JUDGE_TIMING: 74,
+  /** Step the hi-speed: 57 the 1P side's, 58 the 2P side's. */
+  HISPEED_1P: LR2_BUTTON.HISPEED_1P as typeof LR2_BUTTON.HISPEED_1P,
+  HISPEED_2P: LR2_BUTTON.HISPEED_2P as typeof LR2_BUTTON.HISPEED_2P,
+  /** Step the note display time by a millisecond. */
+  DURATION: 59,
+  /** The event `songbar_sort`: steps the sort order as {@link SORT} does. */
+  SONGBAR_SORT: 312,
+  /** SkinProperty `BUTTON_AUTOSAVEREPLAY_1 = 321` … `_4 = 324`: step the rule a replay slot is saved by. */
+  REPLAY_AUTO_SAVE: 321,
+  REPLAY_AUTO_SAVE4: 324,
   /** Open target-score picker. */
   TARGET: 77,
   /** Cycle hispeed-fix mode. */
@@ -866,11 +939,10 @@ export function computeGenericRankOp(exScore: number, maxExScore: number): numbe
 
 /**
  * Result-scene letter-rank (`RESULT_RANK_*_1P`). Same thresholds as {@link computeRankOp} but
- * targets the result-only op block. The dedicated `RESULT_RANK_ZERO_1P` op fires on a literal
- * 0-EX run (`exScore === 0`) — a separate state from F (`> 0` but below 2/9).
+ * targets the result-only op block. An EX score of 0 is an F (307): `RESULT_RANK_ZERO_1P` (308) is
+ * LR2's, which beatoraja's `BooleanPropertyFactory` names but never lights.
  */
 export function computeResultRankOp(exScore: number, maxExScore: number): number {
-  if (exScore <= 0) return BEATORAJA_OP.RESULT_RANK_ZERO_1P;
   const ratio = maxExScore > 0 ? exScore / maxExScore : 0;
   const thresholds: ReadonlyArray<readonly [number, number]> = [
     [8 / 9, BEATORAJA_OP.RESULT_RANK_AAA_1P],
@@ -897,18 +969,17 @@ export function computeJudgeExistOps(args: {
   good: number;
   bad: number;
   poor: number;
+  /** Empty POORs (beatoraja MISS); absent reads as none. */
+  emptyPoor?: number;
 }): ReadonlyArray<number> {
   const ops: number[] = [];
   if (args.perfect > 0) ops.push(BEATORAJA_OP.PERFECT_EXIST);
   if (args.great > 0) ops.push(BEATORAJA_OP.GREAT_EXIST);
   if (args.good > 0) ops.push(BEATORAJA_OP.GOOD_EXIST);
   if (args.bad > 0) ops.push(BEATORAJA_OP.BAD_EXIST);
-  if (args.poor > 0) {
-    // We don't separate "miss" from "poor" — the live engine surfaces empty-press POORs as the
-    // generic POOR judge. Light up both ops so skins gated on either side reveal correctly.
-    ops.push(BEATORAJA_OP.POOR_EXIST);
-    ops.push(BEATORAJA_OP.MISS_EXIST);
-  }
+  if (args.poor > 0) ops.push(BEATORAJA_OP.POOR_EXIST);
+  // beatoraja's MISS is the empty POOR (`getJudgeCount(5)`), not a missed note.
+  if ((args.emptyPoor ?? 0) > 0) ops.push(BEATORAJA_OP.MISS_EXIST);
   return ops;
 }
 
@@ -918,8 +989,10 @@ export function computeJudgeExistOps(args: {
  *
  *   { id = "keybeam1", ref = 501, images = { "keybeam-w", "keybeam-w-pg" } }
  *
- * `beatorajaLaneJudgeValue` gives the values. A value past the end of the list shows image 0, so this key beam lights
- * on PERFECT (1) alone; POPN 9 KEY's has two more images for GREAT (2 FAST, 3 SLOW).
+ * The value is `JudgeManager`'s and stays until the lane's next judgment or press: 0 for none, 1 PERFECT, 2 / 3 a FAST
+ * / SLOW GREAT, 4 / 5 GOOD, 6 / 7 BAD, 8 a long note held, 10 / 11 an empty POOR (`beatorajaLaneJudgeValue`). A value
+ * past the image list shows image 0, so the two-image key beam above lights on a PERFECT alone; POPN 9 KEY's has two
+ * more images for GREAT.
  */
 export const JUDGE_LANE_REF_1P_BASE = 500;
 export const JUDGE_LANE_REF_2P_BASE = 510;
@@ -928,8 +1001,8 @@ export const JUDGE_LANE_REF_RANGE = 10;
 
 /**
  * Op-code corresponding to a parsed engine judge string. Values come from `prop.lua`'s `_1p_*` /
- * `_2p_*` / `_3p_*` block, and are synthetic for the BAD / POOR / MISS of the third plate, which prop.lua lacks.
- * Returns `undefined` for unrecognized kinds (FAST / SLOW are surfaced through the separate
+ * `_2p_*` / `_3p_*` block and, for the BAD / POOR / MISS of the third plate, which prop.lua lacks, from beatoraja 0.9's
+ * `SkinProperty`. Returns `undefined` for unrecognized kinds (FAST / SLOW are surfaced through the separate
  * {@link BEATORAJA_OP.P1_JUDGE_EARLY} / `_LATE` ops).
  *
  * The mapping mirrors the engine's judge-state strings — `'PERFECT'` / `'GREAT'` / `'GOOD'` / `'BAD'` /
@@ -973,8 +1046,7 @@ export function judgeOpForKind(side: BeatorajaSide, kind: string): number | unde
         return undefined;
     }
   }
-  // side === 3 — POPN-9 third plate. Upstream `SkinProperty.java` only defines PERFECT / GREAT /
-  // GOOD / EARLY / LATE for this plate; BAD / POOR / MISS use synthetic ops.
+  // side === 3 — POPN-9 third plate.
   switch (upper) {
     case 'PERFECT':
       return BEATORAJA_OP.P3_JUDGE_PERFECT;
@@ -997,417 +1069,6 @@ export function judgeOpForKind(side: BeatorajaSide, kind: string): number | unde
 export function isPerfectJudge(kind: string): boolean {
   return kind.toUpperCase() === 'PERFECT';
 }
-
-// ─── Text references (`text[].ref`) ────────────────────────────────────────────────────────────────
-// Sources: prop.lua `local text = { ... }`. Used by `BeatorajaPlaySkinView` text destinations to look
-// up the dynamic string the skin should display. Values not listed here resolve to `undefined` and the
-// text node renders empty.
-
-/**
- * Numeric value references (`value[].ref`). Values are pulled directly from prop.lua's `local num = { ... }`
- * dump (https://github.com/ovnz/blanket/blob/main/prop.lua) — the canonical authority for beatoraja's
- * numeric op IDs. Skin authors point a `value[].ref` at one of these to display the matching number on
- * screen (score, combo, BPM, judgment counts, gauge percent, etc.).
- *
- * Categories (mirroring prop.lua's grouping):
- *
- * - **Live-play** — `POINT` … `COMBOBREAK`, `*_RATE`, `*_AFTERDOT`. Sourced from the engine's
- *   per-frame `summary` payload + the adapter's running-combo latch.
- * - **Hispeed / lanecover** — `HISPEED`, `HISPEED_AFTERDOT`, `DURATION`, `LIFT1`, `HIDDEN1`. Sourced
- *   from the adapter's hispeed latch (others default to 0 until the host wires a setter).
- * - **Time / clock** — `PLAYTIME_*`, `TIMELEFT_*`, `SONGLENGTH_*`, `TIME_*` (wallclock), `CURRENT_FPS`.
- *   Time-based ones come from `frame.currentSeconds` / `frame.totalSeconds`; wallclock from `Date.now()`.
- * - **Chart metadata** — `MAXBPM` / `MINBPM` / `MAINBPM`, `PLAYLEVEL`. Sourced from `chart.metadata`.
- * - **Score block** — `SCORE`, `MAXSCORE`, `MAXCOMBO`, `MISSCOUNT`: the stored best on music select, the current or
- *   finished run on a play and a result. `PLAYCOUNT`, `CLEARCOUNT`, etc. are the stored record's.
- * - **IR / rival / folder stats** — Online and per-folder aggregates. Return 0 (no IR / DB layer yet).
- *
- * Codes not represented here resolve to `undefined` and the matching `value[]` renders 0 — same fallback
- * behavior as for codes that ARE represented but lack live data (best-record block).
- */
-export const BEATORAJA_NUM = {
-  // ─── Hispeed / lanecover (10, 12-14, 310-315, 1312-1327) ──────────────────────────────────────
-  /** prop.lua `hispeed_lr2 = 10` — hispeed × 100, LR2-compatible slot. */
-  HISPEED_LR2: LR2_NUM.HISPEED_1P as typeof LR2_NUM.HISPEED_1P,
-  /** prop.lua `judgetiming = 12` — manual judge offset (skin config). */
-  JUDGETIMING: LR2_NUM.JUDGE_TIMING as typeof LR2_NUM.JUDGE_TIMING,
-  /** prop.lua `lanecover1 = 14` — 1P lanecover percentage (skin config). */
-  LANECOVER1: LR2_NUM.LANE_COVER_1P as typeof LR2_NUM.LANE_COVER_1P,
-  /** prop.lua `hispeed = 310` — current hispeed × 100 (e.g. 1.5× → 150). */
-  HISPEED: 310,
-  /** prop.lua `hispeed_afterdot = 311` — fractional digits of hispeed (e.g. 1.5× → 50). */
-  HISPEED_AFTERDOT: 311,
-  /** prop.lua `duration = 312` — green-number; ms a note takes from spawn to judgement. */
-  DURATION: 312,
-  /** prop.lua `duration_green = 313` — duration colored green (current variant). */
-  DURATION_GREEN: 313,
-  /** prop.lua `lift1 = 314` — 1P lanecover lift percentage. */
-  LIFT1: 314,
-  /** prop.lua `hidden1 = 315` — 1P lanecover hidden percentage. */
-  HIDDEN1: 315,
-
-  // ─── Wallclock / system (17-29) ───────────────────────────────────────────────────────────────
-  /** prop.lua `totalplaytime_hour = 17` — accumulated play time, hour part. */
-  TOTALPLAYTIME_HOUR: 17,
-  /** prop.lua `totalplaytime_minute = 18`. */
-  TOTALPLAYTIME_MINUTE: 18,
-  /** prop.lua `totalplaytime_second = 19`. */
-  TOTALPLAYTIME_SECOND: 19,
-  /** prop.lua `current_fps = 20` — moving-average FPS. */
-  CURRENT_FPS: LR2_NUM.FPS as typeof LR2_NUM.FPS,
-  /** prop.lua `time_year = 21`. */
-  TIME_YEAR: LR2_NUM.YEAR as typeof LR2_NUM.YEAR,
-  /** prop.lua `time_month = 22`. */
-  TIME_MONTH: LR2_NUM.MONTH as typeof LR2_NUM.MONTH,
-  /** prop.lua `time_day = 23`. */
-  TIME_DAY: LR2_NUM.DAY as typeof LR2_NUM.DAY,
-  /** prop.lua `time_hour = 24`. */
-  TIME_HOUR: LR2_NUM.HOUR as typeof LR2_NUM.HOUR,
-  /** prop.lua `time_minute = 25`. */
-  TIME_MINUTE: LR2_NUM.MINUTE as typeof LR2_NUM.MINUTE,
-  /** prop.lua `time_second = 26`. */
-  TIME_SECOND: LR2_NUM.SECOND as typeof LR2_NUM.SECOND,
-  /** prop.lua `operating_time_hour = 27` — beatoraja runtime hour part. */
-  OPERATING_TIME_HOUR: 27,
-  /** prop.lua `operating_time_minute = 28`. */
-  OPERATING_TIME_MINUTE: 28,
-  /** prop.lua `operating_time_second = 29`. */
-  OPERATING_TIME_SECOND: 29,
-
-  // ─── Score block (71-89): the best record on music select, the run on a play and a result ─────
-  /**
-   * prop.lua `score = 71` (upstream `NUMBER_SCORE`, `createScoreProperty`): the stored best EX score of the focused
-   * chart on music select, the running EX score during a play, and the finished run's EX score on a result
-   * (`AbstractResult.getNewScore()`), not a best.
-   */
-  BEST_SCORE: LR2_NUM.BEST_EXSCORE as typeof LR2_NUM.BEST_EXSCORE,
-  /** prop.lua `maxscore = 72` — the highest EX score the chart's notes can give (twice the notes). */
-  BEST_MAXSCORE: LR2_NUM.EXSCORE_MAX as typeof LR2_NUM.EXSCORE_MAX,
-  /** prop.lua `totalnotes = 74` — total scorable notes (also exposed as live `totalnotes2 = 106`). */
-  TOTALNOTES: LR2_NUM.TOTAL_NOTES as typeof LR2_NUM.TOTAL_NOTES,
-  /**
-   * prop.lua `maxcombo = 75` (upstream `NUMBER_MAXCOMBO`). Context-dependent:
-   *
-   * - **During play**: running max-combo of the CURRENT run —
-   *   `JudgeManager.getScoreData().getCombo()` refreshed via `score.setCombo(max(score, live))`
-   *   on every judge.
-   * - **Music select**: stored best-run combo for this chart
-   *   (`BarManager.getSelected().getScore().getCombo()`).
-   * - **Result**: max combo of the finished run (`AbstractResult.getNewScore().getCombo()`).
-   *
-   * Skins commonly author `value[].ref = MAIN.NUM.MAXCOMBO` on the judge popup's combo digits
-   * (`judgen-*`), but per `SkinJudge.prepare()` (`SkinJudge.java:108`) upstream OVERRIDES that
-   * ref with `JudgeManager.getNowCombo(player)` — the per-side live combo at the time of the
-   * latest judge — via SkinNumber's explicit-value `prepare(time, state, value, ox, oy)`
-   * overload. The judge expansion thus rewrites the matching `value[].ref` to
-   * {@link SYNTHETIC_NUM_JUDGE_COMBO_1P} / `_2P` (resolved against the adapter's
-   * `lastJudgeCombo[side]` latch); the running-max-combo interpretation of `MAXCOMBO` is
-   * preserved for non-judge readouts (score boards, result screen, etc.).
-   *
-   * The `BEST_*` prefix in this enum is a naming holdover from the music-select interpretation.
-   */
-  BEST_MAXCOMBO: LR2_NUM.BEST_MAX_COMBO as typeof LR2_NUM.BEST_MAX_COMBO,
-  /**
-   * prop.lua `misscount = 76` (upstream `NUMBER_MISSCOUNT`, `createMissCountProperty`): the stored fewest BP of the
-   * focused chart on music select, and the finished run's BP on a result.
-   */
-  BEST_MISSCOUNT: LR2_NUM.BEST_MIN_BP as typeof LR2_NUM.BEST_MIN_BP,
-  /** prop.lua `playcount = 77`. */
-  PLAYCOUNT: LR2_NUM.PLAY_COUNT as typeof LR2_NUM.PLAY_COUNT,
-  /** prop.lua `clearcount = 78`. */
-  CLEARCOUNT: LR2_NUM.CLEAR_COUNT as typeof LR2_NUM.CLEAR_COUNT,
-  /** prop.lua `failcount = 79`. */
-  FAILCOUNT: LR2_NUM.FAIL_COUNT as typeof LR2_NUM.FAIL_COUNT,
-  /** prop.lua `perfect2 = 80` — best run's perfect count. */
-  BEST_PERFECT: LR2_NUM.BEST_PERFECT as typeof LR2_NUM.BEST_PERFECT,
-  /** prop.lua `great2 = 81`. */
-  BEST_GREAT: LR2_NUM.BEST_GREAT as typeof LR2_NUM.BEST_GREAT,
-  /** prop.lua `good2 = 82`. */
-  BEST_GOOD: LR2_NUM.BEST_GOOD as typeof LR2_NUM.BEST_GOOD,
-  /** prop.lua `bad2 = 83`. */
-  BEST_BAD: LR2_NUM.BEST_BAD as typeof LR2_NUM.BEST_BAD,
-  /** prop.lua `poor2 = 84`. */
-  BEST_POOR: LR2_NUM.BEST_POOR as typeof LR2_NUM.BEST_POOR,
-
-  // ─── Chart metadata (90-92, 96) ───────────────────────────────────────────────────────────────
-  /** prop.lua `maxbpm = 90`. */
-  MAXBPM: LR2_NUM.MAX_BPM as typeof LR2_NUM.MAX_BPM,
-  /** prop.lua `minbpm = 91`. */
-  MINBPM: LR2_NUM.MIN_BPM as typeof LR2_NUM.MIN_BPM,
-  /** prop.lua `mainbpm = 92`. */
-  MAINBPM: 92,
-  /** prop.lua `playlevel = 96` — chart difficulty rating from `#PLAYLEVEL`. */
-  PLAYLEVEL: 96,
-
-  // ─── Live-play block (100-116, 121-128, 135-136, 407, 410-427) ────────────────────────────────
-  /** prop.lua `point = 100` — current run's score (NOT the best-ever record). */
-  POINT: LR2_NUM.SCORE as typeof LR2_NUM.SCORE,
-  /**
-   * prop.lua `score2 = 101` — the current run's EX score (`IntegerPropertyFactory.createScoreProperty`: the play's
-   * `getNowEXScore`, the result's new EX score), LR2's number 101.
-   */
-  SCORE2: LR2_NUM.EXSCORE as typeof LR2_NUM.EXSCORE,
-  /** prop.lua `score_rate = 102` — EX-score percentage integer part. */
-  SCORE_RATE: LR2_NUM.SCORE_RATE as typeof LR2_NUM.SCORE_RATE,
-  /** prop.lua `score_rate_afterdot = 103` — EX-score percentage post-decimal digits. */
-  SCORE_RATE_AFTERDOT: LR2_NUM.SCORE_RATE_AFTERDOT as typeof LR2_NUM.SCORE_RATE_AFTERDOT,
-  /** prop.lua `combo = 104` — running combo. */
-  COMBO: LR2_NUM.COMBO as typeof LR2_NUM.COMBO,
-  /** prop.lua `maxcombo2 = 105` — max combo this run. */
-  MAXCOMBO_LIVE: LR2_NUM.MAX_COMBO as typeof LR2_NUM.MAX_COMBO,
-  /** prop.lua `totalnotes2 = 106`. */
-  TOTALNOTES_LIVE: LR2_NUM.NOTES as typeof LR2_NUM.NOTES,
-  /** prop.lua `groovegauge = 107` — gauge % (integer). */
-  GROOVEGAUGE: LR2_NUM.GAUGE as typeof LR2_NUM.GAUGE,
-  /** prop.lua `diff_exscore = 108`. */
-  DIFF_EXSCORE: LR2_NUM.EXSCORE_DIFF as typeof LR2_NUM.EXSCORE_DIFF,
-  /** prop.lua `perfect = 110`. */
-  PERFECT: LR2_NUM.PERFECT as typeof LR2_NUM.PERFECT,
-  /** prop.lua `great = 111`. */
-  GREAT: LR2_NUM.GREAT as typeof LR2_NUM.GREAT,
-  /** prop.lua `good = 112`. */
-  GOOD: LR2_NUM.GOOD as typeof LR2_NUM.GOOD,
-  /** prop.lua `bad = 113`. */
-  BAD: LR2_NUM.BAD as typeof LR2_NUM.BAD,
-  /** prop.lua `poor = 114`. */
-  POOR: LR2_NUM.POOR as typeof LR2_NUM.POOR,
-  /** prop.lua `total_rate = 115`. */
-  TOTAL_RATE: LR2_NUM.TOTAL_RATE as typeof LR2_NUM.TOTAL_RATE,
-  /** prop.lua `total_rate_afterdot = 116`. */
-  TOTAL_RATE_AFTERDOT: LR2_NUM.TOTAL_RATE_AFTERDOT as typeof LR2_NUM.TOTAL_RATE_AFTERDOT,
-  /** prop.lua `target_score = 121`. */
-  TARGET_SCORE: 121,
-  /** prop.lua `target_score_rate = 122`. */
-  TARGET_SCORE_RATE: 122,
-  /** prop.lua `target_score_rate_afterdot = 123`. */
-  TARGET_SCORE_RATE_AFTERDOT: 123,
-
-  // ─── Result block (150-178): the record before the run, the run, and the run less the record ──
-  /** Upstream `NUMBER_HIGHSCORE = 150`: the EX score of the record before the run. */
-  HIGHSCORE: 150,
-  /** Upstream `NUMBER_DIFF_HIGHSCORE = 152`: the run's EX score less the record's. */
-  DIFF_HIGHSCORE: 152,
-  /** Upstream `NUMBER_DIFF_NEXTRANK = 154`: the EX score still to go to the next rank. */
-  DIFF_NEXTRANK: 154,
-  /** Upstream `NUMBER_SCORE_RATE2 = 155`, the same as 115. */
-  SCORE_RATE2: 155,
-  /** Upstream `NUMBER_SCORE_RATE_AFTERDOT2 = 156`, the same as 116. */
-  SCORE_RATE_AFTERDOT2: 156,
-  /** Upstream `NUMBER_HIGHSCORE2 = 170`, the same as 150. */
-  HIGHSCORE2: 170,
-  /** Upstream `NUMBER_SCORE3 = 171`, the same as 71. */
-  SCORE3: 171,
-  /** Upstream `NUMBER_DIFF_HIGHSCORE2 = 172`, the same as 152. */
-  DIFF_HIGHSCORE2: 172,
-  /** Upstream `NUMBER_TARGET_MAXCOMBO = 173`: the max combo of the record before the run. */
-  TARGET_MAXCOMBO: 173,
-  /** Upstream `NUMBER_MAXCOMBO3 = 174`, the same as 75. */
-  MAXCOMBO3: 174,
-  /** Upstream `NUMBER_DIFF_MAXCOMBO = 175`: the run's max combo less the record's. */
-  DIFF_MAXCOMBO: 175,
-  /** Upstream `NUMBER_TARGET_MISSCOUNT = 176`: the BP of the record before the run. */
-  TARGET_MISSCOUNT: 176,
-  /** Upstream `NUMBER_MISSCOUNT2 = 177`, the same as 76. */
-  MISSCOUNT2: 177,
-  /** Upstream `NUMBER_DIFF_MISSCOUNT = 178`: the run's BP less the record's. */
-  DIFF_MISSCOUNT: 178,
-  /** Upstream `NUMBER_BEST_RATE = 183`: the score rate of the record before the run, in whole percent. */
-  BEST_RATE: 183,
-  /** Upstream `NUMBER_BEST_RATE_AFTERDOT = 184`: the two digits after the dot of 183. */
-  BEST_RATE_AFTERDOT: 184,
-
-  /** prop.lua `groovegauge_afterdot = 407`. */
-  GROOVEGAUGE_AFTERDOT: 407,
-  /** prop.lua `early_perfect = 410`. */
-  EARLY_PERFECT: 410,
-  /** prop.lua `late_perfect = 411`. */
-  LATE_PERFECT: 411,
-  /** prop.lua `early_great = 412`. */
-  EARLY_GREAT: 412,
-  /** prop.lua `late_great = 413`. */
-  LATE_GREAT: 413,
-  /** prop.lua `early_good = 414`. */
-  EARLY_GOOD: 414,
-  /** prop.lua `late_good = 415`. */
-  LATE_GOOD: 415,
-  /** prop.lua `early_bad = 416`. */
-  EARLY_BAD: 416,
-  /** prop.lua `late_bad = 417`. */
-  LATE_BAD: 417,
-  /** prop.lua `early_poor = 418`. */
-  EARLY_POOR: 418,
-  /** prop.lua `late_poor = 419`. */
-  LATE_POOR: 419,
-  /** prop.lua `miss = 420` — empty-press POOR count (engine treats miss == poor). */
-  MISS: 420,
-  /** prop.lua `early_miss = 421`. */
-  EARLY_MISS: 421,
-  /** prop.lua `late_miss = 422`. */
-  LATE_MISS: 422,
-  /** prop.lua `totalearly = 423` — running fast tally. */
-  TOTALEARLY: 423,
-  /** prop.lua `totallate = 424` — running slow tally. */
-  TOTALLATE: 424,
-  /** prop.lua `combobreak = 425` — combo-break count = bad + poor. */
-  COMBOBREAK: 425,
-  /** prop.lua `poor_plus_miss = 426`. */
-  POOR_PLUS_MISS: 426,
-  /** prop.lua `bad_plus_poor_plus_miss = 427`. */
-  BAD_PLUS_POOR_PLUS_MISS: 427,
-  /**
-   * prop.lua `judge_duration1 = 525` — SIGNED milliseconds offset of the most recent
-   * judgment on the 1P plate, a missed POOR (late) and an empty POOR (its press) included.
-   * Positive = early (fast), negative = late (slow). Backed by upstream's
-   * `JudgeManager.getRecentJudgeTiming(0)` which is `judgefast[0]` in microseconds /
-   * 1000 (= ms with sign).
-   *
-   * Despite the upstream name "duration", this is NOT a fade-out timer (ms elapsed since
-   * the judgement). It's a hit-quality readout — beatoraja's default `play5.json` declares
-   * `judgems-1pp` with `divx:12, divy:2` so positive offsets render from row 0 and
-   * negative offsets from row 1 (the digit strip carries `+/-` signs alongside 0-9).
-   * Returns 0 before the first judgement.
-   */
-  JUDGE_1P_OFFSET_MS: 525,
-  /** prop.lua `judge_duration2 = 526` — {@link BEATORAJA_NUM.JUDGE_1P_OFFSET_MS} of the 2P plate. */
-  JUDGE_2P_OFFSET_MS: 526,
-  /** prop.lua `judge_duration3 = 527` — {@link BEATORAJA_NUM.JUDGE_1P_OFFSET_MS} of POPN 9 KEY's third plate. */
-  JUDGE_3P_OFFSET_MS: 527,
-  /**
-   * Community-extended `total = 368` — the chart's `#TOTAL` header value (gauge total per
-   * BMS spec). Not in beatoraja's stock public prop.lua but ModernChic / GdbG_Skin both
-   * surface it through `value[]` ref 368. Sourced from `chart.metadata.total`.
-   */
-  BMS_TOTAL: 368,
-  /** SkinProperty `NUMBER_FOLDER_TOTALSONGS = 300`: the charts in the focused folder bar (select screen). */
-  FOLDER_TOTALSONGS: 300,
-  /** SkinProperty `NUMBER_TOTALNOTE_NORMAL = 350`: the focused chart's key taps. */
-  TOTALNOTE_NORMAL: 350,
-  /** SkinProperty `NUMBER_TOTALNOTE_LN = 351`: the focused chart's long notes on the keys. */
-  TOTALNOTE_LN: 351,
-  /** SkinProperty `NUMBER_TOTALNOTE_SCRATCH = 352`: the focused chart's scratch taps. */
-  TOTALNOTE_SCRATCH: 352,
-  /** SkinProperty `NUMBER_TOTALNOTE_BSS = 353`: the focused chart's long scratches. */
-  TOTALNOTE_BSS: 353,
-  /** SkinProperty `NUMBER_DENSITY_PEAK = 360` / `_AFTERDOT = 361`: the busiest second's notes. */
-  DENSITY_PEAK: 360,
-  DENSITY_PEAK_AFTERDOT: 361,
-  /** SkinProperty `NUMBER_DENSITY_END = 362` / `_AFTERDOT = 363`: the notes of the second with the last note. */
-  DENSITY_END: 362,
-  DENSITY_END_AFTERDOT: 363,
-  /** SkinProperty `NUMBER_DENSITY_AVERAGE = 364` / `_AFTERDOT = 365`: notes per second over the chart. */
-  DENSITY_AVERAGE: 364,
-  DENSITY_AVERAGE_AFTERDOT: 365,
-  /** SkinProperty `NUMBER_CLEAR = 370`: the focused chart's best clear lamp (0 NO PLAY … 10 MAX). */
-  CLEAR: 370,
-  /**
-   * SkinProperty `NUMBER_TARGET_CLEAR = 371`, numbered as 370: the clear lamp of the record before the run on a result,
-   * the rival's on music select.
-   */
-  TARGET_CLEAR: 371,
-  /**
-   * Result-scene timing-statistics block (374-377). GdbG_Skin's result authors
-   * `Avg X ms` / `Stdev X ms` text labels backed by these refs. ModernChic surfaces them on
-   * its impression panel.
-   *
-   * The split between integer (`AVERAGE_TIMING`) and the post-decimal helper
-   * (`AVERAGE_TIMING_AFTERDOT`) lets skins compose `M.NN` displays from two digit strips.
-   * Negative deltas (= early on net) get flipped to positive on the readout — beatoraja
-   * convention is to show magnitude, with the sign communicated through label icons.
-   */
-  AVERAGE_TIMING: 374,
-  AVERAGE_TIMING_AFTERDOT: 375,
-  STDDEV_TIMING: 376,
-  STDDEV_TIMING_AFTERDOT: 377,
-
-  // ─── ModernChic-extended duration / green-number variants (1312-1327) ────────────────────
-  // The "white number" (= visual scroll time, ms-to-traverse) and "green number" (= BPM-
-  // invariant equivalent) for every combination of:
-  //   - LANECOVER {ON = current cover state, OFF = no cover (raw scroll)}
-  //   - BPM source {current / MAINBPM / MINBPM / MAXBPM}
-  // ModernChic's `Play/lua/sp/cover.lua` surfaces all 16 so the player can read both
-  // "what's my current scroll speed" AND "what would it be without cover / at min BPM" from
-  // the cover-adjustment panel. Beatoraja's stock prop.lua doesn't define these; they live
-  // in ModernChic's own `mainnumber.lua` extension.
-  DURATION_LANECOVER_ON: 1312,
-  DURATION_GREEN_LANECOVER_ON: 1313,
-  DURATION_LANECOVER_OFF: 1314,
-  DURATION_GREEN_LANECOVER_OFF: 1315,
-  MAINBPM_DURATION_LANECOVER_ON: 1316,
-  MAINBPM_DURATION_GREEN_LANECOVER_ON: 1317,
-  MAINBPM_DURATION_LANECOVER_OFF: 1318,
-  MAINBPM_DURATION_GREEN_LANECOVER_OFF: 1319,
-  MINBPM_DURATION_LANECOVER_ON: 1320,
-  MINBPM_DURATION_GREEN_LANECOVER_ON: 1321,
-  MINBPM_DURATION_LANECOVER_OFF: 1322,
-  MINBPM_DURATION_GREEN_LANECOVER_OFF: 1323,
-  MAXBPM_DURATION_LANECOVER_ON: 1324,
-  MAXBPM_DURATION_GREEN_LANECOVER_ON: 1325,
-  MAXBPM_DURATION_LANECOVER_OFF: 1326,
-  MAXBPM_DURATION_GREEN_LANECOVER_OFF: 1327,
-
-  // ─── Time-based readouts (160-165, 1163-1164) ─────────────────────────────────────────────────
-  /** prop.lua `nowbpm = 160` — current BPM (best effort: chart's canonical BPM). */
-  NOWBPM: LR2_NUM.BPM as typeof LR2_NUM.BPM,
-  /** prop.lua `playtime_minute = 161`. */
-  PLAYTIME_MINUTE: LR2_NUM.PLAY_MINUTE as typeof LR2_NUM.PLAY_MINUTE,
-  /** prop.lua `playtime_second = 162`. */
-  PLAYTIME_SECOND: LR2_NUM.PLAY_SECOND as typeof LR2_NUM.PLAY_SECOND,
-  /** prop.lua `timeleft_minute = 163`. */
-  TIMELEFT_MINUTE: LR2_NUM.REMAINING_MINUTE as typeof LR2_NUM.REMAINING_MINUTE,
-  /** prop.lua `timeleft_second = 164`. */
-  TIMELEFT_SECOND: LR2_NUM.REMAINING_SECOND as typeof LR2_NUM.REMAINING_SECOND,
-  /** prop.lua `loading_progress = 165` — 0..100. */
-  LOADING_PROGRESS: LR2_NUM.LOADING_PROGRESS as typeof LR2_NUM.LOADING_PROGRESS,
-  /** prop.lua `songlength_minute = 1163`. */
-  SONGLENGTH_MINUTE: 1163,
-  /** prop.lua `songlength_second = 1164`. */
-  SONGLENGTH_SECOND: 1164,
-} as const;
-
-export const BEATORAJA_TEXT = {
-  /** prop.lua `rival = 1`. DB-backed; not wired. */
-  RIVAL: LR2_TEXT.RIVAL as typeof LR2_TEXT.RIVAL,
-  /** prop.lua `player = 2`. DB-backed; not wired. */
-  PLAYER: LR2_TEXT.PLAYER as typeof LR2_TEXT.PLAYER,
-  /** prop.lua `title = 10`. */
-  TITLE: LR2_TEXT.TITLE as typeof LR2_TEXT.TITLE,
-  /** prop.lua `subtitle = 11`. */
-  SUBTITLE: LR2_TEXT.SUBTITLE as typeof LR2_TEXT.SUBTITLE,
-  /** prop.lua `fulltitle = 12` (`title` + `" "` + `subtitle`). */
-  FULLTITLE: LR2_TEXT.FULL_TITLE as typeof LR2_TEXT.FULL_TITLE,
-  /** prop.lua `genre = 13`. */
-  GENRE: LR2_TEXT.GENRE as typeof LR2_TEXT.GENRE,
-  /** prop.lua `artist = 14`. */
-  ARTIST: LR2_TEXT.ARTIST as typeof LR2_TEXT.ARTIST,
-  /** prop.lua `subartist = 15`. */
-  SUBARTIST: LR2_TEXT.SUBARTIST as typeof LR2_TEXT.SUBARTIST,
-  /**
-   * prop.lua `fullartist = 16` (`artist` + `" "` + `subartist`): beatoraja's own meaning of the number, where LR2 draws
-   * the chart's tag (`LR2_TEXT.TAG`).
-   */
-  FULLARTIST: 16,
-  /**
-   * SkinProperty `STRING_COURSE1_TITLE = 150`: the title of course stage 1. Stages 2-10 follow at 151-159
-   * (`STRING_COURSE10_TITLE = 159`), on the select screen for the focused course and elsewhere for the running one.
-   */
-  COURSE1_TITLE: LR2_TEXT.COURSE_STAGE1_TITLE as typeof LR2_TEXT.COURSE_STAGE1_TITLE,
-  /** SkinProperty `STRING_COURSE10_TITLE = 159`: the last course stage title slot. */
-  COURSE10_TITLE: 159,
-  /** prop.lua `searchword = 30`. The select scene's current search query. */
-  SEARCHWORD: LR2_TEXT.SEARCH_WORD as typeof LR2_TEXT.SEARCH_WORD,
-  /** prop.lua `skin_name = 50`. The mounted skin's `header.name`. */
-  SKIN_NAME: LR2_TEXT.SKIN_NAME as typeof LR2_TEXT.SKIN_NAME,
-  /** prop.lua `skin_author = 51`. The mounted skin's `header.author`. */
-  SKIN_AUTHOR: LR2_TEXT.SKIN_AUTHOR as typeof LR2_TEXT.SKIN_AUTHOR,
-  /** prop.lua `directory = 1000`. The current song's parent directory label. */
-  DIRECTORY: 1000,
-  /** prop.lua `tablename = 1001`. Difficulty-table name (e.g. `"★1"`) for table / dan-grade play. */
-  TABLE_NAME: 1001,
-  /** prop.lua `tablelevel = 1002`. Difficulty-table level value (e.g. `"1"`). */
-  TABLE_LEVEL: 1002,
-  /** prop.lua `tablefull = 1003`. `TABLE_NAME` + `" "` + `TABLE_LEVEL` joined. */
-  TABLE_FULL: 1003,
-} as const;
 
 // ─── User-adjustable destination offsets ─────────────────────────────────────────────────────────
 // Sources: `bms.player.beatoraja.skin.SkinProperty.OFFSET_*` constants. Skins reference these via
