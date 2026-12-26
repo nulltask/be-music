@@ -115,7 +115,7 @@ import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
 import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
-import { beatorajaHostInputs } from './host-inputs.ts';
+import { beatorajaHostChartText, beatorajaHostInputs } from './host-inputs.ts';
 import type { HostChartFacts } from '../../collection/chart-facts.ts';
 
 export interface BeatorajaPlayBridgeOptions {
@@ -606,7 +606,7 @@ export class BeatorajaPlayBridge {
     const { online, host, playerTotals } = beatorajaHostInputs(facts, playerName);
     this.play.playerTotals = playerTotals;
     this.texts.host = host;
-    if (this.texts.chart !== undefined) this.texts.chart = { ...this.texts.chart, ...facts?.hashes };
+    if (this.texts.chart !== undefined) this.texts.chart = { ...this.texts.chart, ...beatorajaHostChartText(facts) };
     for (const op of beatorajaOnlineOps(!online)) this.activeOps.delete(op);
     for (const op of beatorajaOnlineOps(online)) this.activeOps.add(op);
   }

@@ -35,6 +35,7 @@ import {
   loadBeatorajaPomyuChara,
   type BeatorajaPomyuChara,
 } from '../../skin/beatoraja/pomyu-chara.ts';
+import { beatorajaHostChartText } from './host-inputs.ts';
 import type { BeatorajaPlaySkinView } from './skin-view.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import {
@@ -89,7 +90,7 @@ export function resolveBeatorajaChartText(
     skin: BeatorajaSkin;
     playerName?: string;
     course?: Pick<CourseView, 'title'>;
-    hashes?: HostChartFacts['hashes'];
+    hostFacts?: HostChartFacts;
     host?: BeatorajaHostTextInput;
   },
 ): string | undefined {
@@ -98,7 +99,10 @@ export function resolveBeatorajaChartText(
   }
   return (
     resolveBeatorajaPlayerText(refOp, options) ??
-    resolveBeatorajaChartTextOf(refOp, { ...beatorajaChartTextOf(options.chart), ...options.hashes }) ??
+    resolveBeatorajaChartTextOf(refOp, {
+      ...beatorajaChartTextOf(options.chart),
+      ...beatorajaHostChartText(options.hostFacts),
+    }) ??
     resolveBeatorajaSkinText(refOp, options.skin) ??
     resolveBeatorajaHostText(refOp, options.host)
   );

@@ -1,6 +1,6 @@
 import { EMPTY_PLAYER_TOTALS } from '@be-music/player-engine/records';
 import { describe, expect, test } from 'vite-plus/test';
-import { beatorajaHostInputs, beatorajaRankingTimerOnScreen } from './host-inputs.ts';
+import { beatorajaHostChartText, beatorajaHostInputs, beatorajaRankingTimerOnScreen } from './host-inputs.ts';
 
 describe('beatorajaHostInputs', () => {
   test('names the ranking and the player on it only while one is read', () => {
@@ -19,6 +19,12 @@ describe('beatorajaHostInputs', () => {
   test('passes the totals on', () => {
     expect(beatorajaHostInputs({ playerTotals: EMPTY_PLAYER_TOTALS }).playerTotals).toBe(EMPTY_PLAYER_TOTALS);
   });
+});
+
+test('the texts of a chart read its hashes and the table it was picked from', () => {
+  const table = { name: 'Insane', level: '★1' };
+  expect(beatorajaHostChartText({ hashes: { md5: 'aa' }, table, app: {} })).toEqual({ md5: 'aa', table });
+  expect(beatorajaHostChartText(undefined)).toEqual({});
 });
 
 describe('beatorajaRankingTimerOnScreen', () => {

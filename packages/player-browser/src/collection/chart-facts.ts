@@ -30,6 +30,8 @@ export interface HostChartFacts {
   readonly playerTotals?: PlayerTotals;
   /** The hashes of the chart's file, in lowercase hex, when the host has worked them out. */
   readonly hashes?: { readonly md5?: string; readonly sha256?: string };
+  /** The difficulty table and its level the play was picked from, as they are listed. */
+  readonly table?: { readonly name: string; readonly level: string };
   /** The host itself: its name with the version, and the name of the internet ranking it reads. */
   readonly app?: { readonly version?: string; readonly rankingName?: string };
 }
