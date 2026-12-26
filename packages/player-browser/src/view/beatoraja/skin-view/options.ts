@@ -1,6 +1,7 @@
 import type { Texture } from 'pixi.js';
 import type { BeatorajaDistributionKind, BeatorajaSkin, BeatorajaSkinFontId } from '@be-music/skin-beatoraja';
 import type { BeatorajaGaugeGraph, BeatorajaNoteGraph } from '@be-music/skin-beatoraja/scene';
+import type { GaugeBorder } from '@be-music/player-engine/ruleset';
 import type { BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
 import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
@@ -89,6 +90,12 @@ export interface BeatorajaPlaySkinViewOptions {
    * matches what the result scene should display before any judge has occurred).
    */
   resolveGaugePercent?: () => number | undefined;
+  /**
+   * Every gauge of the play's mode, when a chart option (7 TO 9, BATTLE) changed the mode from the chart's: the gauge is
+   * then dealt into cells that meet their borders ({@link resolveBeatorajaGaugeParts}). Asked for once, with the first
+   * gauge drawn.
+   */
+  resolveChangedModeGauges?: () => readonly GaugeBorder[] | undefined;
   /**
    * The chart's notes per second, for `judgegraph` type 0: a count per kind (`NOTE_DISTRIBUTION_CATEGORIES`) in each
    * bucket. `undefined` hides the graph.
