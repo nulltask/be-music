@@ -90,7 +90,10 @@ export interface SelectSceneOptions extends SessionSceneOptions {
    * assist on.
    */
   readonly savesScore?: () => boolean;
-  /** The replay slots' auto-save rules: a beatoraja skin shows them (images 321-324) and its buttons step them. */
+  /**
+   * The replay slots' auto-save rules, which a classic skin shows and its buttons step: every slot's on a beatoraja skin
+   * (321-324), the first slot's on an LR2 skin (83).
+   */
   readonly replayAutoSave?: ReplayAutoSaveSettings;
   /** What the screen tells the host: a chart or a course started, the play options changed, and the rest. */
   readonly on: SelectSceneEvents;
