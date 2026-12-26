@@ -27,6 +27,7 @@ declare module 'fengari' {
     LUA_REGISTRYINDEX: number;
     LUA_MULTRET: number;
     LUA_MASKCOUNT: number;
+    LUA_OPLT: number;
 
     lua_call: (L: lua_State, nargs: number, nresults: number) => void;
     lua_pcall: (L: lua_State, nargs: number, nresults: number, errfunc: number) => number;
@@ -45,6 +46,8 @@ declare module 'fengari' {
     lua_setglobal: (L: lua_State, name: Uint8Array | string) => void;
     lua_getglobal: (L: lua_State, name: Uint8Array | string) => number;
     lua_settop: (L: lua_State, idx: number) => void;
+    /** Makes room for `n` more values on the stack, or answers `false` where it cannot. */
+    lua_checkstack: (L: lua_State, n: number) => boolean | number;
     lua_gettop: (L: lua_State) => number;
     lua_pop: (L: lua_State, n: number) => void;
     lua_remove: (L: lua_State, idx: number) => void;
@@ -55,15 +58,19 @@ declare module 'fengari' {
     lua_typename: (L: lua_State, t: number) => Uint8Array;
     lua_isnil: (L: lua_State, idx: number) => boolean;
     lua_isinteger: (L: lua_State, idx: number) => boolean;
+    lua_isnumber: (L: lua_State, idx: number) => boolean;
     lua_tointeger: (L: lua_State, idx: number) => number;
     lua_tonumber: (L: lua_State, idx: number) => number;
     lua_tostring: (L: lua_State, idx: number) => Uint8Array;
     lua_tojsstring: (L: lua_State, idx: number) => string;
+    /** The value itself of a table, a function or a userdata: the same object for the same value. */
+    lua_topointer: (L: lua_State, idx: number) => object | null;
     lua_tocfunction: (L: lua_State, idx: number) => LuaCFunction | null;
     lua_toboolean: (L: lua_State, idx: number) => boolean;
     lua_next: (L: lua_State, idx: number) => number;
     lua_rawlen: (L: lua_State, idx: number) => number;
     lua_rawget: (L: lua_State, idx: number) => number;
+    lua_compare: (L: lua_State, idx1: number, idx2: number, op: number) => boolean | number;
     lua_rawequal: (L: lua_State, idx1: number, idx2: number) => boolean;
     lua_rawgeti: (L: lua_State, idx: number, n: number) => number;
     lua_rawseti: (L: lua_State, idx: number, n: number) => void;

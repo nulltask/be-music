@@ -18,6 +18,7 @@ import {
   type EvaluateBeatorajaLuaSkinOptions,
   type LuaValue,
 } from './lua.ts';
+import { readBeatorajaLuaLists } from './lua-lists.ts';
 import { compileBeatorajaSkinScripts } from './lua-scripts.ts';
 import { resolveBeatorajaWildcardPath, resolveSourcePath } from './resolver.ts';
 import {
@@ -59,6 +60,11 @@ export interface LoadBeatorajaSkinOptions {
    * whose `option` reflects the chart's ops.
    */
   runtimeContext?: BeatorajaLuaRuntimeContext;
+  /**
+   * What the theme's skins have written, kept by the host from one load to the next; see
+   * {@link EvaluateBeatorajaLuaSkinOptions.writtenFiles}.
+   */
+  writtenFiles?: Map<string, string>;
 }
 
 export type LoadBeatorajaSkinResult =
@@ -148,7 +154,7 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
     ...luaEnvironment(options, entryKey, headerSchema),
     entry: entryBytes,
     entryName: entryKey,
-    ...(options.skinConfig === undefined ? {} : { readScripts: compileLuaScripts }),
+    readScripts: options.skinConfig === undefined ? readBeatorajaLuaLists : compileLuaScripts,
   });
   if (!evalResult.ok) {
     return { ok: false, error: { message: evalResult.error.message } };
@@ -167,6 +173,29 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
   };
 }
 
+/**
+ * The header of a Lua skin: what it returns when it runs without options. Throws for one that gives none. `modules` are
+ * those of its directory ({@link collectBeatorajaLuaModules}).
+ */
+export function readBeatorajaLuaSkinHeader(
+  entry: Uint8Array,
+  options: Pick<LoadBeatorajaSkinOptions, 'entryPath' | 'files'>,
+  modules: readonly BeatorajaLuaModuleSource[],
+): BeatorajaSkinHeader {
+  const result = evaluateBeatorajaLuaSkin({
+    // The skin has no schema yet: this is the run that yields it.
+    ...luaEnvironment(options, options.entryPath, () => ({}), modules),
+    entry,
+    entryName: options.entryPath,
+    readScripts: readBeatorajaLuaLists,
+  });
+  if (!result.ok) throw new Error(result.error.message);
+  if (result.value === null || typeof result.value !== 'object' || Array.isArray(result.value)) {
+    throw new Error('Lua skin returned a non-object header');
+  }
+  return extractBeatorajaSkinHeader(result.value as Readonly<Record<string, unknown>>);
+}
+
 type ScriptSchema = Pick<BeatorajaSkinHeader, 'filepath' | 'number'>;
 
 /** What the Lua of a skin finds around it: its own files, its options and the state of the game. */
@@ -174,11 +203,12 @@ function luaEnvironment(
   options: LoadBeatorajaSkinOptions,
   entryKey: string,
   schema: () => ScriptSchema,
+  modules?: readonly BeatorajaLuaModuleSource[],
 ): Omit<EvaluateBeatorajaLuaSkinOptions, 'entry'> {
-  const { files, skinConfig, runtimeContext } = options;
+  const { files, skinConfig, runtimeContext, writtenFiles } = options;
   const baseDir = dirname(normalizePath(entryKey));
   return {
-    modules: collectBeatorajaLuaModules(files, baseDir),
+    modules: modules ?? collectBeatorajaLuaModules(files, baseDir),
     // Lua's `skin_config.offset` is the player's record by name. The chart's timing `offset` is the host's alone.
     skinConfig:
       skinConfig === undefined
@@ -186,6 +216,7 @@ function luaEnvironment(
         : { ...skinConfig, offset: skinConfig.customOffset, number: skinConfig.customNumber },
     skinBaseDir: baseDir,
     runtimeContext,
+    ...(writtenFiles !== undefined ? { writtenFiles } : {}),
     resolveWildcard: (path) =>
       resolveBeatorajaWildcardPath(files, entryKey, path, skinConfig?.file, schema().filepath ?? []),
     defaultNumber: (name) => {
@@ -204,7 +235,7 @@ function luaEnvironment(
 
 function compileLuaScripts(value: LuaValue, compile: BeatorajaLuaScriptCompiler): LuaValue {
   if (value === null || typeof value !== 'object') return value;
-  return compileBeatorajaSkinScripts(value, 'lua', compile);
+  return compileBeatorajaSkinScripts(readBeatorajaLuaLists(value), 'lua', compile);
 }
 
 /** A JSON skin with the ids of the names in it, or as it is when some of them are scripts. */

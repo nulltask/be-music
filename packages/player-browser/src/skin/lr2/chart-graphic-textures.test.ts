@@ -56,4 +56,43 @@ describe('LR2ChartGraphicTextureStore', () => {
     expect(store.resolveFromSource(SOURCE, other, LR2_SPECIAL_GRAPHIC.BANNER, () => undefined)).toBeUndefined();
     await vi.waitFor(() => expect(mocks.loadTextureFromBytes).toHaveBeenCalledTimes(2));
   });
+
+  test('tries a file it cannot load once, not on every frame', async () => {
+    const store = new LR2ChartGraphicTextureStore();
+    const draw = (entry: ReturnType<typeof chart>) =>
+      store.resolveFromSource(SOURCE, entry, LR2_SPECIAL_GRAPHIC.BANNER, () => undefined);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    mocks.loadTextureFromBytes.mockResolvedValueOnce(undefined as unknown as Texture);
+    mocks.loadTextureFromBytes.mockRejectedValueOnce(new Error('broken'));
+    for (const entry of [chart('empty', 'banner.png'), chart('broken', 'other.png')]) {
+      for (let frame = 0; frame < 3; frame += 1) {
+        expect(draw(entry)).toBeUndefined();
+        await settle();
+      }
+    }
+    expect(mocks.loadTextureFromBytes).toHaveBeenCalledTimes(2);
+  });
+
+  test('frees the graphics drawn longest ago, and loads them again when they come back', async () => {
+    const names = Array.from({ length: 30 }, (_, index) => `banner${index}.png`);
+    const source = { ...SOURCE, files: new Map(names.map((name) => [`track/${name}`, new Uint8Array([1])])) };
+    const destroyed: string[] = [];
+    mocks.loadTextureFromBytes.mockImplementation(
+      async (path: string) => ({ label: path, destroy: () => destroyed.push(path) }) as unknown as Texture,
+    );
+    const store = new LR2ChartGraphicTextureStore();
+    const draw = (name: string) =>
+      store.resolveFromSource(source, chart(name, name), LR2_SPECIAL_GRAPHIC.BANNER, () => undefined);
+    for (const name of names) {
+      draw(name);
+      await vi.waitFor(() => expect(draw(name)).toBeDefined());
+      // The first one is drawn all along.
+      expect(draw(names[0]!)).toBeDefined();
+    }
+    expect(destroyed).toEqual(names.slice(1, 7));
+    expect(draw(names[1]!)).toBeUndefined();
+    await vi.waitFor(() => expect(draw(names[1]!)).toBeDefined());
+    store.dispose();
+    expect(new Set(destroyed)).toEqual(new Set(names));
+  });
 });

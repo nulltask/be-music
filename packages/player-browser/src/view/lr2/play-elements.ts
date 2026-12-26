@@ -272,9 +272,10 @@ function cellOf(
 }
 
 /**
- * The note SRC for a part on a lane. LR2's `#SRC_AUTO_*` "dummy notes" are not an AUTO override: they draw only on the
- * lanes the auto scratch plays by itself (`isLR2AutoLane`) with AUTOPLAY LANE = DUMMY NOTES (op 915). Full AUTO (op 33)
- * keeps the regular note, as on LR2.
+ * The note SRC for a part on a lane. LR2's `#SRC_AUTO_*` are not an AUTO override: they draw only on the lanes the auto
+ * scratch plays by itself (`isLR2AutoLane`), whatever options the skin has (its AUTOPLAY LANE only lays a cover over
+ * the lane). Full AUTO (op 33) keeps the regular note, as on LR2. A lane without one of its own keeps its regular note
+ * too, where LR2 draws none.
  */
 function resolveNoteSource(
   ctx: LR2PlayElementsContext,
@@ -290,10 +291,9 @@ function resolveAutoNoteSource(
   kind: 'note' | 'lnstart' | 'lnend' | 'lnbody' | 'mine',
   laneIndex: number,
 ): LR2ImageRect | undefined {
-  const ops = ctx.lr2State?.ops ?? NO_OPS;
-  if (!isLR2AutoLane(laneIndex, ops) || !ops.has(915)) return undefined;
-  const auto = ctx.skin.notes[('auto' + kind) as keyof LR2Skin['notes']];
-  return auto?.[laneIndex] ?? auto?.find((entry): entry is LR2ImageRect => Boolean(entry));
+  // beatoraja reads no `#SRC_AUTO_*`.
+  if (ctx.skin.dialect === 'beatoraja' || !isLR2AutoLane(laneIndex, ctx.lr2State?.ops ?? NO_OPS)) return undefined;
+  return ctx.skin.notes[('auto' + kind) as keyof LR2Skin['notes']]?.[laneIndex];
 }
 
 /**
@@ -347,6 +347,8 @@ export function resolveScrolledLine(
   if (!cropped) return undefined;
   const lane = ctx.skin.laneRects.slice(line.index * 10, line.index * 10 + 10).find(Boolean);
   const timingY = lane ? lane.y + Math.abs(lane.h) : lineDst.y + Math.abs(lineDst.h);
+  // LR2 draws a line as it does the notes: opaque and blended over the lanes, whatever its `#DST_LINE` says.
+  const style = ctx.skin.dialect === 'lr2' ? { ...lineDst, alpha: 1, blend: 1 } : lineDst;
   return {
     cell: {
       // LR2 leaves the line unfiltered, as it does the notes.
@@ -359,7 +361,7 @@ export function resolveScrolledLine(
     height: Math.max(1, Math.abs(lineDst.h)),
     // DST_LINE and DST_NOTE specify their own top edges; both scroll from the note's bottom edge.
     yOffset: lineDst.y - timingY,
-    applyToSprite: (sprite) => applyDestinationToSprite(sprite, lineDst),
+    applyToSprite: (sprite) => applyDestinationToSprite(sprite, style),
   };
 }
 

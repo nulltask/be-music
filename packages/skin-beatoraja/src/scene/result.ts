@@ -158,7 +158,8 @@ const NO_EARLY_LATE: EarlyLateCount = { early: 0, late: 0 };
 const TIMING_EARLY_LATE = new WeakMap<readonly { deltaMs: number; judge: string }[], BeatorajaEarlyLate>();
 
 /**
- * The early (< 0 ms) and late (> 0 ms) counts of each judgment among `timings`; a judgment on time counts as neither.
+ * The early (< 0 ms) and late (> 0 ms) counts of each judgment among `timings`; a judgment on time counts as neither
+ * here, and the early number of its judgment adds it.
  * There is no `MISS` entry: the engine gives an empty POOR no timing, so every one counts as early
  * ({@link BeatorajaEarlyLate}).
  */
@@ -282,6 +283,10 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
   if (numbers === undefined) {
     const { result } = input;
     const gauge = resultGauge(input);
+    // Without counts or timings (a course run whose stages kept none) no judgment has a side.
+    const earlyLate =
+      result.earlyLate ??
+      (result.judgeTimings !== undefined ? beatorajaEarlyLateFromTimings(result.judgeTimings) : undefined);
     numbers = {
       score: {
         ...result.score,
@@ -293,7 +298,7 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
       // A result shows the run's max combo as its combo too: the running combo has long been reset.
       combo: result.maxCombo,
       maxCombo: result.maxCombo,
-      earlyLate: result.earlyLate ?? beatorajaEarlyLateFromTimings(result.judgeTimings ?? NO_TIMINGS),
+      ...(earlyLate !== undefined ? { earlyLate } : {}),
       ...(input.chartTotal !== undefined ? { chartTotal: input.chartTotal } : {}),
     };
     SCORE_NUMBER_INPUTS.set(input, numbers);

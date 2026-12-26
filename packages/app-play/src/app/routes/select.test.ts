@@ -539,6 +539,9 @@ describe('SelectRoute: coming back to the select screen', () => {
     expect(h.made).toHaveLength(1);
     expect(scene.updateKit).toHaveBeenCalledWith(BEATORAJA_KIT);
     expect(h.deps.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions).toHaveBeenCalledTimes(2);
+    // A re-list while the screen is up (a course table imported) goes on with the skin it draws.
+    await h.route.showSelect();
+    expect(h.deps.beatoraja.loadBeatorajaSelectKit.mock.calls).toEqual([[false], [false], [true]]);
   });
 });
 

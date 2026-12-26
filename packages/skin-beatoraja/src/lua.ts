@@ -39,7 +39,7 @@ import { LuaInstructionLimit } from './lua-limits.ts';
 import { setupLuaLoad } from './lua-load.ts';
 import { pushBeatorajaMainState } from './lua-main-state.ts';
 import { readFromWorkingDirectory, setupLuaPackage } from './lua-package.ts';
-import { printedValue } from './elements/convert.ts';
+import { finiteNumber, printedValue } from './elements/convert.ts';
 import { EVENT_UTIL_LUA_SOURCE, NUMBER_FORMAT_LUA_SOURCE, TIMER_UTIL_LUA_SOURCE } from './lua-util-modules.ts';
 import { pushJSValueAsLua } from './lua-values.ts';
 
@@ -55,12 +55,14 @@ const {
   LUA_TSTRING,
   LUA_TTABLE,
   lua_call,
+  lua_checkstack,
   lua_close,
   lua_createtable,
   lua_getfield,
   lua_getglobal,
   lua_gettop,
   lua_isinteger,
+  lua_isnumber,
   lua_next,
   lua_pcall,
   lua_pop,
@@ -78,9 +80,10 @@ const {
   lua_toboolean,
   lua_tojsstring,
   lua_tonumber,
+  lua_topointer,
   lua_type,
 } = lua;
-const { luaL_dostring, luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, luaL_unref } = lauxlib;
+const { luaL_checknumber, luaL_dostring, luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, luaL_unref } = lauxlib;
 const { luaL_openlibs } = lualib;
 
 export { BEATORAJA_LUA_NUMBER_UNSET, BEATORAJA_LUA_TIMER_OFF_VALUE } from './lua-values.ts';
@@ -271,6 +274,12 @@ export interface EvaluateBeatorajaLuaSkinOptions {
   /** Every path of the skin's bundle, for `main_state.file_list` and `file_exists`. */
   bundlePaths?: () => Iterable<string>;
   /**
+   * What skins have written with `io`, `os` and `main_state.file_*`, by path. The skin reads and writes these, so a host
+   * that hands the same map to the next evaluation keeps them, as beatoraja's disk does. Without one the skin starts with
+   * none, and what it writes goes with its Lua state.
+   */
+  writtenFiles?: Map<string, string>;
+  /**
    * Base directory for relative-path resolution inside the Lua sandbox. `skin_config:get_path(rel)`
    * concatenates `${skinBaseDir}/${rel}` so the returned string can later be passed straight back
    * to `dofile`. Defaults to an empty string (then `get_path` returns `rel` verbatim).
@@ -325,16 +334,22 @@ class LuaRuntimeOwner {
   private closed = false;
   context: BeatorajaLuaRuntimeContext | undefined;
   /** What the skin wrote, shared by `io`, `os` and `main_state.file_*`. */
-  readonly files: LuaVirtualFiles = createLuaVirtualFiles();
+  readonly files: LuaVirtualFiles;
   readonly bundle: LuaBundleFiles | undefined;
   readonly L: lua_State;
   private readonly limit: LuaInstructionLimit;
   private readonly instructions: BeatorajaLuaInstructions;
 
   /** Call it after the libraries are open. */
-  constructor(L: lua_State, bundle: LuaBundleFiles | undefined, instructions: BeatorajaLuaInstructions) {
+  constructor(
+    L: lua_State,
+    bundle: LuaBundleFiles | undefined,
+    instructions: BeatorajaLuaInstructions,
+    files: LuaVirtualFiles,
+  ) {
     this.L = L;
     this.bundle = bundle;
+    this.files = files;
     this.instructions = instructions;
     this.limit = new LuaInstructionLimit(L);
   }
@@ -439,12 +454,17 @@ export function evaluateBeatorajaLuaBoolean(
   return result === undefined ? undefined : result !== null && result !== false;
 }
 
+/**
+ * The number a function returns. LuaJ converts one to the type beatoraja asks for (`toint`, `tofloat`, `tolong`), so a
+ * number may come in quotes and any other value reads as 0. `undefined` is a function that failed.
+ */
 export function evaluateBeatorajaLuaNumber(
   value: BeatorajaLuaFunctionValue,
   context?: BeatorajaLuaRuntimeContext,
 ): number | undefined {
   const result = value.evaluate(context);
-  return typeof result === 'number' && Number.isFinite(result) ? result : undefined;
+  if (result === undefined || typeof result === 'number') return result;
+  return finiteNumber(result) ?? 0;
 }
 
 export function evaluateBeatorajaLuaString(
@@ -535,6 +555,7 @@ function openLuaRuntime(options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry' |
       read: (path) => dofileResolver?.(path),
     },
     options.instructions ?? INSTRUCTIONS,
+    options.writtenFiles ?? createLuaVirtualFiles(),
   );
   luaL_dostring(L, to_luastring(NUMBER_FORMAT_LUA_SOURCE));
   setupSkinConfig(L, options);
@@ -657,12 +678,13 @@ function setupDofile(L: lua_State, resolver: ((path: string) => Uint8Array | und
  */
 function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   // ── `os` ────────────────────────────────────────────────────────────────────────
-  // Tiny shim covering `os.time()` and `os.date()` which themes use for log file naming
-  // and "today's banner" effects. `os.execute` and `os.getenv` return nil: there is no
-  // process or environment to reach.
+  // The clock and the calendar, which themes use for log file naming and "today's banner"
+  // effects. `os.execute` and `os.getenv` return nil: there is no process or environment to
+  // reach.
   lua_createtable(L, 0, 4);
   const osTimeFn: LuaCFunction = (state) => {
-    lua_pushnumber(state, Math.floor(Date.now() / 1000));
+    // LuaJ keeps the milliseconds of the time now.
+    lua_pushnumber(state, (lua_type(state, 1) <= LUA_TNIL ? Date.now() : readLuaDate(state)) / 1000);
     return 1;
   };
   const osDateFn: LuaCFunction = (state) => {
@@ -693,6 +715,10 @@ function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   });
   pushClosureField(L, 'time', osTimeFn);
   pushClosureField(L, 'date', osDateFn);
+  pushClosureField(L, 'difftime', (state) => {
+    lua_pushnumber(state, luaL_checknumber(state, 1) - luaL_checknumber(state, 2));
+    return 1;
+  });
   pushClosureField(L, 'execute', noOpReturnNil);
   // `os.remove` / `os.rename` act on the same in-memory files as `io`.
   pushLuaVirtualFileOps(L, owner.files);
@@ -712,6 +738,23 @@ function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   // it in `package.loaded`).
   pushLuajavaStub(L, owner);
   lua_setglobal(L, to_luastring('luajava'));
+}
+
+/** The local time in ms of the table `os.time` is given: noon without an `hour`, and `month = 14` runs into the next year. */
+function readLuaDate(L: lua_State): number {
+  if (lua_type(L, 1) !== LUA_TTABLE) luaL_error(L, to_luastring("bad argument #1 to 'time' (table expected)"));
+  const field = (key: string, missing?: number): number => {
+    const type = lua_getfield(L, 1, to_luastring(key));
+    if (!lua_isnumber(L, -1) && (type !== LUA_TNIL || missing === undefined)) {
+      luaL_error(L, to_luastring(`field '${key}' missing in date table`));
+    }
+    const value = type === LUA_TNIL ? missing! : Math.trunc(lua_tonumber(L, -1));
+    lua_pop(L, 1);
+    return value;
+  };
+  const date = new Date(0);
+  date.setFullYear(field('year'), field('month') - 1, field('day'));
+  return date.setHours(field('hour', 12), field('min', 0), field('sec', 0), 0);
 }
 
 /** The field a stand-in class keeps its name in. */
@@ -1021,7 +1064,16 @@ function popLuaValue(L: lua_State, owner: LuaRuntimeOwner): LuaValue {
   return value;
 }
 
-function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaValue {
+/** How deep a table may lie within others. A skin has some ten levels, and beatoraja reads no further than those. */
+const MAX_TABLE_DEPTH = 64;
+
+/** The tables a read has met, each read once: those it is in hold `null`, so that a table within itself ends. */
+interface LuaTableRead {
+  readonly tables: Map<object, LuaValue>;
+  readonly depth: number;
+}
+
+function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner, within?: LuaTableRead): LuaValue {
   const t = lua_type(L, idx);
   switch (t) {
     case LUA_TNIL:
@@ -1034,7 +1086,7 @@ function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
     case LUA_TSTRING:
       return lua_tojsstring(L, idx);
     case LUA_TTABLE:
-      return readLuaTableAt(L, idx, owner);
+      return readLuaTableOnce(L, idx, owner, within);
     case LUA_TFUNCTION:
       lua_pushvalue(L, idx);
       return owner.makeFunction(luaL_ref(L, LUA_REGISTRYINDEX));
@@ -1043,7 +1095,26 @@ function readLuaValueAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
   }
 }
 
-function readLuaTableAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaValue[] | { [key: string]: LuaValue } {
+function readLuaTableOnce(L: lua_State, idx: number, owner: LuaRuntimeOwner, within?: LuaTableRead): LuaValue {
+  const table = lua_topointer(L, idx)!;
+  const known = within?.tables.get(table);
+  if (known !== undefined) return known;
+  const depth = (within?.depth ?? 0) + 1;
+  // Each level keeps a key and a value on the stack, beside those the entries take.
+  if (depth > MAX_TABLE_DEPTH || !lua_checkstack(L, 8)) return null;
+  const tables = within?.tables ?? new Map<object, LuaValue>();
+  tables.set(table, null);
+  const value = readLuaTableAt(L, idx, owner, { tables, depth });
+  tables.set(table, value);
+  return value;
+}
+
+function readLuaTableAt(
+  L: lua_State,
+  idx: number,
+  owner: LuaRuntimeOwner,
+  read: LuaTableRead,
+): LuaValue[] | { [key: string]: LuaValue } {
   // Decide array vs record. A table is an array iff every key is a positive integer and they form a contiguous
   // [1..N] sequence with N == #t.
   const arrayLen = lua_rawlen(L, idx);
@@ -1051,7 +1122,7 @@ function readLuaTableAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
     const arr: LuaValue[] = Array.from<LuaValue>({ length: arrayLen });
     for (let i = 1; i <= arrayLen; i += 1) {
       lua_rawgeti(L, idx, i);
-      arr[i - 1] = readLuaValueAt(L, -1, owner);
+      arr[i - 1] = readLuaValueAt(L, -1, owner, read);
       lua_pop(L, 1);
     }
     return arr;
@@ -1071,7 +1142,7 @@ function readLuaTableAt(L: lua_State, idx: number, owner: LuaRuntimeOwner): LuaV
       key = String(lua_tonumber(L, -2));
     }
     if (key !== undefined) {
-      obj[key] = readLuaValueAt(L, -1, owner);
+      obj[key] = readLuaValueAt(L, -1, owner, read);
     }
     lua_pop(L, 1); // pop value, keep key for next iteration
   }

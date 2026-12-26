@@ -397,11 +397,18 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       });
     },
   });
+  define('skin-beatoraja.scene.advanceBeatorajaRhythm', {
+    run: () => {
+      sceneAPI.advanceBeatorajaRhythm(
+        { elapsedMs: 1200, bars: 2, seconds: 3 },
+        { seconds: 3.016, beat: 6.03, bpm: 120, barBeats: [0, 4, 8] },
+      );
+    },
+  });
   define('skin-beatoraja.scene.resolveBeatorajaFrameTimers', {
     run: () => {
       sceneAPI.resolveBeatorajaFrameTimers({
         beat: 128.2,
-        previousBeat: 127.9,
         gauge: BENCH_GAUGE,
         previousGauge: 81,
         lastNoteBeats: { 1: 300 },

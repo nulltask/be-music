@@ -21,6 +21,7 @@ import {
   beatorajaSongLength,
   isBeatorajaLevelNumber,
 } from './song-numbers.ts';
+import { beatorajaPlayScore } from './rates.ts';
 import type { BeatorajaSplitTimings } from './split-judge.ts';
 import type { BeatorajaComparison, BeatorajaDensity, BeatorajaNoteBreakdown } from './inputs.ts';
 import {
@@ -232,6 +233,29 @@ function storedLift(input: BeatorajaPlayNumberInput): number {
   return clampUnit((input.settledCover ?? input.cover)?.lift ?? 0);
 }
 
+/** The numbers `IntegerPropertyFactory` hides while `ScoreDataProperty` has no score: 71, 80-89, 101-103, 115, … */
+const JUDGED_SCORE_NUMBERS: ReadonlySet<number> = new Set([
+  BEATORAJA_NUM.BEST_SCORE,
+  BEATORAJA_NUM.SCORE2,
+  BEATORAJA_NUM.SCORE3,
+  BEATORAJA_NUM.BEST_PERFECT,
+  BEATORAJA_NUM.BEST_GREAT,
+  BEATORAJA_NUM.BEST_GOOD,
+  BEATORAJA_NUM.BEST_BAD,
+  BEATORAJA_NUM.BEST_POOR,
+  BEATORAJA_NUM.PERFECT_RATE,
+  BEATORAJA_NUM.GREAT_RATE,
+  BEATORAJA_NUM.GOOD_RATE,
+  BEATORAJA_NUM.BAD_RATE,
+  BEATORAJA_NUM.POOR_RATE,
+  BEATORAJA_NUM.SCORE_RATE,
+  BEATORAJA_NUM.SCORE_RATE_AFTERDOT,
+  BEATORAJA_NUM.TOTAL_RATE,
+  BEATORAJA_NUM.TOTAL_RATE_AFTERDOT,
+  BEATORAJA_NUM.SCORE_RATE2,
+  BEATORAJA_NUM.SCORE_RATE_AFTERDOT2,
+]);
+
 function mainBPM(chart: BeatorajaPlayChartFacts): number {
   return chart.mainBPM !== undefined && chart.mainBPM > 0 ? chart.mainBPM : chart.bpm;
 }
@@ -240,8 +264,10 @@ function mainBPM(chart: BeatorajaPlayChartFacts): number {
  * A play skin's number (`value[].ref`, `IntegerPropertyFactory`) for the play as it is, or `undefined` for an id the
  * play does not show. Besides the score numbers ({@link resolveBeatorajaScoreNumber}):
  *
- * - the score rate (102 / 103) over the notes judged so far, 100 % before the first (beatoraja's `nowrate`; 115 / 116
- *   are over every note), and the distance to the next rank (154) over them too;
+ * - the score rate (102 / 103) over the notes judged so far (beatoraja's `nowrate`; 115 / 116 are over every note), and
+ *   the distance to the next rank (154) over them too. The score's own numbers hide before the first judgment
+ *   ({@link beatorajaPlayScore}), but for the displayed score (100), the combos and the judgment counts (110-114,
+ *   410-427), which read 0;
  * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated from beatoraja's `float`),
  *   the lane cover (of the lane above the LIFT, and 316 of the whole lane) and the LIFT in per mille (14, 314), both
  *   kept while they are off. The 2P side's (11, 15, 317) are the 1P side's: Be-Music keeps one for both;
@@ -262,6 +288,10 @@ function mainBPM(chart: BeatorajaPlayChartFacts): number {
  */
 export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumberInput): number | undefined {
   const { chart, clock, hiSpeed } = input;
+  if (beatorajaPlayScore(input.score) === undefined) {
+    if (JUDGED_SCORE_NUMBERS.has(id)) return undefined;
+    if (id === BEATORAJA_NUM.BEST_MAXSCORE) return 0;
+  }
   if (isBeatorajaLevelNumber(id)) return beatorajaPlayLevelNumber(chart.playLevel) ?? 0;
   if (id >= BEATORAJA_NUM.JUDGE_1P_KEYS_OFFSET_MS && id <= BEATORAJA_NUM.JUDGE_3P_SCRATCH_OFFSET_MS) {
     const deltaMs = input.splitDeltasMs?.[id - BEATORAJA_NUM.JUDGE_1P_KEYS_OFFSET_MS];

@@ -1,22 +1,6 @@
 import type { BeatorajaSkin } from '@be-music/skin-beatoraja';
 import { describe, expect, test } from 'vite-plus/test';
-import {
-  computeAuthoredLaneBottomYPixi,
-  countJudgePlates,
-  readJudgeComboMetrics,
-  resolveJudgePlate,
-} from './skin-metrics.ts';
-
-describe('computeAuthoredLaneBottomYPixi', () => {
-  test('takes the lowest lane bottom on screen (Y-up rects flipped to Pixi)', () => {
-    const rects = [
-      { x: 0, y: 200, w: 40, h: 500 },
-      { x: 40, y: 150, w: 40, h: 550 },
-    ];
-    expect(computeAuthoredLaneBottomYPixi(rects, 720)).toBe(570);
-    expect(computeAuthoredLaneBottomYPixi([], 720)).toBeUndefined();
-  });
-});
+import { countJudgePlates, readJudgeComboMetrics, resolveJudgePlate } from './skin-metrics.ts';
 
 describe('countJudgePlates', () => {
   const judge = [

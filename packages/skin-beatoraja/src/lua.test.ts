@@ -279,6 +279,8 @@ describe('evaluateBeatorajaLuaSkin', () => {
       entry: enc(`return {
         zero = function() return 0 end, none = function() return nil end, no = function() return false end,
         fails = function() error("x") end, count = function() return 48 end, rate = function() return 98.76 end,
+        quoted = function() return "12.5" end, word = function() return "x" end, list = function() return {} end,
+        noRate = function() return 0 / 0 end,
       }`),
       modules: [],
     });
@@ -294,6 +296,12 @@ describe('evaluateBeatorajaLuaSkin', () => {
     // LuaJ prints a nil; a function that fails has no text.
     expect(evaluateBeatorajaLuaString(value.none!)).toBe('nil');
     expect(evaluateBeatorajaLuaString(value.fails!)).toBeUndefined();
+    // A number in quotes is one, and what is no number reads as 0 (`LuaValue.toint`).
+    expect(evaluateBeatorajaLuaNumber(value.rate!)).toBe(98.76);
+    expect(evaluateBeatorajaLuaNumber(value.quoted!)).toBe(12.5);
+    for (const name of ['none', 'no', 'word', 'list']) expect(evaluateBeatorajaLuaNumber(value[name]!)).toBe(0);
+    expect(evaluateBeatorajaLuaNumber(value.noRate!)).toBeNaN();
+    expect(evaluateBeatorajaLuaNumber(value.fails!)).toBeUndefined();
   });
 
   it('main_state is empty during the header pass', () => {
@@ -364,6 +372,31 @@ describe('evaluateBeatorajaLuaSkin', () => {
     });
     if (!result.ok) throw new Error(result.error.message);
     expect(result.value).toEqual({ same: false, again: true, value: 42, other: 42 });
+  });
+
+  it('tells the time of a date and the seconds between two', () => {
+    const run = (expression: string): unknown => {
+      const result = evaluateBeatorajaLuaSkin({ entry: enc(`return { v = ${expression} }`), modules: [] });
+      if (!result.ok) throw new Error(result.error.message);
+      return (result.value as { v: unknown }).v;
+    };
+    const at = (...date: [number, number, number, number, number, number]): number =>
+      new Date(...date).getTime() / 1000;
+    expect(run('os.time({ year = 2020, month = 1, day = 2, hour = 3, min = 4, sec = 5 })')).toBe(
+      at(2020, 0, 2, 3, 4, 5),
+    );
+    // Noon without an hour, and a month past the year runs into the next one.
+    expect(run('os.time({ year = 2020, month = 1, day = 2 })')).toBe(at(2020, 0, 2, 12, 0, 0));
+    expect(run('os.time({ year = 2020, month = 14, day = "35", hour = 30.5, min = -4 })')).toBe(
+      at(2020, 13, 35, 30, -4, 0),
+    );
+    expect(() => run('os.time({ year = 2020, month = 1 })')).toThrow(/field 'day' missing/);
+    expect(() => run('os.time("2020")')).toThrow(/table expected/);
+    expect(Math.abs((run('os.time()') as number) - Date.now() / 1000)).toBeLessThan(5);
+    expect(
+      run('os.difftime(os.time({ year = 2020, month = 3, day = 1 }), os.time({ year = 2020, month = 2, day = 29 }))'),
+    ).toBe(86_400);
+    expect(() => run('os.difftime(10)')).toThrow(/number expected/);
   });
 
   it('exposes sandboxed `os` / `io` / `dofile` so themes that reference them load without crashing', () => {

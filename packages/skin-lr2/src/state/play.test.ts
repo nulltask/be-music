@@ -638,6 +638,12 @@ describe('isLR2AutoLane', () => {
     expect(isLR2AutoLane(0, new Set([LR2_OP.AUTO_SCRATCH_1P_OFF]))).toBe(false);
   });
 
+  it('draws the 2P scratch as an auto lane while 2P auto scratch is on', () => {
+    const autoScratch = new Set([LR2_OP.AUTO_SCRATCH_1P_OFF, LR2_OP.AUTO_SCRATCH_2P_ON]);
+    expect(isLR2AutoLane(10, autoScratch)).toBe(true);
+    for (const lane of [0, 1, 11]) expect(isLR2AutoLane(lane, autoScratch)).toBe(false);
+  });
+
   it('takes no lane for an auto lane under EXTRA MODE (op 53) or full AUTOPLAY (op 33)', () => {
     const ops = new Set([LR2_OP.EXTRA_MODE_ON, LR2_OP.AUTOPLAY_ON, LR2_OP.AUTO_SCRATCH_1P_OFF]);
     for (const lane of [0, 1, 7]) expect(isLR2AutoLane(lane, ops)).toBe(false);
@@ -683,6 +689,15 @@ describe('resolveLR2PlayTimers', () => {
     });
     expect(resolveLR2PlayTimers({ kind: 'gauge', previous: 90, next: 92, at: 7 })).toEqual({
       start: new Map([[LR2_TIMER.GAUGE_UP_1P, 7]]),
+      // Below 100 % the full gauge's timer never runs on, not even one a play started with.
+      stop: [LR2_TIMER.GAUGE_MAX_1P],
+    });
+    expect(resolveLR2PlayTimers({ kind: 'gauge', previous: 62, next: 62, at: 7 })).toEqual({
+      start: new Map(),
+      stop: [LR2_TIMER.GAUGE_MAX_1P],
+    });
+    expect(resolveLR2PlayTimers({ kind: 'gauge', previous: 100, next: 100, at: 7 })).toEqual({
+      start: new Map(),
       stop: [],
     });
     // LR2 compares the even percentages it draws: 90.2 to 91.8 is no rise.

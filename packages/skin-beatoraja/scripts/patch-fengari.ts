@@ -21,8 +21,8 @@ const STACK: readonly Rewrite[] = [[/delete (t\.stack\[[^\]]*\])/g, 29, '($1=voi
 /**
  * LuaJ's numbers in place of Lua 5.3's. A whole number that fits 32 bits is an integer however it came about (`10 / 2`,
  * `"4" * 2`, `5.0`), so it prints without a fraction and keys a table alike; a sum or a product past 32 bits goes on as
- * a float where 5.3 wraps around; and a library function truncates a fraction where it wants an integer
- * (`string.format("%d", 3.7)`), which 5.3 refuses.
+ * a float where 5.3 wraps around, and so do a numeral (`0xFFFFFFFF`) and the index of a `for`; and a library function
+ * truncates a fraction where it wants an integer (`string.format("%d", 3.7)`), which 5.3 refuses.
  */
 const NUMBERS: readonly Rewrite[] = [
   // TValue.setfltvalue: every result of the VM's arithmetic and every numeral with a fraction or an exponent.
@@ -35,6 +35,22 @@ const NUMBERS: readonly Rewrite[] = [
   [/t\.stack\[t\.top\]=new z\(O,e\),J\(t\)/g, 1, 't.stack[t.top]=new z(O,e),t.stack[t.top].setfltvalue(e),J(t)'],
   // The loop of a `for` with a fraction asks for the type of its index, which has to stay a float at a whole start.
   [/t\.stack\[i\]\.setfltvalue\(l-n\)/g, 1, 't.stack[i].setfltvalue(.5),t.stack[i].value=l-n'],
+  // The loop of a `for` with integers ran on from -2147483648 past 2147483647. A limit past 32 bits takes the float loop.
+  [/r=t\.stack\[i\]\.value\+n\|0,/g, 1, 'r=t.stack[i].value+n,'],
+  [/r\.value=t-u\.value\|0\}/g, 1, 'r.value=t-u.value}'],
+  [
+    /r\.ttisinteger\(\)&&u\.ttisinteger\(\)&&\(n=Vt\(a,u\.value\)\)/g,
+    1,
+    'r.ttisinteger()&&u.ttisinteger()&&!(a.ttisfloat()&&Math.abs(a.value)>2147483647)&&(n=Vt(a,u.value))',
+  ],
+  // l_str2int, which reads a hexadecimal and a whole decimal numeral.
+  [/r=10\*r\+u\|0,/g, 1, 'r=10*r+u,'],
+  [/r=16\*r\+ht\(t\[n\]\)\|0,/g, 1, 'r=16*r+ht(t[n]),'],
+  [/\{n:0\|\(e\?-r:r\),i:n\}/g, 1, '{n:e?-r:r,i:n}'],
+  [/\(e\.setivalue\(n\.n\),n\.i\+1\)/g, 1, '(e.setfltvalue(n.n),n.i+1)'],
+  // tonumber with a base.
+  [/return isNaN\(r\)\?null:0\|r\}/g, 1, 'return isNaN(r)?null:r}'],
+  [/return I\(t,r\),1\}return M\(t\),1\}/g, 1, 'return I(t,0),t.stack[t.top-1].setfltvalue(r),1}return M(t),1}'],
   // OP_ADD, OP_SUB, OP_MUL, OP_MOD and OP_UNM of two integers.
   [/setivalue\(r\.value\+a\.value\|0\)/g, 1, 'setfltvalue(r.value+a.value)'],
   [/setivalue\(r\.value-a\.value\|0\)/g, 1, 'setfltvalue(r.value-a.value)'],

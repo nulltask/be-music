@@ -4,6 +4,7 @@ import {
   resolveBeatorajaComparisonNumber,
   resolveBeatorajaComparisonOps,
   resolveBeatorajaScoreRateValue,
+  type BeatorajaComparedScore,
 } from './comparison.ts';
 
 /** A chart of 100 notes, 40 judged: 70 of the 80 points so far. */
@@ -80,6 +81,16 @@ describe('resolveBeatorajaComparisonOps', () => {
       BEATORAJA_OP.BEST_F_1P,
       BEATORAJA_OP.UPDATE_SCORERANK,
     ]);
+  });
+
+  it('rates a play 0 % before its first judgment, and 100 % with nothing but empty POORs', () => {
+    const start = { exScore: 0, total: 100 };
+    const rated = (score: BeatorajaComparedScore, bestEXScore?: number): number[] =>
+      resolveBeatorajaComparisonOps(score, 0, bestEXScore !== undefined ? { bestEXScore } : {}).slice(1);
+    expect(rated(start)).toEqual([BEATORAJA_OP.DRAW_SCORERANK]);
+    expect(rated(start, 150)).toEqual([]);
+    expect(rated({ ...start, emptyPoor: 1 }, 150)).toEqual([BEATORAJA_OP.UPDATE_SCORERANK]);
+    expect(rated({ exScore: 0, total: 0 })).toEqual([BEATORAJA_OP.UPDATE_SCORERANK]);
   });
 
   it('lights a win, a loss or a draw against a target only', () => {

@@ -12,9 +12,12 @@ import type { LR2LoadedFont } from './bitmap-text.ts';
 import { filterLR2Texture } from './render.ts';
 import { destroyTextureAndRevokeBlobURL, loadSkinAssetTexture, loadTextureFromBytes } from './textures.ts';
 import { chartAssetKey } from '../../collection/chart-asset-key.ts';
+import { logger } from '../../logger.ts';
 import { loadAssetBytes, resolveChartImageAsset, resolveChartSource } from '../../collection/collection.ts';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BrowserAssetSource, BrowserChartCollection } from '../../collection/types.ts';
+
+const log = logger('lr2-chart-graphic');
 
 type TextureLoadValidity = () => boolean;
 type SkinTextureSourceElement = { readonly source: { readonly imagePath: string } };
@@ -75,8 +78,16 @@ export class LR2SkinTextureStore {
   }
 }
 
+/** How many chart graphics a scene keeps: the STAGEFILE, BACKBMP and BANNER of the last few charts it showed. */
+const CHART_GRAPHIC_CAPACITY = 24;
+
+/**
+ * The STAGEFILE, BACKBMP and BANNER of the charts a scene shows. It keeps the graphics it drew last
+ * ({@link CHART_GRAPHIC_CAPACITY}) and frees the others, so that browsing a library does not fill the GPU's memory.
+ */
 export class LR2ChartGraphicTextureStore {
-  private readonly textures = new Map<string, Texture>();
+  /** The loaded graphics, the least recently drawn first; `undefined` where a file could not be loaded. */
+  private readonly textures = new Map<string, Texture | undefined>();
   private readonly pending = new Set<string>();
   private disposed = false;
 
@@ -109,8 +120,10 @@ export class LR2ChartGraphicTextureStore {
     onLoaded: () => void,
   ): Texture | undefined {
     const cacheKey = chartGraphicCacheKey(chartEntry, path);
-    const cached = this.textures.get(cacheKey);
-    if (cached) {
+    if (this.textures.has(cacheKey)) {
+      const cached = this.textures.get(cacheKey);
+      this.textures.delete(cacheKey);
+      this.textures.set(cacheKey, cached);
       return cached;
     }
     if (!this.pending.has(cacheKey)) {
@@ -127,6 +140,16 @@ export class LR2ChartGraphicTextureStore {
     this.disposed = true;
     destroyTextureMap(this.textures);
     this.pending.clear();
+  }
+
+  /** Keeps a graphic, or that its file cannot be loaded, and frees the ones drawn longest ago. */
+  private keep(cacheKey: string, texture: Texture | undefined): void {
+    this.textures.set(cacheKey, texture);
+    for (const [key, oldest] of this.textures) {
+      if (this.textures.size <= CHART_GRAPHIC_CAPACITY) return;
+      this.textures.delete(key);
+      if (oldest !== undefined) destroyTextureAndRevokeBlobURL(oldest, true);
+    }
   }
 
   private async load(
@@ -148,22 +171,19 @@ export class LR2ChartGraphicTextureStore {
       // Song-bundle assets are lazy `File` references — read the banner / stagefile / backbmp bytes on demand the
       // moment the user focuses this song.
       const bytes = await loadAssetBytes(resolveChartImageAsset(source, chartEntry.chartPath, assetPath));
-      if (!bytes) {
-        return;
-      }
       if (this.disposed) {
         return;
       }
-      const texture = await loadTextureFromBytes(assetPath, bytes);
-      if (!texture) {
-        return;
-      }
+      const texture = bytes && (await loadTextureFromBytes(assetPath, bytes));
       if (this.disposed) {
-        destroyTextureAndRevokeBlobURL(texture, true);
+        if (texture) destroyTextureAndRevokeBlobURL(texture, true);
         return;
       }
-      this.textures.set(cacheKey, texture);
-      onLoaded();
+      this.keep(cacheKey, texture || undefined);
+      if (texture) onLoaded();
+    } catch (error) {
+      log.warn(`could not load ${cacheKey}`, error);
+      if (!this.disposed) this.keep(cacheKey, undefined);
     } finally {
       this.pending.delete(cacheKey);
     }
@@ -280,9 +300,9 @@ function chartGraphicCacheKey(chartEntry: LibraryChart, path: LR2SpecialGraphic)
   return chartAssetKey(chartEntry, resolveSpecialGraphicAssetPath(chartEntry, path)) ?? `${chartEntry.id}:${path}`;
 }
 
-function destroyTextureMap(textures: Map<string, Texture>): void {
+function destroyTextureMap(textures: Map<string, Texture | undefined>): void {
   for (const texture of textures.values()) {
-    destroyTextureAndRevokeBlobURL(texture, true);
+    if (texture !== undefined) destroyTextureAndRevokeBlobURL(texture, true);
   }
   textures.clear();
 }

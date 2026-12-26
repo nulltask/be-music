@@ -36,16 +36,19 @@ import {
   TIMER_MUSIC_END,
   TIMER_PREVIEW,
   TIMER_READY,
+  TIMER_RHYTHM,
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
   type BeatorajaSide,
   type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
 import {
+  advanceBeatorajaRhythm,
   BEATORAJA_CLEAR_INDICES,
   BEATORAJA_COVER_OPS,
   BEATORAJA_LANE_HOLD_VALUE,
   BEATORAJA_PLAY_STARTED_OPS,
+  beatorajaBPMAt,
   beatorajaGaugePercent,
   beatorajaLaneJudgeRef,
   beatorajaNotesJudged,
@@ -84,6 +87,7 @@ import {
   type BeatorajaPlayStyle,
   type BeatorajaScreenOpInput,
   type BeatorajaPlayTextInput,
+  type BeatorajaRhythm,
   type BeatorajaScoreInput,
   type BeatorajaTimerChanges,
 } from '@be-music/skin-beatoraja/scene';
@@ -94,7 +98,6 @@ import { resolvePedalSkinLane, resolvePedalSkinLayout } from '../../chart/pedal-
 import {
   applyChartLaneCovers,
   LaneCoverTransition,
-  recentJudgeTimings,
   type CourseView,
   type JudgmentTiming,
   type LaneCoverState,
@@ -114,6 +117,7 @@ import {
   beatorajaPlayChartTraits,
   computeBeatorajaLastNoteBeats,
 } from '../../chart/beatoraja/play-facts.ts';
+import { computeBeatorajaMeasureBaseBeats } from '../../chart/beatoraja/timing.ts';
 import type { BeatorajaSkinAudio } from '../../skin/beatoraja/audio.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
@@ -266,11 +270,10 @@ type PlayInput = Mutable<
   splitDeltasMs: (number | undefined)[];
 };
 
-/** A lane's flash or long-note tail bomb that ends at `atMs`. */
-interface PendingLaneEnd {
+/** A lane's flash that ends at `atMs`. */
+interface PendingFlashEnd {
   readonly atMs: number;
   readonly channel: string;
-  readonly action: 'flash-end' | 'hold-end';
 }
 
 /** Default lane height in skin pixels: `play7main.lua`'s `lanecover` slider `range`. */
@@ -281,20 +284,18 @@ const COVER_CHANGING_WINDOW_MS = 500;
 
 /** Timed judgments the timing visualizer reads. */
 const RECENT_TIMINGS_CAPACITY = 100;
+const NO_TIMINGS: readonly JudgmentTiming[] = [];
+/** A target and a judged score, with which a play shows every number it covers. */
+const EVERY_NUMBER_SHOWN = {
+  targetEXScore: 0,
+  score: { total: 1, perfect: 1, great: 0, good: 0, bad: 0, poor: 0, exScore: 2, score: 2 },
+};
 
 /**
  * How long an AUTO PLAY flash keeps the key beam on, as the play session's own key flash; skipped when the lane is
  * pressed or held meanwhile.
  */
 const FLASH_LANE_HOLD_MS = 60;
-
-/**
- * How long the long-note hold timer, restarted on the tail's judgment for the hold bomb (ModernChic's `lnbomb` keys on
- * `HOLD_*P_KEY*`), stays on. beatoraja switches it off the frame after the tail (`JudgeManager.java:546-547`); skins
- * that omit `loop` would otherwise animate the bomb forever. 320 ms covers the surveyed bomb cycles (ModernChic 160,
- * GdbG up to ~200).
- */
-const LN_TAIL_BOMB_HOLD_MS = 320;
 
 /** The 1P covers before the play state has any: nothing drawn. */
 const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 };
@@ -376,24 +377,21 @@ export class BeatorajaPlayBridge {
   private readonly placements = new Map<string, BeatorajaLanePlacement>();
   /** Chart seconds of the last miss (the engine's `trigger-poor-bga`), which starts the miss layer's window. */
   private lastMissSeconds: number | undefined;
-  /** Lanes whose long note the player holds now: the note layer draws the held body sprite. */
+  /**
+   * Lanes whose long note the player holds now: the note layer draws the held body sprite. beatoraja's
+   * `LaneState.processing`: from the head until the note is over, through a release within the ruleset's margin.
+   */
   private readonly lnHoldHeldByChannel = new Set<string>();
+  /** Lanes whose long-note hold timer runs ({@link syncHoldTimer}). */
+  private readonly holdTimerChannels = new Set<string>();
   /** The hell charge note past its head on each lane, and whether it gains or drains the gauge. */
   private readonly hellCharges = new Map<string, { readonly beat: number; readonly state: 'gaining' | 'draining' }>();
-  /**
-   * Lanes in a long note whose tail's judgment is still to come. The release comes before the tail's judgment, so the
-   * hold flag above is already gone; this one restarts the hold timer for the tail's bomb.
-   */
-  private readonly lnTailVerdictLatch = new Set<string>();
-  /**
-   * Lanes with a long note the engine has not ended yet. A key let go within the ruleset's release margin keeps the
-   * lane here, though not in the held flag above.
-   */
+  /** Lanes with a long note the engine has not ended yet. A key let go within the release margin keeps the lane here. */
   private readonly openLongNotes = new Set<string>();
   /** Lanes the player presses now, which a flash's end leaves alone. */
   private readonly pressedChannels = new Set<string>();
-  /** Flashes and tail bombs still to end, by when. */
-  private pending: PendingLaneEnd[] = [];
+  /** Flashes still to end, by when. */
+  private pending: PendingFlashEnd[] = [];
   /** The covers of the last frame, to tell when the player moved one. */
   private lastCovers: readonly LaneCoverState[] | undefined;
   /** The covers slide to each new setting as the skin draws them; the play state keeps the setting. */
@@ -416,9 +414,12 @@ export class BeatorajaPlayBridge {
     samples: [],
   };
   private readonly frameRate = new FrameRate();
-  /** The beat and gauge of the engine frame before, for the beat and failure timers. */
-  private lastFrameBeat: number | undefined;
+  /** The gauge of the engine frame before, for the failure timer. */
   private lastFrameGauge: number | undefined;
+  /** The beats of the chart's bar lines, where the rhythm timer (140) starts over. */
+  private barBeats: readonly number[];
+  /** Where the rhythm timer stands, from the start of the play or the last seek. */
+  private rhythm: BeatorajaRhythm | undefined;
   private cachedNoteBreakdown: ReturnType<typeof computeBeatorajaNoteBreakdown> | undefined;
   private cachedDensity: ReturnType<typeof computeBeatorajaChartDensity> | undefined;
   /** The play's judge windows, as the latest frame carried them. */
@@ -464,6 +465,7 @@ export class BeatorajaPlayBridge {
     this.rateAtSeconds = options.scroll?.rateAtSeconds;
     this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart, this.steadyBPM) : undefined;
     this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart, options.scroll?.eventToBeat) : {};
+    this.barBeats = chart !== undefined ? computeBeatorajaMeasureBaseBeats(chart) : [];
     this.texts = {
       ...(chart !== undefined
         ? {
@@ -533,6 +535,7 @@ export class BeatorajaPlayBridge {
     const { mainBPM = 0 } = this.play.chart;
     const { bpmSegments } = computeBeatorajaChartNoteDistribution(path);
     this.rateAtSeconds = scroll.rateAtSeconds;
+    this.barBeats = computeBeatorajaMeasureBaseBeats(path);
     const { 1: first, 2: second } = computeBeatorajaLastNoteBeats(path, scroll.eventToBeat);
     const last2P =
       secondPlayerEvents === undefined
@@ -598,6 +601,7 @@ export class BeatorajaPlayBridge {
     // PLAY is chart time: tempo changes, replay tempo, pauses and seeks all come from the same engine clock.
     if (this.timerStartedAt.has(TIMER_PLAY) && frame.engine !== undefined) {
       this.timerStartedAt.set(TIMER_PLAY, frame.nowMs - Math.max(0, frame.engine.currentSeconds) * 1000);
+      this.applyRhythm(frame.engine);
     }
     this.applyAnimationTimers(frame);
     this.applyState(frame.state);
@@ -742,13 +746,13 @@ export class BeatorajaPlayBridge {
         this.applyLane(event.channel, event.action);
         return;
       case 'lane-hold':
-        this.applyLaneAction('hold', event.channel);
         this.lnHoldHeldByChannel.add(event.channel);
-        this.lnTailVerdictLatch.add(event.channel);
+        this.syncHoldTimer(event.channel);
         return;
       case 'hell-charge':
         if (event.state !== 'passed') this.hellCharges.set(event.channel, { beat: event.beat, state: event.state });
         else if (this.hellCharges.get(event.channel)?.beat === event.beat) this.hellCharges.delete(event.channel);
+        this.syncHoldTimer(event.channel);
         return;
       case 'long-note-start':
         // An LN's head is not judged until the tail; a CN's or HCN's sets the lane's value with its own judgment.
@@ -789,7 +793,7 @@ export class BeatorajaPlayBridge {
     });
     for (const id of changes.stop) this.firedOnce.delete(id);
     this.applyTimers(changes);
-    if (engine !== undefined && Number.isFinite(engine.currentBeat)) this.lastFrameBeat = engine.currentBeat;
+    this.rhythm = undefined;
     for (const plate of [1, 2, 3] as const) {
       const ops = this.plates[plate];
       if (ops.lastJudgeOp !== undefined) this.activeOps.delete(ops.lastJudgeOp);
@@ -805,8 +809,8 @@ export class BeatorajaPlayBridge {
     this.play.splitDeltasMs.length = 0;
     this.openLongNotes.clear();
     this.lnHoldHeldByChannel.clear();
+    this.holdTimerChannels.clear();
     this.hellCharges.clear();
-    this.lnTailVerdictLatch.clear();
     this.pressedChannels.clear();
     this.pending = [];
     this.lastMissSeconds = undefined;
@@ -853,14 +857,30 @@ export class BeatorajaPlayBridge {
     this.applyTimers(
       resolveBeatorajaFrameTimers({
         beat: engine.currentBeat,
-        ...(this.lastFrameBeat !== undefined ? { previousBeat: this.lastFrameBeat } : {}),
         ...(summary.gauge !== undefined ? { gauge: summary.gauge } : {}),
         ...(this.lastFrameGauge !== undefined ? { previousGauge: this.lastFrameGauge } : {}),
         lastNoteBeats: this.lastNoteBeats,
       }),
     );
-    if (Number.isFinite(engine.currentBeat)) this.lastFrameBeat = engine.currentBeat;
     this.lastFrameGauge = summary.gauge?.current;
+  }
+
+  /**
+   * Counts the rhythm timer (140) on to the engine's frame, which starts with the play. It stops counting beats once the
+   * play has failed or its music has ended, as beatoraja updates it in `STATE_PLAY` alone.
+   */
+  private applyRhythm(engine: BeatorajaPlayEngineInput): void {
+    if (this.timerStartedAt.has(TIMER_FAILED) || this.timerStartedAt.has(TIMER_MUSIC_END)) return;
+    const { bpm, bpmSegments = [] } = this.play.chart;
+    // LR2 applies no tempo past a negative-BPM reversal; the BPM readout stops there too.
+    const tempoSeconds = Math.min(engine.currentSeconds, engine.reversalSeconds ?? Number.POSITIVE_INFINITY);
+    this.rhythm = advanceBeatorajaRhythm(this.rhythm, {
+      seconds: engine.currentSeconds,
+      beat: engine.currentBeat,
+      bpm: beatorajaBPMAt(bpmSegments, tempoSeconds * 1000, bpm),
+      barBeats: this.barBeats,
+    });
+    this.timerStartedAt.set(TIMER_RHYTHM, this.nowMs - this.rhythm.elapsedMs);
   }
 
   /** Swap the score and gauge ops of the last frame for this frame's. */
@@ -947,6 +967,19 @@ export class BeatorajaPlayBridge {
     this.applyTimers(resolveBeatorajaLaneTimers(action, this.placementOf(channel)));
   }
 
+  /**
+   * Runs a lane's long-note hold timer while its long note is held, or a hell charge note past its head gains (beatoraja
+   * `JudgeManager.java` L632, `switchTimer`): one already running keeps its start, and it stops as soon as the note is
+   * over.
+   */
+  private syncHoldTimer(channel: string): void {
+    const held = this.lnHoldHeldByChannel.has(channel) || this.hellCharges.get(channel)?.state === 'gaining';
+    if (held === this.holdTimerChannels.has(channel)) return;
+    if (held) this.holdTimerChannels.add(channel);
+    else this.holdTimerChannels.delete(channel);
+    this.applyLaneAction(held ? 'hold' : 'hold-end', channel);
+  }
+
   /** A key went down or up, or the engine flashed a lane (AUTO PLAY's press, which has no release). */
   private applyLane(channel: string, action: 'press' | 'release' | 'flash'): void {
     switch (action) {
@@ -955,15 +988,18 @@ export class BeatorajaPlayBridge {
         this.applyLaneAction('press', channel);
         return;
       case 'release':
-        // Ends a long note held on the lane too: its hold timer goes off and its body sprite back to the unheld one.
+        // The engine sends one as a long note ends too: its hold timer goes off and its body sprite back to the unheld
+        // one. A key let go while the note is still open (the ruleset's release margin) leaves both.
         this.pressedChannels.delete(channel);
         this.applyLaneAction('release', channel);
+        if (this.openLongNotes.has(channel)) return;
         this.lnHoldHeldByChannel.delete(channel);
+        this.syncHoldTimer(channel);
         return;
       case 'flash':
         // The key beam flashes, then comes off on its own, unless a real press or a long note took the lane meanwhile.
         this.applyLaneAction('flash', channel);
-        this.pending.push({ atMs: this.nowMs + FLASH_LANE_HOLD_MS, channel, action: 'flash-end' });
+        this.pending.push({ atMs: this.nowMs + FLASH_LANE_HOLD_MS, channel });
         // The engine flashes a lane on every press and publishes the press's judgment after it, so the 0 stays only
         // when the press judged nothing (beatoraja `JudgeManager.java` L462). A press during a long note belongs to it.
         if (!this.openLongNotes.has(channel)) this.setLaneJudgeValue(channel, 0);
@@ -971,7 +1007,7 @@ export class BeatorajaPlayBridge {
     }
   }
 
-  /** Ends the flashes and tail bombs whose time has come by `nowMs`, each at its own time. */
+  /** Ends the flashes whose time has come by `nowMs`, each at its own time. */
   private endDueLanes(nowMs: number): void {
     if (this.pending.length === 0) return;
     const due = this.pending.filter((entry) => entry.atMs <= nowMs);
@@ -979,19 +1015,15 @@ export class BeatorajaPlayBridge {
     this.pending = this.pending.filter((entry) => entry.atMs > nowMs);
     for (const entry of due) {
       this.nowMs = entry.atMs;
-      if (entry.action === 'flash-end') {
-        if (this.pressedChannels.has(entry.channel) || this.lnHoldHeldByChannel.has(entry.channel)) continue;
-        this.applyLaneAction('flash-end', entry.channel);
-      } else {
-        this.applyLaneAction('hold-end', entry.channel);
-      }
+      if (this.pressedChannels.has(entry.channel) || this.lnHoldHeldByChannel.has(entry.channel)) continue;
+      this.applyLaneAction('flash-end', entry.channel);
     }
     this.nowMs = nowMs;
   }
 
   /**
    * A judgment: the plate's judgment op and timing, the timers it starts ({@link resolveBeatorajaJudgeEffect}), the
-   * plate's combo, the lane's judgment value, a long note's tail bomb and the judge-state graph.
+   * plate's combo, the lane's judgment value and the judge-state graph.
    */
   private applyJudge(event: Extract<PlayViewEvent, { kind: 'judge' }>): void {
     this.hasJudgment = true;
@@ -1037,13 +1069,6 @@ export class BeatorajaPlayBridge {
     }
     this.applyTimers(effect.timers);
     this.applySplitJudge(judge, placement);
-    if (event.emptyPoor !== true && channel !== undefined && this.lnTailVerdictLatch.has(channel)) {
-      // A long note's tail: the hold bomb plays again, then its timer goes off as beatoraja's does. An empty POOR is no
-      // tail: LR2 charges one for a press on a lane whose long note is held, and the hold goes on.
-      this.lnTailVerdictLatch.delete(channel);
-      this.applyLaneAction('hold', channel);
-      this.pending.push({ atMs: this.nowMs + LN_TAIL_BOMB_HOLD_MS, channel, action: 'hold-end' });
-    }
     if (channel !== undefined && effect.laneJudge !== undefined) this.setLaneJudgeValue(channel, effect.laneJudge);
   }
 
@@ -1179,13 +1204,14 @@ export class BeatorajaPlayBridge {
 
   /**
    * A `value[].ref` number ({@link resolveBeatorajaPlayNumber}); `undefined` (hidden) for one there is nothing to show
-   * of, such as the target's without a target, and for a ref it does not cover, which is logged once.
+   * of, such as the target's without a target or the score's before the first judgment, and for a ref it does not
+   * cover, which is logged once.
    */
   public resolveNumberValue(refOp: number): number | undefined {
     const value = resolveBeatorajaPlayNumber(refOp, this.play);
     if (value === undefined && !this.unresolvedNumberRefs.has(refOp)) {
       this.unresolvedNumberRefs.add(refOp);
-      if (resolveBeatorajaPlayNumber(refOp, { ...this.play, targetEXScore: 0 }) !== undefined) return undefined;
+      if (resolveBeatorajaPlayNumber(refOp, { ...this.play, ...EVERY_NUMBER_SHOWN }) !== undefined) return undefined;
       // eslint-disable-next-line no-console
       console.log('[beatoraja-play] number ref not wired (hidden)', JSON.stringify({ ref: refOp }));
     }
@@ -1223,19 +1249,19 @@ export class BeatorajaPlayBridge {
     return this.cachedNoteBreakdown;
   }
 
-  /** The play state's latest timed judgments ({@link RECENT_TIMINGS_CAPACITY}), oldest first. */
-  private recentTimings(): readonly JudgmentTiming[] {
-    return this.state !== undefined ? recentJudgeTimings(this.state, RECENT_TIMINGS_CAPACITY) : [];
-  }
-
-  /** The latest timed judgments, oldest first (signed offsets, > 0 late), for the timing visualizer. */
+  /**
+   * The latest {@link RECENT_TIMINGS_CAPACITY} timed judgments, oldest first (signed offsets, > 0 late), for the timing
+   * visualizers. A missed note is not among them (`JudgeManager.updateMicro`: `judge < 4`): nobody pressed it.
+   */
   public resolveTimingSamples(): ReadonlyArray<{ deltaMs: number; kind: string }> {
-    const recent = this.recentTimings();
-    if (this.timingSamples.source !== recent) {
-      this.timingSamples = {
-        source: recent,
-        samples: recent.map((timing) => ({ deltaMs: timing.deltaMs, kind: timing.judge })),
-      };
+    const source = this.state?.judgeTimings ?? NO_TIMINGS;
+    if (this.timingSamples.source !== source) {
+      const samples: Array<{ deltaMs: number; kind: string }> = [];
+      for (let index = source.length - 1; index >= 0 && samples.length < RECENT_TIMINGS_CAPACITY; index -= 1) {
+        const { deltaMs, judge } = source[index]!;
+        if (judge !== 'POOR') samples.push({ deltaMs, kind: judge });
+      }
+      this.timingSamples = { source, samples: samples.reverse() };
     }
     return this.timingSamples.samples;
   }

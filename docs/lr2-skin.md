@@ -56,7 +56,7 @@ Inside nested blocks only the innermost `#IF` counts [V] (OpenLR2 `LR2_skinload.
 - A condition whose op is negated (`!160`, or -160) never holds in LR2. beatoraja negates it. Each reading follows the skin's [dialect](#skins-written-for-beatoraja).
 - `#CUSTOMFILE` takes the file its default names, else the first file its pattern matches in name order, leaving out `.txt` files as LR2 does. `RANDOM` draws one of the matching files each time a screen starts.
 - `#TRANSCOLOR` (also under LR2's misspelt names) names the transparent colour, green by default. It applies only to pictures without an alpha channel of their own. A skin written for beatoraja has none.
-- `#FLIPSIDE` swaps the two players' halves once the whole skin is read: gauges, judgments, combos, notes, lines, scratch sides and the ids that stand for one player. LR2 leaves the mine and autoplay pictures where they are, which then disagree with the notes around them; Be-Music moves them too.
+- `#FLIPSIDE` in the skin file itself, not in a file it includes, swaps the two players' halves once the whole skin is read: gauges, judgments, combos, notes, lines, scratch sides and the ids that stand for one player. LR2 leaves the mine and autoplay pictures where they are, which then disagree with the notes around them; Be-Music moves them too.
 
 ## A player's options, files and offsets
 
@@ -222,6 +222,8 @@ The LR2 play view (`view/lr2/play-view.ts` in `@be-music/player-browser`) reads 
 | A bomb on a lane               | the lane's bomb timer (50-69), until the playfield retires the bomb      |
 | A long note held on a lane     | the lane's hold timer (70-89), faded out over its span after the release |
 
+The full gauge's timers (44 / 45) also run from the start of a play on a HARD, DEATH, P-ATTACK or G-ATTACK gauge, a course stage entered below 100 % included. There they stop at the first judgment. They do not run for the full GROOVE and EASY gauges of a course. An empty POOR breaks no combo, so it keeps no full combo's timer from starting.
+
 The key-on bank (100-119) shows the play session's key beams. The session keeps them by channel, for every family (`keyBeamStartedAt`, `keyBeamFadeStartedAt`), and the LR2 view maps each lit channel onto its key-on timer (`resolveLR2LaneTimer('key-on', …)`). The lane index and the timer ids stay in the LR2 view; the session and the shared playfield go by channel.
 
 The battle options reach the play state through its setup (`options.battleMode`, `lr2ExtraMode`, `gauge2P`, and the lanes' `battleSourceVariant`) and, for a two-player BATTLE, the frame's `secondPlayer` (the 2P player's `PlayState` view and score). The 2P player reads on numbers 120-136 (the 1P player's 100-116 off the 2P score; 108 / 128 are each player's EX score less the other's), ranks 210-217, gauge ranges 250-260 and the 2P groove gauge (index 1, drawn only when there is a 2P player). In a play of one player the target stands in for the 2P player, as in LR2: number 108 and numbers 120-136 read the target at this point of the play. Ops 10-13 follow the key filter and battle mode as LR2 lights them (10 a double-play filter or D-BATTLE / SP TO DP, 11 and 13 BATTLE, 12 either), EXTRA MODE lights 53 instead of 52, and the key-mode ops 160-164 follow the source chart, not the converted lanes: BATTLE on a 7KEY chart lights 7 KEYS, D-BATTLE and SP TO DP on a 5/7KEY chart light 10 / 14 KEYS beside it (`resolveLR2PlayKeyModeOps`). On the select screen, button 56 cycles BATTLE through OFF, BATTLE, D-BATTLE and SP TO DP (`LR2_BATTLE_CYCLE`), and text 69 labels it as LR2's `optionstr.csv` does (COUPLE on a double-play chart, DP TO SP / 9 TO 7 for SP TO DP there, DISABLE where it does not apply). The option panels are drawn whether they are open or not, and only their clicks wait for the panel. A button draws the cell of its option on every screen. Buttons 42 / 43 step the 1P / 2P lane option through LR2's own six values, OFF, MIRROR, RANDOM, S-RANDOM, SCATTER and CONVERGE, by the half clicked (`stepLR2LaneOption`, [ADR 0019](./adr/0019-source-qualified-option-values.md)); another source's RANDOM, S-RANDOM or CONVERGE steps on from the cell of its name, and any other value moves to OFF.
@@ -282,7 +284,7 @@ Implemented element families include:
 - Image elements with `#SRC_IMAGE` / `#DST_IMAGE`
 - Number, text, slider, bargraph, button, and mouse cursor elements
 - Play-scene elements for BGA, groove gauge, judge line, measure line, judge/combo effects, key-on effects, LN hold effects, and bombs
-- Play-scene note graphics: `#SRC_NOTE`, `#SRC_LN_START` / `#SRC_LN_BODY` / `#SRC_LN_END`, `#SRC_MINE`, and their `#SRC_AUTO_*` autoplay variants
+- Play-scene note graphics: `#SRC_NOTE`, `#SRC_LN_START` / `#SRC_LN_BODY` / `#SRC_LN_END`, `#SRC_MINE`, and their `#SRC_AUTO_*` autoplay variants, drawn on a lane an auto scratch plays, 2P's too
 - KaleidBeat's note graphics: the CN / HCN / HLN parts, the long-note body images by state, and `#SRC_POTION` / `#DST_POTION` ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#skin-note-images))
 - `#SRC_README` / `#DST_README` and `#SRC_ONMOUSE` / `#DST_ONMOUSE` elements
 - Select-scene bar body, title, level, lamp, my lamp, rival / rival lamp, rank, flash, cursor, and click-target elements

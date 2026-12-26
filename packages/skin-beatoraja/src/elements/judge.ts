@@ -224,7 +224,7 @@ export function expandBeatorajaJudgeDestinations(
       // adjustments (see {@link expandBeatorajaJudgeDestinations}'s `valuesById` doc).
       const valueId = typeof child.id === 'string' || typeof child.id === 'number' ? child.id : undefined;
       const originalValue = valueId !== undefined ? valuesById?.get(valueId as BeatorajaImageId) : undefined;
-      const valueDigit = originalValue !== undefined ? Math.max(1, Math.trunc(originalValue.digit)) : undefined;
+      const valueDigit = originalValue !== undefined ? Math.max(0, Math.trunc(originalValue.digit)) : undefined;
       const number = valueDigit !== undefined ? centreDigits(child, valueDigit) : child;
       // Each plate reads its own latched combo (`SkinJudge.java:108`, `getNowCombo(player)`), so each gets its own clone.
       const perPlateRef =

@@ -1,12 +1,14 @@
 import * as playerBrowserAPI from '@be-music/player-browser';
-import type {
-  BeatorajaDestinationGroup,
-  BeatorajaPlaySkinMap,
-  BeatorajaSkin,
-  BeatorajaSkinEntry,
-  BeatorajaSkinFileEntry,
-  BeatorajaSkinHeader,
-  BeatorajaSourceBundle,
+import {
+  evaluateBeatorajaLuaSkin,
+  type BeatorajaDestinationGroup,
+  type BeatorajaLuaFunctionValue,
+  type BeatorajaPlaySkinMap,
+  type BeatorajaSkin,
+  type BeatorajaSkinEntry,
+  type BeatorajaSkinFileEntry,
+  type BeatorajaSkinHeader,
+  type BeatorajaSourceBundle,
 } from '@be-music/skin-beatoraja';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import type { LR2Skin } from '@be-music/skin-lr2';
@@ -22,6 +24,19 @@ const BENCH_AUDIO_CONTEXT = {
   createGain: () => ({ gain: { value: 1 }, connect: () => undefined }),
   addEventListener: () => undefined,
 } as unknown as BaseAudioContext;
+
+let benchLuaTimer: BeatorajaLuaFunctionValue | undefined;
+
+/** The Lua timer every run reads, made at the first one so the other cases load no Lua skin. */
+function resolveBenchLuaTimer(): BeatorajaLuaFunctionValue {
+  if (benchLuaTimer === undefined) {
+    const entry = new TextEncoder().encode('return { timer = function() return 500000 end }');
+    const result = evaluateBeatorajaLuaSkin({ entry, modules: [], skinConfig: {} });
+    if (!result.ok) throw new Error(result.error.message);
+    benchLuaTimer = (result.value as { timer: BeatorajaLuaFunctionValue }).timer;
+  }
+  return benchLuaTimer;
+}
 
 /** One stand-in system context shared by every run, so `masterOutput` keeps one gain for it. */
 const BENCH_SYSTEM_AUDIO_CONTEXT = createFakeSystemAudioContext();
@@ -564,6 +579,15 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
         { activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 },
         720,
       );
+    },
+  });
+  define('player-browser.timerStartFromLuaFunction', {
+    run: () => {
+      playerBrowserAPI.timerStartFromLuaFunction(resolveBenchLuaTimer(), {
+        activeOps: new Set(),
+        getTimerStart: () => 0,
+        nowMs: 0,
+      });
     },
   });
   define('player-browser.resolveBeatorajaStretch', {

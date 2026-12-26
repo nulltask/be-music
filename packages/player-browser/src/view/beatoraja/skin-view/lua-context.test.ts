@@ -195,3 +195,29 @@ describe("the player's volumes", () => {
     expect(lua.setVolumeSys?.(0.5)).toBe(false);
   });
 });
+
+describe('what a skin function returns as a property', () => {
+  test('reads as LuaJ converts it to the type of the property', () => {
+    const { context, lua } = setup();
+    const valueOf = (body: string) => {
+      const result = evaluateBeatorajaLuaSkin({
+        entry: new TextEncoder().encode(`return { fn = function() ${body} end }`),
+        modules: [],
+      });
+      const fn = result.ok ? (result.value as { fn: unknown }).fn : undefined;
+      if (!isBeatorajaLuaFunctionValue(fn)) throw new Error('expected a function');
+      const values = [context.resolveIntegerProperty(fn, lua), context.resolveFloatProperty(fn, lua)];
+      fn.dispose();
+      return values;
+    };
+    expect(valueOf('return 12.7')).toEqual([12, 12.7]);
+    expect(valueOf('return -12.7')).toEqual([-12, -12.7]);
+    expect(valueOf('return "48"')).toEqual([48, 48]);
+    expect(valueOf('return nil')).toEqual([0, 0]);
+    expect(valueOf('error("x")')).toEqual([0, 0]);
+    // A rate of nothing: a whole number of it is 0, and a rate hides.
+    expect(valueOf('return 0 / 0')).toEqual([0, Number.NaN]);
+    // `Integer.MIN_VALUE` hides a number.
+    expect(valueOf('return -2147483648')).toEqual([undefined, -2147483648]);
+  });
+});

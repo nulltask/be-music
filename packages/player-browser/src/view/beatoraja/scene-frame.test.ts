@@ -101,10 +101,15 @@ describe('resolveBeatorajaChartText', () => {
   it("reads the player's name, and the course title before a course stage", () => {
     const chartEntry = makeSong();
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.PLAYER, { chart: chartEntry, skin, playerName: 'Me' })).toBe('Me');
-    const course = { title: 'Course' };
+    const course = { kind: 'grade', title: 'Course', stages: [{ title: 'First' }, { title: 'Second' }] } as const;
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TITLE, { chart: chartEntry, skin, course })).toBe('Course');
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.FULLTITLE, { chart: chartEntry, skin, course })).toBe('Course');
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.SUBTITLE, { chart: chartEntry, skin, course })).toBe('Sub');
+    expect([150, 151, 152].map((id) => resolveBeatorajaChartText(id, { chart: chartEntry, skin, course }))).toEqual([
+      'First',
+      'Second',
+      '',
+    ]);
   });
 });
 
