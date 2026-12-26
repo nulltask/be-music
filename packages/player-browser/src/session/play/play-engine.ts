@@ -416,9 +416,9 @@ function publishJudge(
 
 /**
  * Raises the `full-combo` theme event (LR2 timers 48 = 1P, 49 = 2P) the moment the player's running combo equals the
- * chart's playable note count — i.e. every note has been hit GREAT-or-better and the chain never broke. Latches
- * `fullComboFired` so subsequent judges don't re-raise it (which would replay the skin's FC slide-in animation from
- * time=0). Where the engine gives its own verdict (`fullCombo`), that decides: on a chart with `#CONDITIONAL` blocks the
+ * chart's playable note count — i.e. every note has been hit GOOD-or-better and the chain never broke. The counts have
+ * no say: an empty POOR, which LR2 counts among the POORs, leaves the combo alone. Latches `fullComboFired` so
+ * subsequent judges don't re-raise it (which would replay the skin's FC slide-in animation from time=0). Where the engine gives its own verdict (`fullCombo`), that decides: on a chart with `#CONDITIONAL` blocks the
  * branch taken may hold more or fewer notes than the count.
  *
  * AUTO mode also reaches this state on the very last note (every judge is auto-PERFECT, so combo === total at the
@@ -430,7 +430,6 @@ function publishJudge(
  */
 function maybeFireFullCombo(ctx: PlayEngineContext): void {
   if (ctx.fullComboFired) return;
-  if (ctx.score.bad > 0 || ctx.score.poor > 0) return;
   if (!(ctx.score.fullCombo ?? (ctx.score.total > 0 && ctx.playState.combo >= ctx.score.total))) return;
   ctx.fullComboFired = true;
   ctx.theme.moment({ kind: 'full-combo', at: ctx.playClock() });

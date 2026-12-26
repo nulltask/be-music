@@ -205,7 +205,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** Whether a stage of the stitched NONSTOP play has a `#BACKBMP`: the shown stage's then stands in for the chart's. */
   private readonly nonstopBackBMP: boolean;
   private readonly frameRate = new LR2FrameRate();
-  /** When each side's last BAD or POOR came, on the play clock: LR2 shows its miss layer for a second after one. */
+  /** When each player's last BAD or POOR came, on the play clock: LR2 shows its miss layer for a second after one. */
   private readonly lastMissAt = new Map<PlaySide, number>();
   /** The last judgment of each place on a skin that splits one player's judgments by lane. */
   private readonly regionJudgments = new Map<LR2JudgeRegion, LR2JudgeRegionState>();
@@ -596,7 +596,10 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
         return;
       case 'judge':
         this.keepRegionJudgment(event);
-        if (event.judge === 'BAD' || event.judge === 'POOR') this.lastMissAt.set(event.side, event.atMs);
+        // The miss layer is a player's, not a side's: one player on both sides has 1P's alone.
+        if (event.judge === 'BAD' || event.judge === 'POOR') {
+          this.lastMissAt.set(this.play.secondPlayer === undefined ? '1P' : event.side, event.atMs);
+        }
         return;
       case 'seek':
         this.lastMissAt.clear();
@@ -733,7 +736,14 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     return {
       '1P': timerPlayerOf(score, playState, this.judgedPoorOf('1P')),
       ...(secondPlayer !== undefined
-        ? { '2P': timerPlayerOf(secondPlayer.score, secondPlayer.playState, this.judgedPoorOf('2P')) }
+        ? {
+            '2P': timerPlayerOf(
+              secondPlayer.score,
+              secondPlayer.playState,
+              this.judgedPoorOf('2P'),
+              secondPlayer.gauge !== undefined,
+            ),
+          }
         : {}),
     };
   }
@@ -1003,18 +1013,22 @@ function lastHitOf(
   return deltaMs !== undefined ? { [side]: deltaMs } : {};
 }
 
-/** A player as the timers follow them; `judgedPoor` is the POOR judgments alone where the score counts more in. */
+/**
+ * A player as the timers follow them; `judgedPoor` is the POOR judgments alone where the score counts more in, and
+ * `hasGauge` whether the engine has given the gauge.
+ */
 function timerPlayerOf(
   score: PlayfieldRuntime['score'],
   state: PlayfieldRuntime['playState'],
   judgedPoor: number | undefined,
+  hasGauge = true,
 ): LR2PlayTimerPlayer {
   const judged = score.perfect + score.great + score.good + score.bad + (judgedPoor ?? score.poor);
   const notesDone = score.total > 0 && judged >= score.total;
   return {
     notesDone,
-    fullCombo: notesDone && score.bad === 0 && score.poor === 0 && (score.fullCombo ?? state.maxCombo >= score.total),
-    gauge: state.gauge,
+    fullCombo: notesDone && (score.fullCombo ?? state.maxCombo >= score.total),
+    ...(hasGauge ? { gauge: state.gauge } : {}),
   };
 }
 

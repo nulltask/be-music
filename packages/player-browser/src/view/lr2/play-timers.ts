@@ -21,8 +21,9 @@ import {
   type LR2TimerUpdate,
 } from '@be-music/skin-lr2/state';
 import { resolveSideRelativeLaneIndex } from '@be-music/player-engine/lanes';
-import type { ChartPlayVariant } from '@be-music/chart-model';
+import type { ChartPlayVariant, PlaySide } from '@be-music/chart-model';
 import type { JudgmentKind } from '@be-music/player-engine/ruleset';
+import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import { resolveScratchSideSlot } from '../../chart/scratch-side.ts';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
@@ -35,6 +36,8 @@ import { computeBombDurationsMs, computeKeyOnFadeDurationsMs, computeLNHoldDurat
  * 7-keys skin's bomb cycle. A skin's own span is the longest keyframe time of its elements on that timer.
  */
 export const LR2_BOMB_FALLBACK_MS = 150;
+
+type LR2StartGauge = Readonly<Pick<PlayerGaugeSummary, 'type' | 'current' | 'max'>>;
 
 /** What the timers read of the running play (`PlayfieldRuntime`'s members of these names). */
 export interface LR2PlayTimerSource {
@@ -49,8 +52,12 @@ export interface LR2PlayTimerSource {
   readonly keyBeamStartedAt: Map<string, number>;
   readonly keyBeamFadeStartedAt: Map<string, number>;
   readonly pressedChannels: ReadonlySet<string>;
+  /** The gauge of the play, which may be full before the first note. */
+  readonly gaugeState?: LR2StartGauge;
   /** The 2P player of a two-player play: its gauge as a seek leaves it, and that the full combo is one side's. */
-  readonly secondPlayer?: { readonly playState: { readonly gauge: number } } | undefined;
+  readonly secondPlayer?:
+    | { readonly playState: { readonly gauge: number }; readonly gauge?: LR2StartGauge }
+    | undefined;
   playClock(): number;
   isIntroPlaying(): boolean;
   currentSeconds(): number;
@@ -63,8 +70,20 @@ export interface LR2PlayTimerPlayer {
   readonly notesDone: boolean;
   /** Whether the play is a full combo so far with every note judged. */
   readonly fullCombo: boolean;
-  /** The gauge in percent. */
-  readonly gauge: number;
+  /** The gauge in percent, absent until the engine gives one. */
+  readonly gauge?: number;
+}
+
+/** The gauges of LR2's courses that start full without LR2 showing them so: GROOVE and EASY outside a course. */
+const COURSE_GAUGES_NOT_SHOWN_FULL: ReadonlySet<string> = new Set(['GRADE', 'COURSE', 'COURSE-EASY']);
+
+/**
+ * Whether the full gauge's timer (44 / 45) runs from the play's start. LR2 starts it for HARD, DEATH, P-ATTACK and
+ * G-ATTACK, and beatoraja for any gauge at its top.
+ */
+function isFullFromStart(gauge: LR2StartGauge | undefined, dialect: LR2Skin['dialect'] | undefined): boolean {
+  if (gauge === undefined || gauge.current < gauge.max) return false;
+  return dialect === 'beatoraja' || !COURSE_GAUGES_NOT_SHOWN_FULL.has(gauge.type ?? '');
 }
 
 /** The judgments a `#JUDGETIMER` counts, from 0 on. */
@@ -172,8 +191,11 @@ export class LR2PlayTimers {
         this.apply(resolveLR2PlayTimers({ kind: 'scene-start', at: event.atMs }));
         this.seedStartInput(event.atMs, startInputMs);
         return;
-      case 'load-end':
       case 'play-start':
+        this.apply(resolveLR2PlayTimers({ kind: 'play-start', at: event.atMs }));
+        if (isFullFromStart(this.play.gaugeState, this.skin?.dialect)) this.startFullGauge('1P', event.atMs);
+        return;
+      case 'load-end':
       case 'exit-fade-out':
       case 'exit-close':
         this.apply(resolveLR2PlayTimers({ kind: event.kind, at: event.atMs }));
@@ -240,7 +262,10 @@ export class LR2PlayTimers {
     const second = players['2P'];
     const previous = before['2P'];
     if (second === undefined || previous === undefined) return;
-    if (second.gauge !== previous.gauge) {
+    if (second.gauge !== undefined && previous.gauge === undefined) {
+      // The engine's first word on the 2P gauge is where it starts, not a rise.
+      if (isFullFromStart(this.play.secondPlayer?.gauge, this.skin?.dialect)) this.startFullGauge('2P', at);
+    } else if (second.gauge !== undefined && previous.gauge !== undefined && second.gauge !== previous.gauge) {
       this.apply(resolveLR2PlayTimers({ kind: 'gauge', side: '2P', previous: previous.gauge, next: second.gauge, at }));
     }
     if (second.notesDone && !previous.notesDone) {
@@ -274,6 +299,10 @@ export class LR2PlayTimers {
   private setsBombOff(event: Extract<PlayViewEvent, { kind: 'judge' }>): boolean {
     const judge = event.emptyPoor === true ? -1 : BOMB_JUDGES.indexOf(event.judge);
     return judge >= 0 && judge <= (this.bombJudge ?? -1);
+  }
+
+  private startFullGauge(side: PlaySide, at: number): void {
+    this.apply(resolveLR2PlayTimers({ kind: 'gauge', side, previous: 0, next: 100, at }));
   }
 
   private startBomb(channel: string, at: number): void {
