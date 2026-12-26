@@ -14,6 +14,7 @@ import {
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
+  TAIL_MARK_COLOR,
   type BeMusicLaneKind,
   type BeMusicNote,
   type BeMusicRect,
@@ -287,7 +288,7 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     paintCap(ctx, note, note.top, noteHeight, marks.judgedTail ? capAlpha : capAlpha * 0.4);
     if (marks.backSpin || marks.release) {
       ctx.globalAlpha = capAlpha;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = hexColor(TAIL_MARK_COLOR);
       const points = marks.backSpin
         ? backSpinChevron(note.x, note.w, note.top, noteHeight)
         : releaseTriangle(note.x, note.w, note.top + capBottom, noteHeight, data.whiteLaneWidth);
