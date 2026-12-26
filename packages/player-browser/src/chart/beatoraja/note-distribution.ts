@@ -80,25 +80,8 @@ export interface BeatorajaChartNoteDistribution {
   /**
    * The chart's main BPM, the BPM the most judged notes sit at (`resolveChartMainBPM`, the one
    * rule HS-FIX and the replay read too), else the initial BPM for a chart without notes.
-   * Beatoraja's BPM graph normalises the y axis around this value, so segments at `mainBPM`
-   * paint at the vertical centre and segments at half / double map to the bottom / top edges.
    */
   mainBPM: number;
-  /** Minimum positive BPM observed (excluding stops). */
-  minBPM: number;
-  /** Maximum BPM observed. */
-  maxBPM: number;
-}
-
-/**
- * The distribution of a play held at one BPM (scroll REMOVE): the notes keep their times, and the tempo has no changes
- * and no STOPs.
- */
-export function holdBeatorajaDistributionBPM(
-  distribution: BeatorajaChartNoteDistribution,
-  bpm: number,
-): BeatorajaChartNoteDistribution {
-  return { ...distribution, bpmSegments: [{ timeMs: 0, bpm }], mainBPM: bpm, minBPM: bpm, maxBPM: bpm };
 }
 
 /**
@@ -243,18 +226,7 @@ export function computeBeatorajaChartNoteDistribution(chart: BeMusicJSON): Beato
   // the walk found no notes in has none, so it skips resolving the chart.
   const mainBPM = (noteEvents.length > 0 ? resolveChartMainBPM(resolveChart(chart)) : undefined) ?? initialBPM;
 
-  // Min / max BPM — exclude stops (bpm = 0).
-  let minBPM = Number.POSITIVE_INFINITY;
-  let maxBPM = 0;
-  for (const seg of bpmSegments) {
-    if (seg.bpm <= 0) continue;
-    if (seg.bpm < minBPM) minBPM = seg.bpm;
-    if (seg.bpm > maxBPM) maxBPM = seg.bpm;
-  }
-  if (!Number.isFinite(minBPM)) minBPM = initialBPM;
-  if (maxBPM <= 0) maxBPM = initialBPM;
-
-  return { buckets, maxCount, totalMs, bpmSegments, mainBPM, minBPM, maxBPM };
+  return { buckets, maxCount, totalMs, bpmSegments, mainBPM };
 }
 
 function isNoteChannel(channel: string): boolean {

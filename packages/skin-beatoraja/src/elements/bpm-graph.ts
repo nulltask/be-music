@@ -1,15 +1,15 @@
 // Strict-typed normalization for beatoraja `bpmgraph[]` declarations.
 //
 // `bpmgraph` is one of beatoraja's specialized chart-data graphs. Unlike `graph[]` (which scales
-// a sub-rect of a source image by a 0..1 ratio), bpmgraph plots the chart's BPM curve as a
-// polyline across a destination box. The X axis spans the chart from start to end; the Y axis
-// normalizes BPM into `[0, 1]` (min BPM = 0, max BPM = 1). Authors typically point this at a
-// destination that occupies a strip on the play / decide / result screen so the player can eye-
-// ball where the heavy soflan sections live.
+// a sub-rect of a source image by a 0..1 ratio), bpmgraph plots the chart's BPM × SCROLL as steps
+// across a destination box. The X axis spans the chart from start to end; the Y axis is the ratio
+// to the main BPM on a log scale, from 1/8 at the bottom to 8 at the top. Authors typically point
+// this at a destination that occupies a strip on the play / decide / result screen so the player
+// can eyeball where the heavy soflan sections live.
 //
 // The declaration shape is just `{ id }` — no `src`, no `(x,y,w,h)` (the dst rect carries the
-// box), no `type` (BPM is the only data source). The renderer pulls the actual BPM points from a
-// host callback (`resolveBPMGraphPoints()`); without that callback the graph hides itself.
+// box), no `type` (BPM is the only data source). The renderer pulls the graph from a host callback
+// (`resolveBPMGraphData()`); without that callback the graph hides itself.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
 import type { BeatorajaImageId } from './image.ts';

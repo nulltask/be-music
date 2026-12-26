@@ -50,7 +50,8 @@ export interface ResultSceneOptions extends SessionSceneOptions {
   readonly firstPlay?: boolean;
   /**
    * The chart as the play played it (its `#RANDOM` branches drawn), when the host has it: a beatoraja skin's BPM graph,
-   * note kinds and TOTAL readout read it, and show nothing of the chart without it.
+   * note kinds and TOTAL readout read it, and show nothing of the chart without it. A course run's result takes the
+   * chart of the stage last played, as beatoraja's course result still holds that stage's song data.
    */
   readonly playChart?: BeMusicJSON;
   /**

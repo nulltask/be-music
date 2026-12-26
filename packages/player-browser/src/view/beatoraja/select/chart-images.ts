@@ -7,6 +7,7 @@
  */
 
 import type { Texture } from 'pixi.js';
+import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import {
   computeBeatorajaChartNoteDistribution,
   type BeatorajaChartNoteDistribution,
@@ -119,10 +120,8 @@ export class BeatorajaSelectChartImages {
   }
 
   /**
-   * Lazy analysis cache for the focused chart. `computeBeatorajaChartNoteDistribution`
-   * walks the chart's events once and produces both the per-bucket histogram AND the BPM
-   * segment list — sharing the walk between the bpmgraph and notes-graph renderers. Cached
-   * per song-id so cursor moves through a folder don't redundantly re-analyse.
+   * Lazy analysis cache for the focused chart's notes graph. Cached per chart id so cursor moves through a folder
+   * don't redundantly re-analyse.
    */
   private analysisFor(chartEntry: LibraryChart): BeatorajaChartNoteDistribution {
     const cached = this.chartAnalysisCache.get(chartEntry.id);
@@ -134,30 +133,17 @@ export class BeatorajaSelectChartImages {
   private readonly chartAnalysisCache = new Map<string, BeatorajaChartNoteDistribution>();
 
   /**
-   * Per-frame resolver for the focused chart's BPM segment data (consumed by `bpmgraph`
-   * destinations under the spec-faithful renderer path).
+   * The focused chart's BPM graph, for `bpmgraph` destinations; `undefined` for a chart without one or another kind of
+   * bar. Worked out the first time a skin asks and kept per chart id, as the skin asks again on every frame.
    */
-  resolveBPMGraphDataForFocus():
-    | {
-        segments: ReadonlyArray<{ timeMs: number; bpm: number }>;
-        mainBPM: number;
-        minBPM: number;
-        maxBPM: number;
-        totalMs: number;
-      }
-    | undefined {
+  resolveBPMGraphDataForFocus(): BeatorajaBPMGraph | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
     if (entry?.kind !== 'chart') return undefined;
-    const analysis = this.analysisFor(entry.chart);
-    if (analysis.bpmSegments.length === 0 || analysis.totalMs <= 0) return undefined;
-    return {
-      segments: analysis.bpmSegments,
-      mainBPM: analysis.mainBPM,
-      minBPM: analysis.minBPM,
-      maxBPM: analysis.maxBPM,
-      totalMs: analysis.totalMs,
-    };
+    const { id, chart, chartPath } = entry.chart;
+    if (!this.bpmGraphCache.has(id)) this.bpmGraphCache.set(id, computeBeatorajaShownBPMGraph(chart, { chartPath }));
+    return this.bpmGraphCache.get(id);
   }
+  private readonly bpmGraphCache = new Map<string, BeatorajaBPMGraph | undefined>();
 
   /**
    * Per-frame resolver for the focused chart's note-distribution histogram (judgegraph

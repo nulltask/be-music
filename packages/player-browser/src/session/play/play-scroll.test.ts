@@ -3,6 +3,7 @@ import { parseChart } from '@be-music/chart-parser';
 import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
+import { computeBeatorajaBPMGraph, computeBeatorajaShownBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { PlaySession } from './play-session.ts';
 import { prepareChart } from './play-chart.ts';
 
@@ -144,4 +145,31 @@ test('the result says the scroll modifier the play ran with, a replay’s record
     );
   expect(modifierOf({ scrollModifier: 'OFF', replay: replayOf('REMOVE') })).toBe('REMOVE');
   expect(modifierOf({ scrollModifier: 'REMOVE', replay: replayOf('OFF') })).toBeUndefined();
+});
+
+test('the result carries what the play needs to plot the same BPM graph as the play did', () => {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.25);
+  try {
+    for (const options of [
+      { scrollModifier: 'OFF' },
+      { scrollModifier: 'REMOVE' },
+      { scrollModifier: 'ADD', scrollSection: 1, scrollRate: 0.5 },
+      { scrollModifier: 'SOFTLANDING-2' },
+    ] as const) {
+      const play = prepare({ judgeRuleset: 'beatoraja', ...options });
+      const played = computeBeatorajaBPMGraph(play.resolvedPlayChart!)!;
+      const result = play.getResultData()!;
+      const shown = computeBeatorajaShownBPMGraph(play.resolvedChart!, result)!;
+      expect(shown.segments.map((segment) => segment.bpm)).toEqual(played.segments.map((segment) => segment.bpm));
+      for (const [index, segment] of shown.segments.entries())
+        expect(segment.timeMs).toBeCloseTo(played.segments[index]!.timeMs, 6);
+      expect(shown).toMatchObject({ mainBPM: played.mainBPM, minBPM: played.minBPM, maxBPM: played.maxBPM });
+      expect(shown.totalMs).toBeCloseTo(played.totalMs, 6);
+      const drawsScroll = options.scrollModifier === 'ADD' || options.scrollModifier === 'SOFTLANDING-2';
+      expect(result.scrollModifierTimeline !== undefined).toBe(drawsScroll);
+      expect(shown.segments.length > 1).toBe(options.scrollModifier !== 'REMOVE');
+    }
+  } finally {
+    random.mockRestore();
+  }
 });
