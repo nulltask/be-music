@@ -36,8 +36,12 @@ function decide(
 }
 
 describe('resolveBeatorajaDecideOps', () => {
+  // Every screen's ops: no online ranking, a play that saves its score, no result flip.
+  const SCREEN = [50, 61, 62, 350];
+
   it("lights the chart's difficulty ops and NOW_LOADING while the play loads", () => {
     expect(resolveBeatorajaDecideOps(decide({ difficulty: 4 }, 0.5))).toEqual([
+      ...SCREEN,
       BEATORAJA_OP.LEVEL_ANOTHER,
       BEATORAJA_OP.DIFFICULTY_ANOTHER,
       BEATORAJA_OP.NOW_LOADING,
@@ -51,13 +55,18 @@ describe('resolveBeatorajaDecideOps', () => {
   });
 
   it('lights LOADED once the play has loaded, and DIFFICULTY_UNDEFINED for a chart without a difficulty', () => {
-    expect(resolveBeatorajaDecideOps(decide({}, 1))).toEqual([BEATORAJA_OP.DIFFICULTY_UNDEFINED, BEATORAJA_OP.LOADED]);
+    expect(resolveBeatorajaDecideOps(decide({}, 1))).toEqual([
+      ...SCREEN,
+      BEATORAJA_OP.DIFFICULTY_UNDEFINED,
+      BEATORAJA_OP.LOADED,
+    ]);
     expect(resolveBeatorajaDecideOps(decide({}, 3))).toContain(BEATORAJA_OP.LOADED);
   });
 
   it("lights the chart's key mode, traits, difficulty and judge rank with its facts, and the BGA setting", () => {
     const facts: BeatorajaChartFacts = { ...CHART_FACTS, traits: { longNote: true }, difficulty: 3, judgeRank: 3 };
     expect(resolveBeatorajaDecideOps({ ...decide({ difficulty: 4 }, 1), facts, bga: true })).toEqual([
+      ...SCREEN,
       BEATORAJA_OP.KEYSONG_7K,
       BEATORAJA_OP.HAS_LN,
       BEATORAJA_OP.LEVEL_HYPER,

@@ -60,6 +60,7 @@ import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { FamilyKits } from '../family-kits.ts';
 import type { SceneRouter } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
@@ -67,6 +68,8 @@ import type { CourseRoute } from './course.ts';
 export interface SelectRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
   readonly controls: () => ControlSettings;
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: SceneSettings;
   /** Asks whether to leave the select screen (the exit menu, `ui/exit-menu.ts`), then calls back with the answer. */
   readonly closeWindow: () => void;
   readonly showExitMenu: (onChoice: (choice: 'leave' | 'cancel') => void) => void;
@@ -184,6 +187,7 @@ export class SelectRoute {
   private autoPlaylist: LibraryChart[] = [];
   private readonly router: SelectRouteDeps['router'];
   private readonly controls: SelectRouteDeps['controls'];
+  private readonly sceneSettings: SelectRouteDeps['sceneSettings'];
   private readonly showExitMenu: SelectRouteDeps['showExitMenu'];
   private readonly closeWindow: SelectRouteDeps['closeWindow'];
   private readonly elements: SelectRouteDeps['elements'];
@@ -234,6 +238,7 @@ export class SelectRoute {
     this.startReplayFromSlot = deps.startReplayFromSlot;
     this.router = deps.router;
     this.controls = deps.controls;
+    this.sceneSettings = deps.sceneSettings;
     this.showExitMenu = deps.showExitMenu;
     this.closeWindow = deps.closeWindow;
     this.elements = deps.elements;
@@ -372,7 +377,12 @@ export class SelectRoute {
       courseMaker: this.courseMaker.maker,
       scoreboardSorts: this.scoreboardSorts,
       playerName: () => this.scoreboard?.playerName,
+      volumes: this.sceneSettings.volumes,
+      replayAutoSave: this.sceneSettings.replayAutoSave,
+      savesScore: () => this.sceneSettings.savesScore(),
       on: {
+        // A beatoraja skin's KEY CONFIG button: the Options dialog where the lane keys are set.
+        keyConfig: () => this.optionsDialog.openKeyConfig(),
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
           const merged = mergeFavoriteEdits(displayedFavorites, favorites, readStoredFavorites());
@@ -492,14 +502,7 @@ export class SelectRoute {
           if (url !== undefined) window.open(url, '_blank', 'noopener');
         },
         // LR2's F3 + the arrows: the player's own difficulty or level for the chart, kept for the next visit.
-        levelEdit: (chart, part, step) => {
-          const edit = stepChartLevel(chart, part, step);
-          const edits = { ...readChartLevelEdits(globalThis.localStorage), [chartLevelKey(chart)]: edit };
-          writeChartLevelEdits(globalThis.localStorage, edits);
-          applyChartLevelEdits([chart], edits);
-          this.library.collection = { ...this.library.collection, charts: [...this.library.collection.charts] };
-          this.selectView?.setLibrary(this.library.collection);
-        },
+        levelEdit: (chart, part, step) => this.editChartLevel(chart, part, step),
         // beatoraja's Ctrl+F3 / Ctrl+Shift+F3: the chart's MD5 or SHA-256 on the clipboard.
         copyChartHash: (chart, hash) => {
           void this.copyChartHash(chart, hash);
@@ -540,16 +543,22 @@ export class SelectRoute {
     await this.router.dropSelect();
   }
 
-  /**
-   * A chart or a course started on the select screen. While a course is being made, a chart joins it instead of playing
-   * (as LR2 does); a course starts its run, or says why it cannot. Returns whether a play starts, so the screen plays
-   * the decide jingle only then.
-   */
   /** Ends beatoraja's F10 run of AUTO plays: a play given up goes back to the select screen. */
   public endAutoPlaylist(): void {
     this.autoPlaylist = [];
   }
 
+  /** One step of LR2's F3 on a chart's difficulty or level: kept for the next visit and shown at once. */
+  private editChartLevel(chart: LibraryChart, part: 'difficulty' | 'level', step: 1 | -1): void {
+    const edit = stepChartLevel(chart, part, step);
+    const edits = { ...readChartLevelEdits(globalThis.localStorage), [chartLevelKey(chart)]: edit };
+    writeChartLevelEdits(globalThis.localStorage, edits);
+    applyChartLevelEdits([chart], edits);
+    this.library.collection = { ...this.library.collection, charts: [...this.library.collection.charts] };
+    this.selectView?.setLibrary(this.library.collection);
+  }
+
+  /** Puts a chart's MD5 or SHA-256 on the clipboard, or says why it cannot. */
   private async copyChartHash(chart: LibraryChart, hash: 'md5' | 'sha256'): Promise<void> {
     const value = (await this.records.resolveChartHashes(chart))?.[hash];
     if (value === undefined) {
@@ -564,6 +573,11 @@ export class SelectRoute {
     }
   }
 
+  /**
+   * A chart or a course started on the select screen. While a course is being made, a chart joins it instead of playing
+   * (as LR2 does); a course starts its run, or says why it cannot. Returns whether a play starts, so the screen plays
+   * the decide jingle only then.
+   */
   private startFromSelect(entry: SelectStartEntry, autoPlay: boolean): boolean {
     if (entry.kind === 'chart' && entry.chart.unavailableReason === 'unreachable') {
       // Out of reach the last time: it is tried again, and fails with its reason if the server still does not answer.

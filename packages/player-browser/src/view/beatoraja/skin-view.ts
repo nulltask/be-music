@@ -90,6 +90,7 @@ import {
 import { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
 import { BeatorajaNumberRenderer, type FloatValueEntry, type ValueEntry } from './skin-view/numbers.ts';
 import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
+import type { BeatorajaSliderWrite } from './skin-view/slider-drag.ts';
 import { BeatorajaTextRenderer, type TextEntry } from './skin-view/text.ts';
 import {
   BeatorajaTimingGraphRenderer,
@@ -399,6 +400,7 @@ export class BeatorajaPlaySkinView {
   /** The context the last {@link update} drew with. */
   private renderContext: BeatorajaRenderContext | undefined;
   private readonly onButtonAction: BeatorajaPlaySkinViewOptions['onButtonAction'];
+  private readonly onSetRate: BeatorajaPlaySkinViewOptions['onSetRate'];
   private readonly chartImageProvider: ((syntheticId: number) => Texture | undefined) | undefined;
   private readonly customEvents: ReadonlyArray<BeatorajaCustomEvent>;
   private readonly customEventState: BeatorajaCustomEventState[] = [];
@@ -431,6 +433,7 @@ export class BeatorajaPlaySkinView {
     this.width = typeof rawW === 'number' && Number.isFinite(rawW) && rawW > 0 ? rawW : 1280;
     this.height = typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0 ? rawH : 720;
     this.onButtonAction = options.onButtonAction;
+    this.onSetRate = options.onSetRate;
     this.chartImageProvider = options.chartImageProvider;
     this.lua = new BeatorajaSkinLuaContext(options, (id, args) => this.runCustomEvent(id, args));
     this.images = new BeatorajaImageRenderer(
@@ -444,8 +447,11 @@ export class BeatorajaPlaySkinView {
     this.texts = new BeatorajaTextRenderer(this.container, options, (property, luaContext) =>
       this.lua.resolveStringProperty(property, luaContext),
     );
-    this.graphs = new BeatorajaGraphRenderer(this.container, options, (property, luaContext) =>
-      this.lua.resolveFloatProperty(property, luaContext),
+    this.graphs = new BeatorajaGraphRenderer(
+      this.container,
+      options,
+      (property, luaContext) => this.lua.resolveFloatProperty(property, luaContext),
+      this.writeSlider,
     );
     this.chartGraphs = new BeatorajaChartGraphRenderer(this.container, options);
     this.timingGraphs = new BeatorajaTimingGraphRenderer(this.container, options);
@@ -860,6 +866,12 @@ export class BeatorajaPlaySkinView {
     if (typeof act !== 'number') act.evaluate(this.renderContext?.lua, [step]);
     else if (act >= CUSTOM_EVENT_MIN) this.runCustomEvent(act, [step]);
     else this.onButtonAction?.(act, modifiers);
+  };
+
+  /** A drag on a slider: a Lua function takes the value here, and a rate is the host's to set. */
+  private readonly writeSlider: BeatorajaSliderWrite = (writer, value) => {
+    if (typeof writer === 'number') this.onSetRate?.(writer, value);
+    else writer.evaluate(this.renderContext?.lua, [value]);
   };
 
   /**

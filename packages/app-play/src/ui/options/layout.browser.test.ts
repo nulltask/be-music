@@ -56,6 +56,20 @@ test('keyboard navigation and the LR2 shortcut respect a page omitted by the lay
   expect(setting.element.getClientRects().length).toBeGreaterThan(0);
 });
 
+test('the key config opens on the first lane group’s page', () => {
+  const mounted = mount([
+    { title: 'Play', items: [] },
+    { title: 'Keys', items: [{ folder: 'keys', title: 'Key config', items: [{ group: 'keyConfigPages' }] }] },
+  ]);
+  const keyConfigTabs = mounted
+    .place('keyConfigPages')
+    .addTab({ pages: [{ title: 'Screens' }, { title: '5 / 7 / 10 / 14 KEY' }, { title: '9 KEY' }] });
+  OptionsDialog.prototype.openKeyConfig.call({ ...mounted, keyConfigTabs } as unknown as OptionsDialog);
+  expect(mounted.dialog.open).toBe(true);
+  expect(mounted.tabs.pages.map(({ element }) => element.hidden)).toEqual([true, false]);
+  expect(keyConfigTabs.pages.map(({ element }) => element.hidden)).toEqual([true, false, true]);
+});
+
 test('no panel is selected when all pages are omitted, and selection returns when a page is restored', () => {
   const { gui, tabs } = mount([
     { title: 'One', hidden: true, items: [] },

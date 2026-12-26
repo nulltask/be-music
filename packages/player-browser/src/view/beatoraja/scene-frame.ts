@@ -17,14 +17,13 @@ import {
 } from '@be-music/skin-beatoraja';
 import {
   resolveBeatorajaPlayerText,
-  resolveBeatorajaSkinText,
+  resolveBeatorajaScreenText,
   resolveBeatorajaChartText as resolveBeatorajaChartTextOf,
-  resolveBeatorajaHostText,
   type BeatorajaChartTextInput,
   type BeatorajaHostTextInput,
 } from '@be-music/skin-beatoraja/scene';
 import { resolveNonstopSongInfoState } from '@be-music/player-engine/course';
-import type { CourseView, LibraryChart } from '@be-music/player-scene-model';
+import type { CourseView, LibraryChart, PlayOptions } from '@be-music/player-scene-model';
 import { Container, Graphics, type Texture } from 'pixi.js';
 import { extractChartSubartist } from '../../chart/beatoraja/meta.ts';
 import type { HostChartFacts } from '../../collection/chart-facts.ts';
@@ -60,7 +59,9 @@ interface BeatorajaStageView {
 
 const SONG_TEXTS = new WeakMap<LibraryChart, { chart: LibraryChart['chart']; text: BeatorajaChartTextInput }>();
 
-/** What a beatoraja skin's song texts read of a library chart (read once for each parsed chart its entry takes). */
+/**
+ * What a beatoraja skin's song texts read of a library chart, read once for each parsed chart its entry takes.
+ */
 export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): BeatorajaChartTextInput | undefined {
   if (chartEntry === undefined) return undefined;
   const kept = SONG_TEXTS.get(chartEntry);
@@ -80,15 +81,16 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
 
 /**
  * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's, the skin's own and
- * the host's.
- * Before a course stage the title and the full title are the course's, as beatoraja's `MusicDecide` shows them.
+ * the options', and the host's. Before a course stage the title and the full title are the course's, as beatoraja's
+ * `MusicDecide` shows them.
  */
 export function resolveBeatorajaChartText(
   refOp: number,
   options: {
     chart?: LibraryChart;
-    skin: BeatorajaSkin;
+    skin: Pick<BeatorajaSkin, 'name' | 'author'>;
     playerName?: string;
+    playOptions?: PlayOptions;
     course?: Pick<CourseView, 'title'>;
     hostFacts?: HostChartFacts;
     host?: BeatorajaHostTextInput;
@@ -103,8 +105,7 @@ export function resolveBeatorajaChartText(
       ...beatorajaChartTextOf(options.chart),
       ...beatorajaHostChartText(options.hostFacts),
     }) ??
-    resolveBeatorajaSkinText(refOp, options.skin) ??
-    resolveBeatorajaHostText(refOp, options.host)
+    resolveBeatorajaScreenText(refOp, { skin: options.skin, options: options.playOptions, host: options.host })
   );
 }
 

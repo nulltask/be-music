@@ -1,6 +1,10 @@
 import type { PlayOptions } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveBeatorajaOptionButton, resolveBeatorajaPlayOptionIndex } from './option-buttons.ts';
+import {
+  beatorajaNoteVisibilityLabel,
+  resolveBeatorajaOptionButton,
+  resolveBeatorajaPlayOptionIndex,
+} from './option-buttons.ts';
 
 describe('beatoraja option buttons', () => {
   test('optiondp (54) steps OFF, FLIP, BATTLE and BATTLE AS, Shift stepping back', () => {
@@ -201,6 +205,79 @@ describe('beatoraja option buttons', () => {
     expect(resolveBeatorajaPlayOptionIndex(304, { longNoteModifier: 'REMOVE' })).toBe(1);
     expect(resolveBeatorajaPlayOptionIndex(307, { mineModifier: 'REMOVE' })).toBe(1);
     for (let act = 301; act <= 307; act += 1) expect(resolveBeatorajaOptionButton(act, {}, false)).toBeUndefined();
+  });
+
+  test('keymode_convert (355) steps OFF, 7 to 9, DOUBLE MIRROR and BATTLE, one at a time', () => {
+    let options: Partial<PlayOptions> = { battleMode: 'OFF', sevenToNinePattern: 0 };
+    const seen: unknown[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      options = { ...options, ...resolveBeatorajaOptionButton(355, options, false) };
+      seen.push([resolveBeatorajaPlayOptionIndex(355, options), options.battleMode, options.sevenToNinePattern]);
+    }
+    expect(seen).toEqual([
+      [1, 'OFF', 1],
+      [2, 'beatoraja:BATTLE', 0],
+      [3, 'TWO-PLAYER', 0],
+      [0, 'OFF', 0],
+    ]);
+    expect(resolveBeatorajaOptionButton(355, { battleMode: 'OFF' }, true)).toEqual({ battleMode: 'TWO-PLAYER' });
+    // LR2's own battle modes are no conversion of beatoraja's.
+    expect(resolveBeatorajaPlayOptionIndex(355, { battleMode: 'SP-TO-DP' })).toBe(0);
+  });
+
+  test('battle (56) switches two-player play, over any other conversion', () => {
+    expect(resolveBeatorajaOptionButton(56, { battleMode: 'OFF', sevenToNinePattern: 3 }, false)).toEqual({
+      battleMode: 'TWO-PLAYER',
+      sevenToNinePattern: 0,
+    });
+    expect(resolveBeatorajaOptionButton(56, { battleMode: 'TWO-PLAYER' }, false)).toEqual({ battleMode: 'OFF' });
+    expect(resolveBeatorajaPlayOptionIndex(56, { battleMode: 'TWO-PLAYER' })).toBe(1);
+    expect(resolveBeatorajaPlayOptionIndex(56, { battleMode: 'beatoraja:BATTLE' })).toBe(0);
+    // `doubleoption` leaves two-player play alone: only DOUBLE MIRROR takes its place, and that of 7 to 9.
+    expect(resolveBeatorajaOptionButton(54, { battleMode: 'TWO-PLAYER' }, false)).toEqual({ dpFlip: true });
+    expect(resolveBeatorajaOptionButton(54, { battleMode: 'OFF', dpFlip: true, sevenToNinePattern: 2 }, false)).toEqual(
+      { battleMode: 'beatoraja:BATTLE', dpFlip: false, sevenToNinePattern: 0 },
+    );
+  });
+
+  test('356 switches the scratch of the DOUBLE MIRROR to AUTO, and nothing while it is off', () => {
+    expect(resolveBeatorajaOptionButton(356, { battleMode: 'beatoraja:BATTLE' }, false)).toEqual({
+      battleMode: 'BATTLE-AS',
+    });
+    expect(resolveBeatorajaOptionButton(356, { battleMode: 'BATTLE-AS' }, false)).toEqual({
+      battleMode: 'beatoraja:BATTLE',
+    });
+    expect(resolveBeatorajaOptionButton(356, { battleMode: 'OFF' }, false)).toEqual({});
+    expect(resolveBeatorajaPlayOptionIndex(356, { battleMode: 'BATTLE-AS' })).toBe(1);
+  });
+
+  test('seventonine_pattern (360) steps off and the six patterns, turning the other conversions off', () => {
+    expect(resolveBeatorajaOptionButton(360, { battleMode: 'OFF', sevenToNinePattern: 1 }, false)).toEqual({
+      sevenToNinePattern: 2,
+    });
+    expect(resolveBeatorajaOptionButton(360, { battleMode: 'BATTLE-AS' }, true)).toEqual({
+      battleMode: 'OFF',
+      sevenToNinePattern: 6,
+    });
+    expect(resolveBeatorajaOptionButton(360, { sevenToNinePattern: 6 }, false)).toEqual({ sevenToNinePattern: 0 });
+    expect(resolveBeatorajaPlayOptionIndex(360, { sevenToNinePattern: 4 })).toBe(4);
+  });
+
+  test("note_visibility (50 / 51) steps a side's HIDDEN / SUDDEN mode, off while the lane cover is", () => {
+    const options: Partial<PlayOptions> = { laneCover: true, hiddenSudden1P: 'HIDDEN', hiddenSudden2P: 'HID+SUD' };
+    expect([50, 51].map((ref) => resolveBeatorajaPlayOptionIndex(ref, options))).toEqual([1, 3]);
+    expect(resolveBeatorajaOptionButton(50, options, false)).toEqual({ hiddenSudden1P: 'SUDDEN' });
+    expect(resolveBeatorajaOptionButton(51, options, false)).toEqual({ hiddenSudden2P: 'OFF' });
+    const off: Partial<PlayOptions> = { ...options, laneCover: false };
+    expect([50, 51].map((ref) => resolveBeatorajaPlayOptionIndex(ref, off))).toEqual([0, 0]);
+    // Switching one side on leaves the other as it showed: off.
+    expect(resolveBeatorajaOptionButton(51, off, false)).toEqual({
+      laneCover: true,
+      hiddenSudden1P: 'OFF',
+      hiddenSudden2P: 'HIDDEN',
+    });
+    expect(beatorajaNoteVisibilityLabel(options, '2P')).toBe('HIDDEN+SUDDEN');
+    expect(beatorajaNoteVisibilityLabel(off, '2P')).toBe('OFF');
   });
 
   test('the lane option labels (42 / 43) show the option slot', () => {

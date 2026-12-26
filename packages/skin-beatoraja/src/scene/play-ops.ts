@@ -1,8 +1,8 @@
 import type { LaneCoverState } from '@be-music/player-scene-model';
 import { BEATORAJA_OP, type BeatorajaSide } from '../runtime-ids.ts';
 import { beatorajaGaugeModeFromString } from '../elements/gauge.ts';
+import { resolveBeatorajaScreenOps, type BeatorajaScreenOpInput } from './screen-ops.ts';
 import { beatorajaKeysongOp, resolveBeatorajaChartOps, type BeatorajaChartTraits } from './chart-ops.ts';
-import { beatorajaOnlineOps } from './ranking.ts';
 
 /**
  * Gauge frame conditions from beatoraja's runtime class: groove (42) for classes 0–2, hard (43) for 3–8,
@@ -18,15 +18,13 @@ export function resolveBeatorajaGaugeTypeOps(type: string | undefined): number[]
 }
 
 /** How a play starts on a play skin. */
-export interface BeatorajaPlayStartInput {
+export interface BeatorajaPlayStartInput extends BeatorajaScreenOpInput {
   readonly playVariant: string;
   readonly autoPlay: boolean;
   /** The play is a replay's. */
   readonly replay?: boolean;
   /** The play shows the chart's BGA; neither BGA op is lit when absent. */
   readonly bga?: boolean;
-  /** Whether an internet ranking is read; neither op is lit when absent. */
-  readonly online?: boolean;
   /** The chart's traits; without them (no chart) only the key-mode op of the chart's own is lit. */
   readonly traits?: BeatorajaChartTraits;
   /** `#DIFFICULTY`. */
@@ -36,16 +34,17 @@ export interface BeatorajaPlayStartInput {
 }
 
 /**
- * The ops a play skin starts a play with, before the engine's first frame: the autoplay op (`AUTOPLAY_ON` or
- * `AUTOPLAY_OFF`), the replay's (`REPLAY_PLAYING`, or `REPLAY_OFF` when the player plays; AUTO PLAY lights neither),
- * the BGA's (`BGA_ON` or `BGA_OFF`), the ranking's (`ONLINE` or `OFFLINE`), `NOW_LOADING` and the chart's ({@link resolveBeatorajaChartOps}). `NOW_LOADING`
- * gives way to `LOADED` when playback starts ({@link BEATORAJA_PLAY_STARTED_OPS}).
+ * The ops a play skin starts a play with, before the engine's first frame: every screen's
+ * ({@link resolveBeatorajaScreenOps}), the autoplay op (`AUTOPLAY_ON` or `AUTOPLAY_OFF`), the replay's
+ * (`REPLAY_PLAYING`, or `REPLAY_OFF` when the player plays; AUTO PLAY lights neither), the BGA's (`BGA_ON` or
+ * `BGA_OFF`), `NOW_LOADING` and the chart's ({@link resolveBeatorajaChartOps}). `NOW_LOADING` gives way to `LOADED`
+ * when playback starts ({@link BEATORAJA_PLAY_STARTED_OPS}).
  */
 export function resolveBeatorajaPlayStartOps(input: BeatorajaPlayStartInput): number[] {
   const ops: number[] = [
+    ...resolveBeatorajaScreenOps(input),
     input.autoPlay ? BEATORAJA_OP.AUTOPLAY_ON : BEATORAJA_OP.AUTOPLAY_OFF,
     BEATORAJA_OP.NOW_LOADING,
-    ...beatorajaOnlineOps(input.online),
   ];
   if (input.replay === true) ops.push(BEATORAJA_OP.REPLAY_PLAYING);
   else if (!input.autoPlay) ops.push(BEATORAJA_OP.REPLAY_OFF);
@@ -124,4 +123,15 @@ export function beatorajaFastSlowOp(plate: BeatorajaSide, deltaMs: number): numb
   if (plate === 1) return isEarly ? BEATORAJA_OP.P1_JUDGE_EARLY : BEATORAJA_OP.P1_JUDGE_LATE;
   if (plate === 2) return isEarly ? BEATORAJA_OP.P2_JUDGE_EARLY : BEATORAJA_OP.P2_JUDGE_LATE;
   return isEarly ? BEATORAJA_OP.P3_JUDGE_EARLY : BEATORAJA_OP.P3_JUDGE_LATE;
+}
+
+/**
+ * The POOR BGA ops (`OPTION_1P_POORBGA_OFF` 247 / `_ON` 248, and 267 / 268 for the 2P side of two players' BATTLE), one
+ * of each pair, by whether each player's POOR BGA shows. None before the play is ready.
+ */
+export function resolveBeatorajaPoorBGAOps(showing: { readonly p1: boolean; readonly p2?: boolean }): number[] {
+  return [
+    showing.p1 ? BEATORAJA_OP.P1_POOR_BGA_ON : BEATORAJA_OP.P1_POOR_BGA_OFF,
+    ...(showing.p2 !== undefined ? [showing.p2 ? BEATORAJA_OP.P2_POOR_BGA_ON : BEATORAJA_OP.P2_POOR_BGA_OFF] : []),
+  ];
 }

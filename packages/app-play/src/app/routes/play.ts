@@ -64,6 +64,7 @@ import {
 } from '../../services/ghost.ts';
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import { libraryChartReplaySlotTarget } from '../../services/replay-slots.ts';
 import {
   resolveRankingTargetEXScore,
@@ -107,6 +108,8 @@ interface PlayLatches {
 }
 
 export interface PlayRouteDeps {
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: Pick<SceneSettings, 'volumes' | 'savesScore'>;
   /** The scene router: the select scene it keeps, the play it holds, and the navigation a play shows in. */
   readonly router: Pick<
     SceneRouter<PlayerScene, PlayScene, SelectScene>,
@@ -269,6 +272,7 @@ export class PlayRoute {
   private readonly fetchRankingPage: PlayRouteDeps['fetchRankingPage'];
   private readonly fetchRivalOrder: PlayRouteDeps['fetchRivalOrder'];
   private readonly optionsDialog: PlayRouteDeps['optionsDialog'];
+  private readonly sceneSettings: PlayRouteDeps['sceneSettings'];
   private readonly compressorMode: PlayRouteDeps['compressorMode'];
   private readonly deviceProfile: PlayRouteDeps['deviceProfile'];
   private readonly chartFacts: PlayRouteDeps['chartFacts'];
@@ -310,6 +314,7 @@ export class PlayRoute {
     this.fetchRankingPage = deps.fetchRankingPage;
     this.fetchRivalOrder = deps.fetchRivalOrder;
     this.optionsDialog = deps.optionsDialog;
+    this.sceneSettings = deps.sceneSettings;
     this.compressorMode = deps.compressorMode;
     this.deviceProfile = deps.deviceProfile;
     this.chartFacts = deps.chartFacts;
@@ -578,6 +583,11 @@ export class PlayRoute {
       audio: this.audio,
       sounds: this.familyKits.selectSoundSet(kit.family),
       host: this.sceneHost,
+      volumes: this.sceneSettings.volumes,
+      savesScore: this.sceneSettings.savesScore({
+        practice: playOptions.practice,
+        ...(replay !== undefined ? { replay } : {}),
+      }),
       playOptions,
       // A PRACTICE play paces against the best record cut down to the bars it loops.
       scoreTargets: {

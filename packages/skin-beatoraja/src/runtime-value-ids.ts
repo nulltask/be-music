@@ -32,10 +32,14 @@ export const BEATORAJA_NUM = {
   // ─── Hispeed / lanecover (10, 12-14, 310-315, 1312-1327) ──────────────────────────────────────
   /** prop.lua `hispeed_lr2 = 10` — hispeed × 100, LR2-compatible slot. */
   HISPEED_LR2: LR2_NUM.HISPEED_1P as typeof LR2_NUM.HISPEED_1P,
+  /** SkinProperty `NUMBER_HISPEED_LR2_2P = 11`: as 10, for the 2P side. */
+  HISPEED_LR2_2P: LR2_NUM.HISPEED_2P as typeof LR2_NUM.HISPEED_2P,
   /** prop.lua `judgetiming = 12` — manual judge offset (skin config). */
   JUDGETIMING: LR2_NUM.JUDGE_TIMING as typeof LR2_NUM.JUDGE_TIMING,
   /** prop.lua `lanecover1 = 14` — 1P lanecover percentage (skin config). */
   LANECOVER1: LR2_NUM.LANE_COVER_1P as typeof LR2_NUM.LANE_COVER_1P,
+  /** SkinProperty `NUMBER_LANECOVER2 = 15`: as 14, for the 2P side. */
+  LANECOVER2: LR2_NUM.LANE_COVER_2P as typeof LR2_NUM.LANE_COVER_2P,
   /** prop.lua `hispeed = 310` — current hispeed × 100 (e.g. 1.5× → 150). */
   HISPEED: 310,
   /** prop.lua `hispeed_afterdot = 311` — fractional digits of hispeed (e.g. 1.5× → 50). */
@@ -48,6 +52,10 @@ export const BEATORAJA_NUM = {
   LIFT1: 314,
   /** prop.lua `hidden1 = 315` — 1P lanecover hidden percentage. */
   HIDDEN1: 315,
+  /** `lanecover2 = 316`: the lane cover as a share of the whole lane, above the LIFT. */
+  LANECOVER_OF_LANE: 316,
+  /** `duration_2p = 317`: as 312, for the 2P side. */
+  DURATION_2P: 317,
 
   // ─── Wallclock / system (17-29) ───────────────────────────────────────────────────────────────
   /** prop.lua `totalplaytime_hour = 17` — accumulated play time, hour part. */
@@ -145,6 +153,21 @@ export const BEATORAJA_NUM = {
   /** prop.lua `poor2 = 84`. */
   BEST_POOR: LR2_NUM.BEST_POOR as typeof LR2_NUM.BEST_POOR,
 
+  // ─── Folder levels and effects (45-56, 60-65) ───────────────────────────────────────────────────
+  /**
+   * SkinProperty `NUMBER_FOLDER_BEGINNER = 45` … `NUMBER_FOLDER_INSANE = 49`: the play level, by the chart's
+   * difficulty.
+   */
+  FOLDER_BEGINNER: 45,
+  FOLDER_INSANE: 49,
+  /**
+   * SkinProperty `NUMBER_EQUALIZER0 = 50` … `6 = 56` and `NUMBER_EFFECT0_PARAM0 = 60` … `NUMBER_EFFECT2_PARAM1 = 65`.
+   */
+  EQUALIZER0: 50,
+  EQUALIZER6: 56,
+  EFFECT0_PARAM0: 60,
+  EFFECT2_PARAM1: 65,
+
   // ─── Rates and volumes (57-59, 85-89) ──────────────────────────────────────────────────────────
   /** IntegerPropertyFactory `volume_system` / `volume_key` / `volume_background`: a volume in whole percent. */
   VOLUME_SYSTEM: 57,
@@ -234,6 +257,12 @@ export const BEATORAJA_NUM = {
   /** SkinProperty `VALUE_JUDGE_2P_DURATION = 526` / `VALUE_JUDGE_3P_DURATION = 527`: as {@link JUDGE_1P_OFFSET_MS}. */
   JUDGE_2P_OFFSET_MS: 526,
   JUDGE_3P_OFFSET_MS: 527,
+  /**
+   * SkinProperty `VALUE_JUDGE_1P_KEYS_DURATION = 528` … `VALUE_JUDGE_3P_SCRATCH_DURATION = 533`: the same readout for a
+   * plate's keys (528-530, by plate) and its scratch (531-533) alone, hidden until one of them was judged.
+   */
+  JUDGE_1P_KEYS_OFFSET_MS: 528,
+  JUDGE_3P_SCRATCH_OFFSET_MS: 533,
 
   // ─── Chart metadata (90-92, 96) ───────────────────────────────────────────────────────────────
   /** prop.lua `maxbpm = 90`. */
@@ -347,6 +376,8 @@ export const BEATORAJA_NUM = {
    * surface it through `value[]` ref 368. Sourced from `chart.metadata.total`.
    */
   BMS_TOTAL: 368,
+  /** `judgerank = 400`: the chart's judge rank, in beatoraja's percent. */
+  JUDGERANK: 400,
   /** SkinProperty `NUMBER_FOLDER_TOTALSONGS = 300`: the charts in the focused folder bar (select screen). */
   FOLDER_TOTALSONGS: 300,
   /** SkinProperty `NUMBER_TOTALNOTE_NORMAL = 350`: the focused chart's key taps. */
@@ -466,6 +497,34 @@ export const BEATORAJA_TEXT = {
   SKIN_NAME: LR2_TEXT.SKIN_NAME as typeof LR2_TEXT.SKIN_NAME,
   /** prop.lua `skin_author = 51`. The mounted skin's `header.author`. */
   SKIN_AUTHOR: LR2_TEXT.SKIN_AUTHOR as typeof LR2_TEXT.SKIN_AUTHOR,
+  /** `StringPropertyFactory` `mode` (60), `sort` (61) and `difficulty` (62): the filters and sort of the song list. */
+  MODE: 60,
+  SORT: 61,
+  DIFFICULTY: 62,
+  /** SkinProperty `STRING_NOTE_VISIBILITY_1P = 84` / `_2P = 85`: each side's HIDDEN / SUDDEN mode. */
+  NOTE_VISIBILITY_1P: 84,
+  NOTE_VISIBILITY_2P: 85,
+  /** `chartreplication = 86`: how a rival's chart options are copied, which Be-Music does not offer. */
+  CHART_REPLICATION: 86,
+  /** `targetnamep10` … `targetnamep1` (200-209): the targets before the one set, nearest last. */
+  TARGET_NAME_PREVIOUS: 200,
+  /** `targetnamen1` … `targetnamen10` (210-219): the targets after the one set. */
+  TARGET_NAME_NEXT: 210,
+  /** `version = 1010`: the player's name and version. */
+  VERSION: 1010,
+  /** `primary_scoring_rule` (1011), `display_` (1012) and `configured_primary_scoring_rule` (1013): a judge ruleset. */
+  PRIMARY_SCORING_RULE: 1011,
+  DISPLAY_SCORING_RULE: 1012,
+  CONFIGURED_PRIMARY_SCORING_RULE: 1013,
+  /** `scoring_rule` (1014) and `primary_scoring_details` (1015): what a result was scored under. */
+  SCORING_RULE: 1014,
+  PRIMARY_SCORING_DETAILS: 1015,
+  /** `irname` (1020) and `irUserName` (1021): the internet ranking and the player's name on it. */
+  IR_NAME: 1020,
+  IR_USER_NAME: 1021,
+  /** SkinProperty `STRING_SONG_HASH_MD5 = 1030` / `_SHA256 = 1031`: the chart file's hashes. */
+  SONG_HASH_MD5: 1030,
+  SONG_HASH_SHA256: 1031,
   /** prop.lua `directory = 1000`. The current song's parent directory label. */
   DIRECTORY: 1000,
   /** prop.lua `tablename = 1001`. Difficulty-table name (e.g. `"★1"`) for table / dan-grade play. */
@@ -474,12 +533,4 @@ export const BEATORAJA_TEXT = {
   TABLE_LEVEL: 1002,
   /** prop.lua `tablefull = 1003`. `TABLE_NAME` + `" "` + `TABLE_LEVEL` joined. */
   TABLE_FULL: 1003,
-  /** StringPropertyFactory `version = 1010`: the player's name and version. */
-  VERSION: 1010,
-  /** StringPropertyFactory `irname = 1020` / `irUserName = 1021`: the internet ranking and the player's name on it. */
-  IR_NAME: 1020,
-  IR_USER_NAME: 1021,
-  /** StringPropertyFactory `songhashmd5 = 1030` / `songhashsha256 = 1031`: the hashes of the chart's file. */
-  SONG_HASH_MD5: 1030,
-  SONG_HASH_SHA256: 1031,
 } as const;

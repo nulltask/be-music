@@ -43,6 +43,7 @@ import type { PixiSceneHost } from './scene-host.ts';
 import { PlaySceneSession } from '../session/play/play-scene-session.ts';
 import { PlaySession } from '../session/play/play-session.ts';
 import type { PlayReplayViewScale, PlaySessionTheme } from '../session/play/play-session-theme.ts';
+import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaPlayView } from '../view/beatoraja/play-view.ts';
@@ -191,6 +192,15 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, which a skin may show beside the chart. */
   readonly playerName?: string;
+  /**
+   * The player's volume settings, which a classic skin shows and its volume sliders change: `read` is asked every
+   * frame, `set` when the player moves one. Without them a skin's volume sliders do nothing.
+   */
+  readonly volumes?: SceneVolumeSettings;
+  /**
+   * Whether the play may better the record's score, which a beatoraja skin shows (ops 60-62): not with an assist on.
+   */
+  readonly savesScore?: boolean;
   /**
    * The host the scene will show on. With it the scene builds its layers as it loads, so the BGA uploads to the GPU
    * behind a decide screen instead of on its first cue.
@@ -901,6 +911,8 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
     ...(options.rankingTarget !== undefined ? { rankingTarget: options.rankingTarget } : {}),
     ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
+    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
     audio: options.audio,
     ...(options.sounds !== undefined ? { sounds: options.sounds } : {}),
     ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['playStop'])),

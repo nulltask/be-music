@@ -1,12 +1,3 @@
-import { AROUND_ROWS, chartsAround } from './charts-around.ts';
-import {
-  firstReplaySlot,
-  replacesThemeSystemSound,
-  resolveChartSystemSoundPaths,
-  snapClassicHiSpeed,
-  stepClassicHiSpeed,
-  stepReplaySlot,
-} from '@be-music/player-scene-model';
 /**
  * The select session owns browsing, options, search, the README dialog, playback and sound.
  * Each skin family supplies its select policy (select-policy.ts).
@@ -33,13 +24,11 @@ import {
   buildLibrarySearchSections,
   captureBrowse,
   chartFolderLabel,
-  clampHiSpeed,
   clampFloatingHiSpeed,
-  cyclePlayOptionValue,
   DEFAULT_PLAY_OPTIONS,
+  firstReplaySlot,
   focusedChart,
   focusedEntry,
-  HISPEED_STEP,
   isListPlayOption,
   isScoreboardSort,
   KEYS_FILTER_CYCLE,
@@ -47,12 +36,16 @@ import {
   libraryFolderKey,
   nextChoice,
   reduceBrowse,
+  replacesThemeSystemSound,
+  resolveChartSystemSoundPaths,
   resolvePlayOptions,
   resolvePlayOptionValue,
   sameBrowseListOptions,
   SCOREBOARD_SORT_LIMIT,
+  snapClassicHiSpeed,
   SORT_CYCLE,
   startSystemSound,
+  stepReplaySlot,
   type BrowseCommand,
   type BrowseFavorites,
   type BrowseEvent,
@@ -85,7 +78,15 @@ import type {
   SelectViewEvent,
 } from '../../view/types.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
+import { AROUND_ROWS, chartsAround } from './charts-around.ts';
 import { resolveSelectKeyAction, toggleACBattle } from './select-keys.ts';
+import { steppedPlayOption } from './select-play-options.ts';
+import {
+  readSelectSettings,
+  runSettingIntent,
+  type SelectSettingEvents,
+  type SelectSettings,
+} from './select-settings.ts';
 import { nextDifficultyIndex } from './select-difficulty.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS } from '../controls/control-buttons.ts';
@@ -110,7 +111,7 @@ export const PANEL_HOLD_MS = 300;
 
 export { AROUND_ROWS, chartsAround } from './charts-around.ts';
 
-export interface SelectSessionEvents {
+export interface SelectSessionEvents extends SelectSettingEvents {
   /**
    * The player started a chart or a course (in AUTO with `autoPlay`). A course with a stage missing is handed over too,
    * so the host can say why it does not start. Return `false` when the entry starts no play (the course being made
@@ -160,8 +161,6 @@ export interface SelectSessionEvents {
   readtext?(chart: LibraryChart): void;
   /** The course maker: name the course being made, or delete the player's own course under the cursor. */
   courseMaker?(action: 'name' | 'delete', course: LibraryCourse | undefined): void;
-  /** The player asked for the skin's options. */
-  skinConfig?(): void;
   /** The player left the screen (a back-out at the root, under a policy that leaves). */
   exit?(): void;
   /**
@@ -195,7 +194,7 @@ export type SelectAudio = Pick<
   'playBGM' | 'stopBGM' | 'playCue' | 'playJingle' | 'stopOwned' | 'resume' | 'preview' | 'analyzer'
 >;
 
-export interface SelectSessionOptions {
+export interface SelectSessionOptions extends Omit<SelectSettings, 'on'> {
   /** The library to browse, with its charts' files (the preview's samples, the text files). */
   readonly library: BrowserChartCollection;
   /** Where to open it: a saved browse position. Without one, a library of one chart folder opens it. */
@@ -823,8 +822,17 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'course-maker':
         this.runCourseMaker(intent.action);
         return;
+      case 'scroll-to': {
+        const { length } = browseEntries(this.browseLibrary, this.browse);
+        const index = Math.floor(length * intent.ratio);
+        if (index >= 0 && index < length) this.applyBrowse({ type: 'jump', index }, atMs, false);
+        return;
+      }
       case 'skin-config':
-        this.options.on.skinConfig?.();
+      case 'key-config':
+      case 'replay-auto-save':
+      case 'set-volume':
+        if (runSettingIntent(intent, this.options)) this.playCue('optionChange');
         return;
       case 'exit':
         this.options.on.exit?.();
@@ -919,6 +927,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         ? { courseMaker: this.courseMakerState(this.options.courseMaker) }
         : {}),
       ...(replaySlots !== undefined ? { replaySlots } : {}),
+      ...readSelectSettings(this.options),
       // Analysed only when a view reads it (an audio-reactive skin with its effects on).
       get audio() {
         return analyzer.sample(nowMs);
@@ -933,7 +942,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.revision += 1;
   }
 
-  private applyBrowse(command: BrowseCommand, atMs: number): BrowseEvent {
+  private applyBrowse(command: BrowseCommand, atMs: number, cursorCue = true): BrowseEvent {
     const { state, event } = reduceBrowse(this.browseLibrary, this.browse, command);
     if (event.kind === 'at-root') {
       if (this.options.on.exitMenu !== undefined) {
@@ -964,7 +973,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.readTextLookup += 1;
       // On LR2 the cursor cue plays with every slide of the list, a folder opened or closed included; beatoraja plays
       // the folder's cue alone.
-      if (event.kind === 'cursor' || this.policy.folderCursorCue) this.playCue('cursor');
+      if (event.kind === 'cursor' ? cursorCue : this.policy.folderCursorCue) this.playCue('cursor');
     }
     const slot = browseSystemSound(command, event);
     if (slot !== undefined && slot !== 'cursor') this.playCue(slot);
@@ -1279,18 +1288,6 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
 
   /** Steps a play option through its choices, or the hi-speed by its step. */
   private stepPlayOption(key: keyof PlayOptions, step: number): void {
-    // beatoraja's panel 3 steps the visible time and the judge timing by 1 ms.
-    if (key === 'noteDurationMs' || key === 'judgeTimingMs') {
-      this.setPlayOption(key, resolvePlayOptionValue(key, this.playOptions[key] + step));
-      return;
-    }
-    if (key === 'hiSpeed') {
-      const value = this.playOptions.classicHiSpeed
-        ? stepClassicHiSpeed(this.playOptions.hiSpeed, step)
-        : clampHiSpeed(this.playOptions.hiSpeed + (step < 0 ? -1 : 1) * HISPEED_STEP);
-      this.setPlayOption('hiSpeed', value);
-      return;
-    }
     if (key === 'sort') {
       this.setPlayOption('sort', nextChoice(this.sortChoices(), this.playOptions.sort, step));
       return;
@@ -1300,7 +1297,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.setPlayOption('keysFilter', filter);
       return;
     }
-    this.setPlayOption(key, cyclePlayOptionValue(key, this.playOptions[key], step));
+    this.setPlayOption(key, steppedPlayOption(this.playOptions, key, step));
   }
 
   /** The player's change of a play option: reported to the host, with the option-change cue. */

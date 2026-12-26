@@ -196,6 +196,10 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
       countPlay: vi.fn<PlayRouteDeps['records']['countPlay']>(),
     },
     scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>() },
+    sceneSettings: {
+      volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
+      savesScore: vi.fn<PlayRouteDeps['sceneSettings']['savesScore']>(() => true),
+    },
     familyKits: {
       selectSoundSet: vi.fn(() => ({})),
       resolvePlayKit: vi.fn<PlayRouteDeps['familyKits']['resolvePlayKit']>(async (): Promise<ResolvedPlayKit> => ({
@@ -311,6 +315,14 @@ describe('PlayRoute: what a play puts in force, and when', () => {
     vi.mocked(h.deps.records.lookupChartBestRecord).mockReturnValue({ lamp: 'NORMAL', exScore: 42 });
     const play = await playing(h, chartEntry('a'));
     expect(play.options.scoreTargets).toEqual({ bestEXScore: 42 });
+  });
+
+  test('hands the play the player’s volumes, and whether it may better the record', async () => {
+    const h = await harness();
+    vi.mocked(h.deps.sceneSettings.savesScore).mockReturnValue(false);
+    const play = await playing(h, chartEntry('a'));
+    expect(play.options).toMatchObject({ volumes: h.deps.sceneSettings.volumes, savesScore: false });
+    expect(h.deps.sceneSettings.savesScore).toHaveBeenLastCalledWith({ practice: false });
   });
 
   test('a play loading behind a decide screen, or one backed out of, puts nothing in force', async () => {

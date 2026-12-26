@@ -7,18 +7,17 @@
  * LR2's state answers those; beatoraja answers the shared ops it lights by a rule of its own.
  */
 
-import { BEATORAJA_BUTTON } from '@be-music/skin-beatoraja';
 import {
   beatorajaClearLampOp,
-  beatorajaReplayButtonSlot,
-  resolveBeatorajaOptionButton,
+  beatorajaPlannedPlayStyle,
+  resolveBeatorajaAssignedLane,
   resolveBeatorajaDecideNumber,
   resolveBeatorajaDecideOps,
-  resolveBeatorajaHostText,
   resolveBeatorajaResultNumber,
   resolveBeatorajaResultReplayOps,
   resolveBeatorajaResultText,
   type BeatorajaDecideInput,
+  type BeatorajaLaneMove,
   type BeatorajaSelectRecord,
 } from '@be-music/skin-beatoraja/scene';
 import { resolveChart } from '@be-music/chart-model';
@@ -28,7 +27,6 @@ import {
   resolveListedChart,
   type LibraryChart,
   type LibraryEntry,
-  type PlayOptions,
 } from '@be-music/player-scene-model';
 import type { LR2Skin } from '@be-music/skin-lr2';
 import { LR2_OP } from '@be-music/skin-lr2/ids';
@@ -43,6 +41,7 @@ import {
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
 import { resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
+import { resolvePreparedLaneMoves, type PreparedLaneNotes } from '../beatoraja/play/lane-moves.ts';
 import { resolveBeatorajaPlayScroll, type BeatorajaPreparedScroll } from '../beatoraja/play/scroll-placement.ts';
 import { BeatorajaPlayBridge } from '../beatoraja/play-bridge.ts';
 import {
@@ -51,12 +50,16 @@ import {
   type BeatorajaPlayBridgeSource,
 } from '../beatoraja/play-bridge-frame.ts';
 import { resolveBeatorajaOptionRef } from '../beatoraja/option-refs.ts';
+import { resolveResultAssignedLane } from '../beatoraja/result-lanes.ts';
 import { readBeatorajaResult, type BeatorajaResultReading } from '../beatoraja/result-view.ts';
 import { beatorajaHostInputs } from '../beatoraja/host-inputs.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from '../beatoraja/screen-clock.ts';
+import { resolveBeatorajaChartText } from '../beatoraja/scene-frame.ts';
+import { resolveBeatorajaSelectButton, type BeatorajaListOptions } from '../beatoraja/select/buttons.ts';
 import { selectChartFacts } from '../beatoraja/select/chart-facts.ts';
 import { FolderStatusCache } from '../beatoraja/select/folder-status.ts';
 import { BeatorajaSelectSkinState } from '../beatoraja/select/skin-state.ts';
+import { beatorajaVolumesOf } from '../beatoraja/volumes.ts';
 import type { PlayfieldRuntime } from '../shared/playfield/context.ts';
 import type { LR2DialectChartSources } from './dialect-charts.ts';
 import type { DecideFrame, PlayFrame, ResultFrame, SelectFrame, SelectIntent, SelectRecords } from '../types.ts';
@@ -77,6 +80,8 @@ const LR2_OPS: ReadonlySet<number> = new Set<number>(Object.values(LR2_OP));
  * LR2's state says of them does not hold on a skin of its dialect.
  */
 const BEATORAJA_RULED_OPS: ReadonlyArray<readonly [first: number, last: number]> = [
+  // Whether the play may better the record's score (60 / 61), and its clear with it (62). LR2's 62 is a gauge's.
+  [LR2_OP.SCORE_SAVE_OFF, LR2_OP.CLEAR_SAVE_OFF],
   // The rank of the score so far. 220-227 light every rank the score reaches, F included, which LR2 leaves out.
   [LR2_OP.RANK_1P_AAA, LR2_OP.RANK_1P_F],
   [LR2_OP.RANK_SECURED_AAA, LR2_OP.RANK_SECURED_F],
@@ -104,27 +109,21 @@ function isBeatorajaRuledOp(op: number): boolean {
   return BEATORAJA_RULED_OPS.some(([first, last]) => op >= first && op <= last);
 }
 
+/** The last of the panel buttons (1-9), which LR2's actions answer. */
+const LAST_PANEL_BUTTON = 9;
+
 /**
- * What a click on a beatoraja option, replay or skin button of a dialect skin asks for, or `undefined` for a button
- * LR2's actions answer. An option steps through beatoraja's choices, the ones its cells show.
+ * What a click on a button of a dialect skin asks for as beatoraja's (`resolveBeatorajaSelectButton`), or `undefined`
+ * for a button LR2's actions answer. An option steps through beatoraja's choices, the ones its cells show.
  */
 export function beatorajaButtonIntents(
   type: number,
   direction: 1 | -1,
-  frame: Pick<SelectFrame, 'entries' | 'cursor' | 'playOptions'>,
-): SelectIntent[] | undefined {
-  const slot = beatorajaReplayButtonSlot(type);
-  if (slot !== undefined) return [{ type: 'replay', slot }];
-  if (type === BEATORAJA_BUTTON.SKINSELECT) return [{ type: 'skin-config' }];
-  const focused = frame.entries[frame.cursor];
-  const pms = focused?.kind === 'chart' && resolveLibraryChartPlayVariant(focused.chart) === '9';
-  const changed = resolveBeatorajaOptionButton(type, frame.playOptions, direction < 0, { pms });
-  if (changed === undefined) return undefined;
-  return (Object.keys(changed) as (keyof PlayOptions)[]).map((key) => ({
-    type: 'set-play-option',
-    key,
-    value: changed[key],
-  }));
+  frame: Pick<SelectFrame, 'entries' | 'cursor' | 'playOptions'> & {
+    readonly browse: { readonly list: BeatorajaListOptions };
+  },
+): readonly SelectIntent[] | undefined {
+  return type <= LAST_PANEL_BUTTON ? undefined : resolveBeatorajaSelectButton(type, direction, frame);
 }
 
 /** `state` as a skin of beatoraja's dialect reads it: see the module comment. */
@@ -161,11 +160,14 @@ export function readDecideIds(frame: DecideFrame, frameRate: FrameRate): Beatora
       return resolveShownChartMainBPM(playChart, chart.chartPath);
     },
     progress: frame.progress ?? 1,
+    volumes: beatorajaVolumesOf(frame.volumes),
+    savesScore: frame.savesScore,
+    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(chart), playOptions.battleMode),
   };
   return {
     ops: resolveBeatorajaDecideOps(input),
     number: (id) => resolveBeatorajaDecideNumber(id, input),
-    text: (id) => resolveBeatorajaHostText(id, host),
+    text: (id) => resolveBeatorajaChartText(id, { chart, skin: {}, playOptions, hostFacts: frame.chartFacts, host }),
     button: (type) => resolveBeatorajaOptionRef(type, { chart: playChart, playOptions }),
   };
 }
@@ -204,7 +206,10 @@ export class ResultIds {
         ? kept
         : readBeatorajaResult(result, playChart, { name: this.skin.name }, frame);
     this.reading = reading;
-    const input = Object.assign(reading.input, readScreenClock(this.frameRate), { ranking: frame.ranking });
+    const input = Object.assign(reading.input, readScreenClock(this.frameRate), {
+      ranking: frame.ranking,
+      volumes: beatorajaVolumesOf(frame.volumes),
+    });
     return {
       ops: [...reading.ops, ...resolveBeatorajaResultReplayOps(frame.replaySlots ?? [])],
       number: (id) => resolveBeatorajaResultNumber(id, input),
@@ -215,7 +220,7 @@ export class ResultIds {
           ...(result.playOptions !== undefined ? { playOptions: result.playOptions } : {}),
           lamp: result.lamp,
           previousLamp: input.previousBest?.lamp ?? 'NO_PLAY',
-        }),
+        }) ?? resolveResultAssignedLane(type, result),
     };
   }
 }
@@ -269,6 +274,9 @@ export class SelectIds {
       folderStatusOf: (folder) =>
         this.folderStatus.read(folder, browse.list.keysFilter, frame.revision, (chart) => records.chart(chart)),
       ...(frame.replaySlots !== undefined ? { replaySlots: frame.replaySlots } : {}),
+      replayAutoSave: frame.replayAutoSave,
+      volumes: frame.volumes,
+      savesScore: frame.savesScore,
       ...(frame.panel !== undefined ? { panel: frame.panel } : {}),
       ...(frame.playerName !== undefined ? { playerName: frame.playerName } : {}),
       hostFacts: records.hostFacts?.(this.focused),
@@ -309,15 +317,20 @@ export class SelectIds {
 /** beatoraja's ids during a play, through the bridge the beatoraja play screen reads. */
 export class PlayIds {
   private readonly bridge: BeatorajaPlayBridge;
+  private readonly lanes: Pick<PlayfieldRuntime, 'chartPlayVariant'> & { readonly preparedChart?: PreparedLaneNotes };
+  private laneMoves: readonly BeatorajaLaneMove[] | undefined;
   /** What the skin's graphs show: the chart, where the play is in it, and the judgments so far. */
   public readonly charts: LR2DialectChartSources;
 
   /** `judgePlates` is how many judgments the skin shows at once. */
   public constructor(
     skin: Pick<LR2Skin, 'name'>,
-    play: BeatorajaPlayBridgeSource & BeatorajaPreparedScroll & Pick<PlayfieldRuntime, 'chartPlayVariant'>,
+    play: BeatorajaPlayBridgeSource &
+      BeatorajaPreparedScroll &
+      Pick<PlayfieldRuntime, 'chartPlayVariant'> & { readonly preparedChart?: PreparedLaneNotes | undefined },
     options: { readonly autoPlay: boolean; readonly judgePlates: number },
   ) {
+    this.lanes = play;
     const chart = play.resolvedChart ?? play.chart?.chart;
     const scroll = chart !== undefined ? resolveBeatorajaPlayScroll(chart, play) : undefined;
     let distribution: BeatorajaChartNoteDistribution | undefined;
@@ -362,8 +375,21 @@ export class PlayIds {
         resolveBeatorajaOptionRef(type, {
           ...(play.resolvedChart !== undefined ? { chart: play.resolvedChart } : {}),
           playOptions: frame.playOptions,
+        }) ??
+        resolveBeatorajaAssignedLane(type, {
+          playVariant: this.lanes.chartPlayVariant,
+          playOptions: frame.playOptions,
+          moves: () => this.resolveLaneMoves(frame.playOptions?.dpFlip === true),
         }),
     };
+  }
+
+  /** What the lane options did to the notes, once they are prepared. */
+  private resolveLaneMoves(flipped: boolean): readonly BeatorajaLaneMove[] {
+    const { preparedChart, chartPlayVariant } = this.lanes;
+    if (preparedChart?.notes === undefined) return [];
+    this.laneMoves ??= resolvePreparedLaneMoves(preparedChart, chartPlayVariant, flipped);
+    return this.laneMoves;
   }
 
   /** Joins a play that runs already, as {@link BeatorajaPlayBridge.joinRunning} does. */

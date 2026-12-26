@@ -184,6 +184,7 @@ async function harness(
   const deps = {
     router,
     controls: () => ({}),
+    sceneSettings: { volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() } },
     library: { collection: { sources: [], charts: [chartEntry('a')], errors: [] } as BrowserChartCollection },
     records: {
       recordActivePlay: vi.fn<ResultRouteDeps['records']['recordActivePlay']>(),
@@ -279,6 +280,12 @@ describe('ResultRoute.showResult: a single play', () => {
     const signedIn = await harness({ playerName: 'NAME' });
     await signedIn.route.showResult(resultOf(chartEntry('a')));
     expect(shown(signedIn).options.playerName).toBe('NAME');
+  });
+
+  test('the screen takes the player’s volumes', async () => {
+    const h = await harness();
+    await h.route.showResult(resultOf(chartEntry('a')));
+    expect(shown(h).options.volumes).toBe(h.deps.sceneSettings.volumes);
   });
 
   test('on an LR2 theme the result shows on its result skin, and a fail names the fail jingle', async () => {

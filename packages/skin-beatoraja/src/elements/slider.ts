@@ -19,8 +19,8 @@
 //
 // With `isRefNum`, `type` is a number's id instead, rated between `min` and `max`.
 //
-// The renderer treats sliders as read-only displays — drag interaction is the host's job. The
-// declaration pattern is identical to `graph[]` plus the `range` field.
+// The declaration pattern is identical to `graph[]` plus the `range` field and what a drag sets: the rate `type` names,
+// unless the skin turns `changeable` off, or with a `value` of its own its `event` (`JsonSkinObjectLoader`).
 //
 // Direction codes (0=up, 1=right, 2=down, 3=left) are sourced from `SkinSlider.java` line 26.
 
@@ -59,6 +59,11 @@ export interface BeatorajaSliderElement extends BeatorajaSourceAnimation {
   numberBounds?: BeatorajaRateBounds;
   /** Optional `value` FloatProperty. Beatoraja evaluates this instead of `type` when authored. */
   valueProperty?: BeatorajaFloatPropertyRef;
+  /**
+   * What a drag along the slider sets, from 0 to 1 (`SkinSlider.writer`): a rate by its id, or a Lua function called
+   * with the value. Absent on a slider that only shows its value. Few rates can be set, which is the host's to know.
+   */
+  writer?: BeatorajaFloatPropertyRef;
   /** `if` codes that gate visibility. */
   ifCodes: ReadonlyArray<number>;
 }
@@ -79,6 +84,10 @@ function normalizeOne(entry: NormalizedElement): BeatorajaSliderElement | undefi
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
   const valueProperty = floatPropertyField(f.value);
   const numberBounds = rateBoundsField(f);
+  const type = numberField(f, 'type', 0);
+  // A number has no writer, and a `value` has the one the skin gives beside it.
+  const own = numberBounds === undefined && f.changeable !== false ? type : undefined;
+  const writer = valueProperty !== undefined ? floatPropertyField(f.event) : own;
   return {
     id,
     src: sourceIdField(f, 'src', 0),
@@ -89,9 +98,10 @@ function normalizeOne(entry: NormalizedElement): BeatorajaSliderElement | undefi
     ...sourceAnimationFields(f),
     angle: angleField(f.angle),
     range: numberField(f, 'range', 0),
-    type: numberField(f, 'type', 0),
+    type,
     ...(numberBounds !== undefined ? { numberBounds } : {}),
     ...(valueProperty !== undefined ? { valueProperty } : {}),
+    ...(writer !== undefined ? { writer } : {}),
     ifCodes: entry.ifCodes,
   };
 }

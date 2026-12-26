@@ -83,6 +83,7 @@ import type { PlayerGUIState, PlayerScene, PlayAppElements, SkinFamilyOverride }
 import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from '../services/settings.ts';
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
 import { SilentModeSetting } from '../services/silent-mode.ts';
+import { createSceneSettings, type SceneSettings } from '../services/scene-settings.ts';
 import { copyPlayOptionsToGUI, playOptionsFromGUI, PlayOptionsService } from '../services/play-options.ts';
 import { REPLAY_RECORDER, ReplayAutoSave } from '../services/replays.ts';
 import { ReplaySlotStore } from '../services/replay-slots.ts';
@@ -334,6 +335,8 @@ export class PlayApp {
    * ({@link setPlayOptions}); every select screen starts from them, and a decide screen and a play take them.
    */
   private readonly playOptions: PlayOptionsService;
+  /** The player's settings a skin's own controls show and change. */
+  private readonly sceneSettings: SceneSettings;
   /** The best records and the chart-file hashes they are keyed by, and the record keys of the play in flight. */
   private readonly records = new RecordsService({
     collection: () => this.library.collection,
@@ -418,6 +421,12 @@ export class PlayApp {
     // Every sound plays through the master volume; start from the remembered level and mute state.
     setMasterVolume(this.guiState.muted ? 0 : this.guiState.masterVolume / 100);
     this.playOptions = new PlayOptionsService(playOptionsFromGUI(this.guiState));
+    this.sceneSettings = createSceneSettings({
+      settings: this.guiState,
+      gameplayView: () => this.gameplayView,
+      refreshOption: (option) => this.optionsDialog.refreshSceneSetting(option),
+      scheduleSettingsSave: () => this.optionsDialog.scheduleSettingsSave(),
+    });
     this.silentMode = new SilentModeSetting({
       settings: this.guiState,
       touchFirst: deviceProfile.touchFirst,
@@ -610,6 +619,7 @@ export class PlayApp {
   private selectRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof SelectRoute>[0] {
     return {
       controls: () => controlSettingsOf(this.guiState),
+      sceneSettings: this.sceneSettings,
       showExitMenu,
       closeWindow: () => requestPlayerWindowClose(window, () => this.status.set(playerText().shell.windowCloseBlocked)),
       router: this.router,
@@ -722,6 +732,7 @@ export class PlayApp {
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
       scoreboard: this.scoreboard,
       controls: () => controlSettingsOf(this.guiState),
+      sceneSettings: this.sceneSettings,
       router: this.router,
       selectRoute: this.selectRoute,
       elements,
@@ -753,6 +764,7 @@ export class PlayApp {
     return {
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
       controls: () => controlSettingsOf(this.guiState),
+      sceneSettings: this.sceneSettings,
       router: this.router,
       library: this.library,
       records: this.records,
@@ -794,6 +806,7 @@ export class PlayApp {
     return {
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
       router: this.router,
+      sceneSettings: this.sceneSettings,
       selectRoute: this.selectRoute,
       elements,
       library: this.library,

@@ -414,6 +414,13 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolveScoreTarget('RANK_NEXT', { totalNotes: 1234, bestEXScore: 2000 });
     },
   });
+  define('player-scene-model.scoreTargetLabel', {
+    run: () => {
+      sceneModelAPI.scoreTargetLabel('RATE_AAA');
+      sceneModelAPI.scoreTargetLabel('SCORE_RATE', 87.5);
+      sceneModelAPI.scoreTargetLabel('IR_NEXT_3');
+    },
+  });
   define('player-scene-model.clampScoreTargetRate', {
     run: () => {
       sceneModelAPI.clampScoreTargetRate(85.54);

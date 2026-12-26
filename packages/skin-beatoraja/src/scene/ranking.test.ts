@@ -89,7 +89,7 @@ describe("the ranking's ops", () => {
   });
 
   it('says whether a ranking is read at all', () => {
-    expect([true, false, undefined].map(beatorajaOnlineOps)).toEqual([[51], [50], []]);
+    expect([true, false].map(beatorajaOnlineOps)).toEqual([[51], [50]]);
   });
 });
 

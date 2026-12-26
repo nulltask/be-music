@@ -7,6 +7,7 @@ import {
   resolveRivalIndexTargetEXScore,
   resolveRivalTargetEXScore,
   resolveScoreTarget,
+  scoreTargetLabel,
   SCORE_TARGET_IDS,
 } from './score-target.ts';
 
@@ -200,4 +201,14 @@ test('resolveRivalIndexTargetEXScore reads the n-th rival in the player’s orde
   // The score-ordered resolvers leave INDEX to it.
   expect(resolveRivalTargetEXScore({ kind: 'INDEX', value: 1 }, [2400], 2000)).toBeUndefined();
   expect(resolveRankingTargetIndex({ kind: 'INDEX', value: 1 }, 10, 3)).toBeUndefined();
+});
+
+test('scoreTargetLabel names a target without a chart, as resolveScoreTarget labels it', () => {
+  expect(scoreTargetLabel('RATE_AA-')).toBe('RANK AA-');
+  expect(scoreTargetLabel('MAX')).toBe('MAX');
+  expect(scoreTargetLabel('RANK_NEXT')).toBe('NEXT RANK');
+  expect(scoreTargetLabel('SCORE_RATE')).toBe('SCORE RATE 90%');
+  expect(scoreTargetLabel('SCORE_RATE', 87.25)).toBe('SCORE RATE 87.3%');
+  expect(scoreTargetLabel('IR_RANKRATE_5')).toBe('IR RANK TOP 5%');
+  expect(scoreTargetLabel('RIVAL_RANK_1')).toBe('RIVAL TOP');
 });

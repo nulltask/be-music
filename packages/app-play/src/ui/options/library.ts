@@ -119,7 +119,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   );
   // Slots select a replay from history when its result meets the rule or the player assigns it by hand.
   for (const slot of [1, 2, 3, 4] as const) {
-    selectBinding(
+    this.sceneSettingControllers[`replaySlotAutoSave${slot}`] = selectBinding(
       this.place(`replaySlotAutoSave${slot}`),
       this.guiState,
       `replaySlotAutoSave${slot}`,

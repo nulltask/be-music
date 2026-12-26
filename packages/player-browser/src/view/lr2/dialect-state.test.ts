@@ -227,7 +227,90 @@ describe('the internet ranking on a CSV skin of beatoraja’s dialect', () => {
 });
 
 describe('beatorajaButtonIntents', () => {
-  const frame = { entries: [{ kind: 'chart', chart }], cursor: 0, playOptions: options } as unknown as SelectFrame;
+  const frame = {
+    entries: [{ kind: 'chart', chart }],
+    cursor: 0,
+    playOptions: options,
+    browse: { list: { keysFilter: 'ALL', sort: 'TITLE' } },
+  } as unknown as SelectFrame;
+
+  test('an option steps through beatoraja’s choices either way', () => {
+    // 42 is RANDOM: NORMAL, MIRROR, RANDOM, … in beatoraja's order.
+    expect(beatorajaButtonIntents(42, 1, frame)).toEqual([
+      { type: 'set-play-option', key: 'random1P', value: 'MIRROR' },
+    ]);
+    // 308 is LN MODE: LN, CN, HCN.
+    expect(beatorajaButtonIntents(308, -1, frame)).toEqual([
+      { type: 'set-play-option', key: 'longNoteMode', value: 'CN' },
+    ]);
+  });
+
+  test('a replay button asks for its slot, and a panel button is LR2’s', () => {
+    expect(beatorajaButtonIntents(316, 1, frame)).toEqual([{ type: 'replay', slot: 1 }]);
+    expect(beatorajaButtonIntents(1, 1, frame)).toBeUndefined();
+  });
+});
+
+describe('beatoraja’s ids the player answers on every screen', () => {
+  const volumes = { master: 0.8, key: 0.5, bgm: 0.25 };
+
+  test('decide reads the volumes, the options’ names and whether the play may better the record', () => {
+    const frame = { clock, chart, playChart: json, playOptions: options, volumes, savesScore: false };
+    const ids = readDecideIds(frame as unknown as DecideFrame, new FrameRate());
+    expect([57, 58, 59].map((id) => ids.number(id))).toEqual([80, 50, 25]);
+    expect(ids.text(61)).toBeTruthy();
+    const { ops } = withBeatorajaIds(
+      {
+        ops: new Set<number>([61, 62]),
+        number: () => undefined,
+        text: () => undefined,
+        slider: () => undefined,
+        button: () => undefined,
+      },
+      ids,
+    );
+    expect([60, 61, 62].map((op) => ops.has(op))).toEqual([true, false, false]);
+  });
+
+  test('select reads the volumes, the rival and the rules of the replay slots', () => {
+    const frame = {
+      clock,
+      entries: [{ kind: 'chart', chart }],
+      cursor: 0,
+      revision: 0,
+      playOptions: options,
+      browse: { path: [], searchText: '', list: { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'ALL' } },
+      records: {
+        chart: () => undefined,
+        course: () => undefined,
+        hostFacts: () => ({ ranking: { state: 'loaded', rival: { name: 'RIVAL', exScore: 1, lamp: 'EASY' } } }),
+      },
+      replayAutoSave: ['never', 'score-update', 'never', 'never'],
+      volumes,
+    } as unknown as SelectFrame;
+    const ids = new SelectIds({ name: 'skin' }).read(frame);
+    expect([57, 58, 59].map((id) => ids.number(id))).toEqual([80, 50, 25]);
+    expect([ids.text(1), ids.button(371)]).toEqual(['RIVAL', 4]);
+    expect(ids.button(321)).toBe(0);
+    expect(ids.button(322)).toBeGreaterThan(0);
+  });
+});
+
+describe('beatorajaButtonIntents', () => {
+  const frame = {
+    entries: [{ kind: 'chart', chart }],
+    cursor: 0,
+    playOptions: options,
+    browse: { list: { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'ALL' } },
+  } as unknown as SelectFrame;
+
+  test('the key settings and the rules of the replay slots have buttons of their own', () => {
+    expect(beatorajaButtonIntents(13, 1, frame)).toEqual([{ type: 'key-config' }]);
+    expect(beatorajaButtonIntents(323, -1, frame)).toEqual([{ type: 'replay-auto-save', slot: 2, step: -1 }]);
+    expect(beatorajaButtonIntents(11, 1, frame)).toEqual([
+      { type: 'browse', command: { type: 'list', options: { keysFilter: 'KEYS_7' } } },
+    ]);
+  });
 
   test('an option steps through beatoraja’s choices either way', () => {
     // 42 is RANDOM: NORMAL, MIRROR, RANDOM, … in beatoraja's order.

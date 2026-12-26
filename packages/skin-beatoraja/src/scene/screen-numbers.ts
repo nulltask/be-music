@@ -44,9 +44,20 @@ export function beatorajaVolumeNumber(id: number, volumes: BeatorajaVolumes | un
 }
 
 /**
- * The numbers no screen owns: the clock (21-26), the time running (27-29), the frame rate (20), the volumes (57-59) and
- * the player's totals ({@link beatorajaPlayerTotalsNumber}).
- * `undefined` for another id, or for one the input leaves out.
+ * The equalizer's gains (50-56) and the effects' parameters (60-65), which are 0: Be-Music has neither, so they read as
+ * beatoraja's do while both are off.
+ */
+function isEffectNumber(id: number): boolean {
+  return (
+    (id >= BEATORAJA_NUM.EQUALIZER0 && id <= BEATORAJA_NUM.EQUALIZER6) ||
+    (id >= BEATORAJA_NUM.EFFECT0_PARAM0 && id <= BEATORAJA_NUM.EFFECT2_PARAM1)
+  );
+}
+
+/**
+ * The numbers no screen owns: the clock (21-26), the time running (27-29), the frame rate (20), the volumes (57-59),
+ * the equalizer and effects (50-56, 60-65) and the player's totals ({@link beatorajaPlayerTotalsNumber}). `undefined`
+ * for another id, or for one the input leaves out.
  */
 export function beatorajaScreenNumber(id: number, input: BeatorajaScreenNumberInput): number | undefined {
   const { wallClock, operatingMs } = input;
@@ -72,7 +83,9 @@ export function beatorajaScreenNumber(id: number, input: BeatorajaScreenNumberIn
     case BEATORAJA_NUM.CURRENT_FPS:
       return input.fps;
     default:
-      return beatorajaVolumeNumber(id, input.volumes) ?? beatorajaPlayerTotalsNumber(id, input.playerTotals);
+      return isEffectNumber(id)
+        ? 0
+        : (beatorajaVolumeNumber(id, input.volumes) ?? beatorajaPlayerTotalsNumber(id, input.playerTotals));
   }
 }
 
@@ -81,8 +94,8 @@ export type BeatorajaPlayConfigOptions = Partial<Pick<PlayOptions, 'hiSpeed' | '
 
 /**
  * The play-config numbers off the play screen, as the player set them: the hi-speed (310 its integer part, 311 two
- * decimals, 10 times 100), the note display time and its green number (312 / 313) and the judge timing (12).
- * `undefined` for another id.
+ * decimals, 10 times 100), the note display time and its green number (312 / 313) and the judge timing (12). The 2P
+ * side's hi-speed and time (11, 317) are the same ones, as Be-Music keeps one for both. `undefined` for another id.
  */
 export function beatorajaPlayConfigNumber(id: number, options: BeatorajaPlayConfigOptions): number | undefined {
   const { hiSpeed, noteDurationMs, judgeTimingMs } = options;
@@ -92,8 +105,10 @@ export function beatorajaPlayConfigNumber(id: number, options: BeatorajaPlayConf
     case BEATORAJA_NUM.HISPEED_AFTERDOT:
       return hiSpeed !== undefined ? hiSpeedHundredths(hiSpeed) % 100 : undefined;
     case BEATORAJA_NUM.HISPEED_LR2:
+    case BEATORAJA_NUM.HISPEED_LR2_2P:
       return hiSpeed !== undefined ? hiSpeedHundredths(hiSpeed) : undefined;
     case BEATORAJA_NUM.DURATION:
+    case BEATORAJA_NUM.DURATION_2P:
       return noteDurationMs !== undefined ? Math.trunc(noteDurationMs) : undefined;
     case BEATORAJA_NUM.DURATION_GREEN:
       return noteDurationMs !== undefined ? Math.trunc((Math.trunc(noteDurationMs) * 3) / 5) : undefined;
