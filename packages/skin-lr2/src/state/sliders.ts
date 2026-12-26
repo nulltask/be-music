@@ -3,6 +3,7 @@
 
 import type { PlayOptions } from '@be-music/player-scene-model';
 import { LR2_SLIDER } from '../ids/index.ts';
+import { lr2VolumeSliderChannel, type LR2Volumes } from './host-settings.ts';
 
 /** Whose rules a skin's sliders follow: LR2's, or beatoraja's on a skin of its dialect (`LR2Skin.dialect`). */
 type SliderDialect = 'lr2' | 'beatoraja';
@@ -83,15 +84,17 @@ function hasBeatorajaWriter(type: number): boolean {
 export type LR2SliderChange =
   /** The bar under the cursor, and where the list stands: LR2's list follows the pointer between two bars. */
   | { readonly kind: 'list'; readonly index: number; readonly position: number }
-  | { readonly kind: 'option'; readonly key: 'hiSpeed' | 'shutter' | 'lift1P' | 'lift2P'; readonly value: number };
+  | { readonly kind: 'option'; readonly key: 'hiSpeed' | 'shutter' | 'lift1P' | 'lift2P'; readonly value: number }
+  /** One of the player's volumes, 0..1. */
+  | { readonly kind: 'volume'; readonly channel: keyof LR2Volumes; readonly value: number };
 
 /** The play options the option sliders set, and the switches that let them. */
 export type LR2SliderOptions = Partial<Pick<PlayOptions, 'laneCover' | 'liftOn1P' | 'liftOn2P' | 'battleMode'>>;
 
 /**
  * What a slider of `type` sets at `value` (0..1) of its range on a list of `count` bars. A lane cover or LIFT moves
- * only while it is on. `undefined` for a slider that sets nothing: of an option that is off, of a readout, and of what
- * Be-Music does not have (the equalizer, the effects, the pitch) or keeps outside the play options (the volumes).
+ * only while it is on, and LR2 sets a volume in hundredths. `undefined` for a slider that sets nothing: of an option
+ * that is off, of a readout, and of what Be-Music does not have (the equalizer, the effects, the pitch).
  */
 export function resolveLR2SliderChange(
   type: number,
@@ -103,6 +106,10 @@ export function resolveLR2SliderChange(
   if (type === LR2_SLIDER.SELECT_POSITION) {
     if (count < 1) return undefined;
     return dialect === 'beatoraja' ? beatorajaListPlace(value, count) : lr2ListPlace(value, count);
+  }
+  const channel = lr2VolumeSliderChannel(type);
+  if (channel !== undefined) {
+    return { kind: 'volume', channel, value: dialect === 'beatoraja' ? value : Math.trunc(value * 100) / 100 };
   }
   // beatoraja sets no play option from a slider.
   if (dialect === 'beatoraja') return undefined;

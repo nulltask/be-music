@@ -1,4 +1,4 @@
-import type { CourseView, LibraryChart, PlayOptions, PlaySide } from '@be-music/player-scene-model';
+import type { CourseView, LibraryChart, PlayOptions, PlaySide, ReplayAutoSaveRule } from '@be-music/player-scene-model';
 import { LR2_NUM, LR2_OP, LR2_TEXT } from '../ids/index.ts';
 import {
   resolveLR2ChartFactBargraph,
@@ -9,9 +9,17 @@ import {
 import { LR2_NO_CHART_OPS, resolveLR2ChartOps, resolveLR2ChartText, resolveLR2KeyModeOps } from './chart.ts';
 import { resolveLR2CourseNumber, resolveLR2CourseOps, resolveLR2CourseText } from './course.ts';
 import {
+  lr2ReplaySaveText,
+  resolveLR2HostButton,
+  resolveLR2VolumeNumber,
+  resolveLR2VolumeSlider,
+  type LR2Volumes,
+} from './host-settings.ts';
+import {
   lr2TargetName,
   resolveLR2OptionButton,
   resolveLR2OptionNumber,
+  resolveLR2OptionSlider,
   resolveLR2OptionText,
   resolveLR2PlayOptionOps,
   type LR2OpContext,
@@ -30,6 +38,10 @@ export interface LR2SongSceneInput extends LR2ChartFacts {
   readonly course?: CourseView;
   /** The skin's selected custom options: their ops (900-999). */
   readonly customOps?: Iterable<number>;
+  /** The player's volumes (numbers 57-59, sliders 17-19, button 31), when the host tells. */
+  readonly volumes?: LR2Volumes;
+  /** The rule the replay of a play is saved by (text 81, button 83), when the host keeps replays. */
+  readonly replaySave?: ReplayAutoSaveRule;
   /** The player's name (text 2); `PLAYER` when absent. */
   readonly playerName?: string;
   /** The TOTAL the gauge runs on (OpenLR2's number 301); the chart's `#TOTAL` when absent. */
@@ -83,8 +95,8 @@ export function resolveLR2SongSceneOps(
 
 /**
  * The numbers the decide, play and result screens share: the course's stage levels (250-259), the chart's and the
- * records' (`resolveLR2ChartFactNumber`), the options' (`resolveLR2OptionNumber`), and OpenLR2's `#TOTAL` (301) and
- * lane arrangements (295 / 418). `undefined` for any other number.
+ * records' (`resolveLR2ChartFactNumber`), the options' (`resolveLR2OptionNumber`), the volumes (57-59), and OpenLR2's
+ * `#TOTAL` (301) and lane arrangements (295 / 418). `undefined` for any other number.
  */
 export function resolveLR2SongSceneNumber(
   num: number,
@@ -102,7 +114,8 @@ export function resolveLR2SongSceneNumber(
       return (
         (input.course !== undefined ? resolveLR2CourseNumber(num, input.course) : undefined) ??
         resolveLR2ChartFactNumber(num, chart, input) ??
-        resolveLR2OptionNumber(num, input.options ?? {})
+        resolveLR2OptionNumber(num, input.options ?? {}) ??
+        resolveLR2VolumeNumber(num, input.volumes)
       );
   }
 }
@@ -130,6 +143,7 @@ export function resolveLR2SongSceneText(
   const options = input.options ?? {};
   if (st === LR2_TEXT.RIVAL) return lr2TargetText(target?.name, options, input.rival);
   if (st === LR2_TEXT.PLAYER) return input.playerName ?? 'PLAYER';
+  if (st === LR2_TEXT.OPTION_REPLAY_SAVE && input.replaySave !== undefined) return lr2ReplaySaveText(input.replaySave);
   return (
     (input.course !== undefined ? resolveLR2CourseText(st, input.course) : undefined) ??
     resolveLR2OptionText(st, options, keyModeOp) ??
@@ -137,9 +151,14 @@ export function resolveLR2SongSceneText(
   );
 }
 
-/** The cell a button draws on the decide, play and result screens: the option it shows (`resolveLR2OptionButton`). */
+/** The cell a button draws on every screen: the option (`resolveLR2OptionButton`) or the host's setting it shows. */
 export function resolveLR2SongSceneButton(type: number, input: LR2SongSceneInput): number | undefined {
-  return resolveLR2OptionButton(type, input.options ?? {});
+  return resolveLR2HostButton(type, input) ?? resolveLR2OptionButton(type, input.options ?? {});
+}
+
+/** Where a slider every screen has stands, 0..1: an option's (`resolveLR2OptionSlider`) or a volume's. */
+export function resolveLR2SongSceneSlider(type: number, input: LR2SongSceneInput): number | undefined {
+  return resolveLR2VolumeSlider(type, input.volumes) ?? resolveLR2OptionSlider(type, input.options ?? {});
 }
 
 /** The bar graphs those screens share: the levels and the best record (`resolveLR2ChartFactBargraph`). */
