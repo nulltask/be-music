@@ -14,7 +14,7 @@ import { LR2_OP, LR2_TEXT } from '../ids/index.ts';
 export interface LR2ChartFeatures {
   /** A BGA: channel `04`, `06`, `07` or `0A` objects (ops 170 / 171). */
   readonly bga: boolean;
-  /** Long notes: `#LNOBJ`, or channel `5x` / `6x` objects (ops 172 / 173). */
+  /** Long notes: `#LNOBJ`, channel `5x` / `6x` objects, or bmson and LRX key notes with a length (ops 172 / 173). */
   readonly longNote: boolean;
   /** A BPM change: channel `03` or `08` objects (ops 176 / 177). */
   readonly bpmChange: boolean;
@@ -36,7 +36,10 @@ export function resolveLR2ChartFeatures(chart: BeMusicJSON): LR2ChartFeatures {
     bga: listed.events.some((event) => /^(04|06|07|0a)$/iu.test(event.channel)),
     longNote:
       (listed.bms.lnObjs?.length ?? 0) > 0 ||
-      listed.events.some((event) => event.channel.startsWith('5') || event.channel.startsWith('6')),
+      listed.events.some(
+        ({ channel, bmson, lrx }) =>
+          /^[56]/u.test(channel) || (/^[12]/u.test(channel) && (bmson?.l ?? lrx?.length ?? 0) > 0),
+      ),
     bpmChange: listed.events.some((event) => event.channel === '03' || event.channel === '08'),
     random: chart.bms.controlFlow.some(
       (entry) => entry.kind === 'directive' && (entry.command === 'RANDOM' || entry.command === 'SETRANDOM'),

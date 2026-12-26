@@ -281,6 +281,16 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.resolveBeatorajaPlayerText(BEATORAJA_TEXT.TARGET, { playerName: 'Bench', targetName: 'RANK AAA' });
     },
   });
+  define('skin-beatoraja.scene.resolveBeatorajaHostText', {
+    run: () => {
+      sceneAPI.resolveBeatorajaHostText(BEATORAJA_TEXT.VERSION, { version: 'Bench 1.0.0' });
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaRankingTimerStart', {
+    run: () => {
+      sceneAPI.beatorajaRankingTimerStart(173, { state: 'loaded', sinceMs: 100 }, 'select');
+    },
+  });
   define('skin-beatoraja.scene.resolveBeatorajaSkinText', {
     run: () => {
       sceneAPI.resolveBeatorajaSkinText(BEATORAJA_TEXT.SKIN_NAME, BENCH_RESULT.skin);
@@ -633,6 +643,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.resolveBeatorajaBarValue(BENCH_SONG_BAR);
     },
   });
+  define('skin-beatoraja.scene.isBeatorajaBarNew', {
+    run: () => {
+      sceneAPI.isBeatorajaBarNew(1_000, 60_000);
+    },
+  });
   define('skin-beatoraja.scene.resolveBeatorajaBarTextIndex', {
     run: () => {
       sceneAPI.resolveBeatorajaBarTextIndex(3, []);
@@ -731,6 +746,66 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.resolveBeatorajaOptionButton(54, { battleMode: 'OFF', dpFlip: true }, false);
       sceneAPI.resolveBeatorajaOptionButton(308, { longNoteMode: 'HCN' }, false);
       sceneAPI.resolveBeatorajaOptionButton(42, { random1P: 'H-RANDOM' }, false, { pms: true });
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaNoteVisibilityLabel', {
+    run: () => {
+      sceneAPI.beatorajaNoteVisibilityLabel({ hiddenSudden1P: 'HID+SUD' }, '1P');
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaPlayStyle', {
+    run: () => {
+      sceneAPI.beatorajaPlayStyle('14', false);
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaPlannedPlayStyle', {
+    run: () => {
+      sceneAPI.beatorajaPlannedPlayStyle('7', 'BATTLE-AS');
+    },
+  });
+  define('skin-beatoraja.scene.resolveBeatorajaPlayStyleOps', {
+    run: () => {
+      sceneAPI.resolveBeatorajaPlayStyleOps('BATTLE');
+    },
+  });
+  define('skin-beatoraja.scene.resolveBeatorajaScreenOps', {
+    run: () => {
+      sceneAPI.resolveBeatorajaScreenOps({ savesScore: false, playStyle: 'DOUBLE' });
+    },
+  });
+  define('skin-beatoraja.scene.resolveBeatorajaSelectScreenOps', {
+    run: () => {
+      sceneAPI.resolveBeatorajaSelectScreenOps(BENCH_SELECT);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBeatorajaPoorBGAOps', {
+    run: () => {
+      sceneAPI.resolveBeatorajaPoorBGAOps({ p1: true, p2: false });
+    },
+  });
+  define('skin-beatoraja.scene.resolveBeatorajaScreenText', {
+    run: () => {
+      sceneAPI.resolveBeatorajaScreenText(205, { options: { scoreTarget: 'RATE_AAA' } });
+    },
+  });
+  define('skin-beatoraja.scene.resolveBeatorajaSplitJudge', {
+    run: () => {
+      sceneAPI.resolveBeatorajaSplitJudge({ judge: 'GREAT', combo: 3, deltaMs: -7 }, { side: 1, plate: 1, lane: 3 });
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaReplayAutoSaveSlot', {
+    run: () => {
+      sceneAPI.beatorajaReplayAutoSaveSlot(322);
+    },
+  });
+  define('skin-beatoraja.scene.stepBeatorajaReplayAutoSave', {
+    run: () => {
+      sceneAPI.stepBeatorajaReplayAutoSave('always', 1);
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaReplayAutoSaveIndex', {
+    run: () => {
+      sceneAPI.beatorajaReplayAutoSaveIndex(322, ['never', 'score-update']);
     },
   });
   define('skin-beatoraja.scene.resolveBeatorajaPlayOptionIndex', {

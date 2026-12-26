@@ -29,7 +29,7 @@ import {
 import type { Container, Texture } from 'pixi.js';
 import { resolveBGAVideoResync } from '../../shared/bga-renderer.ts';
 import type { BGAFeed } from '../../../media/bga-camera.ts';
-import type { BeatorajaRenderContext } from '../../../skin/beatoraja/render.ts';
+import { BEATORAJA_STRETCH, type BeatorajaRenderContext } from '../../../skin/beatoraja/render.ts';
 import { BeatorajaBGASurface, type BGAImageSlot, type BGASurfaceImage, type BGASurfacePicture } from './bga-surface.ts';
 import {
   normalizeBeatorajaDestinations,
@@ -48,6 +48,8 @@ export interface BeatorajaBGALayerOptions {
   chartOptionProgram?: ChartOptionProgram;
   subRegionOrigins?: ReadonlyMap<string, { x: number; y: number }>;
   poorBGAMode?: 0 | 1 | 2;
+  /** The stretch of a destination that sets none ({@link resolveBGASizeStretch}); the whole rect without one. */
+  defaultStretch?: number;
   /** The chart's BGA overflow (KaleidBeat's `#BGAOVERFLOW`): a large still image spills out of the destination. */
   overflow?: BGAOverflow;
   /**
@@ -123,7 +125,13 @@ export class BeatorajaBGALayer {
     const canvasHeight = typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0 ? rawH : 720;
     const groups = resolveBGADestinationGroups(options.skin, options.skinConfigOps);
     this.surfaces = (groups.length > 0 ? groups : [undefined]).map(
-      (group) => new BeatorajaBGASurface(group, canvasHeight, options.overflow),
+      (group) =>
+        new BeatorajaBGASurface(
+          group,
+          canvasHeight,
+          options.overflow,
+          options.defaultStretch ?? BEATORAJA_STRETCH.STRETCH,
+        ),
     );
     this.containers = this.surfaces.map((surface) => surface.container);
     this.placed = groups.length > 0;

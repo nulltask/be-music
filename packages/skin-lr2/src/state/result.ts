@@ -1,9 +1,9 @@
-import { resolveClearLamp, type ClearLamp, type GaugeType } from '@be-music/player-engine/ruleset';
+import { resolveLR2ClearOptions, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
+import { isRulesetId, resolveClearLamp, type ClearLamp, type GaugeType } from '@be-music/player-engine/ruleset';
 import { isAutoPlayResult, type PlayOptions, type PlayResult } from '@be-music/player-scene-model';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
-import { lr2UnansweredNumber, type LR2BestRecord } from './chart-facts.ts';
+import { isLR2RankingPlaceImproved, lr2UnansweredNumber, type LR2BestRecord } from './chart-facts.ts';
 import { resolveLR2KeyModeOp } from './chart.ts';
-import { resolveLR2OptionSlider } from './options.ts';
 import { resolveLR2GaugeRangeOp } from './play.ts';
 import {
   lr2EmptyStats,
@@ -28,6 +28,7 @@ import {
   resolveLR2SongSceneButton,
   resolveLR2SongSceneNumber,
   resolveLR2SongSceneOps,
+  resolveLR2SongSceneSlider,
   resolveLR2SongSceneText,
   type LR2SongSceneInput,
 } from './song-scene.ts';
@@ -57,6 +58,8 @@ export interface LR2ResultInput extends LR2SongSceneInput {
    * the ranking's, as in LR2, and not OpenLR2's FAST and SLOW hits, combo breaks and notes judged.
    */
   readonly rankingCounts?: boolean;
+  /** What became of the play in the internet ranking (text 20), in the host's words; empty when absent. */
+  readonly rankingMessage?: string;
   /** The time of day (numbers 21-26). */
   readonly clock?: LR2Clock;
   /** The frame rate (number 20). */
@@ -150,8 +153,18 @@ function resultScene(source: LR2ResultInput): ResultScene {
         : lr2EmptyStats(own.total);
   // An AUTO play saves nothing. A replay's play is one of the record's already, so it stands for a record not passed.
   const saved = !isAutoPlayResult(result) && (result.fromReplay !== true || before === undefined);
-  const play = { lamp: resultLamp(result), exScore: own.exScore, maxCombo: own.maxCombo };
-  const record = saved ? lr2RecordAfter(before, play, own) : before;
+  const lamp = resultLamp(result);
+  const { replay } = result;
+  const ruleset =
+    result.judgeRuleset !== undefined && isRulesetId(result.judgeRuleset) ? result.judgeRuleset : undefined;
+  const policy = replay !== undefined ? resolveReplayRecordPolicy(replay, ruleset) : undefined;
+  const play = {
+    lamp,
+    exScore: own.exScore,
+    maxCombo: own.maxCombo,
+    ...(replay !== undefined ? { lr2ClearOptions: resolveLR2ClearOptions(replay, lamp) } : {}),
+  };
+  const record = saved ? lr2RecordAfter(before, play, own, policy) : before;
   const flipped = source.flipResult === true;
   const first = flipped ? rival : result;
   const last = flipped ? result : rival;
@@ -200,6 +213,7 @@ function resultOps(scene: ResultScene): Set<number> {
   ops.add(input.flipResult === true ? LR2_OP.RESULT_FLIP_ON : LR2_OP.RESULT_FLIP_OFF);
   for (const op of resolveLR2ScoreOps(player, second, own)) ops.add(op);
   for (const op of resolveLR2UpdateOps(own, scene.before)) ops.add(op);
+  if (isLR2RankingPlaceImproved(input.ranking)) ops.add(LR2_OP.IR_RANK_UPDATED);
   // The rank over the notes judged and the gauge range stay as the play left them; a target judges no note.
   for (const [slot, stats, rank, gauge] of [
     [scene.firstResult, player, LR2_OP.RANK_1P_AAA, '1P'],
@@ -263,7 +277,7 @@ function resultNumber(num: number, scene: ResultScene): number | undefined {
 function resultText(st: number, input: LR2ResultInput): string | undefined {
   // LR2 reuses text 20 for the internet ranking's message once a play is saved (OpenLR2 `SaveResult` clears it,
   // `ProcI_Result` sets it): with no internet ranking there is none.
-  if (st === LR2_TEXT.TITLE_ALT) return '';
+  if (st === LR2_TEXT.TITLE_ALT) return input.rankingMessage ?? '';
   const { chart } = input.result;
   return resolveLR2SongSceneText(st, chart, input, input.target, resolveLR2KeyModeOp(chart));
 }
@@ -306,9 +320,7 @@ export function resolveLR2ResultState(input: LR2ResultInput): LR2ResultState {
     number: (num) => resultNumber(num, scene),
     text: (st) => resultText(st, input),
     slider: (type) =>
-      type === LR2_SLIDER.PLAY_PROGRESS
-        ? resultProgress(input.result)
-        : resolveLR2OptionSlider(type, input.options ?? {}),
+      type === LR2_SLIDER.PLAY_PROGRESS ? resultProgress(input.result) : resolveLR2SongSceneSlider(type, input),
     bargraph: (type) => resultBargraph(type, scene),
     button: (type) => resolveLR2SongSceneButton(type, input),
   };

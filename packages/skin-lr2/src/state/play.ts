@@ -21,13 +21,8 @@ import {
 } from '../ids/index.ts';
 import { lr2UnansweredNumber } from './chart-facts.ts';
 import { lr2ShowsCourseCombo, resolveLR2CourseOps } from './course.ts';
-import {
-  isLR2RedGauge,
-  resolveLR2OptionButton,
-  resolveLR2OptionNumber,
-  resolveLR2OptionSlider,
-  type LR2LaneOptions,
-} from './options.ts';
+import { isLR2RedGauge, resolveLR2OptionNumber, resolveLR2OptionSlider, type LR2LaneOptions } from './options.ts';
+import { resolveLR2VolumeSlider } from './host-settings.ts';
 import {
   lr2EmptyStats,
   lr2FastSlowOf,
@@ -60,6 +55,7 @@ import {
 } from './scene-state.ts';
 import {
   resolveLR2SongSceneBargraph,
+  resolveLR2SongSceneButton,
   resolveLR2SongSceneNumber,
   resolveLR2SongSceneOps,
   resolveLR2SongSceneText,
@@ -520,7 +516,11 @@ function playSlider(type: number, setup: LR2PlaySetup, frame: LR2PlayFrame): num
   if (type === LR2_SLIDER.PLAY_PROGRESS) return elapsedRatio(frame);
   const lift = type === LR2_SLIDER.LIFT_1P || type === LR2_SLIDER.LIFT_2P;
   const of2P = type === LR2_SLIDER.HISPEED_2P || type === LR2_SLIDER.LANE_COVER_2P || type === LR2_SLIDER.LIFT_2P;
-  return resolveLR2OptionSlider(type, laneOptions(setup, frame, laneSide(of2P, lift, setup))) ?? 0;
+  return (
+    resolveLR2VolumeSlider(type, setup.volumes) ??
+    resolveLR2OptionSlider(type, laneOptions(setup, frame, laneSide(of2P, lift, setup))) ??
+    0
+  );
 }
 
 /**
@@ -615,7 +615,7 @@ export function resolveLR2PlayState(setup: LR2PlaySetup, frame: LR2PlayFrame): L
     text: (st) => playText(st, setup, frame, keyModeOp),
     slider: (type) => playSlider(type, setup, frame),
     bargraph: (type) => playBargraph(type, setup, frame, players),
-    button: (type) => resolveLR2OptionButton(type, setup.options),
+    button: (type) => resolveLR2SongSceneButton(type, setup),
   };
 }
 

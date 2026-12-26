@@ -167,6 +167,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
       peekChartBestRecord: vi.fn<CourseRouteDeps['records']['peekChartBestRecord']>(() => undefined),
       peekCourseRecord: vi.fn<CourseRouteDeps['records']['peekCourseRecord']>(() => undefined),
       recordCourseResult: vi.fn<CourseRouteDeps['records']['recordCourseResult']>(),
+      countCourseRun: vi.fn<CourseRouteDeps['records']['countCourseRun']>(),
       recordDanRank: vi.fn<CourseRouteDeps['records']['recordDanRank']>(),
     },
     courseMaker: { maker },

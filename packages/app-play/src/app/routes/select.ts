@@ -6,7 +6,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 // (`course.ts`).
 
 import type { AudioService } from '@be-music/player-browser/audio';
-import { describeChartCollection } from '@be-music/player-browser/collection';
+import { describeChartCollection, type HostChartFacts } from '@be-music/player-browser/collection';
 import {
   applyChartLevelEdits,
   chartLevelKey,
@@ -60,6 +60,7 @@ import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { FamilyKits } from '../family-kits.ts';
 import type { SceneRouter } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
@@ -67,6 +68,8 @@ import type { CourseRoute } from './course.ts';
 export interface SelectRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
   readonly controls: () => ControlSettings;
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: SceneSettings;
   /** Asks whether to leave the select screen (the exit menu, `ui/exit-menu.ts`), then calls back with the answer. */
   readonly closeWindow: () => void;
   readonly showExitMenu: (onChoice: (choice: 'leave' | 'cancel') => void) => void;
@@ -102,7 +105,7 @@ export interface SelectRouteDeps {
   /** The family that draws the screen, and its sounds. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState' | 'selectSoundSet'>;
   /** The LR2 theme's select skin. */
-  readonly lr2: Pick<LR2ThemeService, 'selectSkin'>;
+  readonly lr2: Pick<LR2ThemeService, 'selectSkin' | 'startingSkin'>;
   /** The beatoraja theme's select entry (loaded once, and handed again while it stays the same) and its options. */
   readonly beatoraja: Pick<
     BeatorajaThemeService,
@@ -120,7 +123,10 @@ export interface SelectRouteDeps {
   /** The Options dialog: its play option controllers, and the render-resolution check on the first select screen. */
   readonly optionsDialog: OptionsDialog;
   /** The skin-options panel of the beatoraja screen showing. */
-  readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaSelectSkinOptions' | 'clear'>;
+  readonly beatorajaSkinOptions: Pick<
+    BeatorajaSkinOptionsPanel,
+    'refreshBeatorajaSelectSkinOptions' | 'refreshLR2SelectSkinOptions' | 'open' | 'clear'
+  >;
   /** Whether the status line describes a play or result, which the select screen replaces with the library's. */
   readonly playStatusShown: () => boolean;
   readonly setStatus: (text: string) => void;
@@ -157,6 +163,8 @@ export interface SelectRouteDeps {
    * their own (every family but beatoraja).
    */
   readonly chartSummaries: Pick<ChartSummaries, 'around' | 'lookup'>;
+  /** What the app keeps of a chart and of the player beside the library, for the classic skins. */
+  readonly hostFacts?: (chartEntry: LibraryChart | undefined) => HostChartFacts;
   /** The built-in screen's orders by the Scoreboard's records. */
   readonly scoreboardSorts: ScoreboardSortSource;
   /** The signed-in player's name, which a classic skin shows. */
@@ -179,6 +187,7 @@ export class SelectRoute {
   private autoPlaylist: LibraryChart[] = [];
   private readonly router: SelectRouteDeps['router'];
   private readonly controls: SelectRouteDeps['controls'];
+  private readonly sceneSettings: SelectRouteDeps['sceneSettings'];
   private readonly showExitMenu: SelectRouteDeps['showExitMenu'];
   private readonly closeWindow: SelectRouteDeps['closeWindow'];
   private readonly elements: SelectRouteDeps['elements'];
@@ -212,6 +221,7 @@ export class SelectRoute {
   private readonly preloadOnLaunch: SelectRouteDeps['preloadOnLaunch'];
   private readonly pickPracticeBars: SelectRouteDeps['pickPracticeBars'];
   private readonly chartSummaries: SelectRouteDeps['chartSummaries'];
+  private readonly hostFacts: SelectRouteDeps['hostFacts'];
   private readonly scoreboardSorts: SelectRouteDeps['scoreboardSorts'];
   private readonly scoreboard: SelectRouteDeps['scoreboard'];
   private readonly replaySlots: SelectRouteDeps['replaySlots'];
@@ -220,6 +230,7 @@ export class SelectRoute {
 
   public constructor(deps: SelectRouteDeps) {
     this.chartSummaries = deps.chartSummaries;
+    this.hostFacts = deps.hostFacts;
     this.scoreboardSorts = deps.scoreboardSorts;
     this.scoreboard = deps.scoreboard;
     this.replaySlots = deps.replaySlots;
@@ -227,6 +238,7 @@ export class SelectRoute {
     this.startReplayFromSlot = deps.startReplayFromSlot;
     this.router = deps.router;
     this.controls = deps.controls;
+    this.sceneSettings = deps.sceneSettings;
     this.showExitMenu = deps.showExitMenu;
     this.closeWindow = deps.closeWindow;
     this.elements = deps.elements;
@@ -295,7 +307,7 @@ export class SelectRoute {
         : undefined;
     const lr2SelectSkin =
       activeFamily === 'lr2' && this.lr2.selectSkin !== undefined && this.lr2.selectSkin.barLayout.slots.length > 0
-        ? this.lr2.selectSkin
+        ? this.lr2.startingSkin(this.lr2.selectSkin)
         : undefined;
     const kit: SelectSceneKit =
       beatorajaKit ?? (lr2SelectSkin !== undefined ? { family: 'lr2', skin: lr2SelectSkin } : this.builtIn.builtInKit);
@@ -329,7 +341,7 @@ export class SelectRoute {
       this.lastSelectNavigation = undefined;
       if (navigation) kept.restore(navigation);
       showReplaySlots(kept.focused());
-      if (kit.family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
+      this.showSkinOptions(kit.family);
       return;
     }
     // The screen starts from the play options in force (two-way sync: the screen's own edits come back through
@@ -357,6 +369,7 @@ export class SelectRoute {
         scoreboard: (chartEntry) => this.chartSummaries.lookup(chartEntry),
         danRanks: () => this.records.currentDanRanks(),
         replaySlots: (entry) => this.replaySlots.exists(entry),
+        ...(this.hostFacts !== undefined ? { hostFacts: this.hostFacts } : {}),
       },
       favorites: displayedFavorites,
       sounds,
@@ -364,7 +377,12 @@ export class SelectRoute {
       courseMaker: this.courseMaker.maker,
       scoreboardSorts: this.scoreboardSorts,
       playerName: () => this.scoreboard?.playerName,
+      volumes: this.sceneSettings.volumes,
+      replayAutoSave: this.sceneSettings.replayAutoSave,
+      savesScore: () => this.sceneSettings.savesScore(),
       on: {
+        // A beatoraja skin's KEY CONFIG button: the Options dialog where the lane keys are set.
+        keyConfig: () => this.optionsDialog.openKeyConfig(),
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
           const merged = mergeFavoriteEdits(displayedFavorites, favorites, readStoredFavorites());
@@ -407,7 +425,8 @@ export class SelectRoute {
           const { tableCharts, rivals, unachieved, explore } = this.library;
           if (!tableCharts.more(id) && !rivals.more(id) && !unachieved.more(id)) explore.more(id);
         },
-        around: (charts, path) => this.chartSummaries.around(charts, path),
+        // The classic skins show a signed-in player's ranking and rival alone.
+        around: (charts, path) => this.chartSummaries.around(charts, path, kit.family !== 'built-in'),
         // Every skin can open history. Beatoraja draws its own slot controls.
         focus: (entry) => {
           // A Scoreboard list read a while ago is read again once its folder is opened.
@@ -461,6 +480,8 @@ export class SelectRoute {
           if (action === 'name') this.courseMaker.panel?.focusName();
           else if (course !== undefined) this.courseMaker.panel?.confirmDelete(course.definition);
         },
+        // A skin's own button for its options.
+        skinConfig: () => this.beatorajaSkinOptions.open(),
         // A beatoraja skin's JUDGE TIMING button: the options are kept for the entry and the skin loaded again with
         // them, which also brings the skin-options panel's readout up to date.
         skinConfigChange: (config) => {
@@ -482,14 +503,7 @@ export class SelectRoute {
           if (url !== undefined) window.open(url, '_blank', 'noopener');
         },
         // LR2's F3 + the arrows: the player's own difficulty or level for the chart, kept for the next visit.
-        levelEdit: (chart, part, step) => {
-          const edit = stepChartLevel(chart, part, step);
-          const edits = { ...readChartLevelEdits(globalThis.localStorage), [chartLevelKey(chart)]: edit };
-          writeChartLevelEdits(globalThis.localStorage, edits);
-          applyChartLevelEdits([chart], edits);
-          this.library.collection = { ...this.library.collection, charts: [...this.library.collection.charts] };
-          this.selectView?.setLibrary(this.library.collection);
-        },
+        levelEdit: (chart, part, step) => this.editChartLevel(chart, part, step),
         // beatoraja's Ctrl+F3 / Ctrl+Shift+F3: the chart's MD5 or SHA-256 on the clipboard.
         copyChartHash: (chart, hash) => {
           void this.copyChartHash(chart, hash);
@@ -510,8 +524,15 @@ export class SelectRoute {
     if (!(await this.router.show(scene, { role: 'select' }))) return;
     showReplaySlots(scene.focused());
     this.lastSelectNavigation = undefined;
-    if (kit.family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
+    this.showSkinOptions(kit.family);
     this.optionsDialog.scheduleFirstRunResolutionDetect();
+  }
+
+  /** The skin-options panel of the select screen showing: none for the built-in one, which has its Options tab. */
+  private showSkinOptions(family: SelectSceneKit['family']): void {
+    if (family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions();
+    else if (family === 'lr2') this.beatorajaSkinOptions.refreshLR2SelectSkinOptions();
+    else this.beatorajaSkinOptions.clear();
   }
 
   /**
@@ -523,16 +544,22 @@ export class SelectRoute {
     await this.router.dropSelect();
   }
 
-  /**
-   * A chart or a course started on the select screen. While a course is being made, a chart joins it instead of playing
-   * (as LR2 does); a course starts its run, or says why it cannot. Returns whether a play starts, so the screen plays
-   * the decide jingle only then.
-   */
   /** Ends beatoraja's F10 run of AUTO plays: a play given up goes back to the select screen. */
   public endAutoPlaylist(): void {
     this.autoPlaylist = [];
   }
 
+  /** One step of LR2's F3 on a chart's difficulty or level: kept for the next visit and shown at once. */
+  private editChartLevel(chart: LibraryChart, part: 'difficulty' | 'level', step: 1 | -1): void {
+    const edit = stepChartLevel(chart, part, step);
+    const edits = { ...readChartLevelEdits(globalThis.localStorage), [chartLevelKey(chart)]: edit };
+    writeChartLevelEdits(globalThis.localStorage, edits);
+    applyChartLevelEdits([chart], edits);
+    this.library.collection = { ...this.library.collection, charts: [...this.library.collection.charts] };
+    this.selectView?.setLibrary(this.library.collection);
+  }
+
+  /** Puts a chart's MD5 or SHA-256 on the clipboard, or says why it cannot. */
   private async copyChartHash(chart: LibraryChart, hash: 'md5' | 'sha256'): Promise<void> {
     const value = (await this.records.resolveChartHashes(chart))?.[hash];
     if (value === undefined) {
@@ -547,6 +574,11 @@ export class SelectRoute {
     }
   }
 
+  /**
+   * A chart or a course started on the select screen. While a course is being made, a chart joins it instead of playing
+   * (as LR2 does); a course starts its run, or says why it cannot. Returns whether a play starts, so the screen plays
+   * the decide jingle only then.
+   */
   private startFromSelect(entry: SelectStartEntry, autoPlay: boolean): boolean {
     if (entry.kind === 'chart' && entry.chart.unavailableReason === 'unreachable') {
       // Out of reach the last time: it is tried again, and fails with its reason if the server still does not answer.

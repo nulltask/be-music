@@ -1,6 +1,15 @@
 import { Texture } from 'pixi.js';
 import { BLACK_TEXTURE } from '../../stage/solid-textures.ts';
-import { type LR2Skin, type LR2SpecialGraphic, LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic } from '@be-music/skin-lr2';
+import {
+  type LR2DestinationRect,
+  type LR2ImageRect,
+  type LR2Skin,
+  type LR2SpecialGraphic,
+  LR2_SPECIAL_GRAPHIC,
+  isLR2SpecialGraphic,
+} from '@be-music/skin-lr2';
+import type { LR2LoadedFont } from './bitmap-text.ts';
+import { filterLR2Texture } from './render.ts';
 import { destroyTextureAndRevokeBlobURL, loadSkinAssetTexture, loadTextureFromBytes } from './textures.ts';
 import { chartAssetKey } from '../../collection/chart-asset-key.ts';
 import { loadAssetBytes, resolveChartImageAsset, resolveChartSource } from '../../collection/collection.ts';
@@ -175,6 +184,9 @@ export function collectSelectSkinTexturePaths(skin: LR2Skin): Set<string> {
     ...barLayout.rivalIndicators,
     ...barLayout.myLamps,
     ...barLayout.rivalLamps,
+    ...barLayout.labels,
+    ...barLayout.trophies,
+    ...(barLayout.graph ? [barLayout.graph] : []),
     ...(barLayout.flash ? [barLayout.flash] : []),
   ]);
 }
@@ -184,9 +196,18 @@ export function collectSceneSkinTexturePaths(skin: LR2Skin): Set<string> {
   return collectTexturePaths(listSceneSources(skin));
 }
 
+/** The image files a result skin draws: beatoraja's shows the final gauge too. */
+export function collectResultSkinTexturePaths(skin: LR2Skin): Set<string> {
+  return collectTexturePaths([...listSceneSources(skin), ...(skin.dialect === 'beatoraja' ? skin.grooveGauges : [])]);
+}
+
 /** The image files a play skin draws. */
 export function collectPlaySkinTexturePaths(skin: LR2Skin): Set<string> {
-  return collectTexturePaths([
+  return collectTexturePaths([...listPlayElements(skin), ...listNoteSources(skin).map((source) => ({ source }))]);
+}
+
+function listPlayElements(skin: LR2Skin) {
+  return [
     ...listSceneSources(skin),
     ...Object.values(skin.judges),
     ...Object.values(skin.judges2P),
@@ -195,12 +216,44 @@ export function collectPlaySkinTexturePaths(skin: LR2Skin): Set<string> {
     ...skin.grooveGauges,
     ...skin.judgeLines,
     ...skin.measureLines,
-    ...Object.values(skin.notes).flatMap((sources) => (sources ?? []).map((source) => ({ source }))),
-  ]);
+    ...(skin.dialectElements?.covers ?? []),
+    ...(skin.dialectElements?.guideLines ?? []),
+  ];
 }
 
-function listSceneSources(skin: LR2Skin): SkinTextureSourceElement[] {
-  return [...skin.images, ...skin.buttons, ...skin.numbers, ...skin.bargraphs, ...skin.sliders];
+function listNoteSources(skin: LR2Skin): LR2ImageRect[] {
+  return Object.values(skin.notes).flatMap((sources) => sources ?? []);
+}
+
+/**
+ * The textures a play draws `skin` from, to upload before it starts: each image and font sheet as the `filter` columns
+ * of the elements that use it sample it (`filterLR2Texture`).
+ */
+export function listPlaySkinTextures(
+  skin: LR2Skin,
+  textures: ReadonlyMap<string, Texture>,
+  fonts: ReadonlyMap<number, LR2LoadedFont>,
+): Set<Texture> {
+  const listed = new Set<Texture>();
+  const add = (texture: Texture | undefined, rows: readonly Pick<LR2DestinationRect, 'filter'>[]): void => {
+    if (texture === undefined) return;
+    for (const row of rows) listed.add(filterLR2Texture(texture, row));
+  };
+  for (const { source, keyframes } of listPlayElements(skin)) add(textures.get(source.imagePath), keyframes);
+  for (const { imagePath } of listNoteSources(skin)) add(textures.get(imagePath), [UNFILTERED]);
+  for (const text of skin.texts) {
+    for (const sheet of fonts.get(text.font)?.textures.values() ?? []) add(sheet, text.keyframes);
+  }
+  return listed;
+}
+
+const UNFILTERED = { filter: 0 } as const;
+
+function listSceneSources(skin: LR2Skin) {
+  const imageSets = (skin.dialectElements?.imageSets ?? []).flatMap(({ sources, keyframes }) =>
+    sources.flatMap((source) => (source === undefined ? [] : [{ source, keyframes }])),
+  );
+  return [...skin.images, ...skin.buttons, ...skin.numbers, ...skin.bargraphs, ...skin.sliders, ...imageSets];
 }
 
 /** The files of `elements`; LR2's special images (`gr` 100-111) have none. */

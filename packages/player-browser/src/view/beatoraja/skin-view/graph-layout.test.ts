@@ -5,6 +5,7 @@ import {
   layoutBPMGraph,
   layoutGaugeGraphBackdrop,
   layoutGaugeGraphLine,
+  visibleLineWidth,
   layoutGraphBar,
   layoutNoteGraphBackdrop,
   layoutNoteGraphStacks,
@@ -206,6 +207,14 @@ describe('layoutBPMGraph', () => {
     expect(layoutBPMGraph(near, STYLE, 100, 62).some((rect) => rect.color === STYLE.transitionLineColor)).toBe(false);
   });
 
+  it('ends where the graph does, whatever changes after it', () => {
+    const segments = [
+      { timeMs: 0, bpm: 100 },
+      { timeMs: 12_000, bpm: 200 },
+    ];
+    expect(layoutBPMGraph(data(segments), STYLE, 100, 42)).toEqual([{ x: 0, y: 20, width: 100, height: 2, color: 1 }]);
+  });
+
   it('draws nothing without a main BPM', () => {
     expect(layoutBPMGraph(data([{ timeMs: 0, bpm: 100 }], { mainBPM: 0 }), STYLE, 100, 42)).toEqual([]);
   });
@@ -246,6 +255,20 @@ describe('the gauge graph', () => {
       { x: 50, y: 0, width: 2, height: 52, ...COLORS.borderLine },
       { x: 50, y: 0, width: 50, height: 2, ...COLORS.borderLine },
     ]);
+  });
+
+  it('draws the gauge as wide a line as the skin asks for', () => {
+    const graph = { border: 0, points: [{ progress: 0, value: 1 }], sections: [] };
+    expect(layoutGaugeGraphLine(graph, COLORS, 100, 52, 5)).toEqual([
+      { x: 0, y: 0, width: 100, height: 5, ...COLORS.borderLine },
+    ]);
+  });
+
+  it('widens a line that would be thinner than a pixel of the canvas', () => {
+    expect(visibleLineWidth(1, 0.5)).toBe(2);
+    expect(visibleLineWidth(2, 1)).toBe(2);
+    expect(visibleLineWidth(0, 0.5)).toBe(0);
+    expect(visibleLineWidth(1, 0)).toBe(1);
   });
 
   it("draws a line where a course's stages meet", () => {

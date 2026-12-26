@@ -12,6 +12,7 @@
 
 import { buildBaseOpSet, type BeatorajaLuaRuntimeContext, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import {
+  beatorajaPlannedPlayStyle,
   beatorajaReplayButtonSlot,
   resolveBeatorajaResultReplayOps,
   resolveBeatorajaResultFloat,
@@ -27,14 +28,19 @@ import {
   type BeatorajaResultInput,
 } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import {
+  resolveLibraryChartPlayVariant,
   scrollCourseStages,
   type LibraryChart,
+  type PlayOptions,
   type PlayResult,
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
+import { isRulesetId, resolveGaugePickSource, type GaugeBorder } from '@be-music/player-engine/ruleset';
 import { Point, type Container, type Renderer } from 'pixi.js';
 import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
+import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import {
   computeBeatorajaChartNoteDistribution,
@@ -45,6 +51,7 @@ import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
 import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
+import { resolveResultAssignedLane } from './result-lanes.ts';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
 import { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
 import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
@@ -60,8 +67,11 @@ import {
   resolveBeatorajaFadeOutMs,
   resolveBeatorajaSceneTimers,
   resolveBeatorajaSkinTimingMs,
+  resolveSkinCustomOffsets,
 } from './scene-frame.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
+import { beatorajaHostChartText, beatorajaHostInputs, beatorajaRankingTimerOnScreen } from './host-inputs.ts';
+import { beatorajaVolumeIntent, beatorajaVolumesOf } from './volumes.ts';
 import { selectChartFacts } from './select/chart-facts.ts';
 
 const log = logger('result');
@@ -145,6 +155,7 @@ function resultSkinResolvers(
   | 'resolveSliderValue'
   | 'resolveFloatValue'
   | 'resolveGaugePercent'
+  | 'resolveChangedModeGauges'
 > {
   const read = <T>(resolve: (input: BeatorajaResultInput) => T): T | undefined => {
     const reading = readingOf();
@@ -162,6 +173,7 @@ function resultSkinResolvers(
           // A result has a record to compare with always: beatoraja's is an empty one without a play before.
           ...(input !== undefined ? { previousLamp: input.previousBest?.lamp ?? 'NO_PLAY' } : {}),
         }) ??
+        (result !== undefined ? resolveResultAssignedLane(ref, result) : undefined) ??
         0
       );
     },
@@ -172,13 +184,27 @@ function resultSkinResolvers(
     resolveSliderValue: (type) => read((input) => resolveBeatorajaResultGraphValue(type, input)),
     resolveFloatValue: (id) => read((input) => resolveBeatorajaResultFloat(id, input)),
     resolveGaugePercent: () => read((input) => resolveBeatorajaResultGaugePercent(input)),
+    resolveChangedModeGauges: () => {
+      const result = readingOf()?.result;
+      return result === undefined ? undefined : resultModeGauges(result);
+    },
   };
+}
+
+/** The gauges of the mode a result's play ran in, when its replay tells that an option changed it. */
+function resultModeGauges({
+  replay,
+  judgeRuleset,
+}: Pick<PlayResult, 'replay' | 'judgeRuleset'>): readonly GaugeBorder[] | undefined {
+  if (replay === undefined) return undefined;
+  const ruleset = isRulesetId(judgeRuleset) ? judgeRuleset : 'lr2';
+  return changedModeGauges(replay.play, resolveGaugePickSource(replay.play.gauge, ruleset), replay.chart.laneMode);
 }
 
 /** The result a skin is loaded for ({@link createBeatorajaResultLoadState}): what its {@link ResultFrame} will hold. */
 export type BeatorajaResultLoadInput = Pick<
   ResultFrame,
-  'result' | 'playChart' | 'chartFacts' | 'previousBest' | 'playerName'
+  'result' | 'playChart' | 'chartFacts' | 'previousBest' | 'playerName' | 'volumes'
 >;
 
 /**
@@ -189,7 +215,7 @@ export type BeatorajaResultLoadInput = Pick<
  */
 export function createBeatorajaResultLoadState(load: BeatorajaResultLoadInput): BeatorajaLuaRuntimeContext {
   const reading = readBeatorajaResult(load.result, load.playChart, {}, load);
-  Object.assign(reading.input, readScreenClock(new FrameRate()));
+  Object.assign(reading.input, readScreenClock(new FrameRate()), { volumes: beatorajaVolumesOf(load.volumes) });
   const lua = new BeatorajaSkinLuaContext(resultSkinResolvers(() => reading));
   const {
     setTimer: _setTimer,
@@ -210,6 +236,8 @@ export class BeatorajaResultView implements ResultView {
   public readonly family = 'beatoraja' as const;
   public readonly timing: ResultViewTiming;
   private kit: BeatorajaKit;
+  /** The player's custom offsets of the skin. */
+  private offsets: ReturnType<typeof resolveSkinCustomOffsets>;
   private readonly options: BeatorajaResultViewOptions;
   private readonly stage: BeatorajaSkinStage;
   private readonly chartImages: BeatorajaViewChartImages;
@@ -228,6 +256,7 @@ export class BeatorajaResultView implements ResultView {
 
   public constructor(kit: BeatorajaKit, options: BeatorajaResultViewOptions = {}) {
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.options = options;
     this.chartImages = new BeatorajaViewChartImages(options.chart, options.source);
     const { skin, textures, fonts } = kit.kit;
@@ -257,6 +286,10 @@ export class BeatorajaResultView implements ResultView {
           const slot = beatorajaReplayButtonSlot(act);
           if (slot !== undefined) this.emit?.({ type: 'saveReplay', slot });
         },
+        onSetRate: (id, value) => {
+          const intent = beatorajaVolumeIntent(id, value);
+          if (intent !== undefined) this.emit?.(intent);
+        },
       }),
     );
   }
@@ -275,13 +308,14 @@ export class BeatorajaResultView implements ResultView {
       return;
     }
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.baseOps = undefined;
     this.activeOps = undefined;
   }
 
   /**
    * Gets ready to draw on `host`, once the chart's images have loaded (on the first attach), so the first frame shows
-   * them, then listens for taps on the canvas. A beatoraja result screen takes no mouse clicks.
+   * them, then listens for taps on the canvas. Of a mouse's clicks only those on the skin's buttons and sliders count.
    */
   public async attach(host: PixiSceneHost, emit: IntentSink<ResultIntent>): Promise<void> {
     if (this.disposed) return;
@@ -317,20 +351,26 @@ export class BeatorajaResultView implements ResultView {
     this.stage.fitTo(host);
     const reading = this.readingOf(frame);
     this.frameRate.tick(frame.clock.nowMs);
-    Object.assign(reading.input, readScreenClock(this.frameRate));
+    Object.assign(reading.input, readScreenClock(this.frameRate), {
+      ranking: frame.ranking,
+      volumes: beatorajaVolumesOf(frame.volumes),
+    });
     this.sceneMs = beatorajaSceneNowMs(frame.clock);
     const timers = resolveBeatorajaSceneTimers(frame, 'entry', 'result');
     const skinSounds = this.options.skinSounds;
     this.stage.view.update({
       activeOps: this.opsOf(reading, frame.replaySlots),
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black overlay).
-      getTimerStart: (timerId) => timers.get(timerId),
+      getTimerStart: (timerId) =>
+        timers.get(timerId) ?? beatorajaRankingTimerOnScreen(timerId, frame.ranking, 'result', frame.clock),
       // The gauge the play ended on, so `main_state.gauge_type()` and the gauge slab name it (a course's class gauge
       // included) instead of defaulting to NORMAL.
       resolveGaugeState: () => resolveBeatorajaResultGaugeState(reading.input),
       gaugeFillsUp: true,
       nowMs: beatorajaSceneNowMs(frame.clock),
       mousePosition: this.stage.pointer,
+      input: this.stage.input,
+      resolveOffset: (id) => this.offsets.get(id),
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),
@@ -338,15 +378,15 @@ export class BeatorajaResultView implements ResultView {
   }
 
   /**
-   * A tap presses on (the session waits for input to open), unless it lands on one of the skin's buttons, which act on
-   * their own; a mouse click does nothing.
+   * A tap presses on (the session waits for input to open), unless it lands on one of the skin's buttons or sliders,
+   * which act on their own; a mouse click does nothing.
    */
   private readonly handlePointerDown = (event: PointerEvent): void => {
     const intent = resolveBeatorajaResultPointerIntent(event.pointerType);
     if (intent !== undefined && !this.isOverButton(event)) this.emit?.(intent);
   };
 
-  /** Whether `event` lands on an interactive sprite of the skin (an `act` button), by Pixi's own hit test. */
+  /** Whether `event` lands on an `act` button or a slider's track, by Pixi's own hit test. */
   private isOverButton(event: PointerEvent): boolean {
     const events = (this.host?.app as { renderer?: Partial<Pick<Renderer, 'events'>> } | undefined)?.renderer?.events;
     if (events === undefined) return false;
@@ -409,6 +449,16 @@ export class BeatorajaResultView implements ResultView {
   }
 }
 
+/** Whether the play could better the record's score: a practice could not, nor one with an assist on. */
+function savesScore({ practice, replay }: PlayResult): boolean {
+  return practice !== true && (replay === undefined || resolveReplayRecordPolicy(replay).updatesScore);
+}
+
+/** The BATTLE mode a result was played in: two players', the one its replay recorded, else the option's. */
+function battleModeOf({ secondPlayer, replay, playOptions }: PlayResult): PlayOptions['battleMode'] | undefined {
+  return secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battleMode ?? playOptions?.battleMode);
+}
+
 /**
  * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the record before it and the
  * target, the chart's `#TOTAL` and note kinds (counted the first time a skin asks) from the chart as played, the
@@ -430,14 +480,19 @@ export function readBeatorajaResult(
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
   const previousBest = player.previousBest ?? chartFacts?.record;
+  const hostInputs = beatorajaHostInputs(chartFacts, playerName);
   const input: BeatorajaResultInput = {
     result,
+    ...hostInputs,
     facts: selectChartFacts(result.chart),
     playLevel: result.chart.playLevel,
     bpm: result.chart.bpm,
     ...(playOptions !== undefined
-      ? { playConfig: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay) }
+      ? { playConfig: playOptions, options: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay) }
       : {}),
+    savesScore: savesScore(result),
+    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(result.chart), battleModeOf(result)),
+    ...(result.judgeRuleset !== undefined ? { judgeRuleset: result.judgeRuleset } : {}),
     ...(previousBest !== undefined ? { previousBest } : {}),
     ...(result.target !== undefined ? { target: result.target } : {}),
     ...(playerName !== undefined ? { playerName } : {}),
@@ -447,7 +502,7 @@ export function readBeatorajaResult(
       breakdown ??= computeBeatorajaNoteBreakdown(playChart);
       return breakdown;
     },
-    ...(chartEntry !== undefined ? { chart: chartEntry } : {}),
+    ...(chartEntry !== undefined ? { chart: { ...chartEntry, ...beatorajaHostChartText(chartFacts) } } : {}),
     skin: { name: skin.name, author: skin.author },
   };
   const { judgments } = result;

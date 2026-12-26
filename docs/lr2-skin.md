@@ -35,11 +35,15 @@ Consumers read only the fields that make sense for their scene.
 
 The browser gameplay view uses the skin's authored canvas for every layer, including notes, measure lines, BGA, covers and effects, and letterboxes that canvas once at the viewport. HD skins no longer pass through a fixed 640×480 gameplay stage. Scroll distance and replay-visible time use the same canvas scale.
 
-`#RESOLUTION,0` / `1` / `2` / `3` select 640×480 / 1280×720 / 1920×1080 / 3840×2160. The explicit `#RESOLUTION,width,height` extension also works. An empty trailing height still selects the indexed form. Missing or invalid declarations leave coordinate-based detection enabled unless an earlier valid declaration already set the canvas. A standard canvas that the skin's full-screen destinations (backgrounds, movies and fades at the origin) cover exactly decides at once, so a 640×480 skin whose panels slide in from far outside keeps its canvas. A skin without either a declaration or HD coordinates retains 640×480. `#INFORMATION` play types are 0=7KEY, 1=5KEY, 2=14KEY, 3=10KEY, 4=9KEY, 12=7KEY BATTLE and 13=5KEY BATTLE; parse-time key-mode conditions follow the selected skin.
+`#RESOLUTION,0` / `1` / `2` / `3` select 640×480 / 1280×720 / 1920×1080 / 3840×2160. The explicit `#RESOLUTION,width,height` extension also works, and so does the size OpenLR2 reads from an `#INFORMATION` row (`#INFORMATION,type,title,maker,thumbnail,,width,height`, at least 640×480, both columns given); of the two, the later row decides. An empty trailing height still selects the indexed form. Missing or invalid declarations leave coordinate-based detection enabled unless an earlier valid declaration already set the canvas. A standard canvas that the skin's full-screen destinations (backgrounds, movies and fades at the origin) cover exactly decides at once, so a 640×480 skin whose panels slide in from far outside keeps its canvas. A skin without either a declaration or HD coordinates retains 640×480. `#INFORMATION` play types are 0=7KEY, 1=5KEY, 2=14KEY, 3=10KEY, 4=9KEY, 12=7KEY BATTLE and 13=5KEY BATTLE; parse-time key-mode conditions follow the selected skin.
 
 Asset and bitmap-font lookup prefer the longest matching directory suffix, so a standalone `LITONE4/` distribution can retain its original `LR2files/Theme/LITONE4/…` references without confusing Play and Result assets with identical filenames. DXA expansion remains automatic.
 
 `#IMAGE,CONTINUE` and `#LR2FONT,CONTINUE` inherit the previous scene's resource at the same index. `LR2Skin.resources` contains the effective image/font slots; pass them as `LoadLR2SkinOptions.resources` when parsing the next scene. The theme loader seeds Select → Decide → Play → Result → CourseResult, parsing play variants independently. Applications that change skin combinations or variants can supply the actual previous scene's resources to `loadSkin`.
+
+Skins for LR2 patched to an HD (1280×720) or FHD (1920×1080) screen draw as they do there: such a patch enlarges LR2's screen, its pointer range and the readme's scroll range, and leaves every coordinate, source and font size of the skin in screen pixels. These skins declare no size, since the patched LR2 has only one, which is why the canvas is detected. The canvas found as the skin loads stays when a scene reads the skin again for its state (`readLR2SkinForState`), and only a declaration that state reads changes it.
+
+A play differs in one point. LR2 moves notes by the same number of pixels per millisecond on every screen, so on a patched LR2 the same HI-SPEED takes 1.5 (HD) or 2.25 (FHD) times as long to cross the screen. Be-Music scales the distance by the canvas height, as if the screen were 480 pixels high, so a HI-SPEED shows a note for the same time on every LR2 skin, and the player's setting, the display time and the replay's view hold when the skin changes.
 
 The supplied LITONE4 (1080p) and WMIX_HD_set_0321 distributions provide 1920×1080 and 1280×720 layouts respectively. Their files remain external to this repository. Full third-party skin behavior still depends on the implemented LR2 directives and runtime features.
 
@@ -50,15 +54,25 @@ LR2 reads a skin each time its scene starts and evaluates its `#IF` / `#ELSEIF` 
 Inside nested blocks only the innermost `#IF` counts [V] (OpenLR2 `LR2_skinload.cpp`, `ReadSkin`): the block of an `#IF` that holds is read even where the block around it is not. Skins rely on it by setting one `#IF` after another without an `#ENDIF`.
 
 - A condition whose op is negated (`!160`, or -160) never holds in LR2. beatoraja negates it. Each reading follows the skin's [dialect](#skins-written-for-beatoraja).
-- `#CUSTOMFILE` takes the file its default names, else the first file its pattern matches in name order, leaving out `.txt` files as LR2 does. `RANDOM` also takes the first one: the choice stays the same from scene to scene.
+- `#CUSTOMFILE` takes the file its default names, else the first file its pattern matches in name order, leaving out `.txt` files as LR2 does. `RANDOM` draws one of the matching files each time a screen starts.
 - `#TRANSCOLOR` (also under LR2's misspelt names) names the transparent colour, green by default. It applies only to pictures without an alpha channel of their own. A skin written for beatoraja has none.
 - `#FLIPSIDE` swaps the two players' halves once the whole skin is read: gauges, judgments, combos, notes, lines, scratch sides and the ids that stand for one player. LR2 leaves the mine and autoplay pictures where they are, which then disagree with the notes around them; Be-Music moves them too.
+
+## A player's options, files and offsets
+
+Be-Music Play offers what a skin declares with `#CUSTOMOPTION`, `#CUSTOMFILE` and, on a skin written for beatoraja, `#CUSTOMOFFSET` in the pane that beatoraja skins use. On the select screen a Screen list says which of the theme's skins the pane sets: select, decide, each play layout, result or course result, with a file that serves several screens listed once. During a play the pane shows the play skin's. A pick for the select or play skin shows at once, and one for the decide or result skin the next time that screen opens. A skin with nothing to pick has no pane.
+
+- `readLR2SkinWithConfig` reads a skin with the player's `LR2SkinConfig`, and `LR2Skin.config` holds the one it was read with. The application keeps the picks per skin file by the entry's name (`be-music.lr2-skin-config` in `localStorage`), where LR2 keeps an index, so entries of one name share a pick.
+- Every `#CUSTOMFILE` offers "(auto)", which is the skin's own default, and `RANDOM`. A `#CUSTOMOPTION` has no random choice, as in LR2.
+- The options beatoraja adds to every play skin follow `#CUSTOMOPTION_ADDITION_SETTING`. BGA Size, Ghost and Score Graph go by Be-Music's own play options, and the pane offers Judge Detail (ops 1997-1999).
 
 ## Destination controls and play feedback
 
 LR2 draws every element in the order the skin declares it, whatever its kind. The views keep that order: the bars and the parts of each bar, the gauge, judgments and combos, the notes and the BGA all take their place among the images. A destination's ops (`op1`-`op3`) decide whether an image, button, number, text, bar graph, slider, mouse-over image or the BGA is drawn. LR2 does not read them on the other kinds — judgments, gauges, lines, the bar list and the result graphs — and skins leave stray values there, so the parser drops them.
 
 The `blend` column is DxLib's `DX_BLENDMODE_*`: 0 opaque (the row's alpha ignored), 1 normal, 2 add, 3 subtract, 4 multiply, 5 subtract from the source, 9 the source over the inverted destination, 10 the inverted source and 11 multiply by the source's alpha. A `#SRC_*` with the black or white special graphic draws a plain rectangle.
+
+The `filter` column samples an image by its nearest pixel at 0 and bilinearly at any other value, by the row in force. Notes, mines, measure lines and the judge line always take the nearest pixel, and a long note's body follows its `#DST_NOTE`. On a skin written for beatoraja the first row that has a filter decides for the whole element, notes take the nearest pixel, and lines are filtered. Text of a system font is drawn at the resolution of the screen, whatever the column says.
 
 The first `#DST_*` row sets the element's loop point, timer and display conditions, including the turntable marker. Later rows animate geometry, color and opacity; explicit zeroes in their control columns do not reset the first row's controls. This keeps spdframe's intro frames from replaying and prevents lane frames and loading overlays from blinking during play.
 
@@ -72,14 +86,20 @@ When a requested key mode is absent, discovery prefers an SP skin for SP charts 
 
 beatoraja reads LR2's CSV skins with commands and columns of its own. A skin that uses one of its commands (`#CUSTOMOFFSET`, `#SRC_GROOVEGAUGE_EX`, `#SRC_NOWJUDGE_3P`, `#DST_NOTE2`, …) was written for beatoraja, and `LR2Skin.dialect` is then `'beatoraja'`. Such a skin differs from an LR2 one in these ways:
 
-- **Conditions**: a negated op holds while the op does not. Op 1997 (beatoraja's judge detail off) holds as the skin is read.
-- **Destinations**: blend 0 honours the row's alpha, and column 21 names an offset, which is not applied, instead of LR2's fourth op.
+- **Conditions**: a negated op holds while the op does not. Op 1997 (beatoraja's judge detail off) holds as the skin is read, unless the player picks Judge Detail.
+- **Destinations**: blend 0 honours the row's alpha, an angle turns the other way, and column 21 and those after it name offsets, all of which apply, instead of LR2's fourth op. The turntable turns by offsets 1 and 2. `#CUSTOMOFFSET` gives `LR2Skin.customOffsets`, whose values the player sets; "All offset" (10) applies on the play screen alone.
+- **Covers and LIFT**: `#SRC_HIDDEN` and `#SRC_LIFT` draw with their disappear line. LIFT raises the judgment line, the measure lines, the notes, the bombs, the judgments and the combo. A skin without a cover picture keeps Be-Music's own SUDDEN+ / HIDDEN+ cover, but Be-Music paints no LIFT cover of its own.
+- **Notes**: a note is as large as its `#DST_NOTE`. With `#DST_NOTE2`, a missed note waits on the line until the late window ends and then falls to that `y` at the speed of hi-speed 1; a note that was hit goes at once. `#DST_NOTE_EXPANSION_RATE` makes the notes grow on the beat. `#SRC_LINE` indices 2-7 are the tempo and stop lines, for which Be-Music's own marker stands in where a skin has none.
+- **PMS characters**: `#SRC_PM_CHARA_*` and `#DST_PM_CHARA_*` draw from the character folder the skin names, through the code the JSON skins use.
+- **Image sets and number ranges**: `#IMAGESET` with `#SRC_IMAGESET` shows the image its ref picks. `#SRC_SLIDER_REFNUMBER` and `#SRC_BARGRAPH_REFNUMBER` place a number between the two ends of the row.
+- **Song list**: `#SRC_BAR_LABEL` marks long notes, `#RANDOM` and mines, `#SRC_BAR_TROPHY` a course's trophy, and `#SRC_BAR_GRAPH` how a folder's lamps or ranks are spread. `#SRC_BAR_TITLE` takes beatoraja's indices 0-10. `#SRC_BAR_MY_LAMP` and `#SRC_BAR_LAMP` stand in for each other, and a folder shows the lamp of its worst chart.
+- **Timing**: a play ends five seconds after the last note plus `#FINISHMARGIN`, and `#JUDGETIMER` says which judgments start the bomb. On the result the timers of the graphs start at once, and the record update shows at once on a course result or when the second column of `#STARTINPUT` is 0. `#FLIPSIDE` acts in the BATTLE types (12 and 13) alone.
 - **Digits**: the two columns after a number's digits are the zero padding and the space between digits. A combo's sets are the rows of its sheet, and a combo aligned left is centred.
-- **Gauge**: `#SRC_GROOVEGAUGE` and `#SRC_GROOVEGAUGE_EX` carry the number of parts and the animation. The `_EX` sheet has cells of its own for the EX-HARD and HAZARD gauges.
+- **Gauge**: `#SRC_GROOVEGAUGE` and `#SRC_GROOVEGAUGE_EX` carry the number of parts and the animation. The `_EX` sheet has cells of its own for the EX-HARD and HAZARD gauges. `#SRC_GAUGECHART_*` draws beatoraja's gauge graph with its coloured areas on the result.
 - **Judgments**: index 6 of `#SRC_NOWJUDGE_*` is the PERFECT of a full gauge. A 9-key skin may declare two or three places for its one player, each showing the judgments of its share of the lanes. The places run on timers 46, 47 and 247 and their combos on 446-448. Timers 348-352 start as the score passes A, AA, AAA, the best score and the target's.
 - **Buttons**: the `length` column of `#SRC_BUTTON` splits the sheet into that many states, and the remaining cells of each state animate over `cycle`.
 - **Ids**: a number or a button beatoraja knows reads what beatoraja shows for it, and LR2 answers the rest, since the two give some ids different meanings (number 71 is LR2's best EX score and the play's own on beatoraja's result). For ops, LR2 answers the ones that mean the same in both. beatoraja answers the ones only it has and the shared ones it lights by a rule of its own: the ranks (200-207, 220-227, 300-308, 340-347), the gauge's range (230-240), the lane cover (270 and 271), the record from before the run (320-335, where a first play beats a record of rank F), the target (352-354) and 400, which is CONSTANT. Texts ask LR2 first. `view/lr2/dialect-state.ts` puts the two together with `@be-music/skin-beatoraja`'s state.
-- **Clicks**: a button changes the option beatoraja gives it, plays a replay slot or opens the skin settings.
+- **Clicks**: a button changes the option beatoraja gives it, plays a replay slot or opens the skin settings. Of the sliders, the song list and the three volumes can be dragged, since beatoraja sets no play option from one.
 - **Graphs over the chart**: `#SRC_NOTECHART(_1P)` (the notes, or the judgments and their timing), `#SRC_BPMCHART`, `#SRC_TIMING_1P` (the hit error meter) and `#SRC_TIMINGCHART_1P` (how the timings are spread) are `LR2Skin.beatorajaCharts`. The graph's size comes from its source row, and the `y` of its destination is its bottom edge. The renderers of the beatoraja screens draw them on the select, play and result screens (`view/lr2/dialect-charts.ts`). beatoraja reads `#SRC_NOTECHART` on the select screen and `#SRC_NOTECHART_1P` on the others; either name works on all three here.
 
 ## Courses
@@ -127,7 +147,7 @@ Where the stock documentation is unclear, OpenLR2's `LR2_skinobject.cpp` (`GetOp
 The ids [#430](https://github.com/nulltask/be-music/issues/430) named with less confidence were checked against the same sources, with `SaveResult` and `ProcI_Result`:
 
 - Op 1 lights on a folder bar (LR2's folders, level folders and custom folders). Op 34 is GHOST off, and holds while the judge is automatic as well; Be-Music has no ghost, so it always holds. Ops 400-402 are the key-config screen's page (7 / 14, 9, 5 / 10 KEYS), which stays set on the screens after it. Op 999 is a `#CUSTOMOPTION` op like 900-998.
-- Number 12 is the judge timing and numbers 13 / 14 the lane cover; OpenLR2 adds 295 / 418 (the lane arrangement as digits), 301 (the gauge's `#TOTAL`) and 421 / 422 (LIFT). Numbers 212-218 are the internet ranking's lamp counts in LR2, and OpenLR2 shows the play's FAST and SLOW hits, combo breaks and notes judged there. A skin that also draws the shares beside the counts (211-219, odd) gets the ranking's, any other the play's (`showsLR2RankingCounts`).
+- Number 12 is the judge timing and numbers 13 / 14 the lane cover; OpenLR2 adds 295 / 418 (the lane arrangement as digits), 301 (the gauge's `#TOTAL`) and 421 / 422 (LIFT). Numbers 57-59 are the master, key sound and BGM volumes in percent. Numbers 212-218 are the internet ranking's lamp counts in LR2, and OpenLR2 shows the play's FAST and SLOW hits, combo breaks and notes judged there. A skin that also draws the shares beside the counts (211-219, odd) gets the ranking's, any other the play's (`showsLR2RankingCounts`).
 - Ops 200-207 rank the EX score over the notes judged so far, `exscore × 9 / (notes judged × 2)`, and none holds before the first note is judged.
 - Numbers 38-41 are the player's running combo across plays, its longest run, LR2's trial level (its ladder of play missions) and the step below it; 92-94 are the internet ranking's place, players and clear rate; 150-153 are the best record's and the target's EX score at this point of the play, LR2's pacemakers, and the EX score less each.
 - Numbers 109 and 154 are the distance to the next DJ Rank: the EX score less the next rank's border over every note, `floor(notes × 2 × (rank + 1) / 9)`. They read negative until the border is reached, F counts down to E, and AAA to the maximum.
@@ -206,6 +226,29 @@ The key-on bank (100-119) shows the play session's key beams. The session keeps 
 
 The battle options reach the play state through its setup (`options.battleMode`, `lr2ExtraMode`, `gauge2P`, and the lanes' `battleSourceVariant`) and, for a two-player BATTLE, the frame's `secondPlayer` (the 2P player's `PlayState` view and score). The 2P player reads on numbers 120-136 (the 1P player's 100-116 off the 2P score; 108 / 128 are each player's EX score less the other's), ranks 210-217, gauge ranges 250-260 and the 2P groove gauge (index 1, drawn only when there is a 2P player). In a play of one player the target stands in for the 2P player, as in LR2: number 108 and numbers 120-136 read the target at this point of the play. Ops 10-13 follow the key filter and battle mode as LR2 lights them (10 a double-play filter or D-BATTLE / SP TO DP, 11 and 13 BATTLE, 12 either), EXTRA MODE lights 53 instead of 52, and the key-mode ops 160-164 follow the source chart, not the converted lanes: BATTLE on a 7KEY chart lights 7 KEYS, D-BATTLE and SP TO DP on a 5/7KEY chart light 10 / 14 KEYS beside it (`resolveLR2PlayKeyModeOps`). On the select screen, button 56 cycles BATTLE through OFF, BATTLE, D-BATTLE and SP TO DP (`LR2_BATTLE_CYCLE`), and text 69 labels it as LR2's `optionstr.csv` does (COUPLE on a double-play chart, DP TO SP / 9 TO 7 for SP TO DP there, DISABLE where it does not apply). The option panels are drawn whether they are open or not, and only their clicks wait for the panel. A button draws the cell of its option on every screen. Buttons 42 / 43 step the 1P / 2P lane option through LR2's own six values, OFF, MIRROR, RANDOM, S-RANDOM, SCATTER and CONVERGE, by the half clicked (`stepLR2LaneOption`, [ADR 0019](./adr/0019-source-qualified-option-values.md)); another source's RANDOM, S-RANDOM or CONVERGE steps on from the cell of its name, and any other value moves to OFF.
 
+The select screen's sliders can be dragged: the song list (1), hi-speed (0.10 to 9.90), the lane cover and LIFT while they are on, and the volumes (17-19), which the Options dialog shows as Master, Key sound and BGM. A press anywhere on the track takes the slider, puts the middle of its knob under the pointer and holds it, outside the track too, until the release (`resolveLR2SliderGrip`, `resolveLR2SliderChange`). The `disable` column stops a drag, as in LR2.
+
+These buttons act beside the play options, each step going by `plusOnly` or the half clicked:
+
+| Button  | What it does                                                                                                                      |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 13      | Opens the Options dialog on the lanes' keys                                                                                       |
+| 14      | Opens the [pane of the skin's options](#a-players-options-files-and-offsets)                                                      |
+| 19      | Plays the selected replay slot                                                                                                    |
+| 76, 77  | Step the target's rate, and the target through LR2's own                                                                          |
+| 83      | Steps the save rule of replay slot 1 through OFF, ALWAYS, HISCORE, CLEAR and FULLCOMBO, as text 81 names it (`stepLR2ReplaySave`) |
+| 90      | Marks the chart as a favorite. LR2's third state, "ignore", does not exist                                                        |
+| 200-209 | Open the text of a `#HELPFILE` in the README dialog, on timers 15 and 16. A file that is missing opens nothing                    |
+| 331     | Switches LIFT on both sides                                                                                                       |
+
+A chart the library took in within the last 24 hours draws its title with `#SRC_BAR_TITLE` index 1. A skin without index 1 draws no title for it, as in LR2. A chart with a rival's score draws both lamps (`#SRC_BAR_MY_LAMP`, `#SRC_BAR_RIVAL_LAMP`) and the mark of who leads (`#SRC_BAR_RIVAL`), by the rival with the best EX score on that chart or the one whose folder is open. LR2 picks one rival for the whole list.
+
+The search box opens on the skin's own editable text (`#SRC_TEXT`, `st` 30), whatever the size of the canvas. A skin that shows none gets the application's field at the foot of the screen.
+
+The best record keeps the judgment counts and the money score of the play with the best EX score, the clear and fail counts and the options the chart was cleared with, for numbers 70 and 77-89, graphs 40-46 and ops 118-145. A record from before Be-Music kept them reads 0 there until a better EX score is set. The player's totals (30-39) start with the first play that counts them. The pacemakers (150-153, graphs 12-15) follow the best play's own course where a replay slot holds that play, and a straight line otherwise, where LR2 without a ghost reads 0.
+
+While the player is signed in to the Scoreboard, its ranking and the rival fill numbers 92-95, 179-182, 200, 218-220, 271-274 and 293, timer 177, ops 50 / 51, 334, 600-608, 610-616, 624 / 625, and text 1. Text 20 carries the Scoreboard's answer to a submission in the player's language. Signed out, the ranking reads as offline.
+
 The automatic judge timing (see [Play options](play-options.md#judge-timing-and-automatic-adjustment)) follows LR2's select panel: button 74 steps the judge timing by 1 ms, up or down by `plusOnly` or the half clicked, stopping at ±99 ms (`stepLR2JudgeTiming`; a timing the adjustment carried past that range only moves back toward it), button 75 cycles it through OFF, ON and SILENT (`LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE`, beatoraja's calibration starting over at OFF), text 80 labels it OFF, ON or SILENT (beatoraja's as OFF), and number 12 shows the judge timing in milliseconds on the select screen and, as the adjustment moves it, during play (the frame's `judgeTimingMs`). Under SILENT the play screen draws no NOWJUDGE / NOWCOMBO, as LR2 does; LR2's GHOST op 34, lit for SILENT too, is always lit since Be-Music has no ghost.
 
 The result screen follows the skin's own timing: `#STARTINPUT` opens the input, the graphs draw over the time the skin's graph rows give (timers 150 and 151), a press skips them, and the next one shows the record update (timer 152) before the fade-out (`#FADEOUT`, timer 2). The gauge and score graphs stamp the skin's own cell along the field, and the gauge graph splits at the clear border into its two pictures. `#FLIPRESULT` in the play skin, unless the result skin says `#DISABLEFLIP`, swaps the two players.
@@ -230,6 +273,7 @@ Implemented directives include:
 - `#CLOSE`
 - `#RELOADBANNER`
 - `#RESOLUTION`, `#TRANSCOLOR`, `#FADEOUT`, `#SKIP`, `#LOADEND`
+- `#HELPFILE`
 - `#FLIPSIDE`, `#FLIPRESULT`, `#DISABLEFLIP`
 - `#IF`, `#ELSEIF`, `#ELSE`, `#ENDIF`
 
@@ -245,6 +289,7 @@ Implemented element families include:
 - Result-scene gauge chart and score chart elements
 - beatoraja's additions to the shared elements: `#SRC_GROOVEGAUGE_EX` and `#SRC_NOWJUDGE_3P` / `#SRC_NOWCOMBO_3P`
 - beatoraja's graphs over the chart: `#SRC_NOTECHART`, `#SRC_NOTECHART_1P`, `#SRC_BPMCHART`, `#SRC_TIMING_1P` and `#SRC_TIMINGCHART_1P`
+- beatoraja's covers, image sets, number ranges, bar labels, trophies and graphs, missed and growing notes, and PMS characters ([Skins written for beatoraja](#skins-written-for-beatoraja))
 - LR2 special graphics for `STAGEFILE`, `BACKBMP`, `BANNER`, skin thumbnail, black, and white runtime-bound textures
 
 ## Asset resolution
@@ -289,18 +334,16 @@ Where the stock documentation and OpenLR2 disagree or the documentation says not
 
 ## Known gaps
 
-- The parser does not implement every LR2 directive or every `button_type`. Commands that only a patched LR2 build adds are not read.
-- The parser reads these beatoraja commands only to recognize the skin, and nothing draws them: `#SRC_HIDDEN`, `#SRC_LIFT`, `#SRC_IMAGESET`, `#SRC_SLIDER_REFNUMBER`, `#SRC_BARGRAPH_REFNUMBER`, `#SRC_BAR_LABEL`, `#SRC_BAR_TROPHY`, `#SRC_BAR_GRAPH`, `#DST_NOTE2` and `#DST_NOTE_EXPANSION_RATE`. The PMS character commands are not read either. The offsets of `#CUSTOMOFFSET` are not applied. `#SRC_GAUGECHART_*` draws LR2's lines on a skin written for beatoraja too, where beatoraja draws its own gauge graph with coloured areas.
-- `#CUSTOMOPTION` and `#CUSTOMFILE` are parsed and surfaced, but the choice belongs to the host application, and Be-Music Play offers none yet.
+- The parser does not implement every LR2 directive or every `button_type`. These buttons do nothing, for want of the setting or the screen: 18 (tag editor), 20-33 (effects, equalizer, pitch and the volume switches), 71 (ghost position), 80-82 (screen mode, colour depth and vsync), 100-157 (key config), 170-191 and 220-229 (skin select) and 210 (ranking page).
+- Skins written for beatoraja: an image starts its animation at the time of its first row, as in LR2, where beatoraja does not subtract that time. `#SAMPLEBMS`, the key-config panel and the practice mode's time lines have no counterpart. A `#JUDGETIMER` other than 1 does not take CRAZY DARK2 (no bombs) into account.
 - System font rendering is a browser-renderer concern; `@be-music/skin-lr2` only preserves the declared font metadata.
 - Renderer-specific behavior such as PixiJS texture upload, video BGA playback, WebAudio system sounds, and DOM text input overlays lives outside this package.
-- Sliders show their value but cannot be dragged. The `filter` column and the judgment position a player sets in LR2 have no effect.
-- `#SRC_BAR_TITLE` index 1 (LR2's colour for a new chart), `#SRC_BAR_RANK` (drawn by LR2 only in the ranking list) and the bar lamps of a rival are parsed, and the bar list draws none of them.
+- The sliders of the play screen cannot be dragged, nor those of the ranking (8), the skin select screen (7), the equalizer (10-16) and the effects (20-26).
+- The judgment position a player sets in LR2, in pixels on both axes, has no effect. Be-Music's own option moves the judgment of the built-in skins only.
+- `#SRC_BAR_RANK`, which LR2 draws only in its ranking list, is parsed and not drawn. `#TEXTMERGIN` has no effect, since the README dialog scrolls by itself.
 - Where the scene state still differs from LR2 (OpenLR2), each for want of data or a screen Be-Music does not have yet:
-  - The player's totals (numbers 30-41) and the clear and fail counts (78 / 79) read 0, and the options a chart was cleared with (ops 118-145) stay off: no play history is kept.
-  - Be-Music Play keeps no judgment counts or money score with a record, so numbers 70 and 80-89 and graphs 40-44 and 46 read 0 until the record is updated on the result screen.
-  - The internet ranking reads nothing in Be-Music Play: numbers 92-94, 179-182 and 200, timers 172-174 and 177 and text 20's message on the result screen. The states take a ranking and a rival, which the application does not pass.
-  - The pacemakers (numbers 150-153, graphs 12-15) follow a straight line to the best and target scores, since neither keeps its course through the chart.
+  - The trial level (numbers 40 / 41) reads 0: there are no trials.
+  - The Scoreboard's summary does not say how many players cleared a chart with each lamp but FULL COMBO (210-217), how often it was played in all (201), when the ranking was last updated (294), or a rival's money score, combo, BP, play counts, judgment counts and place (270, 275-289 and 292). These read 0.
   - The equalizer, the effects and the pitch do not exist: their sliders, numbers and buttons read as off.
   - Text 29 reads an INSANE chart's play level where LR2 reads the ex level its database keeps.
   - A chart listed from an online catalog may lack its notes or BPM. LR2 has no such charts; the numbers stay undrawn (`isLR2CatalogGap`).

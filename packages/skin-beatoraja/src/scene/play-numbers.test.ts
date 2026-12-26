@@ -438,6 +438,34 @@ describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
     expect([350, 351, 352, 353, 360, 361, 364].map(read)).toEqual([600, 100, 70, 7, 21, 4, 6]);
     expect(resolveBeatorajaPlayNumber(57, input())).toBeUndefined();
   });
+
+  it("reads the offset of each plate's keys and scratch, hidden until one is judged", () => {
+    const numbers = input({ splitDeltasMs: [-12.7, undefined, 4, 0, undefined, undefined] });
+    expect([528, 529, 530, 531, 532, 533].map((id) => resolveBeatorajaPlayNumber(id, numbers))).toEqual([
+      12,
+      undefined,
+      -4,
+      0,
+      undefined,
+      undefined,
+    ]);
+    expect(resolveBeatorajaPlayNumber(528, input())).toBeUndefined();
+  });
+
+  it("reads the chart's judge rank and level, and the 2P side's covers as the 1P side's", () => {
+    const chart = { bpm: 130, minBPM: 130, maxBPM: 130, playLevel: 11 };
+    expect(resolveBeatorajaPlayNumber(400, input({ chart: { ...chart, judgeRank: 3 } }))).toBe(3);
+    expect(resolveBeatorajaPlayNumber(400, input({ chart }))).toBe(2);
+    expect([45, 49, 96].map((id) => resolveBeatorajaPlayNumber(id, input({ chart })))).toEqual([11, 11, 11]);
+    const numbers = input({ hiSpeed: 2.3, chart });
+    for (const [second, first] of [
+      [11, 10],
+      [15, 14],
+      [317, 312],
+    ] as const) {
+      expect(resolveBeatorajaPlayNumber(second, numbers)).toBe(resolveBeatorajaPlayNumber(first, numbers));
+    }
+  });
 });
 
 describe('beatorajaBPMAt', () => {

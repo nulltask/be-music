@@ -193,8 +193,13 @@ async function harness(options: { family?: Family; beatorajaPlay?: BeatorajaPlay
         return key;
       }),
       recordPlayUnder: vi.fn<PlayRouteDeps['records']['recordPlayUnder']>(),
+      countPlay: vi.fn<PlayRouteDeps['records']['countPlay']>(),
     },
     scoreboard: { maybeSubmit: vi.fn<PlayRouteDeps['scoreboard']['maybeSubmit']>() },
+    sceneSettings: {
+      volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
+      savesScore: vi.fn<PlayRouteDeps['sceneSettings']['savesScore']>(() => true),
+    },
     familyKits: {
       selectSoundSet: vi.fn(() => ({})),
       resolvePlayKit: vi.fn<PlayRouteDeps['familyKits']['resolvePlayKit']>(async (): Promise<ResolvedPlayKit> => ({
@@ -310,6 +315,14 @@ describe('PlayRoute: what a play puts in force, and when', () => {
     vi.mocked(h.deps.records.lookupChartBestRecord).mockReturnValue({ lamp: 'NORMAL', exScore: 42 });
     const play = await playing(h, chartEntry('a'));
     expect(play.options.scoreTargets).toEqual({ bestEXScore: 42 });
+  });
+
+  test('hands the play the player’s volumes, and whether it may better the record', async () => {
+    const h = await harness();
+    vi.mocked(h.deps.sceneSettings.savesScore).mockReturnValue(false);
+    const play = await playing(h, chartEntry('a'));
+    expect(play.options).toMatchObject({ volumes: h.deps.sceneSettings.volumes, savesScore: false });
+    expect(h.deps.sceneSettings.savesScore).toHaveBeenLastCalledWith({ practice: false });
   });
 
   test('a play loading behind a decide screen, or one backed out of, puts nothing in force', async () => {
@@ -772,9 +785,19 @@ describe('PlayRoute: where a play leads', () => {
     await vi.waitFor(() =>
       expect(h.deps.records.recordPlayUnder).toHaveBeenCalledWith(
         key,
-        { lamp: 'FAILED', exScore: 7, maxCombo: 4, missCount: 8 },
+        {
+          lamp: 'FAILED',
+          exScore: 7,
+          maxCombo: 4,
+          missCount: 8,
+          judgments: { perfect: 3, great: 1, good: 0, bad: 1, poor: 1, emptyPoor: 2 },
+        },
         replay,
       ),
+    );
+    // It counts among the player's plays as a failed one.
+    expect(h.deps.records.countPlay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ cleared: false, replay }),
     );
     await vi.waitFor(() => expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(replay, chartEntry('a'), 7));
   });

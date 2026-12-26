@@ -204,6 +204,61 @@ describe('SelectSession browsing', () => {
   });
 });
 
+describe('SelectSession scroll-to', () => {
+  const opened = () =>
+    createSession({ library: makeCollection(['a', 'b', 'c', 'd'].map((id) => makeChart(id, 'pack'))) });
+
+  it('puts the cursor on the bar at a ratio of the list, without a cue', () => {
+    const { advance, intent, cues } = opened();
+    for (const [ratio, cursor] of [
+      [0.5, 2],
+      [0.99, 3],
+      [0, 0],
+      [0.3, 1],
+    ] as const) {
+      intent({ type: 'scroll-to', ratio });
+      expect(advance(10).cursor).toBe(cursor);
+    }
+    expect(cues()).toEqual([]);
+  });
+
+  it('leaves the cursor where it is beyond the ends of the list', () => {
+    const { advance, intent } = opened();
+    intent({ type: 'scroll-to', ratio: 0.5 });
+    for (const ratio of [1, -0.1, Number.NaN]) {
+      intent({ type: 'scroll-to', ratio });
+      expect(advance(10).cursor).toBe(2);
+    }
+  });
+});
+
+describe('SelectSession settings', () => {
+  it('hands the player’s settings to the frame, and plays the option cue only for a replay slot’s rule', () => {
+    const volumes = { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() };
+    const replayAutoSave = { read: () => ['never', 'never', 'never', 'never'] as const, set: vi.fn() };
+    const keyConfig = vi.fn();
+    const { frame, intent, cues } = createSession({
+      volumes,
+      replayAutoSave,
+      savesScore: () => false,
+      on: { keyConfig },
+    });
+    expect(frame()).toMatchObject({
+      volumes: volumes.read(),
+      replayAutoSave: replayAutoSave.read(),
+      savesScore: false,
+    });
+    intent({ type: 'set-volume', channel: 'key', value: 0.5 });
+    intent({ type: 'key-config' });
+    expect(cues()).toEqual([]);
+    expect(volumes.set).toHaveBeenCalledWith('key', 0.5);
+    expect(keyConfig).toHaveBeenCalledOnce();
+    intent({ type: 'replay-auto-save', slot: 2, rule: 'score-update' });
+    expect(cues()).toEqual(['optionChange']);
+    expect(replayAutoSave.set).toHaveBeenCalledWith(2, 'score-update');
+  });
+});
+
 describe('SelectSession list options', () => {
   it('keeps the cursor on its bar when the player or the host changes the sort or a filter', () => {
     const playOptions = vi.fn();
@@ -527,6 +582,16 @@ describe('SelectSession README dialog', () => {
     key('Enter');
     expect(advance(10).readText).toBeUndefined();
     expect(cues()).toEqual(['optionOpen', 'optionClose']);
+  });
+
+  it('shows a help text of the skin, without a chart', () => {
+    const { intent, key, advance, cues } = createSession({});
+    const file = { name: 'GENERAL.txt', text: 'help' };
+    intent({ type: 'skin-text', file });
+    expect(advance(10).readText).toEqual({ files: [file], selected: 0 });
+    key('Escape');
+    expect(advance(10).readText).toBeUndefined();
+    expect(cues()).toEqual(['optionChange', 'optionClose']);
   });
 
   it('opens on the likeliest README of several text files and switches between them on ← and → and the tabs', async () => {
@@ -1642,10 +1707,11 @@ describe('the charts around the cursor', () => {
     expect(chartsAround([], 0, 9)).toEqual([]);
   });
 
-  it('reports them on the built-in screen when the cursor or the list changes, and not for a redraw', () => {
+  it.each(['built-in', 'lr2', 'beatoraja'] as const)('reports them on a %s screen, and not for a redraw', (family) => {
     const around = vi.fn<NonNullable<SelectSessionEvents['around']>>();
     const library = makeCollection(['a', 'b', 'c'].map((id) => makeChart(id, 'pack')));
-    const { session, advance } = createSession({ library, policy: SELECT_POLICIES['built-in'], on: { around } });
+    const browse = { folderPath: ['pack'], cursors: [0, 0], focusKey: 'chart:a' };
+    const { session, advance } = createSession({ library, policy: SELECT_POLICIES[family], browse, on: { around } });
     around.mockClear();
     session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
     advance(16);
@@ -1657,13 +1723,6 @@ describe('the charts around the cursor', () => {
     session.refreshRecords();
     advance(16);
     expect(around).toHaveBeenCalledTimes(2);
-  });
-
-  it('reports nothing on an LR2 screen', () => {
-    const around = vi.fn();
-    const { advance } = createSession({ policy: SELECT_POLICIES.lr2, on: { around } });
-    advance(16);
-    expect(around).not.toHaveBeenCalled();
   });
 });
 

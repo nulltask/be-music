@@ -26,6 +26,7 @@ import {
 } from '../../chart/bga-timeline.ts';
 import type { PlaySessionOptions } from '../../session/play/play-options.ts';
 import type { ChildPool } from '../../stage/pixi-utils.ts';
+import { setTextureSmoothing } from '../../stage/smooth-texture.ts';
 import type { BeMusicGameplayBinding } from '../../skin/be-music/binding.ts';
 import type { BeMusicImage } from '../../skin/be-music/types.ts';
 import type { PlayfieldBGATarget, PlayfieldSkin } from '../types.ts';
@@ -385,6 +386,7 @@ function drawBGALayer(
   const resolvedKey = resolveBGAFrameKey(ctx, key, layerName);
   const texture = textures.get(resolvedKey);
   if (!texture) return;
+  setTextureSmoothing(texture, bga.smooth === true);
   // The rect stands for the 256x256 BMS canvas: an image that fits it keeps its pixel size there, centered
   // horizontally and top-aligned (a 256x161 frame leaves a band at the bottom), while a larger image or a
   // video fills the rect, as LR2 and beatoraja do.

@@ -5,6 +5,7 @@ import {
   isLR2RedGauge,
   lr2TargetName,
   resolveLR2OptionButton,
+  stepLR2TargetRate,
   resolveLR2OptionNumber,
   resolveLR2OptionSlider,
   resolveLR2OptionText,
@@ -162,5 +163,17 @@ describe('option labels and buttons', () => {
   ])('names the target %s %s, on cell %i of button 77', (scoreTarget, name, cell) => {
     expect(lr2TargetName({ scoreTarget, scoreTargetRate: 85 })).toBe(name);
     expect(resolveLR2OptionButton(LR2_BUTTON.TARGET, { scoreTarget })).toBe(cell);
+  });
+});
+
+describe('stepLR2TargetRate', () => {
+  it('goes round between 50 and 100 %', () => {
+    expect(stepLR2TargetRate(75, 1)).toBe(76);
+    expect(stepLR2TargetRate(75, -1)).toBe(74);
+    expect(stepLR2TargetRate(100, 1)).toBe(50);
+    expect(stepLR2TargetRate(50, -1)).toBe(100);
+    // A rate the Options dialog set outside the range comes back into it.
+    expect(stepLR2TargetRate(20, 1)).toBe(100);
+    expect(stepLR2TargetRate(20, -1)).toBe(100);
   });
 });

@@ -4,12 +4,19 @@ import { fixtureContext, fixtureDestination, fixtureView } from './view-fixture.
 
 const NODES = ['red', 'blue', 'red-off', 'blue-off'];
 
-function gaugeView(dst: { x: number; y: number; w: number; h: number }, gauge: object = {}) {
-  return fixtureView({
-    image: NODES.map((id, index) => ({ id, src: 0, x: index * 10, y: 0, w: 10, h: 20, divx: 2 })),
-    gauge: { id: 'gauge', nodes: NODES, parts: 10, type: 1, range: 0, ...gauge },
-    destination: [fixtureDestination('gauge', dst)],
-  });
+function gaugeView(
+  dst: { x: number; y: number; w: number; h: number },
+  gauge: object = {},
+  options: Parameters<typeof fixtureView>[1] = {},
+) {
+  return fixtureView(
+    {
+      image: NODES.map((id, index) => ({ id, src: 0, x: index * 10, y: 0, w: 10, h: 20, divx: 2 })),
+      gauge: { id: 'gauge', nodes: NODES, parts: 10, type: 1, range: 0, ...gauge },
+      destination: [fixtureDestination('gauge', dst)],
+    },
+    options,
+  );
 }
 
 const cellsOf = (view: ReturnType<typeof gaugeView>) => view.renderableChildren.slice(0, 10) as unknown as Sprite[];
@@ -41,6 +48,21 @@ describe('gauge entry', () => {
     expect([overlay.visible, overlay.alpha, overlay.x]).toEqual([true, 0.5, 190]);
     view.update(fixtureContext(50, state(50)));
     expect(overlay.alpha).toBe(1);
+    view.dispose();
+  });
+
+  it('deals a gauge into more cells, under the overlay, for a play mode the options changed', () => {
+    const view = gaugeView(
+      { x: 0, y: 0, w: 240, h: 20 },
+      { type: 3, cycle: 102 },
+      { resolveChangedModeGauges: () => [{ max: 120, border: 65 }] },
+    );
+    view.update(fixtureContext(50, { resolveGaugeState: () => ({ value: 60, max: 120, border: 65, mode: 2 }) }));
+    const sprites = view.renderableChildren as unknown as Sprite[];
+    // 24 cells of 5 each, whose thirteenth ends at the border; the overlay stays last.
+    expect(sprites).toHaveLength(25);
+    expect([sprites[0]!.width, sprites[23]!.x]).toEqual([10, 235]);
+    expect([sprites[24]!.visible, sprites[24]!.x]).toEqual([true, 115]);
     view.dispose();
   });
 

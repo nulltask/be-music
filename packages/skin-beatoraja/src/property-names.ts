@@ -1,4 +1,5 @@
-// The property names a beatoraja 0.9 Lua skin may use instead of an id: `main_state.number("score")` reads number 71.
+// The property names a beatoraja 0.9 skin may use instead of an id: `main_state.number("score")` reads number 71, and so
+// does `value = "score"`.
 //
 // They are the enum constant names of beatoraja's property factories (`IntegerPropertyFactory.ValueType` and its
 // siblings), misspellings included, because the name is what a skin writes. The key-config and practice names are left
@@ -205,8 +206,8 @@ const NUMBER_NAMES: Readonly<Record<string, number>> = {
   chartlength_second: 1164,
 };
 
-/** `FloatPropertyFactory`: `main_state.float_number(name)`. A name both enums use reads the `FloatType`. */
-const FLOAT_NAMES: Readonly<Record<string, number>> = {
+/** `FloatPropertyFactory.RateType`: the `value` of a slider, a graph or a `floatvalue`. */
+const RATE_NAMES: Readonly<Record<string, number>> = {
   musicselect_position: 1,
   lanecover: 4,
   lanecover2: 5,
@@ -229,12 +230,6 @@ const FLOAT_NAMES: Readonly<Record<string, number>> = {
   effect1_param1: 23,
   effect2_param0: 24,
   effect2_param1: 25,
-  practice_position: 27,
-  perfect_rate: 85,
-  great_rate: 86,
-  good_rate: 87,
-  bad_rate: 88,
-  poor_rate: 89,
   music_progress_bar: 101,
   load_progress: 102,
   level: 103,
@@ -249,8 +244,6 @@ const FLOAT_NAMES: Readonly<Record<string, number>> = {
   bestscorerate: 113,
   targetscorerate_now: 114,
   targetscorerate: 115,
-  rival_rate: 122,
-  target_rate: 135,
   rate_pgreat: 140,
   rate_great: 141,
   rate_good: 142,
@@ -258,6 +251,19 @@ const FLOAT_NAMES: Readonly<Record<string, number>> = {
   rate_poor: 144,
   rate_maxcombo: 145,
   rate_exscore: 147,
+};
+
+/** `FloatPropertyFactory`: `main_state.float_number(name)`, the rates among it. */
+const FLOAT_NAMES: Readonly<Record<string, number>> = {
+  ...RATE_NAMES,
+  practice_position: 27,
+  perfect_rate: 85,
+  great_rate: 86,
+  good_rate: 87,
+  bad_rate: 88,
+  poor_rate: 89,
+  rival_rate: 122,
+  target_rate: 135,
   score_rate2: 155,
   target_rate2: 157,
   loading_progress: 165,
@@ -607,7 +613,96 @@ const TEXT_NAMES: Readonly<Record<string, number>> = {
   songhashsha256: 1031,
 };
 
-const NAMES = { number: NUMBER_NAMES, float: FLOAT_NAMES, option: OPTION_NAMES, text: TEXT_NAMES } as const;
+/** `EventFactory`: the `act` of an image and the `action` of a custom event in a Lua skin. */
+const EVENT_NAMES: Readonly<Record<string, number>> = {
+  panel1: 1,
+  panel2: 2,
+  panel3: 3,
+  panel4: 4,
+  panel5: 5,
+  panel6: 6,
+  panel7: 7,
+  difficulty: 10,
+  mode: 11,
+  sort: 12,
+  keyconfig: 13,
+  skinconfig: 14,
+  play: 15,
+  autoplay: 16,
+  open_document: 17,
+  replay1: 19,
+  effect0_type: 20,
+  effect1_type: 21,
+  effect2_type: 22,
+  effect0: 23,
+  effect1: 24,
+  effect2: 25,
+  effect0_target: 26,
+  effect1_target: 27,
+  effect2_target: 28,
+  equalizer: 29,
+  gauge1p: 40,
+  gauge2p: 41,
+  option1p: 42,
+  option2p: 43,
+  optiondp: 54,
+  hsfix: 55,
+  battle: 56,
+  hispeed1p: 57,
+  duration1p: 59,
+  bga: 72,
+  bgaexpand: 73,
+  notesdisplaytiming: 74,
+  notesdisplaytimingautoadjust: 75,
+  target: 77,
+  gaugeautoshift: 78,
+  rival: 79,
+  review_reactions: 88,
+  favorite_song: 89,
+  favorite_chart: 90,
+  open_ir: 210,
+  update_folder: 211,
+  open_with_explorer: 212,
+  open_download_site: 213,
+  invisible_song: 289,
+  invisible_chart: 290,
+  lnmode: 308,
+  songbar_sort: 312,
+  practice: 315,
+  replay2: 316,
+  replay3: 317,
+  replay4: 318,
+  autosavereplay1: 321,
+  autosavereplay2: 322,
+  autosavereplay3: 323,
+  autosavereplay4: 324,
+  lanecover: 330,
+  lift: 331,
+  hidden: 332,
+  judgealgorithm: 340,
+  bottomshiftablegauge: 341,
+  hispeedautoadjust: 342,
+  guidese: 343,
+  chartreplicationmode: 344,
+  scoring_rule: 345,
+  extranotedepth: 350,
+  minemode: 351,
+  scrollmode: 352,
+  longnotemode: 353,
+  keymode_convert: 355,
+  double_mirror_scratch: 356,
+  seventonine_pattern: 360,
+  seventonine_type: 361,
+};
+
+const NAMES = {
+  number: NUMBER_NAMES,
+  float: FLOAT_NAMES,
+  rate: RATE_NAMES,
+  option: OPTION_NAMES,
+  text: TEXT_NAMES,
+  event: EVENT_NAMES,
+} as const;
 
 /** The id a property name stands for, or `undefined` for a name beatoraja does not define. */
 export function beatorajaPropertyId(kind: keyof typeof NAMES, name: string): number | undefined {

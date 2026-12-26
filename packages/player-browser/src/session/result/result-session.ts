@@ -26,6 +26,7 @@ import {
   resolveChartResultSound,
   resolveResultJingles,
   resolveResultPresentation,
+  type ChartRanking,
   type GaugeHistorySample,
   type PlayResult,
   type PlayRunKind,
@@ -38,6 +39,7 @@ import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { ResultFrame, ResultIntent, ResultViewTiming, SceneLeaving } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { resolveResultKeyAction } from './result-keys.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
@@ -78,6 +80,8 @@ export interface ResultSessionOptions {
   readonly playChart?: BeMusicJSON;
   /** What the player and the library had on the chart before this play, for the frame. */
   readonly chartFacts?: SceneChartFacts;
+  /** The internet ranking the play was sent to, for the frame; read every frame. */
+  readonly ranking?: () => ChartRanking | undefined;
   /** The signed-in player's name, for the frame. */
   readonly playerName?: string;
   /** The player's best record on the chart (or the course) from before the play; the frame carries it. */
@@ -98,6 +102,8 @@ export interface ResultSessionOptions {
   readonly timing: ResultViewTiming;
   /** Each replay slot's state for the frame, read every frame (the host saves asynchronously). */
   readonly replaySlots?: () => readonly ReplaySlotState[];
+  /** The player's volume settings, for the frame and a skin's volume sliders. */
+  readonly volumes?: SceneVolumeSettings;
   /** The player's keys for the screen's operations. Defaults to the default keys. */
   readonly actions?: ControlActionMap;
   /**
@@ -287,6 +293,10 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       this.saveReplay(intent.slot, this.nowMs);
       return;
     }
+    if (intent.type === 'set-volume') {
+      setSceneVolume(this.options.volumes, intent);
+      return;
+    }
     this.step(this.nowMs);
   }
 
@@ -295,11 +305,13 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       this.advanceTo(nowMs);
       this.completeLeaving(this.nowMs);
     }
+    const ranking = this.options.ranking?.();
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
       result: this.shownResult,
       ...(this.options.playChart !== undefined ? { playChart: this.options.playChart } : {}),
       ...(this.options.chartFacts !== undefined ? { chartFacts: this.options.chartFacts } : {}),
+      ...(ranking !== undefined ? { ranking } : {}),
       ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
       ...(this.options.previousBest !== undefined ? { previousBest: this.options.previousBest } : {}),
       presentation: this.presentation,
@@ -308,15 +320,20 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       ...(this.graphShownAtMs !== undefined ? { graphShownAtMs: this.graphShownAtMs } : {}),
       ...(this.updateShownAtMs !== undefined ? { updateShownAtMs: this.updateShownAtMs } : {}),
       ...(this.options.replaySlots !== undefined ? { replaySlots: this.options.replaySlots() } : {}),
+      ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };
   }
 
-  /** Moves the clock on to `atMs`: the graphs finish drawing by themselves once their time is up. */
+  /**
+   * Moves the clock on to `atMs`: the graphs finish drawing by themselves once their time is up, and the record update
+   * shows with them where the skin has no step for it (`showsUpdateWithGraphs`).
+   */
   private advanceTo(atMs: number): void {
     this.nowMs = Math.max(this.nowMs, atMs);
     const drawnAtMs = this.graphEndAtMs;
     if (this.graphShownAtMs === undefined && this.nowMs >= drawnAtMs) this.graphShownAtMs = drawnAtMs;
+    if (this.options.timing.showsUpdateWithGraphs === true) this.updateShownAtMs ??= this.graphShownAtMs;
   }
 
   /**

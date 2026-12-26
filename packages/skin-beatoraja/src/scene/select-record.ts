@@ -1,16 +1,12 @@
+import type { BestRecord } from '@be-music/player-engine/records';
 import { BEATORAJA_OP } from '../runtime-ids.ts';
 import { resolveBeatorajaComparisonOps, type BeatorajaComparedScore } from './comparison.ts';
 import { beatorajaGenericRankOps, beatorajaRankOps } from './score.ts';
+import type { BeatorajaScoreInput } from './inputs.ts';
 import type { BeatorajaSelectInput } from './select.ts';
 
 /** What the select screen reads of a bar's best record; a score kept before a field was has none of it. */
-export interface BeatorajaSelectRecord {
-  readonly exScore?: number;
-  readonly maxCombo?: number;
-  /** The fewest BP of a play (`resolveMissCount`: BAD, POOR, empty POOR and the notes never judged). */
-  readonly missCount?: number;
-  readonly playCount?: number;
-}
+export type BeatorajaSelectRecord = Readonly<Partial<Omit<BestRecord, 'lamp' | 'lr2ClearOptions'>>>;
 
 /**
  * The notes of the bar under the cursor: a chart's, or a course's stages' together when the library has them all.
@@ -39,6 +35,19 @@ export function beatorajaSelectScore(
   const exScore = input.record?.exScore;
   const total = beatorajaSelectNotes(input);
   return exScore !== undefined && total !== undefined ? { exScore, total } : undefined;
+}
+
+/**
+ * The play with the best EX score as the score numbers read it: its judgments, its score and the notes of the bar (0
+ * when nobody knows them). `undefined` for a record that keeps no judgments.
+ */
+export function beatorajaRecordScore(
+  input: Pick<BeatorajaSelectInput, 'focused' | 'record'>,
+): BeatorajaScoreInput | undefined {
+  const { record } = input;
+  if (record?.judgments === undefined) return undefined;
+  const exScore = record.exScore ?? 0;
+  return { ...record.judgments, total: beatorajaSelectNotes(input) ?? 0, exScore, score: record.score ?? exScore };
 }
 
 /**

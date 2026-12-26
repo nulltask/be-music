@@ -1,6 +1,6 @@
 // The parts of LuaJ's standard library that Lua 5.3 has otherwise or no longer has: the order `next` and `pairs` go
-// through a table in, the functions 5.3 took out of `math`, and `bit32`. LuaJ's numbers are in the VM itself
-// (`scripts/patch-fengari.ts`).
+// through a table in, the functions 5.3 took out of `math`, `bit32`, and what `collectgarbage` answers. LuaJ's numbers
+// are in the VM itself (`scripts/patch-fengari.ts`).
 
 import fengariWeb from 'fengari-web';
 import type { LuaCFunction, lua_State } from 'fengari-web';
@@ -10,6 +10,7 @@ const { lauxlib, lua, to_luastring } = fengariWeb;
 const {
   LUA_TNIL,
   LUA_TNUMBER,
+  LUA_TSTRING,
   LUA_TTABLE,
   lua_createtable,
   lua_getglobal,
@@ -28,6 +29,7 @@ const {
   lua_setglobal,
   lua_settop,
   lua_tointeger,
+  lua_tojsstring,
   lua_type,
 } = lua;
 const { luaL_checkinteger, luaL_checknumber, luaL_error, luaL_optinteger } = lauxlib;
@@ -43,10 +45,38 @@ export function setupLuaBase(L: lua_State): void {
   setFunctions(L, MATH_FUNCTIONS);
   lua_pop(L, 1);
 
+  // 5.3 added this one.
+  lua_getglobal(L, to_luastring('coroutine'));
+  lua_pushnil(L);
+  lua_setfield(L, -2, to_luastring('isyieldable'));
+  lua_pop(L, 1);
+
+  lua_pushjsfunction(L, collectGarbage);
+  lua_setglobal(L, to_luastring('collectgarbage'));
+
   lua_createtable(L, 0, Object.keys(BIT32_FUNCTIONS).length);
   setFunctions(L, BIT32_FUNCTIONS);
   lua_setglobal(L, to_luastring('bit32'));
 }
+
+/** `collectgarbage`: the browser frees memory on its own and tells no size, so a count is 0. */
+const collectGarbage: LuaCFunction = (L) => {
+  const option = lua_type(L, 1) === LUA_TSTRING ? lua_tojsstring(L, 1) : 'collect';
+  switch (option) {
+    case 'collect':
+      lua_pushinteger(L, 0);
+      return 1;
+    case 'count':
+      lua_pushinteger(L, 0);
+      lua_pushinteger(L, 0);
+      return 2;
+    case 'step':
+      lua_pushboolean(L, true);
+      return 1;
+    default:
+      return luaL_error(L, to_luastring(`bad argument #1 to 'collectgarbage' (invalid option '${option}')`));
+  }
+};
 
 /** Sets each function as a field of the table on top of the stack. */
 function setFunctions(L: lua_State, functions: Readonly<Record<string, LuaCFunction>>): void {

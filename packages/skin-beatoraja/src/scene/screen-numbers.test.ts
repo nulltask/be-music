@@ -21,6 +21,12 @@ describe('beatorajaScreenNumber', () => {
     expect([20, 21, 27, 57, 999].map((id) => beatorajaScreenNumber(id, {}))).toEqual(Array(5).fill(undefined));
   });
 
+  it('reads the equalizer and the effects, which Be-Music has not, as off', () => {
+    const ids = [50, 56, 60, 65];
+    expect(ids.map((id) => beatorajaScreenNumber(id, {}))).toEqual([0, 0, 0, 0]);
+    expect([49, 66].map((id) => beatorajaScreenNumber(id, {}))).toEqual([undefined, undefined]);
+  });
+
   it("cuts a volume to whole percent on beatoraja's floats", () => {
     const at = (key: number) => beatorajaVolumeNumber(58, { system: 1, key, background: 1 });
     // 0.29 × 100 is 28.999… as a double and 29 as a float.
@@ -35,6 +41,8 @@ describe('beatorajaPlayConfigNumber', () => {
     expect([310, 311, 10, 312, 313, 12].map((id) => beatorajaPlayConfigNumber(id, options))).toEqual([
       2, 30, 230, 501, 300, -12,
     ]);
+    // The 2P side's hi-speed and time are the 1P side's.
+    expect([11, 317].map((id) => beatorajaPlayConfigNumber(id, options))).toEqual([230, 501]);
     expect([310, 312, 12, 14].map((id) => beatorajaPlayConfigNumber(id, {}))).toEqual(Array(4).fill(undefined));
   });
 

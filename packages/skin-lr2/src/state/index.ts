@@ -13,6 +13,7 @@
  *   moment of the play starts and stops, and the lane timer banks.
  * - Result: {@link resolveLR2ResultState} for a play's result (and its course), the result timers and how much of a
  *   result graph shows.
+ * - Sliders: where the pointer holds a slider's knob, and what the slider sets there.
  * - Charts and records: a chart's key-mode op and features, a record's clear-lamp op and bar lamp.
  * - Courses: the course ops, numbers and texts of a `CourseView`, the course maker's ops, texts and buttons.
  */
@@ -28,7 +29,9 @@ export {
   LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE,
   LR2_JUDGE_TIMING_LIMIT_MS,
   stepLR2JudgeTiming,
+  LR2_SCORE_TARGET_CYCLE,
   stepLR2LaneOption,
+  stepLR2TargetRate,
 } from './options.ts';
 export {
   resolveLR2DecideState,
@@ -70,6 +73,7 @@ export {
 export {
   pickLR2BarBody,
   resolveLR2BarLevel,
+  resolveLR2ButtonStep,
   resolveLR2SelectButton,
   resolveLR2SelectState,
   resolveLR2SelectTimers,
@@ -80,6 +84,23 @@ export {
   type LR2SelectState,
   type LR2SelectTimerEvent,
 } from './select.ts';
+export {
+  isLR2NewChart,
+  pickLR2DialectBarBody,
+  resolveLR2BarLamps,
+  resolveLR2BarRival,
+  resolveLR2DialectBarLamps,
+  type LR2BarLamps,
+} from './select-bars.ts';
+export { stepLR2ReplaySave, type LR2Volumes } from './host-settings.ts';
+export {
+  resolveLR2ListSlider,
+  resolveLR2SliderChange,
+  resolveLR2SliderGrip,
+  type LR2SliderChange,
+  type LR2SliderOptions,
+  type LR2SliderTrack,
+} from './sliders.ts';
 export {
   formatLR2RandomMixSetting,
   lr2ShowsCourseCombo,

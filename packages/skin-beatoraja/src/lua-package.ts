@@ -44,7 +44,7 @@ const REGISTRY_LOADING = '__be_music_beatoraja_package_loading';
 const SKIN_FOLDER = 'skin/';
 
 /** The globals `package.loaded` lists from the start, as LuaJ's libraries register themselves. */
-const LIBRARY_GLOBALS = ['_G', 'string', 'table', 'math', 'os', 'io', 'luajava'];
+const LIBRARY_GLOBALS = ['_G', 'string', 'table', 'math', 'bit32', 'coroutine', 'debug', 'os', 'io', 'luajava'];
 
 export interface LuaPackageOptions {
   /** The folder of the skin's entry in the bundle, empty at its root. */

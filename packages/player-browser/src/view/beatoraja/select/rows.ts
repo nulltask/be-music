@@ -16,6 +16,7 @@ import type { BeatorajaRenderContext } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaSceneKit } from '../../../skin/beatoraja/scene-kit.ts';
 import type { BeatorajaPlaySkinView } from '../skin-view.ts';
 import { beatorajaBarTitle } from './bar-facts.ts';
+import type { BeatorajaBarPointer } from './bar-pointer.ts';
 import { BeatorajaSongListBars, type BeatorajaSongListBarsContext } from './bars.ts';
 import type { FolderStatus } from './folder-status.ts';
 import { resolveListPosition, wrapListIndex } from './list-position.ts';
@@ -39,9 +40,10 @@ export interface BeatorajaSelectRowsContext {
   /** The player's LN mode: 0 LN, 1 CN, 2 HCN. */
   readonly lnMode: 0 | 1 | 2;
   readonly barRecordOf: BeatorajaSongListBarsContext['recordOf'];
+  readonly rivalLampOf: BeatorajaSongListBarsContext['rivalLampOf'];
   /** The counts of a folder on the list, once they are made. */
   listedFolderStatusOf(folder: LibraryFolder): FolderStatus | undefined;
-  handleRowPointerTap(rowOffset: number): void;
+  handleRowPointerTap(rowOffset: number, pointer: BeatorajaBarPointer): void;
 }
 
 /** The song list. See the module comment. */
@@ -84,8 +86,12 @@ export class BeatorajaSelectRows {
           return ctx.lnMode;
         },
         recordOf: (entry) => ctx.barRecordOf(entry),
+        rivalLampOf: (chart) => ctx.rivalLampOf(chart),
         listedFolderStatusOf: (folder) => ctx.listedFolderStatusOf(folder),
-        onBarPointerTap: (slot) => ctx.handleRowPointerTap(slot),
+        get wallClockMs() {
+          return Date.now();
+        },
+        onBarPointerTap: (slot, pointer) => ctx.handleRowPointerTap(slot, pointer),
       },
       ctx.listLayer,
     );
@@ -116,7 +122,7 @@ export class BeatorajaSelectRows {
       const hit = new Sprite({ texture: Texture.WHITE, alpha: 0, visible: false });
       hit.eventMode = 'static';
       hit.cursor = 'pointer';
-      hit.on('pointertap', () => this.ctx.handleRowPointerTap(row));
+      hit.on('pointertap', (event) => this.ctx.handleRowPointerTap(row, event));
       const label = new Text({ text: '', style: { fontFamily, fontSize, fill: 0xffffff, fontWeight: '600' } });
       label.anchor.set(0, 0.5);
       label.visible = false;

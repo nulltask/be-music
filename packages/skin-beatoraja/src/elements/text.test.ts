@@ -92,7 +92,7 @@ describe('normalizeBeatorajaTexts', () => {
 describe('normalizeBeatorajaFonts', () => {
   it('returns the bundled font list with id + path preserved', () => {
     const out = normalizeBeatorajaFonts([{ id: 0, path: 'VL-Gothic-Regular.ttf' }]);
-    expect(out).toEqual([{ id: 0, path: 'VL-Gothic-Regular.ttf' }]);
+    expect(out).toEqual([{ id: 0, path: 'VL-Gothic-Regular.ttf', type: 0, fallback: [] }]);
   });
 
   it('keeps symbolic string ids and skips invalid ids or empty paths', () => {
@@ -104,8 +104,36 @@ describe('normalizeBeatorajaFonts', () => {
         { id: 2, path: 'b.ttf' },
       ]),
     ).toEqual([
-      { id: 'title_font', path: 'a.ttf' },
-      { id: 2, path: 'b.ttf' },
+      { id: 'title_font', path: 'a.ttf', type: 0, fallback: [] },
+      { id: 2, path: 'b.ttf', type: 0, fallback: [] },
+    ]);
+  });
+
+  it('reads the kind of a bitmap font and its fallbacks, given as paths or objects', () => {
+    const fallback = [
+      'a.ttf',
+      { path: 'b.fnt', type: 1 },
+      { value: 'c.fnt' },
+      { type: 2, file: 'd.fnt' },
+      { type: 1 },
+      '',
+      7,
+    ];
+    expect(normalizeBeatorajaFonts([{ id: 0, path: 'main.fnt', type: 1, fallback }])).toEqual([
+      {
+        id: 0,
+        path: 'main.fnt',
+        type: 1,
+        fallback: [
+          { path: 'a.ttf', type: 0 },
+          { path: 'b.fnt', type: 1 },
+          { path: 'c.fnt', type: 0 },
+          { path: 'd.fnt', type: 2 },
+        ],
+      },
+    ]);
+    expect(normalizeBeatorajaFonts([{ id: 0, path: 'main.fnt', type: 9, fallback: 'a.ttf' }])).toEqual([
+      { id: 0, path: 'main.fnt', type: 0, fallback: [{ path: 'a.ttf', type: 0 }] },
     ]);
   });
 

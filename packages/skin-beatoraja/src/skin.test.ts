@@ -284,3 +284,61 @@ describe('play timing header', () => {
     });
   });
 });
+
+describe('custom numbers', () => {
+  const files = makeFiles([
+    [
+      'skin/play.luaskin',
+      [
+        'local header = { type = 0, w = 1280, h = 720, number = { { name = "Speed", min = 0, max = 9, def = 3 } } }',
+        'if not skin_config then return header end',
+        'header.name = tostring(skin_config.number.Speed) .. "," .. tostring(skin_config.number.Other)',
+        'return header',
+      ].join('\n'),
+    ],
+    ['skin/play.json', '{"type": 0, "number": [{"name": "Speed", "min": 9, "max": 0, "def": 12}]}'],
+  ]);
+  const nameWith = (customNumber?: Readonly<Record<string, number>>): string | undefined => {
+    const result = loadBeatorajaSkin({ entryPath: 'skin/play.luaskin', files, skinConfig: { customNumber } });
+    return result.ok ? result.skin?.name : undefined;
+  };
+
+  it('lists them in the header of either format', () => {
+    for (const [entryPath, def] of [
+      ['skin/play.luaskin', 3],
+      ['skin/play.json', 9],
+    ] as const) {
+      const result = loadBeatorajaSkin({ entryPath, files });
+      expect(result.ok && result.header.number).toEqual([{ name: 'Speed', min: 0, max: 9, def }]);
+    }
+  });
+
+  it("hands a script the player's value, or the default when the options have none", () => {
+    expect(nameWith({ Speed: 7 })).toBe('7,nil');
+    expect(nameWith()).toBe('3,nil');
+  });
+});
+
+describe('a JSON skin with includes', () => {
+  const files = makeFiles([
+    [
+      'skin/play.json',
+      `{"type": 0, "property": {"include": "parts/options.json"},
+        "filepath": [{"name": "Frame", "path": "frame/*.json", "def": "b"}],
+        "image": [{"include": "parts/images.json"}, {"include": "frame/*.json"}, {"include": "../../outside.json"}]}`,
+    ],
+    ['skin/parts/options.json', '[{"name": "Side", "item": [{"name": "1P", "op": 920}, {"name": "2P", "op": 921},]}]'],
+    ['skin/parts/images.json', '[{"if": [921], "value": {"id": "right"}}, {"id": "both"} // a comment\n]'],
+    ['skin/frame/a.json', '{"id": "frame-a"}'],
+    ['skin/frame/b.json', '{"id": "frame-b"}'],
+  ]);
+
+  it("takes the header's lists, conditional entries and the player's file from them", () => {
+    const header = loadBeatorajaSkin({ entryPath: 'skin/play.json', files });
+    expect(header.ok && [header.header.property?.[0]?.name, header.needsOptions]).toEqual(['Side', true]);
+    const skinConfig = { option: { Side: 921 }, file: { Frame: 'skin/frame/b.json' } };
+    const load = loadBeatorajaSkin({ entryPath: 'skin/play.json', files, skinConfig });
+    expect(load.ok && load.skin?.image).toEqual([{ id: 'right' }, { id: 'both' }, { id: 'frame-b' }]);
+    expect(load.ok && load.needsOptions).toBeUndefined();
+  });
+});
