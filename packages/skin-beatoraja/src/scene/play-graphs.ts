@@ -16,6 +16,7 @@ import {
   OFFSET_LANECOVER,
   SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P,
   SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P,
+  type BeatorajaSide,
 } from '../runtime-ids.ts';
 import type { BeatorajaGaugeInput, BeatorajaNoteBreakdown, BeatorajaScoreInput } from './inputs.ts';
 import type { BeatorajaPlayClock } from './play-numbers.ts';
@@ -265,11 +266,8 @@ export function resolveBeatorajaJudgeStateMove(
   return graph.buckets[bucket]![0]! > 0 ? { bucket, slot } : undefined;
 }
 
-/** How long (ms) a lane's latest judgment shows on its key beam and bomb images (refs 500-519). */
-export const BEATORAJA_LANE_JUDGE_WINDOW_MS = 250;
-
 /**
- * The side and lane a lane-judgment ref (`value_judge`, 500-509 for 1P and 510-519 for 2P; lane 0 the scratch) names,
+ * The side and lane a lane-judgment ref (`VALUE_JUDGE_*`, 500-509 for 1P and 510-519 for 2P; lane 0 the scratch) names,
  * or `undefined` for another ref.
  */
 export function beatorajaLaneJudgeRef(ref: number): { readonly side: 1 | 2; readonly lane: number } | undefined {
@@ -283,14 +281,25 @@ export function beatorajaLaneJudgeRef(ref: number): { readonly side: 1 | 2; read
 }
 
 /**
- * The image a lane-judgment ref picks: the latest judgment's place in beatoraja's order plus one (1 PERFECT … 6 MISS)
- * for {@link BEATORAJA_LANE_JUDGE_WINDOW_MS} after it, else 0. The image list clamps the index, so a two-image key beam
- * lights on any judgment.
+ * The values of a side's lanes (refs 500-509 or 510-519, by lane) as a play starts: 0, or -1 on a lane the play variant
+ * lacks, which hides its images. beatoraja holds a value per key of a side and one more (`JudgeManager.java` L155) and
+ * reads -1 past them (`getJudge`, L805-L811), so 5 KEYS has lanes 0-6 and 7 KEYS lanes 0-8. A variant beatoraja has no
+ * mode for has every lane of the 1P refs.
  */
-export function beatorajaLaneJudgeImage(judgeIndex: number, elapsedMs: number): number {
-  if (judgeIndex < 0) return 0;
-  return elapsedMs >= 0 && elapsedMs <= BEATORAJA_LANE_JUDGE_WINDOW_MS ? judgeIndex + 1 : 0;
+export function initialBeatorajaLaneJudgeValues(playVariant: string, side: BeatorajaSide): number[] {
+  const variant = LANE_VALUES_BY_VARIANT[playVariant] ?? { sides: 1, lanes: JUDGE_LANE_REF_RANGE };
+  const lanes = side <= variant.sides ? variant.lanes : 0;
+  return Array.from({ length: JUDGE_LANE_REF_RANGE }, (_, lane) => (lane < lanes ? 0 : -1));
 }
+
+/** The sides of a play variant and the lane values of each, as beatoraja's `Mode` gives them. */
+const LANE_VALUES_BY_VARIANT: Readonly<Record<string, { readonly sides: 1 | 2; readonly lanes: number }>> = {
+  '5': { sides: 1, lanes: 7 },
+  '7': { sides: 1, lanes: 9 },
+  '10': { sides: 2, lanes: 7 },
+  '14': { sides: 2, lanes: 9 },
+  '24d': { sides: 2, lanes: JUDGE_LANE_REF_RANGE },
+};
 
 /** The width a judge popup's combo digits take: the digit cell and the space after it. */
 export interface BeatorajaComboDigitMetric {

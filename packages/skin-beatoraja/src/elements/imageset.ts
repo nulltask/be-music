@@ -3,12 +3,12 @@
 // An `imageset` aggregates multiple `image[]` entries under a single id, with the live render picking
 // one of the children based on a runtime numeric reference. Beatoraja's reference theme uses this for
 // per-lane chrome that flips state — the lane keybeam toggling between "neutral" and "perfect-judge
-// flash" variants, the bomb cycling between frames of an animation strip, etc:
+// flash" variants, the bomb picking the strip of its judgment, etc:
 //
 //   { id = "keybeam1", ref = 501, images = { "keybeam-w", "keybeam-w-pg" } }
 //
-// When op `501` (per-lane state) reads `0`, the destination renders `keybeam-w`; when it reads `1`,
-// `keybeam-w-pg` paints instead. The image ids inside `images[]` are normal `image[].id` references —
+// When ref `501` (the lane's judgment value) reads `1` (PERFECT), `keybeam-w-pg` paints; when it reads `0`,
+// or a value past the end of the list, the destination renders `keybeam-w`. The image ids inside `images[]` are normal `image[].id` references —
 // the renderer crops them through the standard texture pipeline.
 //
 // Imageset ids share the namespace with `image[]`, `value[]`, `text[]`, `graph[]`, `slider[]` —
@@ -25,8 +25,8 @@ export interface BeatorajaImagesetElement {
   id: BeatorajaImageId;
   /**
    * Op-code reference whose runtime value picks the active sub-image. The value is treated as an
-   * index into `images[]`; out-of-range values clamp to `images[0]` (the "neutral" state).
-   * `0` means "no ref" — always render `images[0]`.
+   * index into `images[]`; a value past the end renders `images[0]` (the "neutral" state) and a
+   * negative one renders nothing (`imageListIndex`). `0` means "no ref" — always render `images[0]`.
    */
   ref: number;
   /** Optional `value` IntegerProperty. Beatoraja evaluates this instead of `ref` when authored. */
