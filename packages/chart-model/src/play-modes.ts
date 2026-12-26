@@ -1,4 +1,9 @@
-import { MAX_GENERIC_BMSON_KEYS, resolveGenericBmsonKeyCount, type GenericBmsonPlayVariant } from './generic-bmson.ts';
+import {
+  MAX_COMPACT_GENERIC_KEYS,
+  MAX_GENERIC_BMSON_KEYS,
+  resolveGenericBmsonKeyCount,
+  type GenericBmsonPlayVariant,
+} from './generic-bmson.ts';
 import type { ChartPlayVariant } from './index.ts';
 
 /**
@@ -15,7 +20,8 @@ export type PlaySide = '1P' | '2P';
 
 /**
  * Colour class of a key. The That-Which-Must-Not-Be-Named and pop'n layouts alternate by key number (odd keys white, even keys black); the
- * keyboard modes follow the piano, repeating every octave. The scratch and the wheel have none.
+ * keyboard modes follow the piano, repeating every octave; a generic keyboard of up to 8 keys mirrors its two hands, and a
+ * larger one is all white. The scratch and the wheel have none.
  */
 export type PlayKeyTone = 'white' | 'black';
 
@@ -247,6 +253,16 @@ export const PLAY_MODE_LAYOUTS: Readonly<Record<PlayModeLayoutId, PlayModeLayout
   },
 };
 
+/**
+ * The tone of a generic keyboard's key, from 0 on the left. A compact keyboard ({@link MAX_COMPACT_GENERIC_KEYS})
+ * alternates inwards from both edges, white first, so its two hands mirror each other: 4 keys are white, black, black,
+ * white and 6 keys white, black, white, white, black, white. More keys than that are all white.
+ */
+function resolveGenericKeyTone(index: number, count: number): PlayKeyTone {
+  if (count > MAX_COMPACT_GENERIC_KEYS) return 'white';
+  return Math.min(index, count - 1 - index) % 2 === 0 ? 'white' : 'black';
+}
+
 for (let count = 1; count <= MAX_GENERIC_BMSON_KEYS; count++) {
   const id: GenericBmsonPlayVariant = `generic-${count}`;
   const layout: PlayModeLayout = {
@@ -262,7 +278,7 @@ for (let count = 1; count <= MAX_GENERIC_BMSON_KEYS; count++) {
         kind: 'key',
         side: '1P',
         slot: index + 1,
-        tone: 'white',
+        tone: resolveGenericKeyTone(index, count),
         channels: resolvePlayLaneChannels(channel)!,
       };
     }),

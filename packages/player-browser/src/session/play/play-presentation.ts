@@ -6,7 +6,6 @@
  * what the second sought shows.
  */
 
-import { isScratch } from '@be-music/player-engine/lanes';
 import type { JudgmentKind } from '@be-music/player-engine/ruleset';
 import type { BeMusicLaneKind } from '@be-music/player-skin-sdk';
 import type { BeMusicJudgmentKind } from '../../skin/be-music/types.ts';
@@ -37,13 +36,13 @@ export interface PlayJudgeSideState {
 }
 
 /**
- * A side's timings after a judgment on `channel`: the plate's own becomes this judgment's (none when it is untimed),
- * and a timed one also becomes the last of its lane class, the scratch's or the keys'.
+ * A side's timings after a judgment on a lane of class `lane`: the plate's own becomes this judgment's (none when it is
+ * untimed), and a timed one also becomes the last of its lane class, the scratch's or the keys'.
  */
 export function advanceJudgeSideTimings(
   previous: PlayJudgeSideTimings | undefined,
   judge: JudgmentKind,
-  channel: string | undefined,
+  lane: 'keys' | 'scratch',
   deltaMs: number | undefined,
   until: number,
 ): PlayJudgeSideTimings | undefined {
@@ -55,7 +54,6 @@ export function advanceJudgeSideTimings(
     };
   }
   const timing: PlayJudgeTiming = { judge, deltaMs, until };
-  const lane = channel !== undefined && isScratch(channel) ? 'scratch' : 'keys';
   return {
     ...(previous?.keys ? { keys: previous.keys } : {}),
     ...(previous?.scratch ? { scratch: previous.scratch } : {}),

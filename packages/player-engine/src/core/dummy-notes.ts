@@ -20,3 +20,8 @@ export function retireDummyNotes(dummies: readonly TimedPlayableNote[] | undefin
   }
   RETIRED.set(dummies, cursor);
 }
+
+/** Looks at every note of `dummies` again next time: their order changed. */
+export function rewindDummyNotes(dummies: readonly TimedPlayableNote[] | undefined): void {
+  if (dummies !== undefined) RETIRED.delete(dummies);
+}

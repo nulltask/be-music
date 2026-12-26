@@ -25,6 +25,7 @@ import {
   isRandomDrawCommand,
   parseControlFlowInteger,
   pushValueFrame,
+  resizesBegunMeasure,
   type ControlFlowFrame,
   type RandomDraws,
 } from './control-flow.ts';
@@ -288,6 +289,7 @@ class SegmentEvaluator {
           }
         } else if (
           isControlFlowActive(walk.frames) &&
+          !resizesBegunMeasure(walk.frames, entry) &&
           !(entry.kind === 'header' && entry.overriddenByLaterHeader === true)
         ) {
           walk.emitted.push(walk.position);

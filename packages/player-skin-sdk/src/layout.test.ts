@@ -33,6 +33,20 @@ describe('resolveGameplayLayout', () => {
     expect(layout.bga!.x).toBeGreaterThan(layout.playfield.right);
   });
 
+  it.each([
+    ['26', '14'],
+    ['17', '7'],
+  ] as const)('lays a foot pedal chart on %s out as one side, its BGA clear of the pedal', (pedal, variant) => {
+    const layout = resolveGameplayLayout(
+      { laneChannels: [...SP, pedal], playVariant: variant, footPedalChannel: pedal },
+      wideStage,
+    );
+    expect(layout.lanes.find((lane) => lane.channel === pedal)).toMatchObject({ kind: 'pedal', side: '1P' });
+    expect(layout.lanes.filter((lane) => lane.kind === 'scratch').map((lane) => lane.channel)).toEqual(['16']);
+    expect(layout.playfield.sides['2P']).toBeUndefined();
+    expect(layout.bga!.x).toBeGreaterThan(layout.playfield.right);
+  });
+
   it('gives the 9 KEY lanes the colours of their buttons, and no other lane one', () => {
     const nine = ['11', '12', '13', '14', '15', '22', '23', '24', '25'];
     const lanes = resolveGameplayLayout({ laneChannels: nine, playVariant: '9' }, wideStage).lanes;

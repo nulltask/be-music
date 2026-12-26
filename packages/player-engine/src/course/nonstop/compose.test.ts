@@ -528,7 +528,7 @@ test('NONSTOP version 2 retains the last declared TOTAL, while version 1 preserv
   };
   const current = build(2),
     legacy = build(1);
-  expect(NONSTOP_STITCH_VERSION).toBe(4);
+  expect(NONSTOP_STITCH_VERSION).toBe(5);
   expect(current.chart.metadata.total).toBe(80);
   expect(legacy.chart.metadata.total).toBeUndefined();
   expect(resolveChart(current.chart).notes.map((note) => [note.seconds, note.endSeconds])).toEqual(
@@ -714,4 +714,69 @@ test('NONSTOP carries a stage EXWAV r rate and drops an EXWAV a later #WAV redef
   expect(result.chart.bms.exWAV[rated!]).toBe('fr 22050 1.5 rated.wav');
   expect(result.chart.bms.exWAV[plain!]).toBeUndefined();
   expect(result.chart.resources.wav[plain!]).toBe('plain.wav');
+});
+
+test.each(['17', 'SF', 'SG'])('NONSTOP keeps %s boundaries in seconds and one scoring unit', (channel) => {
+  const first = bms(
+    '#BPM 120',
+    '#00111:01',
+    '#002' + channel + ':' + (channel === 'SG' ? '01010000' : '01'),
+    '#00216:0101010000000000',
+    '#00311:01',
+  );
+  const stages = [{ chart: first }, { chart: bms('#BPM 150', '#00111:01') }];
+  const build = (stitch: number) => {
+    const result = stitchNonstopCourse(stages, { connections: ['cut'], stitch });
+    if (!result.ok) throw new Error(result.reason);
+    return resolveChart(result.chart).notes;
+  };
+  const notes = build(5);
+  const zone = notes.find((note) => note.judgedZone);
+  expect(zone?.channel).toBe('17');
+  expect(zone!.endSeconds! - zone!.seconds).toBeCloseTo(0.5, 5);
+  expect(notes.filter((note) => note.zoneInner)).toHaveLength(3);
+  expect(build(4).filter((note) => note.zoneInner || note.judgedZone)).toHaveLength(0);
+});
+
+test('a zone that starts inside the previous stage’s last zone gives way at the seam', () => {
+  // The seam is at measure 2, the last note's: the first stage's zone runs over the second stage's first zone.
+  const first = bms('#BPM 120', '#00211:01', '#00217:0001');
+  const second = bms('#BPM 120', '#00112:01', '#00117:0001000100000000', '#00116:0001000100000000', '#00212:01');
+  const result = stitchNonstopCourse([{ chart: first }, { chart: second }], { connections: ['cut'] });
+  if (!result.ok) throw new Error(result.reason);
+  const notes = resolveChart(result.chart).notes;
+  const seam = result.map.stages[1]!.windowStart;
+  const zones = notes.filter((note) => note.judgedZone).map((note) => [note.seconds - seam, note.endSeconds! - seam]);
+  expect(zones).toEqual([[expect.closeTo(1, 5), expect.closeTo(1.5, 5)]]);
+  // Both taps of the second stage are still there: one in the first stage's zone or on its own, none lost.
+  expect(notes.filter((note) => note.channel === '16')).toHaveLength(2);
+});
+
+test('NONSTOP reports overlapping independent zones before their endpoints can be re-paired', () => {
+  const chart = bms('#BPM 120', '#00111:01', '#00217:01', '#002SF:0001000000000000', '#00311:01');
+  expect(stitchNonstopCourse([{ chart }], { connections: [] })).toMatchObject({
+    ok: false,
+    reason: 'overlapping-free-zones',
+    stage: 0,
+  });
+});
+
+test.each([1, 2, 3])('NONSTOP keeps channel 26 a foot pedal with a stage of LNMODE %i', (lnMode) => {
+  const pedal = bms('#BPM 120', `#LNMODE ${lnMode}`, '#LNTYPE 1', '#00111:01', '#00126:0101', '#00351:0101');
+  const stitch = (...charts: ReturnType<typeof bms>[]) => {
+    const result = stitchNonstopCourse(
+      charts.map((chart) => ({ chart })),
+      { connections: ['cut'] },
+    );
+    if (!result.ok) throw new Error(result.reason);
+    return result.chart;
+  };
+  const chart = stitch(bms('#BPM 120', '#00118:01'), pedal);
+  expect(chart.sourceFormat).toBe(lnMode === 1 ? 'bms' : 'bmson');
+  expect(resolveChart(chart).footPedalChannel).toBe('26');
+  expect(resolveChartRulesetFacts(chart).laneMode).toBe('FOOTPEDAL');
+  // A 2P key in another stage makes the course a double-play one, whatever it is stitched as.
+  const double = stitch(bms('#BPM 120', '#00111:01', '#00121:01'), pedal);
+  expect(resolveChart(double).footPedalChannel).toBeUndefined();
+  expect(resolveChartRulesetFacts(double).laneMode).toMatch(/DP$/);
 });

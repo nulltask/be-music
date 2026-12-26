@@ -292,3 +292,40 @@ test('the judgment’s target difference follows its own option and the score gr
     resolveJudgeTargetDiff({ judgeTargetDiff: true }, { ...score, targetEXScore: 150, targetPaceEXScore: 68 }),
   ).toEqual({ diff: 12, text: '+12', tone: 'ahead' });
 });
+
+test.each([
+  ['26', '14'],
+  ['17', '7'],
+] as const)('shows a foot pedal chart on %s as one 7 KEY side with one judgment plate', (pedal, chartPlayVariant) => {
+  const context = chromeContext();
+  Object.assign(context.play, {
+    chartPlayVariant,
+    footPedalChannel: pedal,
+    laneChannels: ['11', '12', '13', '14', '15', '18', '19', pedal, '16'],
+    judgeSideState: {
+      '1P': { until: 1, judge: 'GREAT', combo: 3, timings: {} },
+      '2P': { until: 1, judge: 'POOR', combo: 0, timings: {} },
+    },
+  });
+  const runtime = resolveSkinlessGameplayChromeRuntime(context);
+  expect(runtime.playVariant).toBe('7');
+  expect(runtime.judgeSides?.map((state) => state.side)).toEqual(['1P']);
+});
+
+test('lays the lanes out again when the foot pedal changes', () => {
+  const play = {
+    chartPlayVariant: '7',
+    laneChannels: ['11', '12', '13', '14', '15', '18', '19', '17', '16'],
+  };
+  const context = {
+    play,
+    layoutMode: 'standard',
+    beMusicStage: cabinetStage,
+    laneGeometryCache: undefined,
+  } as unknown as LaneGeometryContext;
+  const plain = resolveLaneGeometry(context);
+  expect(resolveLaneGeometry(context)).toBe(plain);
+  Object.assign(play, { footPedalChannel: '17' });
+  const pedal = resolveLaneGeometry(context);
+  expect(pedal.lanes.find((lane) => lane.channel === '17')).toMatchObject({ isPedal: true, side: '1P' });
+});

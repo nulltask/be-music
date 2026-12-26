@@ -1,5 +1,6 @@
 import { resolveLandmineDamageBase } from '@be-music/chart-model';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
+import { conditionalClock } from './conditional-play.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { insertPendingAutoLongNote, resolvePlayableLongNoteMode } from './judge-rules.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
@@ -74,7 +75,10 @@ export function createPlayJudgeCore(
       // LR2 negative-BPM reversal (#134): timing stays monotonic (the resolver integrates |BPM|), but from this chart
       // time on LR2's event pump freezes and presses are judged on the mirrored clock. The realtime audio streams are
       // already cut there (`collectRealtimeAudioTriggers` / `collectRealtimeAudioVolumeEvents`).
-      reversalSeconds: session.resolvedChart.reversal?.seconds,
+      get reversalSeconds() {
+        const active = conditionalClock(session.conditional)?.reversal;
+        return (active ? active.point : session.resolvedChart.reversal)?.seconds;
+      },
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
       ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
@@ -88,7 +92,7 @@ export function createPlayJudgeCore(
 export function judgeCoreJudge(
   session: PlaySession,
   judgeCore: JudgeCoreState,
-): Pick<PlayJudge, 'isSettled' | 'isClosed' | 'finish' | 'settledThroughSeconds'> {
+): Pick<PlayJudge, 'isSettled' | 'isClosed' | 'finish' | 'abort' | 'settledThroughSeconds'> {
   const empty: readonly PlayerHCNLaneState[] = [];
   session.readHCNLanes = (seconds) => {
     if (judgeCore.hcnPassing.size === 0 && judgeCore.pendingAutoScratchLongNotes.length === 0) return empty;
@@ -115,6 +119,7 @@ export function judgeCoreJudge(
     isClosed: () => isJudgingClosed(judgeCore),
     finish: () =>
       runJudgeCoreStep(judgeCore, { kind: 'finish', totalSeconds: session.totalSeconds }, session.applyJudgeEffect),
+    abort: () => runJudgeCoreStep(judgeCore, { kind: 'abort' }, session.applyJudgeEffect),
     settledThroughSeconds: () => judgeCore.advancedThroughSeconds,
   };
 }
@@ -231,7 +236,12 @@ function createManualJudge(session: PlaySession): PlayJudge {
     isSettled: () => (auto ?? coreJudge).isSettled(),
     isClosed: () => (auto ?? coreJudge).isClosed(),
     finish: () => (auto ?? coreJudge).finish(),
+    abort: () => (auto ?? coreJudge).abort?.(),
     settledThroughSeconds: () => (auto ?? coreJudge).settledThroughSeconds(),
+    advanceTo: (seconds) => {
+      if (auto !== undefined) auto.advanceTo!(seconds);
+      else step({ kind: 'advance', nowSec: seconds, nowMs: seconds * judgeCore.config.judgeMsPerChartSecond });
+    },
     setAutoPlay,
     seek: (seconds) => {
       // AUTO rebuilds its judgments from the start, as an AUTO play does.

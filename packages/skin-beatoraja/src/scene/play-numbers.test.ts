@@ -95,6 +95,65 @@ describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAXBPM_DURATION_GREEN_LANECOVER_ON, covered)).toBe(300);
   });
 
+  /** 1312-1327 in id order: white and green with the lane cover, then without, at each of the four BPMs. */
+  const variants = (numbers: BeatorajaPlayNumberInput): (number | undefined)[] => {
+    const ids = BEATORAJA_NUM.MAXBPM_DURATION_GREEN_LANECOVER_OFF - BEATORAJA_NUM.DURATION_LANECOVER_ON + 1;
+    return Array.from({ length: ids }, (_, index) =>
+      resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_LANECOVER_ON + index, numbers),
+    );
+  };
+  const everyBPM = (bpm: number) => ({ bpm, mainBPM: bpm, minBPM: bpm, maxBPM: bpm });
+  const fourTimes = (values: readonly number[]) => [...values, ...values, ...values, ...values];
+
+  it('takes the kept lane cover off 1312-1327 while the cover is off, where 312 / 313 leave it out', () => {
+    // `LaneRenderer.getLanecover()` is the stored cover, on or off; `currentduration` asks `isEnablelanecover()`.
+    const chart = { bpm: 150, mainBPM: 120, minBPM: 60, maxBPM: 240 };
+    const at = (suddenOn: boolean) => input({ chart, cover: cover({ sudden: 0.5, suddenOn, lift: 0.3 }) });
+    const expected = [
+      [800, 480, 1600, 960],
+      [1000, 600, 2000, 1200],
+      [2000, 1200, 4000, 2400],
+      [500, 300, 1000, 600],
+    ].flat();
+    expect(variants(at(true))).toEqual(expected);
+    expect(variants(at(false))).toEqual(expected);
+    const current = (numbers: BeatorajaPlayNumberInput) =>
+      [BEATORAJA_NUM.DURATION, BEATORAJA_NUM.DURATION_GREEN].map((id) => resolveBeatorajaPlayNumber(id, numbers));
+    expect(current(at(true))).toEqual([800, 480]);
+    expect(current(at(false))).toEqual([1600, 960]);
+  });
+
+  it('rounds the green numbers of 1312-1327 once, on the floats beatoraja keeps', () => {
+    // 240000 / 140 = 1714.29 and × 0.6 = 1028.57: three fifths of the rounded 1714 would read 1028.
+    // × 0.75 = 1285.71 and × 0.6 = 771.43: three fifths of the rounded 1286 would read 772.
+    const covered = cover({ sudden: 0.25, suddenOn: true });
+    expect(variants(input({ chart: everyBPM(140), cover: covered }))).toEqual(fourTimes([1286, 771, 1714, 1029]));
+    // 1875 × (1 - 0.06f) is 1762.4999955, where 1875 × 0.94 is 1762.5.
+    const tie = cover({ sudden: 0.06, suddenOn: true });
+    expect(variants(input({ chart: everyBPM(128), cover: tie }))).toEqual(fourTimes([1762, 1057, 1875, 1125]));
+  });
+
+  it('takes an absolute cover off 1312-1327 as the part of the lane above the LIFT it covers', () => {
+    // 0.3 of the whole lane is half of the 0.6 above a LIFT of 0.4, and 0.3 of the lane while that LIFT is off.
+    const absolute = cover({ sudden: 0.3, lift: 0.4, absolute: true });
+    const read = (overrides: Partial<LaneCoverState>) =>
+      variants(input({ chart: everyBPM(120), cover: { ...absolute, ...overrides } }));
+    expect(read({ liftOn: true })).toEqual(fourTimes([1000, 600, 2000, 1200]));
+    expect(read({ liftOn: false })).toEqual(fourTimes([1400, 840, 2000, 1200]));
+    expect(read({ liftOn: false, suddenOn: true })).toEqual(fourTimes([1400, 840, 2000, 1200]));
+  });
+
+  it('reads the setting a sliding cover moves to on 1312-1327', () => {
+    // Halfway down after the player switched a cover of 0.5 off: beatoraja keeps 0.5 throughout.
+    const numbers = input({
+      chart: everyBPM(120),
+      cover: cover({ sudden: 0.2, suddenOn: true }),
+      settledCover: cover({ sudden: 0.5, suddenOn: false }),
+    });
+    expect(variants(numbers)).toEqual(fourTimes([1000, 600, 2000, 1200]));
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION, numbers)).toBe(1600);
+  });
+
   it('divides 312 / 313 by the scroll rate at the playhead, judge timing included, and leaves 1312-1327 alone', () => {
     // 120 BPM: SCROLL 0.5 from 2 s, 0 from 4 s, -1 from 6 s, then 1 with SPEED ramping from 1 at 8 s to 2 at 10 s.
     const scrollRateAt = (timeMs: number): number => {
@@ -134,6 +193,10 @@ describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
       0,
     );
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION, input({ hiSpeed: 0 }))).toBe(0);
+    // beatoraja divides by it there: the infinity overflows its `(int)` cast to -1.
+    const covered = cover({ sudden: 0.5, suddenOn: true });
+    expect(variants(input({ chart: everyBPM(0), cover: covered }))).toEqual(fourTimes([0, 0, 0, 0]));
+    expect(variants(input({ hiSpeed: 0, cover: covered }))).toEqual(fourTimes([0, 0, 0, 0]));
   });
 });
 

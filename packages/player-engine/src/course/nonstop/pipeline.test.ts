@@ -2,6 +2,7 @@ import { computeChartFingerprint, computePlayFingerprint, resolveChart } from '@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
+import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
 import { manualPlay } from '../../index.ts';
 import type { BeMusicReplay, ReplayInputEvent } from '../../replay/format.ts';
 import { simulateCourseReplay } from '../../replay/course.ts';
@@ -105,7 +106,7 @@ describe('prepareNonstopCourse', () => {
         return (stage, _kind, path) => `s${stage}/${path}`;
       },
     });
-    expect(course).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 4 });
+    expect(course).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 5 });
     expect(course.stageDraws).toEqual([[{ command: 'RANDOM', range: 2, value: 1 }], []]);
     // The stage charts as played: control flow resolved and HCN applied.
     expect(course.stageCharts.map((chart) => chart.sourceFormat === 'bms' && chart.bms.lnMode)).toEqual([3, 3]);
@@ -168,7 +169,7 @@ describe('buildNonstopCourseReplay', () => {
       recorder: { name: 'test' },
       course: { name: 'Nonstop', kind: 'nonstop', constraints: [] },
     });
-    expect(log.nonstop).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 4 });
+    expect(log.nonstop).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 5 });
     expect(log.nonstop!.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
     expect(log.stages.map((entry) => entry.played)).toEqual([true, true]);
     const [first, second] = log.stages;
@@ -195,6 +196,24 @@ describe('buildNonstopCourseReplay', () => {
       chartFingerprint: computeChartFingerprint(STAGES[1]!.chart, { chartPath: 'b/b.bms' }),
     });
     expect(simulateCourseReplay(log, { ruleset: 'lr2' })).toMatchObject({ lamp: 'FAILED', stagesPlayed: 1 });
+  });
+
+  test('counts a pedal chart’s channel 17 in an unreached stage as the stitched chart does', async () => {
+    const stage: NonstopCourseStage = {
+      chart: bms('#BPM 240', '#WAV01 b.wav', '#00211:01', '#00317:01010101'),
+      chartPath: 'FP/b.bms',
+    };
+    const prepared = prepareNonstopCourse([STAGES[0]!, stage], {
+      constraints: [],
+      connections: ['cut'],
+      random: () => 0,
+    });
+    if (!prepared.ok) throw new Error(prepared.reason);
+    const { course } = prepared;
+    const total = resolveChartRulesetFacts(course.chart).notes.normal;
+    const [first] = course.stageCharts.map((chart) => resolveChartRulesetFacts(chart).notes.normal);
+    const log = buildNonstopCourseReplay(DEFINITION, course, await play(course, 1_500_000));
+    expect(log.stages[1]).toMatchObject({ played: false, facts: { notes: { normal: total - first! } } });
   });
 });
 

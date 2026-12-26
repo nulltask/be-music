@@ -224,9 +224,10 @@ export type BeMusicImage = CanvasImageSource;
 /**
  * Visual class of a lane, resolved from its channel — skins pick colours per class. `'wheel-up'` / `'wheel-down'` are
  * the 24 / 48 KEY modes' wheel lanes, on the outer edge of each side where the That-Which-Must-Not-Be-Named modes keep their scratch: draw them
- * apart from the keys (like a scratch) and show which way each one turns.
+ * apart from the keys (like a scratch) and show which way each one turns. `'pedal'` is the foot pedal of a nanasi pedal
+ * chart, on the other side of the keys from the scratch: give it a colour of its own and draw no key or disc under it.
  */
-export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down';
+export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down' | 'pedal';
 
 /** The colour of a 9 KEY button. */
 export type BeMusicButtonColor = 'white' | 'yellow' | 'green' | 'blue' | 'red';

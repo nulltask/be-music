@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { Container } from 'pixi.js';
-import { orderBGALayer, playEndingFadeAlpha } from './play-frame.ts';
+import { Container, Graphics, Point } from 'pixi.js';
+import { renderShutter } from './playfield/shutter.ts';
+import { orderLaneCover, orderBGALayer, playEndingFadeAlpha } from './play-frame.ts';
 
 describe('playEndingFadeAlpha', () => {
   test('fades from 1 to 0 over the fade-out, and stays at 1 without one', () => {
@@ -30,4 +31,38 @@ describe('orderBGALayer', () => {
     parent.addChild(skin);
     expect(() => orderBGALayer(parent, new Container(), skin, true)).not.toThrow();
   });
+});
+
+test('overflow draws over covers and clips notes only inside SUD+, HID+ and LIFT', () => {
+  const designRoot = new Container(),
+    bgaLayer = new Container(),
+    skin = new Container(),
+    noteLayer = new Container(),
+    shutterLayer = new Graphics(),
+    overflowCoverMask = new Graphics();
+  designRoot.addChild(bgaLayer, skin, noteLayer, shutterLayer, overflowCoverMask);
+  const ctx = { designRoot, bgaLayer, noteLayer, shutterLayer, overflowCoverMask };
+  const play = {
+    laneX: new Map([['11', { x: 10, w: 50, top: 0, bottom: 100 }]]),
+    resolveLaneCovers: () => [{ side: '1P', sudden: 0.2, hidden: 0.2, lift: 0.1 }],
+  };
+  renderShutter({ ...ctx, play, drawsLift: true } as unknown as Parameters<typeof renderShutter>[0], overflowCoverMask);
+  for (let frame = 0; frame < 2; frame++) {
+    orderBGALayer(designRoot, bgaLayer, skin, true);
+    orderLaneCover(ctx, true);
+    expect(designRoot.children).toEqual([skin, shutterLayer, bgaLayer, noteLayer, overflowCoverMask]);
+    expect(noteLayer.mask).toBe(overflowCoverMask);
+  }
+  expect([10, 35, 75, 95].map((y) => overflowCoverMask.containsPoint(new Point(20, y)))).toEqual([
+    true,
+    false,
+    true,
+    true,
+  ]);
+  expect(overflowCoverMask.containsPoint(new Point(80, 10))).toBe(false);
+  orderBGALayer(designRoot, bgaLayer, skin, false);
+  orderLaneCover(ctx, false);
+  expect(designRoot.children).toEqual([bgaLayer, skin, noteLayer, shutterLayer, overflowCoverMask]);
+  expect(noteLayer.mask).toBeUndefined();
+  expect(overflowCoverMask.visible).toBe(false);
 });

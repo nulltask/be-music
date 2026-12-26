@@ -147,6 +147,7 @@ export function splitNonstopReplay(
       .map((note, id): ReplayNote => {
         const local: ReplayNote = { ...note, id, timeUs: note.timeUs - stage.offsetUs };
         if (note.endTimeUs !== undefined) local.endTimeUs = note.endTimeUs - stage.offsetUs;
+        if (note.playedEndTimeUs !== undefined) local.playedEndTimeUs = note.playedEndTimeUs - stage.offsetUs;
         return local;
       });
     const inputs = replay.inputs

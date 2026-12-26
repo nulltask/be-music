@@ -57,7 +57,7 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
     const timeUs = toUs(note.seconds);
     for (const zone of zones) {
       if (zone.startUs > timeUs) break;
-      if (timeUs <= zone.endUs && zone.note.channel === note.channel) {
+      if (timeUs <= zone.endUs && zone.note.channel === note.channel && !inOtherBranch(zone.link.column, note)) {
         zone.link.inner.push(note);
         inner.add(note);
         break;
@@ -71,6 +71,22 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
   scorable.sort((left, right) => left.seconds - right.seconds);
   chart.scorableNotes.length = 0;
   for (const note of scorable) chart.scorableNotes.push(note);
+}
+
+/** Whether two notes are in different branches of one `#CONDITIONAL` block, so no play has both. */
+function inOtherBranch(left: TimedPlayableNote, right: TimedPlayableNote): boolean {
+  const [a, b] = [left.event.conditional, right.event.conditional];
+  return a !== undefined && b !== undefined && a.block === b.block && a.branch !== b.branch;
+}
+
+/** Puts the note of every judged zone where its column ends, after a `#CONDITIONAL` branch moved the columns. */
+export function moveJudgedZoneNotes(scorableNotes: readonly TimedPlayableNote[]): void {
+  for (const note of scorableNotes) {
+    if (note.zone === undefined) continue;
+    const { column } = note.zone;
+    note.beat = column.endBeat ?? column.beat;
+    note.seconds = column.endSeconds ?? column.seconds;
+  }
 }
 
 /** The inner notes of every judged zone among `scorableNotes`, by time. */

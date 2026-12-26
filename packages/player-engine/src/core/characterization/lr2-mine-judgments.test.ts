@@ -76,3 +76,39 @@ test('multiple presses cannot charge the same LR2 mine twice or break the note c
   expect(play.summary).toMatchObject({ total: 2, perfect: 2, poor: 1, minePoor: 1, combo: 2, maxCombo: 2, exScore: 4 });
   expect(play.simulated!.lr2!).toMatchObject({ judge: { pgreat: 2, poor: 1 }, minePoor: 1, maxCombo: 2, exScore: 4 });
 });
+
+// The lane's long note judges the press, and the mine goes off all the same.
+test.each([
+  { press: 'a second key', lane: '11', lnMode: 1, headUp: 2990 },
+  { press: 'a second key', lane: '11', lnMode: 2, headUp: 2990 },
+  { press: 'a second key', lane: '11', lnMode: 3, headUp: 2990 },
+  { press: 'a turn back of the scratch', lane: '16', lnMode: 2, headUp: 2080 },
+  { press: 'a turn back of the scratch', lane: '16', lnMode: 3, headUp: 2080 },
+] as const)('$press on a held long note sets off its mine in #LNMODE $lnMode', async ({ lane, lnMode, headUp }) => {
+  const chart = createEmptyJSON('bms');
+  chart.metadata.bpm = 240;
+  chart.metadata.rank = 2;
+  chart.bms.lnType = 1;
+  chart.bms.lnMode = lnMode;
+  chart.events = [
+    { measure: 1, channel: `5${lane[1]}`, position: [0, 1], value: '01' },
+    { measure: 2, channel: `D${lane[1]}`, position: [1, 8], value: '0A' },
+    { measure: 3, channel: `5${lane[1]}`, position: [0, 1], value: '01' },
+  ];
+  const play = await observePlay({
+    driver: 'manual',
+    chart,
+    options: { judgeRuleset: 'lr2' },
+    script: [
+      { atMs: 1000, down: [lane] },
+      ...(headUp < 2090 ? [{ atMs: headUp, up: [lane] }] : []),
+      { atMs: 2090, down: [lane] },
+      { atMs: 2100, up: [lane] },
+      ...(headUp > 2100 ? [{ atMs: headUp, up: [lane] }] : []),
+    ],
+  });
+  expect(play.summary?.minePoor).toBe(1);
+  const { ruleset: _native, ...native } = play.replay!.results!.native!;
+  const { ruleset: _simulated, ...simulated } = play.simulated!.lr2!;
+  expect(native).toEqual(simulated);
+});

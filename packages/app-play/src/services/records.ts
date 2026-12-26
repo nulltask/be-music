@@ -22,13 +22,16 @@ import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord, BeMusicDanRank } from '@be-music/player-skin-sdk';
 import {
+  BestRecordKeyIndex,
   readStoredChartBestRecords,
   recordKeyRuleset,
-  rulesetRecordKey,
   slotRecordKey,
   rulesetRecords,
   chartBestRecordKey,
+  chartSourceKey,
+  rulesetRecordKey,
   storeChartBestRecords,
+  unreadScoreProfiles,
 } from '../chart-best-records.ts';
 import { listDanRanks, mergeDanRank, readStoredDanRanks, storeDanRanks } from '../dan-ranks.ts';
 
@@ -43,6 +46,8 @@ export interface RecordsServiceOptions {
 export class RecordsService {
   /** Best record per chart ({@link chartBestRecordKey}), persisted in `localStorage` and shown to Be-Music select skins. */
   public readonly chartBestRecords: Map<string, BestRecord> = readStoredChartBestRecords();
+  /** Finds the records of charts and courses that are not read yet. */
+  private readonly recordKeys = new BestRecordKeyIndex(this.chartBestRecords);
   /** The highest dan cleared per judge ruleset and key mode (`danRankKey`), persisted in `localStorage`. */
   public readonly danRanks: Map<string, DanRank> = readStoredDanRanks();
   /** {@link currentDanRanks}'s answer, kept until a rank changes or the judge ruleset does. */
@@ -127,14 +132,18 @@ export class RecordsService {
       return undefined;
     }
     const hashes = seededChartFileHashes(chartEntry.chart) ?? this.chartHashCache.get(chartEntry.id);
-    return this.chartBestRecords.get(
-      rulesetRecordKey(this.judgeRuleset(), chartBestRecordKey(chartEntry, hashes?.sha256)),
-    );
+    if (!this.recordKeys.hasChart(rulesetRecordKey(this.judgeRuleset(), chartSourceKey(chartEntry, hashes?.sha256)))) {
+      return undefined;
+    }
+    return this.currentRulesetRecords().get(chartBestRecordKey(chartEntry, hashes?.sha256));
   }
 
   /** The best records of the current judge ruleset, by chart or course key: the ones the select screen shows. */
   public currentRulesetRecords(): { get(key: string): BeMusicChartBestRecord | undefined } {
-    return rulesetRecords(this.chartBestRecords, this.judgeRuleset());
+    return rulesetRecords(
+      { get: (key) => this.chartBestRecords.get(this.recordKeys.resolve(key)) },
+      this.judgeRuleset(),
+    );
   }
 
   /**
@@ -192,14 +201,20 @@ export class RecordsService {
   /**
    * Keeps a course run's best lamp, EX score, course max combo and BP under the course's key, when the run keeps a
    * record ({@link resolveCourseBestRecordUpdate}). Returns the record as it was before the run, or `undefined` when
-   * the run kept none.
+   * the run kept none. A record kept before every stage was read moves to the run's key once that says more of them.
    */
   public recordCourseResult(
     update: { key: string; play: RecordPlay } | undefined,
   ): { previous: BestRecord | undefined } | undefined {
     if (update === undefined) return undefined;
-    const previous = this.chartBestRecords.get(update.key);
-    this.chartBestRecords.set(update.key, mergeBestRecord(previous, update.play));
+    const stored = this.recordKeys.resolve(update.key);
+    const previous = this.chartBestRecords.get(stored);
+    const moves = unreadScoreProfiles(stored) > unreadScoreProfiles(update.key);
+    if (moves) {
+      this.chartBestRecords.delete(stored);
+      this.recordKeys.reset();
+    }
+    this.chartBestRecords.set(moves ? update.key : stored, mergeBestRecord(previous, update.play));
     storeChartBestRecords(this.chartBestRecords);
     return { previous };
   }

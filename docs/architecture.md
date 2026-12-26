@@ -166,7 +166,7 @@ Borderline fields:
 - `audioBaseDir` is a plain string, but it locates the host's files, so it counts as runtime.
 - `audioOffsetMs` shifts the judge clock against live key presses, so it can move live judgments. Recorded inputs are already on chart time, so a replay does not need it.
 - `highSpeed` only changes scrolling. A host can still keep it in the log's `play.native`.
-- `recordReplay` declares `gauge`, `randomLane`, `dpFlip` and `native`, which are settings, next to the chart identity (`chartSHA256`, `chartMD5`, `sourceChart`, `recorder`).
+- `recordReplay` declares `gauge`, `randomLane`, `dpFlip` and `native`, which are settings, next to the chart identity (`chartSHA256`, `chartMD5`, `sourceChart`, `chartPath`, `recorder`).
 
 What the replay (`ReplayPlay` in [`replay/format.ts`](../packages/player-engine/src/replay/format.ts)) does not record:
 

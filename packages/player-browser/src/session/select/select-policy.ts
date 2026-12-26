@@ -238,7 +238,7 @@ export class KeyPositions {
       const sections = library.searchSections;
       for (const rows of [library.charts, sections?.external, sections?.recent, sections?.registry?.charts]) {
         for (const row of rows ?? []) {
-          const count = resolveGenericBmsonKeyCount(row.chart.bmson.info?.modeHint);
+          const count = row.chart.bms.keyMode ?? resolveGenericBmsonKeyCount(row.chart.bmson.info?.modeHint);
           if (count !== undefined) modes.add(`KEYS_${count}`);
         }
       }

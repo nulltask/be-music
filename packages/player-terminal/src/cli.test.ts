@@ -107,6 +107,14 @@ describe('player cli', () => {
     expect(parseArgs(['chart.bms', '--ln-type-auto']).inferBmsLNTypeWhenMissing).toBe(true);
   });
 
+  test('keeps chart compatibility independent of judgment rules', () => {
+    expect(parseArgs(['chart.bms']).chartCompatibility).toBeUndefined();
+    expect(
+      parseArgs(['chart.bms', '--chart-compatibility', 'kaleidbeat-1.0.4', '--ruleset', 'beatoraja']),
+    ).toMatchObject({ chartCompatibility: 'kaleidbeat-1.0.4', judgeRuleset: 'beatoraja' });
+    expect(() => parseArgs(['chart.bms', '--chart-compatibility', 'other'])).toThrow(/chart-compatibility/);
+  });
+
   test('parses --ruleset and --gauge, and rejects unknown values', () => {
     expect(parseArgs(['chart.bms']).judgeRuleset).toBeUndefined(); // LR2 is the engine default
     expect(parseArgs(['chart.bms']).gauge).toBeUndefined();

@@ -43,6 +43,11 @@ export interface ParseChartTaskResult {
    * SHA-256 of its cache key it makes the chart's file hashes, so matching courses and records reads no file again.
    */
   md5?: string;
+  /**
+   * The SHA-256 (lowercase hex) a difficulty patch names its target by (`#TARGETHASH`), beside {@link deferred} so that
+   * a load finds the patches of a collection without reading any chart's deferred fields.
+   */
+  targetHash?: string;
 }
 export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult {
   const path = input.path.toLowerCase();
@@ -63,6 +68,7 @@ export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult
   const packed = packEvents(chart.events, strings);
   if (packed) chart.events = [];
   const { chart: listing, deferred } = deferChartFields(chart);
+  const targetHash = chart.bms.targetHash?.toLowerCase();
   return {
     chart: listing,
     scored,
@@ -70,6 +76,7 @@ export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult
     strings: packed ? strings.snapshot() : [],
     deferred,
     md5: md5HexOfBytes(input.bytes),
+    ...(targetHash !== undefined && /^[a-f0-9]{64}$/u.test(targetHash) ? { targetHash } : {}),
   };
 }
 export interface ZipTaskInput {

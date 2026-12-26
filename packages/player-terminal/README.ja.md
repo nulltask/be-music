@@ -56,6 +56,9 @@
 # オートプレイ
 pnpm run player chart.bms --auto
 
+# KaleidBeat 1.0.4 の分岐とキー数の解釈を使用
+pnpm run player chart.bms --auto --chart-compatibility kaleidbeat-1.0.4
+
 # スクラッチのみオート (16ch/26ch)
 pnpm run player chart.bms --auto-scratch
 

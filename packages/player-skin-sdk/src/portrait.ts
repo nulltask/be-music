@@ -1,11 +1,14 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import {
   _____LANE_WIDTHS,
-  isScratchLaneForVariant,
+  FOOT_PEDAL_LANE_WIDTH,
+  isCompactGenericVariant,
   resolveFallbackLaneLayout,
-  uses____LaneWidths,
+  resolveFixedLaneWidths,
+  resolveLanePlayVariant,
   type FallbackLaneLayoutRect,
 } from './lane-geometry.ts';
+import { resolveTouchLaneUnits } from './touch-lane-units.ts';
 import { wideStage } from './stage.ts';
 import type {
   BeMusicRect,
@@ -42,6 +45,8 @@ export const PORTRAIT_PLAYFIELD = {
   maxKeyWidth: 96,
   /** A touch scratch lane is this many keys wide. */
   scratchWeight: 1.4,
+  /** A foot pedal's touch lane is this many keys wide. */
+  pedalWeight: 1.25,
   /** Width the standard layout's 7 KEY lanes (That-Which-Must-Not-Be-Named key widths, scaled) take. */
   standardWidth: 374,
 } as const;
@@ -65,15 +70,17 @@ export function resolveStageOrientation(size: { width: number; height: number })
 }
 
 /**
- * Whether a chart can be played on a portrait stage: single play with at most 9 lanes (5 / 7 KEY, 9 KEY PMS). Double
- * play (10 / 14 KEY) would leave fingers lanes a third of a thumb wide and the keyboard modes (24 / 48 KEY) are played
- * on a controller, so those stay on the landscape stage. Without a play variant the lane count decides.
+ * Whether a chart can be played on a portrait stage: single play with at most 9 lanes (5 / 7 KEY, 9 KEY PMS, and generic
+ * keyboards of up to 8 keys). Double play (10 / 14 KEY) would leave fingers lanes a third of a thumb wide and the
+ * keyboard modes (24 / 48 KEY) are played on a controller, so those stay on the landscape stage. Without a play variant
+ * the lane count decides.
  */
 export function supportsPortraitLayout(
   laneChannels: readonly string[] | undefined,
   playVariant?: ChartPlayVariant,
 ): boolean {
-  if (playVariant !== undefined) return playVariant === '5' || playVariant === '7' || playVariant === '9';
+  if (playVariant !== undefined)
+    return playVariant === '5' || playVariant === '7' || playVariant === '9' || isCompactGenericVariant(playVariant);
   return (laneChannels?.length ?? 0) <= 9;
 }
 
@@ -104,28 +111,34 @@ export function supportsNarrowLayout(
  * {@link NARROW_STAGE_MAX_ASPECT}, its {@link BeMusicSkin.narrowStage} when it has one and the chart fits it
  * ({@link supportsNarrowLayout}); otherwise its {@link BeMusicSkin.stage} (the 16:9 {@link wideStage} by default).
  * A fluid stage ({@link BeMusicStage.resize}) comes back resized to the screen's aspect ratio
- * ({@link resolveFluidStage}).
+ * ({@link resolveFluidStage}). A nanasi pedal chart (`footPedalChannel`) fits wherever 7 KEY does.
  */
 export function resolveBeMusicStage(
   skin: Pick<BeMusicSkin, 'stage' | 'portraitStage' | 'narrowStage'>,
   screen: { width: number; height: number },
-  chart?: { laneChannels?: readonly string[]; playVariant?: ChartPlayVariant; layoutMode?: GameplayLayoutMode },
+  chart?: {
+    laneChannels?: readonly string[];
+    playVariant?: ChartPlayVariant;
+    footPedalChannel?: string;
+    layoutMode?: GameplayLayoutMode;
+  },
 ): BeMusicStage {
   const landscape = skin.stage ?? wideStage;
   const portrait = skin.portraitStage;
   const narrow = skin.narrowStage;
   const orientation = resolveStageOrientation(screen);
+  const playVariant = resolveLanePlayVariant(chart?.playVariant, chart?.footPedalChannel);
   // A fixed stage (every skin but a fluid one) is returned as is, without the fluid sizing's call.
   let stage = landscape;
   if (orientation === 'portrait') {
-    if (portrait && !(chart && !supportsPortraitLayout(chart.laneChannels, chart.playVariant))) stage = portrait;
+    if (portrait && !(chart && !supportsPortraitLayout(chart.laneChannels, playVariant))) stage = portrait;
   } else if (
     narrow &&
     chart &&
     chart.layoutMode !== 'touch' &&
     screen.height > 0 &&
     screen.width / screen.height < NARROW_STAGE_MAX_ASPECT &&
-    supportsNarrowLayout(chart.laneChannels, chart.playVariant)
+    supportsNarrowLayout(chart.laneChannels, playVariant)
   ) {
     stage = narrow;
   }
@@ -191,53 +204,58 @@ export interface PortraitLaneGeometry {
  * filling the stage between its margins (keys at most {@link PORTRAIT_PLAYFIELD.maxKeyWidth}); `'standard'` keeps the
  * cabinet's key widths (That-Which-Must-Not-Be-Named scratch / white / black, scaled so 7 KEY spans
  * {@link PORTRAIT_PLAYFIELD.standardWidth}), or equal keys across that width for 9 KEY. Lane order follows the
- * standard layout.
+ * standard layout, a foot pedal's lane after the keys.
  */
 export function resolvePortraitLaneLayout(
   channels: readonly string[] | undefined,
   laneCount: number | undefined,
-  playVariant: ChartPlayVariant | undefined,
+  chartPlayVariant: ChartPlayVariant | undefined,
   mode: GameplayLayoutMode,
   stage: { width: number; height: number },
+  footPedalChannel?: string,
 ): PortraitLaneGeometry {
+  const playVariant = resolveLanePlayVariant(chartPlayVariant, footPedalChannel);
   const sx = stage.width / TALL_STAGE_WIDTH;
   const sy = stage.height / TALL_STAGE_HEIGHT;
   const top = PORTRAIT_PLAYFIELD.top * sy;
   const judgementY = PORTRAIT_PLAYFIELD.judgementY[mode] * sy;
   let placed: FallbackLaneLayoutRect[];
   if (mode === 'touch') {
-    const count = channels && channels.length > 0 ? channels.length : Math.max(1, Math.trunc(laneCount ?? 8));
-    const scratchCount = channels
-      ? channels.filter((channel) => isScratchLaneForVariant(channel, playVariant)).length
-      : 0;
     const span = stage.width - 2 * PORTRAIT_PLAYFIELD.margin * sx;
-    const weight = count - scratchCount + scratchCount * PORTRAIT_PLAYFIELD.scratchWeight;
+    const weight = resolveTouchLaneUnits(channels, laneCount, playVariant, footPedalChannel, PORTRAIT_PLAYFIELD);
     const key = Math.min(PORTRAIT_PLAYFIELD.maxKeyWidth * sx, span / weight);
     placed = resolveFallbackLaneLayout({
       channels,
       laneCount,
       playVariant,
+      footPedalChannel,
       x: 0,
       w: span,
-      fixedWidths: { scratch: key * PORTRAIT_PLAYFIELD.scratchWeight, white: key, black: key },
+      fixedWidths: {
+        scratch: key * PORTRAIT_PLAYFIELD.scratchWeight,
+        white: key,
+        black: key,
+        pedal: key * PORTRAIT_PLAYFIELD.pedalWeight,
+      },
     });
   } else {
     const span = PORTRAIT_PLAYFIELD.standardWidth * sx;
     // 194 px: the LR2 7 KEY playfield the That-Which-Must-Not-Be-Named key widths add up to (a scratch, four white and three black keys).
     const k = span / (_____LANE_WIDTHS.scratch + 4 * _____LANE_WIDTHS.white + 3 * _____LANE_WIDTHS.black);
+    const widths = resolveFixedLaneWidths(playVariant);
     placed = resolveFallbackLaneLayout({
       channels,
       laneCount,
       playVariant,
+      footPedalChannel,
       x: 0,
       w: span,
-      fixedWidths: uses____LaneWidths(playVariant)
-        ? {
-            scratch: _____LANE_WIDTHS.scratch * k,
-            white: _____LANE_WIDTHS.white * k,
-            black: _____LANE_WIDTHS.black * k,
-          }
-        : undefined,
+      fixedWidths: widths && {
+        scratch: widths.scratch * k,
+        white: widths.white * k,
+        black: widths.black * k,
+        pedal: FOOT_PEDAL_LANE_WIDTH * k,
+      },
     });
   }
   const width = Math.max(0, ...placed.map((lane) => lane.x + lane.w));

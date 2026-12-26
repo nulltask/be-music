@@ -141,9 +141,16 @@ describe.each(['lr2', 'beatoraja'] as const)('the BP of a branch under %s', (jud
     expect(missCount).toBe(2);
   });
 
+  test('a #DEFAULT note judged just before its block stays in the count beside the branch taken', async () => {
+    const chart = chartWith(['#00312:01', '#00313:01', '#00314:01'], ['#00351:0101'], ['#00511:01']);
+    const { summary, missCount } = await play(chart, judgeRuleset, [...taps(1000, 2000), ...tap(2990, '11', 510)]);
+    expect(summary).toMatchObject({ perfect: 3, poor: 4, playedNoteCount: 7 });
+    expect(missCount).toBe(4);
+  });
+
   test('a charge note of the branch counts its head and its tail', async () => {
     const chart = chartWith(['#00351:0101'], ['#00311:01'], ['#LNMODE 2']);
-    const { missCount } = await play(chart, judgeRuleset, [...taps(1000, 2000), escapeAt(2800)]);
+    const { missCount } = await play(chart, judgeRuleset, [...taps(1000, 2000), escapeAt(3050)]);
     expect(missCount).toBe(2);
   });
 });
@@ -183,3 +190,20 @@ describe.each(['lr2', 'beatoraja'] as const)(
     });
   },
 );
+
+test('a host that plays the #DEFAULT content on its own records it without branch tags', async () => {
+  const { chart } = resolvePlayChart(
+    parseChart(
+      '#BPM 240\n#WAV01 a.wav\n#00111:01\n#CONDITIONAL 2\n#WHEN MISS>0\n#00311:01\n#DEFAULT\n#00312:01\n#ENDCONDITIONAL',
+      'bms',
+    ),
+    { conditionalBranches: true },
+  );
+  const { replay } = await observePlay({ driver: 'manual', chart, options: { judgeRuleset: 'lr2' } });
+  const { conditionalBlocks, notes } = parseReplay(serializeReplay(replay!)).chart;
+  expect(conditionalBlocks).toBeUndefined();
+  expect(notes.map((note) => [note.channel, note.conditional])).toEqual([
+    ['11', undefined],
+    ['12', undefined],
+  ]);
+});

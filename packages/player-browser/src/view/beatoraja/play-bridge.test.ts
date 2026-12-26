@@ -29,6 +29,7 @@ import {
   SYNTHETIC_NUM_JUDGE_COMBO_2P,
   SYNTHETIC_NUM_JUDGE_COMBO_3P,
   TIMER_ENDOFNOTE_1P,
+  TIMER_ENDOFNOTE_2P,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_PREVIEW,
@@ -670,6 +671,34 @@ describe('BeatorajaPlayBridge — judgments', () => {
     expect(harness.bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_1P)).toBe(7);
     expect(harness.bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_2P)).toBe(8);
     expect(harness.bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_3P)).toBe(9);
+  });
+
+  it.each([
+    ['17', '7'],
+    ['26', '14'],
+  ] as const)("lights a pedal chart's lanes where the skin draws them (pedal %s)", (channel, chartPlayVariant) => {
+    const lit = (skinType: number, judgePlates: number, played: string) => {
+      const harness = createHarness({ chartPlayVariant, footPedal: { channel, skinType, judgePlates } });
+      harness.judge({ judge: 'PERFECT', combo: 6, channel: played });
+      return {
+        bombs: [1, 2].flatMap((side) =>
+          [0, 1, 7, 8, 9].flatMap((lane) =>
+            harness.bridge.getTimerStart(bombTimerId(side as 1 | 2, lane)!) !== undefined ? [`${side}P ${lane}`] : [],
+          ),
+        ),
+        plates: [SYNTHETIC_NUM_JUDGE_COMBO_1P, SYNTHETIC_NUM_JUDGE_COMBO_2P, SYNTHETIC_NUM_JUDGE_COMBO_3P].map((ref) =>
+          harness.bridge.resolveNumberValue(ref),
+        ),
+      };
+    };
+    // A FOOTPEDAL skin, with one judge plate and with the three of 9 KEY.
+    expect(lit(19, 1, channel)).toEqual({ bombs: ['1P 8'], plates: [6, 0, 0] });
+    expect(lit(19, 1, '16')).toEqual({ bombs: ['1P 9'], plates: [6, 0, 0] });
+    expect(lit(4, 3, channel)).toEqual({ bombs: ['1P 8'], plates: [0, 0, 6] });
+    expect(lit(4, 3, '11')).toEqual({ bombs: ['1P 1'], plates: [6, 0, 0] });
+    // A 14KEYS skin: the pedal is the 2P scratch, judged on the player's own plate.
+    expect(lit(2, 2, channel)).toEqual({ bombs: ['2P 0'], plates: [6, 0, 0] });
+    expect(lit(2, 2, '16')).toEqual({ bombs: ['1P 0'], plates: [6, 0, 0] });
   });
 
   it('keeps each plate its own combo when two judgments land in one frame', () => {
@@ -1537,6 +1566,27 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
     expect(harness.bridge.resolveNumberValue(1314)).toBe(1846);
   });
 
+  it('holds the LANECOVER_ON variants at the kept cover while the drawn one slides off', () => {
+    const harness = createHarness({ chart: metadataChart({ bpm: 120 }), coverTransitionMs: 200 });
+    harness.play({ type: 'hi-speed-set', value: 1.0 });
+    harness.play(setCover({ sudden: 0.5, suddenOn: true }));
+    harness.advance(200);
+    harness.update();
+    const read = () => [312, 1312, 1313].map((id) => harness.bridge.resolveNumberValue(id));
+    expect(read()).toEqual([1000, 1000, 600]);
+    harness.play({ type: 'cover-toggle', part: 'sudden' });
+    expect(read()).toEqual([1000, 1000, 600]);
+    harness.advance(100);
+    harness.update();
+    const [midway, ...kept] = read();
+    expect(midway).toBeGreaterThan(1000);
+    expect(midway).toBeLessThan(2000);
+    expect(kept).toEqual([1000, 600]);
+    harness.advance(100);
+    harness.update();
+    expect(read()).toEqual([2000, 1000, 600]);
+  });
+
   it('does NOT factor lift into the DURATION readout (mirrors upstream)', () => {
     const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
@@ -1859,6 +1909,68 @@ describe('BeatorajaPlayBridge — scroll REMOVE', () => {
     harness.advance(500);
     harness.frame({ currentSeconds: 3, currentBeat: 6 });
     expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(500);
+  });
+});
+
+describe('BeatorajaPlayBridge — the path of a `#CONDITIONAL` play', () => {
+  // The branch taken doubles the tempo from beat 4 on, scrolls at half the rate and ends the notes at beat 6.
+  const chart = parseBMS(['#BPM 120', '#00011:01', '#00211:01'].join('\n'));
+  const path = parseBMS(
+    ['#BPM 120', '#BPM01 240', '#SCROLL01 0.5', '#00011:01', '#00108:01', '#001SC:01', '#00111:0001'].join('\n'),
+  );
+  const { MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION } = BEATORAJA_NUM;
+  const scrollOf = (source: BeMusicJSON) => resolveBeatorajaPlayScroll(source, { resolvedPlayChart: undefined });
+
+  it('takes the current BPM and the note duration from the path, and the main BPM from the chart', () => {
+    const { bridge, frame } = createHarness({ chart, scroll: scrollOf(chart) });
+    const read = (ids: readonly number[]) => ids.map((id) => bridge.resolveNumberValue(id));
+    frame({ currentSeconds: 2.5, currentBeat: 6 });
+    // A lane of four beats at hi-speed 2.
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+    bridge.followPath(path, scrollOf(path));
+    frame({ currentSeconds: 1.5, currentBeat: 3 });
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+    frame({ currentSeconds: 2.25, currentBeat: 5 });
+    // Twice the tempo at half the scroll rate.
+    expect(read([NOWBPM, DURATION])).toEqual([240, 1000]);
+    expect(read([MAINBPM, MINBPM, MAXBPM])).toEqual([120, 120, 120]);
+    bridge.followPath(chart, scrollOf(chart));
+    frame({ currentSeconds: 2.5, currentBeat: 5 });
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+  });
+
+  it('ends the notes at the last note of the path', () => {
+    const harness = createHarness({ chart, scroll: scrollOf(chart) });
+    harness.bridge.followPath(path, scrollOf(path));
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2.4, currentBeat: 5.6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2.5, currentBeat: 6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(1000);
+  });
+
+  it("ends each player's notes at the last note of their own branches", () => {
+    const sides = parseBMS(['#BPM 120', '#00011:01', '#00111:01', '#00021:01', '#00321:01'].join('\n'));
+    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
+    // The 1P player's branch has the 2P side end at beat 12, the branch the 2P player took at beat 8.
+    const second = parseBMS(['#BPM 120', '#00021:01', '#00221:01'].join('\n'));
+    harness.bridge.followPath(sides, scrollOf(sides), second.events);
+    const ends = () => [TIMER_ENDOFNOTE_1P, TIMER_ENDOFNOTE_2P].map((id) => harness.bridge.getTimerStart(id));
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2, currentBeat: 4 });
+    expect(ends()).toEqual([500, undefined]);
+    harness.advance(500);
+    harness.frame({ currentSeconds: 4, currentBeat: 8 });
+    expect(ends()).toEqual([500, 1000]);
+  });
+
+  it('never ends the notes of a player whose branches have none', () => {
+    const sides = parseBMS(['#BPM 120', '#00011:01', '#00121:01'].join('\n'));
+    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
+    harness.bridge.followPath(sides, scrollOf(sides), []);
+    harness.frame({ currentSeconds: 4, currentBeat: 8 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_2P)).toBeUndefined();
   });
 });
 

@@ -1,5 +1,11 @@
 import { resolveReplaySourceChannel, type ReplayNote } from '@be-music/player-engine/replay';
 
+/** The source object of a prepared note: its lane in the chart and the `#CONDITIONAL` branch it is in. */
+interface SourceEvent {
+  channel: string;
+  conditional?: { block: number; branch: number };
+}
+
 /**
  * Re-applies a recorded replay's note arrangement onto a freshly prepared chart for replay playback.
  *
@@ -8,6 +14,9 @@ import { resolveReplaySourceChannel, type ReplayNote } from '@be-music/player-en
  * ORIGINAL channels, so replaying against it would judge the inputs on the wrong lanes. Lane transforms never move
  * a note in time, only across channels, so the recorded arrangement can be re-applied by matching notes on
  * `(kind, timeUs, endTimeUs, original lane)` (legacy replays omit the last key) and assigning the recorded channels back — no shuffle seed needed.
+ * Notes of different `#CONDITIONAL` branches can share all four, and a shuffle can part them: the branch tells them apart.
+ *
+ * `replayNotes` are the notes as the play laid them out (`resolveReplayArrangedNotes`), before its branches moved any.
  *
  * Mutates the `channel` field of the given note objects in place (they are the same instances the prepared-chart
  * bundle and the engine share). Returns an error string when the chart does not match the replay — a different
@@ -18,15 +27,15 @@ export function applyReplayArrangement(
   replayNotes: readonly ReplayNote[],
   target: {
     /** Playable notes (freezone included) — `PreparedPlaybackChartData.notes`. */
-    notes: Array<{ channel: string; seconds: number; event?: { channel: string }; endSeconds?: number }>;
+    notes: Array<{ channel: string; seconds: number; event?: SourceEvent; endSeconds?: number }>;
     landmineNotes: Array<{
       channel: string;
       seconds: number;
-      event?: { channel: string };
+      event?: SourceEvent;
       potion?: true;
       dummy?: true;
     }>;
-    invisibleNotes: Array<{ channel: string; seconds: number; event?: { channel: string } }>;
+    invisibleNotes: Array<{ channel: string; seconds: number; event?: SourceEvent }>;
     activeFreeZoneChannels: ReadonlySet<string>;
   },
 ): { ok: true } | { ok: false; reason: string } {
@@ -48,14 +57,19 @@ export function applyReplayArrangement(
     channel: string;
   }
   const assignments: Assignment[] = [];
-  const takeChannel = (key: string, note: { channel: string; event?: { channel: string } }): string | undefined => {
+  const takeChannel = (key: string, note: { channel: string; event?: SourceEvent }): string | undefined => {
     const bucket = buckets.get(key);
     if (!bucket || bucket.length === 0) {
       return undefined;
     }
-    const index = sourceAware.has(key)
-      ? bucket.findIndex((entry) => (entry.sourceChannel ?? entry.channel) === resolveReplaySourceChannel(note))
-      : 0;
+    const lane = sourceAware.has(key) ? resolveReplaySourceChannel(note) : undefined;
+    const onLane = (entry: ReplayNote): boolean =>
+      lane === undefined || (entry.sourceChannel ?? entry.channel) === lane;
+    const tag = note.event?.conditional;
+    let index = bucket.findIndex(
+      (entry) => onLane(entry) && entry.conditional?.block === tag?.block && entry.conditional?.branch === tag?.branch,
+    );
+    if (index < 0) index = bucket.findIndex(onLane);
     return index < 0 ? undefined : bucket.splice(index, 1)[0]!.channel;
   };
 

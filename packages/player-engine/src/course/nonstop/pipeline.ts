@@ -175,9 +175,12 @@ export function buildNonstopCourseReplay(
     const stageLog = cut[index];
     if (stageLog !== undefined) return { played: true, replay: stageLog };
     const facts = stageFacts[index];
+    // The stitched chart has no path of its stages: a channel 17 that a stage's path marks as a foot pedal is a FREE ZONE
+    // there, and counts as one here too.
+    const laneModeExtension = isPMSChartPath(course.stages[index]?.chartPath) ? '.pms' : undefined;
     return {
       played: false,
-      facts: resolveChartRulesetFacts(chart, { laneModeExtension: course.stages[index]?.chartPath }),
+      facts: resolveChartRulesetFacts(chart, { laneModeExtension }),
       ...(facts?.sha256 !== undefined ? { sha256: facts.sha256 } : {}),
       ...(facts?.md5 !== undefined ? { md5: facts.md5 } : {}),
       ...(facts?.chartFingerprint !== undefined ? { chartFingerprint: facts.chartFingerprint } : {}),

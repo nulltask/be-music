@@ -1,10 +1,16 @@
+import { applyKaleidBeatLayout, kaleidBeatChart } from './kaleidbeat-chart.ts';
 import { linkJudgedZones } from './judged-zones.ts';
 import { selectConditionalDefaultChart } from './conditional-branches.ts';
-import { drawRandomOutcomes, resolveChart, type ResolvedChart } from '@be-music/chart-model';
+import { drawRandomOutcomes, resolveChart, settleConditionalTiming, type ResolvedChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { rulesetChartFactsFromChart, type RulesetChartFacts } from '../ruleset/index.ts';
-import { collectUniqueNoteChannels, isActiveFreeZoneChannel, resolveActiveFreeZoneChannels } from './bootstrap.ts';
+import {
+  collectUniqueNoteChannels,
+  createFootPedalLaneBindings,
+  isActiveFreeZoneChannel,
+  resolveActiveFreeZoneChannels,
+} from './bootstrap.ts';
 import { createLaneBindings, resolveLaneDisplayMode } from './lane-layout.ts';
 import { toTimedPlayableNote } from '../playable-notes.ts';
 import type { PlayerOptions, ResolvedPlayChart, ResolvePlayChartOptions } from './engine-types.ts';
@@ -20,14 +26,21 @@ import type { PlayerOptions, ResolvedPlayChart, ResolvePlayChartOptions } from '
  * result screen, the replay — then works from the returned chart and draws, so nothing rolls `#RANDOM` again.
  */
 export function resolvePlayChart(source: BeMusicJSON, options: ResolvePlayChartOptions = {}): ResolvedPlayChart {
-  const randomDraws = options.randomDraws ?? drawRandomOutcomes(source, options.random ?? Math.random);
+  const native = options.chartCompatibility === 'kaleidbeat-1.0.4';
+  const input = native ? kaleidBeatChart(source) : source;
+  const randomDraws = options.randomDraws ?? drawRandomOutcomes(input, options.random ?? Math.random);
   if (options.conditionalBranches === true) {
-    const conditionalChart = resolveBMSControlFlowWithDraws(source, randomDraws, { conditionalBranches: true });
-    if ((conditionalChart.bms.conditionalBlocks?.length ?? 0) > 0) {
+    const conditionalChart = resolveBMSControlFlowWithDraws(input, randomDraws, { conditionalBranches: true });
+    const blocks = conditionalChart.bms.conditionalBlocks;
+    if (blocks !== undefined && blocks.length > 0) {
+      conditionalChart.events = settleConditionalTiming(conditionalChart.events, blocks);
+      if (native) applyKaleidBeatLayout(conditionalChart, options.chartPath);
       return { chart: selectConditionalDefaultChart(conditionalChart), randomDraws, conditionalChart };
     }
   }
-  return { chart: resolveBMSControlFlowWithDraws(source, randomDraws), randomDraws };
+  const chart = resolveBMSControlFlowWithDraws(input, randomDraws);
+  if (native) applyKaleidBeatLayout(chart, options.chartPath);
+  return { chart, randomDraws };
 }
 
 /**
@@ -60,13 +73,17 @@ export function resolveChartRulesetFacts(
     chartExtension: options.laneModeExtension,
     playVariant: resolved.playVariant,
   };
-  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, createLaneBindings(channels, laneOptions));
+  const pedal = resolved.footPedalChannel;
+  const laneBindings = pedal
+    ? createFootPedalLaneBindings(channels, pedal, laneOptions)
+    : createLaneBindings(channels, laneOptions);
+  const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const notes = resolved.notes.map(toTimedPlayableNote);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
   linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
   return rulesetChartFactsFromChart(chart, {
     scorableNotes,
-    laneDisplayMode: resolveLaneDisplayMode(channels, laneOptions),
+    laneDisplayMode: pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneOptions),
     resolvedChart: resolved,
   });
 }

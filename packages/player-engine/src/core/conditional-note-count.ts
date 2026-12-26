@@ -1,10 +1,10 @@
 import { countJudgmentUnits, countRulesetNotesOf } from '../ruleset/facts.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import { isDormantConditionalTag, type ConditionalPlay } from './conditional-play.ts';
 
 /** What the played note count of a play with `#CONDITIONAL` blocks is read from. */
 export interface ConditionalNoteCountFacts {
-  readonly conditional: Pick<ConditionalPlay, 'blocks' | 'selections'>;
+  readonly conditional: Pick<ConditionalPlay, 'blocks' | 'revision'>;
   /** The player's scorable notes, those of every branch included. */
   readonly scorableNotes: readonly TimedPlayableNote[];
   /** The mode of the chart's long notes that name none of their own. */
@@ -17,25 +17,24 @@ export interface ConditionalNoteCountFacts {
 
 /**
  * Returns a reader of the judgments a play with `#CONDITIONAL` blocks has to make: the chart's note count with the notes
- * of the branch each block took in place of its `#DEFAULT` ones. A block not evaluated yet counts as its `#DEFAULT`
- * branch, and so do the notes before a block's time. The notes are counted once, so a read only adds up the blocks.
+ * the blocks brought in, and without the `#DEFAULT` ones they replaced. It counts the notes in play, so a note judged
+ * before its block switched counts as it was judged. The notes are read again only after a block left its `#DEFAULT`.
  */
 export function createConditionalNoteCounter(facts: ConditionalNoteCountFacts): () => number {
-  const { blocks, selections } = facts.conditional;
-  const unitsOf = blocks.map((block) => block.branches.map(() => 0));
-  for (const note of facts.scorableNotes) {
-    const tag = note.event.conditional;
-    if (tag === undefined || facts.uncountedChannels?.has(note.channel) === true) continue;
-    const units = unitsOf[tag.block];
-    if (units?.[tag.branch] === undefined || note.seconds < blocks[tag.block]!.seconds) continue;
-    units[tag.branch]! += countJudgmentUnits(countRulesetNotesOf([note], facts.chartLNMode));
-  }
+  const { conditional, scorableNotes, chartLNMode, uncountedChannels, noteCount } = facts;
+  let revision: number | undefined;
+  let count = noteCount;
   return () => {
-    let count = facts.noteCount;
-    for (let index = 0; index < blocks.length; index += 1) {
-      const branch = selections[index];
-      if (branch === undefined) continue;
-      count += (unitsOf[index]![branch] ?? 0) - (unitsOf[index]![blocks[index]!.defaultBranch] ?? 0);
+    if (conditional.revision === revision) return count;
+    revision = conditional.revision;
+    count = noteCount;
+    for (const note of scorableNotes) {
+      const tag = note.event.conditional;
+      if (tag === undefined || uncountedChannels?.has(note.channel) === true) continue;
+      const hidden = note.conditionalHidden === true;
+      if (isDormantConditionalTag(tag, conditional.blocks) === hidden) continue;
+      const units = countJudgmentUnits(countRulesetNotesOf([note], chartLNMode));
+      count += hidden ? -units : units;
     }
     return count;
   };

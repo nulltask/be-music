@@ -74,7 +74,9 @@ export function arrangeChartLanes(
 ): ChartLaneArrangementResult {
   const { selection: lanes } = options;
   const ruleset = options.ruleset ?? 'lr2';
-  const playVariant = prepared.resolvedChart.playVariant;
+  // Both pedal encodings have one seven-key side and a dedicated, fixed pedal.
+  const pedal = prepared.laneDisplayMode === 'FOOTPEDAL';
+  const playVariant = pedal ? '7' : prepared.resolvedChart.playVariant;
   // KaleidBeat dummy taps and long notes take the lane options with the notes, placed as invisible objects are.
   const invisibleObjects =
     prepared.dummyNotes === undefined
@@ -87,7 +89,7 @@ export function arrangeChartLanes(
     Array<{ channel: string }>,
   ];
   const battleDuplicated = isDuplicatedBattle(prepared.battleMode ?? 'OFF');
-  const dpFlipped = applyDPFlip(prepared, options, battleDuplicated, arrays);
+  const dpFlipped = !pedal && applyDPFlip(prepared, options, battleDuplicated, arrays);
   const seeds: { p1?: string; p2?: string } = {};
   const laneChannels = (side: LaneSide) => resolveLaneOptionChannels(side, playVariant, prepared.laneBindings);
   const laneRandom = (side: LaneSide): (() => number) =>
@@ -118,6 +120,7 @@ export function arrangeChartLanes(
   );
   for (const side of ['1P', '2P'] as const) {
     const first = side === '1P';
+    if (pedal && !first) continue;
     const selected = (first ? lanes.random1P : lanes.random2P) ?? 'OFF';
     applyRandomMode(
       notes,

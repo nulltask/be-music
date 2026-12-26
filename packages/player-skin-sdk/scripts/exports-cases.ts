@@ -456,6 +456,26 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       });
     },
   });
+  define('player-skin-sdk.resolveFixedLaneWidths', {
+    run: () => {
+      skinSdkAPI.resolveFixedLaneWidths('generic-6');
+    },
+  });
+  define('player-skin-sdk.resolveLanePlayVariant', {
+    run: () => {
+      skinSdkAPI.resolveLanePlayVariant('14', '26');
+    },
+  });
+  define('player-skin-sdk.resolveLaneSide', {
+    run: () => {
+      skinSdkAPI.resolveLaneSide('21', '14');
+    },
+  });
+  define('player-skin-sdk.isCompactGenericVariant', {
+    run: () => {
+      skinSdkAPI.isCompactGenericVariant('generic-6');
+    },
+  });
   define('player-skin-sdk.resolveFallbackPlayfieldSpan', {
     run: () => {
       skinSdkAPI.resolveFallbackPlayfieldSpan('24');

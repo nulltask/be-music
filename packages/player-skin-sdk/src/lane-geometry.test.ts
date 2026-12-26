@@ -1,15 +1,20 @@
-import { PLAY_MODE_LAYOUTS } from '@be-music/chart-model';
+import { MAX_COMPACT_GENERIC_KEYS, PLAY_MODE_LAYOUTS } from '@be-music/chart-model';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { describe, expect, it, test } from 'vite-plus/test';
 import {
   _____DP_SIDE_GAP,
+  FOOT_PEDAL_LANE_WIDTH,
   findWhiteLaneWidth,
+  isCompactGenericVariant,
   isScratchLaneForVariant,
   noteHeightForLane,
   resolveNoteHeight,
   resolveBeMusicLaneKind,
   resolveFallbackLaneLayout,
   resolveFallbackPlayfieldSpan,
+  resolveFixedLaneWidths,
+  resolveLanePlayVariant,
+  resolveLaneSide,
   resolveSkinlessLaneLayout,
   shouldPreserveFallbackSideWidth,
   uses____LaneWidths,
@@ -329,7 +334,7 @@ describe('resolveSkinlessLaneLayout fixed That-Which-Must-Not-Be-Named widths', 
   });
 });
 
-test.each([6, 8, 36, 70])('draws a %s-key generic keyboard as equal normal keys on one continuous side', (count) => {
+test.each([9, 36, 70])('draws a %s-key generic keyboard as equal normal keys on one continuous side', (count) => {
   const variant = `generic-${count}` as const;
   const channels = PLAY_MODE_LAYOUTS[variant].lanes.map((lane) => lane.channel);
   const geometry = resolveSkinlessLaneLayout(channels, count, variant);
@@ -343,6 +348,52 @@ test.each([6, 8, 36, 70])('draws a %s-key generic keyboard as equal normal keys 
     if (index > 0) expect(rect.x).toBeCloseTo(geometry.lanes[index - 1]!.x + geometry.lanes[index - 1]!.w);
   }
   expect(geometry.lanes.at(-1)!.x + geometry.lanes.at(-1)!.w).toBeCloseTo(geometry.right);
+});
+
+describe('compact generic keyboards', () => {
+  const layoutOf = (count: number) => {
+    const variant = `generic-${count}` as const;
+    const channels = PLAY_MODE_LAYOUTS[variant].lanes.map((lane) => lane.channel);
+    return {
+      ...resolveSkinlessLaneLayout(channels, count, variant),
+      kinds: channels.map((channel) => resolveBeMusicLaneKind(channel, -1, variant)),
+    };
+  };
+
+  it.each([
+    [4, ['white', 'black', 'black', 'white'], [42, 33, 33, 42]],
+    [6, ['white', 'black', 'white', 'white', 'black', 'white'], [34, 27, 34, 34, 27, 34]],
+    [8, ['white', 'black', 'white', 'black', 'black', 'white', 'black', 'white'], [27, 21, 27, 21, 21, 27, 21, 27]],
+  ])('mirrors the tones and widths of %s keys across the middle of the field', (count, kinds, widths) => {
+    const layout = layoutOf(count);
+    expect(layout.kinds).toEqual(kinds);
+    expect(layout.lanes.map((lane) => lane.w)).toEqual(widths);
+    expect(layout.lanes.every((lane) => lane.side === '1P' && !lane.isScratch)).toBe(true);
+    for (let index = 1; index < count; index++) {
+      expect(layout.lanes[index]!.x).toBe(layout.lanes[index - 1]!.x + layout.lanes[index - 1]!.w);
+    }
+  });
+
+  it('stands where a 7 KEY side does and never gets wider than one', () => {
+    for (let count = 1; count <= MAX_COMPACT_GENERIC_KEYS; count++) {
+      const layout = layoutOf(count);
+      expect(resolveFallbackPlayfieldSpan(`generic-${count}`)).toEqual({ x: 33, w: 194 });
+      expect(layout.left).toBe(33);
+      expect(layout.right).toBe(33 + layout.lanes.reduce((sum, lane) => sum + lane.w, 0));
+      expect(layout.right).toBeLessThanOrEqual(227);
+    }
+    expect(resolveFallbackPlayfieldSpan(`generic-${MAX_COMPACT_GENERIC_KEYS + 1}`)).toEqual({ x: 12, w: 308 });
+  });
+
+  it('gives lane widths by kind to the modes that have them only', () => {
+    expect(resolveFixedLaneWidths('7')).toEqual({ scratch: 41, white: 24, black: 19 });
+    expect(resolveFixedLaneWidths('generic-4')).toMatchObject({ white: 42, black: 33 });
+    for (const variant of [undefined, '9', '24', '48', 'generic-9', 'generic-36'] as const) {
+      expect(resolveFixedLaneWidths(variant)).toBeUndefined();
+    }
+    expect(['generic-1', 'generic-8'].every((variant) => isCompactGenericVariant(variant as 'generic-1'))).toBe(true);
+    expect([undefined, '7', 'generic-9'].some((variant) => isCompactGenericVariant(variant as '7'))).toBe(false);
+  });
 });
 
 test('draws a note as tall as a share of its lane’s width, as the arcade cabinet does', () => {
@@ -371,4 +422,62 @@ test('draws every note as tall as a white key’s, whatever its own lane’s wid
   expect(resolveNoteHeight(19, 24)).toBe(noteHeightForLane(24));
   // Without a white lane, a note takes its own lane's share.
   expect(resolveNoteHeight(41)).toBe(noteHeightForLane(41));
+});
+
+describe('resolveLanePlayVariant', () => {
+  test('keeps a chart’s variant, and lays every foot pedal chart out as 7 KEY', () => {
+    expect(resolveLanePlayVariant('14')).toBe('14');
+    expect(resolveLanePlayVariant(undefined)).toBeUndefined();
+    for (const variant of ['5', '7', '10', '14', undefined] as const) {
+      expect(resolveLanePlayVariant(variant, '26')).toBe('7');
+    }
+  });
+});
+
+describe('resolveLaneSide', () => {
+  test('puts the 2x channels of double play on 2P, and one-sided modes on 1P', () => {
+    expect(resolveLaneSide('21', '14')).toBe('2P');
+    expect(resolveLaneSide('11', '14')).toBe('1P');
+    expect(resolveLaneSide('21', '48')).toBe('2P');
+    expect(resolveLaneSide('22', '9')).toBe('1P');
+    expect(resolveLaneSide('21', 'generic-70')).toBe('1P');
+    expect(resolveLaneSide(undefined, '14')).toBe('1P');
+    expect(resolveLaneSide('26', '14', '26')).toBe('1P');
+  });
+});
+
+describe('a foot pedal chart', () => {
+  // The order the engine binds the lanes in; the pedal is on 26 (read as 14 KEY) or on 17.
+  const channelsWith = (pedal: string) => ['11', '12', '13', '14', '15', '18', '19', pedal, '16'];
+
+  it.each([
+    ['26', '14'],
+    ['17', '7'],
+  ] as const)('stands as a 7 KEY side with the pedal on %s right of the keys', (pedal, variant) => {
+    const channels = channelsWith(pedal);
+    const seven = resolveSkinlessLaneLayout(
+      channels.filter((channel) => channel !== pedal),
+      undefined,
+      '7',
+    );
+    const { lanes, left, right } = resolveSkinlessLaneLayout(channels, undefined, variant, pedal);
+    const pedalLane = lanes.find((lane) => lane.channel === pedal)!;
+    expect(pedalLane).toEqual({
+      channel: pedal,
+      x: seven.right,
+      w: FOOT_PEDAL_LANE_WIDTH,
+      isScratch: false,
+      isPedal: true,
+      side: '1P',
+    });
+    expect({ left, right }).toEqual({ left: seven.left, right: seven.right + FOOT_PEDAL_LANE_WIDTH });
+    // The keys and the scratch stand exactly where a 7 KEY chart has them.
+    expect(lanes.filter((lane) => lane !== pedalLane)).toEqual(seven.lanes);
+  });
+
+  it('is told apart from the scratch and the keys by its kind', () => {
+    expect(resolveBeMusicLaneKind('26', 9, '14', '26')).toBe('pedal');
+    expect(resolveBeMusicLaneKind('16', 0, '14', '26')).toBe('scratch');
+    expect(resolveBeMusicLaneKind('26', 9, '14')).toBe('scratch');
+  });
 });

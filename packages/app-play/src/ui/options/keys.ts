@@ -30,7 +30,11 @@ import type { OptionsDialog } from './index.ts';
 export const SCREENS_PAGE_TITLE = 'Screens';
 
 /** Each group's page title. */
-const GROUP_TITLES: Readonly<Record<LaneKeyGroup, string>> = { beat: '5 / 7 / 10 / 14 KEY', popn: '9 KEY' };
+const GROUP_TITLES: Readonly<Record<LaneKeyGroup, string>> = {
+  beat: '5 / 7 / 10 / 14 KEY',
+  popn: '9 KEY',
+  footPedal: 'FOOTPEDAL',
+};
 
 /** START's or SELECT's name in the key config (`1P START`), which `labels.ts` translates. */
 export function controlKeyConfigLabel(id: ControlKeyId): string {
@@ -129,7 +133,7 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
    */
   const takenByOtherKind = (row: KeyConfigRow, token: string): boolean => {
     if (!('control' in row)) {
-      if (row.group !== 'beat') return false;
+      if (row.group === 'popn') return false;
       // A turntable's second key (Ctrl, and Space on the 1P side) stays the turntable's.
       const buttons = resolveControlButtons({ laneKeys: this.guiState.laneKeys }).get(token) ?? [];
       if (buttons.some((button) => button.endsWith('-scratch-ccw'))) return true;
