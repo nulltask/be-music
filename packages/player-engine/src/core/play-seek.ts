@@ -55,6 +55,7 @@ export function createSeekRebuildSink(summary: Readonly<PlayerUIFrameSummary>): 
         combo: effect.combo,
         ...(effect.channel !== undefined ? { channel: effect.channel } : {}),
         ...(effect.signedDeltaMs !== undefined ? { deltaMs: effect.signedDeltaMs } : {}),
+        ...(effect.poor !== undefined ? { poor: effect.poor } : {}),
         seconds,
         ...(summary.gauge !== undefined ? { gauge: summary.gauge.current } : {}),
         exScore: summary.exScore,
