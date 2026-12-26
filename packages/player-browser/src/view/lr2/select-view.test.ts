@@ -1,28 +1,78 @@
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { describe, expect, it } from 'vite-plus/test';
 import type { SelectFrame, SelectIntent } from '../types.ts';
-import { isInsideLR2DefaultSearchBox, LR2SelectView } from './select-view.ts';
+import { LR2SelectView } from './select-view.ts';
 
-describe('isInsideLR2DefaultSearchBox', () => {
-  it('accepts the LR2 default search-box chrome on the canonical 1280x720 design canvas', () => {
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 720, x: 460, y: 561 })).toBe(true);
+/** The columns of a `#DST_*` row after its rect. */
+const DST_TAIL = '0,255,255,255,255,0,0,0,0,0';
+
+/** A view of a select skin of `rows` (not attached, so nothing draws), and the intents it sends. */
+function createSkinView<View>(
+  rows: readonly string[],
+  frame: Partial<SelectFrame>,
+  canvas: Partial<Pick<LR2Skin, 'width' | 'height'>> = {},
+) {
+  const intents: SelectIntent[] = [];
+  const source = new TextEncoder().encode(['#INFORMATION,5,select,author', '#ENDOFHEADER', ...rows].join('\n'));
+  const skin = loadLR2SkinFromSourceFiles(new Map([['skin/select.lr2skin', source]]), { kind: 'select' })!;
+  const view = new LR2SelectView({ family: 'lr2', skin: { ...skin, ...canvas } }) as unknown as View & {
+    emit: (intent: SelectIntent) => void;
+    frame: Partial<SelectFrame> | undefined;
+  };
+  view.emit = (intent) => intents.push(intent);
+  view.frame = {
+    clock: { nowMs: 1000, enteredAtMs: 0 },
+    entries: Array.from({ length: 10 }, () => ({ kind: 'folder', folder: {} })),
+    cursor: 0,
+    browse: { searchText: '' },
+    library: { charts: [] },
+    playOptions: { hiSpeed: 1, laneCover: false, shutter: 0 },
+    searchEditing: false,
+    ...frame,
+  } as unknown as SelectFrame;
+  return { view, intents };
+}
+
+describe('LR2SelectView search box', () => {
+  type SearchView = {
+    handlePointerDown(x: number, y: number): void;
+    designSearchFieldRect(): { x: number; y: number; width: number; height: number } | undefined;
+  };
+  const searchText = (x: number, width: number, { edit = 1, panel = 0 } = {}) => [
+    `#SRC_TEXT,0,0,30,0,${edit},${panel}`,
+    `#DST_TEXT,0,0,${x},100,${width},20,${DST_TAIL}`,
+  ];
+
+  it.each([
+    { width: 640, height: 480 },
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+  ])('is the skin’s editable search word alone on a $width x $height canvas', (canvas) => {
+    const { view, intents } = createSkinView<SearchView>(searchText(200, 300), {}, canvas);
+    view.handlePointerDown(460, 561);
+    view.handlePointerDown(505, 110);
+    expect(intents).toEqual([]);
+    view.handlePointerDown(495, 110);
+    expect(intents).toEqual([{ type: 'search' }]);
+    expect(view.designSearchFieldRect()).toEqual({ x: 200, y: 100, width: 300, height: 20 });
   });
 
-  it('keeps the fallback rectangle boundaries inclusive to match the select-view click path', () => {
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 720, x: 0, y: 540 })).toBe(true);
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 720, x: 920, y: 582 })).toBe(true);
+  it('takes no click on a search word that is not editable, or whose panel is closed', () => {
+    for (const row of [searchText(200, 300, { edit: 0 }), searchText(200, 300, { panel: 2 })]) {
+      const { view, intents } = createSkinView<SearchView>(row, {});
+      view.handlePointerDown(300, 110);
+      expect(intents).toEqual([]);
+    }
   });
 
-  it('rejects clicks just outside the LR2 default search-box rectangle', () => {
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 720, x: -0.01, y: 561 })).toBe(false);
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 720, x: 920.01, y: 561 })).toBe(false);
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 720, x: 460, y: 539.99 })).toBe(false);
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 720, x: 460, y: 582.01 })).toBe(false);
-  });
-
-  it('does not apply the hardcoded fallback to custom design sizes', () => {
-    expect(isInsideLR2DefaultSearchBox({ width: 640, height: 480, x: 460, y: 561 })).toBe(false);
-    expect(isInsideLR2DefaultSearchBox({ width: 1280, height: 800, x: 460, y: 561 })).toBe(false);
+  it('widens a field too narrow to type in, up to the canvas’s edge, and has none without a search word', () => {
+    const widthAt = (x: number, width: number) =>
+      createSkinView<SearchView>(searchText(x, 10), {}, { width, height: 720 }).view.designSearchFieldRect()?.width;
+    expect(widthAt(200, 1280)).toBe(320);
+    expect(widthAt(1100, 1280)).toBe(180);
+    expect(widthAt(1100, 1920)).toBe(320);
+    const { view } = createSkinView<SearchView>([], {}, { width: 1280, height: 720 });
+    expect(view.designSearchFieldRect()).toBeUndefined();
   });
 });
 
@@ -164,39 +214,17 @@ describe('LR2SelectView buttons', () => {
 
 describe('LR2SelectView sliders', () => {
   type SliderView = {
-    emit: (intent: SelectIntent) => void;
-    frame: Partial<SelectFrame> | undefined;
     beginSliderDrag(x: number, y: number): boolean;
     moveSliderDrag(x: number, y: number): void;
   };
 
-  const DST_TAIL = '0,255,255,255,255,0,0,0,0,0';
   const slider = (type: number, x: number, extra = '') => [
     `#SRC_SLIDER,0,111,0,0,1,1,1,1,0,0,2,200,${type}${extra}`,
     `#DST_SLIDER,0,0,${x},100,10,20,${DST_TAIL}`,
   ];
 
-  function createView(rows: readonly string[], frame: Partial<SelectFrame>) {
-    const intents: SelectIntent[] = [];
-    const source = new TextEncoder().encode(['#INFORMATION,5,select,author', '#ENDOFHEADER', ...rows].join('\n'));
-    const skin = loadLR2SkinFromSourceFiles(new Map([['skin/select.lr2skin', source]]), { kind: 'select' })!;
-    const view = new LR2SelectView({ family: 'lr2', skin }) as unknown as SliderView;
-    view.emit = (intent) => intents.push(intent);
-    view.frame = {
-      clock: { nowMs: 1000, enteredAtMs: 0 },
-      entries: Array.from({ length: 10 }, () => ({ kind: 'folder', folder: {} })),
-      cursor: 0,
-      browse: { searchText: '' },
-      library: { charts: [] },
-      playOptions: { hiSpeed: 1, laneCover: false, shutter: 0 },
-      searchEditing: false,
-      ...frame,
-    } as unknown as SelectFrame;
-    return { view, intents };
-  }
-
   it('moves the cursor with the list slider while the pointer holds it, off its track too', () => {
-    const { view, intents } = createView(slider(1, 600), {});
+    const { view, intents } = createSkinView<SliderView>(slider(1, 600), {});
     expect(view.beginSliderDrag(605, 210)).toBe(true);
     view.moveSliderDrag(300, 250);
     expect(intents).toEqual([
@@ -206,7 +234,10 @@ describe('LR2SelectView sliders', () => {
   });
 
   it('sets the hi-speed, and nothing from a slider that is off, disabled or missed', () => {
-    const { view, intents } = createView([...slider(2, 100), ...slider(4, 200), ...slider(1, 300, ',1')], {});
+    const { view, intents } = createSkinView<SliderView>(
+      [...slider(2, 100), ...slider(4, 200), ...slider(1, 300, ',1')],
+      {},
+    );
     expect(view.beginSliderDrag(105, 210)).toBe(true);
     expect(view.beginSliderDrag(205, 210)).toBe(true);
     expect(view.beginSliderDrag(305, 210)).toBe(false);
@@ -215,7 +246,7 @@ describe('LR2SelectView sliders', () => {
   });
 
   it('leaves the sliders alone while a text file shows or the search word is typed', () => {
-    const { view } = createView(slider(1, 600), { searchEditing: true });
+    const { view } = createSkinView<SliderView>(slider(1, 600), { searchEditing: true });
     expect(view.beginSliderDrag(605, 210)).toBe(false);
     view.frame = { ...view.frame, searchEditing: false, readText: { text: '' } as unknown as SelectFrame['readText'] };
     expect(view.beginSliderDrag(605, 210)).toBe(false);

@@ -604,16 +604,16 @@ export class LR2SelectView implements SelectView {
     const frame = this.frame;
     if (frame === undefined) return undefined;
     const state = this.computeState(skin, frame);
-    const isDefaultTheme = skin.width === 1280 && skin.height === 720;
     for (const text of skin.texts) {
       if (text.st !== LR2_TEXT.SEARCH_WORD || !this.isPanelOpen(text.panel)) continue;
       const dst = this.destinationOf(state, text);
       if (dst === undefined) continue;
       const rect = normalizeRect(dst);
-      const width = rect.w >= 40 ? rect.w : isDefaultTheme ? Math.max(40, 920 - rect.x) : 320;
+      // A text authored too narrow to type in gets a usable width, up to the canvas's edge.
+      const width = rect.w >= 40 ? rect.w : Math.max(40, Math.min(320, skin.width - rect.x));
       return { x: rect.x, y: rect.y, width, height: Math.max(rect.h, 16) };
     }
-    return isDefaultTheme ? { x: 0, y: 540, width: 920, height: 42 } : undefined;
+    return undefined;
   }
 
   /**
@@ -712,8 +712,7 @@ export class LR2SelectView implements SelectView {
 
   /**
    * Hit-tests the skin's interactive elements at the click: a `#SRC_BUTTON` (`click = 1`) runs its action, the course
-   * name (text 170) asks to name the course, the search word (text 30) or the LR2 default theme's search box asks to
-   * type a search. Elements count only where they draw (their panel open, their DST visible, interpolated so a click
+   * name (text 170) asks to name the course, an editable search word (text 30, `edit = 1`) asks to type a search. Elements count only where they draw (their panel open, their DST visible, interpolated so a click
    * during a slide-in hits what the player sees). Returns whether the click was taken.
    */
   private handleSkinHitTest(skin: LR2Skin, x: number, y: number): boolean {
@@ -729,15 +728,9 @@ export class LR2SelectView implements SelectView {
       return true;
     }
     for (const text of skin.texts) {
-      // Any `st = 30` text, not only an `edit = 1` one: the LR2 default theme draws its search box as an image with a
-      // plain search-word text on it. A stray click on a search readout only opens the host's field.
-      if (text.st !== LR2_TEXT.SEARCH_WORD || !this.isPanelOpen(text.panel)) continue;
+      if (text.st !== LR2_TEXT.SEARCH_WORD || text.edit !== 1 || !this.isPanelOpen(text.panel)) continue;
       const dst = this.destinationOf(state, text);
       if (dst === undefined || !containsPoint(dst, x, y)) continue;
-      this.emit?.({ type: 'search' });
-      return true;
-    }
-    if (isInsideLR2DefaultSearchBox({ width: skin.width, height: skin.height, x, y })) {
       this.emit?.({ type: 'search' });
       return true;
     }
@@ -1022,27 +1015,6 @@ export class LR2SelectView implements SelectView {
     const chartEntry = this.focusedChart();
     return chartEntry && this.chartGraphicTextures.resolve(this.library, chartEntry, path, () => undefined);
   };
-}
-
-export interface LR2DefaultSearchBoxHitTestInput {
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-}
-
-/**
- * Heuristic hit-test for the LR2 default theme's search box.
- *
- * The vanilla LR2 select skin draws the SEARCH chrome as a background `#SRC_IMAGE` plus an `#SRC_TEXT st=30` whose DST
- * rectangle hugs the value text rather than the whole box. Once the text is empty, the DST collapses to roughly zero
- * horizontal room, so the spec-driven text walk misses clicks on the chrome.
- *
- * To avoid hijacking custom layouts, the fallback is gated to the canonical 1280×720 LR2-default design size.
- */
-export function isInsideLR2DefaultSearchBox(input: LR2DefaultSearchBoxHitTestInput): boolean {
-  if (input.width !== 1280 || input.height !== 720) return false;
-  return input.x >= 0 && input.x <= 920 && input.y >= 540 && input.y <= 582;
 }
 
 /** Whether the pointer is over an `#SRC_ONMOUSE`'s own rect, which its source places from the picture's top left. */
