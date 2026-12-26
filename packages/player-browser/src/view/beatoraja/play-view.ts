@@ -1,3 +1,4 @@
+import { followConditionalTimeline, type ConditionalTimeline } from './play/conditional-layout.ts';
 import { resolveConstantDurationMs, type ChartConstantLatch } from '../../chart/chart-constant.ts';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
@@ -41,7 +42,7 @@ import {
   type BeatorajaSkinCustomOffset,
 } from '@be-music/skin-beatoraja';
 import { withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   createBeatAtSecondsResolverFromTimingResolver,
   resolveChartPlayfieldVisual,
@@ -89,7 +90,7 @@ import {
   type BeatorajaPlayScroll,
   type BeatorajaPreparedScroll,
 } from './play/scroll-placement.ts';
-import { readJudgeComboMetrics } from './play/skin-metrics.ts';
+import { countJudgePlates, readJudgeComboMetrics } from './play/skin-metrics.ts';
 import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs } from './scene-frame.ts';
 
 const log = logger('beatoraja-gameplay');
@@ -148,13 +149,18 @@ function resolveSkinConfigOps(
 }
 
 /** What the beatoraja play view reads of the running play: the play session's members of these names. */
-export interface BeatorajaPlayRuntime extends BeatorajaPreparedScroll {
+export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPreparedScroll {
+  readonly conditionalChart?: BeMusicJSON;
+  /** In a two-player play, the chart's events with the 2P player's branches, once the engine reports a path. */
+  readonly secondPlayerEvents?: readonly BeMusicEvent[] | undefined;
   /** The scratch lanes AUTO SCRATCH plays; empty when it is off. */
   readonly autoScratchChannels: ReadonlySet<string>;
   readonly chart: LibraryChart | undefined;
   /** The chart as the play plays it (its `#RANDOM` branches drawn), before DP FLIP. */
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
+  /** The foot pedal's channel when the play is a nanasi pedal chart's (FOOTPEDAL). */
+  readonly footPedalChannel?: string;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
   readonly chartConstant: ChartConstantLatch;
   /** The camera the BGA frame shows in place of the chart's BGA (`PlayScene.setBGACamera`). */
@@ -356,7 +362,8 @@ export class BeatorajaPlayView implements PlayView {
       enabled: play.options?.visualConstant === true || chartDeclaredOptions(play.resolvedChart).constant,
       noSpeed: play.options?.hiSpeedLocked,
     });
-    const scroll = resolveBeatorajaPlayScroll(chart, play, { ignoreSpeed: constant.enabled });
+    const scrollOptions = { ignoreSpeed: constant.enabled };
+    const scroll = resolveBeatorajaPlayScroll(chart, play, scrollOptions);
     const timeMarkers = normalizeBeatorajaNote(skin.note).time.length > 0;
     const resolvedPlay = play.resolvedPlayChart;
     const guideEvents = resolvedPlay?.timing
@@ -370,6 +377,7 @@ export class BeatorajaPlayView implements PlayView {
       bpmCurve: computeBeatorajaBPMCurve(chart),
       layout: {
         variant: play.chartPlayVariant,
+        footPedalChannel: play.footPedalChannel,
         scrollMapper: scroll.scrollMapper,
         timelineBeats: scroll.timelineBeats,
         beatToSeconds: scroll.beatToSeconds,
@@ -391,7 +399,19 @@ export class BeatorajaPlayView implements PlayView {
         autoPlay: this.options.autoPlay === true,
       },
     };
-    this.bridge = this.createBridge(chart, scroll);
+    const bridge = this.createBridge(chart, scroll);
+    this.bridge = bridge;
+    if (play.conditionalChart) {
+      const { layout } = this.prepared;
+      const activeLayout = followConditionalTimeline(layout, play, (active) => {
+        const path = this.options.dpFlip === true ? flipDPChart(active.source) : active.source;
+        const pathPlay = { resolvedPlayChart: active, preparedChart: play.preparedChart };
+        const pathScroll = resolveBeatorajaPlayScroll(path, pathPlay, scrollOptions);
+        bridge.followPath(path, pathScroll, play.secondPlayerEvents);
+        return pathScroll;
+      });
+      this.prepared = { ...this.prepared, layout: { ...layout, activeLayout } };
+    }
     this.buildStage();
     log.info('beatoraja play prepared', {
       variant: play.chartPlayVariant,
@@ -420,6 +440,15 @@ export class BeatorajaPlayView implements PlayView {
     )?.range;
     const bridge = new BeatorajaPlayBridge({
       chartPlayVariant: this.play.chartPlayVariant,
+      ...(this.play.footPedalChannel !== undefined
+        ? {
+            footPedal: {
+              channel: this.play.footPedalChannel,
+              skinType: Number(skin.type),
+              judgePlates: countJudgePlates(skin),
+            },
+          }
+        : {}),
       baseOps: resolveSkinConfigOps(skinConfig, this.options.course),
       autoPlay: this.options.autoPlay === true,
       chart,
@@ -666,7 +695,7 @@ export class BeatorajaPlayView implements PlayView {
     this.bpmChangeWarning.attachCanvas(stage.canvas);
     this.bpmChangeWarning.show({
       enabled: frame.playOptions.bpmChangeWarning || chartDeclaredOptions(play.resolvedChart).forecast,
-      timing: play.resolvedPlayChart?.timing,
+      timing: (play.activePlayChart ?? play.resolvedPlayChart)?.timing,
       seconds: frame.seconds,
       lanes: overlayLanes,
       stage: { width: stage.width, height: stage.height },

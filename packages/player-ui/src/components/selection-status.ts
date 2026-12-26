@@ -1,4 +1,3 @@
-import { resolveGenericBmsonKeyCount } from '@be-music/chart-model';
 import {
   canStartCourse,
   describeChartUnavailability,
@@ -53,8 +52,7 @@ export function selectionStatus(
   const availability = obstacle ?? (chart.availability === 'online' || chart.availability === 'trial' ? online : '');
   const action = obstacle && chart.unavailableReason !== 'unreachable' ? 'disabled' : 'play';
   const known = chart.chart && chart.availability !== 'unavailable';
-  const generic = known ? resolveGenericBmsonKeyCount(chart.chart.bmson.info?.modeHint) : undefined;
-  const mode = known ? (generic ? generic + ' KEYS' : formatPlayVariantLabel(chart)) : undefined;
+  const mode = known ? formatPlayVariantLabel(chart) : undefined;
   const difficulty = known ? resolveDifficultyName(chart) : undefined;
   const facts = [
     mode,

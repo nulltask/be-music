@@ -27,7 +27,7 @@ jobs:
   changes:
     runs-on: ubuntu-24.04-arm
     outputs:
-      code_changed: ${{ steps.code.outputs.code }}
+      code_changed: ${{ steps.code.outputs.code == 'true' || steps.code.outputs.evidence == 'true' }}
       bench_changed: ${{ steps.filter.outputs.bench }}
       sea_player_changed: ${{ steps.filter.outputs.sea_player }}
       sea_audio_renderer_changed: ${{ steps.filter.outputs.sea_audio_renderer }}
@@ -46,6 +46,8 @@ jobs:
         with:
           predicate-quantifier: every
           filters: |
+            evidence:
+              - docs/research/kaleidbeat-1.0.4-auto.json
             code:
               - '**'
               - '!docs/**'
@@ -107,6 +109,8 @@ jobs:
           # `check` runs format, lint, and type checks in one pass from the root Vite+ config.
           - task: check
             run: vp run check
+          - task: compatibility
+            run: pnpm run test:compatibility
           - task: build
             run: vp run build
 
@@ -127,6 +131,14 @@ jobs:
 
       - name: Run ${{ matrix.task }}
         run: ${{ matrix.run }}
+
+      - name: Upload compatibility results
+        if: always() && matrix.task == 'compatibility'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compatibility
+          path: tmp/compatibility/
+          if-no-files-found: error
 
   coverage-shard:
     name: Test (${{ matrix.shard }}/3)

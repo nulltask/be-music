@@ -128,7 +128,7 @@ function compileHiSpeed(declaration: string, timed: boolean): number | ChartOpti
 
 /**
  * Compile supported native declarations once. Unknown or disallowed declarations are diagnosed and do not cancel
- * earlier accepted values. Equal-time A6 operations execute in normalized IR order (Be-Music policy).
+ * earlier accepted values. Equal-time A6 operations keep normalized order except for the documented STEALTH/OFF pair.
  */
 export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChartOptions {
   const diagnostics: ChartOptionDiagnostic[] = [];
@@ -153,6 +153,7 @@ export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChar
   }
   const initial = { ...state };
   const cues: ChartOptionStateCue[] = [];
+  let stealthAt: number | undefined;
   for (const cue of [...timeline.cues].sort((left, right) => left.seconds - right.seconds)) {
     const context = { key: cue.key, seconds: cue.seconds };
     if (cue.declaration === undefined) {
@@ -168,6 +169,12 @@ export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChar
     if (typeof value !== 'function') {
       diagnostics.push({ code: value, declaration: cue.declaration, ...context });
       continue;
+    }
+    // The November 2018 nanasigroove test observed STEALTH after a simultaneous OFF.
+    // Limit this to the HIDDEN family. An earlier STEALTH must still clear at a later time.
+    if (cue.declaration.startsWith('774:HIDDEN_')) {
+      if (cue.declaration === '774:HIDDEN_OFF' && stealthAt === cue.seconds) continue;
+      stealthAt = cue.declaration === '774:HIDDEN_STEALTH' ? cue.seconds : undefined;
     }
     state = value(state);
     cues.push({ timeUs, state });

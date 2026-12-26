@@ -188,6 +188,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Ghost replay file…': 'ゴーストのリプレイファイル…',
   // Key config
   ...Object.fromEntries([
+    ['Foot pedal', 'フットペダル'],
     ['1P scratch', '1P スクラッチ'],
     ['2P scratch', '2P スクラッチ'],
     ...[1, 2, 3, 4, 5, 6, 7].flatMap((key) => [

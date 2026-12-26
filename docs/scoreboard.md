@@ -109,12 +109,15 @@ A play that passes is stored as `L5` when it also holds L4. These plays cannot b
 - a play with an option that builds another chart: EXTRA NOTE, 7 to 9, BATTLE and its variants, SP TO DP, LR2's ADD NOTES, LOUDNESS, ADD LONGNOTES and EXTRA MODE, and a player's NOTES COPY. All of them rank apart from unassisted plays or are stored unranked. Other assisted plays (AUTO SCRATCH, a judge override) are compared;
 - a NONSTOP course run, whose chart the server rebuilds from the stage charts instead (section 6.1);
 - a chart whose NOTES option the play applied ([ADR 0035](./adr/0035-chart-authored-notes-options.md));
-- a chart with a negative BPM or STOP, whose progression the document does not fix.
+- a chart with a negative BPM or STOP, whose progression the document does not fix;
+- a play that reversed in a `#CONDITIONAL` branch when the document leaves out its `conditionalReversals`, or when the reversal depends on a nested block the play did not reach. The notes, mines, judge rank and TOTAL are still compared;
+- a play that took a branch other than the `#DEFAULT` one of a `#CONDITIONAL` block. The document holds the `#DEFAULT` branches only, so the notes the play brought in from another branch cannot be checked. The rest is compared, and a note may have ended elsewhere than charted (`playedEndTimeUs`) only if a block at or before its end took such a branch.
 
 These gaps remain:
 
 - The layer does not check where a lane arrangement puts a note, the end a long-note modifier generates beyond its bounds, or mine damage.
 - A play flagged with an option from the list above escapes the comparison, at the price of leaving the main board.
+- The document does not say whether the chart has `#CONDITIONAL` blocks. A forged replay can claim one on any chart, tag notes with it and leave them out of its result; the play is not compared further, and keeps its layer and its board.
 - A `#RANDOM` outcome the server cannot decide stays at L3.
 - What a replay says about the play itself (its tempo, for one) is not checked against a clock.
 - No layer distinguishes generated inputs from human input.
@@ -195,7 +198,7 @@ with its own rankings per ruleset, and never as single-chart plays.
 - **What the client sends.** The course replay (`be-music-course-replay`), gzipped, with the play document (and,
   for a chart the server does not know yet, the chart document) of each stage it played, to
   `POST /api/v0/course-scores`. It adds the **stage chart** (`stageCharts`: the parsed chart as loaded, `#RANDOM` still
-  in, and whether it is a `.pms` file) of every stage the server rebuilds itself: each stage the run never reached,
+  in, whether it is a `.pms` file, and `pedal` when its file or folder name marks channel `17` as a foot pedal) of every stage the server rebuilds itself: each stage the run never reached,
   and every stage of a NONSTOP run (which sends no documents). Fingerprint documents cannot give a stage's note count
   or be stitched, so these stages need the chart itself; the server only reads it to verify the run and never stores
   it. The idempotency, rate limit, sign-in and size limits are those of single plays; the submission id hashes the
@@ -211,7 +214,9 @@ with its own rankings per ruleset, and never as single-chart plays.
   (`stage-chart-fingerprint-mismatch`; this also keys the course), and must give, through the client's own helper
   `resolveChartRulesetFacts`, the facts the log claims for it — its note tallies, long-note mode, lane mode and format
   (`course-stage-facts-mismatch`). The rule is the same whether the server knows the chart or not: it keeps fingerprint
-  documents, not charts, and a document cannot be counted the way the engine counts notes.
+  documents, not charts, and a document cannot be counted the way the engine counts notes. A client from before foot
+  pedals and `#4K` / `#6K` / `#8K` keyboards hashes such a chart differently, so its run is refused with
+  `stage-chart-fingerprint-mismatch` when one is an unreached stage or a NONSTOP stage; updating the client is enough.
 - **Failed and abandoned runs.** A run that failed a stage is stored and ranked like a failed play: its unreached
   stages' notes count as BP. A run given up with ESC counts as a failed run too, as LR2 records it: its last played
   stage may carry `play.aborted`, the run fails whatever its gauge, and the rest of that stage and the unreached

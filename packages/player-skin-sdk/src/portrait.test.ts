@@ -46,6 +46,12 @@ describe('supportsPortraitLayout', () => {
       expect(supportsPortraitLayout(undefined, variant)).toBe(false);
   });
 
+  it('takes the generic keyboards few enough keys to press with two thumbs', () => {
+    for (const variant of ['generic-4', 'generic-6', 'generic-8'] as const)
+      expect(supportsPortraitLayout(undefined, variant)).toBe(true);
+    expect(supportsPortraitLayout(undefined, 'generic-36')).toBe(false);
+  });
+
   it('decides by lane count without a play variant', () => {
     expect(supportsPortraitLayout(SP7)).toBe(true);
     expect(supportsPortraitLayout(PMS9)).toBe(true);
@@ -230,6 +236,16 @@ describe('resolvePortraitLaneLayout', () => {
     expect(judgementY).toBe(PORTRAIT_PLAYFIELD.judgementY.standard);
   });
 
+  it('keeps a compact generic keyboard’s key widths in the standard layout', () => {
+    const channels = ['11', '12', '13', '14'];
+    const { lanes, left, right } = resolvePortraitLaneLayout(channels, 4, 'generic-4', 'standard', tallStage);
+    expect((left + right) / 2).toBeCloseTo(TALL_STAGE_WIDTH / 2);
+    expect(lanes[1]!.w / lanes[0]!.w).toBeCloseTo(33 / 42);
+    expect(lanes[2]!.w).toBeCloseTo(lanes[1]!.w);
+    expect(lanes[3]!.w).toBeCloseTo(lanes[0]!.w);
+    expect(right - left).toBeLessThan(PORTRAIT_PLAYFIELD.standardWidth);
+  });
+
   it('scales with the portrait stage it is given', () => {
     const big = resolvePortraitLaneLayout(SP7, 8, '7', 'touch', { width: 960, height: 1708 });
     const base = resolvePortraitLaneLayout(SP7, 8, '7', 'touch', tallStage);
@@ -269,5 +285,39 @@ describe('resolveGameplayLayout on the tall stage', () => {
 
   it('reports landscape on the wide stage', () => {
     expect(resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, wideStage).orientation).toBe('landscape');
+  });
+});
+
+describe('a foot pedal chart on a portrait stage', () => {
+  const chart = { laneChannels: [...SP7, '26'], playVariant: '14', footPedalChannel: '26' } as const;
+
+  it('gets the stage a 7 KEY chart does, not the one 14 KEY falls back to', () => {
+    const skin = { stage: wideStage, portraitStage: tallStage };
+    expect(resolveBeMusicStage(skin, PHONE, chart)).toBe(tallStage);
+    expect(resolveBeMusicStage(skin, PHONE, { ...chart, footPedalChannel: undefined })).toBe(wideStage);
+  });
+
+  const layoutOf = (channels: readonly string[], variant: '7' | '14', mode: 'standard' | 'touch', pedal?: string) =>
+    resolvePortraitLaneLayout(channels, undefined, variant, mode, tallStage, pedal);
+
+  it('keeps the 7 KEY key width in the standard field, the pedal inside the touch margins', () => {
+    const seven = layoutOf(SP7, '7', 'standard');
+    const { lanes, left, right } = layoutOf(chart.laneChannels, '14', 'standard', '26');
+    for (const lane of seven.lanes) {
+      expect(lanes.find((entry) => entry.channel === lane.channel)!.w).toBeCloseTo(lane.w);
+    }
+    const pedal = lanes.find((lane) => lane.channel === '26')!;
+    expect(pedal.x + pedal.w).toBeCloseTo(right);
+    expect(left).toBeGreaterThanOrEqual(PORTRAIT_PLAYFIELD.margin);
+    expect(left).toBeCloseTo(TALL_STAGE_WIDTH - right);
+  });
+
+  it('shares the touch field out, the pedal a little wider than a key', () => {
+    const { lanes, left, right } = layoutOf(chart.laneChannels, '14', 'touch', '26');
+    expect(left).toBeCloseTo(PORTRAIT_PLAYFIELD.margin);
+    expect(right).toBeCloseTo(TALL_STAGE_WIDTH - PORTRAIT_PLAYFIELD.margin);
+    const pedal = lanes.find((lane) => lane.channel === '26')!;
+    expect(pedal.x + pedal.w).toBeCloseTo(right);
+    expect(pedal.w).toBeCloseTo(lanes.find((lane) => lane.channel === '11')!.w * PORTRAIT_PLAYFIELD.pedalWeight);
   });
 });

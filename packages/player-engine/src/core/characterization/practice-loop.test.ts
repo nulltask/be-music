@@ -157,3 +157,130 @@ describe('PRACTICE loop (#949)', () => {
     expect(play.endedAtMs).toBeLessThan(6100);
   });
 });
+
+test.each([
+  [120, 7500],
+  [480, 4500],
+])('overlapping choices reset on a practice loop after a change to %i BPM', async (bpm, end) => {
+  const { resolvePlayChart } = await import('../play-chart.ts');
+  const source = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 ' + bpm,
+      '#STOP01 96',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00308:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#00209:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00411:01',
+      '#00401:01',
+      '#00712:01',
+    ].join('\n'),
+    'bms',
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const at = bpm === 120 ? 5500 : 4000;
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+    options: {
+      conditionalChart,
+      judgeRuleset: 'beatoraja',
+      practice: { ...range, startMs: 0, endMs: 5000, restBarsAfter: 0, loop: true },
+    },
+    script: [
+      ...tap(at, '11'),
+      ...tap(end + at, '11'),
+      command(end + at + 200, { kind: 'interrupt', reason: 'escape' }),
+    ],
+  });
+  expect(played.frames.generations?.at(-1)).toContain('generation=1');
+  expect(Number.parseFloat(played.frames.generations?.at(-1) ?? '')).toBeCloseTo(end, -2);
+  expect(played.summary?.perfect).toBe(1);
+  expect(played.audio.filter((line) => line.includes(' schedule 01:01@4'))).toHaveLength(2);
+});
+
+test.each([true, false])('practice recomputes the range when a branch selects negative BPM: %s', async (reverse) => {
+  const { resolvePlayChart } = await import('../play-chart.ts');
+  const source = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 -120',
+      '#WAV01 key.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      reverse ? '#00208:01' : '#00203:F0',
+      '#DEFAULT',
+      reverse ? '#00203:F0' : '#00208:01',
+      '#ENDCONDITIONAL',
+      '#00101:01',
+      '#00301:01',
+      '#00311:01',
+      '#00612:01',
+    ].join('\n'),
+    'bms',
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const end = reverse ? 6000 : 4000;
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+    options: {
+      conditionalChart,
+      judgeRuleset: 'beatoraja',
+      practice: { ...range, startMs: 0, endMs: reverse ? 4000 : 6000, restBarsAfter: 0, loop: true },
+    },
+    script: [
+      ...tap(3000, '11'),
+      ...tap(end + 3000, '11'),
+      command(end + 3500, { kind: 'interrupt', reason: 'escape' }),
+    ],
+  });
+  expect(Number.parseFloat(played.frames.generations?.at(-1) ?? '')).toBeCloseTo(end, -2);
+  expect(played.audio.filter((line) => line.includes(' schedule 01:01@1'))).toHaveLength(2);
+  expect(played.audio.filter((line) => line.includes(' schedule 01:01@3'))).toHaveLength(reverse ? 0 : 2);
+  expect(played.summary?.perfect).toBe(reverse ? 0 : 1);
+});
+
+test('a practice seek resumes BGM on the reversal tick but skips later sounds', async () => {
+  const { resolvePlayChart } = await import('../play-chart.ts');
+  const source = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 -120',
+      '#WAV01 song.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00208:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00111:01',
+      '#00201:01',
+      '#00301:01',
+      '#00611:01',
+    ].join('\n'),
+    'bms',
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'auto',
+    chart,
+    options: {
+      conditionalChart,
+      judgeRuleset: 'beatoraja',
+      practice: { ...range, startMs: 0, endMs: 5000, restBarsAfter: 0 },
+    },
+    script: [command(1500, { kind: 'seek', seconds: 4.5 }), command(2100, { kind: 'interrupt', reason: 'escape' })],
+  });
+  const resumed = played.audio.filter((line) => line.includes('trigger-at 01:'));
+  expect(resumed).toEqual([expect.stringContaining('01:01@2+0/1 +2.5')]);
+});

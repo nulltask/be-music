@@ -11,6 +11,7 @@ type StringField =
   | 'resultFirstFile'
   | 'songSoundMode'
   | 'bgaOverflow'
+  | 'displayBPM'
   | 'targetHash'
   | 'soundFont';
 type ObjectListField = 'cnObjs' | 'hcnObjs' | 'hlnObjs';
@@ -27,6 +28,7 @@ const STRING_HEADER_FIELDS: Readonly<Record<string, StringField>> = {
   RESULTFIRSTFILE: 'resultFirstFile',
   SONGSOUNDMODE: 'songSoundMode',
   BGAOVERFLOW: 'bgaOverflow',
+  DISPLAYBPM: 'displayBPM',
   TARGETHASH: 'targetHash',
   SOUNDFONT: 'soundFont',
 };

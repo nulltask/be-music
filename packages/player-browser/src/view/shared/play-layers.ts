@@ -52,6 +52,7 @@ export class PlayLayers {
         layoutMode: GameplayLayoutMode;
         channels: readonly string[];
         variant: ChartPlayVariant | undefined;
+        footPedalChannel: string | undefined;
         stage: BeMusicStage;
         layout: BeMusicGameplayLayout;
       }
@@ -86,6 +87,7 @@ export class PlayLayers {
    * `playOptions.shutter`.
    */
   readonly shutterLayer: Graphics = new Graphics();
+  readonly overflowCoverMask = new Graphics();
   readonly bombLayer: Container = new Container();
   /**
    * Sits above `noteLayer` / `bombLayer` and below `textLayer`. Holds the chrome that should visually punch through the
@@ -168,6 +170,7 @@ export class PlayLayers {
         twoPlayer: boolean;
         playSide: PlaySide | undefined;
         playVariant: unknown;
+        footPedalChannel: string | undefined;
         layoutMode: unknown;
         stage: BeMusicStage | undefined;
         geometry: ReturnType<typeof resolveGameplayLaneGeometry>;
@@ -181,12 +184,6 @@ export class PlayLayers {
    * carry the crop the way a Pixi sub-texture does). `null` while the crop is being made.
    */
   readonly skinBGACrops: Map<Texture, ImageBitmap | null> = new Map<Texture, ImageBitmap | null>();
-  /**
-   * Cached cumulative beats at each measure boundary, keyed by song identity. Computed on first access so we don't walk
-   * the measure list every frame. Each entry is the beat count at the *start* of the measure with that index (measure 0
-   * starts at beat 0).
-   */
-  measureBeatCache: { chartId: string | undefined; beats: number[] } = { chartId: undefined, beats: [] };
 
   public constructor(play: PlayfieldRuntime) {
     this.play = play;

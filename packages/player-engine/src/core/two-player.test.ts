@@ -1,11 +1,14 @@
 import { recordPlayFromSummary } from '../records/best-record.ts';
 import { resolveRulesetResultLamp } from '../replay/result-lamp.ts';
+import { isReplayNotePlayed, parseReplay, serializeReplay } from '../replay/format.ts';
 import { simulateReplay } from '../replay/simulate.ts';
-import { expect, test } from 'vite-plus/test';
+import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import type { PreparedPlaybackChartData } from './bootstrap.ts';
-import { observePlay } from './characterization/harness.ts';
+import { command, observePlay, tap, type PlayObservation, type ScriptStep } from './characterization/harness.ts';
+import type { PlayerOptions } from './engine-types.ts';
+import { resolvePlayChart } from './play-chart.ts';
 import { selectPlaybackChartSide } from './two-player.ts';
 
 // 120 BPM: the notes on key 1 are at 0.5 s and 1.0 s.
@@ -125,6 +128,238 @@ test('LR2 BATTLE on a double-play chart gives each player one side (COUPLE)', as
   expect(play.outcome).toBe('completed');
   expect(play.summary?.total).toBe(2);
   expect(play.summary?.secondPlayer?.total).toBe(1);
+});
+
+describe('a #CONDITIONAL block in a two-player play', () => {
+  type Replay = NonNullable<PlayObservation['replay']>;
+  // 240 BPM: one measure a second. The block at 2 s swaps the note on key 2 for one on key 3.
+  const source = (branch: readonly string[] = [], when = 'COMBO>=1') =>
+    parseBMS(
+      [
+        '#PLAYER 1',
+        '#BPM 240',
+        '#TOTAL 200',
+        '#BPM01 480',
+        '#00111:01',
+        '#CONDITIONAL 2',
+        `#WHEN ${when}`,
+        ...branch,
+        '#00313:01',
+        '#DEFAULT',
+        '#00312:01',
+        '#ENDCONDITIONAL',
+        '#00414:01',
+      ].join('\n'),
+    );
+  const play = (
+    script: ScriptStep[],
+    options: PlayerOptions = {},
+    driver: 'manual' | 'auto' = 'manual',
+    lines = source(),
+  ) => {
+    const { chart, conditionalChart } = resolvePlayChart(lines, { conditionalBranches: true });
+    return observePlay({
+      driver,
+      chart,
+      script,
+      options: {
+        judgeRuleset: 'lr2',
+        battleMode: 'TWO-PLAYER',
+        ...(conditionalChart ? { conditionalChart } : {}),
+        ...options,
+      },
+    });
+  };
+  const results = ({ summary }: PlayObservation) =>
+    [summary!, summary!.secondPlayer!].map(({ total, perfect, poor, emptyPoor }) => ({
+      total,
+      perfect,
+      poor,
+      emptyPoor,
+    }));
+  const rejudged = (replay: Replay) =>
+    ([1, 2] as const).map((player) => {
+      const { noteCount, judge } = simulateReplay(replay, { ruleset: 'lr2', player });
+      return { total: noteCount, perfect: judge.pgreat, poor: judge.poor, emptyPoor: judge.emptyPoor };
+    });
+  const viewOptions = (replay: Replay): PlayerOptions => ({
+    replayInputs: replay.inputs,
+    replayInputSources: replay.play.inputSources,
+    conditionalSelections: replay.chart.conditionalBlocks!.map(({ branch }) => branch),
+    conditionalSelections2P: replay.chart.conditionalBlocks!.map(({ secondPlayer }) => secondPlayer?.branch),
+  });
+  const clean = { total: 3, perfect: 3, poor: 0, emptyPoor: 0 };
+  /** Both players' `expected` results in the play, judged again, played back, and sought past the block and back. */
+  const expectEverywhere = async (played: PlayObservation, expected: object[], lines = source()) => {
+    expect(results(played)).toEqual(expected);
+    expect(rejudged(played.replay!)).toEqual(expected);
+    const options = viewOptions(played.replay!);
+    expect(results(await play([], options, 'manual', lines))).toEqual(expected);
+    for (const [atMs, seconds] of [
+      [300, 3.5],
+      [2700, 1.5],
+    ] as const)
+      expect(results(await play([command(atMs, { kind: 'seek', seconds })], options, 'manual', lines))).toEqual(
+        expected,
+      );
+  };
+
+  test('switches the notes of both players', async () => {
+    const both = [...tap(1000, ['11', '21']), ...tap(3000, ['13', '23']), ...tap(4000, ['14', '24'])];
+    const played = await play(both);
+    expect(results(played)).toEqual([clean, clean]);
+    expect(rejudged(played.replay!)).toEqual([clean, clean]);
+
+    const viewed = await play([], viewOptions(played.replay!));
+    expect(results(viewed)).toEqual([clean, clean]);
+    for (const [atMs, seconds] of [
+      [300, 3.5],
+      [3500, 1.5],
+    ] as const) {
+      const sought = await play([command(atMs, { kind: 'seek', seconds })], viewOptions(played.replay!));
+      expect(results(sought)).toEqual([clean, clean]);
+    }
+    expect(results(await play([], {}, 'auto'))).toEqual([clean, clean]);
+    expect(results(await play([command(300, { kind: 'seek', seconds: 3.5 })], {}, 'auto'))).toEqual([clean, clean]);
+  });
+
+  test('gives each player the branch of their own values, whichever player reaches the block first', async () => {
+    // Only the 2P player has a combo; their press is the first input past the block.
+    const second = await play([...tap(1000, '21'), ...tap(3000, '23'), ...tap(4000, '24')]);
+    expect(second.replay!.chart.conditionalBlocks).toMatchObject([{ branch: 1, secondPlayer: { branch: 0 } }]);
+    await expectEverywhere(second, [{ total: 3, perfect: 0, poor: 3, emptyPoor: 0 }, clean]);
+
+    const first = await play([...tap(1000, '11'), ...tap(3000, ['13', '22']), ...tap(4000, ['14', '24'])]);
+    expect(first.replay!.chart.conditionalBlocks).toMatchObject([{ branch: 0, secondPlayer: { branch: 1 } }]);
+    await expectEverywhere(first, [clean, { total: 3, perfect: 2, poor: 1, emptyPoor: 0 }]);
+  });
+
+  test("moves both players' notes to the clock of the branch", async () => {
+    // From the block on, a measure takes half a second.
+    const played = await play(
+      [...tap(1000, ['11', '21']), ...tap(2500, ['13', '23']), ...tap(3000, ['14', '24'])],
+      {},
+      'manual',
+      source(['#00208:01']),
+    );
+    expect(results(played)).toEqual([clean, clean]);
+    expect(rejudged(played.replay!)).toEqual([clean, clean]);
+  });
+
+  test("the 1P player's branch moves the clock of a 2P player who keeps #DEFAULT", async () => {
+    const lines = source(['#00208:01']);
+    const played = await play(
+      [...tap(1000, '11'), ...tap(2500, ['13', '22']), ...tap(3000, ['14', '24'])],
+      {},
+      'manual',
+      lines,
+    );
+    expect(played.replay!.chart.conditionalBlocks).toMatchObject([{ branch: 0, secondPlayer: { branch: 1 } }]);
+    await expectEverywhere(played, [clean, { total: 3, perfect: 2, poor: 1, emptyPoor: 0 }], lines);
+  });
+
+  test("the 2P player's branch leaves the clock alone", async () => {
+    const lines = source(['#00208:01']);
+    const played = await play(
+      [...tap(1000, '21'), ...tap(3000, ['12', '23']), ...tap(4000, ['14', '24'])],
+      {},
+      'manual',
+      lines,
+    );
+    expect(played.replay!.chart.conditionalBlocks).toMatchObject([{ branch: 1, secondPlayer: { branch: 0 } }]);
+    await expectEverywhere(played, [{ total: 3, perfect: 2, poor: 1, emptyPoor: 0 }, clean], lines);
+  });
+
+  test('still picks the branch by the values the 1P player failed with, for the clock of both', async () => {
+    // One miss empties the DEATH gauge at 1 s. The 2P player has none and keeps #DEFAULT.
+    const lines = source(['#00208:01'], 'MISS>=1');
+    const played = await play(
+      [...tap(1000, '21'), ...tap(2500, '22'), ...tap(3000, '24')],
+      { gauge: 'DEATH', gauge2P: 'EASY', endOnFailure: true },
+      'manual',
+      lines,
+    );
+    expect(played.summary?.gauge?.failedMidPlay).toBe(true);
+    expect(played.replay!.chart.conditionalBlocks).toMatchObject([{ branch: 0, secondPlayer: { branch: 1 } }]);
+    expect(results(played)[1]).toEqual(clean);
+    expect(rejudged(played.replay!)).toEqual(results(played));
+  });
+
+  test("the 1P player's tempo leaves a 2P note judged before the block where it was judged", async () => {
+    // Key 2 at 2.0625 s, which the branch moves to 2.03125 s. The 2P player hits it before the block and keeps #DEFAULT.
+    const lines = parseBMS(
+      [
+        '#PLAYER 1',
+        '#BPM 240',
+        '#RANK 3',
+        '#TOTAL 200',
+        '#BPM01 480',
+        '#00111:01',
+        '#00212:' + '0001' + '00'.repeat(14),
+        '#CONDITIONAL 2',
+        '#WHEN PGREAT>=1',
+        '#00208:01',
+        '#DEFAULT',
+        '#ENDCONDITIONAL',
+        '#00414:01',
+      ].join('\n'),
+    );
+    const script = [...tap(1000, '11'), ...tap(1995, '22'), ...tap(2031, '12'), ...tap(3000, ['14', '24'])];
+    const played = await play(script, {}, 'manual', lines);
+    expect(played.replay!.chart.conditionalBlocks).toMatchObject([{ branch: 0, secondPlayer: { branch: 1 } }]);
+    expect(results(played)).toMatchObject([clean, { total: 3, poor: 1, emptyPoor: 0 }]);
+    await expectEverywhere(played, results(played), lines);
+    const { chart } = parseReplay(serializeReplay(played.replay!));
+    const times = (channel: string) =>
+      chart.notes
+        .filter((entry) => entry.channel === channel && isReplayNotePlayed(entry, chart.conditionalBlocks))
+        .map((entry) => entry.timeUs);
+    expect(times('12')).toEqual([2_031_250]);
+    expect(times('22')).toEqual([2_062_500]);
+  });
+
+  test('a nested block closes for the player who took another branch of its parent', async () => {
+    const lines = parseBMS(
+      [
+        '#PLAYER 1',
+        '#BPM 240',
+        '#TOTAL 200',
+        '#00111:01',
+        '#CONDITIONAL 2',
+        '#WHEN COMBO>=1',
+        '#CONDITIONAL 3',
+        '#WHEN COMBO>=1',
+        '#00313:01',
+        '#DEFAULT',
+        '#00312:01',
+        '#ENDCONDITIONAL',
+        '#DEFAULT',
+        '#ENDCONDITIONAL',
+        '#00414:01',
+      ].join('\n'),
+    );
+    const played = await play(
+      [...tap(1000, '11'), ...tap(3000, '13'), ...tap(4000, ['14', '24'])],
+      {},
+      'manual',
+      lines,
+    );
+    expect(played.replay!.chart.conditionalBlocks).toMatchObject([
+      { timeUs: 2_000_000, branch: 0, secondPlayer: { branch: 1 } },
+      { timeUs: 3_000_000, branch: 0, secondPlayer: { branch: 2, timeUs: 2_000_000 } },
+    ]);
+    // Both sides count the default chart's two notes; the 1P player's branches add one.
+    expect(results(played)).toMatchObject([
+      { perfect: 3, poor: 0, emptyPoor: 0 },
+      { perfect: 1, poor: 1, emptyPoor: 0 },
+    ]);
+    await expectEverywhere(played, results(played), lines);
+  });
+
+  test('reads RATE against the notes of each player', async () => {
+    const played = await play(tap(1000, ['11', '21']), {}, 'manual', source([], 'RATE>=33'));
+    expect(played.replay!.chart.conditionalBlocks).toMatchObject([{ branch: 0, secondPlayer: { branch: 0 } }]);
+  });
 });
 
 test("a side's view of the chart holds its own notes, dummy notes included", () => {

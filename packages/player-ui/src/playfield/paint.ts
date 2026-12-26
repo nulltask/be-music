@@ -63,6 +63,7 @@ const NOTE_COLORS: Record<BeMusicLaneKind, string> = {
   scratch: '#ffa8b3',
   'wheel-up': '#ffa8b3',
   'wheel-down': '#ffa8b3',
+  pedal: '#c3f27a',
 };
 const BOMB_LIFETIME_MS = 300;
 

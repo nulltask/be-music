@@ -19,6 +19,7 @@ import { resolveDummyNoteAlpha } from '../../shared/playfield/dummy-note.ts';
 import { PROCESSED_NOTE_ALPHA } from '../../shared/playfield/processed-note.ts';
 import { createGenericLaneRects } from './generic-lane-rects.ts';
 import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
+import { resolvePedalSkinLane } from '../../../chart/pedal-lane.ts';
 import { Container, Graphics, Sprite, type Texture, TilingSprite } from 'pixi.js';
 import { resolveConstantAlpha, type ConstantVisibility } from '@be-music/player-scene-model';
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
@@ -81,7 +82,18 @@ const BEATS_PER_STANDARD_MEASURE = 4;
  * down (`1P` / `1Q` → `24` / `25`), with the 2P side from `26` (its wheel on `50` / `51`) — the skin lanes beatoraja's
  * `play24` / `play24d` skins author.
  */
-export function resolveBeatorajaNoteLane(channel: string, variant: ChartPlayVariant): number | undefined {
+export function resolveBeatorajaNoteLane(
+  channel: string,
+  variant: ChartPlayVariant,
+  pedal?: { channel: string; type: number },
+): number | undefined {
+  if (pedal) {
+    const lane = resolvePedalSkinLane(channel, pedal.channel, pedal.type);
+    if (lane === undefined) return undefined;
+    if (lane.layout === '9') return lane.slot - 1;
+    const keys = lane.layout === '10' ? 5 : 7;
+    return (lane.side === 2 ? keys + 1 : 0) + (lane.slot === 0 ? keys : lane.slot - 1);
+  }
   const slot = resolveSideKeySlot(channel, variant);
   if (slot < 0) return undefined;
   if (variant === '24' || variant === '48') {
@@ -200,6 +212,7 @@ const PALETTE_COLOR: Record<string, number> = {
 export interface BeatorajaNoteLayerOptions {
   noteSection: BeatorajaNoteSection;
   variant: ChartPlayVariant;
+  footPedal?: { channel: string; type: number };
   /**
    * `image[]` map keyed by id (string OR number). The renderer resolves per-lane image ids
    * (`note-w`, `lns-b`, etc.) through this to find the source rect to crop. Pass an empty Map to
@@ -267,6 +280,7 @@ export class BeatorajaNoteLayer {
   private readonly noteLayer = new Container();
   private readonly noteSection: BeatorajaNoteSection;
   private readonly variant: ChartPlayVariant;
+  private readonly footPedal?: BeatorajaNoteLayerOptions['footPedal'];
   private readonly images: ReadonlyMap<BeatorajaImageId, BeatorajaImageElement>;
   private readonly textures: BeatorajaTextureCache;
   private readonly canvasHeight: number;
@@ -325,6 +339,7 @@ export class BeatorajaNoteLayer {
   constructor(options: BeatorajaNoteLayerOptions) {
     this.noteSection = options.noteSection;
     this.variant = options.variant;
+    this.footPedal = options.footPedal;
     this.images = options.images;
     this.textures = options.textures;
     this.canvasHeight = options.canvasHeight;
@@ -367,6 +382,7 @@ export class BeatorajaNoteLayer {
     hiddenChannels?: ReadonlySet<string>,
     /** beatoraja's mark processed note: a judged tap note takes the skin's processed image, or is dimmed (#1130). */
     markProcessedNotes = false,
+    timeline?: Pick<BeatorajaNoteLayerOptions, 'scrollMapper' | 'timelineBeats'>,
   ): void {
     this.markProcessedNotes = markProcessedNotes;
     this.invisibleLayer.clear();
@@ -408,9 +424,9 @@ export class BeatorajaNoteLayer {
       currentBeat: beatorajaDisplayScrollBeat(frame),
       nowSeconds: frame.currentSeconds,
       reversal: frame.reversalActivation,
-      mapper: this.scrollMapper,
+      mapper: timeline ? timeline.scrollMapper : this.scrollMapper,
       laneBeats: pixelsPerBeat > 0 ? (judgementY - laneTopY) / pixelsPerBeat : 0,
-      timelineBeats: this.timelineBeats,
+      timelineBeats: timeline ? timeline.timelineBeats : this.timelineBeats,
       stageBottomY: this.canvasHeight,
     });
     const scrolling = drawWindow.rules === 'beatoraja';
@@ -442,8 +458,8 @@ export class BeatorajaNoteLayer {
       for (let i = first; i < invisible.length; i += 1) {
         const note = invisible[i]!;
         if (isPastDrawWindow(drawWindow, note.beat)) break;
-        if (!isDrawnAtTime(drawWindow, note.seconds)) continue;
-        const lane = resolveBeatorajaNoteLane(note.channel, this.variant);
+        if (note.conditionalHidden === true || !isDrawnAtTime(drawWindow, note.seconds)) continue;
+        const lane = resolveBeatorajaNoteLane(note.channel, this.variant, this.footPedal);
         const rect = lane === undefined ? undefined : rects[lane];
         if (rect === undefined) continue;
         const y = judgementY - distance(note.beat) * pixelsPerBeat;
@@ -494,8 +510,9 @@ export class BeatorajaNoteLayer {
         continue;
       }
       // A FREE ZONE column draws on its side's scratch lane.
-      const drawChannel = resolveNoteDrawChannel(note.channel, this.variant);
-      const lane = resolveBeatorajaNoteLane(drawChannel, this.variant);
+      const drawChannel =
+        this.footPedal?.channel === note.channel ? note.channel : resolveNoteDrawChannel(note.channel, this.variant);
+      const lane = resolveBeatorajaNoteLane(drawChannel, this.variant, this.footPedal);
       if (lane === undefined || hiddenChannels?.has(drawChannel)) continue;
       const rect = rects[lane];
       if (rect === undefined) continue;
@@ -666,7 +683,7 @@ export class BeatorajaNoteLayer {
   getDisplayAreaLanes(activeOps: ReadonlySet<number>, channels: readonly string[]) {
     const rects = this.resolveLaneRects(activeOps);
     return channels.flatMap((channel) => {
-      const index = resolveBeatorajaNoteLane(channel, this.variant);
+      const index = resolveBeatorajaNoteLane(channel, this.variant, this.footPedal);
       const rect = index === undefined ? undefined : rects[index];
       return rect
         ? [

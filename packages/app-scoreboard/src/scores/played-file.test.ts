@@ -38,6 +38,13 @@ describe('playedFileOf', () => {
     expect(playedFileOf(log({ notes })).durationMs).toBe(95_400);
     expect(playedFileOf(log({ notes }, [{ timeUs: 97_000_400 }])).durationMs).toBe(97_000);
     expect(playedFileOf(log({})).durationMs).toBe(0);
+    // A #CONDITIONAL branch may move the tail of a long note.
+    const moved = notes.map((note) => (note.endTimeUs === undefined ? note : { ...note, playedEndTimeUs: 90_000_000 }));
+    expect(playedFileOf(log({ notes: moved })).durationMs).toBe(90_000);
+    // The branches the play did not take are not in its length.
+    const conditionalBlocks = [{ timeUs: 95_500_000, defaultBranch: 1, branch: 1 }];
+    const other = { ...notes[0]!, id: 2, timeUs: 120_000_000, conditional: { block: 0, branch: 0 } };
+    expect(playedFileOf(log({ notes: [...notes, other], conditionalBlocks })).durationMs).toBe(95_400);
   });
 });
 

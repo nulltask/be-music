@@ -1,11 +1,13 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { PLAYFIELD } from './playfield.ts';
 import {
-  isScratchLaneForVariant,
   resolveFallbackLaneLayout,
+  resolveLanePlayVariant,
+  resolveLaneSide,
   resolveSkinlessLaneLayout,
   type FallbackLaneLayoutRect,
 } from './lane-geometry.ts';
+import { resolveTouchLaneUnits } from './touch-lane-units.ts';
 import { placeLanesOn2PSide, supportsPlaySide } from './play-side.ts';
 import { resolvePortraitLaneLayout, resolveStageOrientation } from './portrait.ts';
 import { STAGE_WIDTH } from './stage.ts';
@@ -29,6 +31,8 @@ export const TOUCH_PLAYFIELD = {
   maxKeyWidth: 72,
   /** A scratch lane is this many keys wide. */
   scratchWeight: 1.4,
+  /** A foot pedal's lane is this many keys wide. */
+  pedalWeight: 1.25,
   /** Gap between the 1P and 2P banks in double play. */
   sideGap: 24,
 } as const;
@@ -63,30 +67,34 @@ export function supportsTouchLayout(playVariant?: ChartPlayVariant): boolean {
 /**
  * Lane rects for the touch layout: every key the same width and a scratch {@link TOUCH_PLAYFIELD.scratchWeight} keys
  * wide, sized to fill the touch span (keys at most {@link TOUCH_PLAYFIELD.maxKeyWidth}) and centred in it. Double play
- * keeps a {@link TOUCH_PLAYFIELD.sideGap} between the banks. Lane order follows the standard layout.
+ * keeps a {@link TOUCH_PLAYFIELD.sideGap} between the banks. Lane order follows the standard layout, a foot pedal's lane
+ * {@link TOUCH_PLAYFIELD.pedalWeight} keys wide after the keys.
  */
 export function resolveTouchLaneLayout(
   channels: readonly string[] | undefined,
   laneCount: number | undefined,
   playVariant?: ChartPlayVariant,
+  footPedalChannel?: string,
 ): { lanes: FallbackLaneLayoutRect[]; left: number; right: number } {
-  const count = channels && channels.length > 0 ? channels.length : Math.max(1, Math.trunc(laneCount ?? 8));
-  const scratchCount = channels
-    ? channels.filter((channel) => isScratchLaneForVariant(channel, playVariant)).length
-    : 0;
-  const doublePlay = playVariant !== '9' && channels?.some((channel) => channel.startsWith('2')) === true;
+  const doublePlay = channels?.some((channel) => resolveLaneSide(channel, playVariant, footPedalChannel) === '2P');
   const sideGap = doublePlay ? TOUCH_PLAYFIELD.sideGap : 0;
   const span = TOUCH_PLAYFIELD.right - TOUCH_PLAYFIELD.left;
-  const weight = count - scratchCount + scratchCount * TOUCH_PLAYFIELD.scratchWeight;
+  const weight = resolveTouchLaneUnits(channels, laneCount, playVariant, footPedalChannel, TOUCH_PLAYFIELD);
   const key = Math.min(TOUCH_PLAYFIELD.maxKeyWidth, (span - sideGap) / weight);
   const placed = resolveFallbackLaneLayout({
     channels,
     laneCount,
     playVariant,
+    footPedalChannel,
     x: 0,
     w: span,
     sideGap,
-    fixedWidths: { scratch: key * TOUCH_PLAYFIELD.scratchWeight, white: key, black: key },
+    fixedWidths: {
+      scratch: key * TOUCH_PLAYFIELD.scratchWeight,
+      white: key,
+      black: key,
+      pedal: key * TOUCH_PLAYFIELD.pedalWeight,
+    },
   });
   const width = Math.max(0, ...placed.map((lane) => lane.x + lane.w));
   const left = TOUCH_PLAYFIELD.left + (span - width) / 2;
@@ -100,18 +108,29 @@ export function resolveTouchLaneLayout(
  * mode ({@link resolvePortraitLaneLayout}); hosts only put charts that fit one (`supportsPortraitLayout`) on a portrait
  * stage. `twoPlayer` selects separated banks on stages with `twoPlayerSideInset`; a DP chart keeps its joint field
  * unless the stage separates it too (`doublePlaySideInset`). `playSide` `'2P'` moves a single-play chart's lanes to the
- * 2P side where {@link supportsPlaySide} allows it, and is ignored elsewhere.
+ * 2P side where {@link supportsPlaySide} allows it, and is ignored elsewhere. `footPedalChannel` lays a nanasi pedal
+ * chart out as 7 KEY with the pedal's lane beside the keys.
  */
 export function resolveGameplayLaneGeometry(
   channels: readonly string[] | undefined,
   laneCount: number | undefined,
-  playVariant: ChartPlayVariant | undefined,
+  chartPlayVariant: ChartPlayVariant | undefined,
   mode: GameplayLayoutMode = 'standard',
   stage?: Pick<BeMusicStage, 'width' | 'height' | 'playfield'>,
   twoPlayer = false,
   playSide: BeMusicSide = '1P',
+  footPedalChannel?: string,
 ): GameplayLaneGeometry {
-  const geometry = resolve1PSideLaneGeometry(channels, laneCount, playVariant, mode, stage, twoPlayer);
+  const playVariant = resolveLanePlayVariant(chartPlayVariant, footPedalChannel);
+  const geometry = resolve1PSideLaneGeometry(
+    channels,
+    laneCount,
+    playVariant,
+    mode,
+    stage,
+    twoPlayer,
+    footPedalChannel,
+  );
   if (
     playSide !== '2P' ||
     geometry.orientation !== 'landscape' ||
@@ -132,19 +151,20 @@ function resolve1PSideLaneGeometry(
   mode: GameplayLayoutMode,
   stage: Pick<BeMusicStage, 'width' | 'height' | 'playfield'> | undefined,
   twoPlayer: boolean,
+  footPedalChannel: string | undefined,
 ): GameplayLaneGeometry {
   let geometry: GameplayLaneGeometry;
   if (stage && resolveStageOrientation(stage) === 'portrait') {
     geometry = {
       mode,
       orientation: 'portrait',
-      ...resolvePortraitLaneLayout(channels, laneCount, playVariant, mode, stage),
+      ...resolvePortraitLaneLayout(channels, laneCount, playVariant, mode, stage, footPedalChannel),
     };
   } else if (mode === 'touch' && supportsTouchLayout(playVariant)) {
     geometry = {
       mode: 'touch',
       orientation: 'landscape',
-      ...resolveTouchLaneLayout(channels, laneCount, playVariant),
+      ...resolveTouchLaneLayout(channels, laneCount, playVariant, footPedalChannel),
       top: TOUCH_PLAYFIELD.top,
       judgementY: TOUCH_PLAYFIELD.judgementY,
     };
@@ -152,7 +172,7 @@ function resolve1PSideLaneGeometry(
     geometry = {
       mode: 'standard',
       orientation: 'landscape',
-      ...resolveSkinlessLaneLayout(channels, laneCount, playVariant),
+      ...resolveSkinlessLaneLayout(channels, laneCount, playVariant, footPedalChannel),
       top: PLAYFIELD.y,
       judgementY: PLAYFIELD.judgementY,
     };

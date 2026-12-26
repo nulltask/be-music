@@ -24,6 +24,7 @@ describe('resolveReplayRecording', () => {
       gauge: 'HARD',
       chartSHA256: 'abc',
       sourceChart: chart,
+      chartPath: 'song/chart.bms',
       dpFlip: true,
       // The options snapshot the replay records: what the play options set.
       options: { dpFlip: true, gauge1P: 'HARD' },
@@ -223,6 +224,16 @@ describe('replay #RANDOM draws on the web paths', () => {
     });
     expect(replay.play.randomDraws).toBeUndefined();
     expect(replay.chart.chartFingerprint).toBe(replay.chart.playFingerprint);
+  });
+
+  test('fingerprints the chart by its whole path, which names a foot pedal', async () => {
+    const chart = parseChart(['#BPM 120', '#00111:01', '#00217:01'].join('\n'), 'bms');
+    const fingerprintAt = async (chartPath: string) =>
+      (await recordReplay(chart, { recordReplay: resolveReplayRecording({}, { chart, chartPath }, VIEW) })).chart
+        .chartFingerprint;
+    expect(await fingerprintAt('FP/song.bms')).toBe(computeChartFingerprint(chart, { chartPath: 'FP/song.bms' }));
+    expect(await fingerprintAt('song.bms')).toBe(computeChartFingerprint(chart, { chartPath: 'song.bms' }));
+    expect(await fingerprintAt('FP/song.bms')).not.toBe(await fingerprintAt('song.bms'));
   });
 });
 

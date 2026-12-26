@@ -14,7 +14,7 @@ import { isSoftLanding } from './scroll-modifier.ts';
 /** The host's own play settings in `PlayerOptions.recordReplay`, without what describes the chart and the recorder. */
 type HostPlaySettings = Omit<
   NonNullable<PlayerOptions['recordReplay']>,
-  'chartSHA256' | 'chartMD5' | 'recorder' | 'sourceChart' | 'includeDeviceNames'
+  'chartSHA256' | 'chartMD5' | 'recorder' | 'sourceChart' | 'chartPath' | 'includeDeviceNames'
 >;
 
 export interface SessionReplayInput {
@@ -54,7 +54,7 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
   if (!options.onReplayRecorded || options.practice !== undefined) return undefined;
   const { ruleset, endOnFailure, selectedGauge } = input.ruleset;
   const { playbackChart } = chart;
-  const { chartSHA256, chartMD5, recorder, sourceChart, includeDeviceNames, ...hostPlaySettings } =
+  const { chartSHA256, chartMD5, recorder, sourceChart, chartPath, includeDeviceNames, ...hostPlaySettings } =
     options.recordReplay ?? {};
   return createReplayRecorder({
     json: chart.resolvedJSON,
@@ -67,6 +67,7 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
     chartMD5,
     recorder,
     ...(includeDeviceNames === true ? { includeDeviceNames: true } : {}),
+    ...(chartPath !== undefined ? { chartPath } : {}),
     laneModeExtension: options.laneModeExtension,
     // The chart the engine was handed is the source when it resolved the control flow itself.
     sourceChart: sourceChart ?? input.json,

@@ -620,6 +620,7 @@ export interface LR2SkinResources {
 }
 
 export interface LR2Skin {
+  informationType?: number;
   /** Effective resource slots, including those inherited from an earlier scene. */
   resources?: LR2SkinResources;
   name: string;

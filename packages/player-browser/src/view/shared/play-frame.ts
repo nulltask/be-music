@@ -43,6 +43,7 @@ export interface PlayFrameContext extends PlayfieldContext, BGARendererContext {
   readonly root: Container;
   readonly designRoot: Container;
   readonly designClipMask: Graphics;
+  readonly overflowCoverMask: Graphics;
   readonly viewportBackground: Graphics;
   readonly background: Graphics;
   readonly bgaLayer: Container;
@@ -125,12 +126,14 @@ export function build(ctx: PlayFrameContext, host: PixiSceneHost): void {
     ctx.overlayLayer,
     ctx.textLayer,
     ctx.overlay,
+    ctx.overflowCoverMask,
     ctx.designClipMask,
   );
   // Clip every child of `designRoot` to the design rectangle. The mask graphic itself is a child of `designRoot`, so
   // the same viewport scale / translate applies to both the mask and the masked content — Pixi clips against the
   // mask's world-space bounds, which matches the on-screen design rectangle.
   ctx.designRoot.mask = ctx.designClipMask;
+  ctx.overflowCoverMask.visible = false;
   ctx.shutterLayer.label = 'gameplay/shutter';
   ctx.root.addChild(ctx.viewportBackground, ctx.designRoot);
 }
@@ -232,7 +235,8 @@ export function render(ctx: PlayFrameContext, seconds: number, readAudio: (() =>
   const engineFrame = ctx.play.engineFrame;
   const chartPlayfield = resolveChartPlayfieldVisual(engineFrame?.chartOptions, engineFrame?.currentSeconds ?? seconds);
   ctx.bgaLayer.visible = !chartPlayfield.hideBGA;
-  orderBGALayer(ctx.designRoot, ctx.bgaLayer, ctx.skinLayer, ctx.play.bgaOverflow !== undefined);
+  const overflow = !chartPlayfield.hideBGA && ctx.play.bgaOverflow !== undefined;
+  orderBGALayer(ctx.designRoot, ctx.bgaLayer, ctx.skinLayer, overflow);
   if (!chartPlayfield.hideBGA) ctx.perf.time('renderBGA', () => renderBGA(ctx, seconds, bgaCueSeconds));
   ctx.perf.time('renderLanes', () => renderLanes(ctx, designWidth, designHeight));
   ctx.perf.time('renderNotes', () => renderNotes(ctx, seconds, designHeight));
@@ -245,7 +249,8 @@ export function render(ctx: PlayFrameContext, seconds: number, readAudio: (() =>
     }
   }
   applyChartReverse(ctx.noteLayer, chartPlayfield.reverse, laneTop, laneBottom);
-  ctx.perf.time('renderShutter', () => renderShutter(ctx));
+  ctx.perf.time('renderShutter', () => renderShutter(ctx, overflow ? ctx.overflowCoverMask : undefined));
+  orderLaneCover(ctx, overflow);
   ctx.perf.time('renderBombs', () => renderBombs(ctx));
   ctx.perf.time('renderText', () => renderText(ctx, designWidth, designHeight, seconds));
 }
@@ -261,7 +266,7 @@ function stampDesignRect(ctx: PlayFrameContext, size: PlayfieldStage): void {
 
 /**
  * Puts the BGA under the skin, or over it while the chart's BGA overflows (KaleidBeat's `#BGAOVERFLOW`), so the
- * overflowing image covers the skin's decorations; the lanes, notes, covers and overlays stay over both.
+ * overflowing image covers the skin's decorations; the lanes, notes and overlays stay over both.
  */
 export function orderBGALayer(parent: Container, bgaLayer: Container, skinLayer: Container, overflow: boolean): void {
   if (bgaLayer.parent !== parent || skinLayer.parent !== parent) return;
@@ -269,4 +274,21 @@ export function orderBGALayer(parent: Container, bgaLayer: Container, skinLayer:
   const skinIndex = parent.getChildIndex(skinLayer);
   if (overflow ? bgaIndex > skinIndex : bgaIndex < skinIndex) return;
   parent.setChildIndex(bgaLayer, skinIndex);
+}
+
+// The cover itself sits behind an overflowing BGA. Clip the same rectangles out
+// of the foreground notes, including tails that cross either edge of a cover.
+export function orderLaneCover(
+  ctx: Pick<PlayFrameContext, 'designRoot' | 'noteLayer' | 'shutterLayer' | 'bgaLayer' | 'overflowCoverMask'>,
+  overflow: boolean,
+): void {
+  const { designRoot: root, noteLayer: notes, shutterLayer: cover, bgaLayer: bga, overflowCoverMask: mask } = ctx;
+  if (cover.parent !== root || bga.parent !== root || notes.parent !== root) return;
+  const index = root.getChildIndex(cover);
+  if (overflow && index > root.getChildIndex(bga)) root.setChildIndex(cover, root.getChildIndex(bga));
+  if (!overflow && index < root.getChildIndex(notes)) root.setChildIndex(cover, root.getChildIndex(notes));
+  const clip = overflow && mask.context.instructions.length > 0;
+  mask.visible = clip;
+  if (clip && notes.mask !== mask) notes.setMask({ mask, inverse: true });
+  if (!clip && notes.mask === mask) notes.mask = null;
 }

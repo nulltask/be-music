@@ -313,7 +313,7 @@ classDiagram
 - `lnType`: `#LNTYPE` の値
 - `lnMode`: `#LNMODE` の値（`1` = LN、`2` = CN、`3` = HCN、`4` = KaleidBeat の HLN）。正の値だけを保持
 - `lnObjs`: `#LNOBJ` 宣言を宣言順で保持した配列。再生では選択された分岐を解決した後、最後の ID だけを終端として使う。
-- `bmd`、`cnObjs`、`hcnObjs`、`hlnObjs` と以下のフィールド: KaleidBeat だけが定義する命令。譜面が使っていないものは省略。`bmd` は、`.bmd` の方言で読んだ譜面で `true`。`cnObjs`、`hcnObjs`、`hlnObjs` は `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` の ID を宣言順に保持する。有効なのはそれぞれの最後の ID。`loadingFile`、`readyFile`、`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`、`songSoundMode`、`bgaOverflow`、`targetHash`、`soundFont` は、同名のヘッダーの値を保持する。`keyMode` は Qwilight の `#4K` / `#6K` で、`4` か `6`。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照。
+- `bmd`、`cnObjs`、`hcnObjs`、`hlnObjs` と以下のフィールド: KaleidBeat だけが定義する命令。譜面が使っていないものは省略。`bmd` は、`.bmd` の方言で読んだ譜面で `true`。`cnObjs`、`hcnObjs`、`hlnObjs` は `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ` の ID を宣言順に保持する。有効なのはそれぞれの最後の ID。`loadingFile`、`readyFile`、`decideFile`、`playStopFile`、`resultFile`、`resultClearFile`、`resultFailFile`、`resultFirstFile`、`songSoundMode`、`bgaOverflow`、`displayBPM`、`targetHash`、`soundFont` は、同名のヘッダーの値を保持する。`keyMode` は `#4K` / `#6K` / `#8K` に対応する `4`、`6`、`8` のいずれか。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照。
 - `volWAV`: `#VOLWAV` の値
 - `defExRank`: `#DEFEXRANK` の値
 - `exRank`: `#EXRANKxx` のマップ
@@ -345,7 +345,9 @@ classDiagram
 - `charset`: `#CHARSET` の値
 - `controlFlow`: 制御構文 (`#RANDOM`/`#IF`/`#SWITCH` 系) と、その内側のヘッダ/オブジェクト行（上記の印がある場合は無条件の OPTION 宣言も含む）
 - `controlFlow.kind = "object"` は通常イベントと同じ `events` 形式（必要に応じて `measureLength`）で保持
-- `conditionalBlocks`: 省略可。KaleidBeat の `#CONDITIONAL` の全分岐を残して解決した譜面（`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`）は、ブロックをファイル順にここへ並べます。`measure`（ブロックを評価する位置。小数部は小節内の位置）と `branches`（`{ "when": "MISS>=100" }` か `{ "default": true }`）を持ちます。分岐のオブジェクトには、この一覧を指す `conditional: { block, branch }` が付きます。
+- `conditionalBlocks`: 省略可。KaleidBeat の `#CONDITIONAL` の全分岐を残して解決した譜面（`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`）は、ブロックをここへ並べます。順番はファイル順で、入れ子があるときは位置の順です。`measure`（ブロックを評価する位置。小数部は小節内の位置）と `branches`（`{ "when": "MISS>=100" }` か `{ "default": true }`）を持ちます。入れ子のブロックは、自分が入っている分岐を `parent`（`{ block, branch }`）に持ち、親のブロックより後に並びます。`measureLengths`（`{ branch, index, length }`）は、分岐が決める小節長の一覧です。分岐のオブジェクトには、この一覧を指す `conditional: { block, branch }` が付きます。
+- `conditionalReversals`: 省略可。解決済みの譜面が分岐によって到達しうる LR2 の逆走です。各経路は `blocks`（`{ branch, defaultBranch, timeUs }`）と `reversalTimeUs`（逆走しなければ `null`）を持ちます。[フィンガープリントの仕様](./fingerprint-spec.ja.md#1-2-種類の-fingerprint)を参照してください。
+- `channel26Role`: 省略可。KaleidBeat 1.0.4 互換設定がチャンネル 26 を 2P 側のスクラッチとするとき `"scratch"`、BMS 形式でない譜面（bmson に結合した NONSTOP コース）で 26 がフットペダルのとき `"pedal"` です。ないときは、BMS 譜面のレーンから 26 がフットペダルかどうかを決めます。
 - `controlFlow.kind = "header"` は、ファイルの後のほうに同じ非反復ヘッダのトップレベル行があるとき `overriddenByLaterHeader: true` を持つ。ヘッダ行はファイル順に適用するため、制御構文の解決ではこれを適用しない
 - パーサは制御構文をこの配列へ保持し、分岐の実行は再生/レンダリング時に行います
 - `scroll` の値は有限数を許可し、`0` および負値も保持対象です

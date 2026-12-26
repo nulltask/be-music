@@ -21,6 +21,9 @@ export function withChartOverrides(source: ResolvedChart, overrides: Partial<Res
     get idBase() {
       return source.idBase;
     },
+    get footPedalChannel() {
+      return source.footPedalChannel;
+    },
     get playVariant() {
       return source.playVariant;
     },

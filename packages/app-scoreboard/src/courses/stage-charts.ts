@@ -24,8 +24,10 @@ export interface StageChartInput {
   stage: number;
   /** The parsed chart (`BeMusicJSON`). Never stored. */
   chart: unknown;
-  /** Whether the chart is a `.pms` file: the one lane-mode input that is not in the chart itself. */
+  /** Whether the chart is a `.pms` file. This and `pedal` are the lane-mode inputs that are not in the chart itself. */
   pms?: boolean;
+  /** Whether the chart's file or folder name marks channel 17 as a foot pedal (`hasFootPedalPath`). Never the name. */
+  pedal?: boolean;
 }
 
 /** Why the stage charts of a course run do not back up its log. */
@@ -49,8 +51,8 @@ export type StageChartCheck = { ok: true } | { ok: false; reason: StageChartReje
 
 interface LoadedChart {
   json: ChartJSON;
-  /** The lane-mode input the fingerprints and facts read: `.pms` or none. */
-  chartPath: '.pms' | undefined;
+  /** The lane-mode input the fingerprints and facts read, standing in for the chart's path: `.pms`, `FP` or none. */
+  chartPath: '.pms' | 'FP' | undefined;
 }
 
 type Loaded = { ok: true; charts: Map<number, LoadedChart> } | Extract<StageChartCheck, { ok: false }>;
@@ -84,7 +86,7 @@ function loadStageCharts(
     const input = byStage.get(stage);
     if (input === undefined) return { ok: false, reason: 'stage-chart-required', stage };
     if (!isChartJSON(input.chart)) return { ok: false, reason: 'stage-chart-invalid', stage };
-    const chartPath = input.pms === true ? '.pms' : undefined;
+    const chartPath = input.pms === true ? '.pms' : input.pedal === true ? 'FP' : undefined;
     let fingerprint: string;
     try {
       fingerprint = computeChartFingerprint(input.chart, { chartPath });

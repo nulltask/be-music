@@ -95,6 +95,13 @@ export class PlaySessionState extends PlayPresentation {
    * keyframes, bar lines and BGA cues are what this scene and the engine play.
    */
   resolvedPlayChart: ResolvedChart | undefined;
+  /**
+   * The chart on the path its `#CONDITIONAL` blocks have picked so far, once the engine reports one: where the bar
+   * lines and tempo differ from {@link resolvedPlayChart}, the play follows this.
+   */
+  activePlayChart: ResolvedChart | undefined;
+  /** In a two-player play, the events of {@link conditionalChart} the 2P player's branches leave in play. */
+  secondPlayerEvents: readonly BeMusicEvent[] | undefined = undefined;
   /** The visible time the chart's `#OPTION CONSTANT` is fixed at, taken as the chart starts (`ChartConstantLatch`). */
   readonly chartConstant = new ChartConstantLatch();
   /** The `#RANDOM` / `#SWITCH` draws {@link resolvedChart} was resolved with; handed to the engine with it. */
@@ -151,7 +158,6 @@ export class PlaySessionState extends PlayPresentation {
    */
   invisibleNotes: TimedPlayableNote[] = [];
   maxLongNoteBeatSpan = 0;
-  chartLastNoteEndSeconds = 0;
   chartDurationSeconds = 0;
   laneChannels: string[] = [];
   /**
@@ -161,6 +167,8 @@ export class PlaySessionState extends PlayPresentation {
    * 7K-flavored fallbacks keep behaving as before for skinless / pre-prepare code paths.
    */
   chartPlayVariant: ChartPlayVariant = '7';
+  /** The foot pedal's channel when the engine plays the chart as FOOTPEDAL (a nanasi pedal chart, never a battle). */
+  footPedalChannel: string | undefined = undefined;
   /** The play variant of the chart a battle mode converted, as LR2's key-mode ops read it. */
   battleSourceVariant: ChartPlayVariant | undefined = undefined;
   /** The side the player plays a single-play chart on (`PlaySessionOptions.playSide`), as the play started. */

@@ -20,6 +20,14 @@ describe('checkReplayChart', () => {
     expect(checkReplayChart(assisted, chart.playDocument, 'L4')).toEqual({ ok: true, verification: 'L5' });
   });
 
+  test('keeps the layer of a play that took another #CONDITIONAL branch, made up or not', () => {
+    const replay = makeReplay(chart, { noteCount: 4, hits: 4 });
+    replay.chart.conditionalBlocks = [{ timeUs: 0, defaultBranch: 0 }];
+    expect(checkReplayChart(replay, chart.playDocument, 'L4')).toEqual({ ok: true, verification: 'L5' });
+    replay.chart.conditionalBlocks[0]!.branch = 1;
+    expect(checkReplayChart(replay, chart.playDocument, 'L4')).toEqual({ ok: true, verification: 'L4' });
+  });
+
   test('rejects a replay whose notes are not the chart’s, naming what differs', () => {
     const replay = makeReplay(chart, { noteCount: 4, hits: 4 });
     replay.chart.notes[1]!.timeUs += 20_000;

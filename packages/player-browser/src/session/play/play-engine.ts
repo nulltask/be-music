@@ -8,7 +8,13 @@ import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-sessi
  * The functions read and write the scene's state through {@link PlayEngineContext}; the play session passes itself.
  */
 
-import type { RandomDraws, TimedSampleTrigger, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
+import type {
+  ChartPlayVariant,
+  RandomDraws,
+  ResolvedChart,
+  TimedSampleTrigger,
+  TimingResolver,
+} from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   PlayerInterruptedError,
@@ -16,7 +22,7 @@ import {
   type PlayerSummary,
   type PreparedPlaybackChartData,
 } from '@be-music/player-engine';
-import { resolveLR2LaneIndex, clampHRandomThresholdBPM } from '@be-music/player-engine/lanes';
+import { clampHRandomThresholdBPM } from '@be-music/player-engine/lanes';
 import type {
   PlayerInputSignalBus,
   PlayerGaugeSummary,
@@ -60,8 +66,9 @@ import type { LongNoteTracker } from './long-note-tracker.ts';
 import type { LiveTempo } from './live-tempo.ts';
 import { logger } from '../../logger.ts';
 import { buildEngineAudio, resolveEngineSetupOptions, type SharedEngineOptions } from './play-engine-options.ts';
-import { resolveBeMusicLaneKind } from '../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import type { BeMusicJudgmentKind } from '../../skin/be-music/types.ts';
+import { selectNotesInPlay } from './notes-in-play.ts';
 import { beginExitSequence, isEveryNoteJudged, resolvePlayEnding, type PlayEndingContext } from './play-ending.ts';
 import { advanceJudgeSideTimings, type PlayPresentation } from './play-presentation.ts';
 import { canSwitchAutoPlay, resolveSeekWaiters, settleSeekWaiters } from './play-seek.ts';
@@ -166,6 +173,7 @@ export interface PlayEngineContext
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly randomDraws: RandomDraws | undefined;
   readonly conditionalChart?: BeMusicJSON | undefined;
+  readonly activePlayChart?: ResolvedChart | undefined;
   readonly randomSeeds?: { p1?: string; p2?: string };
   /** The chart's own gameplay options and the lane / mine selection they leave (#844). */
   readonly chartPlay?: PlayChartContext['chartPlay'];
@@ -174,6 +182,7 @@ export interface PlayEngineContext
   readonly autoSampleTriggers: readonly TimedSampleTrigger[];
   readonly timingResolver: TimingResolver | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
+  readonly footPedalChannel?: string;
   readonly audioContext: AudioContext | undefined;
   readonly audioBus: AudioBusHandle | undefined;
   readonly decodedSamples: Map<string, AudioBuffer>;
@@ -359,9 +368,8 @@ function publishJudge(
   // `#DST_NOWJUDGE` / `#DST_NOWCOMBO` chains from time=0 per hit). When `channel` isn't supplied (legacy callers) we
   // default to the 1P side. PMS / 9 KEY is single-side so every judgement collapses onto 1P regardless of the
   // sourcing channel — the LR2 9-key skin authors only the 1P judge plate (channels 22..25 belong to the central /
-  // right half of the Pop'n nine-lane bank, not the second player).
-  const isPlayer2 = ctx.chartPlayVariant !== '9' && typeof channel === 'string' && channel.startsWith('2');
-  const side: '1P' | '2P' = isPlayer2 ? '2P' : '1P';
+  // right half of the Pop'n nine-lane bank, not the second player). So are a generic keyboard and a foot pedal's chart.
+  const side = resolvePlayLaneSide(ctx, channel);
   // The judgment goes with the moment, so a view keeps each lane's and each plate's own (a beatoraja skin's).
   ctx.theme.moment({
     kind: 'judge',
@@ -377,7 +385,14 @@ function publishJudge(
   // the moment that side last hit a note — rather than mirroring the global running combo on both sides.
   // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course.
   const { combo, courseCombo } = ctx.playState;
-  const timings = advanceJudgeSideTimings(ctx.judgeSideState[side].timings, judge, channel, state.deltaMs, until);
+  const timings = advanceJudgeSideTimings(
+    ctx.judgeSideState[side].timings,
+    judge,
+    // By the lane's kind, not its channel: a generic keyboard has a key on 16, and a foot pedal can be on 26.
+    channel !== undefined && resolvePlayLaneKind(ctx, channel) === 'scratch' ? 'scratch' : 'keys',
+    state.deltaMs,
+    until,
+  );
   ctx.judgeSideState[side] = {
     judge,
     until,
@@ -419,11 +434,7 @@ function maybeFireFullCombo(ctx: PlayEngineContext): void {
 /** Records the latest key press / autoplay hit for input-reactive skin visuals. */
 function noteImpulse(ctx: PlayEngineContext, channel: string): void {
   ctx.lastImpulseAt = ctx.playClock();
-  ctx.lastImpulseKind = resolveBeMusicLaneKind(
-    channel,
-    resolveLR2LaneIndex(channel, ctx.chartPlayVariant),
-    ctx.chartPlayVariant,
-  );
+  ctx.lastImpulseKind = resolvePlayLaneKind(ctx, channel);
 }
 
 /**
@@ -602,7 +613,7 @@ export function resolveReplayRecording(
     ...(options.chartMD5 !== undefined ? { chartMD5: options.chartMD5 } : {}),
     ...(options.replayRecorder !== undefined ? { recorder: options.replayRecorder } : {}),
     ...(options.replayDeviceNames === true ? { includeDeviceNames: true } : {}),
-    ...(chartEntry !== undefined ? { sourceChart: chartEntry.chart } : {}),
+    ...(chartEntry !== undefined ? { sourceChart: chartEntry.chart, chartPath: chartEntry.chartPath } : {}),
     ...(options.random1P !== undefined || options.random2P !== undefined
       ? {
           randomLane: {
@@ -626,7 +637,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
   return resolveAudioEndSeconds(
     {
       chart,
-      notes: ctx.notes,
+      notes: selectNotesInPlay(ctx, ctx.notes),
       autoSampleTriggers: ctx.autoSampleTriggers,
       decodedSamples: ctx.decodedSamples,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
@@ -634,6 +645,19 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
     },
     (ctx.playbackTempo ?? ctx.tempo) / samplePlaybackRate(ctx),
   );
+}
+
+/** {@link resolveAudioTailEndSeconds} as the play goes: a `#CONDITIONAL` branch taken changes what sounds. */
+function followAudioTailEndSeconds(ctx: PlayEngineContext): () => number | undefined {
+  let sounds = ctx.autoSampleTriggers;
+  let end = resolveAudioTailEndSeconds(ctx);
+  return () => {
+    if (ctx.autoSampleTriggers !== sounds) {
+      sounds = ctx.autoSampleTriggers;
+      end = resolveAudioTailEndSeconds(ctx);
+    }
+    return end;
+  };
 }
 
 /** The engine options of a replay's playback: its recorded input stream and the judging setup it was recorded with. */
@@ -723,8 +747,8 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       ctx.sharedEngineSignals = signals;
     },
   };
-  const audioTailEndSeconds = resolveAudioTailEndSeconds(ctx);
-  ctx.chartDurationSeconds = Math.max(ctx.chartDurationSeconds, audioTailEndSeconds ?? 0);
+  const audioTailEndSeconds = followAudioTailEndSeconds(ctx);
+  ctx.chartDurationSeconds = Math.max(ctx.chartDurationSeconds, audioTailEndSeconds() ?? 0);
   ctx.engineFrame = undefined;
   applyPlayEvent(ctx, { type: 'chart-hi-speed' });
   // A replay shows its recorded view along the playhead; a recorded replays its own from the start.
@@ -738,7 +762,7 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
     audio: buildEngineAudio(ctx, ctx.audioContext, ctx.audioBus),
     // A play that can hand its lanes to AUTO is a manual play; AUTO takes the lanes by command (below).
     mode: ctx.options.autoPlay && !canSwitchAutoPlay(ctx) ? 'auto' : 'manual',
-    ui: audioTailEndSeconds !== undefined ? { ...callbacks, playbackEndSeconds: audioTailEndSeconds } : callbacks,
+    ui: { ...callbacks, playbackEndSeconds: audioTailEndSeconds },
     onInputSignalsReady: (signals) => {
       ctx.sharedEngineInputSignals = signals.inputSignals;
       ctx.sharedEngineInterrupt = undefined;
@@ -1161,7 +1185,7 @@ function handleSharedEngineChartFinished(
   const viewTiming = ctx.theme.timing();
   const ending = resolvePlayEnding({
     summary: finalSummary,
-    notes: ctx.notes,
+    notes: selectNotesInPlay(ctx, ctx.notes),
     timing: ctx.timingResolver,
     currentSeconds: ctx.currentSeconds(),
     tempo: ctx.tempo,
