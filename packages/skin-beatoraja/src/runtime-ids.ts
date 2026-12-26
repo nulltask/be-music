@@ -380,9 +380,9 @@ export const BEATORAJA_OP = {
 
   // ─── 3P last-judge op (prop.lua `_3p_*`) ─────────────────────────────────────────────────────
   // Only addressed under POPN-9 (`judgenow.length >= 3` in the upstream sense). Upstream
-  // `SkinProperty.java:830-834` defines PERFECT / GREAT / EARLY / GOOD / LATE for the 3P plate;
-  // BAD / POOR / MISS are intentionally OMITTED upstream (they only exist on `_1p_*` — those
-  // verdicts are treated as global combo-breaks and aren't routed to the per-plate flash slot).
+  // `SkinProperty.java:844-848` defines PERFECT / GREAT / EARLY / GOOD / LATE for the 3P plate and no
+  // BAD / POOR / MISS. Its `SkinJudge` still draws those images on the plate, so they have synthetic ops
+  // (`P3_JUDGE_BAD` and on, below).
   /** prop.lua `_3p_perfect = 361`. */
   P3_JUDGE_PERFECT: 361,
   /** prop.lua `_3p_great = 362`. */
@@ -696,6 +696,16 @@ export const BEATORAJA_OP = {
   GAUGE_NOW_AT_MAX_2P: 90101,
   /** {@link SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN}: lit while the play hides the `judge[]` display. Synthetic. */
   JUDGE_DISPLAY_HIDDEN: SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN as typeof SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN,
+  /**
+   * POPN 9 KEY's third plate shows a BAD. prop.lua has no `_3p_bad` / `_3p_poor` / `_3p_miss`, yet beatoraja's
+   * `SkinJudge.prepare()` draws `judge[judgenow]` on every plate alike, so `expandBeatorajaJudgeDestinations` gates
+   * those images of the third plate on ops of its own. Synthetic.
+   */
+  P3_JUDGE_BAD: 90103,
+  /** The third plate shows a missed POOR ({@link BEATORAJA_OP.P3_JUDGE_BAD}). Synthetic. */
+  P3_JUDGE_POOR: 90104,
+  /** The third plate shows a MISS, an empty POOR ({@link BEATORAJA_OP.P3_JUDGE_BAD}). Synthetic. */
+  P3_JUDGE_MISS: 90105,
 } as const;
 
 /**
@@ -890,8 +900,9 @@ export const JUDGE_LANE_REF_RANGE = 10;
 
 /**
  * Op-code corresponding to a parsed engine judge string. Values come from `prop.lua`'s `_1p_*` /
- * `_2p_*` block. Returns `undefined` for unrecognized kinds (FAST / SLOW are surfaced through the
- * separate {@link BEATORAJA_OP.P1_JUDGE_EARLY} / `_LATE` ops).
+ * `_2p_*` / `_3p_*` block, and are synthetic for the BAD / POOR / MISS of the third plate, which prop.lua lacks.
+ * Returns `undefined` for unrecognized kinds (FAST / SLOW are surfaced through the separate
+ * {@link BEATORAJA_OP.P1_JUDGE_EARLY} / `_LATE` ops).
  *
  * The mapping mirrors the engine's judge-state strings — `'PERFECT'` / `'GREAT'` / `'GOOD'` / `'BAD'` /
  * `'POOR'` / `'MISS'` (case-insensitive).
@@ -935,9 +946,7 @@ export function judgeOpForKind(side: BeatorajaSide, kind: string): number | unde
     }
   }
   // side === 3 — POPN-9 third plate. Upstream `SkinProperty.java` only defines PERFECT / GREAT /
-  // GOOD / EARLY / LATE for this plate; BAD / POOR / MISS aren't routed per-plate (combo-breaks
-  // are treated as global) so we fall through to `undefined` and let `applyJudgeCombo`'s previous-
-  // op cleanup retire the prior verdict without setting a new one.
+  // GOOD / EARLY / LATE for this plate; BAD / POOR / MISS use synthetic ops.
   switch (upper) {
     case 'PERFECT':
       return BEATORAJA_OP.P3_JUDGE_PERFECT;
@@ -945,6 +954,12 @@ export function judgeOpForKind(side: BeatorajaSide, kind: string): number | unde
       return BEATORAJA_OP.P3_JUDGE_GREAT;
     case 'GOOD':
       return BEATORAJA_OP.P3_JUDGE_GOOD;
+    case 'BAD':
+      return BEATORAJA_OP.P3_JUDGE_BAD;
+    case 'POOR':
+      return BEATORAJA_OP.P3_JUDGE_POOR;
+    case 'MISS':
+      return BEATORAJA_OP.P3_JUDGE_MISS;
     default:
       return undefined;
   }
