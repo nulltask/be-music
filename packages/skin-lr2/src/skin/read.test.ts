@@ -319,6 +319,18 @@ describe('skins written for beatoraja', () => {
 
   const DIALECT = ['#STRETCH,1', '#IMAGE,a.png'];
 
+  it('filters an element by its first row with a filter, where LR2 filters each row by its own', () => {
+    const filtered = [
+      '#SRC_IMAGE,0,0,0,0,10,10,1,1,0,0',
+      '#DST_IMAGE,0,0,0,0,10,10,0,255,255,255,255,1,0,0,0,0,0',
+      '#DST_IMAGE,0,100,0,0,10,10,0,255,255,255,255,1,1,0,0,0,0',
+      '#DST_IMAGE,0,200,0,0,10,10,0,255,255,255,255,1,0,0,0,0,0',
+    ];
+    const filters = (skin: LR2Skin) => skin.images[0]?.keyframes.map((row) => row.filter);
+    expect(filters(loadRows('#IMAGE,a.png', ...filtered))).toEqual([0, 1, 0]);
+    expect(filters(loadRows(...DIALECT, ...filtered))).toEqual([1, 1, 1]);
+  });
+
   it('gates every element by its draw conditions, where LR2 gates only some kinds', () => {
     const conditioned = [
       '#SRC_BAR_LAMP,1,0,0,0,10,10,1,1,0,0',

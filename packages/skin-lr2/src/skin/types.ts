@@ -44,7 +44,7 @@ export interface LR2DestinationRect {
    * destination, 9 = inverted destination, 10 = inverted source, 11 = multiply by alpha.
    */
   blend: number;
-  /** 1 enables bilinear filter on scaling. */
+  /** How the image is sampled when it is scaled: 0 by the nearest pixel, 1 (and any other value) bilinearly. */
   filter: number;
   /** Rotation in degrees (LR2 spec, 360 = full revolution). */
   angle: number;

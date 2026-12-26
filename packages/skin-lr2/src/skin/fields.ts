@@ -86,6 +86,11 @@ export function appendDestinationKeyframe(group: LR2DestinationRect[], row: stri
     }
     context.destinationOrders.set(group, context.nextDeclarationOrder++);
   }
+  if (context.dialect === 'beatoraja') {
+    // The filter is the whole element's, from the first row that has one (`SkinObject.setDestination`).
+    const filter = first?.filter === undefined || first.filter === 0 ? dst.filter : first.filter;
+    for (const keyframe of [...group, dst]) keyframe.filter = filter;
+  }
   group.push(dst);
   // Feed the right-bottom corner into the canvas auto-detector's sample set. We skip entries with negative `x` or
   // `y` (animation slide-in / slide-out start points authored off-screen) so the detector's percentile is dominated
