@@ -118,8 +118,15 @@ describe('resolveLR2SliderChange', () => {
     expect(at(LR2_SLIDER.LIFT_2P, { liftOn1P: true, battleMode: 'TWO-PLAYER' })).toBeUndefined();
   });
 
-  it('sets nothing from a readout, a volume, the equalizer or any option on beatoraja’s dialect', () => {
-    for (const type of [LR2_SLIDER.PLAY_PROGRESS, LR2_SLIDER.EQ0, LR2_SLIDER.MASTER_VOLUME, LR2_SLIDER.PITCH]) {
+  it('sets the volumes, in hundredths but on beatoraja’s dialect', () => {
+    const at = (type: number, dialect?: 'beatoraja') => resolveLR2SliderChange(type, 0.759, {}, 1, dialect);
+    expect(at(LR2_SLIDER.MASTER_VOLUME)).toEqual({ kind: 'volume', channel: 'master', value: 0.75 });
+    expect(at(LR2_SLIDER.KEY_VOLUME)).toEqual({ kind: 'volume', channel: 'key', value: 0.75 });
+    expect(at(LR2_SLIDER.BGM_VOLUME, 'beatoraja')).toEqual({ kind: 'volume', channel: 'bgm', value: 0.759 });
+  });
+
+  it('sets nothing from a readout, the equalizer or any option on beatoraja’s dialect', () => {
+    for (const type of [LR2_SLIDER.PLAY_PROGRESS, LR2_SLIDER.EQ0, LR2_SLIDER.PITCH]) {
       expect(resolveLR2SliderChange(type, 0.5, { laneCover: true }, 1)).toBeUndefined();
     }
     expect(resolveLR2SliderChange(LR2_SLIDER.HISPEED_1P, 0.5, {}, 1, 'beatoraja')).toBeUndefined();

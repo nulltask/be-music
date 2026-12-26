@@ -92,6 +92,7 @@ export {
   resolveLR2DialectBarLamps,
   type LR2BarLamps,
 } from './select-bars.ts';
+export { stepLR2ReplaySave, type LR2Volumes } from './host-settings.ts';
 export {
   resolveLR2ListSlider,
   resolveLR2SliderChange,

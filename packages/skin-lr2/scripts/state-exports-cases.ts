@@ -249,6 +249,11 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       lr2StateAPI.resolveLR2ListSlider(12.5, 200);
     },
   });
+  define('skin-lr2.state.stepLR2ReplaySave', {
+    run: () => {
+      lr2StateAPI.stepLR2ReplaySave('score-update', 1);
+    },
+  });
   define('skin-lr2.state.resolveLR2SliderChange', {
     run: () => {
       lr2StateAPI.resolveLR2SliderChange(1, 0.4, {}, 200);

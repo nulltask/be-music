@@ -4,7 +4,6 @@ import { isAutoPlayResult, type PlayOptions, type PlayResult } from '@be-music/p
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
 import { isLR2RankingPlaceImproved, lr2UnansweredNumber, type LR2BestRecord } from './chart-facts.ts';
 import { resolveLR2KeyModeOp } from './chart.ts';
-import { resolveLR2OptionSlider } from './options.ts';
 import { resolveLR2GaugeRangeOp } from './play.ts';
 import {
   lr2EmptyStats,
@@ -29,6 +28,7 @@ import {
   resolveLR2SongSceneButton,
   resolveLR2SongSceneNumber,
   resolveLR2SongSceneOps,
+  resolveLR2SongSceneSlider,
   resolveLR2SongSceneText,
   type LR2SongSceneInput,
 } from './song-scene.ts';
@@ -320,9 +320,7 @@ export function resolveLR2ResultState(input: LR2ResultInput): LR2ResultState {
     number: (num) => resultNumber(num, scene),
     text: (st) => resultText(st, input),
     slider: (type) =>
-      type === LR2_SLIDER.PLAY_PROGRESS
-        ? resultProgress(input.result)
-        : resolveLR2OptionSlider(type, input.options ?? {}),
+      type === LR2_SLIDER.PLAY_PROGRESS ? resultProgress(input.result) : resolveLR2SongSceneSlider(type, input),
     bargraph: (type) => resultBargraph(type, scene),
     button: (type) => resolveLR2SongSceneButton(type, input),
   };
