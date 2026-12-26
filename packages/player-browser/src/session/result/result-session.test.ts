@@ -169,6 +169,33 @@ describe('ResultSession', () => {
     expect(session.frame(2500 + RESULT_GRAPH_DRAW_MS + 16).graphShownAtMs).toBe(2500 + RESULT_GRAPH_DRAW_MS);
   });
 
+  it("draws the graphs when the skin says, and waits for each step as long as it says (LR2's #STARTINPUT)", () => {
+    const { session, on } = createSession({
+      timing: { inputDelayMs: 300, graphs: { startMs: 500, endMs: 2000 }, updateDelayMs: 600, leaveDelayMs: 400 },
+    });
+    session.enter(1000);
+    expect(session.frame(1000)).toMatchObject({ inputOpenAtMs: 1300, graphStartAtMs: 1500 });
+    expect(session.frame(2999)).not.toHaveProperty('graphShownAtMs');
+    expect(session.frame(3010).graphShownAtMs).toBe(3000);
+    session.handleKey(key('Enter', 3599));
+    expect(session.frame(3599)).not.toHaveProperty('updateShownAtMs');
+    session.handleKey(key('Enter', 3600));
+    expect(session.frame(3600).updateShownAtMs).toBe(3600);
+    session.handleKey(key('Enter', 3999));
+    expect(on.continue).not.toHaveBeenCalled();
+    session.handleKey(key('Enter', 4000));
+    expect(on.continue).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips graphs the skin times with a press once input is open', () => {
+    const { session } = createSession({ timing: { inputDelayMs: 300, graphs: { startMs: 500, endMs: 2000 } } });
+    session.enter(0);
+    session.handleKey(key('Enter', 299));
+    expect(session.frame(299)).not.toHaveProperty('graphShownAtMs');
+    session.handleKey(key('Enter', 700));
+    expect(session.frame(700).graphShownAtMs).toBe(700);
+  });
+
   it('steps on with Enter, Space or a click once input is open: graphs, record update, then continue', () => {
     const { session, on } = createSession();
     session.enter(0);

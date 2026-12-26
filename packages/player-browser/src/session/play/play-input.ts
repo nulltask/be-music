@@ -9,7 +9,7 @@
  */
 
 import type { InputSource, PlayerInputSignalBus } from '@be-music/player-engine/signals';
-import { HISPEED_STEP } from '@be-music/player-scene-model';
+import { HISPEED_STEP, type PlaySide } from '@be-music/player-scene-model';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { QuitHoldController } from './quit-hold.ts';
 import { logger } from '../../logger.ts';
@@ -533,6 +533,24 @@ function controlButtonsHeld(ctx: PlayInputContext): ControlButtonTracker {
     controlButtonsHeldByPlay.set(ctx, tracker);
   }
   return tracker;
+}
+
+/** Whether the player holds START and SELECT now, on either side. */
+export function heldStartSelect(ctx: PlayInputContext): { readonly start: boolean; readonly select: boolean } {
+  const tracker = controlButtonsHeld(ctx);
+  return {
+    start: tracker.isDown('1P-start') || tracker.isDown('2P-start'),
+    select: tracker.isDown('1P-select') || tracker.isDown('2P-select'),
+  };
+}
+
+/** Whether each side holds START or SELECT now, the buttons that move its lane cover. */
+export function heldCoverKeys(ctx: PlayInputContext): Readonly<Record<PlaySide, boolean>> {
+  const tracker = controlButtonsHeld(ctx);
+  return {
+    '1P': tracker.isDown('1P-start') || tracker.isDown('1P-select'),
+    '2P': tracker.isDown('2P-start') || tracker.isDown('2P-select'),
+  };
 }
 
 /** The control buttons a key is in `ctx`'s play. */

@@ -14,7 +14,6 @@ import { clamp } from '@be-music/shared-utils/core';
 //     sprite.visible = props.visible;
 //     sprite.blendMode = props.blendMode;
 
-import 'pixi.js/advanced-blend-modes';
 import { Texture, type BLEND_MODES } from 'pixi.js';
 import {
   applyBeatorajaOffsetAlpha,
@@ -107,6 +106,8 @@ export interface BeatorajaRenderContext {
    * percent-only path via `BeatorajaPlaySkinView`'s `resolveGaugePercent` option.
    */
   resolveGaugeState?: () => { value: number; max: number; border: number; mode: number } | undefined;
+  /** Set on a result screen, whose gauge fills up from its minimum when the scene opens (`SkinGauge.prepare`). */
+  gaugeFillsUp?: boolean;
   /**
    * Optional audio hooks for `main_state.audio_play / audio_loop / audio_stop` calls fired
    * from BooleanProperty / TimerProperty / customEvent action closures at draw time.
@@ -179,12 +180,15 @@ function collectOffsetIdsOnce(group: BeatorajaDestinationGroup): ReadonlyArray<n
  * dst coordinates (origin at canvas bottom-left) into Pixi Y-DOWN (origin at canvas top-left).
  * Each renderer holds the canvasHeight as state (`view.height` for the play skin view, or the
  * stored `skin.h` for sibling layers like BGALayer) and passes it through here.
+ *
+ * A destination without a width or a height shows nothing, except with `keepsEmpty`: a text is as wide as its letters.
  */
 export function destinationToSpriteProps(
   group: BeatorajaDestinationGroup,
   context: BeatorajaRenderContext,
   canvasHeight: number,
   out?: BeatorajaSpriteProps,
+  keepsEmpty = false,
 ): BeatorajaSpriteProps {
   if (!isElementVisible(group.ifCodes, context.activeOps)) return HIDDEN_PROPS;
   if (group.draw !== undefined) {
@@ -193,9 +197,8 @@ export function destinationToSpriteProps(
         ? context.activeOps.has(group.draw)
         : evaluateBeatorajaLuaBoolean(group.draw, context.lua);
     if (!visible) return HIDDEN_PROPS;
-  } else if (!isElementVisible(group.op, context.activeOps)) {
-    return HIDDEN_PROPS;
   }
+  if (!isElementVisible(group.op, context.activeOps)) return HIDDEN_PROPS;
 
   const timerStart =
     group.timerFunction !== undefined
@@ -276,9 +279,8 @@ export function destinationToSpriteProps(
   const mirrorY = rawHeight < 0;
   const width = Math.abs(rawWidth);
   const height = Math.abs(rawHeight);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    return HIDDEN_PROPS;
-  }
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return HIDDEN_PROPS;
+  if (!keepsEmpty && (width <= 0 || height <= 0)) return HIDDEN_PROPS;
   // Center-anchored offset application — mirrors beatoraja's `SkinObject.prepareDraw`:
   //
   //     if (!relative) {
@@ -295,27 +297,26 @@ export function destinationToSpriteProps(
   // anchored every expansion to the top-left, which made the lanecover edge drift visibly
   // when the user dragged the slider.
   //
-  // `group.relative = true` opts out — beatoraja's `JsonPlaySkinObjectLoader` sets this on
-  // per-digit judgement-detail numbers so they stay anchored to their authored slot
-  // position rather than re-centering when an offset.w/h is applied to the parent number's
-  // box. Most destinations leave `relative` at `false` (the default), so the centering
-  // applies broadly.
+  // `group.relative = true` opts out of the whole move — beatoraja's `JsonPlaySkinObjectLoader`
+  // sets it on a judge's combo numbers, which are placed from the judge word and so already
+  // follow the offsets the two share. Only the size changes then. Most destinations leave
+  // `relative` at `false` (the default), so the move applies broadly.
   //
-  // libGDX bottom-left: (xRaw, yRaw) where xRaw = kx + ox + (relative ? 0 : -ow/2),
-  // yRaw = ky + oy + (relative ? 0 : -oh/2).
+  // libGDX bottom-left: (xRaw, yRaw) where xRaw = kx + (relative ? 0 : ox - ow/2),
+  // yRaw = ky + (relative ? 0 : oy - oh/2).
   // With negative width, the actual left edge in libGDX-X is xRaw + rawWidth.
   // With negative height, the actual TOP edge in libGDX-Y is yRaw + rawHeight (since libGDX Y
   // grows up, "top" is the highest y; but for negative height the rect grows downward from
   // yRaw, so the bottom in Y-UP is yRaw + rawHeight which becomes the lower bound of the
   // rect). Concretely: after Y-flip, Pixi-y = canvasH - yLibgdxBottom - heightAbs.
-  const centerShiftX = group.relative ? 0 : -offset.w / 2;
-  const centerShiftY = group.relative ? 0 : -offset.h / 2;
+  const shiftX = group.relative ? 0 : offset.x - offset.w / 2;
+  const shiftY = group.relative ? 0 : offset.y - offset.h / 2;
   const parentOffset =
     group.parentOffsets && context.resolveOffset
       ? combineBeatorajaOffsets(group.parentOffsets, context.resolveOffset)
       : ZERO_BEATORAJA_OFFSET;
-  const baseX = keyframe.x + offset.x + centerShiftX + parentOffset.x - parentOffset.w / 2;
-  const baseY = keyframe.y + offset.y + centerShiftY + parentOffset.y - parentOffset.h / 2;
+  const baseX = keyframe.x + shiftX + parentOffset.x - parentOffset.w / 2;
+  const baseY = keyframe.y + shiftY + parentOffset.y - parentOffset.h / 2;
   const xLeft = mirrorX ? baseX + rawWidth : baseX;
   const yLibgdxBottom = mirrorY ? baseY + rawHeight : baseY;
   const y = canvasHeight - yLibgdxBottom - height;
@@ -415,12 +416,9 @@ export function flipRectToPixi(
  * - `9` NO_RESIZE — keep source size verbatim, recenter on dst rect.
  * - `10` NO_RESIZE_TRIMMED — keep source size verbatim, source cropped to dst rect.
  *
- * The TRIMMED variants (3 / 5 / 7 / 10) require modifying the texture's source UVs — the renderer
- * crops to the dst rect rather than scaling. {@link applyBeatorajaStretchRect} returns the same
- * dst geometry as the non-trimmed variant for those modes, plus a flag instructing the caller
- * to crop the texture; renderers that don't support per-call source cropping degrade to the
- * non-trimmed approximation (= no visible change vs FIT_OUTER / FIT_WIDTH / FIT_HEIGHT /
- * NO_RESIZE respectively).
+ * The TRIMMED variants (3 / 5 / 7 / 10) crop the source to what shows inside the dst rect.
+ * {@link applyBeatorajaStretchRect} returns the same dst geometry as the non-trimmed variant for
+ * those modes, plus a flag; {@link resolveBeatorajaStretch} works out the crop as well.
  */
 export const BEATORAJA_STRETCH = {
   STRETCH: 0,
@@ -542,6 +540,36 @@ export function applyBeatorajaStretchRect(
   }
 }
 
+/**
+ * The rect `cell` of a texture takes in `dst` under `stretch`, and the part of the cell it shows: a TRIMMED stretch
+ * keeps the picture inside the destination and cuts the cell around its middle (`StretchType.fitWidthTrimmed` /
+ * `fitHeightTrimmed`, whole pixels), and the others show the whole cell.
+ */
+export function resolveBeatorajaStretch(
+  dst: { x: number; y: number; width: number; height: number },
+  cell: PixiCropRect,
+  stretch: number,
+): { rect: { x: number; y: number; width: number; height: number }; source: PixiCropRect } {
+  const { trim, ...rect } = applyBeatorajaStretchRect(dst, { width: cell.w, height: cell.h }, stretch);
+  if (!trim) return { rect, source: cell };
+  const source = { ...cell };
+  if (rect.width > dst.width) {
+    const shown = (dst.width * cell.w) / rect.width;
+    source.x = Math.trunc(cell.x + (cell.w - shown) / 2);
+    source.w = Math.trunc(shown);
+    rect.x = dst.x;
+    rect.width = dst.width;
+  }
+  if (rect.height > dst.height) {
+    const shown = (dst.height * cell.h) / rect.height;
+    source.y = Math.trunc(cell.y + (cell.h - shown) / 2);
+    source.h = Math.trunc(shown);
+    rect.y = dst.y;
+    rect.height = dst.height;
+  }
+  return { rect, source };
+}
+
 function clampUnit(v: number): number {
   if (!Number.isFinite(v)) return 0;
   return clamp(v, 0, 1);
@@ -577,10 +605,8 @@ export function createCroppedBeatorajaTexture(texture: Texture | undefined, rect
  *
  *   - `0`, `1` → `'normal'` — standard alpha compositing.
  *   - `2` → `'add'` — additive (keybeam glows, judge flashes, etc.).
- *   - `3` → `'subtract'` — beatoraja's `GL_FUNC_SUBTRACT` true subtract. Requires the
- *     advanced-blend-modes import (registered at the top of this file) and
- *     `useBackBuffer: true` at app init. Used by skins that paint dim / shadow overlays —
- *     the previous mapping was `'screen'`, which is the OPPOSITE operation (brighten-only).
+ *   - `3` → `'add'`: beatoraja sets `GL_FUNC_SUBTRACT`, then the add blend's factors, then `GL_FUNC_ADD` again before
+ *     the batch draws the sprite (`Skin.java` `preDraw`, marked there as unfinished), so the sprite itself is added.
  *   - `4` → `'beatoraja-multiply'` and `9` → `'beatoraja-invert'`: beatoraja's own factor pairs, registered as blend
  *     states by the host (`blend.ts` gives the equations and where Be-Music adapts them).
  *
@@ -592,9 +618,8 @@ export function blendCodeToPixi(code: number): BeatorajaPixiBlendMode {
     case 1:
       return 'normal';
     case 2:
-      return 'add';
     case 3:
-      return 'subtract';
+      return 'add';
     case 4:
       return 'beatoraja-multiply' as BLEND_MODES;
     case 9:

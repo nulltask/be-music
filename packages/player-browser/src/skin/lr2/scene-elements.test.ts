@@ -1,0 +1,100 @@
+import { LR2_SPECIAL_GRAPHIC, loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
+import { Container, Texture } from 'pixi.js';
+import { describe, expect, test } from 'vite-plus/test';
+import { BLACK_TEXTURE } from '../../stage/solid-textures.ts';
+import { listLR2SceneElements, resolveLR2SceneDestination, type LR2SceneContext } from './scene-elements.ts';
+
+/** The end of a `#DST_*` row after its height: acc, a, r, g, b, blend, filter, angle, center, loop, timer, op1-3. */
+const dstTail = (timer = 0, op = 0): string => `0,255,255,255,255,1,0,0,0,0,${timer},${op},0,0`;
+
+function load(...lines: string[]): LR2Skin {
+  const csv = ['#IMAGE,sheet.png', ...lines].join('\n');
+  return loadLR2SkinFromSourceFiles(new Map([['skin/main.csv', new TextEncoder().encode(csv)]]))!;
+}
+
+function contextOf(skin: LR2Skin, state: Partial<LR2SceneContext['state']> = {}, activeTimers = [0]): LR2SceneContext {
+  return {
+    skin,
+    state: { ops: new Set(), number: () => 0, text: () => '', slider: () => 0, ...state },
+    textures: new Map([
+      ['sheet.png', new Texture({ source: Texture.EMPTY.source })],
+      [LR2_SPECIAL_GRAPHIC.BLACK, BLACK_TEXTURE],
+    ]),
+    bitmapFonts: new Map(),
+    elapsedSinceTimer: () => 0,
+    timerActive: (timer) => activeTimers.includes(timer),
+  };
+}
+
+function draw(skin: LR2Skin, ctx: LR2SceneContext): string[] {
+  const layer = new Container();
+  for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
+  return layer.children.map((child) => child.label.replace(/[[ ].*/, ''));
+}
+
+describe('listLR2SceneElements', () => {
+  test('draws every kind of element in the order the skin declares them', () => {
+    const skin = load(
+      '#SRC_SLIDER,0,0,0,0,1,1,1,1,0,0,1,100,1,0',
+      `#DST_SLIDER,0,0,0,0,10,10,${dstTail()}`,
+      '#SRC_BARGRAPH,0,0,0,0,1,1,1,1,0,0,10,0',
+      `#DST_BARGRAPH,0,0,0,0,10,10,${dstTail()}`,
+      '#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0',
+      `#DST_IMAGE,0,0,0,0,10,10,${dstTail()}`,
+      '#SRC_BUTTON,0,0,0,0,1,1,1,1,0,0,42,1,0,0',
+      `#DST_BUTTON,0,0,0,0,10,10,${dstTail()}`,
+      '#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0',
+      `#DST_IMAGE,0,0,0,0,10,10,${dstTail()}`,
+    );
+    expect(draw(skin, contextOf(skin, { bargraph: () => 0.5 }))).toEqual([
+      'slider',
+      'bargraph',
+      'image',
+      'button',
+      'image',
+    ]);
+  });
+
+  test("places a view's own elements among the skin's", () => {
+    const skin = load('#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0', `#DST_IMAGE,0,0,0,0,10,10,${dstTail()}`);
+    const order = skin.images[0]!.declarationOrder;
+    const own = [order + 1, order - 1].map((at) => ({ order: at, draw: () => undefined }));
+    expect(listLR2SceneElements(skin, own).map((element) => element.order)).toEqual([order - 1, order, order + 1]);
+  });
+
+  test('leaves out an element without a value, a button wider than its cells keeping the last one', () => {
+    const skin = load(
+      '#SRC_NUMBER,0,0,0,0,10,1,10,1,0,0,71,0,3',
+      `#DST_NUMBER,0,0,0,0,10,10,${dstTail()}`,
+      '#SRC_BUTTON,0,0,0,0,1,1,1,1,0,0,42,1,3,0',
+      `#DST_BUTTON,0,0,0,0,10,10,${dstTail()}`,
+    );
+    const layer = new Container();
+    const ctx = contextOf(skin, { number: () => undefined, button: () => 9 });
+    for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
+    // The button names panel 3, which limits its clicks alone.
+    expect(layer.children.map((child) => child.label)).toEqual(['button[type=42,state=0]']);
+  });
+
+  test('fills an image of the black graphic (`gr` 110) with black', () => {
+    const skin = load('#SRC_IMAGE,0,110,0,0,1,1,1,1,0,0', `#DST_IMAGE,0,0,5,6,70,80,${dstTail()}`);
+    const layer = new Container();
+    for (const element of listLR2SceneElements(skin)) element.draw(contextOf(skin), layer);
+    expect(layer.children[0]).toMatchObject({ texture: BLACK_TEXTURE, x: 5, y: 6, width: 70, height: 80 });
+  });
+});
+
+describe('resolveLR2SceneDestination', () => {
+  test('gives nothing while an op, the timer or the rows hide the element', () => {
+    const elementWith = (time: number, tail: string) =>
+      load('#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0', `#DST_IMAGE,0,${time},0,0,10,10,${tail}`);
+    const shown = (skin: LR2Skin, ops: number[], timers: number[]): boolean =>
+      resolveLR2SceneDestination(contextOf(skin, { ops: new Set(ops) }, timers), skin.images[0]!) !== undefined;
+    const gated = elementWith(0, dstTail(11, 5));
+    expect(shown(gated, [5], [0, 11])).toBe(true);
+    expect(shown(gated, [], [0, 11])).toBe(false);
+    expect(shown(gated, [5], [0])).toBe(false);
+    // Before its first row.
+    expect(shown(elementWith(500, dstTail()), [], [0])).toBe(false);
+  });
+});

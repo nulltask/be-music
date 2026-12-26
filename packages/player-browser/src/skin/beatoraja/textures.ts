@@ -10,6 +10,7 @@ import { Texture } from 'pixi.js';
 import type { BeatorajaSkinSourceId, BeatorajaSourceAsset, BeatorajaSourceBundle } from '@be-music/skin-beatoraja';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { logger } from '../../logger.ts';
+import { attachBlobURLToTexture, loadVideoTexture } from '../../media/textures.ts';
 
 const log = logger('beatoraja-tex');
 
@@ -40,7 +41,7 @@ export async function loadBeatorajaTexturesFromBundle(bundle: BeatorajaSourceBun
 
   await runWithConcurrency(bundle.assets, TEXTURE_DECODE_CONCURRENCY, async (asset) => {
     try {
-      const texture = await decodeAsset(asset);
+      const texture = await (asset.movie ? loadMovie(asset) : decodeAsset(asset));
       textures.set(asset.id, texture);
       paths.set(asset.id, asset.path);
     } catch (error) {
@@ -54,6 +55,14 @@ export async function loadBeatorajaTexturesFromBundle(bundle: BeatorajaSourceBun
     values: () => textures.values(),
     pathOf: (sourceId) => paths.get(sourceId),
   };
+}
+
+/** A movie source, paused at its start until a screen that shows it plays it (`playBeatorajaMovies`). */
+async function loadMovie(asset: BeatorajaSourceAsset): Promise<Texture> {
+  const movie = await loadVideoTexture(asset.path, asset.bytes);
+  if (movie === undefined) throw new Error('no decoder for this video');
+  attachBlobURLToTexture(movie.texture, movie.objectURL);
+  return movie.texture;
 }
 
 /**

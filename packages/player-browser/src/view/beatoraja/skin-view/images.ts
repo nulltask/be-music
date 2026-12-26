@@ -1,8 +1,6 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import {
-  centerToAnchor,
   compilePomyuChara,
-  evaluateBeatorajaLuaNumber,
   imageFrameAt,
   imageFrameRect,
   imageRefFrame,
@@ -22,13 +20,21 @@ import {
 } from '@be-music/skin-beatoraja';
 import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import {
-  applyBeatorajaStretchRect,
   createCroppedBeatorajaTexture,
+  resolveBeatorajaStretch,
   type BeatorajaRenderContext,
   type destinationToSpriteProps,
 } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
-import { applyTextureFilterMode, destroyTextureView, updateDynamicCropTexture } from './common.ts';
+import { bindBeatorajaButton, type BeatorajaButtonPress } from './buttons.ts';
+import {
+  applyTextureFilterMode,
+  destroyTextureView,
+  placeBeatorajaSprite,
+  sourceAnimationElapsed,
+  updateDynamicCropTexture,
+  withNaturalSourceSize,
+} from './common.ts';
 import type { BeatorajaSkinLuaContext } from './lua-context.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
 
@@ -63,8 +69,7 @@ export interface ImagesetEntry {
    * Pre-resolved sub-image data, one entry per `images[]` slot. Each carries the matching
    * `BeatorajaImageElement` (so per-frame stepping still works inside a sub-image with
    * `divx` / `divy`) plus the cropped cell-0 texture for fast first-frame rendering. Slots
-   * whose image lookup failed are `undefined`; the renderer falls back to the previous valid
-   * slot (or hides the entry if none).
+   * whose image lookup failed are `undefined`, and hide the entry while the ref picks them.
    */
   subImages: ReadonlyArray<
     | {
@@ -76,8 +81,10 @@ export interface ImagesetEntry {
   sprite: Sprite;
   /** Last `images[]` index painted, used to skip the texture rebuild when the ref hasn't changed. */
   lastSubIndex: number;
-  /** Last frame index uploaded to the sprite. -1 = never uploaded. */
+  /** Last frame index uploaded to the sprite. -1 = never uploaded, or cropped to the destination. */
   lastFrame: number;
+  /** The view of a sub-image a TRIMMED stretch crops to the destination. */
+  dynamicCropTexture: Texture | undefined;
 }
 
 /**
@@ -125,9 +132,7 @@ export class BeatorajaImageRenderer {
   private readonly container: Container;
   private readonly height: number;
   private readonly resolveRefValue: (refOp: number) => number;
-  private readonly onButtonAction:
-    | ((act: number, modifiers?: { shift: boolean; ctrl: boolean; alt: boolean }) => void)
-    | undefined;
+  private readonly pressButton: BeatorajaButtonPress | undefined;
   private readonly resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'];
   private readonly pomyuCharaProvider: (() => BeatorajaPomyuChara | undefined) | undefined;
 
@@ -136,11 +141,12 @@ export class BeatorajaImageRenderer {
     height: number,
     options: BeatorajaPlaySkinViewOptions,
     resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'],
+    pressButton: BeatorajaButtonPress | undefined,
   ) {
     this.container = container;
     this.height = height;
     this.resolveRefValue = options.resolveRefValue ?? (() => 0);
-    this.onButtonAction = options.onButtonAction;
+    this.pressButton = pressButton;
     this.resolveIntegerProperty = resolveIntegerProperty;
     this.pomyuCharaProvider = options.pomyuCharaProvider;
   }
@@ -162,7 +168,7 @@ export class BeatorajaImageRenderer {
       if (image === undefined) return undefined;
       const baseTexture = textures.get(image.src);
       if (baseTexture === undefined) return undefined;
-      return { image, baseTexture };
+      return { image: withNaturalSourceSize(image, baseTexture), baseTexture };
     });
     if (subImages.every((s) => s === undefined)) return undefined;
     // Pre-bind the first non-undefined sub-image's cell-0 texture so the first render pass has
@@ -187,26 +193,17 @@ export class BeatorajaImageRenderer {
         break;
       }
     }
-    // Click dispatch (audit 2.5). `imageset[].act` was previously dropped at the parser layer,
-    // so default's `modeset` (act:11 cycles keymode filter) and similar imageset-driven cycle
-    // buttons in GdbG / ModernChic didn't react to clicks. Mirror the `image[]` interactive
-    // wiring — when `act > 0` and the host wires `onButtonAction`, hook a `pointertap`
-    // handler that forwards the action code.
-    if (element.act > 0 && this.onButtonAction !== undefined) {
-      sprite.eventMode = 'static';
-      sprite.cursor = 'pointer';
-      const handler = this.onButtonAction;
-      const actCode = element.act;
-      sprite.on('pointertap', (event) => {
-        const orig = event as unknown as { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean };
-        handler(actCode, {
-          shift: orig.shiftKey === true,
-          ctrl: orig.ctrlKey === true,
-          alt: orig.altKey === true,
-        });
-      });
-    }
-    return { kind: 'imageset', group, element, subImages, sprite, lastSubIndex: -1, lastFrame: -1 };
+    bindBeatorajaButton(sprite, element, this.pressButton);
+    return {
+      kind: 'imageset',
+      group,
+      element,
+      subImages,
+      sprite,
+      lastSubIndex: -1,
+      lastFrame: -1,
+      dynamicCropTexture: undefined,
+    };
   }
 
   /**
@@ -290,12 +287,16 @@ export class BeatorajaImageRenderer {
     sprite.visible = props.visible;
     if (!props.visible) return;
 
-    // `ref` (op-driven frame) takes precedence over `cycle` animation — that's how lamp / judge-icon textures
-    // swap between cells.
-    const frameIndex =
-      entry.image.ref !== 0
-        ? imageRefFrame(entry.image, this.resolveRefValue(entry.image.ref))
-        : imageFrameAt(entry.image, computeAnimationElapsed(entry, context));
+    // `ref` picks one of `len` images, each with its own cells — that's how lamp / judge-icon textures swap.
+    const frameIndex = imageRefFrame(
+      entry.image,
+      entry.image.len > 1 && entry.image.ref !== 0 ? this.resolveRefValue(entry.image.ref) : 0,
+      sourceAnimationElapsed(entry.image, context),
+    );
+    if (frameIndex === undefined) {
+      sprite.visible = false;
+      return;
+    }
 
     // `disapearLine` clip — hidden-cover sprites trim the BOTTOM portion of the rect (skin Y-UP
     // semantics: only `y > disapearLineAddedLift` is shown). In Pixi Y-DOWN that means the
@@ -312,36 +313,27 @@ export class BeatorajaImageRenderer {
       sprite.visible = false;
       return;
     }
-    const visibleHeight = props.height * disapearRatio;
-
-    if (frameIndex !== entry.currentFrame || disapearRatio !== entry.lastDisapearRatio) {
-      const cell = imageFrameRect(entry.image, frameIndex);
-      // ModernChic `Play/lua/sp/bomb.lua` (and similar Lua-driven skins) author `image[]`
-      // entries with `w = -1, h = -1` — beatoraja's loader interprets that as "use the
-      // texture's natural size, no crop" rather than as a flip flag (audit 3.17). Without
-      // honoring the sentinel our impl returned `undefined` from the cropper and the bomb
-      // sprites were silently hidden. Detect the sentinel here and pass the base texture
-      // through unscaled — `disapearRatio < 1` cases still use the cropper for their partial
-      // re-crop, but those are mutually exclusive with the "full texture" sentinel.
-      const useFullTexture = entry.image.w <= 0 || entry.image.h <= 0;
+    // The destination's `stretch`: `0` fills the rect, and the others keep the cell's own aspect ratio or size, the
+    // TRIMMED ones showing only the part of the cell inside the rect.
+    const cell = imageFrameRect(entry.image, frameIndex);
+    const { rect, source } = resolveBeatorajaStretch(
+      { x: props.x, y: props.y, width: props.width, height: props.height * disapearRatio },
+      { x: cell.x, y: cell.y, w: cell.w, h: cell.h * disapearRatio },
+      entry.group.stretch,
+    );
+    const trimmed = source.w !== cell.w || source.h !== cell.h;
+    if (trimmed || frameIndex !== entry.currentFrame || disapearRatio !== entry.lastDisapearRatio) {
       let cropped: Texture | undefined;
-      if (useFullTexture) {
+      if (entry.image.w <= 0 || entry.image.h <= 0) {
+        // A synthetic image with no size of its own shows its whole texture.
         entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
         cropped = entry.baseTexture;
+      } else if (trimmed) {
+        entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, entry.baseTexture, source);
+        cropped = entry.dynamicCropTexture;
       } else {
-        const rect = {
-          x: cell.x,
-          y: cell.y,
-          w: cell.w,
-          h: cell.h * disapearRatio,
-        };
-        if (disapearRatio === 1) {
-          entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
-          cropped = createCroppedBeatorajaTexture(entry.baseTexture, rect);
-        } else {
-          entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, entry.baseTexture, rect);
-          cropped = entry.dynamicCropTexture;
-        }
+        entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
+        cropped = createCroppedBeatorajaTexture(entry.baseTexture, cell);
       }
       if (cropped === undefined) {
         // Cell width/height collapsed to 0 — hiding avoids the same null-source bind-group crash above.
@@ -349,42 +341,12 @@ export class BeatorajaImageRenderer {
         return;
       }
       sprite.texture = cropped;
-      entry.currentFrame = frameIndex;
+      // A trimmed crop follows the destination, so the next frame works it out again.
+      entry.currentFrame = trimmed ? -1 : frameIndex;
       entry.lastDisapearRatio = disapearRatio;
     }
-
-    // Apply the destination's `stretch` mode (audit 2.12). `stretch=0` (default = STRETCH)
-    // is a no-op; FIT_INNER / FIT_OUTER / FIT_WIDTH / FIT_HEIGHT / NO_RESIZE / NO_EXPANDING
-    // all preserve the source sprite's natural aspect ratio in some way. Without this the
-    // dst rect always wins, so banner / jacket / stagefile elements that author `stretch:1`
-    // got squashed to the dst rect's aspect (most visible: ModernChic Result mainmenu's
-    // stagefile thumbnail authored `stretch = MAIN.STRETCH.FIT_OUTER_TRIMMED`).
-    //
-    // `stretchSource` reflects the source sprite's natural cell size from the texture; for
-    // multi-cell `divx/divy` strips this is the cell size, not the entire atlas dimensions.
-    const cellRectAtFrame = imageFrameRect(entry.image, entry.currentFrame);
-    const stretched = applyBeatorajaStretchRect(
-      { x: props.x, y: props.y, width: props.width, height: visibleHeight },
-      { width: cellRectAtFrame.w, height: cellRectAtFrame.h },
-      entry.group.stretch,
-    );
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = stretched.x + center.x * stretched.width;
-    // Top edge is fixed at the stretched y; clip-trimmed bottom uses `visibleHeight`-scaled
-    // height (already absorbed into `stretched.height` via the dst rect we passed in).
-    sprite.y = stretched.y + center.y * stretched.height;
-    sprite.width = stretched.width;
-    sprite.height = stretched.height;
-    // Honor the destination's authored mirror flag (negative `w` / `h` in beatoraja's skin).
-    // `props.width` is already non-negative; we apply the mirror via `scale` so the texture
-    // flips horizontally without disturbing the positioning math above.
-    if (props.mirrorX) sprite.scale.x = -Math.abs(sprite.scale.x);
-    if (props.mirrorY) sprite.scale.y = -Math.abs(sprite.scale.y);
+    placeBeatorajaSprite(sprite, rect, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
     // Note: `dst.filter` (= `SkinObject.java:536-538`) is applied at BUILD time via
     // `applyTextureFilterMode(baseTexture, group.filter)` higher up in this file. Pixi's
     // `scaleMode` lives on the texture source (not the sprite), so a single application
@@ -393,16 +355,13 @@ export class BeatorajaImageRenderer {
   }
 
   /**
-   * Update an imageset entry. Resolves the runtime ref op to a sub-image index (clamped to the
-   * `images[]` range), then paints the matching sub-image's cell-0 texture into the sprite. The
-   * sub-image's own `divx` / `divy` / `timer` / `cycle` settings still apply — multi-frame
-   * sub-images animate the same way regular `image[]` entries do, with the extra wrinkle that
-   * the active sub-image switches based on `ref`.
+   * Update an imageset entry: its ref or `value` picks the sub-image, whose cells step on its own timer and cycle
+   * (`SkinImage.prepare`). A value past the last sub-image shows the first, and one below 0 none. The `ref` and `len` of
+   * the sub-image's own `image[]` entry say nothing here.
    *
    * Hidden when:
    *   - The destination's standard `props` say so
-   *   - The resolved sub-image is `undefined` (skin omitted that slot)
-   *   - The sub-image's frame crop fails (degenerate `divx` / `divy` / source-rect)
+   *   - The value is below 0, or picks a sub-image the skin lacks or whose source did not load
    */
   updateImagesetEntry(
     entry: ImagesetEntry,
@@ -413,35 +372,17 @@ export class BeatorajaImageRenderer {
     const sprite = entry.sprite;
     sprite.visible = props.visible;
     if (!props.visible) return;
-    // Resolve the sub-image index from the ref op. `ref = 0` means "no ref" → always slot 0.
-    // Out-of-range values clamp to the available images so a runtime that pushes a 1 into a
-    // 1-slot imageset doesn't blank the sprite.
-    let subIndex = 0;
-    if (entry.element.valueProperty !== undefined || entry.element.ref !== 0) {
-      const raw =
-        entry.element.valueProperty !== undefined
-          ? this.resolveIntegerProperty(entry.element.valueProperty, luaContext)
-          : this.resolveRefValue(entry.element.ref);
-      if (Number.isFinite(raw) && raw >= 0) {
-        subIndex = Math.min(entry.element.images.length - 1, Math.floor(raw));
-      }
-    }
-    const sub = entry.subImages[subIndex];
+    const { valueProperty, ref } = entry.element;
+    const raw =
+      valueProperty !== undefined
+        ? this.resolveIntegerProperty(valueProperty, luaContext)
+        : ref !== 0
+          ? this.resolveRefValue(ref)
+          : 0;
+    const subIndex = raw !== undefined && raw >= entry.subImages.length ? 0 : Math.trunc(raw ?? -1);
+    const sub = raw !== undefined && raw >= 0 ? entry.subImages[subIndex] : undefined;
     if (sub === undefined) {
-      // Fall back to the first valid slot — better than blanking when the skin authored a sub-id
-      // that didn't resolve to a known image.
-      let fallback: (typeof entry.subImages)[number];
-      for (const s of entry.subImages) {
-        if (s !== undefined) {
-          fallback = s;
-          break;
-        }
-      }
-      if (fallback === undefined) {
-        sprite.visible = false;
-        return;
-      }
-      this.paintImagesetSprite(sprite, fallback, entry, context, props);
+      sprite.visible = false;
       return;
     }
     // Track the last index so we can short-circuit the texture rebuild when the ref didn't change.
@@ -453,11 +394,7 @@ export class BeatorajaImageRenderer {
     this.paintImagesetSprite(sprite, sub, entry, context, props);
   }
 
-  /**
-   * Helper for `updateImagesetEntry`. Computes the active frame index for the picked sub-image
-   * (using its own `divx` / `divy` / `timer` / `cycle`), crops the matching cell, and writes
-   * sprite props. Extracted because the resolver-fallback path needs the same logic.
-   */
+  /** Crops the picked sub-image's cell of the moment into the sprite and writes the sprite's props. */
   private paintImagesetSprite(
     sprite: Sprite,
     sub: NonNullable<ImagesetEntry['subImages'][number]>,
@@ -470,32 +407,28 @@ export class BeatorajaImageRenderer {
       sprite.visible = false;
       return;
     }
-    // Frame selection mirrors `updateImageEntry` — when the sub-image carries its own `ref` op,
-    // sample that and let `imageRefFrame` map the op value to a frame index; otherwise advance
-    // by timer / cycle. (Distinct from the OUTER `element.ref` which selects WHICH sub-image is
-    // active — that one already happened in `updateImagesetEntry`.)
-    const refFrame = sub.image.ref !== 0 ? imageRefFrame(sub.image, this.resolveRefValue(sub.image.ref)) : -1;
-    const frame = refFrame >= 0 ? refFrame : imageFrameAt(sub.image, computeImagesetTimerElapsed(sub.image, context));
-    if (frame !== entry.lastFrame) {
-      entry.lastFrame = frame;
-      const cell = imageFrameRect(sub.image, frame);
-      const cropped = createCroppedBeatorajaTexture(baseTexture, cell);
+    const frame = imageFrameAt(sub.image, sourceAnimationElapsed(sub.image, context));
+    const cell = imageFrameRect(sub.image, frame);
+    const { rect, source } = resolveBeatorajaStretch(props, cell, entry.group.stretch);
+    const trimmed = source.w !== cell.w || source.h !== cell.h;
+    if (trimmed || frame !== entry.lastFrame) {
+      let cropped: Texture | undefined;
+      if (trimmed) {
+        entry.dynamicCropTexture = updateDynamicCropTexture(entry.dynamicCropTexture, baseTexture, source);
+        cropped = entry.dynamicCropTexture;
+      } else {
+        entry.dynamicCropTexture = destroyTextureView(entry.dynamicCropTexture);
+        cropped = createCroppedBeatorajaTexture(baseTexture, cell);
+      }
+      entry.lastFrame = trimmed ? -1 : frame;
       if (cropped === undefined) {
         sprite.visible = false;
         return;
       }
       sprite.texture = cropped;
     }
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = props.x + center.x * props.width;
-    sprite.y = props.y + center.y * props.height;
-    sprite.width = props.width;
-    sprite.height = props.height;
+    placeBeatorajaSprite(sprite, rect, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
   }
 
   /**
@@ -533,47 +466,9 @@ export class BeatorajaImageRenderer {
     }
     sprite.visible = true;
     sprite.texture = entry.baseTexture;
-    const center = centerToAnchor(entry.group.center);
-    sprite.anchor.set(center.x, center.y);
-    sprite.x = props.x + center.x * props.width;
-    sprite.y = props.y + center.y * props.height;
-    sprite.width = props.width;
-    sprite.height = props.height;
+    placeBeatorajaSprite(sprite, props, entry.group.center, props);
     sprite.alpha = props.alpha;
-    sprite.tint = props.tint;
-    sprite.angle = props.angle;
-    sprite.blendMode = props.blendMode;
   }
-}
-
-/**
- * Per-sub-image animation clock — same lookup as `computeAnimationElapsed` but typed against the
- * sub-image's own `BeatorajaImageElement` instead of the SpriteEntry wrapper. Imageset sub-images
- * animate independently of one another even though they share an enclosing destination.
- */
-function computeImagesetTimerElapsed(image: BeatorajaImageElement, context: BeatorajaRenderContext): number {
-  const start = imageTimerStart(image, context);
-  if (start === undefined) return 0;
-  return Math.max(0, context.nowMs - start);
-}
-
-function computeAnimationElapsed(entry: SpriteEntry, context: BeatorajaRenderContext): number {
-  // Animation timer defaults to "scene start" when the image's `timer` is 0. Otherwise wait for the named timer to
-  // fire before advancing the cycle (mirrors beatoraja's behavior — a key-bomb animation only animates after the
-  // matching key-bomb timer started).
-  const start = imageTimerStart(entry.image, context);
-  if (start === undefined) return 0;
-  return Math.max(0, context.nowMs - start);
-}
-
-function imageTimerStart(image: BeatorajaImageElement, context: BeatorajaRenderContext): number | undefined {
-  if (image.timerFunction !== undefined) {
-    const value = evaluateBeatorajaLuaNumber(image.timerFunction, context.lua);
-    if (value === undefined || value < 0) return undefined;
-    return value / 1000;
-  }
-  if (image.timer === 0) return 0;
-  return context.getTimerStart(image.timer);
 }
 
 /**
@@ -612,12 +507,23 @@ function computeDisapearVisibleRatio(
  * backings without bundling a black PNG.
  */
 export const SYNTHETIC_IMAGE_BLACK_ID = -110;
+/** `-111` WHITE — a virtual solid-white panel, which a destination's colour tints. */
+export const SYNTHETIC_IMAGE_WHITE_ID = -111;
 /** `-100` STAGEFILE — the chart's `#STAGEFILE` bitmap (loading-screen art). */
 export const SYNTHETIC_IMAGE_STAGEFILE_ID = -100;
 /** `-101` BACKBMP — the chart's `#BACKBMP` bitmap (select-scene preview). */
 export const SYNTHETIC_IMAGE_BACKBMP_ID = -101;
 /** `-102` BANNER — the chart's `#BANNER` bitmap (small song-bar banner). */
 export const SYNTHETIC_IMAGE_BANNER_ID = -102;
+
+/**
+ * The image a destination's negative id names (`JSONSkinLoader`: any id that reads as a negative number, a string too);
+ * `undefined` for an id of the skin's own.
+ */
+export function syntheticImageId(id: number | string): number | undefined {
+  const value = typeof id === 'number' ? id : /^-\d+$/.test(id) ? Number(id) : 0;
+  return value < 0 ? value : undefined;
+}
 
 /**
  * Build a synthetic `BeatorajaImageElement` for one of the chart-image sentinel ids. `w / h` are
@@ -647,9 +553,9 @@ export function makeSyntheticChartImage(id: number, w: number, h: number): Beato
 }
 
 /**
- * `BeatorajaImageElement` shape for the synthetic black panel. The `src` is irrelevant since we
- * supply the texture directly (1×1 black canvas via `ensureBlackTexture`); the `w / h` need to
- * be `1 × 1` so the destination's cell-cropping math leaves the texture intact.
+ * `BeatorajaImageElement` shape for the synthetic black panel, and the white one's but for the id. The `src` is
+ * irrelevant since we supply the texture directly (1×1 black canvas via `ensureBlackTexture`, Pixi's own white one); the
+ * `w / h` need to be `1 × 1` so the destination's cell-cropping math leaves the texture intact.
  */
 export const SYNTHETIC_BLACK_IMAGE: BeatorajaImageElement = {
   id: SYNTHETIC_IMAGE_BLACK_ID,

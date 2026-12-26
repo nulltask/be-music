@@ -10,9 +10,15 @@ import {
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
 import type { LibraryChart } from '@be-music/player-scene-model';
+import 'pixi.js/events';
+import { Container, EventBoundary, FederatedPointerEvent, Graphics } from 'pixi.js';
+import type { PixiSceneHost } from '../../host/scene-host.ts';
+import type { BeatorajaPlaySkinView } from './skin-view.ts';
 import {
   beatorajaSceneNowMs,
+  BeatorajaSkinStage,
   DEFAULT_BEATORAJA_FADEOUT_MS,
+  fitBeatorajaViewToStage,
   resolveBeatorajaFadeOutMs,
   resolveBeatorajaSceneTimers,
   resolveBeatorajaSkinTimingMs,
@@ -55,12 +61,21 @@ describe('resolveBeatorajaChartText', () => {
     );
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.SKIN_NAME, { chart: chartEntry, skin })).toBe('Skin Name');
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.SKIN_AUTHOR, { chart: chartEntry, skin })).toBe('Skin Author');
-    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.DIRECTORY, { chart: chartEntry, skin })).toBe('Song Folder');
+    // beatoraja names the folder on the select screen alone.
+    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.DIRECTORY, { chart: chartEntry, skin })).toBe('');
   });
 
-  it('lets decide keep table refs visible while result leaves them unresolved', () => {
-    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TABLE_NAME, { skin })).toBeUndefined();
-    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TABLE_NAME, { skin, tableTextFallback: '' })).toBe('');
+  it('reads the difficulty table refs as empty: no table is known', () => {
+    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TABLE_NAME, { skin })).toBe('');
+  });
+
+  it("reads the player's name, and the course title before a course stage", () => {
+    const chartEntry = makeSong();
+    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.PLAYER, { chart: chartEntry, skin, playerName: 'Me' })).toBe('Me');
+    const course = { title: 'Course' };
+    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TITLE, { chart: chartEntry, skin, course })).toBe('Course');
+    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.FULLTITLE, { chart: chartEntry, skin, course })).toBe('Course');
+    expect(resolveBeatorajaChartText(BEATORAJA_TEXT.SUBTITLE, { chart: chartEntry, skin, course })).toBe('Sub');
   });
 });
 
@@ -120,5 +135,52 @@ describe('resolveBeatorajaSceneTimers', () => {
     expect(timers.get(TIMER_READY)).toBe(0);
     expect(timers.get(TIMER_PLAY)).toBe(0);
     expect(timers.get(TIMER_FADEOUT)).toBe(800);
+  });
+});
+
+describe('fitBeatorajaViewToStage', () => {
+  const host = { app: { screen: { width: 2000, height: 1200 } } } as unknown as PixiSceneHost;
+  const NEVER_FITTED = { width: 0, height: 0 };
+
+  /** Where the canvas of a 1000 x 500 skin lands on a 2000 x 1200 screen. */
+  function fit(overall?: Parameters<typeof fitBeatorajaViewToStage>[4]) {
+    const container = new Container();
+    const view = { width: 1000, height: 500, container };
+    expect(fitBeatorajaViewToStage(host, view, new Graphics(), NEVER_FITTED, overall)).toEqual(host.app.screen);
+    return { x: container.x, y: container.y, scaleX: container.scale.x, scaleY: container.scale.y };
+  }
+
+  it('scales the canvas to the screen and centres it', () => {
+    expect(fit()).toEqual({ x: 0, y: 100, scaleX: 2, scaleY: 2 });
+  });
+
+  it("moves it and grows it from its bottom left by the player's offset, in percent", () => {
+    expect(fit({ x: 10, y: 5, w: 0, h: 0 })).toEqual({ x: 200, y: 50, scaleX: 2, scaleY: 2 });
+    // The bottom left stays: 100 + 1000 = 1100 down the screen.
+    expect(fit({ x: 0, y: 0, w: 50, h: -10 })).toEqual({ x: 0, y: 200, scaleX: 3, scaleY: 1.8 });
+  });
+
+  it('does nothing until the screen changes', () => {
+    const view = { width: 1000, height: 500, container: new Container() };
+    expect(fitBeatorajaViewToStage(host, view, new Graphics(), { width: 2000, height: 1200 })).toBeUndefined();
+  });
+});
+
+describe('BeatorajaSkinStage', () => {
+  it('follows the pointer on the canvas, off it until the pointer first moves', () => {
+    const view = { width: 1000, height: 500, container: new Container(), dispose: () => undefined };
+    const stage = new BeatorajaSkinStage(view as unknown as BeatorajaPlaySkinView);
+    stage.fitTo({ app: { screen: { width: 2000, height: 1200 } } } as unknown as PixiSceneHost);
+    expect(stage.pointer).toEqual({ x: -1, y: -1 });
+
+    const boundary = new EventBoundary(stage.root);
+    const move = new FederatedPointerEvent(boundary);
+    Object.assign(move, { type: 'pointermove', pointerType: 'mouse', pointerId: 1 });
+    move.global.set(200, 300);
+    boundary.mapEvent(move);
+    // Drawn at twice its size, 100 down the screen.
+    expect(stage.pointer).toEqual({ x: 100, y: 100 });
+    // The listener takes no click of its own.
+    expect(boundary.hitTest(200, 300)).toBeFalsy();
   });
 });

@@ -1,7 +1,7 @@
-import { Container, Graphics, Sprite, Texture, Rectangle } from 'pixi.js';
+import { Container, Sprite, Texture, Rectangle } from 'pixi.js';
 import type { LR2DestinationRect, LR2TextElement } from '@be-music/skin-lr2';
 import { stringToLR2CharCodes, type LR2BitmapFont, type LR2FontGlyph } from '@be-music/skin-lr2';
-import { normalizeRect } from './render.ts';
+import { mapLR2BlendMode, resolveLR2DrawAlpha } from './blend.ts';
 
 /**
  * Loaded LR2 font payload — the parsed `.lr2font` metadata plus one Pixi `Texture` per `#T <gr>` image declaration. The
@@ -37,16 +37,15 @@ function getGlyphTexture(baseTexture: Texture, glyph: LR2FontGlyph): Texture {
   return cropped;
 }
 
+/** The character LR2 draws for one its font has no image for. */
+const MISSING_GLYPH_CODE = '?'.charCodeAt(0);
+
 /**
- * Renders `value` into a Pixi `Container` using the supplied LR2 bitmap font. Mirrors `makeLR2TextSprite`'s contract:
- * the returned node is positioned per `dst.x` / `dst.y` and respects the element's alignment (left / center / right).
- *
- * Glyph height is scaled to `dst.h` (which is the LR2 spec's "final size") — the source-side `font.baseSize` is the
- * reference dimension, so the scale factor is `dst.h / font.baseSize`. A mismatch between the glyph's own `h` and the
- * font's `#S` value is also handled (the LR2 spec calls this rare but possible).
- *
- * Characters with no glyph entry get a placeholder rectangle (translucent outline) so unmapped text is visibly present
- * rather than silently dropped.
+ * Renders `value` into a Pixi `Container` with an LR2 bitmap font, as LR2 does (OpenLR2 `LRDrawText`): the font's
+ * reference size (`#S`) is scaled to the destination's height, a string wider than the destination's width is squeezed
+ * to it, and `x` is the string's left edge, centre or right edge by its alignment. A character the font has no image for
+ * draws as `?`. A destination without a width or height draws nothing. The container stands at the destination, so the
+ * caller can move the text by its position.
  */
 export function makeLR2BitmapTextSprite(
   value: string,
@@ -56,104 +55,40 @@ export function makeLR2BitmapTextSprite(
 ): Container {
   const root = new Container();
   root.label = `lr2-bitmap-text[st=${element.st},font=${element.font}]`;
-  root.alpha = dst.alpha;
-  if (value.length === 0) return root;
-  const rect = normalizeRect(dst);
-  const font = loaded.font;
-  const baseSize = Math.max(1, font.baseSize);
-  const targetHeight = rect.h > 0 ? rect.h : baseSize;
-  const scale = targetHeight / baseSize;
-  const codes = stringToLR2CharCodes(value);
-  // First pass — compute total advance so we can apply alignment. Per-glyph width MUST be measured the same way the
-  // render pass below scales the sprite (`targetHeight / glyph.h`), not via the font-level `scale = targetHeight /
-  // baseSize`. The two diverge whenever a glyph's source height differs from `#S` (LR2 spec calls this
-  // rare-but-allowed). Mismatch caused the PLAY OPTION values to render right-shifted: layout underestimated their
-  // width, the centering math added too much left padding, and the actual sprites then drew further right than the
-  // centered bounding box.
-  let totalAdvance = 0;
-  const layout: Array<{
-    glyph: LR2FontGlyph | undefined;
-    glyphScale: number;
-    advance: number;
-    width: number;
-  }> = [];
-  for (const code of codes) {
-    const glyph = code !== undefined ? font.glyphs.get(code) : undefined;
-    const glyphHeight = glyph ? Math.max(1, glyph.h) : Math.max(1, baseSize);
-    const glyphScale = targetHeight / glyphHeight;
-    const sourceWidth = glyph ? glyph.w : Math.max(1, baseSize / 2);
-    const placedWidth = sourceWidth * glyphScale;
-    // Spacing is a font-level metric in source pixels — it's tied to `#S` (the font's reference size), not per-glyph,
-    // so we keep using `scale` for it.
-    const advance = placedWidth + font.spacing * scale;
-    layout.push({ glyph, glyphScale, advance, width: placedWidth });
-    totalAdvance += advance;
+  root.alpha = resolveLR2DrawAlpha(dst);
+  root.position.set(dst.x, dst.y);
+  const { font } = loaded;
+  const glyphs: LR2FontGlyph[] = [];
+  if (dst.w !== 0 && dst.h !== 0) {
+    for (const code of stringToLR2CharCodes(value)) {
+      const glyph = (code === undefined ? undefined : font.glyphs.get(code)) ?? font.glyphs.get(MISSING_GLYPH_CODE);
+      if (glyph !== undefined) glyphs.push(glyph);
+    }
   }
-  // The last glyph contributes its own width but no trailing spacing — strip the spacing from the final advance so
-  // right / center alignment doesn't push everything off by one.
-  if (layout.length > 0) {
-    totalAdvance -= font.spacing * scale;
-  }
-  // LR2 alignment is ANCHOR-based, not box-based: `x` is the alignment-dependent anchor point (left edge / horizontal
-  // center / right edge), NOT a box origin paired with `w` as the box width.
-  //
-  // We position the inner glyph container relative to `(0, 0)` and translate the outer `root` to the anchor point. That
-  // way applying a horizontal `scale.x` for the LR2-spec shrink-to-fit behavior squeezes around the anchor exactly (no
-  // drift on right- / center-aligned text), and the per- glyph offsets remain in their native un-squeezed coordinate
-  // space — easier to reason about than baking the squeeze into each cursor advance.
-  let originX = 0;
-  if (element.alignment === 'right') {
-    originX = -totalAdvance;
-  } else if (element.alignment === 'center') {
-    originX = -totalAdvance / 2;
-  }
+  if (glyphs.length === 0) return root;
+
+  const width = glyphs.reduce((sum, glyph) => sum + glyph.w, 0) + font.spacing * (glyphs.length - 1);
+  const scaleY = dst.h / Math.max(1, font.baseSize);
+  const scaleX = scaleY * (width > dst.w ? dst.w / width : 1);
+  const anchor = element.alignment === 'left' ? 0 : element.alignment === 'center' ? 0.5 : 1;
   const inner = new Container();
   inner.label = 'lr2-bitmap-text/inner';
+  inner.scale.set(scaleX, scaleY);
+  inner.position.x = -Math.trunc(width * scaleX * anchor);
   const tint = (dst.r << 16) | (dst.g << 8) | dst.b;
-  let cursorX = originX;
-  for (const item of layout) {
-    if (item.glyph) {
-      const baseTexture = loaded.textures.get(item.glyph.gr);
-      if (baseTexture) {
-        const sprite = new Sprite(getGlyphTexture(baseTexture, item.glyph));
-        // Scale the source glyph's own height to `targetHeight` — the LR2 spec key step: a glyph authored at e.g. 24 px
-        // renders at the configured DST height regardless of the underlying source size.
-        const glyphScale = targetHeight / item.glyph.h;
-        sprite.scale.set(glyphScale, glyphScale);
-        sprite.position.set(cursorX, 0);
-        sprite.tint = tint;
-        inner.addChild(sprite);
-      } else {
-        inner.addChild(buildPlaceholderRect(cursorX, 0, item.width, targetHeight));
-      }
-    } else {
-      inner.addChild(buildPlaceholderRect(cursorX, 0, item.width, targetHeight));
+  const blendMode = mapLR2BlendMode(dst.blend);
+  let x = 0;
+  for (const glyph of glyphs) {
+    const baseTexture = loaded.textures.get(glyph.gr);
+    if (baseTexture && glyph.w > 0 && glyph.h > 0) {
+      const sprite = new Sprite(getGlyphTexture(baseTexture, glyph));
+      sprite.position.set(x, 0);
+      sprite.tint = tint;
+      sprite.blendMode = blendMode;
+      inner.addChild(sprite);
     }
-    cursorX += item.advance;
-  }
-  // LR2 shrink-to-fit: when the rendered string is wider than `dst.w`, the spec auto-compresses it to fit
-  // (`docs/LR2SkinHelp.md` line 1343 — translated from Japanese: "If the rendered text width exceeds the DST w value,
-  // it is automatically scaled down to fit"). We squeeze the inner container's
-  // `scale.x` so glyph height stays at `targetHeight` and only the horizontal stride compresses — same shape as the LR2
-  // reference renderer (and why the spec calls `filter` "essentially required": the squeeze stretches glyphs
-  // horizontally and looks jagged without bilinear filtering).
-  if (rect.w > 0 && totalAdvance > rect.w) {
-    inner.scale.x = rect.w / totalAdvance;
+    x += glyph.w + font.spacing;
   }
   root.addChild(inner);
-  root.position.set(rect.x, rect.y);
   return root;
-}
-
-/**
- * Translucent stroked rectangle used as a "missing glyph" marker. Mirrors how DxLib's debug build draws fallback boxes
- * for unmapped characters — the user sees that text *was* there even if the font couldn't render it. Rendered as
- * `Graphics` rather than a procedurally-built texture so we avoid taking up a slot in the texture cache for ephemeral
- * fallback cells.
- */
-function buildPlaceholderRect(x: number, y: number, w: number, h: number): Graphics {
-  const inset = 1;
-  return new Graphics()
-    .rect(x + inset, y + inset, Math.max(0, w - inset * 2), Math.max(0, h - inset * 2))
-    .stroke({ color: 0xffffff, width: 1, alpha: 0.5 });
 }

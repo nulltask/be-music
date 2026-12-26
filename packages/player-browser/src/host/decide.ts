@@ -3,9 +3,16 @@
  * kit's family and returns the scene to show with `PixiSceneHost.setScene`.
  */
 
+import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMDecideView } from '../view/built-in/dom-view.ts';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
-import type { CourseView, LibraryChart, PlayOptions, SystemSoundSet } from '@be-music/player-scene-model';
+import {
+  DEFAULT_PLAY_OPTIONS,
+  type CourseView,
+  type LibraryChart,
+  type PlayOptions,
+  type SystemSoundSet,
+} from '@be-music/player-scene-model';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
 import { DecideSession, type DecideSessionEvents } from '../session/decide/decide-session.ts';
@@ -15,6 +22,7 @@ import { logger } from '../logger.ts';
 import { BeatorajaDecideView, resolveBeatorajaDecideTiming } from '../view/beatoraja/decide-view.ts';
 import { BuiltInDecideView, resolveBuiltInDecideTiming } from '../view/built-in/decide-view.ts';
 import { LR2DecideView, resolveLR2DecideTiming } from '../view/lr2/decide-view.ts';
+import { readLR2SongSkin } from '../view/lr2/scene-skin.ts';
 import type { DecideFrame, DecideIntent, DecideView, SceneViewTiming } from '../view/types.ts';
 import type { DecideKit } from './family-kit.ts';
 import { chartSoundsOf, loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
@@ -34,6 +42,15 @@ export interface DecideSceneOptions extends SessionSceneOptions {
   readonly course?: CourseView;
   /** The options the play will run with, as the skin shows them. Defaults to `DEFAULT_PLAY_OPTIONS`. */
   readonly playOptions?: PlayOptions;
+  /**
+   * What the player and the library have on the chart (`resolveSceneChartFacts`): an LR2 or beatoraja skin shows the
+   * best record, the folder's other charts and the text file's and replays' buttons from it.
+   */
+  readonly chartFacts?: SceneChartFacts;
+  /** The signed-in player's name, as a skin shows it. */
+  readonly playerName?: string;
+  /** Whether the play about to start is a replay played back, which an LR2 or beatoraja skin marks. */
+  readonly replay?: boolean;
   /** Where the chart's files are, for the images a skin shows. */
   readonly source?: BrowserAssetSource;
   /** The theme's sounds: the screen plays `decideBGM`, its jingle, and stops it as it leaves. */
@@ -78,6 +95,20 @@ export interface DecideScene extends SessionScene<DecideFrame, DecideIntent> {
 interface FamilyDecideView {
   readonly view: DecideView;
   updateKit(kit: DecideSceneKit): void;
+}
+
+/** The kit the scene draws with: an LR2 skin is read for the chart, the options and the course of the scene. */
+function sceneKitOf(kit: DecideSceneKit, options: DecideSceneOptions): DecideSceneKit {
+  if (kit.family !== 'lr2') return kit;
+  const { chart, chartFacts, playOptions, course, replay } = options;
+  const skin = readLR2SongSkin(kit.skin, {
+    ...chartFacts,
+    chart,
+    options: playOptions ?? DEFAULT_PLAY_OPTIONS,
+    ...(course !== undefined ? { course } : {}),
+    ...(replay === true ? { replay: true } : {}),
+  });
+  return { ...kit, skin };
 }
 
 /** The skin timing of `kit`'s decide view, which the session times the screen from. */
@@ -154,12 +185,16 @@ class FamilyDecideScene extends SessionScene<DecideFrame, DecideIntent> implemen
  * The decide screen for `kit`: the session times it, plays the decide jingle and says where it leads; the kit's family
  * view draws it. Show it with `PixiSceneHost.setScene`, and dispose it once it is gone.
  */
-export function createDecideScene(kit: DecideSceneKit, options: DecideSceneOptions): DecideScene {
+export function createDecideScene(loadedKit: DecideSceneKit, options: DecideSceneOptions): DecideScene {
+  const kit = sceneKitOf(loadedKit, options);
   const session = new DecideSession({
     chart: options.chart,
     actions: resolveFamilyControlActions(kit.family, options.controls),
     ...(options.course !== undefined ? { course: options.course } : {}),
     ...(options.playOptions !== undefined ? { playOptions: options.playOptions } : {}),
+    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
+    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.replay === true ? { replay: true } : {}),
     sounds: options.sounds,
     ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['decide'])),
     audio: options.audio,
