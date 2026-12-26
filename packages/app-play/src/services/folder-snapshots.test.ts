@@ -34,13 +34,17 @@ function memoryStore(
   return store;
 }
 
-function session(listings: FolderListing[], snapshots: FolderSnapshotStore | undefined = memoryStore()) {
+function session(
+  listings: FolderListing[],
+  snapshots: FolderSnapshotStore | undefined = memoryStore(),
+  now: () => number = () => 1000,
+) {
   const list = vi.fn(async () => {
     const next = listings.shift();
     if (next === undefined) throw new DOMException('gone', 'NotFoundError');
     return next;
   });
-  return { session: new RememberedFolderSession(folder, { list, snapshots }), list, snapshots };
+  return { session: new RememberedFolderSession(folder, { list, snapshots, now }), list, snapshots };
 }
 
 const paths = (files: readonly { webkitRelativePath: string }[]): string[] =>
@@ -128,8 +132,8 @@ describe('RememberedFolderSession', () => {
     await loaded.save();
     expect(store.kept?.charts).toEqual([
       { path: 'Pack/a.bms', size: 10, lastModified: 1, key: 'key-a' },
-      { path: 'Pack/b.bms', size: 21, lastModified: 9, key: 'key-b2' },
-      { path: 'Pack/d.bms', size: 40, lastModified: 4, key: 'key-d' },
+      { path: 'Pack/b.bms', size: 21, lastModified: 9, key: 'key-b2', addedAt: 1000 },
+      { path: 'Pack/d.bms', size: 40, lastModified: 4, key: 'key-d', addedAt: 1000 },
     ]);
   });
 
@@ -151,13 +155,49 @@ describe('RememberedFolderSession', () => {
     const { session: dropped } = session([listingOf({ 'Pack/a.bms': [10, 1] }, 'kick.wav')], store);
     dropped.learned('Pack/a.bms', 'key-a');
     dropped.learned('Pack/gone.bms', 'key-gone');
-    await dropped.capture();
+    await dropped.capture(1000);
     expect(store.kept).toEqual({
       version: 1,
       text: 'Pack/\na.bms\nkick.wav',
       fileCount: 2,
-      charts: [{ path: 'Pack/a.bms', size: 10, lastModified: 1, key: 'key-a' }],
+      charts: [{ path: 'Pack/a.bms', size: 10, lastModified: 1, key: 'key-a', addedAt: 1000 }],
     });
+  });
+
+  test('dates the files of a folder the player adds, and later the ones a walk finds new or changed', async () => {
+    const store = memoryStore();
+    let now = 100;
+    const added = session([listingOf({ 'Pack/a.bms': [10, 1], 'Pack/b.bms': [20, 2] })], store, () => now);
+    await added.session.read();
+    // A walk alone does not say when the files came.
+    expect(added.session.addedAtMs('Pack/a.bms')).toBeUndefined();
+    added.session.noteAddition(50);
+    await added.session.save();
+
+    now = 200;
+    const later = session(
+      [listingOf({ 'Pack/a.bms': [10, 1], 'Pack/b.bms': [25, 3], 'Pack/c.bms': [30, 4] })],
+      store,
+      () => now,
+    );
+    await later.session.restore();
+    expect(later.session.addedAtMs('Pack/b.bms')).toBe(50);
+    expect(await later.session.verify()).toBe(true);
+    await later.session.read();
+    const dates = ['Pack/a.bms', 'Pack/b.bms', 'Pack/c.bms'].map((path) => later.session.addedAtMs(path));
+    expect(dates).toEqual([50, 200, 200]);
+    await later.session.save();
+    expect(store.kept?.charts.map((chart) => chart.addedAt)).toEqual([50, 200, 200]);
+  });
+
+  test('a folder dropped again keeps its dates, and one from before dates were kept stays undated', async () => {
+    const charts = { 'Pack/a.bms': [10, 1], 'Pack/b.bms': [20, 2] } as const;
+    const listing = listingOf({ 'Pack/a.bms': [10, 1], 'Pack/b.bms': [20, 2], 'Pack/c.bms': [30, 3] });
+    const [a, b] = Object.entries(charts).map(([path, [size, lastModified]]) => ({ path, size, lastModified }));
+    const store = memoryStore({ version: 1, text: 'Pack/', fileCount: 2, charts: [{ ...a!, addedAt: 7 }, b!] });
+    const { session: dropped } = session([listing], store);
+    await dropped.capture(500);
+    expect(store.kept?.charts.map((chart) => chart.addedAt)).toEqual([7, undefined, 500]);
   });
 
   test('walks the folder on every visit without a store', async () => {
