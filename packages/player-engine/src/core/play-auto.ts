@@ -8,6 +8,8 @@ import {
   type AutoJudgeConfig,
   type AutoJudgeInput,
 } from './auto-judge-core.ts';
+import { isConditionalSoundPlayed } from './conditional-play.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import { clampToReversal } from './judge-core.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import {
@@ -102,15 +104,15 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     runAutoJudgeStep(autoJudge, input, session.applyJudgeEffect);
   };
   // Note keysounds freeze with the judge pump at an LR2 negative-BPM reversal (#134).
-  // The tail sounds of long notes: copies of their notes, which do not follow the notes' `judged` mark.
-  const tailSounds = new Set<object>();
+  // The tail sounds of long notes, by copies of their notes, which do not follow the notes' `judged` mark.
+  const tailSounds = new Map<object, TimedPlayableNote>();
   const noteKeysounds = createRealtimeAudioCursor(
     // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
     [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]
       .flatMap((note) => {
         if (!note.endSoundEvent || note.endSeconds === undefined) return [note];
         const tail = { ...note, seconds: note.endSeconds, event: note.endSoundEvent, soundEvents: undefined };
-        tailSounds.add(tail);
+        tailSounds.set(tail, note);
         return [note, tail];
       })
       .sort((left, right) => left.seconds - right.seconds),
@@ -158,6 +160,9 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
       runAutoJudgeStep(autoJudge, { kind: 'advance', nowSec: at }, rebuild.emit);
     }
     noteKeysounds.seek(seconds, (note, offsetSeconds) => {
+      // A tail belongs to the `#CONDITIONAL` branch its note is in.
+      const played = tailSounds.get(note) ?? note;
+      if (!isConditionalSoundPlayed(session.conditional, played.event.conditional, played.seconds)) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = seconds;
