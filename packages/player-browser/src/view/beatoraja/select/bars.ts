@@ -280,7 +280,8 @@ export class BeatorajaSongListBars {
       const own = slot === center ? bar.on : bar.off;
       if (!own.props.visible) continue;
       const entry = entries[wrapListIndex(position.base + slot - center, entries.length)]!;
-      this.paint(bar, entry, own, this.glide(own.props, slot, position), context);
+      const at = onWholePixels(this.glide(own.props, slot, position), this.ctx.height);
+      this.paint(bar, entry, own, at, context);
     }
   }
 
@@ -402,6 +403,15 @@ export class BeatorajaSongListBars {
     hit.on('pointertap', (event) => this.ctx.onBarPointerTap(slot, event));
     return hit;
   }
+}
+
+/**
+ * A bar with its bottom-left corner cut to whole pixels of the skin's canvas, y up (`BarRenderer.prepare`): `(int)` of a
+ * 32-bit float, which also takes off the error of the way here.
+ */
+function onWholePixels(props: BeatorajaSpriteProps, canvasHeight: number): BeatorajaSpriteProps {
+  const bottom = Math.trunc(Math.fround(canvasHeight - props.y - props.height));
+  return { ...props, x: Math.trunc(Math.fround(props.x)), y: canvasHeight - bottom - props.height };
 }
 
 const HIDDEN: BeatorajaSpriteProps = {

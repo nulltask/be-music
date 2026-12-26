@@ -207,6 +207,14 @@ describe('layoutBPMGraph', () => {
     expect(layoutBPMGraph(near, STYLE, 100, 62).some((rect) => rect.color === STYLE.transitionLineColor)).toBe(false);
   });
 
+  it('ends where the graph does, whatever changes after it', () => {
+    const segments = [
+      { timeMs: 0, bpm: 100 },
+      { timeMs: 12_000, bpm: 200 },
+    ];
+    expect(layoutBPMGraph(data(segments), STYLE, 100, 42)).toEqual([{ x: 0, y: 20, width: 100, height: 2, color: 1 }]);
+  });
+
   it('draws nothing without a main BPM', () => {
     expect(layoutBPMGraph(data([{ timeMs: 0, bpm: 100 }], { mainBPM: 0 }), STYLE, 100, 42)).toEqual([]);
   });

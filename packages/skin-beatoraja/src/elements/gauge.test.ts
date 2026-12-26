@@ -9,6 +9,7 @@ import {
   gaugeExBase,
   normalizeBeatorajaGauge,
   pickBeatorajaGaugeNode,
+  resolveBeatorajaGaugeParts,
   resolveBeatorajaResultGaugeFill,
   type BeatorajaGaugeElement,
   type BeatorajaGaugeState,
@@ -292,5 +293,22 @@ describe('resolveBeatorajaResultGaugeFill', () => {
     expect(at(1300)).toBe(30);
     expect(at(1700)).toBe(60);
     expect(at(2000)).toBe(60);
+  });
+});
+
+describe('resolveBeatorajaGaugeParts', () => {
+  const survival = { max: 100, border: 0 };
+  it('keeps the cells whose edges meet every border', () => {
+    expect(resolveBeatorajaGaugeParts(50, [{ max: 100, border: 60 }, { max: 100, border: 80 }, survival])).toBe(50);
+  });
+  it('takes the most cells a border asks for', () => {
+    // 72 cells of a gauge of 120 would meet 85 but for the 32-bit floats; 96 cells of 1.25 do.
+    expect(resolveBeatorajaGaugeParts(50, [{ max: 120, border: 65 }, { max: 120, border: 85 }, survival])).toBe(96);
+    expect(resolveBeatorajaGaugeParts(100, [{ max: 120, border: 85 }, survival])).toBe(120);
+    expect(resolveBeatorajaGaugeParts(50, [{ max: 100, border: 75 }])).toBe(64);
+  });
+  it('keeps the parts when nothing up to the maximum meets a border', () => {
+    expect(resolveBeatorajaGaugeParts(50, [])).toBe(50);
+    expect(resolveBeatorajaGaugeParts(200, [{ max: 100, border: 80 }])).toBe(200);
   });
 });

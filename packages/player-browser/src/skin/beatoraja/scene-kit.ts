@@ -5,7 +5,8 @@
  * A host keeps one {@link BeatorajaSceneKitCaches} and calls {@link loadBeatorajaSceneKit} each time it makes a
  * beatoraja scene:
  *
- * 1. JSON skins return their header and full definition in one load. A Lua skin first returns its header
+ * 1. JSON skins return their header and full definition in one load, unless they include a file the player picks. A Lua
+ *    skin first returns its header
  *    (`property[]`, `filepath[]`, `offset[]`), whose defaults seed the player's options for the entry
  *    ({@link resolveBeatorajaSkinConfig}). It then runs `main()` with those options to build its `source[]` and
  *    `destination[]`. Options supplied by the host skip the header pass.
@@ -19,6 +20,7 @@
 import {
   buildBaseOpSet,
   buildDefaultSkinConfigFiles,
+  buildDefaultSkinConfigNumbers,
   buildDefaultSkinConfigOptions,
   bundleBeatorajaSources,
   loadBeatorajaSkin,
@@ -78,8 +80,8 @@ export function releaseBeatorajaSceneKitAssets(caches: BeatorajaSceneKitCaches):
 }
 
 /**
- * The options an entry starts with: each `property[]`'s default item, each `filepath[]`'s default file, no timing offset
- * and no custom offsets. The default file is matched against the theme's files, so the author's default wins over the
+ * The options an entry starts with: each `property[]`'s default item, each `filepath[]`'s default file, each `number[]`'s
+ * default, no timing offset and no custom offsets. The default file is matched against the theme's files, so the author's default wins over the
  * first file a wildcard sorts to (ModernChic's `key` filepath would otherwise pick `#default.png` over `harf.png`).
  */
 export function defaultBeatorajaSkinConfig(
@@ -90,7 +92,13 @@ export function defaultBeatorajaSkinConfig(
   const file = buildDefaultSkinConfigFiles(header, files, entryPath);
   // `customOffset` starts empty (an options panel zero-fills each slot when it is built), so a kept config and one the
   // panel sends back have the same keys.
-  return { offset: 0, option: buildDefaultSkinConfigOptions(header), file, customOffset: {} };
+  return {
+    offset: 0,
+    option: buildDefaultSkinConfigOptions(header),
+    file,
+    customOffset: {},
+    customNumber: buildDefaultSkinConfigNumbers(header),
+  };
 }
 
 /**
@@ -199,7 +207,7 @@ export async function loadBeatorajaSceneKit(
     if (!headerLoad.ok) return { ok: false, stage: 'header', message: headerLoad.error.message };
     header = headerLoad.header;
     skinConfig = resolveBeatorajaSkinConfig(caches, entryPath, header, files);
-    if (headerLoad.format === 'json') load = headerLoad;
+    if (headerLoad.format === 'json' && headerLoad.needsOptions !== true) load = headerLoad;
   }
   const runtimeContext = options.runtimeContext?.(skinConfig);
   load ??= loadBeatorajaSkin({

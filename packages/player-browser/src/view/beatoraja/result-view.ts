@@ -37,8 +37,10 @@ import {
   type PlayResult,
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
+import { isRulesetId, resolveGaugePickSource, type GaugeBorder } from '@be-music/player-engine/ruleset';
 import { Point, type Container, type Renderer } from 'pixi.js';
 import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
+import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import {
   computeBeatorajaChartNoteDistribution,
@@ -65,6 +67,7 @@ import {
   resolveBeatorajaFadeOutMs,
   resolveBeatorajaSceneTimers,
   resolveBeatorajaSkinTimingMs,
+  resolveSkinCustomOffsets,
 } from './scene-frame.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
 import { beatorajaHostChartText, beatorajaHostInputs, beatorajaRankingTimerOnScreen } from './host-inputs.ts';
@@ -152,6 +155,7 @@ function resultSkinResolvers(
   | 'resolveSliderValue'
   | 'resolveFloatValue'
   | 'resolveGaugePercent'
+  | 'resolveChangedModeGauges'
 > {
   const read = <T>(resolve: (input: BeatorajaResultInput) => T): T | undefined => {
     const reading = readingOf();
@@ -180,7 +184,21 @@ function resultSkinResolvers(
     resolveSliderValue: (type) => read((input) => resolveBeatorajaResultGraphValue(type, input)),
     resolveFloatValue: (id) => read((input) => resolveBeatorajaResultFloat(id, input)),
     resolveGaugePercent: () => read((input) => resolveBeatorajaResultGaugePercent(input)),
+    resolveChangedModeGauges: () => {
+      const result = readingOf()?.result;
+      return result === undefined ? undefined : resultModeGauges(result);
+    },
   };
+}
+
+/** The gauges of the mode a result's play ran in, when its replay tells that an option changed it. */
+function resultModeGauges({
+  replay,
+  judgeRuleset,
+}: Pick<PlayResult, 'replay' | 'judgeRuleset'>): readonly GaugeBorder[] | undefined {
+  if (replay === undefined) return undefined;
+  const ruleset = isRulesetId(judgeRuleset) ? judgeRuleset : 'lr2';
+  return changedModeGauges(replay.play, resolveGaugePickSource(replay.play.gauge, ruleset), replay.chart.laneMode);
 }
 
 /** The result a skin is loaded for ({@link createBeatorajaResultLoadState}): what its {@link ResultFrame} will hold. */
@@ -218,6 +236,8 @@ export class BeatorajaResultView implements ResultView {
   public readonly family = 'beatoraja' as const;
   public readonly timing: ResultViewTiming;
   private kit: BeatorajaKit;
+  /** The player's custom offsets of the skin. */
+  private offsets: ReturnType<typeof resolveSkinCustomOffsets>;
   private readonly options: BeatorajaResultViewOptions;
   private readonly stage: BeatorajaSkinStage;
   private readonly chartImages: BeatorajaViewChartImages;
@@ -236,6 +256,7 @@ export class BeatorajaResultView implements ResultView {
 
   public constructor(kit: BeatorajaKit, options: BeatorajaResultViewOptions = {}) {
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.options = options;
     this.chartImages = new BeatorajaViewChartImages(options.chart, options.source);
     const { skin, textures, fonts } = kit.kit;
@@ -287,6 +308,7 @@ export class BeatorajaResultView implements ResultView {
       return;
     }
     this.kit = kit;
+    this.offsets = resolveSkinCustomOffsets(kit.kit);
     this.baseOps = undefined;
     this.activeOps = undefined;
   }
@@ -347,6 +369,8 @@ export class BeatorajaResultView implements ResultView {
       gaugeFillsUp: true,
       nowMs: beatorajaSceneNowMs(frame.clock),
       mousePosition: this.stage.pointer,
+      input: this.stage.input,
+      resolveOffset: (id) => this.offsets.get(id),
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),

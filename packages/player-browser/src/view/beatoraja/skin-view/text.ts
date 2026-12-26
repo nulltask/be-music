@@ -1,4 +1,13 @@
-import { BitmapText, Text, type Container } from 'pixi.js';
+import {
+  BitmapText,
+  Cache,
+  CanvasTextMetrics,
+  getBitmapTextLayout,
+  Text,
+  type AbstractBitmapFont,
+  type Container,
+  type TextStyleOptions,
+} from 'pixi.js';
 import type {
   BeatorajaDestinationGroup,
   BeatorajaLuaRuntimeContext,
@@ -6,8 +15,10 @@ import type {
   BeatorajaTextElement,
 } from '@be-music/skin-beatoraja';
 import type { destinationToSpriteProps } from '../../../skin/beatoraja/render.ts';
-import { measureCapitalTop } from '../../../skin/beatoraja/text-metrics.ts';
+import { BeatorajaBitmapFont } from '../../../skin/beatoraja/bitmap-font.ts';
+import { measureCapitalTop, truncateText } from '../../../skin/beatoraja/text-metrics.ts';
 import { BEATORAJA_VIEW_DIAGNOSTICS } from './common.ts';
+import { DistanceFieldText } from './distance-field-text.ts';
 import type { BeatorajaSkinLuaContext } from './lua-context.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
 
@@ -16,15 +27,22 @@ export interface TextEntry {
   group: BeatorajaDestinationGroup;
   element: BeatorajaTextElement;
   /**
-   * Either a Pixi `Text` (CSS-fonts pipe) or a `BitmapText` (BMFont pipe). Both extend
-   * `AbstractText` and share `text` / position / `style.*` accessors, so the per-frame update path
-   * is identical. The pick is made once at build-time from `resolveFontKind` — no runtime
-   * branching during the `update` hot path.
+   * A Pixi `Text` (CSS-fonts pipe), a `BitmapText` (BMFont pipe), or a `DistanceFieldText` for a
+   * BMFont of distances. They share `text` / position / `style.*` accessors, so the per-frame
+   * update path is nearly identical. The pick is made once at build-time from `resolveFontKind`.
    */
-  text: Text | BitmapText;
-  /** The same text behind it, for a vector font with a `shadowOffsetX` or `shadowOffsetY`. */
-  shadow?: Text;
+  text: BeatorajaTextNode;
+  /** The same text behind it, for a font without distances with a `shadowOffsetX` or `shadowOffsetY`. */
+  shadow?: Text | BitmapText;
+  /** The `.fnt` font it is drawn with, and the state of the font it was last drawn in. */
+  font?: BeatorajaBitmapFont;
+  fontRevision?: number;
+  /** What the text says and the width it was cut to, before it was made ready to draw. */
+  content?: string;
+  contentWidth?: number;
 }
+
+export type BeatorajaTextNode = Text | BitmapText | DistanceFieldText;
 
 /** Builds and updates the `text[]` entries of a {@link BeatorajaPlaySkinView}. */
 export class BeatorajaTextRenderer {
@@ -53,11 +71,10 @@ export class BeatorajaTextRenderer {
     // finished registering yet, and (2) a glyph not present in the skin font (Japanese full-width,
     // emoji, etc.) gets borrowed from the system font without showing tofu. BMFonts don't get a
     // sans-serif fallback baked into the family — Pixi's BitmapText cache lookup is exact, so
-    // appending `, sans-serif` would just miss the cache.
+    // appending `, sans-serif` would just miss the cache; `BeatorajaBitmapFont` finds such glyphs.
     const skinFamily = this.resolveFontFamily(element.fontId);
     const fontKind = this.resolveFontKind(element.fontId) ?? 'css';
-    const fontFamily =
-      skinFamily === undefined ? 'sans-serif' : fontKind === 'bitmap' ? skinFamily : `'${skinFamily}', sans-serif`;
+    const fontFamily = skinFamily ?? 'sans-serif';
     // Mirror beatoraja's `SkinTextFont.draw()`:
     //
     //     font.getData().setScale(region.height / parameter.size);
@@ -101,27 +118,29 @@ export class BeatorajaTextRenderer {
     const rectH = firstFrame !== undefined && firstFrame.h > 0 ? firstFrame.h : 0;
     const absElementSize = Math.abs(element.size);
     const requestedSize = absElementSize > 0 ? absElementSize : rectH > 0 ? rectH : 24;
+    const style: TextStyleOptions = {
+      fontFamily,
+      fontSize: requestedSize,
+      fill: 0xffffff,
+      align: element.align,
+      // Pixi types treat `wordWrap` and `wordWrapWidth` as a pair; we leave the width
+      // unset so it falls back to the dst rect bounds the entry sets per-frame in
+      // `updateTextEntry` (via `style.wordWrapWidth`).
+      wordWrap: element.wrapping,
+      // libGDX breaks a word that is wider than the box.
+      breakWords: element.wrapping,
+    };
     // Pick `BitmapText` for BMFonts and `Text` for everything else. Both share the same constructor
-    // surface (`text`, `style.fontFamily`, `style.fontSize`, `style.align`, `alpha`, anchors), so
-    // downstream update code doesn't branch — see `updateTextEntry`.
-    const TextCtor: typeof Text | typeof BitmapText =
-      fontKind === 'bitmap' && skinFamily !== undefined ? BitmapText : Text;
-    // `outlineColor`, `outlineWidth`, `shadowColor` and `shadowSmoothness` are uniforms of the shader that draws
-    // distance-field `.fnt` fonts: `SkinTextFont` reads none of them, and Pixi's `BitmapText` cannot follow them.
-    const text = new TextCtor({
-      text: '',
-      style: {
-        fontFamily,
-        fontSize: requestedSize,
-        fill: 0xffffff,
-        align: element.align,
-        // Pixi types treat `wordWrap` and `wordWrapWidth` as a pair; we leave the width
-        // unset so it falls back to the dst rect bounds the entry sets per-frame in
-        // `updateTextEntry` (via `style.wordWrapWidth`).
-        wordWrap: element.wrapping,
-      },
-      alpha: 0,
-    });
+    // surface (`text`, `style.fontFamily`, `style.fontSize`, `style.align`, `alpha`, anchors).
+    // `outlineColor`, `outlineWidth`, `shadowColor` and `shadowSmoothness` belong to the shader that draws
+    // distance-field `.fnt` fonts: `SkinTextFont` reads none of them, nor does a `.fnt` font without distances.
+    const isBitmap = fontKind === 'bitmap' && skinFamily !== undefined;
+    const font = isBitmap ? registeredBitmapFont(fontFamily) : undefined;
+    const TextCtor: typeof Text | typeof BitmapText = isBitmap ? BitmapText : Text;
+    const text: BeatorajaTextNode =
+      font !== undefined && font.type !== 0
+        ? new DistanceFieldText(font, element, style)
+        : new TextCtor({ text: '', style, alpha: 0 });
     // The text's origin is the destination's top left, or its top center or top right with `align`, where the top of the
     // capitals goes. A bitmap font already starts there (`skin/beatoraja/fonts.ts`).
     if (element.align === 'center') text.anchor.set(0.5, 0);
@@ -131,8 +150,8 @@ export class BeatorajaTextRenderer {
     // one, and which would follow the text's scale.
     const hasShadow = element.shadowOffsetX !== 0 || element.shadowOffsetY !== 0;
     const shadow =
-      hasShadow && !(text instanceof BitmapText)
-        ? new Text({ text: '', style: text.style.clone(), alpha: 0 })
+      hasShadow && !(text instanceof DistanceFieldText)
+        ? new TextCtor({ text: '', style: text.style.clone(), alpha: 0 })
         : undefined;
     if (shadow !== undefined) {
       shadow.anchor.copyFrom(text.anchor);
@@ -156,7 +175,14 @@ export class BeatorajaTextRenderer {
         }),
       );
     }
-    return { kind: 'text', group, element, text, ...(shadow !== undefined ? { shadow } : {}) };
+    return {
+      kind: 'text',
+      group,
+      element,
+      text,
+      ...(shadow !== undefined ? { shadow } : {}),
+      ...(font !== undefined ? { font, fontRevision: font.revision } : {}),
+    };
   }
 
   updateTextEntry(
@@ -187,8 +213,19 @@ export class BeatorajaTextRenderer {
           : entry.element.ref !== 0
             ? (this.resolveTextContent(entry.element.ref) ?? '')
             : '';
-    if (text.text !== next) {
-      text.text = next;
+    const referenceSize = Math.abs(entry.element.size) > 0 ? Math.abs(entry.element.size) : 24;
+    const isBitmap = !(text instanceof Text);
+    const baseScale = isBitmap ? 1 : props.height > 0 ? props.height / referenceSize : 1;
+    // The width of the destination in the text's own pixels.
+    const boxWidth = props.width / baseScale;
+    const cutWidth = entry.element.overflow === 2 && !entry.element.wrapping ? boxWidth : undefined;
+    if (entry.content !== next || entry.contentWidth !== cutWidth) {
+      entry.content = next;
+      if (cutWidth === undefined) delete entry.contentWidth;
+      else entry.contentWidth = cutWidth;
+      // beatoraja composes letters and their marks first, which most fonts only hold together.
+      const composed = next.normalize('NFC');
+      text.text = cutWidth === undefined ? composed : truncateText(composed, cutWidth, (part) => measure(text, part));
       if (BEATORAJA_VIEW_DIAGNOSTICS) {
         // eslint-disable-next-line no-console
         console.log(
@@ -226,8 +263,11 @@ export class BeatorajaTextRenderer {
     // the type, which is what beatoraja explicitly avoids.
     text.x = props.x;
     text.y = props.y;
-    text.alpha = props.alpha;
-    text.tint = props.tint;
+    if (text instanceof DistanceFieldText) text.setColor(props.tint, props.alpha);
+    else {
+      text.alpha = props.alpha;
+      text.tint = props.tint;
+    }
     text.angle = props.angle;
     text.blendMode = props.blendMode;
     // Word-wrap width — Pixi's text style treats `wordWrap` and `wordWrapWidth` as a pair, so
@@ -236,8 +276,15 @@ export class BeatorajaTextRenderer {
     // boundary (matches beatoraja's libGDX `BitmapFontCache.addText(..., maxWidth, ...)` where
     // `maxWidth = region.width`). Skip when wrapping is off — wordWrapWidth is harmless then,
     // but keeping it untouched avoids gratuitous Pixi style invalidation on non-wrap text.
-    if (entry.element.wrapping && props.width > 0 && text.style.wordWrapWidth !== props.width) {
-      text.style.wordWrapWidth = props.width;
+    if (entry.element.wrapping && boxWidth > 0 && text.style.wordWrapWidth !== boxWidth) {
+      text.style.wordWrapWidth = boxWidth;
+    }
+    if (text instanceof DistanceFieldText) text.refresh();
+    else if (entry.font !== undefined && entry.fontRevision !== entry.font.revision) {
+      // A page of a fallback has arrived.
+      entry.fontRevision = entry.font.revision;
+      text.onViewUpdate();
+      if (entry.shadow instanceof BitmapText) entry.shadow.onViewUpdate();
     }
     // Per-frame scale — diverges between TTF (CSS-fonts) and bitmap (.fnt) text per upstream:
     //
@@ -259,18 +306,15 @@ export class BeatorajaTextRenderer {
     //
     // `overflow = 1` (= shrink-to-fit, `SkinTextFont.java:124-130` & `SkinTextBitmap.java:94-100`):
     // when the rendered text is wider than the destination box at the height-derived scale,
-    // x-shrink proportionally so it stays inside. Applies to both TTF and bitmap. Other
-    // `overflow` modes (`0` = no handling, `2` = clip — uncommon) leave xScale at the
-    // height-derived value (no horizontal shrink applied).
+    // x-shrink proportionally so it stays inside. Applies to both TTF and bitmap. The other
+    // `overflow` modes leave xScale at the height-derived value: `0` = no handling, `2` = the text
+    // was cut above.
     //
     // `Math.abs` mirrors the build-time `absElementSize` derivation in `buildTextEntry` — the
     // BMFont sign convention treats `text.size`'s sign as a pixel-vs-point unit hint, not a
     // signed magnitude, and upstream's `scale = this.size / originalSize` cancels the matched
     // negatives. We strip the sign on both sides (.fnt fontSize and skin text.size) so the
     // resulting Pixi scale is positive and the rendered glyph height equals `|text.size|`.
-    const referenceSize = Math.abs(entry.element.size) > 0 ? Math.abs(entry.element.size) : 24;
-    const isBitmap = text instanceof BitmapText;
-    const baseScale = isBitmap ? 1 : props.height > 0 ? props.height / referenceSize : 1;
     let scaleX = baseScale;
     const scaleY = baseScale;
     if (entry.element.overflow === 1 && !entry.element.wrapping) {
@@ -288,8 +332,28 @@ export class BeatorajaTextRenderer {
   }
 }
 
-/** Draws a text's shadow as `SkinTextFont.drawScaled` does: the text in half its colour, moved right and down. */
-function placeShadow(shadow: Text, text: Text | BitmapText, element: BeatorajaTextElement): void {
+function registeredBitmapFont(family: string): BeatorajaBitmapFont | undefined {
+  const key = `${family}-bitmap`;
+  const font: unknown = Cache.has(key) ? Cache.get(key) : undefined;
+  return font instanceof BeatorajaBitmapFont ? font : undefined;
+}
+
+/** The width of a line in a text's font, before the text's scale. */
+function measure(text: BeatorajaTextNode, line: string): number {
+  if (text instanceof Text) return CanvasTextMetrics.measureText(line, text.style).width;
+  const key = `${String(text.style.fontFamily)}-bitmap`;
+  if (!Cache.has(key)) return 0;
+  const font = Cache.get<AbstractBitmapFont<unknown> & Partial<Pick<BeatorajaBitmapFont, 'ensureCharacters'>>>(key);
+  font.ensureCharacters?.(line);
+  const { width, scale } = getBitmapTextLayout(CanvasTextMetrics.graphemeSegmenter(line), text.style, font, true);
+  return width * scale;
+}
+
+/**
+ * Draws a text's shadow as `SkinTextFont.drawScaled` and `SkinTextBitmap.drawRunPlan` do: the text in half its colour,
+ * moved right and down.
+ */
+function placeShadow(shadow: Text | BitmapText, text: BeatorajaTextNode, element: BeatorajaTextElement): void {
   if (shadow.text !== text.text) shadow.text = text.text;
   if (shadow.style.wordWrapWidth !== text.style.wordWrapWidth) shadow.style.wordWrapWidth = text.style.wordWrapWidth;
   shadow.position.set(text.x + element.shadowOffsetX, text.y + element.shadowOffsetY);
