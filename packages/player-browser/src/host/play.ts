@@ -422,6 +422,7 @@ function createPlayView(
     return {
       view,
       playfieldSkin: view.playfieldSkin,
+      drawsLift: view.drawsLift,
       prepareOn: (host) => view.prepareOn(host),
       prepareView: () => view.prepare(),
       uploadTextures: (textures, isCancelled) => view.uploadTextures(textures, isCancelled),

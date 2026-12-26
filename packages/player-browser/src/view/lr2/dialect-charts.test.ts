@@ -60,6 +60,29 @@ describe('LR2DialectCharts', () => {
     charts.destroy();
   });
 
+  it("draws each player's gauge, opening over the time and in the line the skin gives", () => {
+    const skin = skinOf(
+      '#STRETCH,1',
+      '#SRC_GAUGECHART_1P,0,0,0,0,1,4,0,0,0,0,100,54,500,2500',
+      '#DST_GAUGECHART_1P,0,0,20,90,0,0,0,255,255,255,255,1',
+      '#SRC_GAUGECHART_2P,0,0,0,0,1,4,0,0,0,0,100,54,0,0',
+      '#DST_GAUGECHART_2P,0,0,200,90,0,0,0,255,255,255,255,1',
+    );
+    const [first, second] = skin.beatorajaCharts!;
+    const graph = { mode: 2 as const, border: 0.8, points: [{ progress: 0, value: 0.2 }], sections: [] };
+    const charts = new LR2DialectCharts({ resolveGaugeGraph: (side) => (side === '1P' ? graph : undefined) });
+    const lineAt = (nowMs: number) => {
+      const node = charts.draw(first!, first!.destination, { nowMs, playing: false })!;
+      const { width, height } = (node.children[1] as Container).getLocalBounds();
+      return [width, height];
+    };
+    expect(lineAt(1000)).toEqual([50, 4]);
+    expect(lineAt(2000)).toEqual([100, 4]);
+    // The 2P graph waits for a second player.
+    expect(charts.draw(second!, second!.destination, CLOCK)).toBeUndefined();
+    charts.destroy();
+  });
+
   it('keeps a graph when a scene view builds the other sprites of its layer anew', () => {
     const skin = skinOf(...NOTE_CHART);
     const charts = new LR2DialectCharts({ resolveNoteDistribution: () => DISTRIBUTION });

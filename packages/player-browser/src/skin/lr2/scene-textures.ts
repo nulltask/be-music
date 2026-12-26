@@ -196,6 +196,11 @@ export function collectSceneSkinTexturePaths(skin: LR2Skin): Set<string> {
   return collectTexturePaths(listSceneSources(skin));
 }
 
+/** The image files a result skin draws: beatoraja's shows the final gauge too. */
+export function collectResultSkinTexturePaths(skin: LR2Skin): Set<string> {
+  return collectTexturePaths([...listSceneSources(skin), ...(skin.dialect === 'beatoraja' ? skin.grooveGauges : [])]);
+}
+
 /** The image files a play skin draws. */
 export function collectPlaySkinTexturePaths(skin: LR2Skin): Set<string> {
   return collectTexturePaths([...listPlayElements(skin), ...listNoteSources(skin).map((source) => ({ source }))]);
@@ -211,6 +216,8 @@ function listPlayElements(skin: LR2Skin) {
     ...skin.grooveGauges,
     ...skin.judgeLines,
     ...skin.measureLines,
+    ...(skin.dialectElements?.covers ?? []),
+    ...(skin.dialectElements?.guideLines ?? []),
   ];
 }
 
@@ -243,7 +250,10 @@ export function listPlaySkinTextures(
 const UNFILTERED = { filter: 0 } as const;
 
 function listSceneSources(skin: LR2Skin) {
-  return [...skin.images, ...skin.buttons, ...skin.numbers, ...skin.bargraphs, ...skin.sliders];
+  const imageSets = (skin.dialectElements?.imageSets ?? []).flatMap(({ sources, keyframes }) =>
+    sources.flatMap((source) => (source === undefined ? [] : [{ source, keyframes }])),
+  );
+  return [...skin.images, ...skin.buttons, ...skin.numbers, ...skin.bargraphs, ...skin.sliders, ...imageSets];
 }
 
 /** The files of `elements`; LR2's special images (`gr` 100-111) have none. */

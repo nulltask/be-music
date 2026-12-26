@@ -3,6 +3,8 @@ import { CanvasTextMetrics, TextStyle, type Text } from 'pixi.js';
 import { layoutTabularRun } from '@be-music/player-skin-sdk';
 import { textFontGeneration } from '../../skins/pixi-kit/font-arrival.ts';
 import type { ChildPool } from '../../skins/pixi-kit/pools.ts';
+import type { PlayfieldMeasureLine } from '../types.ts';
+import { drawSkinLine } from './playfield/skin-line.ts';
 import type { BeMusicGuideLabelStyle } from '@be-music/player-skin-sdk';
 import {
   DEFAULT_BPM_GUIDE_KINDS,
@@ -136,6 +138,8 @@ export function renderBPMGuide(input: {
   pool: ChildPool;
   /** A source skin may already supply the colored marker lines: `false`, or the kinds whose lines to draw. */
   drawLines?: boolean | ReadonlySet<BPMGuideKind>;
+  /** The skin's own lines for a kind, each drawn once at a change over its own width, in place of the marker line. */
+  skinLines?: (kind: BPMGuideKind) => readonly PlayfieldMeasureLine[] | undefined;
   /** Which kinds of label to show; beatoraja's BPM and STOP by default. */
   kinds?: BPMGuideKinds;
   /** The skin's label look; beatoraja's monospace and colours without one. */
@@ -179,10 +183,16 @@ export function renderBPMGuide(input: {
       if (sides.has(key)) continue;
       sides.add(key);
       const color = style?.colors?.[event.kind] ?? DEFAULT_BPM_GUIDE_COLORS[event.kind];
+      const skinLines = input.skinLines?.(event.kind);
+      if (skinLines !== undefined && sides.size === 1) {
+        for (const line of skinLines) drawSkinLine(input.pool, line, y, alpha, `bpm-guide-line:${event.kind}`);
+      }
       const drawLine =
-        input.drawLines === undefined || input.drawLines === true
-          ? true
-          : input.drawLines !== false && input.drawLines.has(event.kind);
+        skinLines !== undefined
+          ? false
+          : input.drawLines === undefined || input.drawLines === true
+            ? true
+            : input.drawLines !== false && input.drawLines.has(event.kind);
       if (drawLine) input.pool.acquireGraphics().rect(lane.x, Math.round(y), lane.w, 1).fill({ color, alpha });
       const fontFamily = style?.fontFamily ?? 'monospace';
       const fontWeight = style?.fontWeight ?? 'normal';
