@@ -274,6 +274,12 @@ export interface EvaluateBeatorajaLuaSkinOptions {
   /** Every path of the skin's bundle, for `main_state.file_list` and `file_exists`. */
   bundlePaths?: () => Iterable<string>;
   /**
+   * What skins have written with `io`, `os` and `main_state.file_*`, by path. The skin reads and writes these, so a host
+   * that hands the same map to the next evaluation keeps them, as beatoraja's disk does. Without one the skin starts with
+   * none, and what it writes goes with its Lua state.
+   */
+  writtenFiles?: Map<string, string>;
+  /**
    * Base directory for relative-path resolution inside the Lua sandbox. `skin_config:get_path(rel)`
    * concatenates `${skinBaseDir}/${rel}` so the returned string can later be passed straight back
    * to `dofile`. Defaults to an empty string (then `get_path` returns `rel` verbatim).
@@ -328,16 +334,22 @@ class LuaRuntimeOwner {
   private closed = false;
   context: BeatorajaLuaRuntimeContext | undefined;
   /** What the skin wrote, shared by `io`, `os` and `main_state.file_*`. */
-  readonly files: LuaVirtualFiles = createLuaVirtualFiles();
+  readonly files: LuaVirtualFiles;
   readonly bundle: LuaBundleFiles | undefined;
   readonly L: lua_State;
   private readonly limit: LuaInstructionLimit;
   private readonly instructions: BeatorajaLuaInstructions;
 
   /** Call it after the libraries are open. */
-  constructor(L: lua_State, bundle: LuaBundleFiles | undefined, instructions: BeatorajaLuaInstructions) {
+  constructor(
+    L: lua_State,
+    bundle: LuaBundleFiles | undefined,
+    instructions: BeatorajaLuaInstructions,
+    files: LuaVirtualFiles,
+  ) {
     this.L = L;
     this.bundle = bundle;
+    this.files = files;
     this.instructions = instructions;
     this.limit = new LuaInstructionLimit(L);
   }
@@ -543,6 +555,7 @@ function openLuaRuntime(options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry' |
       read: (path) => dofileResolver?.(path),
     },
     options.instructions ?? INSTRUCTIONS,
+    options.writtenFiles ?? createLuaVirtualFiles(),
   );
   luaL_dostring(L, to_luastring(NUMBER_FORMAT_LUA_SOURCE));
   setupSkinConfig(L, options);

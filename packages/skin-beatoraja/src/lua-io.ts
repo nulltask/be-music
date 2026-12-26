@@ -47,10 +47,13 @@ const LUA_ERRNO_NO_ENTRY = 2;
 /** `EBADF`, the error number Lua reports for a handle used against its mode. */
 const LUA_ERRNO_BAD_FILE = 9;
 
-/** The files one Lua runtime has written, by the path the skin used. Contents are text; nothing is persisted. */
+/**
+ * The files the skins of a theme have written, by the path they used. Contents are text; nothing is persisted. A store
+ * outlives a Lua runtime when the host hands it to the next one, as the files on beatoraja's disk do.
+ */
 export type LuaVirtualFiles = Map<string, string>;
 
-/** An empty store for one Lua runtime. */
+/** An empty store. */
 export function createLuaVirtualFiles(): LuaVirtualFiles {
   return new Map();
 }
@@ -331,7 +334,7 @@ export function listDirectory(paths: Iterable<string>, directory: string): strin
 
 /**
  * Adds beatoraja's `main_state.file_*` functions (`SkinFileLuaApiExporter`) to the table on top of the stack. They read
- * the skin's files and `files`, the runtime's in-memory store; every write goes to the store and never leaves it.
+ * the skin's files and `files`, the in-memory store; every write goes to the store and never leaves it.
  */
 export function pushLuaFileFunctions(L: lua_State, files: LuaVirtualFiles, bundle: LuaBundleFiles | undefined): void {
   const resolve = (path: string): string => {
