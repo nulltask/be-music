@@ -51,6 +51,13 @@ describe('beatoraja image-index properties', () => {
     expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, {})).toBe(0);
     expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, { lampOp: -1 })).toBe(0);
   });
+  test('reads the lamp of the record from before the run on 371, and nothing without one', () => {
+    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.TARGET_CLEAR, { lamp: 'HARD', previousLamp: 'EASY' })).toBe(4);
+    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.TARGET_CLEAR, { lamp: 'HARD', previousLamp: 'NO_PLAY' })).toBe(0);
+    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.CLEAR, { lamp: 'HARD', previousLamp: 'EASY' })).toBe(6);
+    // Music select passes none: its 371 is the rival's.
+    expect(resolveBeatorajaOptionIndex(BEATORAJA_NUM.TARGET_CLEAR, { lamp: 'HARD' })).toBeUndefined();
+  });
   test('leaves unrelated image refs to their family resolver', () => {
     expect(resolveBeatorajaOptionIndex(BEATORAJA_BUTTON.MODE, {})).toBeUndefined();
     expect(resolveBeatorajaOptionIndex(500, {})).toBeUndefined();

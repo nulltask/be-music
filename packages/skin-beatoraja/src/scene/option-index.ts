@@ -40,13 +40,17 @@ export interface BeatorajaOptionIndexInput {
   readonly lamp?: ClearLamp;
   /** The selected record's lamp op when the host already resolved the lamp into an op. */
   readonly lampOp?: number;
+  /** The clear lamp of the record from before the run, on a result screen that has one. */
+  readonly previousLamp?: ClearLamp;
 }
 
 /**
  * Image-index properties, distinct from ordinary number properties. The LNMODE image (308) is the chart's own mode on
  * the screens that pass one (beatoraja's play and result), else the player's LN MODE. Unsupported refs return `undefined` for a
  * family's existing MODE, SORT or lane-judge resolver. The browser's AVERAGE option uses main BPM (index 3);
- * CONSTANT currently uses that same effective reference, as it does in playback.
+ * CONSTANT currently uses that same effective reference, as it does in playback. The compared clear lamp (371,
+ * `cleartype_target`) is the lamp of the record from before the run, for a result that passes one; on music select it is
+ * the rival's, which nothing feeds.
  */
 export function resolveBeatorajaOptionIndex(ref: number, input: BeatorajaOptionIndexInput): number | undefined {
   switch (ref) {
@@ -59,6 +63,8 @@ export function resolveBeatorajaOptionIndex(ref: number, input: BeatorajaOptionI
       return input.lamp !== undefined
         ? (CLEAR_INDICES[input.lamp] ?? 0)
         : (LAMP_OP_INDICES.get(input.lampOp ?? -1) ?? 0);
+    case BEATORAJA_NUM.TARGET_CLEAR:
+      return input.previousLamp !== undefined ? (CLEAR_INDICES[input.previousLamp] ?? 0) : undefined;
     default:
       return undefined;
   }

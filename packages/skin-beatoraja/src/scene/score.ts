@@ -38,6 +38,27 @@ export function beatorajaScoreRate(exScore: number, notes: number): BeatorajaRat
   return { whole: Math.floor(hundredths / 100), afterDot: hundredths % 100 };
 }
 
+/** The 27ths of the highest EX score the next-rank distance stops at: every third step, one of them below rank E. */
+const NEXT_RANK_STEPS_IN_27THS = [3, 6, 9, 12, 15, 18, 21, 24] as const;
+
+/**
+ * The EX score still to go to the next rank (number 154, beatoraja `ScoreDataProperty.getNextRank`): the distance to the
+ * first step of {@link NEXT_RANK_STEPS_IN_27THS} the EX score has not reached, rounded up, and to the highest EX score
+ * once it has reached AAA. 0 on a chart without notes.
+ *
+ * `judged` is the notes judged so far: every note of a finished run. beatoraja picks the step by the EX score over
+ * every note but measures the distance over the notes judged so far, and so does this. The rate is a `float` there,
+ * kept here so that a distance rounds the same way.
+ */
+export function beatorajaNextRankDistance(exScore: number, notes: number, judged: number = notes): number {
+  if (notes <= 0) return 0;
+  const rate = Math.fround(exScore / (notes * 2));
+  const maxEXScore = judged * 2;
+  const next = NEXT_RANK_STEPS_IN_27THS.find((step) => rate < Math.fround(step / 27));
+  if (next === undefined) return maxEXScore - exScore;
+  return Math.ceil((next * maxEXScore) / 27 - Math.fround(rate * maxEXScore)) || 0;
+}
+
 /** The notes judged so far: every PERFECT … POOR (an empty POOR judges no note). */
 export function beatorajaNotesJudged(
   score: Pick<BeatorajaScoreInput, 'perfect' | 'great' | 'good' | 'bad' | 'poor'>,
@@ -80,6 +101,10 @@ function late(earlyLate: BeatorajaEarlyLate | undefined, judge: keyof NonNullabl
  *   number 101); `TOTAL_RATE` (115 / 116) the EX score as a rate of every note ({@link beatorajaScoreRate}), and so does
  *   `SCORE_RATE` (102 / 103) here: a finished run's rate, as beatoraja's result reads it (a play reads it over the notes
  *   judged so far, `resolveBeatorajaPlayNumber`). The rates read 0 before the engine reports a score.
+ * - `SCORE3` (171) is `BEST_SCORE` (71) again, the run's EX score on a play and on a result, and `SCORE_RATE2` (155 /
+ *   156) `TOTAL_RATE`. `BEST_MAXSCORE` (72) is the highest EX score the notes can give, `DIFF_NEXTRANK` (154) the
+ *   distance to the next rank ({@link beatorajaNextRankDistance}), a finished run's here as `SCORE_RATE` is.
+ *   `BEST_MAXCOMBO` (75) and `MAXCOMBO3` (174) are the run's max combo.
  * - `MISS` (420) reads empty POORs separately from note POORs. Its early / late rows (421 / 422) read the
  *   `MISS` entry of the early / late counts, else POOR's.
  * - `COMBOBREAK` (425) counts BAD + POOR; 426 adds empty POORs to POOR and 427 adds them to BAD + POOR.
@@ -90,16 +115,26 @@ export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNum
     case BEATORAJA_NUM.POINT:
       return score?.score ?? 0;
     case BEATORAJA_NUM.SCORE2:
+    case BEATORAJA_NUM.BEST_SCORE:
+    case BEATORAJA_NUM.SCORE3:
       return score?.exScore ?? 0;
+    case BEATORAJA_NUM.BEST_MAXSCORE:
+      return (score?.total ?? 0) * 2;
+    case BEATORAJA_NUM.DIFF_NEXTRANK:
+      return score !== undefined ? beatorajaNextRankDistance(score.exScore, score.total) : 0;
     case BEATORAJA_NUM.SCORE_RATE:
     case BEATORAJA_NUM.TOTAL_RATE:
+    case BEATORAJA_NUM.SCORE_RATE2:
       return score !== undefined ? beatorajaScoreRate(score.exScore, score.total).whole : 0;
     case BEATORAJA_NUM.SCORE_RATE_AFTERDOT:
     case BEATORAJA_NUM.TOTAL_RATE_AFTERDOT:
+    case BEATORAJA_NUM.SCORE_RATE_AFTERDOT2:
       return score !== undefined ? beatorajaScoreRate(score.exScore, score.total).afterDot : 0;
     case BEATORAJA_NUM.COMBO:
       return input.combo;
     case BEATORAJA_NUM.MAXCOMBO_LIVE:
+    case BEATORAJA_NUM.BEST_MAXCOMBO:
+    case BEATORAJA_NUM.MAXCOMBO3:
       return input.maxCombo;
     case BEATORAJA_NUM.TOTALNOTES:
     case BEATORAJA_NUM.TOTALNOTES_LIVE:
