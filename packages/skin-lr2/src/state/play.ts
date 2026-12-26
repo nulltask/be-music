@@ -620,12 +620,13 @@ export function resolveLR2PlayState(setup: LR2PlaySetup, frame: LR2PlayFrame): L
 }
 
 /**
- * Whether a lane draws the skin's AUTO note graphics (`#SRC_AUTO_*`, with the skin's own "dummy notes" choice): a lane
- * the player's options play by themselves, the 1P scratch (lane 0) while 1P auto scratch is on (op 55). Full AUTOPLAY
- * (op 33) keeps the regular notes, as in LR2. Op 53 is EXTRA MODE, which plays no lane by itself.
+ * Whether a lane draws the skin's AUTO note graphics (`#SRC_AUTO_*`): a lane the player's options play by themselves,
+ * the 1P scratch (lane 0) while 1P auto scratch is on (op 55) and the 2P scratch (lane 10) while 2P's is (op 57). Full
+ * AUTOPLAY (op 33) keeps the regular notes, as in LR2. Op 53 is EXTRA MODE, which plays no lane by itself.
  */
 export function isLR2AutoLane(laneIndex: number, ops: ReadonlySet<number>): boolean {
-  return laneIndex === 0 && ops.has(LR2_OP.AUTO_SCRATCH_1P_ON);
+  if (laneIndex === 0) return ops.has(LR2_OP.AUTO_SCRATCH_1P_ON);
+  return laneIndex === 10 && ops.has(LR2_OP.AUTO_SCRATCH_2P_ON);
 }
 
 /** A timer bank of the lanes: bombs (50 / 60), long-note holds (70 / 80), key on (100 / 110) and key off (120 / 130). */

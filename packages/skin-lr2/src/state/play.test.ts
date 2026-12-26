@@ -638,6 +638,12 @@ describe('isLR2AutoLane', () => {
     expect(isLR2AutoLane(0, new Set([LR2_OP.AUTO_SCRATCH_1P_OFF]))).toBe(false);
   });
 
+  it('draws the 2P scratch as an auto lane while 2P auto scratch is on', () => {
+    const autoScratch = new Set([LR2_OP.AUTO_SCRATCH_1P_OFF, LR2_OP.AUTO_SCRATCH_2P_ON]);
+    expect(isLR2AutoLane(10, autoScratch)).toBe(true);
+    for (const lane of [0, 1, 11]) expect(isLR2AutoLane(lane, autoScratch)).toBe(false);
+  });
+
   it('takes no lane for an auto lane under EXTRA MODE (op 53) or full AUTOPLAY (op 33)', () => {
     const ops = new Set([LR2_OP.EXTRA_MODE_ON, LR2_OP.AUTOPLAY_ON, LR2_OP.AUTO_SCRATCH_1P_OFF]);
     for (const lane of [0, 1, 7]) expect(isLR2AutoLane(lane, ops)).toBe(false);
