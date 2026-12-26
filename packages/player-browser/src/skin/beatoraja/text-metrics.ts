@@ -40,6 +40,31 @@ export function bitmapFontVerticalPadding(fnt: string): number {
   return top + bottom;
 }
 
+/**
+ * What of a text fits into a width, as libGDX cuts one off: whole letters, without a mark in place of the rest, and
+ * nothing of the lines after the one that is cut. `measure` gives the width of a part of a line.
+ */
+export function truncateText(text: string, width: number, measure: (part: string) => number): string {
+  const kept: string[] = [];
+  for (const line of text.split('\n')) {
+    if (line === '' || measure(line) <= width) {
+      kept.push(line);
+      continue;
+    }
+    const letters = CanvasTextMetrics.graphemeSegmenter(line);
+    let fitting = 0;
+    let over = letters.length;
+    while (over - fitting > 1) {
+      const middle = (fitting + over) >> 1;
+      if (measure(letters.slice(0, middle).join('')) <= width) fitting = middle;
+      else over = middle;
+    }
+    kept.push(letters.slice(0, fitting).join(''));
+    break;
+  }
+  return kept.join('\n');
+}
+
 function capitalHeight({ chars }: BitmapFontLayout): number {
   for (const capital of CAPITALS) {
     const char = chars[capital];
