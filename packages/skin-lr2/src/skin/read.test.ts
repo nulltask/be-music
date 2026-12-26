@@ -283,6 +283,20 @@ describe('#FLIPSIDE', () => {
     expect(skin.bargraphs[0]?.type).toBe(10);
     expect(skin.texts[0]?.st).toBe(2);
   });
+
+  it("leaves a skin of beatoraja's dialect alone outside a two-player BATTLE", () => {
+    const flippedOn = (type: number) => {
+      const { notes, scratchFlip } = loadRows(
+        `#INFORMATION,${type},Skin,Maker`,
+        '#STRETCH,1',
+        '#FLIPSIDE',
+        ...pair('NOTE', 1, 4, 4),
+      );
+      return [Object.keys(notes.note ?? {}), scratchFlip.flipSide];
+    };
+    expect(flippedOn(0)).toEqual([['1'], false]);
+    expect(flippedOn(12)).toEqual([['11'], true]);
+  });
 });
 
 describe('skins written for beatoraja', () => {
