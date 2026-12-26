@@ -199,6 +199,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
   const menu = {
     ...mounted,
     guiState: state,
+    sceneSettingControllers: {},
     compressorMode: 'split',
     compressorStageControllers: [],
     loudnessOffsetController: undefined as OptionRow | undefined,
@@ -210,6 +211,8 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
   };
   const options = menu as unknown as OptionsDialog;
   buildAudioFolder.call(options);
+  // A skin's sliders set the volumes too, and refresh these rows.
+  expect(Object.keys(menu.sceneSettingControllers)).toEqual(['masterVolume', 'keyVolume', 'bgmVolume']);
   gui.expanded = true;
   const moved = tabs.pages[1]!.children[0]!;
   const stages = layout.folder('compressorStages').element;
