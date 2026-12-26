@@ -1,3 +1,4 @@
+import { LaneRoomError } from './lane-branches.ts';
 import type { SRandomNote } from './lane-random.ts';
 import { drawLaneRandomIndex } from './lane-random-source.ts';
 
@@ -6,6 +7,11 @@ export interface LR2DoubleRandomOptions {
   flipped?: boolean;
   includeScratch?: boolean;
   avoidFarKeys?: boolean;
+  /**
+   * Take a free lane the marks avoid when no other is left. For a chart with `#CONDITIONAL` branches: the long notes of
+   * the branches out of play hold lanes too, so the marks can leave none where a play has one.
+   */
+  relaxMarks?: boolean;
   /** Non-lane objects present in the reference's sort input. */
   objects?: readonly LR2SortObject[];
 }
@@ -77,6 +83,7 @@ export function randomizeLR2DoubleNotes(
     flipped = false,
     includeScratch = false,
     avoidFarKeys = true,
+    relaxMarks = false,
     scatter = false,
   } = options;
   const right = scratch === '26';
@@ -123,10 +130,12 @@ export function randomizeLR2DoubleNotes(
     };
     let destination = channel;
     if (domain.has(channel)) {
-      const allMarked = destinations.every((lane) => marked.has(lane));
-      const accepted = (lane: string) => canPlace(lane) && (allMarked || !marked.has(lane));
-      if (!(target !== undefined && accepted(target)) && !destinations.some(accepted))
-        throw new RangeError('LR2 lane randomization has no acceptable destination.');
+      let ignoreMarks = destinations.every((lane) => marked.has(lane));
+      const accepted = (lane: string) => canPlace(lane) && (ignoreMarks || !marked.has(lane));
+      const refused = () => !(target !== undefined && accepted(target)) && !destinations.some(accepted);
+      if (relaxMarks && refused()) ignoreMarks = true;
+      if (refused())
+        throw new LaneRoomError('LR2 lane randomization has no acceptable destination.', destinations.length);
       // The reference draws before overriding the first candidate with the CONVERGE target.
       for (let attempt = 0; ; attempt++) {
         const draw = destinations[drawLaneRandomIndex(destinations.length, random)]!;

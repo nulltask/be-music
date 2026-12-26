@@ -1,3 +1,4 @@
+import { LaneRoomError } from './lane-branches.ts';
 import { randomizeLR2DoubleNotes, type LR2DoubleRandomOptions } from './lane-lr2-double.ts';
 import { drawLaneRandomIndex } from './lane-random-source.ts';
 import type { RulesetId } from './ruleset/definitions.ts';
@@ -340,7 +341,8 @@ function randomizeLR2Notes(
       .sort((left, right) => lanes.indexOf(notes[left]!.channel) - lanes.indexOf(notes[right]!.channel));
     for (const index of visible) {
       const note = notes[index]!;
-      if (free.length === 0) throw new RangeError('S-RANDOM has more simultaneous events than available lanes.');
+      if (free.length === 0)
+        throw new LaneRoomError('S-RANDOM has more simultaneous events than available lanes.', destinations.length);
       const target = pickRandom(free, random);
       free.splice(free.indexOf(target), 1);
       channels[index] = target;
