@@ -105,3 +105,24 @@ export function expectSameAudioCalls(
   for (const [index, [atMs]] of calls.entries())
     expect(Math.abs(atMs - expected[index]![0])).toBeLessThanOrEqual(17 + writeAheadMs);
 }
+
+/** The sounds of a play by name: those of one frame have no order of their own. */
+const sortSounds = (audio: readonly string[]) =>
+  readAudioCalls(audio).sort(([, left], [, right]) => (left < right ? -1 : left > right ? 1 : 0));
+
+/** Plays `lines`, and the same chart written with branch `picks[n]` of block `n` in place, and compares the two. */
+export async function playAsWritten(
+  request: Omit<ConditionalPlayRequest, 'lines'> & { lines: readonly string[]; picks: readonly number[] },
+) {
+  const lines = ['#RANK 3', ...request.lines];
+  const play = await playConditional({ ...request, lines });
+  const written = await playConditional({ ...request, lines: writeOutBranches(lines, request.picks) });
+  expect(play.counts).toEqual(written.counts);
+  expect(play.summary.maxCombo).toBe(written.summary.maxCombo);
+  // The judgments themselves, without the times of the frames that made them.
+  const judgments = (judges: readonly string[]) =>
+    judges.map((judge) => judge.replace(/^\S+ /u, '').replace(/ gauge=.*$/u, ''));
+  expect(judgments(play.judges)).toEqual(judgments(written.judges));
+  expectSameAudioCalls(sortSounds(play.audio), sortSounds(written.audio), 1000);
+  return play;
+}

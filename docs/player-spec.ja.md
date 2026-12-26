@@ -191,7 +191,7 @@ flowchart TD
 ```
 
 時間解決では、通常の `#STOPxx` に加えて、BMS 拡張 `#STP` も停止イベントとして扱います。
-同じ位置に `#STOPxx` のオブジェクトが複数あれば、LR2 や beatoraja と同じく最後のものが勝ちます。bmson の同じパルスの `stop_events` は、bmson 仕様のとおり加算します。
+同じ位置に `#STOPxx` のオブジェクトが複数あれば、LR2 や beatoraja と同じく、行が採った分岐の中か外かにかかわらず、ファイルで最後のものが勝ちます。同じチャンネルの BPM 変更も同じです。bmson の同じパルスの `stop_events` は、bmson 仕様のとおり加算します。
 `#STP` は `xxx[.yyy] zzzz` を `measure xxx` の `yyy / 1000` 位置にある `zzzz ms` の停止として解釈し、同位置の複数定義は加算します。`.yyy` が省略された場合は `000` として扱います。書式に合わない `bms.stp` 要素は IR には保持されますが、プレイヤーの時間解決では無視します。
 
 ## 制御構文の扱い
@@ -277,6 +277,7 @@ bmson の `l`、FREE ZONE (`17` / `27`)、BMS の `#LNOBJ`、BMS legacy LN (`#mm
 bmson では 1 つの判定ノートの `soundEvents` に、代表の `event` を含む構成イベントをすべて保持します。早押し・遅押し・レーンの空打ち音・リプレイでも、そのノートへの入力時に全スライスを鳴らし、ミス時は鳴らしません。AUTO は譜面時刻に全スライスを予約します。最初の sound channel のノートと同じ長さのノートだけを重ねます。長さの異なるノート（ロングノートに重なったタップを含む）は、beatoraja と同じく音ごと捨てます（[BMSONDecoder](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L243-L306)。beatoraja は警告を記録します）。譜面はそのまま読み込めます。
 解決済みの譜面は残りの構成ノートを確認用の `shadowedNotes` として返します（`extractTimedNotes` も同じ）。bmson のホストはこれを BGM として予約しません。
 地雷と不可視ノートはまとめません。
+`#CONDITIONAL` ブロックがあるときは、採った分岐のノートを譜面の行として扱い、その位置に残るノートを分岐を選ぶたびに決めます（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#conditional)）。
 
 ### 地雷
 

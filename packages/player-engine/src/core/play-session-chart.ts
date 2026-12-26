@@ -1,9 +1,11 @@
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { conditionalMeasures } from './conditional-branches.ts';
+import { isLaneObject } from './conditional-shared-objects.ts';
 import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
 import { createConditionalPlayEnd, type ConditionalPlayContent } from './conditional-end.ts';
 import {
+  conditionalClock,
   createConditionalPlay,
   isConditionalChangeInPlay,
   keepsJudgedHead,
@@ -11,6 +13,13 @@ import {
   timeConditionalBlocks,
   type ConditionalPlay,
 } from './conditional-play.ts';
+import {
+  SHORTEST_LONG_NOTE_SECONDS,
+  createNoteSettler,
+  type NoteSettlerInput,
+  type SettledCharts,
+  type TailPlace,
+} from './conditional-settled-notes.ts';
 import {
   buildChartOptionTimeline,
   compileChartOptions,
@@ -54,9 +63,6 @@ import { isTwoPlayerChart } from './two-player.ts';
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
  * that a host-prepared chart carries the options the player picked.
  */
-
-/** The shortest long note there is: a microsecond, the unit the judge and a replay time notes in. */
-const SHORTEST_LONG_NOTE_SECONDS = 1e-6;
 
 /**
  * A copy of the options for one run, with the calibration a host-prepared chart was built with filled in where the
@@ -497,8 +503,11 @@ export async function prepareSessionChart(
       : undefined;
   removeSessionMines(playbackChart, options);
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
-  if (resolvedJSON.sourceFormat !== 'bmson')
-    appendShadowedNoteTriggers(backgroundTriggers, resolvedChart, playbackChart.shadowedNotes);
+  const shadowedTriggers = appendShadowedNoteTriggers(
+    backgroundTriggers,
+    resolvedChart,
+    resolvedJSON.sourceFormat === 'bmson' ? undefined : playbackChart.shadowedNotes,
+  );
   const conditionals = createSessionConditionalPlays(playbackChart, options, mode);
   const { conditional, conditional2P } = conditionals;
   const fixedReversal = dynamicReversal ? undefined : sourceChart.reversal;
@@ -520,25 +529,20 @@ export async function prepareSessionChart(
     const { tails, positions } = conditionalTailPositions(playbackChart, resize, Object.values(practiceBeats ?? {}));
     let currentBeat = defaultBeat;
     beatAtSeconds = (seconds) => currentBeat(seconds);
+    let taken: SettledCharts = { chart: resolvedChart, clock: resolvedChart };
+    settleSessionNotes(playbackChart, conditionals, {
+      all,
+      tails,
+      sounds: backgroundTriggers
+        .filter(({ event }) => isLaneObject(event))
+        .map((sound) => ({ event: sound.event, shadowed: shadowedTriggers.has(sound) })),
+      readCharts: () => taken,
+    });
     conditional.rebuildTiming = (index) => {
-      const measures =
-        index === undefined ? resolvedChart.source.measures : conditionalMeasures(all, conditional.selections);
-      const selected =
-        index === undefined
-          ? resolvedChart
-          : resolveChart({
-              ...all,
-              measures,
-              events: all.events.filter((event) => {
-                const tag = event.conditional;
-                return (
-                  !tag ||
-                  tag.branch === (conditional.selections[tag.block] ?? conditional.blocks[tag.block]!.defaultBranch)
-                );
-              }),
-            });
+      const selected = index === undefined ? resolvedChart : resolveBranchChart(all, conditional);
       const removed = remove && index !== undefined ? removeScrollChanges(selected, true) : undefined;
       const active = removed?.chart ?? selected;
+      taken = { chart: selected, clock: active };
       conditional.scrollModifierChanged = removed?.changed;
       const resolver = active.beatResolver;
       const beats = blocks.map(({ measure }) =>
@@ -554,12 +558,7 @@ export async function prepareSessionChart(
       for (const play of [conditional, conditional2P])
         if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
       const from = index === undefined ? -Infinity : beats[index]!;
-      moveNotesToClock(playbackChart, conditional, index, {
-        active,
-        from,
-        tails: resize ? tails : undefined,
-        positions,
-      });
+      moveNotesToClock(playbackChart, conditional, index, { active, from, resize, tails });
       moveJudgedZoneNotes(playbackChart.scorableNotes);
       if (resize) {
         // Measure lengths move the beats too, but not of a note judged early. The playfield draws in beat order.
@@ -695,8 +694,57 @@ function createSessionPlayEnd(
 }
 
 /**
+ * The chart of `all` with the branches `conditional` took, a block yet to pick counting as its `#DEFAULT`. The measures and
+ * the tempo are those of its clock, the 1P player's in a two-player play.
+ */
+function resolveBranchChart(all: BeMusicJSON, conditional: ConditionalPlay): ResolvedChart {
+  const clock = conditionalClock(conditional);
+  return resolveChart({
+    ...all,
+    measures: conditionalMeasures(all, clock.selections),
+    events: all.events.filter(({ channel, conditional: tag }) => {
+      if (tag === undefined) return true;
+      const { selections, blocks } = isTempoChannel(channel) ? clock : conditional;
+      return tag.branch === (selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
+    }),
+  });
+}
+
+/** Whether the objects of `channel` move the chart's clock: BPM changes and STOPs. */
+function isTempoChannel(channel: string): boolean {
+  return channel === '03' || channel === '08' || channel === '09';
+}
+
+/** Lets each player settle the notes at each choice, in a chart whose tags do not tell which are in play. */
+function settleSessionNotes(
+  { conditionalCandidates: candidates }: PreparedPlaybackChartData,
+  { conditional, conditional2P }: Pick<SessionChart, 'conditional' | 'conditional2P'>,
+  {
+    all,
+    tails,
+    sounds,
+    readCharts,
+  }: Pick<NoteSettlerInput, 'all' | 'tails' | 'sounds'> & { readonly readCharts: () => SettledCharts },
+): void {
+  if (candidates === undefined) return;
+  for (const play of [conditional, conditional2P]) {
+    if (play === undefined) continue;
+    play.settleNotes = createNoteSettler(play, {
+      all,
+      candidates,
+      tails,
+      // The sounds follow the 1P player's branches, as the clock does.
+      ...(play === conditional
+        ? { sounds, resolveCharts: readCharts }
+        : { resolveCharts: () => ({ chart: resolveBranchChart(all, play), clock: readCharts().clock }) }),
+    });
+  }
+}
+
+/**
  * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at block `index` (with
- * the `#DEFAULT` ones before any block). `tails` and `positions` place the notes again where measure lengths change.
+ * the `#DEFAULT` ones before any block). With `resize`, where measure lengths change, `tails` places the long notes' ends
+ * again.
  */
 function moveNotesToClock(
   playbackChart: PreparedPlaybackChartData,
@@ -705,13 +753,13 @@ function moveNotesToClock(
   {
     active,
     from,
+    resize,
     tails,
-    positions,
   }: {
     active: ResolvedChart;
     from: number;
-    tails: ReadonlyMap<object, number | undefined> | undefined;
-    positions: ReadonlyMap<number, [number, number]>;
+    resize: boolean;
+    tails: ReadonlyMap<object, TailPlace>;
   },
 ): void {
   const { beatResolver: resolver, timing } = active;
@@ -724,7 +772,7 @@ function moveNotesToClock(
     for (const note of notes) {
       // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
       const headJudged = index !== undefined && keepsJudgedHead(conditional, note);
-      const beat = tails ? resolver.eventToBeat(note.event) : note.beat;
+      const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
       if (beat >= from && !headJudged) {
         note.beat = beat;
         const seconds = timing.beatToSeconds(beat);
@@ -734,9 +782,8 @@ function moveNotesToClock(
       }
       // A long note can start before the block and end after it.
       if ('endBeat' in note && note.endBeat !== undefined) {
-        const original = tails?.get(note);
-        const pos = original !== undefined ? positions.get(original) : undefined;
-        const endBeat = pos ? resolver.measureToBeat(...pos) : note.endBeat;
+        const place = tails.get(note);
+        const endBeat = place ? resolver.measureToBeat(...place) : note.endBeat;
         if (endBeat >= from) {
           if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
           note.endBeat = endBeat;
@@ -757,7 +804,6 @@ function conditionalTailPositions(
   practiceBeats: readonly number[],
 ) {
   const resolvedChart = playbackChart.resolvedChart;
-  const tails = new Map(resize ? playbackChart.notes.map((note) => [note, note.endBeat] as const) : []);
   // REMOVE stores display beats. Recover the original LN endpoint before changing clocks.
   const remove = playbackChart.scrollModifierApplied === 'REMOVE';
   const base = remove ? createBeatResolver(resolvedChart.source) : resolvedChart.beatResolver;
@@ -766,12 +812,18 @@ function conditionalTailPositions(
     : undefined;
   // LN tails carry a beat rather than a source event. Recover their original measure fraction once.
   const positions = new Map<number, [number, number]>();
-  if (resize)
-    for (const key of [...tails.values(), ...practiceBeats]) {
-      if (key === undefined || positions.has(key)) continue;
-      const beat = originalBeat ? originalBeat(resolvedChart.timing.beatToSeconds(key)) : key;
-      positions.set(key, measurePosition(base, beat));
-    }
+  const place = (key: number): [number, number] => {
+    const known = positions.get(key);
+    if (known !== undefined) return known;
+    const position = measurePosition(base, originalBeat ? originalBeat(resolvedChart.timing.beatToSeconds(key)) : key);
+    positions.set(key, position);
+    return position;
+  };
+  const tails = new Map<object, TailPlace>();
+  if (resize) {
+    for (const beat of practiceBeats) place(beat);
+    for (const note of playbackChart.notes) if (note.endBeat !== undefined) tails.set(note, place(note.endBeat));
+  }
   return { tails, positions };
 }
 

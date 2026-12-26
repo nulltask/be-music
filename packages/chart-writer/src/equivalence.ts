@@ -22,6 +22,18 @@ export function areEventBmsonExtensionsEqual(left: BeMusicEvent['bmson'], right:
   );
 }
 
+/**
+ * Whether two objects are the same place, channel and value. `compareEvents` alone does not tell: for BPM, STOP, SCROLL
+ * and SPEED objects it compares the order of their lines, which differs between two files of one chart, and no values.
+ */
+export function areObjectsEqual(left: BeMusicEvent, right: BeMusicEvent): boolean {
+  return left.value === right.value && compareEvents(withoutLineOrder(left), withoutLineOrder(right)) === 0;
+}
+
+function withoutLineOrder(event: BeMusicEvent): BeMusicEvent {
+  return event.bmsLineOrder === undefined ? event : { ...event, bmsLineOrder: undefined };
+}
+
 export function areBMSChartsEquivalent(left: BeMusicJSON, right: BeMusicJSON): boolean {
   return (
     areMetadataEqual(left.metadata, right.metadata) &&
@@ -99,7 +111,7 @@ function areEventsEqual(left: BeMusicEvent[], right: BeMusicEvent[]): boolean {
     return false;
   }
   for (let index = 0; index < sortedLeft.length; index += 1) {
-    if (compareEvents(sortedLeft[index]!, sortedRight[index]!) !== 0) {
+    if (!areObjectsEqual(sortedLeft[index]!, sortedRight[index]!)) {
       return false;
     }
     if (!areEventBmsonExtensionsEqual(sortedLeft[index]!.bmson, sortedRight[index]!.bmson)) {

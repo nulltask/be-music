@@ -10,7 +10,7 @@ import {
   normalizeObjectKey,
   resolveBMSBase,
 } from '@be-music/chart-source';
-import { buildBMSObjectLineEntry, sortAndNormalizeEvents } from './event-utils.ts';
+import { buildBMSObjectLineEntry, lineOrderOf, sortAndNormalizeEvents } from './event-utils.ts';
 import {
   normalizeBmsonBPMEvents,
   normalizeBmsonExtensions,
@@ -57,6 +57,7 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
     .map((measure) => ({
       index: Number.isFinite(measure.index) ? Number(measure.index) : 0,
       length: Number.isFinite(measure.length) && (measure.length ?? 0) > 0 ? Number(measure.length) : 1,
+      ...lineOrderOf(measure.bmsLineOrder),
     }))
     .filter((measure) => measure.length > 0)
     .sort((left, right) => left.index - right.index);
@@ -742,6 +743,7 @@ function normalizeBMSControlFlowEntry(input: unknown): BMSControlFlowEntry | und
     return {
       kind: 'object',
       ...objectLine,
+      ...(objectLine.measureLength !== undefined ? lineOrderOf(raw.bmsLineOrder) : {}),
     };
   }
   return undefined;
@@ -807,7 +809,7 @@ function normalizeConditionalBlocks(raw: unknown): BeMusicJSON['bms']['condition
     const lengths = Array.isArray(measureLengths)
       ? measureLengths.flatMap((entry) => {
           if (!entry || typeof entry !== 'object') return [];
-          const { branch, index, length } = entry;
+          const { branch, index, length, bmsLineOrder } = entry;
           return Number.isInteger(branch) &&
             branch >= 0 &&
             branch < branches.length &&
@@ -816,7 +818,7 @@ function normalizeConditionalBlocks(raw: unknown): BeMusicJSON['bms']['condition
             index <= 999 &&
             Number.isFinite(length) &&
             length > 0
-            ? [{ branch, index, length }]
+            ? [{ branch, index, length, ...lineOrderOf(bmsLineOrder) }]
             : [];
         })
       : [];

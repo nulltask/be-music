@@ -12,6 +12,7 @@ import {
   type BMSControlFlowEntry,
   type BMSControlFlowHeaderEntry,
 } from '@be-music/chart-source';
+import { replacesMeasureLength } from './beats.ts';
 import { formatRational, type Rational } from './fingerprint-rational.ts';
 import {
   bucketEvents,
@@ -320,7 +321,7 @@ function replayEntries(
     ...top,
     metadata: { ...top.metadata },
     resources: { ...top.resources, bpm: { ...top.resources.bpm }, stop: { ...top.resources.stop } },
-    measures: top.measures.map((measure) => ({ index: measure.index, length: measure.length })),
+    measures: top.measures.map((measure) => ({ ...measure })),
     bms: {
       ...top.bms,
       lnObjs: [...(top.bms.lnObjs ?? [])],
@@ -343,13 +344,13 @@ function replayEntries(
       continue;
     }
     if (typeof entry.measureLength === 'number' && entry.measureLength > 0) {
-      const existing = json.measures.find((measure) => measure.index === entry.measure);
-      if (existing) {
-        existing.length = entry.measureLength;
-      } else {
-        json.measures.push({ index: entry.measure, length: entry.measureLength });
+      const { measure: index, measureLength: length, bmsLineOrder } = entry;
+      const existing = json.measures.find((measure) => measure.index === index);
+      if (replacesMeasureLength(entry, existing)) {
+        if (existing) Object.assign(existing, { length, bmsLineOrder });
+        else json.measures.push({ index, length, bmsLineOrder });
+        touched.add(LENGTHS_BUCKET);
       }
-      touched.add(LENGTHS_BUCKET);
     }
     const channel = normalizeChannel(entry.channel);
     const bucket = bucketOfChannel(channel);

@@ -102,6 +102,26 @@ describe('#CONDITIONAL', () => {
     expect(reparsed.events).toEqual(resolved.events);
   });
 
+  test('lists the blocks by position, those at one position as written, wherever the file has them', () => {
+    const block = (measure: number, value: string) => [
+      `#CONDITIONAL ${measure}`,
+      '#WHEN COMBO>0',
+      `#00${measure}11:${value}`,
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+    ];
+    const lines = [...block(5, '01'), '#00111:09', ...block(3, '02'), ...block(4, '03'), ...block(3, '04')];
+    const all = resolveBMSControlFlowWithDraws(parseBMS(lines.join('\n')), [], { conditionalBranches: true });
+    expect(all.bms.conditionalBlocks?.map(({ measure }) => measure)).toEqual([3, 3, 4, 5]);
+    expect(all.events.map(({ value, conditional }) => [value, conditional?.block])).toEqual([
+      ['09', undefined],
+      ['02', 0],
+      ['04', 1],
+      ['03', 2],
+      ['01', 3],
+    ]);
+  });
+
   test('a block is reached only where the frames around it are active; nested blocks retain the parent branch', () => {
     const chart = [
       '#RANDOM 2',
@@ -171,11 +191,11 @@ test('keeps conditional measure lengths separate in Be-Music JSON', () => {
   const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
   expect(all.measures).toEqual([]);
   expect(all.bms.conditionalBlocks?.[0]?.measureLengths).toEqual([
-    { index: 1, branch: 0, length: 0.5 },
-    { index: 1, branch: 1, length: 2 },
+    { index: 1, branch: 0, length: 0.5, bmsLineOrder: 2 },
+    { index: 1, branch: 1, length: 2, bmsLineOrder: 4 },
   ]);
   expect(parseChart(JSON.stringify(all), 'json').bms.conditionalBlocks).toEqual(all.bms.conditionalBlocks);
-  expect(resolveBMSControlFlowWithDraws(source, []).measures).toEqual([{ index: 1, length: 2 }]);
+  expect(resolveBMSControlFlowWithDraws(source, []).measures).toEqual([{ index: 1, length: 2, bmsLineOrder: 4 }]);
 });
 
 test('a branch keeps the length of a measure that begins before its block', async () => {
@@ -200,7 +220,8 @@ test('a branch keeps the length of a measure that begins before its block', asyn
   ];
   const source = parseBMS(lines('0.25').join('\n'));
   const lengths = [
-    { index: 3, length: 2 },
+    // The line of measure 3 in the branch stands below the one outside.
+    { index: 3, length: 2, bmsLineOrder: 7 },
     { index: 4, length: 3 },
   ];
   const byDefault = resolveBMSControlFlowWithDraws(source, []);
@@ -208,7 +229,7 @@ test('a branch keeps the length of a measure that begins before its block', asyn
   expect(resolveUndrawnControlFlow(source).measures).toEqual(lengths);
   const all = resolveBMSControlFlowWithDraws(source, [], { conditionalBranches: true });
   expect(all.bms.conditionalBlocks?.map((block) => block.measureLengths)).toEqual([
-    [{ branch: 1, index: 3, length: 2 }],
+    [{ branch: 1, index: 3, length: 2, bmsLineOrder: 7 }],
     [{ branch: 0, index: 4, length: 3 }],
   ]);
   // The chart is the one without the ignored lines, to both fingerprints.
