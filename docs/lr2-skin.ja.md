@@ -78,7 +78,7 @@ beatoraja は、LR2 の CSV スキンを独自の命令と列を加えて読み�
 - **ゲージ**: `#SRC_GROOVEGAUGE` と `#SRC_GROOVEGAUGE_EX` は、分割数とアニメーションを持ちます。`_EX` の画像には EX-HARD と HAZARD 専用のセルがあります。
 - **判定**: `#SRC_NOWJUDGE_*` の番号 6 は、ゲージが満タンのときの PERFECT です。9 鍵のスキンは 1 人のプレイヤーに 2 つか 3 つの表示位置を宣言でき、それぞれが受け持つレーンの判定を表示します。位置ごとの判定はタイマー 46・47・247、コンボは 446〜448 で動きます。タイマー 348〜352 は、スコアが A・AA・AAA・自己ベスト・ターゲットを超えると始まります。
 - **ボタン**: `#SRC_BUTTON` の `length` 列は画像をその数の状態に分け、各状態の残りのセルは `cycle` でアニメーションします。
-- **番号**: beatoraja が知っている数値とボタンは beatoraja の値を使い、残りは LR2 の値を使います。両者で意味が違う番号があるためです（数値 71 は、LR2 では自己ベストの EX スコア、beatoraja のリザルトではそのプレイの EX スコアです）。op は、LR2 にあるものは LR2、beatoraja だけにあるものは beatoraja に従います。テキストは LR2 を優先します。`view/lr2/dialect-state.ts` が `@be-music/skin-beatoraja` の状態と組み合わせます。
+- **番号**: beatoraja が知っている数値とボタンは beatoraja の値を使い、残りは LR2 の値を使います。両者で意味が違う番号があるためです（数値 71 は、LR2 では自己ベストの EX スコア、beatoraja のリザルトではそのプレイの EX スコアです）。op は、両者で意味が同じものは LR2 に従います。beatoraja だけにあるものと、両者にあっても beatoraja の点灯条件が違うものは beatoraja に従います。後者は、ランク（200〜207、220〜227、300〜308、340〜347）、ゲージの範囲（230〜240）、レーンカバー（270 と 271）、プレイ前の自己ベスト（320〜335。初回プレイは F ランクの記録を更新した扱いになります）、ターゲット（352〜354）、CONSTANT を表す 400 です。テキストは LR2 を優先します。`view/lr2/dialect-state.ts` が `@be-music/skin-beatoraja` の状態と組み合わせます。
 - **クリック**: ボタンは、beatoraja が割り当てたオプションの変更、リプレイの再生、スキン設定の表示を行います。
 - **譜面に沿ったグラフ**: `#SRC_NOTECHART(_1P)`（ノーツ、または判定とそのタイミング）、`#SRC_BPMCHART`、`#SRC_TIMING_1P`（判定のずれのメーター）、`#SRC_TIMINGCHART_1P`（ずれの分布）は `LR2Skin.beatorajaCharts` に入ります。グラフの大きさは source の行で決まり、描画先の `y` はグラフの下端です。選曲、プレイ、リザルトの各画面で、beatoraja の画面と同じ renderer が描きます（`view/lr2/dialect-charts.ts`）。beatoraja は選曲画面で `#SRC_NOTECHART`、ほかの画面で `#SRC_NOTECHART_1P` を読みますが、ここではどちらの名前も 3 つの画面で使えます。
 

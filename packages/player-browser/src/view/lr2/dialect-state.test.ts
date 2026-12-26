@@ -44,6 +44,25 @@ describe('withBeatorajaIds', () => {
     const merged = withBeatorajaIds(state, reader({}, [LR2_OP.AUTOPLAY_OFF, 1242]));
     expect([...merged.ops]).toEqual([LR2_OP.AUTOPLAY_ON, 1242]);
   });
+
+  test('beatoraja answers the shared ops it lights by a rule of its own', () => {
+    const lr2 = {
+      ...state,
+      ops: new Set<number>([
+        LR2_OP.RESULT_CLEAR,
+        LR2_OP.RANK_1P_AA,
+        LR2_OP.GAUGE_1P_100,
+        LR2_OP.LANE_COVER_CHANGING_2P,
+        LR2_OP.RESULT_WIN,
+        LR2_OP.KEY_CONFIG_7_14,
+      ]),
+    };
+    // A first play: an AAA reaches every rank, beats the record's BP (332) and rate (335), and the record is an F (327).
+    const ops = [200, 220, 227, 300, 327, 330, 332, 335, 340];
+    expect([...withBeatorajaIds(lr2, reader({}, ops)).ops]).toEqual([LR2_OP.RESULT_CLEAR, ...ops]);
+    // SUDDEN+ is on (271), and the player's CONSTANT is too (400).
+    expect([...withBeatorajaIds(state, reader({}, [271, 400])).ops]).toEqual([LR2_OP.AUTOPLAY_ON, 271, 400]);
+  });
 });
 
 describe('beatoraja’s ids by screen', () => {
