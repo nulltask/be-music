@@ -15,6 +15,7 @@ import {
   destinationToSpriteProps,
   type BeatorajaRenderContext,
 } from '../../../skin/beatoraja/render.ts';
+import { BeatorajaClipMask, hasBeatorajaClip } from '../skin-view/clip.ts';
 
 /** The sprites of a stack an image can go to: the base (or the POOR image in its place), the overlays over it. */
 export type BGAImageSlot = 'sprite' | 'layer' | 'layer2' | 'poor';
@@ -81,6 +82,8 @@ export class BeatorajaBGASurface {
   readonly container: Container = new Container();
   private background: Sprite | undefined;
   private clip?: Graphics;
+  /** The destination's own clip, over whatever its picture is cut to. */
+  private readonly destinationClip: BeatorajaClipMask | undefined;
   private readonly keyBoundSprite = new Sprite({ visible: false, label: 'bga/key-bound' });
   /** The camera's picture, made the first time a camera shows. */
   private cameraSprite: Sprite | undefined;
@@ -100,6 +103,7 @@ export class BeatorajaBGASurface {
     this.overflow = overflow;
     // Mounted with no texture: `draw` puts the active BGA texture in per frame, so a chart with no BGA stays clean.
     this.pairAt(0);
+    if (group !== undefined && hasBeatorajaClip(group)) this.destinationClip = new BeatorajaClipMask(this.container);
   }
 
   /** Draws `picture`, or the camera in its place, where the destination stands this frame. */
@@ -107,6 +111,7 @@ export class BeatorajaBGASurface {
     this.hide();
     if (this.group === undefined) return;
     const props = destinationToSpriteProps(this.group, context, this.canvasHeight);
+    this.destinationClip?.set(props.clip);
     if ('stacks' in picture) this.drawPicture(props, picture);
     else this.drawCamera(props, picture);
   }
