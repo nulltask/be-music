@@ -285,6 +285,11 @@ const COVER_CHANGING_WINDOW_MS = 500;
 /** Timed judgments the timing visualizer reads. */
 const RECENT_TIMINGS_CAPACITY = 100;
 const NO_TIMINGS: readonly JudgmentTiming[] = [];
+/** A target and a judged score, with which a play shows every number it covers. */
+const EVERY_NUMBER_SHOWN = {
+  targetEXScore: 0,
+  score: { total: 1, perfect: 1, great: 0, good: 0, bad: 0, poor: 0, exScore: 2, score: 2 },
+};
 
 /**
  * How long an AUTO PLAY flash keeps the key beam on, as the play session's own key flash; skipped when the lane is
@@ -1199,13 +1204,14 @@ export class BeatorajaPlayBridge {
 
   /**
    * A `value[].ref` number ({@link resolveBeatorajaPlayNumber}); `undefined` (hidden) for one there is nothing to show
-   * of, such as the target's without a target, and for a ref it does not cover, which is logged once.
+   * of, such as the target's without a target or the score's before the first judgment, and for a ref it does not
+   * cover, which is logged once.
    */
   public resolveNumberValue(refOp: number): number | undefined {
     const value = resolveBeatorajaPlayNumber(refOp, this.play);
     if (value === undefined && !this.unresolvedNumberRefs.has(refOp)) {
       this.unresolvedNumberRefs.add(refOp);
-      if (resolveBeatorajaPlayNumber(refOp, { ...this.play, targetEXScore: 0 }) !== undefined) return undefined;
+      if (resolveBeatorajaPlayNumber(refOp, { ...this.play, ...EVERY_NUMBER_SHOWN }) !== undefined) return undefined;
       // eslint-disable-next-line no-console
       console.log('[beatoraja-play] number ref not wired (hidden)', JSON.stringify({ ref: refOp }));
     }

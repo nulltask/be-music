@@ -328,7 +328,7 @@ describe('resolveBeatorajaPlayScoreOps', () => {
     expect(resolveBeatorajaPlayScoreOps(SCORE, { current: 100, max: 100 })).toContain(BEATORAJA_OP.GAUGE_NOW_AT_MAX_1P);
   });
 
-  it('ranks the 1P and now-rank ops over the notes judged so far, from AAA before the first', () => {
+  it('ranks the 1P and now-rank ops over the notes judged so far, none before the first judgment', () => {
     const rankOps = (score: Partial<BeatorajaScoreInput>): number[] =>
       resolveBeatorajaPlayScoreOps({ ...SCORE, ...score }, undefined).filter(
         (op) =>
@@ -336,8 +336,10 @@ describe('resolveBeatorajaPlayScoreOps', () => {
           (op >= BEATORAJA_OP.NOW_AAA_1P && op <= BEATORAJA_OP.NOW_F_1P),
       );
     const nothingJudged = { perfect: 0, great: 0, good: 0, bad: 0, poor: 0, exScore: 0 };
-    // beatoraja's running rate is 100 % before the first note is judged.
-    expect(rankOps(nothingJudged)).toEqual([BEATORAJA_OP.P1_RANK_AAA, BEATORAJA_OP.NOW_AAA_1P]);
+    // beatoraja rates a play on a judgment alone; its rate is 100 % while only empty POORs have been judged.
+    expect(rankOps(nothingJudged)).toEqual([]);
+    expect(resolveBeatorajaPlayScoreOps({ ...SCORE, ...nothingJudged }, undefined)).not.toContain(BEATORAJA_OP.RANK_F);
+    expect(rankOps({ ...nothingJudged, emptyPoor: 1 })).toEqual([BEATORAJA_OP.P1_RANK_AAA, BEATORAJA_OP.NOW_AAA_1P]);
     // 10 PGREATs of the chart's 100 notes: AAA over the notes judged, not the F of the EX score over every note.
     expect(rankOps({ ...nothingJudged, perfect: 10, exScore: 20 })).toEqual([
       BEATORAJA_OP.P1_RANK_AAA,

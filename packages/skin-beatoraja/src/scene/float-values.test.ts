@@ -87,6 +87,8 @@ describe('resolveBeatorajaPlayFloat', () => {
   it('hides the rates before there is a score, and answers no id of a number or a graph', () => {
     const { score: _score, ...before } = PLAY;
     expect([1102, 1115, 85].map((id) => read(id, before))).toEqual([undefined, undefined, undefined]);
+    const start = { ...PLAY, score: { ..._score!, perfect: 0, great: 0, good: 0, bad: 0, poor: 0, exScore: 0 } };
+    expect([1102, 1115, 85].map((id) => read(id, start))).toEqual([undefined, undefined, undefined]);
     expect([71, 110, 9999].map((id) => read(id))).toEqual([undefined, undefined, undefined]);
   });
 });

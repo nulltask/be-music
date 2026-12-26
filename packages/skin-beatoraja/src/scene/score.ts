@@ -2,6 +2,7 @@ import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
 import { gaugePercent } from '@be-music/player-scene-model';
 import { BEATORAJA_NUM, BEATORAJA_OP, computeJudgeExistOps } from '../runtime-ids.ts';
 import type { BeatorajaEarlyLate, BeatorajaGaugeInput, BeatorajaScoreInput } from './inputs.ts';
+import { beatorajaPlayScore } from './rates.ts';
 
 /** What the score numbers a play skin and a result skin share read. */
 export interface BeatorajaScoreNumberInput {
@@ -279,7 +280,7 @@ export const RANK_BORDERS_IN_27THS = [24, 21, 18, 15, 12, 9, 6, 0] as const;
 /**
  * The rank ops of a score over the notes judged so far, AAA first in each block: the 1P rank (200-207), the "now" rank
  * (340-347) and the result rank (300-307), which are one property in beatoraja on every screen (`createNowRank`,
- * `ScoreDataProperty.nowrate`: `exscore / (notes judged × 2)`, 100 % before the first note, so a play starts on AAA). A
+ * `ScoreDataProperty.nowrate`: `exscore / (notes judged × 2)`, 100 % while nothing but empty POORs have been judged). A
  * finished run has judged every note. None on a chart without notes. The rate is compared with each border exactly, in
  * 27ths.
  */
@@ -321,7 +322,8 @@ export function beatorajaGenericRankOps(score: Pick<BeatorajaScoreInput, 'exScor
 /**
  * The ops a play's running score and gauge light on a play skin, as of the engine's latest frame: the rank ops over the
  * notes judged so far ({@link beatorajaRankOps}), the generic rank ops the EX score reaches
- * ({@link beatorajaGenericRankOps}) and its judgment-exists ops (2241-2246); and with a gauge, its range op (230-240),
+ * ({@link beatorajaGenericRankOps}), no rank before the first judgment ({@link beatorajaPlayScore}), and its
+ * judgment-exists ops (2241-2246); and with a gauge, its range op (230-240),
  * `P1_BAND_BORDER_OR_MORE` (1240) while the gauge would clear (beatoraja `Gauge.isQualified`: above 0 and at its border
  * or more), and `GAUGE_NOW_AT_MAX_1P` while it is full.
  */
@@ -331,8 +333,9 @@ export function resolveBeatorajaPlayScoreOps(
 ): number[] {
   const ops = [
     ...resolveBeatorajaGaugeTypeOps(gauge?.type),
-    ...beatorajaRankOps(score, beatorajaNotesJudged(score)),
-    ...beatorajaGenericRankOps(score),
+    ...(beatorajaPlayScore(score) !== undefined
+      ? [...beatorajaRankOps(score, beatorajaNotesJudged(score)), ...beatorajaGenericRankOps(score)]
+      : []),
     ...computeJudgeExistOps(score),
   ];
   if (gauge !== undefined && gauge.max > 0) {
