@@ -7,16 +7,26 @@
 //
 // The renderer paints one sprite per (marker kind × event) at the matching beat, scrolled to the
 // judgement line by the same hispeed math the note layer uses. Markers outside the visible lane
-// area are culled.
+// area are culled. A marker is a destination like any other: its conditions, timer, keyframes and
+// offsets say whether, where and in which colour it shows this frame.
 
-import { Container, Sprite, type Texture } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
 import {
+  imageFrameAt,
+  imageFrameRect,
   normalizeBeatorajaDestinations,
+  type BeatorajaDestinationGroup,
   type BeatorajaImageElement,
   type BeatorajaImageId,
 } from '@be-music/skin-beatoraja';
-import { createCroppedBeatorajaTexture, flipRectToPixi } from '../../../skin/beatoraja/render.ts';
+import {
+  createCroppedBeatorajaTexture,
+  destinationToSpriteProps,
+  resolveBeatorajaStretch,
+  type BeatorajaRenderContext,
+  type BeatorajaSpriteProps,
+} from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 import {
   isDrawnAtTime,
@@ -26,40 +36,25 @@ import {
   type NoteDrawWindow,
 } from '../../../chart/note-draw-window.ts';
 import type { BeatorajaMarkerBeats } from '../../../chart/beatoraja/markers.ts';
+import {
+  applyTextureFilterMode,
+  placeBeatorajaSprite,
+  sourceAnimationElapsed,
+  withNaturalSourceSize,
+} from '../skin-view/common.ts';
 
-interface MarkerKindData {
-  /** Image element resolved from the destination's id. */
-  image: BeatorajaImageElement | undefined;
-  /** Texture cropped to the image's source-rect, ready for sprite assignment. */
-  texture: Texture | undefined;
-  /** Authored display rect — `dst[0]` of the destination. Position is replaced per-marker. */
-  rect: { x: number; y: number; w: number; h: number };
-  /** Authored tint / alpha (from `dst[0]`) — applied to every painted instance. */
-  tint: number;
-  alpha: number;
-  /**
-   * Pixi-Y offset between the marker's authored BOTTOM and the lane's authored BOTTOM, both
-   * computed in Pixi-Y-DOWN screen coordinates. Mirrors upstream's `line.draw(sprite, time,
-   * main, 0, (int) (y - hl))` pattern (`LaneRenderer.java:373, 387, 400, 414`):
-   *
-   *   - upstream `y` is the libGDX-Y-UP scroll position of the timeline.
-   *   - `hl` is the lane's authored Y-UP bottom (= judge-line position).
-   *   - the offset added to the line's authored Y-UP position is `y - hl`.
-   *   - so the rendered line Y-UP bottom = `authored_line_y + (y - hl)`.
-   *
-   * Re-derived in Pixi: `rendered_pixi_bottom = scroll_pixi + (M_authored - L_authored)`,
-   * where `M_authored` / `L_authored` are the Pixi-Y bottoms of the marker / lane in their
-   * authored positions. This `bottomOffsetFromLaneBottomPixi` field stores
-   * `M_authored - L_authored` so the per-frame update can add it to `y` directly.
-   *
-   * For ModernChic the barline is authored at `y = NOTES_JUDGE_Y, h = 3` while the lane is
-   * authored at `y = NOTES_JUDGE_Y - 12, h = LANE_LENGTH - 12`. After Y-flip the offset
-   * resolves to `-12` (the barline sits 12 px above the lane bottom in Pixi). Without
-   * honoring this, every barline painted at the lane's bottom edge instead of crossing
-   * through the note head's middle, which is exactly the user-reported symptom of section
-   * lines visually misaligning with note heads.
-   */
-  bottomOffsetFromLaneBottomPixi: number;
+/** A marker the skin authored: its destination and the image it draws. */
+interface MarkerPrototype {
+  readonly group: BeatorajaDestinationGroup;
+  readonly image: BeatorajaImageElement;
+  readonly baseTexture: Texture;
+}
+
+/** How a marker draws this frame, before it moves to a beat. */
+interface MarkerPose {
+  readonly props: BeatorajaSpriteProps;
+  readonly texture: Texture;
+  readonly rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 }
 
 export interface BeatorajaMarkerLayerOptions {
@@ -71,25 +66,10 @@ export interface BeatorajaMarkerLayerOptions {
   images: ReadonlyMap<BeatorajaImageId, BeatorajaImageElement>;
   textures: BeatorajaTextureCache;
   /**
-   * Skin canvas height in skin-pixel units. Used to flip the prototype rect's Y from libGDX
+   * Skin canvas height in skin-pixel units. Used to flip the marker rect's Y from libGDX
    * Y-UP into Pixi Y-DOWN, matching the note layer's lane rects and the play view's chrome.
    */
   canvasHeight: number;
-  /**
-   * Authored Pixi-Y of the lane's bottom edge (= upstream's `hl` after Y-flip into Pixi).
-   * Computed once from `noteSection.dst[0]`'s flipped lane rects: `max(rect.y + rect.h)`.
-   *
-   * Used to compute each marker's bottom-offset-from-lane-bottom in Pixi space. Mirrors
-   * upstream's barline draw pattern (`line.draw(sprite, ..., 0, y - hl)` in
-   * `LaneRenderer.java:373`) where the line is offset relative to the lane bottom — markers
-   * whose authored Y differs from the lane's bottom paint with that constant pixel gap so
-   * they cross the lane at the authored offset (e.g., ModernChic's barlines cross through
-   * the note head's MIDDLE rather than the note's bottom edge).
-   *
-   * `undefined` falls back to "treat marker bottom = scroll position", which is the previous
-   * behaviour that misaligned ModernChic barlines by 12 px.
-   */
-  laneAuthoredBottomY?: number;
 }
 
 // `BEATORAJA_MARKER_PIXELS_PER_BEAT` (a fixed 72) used to live here for parity with the
@@ -101,24 +81,21 @@ export interface BeatorajaMarkerLayerOptions {
 
 export class BeatorajaMarkerLayer {
   readonly container: Container = new Container();
-  /** Resolved per-kind prototype data. `[]` means the skin didn't author markers of that kind. */
-  private readonly kindData: {
-    group: MarkerKindData[];
-    bpm: MarkerKindData[];
-    stop: MarkerKindData[];
-    time: MarkerKindData[];
-  };
+  /** The markers of each kind. `[]` means the skin didn't author markers of that kind, or their images are missing. */
+  private readonly prototypes: Readonly<Record<'group' | 'bpm' | 'stop' | 'time', readonly MarkerPrototype[]>>;
+  private readonly canvasHeight: number;
   /** Sprite pool — one entry per visible marker, reused across frames. */
   private readonly spritePool: Sprite[] = [];
   private firstFrameLogged = false;
 
   constructor(options: BeatorajaMarkerLayerOptions) {
-    const laneBottom = options.laneAuthoredBottomY;
-    this.kindData = {
-      group: this.resolveKind(options.group, options.images, options.textures, options.canvasHeight, laneBottom),
-      bpm: this.resolveKind(options.bpm, options.images, options.textures, options.canvasHeight, laneBottom),
-      stop: this.resolveKind(options.stop, options.images, options.textures, options.canvasHeight, laneBottom),
-      time: this.resolveKind(options.time, options.images, options.textures, options.canvasHeight, laneBottom),
+    this.canvasHeight = options.canvasHeight;
+    const { images, textures } = options;
+    this.prototypes = {
+      group: resolvePrototypes(options.group, images, textures),
+      bpm: resolvePrototypes(options.bpm, images, textures),
+      stop: resolvePrototypes(options.stop, images, textures),
+      time: resolvePrototypes(options.time, images, textures),
     };
   }
 
@@ -128,7 +105,10 @@ export class BeatorajaMarkerLayer {
    * the host tweaks judgement line or hispeed mid-play).
    */
   update(args: {
+    /** What the skin's elements draw with this frame, its Lua included. */
+    context: BeatorajaRenderContext;
     currentBeat: number;
+    /** The lanes' bottom as they stand, lifted by LIFT: where a marker of the current beat is at its authored place. */
     judgementY: number;
     laneTopY: number;
     pixelsPerBeat: number;
@@ -166,19 +146,19 @@ export class BeatorajaMarkerLayer {
     // Past an LR2 negative-BPM reversal one the playhead passed before it stays gone as the scroll runs back.
     const passedBeat = (window?.reachedBeat ?? args.currentBeat) - 1 / Math.max(1, args.pixelsPerBeat);
     let used = 0;
-    const ranges: ReadonlyArray<{ kind: MarkerKindData[]; beats: ReadonlyArray<number>; timed?: boolean }> = [
-      { kind: this.kindData.group, beats: args.markers.group },
+    const ranges: ReadonlyArray<{ kind: readonly MarkerPrototype[]; beats: ReadonlyArray<number>; timed?: boolean }> = [
+      { kind: this.prototypes.group, beats: args.markers.group },
       {
-        kind: this.kindData.bpm,
+        kind: this.prototypes.bpm,
         beats: args.bpmGuide && args.bpmGuideKinds?.bpm !== false ? args.markers.bpm : [],
         timed: true,
       },
       {
-        kind: this.kindData.stop,
+        kind: this.prototypes.stop,
         beats: args.bpmGuide && args.bpmGuideKinds?.stop !== false ? args.markers.stop : [],
         timed: true,
       },
-      { kind: this.kindData.time, beats: args.markers.time },
+      { kind: this.prototypes.time, beats: args.markers.time },
     ];
     for (const { kind, beats, timed } of ranges) {
       if (kind.length === 0 || beats.length === 0) continue;
@@ -195,8 +175,13 @@ export class BeatorajaMarkerLayer {
       const lr2 = window !== undefined && window.rules !== 'beatoraja';
       const firstIndex = lr2 ? findFirstIndexNumberAtOrAfter(beats, passedBeat) : 0;
       const stopsAtTop = lr2 && args.pixelsPerBeat > 0;
-      for (const proto of kind) {
-        if (proto.texture === undefined) continue;
+      for (const prototype of kind) {
+        const pose = this.poseAt(prototype, args.context);
+        if (pose === undefined) continue;
+        // beatoraja moves the marker by how far the beat is from the lanes' bottom (`line.draw(sprite, time, main, 0,
+        // (int) (y - hl))`, `LaneRenderer.java`), so one authored above it (ModernChic's bar lines, 12 px up, cross the
+        // note heads through their middle) stays above it. LIFT moves the marker only by an `offset` of its own.
+        const authoredBottom = pose.rect.y + pose.rect.height;
         for (let beatIndex = firstIndex; beatIndex < beats.length; beatIndex += 1) {
           const beat = beats[beatIndex]!;
           if (timed && window && secondsAt && secondsAt(beat) < window.nowSeconds) continue;
@@ -209,12 +194,7 @@ export class BeatorajaMarkerLayer {
           const scrollY = window
             ? resolveDrawY(window, args.judgementY - distance(beat) * args.pixelsPerBeat, args.judgementY)
             : args.judgementY - distance(beat) * args.pixelsPerBeat;
-          // Apply the authored bottom offset relative to the lane's authored bottom — mirrors
-          // upstream's `line.draw(..., 0, y - hl)` (`LaneRenderer.java:373`). Without this the
-          // barline lands at the lane's BOTTOM EDGE instead of the authored bar position
-          // (which for ModernChic is 12 px above the lane bottom, crossing through the note
-          // head's middle).
-          const y = scrollY + proto.bottomOffsetFromLaneBottomPixi;
+          const y = authoredBottom + scrollY - args.judgementY;
           if (stopsAtTop && y < args.laneTopY - 24) break;
           // Cull markers outside the lane area. Test against the OFFSET y so a marker that sits
           // well above the lane bottom (e.g., a hypothetical "ceiling marker") doesn't get
@@ -224,18 +204,11 @@ export class BeatorajaMarkerLayer {
           const alpha = args.alphaAt && secondsAt ? args.alphaAt(secondsAt(beat)) : 1;
           if (alpha <= 0) continue;
           const sprite = this.acquireSprite(used);
-          sprite.texture = proto.texture;
-          // Anchor at the rect's BOTTOM-LEFT so the marker's bottom edge sits exactly on `y`.
-          // Combined with the offset above, this puts the marker bottom at `scrollY + offset`
-          // — i.e., the offset relative to where the timeline's scroll position is at this
-          // beat, exactly mirroring upstream's `authored_marker_y + (scroll_y - lane_bottom_y)`.
-          sprite.anchor.set(0, 1);
-          sprite.x = proto.rect.x;
-          sprite.y = y;
-          sprite.width = proto.rect.w;
-          sprite.height = Math.max(1, proto.rect.h);
-          sprite.tint = proto.tint;
-          sprite.alpha = proto.alpha * alpha;
+          sprite.texture = pose.texture;
+          const height = Math.max(1, pose.rect.height);
+          const rect = { x: pose.rect.x, y: y - height, width: pose.rect.width, height };
+          placeBeatorajaSprite(sprite, rect, prototype.group.center, pose.props);
+          sprite.alpha = pose.props.alpha * alpha;
           used += 1;
         }
       }
@@ -264,50 +237,16 @@ export class BeatorajaMarkerLayer {
 
   // ─── Internals ────────────────────────────────────────────────────────────────────────────────
 
-  /**
-   * Resolve a marker-kind's authored destinations to a paintable prototype list. Each input
-   * record is normalized through the standard destination pipeline (so `if[]` / `op[]` gates,
-   * dst keyframes, etc. flow through), but only `dst[0]` is consumed — the marker's authored
-   * appearance is the static rect; the renderer overrides Y per-beat anyway.
-   */
-  private resolveKind(
-    inputs: ReadonlyArray<Readonly<Record<string, unknown>>>,
-    images: ReadonlyMap<BeatorajaImageId, BeatorajaImageElement>,
-    textures: BeatorajaTextureCache,
-    canvasHeight: number,
-    laneAuthoredBottomY: number | undefined,
-  ): MarkerKindData[] {
-    if (inputs.length === 0) return [];
-    const groups = normalizeBeatorajaDestinations(inputs);
-    const out: MarkerKindData[] = [];
-    for (const group of groups) {
-      const image = images.get(group.id);
-      const baseTexture = image !== undefined ? textures.get(image.src) : undefined;
-      const texture =
-        image !== undefined && baseTexture !== undefined
-          ? createCroppedBeatorajaTexture(baseTexture, { x: image.x, y: image.y, w: image.w, h: image.h })
-          : undefined;
-      const dst0 = group.dst[0];
-      // beatoraja's `dst[]` is libGDX Y-UP; flip into Pixi Y-DOWN to match the rest of the
-      // pipeline. The flipped rect's `y + h` is the marker's authored Pixi BOTTOM, which we
-      // diff against the lane's authored Pixi bottom to mirror upstream's `(y - hl)` offset
-      // (`LaneRenderer.java:373`).
-      const rect =
-        dst0 !== undefined
-          ? flipRectToPixi({ x: dst0.x, y: dst0.y, w: dst0.w, h: dst0.h }, canvasHeight)
-          : { x: 0, y: 0, w: 0, h: 0 };
-      const tint = dst0 !== undefined ? ((dst0.r & 0xff) << 16) | ((dst0.g & 0xff) << 8) | (dst0.b & 0xff) : 0xffffff;
-      const alpha = dst0 !== undefined ? Math.max(0, Math.min(1, dst0.a / 255)) : 1;
-      // Compute the constant Pixi-Y delta between the marker's authored bottom and the lane's
-      // authored bottom. Falls back to 0 when the caller didn't supply a lane bottom — that
-      // preserves the previous "marker bottom = scroll position" behaviour for tests / hosts
-      // that haven't wired the new arg yet.
-      const markerAuthoredBottomPixi = rect.y + rect.h;
-      const bottomOffsetFromLaneBottomPixi =
-        laneAuthoredBottomY !== undefined ? markerAuthoredBottomPixi - laneAuthoredBottomY : 0;
-      out.push({ image, texture, rect, tint, alpha, bottomOffsetFromLaneBottomPixi });
-    }
-    return out;
+  /** How `prototype` draws this frame, or `undefined` while its destination hides it. */
+  private poseAt(prototype: MarkerPrototype, context: BeatorajaRenderContext): MarkerPose | undefined {
+    const { group, image, baseTexture } = prototype;
+    const props = destinationToSpriteProps(group, context, this.canvasHeight);
+    if (!props.visible) return undefined;
+    const cell = imageFrameRect(image, imageFrameAt(image, sourceAnimationElapsed(image, context)));
+    const { x, y, width, height } = props;
+    const { rect, source } = resolveBeatorajaStretch({ x, y, width, height }, cell, group.stretch);
+    const texture = createCroppedBeatorajaTexture(baseTexture, source);
+    return texture === undefined ? undefined : { props, texture, rect };
   }
 
   private acquireSprite(index: number): Sprite {
@@ -327,4 +266,20 @@ export class BeatorajaMarkerLayer {
       this.spritePool[i]!.visible = false;
     }
   }
+}
+
+/** The markers of a kind whose image the skin has. */
+function resolvePrototypes(
+  inputs: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  images: ReadonlyMap<BeatorajaImageId, BeatorajaImageElement>,
+  textures: BeatorajaTextureCache,
+): MarkerPrototype[] {
+  if (inputs.length === 0) return [];
+  return normalizeBeatorajaDestinations(inputs).flatMap((group) => {
+    const image = images.get(group.id);
+    const baseTexture = image !== undefined ? textures.get(image.src) : undefined;
+    if (image === undefined || baseTexture === undefined || baseTexture === Texture.EMPTY) return [];
+    applyTextureFilterMode(baseTexture, group.filter);
+    return [{ group, image: withNaturalSourceSize(image, baseTexture), baseTexture }];
+  });
 }
