@@ -916,14 +916,21 @@ describe('BeatorajaPlayBridge — judgments', () => {
         },
       });
       const seen: string[] = [];
+      const timings: string[] = [];
       for (let ms = 0; ms < 4000; ms += 10) {
         await vi.advanceTimersByTimeAsync(10);
         drain();
         const values = `${harness.bridge.resolveRefValue(501)} ${harness.bridge.resolveRefValue(502)}`;
         if (values !== seen.at(-1)) seen.push(values);
+        const { activeOps } = harness.update();
+        const timing = activeOps.has(1242) ? 'FAST' : activeOps.has(1243) ? 'SLOW' : '-';
+        const shown = `${timing} ${harness.bridge.resolveNumberValue(525)}`;
+        if (shown !== timings.at(-1)) timings.push(shown);
       }
       // Key 1: 400 ms early, on time, 130 ms late, near nothing. Key 2: held, then its tail.
       expect(seen).toEqual(['0 0', '10 0', '1 0', '11 0', '0 0', '0 8', '0 1']);
+      // The plate keeps the last judgment's timing through the press near nothing, until the LN's.
+      expect(timings).toEqual(['- 0', 'FAST 400', '- 0', 'SLOW -130', '- 0']);
       await vi.advanceTimersByTimeAsync(10_000);
       await run;
     } finally {
@@ -1130,6 +1137,50 @@ describe('BeatorajaPlayBridge — FAST / SLOW gate ops (1242 / 1243)', () => {
     expect(harness.update().activeOps.has(1242)).toBe(true);
     harness.judge({ judge: 'BAD', combo: 0, channel: '11' });
     expect(harness.update().activeOps.has(1242)).toBe(true);
+  });
+
+  /** The FAST and SLOW ops lit and the timing number, of the 1P plate or the 2P one. */
+  function timingOf(harness: ReturnType<typeof createHarness>, plate: 1 | 2 = 1): [boolean, boolean, number] {
+    const [early, late, number] = plate === 1 ? [1242, 1243, 525] : [1262, 1263, 526];
+    return [harness.bridge.hasOp(early), harness.bridge.hasOp(late), harness.bridge.resolveNumberValue(number) ?? NaN];
+  }
+
+  it('follows the press of an empty POOR, early or late, in place of the judgment before it', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+    expect(timingOf(harness)).toEqual([false, true, -22]);
+    harness.judge({ judge: 'POOR', combo: 1, channel: '11', emptyPoor: true, emptyPoorDeltaMs: -300.5 });
+    expect(timingOf(harness)).toEqual([true, false, 300]);
+    harness.judge({ judge: 'POOR', combo: 1, channel: '11', emptyPoor: true, emptyPoorDeltaMs: 140 });
+    expect(timingOf(harness)).toEqual([false, true, -140]);
+  });
+
+  it('shows a missed POOR as late', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: -22 });
+    harness.judge({ judge: 'POOR', combo: 0, channel: '11', deltaMs: 281 });
+    expect(timingOf(harness)).toEqual([false, true, -281]);
+  });
+
+  it('counts an empty POOR as neither FAST nor SLOW and leaves the timing graphs alone', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+    const { earlyLate, judgeTimings } = harness.state();
+    harness.judge({ judge: 'POOR', combo: 1, channel: '11', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    expect(harness.state().earlyLate).toEqual(earlyLate);
+    expect(harness.state().judgeTimings).toEqual(judgeTimings);
+    expect(harness.bridge.resolveTimingSamples()).toEqual([{ deltaMs: 22, kind: 'GREAT' }]);
+  });
+
+  it('keeps the timing of each plate, and drops them on a seek', () => {
+    const harness = createHarness({ chartPlayVariant: '14' });
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+    harness.judge({ judge: 'POOR', combo: 1, channel: '21', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    expect(timingOf(harness)).toEqual([false, true, -22]);
+    expect(timingOf(harness, 2)).toEqual([true, false, 300]);
+    harness.update([{ kind: 'seek', seconds: 2, gauge: 50, judgments: [], atMs: 200 }]);
+    expect(timingOf(harness)).toEqual([false, false, 0]);
+    expect(timingOf(harness, 2)).toEqual([false, false, 0]);
   });
 });
 

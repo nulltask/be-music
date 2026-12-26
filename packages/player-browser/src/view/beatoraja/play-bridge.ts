@@ -213,8 +213,9 @@ interface PlateOps {
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** The play the resolvers read, kept in one object the bridge updates in place. */
-type PlayInput = Mutable<Omit<BeatorajaPlayNumberInput & BeatorajaPlayOffsetInput, 'plateCombos'>> & {
+type PlayInput = Mutable<Omit<BeatorajaPlayNumberInput & BeatorajaPlayOffsetInput, 'plateCombos' | 'plateDeltasMs'>> & {
   plateCombos: [number, number, number];
+  plateDeltasMs: [number, number, number];
 };
 
 /** A lane's flash or long-note tail bomb that ends at `atMs`. */
@@ -429,6 +430,7 @@ export class BeatorajaPlayBridge {
       cover: NO_COVER,
       chart: this.initJudgeState(),
       plateCombos: [0, 0, 0],
+      plateDeltasMs: [0, 0, 0],
       laneHeight,
       comboDigits: {
         1: resolveJudgeComboMetric(options.judgeComboMetrics?.[1]),
@@ -657,7 +659,7 @@ export class BeatorajaPlayBridge {
 
   /**
    * The play sought: every timer but the scene's stops and the once-per-play ones may start again
-   * ({@link resolveBeatorajaSeekTimers}); the plates' judgment and FAST / SLOW ops, the lanes' judgment values, the held
+   * ({@link resolveBeatorajaSeekTimers}); the plates' judgment ops and timings, the lanes' judgment values, the held
    * long notes, the flashes still to end and the miss window go; and the judge-state graph is rebuilt from the
    * judgments before the second sought. The long notes held across it come next, as their own events.
    */
@@ -678,6 +680,7 @@ export class BeatorajaPlayBridge {
       if (ops.lastFastSlowOp !== undefined) this.activeOps.delete(ops.lastFastSlowOp);
       ops.lastJudgeOp = undefined;
       ops.lastFastSlowOp = undefined;
+      this.play.plateDeltasMs[plate - 1] = 0;
       this.laneJudgeValues[plate] = this.initialLaneJudgeValues(plate);
     }
     this.openLongNotes.clear();
@@ -764,7 +767,7 @@ export class BeatorajaPlayBridge {
   }
 
   /**
-   * The play state: the combo and max combo, the early / late counts and the latest timing, the 1P covers and the
+   * The play state: the combo and max combo, the early / late counts, the 1P covers and the
    * hi-speed the notes scroll at. A cover the player moved lights `LANECOVER1_CHANGING` for a moment.
    */
   public applyState(state: PlayState): void {
@@ -772,8 +775,6 @@ export class BeatorajaPlayBridge {
     const play = this.play;
     play.combo = state.combo;
     play.maxCombo = state.maxCombo;
-    if (state.lastJudgeDeltaMs !== undefined) play.lastJudgeDeltaMs = state.lastJudgeDeltaMs;
-    else delete play.lastJudgeDeltaMs;
     if (this.earlyLate?.source !== state.earlyLate) {
       this.earlyLate = { source: state.earlyLate, counts: { ...state.earlyLate, MISS: NO_MISS_COUNT } };
     }
@@ -879,8 +880,8 @@ export class BeatorajaPlayBridge {
   }
 
   /**
-   * A judgment: the plate's judgment and FAST / SLOW ops, the timers it starts ({@link resolveBeatorajaJudgeEffect}),
-   * the plate's combo, the lane's judgment value, a long note's tail bomb and the judge-state graph.
+   * A judgment: the plate's judgment op and timing, the timers it starts ({@link resolveBeatorajaJudgeEffect}), the
+   * plate's combo, the lane's judgment value, a long note's tail bomb and the judge-state graph.
    */
   private applyJudge(event: Extract<PlayViewEvent, { kind: 'judge' }>): void {
     this.hasJudgment = true;
@@ -918,6 +919,7 @@ export class BeatorajaPlayBridge {
       }
       if (fastSlowOp !== undefined) this.activeOps.add(fastSlowOp);
       plateOps.lastFastSlowOp = fastSlowOp;
+      this.play.plateDeltasMs[plate - 1] = effect.timing.deltaMs;
     }
     this.applyTimers(effect.timers);
     if (event.emptyPoor !== true && channel !== undefined && this.lnTailVerdictLatch.has(channel)) {

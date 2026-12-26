@@ -57,8 +57,11 @@ export interface BeatorajaPlayNumberInput extends BeatorajaScoreNumberInput {
   readonly chart: BeatorajaPlayChartFacts;
   /** Absent before the engine's first frame. */
   readonly clock?: BeatorajaPlayClock;
-  /** The signed offset (ms, > 0 late) of the latest timed judgment. */
-  readonly lastJudgeDeltaMs?: number;
+  /**
+   * The signed offset (ms, > 0 late) of each judge plate's latest timed judgment, an empty POOR's press included: 1P, 2P
+   * and POPN 9 KEY's third plate. 0 before a plate has one.
+   */
+  readonly plateDeltasMs?: readonly [number, number, number];
   /** The combo each judge plate showed at its latest judgment: 1P, 2P and POPN 9 KEY's third plate. */
   readonly plateCombos?: readonly [number, number, number];
   /** The target the play paces against (a replay ghost): its EX score over the whole chart, numbers 121-123. */
@@ -121,6 +124,14 @@ export function beatorajaBPMAt(segments: readonly BeatorajaBPMSegment[], timeMs:
   }
   const lastPositive = low === 0 ? Number.NaN : lookup[low - 1]!;
   return Number.isNaN(lastPositive) ? initial : lastPositive;
+}
+
+/**
+ * A plate's timing number, in whole ms: beatoraja's `getRecentJudgeTiming` is the note's time minus the press's
+ * (`JudgeManager` L690), positive when early, the opposite sign of the offset kept here.
+ */
+function plateTiming(deltaMs = 0): number {
+  return Math.trunc(-deltaMs) || 0;
 }
 
 /** The chart time the lane is drawn at, in ms: the clock (0 before the first frame) moved by the judge timing. */
@@ -374,9 +385,11 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case SYNTHETIC_NUM_JUDGE_COMBO_3P:
       return input.plateCombos?.[2] ?? 0;
     case BEATORAJA_NUM.JUDGE_1P_OFFSET_MS:
-      // beatoraja's `getRecentJudgeTiming` is the note's time minus the press's (`JudgeManager` L690), positive when
-      // early: the opposite sign of the offset kept here.
-      return input.lastJudgeDeltaMs !== undefined ? Math.trunc(-input.lastJudgeDeltaMs) || 0 : 0;
+      return plateTiming(input.plateDeltasMs?.[0]);
+    case BEATORAJA_NUM.JUDGE_2P_OFFSET_MS:
+      return plateTiming(input.plateDeltasMs?.[1]);
+    case BEATORAJA_NUM.JUDGE_3P_OFFSET_MS:
+      return plateTiming(input.plateDeltasMs?.[2]);
 
     // Past an LR2 negative-BPM reversal the readout holds the value at the reversal: LR2's event pump is frozen there
     // and never applies a later BPM event (the reverse scroll itself keeps following the tempo map).

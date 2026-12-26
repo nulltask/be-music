@@ -243,6 +243,27 @@ beatoraja と違うのは次の点です。
 - `imageset[]` で画像が見つからない枠には、読み込めた最初の画像を表示します。beatoraja は何も表示しません。
 - `image[]` は `len` がなくても `ref` に従い、値でセルを 1 つ選びます。beatoraja では `len` が 2 以上のときだけ `ref` に従い、セルが `len` より多ければ、選んだ組のセルをアニメーションさせます。
 
+### 判定プレートのタイミング表示
+
+判定プレートは、そのプレートの最新の判定がどれだけ早かったか、遅かったかを 2 つの方法で表示します [V]。1 つは FAST / SLOW の op で、1P が 1242 / 1243、2P が 1262 / 1263、POPN 9 KEY の 3 枚目のプレートが 1362 / 1363 です。もう 1 つはタイミングの number（525、526、527）で、ミリ秒単位の整数です。早いと正になります。beatoraja は POOR も含めて判定のたびにずれを記録し（[`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L688-L691)）、op（[`BooleanPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/property/BooleanPropertyFactory.java#L234-L248)）と number（[`IntegerPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/property/IntegerPropertyFactory.java#L909-L917)）の両方がそのずれを読みます。
+
+| 最新の判定                     | op               | number                             |
+| ------------------------------ | ---------------- | ---------------------------------- |
+| GREAT、GOOD、BAD               | FAST か SLOW     | ノートに対する押下のずれ           |
+| 見逃し POOR                    | SLOW             | ノートが過ぎてからの時間（負の値） |
+| 空POOR                         | FAST か SLOW     | 最も近いノートに対する押下のずれ   |
+| 上のどれかで、ずれが 1 ms 未満 | どちらも点かない | 0                                  |
+
+- 空POOR のずれを使うのは、この表示と[レーンの判定値](#レーンの判定値)だけです。Be-Music は空POOR を FAST にも SLOW にも数えず、タイミングのグラフと判定タイミングの自動調整にも使いません。
+- `resolveBeatorajaJudgeEffect` が判定の `timing` を返し、bridge がプレートごとに保持します。
+
+beatoraja と違うのは次の点です。
+
+- PERFECT では、beatoraja はどちらの op も点けませんが、Be-Music は押下のずれに応じて点けます。number は同じです。
+- タイミングのない判定（AUTO PLAY）では、プレートのタイミング表示は前のまま変わりません。beatoraja の AUTO PLAY は 0 にします。
+- beatoraja にはシークがありません。シークの後は op が消え、number は 0 になります。
+- LR2 の判定で、ロングノートを押さえている間に空POOR になった押下は、[レーンの判定値](#レーンの判定値)と同じく、ロングノートの始点とのずれを表示します。
+
 ### 振る舞いの注記
 
 - op 230-240 は 1P gauge の 10 % 刻みの範囲（240 は満タン）で、1240 は gauge がクリアできる間（0 より大きく border 以上）点きます。beatoraja の `GaugeDrawCondition` / `Gauge.isQualified` と LR2 の読み方です（#430）。
