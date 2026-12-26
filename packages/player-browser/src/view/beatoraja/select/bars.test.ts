@@ -145,6 +145,16 @@ describe('BeatorajaSongListBars', () => {
     ]);
   });
 
+  it('cuts a bar on its way, and one that rests between pixels, to whole pixels from the bottom left', () => {
+    const gliding = setup([chart('a'), folder('b')]);
+    gliding.draw(1, 0.33);
+    // The first bar at 786.6 from the left and 373.2 from the bottom.
+    expect(gliding.shown(gliding.barLayer)[0]!.rect).toEqual([786, HEIGHT - 373 - 36, 500, 36]);
+    const resting = setup([chart('a')], { listoff: [0, 1, 2].map(() => at('bar', 800.7, 400.6, 500, 36)) });
+    resting.draw();
+    expect(resting.shown(resting.barLayer)[0]!.rect).toEqual([800, HEIGHT - 400 - 36, 500, 36]);
+  });
+
   it('shows the first image for a value past the last, and the rest of a bar whose own image is missing', () => {
     const songlist = { lamp: [at('noplay', 0, 2, 15, 34)], liston: [at('bar', 0, 0, 500, 36)], center: 0 };
     const columns = (images: readonly string[]) => {
