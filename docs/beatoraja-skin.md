@@ -263,6 +263,19 @@ Every image list goes by one rule, whatever its ref, as beatoraja's
 does [V] (`imageListIndex`): a value past the end shows image 0, and a negative value hides the element. The default key beam `{ keybeam-w, keybeam-w-pg }` therefore lights on
 PERFECT alone, and an empty POOR leaves it unlit.
 
+An `image[]` with a `len` above 1 is such a list too, as in beatoraja's
+[`JsonSkinObjectLoader`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/json/JsonSkinObjectLoader.java#L49-L66)
+[V] (`imageRefFrame`):
+
+- Its `divx` × `divy` cells are split, in order, into `len` groups of the same size. `ref` picks the group, and `timer`
+  and `cycle` animate the cells inside it: a clear lamp of 3 × 11 cells with a `len` of 11 flashes through the three
+  cells of the lamp's row.
+- Cells left over by the division never show. With a `len` above the number of cells the groups are empty, and the image
+  is not drawn ([`SkinSourceImage`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinSourceImage.java#L44-L47)).
+- With a `len` of 1 or less, or none, `ref` does nothing and every cell animates.
+- An image inside an `imageset[]` animates every cell as well: only the imageset's own `ref` or `value` is read
+  ([L74-L91](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/json/JsonSkinObjectLoader.java#L74-L91)).
+
 Be-Music differs from beatoraja in these points:
 
 - When a press that judges a note and a second press that judges nothing fall in one drawn frame, the lane keeps the
@@ -274,8 +287,6 @@ Be-Music differs from beatoraja in these points:
   layout.
 - The refs of the lanes from 10 up on 24 KEYS (1510-1699) are not wired and read 0.
 - An `imageset[]` slot whose image is missing shows the first image that loaded; beatoraja hides it.
-- An `image[]` follows its `ref` without a `len` too, and its value picks one cell; beatoraja needs a `len` above 1, and
-  animates the cells of each entry when there are more cells than entries.
 
 ### Judgment timing on the judge plate
 

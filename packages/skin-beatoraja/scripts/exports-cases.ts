@@ -149,6 +149,7 @@ interface RootFixtures {
   defaultFiles: Record<string, string>;
   activeOps: Set<number>;
   image: skinAPI.BeatorajaImageElement;
+  groupedImage: skinAPI.BeatorajaImageElement;
   values: skinAPI.BeatorajaValueElement[];
   value: skinAPI.BeatorajaValueElement;
   floatValue: skinAPI.BeatorajaFloatValueElement;
@@ -241,6 +242,13 @@ function createRootFixtures(): RootFixtures {
     image: pick(
       images.find((image) => image.divx * image.divy > 1 && image.cycle > 0),
       'an animated image',
+    ),
+    // A clear lamp whose 11 rows are a flash of three cells each.
+    groupedImage: pick(
+      skinAPI.normalizeBeatorajaImages([
+        { id: 'lamp', src: 0, x: 0, y: 0, w: 702, h: 473, divx: 3, divy: 11, len: 11, ref: 370, cycle: 192 },
+      ])[0],
+      'a grouped image',
     ),
     values,
     // The combo digits beside the PERFECT judge: two frames cycling every 100 ms.
@@ -470,7 +478,7 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   });
   define('skin-beatoraja.imageRefFrame', {
     run: () => {
-      skinAPI.imageRefFrame(fixtures().image, 4);
+      skinAPI.imageRefFrame(fixtures().groupedImage, 4, 64_537);
     },
   });
   define('skin-beatoraja.normalizeBeatorajaValues', {

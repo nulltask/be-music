@@ -260,9 +260,12 @@ describe('BeatorajaPlaySkinView', () => {
   });
 
   describe('an image list with a `ref`', () => {
-    const FRAME = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
-    /** Which image of the list shows, by its x on the source, for each value of the ref; `undefined` when none does. */
-    const shownFor = (skin: BeatorajaSkin, values: readonly number[]): (number | undefined)[] => {
+    /** Which image shows, by its x on the source, at each value of the ref and time; `undefined` when none does. */
+    const shownAt = (
+      skin: BeatorajaSkin,
+      frames: readonly (readonly [value: number, nowMs: number])[],
+      timers: Readonly<Record<number, number>> = {},
+    ): (number | undefined)[] => {
       let value = 0;
       const source = new TextureSource({ resource: new Uint8Array(4), width: 400, height: 400 });
       const texture = new Texture({ source });
@@ -271,15 +274,20 @@ describe('BeatorajaPlaySkinView', () => {
         textures: { get: () => texture, values: () => [texture].values(), pathOf: () => undefined },
         resolveRefValue: (ref) => (ref === 501 ? value : 0),
       });
-      const shown = values.map((next) => {
+      const shown = frames.map(([next, nowMs]) => {
         value = next;
-        view.update(FRAME);
+        view.update({ activeOps: new Set(), getTimerStart: (id) => (id === 0 ? 0 : timers[id]), nowMs });
         const sprite = view.renderableChildren[0] as unknown as { visible: boolean; texture: Texture };
         return sprite.visible ? sprite.texture.frame.x : undefined;
       });
       view.dispose();
       return shown;
     };
+    const shownFor = (skin: BeatorajaSkin, values: readonly number[]) =>
+      shownAt(
+        skin,
+        values.map((value) => [value, 0] as const),
+      );
     const dst = [{ time: 0, x: 0, y: 0, w: 10, h: 10 }];
     const cell = (id: string, x: number) => ({ id, src: 0, x, y: 0, w: 10, h: 10 });
 
@@ -311,6 +319,58 @@ describe('BeatorajaPlaySkinView', () => {
         destination: [{ id: 'lamp', timer: 0, dst }],
       });
       expect(shownFor(skin, [0, 2, 3, -1, 1])).toEqual([0, 20, 0, undefined, 10]);
+    });
+
+    it('animates the cells of the group the value picks, on the timer of the image', () => {
+      const skin = makeSkin({
+        image: [{ id: 'lamp', src: 0, x: 0, y: 0, w: 60, h: 10, divx: 6, len: 2, ref: 501, timer: 40, cycle: 300 }],
+        destination: [{ id: 'lamp', timer: 0, dst }],
+      });
+      const frames = [
+        [0, 1000],
+        [0, 1100],
+        [1, 1100],
+        [1, 1200],
+        [1, 1300],
+        [2, 1200],
+      ] as const;
+      expect(shownAt(skin, frames, { 40: 1000 })).toEqual([0, 10, 40, 50, 30, 20]);
+      // The timer is off: the first cell of the group.
+      expect(shownAt(skin, frames)).toEqual([0, 0, 30, 30, 30, 0]);
+    });
+
+    it('animates every cell and ignores the ref without a len', () => {
+      const skin = makeSkin({
+        image: [{ id: 'lamp', src: 0, x: 0, y: 0, w: 30, h: 10, divx: 3, ref: 501, cycle: 300 }],
+        destination: [{ id: 'lamp', timer: 0, dst }],
+      });
+      expect(
+        shownAt(skin, [
+          [2, 0],
+          [2, 100],
+          [-1, 200],
+        ]),
+      ).toEqual([0, 10, 20]);
+    });
+
+    it('animates every cell of an image inside an imageset, whatever its own len and ref', () => {
+      const skin = makeSkin({
+        image: [
+          cell('off', 200),
+          { id: 'on', src: 0, x: 0, y: 0, w: 40, h: 10, divx: 4, len: 2, ref: 501, cycle: 400 },
+        ],
+        imageset: [{ id: 'keybeam', ref: 501, images: ['off', 'on'] }],
+        destination: [{ id: 'keybeam', timer: 0, dst }],
+      });
+      expect(
+        shownAt(skin, [
+          [1, 0],
+          [1, 100],
+          [1, 200],
+          [1, 300],
+          [0, 300],
+        ]),
+      ).toEqual([0, 10, 20, 30, 200]);
     });
   });
 

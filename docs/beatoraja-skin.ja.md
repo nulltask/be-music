@@ -233,6 +233,13 @@ sequenceDiagram
 
 画像のリストは、どの ref でも beatoraja の [`SkinImage`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinImage.java#L127-L136) と同じ規則で選びます [V]（`imageListIndex`）。リストの長さ以上の値では画像 0 を表示し、負の値では要素を表示しません。そのため、デフォルトのキービーム `{ keybeam-w, keybeam-w-pg }` は PERFECT でだけ光り、空POOR では光りません。
 
+`len` が 2 以上の `image[]` も画像のリストです。beatoraja の [`JsonSkinObjectLoader`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/json/JsonSkinObjectLoader.java#L49-L66) と同じように扱います [V]（`imageRefFrame`）。
+
+- `divx` × `divy` のセルを、先頭から順に、同じ数ずつ `len` 個のグループに分けます。`ref` でグループを選び、そのグループのセルを `timer` と `cycle` でアニメーションさせます。たとえば 3 × 11 セルで `len` が 11 のクリアランプは、ランプに対応する行の 3 セルを順に表示します。
+- 割り切れずに余ったセルは表示しません。`len` がセルの数より大きいとグループが空になるので、画像を描画しません（[`SkinSourceImage`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/SkinSourceImage.java#L44-L47)）。
+- `len` が 1 以下か、指定がなければ、`ref` は使わず、全部のセルをアニメーションさせます。
+- `imageset[]` の中の画像も、全部のセルをアニメーションさせます。読むのは `imageset[]` 側の `ref` か `value` だけです（[L74-L91](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/json/JsonSkinObjectLoader.java#L74-L91)）。
+
 beatoraja と違うのは次の点です。
 
 - ノートを判定した押下と、続けて何も判定しなかった押下が同じ描画フレームに入ると、レーンの値は判定のほうになります。ビューはフレームごとに、押下を判定より先に処理するためです。
@@ -241,7 +248,6 @@ beatoraja と違うのは次の点です。
 - beatoraja には HLN もフットペダルもありません。HLN は HCN として扱い、フットペダルのある譜面のレーンはスキンの配置に従います。
 - 24 KEYS のレーン 10 以降の ref（1510-1699）は未対応で、0 を返します。
 - `imageset[]` で画像が見つからない枠には、読み込めた最初の画像を表示します。beatoraja は何も表示しません。
-- `image[]` は `len` がなくても `ref` に従い、値でセルを 1 つ選びます。beatoraja では `len` が 2 以上のときだけ `ref` に従い、セルが `len` より多ければ、選んだ組のセルをアニメーションさせます。
 
 ### 判定プレートのタイミング表示
 
