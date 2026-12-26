@@ -341,6 +341,17 @@ describe('#FLIPSIDE', () => {
     expect(skin.texts[0]?.st).toBe(2);
   });
 
+  it('leaves a skin alone whose included file alone declares it', () => {
+    const encode = (...lines: string[]) => new TextEncoder().encode(lines.join('\r\n'));
+    const { notes, scratchFlip } = loadLR2SkinFromSourceFiles(
+      new Map([
+        ['skin/test.lr2skin', encode('#INCLUDE,skin/part.csv', ...pair('NOTE', 1, 4, 4))],
+        ['skin/part.csv', encode('#FLIPSIDE')],
+      ]),
+    )!;
+    expect([Object.keys(notes.note ?? {}), scratchFlip.flipSide]).toEqual([['1'], false]);
+  });
+
   it("leaves a skin of beatoraja's dialect alone outside a two-player BATTLE", () => {
     const flippedOn = (type: number) => {
       const { notes, scratchFlip } = loadRows(
