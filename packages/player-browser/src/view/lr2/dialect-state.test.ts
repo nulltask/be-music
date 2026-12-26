@@ -309,11 +309,12 @@ describe('beatorajaButtonIntents', () => {
     cursor: 0,
     playOptions: options,
     browse: { list: { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'ALL' } },
+    replayAutoSave: ['never', 'never', 'always', 'never'],
   } as unknown as SelectFrame;
 
   test('the key settings and the rules of the replay slots have buttons of their own', () => {
     expect(beatorajaButtonIntents(13, 1, frame)).toEqual([{ type: 'key-config' }]);
-    expect(beatorajaButtonIntents(323, -1, frame)).toEqual([{ type: 'replay-auto-save', slot: 2, step: -1 }]);
+    expect(beatorajaButtonIntents(323, -1, frame)).toEqual([{ type: 'replay-auto-save', slot: 2, rule: 'any-update' }]);
     expect(beatorajaButtonIntents(11, 1, frame)).toEqual([
       { type: 'browse', command: { type: 'list', options: { keysFilter: 'KEYS_7' } } },
     ]);

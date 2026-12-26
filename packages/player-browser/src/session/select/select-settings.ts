@@ -1,4 +1,4 @@
-import { nextChoice, REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule } from '@be-music/player-scene-model';
+import type { ReplayAutoSaveRule } from '@be-music/player-scene-model';
 import type { SelectFrame, SelectIntent } from '../../view/types.ts';
 import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 
@@ -57,9 +57,8 @@ export function runSettingIntent(intent: SelectSettingIntent, settings: SelectSe
       setSceneVolume(settings.volumes, intent);
       return false;
     case 'replay-auto-save': {
-      const rule = settings.replayAutoSave?.read()[intent.slot];
-      if (rule === undefined) return false;
-      settings.replayAutoSave!.set(intent.slot, nextChoice(REPLAY_AUTO_SAVE_RULES, rule, intent.step));
+      if (settings.replayAutoSave?.read()[intent.slot] === undefined) return false;
+      settings.replayAutoSave.set(intent.slot, intent.rule);
       return true;
     }
   }

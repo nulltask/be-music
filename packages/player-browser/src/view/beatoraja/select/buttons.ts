@@ -10,6 +10,7 @@ import {
   beatorajaReplayAutoSaveSlot,
   beatorajaReplayButtonSlot,
   resolveBeatorajaOptionButton,
+  stepBeatorajaReplayAutoSave,
 } from '@be-music/skin-beatoraja/scene';
 import {
   DIFFICULTY_FILTER_CYCLE,
@@ -64,14 +65,18 @@ const STEPPED_OPTIONS: Readonly<Record<number, keyof PlayOptions>> = {
 export function resolveBeatorajaSelectButton(
   act: number,
   step: 1 | -1,
-  frame: Pick<SelectFrame, 'entries' | 'cursor' | 'playOptions'> & {
+  frame: Pick<SelectFrame, 'entries' | 'cursor' | 'playOptions' | 'replayAutoSave'> & {
     readonly browse: { readonly list: BeatorajaListOptions };
   },
 ): readonly SelectIntent[] | undefined {
   const slot = beatorajaReplayButtonSlot(act);
   if (slot !== undefined) return [{ type: 'replay', slot }];
   const autoSaveSlot = beatorajaReplayAutoSaveSlot(act);
-  if (autoSaveSlot !== undefined) return [{ type: 'replay-auto-save', slot: autoSaveSlot, step }];
+  if (autoSaveSlot !== undefined) {
+    const rule = frame.replayAutoSave?.[autoSaveSlot];
+    if (rule === undefined) return [];
+    return [{ type: 'replay-auto-save', slot: autoSaveSlot, rule: stepBeatorajaReplayAutoSave(rule, step) }];
+  }
   if (Number.isInteger(act) && act >= 1 && act <= PANEL_COUNT) return [{ type: 'panel', panel: act }];
   if (act === BEATORAJA_BUTTON.KEYCONFIG) return [{ type: 'key-config' }];
   if (act === BEATORAJA_BUTTON.SKINSELECT) return [{ type: 'skin-config' }];

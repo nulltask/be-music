@@ -270,6 +270,7 @@ export class LR2ResultView implements ResultView {
       ...lr2ResultRanking(frame.ranking),
       result,
       ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
+      ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
       ...(result.target !== undefined ? { target: result.target } : {}),
       ...(result.gaugeTotal !== undefined ? { gaugeTotal: result.gaugeTotal } : {}),
       // A course run longer than LR2's five stage rows (texts 150-154) scrolls its stage list to show every stage.

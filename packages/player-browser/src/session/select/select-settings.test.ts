@@ -1,4 +1,4 @@
-import { REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule } from '@be-music/player-scene-model';
+import type { ReplayAutoSaveRule } from '@be-music/player-scene-model';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { readSelectSettings, runSettingIntent, type SelectSettings } from './select-settings.ts';
 
@@ -39,20 +39,20 @@ describe('runSettingIntent', () => {
     expect(kept.volumes.set.mock.calls).toEqual([['bgm', 0.25]]);
   });
 
-  it('steps a replay slot’s rule either way round, with the cue', () => {
+  it('sets a replay slot’s rule, with the cue', () => {
     const kept = settings();
-    expect(runSettingIntent({ type: 'replay-auto-save', slot: 1, step: 1 }, kept)).toBe(true);
-    expect(runSettingIntent({ type: 'replay-auto-save', slot: 3, step: -1 }, kept)).toBe(true);
+    expect(runSettingIntent({ type: 'replay-auto-save', slot: 1, rule: 'score-update' }, kept)).toBe(true);
+    expect(runSettingIntent({ type: 'replay-auto-save', slot: 3, rule: 'always' }, kept)).toBe(true);
     expect(kept.replayAutoSave.set.mock.calls).toEqual([
-      [1, REPLAY_AUTO_SAVE_RULES[1]],
-      [3, REPLAY_AUTO_SAVE_RULES.at(-1)],
+      [1, 'score-update'],
+      [3, 'always'],
     ]);
   });
 
   it('leaves a slot the host does not keep alone', () => {
     const kept = settings([]);
-    expect(runSettingIntent({ type: 'replay-auto-save', slot: 0, step: 1 }, kept)).toBe(false);
-    expect(runSettingIntent({ type: 'replay-auto-save', slot: 0, step: 1 }, { on: {} })).toBe(false);
+    expect(runSettingIntent({ type: 'replay-auto-save', slot: 0, rule: 'always' }, kept)).toBe(false);
+    expect(runSettingIntent({ type: 'replay-auto-save', slot: 0, rule: 'always' }, { on: {} })).toBe(false);
     expect(kept.replayAutoSave.set).not.toHaveBeenCalled();
   });
 });

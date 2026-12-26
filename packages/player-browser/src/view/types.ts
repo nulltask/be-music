@@ -305,8 +305,8 @@ export type SelectIntent =
   | { readonly type: 'skin-config' }
   /** Open the settings of the lane keys. */
   | { readonly type: 'key-config' }
-  /** Step replay slot `slot`'s auto-save rule (0-3) through `REPLAY_AUTO_SAVE_RULES`. */
-  | { readonly type: 'replay-auto-save'; readonly slot: number; readonly step: 1 | -1 }
+  /** Save the replays of replay slot `slot` (0-3) by `rule`. */
+  | { readonly type: 'replay-auto-save'; readonly slot: number; readonly rule: ReplayAutoSaveRule }
   | SetVolumeIntent
   /** Leave the select screen. */
   | { readonly type: 'exit' }

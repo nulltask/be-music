@@ -462,6 +462,8 @@ export class LR2SelectView implements SelectView {
     const state = resolveLR2SelectState({
       ...(focused !== undefined ? { focused } : {}),
       options: frame.playOptions,
+      ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
+      ...(frame.replayAutoSave?.[0] !== undefined ? { replaySave: frame.replayAutoSave[0] } : {}),
       ...(chartEntry !== undefined
         ? { ...this.chartFacts(frame, chartEntry), favorite: isFavorite(frame.browse, chartEntry.id) }
         : {}),
@@ -703,6 +705,12 @@ export class LR2SelectView implements SelectView {
     if (change.kind === 'option') {
       if (frame.playOptions[change.key] !== change.value) {
         this.emit?.({ type: 'set-play-option', key: change.key, value: change.value });
+      }
+      return;
+    }
+    if (change.kind === 'volume') {
+      if (frame.volumes !== undefined && frame.volumes[change.channel] !== change.value) {
+        this.emit?.({ type: 'set-volume', channel: change.channel, value: change.value });
       }
       return;
     }
