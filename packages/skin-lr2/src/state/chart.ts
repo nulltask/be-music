@@ -85,8 +85,8 @@ export function resolveLR2DifficultyOp(difficulty: number | undefined): number {
 }
 
 /**
- * LR2's judge-rank op (180 VERY HARD … 183 EASY) for a `#RANK`: a rank below 1 is VERY HARD and one above 2 EASY (OpenLR2
- * `GetOptionFlag_dst` 180-183), so a `#RANK 4` reads EASY. A chart without one reads NORMAL.
+ * LR2's judge-rank op (180 VERY HARD … 183 EASY) for a `#RANK`: a rank below 1 is VERY HARD and one above 2 EASY
+ * (OpenLR2 `GetOptionFlag_dst` 180-183), so a `#RANK 4` reads EASY. A chart without one reads NORMAL.
  */
 export function resolveLR2JudgeRankOp(rank: number | undefined): number {
   if (rank === undefined || !Number.isFinite(rank)) return LR2_OP.JUDGE_NORMAL;
@@ -96,8 +96,8 @@ export function resolveLR2JudgeRankOp(rank: number | undefined): number {
 }
 
 /**
- * The key-mode ops of a chart under a BATTLE option (160-164, OpenLR2 `GetOptionFlag_dst`): the chart's own, and 14 or 10
- * KEYS beside it when D-BATTLE or SP TO DP plays a 7 or 5 KEYS chart on both sides.
+ * The key-mode ops of a chart under a BATTLE option (160-164, OpenLR2 `GetOptionFlag_dst`): the chart's own, and 14 or
+ * 10 KEYS beside it when D-BATTLE or SP TO DP plays a 7 or 5 KEYS chart on both sides.
  */
 export function resolveLR2KeyModeOps(chart: LibraryChart, battleMode?: PlayOptions['battleMode']): number[] {
   const op = resolveLR2KeyModeOp(chart);

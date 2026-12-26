@@ -2,8 +2,8 @@
 //
 // `BeatorajaSkin.image` arrives as a permissive `Record<string, unknown>[]` from the JSON / Lua loaders. The fields
 // follow beatoraja's upstream schema (`bms.player.beatoraja.skin.json.JSONSkin.Image`), but their presence is
-// inconsistent across hand-written skins — `divx` / `divy` default to 1, `timer` / `cycle` default to 0, and missing
-// `ref` / `len` mean "no dynamic frame selection". `normalizeBeatorajaImages` turns the loose objects into a flat
+// inconsistent across hand-written skins — `divx` / `divy` default to 1, `timer` / `cycle` default to 0, and a missing
+// `len` means "no dynamic frame selection". `normalizeBeatorajaImages` turns the loose objects into a flat
 // list of `BeatorajaImageElement` with every field present and validated.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
@@ -46,18 +46,18 @@ export interface BeatorajaImageElement {
   /** Runtime Lua timer function. When present, it supplies the timer start directly and takes precedence over `timer`. */
   timerFunction?: BeatorajaLuaFunctionValue;
   /**
-   * Full animation period in milliseconds. `0` disables the cycle (the rect stays on frame 0 unless `ref`/`len`
-   * pick a frame instead).
+   * Full animation period in milliseconds, of every cell or, with a {@link len} above 1, of one group's cells. `0`
+   * disables the cycle (the first cell stays).
    */
   cycle: number;
   /**
-   * Op-code reference for "static" frame selection (e.g. clear-lamp icons that pick one frame based on the runtime
-   * lamp state). `0` means "no ref" — frame is driven by `timer`/`cycle` instead.
+   * Op-code reference whose runtime value picks the group of cells to show (e.g. the clear lamp's). Read only with a
+   * {@link len} above 1, where `0` ("no ref") shows group 0.
    */
   ref: number;
   /**
-   * How many images the cells are dealt out over for `ref` to pick from ({@link imageRefFrame}); 0 or 1 makes all of
-   * them one animated image, whatever the `ref`.
+   * Number of groups the cells are split into, each `divx * divy / len` cells in a row, for {@link ref} to pick from
+   * ({@link imageRefFrame}). `1` or less means one group of every cell, whatever `ref` is.
    */
   len: number;
   /**
@@ -172,32 +172,49 @@ export function imageFrameRect(
 }
 
 /**
- * Pick the displayed frame for an animated image at a given elapsed-time tick. Returns `0` when the cycle isn't set
- * (frame stays on cell 0). Designed to be called per-frame from the renderer alongside the runtime `timer` lookup.
+ * Pick the displayed frame for an animated image at a given elapsed-time tick, over every cell whatever its `len` and
+ * `ref`: how beatoraja draws an image inside an `imageset[]`. {@link imageRefFrame} is the rule for an image drawn on
+ * its own. Returns `0` when the cycle isn't set (frame stays on cell 0). Designed to be called per-frame from the
+ * renderer alongside the runtime `timer` lookup.
  */
 export function imageFrameAt(image: Pick<BeatorajaImageElement, 'cycle' | 'divx' | 'divy'>, elapsedMs: number): number {
-  if (image.cycle <= 0) return 0;
-  const totalFrames = image.divx * image.divy;
-  if (totalFrames <= 1) return 0;
-  const t = ((elapsedMs % image.cycle) + image.cycle) % image.cycle;
-  const frame = Math.floor((t / image.cycle) * totalFrames);
-  return Math.min(frame, totalFrames - 1);
+  return animatedCell(image.divx * image.divy, image.cycle, elapsedMs);
+}
+
+/** The cell of `count` an animation of `cycle` ms shows (beatoraja `SkinSourceImage.getImageIndex`). */
+function animatedCell(count: number, cycle: number, elapsedMs: number): number {
+  if (cycle <= 0 || count <= 1) return 0;
+  const t = ((elapsedMs % cycle) + cycle) % cycle;
+  // Multiplied first, as beatoraja does: 29 / 100 * 100 would round down to cell 28.
+  return Math.min(Math.floor((t * count) / cycle), count - 1);
 }
 
 /**
- * The cell an image shows, or `undefined` to hide it (`SkinImage.prepare`). A `len` above 1 deals the cells out in order
- * over that many images, which `opValue`, what the image's `ref` reads (e.g. the clear lamp's index), picks from: below
- * 0 none of them, and past the last the first. The cells of the picked one step with `elapsedMs`. Without `len` the `ref`
- * says nothing and all cells are the one image's.
+ * The image a value picks from a list of `count` (beatoraja `SkinImage.prepare`, L127-L136, for every image ref): the
+ * one at its index, image 0 for a value past the end, and none (`undefined`, drawn as nothing) for a negative value. A
+ * fraction is cut off, and a value that is no number picks image 0.
+ */
+export function imageListIndex(value: number, count: number): number | undefined {
+  const index = Number.isFinite(value) ? Math.trunc(value) : 0;
+  if (index < 0) return undefined;
+  return index < count ? index : 0;
+}
+
+/**
+ * Pick the displayed frame of an image drawn on its own (beatoraja `JsonSkinObjectLoader.loadSkinObject`, L49-L66).
+ * With a `len` above 1 the cells are `len` groups in a row, `refValue` picks one by {@link imageListIndex}, and the
+ * cycle animates the cells inside it; cells left over by the division are never shown. Any other `len` animates every
+ * cell and ignores `refValue`. `undefined` draws nothing: for a negative value, and for a `len` above the number of
+ * cells, whose groups are empty. `refValue` is whatever `ref` resolved to at runtime, 0 without one.
  */
 export function imageRefFrame(
   image: Pick<BeatorajaImageElement, 'cycle' | 'divx' | 'divy' | 'len'>,
-  opValue: number,
-  elapsedMs = 0,
+  refValue: number,
+  elapsedMs: number,
 ): number | undefined {
-  if (image.len <= 1) return imageFrameAt(image, elapsedMs);
-  const cells = Math.floor((image.divx * image.divy) / image.len);
-  if (opValue < 0 || cells === 0) return undefined;
-  const index = opValue >= image.len ? 0 : Math.trunc(opValue);
-  return index * cells + imageFrameAt({ cycle: image.cycle, divx: cells, divy: 1 }, elapsedMs);
+  if (!(image.len > 1)) return imageFrameAt(image, elapsedMs);
+  const cellsPerGroup = Math.floor((image.divx * image.divy) / image.len);
+  const group = imageListIndex(refValue, image.len);
+  if (cellsPerGroup === 0 || group === undefined) return undefined;
+  return group * cellsPerGroup + animatedCell(cellsPerGroup, image.cycle, elapsedMs);
 }

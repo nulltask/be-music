@@ -46,9 +46,9 @@ export function printedValue(value: unknown): string | undefined {
 }
 
 /**
- * A number as LuaJ prints it (`LuaInteger` / `LuaDouble.tojstring`): a whole one without a fraction, another one as Java
- * prints a `float`. `scripts/patch-fengari.ts` puts this very function into the Lua VM too, so it uses nothing of its
- * module.
+ * A number as LuaJ prints it (`LuaInteger` / `LuaDouble.tojstring`): a whole one without a fraction, another one as
+ * Java prints a `float`. `scripts/patch-fengari.ts` puts this very function into the Lua VM too, so it uses nothing of
+ * its module.
  */
 export function luaNumberText(value: number): string {
   if (Number.isNaN(value)) return 'nan';

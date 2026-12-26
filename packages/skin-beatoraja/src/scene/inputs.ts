@@ -14,6 +14,10 @@ export interface BeatorajaScoreInput {
   readonly poor: number;
   /** Empty POORs (beatoraja MISS), separate from missed notes; absent reads as zero. */
   readonly emptyPoor?: number;
+  /** LR2 mine hits already counted in {@link poor}: they judge no note. */
+  readonly minePoor?: number;
+  /** How many judgments a play with `#CONDITIONAL` blocks has to make, when that is not {@link total}. */
+  readonly playedNoteCount?: number;
   readonly exScore: number;
   /** The displayed score: LR2's money score under LR2, else the EX score. */
   readonly score: number;
@@ -84,8 +88,8 @@ export interface BeatorajaNoteBreakdown {
 
 /**
  * The scores a play or a result compares itself with (`ScoreDataProperty.setTargetScore`): the best record's EX score
- * before the play (absent without a record), and the target's over the whole chart (absent without a target) with, for a
- * ghost, its EX score by now.
+ * before the play (absent without a record), and the target's over the whole chart (absent without a target) with, for
+ * a ghost, its EX score by now.
  */
 export interface BeatorajaComparison {
   readonly bestEXScore?: number;
@@ -127,8 +131,8 @@ export interface BeatorajaChartFacts {
   /** The lowest and highest BPM; absent without a positive one. */
   readonly bpmRange?: { readonly min: number; readonly max: number };
   /**
-   * The BPM the most judged notes sit at (beatoraja's MAINBPM, `resolveChartMainBPM` of `@be-music/chart-model`, the rule a
-   * play reads); the header BPM when 0 or absent.
+   * The BPM the most judged notes sit at (beatoraja's MAINBPM, `resolveChartMainBPM` of `@be-music/chart-model`, the
+   * rule a play reads); the header BPM when 0 or absent.
    */
   readonly mainBPM?: number;
 }

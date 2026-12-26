@@ -38,6 +38,18 @@ describe('createSeekRebuildSink', () => {
       { judge: 'POOR', combo: 0, channel: '12', deltaMs: 120, seconds: 0.75, gauge: 15, exScore: 2 },
     ]);
   });
+
+  test('tells an empty POOR, which takes no note, from a missed one', () => {
+    const sink = createSeekRebuildSink(structuredClone(SUMMARY));
+    const cue = { kind: 'judge-combo', judge: 'POOR', combo: 0, channel: '11' } as const;
+    sink.emit({ ...cue, seconds: 0.5, poor: 'empty', emptyPoorDeltaMs: -300 });
+    sink.emit({ ...cue, seconds: 1 });
+    const judgment = { judge: 'POOR', combo: 0, channel: '11', gauge: 20, exScore: 0 };
+    expect(sink.judgments).toEqual([
+      { ...judgment, seconds: 0.5, poor: 'empty' },
+      { ...judgment, seconds: 1 },
+    ]);
+  });
 });
 
 test('seek rebuild tells an empty POOR from a missed note', () => {

@@ -709,8 +709,8 @@ export interface BeMusicLongNote {
   backSpinScratch?: boolean;
   /**
    * True when the tail is judged on the release: a charge note (`'cn'` / `'hcn'`) to let go of at its end. Not set on a
-   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins stand a
-   * solid triangle on its tail cap (`releaseTriangle`).
+   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins point a
+   * solid triangle at its tail cap (`releaseTriangle`).
    */
   releaseTail?: boolean;
   /**
@@ -732,8 +732,9 @@ export type BeMusicLongNoteMode = 'ln' | 'cn' | 'hcn';
 
 /**
  * A FREE ZONE as drawn this frame: the stretch of a scratch lane, from `bottom` (its start, held on the line once passed)
- * up to `top` (its end), that is judged as one note. It is not a note to hit: the scratch notes inside it are, and are
- * in {@link BeMusicGameplayFrame.notes}. Draw it under them; the built-in skins draw a band (`FREE_ZONE_LOOK`).
+ * up to `top` (its end). It is not a note to hit, whether nobody judges it (`17` / `27`) or it is judged as one note
+ * (KaleidBeat's `SF`-`SI`): the scratch notes inside it are, and are in {@link BeMusicGameplayFrame.notes}. Draw it
+ * under them; the built-in skins draw a band (`FREE_ZONE_LOOK`).
  */
 export interface BeMusicFreeZone {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */

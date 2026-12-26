@@ -1,5 +1,5 @@
 import { clamp } from '@be-music/shared-utils/core';
-import { resolveWhiteNumber, type LaneCoverState } from '@be-music/player-scene-model';
+import type { LaneCoverState } from '@be-music/player-scene-model';
 import {
   BEATORAJA_NUM,
   SYNTHETIC_NUM_JUDGE_COMBO_1P,
@@ -9,10 +9,16 @@ import {
 import { resolveBeatorajaComparisonNumber } from './comparison.ts';
 import { playedSeconds, secondsLeft } from './play-clock.ts';
 import { beatorajaNoteKindNumber } from './note-kinds.ts';
-import { beatorajaScreenNumber, hiSpeedHundredths, type BeatorajaScreenNumberInput } from './screen-numbers.ts';
+import {
+  beatorajaScreenNumber,
+  castScaledFloat,
+  hiSpeedHundredths,
+  type BeatorajaScreenNumberInput,
+} from './screen-numbers.ts';
 import { beatorajaPlayLevelNumber, beatorajaSongLength } from './song-numbers.ts';
 import type { BeatorajaComparison, BeatorajaDensity, BeatorajaNoteBreakdown } from './inputs.ts';
 import {
+  beatorajaNextRankDistance,
   beatorajaNotesJudged,
   beatorajaScoreRate,
   resolveBeatorajaScoreNumber,
@@ -62,15 +68,16 @@ export interface BeatorajaPlayNumberInput
   readonly hiSpeed: number;
   /** The 1P lane covers as drawn; none when absent. */
   readonly cover?: LaneCoverState;
-  /** The setting `cover` slides to, which 1312-1327 read; `cover` when absent. */
+  /** The setting `cover` slides to, which 14, 314 and 1312-1327 read; `cover` when absent. */
   readonly settledCover?: LaneCoverState;
   readonly chart: BeatorajaPlayChartFacts;
   /** Absent before the engine's first frame. */
   readonly clock?: BeatorajaPlayClock;
-  /** The signed offset (ms, > 0 late) of the latest timed judgment. */
-  readonly lastJudgeDeltaMs?: number;
-  /** The latest timed judgment's offset on each judge plate (numbers 525-527); 525 is `lastJudgeDeltaMs` without it. */
-  readonly plateDeltasMs?: readonly [number | undefined, number | undefined, number | undefined];
+  /**
+   * The signed offset (ms, > 0 late) of each judge plate's latest timed judgment, an empty POOR's press included: 1P, 2P
+   * and POPN 9 KEY's third plate. 0 before a plate has one.
+   */
+  readonly plateDeltasMs?: readonly [number, number, number];
   /** The combo each judge plate showed at its latest judgment: 1P, 2P and POPN 9 KEY's third plate. */
   readonly plateCombos?: readonly [number, number, number];
 }
@@ -128,6 +135,14 @@ export function beatorajaBPMAt(segments: readonly BeatorajaBPMSegment[], timeMs:
   return Number.isNaN(lastPositive) ? initial : lastPositive;
 }
 
+/**
+ * A plate's timing number, in whole ms: beatoraja's `getRecentJudgeTiming` is the note's time minus the press's
+ * (`JudgeManager` L690), positive when early, the opposite sign of the offset kept here.
+ */
+function plateTiming(deltaMs = 0): number {
+  return Math.trunc(-deltaMs) || 0;
+}
+
 /** The chart time the lane is drawn at, in ms: the clock (0 before the first frame) moved by the judge timing. */
 function playheadMs(input: BeatorajaPlayNumberInput): number {
   const offset =
@@ -145,34 +160,38 @@ function playheadBPM(input: BeatorajaPlayNumberInput): number {
 }
 
 /**
- * The white number at the playhead (`LaneRenderer.getCurrentDuration`): a lane of four beats at the BPM and the
- * hi-speed, less the lane cover while it is on; the LIFT does not shorten it. The only one that follows the `#SCROLL`
- * and `#SPEED` in effect. Rounded, 0 for a hi-speed or BPM that is not positive. A zero or negative `#SCROLL` reads 0,
- * as there. So does a `#SPEED` of 0, where beatoraja divides by it and overflows to -1.
+ * How long a note is in sight, in ms and not rounded: a lane of four beats at `bpm`, the hi-speed and the `#SCROLL` ×
+ * `#SPEED` rate, less `laneCover` ({@link beatorajaLaneCover}). beatoraja keeps the hi-speed and the uncovered part as
+ * `float`s, which decides a tie: 1875 ms under a cover of 0.06 is 1762, not 1763. 0 for a BPM, hi-speed or rate that is
+ * not positive.
+ */
+function noteDuration(bpm: number, hiSpeed: number, scrollRate: number, laneCover: number): number {
+  if (!(bpm > 0) || !(hiSpeed > 0) || !(scrollRate > 0)) return 0;
+  return (240_000 / bpm / Math.fround(hiSpeed) / scrollRate) * Math.fround(1 - Math.fround(laneCover));
+}
+
+/**
+ * The white number at the playhead (`LaneRenderer.getCurrentDuration`), rounded: less the lane cover while it is on,
+ * as drawn (a sliding one included, so the number fits what the player sees); the LIFT does not shorten it. The only
+ * one that follows the `#SCROLL` and `#SPEED` in effect. A zero or negative `#SCROLL` reads 0, as there. So does a
+ * `#SPEED` of 0, where beatoraja divides by it and overflows to -1.
  */
 function currentDuration(input: BeatorajaPlayNumberInput): number {
-  return Math.round(
-    resolveWhiteNumber({
-      laneBeats: 4,
-      hiSpeed: input.hiSpeed,
-      sudden: input.cover?.suddenOn === true ? beatorajaLaneCover(input.cover) : 0,
-      bpm: playheadBPM(input),
-      scrollRate: input.chart.scrollRateAt?.(playheadMs(input)) ?? 1,
-    }),
-  );
+  const { cover, chart, hiSpeed } = input;
+  const laneCover = cover?.suddenOn === true ? beatorajaLaneCover(cover) : 0;
+  const scrollRate = chart.scrollRateAt?.(playheadMs(input)) ?? 1;
+  return Math.round(noteDuration(playheadBPM(input), hiSpeed, scrollRate, laneCover));
 }
 
 /**
  * One of 1312-1327 (`IntegerPropertyFactory.createDurationLanecoverProperty`): the white number at `bpm`, or the green
  * one, three fifths of it, rounded once at the end. `withCover` takes the lane cover off whether or not it is on, as
- * `LaneRenderer.getLanecover` is the stored one. The hi-speed and the uncovered part are `float`s there, which decides a
- * tie: 1875 ms under a cover of 0.06 is 1762, not 1763. 0 for a hi-speed or BPM that is not positive, where beatoraja
- * divides by 0 and overflows to -1.
+ * `LaneRenderer.getLanecover` is the stored one. 0 for a hi-speed or BPM that is not positive, where beatoraja divides
+ * by 0 and overflows to -1.
  */
 function duration(input: BeatorajaPlayNumberInput, bpm: number, withCover: boolean, green: boolean): number {
-  if (!(bpm > 0) || !(input.hiSpeed > 0)) return 0;
-  const uncovered = withCover ? Math.fround(1 - Math.fround(storedLaneCover(input))) : 1;
-  return Math.round((240_000 / bpm / Math.fround(input.hiSpeed)) * uncovered * (green ? 0.6 : 1));
+  const laneCover = withCover ? storedLaneCover(input) : 0;
+  return Math.round(noteDuration(bpm, input.hiSpeed, 1, laneCover) * (green ? 0.6 : 1));
 }
 
 function clampUnit(value: number): number {
@@ -182,31 +201,25 @@ function clampUnit(value: number): number {
 /**
  * beatoraja's lane cover (`PlayConfig.lanecover`): the SUDDEN+ height as a fraction of the part of the lane above the
  * LIFT, kept while the cover is off. Be-Music keeps SUDDEN+ so too, except an absolute cover (the floating hi-speed's),
- * a fraction of the whole lane: the same drawn height is `sudden / (1 - lift)` there.
+ * a fraction of the whole lane: the same drawn height is `sudden / (1 - lift)` there. A LIFT that is off keeps its
+ * height but raises nothing.
  */
 function beatorajaLaneCover(cover: LaneCoverState): number {
   const sudden = clampUnit(cover.sudden);
-  if (cover.absolute !== true) return sudden;
+  if (cover.absolute !== true || cover.liftOn === false) return sudden;
   const above = 1 - clampUnit(cover.lift);
   return above > 0 ? Math.min(1, sudden / above) : 0;
 }
 
-/**
- * The lane cover the player set, on or off, and not one still sliding to it. A LIFT that is off keeps its height but
- * raises nothing, so an absolute cover is then of the whole lane.
- */
+/** The lane cover the player set (`LaneRenderer.getLanecover`), on or off, and not one still sliding to it. */
 function storedLaneCover(input: BeatorajaPlayNumberInput): number {
   const cover = input.settledCover ?? input.cover;
-  if (cover === undefined) return 0;
-  return beatorajaLaneCover(cover.liftOn === false ? { ...cover, lift: 0 } : cover);
+  return cover !== undefined ? beatorajaLaneCover(cover) : 0;
 }
 
-/**
- * `(int) (value * 1000)` on beatoraja's `float`s (`IntegerPropertyFactory` 14 / 314), so a cover moved up ten 0.01
- * steps (0.09999999999999999 as a double) reads 100, not 99.
- */
-function beatorajaPerMille(value: number): number {
-  return Math.trunc(Math.fround(Math.fround(value) * 1000));
+/** The LIFT the player set (`LaneRenderer.getLiftRegion`), on or off, and not one still sliding to it. */
+function storedLift(input: BeatorajaPlayNumberInput): number {
+  return clampUnit((input.settledCover ?? input.cover)?.lift ?? 0);
 }
 
 function mainBPM(chart: BeatorajaPlayChartFacts): number {
@@ -218,18 +231,18 @@ function mainBPM(chart: BeatorajaPlayChartFacts): number {
  * play does not show. Besides the score numbers ({@link resolveBeatorajaScoreNumber}):
  *
  * - the score rate (102 / 103) over the notes judged so far, 100 % before the first (beatoraja's `nowrate`; 115 / 116
- *   are over every note);
- * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated as beatoraja's `(int)` casts),
- *   the lane cover (of the lane above the LIFT, kept while it is off) and the LIFT in per mille (14, 314);
+ *   are over every note), and the distance to the next rank (154) over them too;
+ * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated from beatoraja's `float`),
+ *   the lane cover (of the lane above the LIFT) and the LIFT in per mille (14, 314), both kept while they are off;
  * - the white and green numbers: 312 / 313 at the BPM, `#SCROLL` and `#SPEED` in effect, less the lane cover while it is
- *   on ({@link resolveWhiteNumber}), and 1312-1327 at the current, main, lowest and highest BPM, less the lane cover
+ *   on ({@link currentDuration}), and 1312-1327 at the current, main, lowest and highest BPM, less the lane cover
  *   (kept while it is off) and without it, which leave `#SCROLL` and `#SPEED` out as beatoraja does;
  * - the BPMs (90-92, and 160 at the playhead, held at an LR2 negative-BPM reversal), truncated, `#PLAYLEVEL` (96), and
  *   the chart's note kinds and densities (350-353, 360-365);
  * - the play, remaining and song time (161-164, 1163 / 1164), loading done (165). The remaining time runs a second
  *   ahead, as beatoraja's does, so it reads 0:00 only once the play is over;
  * - the clock (21-26), the time running (27-29), the frame rate (20) and the volumes (57-59) as given;
- * - the best record, the target and the next rank ({@link resolveBeatorajaComparisonNumber});
+ * - the best record and the target ({@link resolveBeatorajaComparisonNumber});
  * - each judge plate's latest offset (525-527) and its combo for the judge popup (the synthetic 20101-20103);
  * - 0 for the player's total play time, which nothing feeds. The miss count (76) and the play counts (77-79) hide, as
  *   they do there (`MusicSelector` and `AbstractResult` only).
@@ -244,21 +257,21 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
       return id === BEATORAJA_NUM.SCORE_RATE ? rate.whole : rate.afterDot;
     }
     case BEATORAJA_NUM.HISPEED:
-      return Math.trunc(hiSpeed);
+      return castScaledFloat(hiSpeed, 1);
     case BEATORAJA_NUM.HISPEED_LR2:
       return hiSpeedHundredths(hiSpeed);
     case BEATORAJA_NUM.HISPEED_AFTERDOT:
       return hiSpeedHundredths(hiSpeed) % 100;
     case BEATORAJA_NUM.LANECOVER1:
-      return input.cover !== undefined ? beatorajaPerMille(beatorajaLaneCover(input.cover)) : 0;
+      return castScaledFloat(storedLaneCover(input), 1000);
     case BEATORAJA_NUM.LIFT1:
-      return input.cover !== undefined ? beatorajaPerMille(clampUnit(input.cover.lift)) : 0;
+      return castScaledFloat(storedLift(input), 1000);
     case BEATORAJA_NUM.JUDGETIMING:
       return typeof input.judgeTimingMs === 'number' && Number.isFinite(input.judgeTimingMs)
         ? Math.trunc(input.judgeTimingMs)
         : 0;
     case BEATORAJA_NUM.HIDDEN1:
-      return input.cover !== undefined ? beatorajaPerMille(clampUnit(input.cover.hidden)) : 0;
+      return input.cover !== undefined ? castScaledFloat(clampUnit(input.cover.hidden), 1000) : 0;
 
     case BEATORAJA_NUM.DURATION:
       return currentDuration(input);
@@ -308,6 +321,10 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case BEATORAJA_NUM.TOTALPLAYTIME_SECOND:
       return 0;
 
+    case BEATORAJA_NUM.DIFF_NEXTRANK:
+      return input.score !== undefined
+        ? beatorajaNextRankDistance(input.score.exScore, input.score.total, beatorajaNotesJudged(input.score))
+        : 0;
     case BEATORAJA_NUM.BEST_MISSCOUNT:
     case BEATORAJA_NUM.PLAYCOUNT:
     case BEATORAJA_NUM.CLEARCOUNT:
@@ -330,11 +347,11 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case SYNTHETIC_NUM_JUDGE_COMBO_3P:
       return input.plateCombos?.[2] ?? 0;
     case BEATORAJA_NUM.JUDGE_1P_OFFSET_MS:
-      return recentJudgeTiming(input.plateDeltasMs !== undefined ? input.plateDeltasMs[0] : input.lastJudgeDeltaMs);
+      return plateTiming(input.plateDeltasMs?.[0]);
     case BEATORAJA_NUM.JUDGE_2P_OFFSET_MS:
-      return recentJudgeTiming(input.plateDeltasMs?.[1]);
+      return plateTiming(input.plateDeltasMs?.[1]);
     case BEATORAJA_NUM.JUDGE_3P_OFFSET_MS:
-      return recentJudgeTiming(input.plateDeltasMs?.[2]);
+      return plateTiming(input.plateDeltasMs?.[2]);
 
     // Past an LR2 negative-BPM reversal the readout holds the value at the reversal: LR2's event pump is frozen there
     // and never applies a later BPM event (the reverse scroll itself keeps following the tempo map).
@@ -375,12 +392,4 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
         beatorajaScreenNumber(id, input)
       );
   }
-}
-
-/**
- * A plate's latest judgment offset as beatoraja's `getRecentJudgeTiming` gives it: the note's time minus the press's
- * (`JudgeManager` L690), positive when early, the opposite sign of the offset kept here. 0 before the first.
- */
-function recentJudgeTiming(deltaMs: number | undefined): number {
-  return deltaMs !== undefined ? Math.trunc(-deltaMs) || 0 : 0;
 }

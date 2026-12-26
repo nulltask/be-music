@@ -9,6 +9,7 @@ import {
   OFFSET_LANECOVER,
   SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P,
   SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P,
+  type BeatorajaSide,
 } from '../runtime-ids.ts';
 import { resolveBeatorajaScoreRateValue } from './comparison.ts';
 import type { BeatorajaComparison, BeatorajaGaugeInput, BeatorajaScoreInput } from './inputs.ts';
@@ -49,8 +50,8 @@ export interface BeatorajaPlayGraphInput extends BeatorajaComparison {
  * A play skin's bar graph (`graph[].type`) as a fill ratio, or `undefined` for a type the play does not draw. The ids
  * are the ones the sliders use too (`FloatPropertyFactory.RateType`):
  *
- * - the lane cover (4, and 5 for 2P, which reads the 1P cover), as the part of the lane it hides above the LIFT, 0 while
- *   it is off;
+ * - the lane cover (4, and 5 for 2P, which reads the 1P cover), as the part of the lane it hides above the LIFT, 0
+ *   while it is off;
  * - the song's progress (6 and 101; 0 before the first frame) and the loading progress (102, done: the play mounts once
  *   its assets are decoded);
  * - the volumes (17 system, 18 key, 19 BGM);
@@ -220,10 +221,10 @@ export class BeatorajaJudgeStateTracker {
   }
 
   /**
-   * Moves the note a judgment is for into the judgment's slot: the waiting note of its lane nearest to the judgment less
-   * its offset, or, for one without an offset (AUTO PLAY), the lane's first note that is due. A judgment whose lane has
-   * no such note takes one of another lane, so the graph of a chart shown with its sides swapped still counts it. A CN
-   * or HCN whose head is missed is missed as a whole (`JudgeManager.update`), so its end goes with the head.
+   * Moves the note a judgment is for into the judgment's slot: the waiting note of its lane nearest to the judgment
+   * less its offset, or, for one without an offset (AUTO PLAY), the lane's first note that is due. A judgment whose
+   * lane has no such note takes one of another lane, so the graph of a chart shown with its sides swapped still counts
+   * it. A CN or HCN whose head is missed is missed as a whole (`JudgeManager.update`), so its end goes with the head.
    */
   private judge(judgment: PlayJudgment): void {
     const slot = beatorajaJudgeStateSlot(judgment.judge);
@@ -292,7 +293,7 @@ function findWaitingNote(lane: readonly TrackedNote[], atMs: number, deltaMs?: n
 }
 
 /**
- * The side and lane a lane-judgment ref (`value_judge`, 500-509 for 1P and 510-519 for 2P; lane 0 the scratch) names,
+ * The side and lane a lane-judgment ref (`VALUE_JUDGE_*`, 500-509 for 1P and 510-519 for 2P; lane 0 the scratch) names,
  * or `undefined` for another ref.
  */
 export function beatorajaLaneJudgeRef(ref: number): { readonly side: 1 | 2; readonly lane: number } | undefined {
@@ -306,20 +307,25 @@ export function beatorajaLaneJudgeRef(ref: number): { readonly side: 1 | 2; read
 }
 
 /**
- * The image a judgment puts on its lane (refs 500-519, `JudgeManager.update`), kept until the lane's next judgment or
- * press: 1 a PERFECT, 2 / 3 an early / late GREAT, 4 / 5 a GOOD, 6 / 7 a BAD, 10 / 11 an empty POOR. A press that starts
- * holding a long note shows 8 and a press on nothing 0 ({@link BEATORAJA_LANE_JUDGE_HOLD}). `undefined` for a missed
- * note, which leaves the lane's image. `judgeIndex` is {@link beatorajaJudgeIndex}'s; no offset counts as late, as a zero
- * one does.
+ * The values of a side's lanes (refs 500-509 or 510-519, by lane) as a play starts: 0, or -1 on a lane the play variant
+ * lacks, which hides its images. beatoraja holds a value per key of a side and one more (`JudgeManager.java` L155) and
+ * reads -1 past them (`getJudge`, L805-L811), so 5 KEYS has lanes 0-6 and 7 KEYS lanes 0-8. A variant beatoraja has no
+ * mode for has every lane of the 1P refs.
  */
-export function beatorajaLaneJudgeImage(judgeIndex: number, deltaMs: number | undefined): number | undefined {
-  if (judgeIndex < 0 || judgeIndex === 4) return undefined;
-  if (judgeIndex === 0) return 1;
-  return judgeIndex * 2 + (deltaMs !== undefined && deltaMs < 0 ? 0 : 1);
+export function initialBeatorajaLaneJudgeValues(playVariant: string, side: BeatorajaSide): number[] {
+  const variant = LANE_VALUES_BY_VARIANT[playVariant] ?? { sides: 1, lanes: JUDGE_LANE_REF_RANGE };
+  const lanes = side <= variant.sides ? variant.lanes : 0;
+  return Array.from({ length: JUDGE_LANE_REF_RANGE }, (_, lane) => (lane < lanes ? 0 : -1));
 }
 
-/** The lane-judgment image (refs 500-519) of a lane whose long note the player just pressed. */
-export const BEATORAJA_LANE_JUDGE_HOLD = 8;
+/** The sides of a play variant and the lane values of each, as beatoraja's `Mode` gives them. */
+const LANE_VALUES_BY_VARIANT: Readonly<Record<string, { readonly sides: 1 | 2; readonly lanes: number }>> = {
+  '5': { sides: 1, lanes: 7 },
+  '7': { sides: 1, lanes: 9 },
+  '10': { sides: 2, lanes: 7 },
+  '14': { sides: 2, lanes: 9 },
+  '24d': { sides: 2, lanes: JUDGE_LANE_REF_RANGE },
+};
 
 /** The width a judge popup's combo digits take: the digit cell and the space after it. */
 export interface BeatorajaComboDigitMetric {

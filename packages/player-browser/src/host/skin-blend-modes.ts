@@ -8,9 +8,9 @@ const log = logger('skin-blend-modes');
 
 /**
  * Registers the skin families' own blend codes (`BEATORAJA_BLEND_STATES`, `LR2_BLEND_STATES`) as Pixi blend modes on
- * `renderer`: on WebGL in the state's blend table (colour and alpha factors apart, through `blendFuncSeparate`, with the
- * blend equations after them where a mode subtracts), again whenever the context is restored (Pixi rebuilds the table
- * then), and on WebGPU in the shared pipeline table.
+ * `renderer`: on WebGL in the state's blend table (colour and alpha factors apart, through `blendFuncSeparate`, with
+ * the blend equations after them where a mode subtracts), again whenever the context is restored (Pixi rebuilds the
+ * table then), and on WebGPU in the shared pipeline table.
  */
 export function registerSkinBlendModes(renderer: Renderer): void {
   const modes: [mode: string, state: SkinBlendState][] = Object.entries({

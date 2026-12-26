@@ -29,9 +29,9 @@ interface Rect {
 }
 
 /**
- * The part of its cell a `graph[]` bar shows at `ratio` (0..1), and where (`SkinGraph.draw`): the bottom of the cell from
- * the destination's bottom up, or with a `horizontal` one the left of the cell from its left on. A destination with a
- * negative width or height is drawn mirrored, so its bar grows from the opposite edge.
+ * The part of its cell a `graph[]` bar shows at `ratio` (0..1), and where (`SkinGraph.draw`): the bottom of the cell
+ * from the destination's bottom up, or with a `horizontal` one the left of the cell from its left on. A destination
+ * with a negative width or height is drawn mirrored, so its bar grows from the opposite edge.
  */
 export function layoutGraphBar(
   cell: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },

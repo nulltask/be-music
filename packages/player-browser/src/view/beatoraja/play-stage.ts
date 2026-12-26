@@ -212,8 +212,8 @@ export class BeatorajaPlayStage {
   }
 
   /**
-   * Puts the BGA layer in, a surface at each `bga` destination of the skin (`bgaSlots`): later elements draw over it, so
-   * the default skin's full-canvas background does not cover it.
+   * Puts the BGA layer in, a surface at each `bga` destination of the skin (`bgaSlots`): later elements draw over it,
+   * so the default skin's full-canvas background does not cover it.
    */
   public addBGA(bga: BeatorajaPlayBGA): void {
     if (this.bgaLayer !== undefined) return;

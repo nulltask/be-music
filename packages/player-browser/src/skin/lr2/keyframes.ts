@@ -7,8 +7,8 @@ export interface LR2DestinationElement {
 }
 
 /**
- * Where an element is drawn on this frame, by the time since its timer started; `undefined` when LR2 draws nothing of it
- * (see {@link evaluateKeyframes}).
+ * Where an element is drawn on this frame, by the time since its timer started; `undefined` when LR2 draws nothing of
+ * it (see {@link evaluateKeyframes}).
  */
 export function evaluateElementDestination(
   element: LR2DestinationElement,

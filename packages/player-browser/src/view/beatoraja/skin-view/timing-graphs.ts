@@ -64,8 +64,8 @@ export interface TimingDistributionEntry {
 
 /**
  * Builds and updates the `timingvisualizer[]`, `hiterrorvisualizer[]` and `timingdistributiongraph[]` entries of a
- * {@link BeatorajaPlaySkinView}. The first two hide on a screen without judgments (beatoraja draws them in a play only),
- * the last on one without a finished play.
+ * {@link BeatorajaPlaySkinView}. The first two hide on a screen without judgments (beatoraja draws them in a play
+ * only), the last on one without a finished play.
  */
 export class BeatorajaTimingGraphRenderer {
   private readonly container: Container;

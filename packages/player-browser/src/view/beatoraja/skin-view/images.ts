@@ -3,6 +3,7 @@ import {
   compilePomyuChara,
   imageFrameAt,
   imageFrameRect,
+  imageListIndex,
   imageRefFrame,
   POMYU_CHARA_TYPE,
   resolvePomyuCharaPlayBinding,
@@ -356,8 +357,8 @@ export class BeatorajaImageRenderer {
 
   /**
    * Update an imageset entry: its ref or `value` picks the sub-image, whose cells step on its own timer and cycle
-   * (`SkinImage.prepare`). A value past the last sub-image shows the first, and one below 0 none. The `ref` and `len` of
-   * the sub-image's own `image[]` entry say nothing here.
+   * (`SkinImage.prepare`). A value past the last sub-image shows the first, and one below 0 none. The `ref` and `len`
+   * of the sub-image's own `image[]` entry say nothing here.
    *
    * Hidden when:
    *   - The destination's standard `props` say so
@@ -372,6 +373,7 @@ export class BeatorajaImageRenderer {
     const sprite = entry.sprite;
     sprite.visible = props.visible;
     if (!props.visible) return;
+    // `ref = 0` means "no ref" → always slot 0.
     const { valueProperty, ref } = entry.element;
     const raw =
       valueProperty !== undefined
@@ -379,8 +381,12 @@ export class BeatorajaImageRenderer {
         : ref !== 0
           ? this.resolveRefValue(ref)
           : 0;
-    const subIndex = raw !== undefined && raw >= entry.subImages.length ? 0 : Math.trunc(raw ?? -1);
-    const sub = raw !== undefined && raw >= 0 ? entry.subImages[subIndex] : undefined;
+    const subIndex = raw !== undefined ? imageListIndex(raw, entry.element.images.length) : undefined;
+    if (subIndex === undefined) {
+      sprite.visible = false;
+      return;
+    }
+    const sub = entry.subImages[subIndex];
     if (sub === undefined) {
       sprite.visible = false;
       return;
@@ -554,8 +560,8 @@ export function makeSyntheticChartImage(id: number, w: number, h: number): Beato
 
 /**
  * `BeatorajaImageElement` shape for the synthetic black panel, and the white one's but for the id. The `src` is
- * irrelevant since we supply the texture directly (1×1 black canvas via `ensureBlackTexture`, Pixi's own white one); the
- * `w / h` need to be `1 × 1` so the destination's cell-cropping math leaves the texture intact.
+ * irrelevant since we supply the texture directly (1×1 black canvas via `ensureBlackTexture`, Pixi's own white one);
+ * the `w / h` need to be `1 × 1` so the destination's cell-cropping math leaves the texture intact.
  */
 export const SYNTHETIC_BLACK_IMAGE: BeatorajaImageElement = {
   id: SYNTHETIC_IMAGE_BLACK_ID,

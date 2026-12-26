@@ -1,6 +1,6 @@
 import { chartDeclaredOptions } from '../../../chart/chart-declared-options.ts';
 import { resolvePlayfieldConstantDurationMs } from './constant-duration.ts';
-import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
+import { isFreeZoneNote, resolveFreeZoneEndBeat, resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
 import { resolveConstantVisibility, resolveConstantAlpha } from '@be-music/player-scene-model';
 import { resolveNoteDisplaySeconds } from '@be-music/player-scene-model';
 import { resolveShownGuideKinds, showsAnyGuide } from '../../../chart/bpm-guide.ts';
@@ -152,9 +152,8 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   // Under LR2's rules a note stays until it is judged and its beat has passed, so the walk starts from LR2's
   // `draw_count` (the first note not gone yet); beatoraja's rules start from the notes whose time can still be ahead.
   const isGone = (object: RuntimeNote | TimedLandmineNote): boolean => {
-    // A FREE ZONE column is never judged itself (the zone's note on the scratch lane is), so it goes once its end has
-    // passed, as a note of an auto lane does.
-    const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || (object as RuntimeNote).judgedZone === true;
+    // A FREE ZONE column is never judged itself, so it goes once its end has passed, as a note of an auto lane does.
+    const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || isFreeZoneNote(object as RuntimeNote);
     return reversal === undefined
       ? !isDrawnUntilJudged(drawWindow, object, autoplayed)
       : ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
@@ -366,9 +365,10 @@ function renderPlayableNotes(
     const laneIndex = resolveLR2LaneIndex(drawChannel, ctx.play.chartPlayVariant);
     const scrolledY = headVisual?.y ?? lane.bottom - beatDistance(note.beat) * pixelsPerBeat * (lane.scrollScale ?? 1);
     // A long note's end before the mania options, which move it with the head.
+    const endBeat = resolveFreeZoneEndBeat(ctx.play.drawNotes, noteIndex);
     const scrolledEndY =
-      note.endBeat !== undefined
-        ? scrolledLongNoteEndY(note.endBeat, lane, drawChannel, note.beat, beatDistance, pixelsPerBeat, chartVisual)
+      endBeat !== undefined
+        ? scrolledLongNoteEndY(endBeat, lane, drawChannel, note.beat, beatDistance, pixelsPerBeat, chartVisual)
         : undefined;
     const maniaPlacement = placeMania?.(note, lane, laneIndex, scrolledY, scrolledEndY);
     const y = resolveDrawY(
@@ -404,7 +404,7 @@ function renderPlayableNotes(
         continue;
       }
       const longLane = applyManiaLane(lane, maniaPlacement);
-      if (note.judgedZone === true) {
+      if (isFreeZoneNote(note)) {
         renderFreeZone(ctx, laneIndex, drawChannel, longLane, headY, yEnd, drawBottom, noteAlpha);
         continue;
       }

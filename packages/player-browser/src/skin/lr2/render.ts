@@ -314,8 +314,8 @@ export function pickAnimatedCell(
 
 /**
  * The cell a `#SRC_BUTTON` shows for `value` after `elapsedMs`, counted row by row: the value's own, the last one for a
- * value past the cells. On a skin of beatoraja's dialect a button may split its cells into `states` that each play their
- * share over the `cycle`; a value past those shows the first.
+ * value past the cells. On a skin of beatoraja's dialect a button may split its cells into `states` that each play
+ * their share over the `cycle`; a value past those shows the first.
  */
 export function resolveLR2ButtonCell(
   button: { readonly source: Pick<LR2ImageRect, 'divx' | 'divy' | 'cycle'>; readonly states?: number },
@@ -348,9 +348,9 @@ export function resolveSourceCell(
 }
 
 /**
- * Draws a `#SRC_NUMBER` or `#SRC_NOWCOMBO` with the value it shows, one sprite per character of {@link layoutLR2Number},
- * or of {@link layoutBeatorajaNumber} on a skin of beatoraja's dialect.
- * `shift` moves the number from its destination.
+ * Draws a `#SRC_NUMBER` or `#SRC_NOWCOMBO` with the value it shows, one sprite per character of
+ * {@link layoutLR2Number}, or of {@link layoutBeatorajaNumber} on a skin of beatoraja's dialect. `shift` moves the number from
+ * its destination.
  */
 export function renderNumberElement(
   sink: SpriteSink,

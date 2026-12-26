@@ -44,9 +44,9 @@ export function beatorajaNotePulse(elapsedMs: number): number {
 }
 
 /**
- * The box of a note `height` tall whose place in the lane is `y`. The offsets move its bottom left corner and add to its
- * size. While the beat has it grown, the box sits centred on the lane and on the note's own height, which leaves the
- * width and height offsets out, as `LaneRenderer` has it.
+ * The box of a note `height` tall whose place in the lane is `y`. The offsets move its bottom left corner and add to
+ * its size. While the beat has it grown, the box sits centred on the lane and on the note's own height, which leaves
+ * the width and height offsets out, as `LaneRenderer` has it.
  */
 export function placeBeatorajaNote(
   lane: Pick<BeatorajaNoteRect, 'x' | 'w'>,
@@ -63,8 +63,8 @@ export function placeBeatorajaNote(
 }
 
 /**
- * Follows the quarter notes a play passes, which `RhythmTimerProcessor` counts from each bar line: a bar line, and every
- * beat from it to the next. One is timed by the frame that finds it passed.
+ * Follows the quarter notes a play passes, which `RhythmTimerProcessor` counts from each bar line: a bar line, and
+ * every beat from it to the next. One is timed by the frame that finds it passed.
  */
 export class BeatorajaQuarterClock {
   private bar = -1;
@@ -105,8 +105,8 @@ export function resolveBeatorajaHCNBody(held: boolean, passing: 'gaining' | 'dra
 }
 
 /**
- * How long after its time a missed note stays on the judgement line, in ms: `LaneRenderer` waits for the late end of the
- * empty POOR window. A ruleset whose empty POOR has no late side lets go of the note once BAD ends.
+ * How long after its time a missed note stays on the judgement line, in ms: `LaneRenderer` waits for the late end of
+ * the empty POOR window. A ruleset whose empty POOR has no late side lets go of the note once BAD ends.
  */
 export function beatorajaNoteFallDelayMs(
   windows: Pick<BeMusicJudgeWindowSet, 'bad' | 'emptyPoor'> | undefined,
@@ -123,8 +123,8 @@ export function beatorajaNoteFall(laneHeight: number, beats: number): number {
 }
 
 /**
- * How far below the judgement line at `lineY` a missed note may fall, in pixels: down to `dst2`, a y counted up from the
- * canvas's bottom, and no lower than one lane height under that bottom.
+ * How far below the judgement line at `lineY` a missed note may fall, in pixels: down to `dst2`, a y counted up from
+ * the canvas's bottom, and no lower than one lane height under that bottom.
  */
 export function beatorajaNoteFallLimit(
   dst2: number,

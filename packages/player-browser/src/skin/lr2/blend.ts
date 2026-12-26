@@ -2,8 +2,8 @@ import type { BLEND_MODES } from 'pixi.js';
 import { COVERAGE_ALPHA, type SkinBlendState } from '../blend-state.ts';
 
 /**
- * LR2's `blend` column (`#DST_*` column 12) as Pixi blend modes. LR2 passes the number to DxLib's `SetDrawBlendMode`, so
- * the codes are DxLib's `DX_BLENDMODE_*`:
+ * LR2's `blend` column (`#DST_*` column 12) as Pixi blend modes. LR2 passes the number to DxLib's `SetDrawBlendMode`,
+ * so the codes are DxLib's `DX_BLENDMODE_*`:
  *
  * | Code | DxLib          | Drawn as                                                                                   |
  * | ---- | -------------- | ------------------------------------------------------------------------------------------ |
@@ -56,8 +56,8 @@ export function invertsLR2SourceColor(blend: number): boolean {
 }
 
 /**
- * The alpha LR2 draws a destination with. Blend 0 (`NOBLEND`) ignores the alpha column, so a row that fades from 0 shows
- * at once; every other blend skips a row whose alpha is below 2 of 255 (OpenLR2 `LRDrawImg`).
+ * The alpha LR2 draws a destination with. Blend 0 (`NOBLEND`) ignores the alpha column, so a row that fades from 0
+ * shows at once; every other blend skips a row whose alpha is below 2 of 255 (OpenLR2 `LRDrawImg`).
  */
 export function resolveLR2DrawAlpha(destination: { readonly blend: number; readonly alpha: number }): number {
   if (destination.blend === 0) return 1;

@@ -647,6 +647,34 @@ export const BEATORAJA_OP = {
   /** SkinProperty `OPTION_CONSTANT`: the player's CONSTANT setting is on (LR2 uses 400 for its key-config page). */
   CONSTANT: 400,
 
+  // ─── The record from before the run, on a result (`OPTION_BEST_AAA_1P = 320` … `OPTION_DRAW_SCORERANK = 1335`) ──
+  // The rank of the record's EX score over the chart's notes (320-327, exactly one), and whether the run beat the record
+  // (`UPDATE_*`) or equalled it (`DRAW_*`, beatoraja's own ids 1000 above). A first play is compared with an empty record.
+  BEST_AAA_1P: LR2_OP.PREVIOUS_RANK_AAA as typeof LR2_OP.PREVIOUS_RANK_AAA,
+  BEST_AA_1P: LR2_OP.PREVIOUS_RANK_AA as typeof LR2_OP.PREVIOUS_RANK_AA,
+  BEST_A_1P: LR2_OP.PREVIOUS_RANK_A as typeof LR2_OP.PREVIOUS_RANK_A,
+  BEST_B_1P: LR2_OP.PREVIOUS_RANK_B as typeof LR2_OP.PREVIOUS_RANK_B,
+  BEST_C_1P: LR2_OP.PREVIOUS_RANK_C as typeof LR2_OP.PREVIOUS_RANK_C,
+  BEST_D_1P: LR2_OP.PREVIOUS_RANK_D as typeof LR2_OP.PREVIOUS_RANK_D,
+  BEST_E_1P: LR2_OP.PREVIOUS_RANK_E as typeof LR2_OP.PREVIOUS_RANK_E,
+  BEST_F_1P: LR2_OP.PREVIOUS_RANK_F as typeof LR2_OP.PREVIOUS_RANK_F,
+  /** Upstream `OPTION_UPDATE_SCORE = 330`: the run's EX score is above the record's. */
+  UPDATE_SCORE: LR2_OP.SCORE_UPDATED as typeof LR2_OP.SCORE_UPDATED,
+  /** Upstream `OPTION_DRAW_SCORE = 1330`: the run's EX score equals the record's. */
+  DRAW_SCORE: 1330,
+  /** Upstream `OPTION_UPDATE_MAXCOMBO = 331`: the run's max combo is above the record's. */
+  UPDATE_MAXCOMBO: LR2_OP.MAX_COMBO_UPDATED as typeof LR2_OP.MAX_COMBO_UPDATED,
+  /** Upstream `OPTION_DRAW_MAXCOMBO = 1331`: the run's max combo equals the record's. */
+  DRAW_MAXCOMBO: 1331,
+  /** Upstream `OPTION_UPDATE_MISSCOUNT = 332`: the run's BP is below the record's. */
+  UPDATE_MISSCOUNT: LR2_OP.MIN_BP_UPDATED as typeof LR2_OP.MIN_BP_UPDATED,
+  /** Upstream `OPTION_DRAW_MISSCOUNT = 1332`: the run's BP equals the record's. */
+  DRAW_MISSCOUNT: 1332,
+  /** Upstream `OPTION_UPDATE_SCORERANK = 335`: the run's score rate, not its rank letter, is above the record's. */
+  UPDATE_SCORERANK: LR2_OP.RANK_UPDATED as typeof LR2_OP.RANK_UPDATED,
+  /** Upstream `OPTION_DRAW_SCORERANK = 1335`: the run's score rate equals the record's. */
+  DRAW_SCORERANK: 1335,
+
   // ─── Now-playing rank ops (prop.lua `now_aaa_1p = 340` ... `now_f_1p = 347`) ──────────────
   // Set based on the active run's EX-score band (DIFFERENT from the live `_1p_*` rank ops at
   // 200-207, which are the same data but a separate op block beatoraja maintains for the result
@@ -660,19 +688,7 @@ export const BEATORAJA_OP = {
   NOW_E_1P: LR2_OP.UPDATED_RANK_E as typeof LR2_OP.UPDATED_RANK_E,
   NOW_F_1P: LR2_OP.UPDATED_RANK_F as typeof LR2_OP.UPDATED_RANK_F,
 
-  // ─── Best record and target ops (SkinProperty 320-327, 330-336, 1330-1336, 352-354) ────────
-  /** `OPTION_BEST_AAA_1P` … `OPTION_BEST_F_1P` (327): the best record's rank, AAA first. */
-  BEST_AAA_1P: 320,
-  BEST_F_1P: 327,
-  /** `OPTION_UPDATE_*` / `OPTION_DRAW_*`: the run beat, or met, the record it had before. */
-  UPDATE_SCORE: 330,
-  DRAW_SCORE: 1330,
-  UPDATE_MAXCOMBO: 331,
-  DRAW_MAXCOMBO: 1331,
-  UPDATE_MISSCOUNT: 332,
-  DRAW_MISSCOUNT: 1332,
-  UPDATE_SCORERANK: 335,
-  DRAW_SCORERANK: 1335,
+  // ─── The target, on a result (SkinProperty 336, 1336, 352-354) ─────────────────────────────
   UPDATE_TARGET: 336,
   DRAW_TARGET: 1336,
   /** `OPTION_1PWIN` / `OPTION_2PWIN` / `OPTION_DRAW`: the EX score against the target's. */
@@ -899,30 +915,26 @@ export function computeJudgeExistOps(args: {
 }
 
 /**
- * Per-lane "last judgement" image-ref base. The default skin's keybeam imageset references this
- * via `value_judge(i)` returning `500 + lane` (lane 0 = scratch, lane 1..7 = keys 1..7), expecting
- * a frame index that picks between `keybeam-w` (frame 0, neutral) and `keybeam-w-pg` (frame 1,
- * perfect-flash) as the player hits notes:
+ * Per-lane judgment value refs (`VALUE_JUDGE_*`): base + lane, lane 0 the scratch. A default skin's `value_judge(i)`
+ * returns them for its key beams and bombs:
  *
  *   { id = "keybeam1", ref = 501, images = { "keybeam-w", "keybeam-w-pg" } }
  *
- * The value is `JudgeManager`'s and stays until the lane's next judgment or press: 0 for none, 1 PERFECT, 2 / 3 an
- * early / late GREAT, 4 / 5 GOOD, 6 / 7 BAD, 8 a long note held, 10 / 11 an empty POOR (`beatorajaLaneJudgeImage`). A
- * value past the image list shows the first image, so the two-image key beam above lights on a PERFECT alone.
+ * The value is `JudgeManager`'s and stays until the lane's next judgment or press: 0 for none, 1 PERFECT, 2 / 3 a FAST
+ * / SLOW GREAT, 4 / 5 GOOD, 6 / 7 BAD, 8 a long note held, 10 / 11 an empty POOR (`beatorajaLaneJudgeValue`). A value
+ * past the image list shows image 0, so the two-image key beam above lights on a PERFECT alone; POPN 9 KEY's has two
+ * more images for GREAT.
  */
 export const JUDGE_LANE_REF_1P_BASE = 500;
 export const JUDGE_LANE_REF_2P_BASE = 510;
-/**
- * Inclusive upper bound for either side's lane-judge ref range. Matches beatoraja's 9-key
- * extension layout (lanes 0..9 ⇒ refs 500..509 / 510..519). Used by the adapter to short-circuit
- * the per-lane resolver before the generic ref-table lookup.
- */
+/** How many lanes each side's refs cover: 500-509 and 510-519, as many as POPN 9 KEY needs. */
 export const JUDGE_LANE_REF_RANGE = 10;
 
 /**
  * Op-code corresponding to a parsed engine judge string. Values come from `prop.lua`'s `_1p_*` /
- * `_2p_*` block. Returns `undefined` for unrecognized kinds (FAST / SLOW are surfaced through the
- * separate {@link BEATORAJA_OP.P1_JUDGE_EARLY} / `_LATE` ops).
+ * `_2p_*` / `_3p_*` block and, for the BAD / POOR / MISS of the third plate, which prop.lua lacks, from beatoraja 0.9's
+ * `SkinProperty`. Returns `undefined` for unrecognized kinds (FAST / SLOW are surfaced through the separate
+ * {@link BEATORAJA_OP.P1_JUDGE_EARLY} / `_LATE` ops).
  *
  * The mapping mirrors the engine's judge-state strings — `'PERFECT'` / `'GREAT'` / `'GOOD'` / `'BAD'` /
  * `'POOR'` / `'MISS'` (case-insensitive).
@@ -984,9 +996,7 @@ export function judgeOpForKind(side: BeatorajaSide, kind: string): number | unde
   }
 }
 
-/**
- * Whether a parsed engine judge string is a PERFECT verdict. Case-insensitive — the engine emits upper-case strings but this stays defensive.
- */
+/** Whether a parsed engine judge string is a PERFECT verdict. Case-insensitive. */
 export function isPerfectJudge(kind: string): boolean {
   return kind.toUpperCase() === 'PERFECT';
 }

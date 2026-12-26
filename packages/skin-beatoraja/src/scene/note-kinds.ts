@@ -3,8 +3,8 @@ import type { BeatorajaDensity, BeatorajaNoteBreakdown } from './inputs.ts';
 
 /**
  * A chart's note kinds (350 plain, 351 long, 352 scratch, 353 long scratch) and its notes per second (360 / 361 the
- * peak, 362 / 363 the end, 364 / 365 the average, each a whole number and two decimals), which every screen reads of its
- * chart (`SongInformation`). `undefined` for another id, or without the facts.
+ * peak, 362 / 363 the end, 364 / 365 the average, each a whole number and two decimals), which every screen reads of
+ * its chart (`SongInformation`). `undefined` for another id, or without the facts.
  */
 export function beatorajaNoteKindNumber(
   id: number,

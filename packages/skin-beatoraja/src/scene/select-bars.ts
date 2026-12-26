@@ -40,9 +40,9 @@ export function resolveBeatorajaBarValue(entry: LibraryEntry): number {
 }
 
 /**
- * Which `songlist.text[]` a bar of `value` takes its title's look from: 2 a song, 4 a folder, and 6-10 the values from 2
- * on; 0 when the skin has none there. The looks of the charts and folders added within a day (3, 5 and 1) are not used:
- * the library does not keep when it took one in.
+ * Which `songlist.text[]` a bar of `value` takes its title's look from: 2 a song, 4 a folder, and 6-10 the values from
+ * 2 on; 0 when the skin has none there. The looks of the charts and folders added within a day (3, 5 and 1) are not
+ * used: the library does not keep when it took one in.
  */
 export function resolveBeatorajaBarTextIndex(value: number, texts: readonly (object | undefined)[]): number {
   const status = value >= 2 ? value + 4 : value === BEATORAJA_BAR_VALUE.SONG ? 2 : 4;

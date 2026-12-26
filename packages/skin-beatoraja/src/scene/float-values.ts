@@ -81,10 +81,10 @@ function floatValue(id: number, sources: FloatSources): number | undefined {
 }
 
 /**
- * A play skin's float (`floatvalue[].ref`, Lua's `float_number`; `FloatPropertyFactory.FloatType`), whose ids are not the
- * numbers': `undefined`, which hides it, for one the play has no value for or a graph's or slider's rate. The score's
- * rate so far (1102) and over every note (155 / 1115), the judgments' shares (85-89), the record's (183) and the
- * target's rate (122, 135, 157; 0 without one), the hi-speed (310), the gauge in its own units (1107), the chart's
+ * A play skin's float (`floatvalue[].ref`, Lua's `float_number`; `FloatPropertyFactory.FloatType`), whose ids are not
+ * the numbers': `undefined`, which hides it, for one the play has no value for or a graph's or slider's rate. The
+ * score's rate so far (1102) and over every note (155 / 1115), the judgments' shares (85-89), the record's (183) and
+ * the target's rate (122, 135, 157; 0 without one), the hi-speed (310), the gauge in its own units (1107), the chart's
  * densities (360, 362, 367) and TOTAL (368), and the loading progress (165).
  */
 export function resolveBeatorajaPlayFloat(id: number, input: BeatorajaPlayNumberInput): number | undefined {
@@ -130,8 +130,8 @@ export function resolveBeatorajaSelectFloat(id: number, input: BeatorajaSelectIn
 }
 
 /**
- * A result skin's float ({@link resolveBeatorajaPlayFloat}), and the ones only a result has: the average duration (372; 0
- * for a chart without notes) and the timings' mean (374) and standard deviation (376), in ms.
+ * A result skin's float ({@link resolveBeatorajaPlayFloat}), and the ones only a result has: the average duration (372;
+ * 0 for a chart without notes) and the timings' mean (374) and standard deviation (376), in ms.
  */
 export function resolveBeatorajaResultFloat(id: number, input: BeatorajaResultInput): number | undefined {
   const { result, facts, playConfig } = input;

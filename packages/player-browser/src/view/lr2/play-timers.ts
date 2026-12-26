@@ -1,10 +1,10 @@
 /**
  * The LR2 timers of the play screen, as the LR2 play view keeps them: each timer an LR2 skin's `#DST_*` and `#SRC_*`
  * entries count from, with when it started on the play clock (`PlayfieldRuntime.playClock`). The view starts and stops
- * them from the play's moments (`PlayFrame.events`, through `resolveLR2PlayTimers`). As in LR2, a timer runs on once its
- * animation has played: the skin's `loop` says whether the element goes, stays or repeats. The key-on bank (100-119) is the play's own key beams: the session keeps them
- * by channel (`PlayfieldRuntime.keyBeamStartedAt`), and the timers map each lit channel onto its key-on timer
- * (`resolveLR2LaneTimer('key-on', …)`).
+ * them from the play's moments (`PlayFrame.events`, through `resolveLR2PlayTimers`). As in LR2, a timer runs on once
+ * its animation has played: the skin's `loop` says whether the element goes, stays or repeats. The key-on bank
+ * (100-119) is the play's own key beams: the session keeps them by channel (`PlayfieldRuntime.keyBeamStartedAt`), and
+ * the timers map each lit channel onto its key-on timer (`resolveLR2LaneTimer('key-on', …)`).
  *
  * The LR2 timer ids and the lane index stay here and in the LR2 view: the session and the shared playfield go by
  * channel.
@@ -301,8 +301,8 @@ export class LR2PlayTimers {
 
   /**
    * Milliseconds since `timer` started, for the `cycle` of a `#SRC_*` and the keyframes of a `#DST_*`; 0 for one not
-   * started. The rhythm timer 140 treats one beat as 1000 ms ("this timer treats one beat as 1000"), so the stock skin's lane-bottom aura stays
-   * beat-locked under BPM changes, STOPs and hi-speed changes.
+   * started. The rhythm timer 140 treats one beat as 1000 ms ("this timer treats one beat as 1000"), so the stock
+   * skin's lane-bottom aura stays beat-locked under BPM changes, STOPs and hi-speed changes.
    */
   public elapsed(timer: number): number {
     if (timer === LR2_TIMER.RHYTHM) {

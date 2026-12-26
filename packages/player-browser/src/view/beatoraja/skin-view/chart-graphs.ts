@@ -61,8 +61,8 @@ export interface JudgeGraphEntry {
 
 /**
  * Builds and updates the `bpmgraph[]` and `judgegraph[]` entries of a {@link BeatorajaPlaySkinView}: the graphs over a
- * chart's time (`SkinBPMGraph`, `SkinNoteDistributionGraph`). Each opens from the left over its `delay`, and hides while
- * the screen has nothing to show in it.
+ * chart's time (`SkinBPMGraph`, `SkinNoteDistributionGraph`). Each opens from the left over its `delay`, and hides
+ * while the screen has nothing to show in it.
  */
 export class BeatorajaChartGraphRenderer {
   private readonly container: Container;

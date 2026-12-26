@@ -162,6 +162,16 @@ describe('judgeOpForKind — match prop.lua _1p_* / _2p_*', () => {
     expect(judgeOpForKind(2, 'MISS')).toBe(266);
   });
 
+  it("maps POPN 9 KEY's third plate to prop.lua _3p_* and, for the kinds it lacks, SkinProperty's OPTION_3P_*", () => {
+    expect(judgeOpForKind(3, 'PERFECT')).toBe(361);
+    expect(judgeOpForKind(3, 'GREAT')).toBe(362);
+    expect(judgeOpForKind(3, 'GOOD')).toBe(363);
+    expect(judgeOpForKind(3, 'BAD')).toBe(364);
+    expect(judgeOpForKind(3, 'POOR')).toBe(365);
+    expect(judgeOpForKind(3, 'MISS')).toBe(366);
+    expect(judgeOpForKind(3, 'READY')).toBeUndefined();
+  });
+
   it('is case-insensitive', () => {
     expect(judgeOpForKind(1, 'perfect')).toBe(BEATORAJA_OP.P1_JUDGE_PERFECT);
     expect(judgeOpForKind(1, 'GreaT')).toBe(BEATORAJA_OP.P1_JUDGE_GREAT);
@@ -183,6 +193,17 @@ describe('BEATORAJA_OP — runtime ops match prop.lua', () => {
   it('loading flags', () => {
     expect(BEATORAJA_OP.NOW_LOADING).toBe(80);
     expect(BEATORAJA_OP.LOADED).toBe(81);
+  });
+
+  it("the record's ranks and the updated / equalled record ops", () => {
+    const { BEST_AAA_1P, BEST_AA_1P, BEST_A_1P, BEST_B_1P, BEST_C_1P, BEST_D_1P, BEST_E_1P, BEST_F_1P } = BEATORAJA_OP;
+    expect([BEST_AAA_1P, BEST_AA_1P, BEST_A_1P, BEST_B_1P, BEST_C_1P, BEST_D_1P, BEST_E_1P, BEST_F_1P]).toEqual([
+      320, 321, 322, 323, 324, 325, 326, 327,
+    ]);
+    expect([BEATORAJA_OP.UPDATE_SCORE, BEATORAJA_OP.DRAW_SCORE]).toEqual([330, 1330]);
+    expect([BEATORAJA_OP.UPDATE_MAXCOMBO, BEATORAJA_OP.DRAW_MAXCOMBO]).toEqual([331, 1331]);
+    expect([BEATORAJA_OP.UPDATE_MISSCOUNT, BEATORAJA_OP.DRAW_MISSCOUNT]).toEqual([332, 1332]);
+    expect([BEATORAJA_OP.UPDATE_SCORERANK, BEATORAJA_OP.DRAW_SCORERANK]).toEqual([335, 1335]);
   });
 
   it('FAST / SLOW judge readout', () => {

@@ -225,17 +225,18 @@ describe('playfield painters', () => {
     expect(hln.at(-1)).toBe('fillRect 0,12,40,8 #ffa8b3 0.4');
     // BSS: a filled chevron polygon after the caps.
     expect(bss.slice(0, 4)).toEqual(cn);
-    expect(bss.slice(4)).toEqual(expect.arrayContaining(['beginPath', 'closePath', 'fill #ffffff 1']));
+    expect(bss.slice(4)).toEqual(expect.arrayContaining(['beginPath', 'closePath', 'stroke', 'fill #7dff00 1']));
     expect(bss.filter((call) => call.startsWith('lineTo'))).toHaveLength(5);
-    // A tail judged on the release: a filled triangle clear above the tail cap (12..20).
+    // A tail judged on the release: a filled triangle in a dark rim, pointing down, clear above the tail cap (12..20).
     const release = paint({ ...base, kind: 'white', mode: 'cn', releaseTail: true });
     expect(release.slice(4)).toEqual([
       'beginPath',
-      'moveTo 8,10',
-      expect.stringMatching(/^lineTo 20,0\.[34]/u),
-      'lineTo 32,10',
+      expect.stringMatching(/^moveTo 8,0\.[34]/u),
+      'lineTo 20,10',
+      expect.stringMatching(/^lineTo 32,0\.[34]/u),
       'closePath',
-      'fill #ffffff 1',
+      'stroke',
+      'fill #7dff00 1',
     ]);
   });
 

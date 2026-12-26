@@ -71,8 +71,8 @@ export interface LR2ChartFacts {
   /** The rival's record on the chart. Without one LR2 reads 0 for each of its numbers. */
   readonly rival?: LR2Rival;
   /**
-   * The charts of the chart's folder, of any key mode; those of the chart's own key mode light ops 70-79 and 500-565 and
-   * draw numbers 45-49 and graphs 5-9. The array is read once: pass a new one when a chart or a lamp of it changes.
+   * The charts of the chart's folder, of any key mode; those of the chart's own key mode light ops 70-79 and 500-565
+   * and draw numbers 45-49 and graphs 5-9. The array is read once: pass a new one when a chart or a lamp of it changes.
    * Without it the folder holds the chart alone.
    */
   readonly siblings?: readonly LR2FolderChart[];
@@ -125,8 +125,8 @@ function listFolder(charts: readonly LR2FolderChart[]): FolderDifficulties {
 const FOLDERS = new WeakMap<readonly LR2FolderChart[], Map<KeyMode, FolderDifficulties>>();
 
 /**
- * The difficulties beside a chart: the charts of its folder and key mode (LR2 lists them per folder and key mode). Where
- * the folder has several of one difficulty the last listed counts, but the chart itself for its own.
+ * The difficulties beside a chart: the charts of its folder and key mode (LR2 lists them per folder and key mode).
+ * Where the folder has several of one difficulty the last listed counts, but the chart itself for its own.
  */
 function folderDifficulties(chart: LibraryChart, facts: LR2ChartFacts): FolderDifficulties {
   const own = { chart, ...(facts.record?.lamp !== undefined ? { lamp: facts.record.lamp } : {}) };
@@ -321,8 +321,8 @@ const CATALOG_BPM_NUMBERS: ReadonlySet<number> = new Set([
 ]);
 
 /**
- * Whether a number reads what the catalog leaves out of a chart it lists: its notes or its BPM. LR2 lists only charts it
- * has scanned, so it has no reading for one; Be-Music leaves the number undrawn instead of showing a wrong 0.
+ * Whether a number reads what the catalog leaves out of a chart it lists: its notes or its BPM. LR2 lists only charts
+ * it has scanned, so it has no reading for one; Be-Music leaves the number undrawn instead of showing a wrong 0.
  */
 export function isLR2CatalogGap(num: number, chart: LibraryChart | undefined): boolean {
   const stats = chart?.catalogStats;
@@ -332,10 +332,10 @@ export function isLR2CatalogGap(num: number, chart: LibraryChart | undefined): b
 }
 
 /**
- * The numbers LR2 reads off the selected bar on every screen (OpenLR2 `SetObjectValue_Num`): the level (42 / 96) and the
- * levels of the folder's difficulties (45-49, -1 for one it does not have), the best record (70-89), the BPM range (90 /
- * 91 and 290 / 291), the internet ranking (92-94, 179-182, 200 and 293), and the rival (95, 270-289 and 292). Without a
- * chart the levels read 0 and -1 and the BPM -1. `undefined` for any other number.
+ * The numbers LR2 reads off the selected bar on every screen (OpenLR2 `SetObjectValue_Num`): the level (42 / 96) and
+ * the levels of the folder's difficulties (45-49, -1 for one it does not have), the best record (70-89), the BPM range
+ * (90 / 91 and 290 / 291), the internet ranking (92-94, 179-182, 200 and 293), and the rival (95, 270-289 and 292).
+ * Without a chart the levels read 0 and -1 and the BPM -1. `undefined` for any other number.
  *
  * `EXSCORE_MAX` and `TOTAL_NOTES` read the chart's notes also without a record, where LR2 reads the ones it saved with
  * the last scan: the same number.
@@ -393,9 +393,9 @@ export function resolveLR2ChartFactNumber(
 }
 
 /**
- * The bar graphs LR2 fills from the selected bar on every screen (OpenLR2 `SetObjectValue_Bargraph`): the level over the
- * most its key mode shows (3), the levels of the folder's difficulties over the same (5-9) and the best record (40-47).
- * Without a chart each is empty. `undefined` for any other graph.
+ * The bar graphs LR2 fills from the selected bar on every screen (OpenLR2 `SetObjectValue_Bargraph`): the level over
+ * the most its key mode shows (3), the levels of the folder's difficulties over the same (5-9) and the best record
+ * (40-47). Without a chart each is empty. `undefined` for any other graph.
  */
 export function resolveLR2ChartFactBargraph(
   type: number,

@@ -29,8 +29,8 @@ const INVERTED_SOURCES = new WeakMap<TextureSource, Texture | null>();
 const INVERTED_CROPS = new WeakMap<Texture, Texture>();
 
 /**
- * {@link resolveInvertedTexture} for a view into a sheet: the same frame of the inverted sheet, which every view into it
- * shares.
+ * {@link resolveInvertedTexture} for a view into a sheet: the same frame of the inverted sheet, which every view into
+ * it shares.
  */
 export function resolveInvertedCrop(texture: Texture): Texture | undefined {
   const cached = INVERTED_CROPS.get(texture);

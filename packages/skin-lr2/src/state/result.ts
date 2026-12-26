@@ -352,8 +352,8 @@ export function resolveLR2ResultTimers(input: LR2ResultTimerInput): ReadonlyMap<
 
 /**
  * How much of a result graph shows, 0..1, `elapsedMs` after the screen's entry (`undefined`: not entered): nothing
- * before the graph's `start` ms, then a linear sweep to all of it at `end` ms. LR2 counts from timer 0 whatever timer the
- * graph's destination is on; its stock result skin sweeps from 500 to 2000 ms.
+ * before the graph's `start` ms, then a linear sweep to all of it at `end` ms. LR2 counts from timer 0 whatever timer
+ * the graph's destination is on; its stock result skin sweeps from 500 to 2000 ms.
  */
 export function resolveLR2GraphReveal(elapsedMs: number | undefined, start: number, end: number): number {
   if (elapsedMs === undefined || elapsedMs < start) return 0;

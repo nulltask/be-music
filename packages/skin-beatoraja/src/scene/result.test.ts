@@ -107,6 +107,122 @@ describe('resolveBeatorajaResultNumber', () => {
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.AVERAGE_TIMING, late)).toBe(-15);
   });
 
+  it("reads the run's EX score, max combo and BP on 71, 75 and 76 and on their copies 171, 174 and 177", () => {
+    // Not the displayed score (140 000), and not a best record as on LR2.
+    const score = {
+      total: 10,
+      perfect: 5,
+      great: 1,
+      good: 1,
+      bad: 1,
+      poor: 2,
+      emptyPoor: 4,
+      exScore: 11,
+      score: 140_000,
+    };
+    const result = input({ result: facts({ score, maxCombo: 5 }) });
+    expect([71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, result))).toEqual([11, 5, 7]);
+    expect([171, 174, 177].map((id) => resolveBeatorajaResultNumber(id, result))).toEqual([11, 5, 7]);
+  });
+
+  it('counts the notes a run that ended early never judged in its BP (76)', () => {
+    const score = { total: 10, perfect: 3, great: 0, good: 0, bad: 1, poor: 2, emptyPoor: 1, exScore: 6, score: 6 };
+    const missCount = (overrides: Partial<BeatorajaResultFacts['score']>) =>
+      resolveBeatorajaResultNumber(76, input({ result: facts({ score: { ...score, ...overrides } }) }));
+    expect(missCount({})).toBe(4 + 4);
+    // A mine hit in LR2's POOR judges no note.
+    expect(missCount({ minePoor: 1 })).toBe(4 + 5);
+    // The branches a chart with `#CONDITIONAL` blocks took hold 7 notes.
+    expect(missCount({ playedNoteCount: 7 })).toBe(4 + 1);
+  });
+
+  it("counts each empty POOR once in the BP (76) where LR2's POOR folds them in", () => {
+    const score = { total: 10, perfect: 7, great: 0, good: 0, bad: 1, poor: 5, emptyPoor: 3, exScore: 14, score: 14 };
+    expect(resolveBeatorajaResultNumber(76, input({ result: facts({ score, judgedPoor: 2 }) }))).toBe(6);
+  });
+
+  it("reads a course run's EX score, course max combo and BP on 71, 75 and 76", () => {
+    const score = { total: 30, perfect: 10, great: 5, good: 1, bad: 2, poor: 2, emptyPoor: 1, exScore: 25, score: 25 };
+    const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }] };
+    const run = facts({ score, maxCombo: 12, course, courseRun: { missCount: 16 } });
+    expect([71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, input({ result: run })))).toEqual([25, 12, 16]);
+    // Without the run's own BP it is counted from the summed judgments: 5 and the 10 notes never judged.
+    expect(resolveBeatorajaResultNumber(76, input({ result: { ...run, courseRun: {} } }))).toBe(15);
+  });
+
+  it('compares the run with no record, as beatoraja does without a stored one', () => {
+    const result = input();
+    const read = (ids: readonly number[]) => ids.map((id) => resolveBeatorajaResultNumber(id, result));
+    // The record's EX score is 0 and the difference from it the whole EX score.
+    expect(read([150, 170])).toEqual([0, 0]);
+    expect(read([152, 172])).toEqual([14, 14]);
+    // The record's max combo and BP, and the differences from them, draw nothing.
+    expect(read([173, 175, 176, 178])).toEqual([undefined, undefined, undefined, undefined]);
+    // The run is a HARD clear, and the record NO PLAY.
+    expect(read([370, 371])).toEqual([6, 0]);
+  });
+
+  it('compares the run with the record from before it', () => {
+    const previousBest = { lamp: 'EASY' as const, exScore: 10, maxCombo: 9, missCount: 4 };
+    const read = (ids: readonly number[], overrides: Partial<BeatorajaResultInput> = {}) =>
+      ids.map((id) => resolveBeatorajaResultNumber(id, input({ previousBest, ...overrides })));
+    expect(read([150, 170, 173, 176])).toEqual([10, 10, 9, 4]);
+    // The run (EX score 14, max combo 8, BP 1) less the record: a worse run reads below 0.
+    expect(read([152, 172, 175, 178])).toEqual([4, 4, -1, -3]);
+    expect(read([370, 371])).toEqual([6, 4]);
+    // The run's own numbers stay the run's.
+    expect(read([71, 75, 76, 171, 174, 177])).toEqual([14, 8, 1, 14, 8, 1]);
+    // A course run is compared with the course's record by its own BP.
+    const course = facts({ courseRun: { missCount: 9 } });
+    expect(read([152, 175, 178], { result: course })).toEqual([4, -1, 5]);
+  });
+
+  it('draws no max combo or BP of a record that keeps none', () => {
+    const read = (previousBest: BeatorajaResultInput['previousBest']) =>
+      [150, 152, 173, 175, 176, 178].map((id) => resolveBeatorajaResultNumber(id, input({ previousBest })));
+    // An assisted play may leave a lamp alone.
+    const nothing = [undefined, undefined, undefined, undefined];
+    expect(read({ lamp: 'ASSIST_EASY' })).toEqual([0, 14, ...nothing]);
+    // beatoraja reads a max combo of 0 as none, and a BP of 0 as a BP.
+    expect(read({ lamp: 'FAILED', exScore: 0, maxCombo: 0, missCount: 0 })).toEqual([
+      0,
+      14,
+      undefined,
+      undefined,
+      0,
+      1,
+    ]);
+  });
+
+  it("reads the record's score rate over the chart's notes on 183 and 184", () => {
+    const read = (previousBest: BeatorajaResultInput['previousBest'], total: number) =>
+      [183, 184].map((id) =>
+        resolveBeatorajaResultNumber(
+          id,
+          input({
+            result: facts({ score: { ...facts().score, total } }),
+            ...(previousBest !== undefined ? { previousBest } : {}),
+          }),
+        ),
+      );
+    // 5 of 6 is 83.33 %, 11 of 20 is 55 %.
+    expect(read({ lamp: 'EASY', exScore: 5 }, 3)).toEqual([83, 33]);
+    expect(read({ lamp: 'EASY', exScore: 11 }, 10)).toEqual([55, 0]);
+    // No record, a record with a lamp alone and a chart without notes read 0.
+    expect(read(undefined, 10)).toEqual([0, 0]);
+    expect(read({ lamp: 'ASSIST_EASY' }, 10)).toEqual([0, 0]);
+    expect(read({ lamp: 'EASY', exScore: 5 }, 0)).toEqual([0, 0]);
+  });
+
+  it('reads the highest EX score, the distance to the next rank and the rate again on 72 and 154-156', () => {
+    // 14 of 20 is 70 %: AA (21/27, 77.7 %) takes 16.
+    expect([72, 154, 155, 156].map((id) => resolveBeatorajaResultNumber(id, input()))).toEqual([20, 2, 70, 0]);
+    const score = { total: 3, perfect: 2, great: 1, good: 0, bad: 0, poor: 0, exScore: 5, score: 5 };
+    const third = input({ result: facts({ score }) });
+    // The same rate as 115 / 116: 5 of 6 is 83.33 %.
+    expect([115, 116, 155, 156].map((id) => resolveBeatorajaResultNumber(id, third))).toEqual([83, 33, 83, 33]);
+  });
+
   it('reads the average duration, a note missed or never judged counting 1000 ms', () => {
     // 10 notes: 10 + 6 + 0 + 30 + 14 = 60 ms over five judged, five at 1000 ms.
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.AVERAGE_DURATION, input())).toBe(506);
@@ -117,15 +233,7 @@ describe('resolveBeatorajaResultNumber', () => {
 
   it("reads the run's max combo on 75, and hides what the host does not know", () => {
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.BEST_MAXCOMBO, input())).toBe(8);
-    for (const id of [
-      BEATORAJA_NUM.TARGET_SCORE,
-      BEATORAJA_NUM.HISPEED,
-      BEATORAJA_NUM.HIGHSCORE,
-      BEATORAJA_NUM.DIFF_HIGHSCORE,
-      BEATORAJA_NUM.DIFF_MAXCOMBO,
-      BEATORAJA_NUM.TARGET_CLEAR,
-      BEATORAJA_NUM.PLAYCOUNT,
-    ]) {
+    for (const id of [BEATORAJA_NUM.TARGET_SCORE, BEATORAJA_NUM.HISPEED, BEATORAJA_NUM.PLAYCOUNT]) {
       expect(resolveBeatorajaResultNumber(id, input())).toBeUndefined();
     }
   });
@@ -212,6 +320,12 @@ describe('resolveBeatorajaResultOps', () => {
       BEATORAJA_OP.GREAT_EXIST,
       BEATORAJA_OP.GOOD_EXIST,
       BEATORAJA_OP.POOR_EXIST,
+      // A first play updates an empty record, whose rank is F.
+      BEATORAJA_OP.UPDATE_SCORE,
+      BEATORAJA_OP.UPDATE_MAXCOMBO,
+      BEATORAJA_OP.UPDATE_MISSCOUNT,
+      BEATORAJA_OP.BEST_F_1P,
+      BEATORAJA_OP.UPDATE_SCORERANK,
     ]);
   });
 
@@ -234,19 +348,20 @@ describe('resolveBeatorajaResultOps', () => {
       BEATORAJA_OP.BEST_AAA_1P + 3,
       BEATORAJA_OP.UPDATE_SCORERANK,
     ]);
-    // A first play beats a record of nothing.
-    expect(lit({ previousBest: { lamp: 'NO_PLAY' } })).toEqual([
+    // A first play beats a record of nothing, and has nothing to say about a target it did not have.
+    const first: number[] = [
       BEATORAJA_OP.UPDATE_SCORE,
       BEATORAJA_OP.UPDATE_MAXCOMBO,
       BEATORAJA_OP.UPDATE_MISSCOUNT,
       BEATORAJA_OP.BEST_F_1P,
       BEATORAJA_OP.UPDATE_SCORERANK,
-    ]);
-    expect(lit({ target: { exScore: 14 } })).toEqual([BEATORAJA_OP.DRAW_TARGET, BEATORAJA_OP.RESULT_DRAW]);
-    expect(lit({ target: { exScore: 15 } })).toEqual([BEATORAJA_OP.RESULT_2P_WIN]);
-    expect(lit({ target: { exScore: 13 } })).toEqual([BEATORAJA_OP.UPDATE_TARGET, BEATORAJA_OP.RESULT_1P_WIN]);
-    // A host that does not say what the record was lights nothing about it.
-    expect(lit({})).toEqual([]);
+    ];
+    expect(lit({})).toEqual(first);
+    expect(lit({ previousBest: { lamp: 'NO_PLAY' } })).toEqual(first);
+    const against = (exScore: number): number[] => lit({ target: { exScore } }).filter((op) => !first.includes(op));
+    expect(against(14)).toEqual([BEATORAJA_OP.DRAW_TARGET, BEATORAJA_OP.RESULT_DRAW]);
+    expect(against(15)).toEqual([BEATORAJA_OP.RESULT_2P_WIN]);
+    expect(against(13)).toEqual([BEATORAJA_OP.UPDATE_TARGET, BEATORAJA_OP.RESULT_1P_WIN]);
   });
 
   it("lights the chart's ops with its facts, and the BGA setting", () => {
@@ -282,6 +397,77 @@ describe('resolveBeatorajaResultOps', () => {
     expect(ops).toContain(BEATORAJA_OP.CLEAR_LAMP_NOPLAY);
     expect(ops).toContain(BEATORAJA_OP.MODE_COURSE);
     expect(ops).toContain(BEATORAJA_OP.COURSE_STAGE_FINAL);
+  });
+});
+
+describe('the ops that compare a run with the record from before it', () => {
+  const RECORD_OPS = [320, 321, 322, 323, 324, 325, 326, 327, 330, 331, 332, 335, 1330, 1331, 1332, 1335];
+  /** The record ops lit for the run of {@link facts}: EX score 14 of 20, max combo 8, BP 1. */
+  const lit = (previousBest: BeatorajaResultInput['previousBest'], overrides: Partial<BeatorajaResultFacts> = {}) =>
+    resolveBeatorajaResultOps(
+      input({ result: facts(overrides), ...(previousBest !== undefined ? { previousBest } : {}) }),
+    )
+      .filter((op) => RECORD_OPS.includes(op))
+      .sort((a, b) => a - b);
+  const record = { lamp: 'EASY' as const, exScore: 14, maxCombo: 8, missCount: 1 };
+
+  it('lights the updated op of each part of the record the run beat, and no op of the ones it did not reach', () => {
+    // 10 of 20 is rank C.
+    expect(lit({ ...record, exScore: 10, maxCombo: 7, missCount: 2 })).toEqual([324, 330, 331, 332, 335]);
+    // 18 of 20 is AAA.
+    expect(lit({ ...record, exScore: 18, maxCombo: 9, missCount: 0 })).toEqual([320]);
+    // Each part is compared on its own.
+    expect(lit({ ...record, exScore: 18, maxCombo: 7 })).toEqual([320, 331, 1332]);
+  });
+
+  it('lights the equalled ops of a run that matches the record', () => {
+    expect(lit(record)).toEqual([322, 1330, 1331, 1332, 1335]);
+  });
+
+  it('compares the score rank by the rate: a better score within a rank updates it', () => {
+    // 14 and 15 of 20 are both rank A.
+    const score = { ...facts().score, exScore: 15 };
+    expect(lit(record, { score })).toEqual([322, 330, 335, 1331, 1332]);
+  });
+
+  it('compares a first play with an empty record: EX score and max combo 0, no BP, rank F', () => {
+    expect(lit(undefined)).toEqual([327, 330, 331, 332, 335]);
+    // A run that scored nothing equals the empty record, but any BP is below none.
+    const nothing = { total: 10, perfect: 0, great: 0, good: 0, bad: 0, poor: 10, exScore: 0, score: 0 };
+    expect(lit(undefined, { score: nothing, maxCombo: 0 })).toEqual([327, 332, 1330, 1331, 1335]);
+  });
+
+  it('compares a run with a record that keeps a lamp alone as with none', () => {
+    expect(lit({ lamp: 'ASSIST_EASY' })).toEqual(lit(undefined));
+    // A record of 0 is not one that is missing: a BP of 0 can only be equalled.
+    const zero = { lamp: 'FAILED' as const, exScore: 0, maxCombo: 0, missCount: 0 };
+    expect(lit(zero)).toEqual([327, 330, 331, 335]);
+    const perfect = { total: 10, perfect: 10, great: 0, good: 0, bad: 0, poor: 0, exScore: 20, score: 200_000 };
+    expect(lit(zero, { score: perfect, maxCombo: 10 })).toEqual([327, 330, 331, 335, 1332]);
+  });
+
+  it("compares a course run with the course's record by the run's own BP", () => {
+    const score = { total: 30, perfect: 10, great: 5, good: 1, bad: 2, poor: 2, emptyPoor: 1, exScore: 25, score: 25 };
+    const run = { score, maxCombo: 12, courseRun: { missCount: 16 } };
+    // 24 of 60 is rank D.
+    const course = { lamp: 'NORMAL' as const, exScore: 24, maxCombo: 12, missCount: 16 };
+    expect(lit(course, run)).toEqual([325, 330, 335, 1331, 1332]);
+    expect(lit({ ...course, missCount: 15 }, run)).toEqual([325, 330, 335, 1331]);
+  });
+
+  it('puts the record on the rank its EX score reaches, on 27ths', () => {
+    const score = { ...facts().score, total: 27 };
+    const rankOf = (exScore: number) => lit({ ...record, exScore }, { score }).find((op) => op < 330);
+    // Of 54: 48 (24 / 27) is AAA, 42 AA, 36 A, 30 B, 24 C, 18 D, 12 E.
+    expect([54, 48, 47, 42, 41, 36, 30, 24, 18, 12, 11, 0].map(rankOf)).toEqual([
+      320, 320, 321, 321, 322, 322, 323, 324, 325, 326, 327, 327,
+    ]);
+  });
+
+  it('rates the run 100 % and the record 0 % on a chart without notes', () => {
+    // `ScoreDataProperty`: `progressMaximum == 0 ? 1.0f` for the run, `maximumScore == 0 ? 0` for the record.
+    const score = { total: 0, perfect: 0, great: 0, good: 0, bad: 0, poor: 0, exScore: 0, score: 0 };
+    expect(lit(undefined, { score, maxCombo: 0 })).toEqual([327, 332, 335, 1330, 1331]);
   });
 });
 
@@ -326,6 +512,16 @@ describe('result graphs', () => {
     ]);
     expect(resolveBeatorajaResultGaugePercent(result)).toBe(64);
     expect(resolveBeatorajaResultGaugeState(result)).toMatchObject({ value: 64, mode: BEATORAJA_GAUGE_MODE.HARD });
+  });
+
+  it("fills the bars of the record's score rate (112, 113)", () => {
+    const read = (overrides: Partial<BeatorajaResultInput>) =>
+      [112, 113].map((type) => resolveBeatorajaResultGraphValue(type, input(overrides)));
+    expect(read({ previousBest: { lamp: 'EASY', exScore: 11 } })).toEqual([0.55, 0.55]);
+    expect(read({})).toEqual([0, 0]);
+    expect(read({ previousBest: { lamp: 'ASSIST_EASY' } })).toEqual([0, 0]);
+    const score = { ...facts().score, total: 0 };
+    expect(read({ previousBest: { lamp: 'EASY', exScore: 11 }, result: facts({ score }) })).toEqual([0, 0]);
   });
 
   it("draws the gauge's graph over its border, as the gauge of the graph shown", () => {

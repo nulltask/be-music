@@ -65,11 +65,11 @@ function folderNumber(id: number, input: BeatorajaSelectInput): number | undefin
 }
 
 /**
- * The select screen's number for the bar under the cursor, `undefined` to hide it. On any bar: the clock and the volumes
- * ({@link beatorajaScreenNumber}), the hi-speed, note display time and judge timing (10, 12, 310-313) and the play time,
- * 0 (161 / 162). On a folder bar: its chart count and lamps (300, 320-330). On a chart bar: its `#TOTAL` (368), note kinds
- * and densities (350-353, 360-365), BPMs, `#PLAYLEVEL` and length (1163 / 1164). On a chart or course bar: its notes (74,
- * 106) and its best record ({@link recordNumber}).
+ * The select screen's number for the bar under the cursor, `undefined` to hide it. On any bar: the clock and the
+ * volumes ({@link beatorajaScreenNumber}), the hi-speed, note display time and judge timing (10, 12, 310-313) and the
+ * play time, 0 (161 / 162). On a folder bar: its chart count and lamps (300, 320-330). On a chart bar: its `#TOTAL`
+ * (368), note kinds and densities (350-353, 360-365), BPMs, `#PLAYLEVEL` and length (1163 / 1164). On a chart or course
+ * bar: its notes (74, 106) and its best record ({@link recordNumber}).
  *
  * The main BPM (92) is the one a play shows ({@link BeatorajaChartFacts.mainBPM}), not the header BPM. Decimals are
  * dropped, as beatoraja's `(int)` drops them.
@@ -152,8 +152,8 @@ function levelRate(type: number, input: BeatorajaSelectInput): number {
  * The select screen's bar graph or slider (`graph[].type`, `slider[].type`) as a rate (`FloatPropertyFactory.RateType`,
  * which both read), or `undefined` for a type the screen does not have: the place in the list (1), the volumes (17-19),
  * the level (103, 105-109), and the best record's rate (110-113, 147), combo (145) and judgments (140-144, 0: no record
- * keeps them). There is no target here (114 / 115 read 0). A bar never played reads 1 on 110 / 111, as beatoraja rates a
- * missing score, and 0 on the others.
+ * keeps them). There is no target here (114 / 115 read 0). A bar never played reads 1 on 110 / 111, as beatoraja rates
+ * a missing score, and 0 on the others.
  */
 export function resolveBeatorajaSelectGraphValue(type: number, input: BeatorajaSelectInput): number | undefined {
   if (type === 1) {
@@ -179,8 +179,9 @@ export function resolveBeatorajaSelectGraphValue(type: number, input: BeatorajaS
 }
 
 /**
- * The sliders of the other screens, which rest at 0 here instead of hiding: the lane covers (4 / 5), the play's progress
- * (6), the skin select's place (7), the place in a ranking (8), of which there is none, and the loading (101 / 102).
+ * The sliders of the other screens, which rest at 0 here instead of hiding: the lane covers (4 / 5), the play's
+ * progress (6), the skin select's place (7), the place in a ranking (8), of which there is none, and the loading (101 /
+ * 102).
  */
 const RESTING_SLIDERS: ReadonlySet<number> = new Set([4, 5, 6, 7, 8, 101, 102]);
 

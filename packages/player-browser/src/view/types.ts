@@ -293,8 +293,8 @@ export interface DecideFrame {
   readonly course?: CourseView;
   readonly playOptions: PlayOptions;
   /**
-   * What the player and the library have on the chart beside the chart itself (the best record, its folder's charts, its
-   * text file, its replays), when the host tells: a classic skin draws them on every screen.
+   * What the player and the library have on the chart beside the chart itself (the best record, its folder's charts,
+   * its text file, its replays), when the host tells: a classic skin draws them on every screen.
    */
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, when the host has one. */
@@ -367,6 +367,8 @@ export type PlayViewEvent =
       readonly deltaMs?: number;
       /** The POOR is an empty one: a press on `channel` that judged no note. */
       readonly emptyPoor?: true;
+      /** How late (ms, < 0 early) an empty POOR's press is for the nearest note in reach; it has no `deltaMs`. */
+      readonly emptyPoorDeltaMs?: number;
       /** The running combo after the judgment. */
       readonly combo?: number;
       readonly atMs: number;
@@ -401,7 +403,8 @@ export type PlayViewEvent =
    * The play sought to chart second `seconds`, its gauge `gauge` percent there: what the view started for the judgments
    * and the lanes before (skin timers, bombs, plates) is void; the frame's state is the one at `seconds`, `judgments` are
    * the judgments before it, both players' in a two-player play (each at its chart second, with its timing when it has
-   * one), and the long notes held across it come again as `lane-hold` / `long-note-start` events.
+   * one, and `poor` on a POOR that takes no note), and the long notes held across it come again as `lane-hold` /
+   * `long-note-start` events.
    */
   | {
       readonly kind: 'seek';
@@ -452,8 +455,8 @@ export interface PlayFrame {
     readonly targetLabel?: string;
   };
   /**
-   * What the player and the library have on the chart beside the chart itself (the best record, its folder's charts, its
-   * text file, its replays), when the host tells: a classic skin draws them on every screen.
+   * What the player and the library have on the chart beside the chart itself (the best record, its folder's charts,
+   * its text file, its replays), when the host tells: a classic skin draws them on every screen.
    */
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, when the host has one. */
@@ -564,8 +567,13 @@ export interface ResultFrame {
   /** How the run is presented: the course-result skin, the course jingles, quick retry. */
   readonly presentation: ResultPresentation;
   /**
-   * What the player and the library have on the chart beside the chart itself (the best record before this play, its folder's charts, its
-   * text file, its replays), when the host tells: a classic skin draws them on every screen.
+   * The player's best record on the chart (or the course) before this play, for the best and difference figures of a
+   * beatoraja skin; the record of `chartFacts` stands in without it.
+   */
+  readonly previousBest?: BeMusicChartBestRecord;
+  /**
+   * What the player and the library have on the chart beside the chart itself (the best record before this play, its
+   * folder's charts, its text file, its replays), when the host tells: a classic skin draws them on every screen.
    */
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, when the host has one. */

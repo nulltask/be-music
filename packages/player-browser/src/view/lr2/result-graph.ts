@@ -1,7 +1,7 @@
 /**
  * The graphs of LR2's result screen: `#SRC_GAUGECHART_*` and `#SRC_SCORECHART`. LR2 paints one with the source's cell,
- * stamped at every step along the field and at every height between two steps, so a graph has the colour of its picture.
- * {@link layoutLR2ResultGraph} says where the cells go; the result view draws them.
+ * stamped at every step along the field and at every height between two steps, so a graph has the colour of its
+ * picture. {@link layoutLR2ResultGraph} says where the cells go; the result view draws them.
  */
 
 import { clamp } from '@be-music/shared-utils/core';

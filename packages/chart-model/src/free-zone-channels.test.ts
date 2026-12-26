@@ -2,7 +2,7 @@ import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/
 import { describe, expect, test } from 'vite-plus/test';
 import { createChartFingerprintDocument } from './fingerprint.ts';
 import { countScoredNotes, resolveChart } from './resolved-chart.ts';
-import { FREE_ZONE_MERGE_SLACK_BEATS, isCountedNote, isHeldLongNote } from './resolved-notes.ts';
+import { isCountedNote, isHeldLongNote } from './resolved-notes.ts';
 
 function event(measure: number, channel: string, value = '01', position: [number, number] = [0, 1]): BeMusicEvent {
   return { measure, channel, position, value };
@@ -33,10 +33,10 @@ describe('KaleidBeat FREE ZONE channels', () => {
       ['17', 4, 5],
       ['27', 8, 9],
     ]);
-    // A judged zone is no long note a player holds, and KaleidBeat's rule judges it.
+    // A judged zone is neither a FREE ZONE note of `17` / `27` nor a long note a player holds.
     const zone = resolveChart(json).notes.find((note) => note.judgedZone === true)!;
     expect(zone.kind).toBe('ln');
-    expect(zone.zoneRule).toBeUndefined();
+    expect(zone.freeZone).toBeUndefined();
     expect(isHeldLongNote(zone)).toBe(false);
   });
 
@@ -151,30 +151,18 @@ describe('KaleidBeat FREE ZONE channels', () => {
     expect(resolved.notes.filter(isCountedNote)).toHaveLength(4);
     expect(countScoredNotes(json).notes).toBe(4);
     expect(isCountedNote({ zoneInner: true })).toBe(false);
+    expect(isCountedNote({ freeZone: true })).toBe(false);
     expect(isCountedNote({})).toBe(true);
   });
 
-  test('objects on 17 and 27 place BM98 zones, apart from the SF zones', () => {
+  test('objects on 17 and 27 keep the FREE ZONE nobody judges', () => {
     const json = chart([event(0, '11'), event(1, '17'), event(1, '16', '02'), event(2, 'SF')]);
     const resolved = resolveChart(json);
-    const bm98 = resolved.notes.find((note) => note.zoneRule === 'bm98')!;
-    expect([bm98.channel, bm98.beat, bm98.endBeat, bm98.judgedZone]).toEqual(['17', 4, 5, true]);
-    expect(innerBeats(json)).toEqual([['16', 4]]);
-    // 11, the BM98 zone and the SF zone; the scratch note is the BM98 zone's.
+    const legacy = resolved.notes.find((note) => note.freeZone === true)!;
+    expect([legacy.channel, legacy.beat, legacy.endBeat, legacy.judgedZone]).toEqual(['17', 4, 5, undefined]);
+    expect(resolved.notes.some((note) => note.zoneInner === true)).toBe(false);
+    // 11, the scratch note and the SF zone.
     expect(countScoredNotes(json).notes).toBe(3);
-  });
-
-  test('BM98 merges the 17 objects that start before a zone ends, with 6/40 of a beat of slack', () => {
-    // Objects at beats 0, 1 (touching), 2.125 (in the slack) and 3.375 (past it), in 4/4 at 32nds.
-    const at = (thirtySecond: number) => event(0, '17', '01', [thirtySecond, 32]);
-    const json = chart([event(0, '11'), at(0), at(8), at(17), at(27)]);
-    expect(zones(json)).toEqual([
-      ['17', 0, 3.125],
-      ['17', 3.375, 4.375],
-    ]);
-    expect(FREE_ZONE_MERGE_SLACK_BEATS).toBe(0.15);
-    const merged = resolveChart(json).notes.find((note) => note.judgedZone === true)!;
-    expect(merged.zoneRule).toBe('bm98');
   });
 
   test('a chart whose 17 is a key column has no FREE ZONE', () => {

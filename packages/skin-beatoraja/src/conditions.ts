@@ -21,8 +21,8 @@ const OBJECT_FIELDS: ReadonlySet<string> = new Set(['note', 'gauge', 'songlist',
 const NO_BRANCH = Symbol('no branch');
 
 /**
- * `skin` with every conditional part resolved for the options picked (`BeatorajaSkinConfig.option`, by name to op). What
- * holds no condition is shared with `skin`, so a skin without any comes back as it is.
+ * `skin` with every conditional part resolved for the options picked (`BeatorajaSkinConfig.option`, by name to op).
+ * What holds no condition is shared with `skin`, so a skin without any comes back as it is.
  */
 export function resolveBeatorajaSkinConditions<T extends object>(
   skin: T,

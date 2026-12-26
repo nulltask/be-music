@@ -2,8 +2,8 @@
  * Framebuffer blend states of the skin families' own blend codes, for the ones Pixi has no mode for. The host registers
  * them as Pixi blend modes on both renderers (`host/skin-blend-modes.ts`).
  *
- * Pixi hands the GPU premultiplied colour, and the skin canvas is transparent and laid over the page, so each state is a
- * reference's equation adapted to both: see `beatoraja/blend.ts` and `lr2/blend.ts`.
+ * Pixi hands the GPU premultiplied colour, and the skin canvas is transparent and laid over the page, so each state is
+ * a reference's equation adapted to both: see `beatoraja/blend.ts` and `lr2/blend.ts`.
  */
 
 /** A blend factor, named as WebGPU names them; each GL constant of the same meaning is picked from it. */

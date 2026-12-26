@@ -35,9 +35,9 @@ export class LR2PlayText {
   }
 
   /**
-   * Draws `value` as `element` at `dst`, in the skin's `#LR2FONT` bitmap font when it has loaded, else in a system font.
-   * Either is as high as the destination, a wider string is squeezed to its width, and a destination without a width or
-   * height draws nothing.
+   * Draws `value` as `element` at `dst`, in the skin's `#LR2FONT` bitmap font when it has loaded, else in a system
+   * font. Either is as high as the destination, a wider string is squeezed to its width, and a destination without a
+   * width or height draws nothing.
    */
   public draw(slice: LR2DrawSlice, element: LR2TextElement, value: string, dst: LR2DestinationRect): void {
     if (dst.w === 0 || dst.h === 0) return;

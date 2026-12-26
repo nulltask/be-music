@@ -14,3 +14,5 @@ Read and resolve beatoraja skins closer to beatoraja, checked against its source
 - Convert a value of another type as beatoraja does, so a number in quotes (`r = "10"`) and a number given for a text work.
 - Keep each entry of a `songlist` in its place, holes included, and export the rules of its bars (`resolveBeatorajaBarValue`, `resolveBeatorajaBarTextIndex`, `resolveBeatorajaBarLabels` and the rest).
 - Bundle the videos a `source[]` names (`BeatorajaSourceAsset.movie`) instead of reporting them as missing.
+
+`BeatorajaJudgeStateTracker` replaces `createBeatorajaJudgeStateGraph`, `resolveBeatorajaJudgeStateMove`, `resolveBeatorajaPlayJudgeGraph` and `resolveBeatorajaResultJudgeGraph`: it follows a play's judgments and gives both judge graphs (`judgegraph[].type` 1 and 2). The polyline helpers (`resolveBeatorajaScorePolyline`, `resolveBeatorajaGaugePolyline`, `resolveBeatorajaResultPolyline`) are gone, since beatoraja has no graph that draws one.

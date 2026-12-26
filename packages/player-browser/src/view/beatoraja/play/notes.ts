@@ -19,7 +19,7 @@ import { drawFreeZoneBand } from '../../../skins/pixi-kit/free-zone-band.ts';
 import { resolveDummyNoteAlpha } from '../../shared/playfield/dummy-note.ts';
 import { PROCESSED_NOTE_ALPHA } from '../../shared/playfield/processed-note.ts';
 import { createGenericLaneRects } from './generic-lane-rects.ts';
-import { resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
+import { isFreeZoneNote, resolveFreeZoneEndBeat, resolveNoteDrawChannel } from '../../../chart/free-zone-lane.ts';
 import { resolvePedalSkinLane } from '../../../chart/pedal-lane.ts';
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { resolveConstantAlpha, type ConstantVisibility, type PlayJudgment } from '@be-music/player-scene-model';
@@ -570,7 +570,7 @@ export class BeatorajaNoteLayer {
         // beatoraja keeps a long note while its end is ahead (the frame carries no end time, so its beat stands in).
         if (scrolling && note.endBeat! < drawWindow.currentBeat) continue;
         // A long note keeps its lane geometry: only CHANGE-HS moves its tail, and its head's HIDDEN opacity applies.
-        const rawEndY = judgementY - distance(note.endBeat!) * pixelsPerBeat;
+        const rawEndY = judgementY - distance(resolveFreeZoneEndBeat(notes, noteIndex)!) * pixelsPerBeat;
         const yEnd = resolveDrawY(drawWindow, chartVisual?.(rawEndY, rect, note).y ?? rawEndY, judgementY);
         // Under beatoraja's rules a tail below the stage bottom has nothing left to draw (LR2's hold it on the line).
         if (yEnd > drawBottom) continue;
@@ -713,8 +713,8 @@ export class BeatorajaNoteLayer {
   }
 
   /**
-   * The missed notes under a skin whose `note.dst2` lets them fall (9 KEY's POOR notes): each stays on the line until its
-   * late window has ended, then falls below it at the speed of hi-speed 1 until it reaches `dst2`.
+   * The missed notes under a skin whose `note.dst2` lets them fall (9 KEY's POOR notes): each stays on the line until
+   * its late window has ended, then falls below it at the speed of hi-speed 1 until it reaches `dst2`.
    */
   private paintFallingNotes(
     usedG: number,
@@ -1226,9 +1226,9 @@ export class BeatorajaNoteLayer {
 }
 
 /**
- * Whether a note is a FREE ZONE column. It is never judged itself (the zone's note on the scratch lane is), so it goes
- * once its end has passed, as a note of an auto lane does.
+ * Whether a note is a FREE ZONE column. It is never judged itself, so it goes once its end has passed, as a note of an auto
+ * lane does.
  */
 function isZoneColumn(note: PlayerUIFrameNote): boolean {
-  return (note as { judgedZone?: true }).judgedZone === true;
+  return isFreeZoneNote(note as { freeZone?: true; judgedZone?: true });
 }

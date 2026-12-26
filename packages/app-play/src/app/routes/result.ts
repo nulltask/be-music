@@ -39,6 +39,7 @@ import {
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
 import { activeCourseInfo, recordCourseStage, resolveResultRetry, type ActiveCourse } from '../../course-flow.ts';
+import { chartCopiesItself } from '../../chart-best-records.ts';
 import { resolveResultPresentation } from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
@@ -88,7 +89,7 @@ export interface ResultRouteDeps {
   /** Reports a replay slot save. */
   readonly setStatus: (text: string) => void;
   /** The best records the play, or the course stage, is kept in. */
-  readonly records: Pick<RecordsService, 'recordActivePlay' | 'recordActiveCourseStage'>;
+  readonly records: Pick<RecordsService, 'recordActivePlay' | 'recordActiveCourseStage' | 'peekPlayRecord'>;
   /** The course run in progress: a stage's result records the stage on it. */
   readonly courses: Pick<CourseRunService, 'active'>;
   /** Plays a course's next stage, or shows its course result, once a stage's result is dismissed. */
@@ -266,8 +267,8 @@ export class ResultRoute {
 
   /**
    * The result of a single play, a replay or a course stage, on the family the result screen takes, whichever family
-   * drew the play: each screen of a theme takes its own skin, as in beatoraja and LR2. A beatoraja theme without a result
-   * skin shows the built-in result, as beatoraja falls back to its default skin (`SkinLoader.load`).
+   * drew the play: each screen of a theme takes its own skin, as in beatoraja and LR2. A beatoraja theme without a
+   * result skin shows the built-in result, as beatoraja falls back to its default skin (`SkinLoader.load`).
    */
   public async showPlayResult(
     data: PlayResult,
@@ -299,16 +300,25 @@ export class ResultRoute {
     if (courseStage && active !== undefined) {
       recordCourseStage(active, data);
       // A stage given up keeps no stage record here, as when it shows no result.
-      if (
+      const keptStage =
         !data.practice &&
         data.replay?.play.aborted !== true &&
         (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
-      )
-        this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay);
+          ? this.records.recordActiveCourseStage(courseStageRecordPlayFromResult(data), data.replay)
+          : undefined;
+      // beatoraja compares a stage with its chart's own record. A chart with a NOTES COPY keeps the record of the
+      // double-play chart, which the stage did not play (#932).
+      const previousBest =
+        keptStage !== undefined
+          ? keptStage.previous
+          : chartCopiesItself(data.chart)
+            ? undefined
+            : this.records.peekPlayRecord(data.chart, data.judgeRuleset);
       const mounted = await this.showBeatorajaResult(data, {
         run: 'stage',
         course: { info: activeCourseInfo(active) },
-        ...(chartFacts !== undefined ? { chartFacts } : {}),
+        ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
+        ...(previousBest !== undefined ? { previousBest } : {}),
       });
       if (!mounted) this.courseRoute.continueCourse();
       this.unlockReplayOptions();
@@ -321,10 +331,17 @@ export class ResultRoute {
       (data.replay === undefined || !isBmsonRecoveryDisabled(data.replay.chart, data.replay.play.bmsonTotalMode))
         ? this.records.recordActivePlay(recordPlayFromResult(data), data.replay)
         : undefined;
+    // The record from before the play: the one it was merged into, or, as beatoraja reads it in every play mode, the
+    // stored one when the play kept none (a replay, an AUTO play).
+    const previousBest =
+      kept !== undefined
+        ? kept.previous
+        : this.records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? this.lastPlay()?.overrides.replay);
     const mounted = await this.showBeatorajaResult(data, {
       run: 'single',
       replaySlots: this.playReplaySlots(data, kept),
-      ...(chartFacts !== undefined ? { chartFacts } : {}),
+      ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
+      ...(previousBest !== undefined ? { previousBest } : {}),
     });
     if (!mounted) await this.showSelect();
     // Auto-save fires even when the theme ships no result skin, so going back to select costs no replay file.
@@ -354,6 +371,8 @@ export class ResultRoute {
       chartFacts?: SceneChartFacts;
       /** The run's replay slots, which the skin shows and its keys and buttons save into; a course stage has none. */
       replaySlots?: ResultReplaySlots;
+      /** The best record on the chart, or the course, from before the run, which the skin compares the run with. */
+      previousBest?: BestRecord;
     },
   ): Promise<boolean> {
     const chartEntry = data.chart;
@@ -377,6 +396,7 @@ export class ResultRoute {
       result,
       ...(playChart !== undefined ? { playChart } : {}),
       ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
+      ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
       ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
     };
     // The skin loads with the result at hand, as beatoraja's does: its script may lay the screen out by the score.
@@ -429,6 +449,7 @@ export class ResultRoute {
       ...shownPlay,
       run,
       source: resolveChartSource(this.library.collection, chartEntry),
+
       sounds,
       audio: this.audio,
       ...resultSceneReplaySlots(options.replaySlots),
@@ -632,6 +653,11 @@ export class ResultRoute {
     }
     this.unlockReplayOptions();
   }
+}
+
+/** The library's facts of a chart with `record` as the player's: a stage or a replay may be compared with another one. */
+function factsWithRecord({ record: _own, ...facts }: SceneChartFacts, record: BestRecord | undefined): SceneChartFacts {
+  return { ...facts, ...(record !== undefined ? { record } : {}) };
 }
 
 /** The result scene's replay slot states, when the run has slots. */

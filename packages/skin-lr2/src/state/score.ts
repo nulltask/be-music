@@ -80,8 +80,8 @@ export function resolveLR2SecuredRankOps(exScore: number, notes: number): number
 }
 
 /**
- * LR2's distance to the next DJ Rank (numbers 109 / 129 / 154, OpenLR2 `SetObjectValue_Num`): the EX score less the next
- * rank's border over every note, `floor(notes × 2 × (rank + 1) / 9)` for the rank `exscore × 9 / (notes × 2)` held
+ * LR2's distance to the next DJ Rank (numbers 109 / 129 / 154, OpenLR2 `SetObjectValue_Num`): the EX score less the
+ * next rank's border over every note, `floor(notes × 2 × (rank + 1) / 9)` for the rank `exscore × 9 / (notes × 2)` held
  * between E's border and AAA. So it reads negative until the border is reached, F counts down to E, and AAA to the
  * maximum. 0 at the maximum or before the chart has notes.
  */
@@ -253,9 +253,9 @@ export type LR2GraphStats = Pick<
 
 /**
  * A score's bar graphs from its first type on (20 for 1P, 30 for 2P, 40 for the best record; OpenLR2
- * `SetObjectValue_Bargraph`): PERFECT … POOR and the max combo over the notes, the money score, and the EX score over the
- * highest one. The money score fills over 200000, as LR2's `bargraph.txt` documents it; OpenLR2 divides by 20000 and
- * 10000, which would fill the graph at a tenth of the score. `undefined` past the eight types.
+ * `SetObjectValue_Bargraph`): PERFECT … POOR and the max combo over the notes, the money score, and the EX score over
+ * the highest one. The money score fills over 200000, as LR2's `bargraph.txt` documents it; OpenLR2 divides by 20000
+ * and 10000, which would fill the graph at a tenth of the score. `undefined` past the eight types.
  */
 export function resolveLR2ScoreBargraph(type: number, first: number, stats: LR2GraphStats): number | undefined {
   switch (type - first + LR2_BARGRAPH.PERFECT) {
@@ -307,10 +307,10 @@ export interface LR2Paces {
 }
 
 /**
- * The numbers of the best record's and the target's pace (150-158, OpenLR2 `SetObjectValue_Num`): each one's EX score now
- * (150 / 151), the play's less it (152 / 153), the distance to the next rank (154), and each one's rate over the whole
- * chart with its two digits after the dot (155-158). Without a record or a target they read 0, so the differences read
- * the play's EX score. `undefined` for any other number.
+ * The numbers of the best record's and the target's pace (150-158, OpenLR2 `SetObjectValue_Num`): each one's EX score
+ * now (150 / 151), the play's less it (152 / 153), the distance to the next rank (154), and each one's rate over the
+ * whole chart with its two digits after the dot (155-158). Without a record or a target they read 0, so the differences
+ * read the play's EX score. `undefined` for any other number.
  */
 export function resolveLR2PaceNumber(num: number, player: LR2PlayerStats, paces: LR2Paces): number | undefined {
   const best = paces.best?.exScore ?? 0;
@@ -342,8 +342,8 @@ export function resolveLR2PaceNumber(num: number, player: LR2PlayerStats, paces:
 /**
  * The score graph's bar graphs (10-15, OpenLR2 `SetObjectValue_Bargraph`), each over the chart's highest EX score: the
  * play's EX score (10) and the one it is on course for (11), the best record's pace and final EX score (12 / 13), and
- * the target's (14 / 15). `rival` is the second player of a two-player BATTLE, which takes graph 14 over. `undefined` for
- * any other graph.
+ * the target's (14 / 15). `rival` is the second player of a two-player BATTLE, which takes graph 14 over. `undefined`
+ * for any other graph.
  */
 export function resolveLR2PaceBargraph(
   type: number,
@@ -418,8 +418,8 @@ export function lr2FastSlowOf(counts: LR2EarlyLate): LR2FastSlow {
 }
 
 /**
- * OpenLR2's numbers of a play on the play and result screens: the FAST (212) and SLOW (214) hits, the combo breaks (216:
- * the BADs and the notes missed) and the notes judged (218). `undefined` for any other number.
+ * OpenLR2's numbers of a play on the play and result screens: the FAST (212) and SLOW (214) hits, the combo breaks
+ * (216: the BADs and the notes missed) and the notes judged (218). `undefined` for any other number.
  */
 export function resolveLR2FastSlowNumber(
   num: number,

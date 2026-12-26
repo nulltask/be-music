@@ -53,11 +53,11 @@ export function resolveBeatorajaDecideOps(input: BeatorajaDecideInput): number[]
 }
 
 /**
- * The decide screen's number (`value[].ref`), `undefined` to hide it: the chart's BPMs, `#PLAYLEVEL`, length, note kinds
- * and densities ({@link beatorajaSongNumber}) and its notes (74, 106), the hi-speed, note display time and judge timing
- * (10, 12, 310-313), the clock and volumes ({@link beatorajaScreenNumber}) and the loading progress in whole percent
- * (165). There is no score, combo or gauge before the play: those hide, and the counts beatoraja reads 0 without a score
- * read 0 ({@link beatorajaUnplayedNumber}).
+ * The decide screen's number (`value[].ref`), `undefined` to hide it: the chart's BPMs, `#PLAYLEVEL`, length, note
+ * kinds and densities ({@link beatorajaSongNumber}) and its notes (74, 106), the hi-speed, note display time and judge
+ * timing (10, 12, 310-313), the clock and volumes ({@link beatorajaScreenNumber}) and the loading progress in whole
+ * percent (165). There is no score, combo or gauge before the play: those hide, and the counts beatoraja reads 0
+ * without a score read 0 ({@link beatorajaUnplayedNumber}).
  */
 export function resolveBeatorajaDecideNumber(id: number, input: BeatorajaDecideInput): number | undefined {
   switch (id) {

@@ -86,8 +86,8 @@ export function beatorajaDifficultyOps(difficulty: number | undefined): number[]
 
 /**
  * The judge-rank op (`JUDGE_*` 180-184) of a chart's `#RANK` (0 VERY HARD … 4 VERY EASY), or of a rank in percent
- * (`#DEFEXRANK`, bmson's `judge_rank`): below 35 VERY HARD, 60 HARD, 85 NORMAL, 110 EASY. NORMAL for a chart without one
- * or with a value `#RANK` does not define, as beatoraja reads a chart without `#RANK`.
+ * (`#DEFEXRANK`, bmson's `judge_rank`): below 35 VERY HARD, 60 HARD, 85 NORMAL, 110 EASY. NORMAL for a chart without
+ * one or with a value `#RANK` does not define, as beatoraja reads a chart without `#RANK`.
  */
 export function beatorajaJudgeRankOp(rank: number | undefined): number {
   if (rank === 0 || (rank !== undefined && rank >= 10 && rank < 35)) return BEATORAJA_OP.JUDGE_VERYHARD;

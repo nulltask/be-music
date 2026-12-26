@@ -74,8 +74,8 @@ const LR2_GAUGE_BANDS = [
 
 /**
  * The result skin's timing, 0 for what it leaves out: input opens after the first column of its `#STARTINPUT`, a press
- * shows the record update the second column after the graphs, and one leaves the third column after that. The graphs draw
- * between the `start` and the `end` of the first 1P gauge graph, and the screen fades out over `#FADEOUT`.
+ * shows the record update the second column after the graphs, and one leaves the third column after that. The graphs
+ * draw between the `start` and the `end` of the first 1P gauge graph, and the screen fades out over `#FADEOUT`.
  */
 export function resolveLR2ResultTiming(skin: Pick<LR2Skin, 'timing' | 'gaugeCharts'>): ResultViewTiming {
   const { startInput = 0, startInputRank = 0, startInputUpdate = 0, fadeOut = 0 } = skin.timing;

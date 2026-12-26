@@ -81,8 +81,8 @@ export class LR2ChartGraphicTextureStore {
   }
 
   /**
-   * As {@link resolve}, for a chart whose files are `source`: the texture of `path` for `chartEntry` once loaded. Without
-   * a source nothing loads.
+   * As {@link resolve}, for a chart whose files are `source`: the texture of `path` for `chartEntry` once loaded.
+   * Without a source nothing loads.
    */
   public resolveFromSource(
     source: BrowserAssetSource | undefined,

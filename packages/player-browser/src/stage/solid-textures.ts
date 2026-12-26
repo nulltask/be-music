@@ -1,8 +1,8 @@
 import { BufferImageSource, Texture } from 'pixi.js';
 
 /**
- * An opaque black texture of one pixel, `Texture.WHITE`'s counterpart. Like it, it is shared: `destroy` does nothing, so
- * a texture store may hold it among its own.
+ * An opaque black texture of one pixel, `Texture.WHITE`'s counterpart. Like it, it is shared: `destroy` does nothing,
+ * so a texture store may hold it among its own.
  */
 export const BLACK_TEXTURE: Texture = createBlackTexture();
 

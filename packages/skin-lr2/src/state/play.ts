@@ -76,8 +76,8 @@ export interface LR2PlayLanes {
 }
 
 /**
- * What stays the same for a whole LR2 play: the chart and what the player has on it, its lanes and features, the options,
- * the gauge, the course.
+ * What stays the same for a whole LR2 play: the chart and what the player has on it, its lanes and features, the
+ * options, the gauge, the course.
  */
 export interface LR2PlaySetup extends LR2SongSceneInput {
   /** The chart played: the chart texts, the start BPM and the STAGEFILE / BANNER / BACKBMP ops. */
@@ -113,7 +113,8 @@ export interface LR2PlaySetup extends LR2SongSceneInput {
 
 /**
  * The running play as an LR2 skin reads it; a `PlayState` fits: the gauge (percent), the combo and max combo, the
- * course combo of a course stage, the chart's length, the player's hi-speed and lane covers, and the early and late hits.
+ * course combo of a course stage, the chart's length, the player's hi-speed and lane covers, and the early and late
+ * hits.
  */
 export interface LR2PlayView {
   readonly gauge: PlayState['gauge'];
@@ -189,8 +190,8 @@ export interface LR2PlayFrame {
   /** The best record at this point of the play and over the chart: numbers 150, 152 and 155, bar graphs 12 / 13. */
   readonly best?: LR2Pace;
   /**
-   * The target the play paces against (a replay ghost, a rank border): numbers 151, 153 and 157, bar graphs 14 / 15 and,
-   * outside a two-player BATTLE, the second player (numbers 108 and 120-136), which LR2 fills with it.
+   * The target the play paces against (a replay ghost, a rank border): numbers 151, 153 and 157, bar graphs 14 / 15
+   * and, outside a two-player BATTLE, the second player (numbers 108 and 120-136), which LR2 fills with it.
    */
   readonly target?: LR2PlayTarget;
 }
@@ -523,9 +524,9 @@ function playSlider(type: number, setup: LR2PlaySetup, frame: LR2PlayFrame): num
 }
 
 /**
- * How full a play bar graph is (OpenLR2 `SetObjectValue_Bargraph`): 1 the chart's progress, 2 the loading, 3 and 5-9 the
- * levels, 10-15 the score graph's, 20-27 and 30-37 each player's counts, 40-47 the best record's, 48 / 49 and 58 / 59
- * OpenLR2's SLOW and FAST shares. 0 for any other.
+ * How full a play bar graph is (OpenLR2 `SetObjectValue_Bargraph`): 1 the chart's progress, 2 the loading, 3 and 5-9
+ * the levels, 10-15 the score graph's, 20-27 and 30-37 each player's counts, 40-47 the best record's, 48 / 49 and 58 /
+ * 59 OpenLR2's SLOW and FAST shares. 0 for any other.
  */
 function playBargraph(type: number, setup: LR2PlaySetup, frame: LR2PlayFrame, players: LR2PlayPlayers): number {
   if (type === LR2_BARGRAPH.PLAY_PROGRESS) return elapsedRatio(frame);
@@ -580,9 +581,9 @@ function sideOps(setup: LR2PlaySetup, frame: LR2PlayFrame, side: PlaySide): numb
  * The LR2 play screen's state for a frame. The ops are the play's fixed ones from its setup (the chart and the player's
  * facts on it, the options, the gauge type, the key mode) and the frame's: loading (80 / 81), the rank so far (200-207,
  * 210-217 for a 2P player), the ranks over every note (220-227, 300-318, 340-347) and who is ahead (352-354), the gauge
- * range (230-240, 250-260), each side's last judgment, miss layer and lane cover (241-275) and the course with the stage
- * a NONSTOP play shows. The numbers, texts, sliders, bar graphs and buttons are everything LR2 answers on the play
- * screen. The setup's ops are kept per setup object, so a scene builds its setup once and passes it every frame.
+ * range (230-240, 250-260), each side's last judgment, miss layer and lane cover (241-275) and the course with the
+ * stage a NONSTOP play shows. The numbers, texts, sliders, bar graphs and buttons are everything LR2 answers on the
+ * play screen. The setup's ops are kept per setup object, so a scene builds its setup once and passes it every frame.
  */
 export function resolveLR2PlayState(setup: LR2PlaySetup, frame: LR2PlayFrame): LR2PlayState {
   let fixed = SETUP_OPS.get(setup);

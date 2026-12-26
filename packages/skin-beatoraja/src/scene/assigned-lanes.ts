@@ -55,7 +55,8 @@ function sourceLanes(side: 1 | 2, lanes: readonly number[], moves: Iterable<Beat
 /**
  * The images of a key's assigned lane (450-459, 460-466 and 469): while RANDOM, R-RANDOM or RANDOM-EX is on, the number
  * of the chart's lane whose notes the key plays, the scratch counting after the keys; 0 without one of them, for a key
- * the mode lacks, and for a lane no note tells of. The scratch shows one only under RANDOM-EX. `undefined` for another id.
+ * the mode lacks, and for a lane no note tells of. The scratch shows one only under RANDOM-EX. `undefined` for another
+ * id.
  */
 export function resolveBeatorajaAssignedLane(id: number, input: BeatorajaAssignedLaneInput): number | undefined {
   const side = id >= ASSIGNED_2P ? 2 : 1;

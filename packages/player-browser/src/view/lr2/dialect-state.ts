@@ -3,8 +3,8 @@
  * adds its own (the FAST / SLOW counts, the visible time, the gauge's decimals, the lamps, …). Some it keeps mean
  * something else: number 71 is LR2's best EX score and, on a beatoraja result, the play's; an option's button lists the
  * choices in beatoraja's order. So beatoraja's resolvers answer the numbers and the buttons first, from the inputs the
- * beatoraja screens read, and LR2's state what they leave open. The ops and texts the two share mean the same, and LR2's
- * state answers those.
+ * beatoraja screens read, and LR2's state what they leave open. The ops and texts the two share mean the same, and
+ * LR2's state answers those.
  */
 
 import { BEATORAJA_BUTTON } from '@be-music/skin-beatoraja';
@@ -66,8 +66,8 @@ export interface BeatorajaIdReader {
 const LR2_OPS: ReadonlySet<number> = new Set<number>(Object.values(LR2_OP));
 
 /**
- * What a click on a beatoraja option, replay or skin button of a dialect skin asks for, or `undefined` for a button LR2's
- * actions answer. An option steps through beatoraja's choices, the ones its cells show.
+ * What a click on a beatoraja option, replay or skin button of a dialect skin asks for, or `undefined` for a button
+ * LR2's actions answer. An option steps through beatoraja's choices, the ones its cells show.
  */
 export function beatorajaButtonIntents(
   type: number,
@@ -149,13 +149,14 @@ export class ResultIds {
 
   public read(frame: ResultFrame): BeatorajaIdReader {
     this.frameRate.tick(frame.clock.nowMs);
-    const { result, playChart, chartFacts, playerName } = frame;
+    const { result, playChart, chartFacts, previousBest, playerName } = frame;
     const kept = this.reading;
     const reading =
       kept !== undefined &&
       kept.result === result &&
       kept.playChart === playChart &&
       kept.player.chartFacts === chartFacts &&
+      kept.player.previousBest === previousBest &&
       kept.player.playerName === playerName
         ? kept
         : readBeatorajaResult(result, playChart, { name: this.skin.name }, frame);
@@ -170,7 +171,7 @@ export class ResultIds {
           ...(playChart !== undefined ? { chart: playChart } : {}),
           ...(result.playOptions !== undefined ? { playOptions: result.playOptions } : {}),
           lamp: result.lamp,
-          ...(input.previousBest !== undefined ? { previousLamp: input.previousBest.lamp ?? 'NO_PLAY' } : {}),
+          previousLamp: input.previousBest?.lamp ?? 'NO_PLAY',
         }),
     };
   }

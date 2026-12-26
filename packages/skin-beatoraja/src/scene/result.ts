@@ -1,3 +1,4 @@
+import { recordPlayFromResult, type BestRecord } from '@be-music/player-engine/records';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
   CourseView,
@@ -43,7 +44,6 @@ import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
 import { beatorajaJudgeRate, beatorajaVolumeRate } from './rates.ts';
 import {
   beatorajaGenericRankOps,
-  beatorajaNotesJudged,
   beatorajaRankOps,
   resolveBeatorajaScoreNumber,
   type BeatorajaScoreNumberInput,
@@ -83,30 +83,23 @@ export interface BeatorajaResultFacts {
   readonly earlyLate?: BeatorajaEarlyLate;
   /** The course a stage or a course run belongs to. */
   readonly course?: CourseView;
-  /** A course run's stages, whose joined history {@link gaugeHistory} holds. */
+  /** What a course run's result has beside its summed score. */
   readonly courseRun?: {
+    /** The run's BP, which counts the notes of the stages it never reached. */
+    readonly missCount?: number;
+    /** The stages, whose joined history {@link gaugeHistory} holds. */
     readonly stageHistories?: readonly { readonly gaugeHistory: readonly GaugeHistorySample[] }[];
   };
-}
-
-/** The player's best record before the play a result shows. */
-export interface BeatorajaPreviousBest {
-  /** `NO_PLAY` for a chart never played. */
-  readonly lamp?: ClearLamp;
-  readonly exScore?: number;
-  readonly maxCombo?: number;
-  /** The fewest BP of a play (`resolveMissCount`: BAD, POOR, empty POOR and the notes never judged). */
-  readonly missCount?: number;
 }
 
 /** What a result skin reads. */
 export interface BeatorajaResultInput extends BeatorajaScreenNumberInput {
   readonly result: BeatorajaResultFacts;
   /**
-   * The best record before the play, with no score for a first play; absent when the host does not say, which hides what
-   * compares the play with it.
+   * The player's best record on the chart (or the course) from before the run; absent when none was stored, which reads
+   * as beatoraja's empty `ScoreData` does.
    */
-  readonly previousBest?: BeatorajaPreviousBest;
+  readonly previousBest?: Partial<Pick<BestRecord, 'lamp' | 'exScore' | 'maxCombo' | 'missCount'>>;
   /** The target the play ran against (a ghost, a rank); absent without one. */
   readonly target?: { readonly exScore: number; readonly name?: string };
   /** What the chart's ops and numbers read of the chart as played. */
@@ -225,8 +218,8 @@ export function beatorajaTimingStats(timings: readonly { readonly deltaMs: numbe
 }
 
 /**
- * The average duration (`ScoreData.avgjudge`, numbers 372 / 373), in ms: how far off every note was judged, a POOR and a
- * note never judged counting 1000 ms. `undefined` for a chart without notes.
+ * The average duration (`ScoreData.avgjudge`, numbers 372 / 373), in ms: how far off every note was judged, a POOR and
+ * a note never judged counting 1000 ms. `undefined` for a chart without notes.
  */
 export function beatorajaAverageDurationMs(
   timings: readonly { readonly deltaMs: number; readonly judge: string }[],
@@ -250,29 +243,31 @@ function afterDot(value: number): number {
   return Math.trunc((Math.abs(value) * 100) % 100) * (value < 0 ? -1 : 1) || 0;
 }
 
-/** The run's BAD + POOR + empty POOR and the notes it never judged (`ScoreData.minbp`). */
-function missCount(input: BeatorajaResultInput): number {
-  const score = scoreNumberInput(input).score!;
-  return score.bad + score.poor + (score.emptyPoor ?? 0) + Math.max(0, score.total - beatorajaNotesJudged(score));
+/**
+ * The run's BP as beatoraja's `ScoreData.getMinbp()` counts it: BAD, POOR and empty POOR, plus the notes a run that
+ * ended early never judged (`BMSPlayer.createScoreData`). This is the BP the run's best record keeps. A course adds the
+ * notes of the stages it never reached, so a course run reads the BP its result was summed with.
+ */
+function missCount({ result }: BeatorajaResultInput): number {
+  const { score, judgedPoor, maxCombo, cleared } = result;
+  return (
+    result.courseRun?.missCount ??
+    recordPlayFromResult({
+      score: { ...score, emptyPoor: score.emptyPoor ?? 0 },
+      ...(judgedPoor !== undefined ? { judgedPoor } : {}),
+      maxCombo,
+      cleared,
+    }).missCount
+  );
 }
 
-/** The score comparison of a result: with the record before the play and the target, as far as either is known. */
+/** The score comparison of a result: with the record from before the run and with the target, when there is one. */
 function resultComparison({ previousBest, target }: BeatorajaResultInput): BeatorajaComparison {
   return {
-    ...(previousBest !== undefined ? { bestEXScore: previousBest.exScore ?? 0 } : {}),
+    bestEXScore: previousBest?.exScore ?? 0,
     ...(target !== undefined ? { targetEXScore: target.exScore } : {}),
   };
 }
-
-/** The numbers that read the record before the play, which hide while the host does not say what it was. */
-const PREVIOUS_BEST_NUMBERS: ReadonlySet<number> = new Set([
-  BEATORAJA_NUM.HIGHSCORE,
-  BEATORAJA_NUM.HIGHSCORE2,
-  BEATORAJA_NUM.DIFF_HIGHSCORE,
-  BEATORAJA_NUM.DIFF_HIGHSCORE2,
-  BEATORAJA_NUM.BEST_RATE,
-  BEATORAJA_NUM.BEST_RATE_AFTERDOT,
-]);
 
 const SCORE_NUMBER_INPUTS = new WeakMap<BeatorajaResultInput, BeatorajaScoreNumberInput>();
 
@@ -304,16 +299,18 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
  * A result skin's number (`value[].ref`, `IntegerPropertyFactory`), `undefined` to hide it as beatoraja does one the
  * result has no value for:
  *
- * - the score numbers ({@link resolveBeatorajaScoreNumber}) of the run, its max combo (75, 105, 174; the combo 104 too)
- *   and its miss count (76, 177: BAD, POOR, empty POOR and the notes never judged);
- * - against the best record before the play: its EX score and rate (150, 152, 170, 172, 183 / 184), its max combo and the
- *   difference (173, 175; hidden without a combo to beat), its miss count and the difference (176, 178; hidden without
- *   one) and its lamp (371); against the target 108, 121-123 and their twins; the points to the next rank (154)
- *   ({@link resolveBeatorajaComparisonNumber});
+ * - the score numbers ({@link resolveBeatorajaScoreNumber}) of the run, its max combo (75, 105, 174; the combo 104
+ *   too), its BP (76, 177) and its clear lamp (370). On a result beatoraja reads 71, 75 and 76 from
+ *   `AbstractResult.getNewScore()`, where LR2's are the best record's;
+ * - against the record from before the run ({@link BeatorajaResultInput.previousBest}, `getOldScore()`): its EX score
+ *   and rate (150, 152, 170, 172, 183 / 184), its max combo and the difference (173, 175), its BP and the difference
+ *   (176, 178) and its lamp (371). Without a record the EX score and the lamp are 0; the max combo, the BP and their
+ *   differences hide, and so they do for a record that keeps none, as an assisted play's;
+ * - against the target 108, 121-123 and their twins ({@link resolveBeatorajaComparisonNumber});
  * - the average duration (372 / 373) and the mean and standard deviation of the timings (374-377);
- * - the chart's numbers ({@link beatorajaSongNumber}), the hi-speed, note display time and judge timing as the player set
- *   them (10, 12, 310-313), the clear lamp (370), the clock and the volumes ({@link beatorajaScreenNumber}), and the play
- *   time, 0 (161 / 162).
+ * - the chart's numbers ({@link beatorajaSongNumber}), the hi-speed, note display time and judge timing as the player
+ *   set them (10, 12, 310-313), the clock and the volumes ({@link beatorajaScreenNumber}), and the play time, 0 (161 /
+ *   162).
  *
  * The play counts (77-79) are the select screen's alone.
  */
@@ -350,12 +347,11 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
     case BEATORAJA_NUM.CLEAR:
       return BEATORAJA_CLEAR_INDICES[result.lamp ?? 'NO_PLAY'];
     case BEATORAJA_NUM.TARGET_CLEAR:
-      return previousBest !== undefined ? BEATORAJA_CLEAR_INDICES[previousBest.lamp ?? 'NO_PLAY'] : undefined;
+      return BEATORAJA_CLEAR_INDICES[previousBest?.lamp ?? 'NO_PLAY'];
     case BEATORAJA_NUM.PLAYTIME_MINUTE:
     case BEATORAJA_NUM.PLAYTIME_SECOND:
       return 0;
     default: {
-      if (previousBest === undefined && PREVIOUS_BEST_NUMBERS.has(id)) return undefined;
       const { score } = scoreNumberInput(input);
       return (
         resolveBeatorajaScoreNumber(id, scoreNumberInput(input)) ??
@@ -373,11 +369,14 @@ export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultI
 }
 
 /**
- * The ops that compare the run with the record before it and with the target: a better or the same EX score (330 /
- * 1330), max combo (331 / 1331) and miss count (332 / 1332), a better or the same EX score than the target (336 / 1336),
- * the record's rank and the win, loss or draw ({@link resolveBeatorajaComparisonOps}). A first play beats every record,
- * its missing miss count included, as beatoraja's empty record holds the largest one. Without the record the host left
- * out, only the target's.
+ * The ops that compare the run with the record from before it and with the target: a better or the same EX score (330 /
+ * 1330), max combo (331 / 1331) and BP (332 / 1332), a better or the same EX score than the target (336 / 1336), the
+ * record's rank, the score rate against the record's (335 / 1335, which compare the rates, not the rank letters) and
+ * the win, loss or draw ({@link resolveBeatorajaComparisonOps}).
+ *
+ * beatoraja compares a first play with an empty `ScoreData`: an EX score and a max combo of 0 and a `minbp` of
+ * `Integer.MAX_VALUE`. So a first play updates every one it scored on, always updates the BP, equals an EX score or a max
+ * combo of 0, and has a record of rank F; the same goes for whatever a record that keeps a lamp alone leaves out.
  */
 function resultComparisonOps(input: BeatorajaResultInput): number[] {
   const { result, previousBest, target } = input;
@@ -387,32 +386,25 @@ function resultComparisonOps(input: BeatorajaResultInput): number[] {
     if (ahead > 0) ops.push(better);
     else if (ahead === 0) ops.push(same);
   };
-  if (previousBest !== undefined) {
-    compare(score.exScore - (previousBest.exScore ?? 0), BEATORAJA_OP.UPDATE_SCORE, BEATORAJA_OP.DRAW_SCORE);
-    compare(result.maxCombo - (previousBest.maxCombo ?? 0), BEATORAJA_OP.UPDATE_MAXCOMBO, BEATORAJA_OP.DRAW_MAXCOMBO);
-    compare(
-      (previousBest.missCount ?? Number.POSITIVE_INFINITY) - missCount(input),
-      BEATORAJA_OP.UPDATE_MISSCOUNT,
-      BEATORAJA_OP.DRAW_MISSCOUNT,
-    );
-  }
+  compare(score.exScore - (previousBest?.exScore ?? 0), BEATORAJA_OP.UPDATE_SCORE, BEATORAJA_OP.DRAW_SCORE);
+  compare(result.maxCombo - (previousBest?.maxCombo ?? 0), BEATORAJA_OP.UPDATE_MAXCOMBO, BEATORAJA_OP.DRAW_MAXCOMBO);
+  compare(
+    (previousBest?.missCount ?? Number.POSITIVE_INFINITY) - missCount(input),
+    BEATORAJA_OP.UPDATE_MISSCOUNT,
+    BEATORAJA_OP.DRAW_MISSCOUNT,
+  );
   if (target !== undefined) {
     compare(score.exScore - target.exScore, BEATORAJA_OP.UPDATE_TARGET, BEATORAJA_OP.DRAW_TARGET);
   }
-  const compared = resolveBeatorajaComparisonOps(score, score.total, resultComparison(input));
-  ops.push(
-    ...(previousBest !== undefined
-      ? compared
-      : compared.filter((op) => op >= BEATORAJA_OP.RESULT_1P_WIN && op <= BEATORAJA_OP.RESULT_DRAW)),
-  );
+  ops.push(...resolveBeatorajaComparisonOps(score, score.total, resultComparison(input)));
   return ops;
 }
 
 /**
  * The ops a result skin lights for a run: its gauge's (42 / 43, 1046), the rank ops (200-207, 300-307, 340-347;
- * {@link beatorajaRankOps}) and every generic one the EX score reaches ({@link beatorajaGenericRankOps}), `RESULT_CLEAR`
- * or `RESULT_FAIL`, the clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the judgment-exists ops, the
- * comparisons with the record and the target ({@link resultComparisonOps}), the chart's ops
+ * {@link beatorajaRankOps}) and every generic one the EX score reaches ({@link beatorajaGenericRankOps}),
+ * `RESULT_CLEAR` or `RESULT_FAIL`, the clear lamp's op (`beatorajaClearLampOp`; NO PLAY without a lamp), the
+ * judgment-exists ops, the comparisons with the record and the target ({@link resultComparisonOps}), the chart's ops
  * ({@link resolveBeatorajaChartOps}, with the chart's facts) and the BGA's, and for a course its stage ops
  * ({@link resolveBeatorajaCourseStageOps}). `AUTOPLAY_ON` / `AUTOPLAY_OFF` are the play screen's alone, as beatoraja's
  * properties ask for a `BMSPlayer`.
@@ -448,8 +440,8 @@ export function resolveBeatorajaResultOps(input: BeatorajaResultInput): number[]
 
 /**
  * A result skin's text: a course's stage titles (150-159) and, on a course run's result (no stage), the course title as
- * the title and the full title, as beatoraja's `StringPropertyFactory` does for `CourseResult`; the player's name (2) and
- * the target's (1, 3), empty without one; else the chart's song texts and the skin's own.
+ * the title and the full title, as beatoraja's `StringPropertyFactory` does for `CourseResult`; the player's name (2)
+ * and the target's (1, 3), empty without one; else the chart's song texts and the skin's own.
  */
 export function resolveBeatorajaResultText(id: number, input: BeatorajaResultInput): string | undefined {
   const course = input.result.course;

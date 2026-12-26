@@ -23,8 +23,8 @@ import {
 } from '../../skin/lr2/render.ts';
 
 /**
- * The key of the plate LR2 draws for a judgment (its `judge_draw`, 0-5): a POOR for a press no note was near is the empty
- * POOR's own plate.
+ * The key of the plate LR2 draws for a judgment (its `judge_draw`, 0-5): a POOR for a press no note was near is the
+ * empty POOR's own plate.
  */
 export function resolveJudgeSkinKind(judge: string, emptyPoor = false): keyof LR2JudgeElements | undefined {
   switch (judge) {
@@ -46,8 +46,8 @@ export function resolveJudgeSkinKind(judge: string, emptyPoor = false): keyof LR
 /**
  * How far a judge plate and its combo stand from their destinations (OpenLR2 `AddDrawingBuffer_JudgeCombo`), with the
  * combo's digits each `digitWidth` wide. The plate moves left by half the combo, so the two stay centred together, and
- * the combo moves with it. A `noShift` plate stays where it is, and the combo is centred on its own destination. Without
- * a combo the plate stays too.
+ * the combo moves with it. A `noShift` plate stays where it is, and the combo is centred on its own destination.
+ * Without a combo the plate stays too.
  */
 export function layoutLR2Judge(
   combo: number,
@@ -162,8 +162,9 @@ function beadLabel(unitIndex: number, frameIndex: number, cellIndex: number): st
 }
 
 /**
- * Draws the groove gauge's 50 beads, each a step of `addX` / `addY` from the one before. A source of `divx × divy` cells
- * holds `divx × divy / 4` frames of the four cells of {@link resolveGrooveGaugeBeads}, played through once per `cycle`.
+ * Draws the groove gauge's 50 beads, each a step of `addX` / `addY` from the one before. A source of `divx × divy`
+ * cells holds `divx × divy / 4` frames of the four cells of {@link resolveGrooveGaugeBeads}, played through once per
+ * `cycle`.
  */
 export function renderGrooveGaugeElement(
   sink: SpriteSink,
@@ -226,9 +227,9 @@ export interface BeatorajaGaugePart {
 }
 
 /**
- * The parts of a gauge on a skin of beatoraja's dialect (`SkinGauge`). The gauge is `addX * 50` wide (to the left of its
- * destination for a negative step) or as wide as the destination without a step, and `parts` share that width. `clockMs`
- * runs the animation, `elapsedMs` the frames of the sheet.
+ * The parts of a gauge on a skin of beatoraja's dialect (`SkinGauge`). The gauge is `addX * 50` wide (to the left of
+ * its destination for a negative step) or as wide as the destination without a step, and `parts` share that width.
+ * `clockMs` runs the animation, `elapsedMs` the frames of the sheet.
  */
 export function layoutBeatorajaGauge(
   element: Pick<LR2GrooveGaugeElement, 'source' | 'addX' | 'addY'>,

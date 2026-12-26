@@ -249,7 +249,7 @@ flowchart TD
 - combo はルールセットが指示する場合のみ切る（`comboBreaksOnEmptyPoor`）。beatoraja の 5 鍵 / PMS のみ切れ、LR2 と 名前を言ってはいけないあのゲームは切れません。
 - ゲージには `EMPTY_POOR` を適用する。デルタはルールセットのゲージ表（[`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)）にあり、`lr2` では GROOVE `-2`、HARD `-2`（TOTAL 補正対象）、EASY `-1.6`、DEATH `0`。GROOVE / EASY ではほぼ無害だが、HARD では実害が出る。
 - **POOR BGA を発火する** (`trigger-poor-bga`)。
-- **押したレーンの側の judge 表示を `POOR` で 0.6 秒フラッシュ** する（`publishJudgeCombo` にレーンの `channel` と `poor: 'empty'` を渡す）。2P 側のレーンを押した空POOR は、2 人プレイでも 1 人の DP でも 2P 側に出る。この点は LR2 と beatoraja で一致している。LR2 は空POOR を押したレーンとともに適用し、そのレーンから側を決める（OpenLR2 `LR2f.cpp:7525`、`7585`、`ApplyJudgeNote`）。beatoraja はレーンとともに `updateMicro` に渡し、レーンから判定表示の領域を選ぶ（`JudgeManager.java:440`、`452`、`458`、`677-692`）。1 回の押下が複数のレーンに届くときは、範囲内にノートがある最初のレーンとする。beatoraja スキンでは、そのレーンで押さえている LN を終わらせず、レーンのキービームを最初の画像に戻す。LR2 spec 上は op 246 (1P 空POOR) / 266 (2P 空POOR) と op 245 / 265 (見逃しPOOR) が分岐するが、本実装では NOWJUDGE index 0 / 1 を同じ `'poor'` skin slot に解決しているため、視覚上は同一の POOR 表示になる。
+- **押したレーンの側の judge 表示を `POOR` で 0.6 秒フラッシュ** する（`publishJudgeCombo` にレーンの `channel` と `poor: 'empty'`、範囲内で最も近いノートとのずれ `emptyPoorDeltaMs` を渡す。ずれは押下が遅いと正、早いと負で、FAST / SLOW には数えない）。2P 側のレーンを押した空POOR は、2 人プレイでも 1 人の DP でも 2P 側に出る。この点は LR2 と beatoraja で一致している。LR2 は空POOR を押したレーンとともに適用し、そのレーンから側を決める（OpenLR2 `LR2f.cpp:7525`、`7585`、`ApplyJudgeNote`）。beatoraja はレーンとともに `updateMicro` に渡し、レーンから判定表示の領域を選ぶ（`JudgeManager.java:440`、`452`、`458`、`677-692`）。1 回の押下が複数のレーンに届くときは、範囲内にノートがある最初のレーンとする。beatoraja スキンでは、[MISS の画像](./beatoraja-skin.ja.md#判定プレートの判定画像)を出し、そのレーンで押さえている LN を終わらせず、レーンの[判定値](./beatoraja-skin.ja.md#レーンの判定値)を 10 か 11 にする。画像が 2 枚のキービームは最初の画像に戻る。LR2 spec 上は op 246 (1P 空POOR) / 266 (2P 空POOR) と op 245 / 265 (見逃しPOOR) が分岐するが、本実装では NOWJUDGE index 0 / 1 を同じ `'poor'` skin slot に解決しているため、視覚上は同一の POOR 表示になる。
 
 keysound fallback が存在する場合は、fallback 音を先に再生できます。
 fallback は early `BAD` 窓がすでに開いた同レーン最新 WAV です。そのため 2 ノート間の空打鍵では、次ノートの判定窓が始まるまで前 WAV を鳴らし続けます。
@@ -272,7 +272,7 @@ fallback は early `BAD` 窓がすでに開いた同レーン最新 WAV です�
 CN と HCN は始点と終点を別々に数えるため、1 本が 2 判定になります。
 次の要素は含みません。
 
-- FREE ZONE の内側のノート（ゾーンは 1 つと数える）
+- FREE ZONE
 - 地雷
 - 不可視ノート
 - `#LNOBJ` の終端オブジェクト
@@ -355,7 +355,7 @@ POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示
 ### 増減量
 
 `noteCount` は TOTAL / EX-SCORE / SCORE の対象になる演奏ノート数です。
-FREE ZONE の内側のノート、地雷、不可視オブジェクトは `noteCount` に含めません。ゾーンそのものは 1 つと数えます。
+FREE ZONE、地雷、不可視オブジェクトは `noteCount` に含めません。
 
 次の delta は `lr2` ルールセットの `GROOVE` gauge 向けです。`HARD`、`DEATH`、`EASY` と他ルールセットの値は
 [`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts) にあります。

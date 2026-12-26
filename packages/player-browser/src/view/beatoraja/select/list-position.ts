@@ -1,7 +1,7 @@
 /**
  * Which bars the beatoraja select view's list shows, and how far between two slots they are: the list glides after the
- * cursor (`BeatorajaSelectView`), and the bar it comes to next is the focused one's slot from the start of each step, as
- * beatoraja moves its selection first and lets the bars catch up (`BarRenderer.prepare`).
+ * cursor (`BeatorajaSelectView`), and the bar it comes to next is the focused one's slot from the start of each step,
+ * as beatoraja moves its selection first and lets the bars catch up (`BarRenderer.prepare`).
  */
 
 export interface BeatorajaListPosition {

@@ -99,7 +99,7 @@ export interface BeatorajaResultReading {
   /** What the host said of the player as the reading was made. */
   readonly player: BeatorajaResultPlayer;
   readonly input: BeatorajaResultInput;
-  /** The run's ops (rank, verdict, lamp, judgments, course stage). */
+  /** The run's ops (rank, verdict, lamp, judgments, course stage) and those that compare it with the record before it. */
   readonly ops: readonly number[];
   /** The notes per second and the tempo of the chart as played; absent without it. */
   readonly distribution: BeatorajaChartNoteDistribution | undefined;
@@ -109,8 +109,11 @@ export interface BeatorajaResultReading {
   readonly timingDistribution: TimingDistribution | undefined;
 }
 
-/** What a result skin reads of the player besides the result: the name, and the record before the play. */
-export type BeatorajaResultPlayer = Pick<ResultFrame, 'chartFacts' | 'playerName'>;
+/**
+ * What a result skin reads of the player besides the result: the name, and the record before the play, which is
+ * `previousBest` or, without one, the record of `chartFacts`.
+ */
+export type BeatorajaResultPlayer = Pick<ResultFrame, 'chartFacts' | 'previousBest' | 'playerName'>;
 
 export interface BeatorajaResultViewOptions {
   /** The chart the result is of, whose images the view loads before its first frame. */
@@ -154,7 +157,8 @@ function resultSkinResolvers(
           ...(playChart !== undefined ? { chart: playChart } : {}),
           ...(result?.playOptions !== undefined ? { playOptions: result.playOptions } : {}),
           ...(result?.lamp !== undefined ? { lamp: result.lamp } : {}),
-          ...(input?.previousBest !== undefined ? { previousLamp: input.previousBest.lamp ?? 'NO_PLAY' } : {}),
+          // A result has a record to compare with always: beatoraja's is an empty one without a play before.
+          ...(input !== undefined ? { previousLamp: input.previousBest?.lamp ?? 'NO_PLAY' } : {}),
         }) ??
         0
       );
@@ -170,7 +174,10 @@ function resultSkinResolvers(
 }
 
 /** The result a skin is loaded for ({@link createBeatorajaResultLoadState}): what its {@link ResultFrame} will hold. */
-export type BeatorajaResultLoadInput = Pick<ResultFrame, 'result' | 'playChart' | 'chartFacts' | 'playerName'>;
+export type BeatorajaResultLoadInput = Pick<
+  ResultFrame,
+  'result' | 'playChart' | 'chartFacts' | 'previousBest' | 'playerName'
+>;
 
 /**
  * What `main_state` reads of the result while a result skin's Lua `main()` runs, for the `state` of
@@ -358,7 +365,7 @@ export class BeatorajaResultView implements ResultView {
     return shown === course ? input : { ...input, result: { ...input.result, course: shown } };
   }
 
-  /** What the skin reads of the frame's result, worked out again only for another result, chart or player. */
+  /** What the skin reads of the frame's result, worked out again only for another result, chart, player or record. */
   private readingOf(frame: ResultFrame): BeatorajaResultReading {
     const current = this.reading;
     if (
@@ -366,6 +373,7 @@ export class BeatorajaResultView implements ResultView {
       current.result === frame.result &&
       current.playChart === frame.playChart &&
       current.player.chartFacts === frame.chartFacts &&
+      current.player.previousBest === frame.previousBest &&
       current.player.playerName === frame.playerName
     ) {
       return current;
@@ -378,7 +386,7 @@ export class BeatorajaResultView implements ResultView {
 
   /**
    * The ops of the player's picks for the skin's options, the run's ops and its replay slots', kept until the result,
-   * the kit or a slot changes.
+   * the record it is compared with, the kit or a slot changes.
    */
   private opsOf(
     reading: BeatorajaResultReading,
@@ -400,11 +408,13 @@ export class BeatorajaResultView implements ResultView {
 }
 
 /**
- * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the record before it and the target,
- * the chart's `#TOTAL` and note kinds (counted the first time a skin asks) from the chart as played, the library's facts
- * of the chart, the play options, the player's name, the chart's song texts and the skin's own; with the run's ops, the BPM graph of the chart as played and the timings as the timing distribution graph reads them. After a
- * play with scroll REMOVE the BPM graph is flat: beatoraja's `BMSPlayer` puts the chart its modifiers rewrote into the
- * song data, and the result screen's `SkinBPMGraph` reads it from there.
+ * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the record before it and the
+ * target, the chart's `#TOTAL` and note kinds (counted the first time a skin asks) from the chart as played, the
+ * library's facts of the chart, the play options, the player's name, the chart's song texts and the skin's own; with
+ * the run's ops, the BPM graph of the chart as played and the timings as the timing distribution graph reads them.
+ * After a play with scroll REMOVE the BPM graph is flat: beatoraja's `BMSPlayer` puts the chart its modifiers rewrote
+ * into the song data, and the result screen's `SkinBPMGraph` reads it from there. `player` is what the host says of the
+ * player: the name and the record from before the play, which the skin compares the run with.
  */
 export function readBeatorajaResult(
   result: PlayResult,
@@ -416,6 +426,7 @@ export function readBeatorajaResult(
   const chartEntry = beatorajaChartTextOf(result.chart);
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
+  const previousBest = player.previousBest ?? chartFacts?.record;
   const input: BeatorajaResultInput = {
     result,
     facts: selectChartFacts(result.chart),
@@ -424,8 +435,7 @@ export function readBeatorajaResult(
     ...(playOptions !== undefined
       ? { playConfig: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay) }
       : {}),
-    // A host that keeps records has none of a chart never played.
-    ...(chartFacts !== undefined ? { previousBest: chartFacts.record ?? {} } : {}),
+    ...(previousBest !== undefined ? { previousBest } : {}),
     ...(result.target !== undefined ? { target: result.target } : {}),
     ...(playerName !== undefined ? { playerName } : {}),
     ...(playChart?.metadata.total !== undefined ? { chartTotal: playChart.metadata.total } : {}),
@@ -451,7 +461,11 @@ export function readBeatorajaResult(
   return {
     result,
     playChart,
-    player: { chartFacts, playerName },
+    player: {
+      chartFacts,
+      playerName,
+      previousBest: player.previousBest,
+    },
     input,
     ops: resolveBeatorajaResultOps(input),
     distribution,

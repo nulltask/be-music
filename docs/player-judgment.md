@@ -250,7 +250,7 @@ Empty POOR mirrors LR2's phantom-press behaviour:
 - Cut the combo only where the ruleset says to (`comboBreaksOnEmptyPoor`): beatoraja's five-key and PMS rules do, LR2 and That-Which-Must-Not-Be-Named do not.
 - Apply `EMPTY_POOR` to the gauge — the delta lives in the ruleset's gauge table ([`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)). Under `lr2`: GROOVE `-2`, HARD `-2` (subject to the TOTAL multiplier), EASY `-1.6`, DEATH `0`. Nearly harmless on GROOVE / EASY; a drain on HARD.
 - Trigger POOR BGA (`trigger-poor-bga`).
-- Flash the judge display of the lane pressed as `POOR` for 0.6 s (`publishJudgeCombo`, with the lane as `channel` and `poor: 'empty'`), so a press on a 2P lane shows on the 2P side, in a two-player play and in a one-player double play alike. LR2 and beatoraja agree: LR2 applies the empty POOR with its lane and takes the side from it (OpenLR2 `LR2f.cpp:7525`, `7585`, `ApplyJudgeNote`), and beatoraja passes it to `updateMicro` with the lane, which picks the judge region (`JudgeManager.java:440`, `452`, `458`, `677-692`). When a press reaches several lanes, it is the first with a note in reach. On a beatoraja skin the cue ends no long note held on the lane and puts the lane's key beam back to its first image. The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
+- Flash the judge display of the lane pressed as `POOR` for 0.6 s (`publishJudgeCombo`, with the lane as `channel`, `poor: 'empty'` and, as `emptyPoorDeltaMs`, how late the press is for the nearest note in reach, negative when early; it counts as neither FAST nor SLOW), so a press on a 2P lane shows on the 2P side, in a two-player play and in a one-player double play alike. LR2 and beatoraja agree: LR2 applies the empty POOR with its lane and takes the side from it (OpenLR2 `LR2f.cpp:7525`, `7585`, `ApplyJudgeNote`), and beatoraja passes it to `updateMicro` with the lane, which picks the judge region (`JudgeManager.java:440`, `452`, `458`, `677-692`). When a press reaches several lanes, it is the first with a note in reach. On a beatoraja skin the cue shows the [MISS image](./beatoraja-skin.md#judgment-image-on-the-judge-plate), ends no long note held on the lane and gives the lane the [judgment value](./beatoraja-skin.md#lane-judgment-values) 10 or 11, which puts a key beam of two images back to its first one. The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
 
 If a keysound fallback exists, play it first.
 The fallback is the latest same-lane WAV whose early `BAD` window has already opened, so a blank press between two notes keeps playing the previous WAV until the next note's judgment window begins.
@@ -274,7 +274,7 @@ screen. Charge-note styles count a long note's head and tail separately, so one 
 
 It does not contain the following elements:
 
-- the inner notes of a FREE ZONE (the zone counts once)
+- FREE ZONE
 - Landmine
 - invisible note
 - Terminal object of `#LNOBJ`
@@ -365,7 +365,7 @@ split.
 ### Increase/Decrease
 
 `noteCount` is the number of notes played for TOTAL / EX-SCORE / SCORE.
-The inner notes of a FREE ZONE, mines, and invisible objects are not included in `noteCount`; the zone itself counts once.
+FREE ZONE, mines, and invisible objects are not included in `noteCount`.
 
 The following deltas describe the `lr2` ruleset's `GROOVE` gauge. `HARD`, `DEATH`, `EASY`, and the other rulesets' values live in [`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts).
 

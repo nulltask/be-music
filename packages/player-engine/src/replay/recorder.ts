@@ -619,10 +619,7 @@ function buildReplayChart(
       }
     }
     if (note.event.lrx?.chain === true && !isFreeZone) entry.uncounted = true;
-    if (zoneColumns.has(note)) {
-      entry.zone = true;
-      if (note.zoneRule !== undefined) entry.zoneRule = note.zoneRule;
-    }
+    if (zoneColumns.has(note)) entry.zone = true;
     if (zoneInnerNotes.has(note)) entry.zoneInner = true;
     notes.push(withConditionalTag(entry, note));
   }

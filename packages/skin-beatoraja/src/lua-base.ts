@@ -57,9 +57,10 @@ function setFunctions(L: lua_State, functions: Readonly<Record<string, LuaCFunct
 }
 
 /**
- * `next`: the array of a table first, 1, 2, 3, …, then its other keys. fengari goes by the order the keys came in, and a
- * constructor fills its array from the end, so `pairs({ a, b, c })` ran c, b, a and a skin that adds its elements that
- * way was drawn upside down. The keys after the array come in the order they were added; LuaJ takes them by their hash.
+ * `next`: the array of a table first, 1, 2, 3, …, then its other keys. fengari goes by the order the keys came in, and
+ * a constructor fills its array from the end, so `pairs({ a, b, c })` ran c, b, a and a skin that adds its elements
+ * that way was drawn upside down. The keys after the array come in the order they were added; LuaJ takes them by their
+ * hash.
  */
 const next: LuaCFunction = (L) => {
   checkTable(L, 'next');

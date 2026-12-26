@@ -3,9 +3,9 @@
  * which value a number or a text draws, where a slider sits and which LR2 timers a moment of a scene starts. Pure and
  * deterministic: no renderer, no DOM, no clock; time comes in as an input. See `docs/lr2-skin.md`.
  *
- * - Scene state: {@link LR2SceneState}, what a skin reads of a scene (ops, numbers, texts, sliders). LR2 answers one set
- *   of ids on every screen, so every scene's state also has the bar graphs and the buttons' cells, and every input takes
- *   what the player has on the chart ({@link LR2ChartFacts}).
+ * - Scene state: {@link LR2SceneState}, what a skin reads of a scene (ops, numbers, texts, sliders). LR2 answers one
+ *   set of ids on every screen, so every scene's state also has the bar graphs and the buttons' cells, and every input
+ *   takes what the player has on the chart ({@link LR2ChartFacts}).
  * - Select: {@link resolveLR2SelectState} for the bar under the cursor, the buttons' actions, the bars' bodies, levels
  *   and lamps, and the select timers.
  * - Decide: {@link resolveLR2DecideState} for the chart about to be played (and its course), and the decide timers.

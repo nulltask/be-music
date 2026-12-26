@@ -7,6 +7,7 @@ import {
   beatorajaNotesJudged,
   beatorajaScoreRate,
   resolveBeatorajaPlayScoreOps,
+  beatorajaNextRankDistance,
   resolveBeatorajaScoreNumber,
   type BeatorajaScoreNumberInput,
 } from './score.ts';
@@ -61,6 +62,19 @@ describe('resolveBeatorajaScoreNumber', () => {
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.MAXCOMBO_LIVE, numbers)).toBe(57);
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALNOTES, numbers)).toBe(100);
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALNOTES_LIVE, numbers)).toBe(100);
+  });
+
+  it("reads the run's EX score, max combo and rate again under their other ids, and what is left to the next rank", () => {
+    const read = (ids: readonly number[], numbers = input()) =>
+      ids.map((id) => resolveBeatorajaScoreNumber(id, numbers));
+    expect(read([71, 101, 171])).toEqual([140, 140, 140]);
+    expect(read([75, 105, 174])).toEqual([57, 57, 57]);
+    expect(read([72])).toEqual([200]);
+    expect(read([155, 156], input({ score: { ...SCORE, total: 3, exScore: 5 } }))).toEqual([83, 33]);
+    // 70 %: AA is 21/27 of 200, 155.5….
+    expect(read([154])).toEqual([16]);
+    // Nothing before the engine reports a score.
+    expect(read([71, 72, 154, 155, 156, 171], input({ score: undefined }))).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('reads the gauge and the TOTAL it runs on', () => {
@@ -151,6 +165,23 @@ describe('beatorajaScoreRate / beatorajaNotesJudged / beatorajaChartTotalReadout
     expect(beatorajaScoreRate(57, 50)).toEqual({ whole: 57, afterDot: 0 });
     expect(beatorajaScoreRate(2, 3)).toEqual({ whole: 33, afterDot: 33 });
     expect(beatorajaScoreRate(0, 0)).toEqual({ whole: 100, afterDot: 0 });
+  });
+
+  it('counts the EX score left to the next rank, and to the highest EX score from AAA on', () => {
+    // 27 notes: the steps are every 6 EX score, from 6 (below E) to 48 (AAA) of 54.
+    expect([0, 5, 6, 41, 42, 47].map((exScore) => beatorajaNextRankDistance(exScore, 27))).toEqual([6, 1, 6, 1, 6, 1]);
+    expect([48, 53, 54].map((exScore) => beatorajaNextRankDistance(exScore, 27))).toEqual([6, 1, 0]);
+    // The distance is rounded up: AAA of 20 is 17.7….
+    expect(beatorajaNextRankDistance(16, 10)).toBe(2);
+    // beatoraja reckons in `float`, which leaves 1.0000001 here.
+    expect(beatorajaNextRankDistance(29, 27)).toBe(2);
+    expect(beatorajaNextRankDistance(0, 0)).toBe(0);
+  });
+
+  it("measures a running play's distance over the notes judged so far, from the rank its rate over every note is at", () => {
+    // 20 of 200 is 10 %, below 3/27: 3/27 of the 40 points judged so far less 10 % of them is 0.4….
+    expect(beatorajaNextRankDistance(20, 100, 20)).toBe(1);
+    expect(beatorajaNextRankDistance(0, 100, 0)).toBe(0);
   });
 
   it('counts the notes judged so far', () => {

@@ -67,7 +67,13 @@ export { parseBeatorajaSkinJSON, parseBeatorajaSkinJSONHeader, relaxBeatorajaJSO
 export type { NormalizedElement, RawElement } from './elements/base.ts';
 export { buildBaseOpSet, flattenBeatorajaElements, isElementVisible } from './elements/base.ts';
 export type { BeatorajaImageElement, BeatorajaImageId } from './elements/image.ts';
-export { imageFrameAt, imageFrameRect, imageRefFrame, normalizeBeatorajaImages } from './elements/image.ts';
+export {
+  imageFrameAt,
+  imageFrameRect,
+  imageListIndex,
+  imageRefFrame,
+  normalizeBeatorajaImages,
+} from './elements/image.ts';
 export type { BeatorajaIntegerPropertyRef, BeatorajaValueDigitCell, BeatorajaValueElement } from './elements/value.ts';
 export {
   composeBeatorajaValueCells,

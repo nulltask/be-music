@@ -792,8 +792,8 @@ function parseChartSource(row: string[]): {
 }
 
 /**
- * Whether every op of an `#IF` row holds. A blank column and op 0 always do. A row with a negated op never holds in LR2,
- * while beatoraja negates it.
+ * Whether every op of an `#IF` row holds. A blank column and op 0 always do. A row with a negated op never holds in
+ * LR2, while beatoraja negates it.
  */
 function evaluateOps(
   values: string[],

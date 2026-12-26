@@ -74,8 +74,8 @@ const NOTE_DENSITY_CACHE = new WeakMap<LibraryChart['chart'], ChartDensity>();
 /**
  * Walk the chart's BPM-change events (channels `03` / `08`) and return the integer min / max
  * BPM, cut to whole ones as beatoraja's song database keeps them. Includes the chart's `metadata.bpm` so a chart that
- * doesn't change BPM still gets a sensible (min === max === main) result. Returns `undefined` when neither metadata BPM nor
- * any change event yields a finite positive number (corrupt / empty chart).
+ * doesn't change BPM still gets a sensible (min === max === main) result. Returns `undefined` when neither metadata BPM
+ * nor any change event yields a finite positive number (corrupt / empty chart).
  *
  * Cached per song via WeakMap — the events array is iterated once and reused across frames.
  */

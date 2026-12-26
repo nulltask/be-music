@@ -24,8 +24,8 @@ export function joinBeatorajaText(...parts: readonly (string | undefined)[]): st
 /**
  * A song text (`text[].ref`, `StringPropertyFactory`) of a chart, or `undefined` for another id: the title (10), the
  * subtitle (11), the full title (12, title and subtitle), the genre (13), the artist (14), the sub-artist (15) and the
- * full artist (16, artist and sub-artist). Each reads empty without a chart or without the field. The folder (1000) reads
- * empty off the select screen, as beatoraja's does, and so do the difficulty table's name and level (1001-1003):
+ * full artist (16, artist and sub-artist). Each reads empty without a chart or without the field. The folder (1000)
+ * reads empty off the select screen, as beatoraja's does, and so do the difficulty table's name and level (1001-1003):
  * Be-Music knows of no table a play was picked from.
  */
 export function resolveBeatorajaChartText(

@@ -1,0 +1,279 @@
+import { preferAnyKeyCandidate, type AnyKeyCandidate } from '../core/any-key.ts';
+import {
+  classifyRulesetJudge,
+  ignoresLateLongNoteHeadBad,
+  preferJudgeCandidate,
+  RULESET_JUDGE_NONE,
+  selectJudgeWindowSet,
+  type GaugeJudgeIndex,
+  type JudgeSelectionCandidate,
+  type RulesetJudgeIndex,
+} from '../ruleset/index.ts';
+import type { ReplayInputEvent } from './format.ts';
+import type { JudgeWindowSetUs, RulesetConfig, RulesetWindowTables } from './rulesets.ts';
+import {
+  blockAheadUs,
+  firstNoteInReach,
+  isAwaited,
+  isInView,
+  SEES_EVERY_BRANCH,
+  type SimLane,
+  type SimNote,
+  type SimView,
+} from './simulate-lane.ts';
+
+/**
+ * Which note a press of the replay simulator (`simulate.ts`) is judged against, and whether it waits for a
+ * `#CONDITIONAL` block to decide that, as the engine's judge core picks it (`core/judge-core-press.ts`).
+ */
+
+// Judgment indices follow beatoraja: 0 PG / 1 GR / 2 GD / 3 BD / 4 missed POOR / 5 empty POOR.
+export const JUDGE_PGREAT = 0;
+export const JUDGE_GREAT = 1;
+export const JUDGE_GOOD = 2;
+export const JUDGE_BAD = 3;
+export const JUDGE_MISS_POOR = 4;
+export const JUDGE_EMPTY_POOR = 5;
+/** Selection-time marker: no window matched. Never reaches the gauge. */
+export const JUDGE_NONE = 6;
+
+/**
+ * A classification result: a {@link GaugeJudgeIndex} or {@link JUDGE_NONE}. Selection works in this wider space
+ * because "no window matched" is a real outcome there; only scored judgments reach the gauge.
+ */
+export type JudgeClassification = GaugeJudgeIndex | typeof JUDGE_NONE;
+
+export interface SelectionCandidate {
+  lane: SimLane;
+  note: SimNote;
+  dmUs: number;
+  /** 0..3 scoreable, 4 pending-in-MS-window, 5 judged-in-MS-window. */
+  judge: GaugeJudgeIndex;
+}
+
+/** A press as the selection reads it: its own instant, the windows there, and the branches it sees. */
+export interface PressReach extends SimView {
+  readonly timeUs: number;
+  readonly windows: RulesetWindowTables;
+  /**
+   * The replay says it waited for a `#CONDITIONAL` block, and it has yet to. A note whose place it saw changes with the
+   * block then left with it: the replay does not tell the notes a branch's tempo only moved from those.
+   */
+  readonly waits?: boolean;
+}
+
+export function classifyJudge(dmUs: number, set: JudgeWindowSetUs): JudgeClassification {
+  const judge = classifyRulesetJudge(dmUs, set);
+  return judge === RULESET_JUDGE_NONE ? JUDGE_NONE : judge;
+}
+
+/** The chart µs of the block that has yet to decide whether `note`, or the judged FREE ZONE it is in, is in play. */
+function awaitedBlockUs(note: SimNote, view: SimView): number | undefined {
+  return blockAheadUs(note, view) ?? (note.innerOf === undefined ? undefined : blockAheadUs(note.innerOf.note, view));
+}
+
+/**
+ * The note `press` is judged against on `lanes`, by the ruleset's own selection, or the one nearest to it in the miss
+ * window when it reaches none. `awaited` looks among the notes a `#CONDITIONAL` block ahead can still bring into play
+ * instead, of any branch.
+ */
+export function selectCandidate(
+  config: RulesetConfig,
+  lanes: readonly SimLane[],
+  press: PressReach,
+  awaited = false,
+): SelectionCandidate | undefined {
+  const { timeUs, windows } = press;
+  const candidates: SelectionCandidate[] = [];
+  for (const lane of lanes) {
+    const set = selectJudgeWindowSet(windows, { scratch: lane.scratch });
+    const scanLate = Math.min(set.judges[JUDGE_BAD]![0], set.ms?.[0] ?? 0);
+    const scanEarly = Math.max(set.judges[JUDGE_BAD]![1], set.ms?.[1] ?? 0);
+    const scan = (notes: readonly SimNote[]): void => {
+      for (let index = firstNoteInReach(notes, timeUs, scanLate); index < notes.length; index += 1) {
+        const note = notes[index]!;
+        const dmUs = note.timeUs - timeUs;
+        if (dmUs > scanEarly) break;
+        if (note.holding || note.zone !== undefined) continue;
+        if (awaited ? !isAwaited(note, press) : !isInView(note, press.viewUs)) continue;
+        let judge: JudgeClassification;
+        if (note.judged) {
+          judge = set.ms && dmUs >= set.ms[0] && dmUs <= set.ms[1] ? JUDGE_EMPTY_POOR : JUDGE_NONE;
+        } else {
+          judge = classifyJudge(dmUs, set);
+          if (judge === JUDGE_NONE && set.ms && dmUs >= set.ms[0] && dmUs <= set.ms[1]) {
+            judge = JUDGE_MISS_POOR;
+          }
+          if (ignoresLateLongNoteHeadBad(config, judge, dmUs < 0, note.isLong ? (note.longStyle ?? 1) : undefined)) {
+            // LR2: long-note heads have no late BAD — the press falls through.
+            judge = JUDGE_NONE;
+          }
+        }
+        if (judge === JUDGE_NONE) continue;
+        candidates.push({ lane, note, dmUs, judge });
+      }
+    };
+    scan(lane.notes);
+    if (awaited && lane.untaken !== undefined) scan(lane.untaken.notes);
+    // The inner notes of the lane's judged FREE ZONEs, scoreable only: no empty POOR is measured against them.
+    for (const zone of lane.zones ?? []) {
+      if (zone.note.judged) continue;
+      for (const note of zone.inner) {
+        const accepted = awaited ? awaitedBlockUs(note, press) !== undefined : isInView(note, press.viewUs);
+        const judge = note.judged || !accepted ? JUDGE_NONE : classifyJudge(note.timeUs - timeUs, set);
+        if (judge !== JUDGE_NONE) candidates.push({ lane, note, dmUs: note.timeUs - timeUs, judge });
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    return undefined;
+  }
+  candidates.sort((left, right) => left.note.timeUs - right.note.timeUs);
+
+  let best: SelectionCandidate | undefined;
+  for (const candidate of candidates) {
+    if (!best) {
+      best = candidate;
+      continue;
+    }
+    const bestScoreable = best.judge < JUDGE_MISS_POOR;
+    const candScoreable = candidate.judge < JUDGE_MISS_POOR;
+    if (!bestScoreable) {
+      if (candScoreable) {
+        best = candidate;
+      } else if (Math.abs(candidate.dmUs) < Math.abs(best.dmUs)) {
+        best = candidate;
+      }
+      continue;
+    }
+    if (!candScoreable) {
+      continue;
+    }
+    if (shouldSwitchCandidate(config, best, candidate, press)) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether `press`, which would be judged against `selected`, waits for a `#CONDITIONAL` block still ahead, as the
+ * engine's judge core decides it (`waitsForBranch`): the note it would take otherwise is one that block has yet to
+ * bring into play.
+ */
+export function waitsForBranch(
+  config: RulesetConfig,
+  lanes: readonly SimLane[],
+  press: PressReach,
+  selected: SelectionCandidate | undefined,
+): boolean {
+  if (press.decidedUs === SEES_EVERY_BRANCH) return false;
+  if (selected?.note.innerOf !== undefined && awaitedBlockUs(selected.note, press) !== undefined) return true;
+  const awaited = selectCandidate(config, lanes, press, true);
+  if (awaited === undefined || awaited.judge >= JUDGE_MISS_POOR) return false;
+  if (selected === undefined || selected.judge >= JUDGE_MISS_POOR) return true;
+  if (
+    awaited.note.timeUs === selected.note.timeUs ||
+    selected.note.missDeadlineUs < awaitedBlockUs(awaited.note, press)!
+  )
+    return false;
+  return awaited.note.timeUs < selected.note.timeUs
+    ? !shouldSwitchCandidate(config, awaited, selected, press)
+    : shouldSwitchCandidate(config, selected, awaited, press);
+}
+
+function shouldSwitchCandidate(
+  config: RulesetConfig,
+  best: SelectionCandidate,
+  candidate: SelectionCandidate,
+  { timeUs, windows }: PressReach,
+): boolean {
+  const toSelection = (entry: SelectionCandidate): JudgeSelectionCandidate => ({
+    noteTimeUs: entry.note.timeUs,
+    dmUs: entry.dmUs,
+    // Only scoreable candidates reach this comparison, so the classification is a real judge index.
+    judge: entry.judge as RulesetJudgeIndex,
+    windows: selectJudgeWindowSet(windows, { scratch: entry.lane.scratch }),
+  });
+  return preferJudgeCandidate(config.selection, toSelection(best), toSelection(candidate), timeUs);
+}
+
+/**
+ * The lane an ANY KEY press goes to, as the engine's judge core routes it (`resolveAnyKeyPressRoute`): the one of the
+ * nearest unjudged note it reaches on any lane but an auto-played one or one whose long note is held, or none when it
+ * reaches none. A block ahead leaves the route `undecided` while it may bring in a nearer note, or while an earlier
+ * press waits (`earlierWaits`) and may take the note, unless the note in play would be missed by then (`nextBlockUs`).
+ */
+export function routeAnyKeyPress(
+  config: RulesetConfig,
+  lanes: readonly SimLane[],
+  press: PressReach,
+  earlierWaits: boolean,
+  nextBlockUs = SEES_EVERY_BRANCH,
+): { lane: SimLane | undefined; undecided: boolean } {
+  type Reached = AnyKeyCandidate & { readonly lane: SimLane; readonly note: SimNote };
+  const nearer = (best: Reached | undefined, candidate: Reached): Reached =>
+    best === undefined || preferAnyKeyCandidate(best, candidate) ? candidate : best;
+  let inPlay: Reached | undefined;
+  let awaited: Reached | undefined;
+  for (const lane of lanes) {
+    if (lane.auto || lane.hold !== undefined) continue;
+    const set = selectJudgeWindowSet(press.windows, { scratch: lane.scratch });
+    // The widest legs of the four windows: nothing guarantees the tables are monotonic.
+    const scanLate = Math.min(...set.judges.map((window) => window[0]));
+    const scanEarly = Math.max(...set.judges.map((window) => window[1]));
+    for (const notes of [lane.notes, lane.untaken?.notes ?? []]) {
+      for (let index = firstNoteInReach(notes, press.timeUs, scanLate); index < notes.length; index += 1) {
+        const note = notes[index]!;
+        const dmUs = note.timeUs - press.timeUs;
+        if (dmUs > scanEarly) break;
+        if (note.judged || note.holding || note.zone !== undefined) continue;
+        const judge = classifyJudge(dmUs, set);
+        if (judge === JUDGE_NONE) continue;
+        if (ignoresLateLongNoteHeadBad(config, judge, dmUs < 0, note.isLong ? (note.longStyle ?? 1) : undefined))
+          continue;
+        const candidate = { channel: lane.channel, noteTimeUs: note.timeUs, dmUs, lane, note };
+        if (isAwaited(note, press)) awaited = nearer(awaited, candidate);
+        else if (isInView(note, press.viewUs)) inPlay = nearer(inPlay, candidate);
+      }
+    }
+  }
+  const route = { lane: inPlay?.lane, undecided: false };
+  if (press.decidedUs === SEES_EVERY_BRANCH) return route;
+  const mayWait =
+    earlierWaits ||
+    (awaited !== undefined &&
+      (inPlay === undefined ||
+        blockAheadUs(inPlay.note, press) !== undefined ||
+        (press.waits === true && inPlay.note.entry?.untilUs !== undefined) ||
+        preferAnyKeyCandidate(inPlay, awaited)));
+  const decidedAtUs = earlierWaits || awaited === undefined ? nextBlockUs : blockAheadUs(awaited.note, press)!;
+  return { ...route, undecided: mayWait && (inPlay === undefined || inPlay.note.missDeadlineUs >= decidedAtUs) };
+}
+
+/**
+ * The lane a press shortly before a `#CONDITIONAL` block charges its empty POOR on: one with a note in the ruleset's
+ * miss window. The note ahead on the lanes of its keys is the one the press recorded. ANY KEY may send it to another
+ * lane, where the notes are those in play at the press.
+ */
+export function findEmptyPoorLane(
+  lanes: readonly SimLane[],
+  { timeUs, windows, viewUs }: PressReach,
+  { channels, undecided }: Pick<ReplayInputEvent, 'channels' | 'undecided'>,
+): SimLane | undefined {
+  const aheadUs = undecided?.noteTimeUs;
+  return lanes.find((lane) => {
+    const { ms } = selectJudgeWindowSet(windows, { scratch: lane.scratch });
+    if (ms === undefined) return false;
+    const recorded = channels.includes(lane.channel);
+    if (recorded && aheadUs !== undefined && aheadUs - timeUs >= ms[0] && aheadUs - timeUs <= ms[1]) return true;
+    return [lane.notes, lane.untaken?.notes ?? []].some((notes) => {
+      for (let index = firstNoteInReach(notes, timeUs, ms[0]); index < notes.length; index += 1) {
+        const note = notes[index]!;
+        if (note.timeUs - timeUs > ms[1] || (recorded && note.timeUs >= timeUs)) return false;
+        if (note.zone === undefined && isInView(note, viewUs)) return true;
+      }
+      return false;
+    });
+  });
+}

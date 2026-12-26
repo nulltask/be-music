@@ -215,8 +215,8 @@ function isAssisted(options: LR2OpOptions, context: LR2OpContext): boolean {
 
 /**
  * Whether a play with these options saves its score (ops 60 / 61, OpenLR2 `CheckCourseScoreSaveCondition`): not in a
- * battle mode, in EXTRA MODE, with notes added, assisted, or played back from a replay. It is what LR2 shows; Be-Music's
- * records keep their own rules.
+ * battle mode, in EXTRA MODE, with notes added, assisted, or played back from a replay. It is what LR2 shows;
+ * Be-Music's records keep their own rules.
  */
 function savesScore(options: LR2OpOptions, context: LR2OpContext): boolean {
   const battle = options.battleMode ?? 'OFF';
@@ -457,8 +457,8 @@ export function resolveLR2OptionNumber(num: number, options: LR2LaneOptions): nu
 }
 
 /**
- * The hi-speed, lane cover and lift sliders (2-5, 27 / 28): each side's hi-speed over LR2's range and the lane cover and
- * lift heights, 0 while they are off (OpenLR2 `SetObjectValue_Slider`). `undefined` for any other slider.
+ * The hi-speed, lane cover and lift sliders (2-5, 27 / 28): each side's hi-speed over LR2's range and the lane cover
+ * and lift heights, 0 while they are off (OpenLR2 `SetObjectValue_Slider`). `undefined` for any other slider.
  */
 export function resolveLR2OptionSlider(type: number, options: LR2LaneOptions): number | undefined {
   const height = (value: number | undefined, on: boolean | undefined): number =>
@@ -490,9 +490,9 @@ export function lr2HiSpeedSlider(hiSpeed: number): number {
 export type LR2TargetOptions = Partial<Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate' | 'battleMode'>>;
 
 /**
- * LR2's targets (`config.play.p1_target`) Be-Music has, by the cell of its TARGET button (77): 0 NO TARGET and 1 MY BEST
- * have no counterpart, then the ranks AAA, AA and A, a score rate, and the top of the ranking and the next place on it.
- * 8, the ranking's average, has none either.
+ * LR2's targets (`config.play.p1_target`) Be-Music has, by the cell of its TARGET button (77): 0 NO TARGET and 1 MY
+ * BEST have no counterpart, then the ranks AAA, AA and A, a score rate, and the top of the ranking and the next place
+ * on it. 8, the ranking's average, has none either.
  */
 export const LR2_SCORE_TARGET_CYCLE: readonly PlayOptions['scoreTarget'][] = [
   'RATE_AAA',
@@ -505,8 +505,8 @@ export const LR2_SCORE_TARGET_CYCLE: readonly PlayOptions['scoreTarget'][] = [
 const FIRST_TARGET_CELL = 2;
 
 /**
- * The name of the target the options pick (text 1), as LR2 writes its own (`SetObjectStrings_SongSelect`): RANK AAA, RANK
- * AA, RANK A, a score rate as `90%`, IR TOP and IR NEXT. `undefined` for a target LR2 does not have.
+ * The name of the target the options pick (text 1), as LR2 writes its own (`SetObjectStrings_SongSelect`): RANK AAA,
+ * RANK AA, RANK A, a score rate as `90%`, IR TOP and IR NEXT. `undefined` for a target LR2 does not have.
  */
 export function lr2TargetName(options: LR2TargetOptions): string | undefined {
   switch (options.scoreTarget) {
@@ -551,8 +551,8 @@ export function stepLR2LaneOption(current: PlayOptions['random1P'] | undefined, 
 }
 
 /**
- * The cell an option button draws (`#SRC_BUTTON` types 10-12, 40-46, 50-55, 70, 72, 73, 75, 77, 91-96): the index of the
- * option's value in its LR2 cycle order (an on / off option: 0 off, 1 on; a direct difficulty button: 1 while its
+ * The cell an option button draws (`#SRC_BUTTON` types 10-12, 40-46, 50-55, 70, 72, 73, 75, 77, 91-96): the index of
+ * the option's value in its LR2 cycle order (an on / off option: 0 off, 1 on; a direct difficulty button: 1 while its
  * difficulty is the filter). LR2 draws its buttons on every screen from the same options, so every state answers with
  * this. `undefined` for any other button and for an option a screen does not have; the caller clamps it to the button's
  * cells.

@@ -280,9 +280,9 @@ export interface LR2TextElement {
 export type LR2BarGraphMuki = 'horizontal' | 'vertical';
 
 /**
- * `#SRC_BARGRAPH` + `#DST_BARGRAPH`: a sprite stretched by a runtime value (score, loading progress, …) along its `muki`,
- * from the destination's origin. A negative destination height or width makes the bar grow upward or leftward. `type`
- * (`bargraph.txt`) picks the value.
+ * `#SRC_BARGRAPH` + `#DST_BARGRAPH`: a sprite stretched by a runtime value (score, loading progress, …) along its
+ * `muki`, from the destination's origin. A negative destination height or width makes the bar grow upward or leftward.
+ * `type` (`bargraph.txt`) picks the value.
  */
 export interface LR2BarGraphElement {
   source: LR2ImageRect;

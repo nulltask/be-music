@@ -21,8 +21,8 @@ export interface LR2NumberLayout {
 }
 
 /**
- * Lays a number out as LR2 does (OpenLR2 `AddDrawingBuffer_Numbers`), or `undefined` when it draws nothing: a field of no
- * digits, a sheet whose cells are no multiple of 10, 11 or 24, or a negative number on a sheet without signs.
+ * Lays a number out as LR2 does (OpenLR2 `AddDrawingBuffer_Numbers`), or `undefined` when it draws nothing: a field of
+ * no digits, a sheet whose cells are no multiple of 10, 11 or 24, or a negative number on a sheet without signs.
  *
  * - **10 cells**: the digits 0-9. A place without a digit stays empty.
  * - **11 cells**: the digits and a blank (10) that fills the places without one.
@@ -68,10 +68,10 @@ const SIGN_CELL = 11;
 const NEGATIVE_CELLS = 12;
 
 /**
- * Lays a number out as beatoraja does (`SkinNumber`), or `undefined` for a field of no places or a sheet of less than one
- * set. The digits stand at the right of the field and `zeroPadding` says what fills the places before them. The sign of
- * a signed sheet takes the first place of a padded field, and stands right before the digits of any other. A number
- * longer than its field keeps its last digits, and one without a sign shows as positive.
+ * Lays a number out as beatoraja does (`SkinNumber`), or `undefined` for a field of no places or a sheet of less than
+ * one set. The digits stand at the right of the field and `zeroPadding` says what fills the places before them. The
+ * sign of a signed sheet takes the first place of a padded field, and stands right before the digits of any other. A
+ * number longer than its field keeps its last digits, and one without a sign shows as positive.
  *
  * Only empty places move the number: all of them for the left alignment, half of them for the centre one.
  */

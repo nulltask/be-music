@@ -12,8 +12,9 @@ export interface BeatorajaGaugeGraphElement {
   /** Destination id this gaugegraph targets. Same id space as `image[]` / `graph[]` / `text[]`. */
   id: BeatorajaImageId;
   /**
-   * The colours of `color[]` (`RRGGBB`, or `RRGGBBAA` for one that lets through what is under the graph): four for each of the six kinds of gauge ({@link resolveBeatorajaGaugeGraphColors}),
-   * in the order of {@link BeatorajaGaugeGraphColors}. With one or more of them, the fields below are not read.
+   * The colours of `color[]` (`RRGGBB`, or `RRGGBBAA` for one that lets through what is under the graph): four for each
+   * of the six kinds of gauge ({@link resolveBeatorajaGaugeGraphColors}), in the order of
+   * {@link BeatorajaGaugeGraphColors}. With one or more of them, the fields below are not read.
    */
   colors: ReadonlyArray<string>;
   /** The colours by name, read without `color[]`; the defaults are `JsonSkin.GaugeGraph`'s. */

@@ -23,8 +23,8 @@ export function beatorajaPlayLevelNumber(level: number | string | undefined): nu
 
 /**
  * The numbers of the chart a decide or a result screen is about (`SongData`, `SongInformation`): the BPMs (90-92),
- * truncated as beatoraja's `int`s, `#PLAYLEVEL` (96, 0 without a readable one), the length (1163 / 1164), the note kinds
- * and the densities (350-353, 360-365). `undefined` for another id, or for one the chart does not say.
+ * truncated as beatoraja's `int`s, `#PLAYLEVEL` (96, 0 without a readable one), the length (1163 / 1164), the note
+ * kinds and the densities (350-353, 360-365). `undefined` for another id, or for one the chart does not say.
  */
 export function beatorajaSongNumber(id: number, song: BeatorajaSongNumberInput): number | undefined {
   const facts = song.facts;

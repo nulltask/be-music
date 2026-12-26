@@ -928,8 +928,8 @@ export class LR2SelectView implements SelectView {
   }
 
   /**
-   * The texture of one of LR2's chart-bound images (`*BANNER`, `*STAGEFILE`, `*BACKBMP`) for the focused chart; the first
-   * miss starts loading it, and a later frame draws it.
+   * The texture of one of LR2's chart-bound images (`*BANNER`, `*STAGEFILE`, `*BACKBMP`) for the focused chart; the
+   * first miss starts loading it, and a later frame draws it.
    */
   private readonly resolveSpecialGraphicTexture = (path: LR2SpecialGraphic): Texture | undefined => {
     const chartEntry = this.focusedChart();
