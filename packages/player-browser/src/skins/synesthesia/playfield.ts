@@ -46,6 +46,7 @@ import {
   resolveHellChargeLook,
   resolveLongNoteMarks,
   TAIL_MARK_COLOR,
+  TAIL_MARK_RIM,
 } from '@be-music/player-skin-sdk';
 import {
   type PixiBombsContext,
@@ -374,7 +375,7 @@ export function renderSynesthesiaLongNote({
     const tailMark = marks.backSpin
       ? backSpinChevron(bodyX, bodyW, top, noteHeight)
       : releaseTriangle(bodyX, bodyW, top + capBottom, noteHeight, whiteLaneWidth);
-    graphics.poly(tailMark).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
+    graphics.poly(tailMark).stroke({ ...TAIL_MARK_RIM, join: 'round' });
     graphics.poly(tailMark).fill(TAIL_MARK_COLOR);
   }
 }
