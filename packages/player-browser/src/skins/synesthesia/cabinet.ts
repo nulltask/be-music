@@ -363,10 +363,13 @@ function drawGraph(
   );
 }
 
-/** The stage name, centred; the play-mode light on the left and the ruleset on the right. */
+/** A stage band narrower than this has no room to centre its name between the light and the ruleset. */
+const MIN_CENTRED_STAGE_BAND = 300;
+
 /**
  * The stage name, centred in its band; the play-mode light and the ruleset on its ends, or in `controls` (the double-play
- * band above the graph) when the stage band is too narrow for them.
+ * band above the graph) when the stage band is too narrow for them. A single-play band on a 4:3 stage sets the name
+ * closer, in the middle of the room the two leave.
  */
 function drawStage(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, controls?: BeMusicRect): void {
   const { graphics, layer, pool, accent, pulse } = draw;
@@ -377,7 +380,7 @@ function drawStage(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, contr
   const light = autoplay ? SYN_AMBER : accent;
   graphics.circle(ends.x + 12, ends.y + ends.h / 2, 3).fill({ color: light, alpha: 1 });
   graphics.circle(ends.x + 12, ends.y + ends.h / 2, 7).fill({ color: light, alpha: 0.18 + 0.2 * pulse });
-  addHUDText(
+  const mode = addHUDText(
     layer,
     autoplay ? 'AUTO' : 'PLAY',
     ends.x + 22,
@@ -385,30 +388,33 @@ function drawStage(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, contr
     { ...displayStyle(8, SYN_MIST), letterSpacing: 2 },
     pool,
   );
+  const ruleset = runtime.rulesetLabel
+    ? addHUDText(
+        layer,
+        formatRulesetLabel(runtime.rulesetLabel),
+        ends.x + ends.w - 10,
+        ends.y + 7,
+        { ...displayStyle(8, accent), letterSpacing: 2, anchorX: 1, maxWidth: 70 },
+        pool,
+      )
+    : undefined;
+  const between = !controls && rect.w < MIN_CENTRED_STAGE_BAND;
+  const left = between ? ends.x + 22 + mode.width + 6 : rect.x;
+  const right = between ? ends.x + ends.w - 10 - Math.min(70, ruleset?.width ?? 0) - 6 : rect.x + rect.w;
   addHUDText(
     layer,
     resolveStageLabel(runtime.course, runtime.practice).toUpperCase(),
-    rect.x + rect.w / 2,
+    (left + right) / 2,
     rect.y + 5,
     {
       ...displayStyle(11, SYN_WHITE),
-      letterSpacing: 3,
+      letterSpacing: between ? 1 : 3,
       anchorX: 0.5,
-      maxWidth: controls ? rect.w - 20 : rect.w - 180,
+      maxWidth: between ? right - left : controls ? rect.w - 20 : rect.w - 180,
       dropShadow: { color: accent, alpha: 0.7, blur: 6, distance: 0 },
     },
     pool,
   );
-  if (runtime.rulesetLabel) {
-    addHUDText(
-      layer,
-      formatRulesetLabel(runtime.rulesetLabel),
-      ends.x + ends.w - 10,
-      ends.y + 7,
-      { ...displayStyle(8, accent), letterSpacing: 2, anchorX: 1, maxWidth: 70 },
-      pool,
-    );
-  }
 }
 
 /** 1P's plate (name, difficulty, level), the title and artist, and 2P's EX score in a two-player play. */
@@ -576,7 +582,8 @@ function drawJudge(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): void
     ['CB', (runtime.bad ?? 0) + (runtime.poor ?? 0)],
   ] as const;
   const pitch = (rect.h - 24) / counts.length;
-  const countW = Math.min(84, rect.w * 0.42);
+  // At least 60 px, so a four-digit count clears its label.
+  const countW = Math.min(84, Math.max(60, rect.w * 0.42));
   counts.forEach(([label, count], index) => {
     const y = rect.y + 20 + pitch * index;
     addHUDText(layer, label, rect.x + 10, y + 1, { ...labelStyle(), fill: COUNT_COLORS[index] }, pool);
