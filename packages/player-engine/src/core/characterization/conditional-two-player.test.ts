@@ -202,6 +202,31 @@ test('a seek past a block takes it again for both players', async () => {
 });
 
 test.each([
+  ['forward, by the recorded branches', 300, true],
+  ['back, by the recorded branches', 4700, true],
+  ['back, by the values the rebuilt play reaches', 4700, false],
+] as const)("a seek %s hands over each player's snapshot from their own branch", async (_name, atMs, recorded) => {
+  const { replay } = await play('lr2', { script: [...missed(1), ...clean(2)] });
+  const [block] = replay!.chart.conditionalBlocks!;
+  const { observed } = await play('lr2', {
+    script: [command(atMs, { kind: 'seek', seconds: 3.6 })],
+    options: {
+      replayInputs: replay!.inputs,
+      replayInputSources: replay!.play.inputSources,
+      ...(recorded
+        ? { conditionalSelections: [block!.branch], conditionalSelections2P: [block!.secondPlayer!.branch] }
+        : {}),
+    },
+  });
+  // At 3.6 s 1P missed the note at 1 s and hit 2 s and three notes of the #WHEN branch; 2P hit 1, 2 and 3 s.
+  const [first, second] = observed.ui.find((line) => line.includes(' seek '))!.split(' 2P: ');
+  expect(first).toMatch(/combo=4 maxCombo=4 exScore=8 gauge=\S+ judgments=5 last=PERFECT@3\.5#4$/);
+  expect(second).toMatch(/^combo=3 maxCombo=3 exScore=6 gauge=\S+ judgments=3 last=PERFECT@3#3$/);
+  expect(observed.summary).toMatchObject({ playedNoteCount: 7, perfect: 6, poor: 1 });
+  expect(observed.summary!.secondPlayer).toMatchObject({ playedNoteCount: 4, perfect: 4, poor: 0 });
+});
+
+test.each([
   ['1P', [[0, 1]]],
   ['2P', [[1, 0]]],
   ['neither', []],
