@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { resolveButtonNoteHeight } from './button-notes.ts';
 import { findWhiteLaneWidth } from './lane-geometry.ts';
+import { PLAY_MODE_LAYOUTS } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import {
   NARROW_STAGE_MAX_WIDTH,
@@ -153,12 +154,40 @@ describe('resolveCabinetLayout on a narrow stage', () => {
     });
   }
 
-  it('drops the score graph on the 4:3 stage and keeps a full-height BGA beside the lanes', () => {
-    const cabinet = resolveCabinetLayout(
-      resolveGameplayLayout({ laneChannels: SP7, playVariant: '7' }, narrowCabinetStage),
-    );
-    expect(cabinet.graph).toBeUndefined();
-    expect(cabinet.bga).toEqual({ x: 307, y: 98, w: 254, h: 254 });
+  const PMS9 = PLAY_MODE_LAYOUTS['9-pms'].lanes.map(({ channel }) => channel);
+  const SP5 = ['16', '11', '12', '13', '14', '15'];
+  for (const [name, channels, variant] of [
+    ['5 KEY', SP5, '5'],
+    ['7 KEY', SP7, '7'],
+    ['9 KEY', PMS9, '9'],
+  ] as const) {
+    // 640 is 4:3; 670 is a 1472x1054 browser window.
+    for (const width of [640, 670, 700, 760]) {
+      it(`keeps the score graph of ${name} beside the play area on a ${width} px stage`, () => {
+        const layout = resolveGameplayLayout(
+          { laneChannels: [...channels], playVariant: variant },
+          resolveNarrowCabinetStage(width),
+        );
+        const cabinet = resolveCabinetLayout(layout);
+        const graph = cabinet.graph!;
+        expect(graph.bars.x).toBe(cabinet.play.x + cabinet.play.w + 8);
+        expect(cabinet.stage.x).toBe(graph.bars.x + graph.bars.w + 8);
+        expect(cabinet.stage.w).toBeGreaterThanOrEqual(240);
+        expect(cabinet.bga.w).toBeGreaterThanOrEqual(240);
+      });
+    }
+  }
+
+  it('gives up the score graph when the chart leaves the right-hand column under 240 px beside it', () => {
+    // A 9-key generic keyboard's lanes take 126 px more than a 7 KEY play area.
+    const channels = PLAY_MODE_LAYOUTS['generic-9'].lanes.map(({ channel }) => channel);
+    const cabinetAt = (width: number) =>
+      resolveCabinetLayout(
+        resolveGameplayLayout({ laneChannels: channels, playVariant: 'generic-9' }, resolveNarrowCabinetStage(width)),
+      );
+    expect(cabinetAt(640).graph).toBeUndefined();
+    expect(cabinetAt(640).bga.w).toBe(254);
+    expect(cabinetAt(760).graph).toBeDefined();
   });
 
   const DP10 = ['16', '11', '12', '13', '14', '15', '21', '22', '23', '24', '25', '26'];
