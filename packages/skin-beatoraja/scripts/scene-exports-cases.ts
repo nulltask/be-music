@@ -798,6 +798,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.beatorajaReplayAutoSaveSlot(322);
     },
   });
+  define('skin-beatoraja.scene.stepBeatorajaReplayAutoSave', {
+    run: () => {
+      sceneAPI.stepBeatorajaReplayAutoSave('always', 1);
+    },
+  });
   define('skin-beatoraja.scene.beatorajaReplayAutoSaveIndex', {
     run: () => {
       sceneAPI.beatorajaReplayAutoSaveIndex(322, ['never', 'score-update']);

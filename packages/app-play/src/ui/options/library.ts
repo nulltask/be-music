@@ -13,7 +13,7 @@ import { mountExternalSourceManager } from './external-sources.ts';
 import { mountCourseTableManager } from './course-tables.ts';
 import type { ReplayAutoSaveRule } from '../../services/replay-slots.ts';
 import type { OptionsDialog } from './index.ts';
-/** Each replay slot auto-save rule, as beatoraja's launcher names it. */
+/** Each replay slot auto-save rule: beatoraja's as its launcher names them, then LR2's own. */
 const REPLAY_AUTO_SAVE_LABELS: Record<string, ReplayAutoSaveRule> = {
   'Never (save by hand)': 'never',
   'Better EX score': 'score-update',
@@ -26,6 +26,8 @@ const REPLAY_AUTO_SAVE_LABELS: Record<string, ReplayAutoSaveRule> = {
   'Better or equal clear lamp': 'clear-update-or-equal',
   'Any of them better': 'any-update',
   Always: 'always',
+  'Clear (LR2)': 'lr2:clear',
+  'Full combo (LR2)': 'lr2:full-combo',
 };
 
 /**

@@ -222,6 +222,11 @@ export function qualifiesReplayAutoSave(
       );
     case 'always':
       return true;
+    // LR2 keeps no replay of a play that scored nothing.
+    case 'lr2:clear':
+      return play.exScore > 0 && clearLampOrder(play.lamp) > clearLampOrder('FAILED');
+    case 'lr2:full-combo':
+      return play.exScore > 0 && clearLampOrder(play.lamp) >= clearLampOrder('FULL_COMBO');
   }
 }
 

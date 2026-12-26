@@ -17,7 +17,7 @@ export type ReplaySlotState = 'none' | 'exists' | 'saved';
  * best record as it was before the play: never, on a better (or equal) EX score, fewer (or as few) BP, a better (or
  * equal) max combo, a better (or equal) clear lamp, any of those better, or always.
  */
-export const REPLAY_AUTO_SAVE_RULES = [
+export const BEATORAJA_REPLAY_AUTO_SAVE_RULES = [
   'never',
   'score-update',
   'score-update-or-equal',
@@ -30,6 +30,12 @@ export const REPLAY_AUTO_SAVE_RULES = [
   'any-update',
   'always',
 ] as const;
+
+/**
+ * Every auto-save rule: beatoraja's, and the two of LR2's replay save setting (`replaysave` 3 and 4) that beatoraja has
+ * no rule for, which look at the play alone: on every clear, and on every full combo.
+ */
+export const REPLAY_AUTO_SAVE_RULES = [...BEATORAJA_REPLAY_AUTO_SAVE_RULES, 'lr2:clear', 'lr2:full-combo'] as const;
 
 /** A slot's auto-save rule (see {@link REPLAY_AUTO_SAVE_RULES}). */
 export type ReplayAutoSaveRule = (typeof REPLAY_AUTO_SAVE_RULES)[number];

@@ -86,6 +86,8 @@ const REPLAY_AUTO_SAVE_RULES: readonly OptionHelpChoice[] = [
   ['Better or equal clear lamp', 'クリアランプがベスト記録以上のときに保存します。'],
   ['Any of them better', 'EX スコア、BP、最大コンボ、クリアランプのどれかが更新されたときに保存します。'],
   ['Always', 'スコアを残せるプレイを毎回保存します。最新のプレイが残ります (スロット 4 の既定)。'],
+  ['Clear (LR2)', 'ベスト記録にかかわらず、クリアしたプレイを毎回保存します。'],
+  ['Full combo (LR2)', 'ベスト記録にかかわらず、フルコンボのプレイを毎回保存します。'],
 ];
 
 export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
