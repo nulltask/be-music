@@ -71,6 +71,25 @@ describe('bmson conditional_blocks', () => {
     expect(json.bmson.conditional?.events).toHaveLength(2);
   });
 
+  test('tags the objects of each branch with its block, in whatever order the document has the blocks', () => {
+    const block = (y: number, name: string) => ({
+      y,
+      branches: [
+        { when: 'COMBO>0', sound_channels: [{ name, notes: [{ x: 1, y, l: 0, c: false }] }] },
+        { default: true, sound_channels: [{ name: `default-${name}`, notes: [{ x: 2, y, l: 0, c: false }] }] },
+      ],
+    });
+    const document = { ...DOCUMENT, conditional_blocks: [block(2880, 'late.wav'), block(1920, 'early.wav')] };
+    const all = resolveBMSControlFlowWithDraws(parseBmson(JSON.stringify(document)), [], { conditionalBranches: true });
+    expect(all.bms.conditionalBlocks?.map(({ measure }) => measure)).toEqual([2, 3]);
+    const tagged = all.events.filter(({ conditional }) => conditional !== undefined);
+    expect(
+      tagged
+        .map(({ value, conditional: tag }) => `${tag!.block}/${tag!.branch} ${all.resources.wav[value]}`)
+        .sort((left, right) => (left < right ? -1 : 1)),
+    ).toEqual(['0/0 early.wav', '0/1 default-early.wav', '1/0 late.wav', '1/1 default-late.wav']);
+  });
+
   test('FREE ZONE sounds of the document and of a branch take WAV slots of their own', () => {
     const json = parseBmson(
       JSON.stringify({
@@ -125,6 +144,15 @@ describe('bmson conditional_blocks', () => {
         ],
       },
     ]);
+    const at = (y: number, when: string) => ({ y, branches: [{ when }] });
+    const conditional_blocks = [at(1920, 'BAD>1'), at(960, 'BAD>2'), at(1920, 'BAD>3')];
+    expect(readBmsonConditionalBlocks({ conditional_blocks }).map(({ y, branches }) => [y, branches[0]!.when])).toEqual(
+      [
+        [960, 'BAD>2'],
+        [1920, 'BAD>1'],
+        [1920, 'BAD>3'],
+      ],
+    );
     expect(readBmsonConditionalBlocks({})).toEqual([]);
     expect(readBmsonConditionalBlocks(null)).toEqual([]);
   });

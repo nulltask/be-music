@@ -122,7 +122,7 @@ export function verifyReplayChart(
     (document.conditionalReversals || reversalUnchecked ? undefined : checkReversal(replay)) ??
     checkNotes(defaultReplay, document, timing) ??
     checkMines(defaultReplay, document, timing) ??
-    checkPlayedEnds(chart, branchTimeUs) ??
+    checkPlayedEnds(chart) ??
     (reversalUnchecked
       ? { status: 'unchecked', reason: 'timing' }
       : leavesDefaultBranches(chart)
@@ -600,14 +600,21 @@ function findFirstBranchTimeUs(chart: ReplayChart): number | undefined {
 
 /**
  * The tails the replay says were played elsewhere than charted (`playedEndTimeUs`), which the simulation judges by: only
- * a branch other than the default moves one, and only a tail behind the first such block (`branchTimeUs`).
+ * a branch other than the default moves one, and only a tail behind the first such block. In a two-player play the 2P
+ * player's own branches can end a note of theirs too.
  */
-function checkPlayedEnds(
-  chart: ReplayChart,
-  branchTimeUs = Number.POSITIVE_INFINITY,
-): ReplayChartVerification | undefined {
+function checkPlayedEnds(chart: ReplayChart): ReplayChartVerification | undefined {
+  const clockUs = findFirstBranchTimeUs(chart) ?? Number.POSITIVE_INFINITY;
+  const secondPlayerUs = (chart.conditionalBlocks ?? []).reduce(
+    (first, { secondPlayer, defaultBranch, timeUs }) =>
+      (secondPlayer?.branch ?? defaultBranch) === defaultBranch
+        ? first
+        : Math.min(first, secondPlayer!.timeUs ?? timeUs),
+    clockUs,
+  );
   for (const note of chart.notes) {
     const { endTimeUs, playedEndTimeUs } = note;
+    const branchTimeUs = note.channel.startsWith('2') ? secondPlayerUs : clockUs;
     if (playedEndTimeUs === undefined || playedEndTimeUs === endTimeUs || branchTimeUs <= endTimeUs!) continue;
     return mismatch('notes', `lane ${sourceLane(note)}: played to ${playedEndTimeUs} us, charted to ${endTimeUs} us`);
   }

@@ -181,6 +181,7 @@ export {
   eventToBeat,
   getMeasureBeats,
   measureToBeat,
+  replacesMeasureLength,
   sortEvents,
   type BeatResolver,
 } from './beats.ts';
@@ -197,6 +198,7 @@ export {
   isBMSDynamicVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
   isBMSLongNoteChannel,
+  isFileOrderChannel,
   isLandmineChannel,
   isPlayableChannel,
   isPlayLaneSoundChannel,

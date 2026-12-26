@@ -3,14 +3,17 @@ import {
   type BMSControlFlowCommand,
   type BMSControlFlowEntry,
   type BMSControlFlowHeaderEntry,
+  type BMSControlFlowObjectEntry,
   type BMSSourceLineEntry,
   type BeMusicJSON,
+  type BeMusicMeasure,
   createEmptyJSON,
 } from '@be-music/chart-source';
 import {
   collectUndrawnControlFlow,
   drawRandomOutcomes,
   hasConditionalBlock,
+  isFileOrderChannel,
   sortEventsInPlace,
   type RandomDraws,
 } from '@be-music/chart-model';
@@ -55,8 +58,6 @@ const CONTROL_FLOW_COMMANDS: ReadonlySet<BMSControlFlowCommand> = new Set([
   'ENDCONDITIONAL',
 ]);
 
-type MeasureLengthEntry = BeMusicJSON['measures'][number];
-
 export interface ParseBMSOptions {
   /**
    * Reads the text as KaleidBeat's `.bmd` dialect: object ids are base 62 whether or not `#BASE 62` is written, object
@@ -66,6 +67,31 @@ export interface ParseBMSOptions {
   bmd?: boolean;
 }
 
+/** A line that sets the length of a measure (`02`), and whether it is inside control flow. */
+interface MeasureLengthLine {
+  readonly entry: BMSControlFlowObjectEntry;
+  readonly captured: boolean;
+  readonly order: number;
+}
+
+/**
+ * Gives the lines of a measure whose length several of them set their order in the file, where one is inside control
+ * flow: those are applied after the others, or during play, and the later line has to win all the same.
+ */
+function stampLengthLines(lines: readonly MeasureLengthLine[], measures: ReadonlyMap<number, BeMusicMeasure>): void {
+  const captured = new Set(lines.flatMap((line) => (line.captured ? [line.entry.measure] : [])));
+  if (captured.size === 0) return;
+  const counts = new Map<number, number>();
+  for (const { entry } of lines) counts.set(entry.measure, (counts.get(entry.measure) ?? 0) + 1);
+  for (const line of lines) {
+    const { measure } = line.entry;
+    if (!captured.has(measure) || counts.get(measure) === 1) continue;
+    line.entry.bmsLineOrder = line.order;
+    // The last of the lines outside control flow is the one whose length the chart has.
+    if (!line.captured) measures.get(measure)!.bmsLineOrder = line.order;
+  }
+}
+
 export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJSON {
   const json = createEmptyJSON('bms');
   const bmd = options.bmd === true;
@@ -73,7 +99,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
   const controlFlowCaptureStack: ControlFlowCaptureFrameType[] = [];
   // Branch header lines by the header they define, until a later top-level line of the same header overrides them.
   const capturedHeadersByKey = new Map<string, BMSControlFlowHeaderEntry[]>();
-  const measureByIndex = new Map<number, MeasureLengthEntry>();
+  const measureByIndex = new Map<number, BeMusicMeasure>();
   let hasValidMainBPMHeader = false;
   // Resolve the chart's object-ID radix BEFORE main parsing so that every `#WAVxx` / `#BMPxx` key + every
   // channel-stream token gets normalized under the right rule. Default is base 36 (case-fold lowercase to uppercase).
@@ -83,12 +109,14 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
     json.bms.base = 62;
   }
 
-  // The first object line of each normal-channel measure, with the events it made (its preserved entry's and, outside
-  // control flow, their copies in `json.events`), so a duplicate line can stamp both with their line orders.
-  const firstNormalObjectLines = new Map<
+  // The first object line of each measure and channel where the later line wins a position, with the events it made (its
+  // preserved entry's and, outside control flow, their copies in `json.events`), so a duplicate line can stamp both with
+  // their line orders.
+  const firstObjectLines = new Map<
     number,
     { order: number; events: BeMusicJSON['events'] | undefined; copyStart: number | undefined }
   >();
+  const lengthLines: MeasureLengthLine[] = [];
   forEachLine(input, (rawLine) => {
     const line = rawLine.trim();
     if (!line.startsWith('#')) {
@@ -108,15 +136,17 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       const data = bmd ? stripBMDObjectData(parsedLine.data) : parsedLine.data;
       const objectLine = buildBMSObjectLineEntry(measure, channel, data, base);
       if (!objectLine) return;
-      const entry = { kind: 'object' as const, ...objectLine };
+      const entry: BMSControlFlowObjectEntry = { kind: 'object', ...objectLine };
       json.preservation.bms.sourceLines.push(entry);
       const captured = controlFlowCaptureStack.length > 0;
+      if (entry.measureLength !== undefined) lengthLines.push({ entry, captured, order: bmsLineOrder });
       const copyStart = captured ? undefined : json.events.length;
-      if (channel[0] === '1' || channel[0] === '2') {
-        const key = measure * 256 + (channel[0] === '2' ? 128 : 0) + channel.charCodeAt(1);
-        const first = firstNormalObjectLines.get(key);
+      // Where the later line wins a position, a line needs its order: the lines of a branch are applied after the others.
+      if (channel[0] === '1' || channel[0] === '2' || isFileOrderChannel(channel)) {
+        const key = measure * 0x10000 + channel.charCodeAt(0) * 0x100 + channel.charCodeAt(1);
+        const first = firstObjectLines.get(key);
         if (first === undefined) {
-          firstNormalObjectLines.set(key, { order: bmsLineOrder, events: entry.events, copyStart });
+          firstObjectLines.set(key, { order: bmsLineOrder, events: entry.events, copyStart });
         } else {
           if (first.events !== undefined) {
             for (let index = 0; index < first.events.length; index += 1) {
@@ -133,7 +163,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       } else {
         json.preservation.bms.objectLines.push(objectLine);
         if (objectLine.measureLength !== undefined) {
-          upsertMeasureLength(json, measure, objectLine.measureLength, measureByIndex);
+          upsertMeasureLength(json, { index: measure, length: objectLine.measureLength }, measureByIndex);
         }
         for (const event of entry.events) {
           const copy: BeMusicJSON['events'][number] = {
@@ -256,6 +286,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
     // BMS compatibility: if #BPM is not declared, treat 130 as the default base BPM.
     json.metadata.bpm = 130;
   }
+  stampLengthLines(lengthLines, measureByIndex);
   json.measures.sort((left, right) => left.index - right.index);
   // Every event above was built normalized (channel and object ids folded, positions in range), so sorting is enough.
   sortEventsInPlace(json.events);

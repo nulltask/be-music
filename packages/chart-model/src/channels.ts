@@ -59,6 +59,17 @@ export function isScrollChannel(channel: string): boolean {
   return matchesPackedOrNormalizedChannel(channel, isPackedScrollChannel, isScrollNormalizedChannel);
 }
 
+/** BPM, STOP, SCROLL and SPEED channels, where the last object at a position takes effect. */
+const FILE_ORDER_CHANNELS: ReadonlySet<string> = new Set(['03', '08', '09', 'SC', 'SP']);
+
+/**
+ * Whether several objects of `channel` at one position keep the order of their lines, the last one taking effect: BPM
+ * (`03`, `08`), STOP (`09`), SCROLL (`SC`) and SPEED (`SP`). `channel` is a normalized one, as events hold it.
+ */
+export function isFileOrderChannel(channel: string): boolean {
+  return FILE_ORDER_CHANNELS.has(channel);
+}
+
 export function isLandmineChannel(channel: string): boolean {
   if (channel.length === 2) {
     const high = channel.charCodeAt(0) & 0xdf;

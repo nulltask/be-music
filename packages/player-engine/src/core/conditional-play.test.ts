@@ -181,14 +181,21 @@ describe('conditional play', () => {
 
   test('a branch sounds before the block only as the default, and from it on only once taken', () => {
     const conditional = play();
-    expect(isConditionalSoundPlayed(conditional, undefined, 3)).toBe(true);
-    expect(isConditionalSoundPlayed(undefined, { block: 0, branch: 0 }, 3)).toBe(true);
-    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 1 }, 1)).toBe(true);
-    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 0 }, 1)).toBe(false);
-    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 0 }, 3)).toBe(false);
+    const sound = (block?: number, branch?: number): BeMusicEvent => ({
+      measure: 0,
+      channel: '01',
+      position: [0, 1],
+      value: '01',
+      ...(block !== undefined && branch !== undefined ? { conditional: { block, branch } } : {}),
+    });
+    expect(isConditionalSoundPlayed(conditional, sound(), 3)).toBe(true);
+    expect(isConditionalSoundPlayed(undefined, sound(0, 0), 3)).toBe(true);
+    expect(isConditionalSoundPlayed(conditional, sound(0, 1), 1)).toBe(true);
+    expect(isConditionalSoundPlayed(conditional, sound(0, 0), 1)).toBe(false);
+    expect(isConditionalSoundPlayed(conditional, sound(0, 0), 3)).toBe(false);
     conditional.selections[0] = 0;
-    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 0 }, 3)).toBe(true);
-    expect(isConditionalSoundPlayed(conditional, { block: 0, branch: 1 }, 3)).toBe(false);
+    expect(isConditionalSoundPlayed(conditional, sound(0, 0), 3)).toBe(true);
+    expect(isConditionalSoundPlayed(conditional, sound(0, 1), 3)).toBe(false);
   });
 });
 

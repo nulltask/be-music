@@ -13,6 +13,8 @@ import {
   isPlayLaneSoundChannel,
   isSampleTriggerChannel,
   isScrollChannel,
+  isFileOrderChannel,
+  replacesMeasureLength,
   isStopChannel,
   isTempoChannel,
   mapBMSLongNoteChannelToPlayable,
@@ -125,6 +127,36 @@ describe('chart', () => {
         (event) => `${event.measure}:${event.channel}:${event.position[0]}/${event.position[1]}:${event.value}`,
       ),
     ).toEqual(['0:12:0/1:01', '0:11:1/3:01', '0:11:1/2:01', '0:11:1/2:02', '1:12:1/3:02']);
+  });
+
+  test('replacesMeasureLength lets the later line of the file win, or the one applied last without line orders', () => {
+    const line = (bmsLineOrder?: number) => ({ bmsLineOrder });
+    expect(replacesMeasureLength(line(4), line(3))).toBe(true);
+    expect(replacesMeasureLength(line(3), line(4))).toBe(false);
+    expect(replacesMeasureLength(line(0), line())).toBe(true);
+    expect(replacesMeasureLength(line(), line(0))).toBe(false);
+    expect(replacesMeasureLength(line(), line())).toBe(true);
+    expect(replacesMeasureLength(line(), undefined)).toBe(true);
+  });
+
+  test('sortEvents puts the BPM, STOP, SCROLL and SPEED objects of one place in the order of their lines', () => {
+    const at = (channel: string, value: string, bmsLineOrder?: number): BeMusicEvent => ({
+      measure: 1,
+      channel,
+      position: [0, 1],
+      value,
+      ...(bmsLineOrder !== undefined ? { bmsLineOrder } : {}),
+    });
+    const values = (events: BeMusicEvent[]) => sortEvents(events).map(({ value }) => value);
+    for (const channel of ['03', '08', '09', 'SC', 'SP']) {
+      expect(isFileOrderChannel(channel)).toBe(true);
+      expect(values([at(channel, '01', 7), at(channel, '03', 9), at(channel, '02', 2)])).toEqual(['02', '01', '03']);
+      // Without the order of the lines, the input is taken to be in file order.
+      expect(values([at(channel, '03'), at(channel, '01'), at(channel, '02')])).toEqual(['03', '01', '02']);
+      expect(values([at(channel, '01', 0), at(channel, '03')])).toEqual(['03', '01']);
+    }
+    expect(isFileOrderChannel('11')).toBe(false);
+    expect(values([at('11', '02', 2), at('11', '01', 7)])).toEqual(['01', '02']);
   });
 
   test('sortEvents compares large denominators via the BigInt path', () => {

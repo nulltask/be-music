@@ -1,10 +1,11 @@
 import { cloneJSONFields } from '@be-music/chart-source';
-import { sortEventsInPlace } from '@be-music/chart-model';
+import { replacesMeasureLength, sortEventsInPlace } from '@be-music/chart-model';
 import {
   normalizeChannel,
   normalizeObjectKey,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BeMusicMeasure,
   type BeMusicPosition,
   type BMSObjectLineEntry,
 } from '@be-music/chart-source';
@@ -17,8 +18,6 @@ import {
 } from '@be-music/shared-utils/core';
 
 import { normalizeLRXEventExtensions } from './lrx-extensions.ts';
-
-type MeasureLengthEntry = BeMusicJSON['measures'][number];
 
 export function normalizeBmsonNoteLength(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
@@ -112,29 +111,25 @@ export function sortAndNormalizeEvents(
   return normalized;
 }
 
+/** Sets the length of a measure, unless a later line of the file has set it (`bmsLineOrder`). */
 export function upsertMeasureLength(
   json: BeMusicJSON,
-  measure: number,
-  length: number,
-  measureByIndex?: Map<number, MeasureLengthEntry>,
+  next: BeMusicMeasure,
+  measureByIndex: Map<number, BeMusicMeasure>,
 ): void {
-  const cached = measureByIndex?.get(measure);
-  if (cached) {
-    cached.length = length;
-    return;
+  const current = measureByIndex.get(next.index);
+  if (current === undefined) {
+    json.measures.push(next);
+    measureByIndex.set(next.index, next);
+  } else if (replacesMeasureLength(next, current)) {
+    current.length = next.length;
+    if (next.bmsLineOrder !== undefined) current.bmsLineOrder = next.bmsLineOrder;
   }
-  if (measureByIndex) {
-    const created = { index: measure, length };
-    json.measures.push(created);
-    measureByIndex.set(measure, created);
-    return;
-  }
-  const found = json.measures.find((item) => item.index === measure);
-  if (found) {
-    found.length = length;
-  } else {
-    json.measures.push({ index: measure, length });
-  }
+}
+
+/** `{ bmsLineOrder }` where `value` is the order of a line, to spread into what the line made. */
+export function lineOrderOf(value: unknown): { bmsLineOrder?: number } {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? { bmsLineOrder: value } : {};
 }
 
 function normalizeRawEvent(
@@ -155,9 +150,8 @@ function normalizeRawEvent(
   // Optional fields are assigned rather than spread, so every event shares the hidden classes the parsers' plain event
   // literals start from; spreads give each call site its own, and the extra shapes slow every event comparison.
   const normalized: BeMusicEvent = { measure, channel, position, value };
-  if (typeof raw.bmsLineOrder === 'number' && Number.isSafeInteger(raw.bmsLineOrder) && raw.bmsLineOrder >= 0) {
-    normalized.bmsLineOrder = raw.bmsLineOrder;
-  }
+  const { bmsLineOrder } = lineOrderOf(raw.bmsLineOrder);
+  if (bmsLineOrder !== undefined) normalized.bmsLineOrder = bmsLineOrder;
   if (bmson) normalized.bmson = bmson;
   if (lrx) normalized.lrx = lrx;
   const conditional = raw.conditional as Record<string, unknown> | undefined;

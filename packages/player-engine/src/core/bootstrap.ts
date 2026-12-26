@@ -205,6 +205,11 @@ export interface PreparedPlaybackChartData {
     secondPlayerBranches?: readonly (number | undefined)[],
   ) => void;
   conditionalTimeline?: BeMusicJSON;
+  /**
+   * The chart with the objects of every `#CONDITIONAL` branch, before the player's options converted it: present when the
+   * play has to settle its notes at each choice (`conditional-settled-notes.ts`).
+   */
+  conditionalCandidates?: ResolvedChart;
   conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
   /** The volume and `#EXRANKxx` changes of every `#CONDITIONAL` branch, when the chart has any. */
   conditionalChanges?: ConditionalChanges;
@@ -382,7 +387,7 @@ export function preparePlaybackChart(
   const { lr2ExtraMode, lr2Extra, battleSourceVariant, chartNotes, battleMode, battleAssist1P, battleAssist2P } =
     converted;
   const { battle, scrollAddition, softLanding, scrollResult } = converted;
-  const { conditionalTimeline, conditionalTimings, conditionalChanges } = converted;
+  const { conditionalTimeline, conditionalCandidates, conditionalTimings, conditionalChanges } = converted;
   const placed = placePlaybackNotes(converted, options, random);
   const { notes, mania, longMode, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
   const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
@@ -469,6 +474,7 @@ export function preparePlaybackChart(
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
     resolvedChart: resolved,
     ...(conditionalTimeline ? { conditionalTimeline } : {}),
+    ...(conditionalCandidates ? { conditionalCandidates } : {}),
     ...(conditionalTimings ? { conditionalTimings } : {}),
     ...(conditionalChanges ? { conditionalChanges } : {}),
     ...(scrollAddition
@@ -514,6 +520,7 @@ function convertPlaybackChart(
   // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
   // dormant until their block takes them (`conditional-play.ts`).
   let conditionalTimeline: BeMusicJSON | undefined;
+  let conditionalCandidates: ResolvedChart | undefined;
   let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
   let conditionalChanges: ConditionalChanges | undefined;
   if (options.conditionalChart !== undefined) {
@@ -532,6 +539,7 @@ function convertPlaybackChart(
     );
     resolved = alternatives.chart;
     conditionalTimeline = alternatives.carry;
+    if (alternatives.settles === true) conditionalCandidates = alternatives.chart;
     conditionalTimings = alternatives.timings;
     conditionalChanges = alternatives.changes;
   }
@@ -591,6 +599,7 @@ function convertPlaybackChart(
     softLanding,
     scrollResult,
     conditionalTimeline,
+    conditionalCandidates,
     conditionalTimings,
     conditionalChanges,
   };

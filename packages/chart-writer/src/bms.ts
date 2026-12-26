@@ -1,9 +1,10 @@
 import {
-  compareEvents,
   resolveGenericBmsonKeyCount,
   createBeatResolver,
+  isFileOrderChannel,
   isLandmineChannel,
   isPlayableChannel,
+  replacesMeasureLength,
   sortEvents,
 } from '@be-music/chart-model';
 import { EXTENSION_HEADER_COMMANDS, END_OBJECT_HEADER_COMMANDS, parseBMS } from '@be-music/chart-parser/core';
@@ -25,7 +26,7 @@ import {
   normalizePositiveInt,
 } from '@be-music/shared-utils/core';
 import { BMS_MINE_SAMPLE_KEY, BMSON_LONG_NOTE_TYPES } from './bmson.ts';
-import { areBMSChartsEquivalent, areEventBmsonExtensionsEqual } from './equivalence.ts';
+import { areBMSChartsEquivalent, areEventBmsonExtensionsEqual, areObjectsEqual } from './equivalence.ts';
 import type { BMSStringifyOptions } from './options.ts';
 import { applyIntrinsicWAVGainForBMS } from './wav-gain.ts';
 import { convertBmsonBGAToBMS, type ChartExportDiagnosticHandler } from './bga-export.ts';
@@ -480,7 +481,7 @@ function doPreservedObjectLinesMatchChart(json: BeMusicJSON, objectLines: BMSObj
     return false;
   }
   for (let index = 0; index < sortedCurrentEvents.length; index += 1) {
-    if (compareEvents(sortedFlattenedEvents[index]!, sortedCurrentEvents[index]!) !== 0) {
+    if (!areObjectsEqual(sortedFlattenedEvents[index]!, sortedCurrentEvents[index]!)) {
       return false;
     }
     if (!areEventBmsonExtensionsEqual(sortedFlattenedEvents[index]!.bmson, sortedCurrentEvents[index]!.bmson)) {
@@ -504,8 +505,28 @@ function doPreservedObjectLinesMatchChart(json: BeMusicJSON, objectLines: BMSObj
   return true;
 }
 
+/**
+ * The order of the last line outside control flow that places a BPM, STOP, SCROLL or SPEED object, by
+ * {@link timingObjectKey}, of the lines whose order the parser kept.
+ */
+function lastTimingLines(events: readonly BeMusicEvent[]): Map<string, number> {
+  const last = new Map<string, number>();
+  for (const event of events) {
+    if (event.bmsLineOrder === undefined || !isFileOrderChannel(event.channel)) continue;
+    const key = timingObjectKey(event);
+    last.set(key, Math.max(event.bmsLineOrder, last.get(key) ?? -1));
+  }
+  return last;
+}
+
+function timingObjectKey({ measure, channel, position }: BeMusicEvent): string {
+  return `${measure}:${channel}:${position[0] / position[1]}`;
+}
+
 function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
   const base = resolveJSONBase(json);
+  const timingLines = lastTimingLines(json.events);
+  const measures = new Map(json.measures.map((measure) => [measure.index, measure]));
   for (const entry of json.bms.controlFlow) {
     if (entry.kind === 'directive') {
       lines.push(entry.value ? `#${entry.command} ${entry.value}` : `#${entry.command}`);
@@ -523,11 +544,17 @@ function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
       lines.push(entry.value.length > 0 ? `#${commandText} ${entry.value}` : `#${commandText}`);
       continue;
     }
+    // This layout writes the branches last, so a measure length, BPM, STOP, SCROLL or SPEED object that a later line
+    // outside them replaces would win on re-parse. It never takes effect, so it is left out, as an overridden header is.
     if (typeof entry.measureLength === 'number' && entry.measureLength > 0) {
+      if (!replacesMeasureLength(entry, measures.get(entry.measure))) continue;
       lines.push(`#${toMeasure(entry.measure)}${normalizeChannel(entry.channel)}:${formatNumber(entry.measureLength)}`);
       continue;
     }
-    const serialized = serializeControlFlowObjectEvents(entry.measure, entry.channel, entry.events, base);
+    const events = entry.events.filter(
+      (event) => (timingLines.get(timingObjectKey(event)) ?? -1) <= (event.bmsLineOrder ?? -1),
+    );
+    const serialized = serializeControlFlowObjectEvents(entry.measure, entry.channel, events, base);
     if (serialized) {
       lines.push(serialized);
     }
