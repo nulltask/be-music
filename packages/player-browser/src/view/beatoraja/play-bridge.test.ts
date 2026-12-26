@@ -29,6 +29,7 @@ import {
   SYNTHETIC_NUM_JUDGE_COMBO_2P,
   SYNTHETIC_NUM_JUDGE_COMBO_3P,
   TIMER_ENDOFNOTE_1P,
+  TIMER_ENDOFNOTE_2P,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_PREVIEW,
@@ -1926,6 +1927,29 @@ describe('BeatorajaPlayBridge — the path of a `#CONDITIONAL` play', () => {
     harness.advance(500);
     harness.frame({ currentSeconds: 2.5, currentBeat: 6 });
     expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(1000);
+  });
+
+  it("ends each player's notes at the last note of their own branches", () => {
+    const sides = parseBMS(['#BPM 120', '#00011:01', '#00111:01', '#00021:01', '#00321:01'].join('\n'));
+    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
+    // The 1P player's branch has the 2P side end at beat 12, the branch the 2P player took at beat 8.
+    const second = parseBMS(['#BPM 120', '#00021:01', '#00221:01'].join('\n'));
+    harness.bridge.followPath(sides, scrollOf(sides), second.events);
+    const ends = () => [TIMER_ENDOFNOTE_1P, TIMER_ENDOFNOTE_2P].map((id) => harness.bridge.getTimerStart(id));
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2, currentBeat: 4 });
+    expect(ends()).toEqual([500, undefined]);
+    harness.advance(500);
+    harness.frame({ currentSeconds: 4, currentBeat: 8 });
+    expect(ends()).toEqual([500, 1000]);
+  });
+
+  it('never ends the notes of a player whose branches have none', () => {
+    const sides = parseBMS(['#BPM 120', '#00011:01', '#00121:01'].join('\n'));
+    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
+    harness.bridge.followPath(sides, scrollOf(sides), []);
+    harness.frame({ currentSeconds: 4, currentBeat: 8 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_2P)).toBeUndefined();
   });
 });
 

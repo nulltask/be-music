@@ -573,10 +573,14 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
   const all = options.conditionalChart;
   if (!all || (!chartText && !playbackChart.onConditionalTimeline)) return publish;
   let revision = 0;
+  let secondRevision = 0;
   return (seconds, beat) => {
     const conditional = current()?.conditional;
-    if (conditional && revision !== (conditional.revision ?? 0)) {
+    const second = conditional?.shared?.second;
+    const switched = conditional !== undefined && revision !== (conditional.revision ?? 0);
+    if (conditional && (switched || secondRevision !== (second?.revision ?? 0))) {
       revision = conditional.revision ?? 0;
+      secondRevision = second?.revision ?? 0;
       const branches = resolveConditionalBranches(all.bms.conditionalBlocks, conditional.selections);
       const events = all.events.filter(({ conditional: tag }) => !tag || tag.branch === branches[tag.block]);
       const active = resolveChart(
@@ -589,11 +593,15 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
           randomDraws: resolvedChart.randomDraws,
         },
       );
-      if (chartText) {
+      if (chartText && switched) {
         chartText.replaceTimeline(buildChartTextTimeline(active.source, active.timing));
         conditional.textEndSeconds = resolveChartTextEndSeconds(active);
       }
-      playbackChart.onConditionalTimeline?.(applyBranchScroll(active, playbackChart), branches);
+      playbackChart.onConditionalTimeline?.(
+        applyBranchScroll(active, playbackChart),
+        branches,
+        second && resolveConditionalBranches(all.bms.conditionalBlocks, second.selections),
+      );
     }
     publish(seconds, beat);
   };

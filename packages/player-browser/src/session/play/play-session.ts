@@ -788,6 +788,7 @@ export class PlaySession extends PlaySessionState {
     this.resolvedChart = undefined;
     this.resolvedPlayChart = undefined;
     this.activePlayChart = undefined;
+    this.secondPlayerEvents = undefined;
     this.chartConstant.reset();
     this.randomDraws = undefined;
     this.randomSeeds = {};
