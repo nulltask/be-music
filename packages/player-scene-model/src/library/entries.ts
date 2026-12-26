@@ -54,6 +54,8 @@ export interface LibraryChart {
    * private (`not-found`) or was taken down, or the server could not be reached, which may pass.
    */
   unavailableReason?: 'not-loaded' | 'not-found' | 'taken-down' | 'unreachable' | 'offline';
+  /** When the library first held the chart, in ms since the epoch; unknown when absent. */
+  addedAtMs?: number;
   chart: BeMusicJSON;
 }
 
