@@ -547,42 +547,12 @@ export async function prepareSessionChart(
       for (const play of [conditional, conditional2P])
         if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
       const from = index === undefined ? -Infinity : beats[index]!;
-      for (const notes of [
-        playbackChart.notes,
-        playbackChart.landmineNotes,
-        playbackChart.invisibleNotes,
-        playbackChart.dummyNotes ?? [],
-      ]) {
-        for (const note of notes) {
-          // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
-          const headJudged = index !== undefined && keepsJudgedHead(conditional, note);
-          const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
-          if (beat >= from && !headJudged) {
-            note.beat = beat;
-            const seconds = timing.beatToSeconds(beat);
-            if (index !== undefined && seconds !== note.seconds)
-              (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
-            note.seconds = seconds;
-          }
-          // A long note can start before the block and end after it.
-          if ('endBeat' in note && note.endBeat !== undefined) {
-            const original = resize ? tails.get(note) : undefined;
-            const pos = original !== undefined ? positions.get(original) : undefined;
-            const endBeat = pos ? resolver.measureToBeat(...pos) : note.endBeat;
-            if (endBeat >= from) {
-              if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
-              note.endBeat = endBeat;
-              if (index === undefined || !keepsJudgedTail(conditional, note)) {
-                const endSeconds = timing.beatToSeconds(endBeat);
-                // The clock can bring the tail to before the second the head was judged at. The note stays a long one.
-                note.endSeconds = headJudged
-                  ? Math.max(endSeconds, note.seconds + SHORTEST_LONG_NOTE_SECONDS)
-                  : endSeconds;
-              }
-            }
-          }
-        }
-      }
+      moveNotesToClock(playbackChart, conditional, index, {
+        active,
+        from,
+        tails: resize ? tails : undefined,
+        positions,
+      });
       moveJudgedZoneNotes(playbackChart.scorableNotes);
       if (resize) {
         // Measure lengths move the beats too, but not of a note judged early. The playfield draws in beat order.
@@ -687,6 +657,63 @@ function createSessionPlayEnd(
     },
   };
   return createConditionalPlayEnd(conditional, content, chart.conditional2P);
+}
+
+/**
+ * Moves the notes from beat `from` on to the clock of `active`, the chart with the branches taken at block `index` (with
+ * the `#DEFAULT` ones before any block). `tails` and `positions` place the notes again where measure lengths change.
+ */
+function moveNotesToClock(
+  playbackChart: PreparedPlaybackChartData,
+  conditional: ConditionalPlay,
+  index: number | undefined,
+  {
+    active,
+    from,
+    tails,
+    positions,
+  }: {
+    active: ResolvedChart;
+    from: number;
+    tails: ReadonlyMap<object, number | undefined> | undefined;
+    positions: ReadonlyMap<number, [number, number]>;
+  },
+): void {
+  const { beatResolver: resolver, timing } = active;
+  for (const notes of [
+    playbackChart.notes,
+    playbackChart.landmineNotes,
+    playbackChart.invisibleNotes,
+    playbackChart.dummyNotes ?? [],
+  ]) {
+    for (const note of notes) {
+      // A head judged before its block switched keeps its time; its tail is still ahead and follows the clock.
+      const headJudged = index !== undefined && keepsJudgedHead(conditional, note);
+      const beat = tails ? resolver.eventToBeat(note.event) : note.beat;
+      if (beat >= from && !headJudged) {
+        note.beat = beat;
+        const seconds = timing.beatToSeconds(beat);
+        if (index !== undefined && seconds !== note.seconds)
+          (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
+        note.seconds = seconds;
+      }
+      // A long note can start before the block and end after it.
+      if ('endBeat' in note && note.endBeat !== undefined) {
+        const original = tails?.get(note);
+        const pos = original !== undefined ? positions.get(original) : undefined;
+        const endBeat = pos ? resolver.measureToBeat(...pos) : note.endBeat;
+        if (endBeat >= from) {
+          if (note.visibleUntilBeat === note.endBeat) note.visibleUntilBeat = endBeat;
+          note.endBeat = endBeat;
+          if (index === undefined || !keepsJudgedTail(conditional, note)) {
+            const endSeconds = timing.beatToSeconds(endBeat);
+            // The clock can bring the tail to before the second the head was judged at. The note stays a long one.
+            note.endSeconds = headJudged ? Math.max(endSeconds, note.seconds + SHORTEST_LONG_NOTE_SECONDS) : endSeconds;
+          }
+        }
+      }
+    }
+  }
 }
 
 function conditionalTailPositions(
