@@ -501,6 +501,38 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
     expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'notes' });
   });
 
+  test('the #EXRANK changes are checked up to the branch taken', async () => {
+    const lines = [
+      '#EXRANK01 50',
+      '#EXRANK02 150',
+      '#001A0:01',
+      ...CONDITIONAL.flatMap((line) =>
+        line === '#00312:01' ? [line, '#003A0:02'] : line === '#DEFAULT' ? [line, '#003A0:01', '#004A0:02'] : [line],
+      ),
+    ];
+    const { replay, document } = await recordMissing(lines);
+    const { judgeRank } = replay.chart;
+    expect(judgeRank.timeline?.map(({ exRankValue }) => exRankValue)).toEqual([50, 150]);
+    const unchecked = { status: 'unchecked', reason: 'conditional' };
+    expect(verifyReplayChart(replay, document)).toEqual(unchecked);
+    const [shared, branch] = judgeRank.timeline!;
+    judgeRank.timeline = [shared!];
+    expect(verifyReplayChart(replay, document)).toEqual(unchecked);
+    for (const timeline of [
+      [branch!],
+      [{ ...shared!, exRankValue: 60 }, branch!],
+      [shared!, { ...branch!, timeUs: shared!.timeUs + 100_000 }],
+    ]) {
+      judgeRank.timeline = timeline;
+      expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+    }
+    // A play that kept to the #DEFAULT branches has every change of the document.
+    const kept = await recordMissing(lines.map((line) => line.replace('>=4', '>=5')));
+    expect(verifyReplayChart(kept.replay, kept.document)).toEqual({ status: 'verified' });
+    kept.replay.chart.judgeRank.timeline!.pop();
+    expect(verifyReplayChart(kept.replay, kept.document)).toMatchObject({ status: 'mismatch', reason: 'judge-rank' });
+  });
+
   test('a branch only the 2P player took leaves the play unchecked too', async () => {
     const { replay, document } = await recordMissing(CONDITIONAL.map((line) => line.replace('>=4', '>=5')));
     const [block] = replay.chart.conditionalBlocks!;

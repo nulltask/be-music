@@ -36,6 +36,13 @@ export interface ConditionalPlay {
   scrollModifierChanged?: boolean;
   revision?: number;
   rebuildTiming?: (block?: number) => void;
+  /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
+  onBranchTaken?: () => void;
+  /**
+   * The `#EXRANKxx` changes of the branches in play, in time order on their clock; unset on a chart without any. A
+   * block yet to pick counts as its `#DEFAULT` branch.
+   */
+  judgeRankChanges?: () => ReadonlyArray<{ readonly seconds: number; readonly exRankValue: number }>;
   /** The end of a PRACTICE range on the clock of the branches taken. */
   endSeconds?: number;
   /** The second the text of the branches taken holds a play open until; unset before any branch is taken. */
@@ -363,7 +370,10 @@ export function advanceConditionalPlay(
     if (clockAhead || conditional.isClosed?.() === true) clock?.reach(seconds);
     // The play ended before this block, however far a seek or a late tick runs on.
     if (isPlayClosed(conditional)) return blocks.length;
-    if (evaluates) evaluateConditionalBlock(conditional, notes, next, values);
+    if (evaluates) {
+      evaluateConditionalBlock(conditional, notes, next, values);
+      conditional.onBranchTaken?.();
+    }
     next += 1;
   }
   return next;
@@ -524,4 +534,20 @@ export function isConditionalSoundPlayed(
   if (block === undefined) return false;
   if (!isFromBlockOn({ seconds }, block.seconds)) return tag.branch === block.defaultBranch;
   return conditional.selections[tag.block] === tag.branch;
+}
+
+/**
+ * Whether a change of `tag` at `seconds` applies to the play as it stands: as {@link isConditionalSoundPlayed}, but a
+ * block yet to pick counts as its `#DEFAULT` branch.
+ */
+export function isConditionalChangeInPlay(
+  conditional: Pick<ConditionalPlay, 'blocks' | 'selections'>,
+  tag: BeMusicConditionalTag | undefined,
+  seconds: number,
+): boolean {
+  if (tag === undefined) return true;
+  const block = conditional.blocks[tag.block];
+  if (block === undefined) return false;
+  const selected = isFromBlockOn({ seconds }, block.seconds) ? conditional.selections[tag.block] : undefined;
+  return (selected ?? block.defaultBranch) === tag.branch;
 }

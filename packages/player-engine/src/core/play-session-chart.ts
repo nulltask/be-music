@@ -5,6 +5,7 @@ import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
 import { createConditionalPlayEnd, type ConditionalPlayContent } from './conditional-end.ts';
 import {
   createConditionalPlay,
+  isConditionalChangeInPlay,
   keepsJudgedHead,
   keepsJudgedTail,
   timeConditionalBlocks,
@@ -397,8 +398,12 @@ export interface SessionChart {
   readonly playbackChart: PreparedPlaybackChartData;
   readonly chartPlay: SessionChartPlay;
   readonly chartOptions: ChartOptionProgram;
-  /** Dynamic `#EXRANKxx` changes, a chart fact recorded under every ruleset. */
+  /**
+   * Dynamic `#EXRANKxx` changes, a chart fact recorded under every ruleset: those of the `#DEFAULT` branches on a chart
+   * with `#CONDITIONAL` blocks, whose play follows `ConditionalPlay.judgeRankChanges`.
+   */
   readonly judgeRankChanges: ResolvedChart['judgeRank']['changes'];
+  /** The `97` / `98` volume changes: those of every branch on a chart with `#CONDITIONAL` blocks. */
   readonly volumeEvents: ReturnType<typeof collectRealtimeAudioVolumeEvents>;
   readonly backgroundTriggers: ReturnType<typeof collectRealtimeAudioTriggers>;
   readonly beatAtSeconds: (seconds: number) => number;
@@ -440,13 +445,13 @@ export async function prepareSessionChart(
   // That-Which-Must-Not-Be-Named keep their initial windows (their `windowsAt` ignores the timeline). A log played under one ruleset can then
   // be re-simulated under LR2 with the windows LR2 would have used.
   const judgeRankChanges = sourceChart.judgeRank.changes;
-  const volumeEvents = collectRealtimeAudioVolumeEvents(sourceChart);
+  const defaultVolumeEvents = collectRealtimeAudioVolumeEvents(sourceChart);
   const realtimeAudioEndSeconds =
     options.audio === false
       ? 0
       : Math.max(
           collectRealtimeAudioTriggers(sourceChart, (channel) => !isPlayLaneSoundChannel(channel)).at(-1)?.seconds ?? 0,
-          volumeEvents.at(-1)?.seconds ?? 0,
+          defaultVolumeEvents.at(-1)?.seconds ?? 0,
         );
   const playbackChart = resolveSessionPlaybackChart(
     sourceChart,
@@ -457,10 +462,9 @@ export async function prepareSessionChart(
   );
   const { startAtSeconds, practiceLoopStartSeconds } = resolveSessionStart(options, playbackChart);
   const all = playbackChart.conditionalTimeline;
-  const reverses = all?.events.some(
+  const dynamicReversal = all?.events.some(
     (event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0,
   );
-  const dynamicReversal = reverses;
   // An alternative may remove the default reversal. Gate these sounds at dispatch instead.
   const backgroundTriggers = collectBackgroundTriggers(
     dynamicReversal
@@ -497,6 +501,9 @@ export async function prepareSessionChart(
     appendShadowedNoteTriggers(backgroundTriggers, resolvedChart, playbackChart.shadowedNotes);
   const conditionals = createSessionConditionalPlays(playbackChart, options, mode);
   const { conditional, conditional2P } = conditionals;
+  const fixedReversal = dynamicReversal ? undefined : sourceChart.reversal;
+  const branchChanges = followBranchChanges(playbackChart, conditional, fixedReversal);
+  const volumeEvents = branchChanges?.volumeEvents ?? defaultVolumeEvents;
   let beatAtSeconds = resolveBranchBeatClock(playbackChart, conditional, defaultBeat);
   if (conditional && all) {
     const blocks = all.bms.conditionalBlocks!;
@@ -564,6 +571,7 @@ export async function prepareSessionChart(
         if (resize) trigger.beat = resolver.eventToBeat(trigger.event);
         trigger.seconds = timing.eventToSeconds(trigger.event);
       }
+      branchChanges?.moveToClock(timing);
       if (dynamicReversal) {
         conditional.reversal =
           timing.reversal && !replay && !options.practice
@@ -627,6 +635,33 @@ export async function prepareSessionChart(
   };
 }
 
+/**
+ * The volume and `#EXRANKxx` changes of every branch, for a play that takes its branches in `conditional`, which it gives
+ * the `#EXRANKxx` changes in play ({@link ConditionalPlay.judgeRankChanges}). `reversal` is the chart's own, where no
+ * branch can change it. `undefined` when the chart has no such change or the play evaluates no blocks.
+ */
+function followBranchChanges(
+  { conditionalChanges }: PreparedPlaybackChartData,
+  conditional: ConditionalPlay | undefined,
+  reversal: ResolvedChart['reversal'],
+): { volumeEvents: SessionChart['volumeEvents']; moveToClock: (timing: ResolvedChart['timing']) => void } | undefined {
+  if (conditional === undefined || conditionalChanges === undefined) return undefined;
+  const volumeEvents = collectRealtimeAudioVolumeEvents({ volumeChanges: conditionalChanges.volume, reversal });
+  const judgeRank = conditionalChanges.judgeRank.map((change) => ({ ...change }));
+  if (judgeRank.length > 0)
+    conditional.judgeRankChanges = () =>
+      judgeRank
+        .filter(({ event, seconds }) => isConditionalChangeInPlay(conditional, event.conditional, seconds))
+        .sort((left, right) => left.seconds - right.seconds);
+  return {
+    volumeEvents,
+    moveToClock: (timing) => {
+      for (const change of [...volumeEvents, ...judgeRank])
+        change.seconds = Math.max(0, timing.eventToSeconds(change.event));
+    },
+  };
+}
+
 /** Where a play with `#CONDITIONAL` blocks ends, as `layOutPlaybackChart` and the session end any other chart. */
 function createSessionPlayEnd(
   conditional: ConditionalPlay,
@@ -637,20 +672,20 @@ function createSessionPlayEnd(
   const { resolvedChart } = playbackChart;
   // A play without a host-prepared chart also waits for its sounds (`realtimeAudioEndSeconds`).
   const waitsForSounds = options.preparedChart === undefined && options.audio !== false;
-  const volumeEndSeconds = waitsForSounds ? (chart.volumeEvents.at(-1)?.seconds ?? 0) : 0;
   const defaultTextEndSeconds = resolveChartTextEndSeconds(resolvedChart);
   const content: ConditionalPlayContent = {
     notes: playbackChart.notes,
     // As `ResolvedChart.lastNoteSeconds`, an invisible object counts.
     objects: [playbackChart.landmineNotes, playbackChart.invisibleNotes],
-    [waitsForSounds ? 'sounds' : 'hostSounds']: chart.backgroundTriggers,
+    ...(waitsForSounds
+      ? { sounds: [...chart.backgroundTriggers, ...chart.volumeEvents] }
+      : { hostSounds: chart.backgroundTriggers }),
     changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
       event.conditional && (event.channel === '99' || event.channel === 'A6') ? [event.conditional] : [],
     ),
     changesEnd: () => {
       const reversal = conditional.reversal ? conditional.reversal.point : resolvedChart.reversal;
       return Math.max(
-        volumeEndSeconds,
         conditional.textEndSeconds ?? defaultTextEndSeconds,
         resolveTextPlaybackEndSeconds(chartOptions, { resolvedChart: { reversal } }, options),
       );

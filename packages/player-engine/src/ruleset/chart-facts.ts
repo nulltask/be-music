@@ -38,6 +38,13 @@ export function resolveChartJudgeRankFacts(
   return judgeRank;
 }
 
+/** `#EXRANKxx` changes as `RulesetChartFacts` and `ReplayChart` record them, in microseconds. */
+export function toRulesetRankTimeline(
+  changes: ReadonlyArray<{ seconds: number; exRankValue: number }>,
+): Array<{ timeUs: number; exRankValue: number }> {
+  return changes.map(({ seconds, exRankValue }) => ({ timeUs: Math.round(seconds * 1_000_000), exRankValue }));
+}
+
 /** Chart-level long-note mode after `#LNMODE` / bmson `info.ln_type` resolution (`@be-music/chart-model`). */
 export { resolveChartLongNoteMode };
 
@@ -73,10 +80,7 @@ export function rulesetChartFactsFromChart(
 
   const judgeRank: RulesetChartFacts['judgeRank'] = resolveChartJudgeRankFacts(json, resolved);
   if (dynamicJudgeRankChanges.length > 0) {
-    judgeRank.timeline = dynamicJudgeRankChanges.map((change) => ({
-      timeUs: Math.round(change.seconds * 1_000_000),
-      exRankValue: change.exRankValue,
-    }));
+    judgeRank.timeline = toRulesetRankTimeline(dynamicJudgeRankChanges);
   }
   if (stageRanks.length > 0) {
     judgeRank.stageRanks = stageRanks.map((change) => ({
