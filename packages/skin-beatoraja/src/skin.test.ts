@@ -318,3 +318,27 @@ describe('custom numbers', () => {
     expect(nameWith()).toBe('3,nil');
   });
 });
+
+describe('a JSON skin with includes', () => {
+  const files = makeFiles([
+    [
+      'skin/play.json',
+      `{"type": 0, "property": {"include": "parts/options.json"},
+        "filepath": [{"name": "Frame", "path": "frame/*.json", "def": "b"}],
+        "image": [{"include": "parts/images.json"}, {"include": "frame/*.json"}, {"include": "../../outside.json"}]}`,
+    ],
+    ['skin/parts/options.json', '[{"name": "Side", "item": [{"name": "1P", "op": 920}, {"name": "2P", "op": 921},]}]'],
+    ['skin/parts/images.json', '[{"if": [921], "value": {"id": "right"}}, {"id": "both"} // a comment\n]'],
+    ['skin/frame/a.json', '{"id": "frame-a"}'],
+    ['skin/frame/b.json', '{"id": "frame-b"}'],
+  ]);
+
+  it("takes the header's lists, conditional entries and the player's file from them", () => {
+    const header = loadBeatorajaSkin({ entryPath: 'skin/play.json', files });
+    expect(header.ok && [header.header.property?.[0]?.name, header.needsFilePicks]).toEqual(['Side', true]);
+    const skinConfig = { option: { Side: 921 }, file: { Frame: 'skin/frame/b.json' } };
+    const load = loadBeatorajaSkin({ entryPath: 'skin/play.json', files, skinConfig });
+    expect(load.ok && load.skin?.image).toEqual([{ id: 'right' }, { id: 'both' }, { id: 'frame-b' }]);
+    expect(load.ok && load.needsFilePicks).toBeUndefined();
+  });
+});
