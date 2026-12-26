@@ -46,6 +46,16 @@ describe('PlaySceneSession', () => {
     expect(frame.replay).toBe(false);
   });
 
+  test('shows the player’s volumes, sets one a view asks for, and says whether the play may better the record', () => {
+    const volumes = { read: () => ({ master: 1, key: 0.5, bgm: 0.5 }), set: vi.fn() };
+    const facts = { chart: CHART, playOptions: DEFAULT_PLAY_OPTIONS };
+    const session = new PlaySceneSession(new PlaySession(), { ...facts, volumes });
+    expect(session.frame(0)).toMatchObject({ volumes: volumes.read(), savesScore: true });
+    session.dispatch({ type: 'set-volume', channel: 'key', value: 0.75 });
+    expect(volumes.set.mock.calls).toEqual([['key', 0.75]]);
+    expect(new PlaySceneSession(new PlaySession(), { ...facts, savesScore: false }).frame(0).savesScore).toBe(false);
+  });
+
   test('hands each moment the play raised to one frame, in the view’s words', () => {
     const { session } = createSceneSession();
     session.queueEvent({ kind: 'scene-start', at: 5 });

@@ -204,6 +204,61 @@ describe('SelectSession browsing', () => {
   });
 });
 
+describe('SelectSession scroll-to', () => {
+  const opened = () =>
+    createSession({ library: makeCollection(['a', 'b', 'c', 'd'].map((id) => makeChart(id, 'pack'))) });
+
+  it('puts the cursor on the bar at a ratio of the list, without a cue', () => {
+    const { advance, intent, cues } = opened();
+    for (const [ratio, cursor] of [
+      [0.5, 2],
+      [0.99, 3],
+      [0, 0],
+      [0.3, 1],
+    ] as const) {
+      intent({ type: 'scroll-to', ratio });
+      expect(advance(10).cursor).toBe(cursor);
+    }
+    expect(cues()).toEqual([]);
+  });
+
+  it('leaves the cursor where it is beyond the ends of the list', () => {
+    const { advance, intent } = opened();
+    intent({ type: 'scroll-to', ratio: 0.5 });
+    for (const ratio of [1, -0.1, Number.NaN]) {
+      intent({ type: 'scroll-to', ratio });
+      expect(advance(10).cursor).toBe(2);
+    }
+  });
+});
+
+describe('SelectSession settings', () => {
+  it('hands the player’s settings to the frame, and plays the option cue only for a replay slot’s rule', () => {
+    const volumes = { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() };
+    const replayAutoSave = { read: () => ['never', 'never', 'never', 'never'] as const, set: vi.fn() };
+    const keyConfig = vi.fn();
+    const { frame, intent, cues } = createSession({
+      volumes,
+      replayAutoSave,
+      savesScore: () => false,
+      on: { keyConfig },
+    });
+    expect(frame()).toMatchObject({
+      volumes: volumes.read(),
+      replayAutoSave: replayAutoSave.read(),
+      savesScore: false,
+    });
+    intent({ type: 'set-volume', channel: 'key', value: 0.5 });
+    intent({ type: 'key-config' });
+    expect(cues()).toEqual([]);
+    expect(volumes.set).toHaveBeenCalledWith('key', 0.5);
+    expect(keyConfig).toHaveBeenCalledOnce();
+    intent({ type: 'replay-auto-save', slot: 2, step: 1 });
+    expect(cues()).toEqual(['optionChange']);
+    expect(replayAutoSave.set).toHaveBeenCalledWith(2, 'score-update');
+  });
+});
+
 describe('SelectSession list options', () => {
   it('keeps the cursor on its bar when the player or the host changes the sort or a filter', () => {
     const playOptions = vi.fn();

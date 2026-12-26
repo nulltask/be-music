@@ -133,6 +133,22 @@ function createSession(
 }
 
 describe('ResultSession', () => {
+  it('shows the player’s volumes, and sets one a view asks for', () => {
+    const volumes = { read: () => ({ master: 1, key: 0.5, bgm: 0.5 }), set: vi.fn() };
+    const session = new ResultSession({
+      result: playResult(),
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      volumes,
+      on: { continue: vi.fn() },
+    });
+    session.enter(0);
+    expect(session.frame(0).volumes).toEqual(volumes.read());
+    session.dispatch({ type: 'set-volume', channel: 'master', value: 0.25 });
+    expect(volumes.set.mock.calls).toEqual([['master', 0.25]]);
+  });
+
   it('defers leaving until recording finishes, then starts the normal result fade', () => {
     const { session, on } = createSession({ timing: { inputDelayMs: 0, fadeOutMs: 500, skipsResultSteps: true } });
     session.setRecordingHeld(true);
