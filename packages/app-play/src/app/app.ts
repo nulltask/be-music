@@ -3,6 +3,7 @@ import { reviewCourse } from '../ui/course-start-dialog.ts';
 import { parseRegistryChartRowId, registryChartRowId } from '../services/registry-catalog-charts.ts';
 import { createLibraryAddPanel } from '../ui/library-add-panel.ts';
 import { createRegistryCoursePanel } from '../ui/registry-course-panel.ts';
+import { resolveChartHostFacts } from '../services/chart-host-facts.ts';
 import { ChartSummaries } from '../services/chart-summaries.ts';
 import { ScoreboardSorts } from '../services/scoreboard-sorts.ts';
 import { libraryAddOffer } from '../services/registry-chart-add.ts';
@@ -46,7 +47,12 @@ import type { BrowseSnapshot, LibraryChart, PlayOptions } from '@be-music/player
 import type { SkinFamilyId } from '@be-music/player-browser/skin';
 import { createAudioService, setMasterVolume, type AudioService } from '@be-music/player-browser/audio';
 import { downloadBlob } from '@be-music/player-browser/recording';
-import { resolveChartSource, resolveSceneChartFacts, type SceneChartFacts } from '@be-music/player-browser/collection';
+import {
+  resolveChartSource,
+  resolveSceneChartFacts,
+  type HostChartFacts,
+  type SceneChartFacts,
+} from '@be-music/player-browser/collection';
 import { logger } from '@be-music/player-browser';
 import { BeatorajaSkinOptionsPanel, type BeatorajaSkinOptionsPanelDeps } from '../ui/beatoraja-skin-options.ts';
 import { ScoreboardPanel } from '../scoreboard-ui.ts';
@@ -293,6 +299,7 @@ export class PlayApp {
     warn: (message, error) => gamereplay.warn(message, error),
     recorder: REPLAY_RECORDER,
     bestEXScore: (chartEntry) => this.records.peekChartBestRecord(chartEntry)?.exScore,
+    chartRanking: (chartEntry) => this.chartSummaries.ranking(chartEntry),
     accountRead: (account) => {
       this.library.rivals.setPlayer(account?.handle);
       this.library.unachieved.setPlayer(account?.handle);
@@ -608,6 +615,7 @@ export class PlayApp {
       elements,
       library: this.library,
       chartSummaries: this.chartSummaries,
+      hostFacts: (chart) => this.hostChartFacts(chart),
       scoreboardSorts: this.scoreboardSorts,
       scoreboard: this.scoreboard,
       records: this.records,
@@ -694,7 +702,14 @@ export class PlayApp {
     return resolveSceneChartFacts(this.library.collection, chart, {
       recordOf: (each) => this.records.peekChartBestRecord(each),
       replayExists: this.replaySlots.exists({ kind: 'chart', chart }).includes(true),
+      host: this.hostChartFacts(chart),
     });
+  }
+
+  /** What the app keeps of a chart, or of the player alone on another bar, beside the library. */
+  private hostChartFacts(chart: LibraryChart | undefined): HostChartFacts {
+    const { records, chartSummaries } = this;
+    return resolveChartHostFacts(chart, { records, chartSummaries, version: REPLAY_RECORDER.version });
   }
 
   /** What the decide route works with: the services, recording, and the play route it hands the stage to. */

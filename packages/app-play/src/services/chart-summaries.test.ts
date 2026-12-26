@@ -18,6 +18,7 @@ type Query = { ruleset: RankedRulesetId; chartFingerprints: readonly string[] };
 
 function setUp(answers: Record<string, ChartSummary> = {}) {
   let now = 1_000_000;
+  let screenNow = 100;
   let ruleset = 'lr2';
   let opponent: FolderOpponent | undefined;
   const waits: { ms: number; go: () => void }[] = [];
@@ -36,6 +37,7 @@ function setUp(answers: Record<string, ChartSummary> = {}) {
     read,
     fingerprintOf,
     now: () => now,
+    screenNow: () => screenNow,
     wait: (ms) => new Promise((resolve) => waits.push({ ms, go: resolve })),
   });
   /** Lets every wait end, as the cursor rests, and what follows run. */
@@ -55,10 +57,104 @@ function setUp(answers: Record<string, ChartSummary> = {}) {
     fingerprintOf,
     asked: () => read.mock.calls.map(([query]) => query.chartFingerprints),
     pass: (ms: number) => (now += ms),
+    setScreenNow: (ms: number) => (screenNow = ms),
     setRuleset: (next: string) => (ruleset = next),
     setOpponent: (next: FolderOpponent | undefined) => (opponent = next),
   };
 }
+
+describe('ChartSummaries.ranking', () => {
+  test('is offline signed out, under an unranked ruleset too', async () => {
+    const { summaries, rest, setRuleset } = setUp({ a: summary(12) });
+    const a = chart('a');
+    summaries.around([a], []);
+    await rest();
+    expect(summaries.ranking(a)).toEqual({ state: 'offline' });
+    expect(summaries.ranking(undefined)).toEqual({ state: 'offline' });
+    summaries.setPlayer('me');
+    setRuleset('plugout');
+    expect(summaries.ranking(a)).toEqual({ state: 'offline' });
+  });
+
+  test('goes from waiting through loading to loaded, each dated on the screens’ clock', async () => {
+    const { summaries, read, rest, setScreenNow } = setUp();
+    const [a, b] = [chart('a'), chart('b')];
+    summaries.setPlayer('me');
+    let answer!: (found: Map<string, ChartSummary>) => void;
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    summaries.around([a, b], []);
+    expect(summaries.ranking(a)).toEqual({ state: 'waiting', sinceMs: 100 });
+    setScreenNow(200);
+    expect(summaries.ranking(a)).toEqual({ state: 'waiting', sinceMs: 100 });
+    // Another bar waits anew.
+    expect(summaries.ranking(b)).toEqual({ state: 'waiting', sinceMs: 200 });
+    await rest();
+    setScreenNow(300);
+    expect(summaries.ranking(a)).toEqual({ state: 'loading', sinceMs: 300 });
+    answer(
+      new Map([
+        [
+          'a',
+          summary(12, {
+            clearedPlayers: 8,
+            fullComboPlayers: 2,
+            myRank: 3,
+            rivals: [{ handle: 'ann', displayName: 'Ann', exScore: 900, clearLamp: HARD }],
+          }),
+        ],
+      ]),
+    );
+    await rest();
+    setScreenNow(400);
+    expect(summaries.ranking(a)).toEqual({
+      state: 'loaded',
+      sinceMs: 400,
+      players: 12,
+      clearedPlayers: 8,
+      fullComboPlayers: 2,
+      myRank: 3,
+      rival: { name: 'Ann', exScore: 900, lamp: 'HARD' },
+    });
+    // From one read chart to another, one without a record on the Scoreboard included, the state goes on.
+    setScreenNow(500);
+    expect(summaries.ranking(b)).toEqual({
+      state: 'loaded',
+      sinceMs: 400,
+      players: 0,
+      clearedPlayers: 0,
+      fullComboPlayers: 0,
+    });
+  });
+
+  test('has none for a folder, a course and a chart without a fingerprint', async () => {
+    const { summaries, rest, fingerprintOf } = setUp();
+    const a = chart('a');
+    summaries.setPlayer('me');
+    expect(summaries.ranking(undefined).state).toBe('none');
+    fingerprintOf.mockReturnValueOnce(undefined);
+    summaries.around([a], []);
+    await rest();
+    expect(summaries.ranking(a).state).toBe('none');
+  });
+
+  test('has failed until it is read again, and shows an old summary while that is read', async () => {
+    const { summaries, read, rest, pass } = setUp({ a: summary(12) });
+    const a = chart('a');
+    summaries.setPlayer('me');
+    read.mockRejectedValueOnce(new Error('down'));
+    summaries.around([a], []);
+    await rest();
+    expect(summaries.ranking(a).state).toBe('failed');
+    pass(LIST_RETRY_MS);
+    summaries.around([a], []);
+    await rest();
+    expect(summaries.ranking(a)).toMatchObject({ state: 'loaded', players: 12 });
+    read.mockImplementationOnce(() => new Promise(() => undefined));
+    summaries.submitted();
+    await rest();
+    expect(summaries.ranking(a)).toMatchObject({ state: 'loaded', players: 12 });
+  });
+});
 
 describe('ChartSummaries', () => {
   test('asks once the cursor rests, for the charts around where it stopped alone', async () => {

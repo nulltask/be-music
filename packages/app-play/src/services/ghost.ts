@@ -133,6 +133,21 @@ export function createOwnBestGhostSource(
   };
 }
 
+/**
+ * The source of the replay a best score of `exScore` was made in, on the chart `target` names: the latest of the slots
+ * with that very score. `undefined` when no slot keeps it: a slot keeps a play by its own rule, and may have been saved
+ * over since.
+ */
+export function createBestScoreReplaySource(
+  store: Pick<ReplaySlotStore, 'slots' | 'read'>,
+  target: ReplaySlotTarget,
+  exScore: number,
+): GhostSource | undefined {
+  const kept = store.slots(target).map((record) => (record?.exScore === exScore ? record : undefined));
+  const best = selectOwnBestReplaySlot(kept);
+  return best && createReplaySlotGhostSource(store, target, best.slot);
+}
+
 /** The ghost source of replay slot `slot` (0-based) of the chart `target` names. */
 export function createReplaySlotGhostSource(
   store: Pick<ReplaySlotStore, 'read'>,
