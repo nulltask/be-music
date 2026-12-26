@@ -813,6 +813,20 @@ describe('practice start', () => {
       expect(state.summary.poor).toBe(left[0]);
       expect(isJudgeCoreSettled(state)).toBe(true);
     });
+
+    test('leaves a block just ahead of the start to take its branch at its time', () => {
+      const play = conditional('MISS<1');
+      const state = createCore(branches, 'lr2', { practiceFromSeconds: 2.9, conditional: play });
+      // Until then the default branch stands: its tap and the one at 5 s.
+      expect(play.selections).toEqual([undefined]);
+      expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual([
+        2, 0, 0,
+      ]);
+      stepJudgeCore(state, advance(6));
+      expect(play.selections).toEqual([0]);
+      expect(state.summary.poor).toBe(3);
+      expect(isJudgeCoreSettled(state)).toBe(true);
+    });
   });
 });
 
