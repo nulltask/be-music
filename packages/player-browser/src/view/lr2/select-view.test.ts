@@ -1,4 +1,4 @@
-import type { LR2Skin } from '@be-music/skin-lr2';
+import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { describe, expect, it } from 'vite-plus/test';
 import type { SelectFrame, SelectIntent } from '../types.ts';
 import { isInsideLR2DefaultSearchBox, LR2SelectView } from './select-view.ts';
@@ -159,5 +159,65 @@ describe('LR2SelectView buttons', () => {
     const without = createView();
     without.view.dispatchButtonClick({ type: 230 }, 1);
     expect(without.intents).toEqual([]);
+  });
+});
+
+describe('LR2SelectView sliders', () => {
+  type SliderView = {
+    emit: (intent: SelectIntent) => void;
+    frame: Partial<SelectFrame> | undefined;
+    beginSliderDrag(x: number, y: number): boolean;
+    moveSliderDrag(x: number, y: number): void;
+  };
+
+  const DST_TAIL = '0,255,255,255,255,0,0,0,0,0';
+  const slider = (type: number, x: number, extra = '') => [
+    `#SRC_SLIDER,0,111,0,0,1,1,1,1,0,0,2,200,${type}${extra}`,
+    `#DST_SLIDER,0,0,${x},100,10,20,${DST_TAIL}`,
+  ];
+
+  function createView(rows: readonly string[], frame: Partial<SelectFrame>) {
+    const intents: SelectIntent[] = [];
+    const source = new TextEncoder().encode(['#INFORMATION,5,select,author', '#ENDOFHEADER', ...rows].join('\n'));
+    const skin = loadLR2SkinFromSourceFiles(new Map([['skin/select.lr2skin', source]]), { kind: 'select' })!;
+    const view = new LR2SelectView({ family: 'lr2', skin }) as unknown as SliderView;
+    view.emit = (intent) => intents.push(intent);
+    view.frame = {
+      clock: { nowMs: 1000, enteredAtMs: 0 },
+      entries: Array.from({ length: 10 }, () => ({ kind: 'folder', folder: {} })),
+      cursor: 0,
+      browse: { searchText: '' },
+      library: { charts: [] },
+      playOptions: { hiSpeed: 1, laneCover: false, shutter: 0 },
+      searchEditing: false,
+      ...frame,
+    } as unknown as SelectFrame;
+    return { view, intents };
+  }
+
+  it('moves the cursor with the list slider while the pointer holds it, off its track too', () => {
+    const { view, intents } = createView(slider(1, 600), {});
+    expect(view.beginSliderDrag(605, 210)).toBe(true);
+    view.moveSliderDrag(300, 250);
+    expect(intents).toEqual([
+      { type: 'browse', command: { type: 'jump', index: 5 } },
+      { type: 'browse', command: { type: 'jump', index: 7 } },
+    ]);
+  });
+
+  it('sets the hi-speed, and nothing from a slider that is off, disabled or missed', () => {
+    const { view, intents } = createView([...slider(2, 100), ...slider(4, 200), ...slider(1, 300, ',1')], {});
+    expect(view.beginSliderDrag(105, 210)).toBe(true);
+    expect(view.beginSliderDrag(205, 210)).toBe(true);
+    expect(view.beginSliderDrag(305, 210)).toBe(false);
+    expect(view.beginSliderDrag(400, 210)).toBe(false);
+    expect(intents).toEqual([{ type: 'set-play-option', key: 'hiSpeed', value: 5 }]);
+  });
+
+  it('leaves the sliders alone while a text file shows or the search word is typed', () => {
+    const { view } = createView(slider(1, 600), { searchEditing: true });
+    expect(view.beginSliderDrag(605, 210)).toBe(false);
+    view.frame = { ...view.frame, searchEditing: false, readText: { text: '' } as unknown as SelectFrame['readText'] };
+    expect(view.beginSliderDrag(605, 210)).toBe(false);
   });
 });

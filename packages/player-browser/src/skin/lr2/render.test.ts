@@ -242,6 +242,7 @@ describe('makeLR2SliderSprite', () => {
       keyframes: [],
       type: 1,
       muki: 'right',
+      disabled: false,
       range: 100,
       declarationOrder: 0,
     };

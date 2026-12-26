@@ -17,11 +17,15 @@ import {
   type LR2ImageRect,
   type LR2OnMouseElement,
   type LR2Skin,
+  type LR2SliderElement,
   type LR2SpecialGraphic,
 } from '@be-music/skin-lr2';
 import { LR2_TEXT, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
   resolveLR2CourseMakerAction,
+  resolveLR2ListSlider,
+  resolveLR2SliderChange,
+  resolveLR2SliderGrip,
   LR2_BATTLE_CYCLE,
   LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE,
   stepLR2JudgeTiming,
@@ -161,6 +165,10 @@ export class LR2SelectView implements SelectView {
    */
   private listScrollOffset = 0;
   private lastScrollUpdate = 0;
+  /** The slider the pointer holds. */
+  private heldSlider: LR2SliderElement | undefined;
+  /** How far from the cursor a dragged list slider holds the list. */
+  private draggedListOffset: number | undefined;
   private cachedScreenWidth = -1;
   private cachedScreenHeight = -1;
   private cachedDesignWidth = -1;
@@ -236,6 +244,8 @@ export class LR2SelectView implements SelectView {
     if (!this.attached) return;
     this.attached = false;
     this.pointer.fling = undefined;
+    this.heldSlider = undefined;
+    this.draggedListOffset = undefined;
     const canvas = this.host?.app.canvas;
     if (canvas !== undefined) {
       canvas.removeEventListener('pointerdown', this.pointer.handlePointerDown);
@@ -294,6 +304,11 @@ export class LR2SelectView implements SelectView {
       } else {
         this.readme.scrollBy(event.delta);
       }
+    }
+    if (this.draggedListOffset !== undefined) {
+      // The list stands where the slider is held, and eases to the cursor's bar once it is let go.
+      this.listScrollOffset = this.draggedListOffset;
+      if (this.heldSlider === undefined) this.draggedListOffset = undefined;
     }
     this.readme.show(frame.readText);
     this.perf.beginTick();
@@ -411,7 +426,7 @@ export class LR2SelectView implements SelectView {
     if (this.lastScrollUpdate === 0) this.lastScrollUpdate = this.nowMs;
     const dt = this.nowMs - this.lastScrollUpdate;
     this.lastScrollUpdate = this.nowMs;
-    if (this.listScrollOffset !== 0) {
+    if (this.listScrollOffset !== 0 && this.draggedListOffset === undefined) {
       this.listScrollOffset *= Math.exp(-dt / 80);
       if (Math.abs(this.listScrollOffset) < 0.01) {
         this.listScrollOffset = 0;
@@ -626,6 +641,76 @@ export class LR2SelectView implements SelectView {
   }
 
   /**
+   * A press at design point (`x`, `y`) on a slider, which the pointer then drags. LR2 presses the buttons under it too
+   * and leaves the bars alone; beatoraja gives a press to the topmost element that takes it.
+   */
+  private beginSliderDrag(x: number, y: number): boolean {
+    const { frame } = this;
+    if (frame === undefined || frame.readText !== undefined || frame.searchEditing) return false;
+    const { skin } = this.kit;
+    const state = this.computeState(skin, frame);
+    const { dialect } = skin;
+    const gripped = skin.sliders.flatMap((slider) => {
+      const rest = this.destinationOf(state, slider);
+      const value = rest && resolveLR2SliderGrip(slider, rest, { x, y }, { dialect });
+      return value !== undefined ? [{ slider, value }] : [];
+    });
+    const top = gripped.at(-1);
+    if (top === undefined) return false;
+    if (dialect === 'beatoraja') {
+      const button = this.buttonsAt(state, x, y).at(-1);
+      if (button !== undefined && button.declarationOrder > top.slider.declarationOrder) return false;
+      this.dragSlider(top.slider, top.value);
+    } else {
+      for (const { slider, value } of gripped) this.dragSlider(slider, value);
+      this.handleSkinHitTest(skin, x, y);
+    }
+    this.heldSlider = top.slider;
+    return true;
+  }
+
+  private moveSliderDrag(x: number, y: number): void {
+    const { heldSlider: slider, frame } = this;
+    if (slider === undefined || frame === undefined || !this.kit.skin.sliders.includes(slider)) return;
+    const { dialect } = this.kit.skin;
+    const rest = this.destinationOf(this.computeState(this.kit.skin, frame), slider);
+    const value = rest && resolveLR2SliderGrip(slider, rest, { x, y }, { dialect, held: true });
+    if (value !== undefined) this.dragSlider(slider, value);
+  }
+
+  /** Sends what `slider` sets at `value` (0..1) of its range. */
+  private dragSlider(slider: LR2SliderElement, value: number): void {
+    const frame = this.frame!;
+    const change = resolveLR2SliderChange(
+      slider.type,
+      value,
+      frame.playOptions,
+      frame.entries.length,
+      this.kit.skin.dialect,
+    );
+    if (change === undefined) return;
+    if (change.kind === 'option') {
+      if (frame.playOptions[change.key] !== change.value) {
+        this.emit?.({ type: 'set-play-option', key: change.key, value: change.value });
+      }
+      return;
+    }
+    this.draggedListOffset = change.index - change.position;
+    if (change.index !== frame.cursor) {
+      this.emit?.({ type: 'browse', command: { type: 'jump', index: change.index } });
+    }
+  }
+
+  /** The buttons that take a click at (`x`, `y`), in the order the skin declares them. */
+  private buttonsAt(state: LR2SelectState, x: number, y: number): LR2ButtonElement[] {
+    return this.kit.skin.buttons.filter((button) => {
+      if (button.click !== 1 || !this.isPanelOpen(button.panel)) return false;
+      const dst = this.destinationOf(state, button);
+      return dst !== undefined && containsPoint(dst, x, y);
+    });
+  }
+
+  /**
    * Hit-tests the skin's interactive elements at the click: a `#SRC_BUTTON` (`click = 1`) runs its action, the course
    * name (text 170) asks to name the course, the search word (text 30) or the LR2 default theme's search box asks to
    * type a search. Elements count only where they draw (their panel open, their DST visible, interpolated so a click
@@ -633,12 +718,9 @@ export class LR2SelectView implements SelectView {
    */
   private handleSkinHitTest(skin: LR2Skin, x: number, y: number): boolean {
     const state = this.computeState(skin, this.frame!);
-    for (const button of skin.buttons) {
-      if (button.click !== 1 || !this.isPanelOpen(button.panel)) continue;
-      const dst = this.destinationOf(state, button);
-      if (dst === undefined || !containsPoint(dst, x, y)) continue;
+    for (const button of this.buttonsAt(state, x, y)) {
       // LR2's value buttons step up on their right half and down on their left half (`ButtonByInput`).
-      const rect = normalizeRect(dst);
+      const rect = normalizeRect(this.destinationOf(state, button)!);
       this.dispatchButtonClick(button, x >= rect.x + rect.w / 2 ? 1 : -1);
       return true;
     }
@@ -839,6 +921,11 @@ export class LR2SelectView implements SelectView {
       jumpCursor: (index) => emit({ type: 'browse', command: { type: 'jump', index } }),
       activateFocused: () => emit({ type: 'activate' }),
       handleThemePointerDown: (x, y) => view.handlePointerDown(x, y),
+      beginThemeDrag: (x, y) => view.beginSliderDrag(x, y),
+      moveThemeDrag: (x, y) => view.moveSliderDrag(x, y),
+      endThemeDrag: () => {
+        view.heldSlider = undefined;
+      },
       startSelectBGM: async () => emit({ type: 'gesture' }),
     };
   }
@@ -919,12 +1006,12 @@ export class LR2SelectView implements SelectView {
   }
 
   /**
-   * Where the list stands for the list-position slider (`#SRC_SLIDER` type 1), 0..1: the knob moves with the bars. A
-   * list of one bar or none pins to 0.
+   * Where the list stands for the list-position slider (`#SRC_SLIDER` type 1), 0..1: the knob moves with the bars, and
+   * on a skin of beatoraja's dialect with the cursor.
    */
   private resolveListPosition(entryCount: number): number {
-    if (entryCount <= 1) return 0;
-    return Math.max(0, Math.min(1, this.listPosition / (entryCount - 1)));
+    const { dialect } = this.kit.skin;
+    return resolveLR2ListSlider(dialect === 'beatoraja' ? this.cursor : this.listPosition, entryCount, dialect);
   }
 
   /**
