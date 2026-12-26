@@ -419,7 +419,7 @@ A player follows other players as **rivals** and plays against their bests: the 
   - The charts within 30 rows of the cursor are asked for once it has rested for 150 ms. A summary is kept for 5 minutes, or until a play is submitted, and is shown until the next answer. Nothing is stored, another player signing in or out clears it, and a limit (`429`) is waited out.
   - A summary that arrives moves nothing: the list keeps its order, its cursor and its row height. Until then, and without a connection, its place stays blank.
 
-A skin's rival slots are not filled yet: the rivals reach a play as a target and a ghost only.
+- **The Scoreboard on LR2 and beatoraja skins**: while the player is signed in, the skins read the Scoreboard where they would read LR2IR or beatoraja's internet ranking. The select screen uses the summaries above, asked for in the same way: the player's place and the number of players, the clear rate, the full combos, and the rival with their EX score and lamp. The result screen shows the play being sent and the place the answer gives. Signed out, offline, or under a ruleset the Scoreboard does not rank, a skin shows its ranking as offline, and its select screen asks for nothing. The summaries do not say how many players have each lamp, who the players of the ranking are, or anything of a rival but the EX score and the lamp, so LR2 skins show 0 there and beatoraja skins show nothing ([LR2 skins](./lr2-skin.md), [beatoraja skins](./beatoraja-skin.md)).
 
 ### 9.1 Events
 
