@@ -162,9 +162,10 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
 
 /**
  * Evaluates the `#CONDITIONAL` blocks AUTO play has reached and switches their notes. A woken note lies ahead of every
- * cursor: AUTO's cursors pass a note only once its time is reached.
+ * cursor: AUTO's cursors pass a note only once its time is reached. {@link runAutoJudgeStep} starts with it; the driver
+ * calls it first where it queues keysounds ahead of the judgment.
  */
-function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): void {
+export function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): void {
   const conditional = state.config.conditional;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
   state.conditionalCursor = advanceConditionalPlay(
