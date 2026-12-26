@@ -33,6 +33,7 @@ import {
   type PlayResult,
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { Point, type Container, type Renderer } from 'pixi.js';
 import { computeBeatorajaBPMCurve, type BPMCurvePoint } from '../../chart/beatoraja/bpm-curve.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
@@ -86,6 +87,7 @@ export function resolveBeatorajaResultPointerIntent(pointerType: string): Result
 export interface BeatorajaResultReading {
   readonly result: PlayResult;
   readonly playChart: BeMusicJSON | undefined;
+  readonly previousBest: BeMusicChartBestRecord | undefined;
   readonly input: BeatorajaResultInput;
   /** The run's ops (rank, verdict, lamp, judgments, course stage). */
   readonly ops: readonly number[];
@@ -140,6 +142,7 @@ export class BeatorajaResultView implements ResultView {
           resolveBeatorajaOptionRef(ref, {
             ...(this.reading?.playChart !== undefined ? { chart: this.reading.playChart } : {}),
             ...(this.reading !== undefined ? { lamp: this.reading.result.lamp } : {}),
+            ...(this.reading?.previousBest !== undefined ? { previousLamp: this.reading.previousBest.lamp } : {}),
           }) ?? 0,
         resolveTextContent: (ref) =>
           this.read((input) => resolveBeatorajaResultText(ref, this.withScrolledStages(input))),
@@ -274,13 +277,18 @@ export class BeatorajaResultView implements ResultView {
     return this.reading !== undefined ? resolve(this.reading.input) : undefined;
   }
 
-  /** What the skin reads of the frame's result, worked out again only for another result or chart. */
+  /** What the skin reads of the frame's result, worked out again only for another result, chart or record. */
   private readingOf(frame: ResultFrame): BeatorajaResultReading {
     const current = this.reading;
-    if (current !== undefined && current.result === frame.result && current.playChart === frame.playChart) {
+    if (
+      current !== undefined &&
+      current.result === frame.result &&
+      current.playChart === frame.playChart &&
+      current.previousBest === frame.previousBest
+    ) {
       return current;
     }
-    const reading = readBeatorajaResult(frame.result, frame.playChart, this.kit.kit.skin);
+    const reading = readBeatorajaResult(frame.result, frame.playChart, this.kit.kit.skin, frame.previousBest);
     this.reading = reading;
     this.activeOps = undefined;
     return reading;
@@ -314,17 +322,20 @@ export class BeatorajaResultView implements ResultView {
  * (counted the first time a skin asks) from the chart as played, the chart's song texts and the skin's own; with the
  * run's ops, the BPM graph of the chart as played and the timings as the timing distribution graph reads them. After a
  * play with scroll REMOVE the BPM graph is flat: beatoraja's `BMSPlayer` puts the chart its modifiers rewrote into the
- * song data, and the result screen's `SkinBPMGraph` reads it from there.
+ * song data, and the result screen's `SkinBPMGraph` reads it from there. `previousBest` is the record from before the
+ * play, which the skin compares the run with.
  */
 export function readBeatorajaResult(
   result: PlayResult,
   playChart: BeMusicJSON | undefined,
   skin: Pick<BeatorajaSkin, 'name' | 'author'>,
+  previousBest?: BeMusicChartBestRecord,
 ): BeatorajaResultReading {
   let breakdown: BeatorajaNoteBreakdown | undefined;
   const chartEntry = beatorajaChartTextOf(result.chart);
   const input: BeatorajaResultInput = {
     result,
+    ...(previousBest !== undefined ? { previousBest } : {}),
     ...(playChart?.metadata.total !== undefined ? { chartTotal: playChart.metadata.total } : {}),
     get breakdown(): BeatorajaNoteBreakdown | undefined {
       if (playChart === undefined) return undefined;
@@ -337,6 +348,7 @@ export function readBeatorajaResult(
   return {
     result,
     playChart,
+    previousBest,
     input,
     ops: resolveBeatorajaResultOps(input),
     bpmCurve:

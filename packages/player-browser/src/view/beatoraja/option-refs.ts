@@ -37,6 +37,7 @@ export function resolveBeatorajaOptionRef(
       ...(playOptions.hsFix !== undefined ? { hsFix: playOptions.hsFix } : {}),
       ...(input.lamp !== undefined ? { lamp: input.lamp } : {}),
       ...(input.lampOp !== undefined ? { lampOp: input.lampOp } : {}),
+      ...(input.previousLamp !== undefined ? { previousLamp: input.previousLamp } : {}),
     }) ?? resolveBeatorajaPlayOptionIndex(ref, playOptions)
   );
 }
