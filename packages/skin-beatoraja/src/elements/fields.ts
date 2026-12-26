@@ -1,27 +1,10 @@
+import { finiteNumber } from './convert.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 import type { BeatorajaSkinSourceId } from '../types.ts';
 
+export { numberArrayField, numberField } from './convert.ts';
+
 export type BeatorajaNumericPropertyRef = number | BeatorajaLuaFunctionValue;
-
-export function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-}
-
-export function numberArrayField(record: Readonly<Record<string, unknown>>, key: string): ReadonlyArray<number> {
-  const v = record[key];
-  if (!Array.isArray(v)) return [];
-  const out: number[] = [];
-  for (const x of v) {
-    if (typeof x === 'number' && Number.isFinite(x)) out.push(x);
-  }
-  return out;
-}
-
-export function stringField(record: Readonly<Record<string, unknown>>, key: string, fallback: string): string {
-  const v = record[key];
-  return typeof v === 'string' ? v : fallback;
-}
 
 export function sourceIdField(
   record: Readonly<Record<string, unknown>>,
@@ -47,8 +30,8 @@ export function boolField(record: Readonly<Record<string, unknown>>, key: string
 }
 
 export function positiveIntField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  const v = finiteNumber(record[key]);
+  if (v === undefined) return fallback;
   const truncated = Math.trunc(v);
   return truncated >= 1 ? truncated : fallback;
 }
@@ -61,12 +44,4 @@ export function integerPropertyField(value: unknown): BeatorajaNumericPropertyRe
 
 export function floatPropertyField(value: unknown): BeatorajaNumericPropertyRef | undefined {
   return integerPropertyField(value);
-}
-
-export function pickHex(record: Readonly<Record<string, unknown>>, keys: ReadonlyArray<string>): string {
-  for (const key of keys) {
-    const v = record[key];
-    if (typeof v === 'string' && v.length > 0) return v;
-  }
-  return '';
 }

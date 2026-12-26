@@ -73,10 +73,11 @@ export interface BeatorajaImageElement {
    * real action — see `@be-music/player-browser`'s `view/beatoraja/select-view.ts` (`handleButtonAction`) for the mapping.
    */
   act: number;
+  /** An `act` given as a Lua function, which a click runs with the step it makes (1 or -1). */
+  actFunction?: BeatorajaLuaFunctionValue;
   /**
-   * Click mode tag (`int click = 0` in beatoraja's `JSONSkin.Image`). Distinguishes the
-   * action variant the host should interpret on the click — typical values are `0` (regular
-   * tap) and `1` (long-press / hold). Forwarded verbatim alongside {@link act} to the host.
+   * Which way a click steps the setting (`int click = 0` in beatoraja's `JSONSkin.Image`): 0 forward, 1 back, 2 by the
+   * half it lands on (right forward, left back), 3 likewise (top forward, bottom back).
    */
   click: number;
   /**
@@ -91,7 +92,7 @@ export interface BeatorajaImageElement {
   /**
    * When `true`, the renderer adds the resolved `OFFSET_LIFT.y` shift to {@link disapearLine}
    * before clipping, so dragging the lift slider visually lifts the hidden-cover bottom edge.
-   * False (the default) leaves the disappearance line static.
+   * False leaves the disappearance line static. The default of `hiddenCover[]` is true, any other kind's false.
    */
   isDisapearLineLinkLift: boolean;
   /**
@@ -105,18 +106,21 @@ export interface BeatorajaImageElement {
  * Convert a permissive `image[]` array (typically `BeatorajaSkin['image']`) into normalized rectangles. Any entry
  * that lacks `id` is dropped silently — those would be unreferenceable from `destination[]` so keeping them only
  * serves to surface confusing index drift in downstream code.
+ *
+ * `linksLift` is what an entry without `isDisapearLineLinkLift` has: true for `hiddenCover[]` (`JsonSkin.HiddenCover`),
+ * false for `liftCover[]`.
  */
-export function normalizeBeatorajaImages(input: unknown): BeatorajaImageElement[] {
+export function normalizeBeatorajaImages(input: unknown, linksLift = false): BeatorajaImageElement[] {
   const flattened = flattenBeatorajaElements(input);
   const out: BeatorajaImageElement[] = [];
   for (const entry of flattened) {
-    const normalized = normalizeOne(entry);
+    const normalized = normalizeOne(entry, linksLift);
     if (normalized !== undefined) out.push(normalized);
   }
   return out;
 }
 
-function normalizeOne(entry: NormalizedElement): BeatorajaImageElement | undefined {
+function normalizeOne(entry: NormalizedElement, linksLift: boolean): BeatorajaImageElement | undefined {
   const f = entry.fields;
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
@@ -136,9 +140,10 @@ function normalizeOne(entry: NormalizedElement): BeatorajaImageElement | undefin
     ref: numberField(f, 'ref', 0),
     len: numberField(f, 'len', 0),
     act: numberField(f, 'act', 0),
+    ...(isBeatorajaLuaFunctionValue(f.act) ? { actFunction: f.act } : {}),
     click: numberField(f, 'click', 0),
     disapearLine: numberField(f, 'disapearLine', -1),
-    isDisapearLineLinkLift: boolField(f, 'isDisapearLineLinkLift', false),
+    isDisapearLineLinkLift: boolField(f, 'isDisapearLineLinkLift', linksLift),
     ifCodes: entry.ifCodes,
   };
 }
@@ -149,7 +154,7 @@ function normalizeOne(entry: NormalizedElement): BeatorajaImageElement | undefin
  * cells of 200x20 each.
  */
 export function imageFrameRect(
-  image: BeatorajaImageElement,
+  image: Pick<BeatorajaImageElement, 'x' | 'y' | 'w' | 'h' | 'divx' | 'divy'>,
   frameIndex: number,
 ): { x: number; y: number; w: number; h: number } {
   const totalFrames = image.divx * image.divy;
@@ -172,7 +177,7 @@ export function imageFrameRect(
  * its own. Returns `0` when the cycle isn't set (frame stays on cell 0). Designed to be called per-frame from the
  * renderer alongside the runtime `timer` lookup.
  */
-export function imageFrameAt(image: BeatorajaImageElement, elapsedMs: number): number {
+export function imageFrameAt(image: Pick<BeatorajaImageElement, 'cycle' | 'divx' | 'divy'>, elapsedMs: number): number {
   return animatedCell(image.divx * image.divy, image.cycle, elapsedMs);
 }
 
@@ -202,7 +207,11 @@ export function imageListIndex(value: number, count: number): number | undefined
  * cell and ignores `refValue`. `undefined` draws nothing: for a negative value, and for a `len` above the number of
  * cells, whose groups are empty. `refValue` is whatever `ref` resolved to at runtime, 0 without one.
  */
-export function imageRefFrame(image: BeatorajaImageElement, refValue: number, elapsedMs: number): number | undefined {
+export function imageRefFrame(
+  image: Pick<BeatorajaImageElement, 'cycle' | 'divx' | 'divy' | 'len'>,
+  refValue: number,
+  elapsedMs: number,
+): number | undefined {
   if (!(image.len > 1)) return imageFrameAt(image, elapsedMs);
   const cellsPerGroup = Math.floor((image.divx * image.divy) / image.len);
   const group = imageListIndex(refValue, image.len);

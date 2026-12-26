@@ -3,6 +3,8 @@ import { describe, expect, test, vi } from 'vite-plus/test';
 import { createPlayerInputSignalBus } from '@be-music/player-engine/signals';
 import {
   handleSharedEngineExitKey,
+  heldCoverKeys,
+  heldStartSelect,
   isQuickRetryHeld,
   QUICK_RETRY_HOLD_MS,
   recordControlKey,
@@ -226,6 +228,18 @@ describe('START and SELECT in a play', () => {
   const up = (code: string, overrides: Partial<KeyboardEvent> = {}) => key(code, overrides);
   const release = (play: PlaySession, code: string, timeStamp = 0) =>
     trackPlayKey(play, 'up', up(code, { timeStamp } as Partial<KeyboardEvent>));
+
+  test('tells the view which of the two are held', () => {
+    const play = new PlaySession({});
+    expect(heldStartSelect(play)).toEqual({ start: false, select: false });
+    handleSharedEngineExitKey(play, key('KeyQ'));
+    expect(heldStartSelect(play)).toEqual({ start: true, select: false });
+    expect(heldCoverKeys(play)).toEqual({ '1P': true, '2P': false });
+    handleSharedEngineExitKey(play, key('KeyW'));
+    release(play, 'KeyQ');
+    expect(heldStartSelect(play)).toEqual({ start: false, select: true });
+    expect(heldCoverKeys(play)).toEqual({ '1P': true, '2P': false });
+  });
 
   test('LR2: START or SELECT + keys 1 / 3 / 5 step the hi-speed down, 2 / 4 up', () => {
     const play = new PlaySession({ initialHiSpeed: 2 });

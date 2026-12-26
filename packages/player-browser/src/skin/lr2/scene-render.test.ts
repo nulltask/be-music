@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { clampFontSize, isDestinationVisible } from './scene-render.ts';
+import { isDestinationVisible } from './scene-render.ts';
 import type { LR2DestinationRect } from '@be-music/skin-lr2';
 
 function destination(overrides: Partial<LR2DestinationRect> = {}): LR2DestinationRect {
@@ -43,18 +43,5 @@ describe('isDestinationVisible', () => {
     expect(isDestinationVisible(destination({ ops: [999] }), new Set([999]), () => true)).toBe(true);
     expect(isDestinationVisible(destination({ ops: [999] }), new Set([900]), () => true)).toBe(false);
     expect(isDestinationVisible(destination({ ops: [-999] }), new Set([999]), () => true)).toBe(false);
-  });
-});
-
-describe('clampFontSize', () => {
-  test('floors finite values and clamps them into range', () => {
-    expect(clampFontSize(18.9, 8, 64)).toBe(18);
-    expect(clampFontSize(4, 8, 64)).toBe(8);
-    expect(clampFontSize(99, 8, 64)).toBe(64);
-  });
-
-  test('uses the minimum for non-finite values', () => {
-    expect(clampFontSize(Number.NaN, 8, 64)).toBe(8);
-    expect(clampFontSize(Number.POSITIVE_INFINITY, 8, 64)).toBe(8);
   });
 });

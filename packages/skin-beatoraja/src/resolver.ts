@@ -41,6 +41,8 @@ interface BeatorajaPathIndex {
    * wildcard pattern match doesn't repeat the slicing per call.
    */
   readonly byDir: ReadonlyMap<string, readonly BeatorajaDirIndexEntry[]>;
+  /** The folders that hold files, at any depth, grouped the same way. */
+  readonly foldersByDir: ReadonlyMap<string, readonly BeatorajaDirIndexEntry[]>;
 }
 
 /**
@@ -71,18 +73,43 @@ function getBeatorajaPathIndex(files: ReadonlyMap<string, BeatorajaSkinFileEntry
       byDir.set(dirLower, [entry]);
     }
   }
-  const index: BeatorajaPathIndex = { byDir };
+  const index: BeatorajaPathIndex = { byDir, foldersByDir: indexFolders(byDir) };
   beatorajaPathIndexCache.set(cacheKey, index);
   return index;
 }
 
+function indexFolders(
+  byDir: ReadonlyMap<string, readonly BeatorajaDirIndexEntry[]>,
+): ReadonlyMap<string, readonly BeatorajaDirIndexEntry[]> {
+  const folders = new Map<string, BeatorajaDirIndexEntry[]>();
+  const seen = new Set<string>();
+  for (const [dirLower, [file]] of byDir) {
+    // Lowercasing can change a name's length, so both spellings are walked up together instead of sliced alike.
+    let folder = file === undefined ? '' : dirname(file.originalKey);
+    let folderLower = dirLower;
+    while (folderLower !== '' && !seen.has(folderLower)) {
+      seen.add(folderLower);
+      const parentLower = dirname(folderLower);
+      const entry = { originalKey: folder, basenameLower: basename(folderLower) };
+      const bucket = folders.get(parentLower);
+      if (bucket) bucket.push(entry);
+      else folders.set(parentLower, [entry]);
+      folder = dirname(folder);
+      folderLower = parentLower;
+    }
+  }
+  return folders;
+}
+
 /**
- * Expand a possibly-wildcarded `path` into the set of files that match. Beatoraja only supports a single `*` wildcard
- * in the basename ("play/background/*.png"); we honor that contract and also tolerate `*` mid-segment because some
- * community themes use it as a basename prefix glob.
+ * Expand a possibly-wildcarded `path` into the files and folders that match. Beatoraja only supports a single `*`
+ * wildcard in the basename ("play/background/*.png"); we honor that contract and also tolerate `*` mid-segment because
+ * some community themes use it as a basename prefix glob. `customize/judge/*` offers the folders of `customize/judge`
+ * as beatoraja's skin options do, and the `|1|` in `cover/*|1|` only tells that entry from another one.
  *
  * The returned paths are the canonical keys found in `files` (matching {@link resolveBeatorajaPath}'s return value),
- * sorted lexicographically so callers that pick the first match are deterministic across reloads.
+ * or a folder's path spelled as there, sorted lexicographically so callers that pick the first match are deterministic
+ * across reloads.
  */
 export function expandBeatorajaWildcard(
   files: ReadonlyMap<string, BeatorajaSkinFileEntry>,
@@ -93,7 +120,20 @@ export function expandBeatorajaWildcard(
     const single = resolveBeatorajaPath(files, entryPath, relative);
     return single === undefined ? [] : [single];
   }
+  const index = getBeatorajaPathIndex(files);
+  return [
+    ...matchWildcard(index.byDir, entryPath, relative),
+    ...matchWildcard(index.foldersByDir, entryPath, relative),
+  ].sort();
+}
 
+/** The entries of one half of the index that a wildcard matches, in the index's order. */
+function matchWildcard(
+  byDir: ReadonlyMap<string, readonly BeatorajaDirIndexEntry[]>,
+  entryPath: string,
+  path: string,
+): string[] {
+  const relative = withoutWildcardTag(path);
   const baseDir = dirname(normalizePath(entryPath));
   const fullGlob = baseDir.length > 0 ? `${baseDir}/${relative}` : relative;
   const normalizedGlob = normalizePath(fullGlob);
@@ -106,7 +146,7 @@ export function expandBeatorajaWildcard(
 
   // Bucket lookup by the precomputed directory index avoids re-scanning the whole files map and re-lowering every key
   // on each call — drops the cost from O(allFiles) per wildcard to O(filesInTargetDir).
-  const bucket = getBeatorajaPathIndex(files).byDir.get(dirPartLower);
+  const bucket = byDir.get(dirPartLower);
   if (!bucket) {
     return [];
   }
@@ -117,8 +157,13 @@ export function expandBeatorajaWildcard(
       matches.push(entry.originalKey);
     }
   }
-  matches.sort();
   return matches;
+}
+
+/** `cover/*|1|.png` without its tag, as `SkinLoader.getPath` reads it: `cover/*.png`. */
+function withoutWildcardTag(path: string): string {
+  const start = path.indexOf('|');
+  return start < 0 ? path : path.slice(0, start) + path.slice(path.lastIndexOf('|') + 1);
 }
 
 function compileWildcard(pattern: string): (candidate: string) => boolean {
@@ -145,14 +190,15 @@ function compileWildcard(pattern: string): (candidate: string) => boolean {
  *
  *   1. Expand the entry's wildcard against the file map (sorted lexicographically by
  *      `expandBeatorajaWildcard`).
- *   2. Look for a candidate whose filename stem (basename without extension) matches `def`
- *      EXACTLY first, then with case-insensitive comparison as a fallback so Windows-authored
- *      themes with mixed-case `def` still resolve.
- *   3. Skip the entry when `def` is missing / empty, the wildcard expanded to nothing, or no
- *      candidate matched — `resolveSourcePath`'s wildcard fallback then fires for that entry.
+ *   2. Look for a candidate whose name, with or without its extension, matches `def` EXACTLY
+ *      first, then with case-insensitive comparison as a fallback so Windows-authored themes
+ *      with mixed-case `def` still resolve.
+ *   3. Take the first candidate when `def` is missing or matches none, as beatoraja's skin
+ *      options do: a Lua skin reads the pick by name (`skin_config.file_path["Bomb"]`) and
+ *      raises when there is none.
  *
  * Returns the picked CANONICAL path string for each filepath name (matching the values the
- * skin-options panel stores). Entries without a resolved default simply don't appear in the
+ * skin-options panel stores). Entries whose wildcard matches nothing don't appear in the
  * returned record.
  */
 export function buildDefaultSkinConfigFiles(
@@ -166,33 +212,79 @@ export function buildDefaultSkinConfigFiles(
     if (fp === null || typeof fp !== 'object') continue;
     if (typeof fp.name !== 'string' || fp.name.length === 0) continue;
     if (typeof fp.path !== 'string' || fp.path.length === 0) continue;
-    if (typeof fp.def !== 'string' || fp.def.length === 0) continue;
     const candidates = expandBeatorajaWildcard(files, entryPath, fp.path);
-    if (candidates.length === 0) continue;
-    const matched = pickCandidateByStem(candidates, fp.def);
-    if (matched !== undefined) out[fp.name] = matched;
+    const picked = (typeof fp.def === 'string' ? pickCandidateByName(candidates, fp.def) : undefined) ?? candidates[0];
+    if (picked !== undefined) out[fp.name] = picked;
   }
   return out;
 }
 
 /**
- * Locate the candidate path whose filename stem matches `def`. Stem extraction strips ONLY the
+ * Locate the candidate path whose file name or its stem matches `def`. Stem extraction strips ONLY the
  * last extension (e.g. `diamond SCUROed..png` → `diamond SCUROed.`) so authors who use trailing
  * dots in their filenames still match correctly. Tries case-sensitive equality first, then
  * case-insensitive — Windows-authored themes occasionally drift case between `def` and the
  * actual filename.
  */
-function pickCandidateByStem(candidates: ReadonlyArray<string>, def: string): string | undefined {
-  const exact = candidates.find((path) => stemOf(path) === def);
+function pickCandidateByName(candidates: ReadonlyArray<string>, def: string): string | undefined {
+  const exact = candidates.find((path) => stemOf(path) === def || basename(path) === def);
   if (exact !== undefined) return exact;
   const defLower = def.toLowerCase();
-  return candidates.find((path) => stemOf(path).toLowerCase() === defLower);
+  return candidates.find(
+    (path) => stemOf(path).toLowerCase() === defLower || basename(path).toLowerCase() === defLower,
+  );
 }
 
 function stemOf(path: string): string {
   const name = basename(path);
   const dotIdx = name.lastIndexOf('.');
   return dotIdx > 0 ? name.slice(0, dotIdx) : name;
+}
+
+/**
+ * The `filepath[]` pick a path goes through, and what follows the pick in it: beatoraja replaces the start of any path
+ * that begins with a `filepath[]` entry's own (`SkinLoader.getPath`), so the folder picked for `judge/*` also decides
+ * where a file below it is read from. The longest entry wins when several match.
+ */
+function findFilepathPick(
+  path: string,
+  picks?: Readonly<Record<string, string>>,
+  schema?: ReadonlyArray<{ name: string; path: string }>,
+): { key: string; chosen: string; rest: string } | undefined {
+  // Honor explicit user override. Lua skins frequently authored as `filepath = {}` historically
+  // came through as `{}` (record) instead of `[]` (array) — guard against any non-iterable value
+  // here so a malformed schema doesn't crash the source bundler. (We also fixed the upstream Lua
+  // → JS conversion to default empty tables to arrays, but skins reading from JSON or hand-built
+  // configs still hit this path with arbitrary shapes.)
+  if (!picks || !Array.isArray(schema)) return undefined;
+  let found: { key: string; chosen: string; rest: string } | undefined;
+  for (const entry of schema) {
+    const key: unknown = entry?.path;
+    if (typeof key !== 'string' || key === '' || !path.startsWith(key)) continue;
+    const chosen = picks[entry.name];
+    if (typeof chosen !== 'string' || chosen === '' || (found !== undefined && found.key.length >= key.length))
+      continue;
+    found = { key, chosen, rest: path.slice(key.length) };
+  }
+  return found;
+}
+
+/**
+ * What a path with a `*` stands for, relative to the entry's folder as the path itself is: the player's pick, else the
+ * first match. `undefined` when nothing matches. For `skin_config.get_path`, whose result a skin takes apart again.
+ */
+export function resolveBeatorajaWildcardPath(
+  files: ReadonlyMap<string, BeatorajaSkinFileEntry>,
+  entryPath: string,
+  path: string,
+  picks?: Readonly<Record<string, string>>,
+  schema?: ReadonlyArray<{ name: string; path: string }>,
+): string | undefined {
+  const pick = findFilepathPick(path, picks, schema);
+  const pattern = pick?.key ?? path;
+  const target = pick?.chosen ?? expandBeatorajaWildcard(files, entryPath, path)[0];
+  if (target === undefined) return undefined;
+  return `${pattern.slice(0, pattern.lastIndexOf('/') + 1)}${basename(target)}${pick?.rest ?? ''}`;
 }
 
 /**
@@ -216,31 +308,19 @@ export function resolveSourcePath(
   filepathOverrides?: Readonly<Record<string, string>>,
   filepathSchema?: ReadonlyArray<{ name: string; path: string }>,
 ): string | undefined {
-  // Honor explicit user override. Lua skins frequently authored as `filepath = {}` historically
-  // came through as `{}` (record) instead of `[]` (array) — guard against any non-iterable value
-  // here so a malformed schema doesn't crash the source bundler. (We also fixed the upstream Lua
-  // → JS conversion to default empty tables to arrays, but skins reading from JSON or hand-built
-  // configs still hit this path with arbitrary shapes.)
-  if (filepathOverrides && Array.isArray(filepathSchema)) {
-    for (const f of filepathSchema) {
-      if (f.path === sourcePath) {
-        const chosen = filepathOverrides[f.name];
-        if (typeof chosen === 'string' && chosen.length > 0) {
-          // Canonical path branch — direct files-map lookup. Wins for the common case where
-          // the host stored a canonical path (every default-pick + every user pick today).
-          const direct = findCaseInsensitivePath(files, normalizePath(chosen));
-          if (direct !== undefined) return direct;
-          // Relative-path fallback — defends against hand-edited config payloads or future
-          // API shifts that emit relative paths. `resolveBeatorajaPath` does the base-dir
-          // prepend that breaks canonical inputs but works correctly for relative ones.
-          return resolveBeatorajaPath(files, entryPath, chosen);
-        }
-      }
-    }
+  const pick = findFilepathPick(sourcePath, filepathOverrides, filepathSchema);
+  if (pick !== undefined) {
+    const chosen = `${pick.chosen}${pick.rest}`;
+    // Canonical path branch — direct files-map lookup. Wins for the common case where
+    // the host stored a canonical path (every default-pick + every user pick today).
+    // Relative-path fallback — defends against hand-edited config payloads or future
+    // API shifts that emit relative paths. `resolveBeatorajaPath` does the base-dir
+    // prepend that breaks canonical inputs but works correctly for relative ones.
+    return findCaseInsensitivePath(files, normalizePath(chosen)) ?? resolveBeatorajaPath(files, entryPath, chosen);
   }
   if (sourcePath.includes('*')) {
-    const matches = expandBeatorajaWildcard(files, entryPath, sourcePath);
-    return matches[0];
+    // A source is a file, so the folders a bare `*` also matches are passed over.
+    return matchWildcard(getBeatorajaPathIndex(files).byDir, entryPath, sourcePath).sort()[0];
   }
   return resolveBeatorajaPath(files, entryPath, sourcePath);
 }

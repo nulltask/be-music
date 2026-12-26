@@ -41,6 +41,7 @@ import type {
   ResultPresentation,
 } from '@be-music/player-scene-model';
 import type { Container, Sprite, Texture } from 'pixi.js';
+import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import type { BrowserChartCollection } from '../collection/types.ts';
 import type { SceneFamily } from '../host/family-kit.ts';
 import type { PixiSceneHost } from '../host/scene-host.ts';
@@ -201,6 +202,8 @@ export interface SelectFrame {
   /** The option panel open (LR2's panels 1-9), or none. */
   readonly panel?: number;
   readonly records: SelectRecords;
+  /** The signed-in player's name, when the host has one. */
+  readonly playerName?: string | undefined;
   /** The host's text field is over the search box: the skin leaves the query to it. */
   readonly searchEditing: boolean;
   /** Why the chart filter expression searched for (`?…`) does not parse; the list is not filtered meanwhile. */
@@ -289,6 +292,15 @@ export interface DecideFrame {
   /** The course and the stage about to be played, for a course stage. */
   readonly course?: CourseView;
   readonly playOptions: PlayOptions;
+  /**
+   * What the player and the library have on the chart beside the chart itself (the best record, its folder's charts,
+   * its text file, its replays), when the host tells: a classic skin draws them on every screen.
+   */
+  readonly chartFacts?: SceneChartFacts;
+  /** The signed-in player's name, when the host has one. */
+  readonly playerName?: string;
+  /** Whether the play about to start is a replay played back. */
+  readonly replay?: boolean;
   /**
    * How far the play behind the screen has loaded, 0..1: the host's progress, else how much of the auto advance has
    * gone by (the screen stands for the load as it moves on by itself). Absent with neither.
@@ -402,6 +414,8 @@ export type PlayViewEvent =
         readonly judge: string;
         readonly seconds: number;
         readonly deltaMs?: number;
+        readonly channel?: string;
+        /** A POOR that takes no note: an empty POOR, or the one that sums up the notes a stopped play left. */
         readonly poor?: 'empty' | 'remaining';
       }[];
       readonly atMs: number;
@@ -440,6 +454,11 @@ export interface PlayFrame {
     readonly targetPaceEXScore?: number;
     readonly targetLabel?: string;
   };
+  /**
+   * What the player and the library have on the chart beside the chart itself (the best record, its folder's charts,
+   * its text file, its replays), when the host tells: a classic skin draws them on every screen.
+   */
+  readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, when the host has one. */
   readonly playerName?: string;
   readonly stage: PlayStage;
@@ -463,6 +482,12 @@ export interface PlayFrame {
   };
   /** The lanes held down now, by channel. */
   readonly heldLanes: ReadonlySet<string>;
+  /** Whether the player holds START and SELECT now. */
+  readonly heldButtons?: { readonly start: boolean; readonly select: boolean };
+  /** Whether each side holds START or SELECT now, the buttons that move its lane cover. */
+  readonly coverKeysHeld?: Readonly<Record<PlaySide, boolean>>;
+  /** The volumes of the key sounds and the BGM, as linear gains (1 is full, up to 2). */
+  readonly volumes?: { readonly key: number; readonly bgm: number };
   /** What happened since the last frame, oldest first. */
   readonly events: readonly PlayViewEvent[];
   /** The play's mix, analysed for audio-reactive skins. */
@@ -541,10 +566,22 @@ export interface ResultFrame {
   readonly playChart?: BeMusicJSON;
   /** How the run is presented: the course-result skin, the course jingles, quick retry. */
   readonly presentation: ResultPresentation;
-  /** The player's best record on the chart (or the course) before this play, for the best and difference figures. */
+  /**
+   * The player's best record on the chart (or the course) before this play, for the best and difference figures of a
+   * beatoraja skin; the record of `chartFacts` stands in without it.
+   */
   readonly previousBest?: BeMusicChartBestRecord;
-  /** When input opens, on the clock; the result's graphs start drawing then (LR2's timers 1 and 150). */
+  /**
+   * What the player and the library have on the chart beside the chart itself (the best record before this play, its
+   * folder's charts, its text file, its replays), when the host tells: a classic skin draws them on every screen.
+   */
+  readonly chartFacts?: SceneChartFacts;
+  /** The signed-in player's name, when the host has one. */
+  readonly playerName?: string;
+  /** When input opens, on the clock (LR2's timer 1); the result's graphs start drawing then without `graphStartAtMs`. */
   readonly inputOpenAtMs: number;
+  /** When the graphs start drawing, on the clock (LR2's timer 150), when the skin names it (`ResultViewTiming.graphs`). */
+  readonly graphStartAtMs?: number;
   /**
    * When the graphs finished drawing, by themselves or because the player skipped them, on the clock (LR2's timer
    * 151): the rank and the score show from then. Absent while they draw.
@@ -577,6 +614,14 @@ export interface ResultViewTiming extends SceneViewTiming {
    * first press skips the graphs, the next shows the record update and the one after leaves, as LR2's result does.
    */
   readonly skipsResultSteps?: boolean;
+  /**
+   * When the graphs start and finish drawing, in ms from scene start (an LR2 skin's gauge graph names both). Without it
+   * they draw for `RESULT_GRAPH_DRAW_MS` once input opens.
+   */
+  readonly graphs?: { readonly startMs: number; readonly endMs: number };
+  /** How long after the graphs a press shows the record update, and how long after that one leaves (`#STARTINPUT`). */
+  readonly updateDelayMs?: number;
+  readonly leaveDelayMs?: number;
 }
 
 export interface ResultView extends FamilyView<ResultFrame, ResultIntent> {

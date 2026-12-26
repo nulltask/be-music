@@ -33,6 +33,42 @@ export const LR2_NUM = {
   /** The second now. */
   SECOND: 26,
 
+  // ─── Audio (every scene) ───────────────────────────────────────────────────────────────────────────────────────────
+  /** The gain of equalizer band 0. Numbers 50-56 are bands 0-6. */
+  EQ0: 50,
+  /** The gain of equalizer band 1. */
+  EQ1: 51,
+  /** The gain of equalizer band 2. */
+  EQ2: 52,
+  /** The gain of equalizer band 3. */
+  EQ3: 53,
+  /** The gain of equalizer band 4. */
+  EQ4: 54,
+  /** The gain of equalizer band 5. */
+  EQ5: 55,
+  /** The gain of equalizer band 6. */
+  EQ6: 56,
+  /** The master volume. */
+  MASTER_VOLUME: 57,
+  /** The key sound volume. */
+  KEY_VOLUME: 58,
+  /** The BGM volume. */
+  BGM_VOLUME: 59,
+  /** The first parameter of effect 0. */
+  FX0_P1: 60,
+  /** The second parameter of effect 0. */
+  FX0_P2: 61,
+  /** The first parameter of effect 1. */
+  FX1_P1: 62,
+  /** The second parameter of effect 1. */
+  FX1_P2: 63,
+  /** The first parameter of effect 2. */
+  FX2_P1: 64,
+  /** The second parameter of effect 2. */
+  FX2_P2: 65,
+  /** The pitch. */
+  PITCH: 66,
+
   // ─── Select: the player's totals ────────────────────────────────────────────────────────────────────────────────
   /** Plays in total. */
   TOTAL_PLAY_COUNT: 30,
@@ -60,7 +96,9 @@ export const LR2_NUM = {
   TRIAL_LEVEL_PREVIOUS: 41,
 
   // ─── Select: the selected chart ─────────────────────────────────────────────────────────────────────────────────
-  /** The level of the BEGINNER chart in the same folder. Numbers 45-49 are BEGINNER … INSANE. */
+  /** The play level. */
+  PLAY_LEVEL: 42,
+  /** The level of the BEGINNER chart in the same folder, -1 without one. Numbers 45-49 are BEGINNER … INSANE. */
   FOLDER_LEVEL_BEGINNER: 45,
   /** The level of the NORMAL chart in the same folder. */
   FOLDER_LEVEL_NORMAL: 46,
@@ -120,6 +158,10 @@ export const LR2_NUM = {
   IR_PLAYERS: 93,
   /** The internet ranking's clear rate. */
   IR_CLEAR_RATE: 94,
+  /** The best EX score less the rival's. */
+  RIVAL_EXSCORE_DIFF: 95,
+  /** The play level, as `PLAY_LEVEL`. */
+  PLAY_LEVEL_ALT: 96,
 
   // ─── Play: the running score ────────────────────────────────────────────────────────────────────────────────────
   /** The score (LR2's 200000-point score). */
@@ -205,6 +247,14 @@ export const LR2_NUM = {
    * maximum from AAA on; 0 at the maximum (OpenLR2 `SetObjectValue_Num`).
    */
   NEXT_RANK_DIFF: 154,
+  /** The best record's EX score at this point of the play as a percentage of the highest one for every note. */
+  HIGH_SCORE_RATE: 155,
+  /** The digits after the dot of `HIGH_SCORE_RATE`. */
+  HIGH_SCORE_RATE_AFTERDOT: 156,
+  /** The target's EX score at this point of the play as a percentage of the highest one for every note. */
+  TARGET_SCORE_RATE: 157,
+  /** The digits after the dot of `TARGET_SCORE_RATE`. */
+  TARGET_SCORE_RATE_AFTERDOT: 158,
   /** The BPM now. */
   BPM: 160,
   /** Minutes played. */
@@ -233,14 +283,50 @@ export const LR2_NUM = {
   RESULT_MAX_COMBO_DIFF: 175,
   /** The fewest BAD + POOR before this play. */
   RESULT_MIN_BP_BEFORE: 176,
-  /** This play's BAD + POOR. */
+  /** This play's BAD + POOR, the notes it never reached among them. */
   RESULT_MIN_BP: 177,
-  /** How many fewer BAD + POOR than the previous best. */
+  /** This play's BAD + POOR less the previous fewest: negative when the play improved on it. */
   RESULT_MIN_BP_DIFF: 178,
+  /** The player's place in the internet ranking after this play. */
+  RESULT_IR_RANK: 179,
+  /** Players in the internet ranking. */
+  RESULT_IR_PLAYERS: 180,
+  /** The internet ranking's clear rate. */
+  RESULT_IR_CLEAR_RATE: 181,
+  /** The player's place in the internet ranking before this play. */
+  RESULT_IR_RANK_BEFORE: 182,
   /** The best score rate before this play. */
   RESULT_RATE_BEFORE: 183,
   /** The digits after the dot of `RESULT_RATE_BEFORE`. */
   RESULT_RATE_BEFORE_AFTERDOT: 184,
+
+  // ─── The internet ranking by clear lamp; on play and result the timing of the play (OpenLR2) ───────────────────────
+  /** Players in the internet ranking. */
+  IR_PLAYERS_ALT: 200,
+  /** Plays in the internet ranking. On the play screen, OpenLR2: how far off the last 1P hit was, in milliseconds. */
+  IR_PLAY_COUNT: 201,
+  /** Players at FAILED. On the play screen, OpenLR2: the last 1P hit was 0 on time, 1 FAST, 2 SLOW. */
+  IR_FAILED_COUNT: 210,
+  /** The percentage of players at FAILED. On the play screen, OpenLR2: 210 for 2P. */
+  IR_FAILED_RATE: 211,
+  /** Players at EASY. On play and result, OpenLR2: the play's FAST hits. */
+  IR_EASY_COUNT: 212,
+  /** The percentage of players at EASY. On the play screen, OpenLR2: 201 for 2P. */
+  IR_EASY_RATE: 213,
+  /** Players at NORMAL. On play and result, OpenLR2: the play's SLOW hits. */
+  IR_CLEAR_COUNT: 214,
+  /** The percentage of players at NORMAL. */
+  IR_CLEARED_RATE: 215,
+  /** Players at HARD. On play and result, OpenLR2: the play's combo breaks. */
+  IR_HARD_COUNT: 216,
+  /** The percentage of players at HARD. On the play screen, OpenLR2: the chart's notes. */
+  IR_HARD_RATE: 217,
+  /** Players at FULL COMBO. On play and result, OpenLR2: the notes judged. */
+  IR_FULL_COMBO_COUNT: 218,
+  /** The percentage of players at FULL COMBO. */
+  IR_FULL_COMBO_RATE: 219,
+  /** Seconds until the internet ranking refreshes, -1 while it does not wait. */
+  IR_REFRESH_WAIT: 220,
 
   // ─── Courses (select, play, result; OpenLR2 L923-L942) ──────────────────────────────────────────────────────────
   /** The play level of course stage 1. Numbers 250-259 are stages 1-10. */
@@ -263,6 +349,70 @@ export const LR2_NUM = {
   COURSE_STAGE9_LEVEL: 258,
   /** The play level of course stage 10. */
   COURSE_STAGE10_LEVEL: 259,
+
+  // ─── The rival's record on the selected chart (select) ─────────────────────────────────────────────────────────────
+  /** The rival's score. Numbers 270-289 are the rival's 70-89. */
+  RIVAL_SCORE: 270,
+  /** The rival's EX score. */
+  RIVAL_EXSCORE: 271,
+  /** The highest EX score of the rival's record. */
+  RIVAL_EXSCORE_MAX: 272,
+  /** The rival's score rate (%). */
+  RIVAL_RATE: 273,
+  /** The notes of the rival's record. */
+  RIVAL_TOTAL_NOTES: 274,
+  /** The rival's max combo. */
+  RIVAL_MAX_COMBO: 275,
+  /** The rival's fewest BAD + POOR. */
+  RIVAL_MIN_BP: 276,
+  /** The rival's plays. */
+  RIVAL_PLAY_COUNT: 277,
+  /** The rival's clears. */
+  RIVAL_CLEAR_COUNT: 278,
+  /** The rival's failures. */
+  RIVAL_FAIL_COUNT: 279,
+  /** The rival's PERFECTs. */
+  RIVAL_PERFECT: 280,
+  /** The rival's GREATs. */
+  RIVAL_GREAT: 281,
+  /** The rival's GOODs. */
+  RIVAL_GOOD: 282,
+  /** The rival's BADs. */
+  RIVAL_BAD: 283,
+  /** The rival's POORs. */
+  RIVAL_POOR: 284,
+  /** The rival's PERFECTs as a percentage of the notes. */
+  RIVAL_PERFECT_RATE: 285,
+  /** The rival's GREATs as a percentage. */
+  RIVAL_GREAT_RATE: 286,
+  /** The rival's GOODs as a percentage. */
+  RIVAL_GOOD_RATE: 287,
+  /** The rival's BADs as a percentage. */
+  RIVAL_BAD_RATE: 288,
+  /** The rival's POORs as a percentage. */
+  RIVAL_POOR_RATE: 289,
+  /** The chart's highest BPM, as `MAX_BPM`. */
+  MAX_BPM_ALT: 290,
+  /** The chart's lowest BPM, as `MIN_BPM`. */
+  MIN_BPM_ALT: 291,
+  /** The rival's place in the internet ranking. */
+  RIVAL_IR_RANK: 292,
+  /** Players in the internet ranking. */
+  IR_PLAYERS_ALT_2: 293,
+  /** When the internet ranking was last updated: LR2 draws 0. */
+  IR_LAST_UPDATE: 294,
+
+  // ─── OpenLR2 only ──────────────────────────────────────────────────────────────────────────────────────────────────
+  /** The 1P lane layout RANDOM drew, as the key numbers from the left (1234567 unchanged). */
+  LANE_LAYOUT_1P: 295,
+  /** The chart's `#TOTAL`. */
+  GAUGE_TOTAL: 301,
+  /** The 2P lane layout RANDOM drew. */
+  LANE_LAYOUT_2P: 418,
+  /** The 1P LIFT. */
+  LIFT_1P: 421,
+  /** The 2P LIFT. */
+  LIFT_2P: 422,
 } as const;
 
 /** One of LR2's numbers ({@link LR2_NUM}). */

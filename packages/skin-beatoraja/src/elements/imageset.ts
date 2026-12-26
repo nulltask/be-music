@@ -16,8 +16,9 @@
 // beatoraja's resolver order).
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import { numberField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
-import { isBeatorajaLuaFunctionValue } from '../lua.ts';
+import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 import type { BeatorajaIntegerPropertyRef } from './value.ts';
 
 export interface BeatorajaImagesetElement {
@@ -42,10 +43,11 @@ export interface BeatorajaImagesetElement {
    * data layer.
    */
   act: number;
+  /** An `act` given as a Lua function, which a click runs with the step it makes (1 or -1). */
+  actFunction?: BeatorajaLuaFunctionValue;
   /**
-   * Click mode tag (`int click = 0` in beatoraja). Identifies how the host should interpret
-   * the click — typical values are `0` (= regular tap), `1` (= long-press / hold), etc. The
-   * renderer forwards this verbatim to the host callback so per-skin variants work.
+   * Which way a click steps the setting (`int click = 0` in beatoraja): 0 forward, 1 back, 2 by the half it lands on
+   * (right forward, left back), 3 likewise (top forward, bottom back).
    */
   click: number;
   /** `if` codes that gate visibility (AND-merged with the destination's `op[]`). */
@@ -80,14 +82,10 @@ function normalizeOne(entry: NormalizedElement): BeatorajaImagesetElement | unde
     ...(valueProperty !== undefined ? { valueProperty } : {}),
     images,
     act: numberField(f, 'act', 0),
+    ...(isBeatorajaLuaFunctionValue(f.act) ? { actFunction: f.act } : {}),
     click: numberField(f, 'click', 0),
     ifCodes: entry.ifCodes,
   };
-}
-
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
 function integerPropertyField(value: unknown): BeatorajaIntegerPropertyRef | undefined {

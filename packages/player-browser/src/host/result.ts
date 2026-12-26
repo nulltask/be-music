@@ -3,24 +3,21 @@
  * kit's family and returns the scene to show with `PixiSceneHost.setScene`.
  */
 
+import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMResultView } from '../view/built-in/dom-view.ts';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { PlayResult, PlayRunKind, ReplaySlotState, SystemSoundSet } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
-import {
-  RESULT_GRAPH_DRAW_MS,
-  ResultSession,
-  type ResultGaugeGraph,
-  type ResultSessionEvents,
-} from '../session/result/result-session.ts';
+import { ResultSession, type ResultGaugeGraph, type ResultSessionEvents } from '../session/result/result-session.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaResultView, resolveBeatorajaResultTiming } from '../view/beatoraja/result-view.ts';
 import { BUILT_IN_RESULT_TIMING, BuiltInResultView } from '../view/built-in/result-view.ts';
 import { LR2ResultView, resolveLR2ResultTiming } from '../view/lr2/result-view.ts';
+import { readLR2ResultSkin } from '../view/lr2/scene-skin.ts';
 import type { ResultFrame, ResultIntent, ResultView, ResultViewTiming } from '../view/types.ts';
 import type { ResultKit } from './family-kit.ts';
 import { chartSoundsOf, loadChartSystemSounds, RESULT_CHART_SOUNDS } from '../chart/chart-system-sounds.ts';
@@ -54,9 +51,16 @@ export interface ResultSceneOptions extends SessionSceneOptions {
    */
   readonly playChart?: BeMusicJSON;
   /**
+   * What the player and the library had on the chart before this play (`resolveSceneChartFacts`): an LR2 or beatoraja
+   * skin shows the best record, the folder's other charts and the text file's and replays' buttons from it.
+   */
+  readonly chartFacts?: SceneChartFacts;
+  /** The signed-in player's name, as a skin shows it. */
+  readonly playerName?: string;
+  /**
    * The player's best record on the chart (or the course) as it was before this play was counted, when there was one: a
-   * beatoraja skin compares the run with it (numbers 150, 152 and 170-178, and the clear lamp image 371). Read it before
-   * the play updates the record.
+   * beatoraja skin compares the run with it (numbers 150, 152 and 170-178, and the clear lamp image 371); the
+   * record of `chartFacts` stands in without it. Read it before the play updates the record.
    */
   readonly previousBest?: BeMusicChartBestRecord;
   /** The theme's sounds: the screen plays its clear, fail or result jingle and stops it as it leaves. */
@@ -99,6 +103,20 @@ export interface ResultScene extends SessionScene<ResultFrame, ResultIntent> {
 interface FamilyResultView {
   readonly view: ResultView;
   updateKit(kit: ResultSceneKit): void;
+}
+
+/** The kit the scene draws with: an LR2 skin is read for the result shown. */
+function sceneKitOf(kit: ResultSceneKit, { result, chartFacts }: ResultSceneOptions): ResultSceneKit {
+  if (kit.family !== 'lr2') return kit;
+  const skin = readLR2ResultSkin(kit.skin, {
+    ...chartFacts,
+    result,
+    ...(result.playOptions !== undefined ? { options: result.playOptions } : {}),
+    ...(result.target !== undefined ? { target: result.target } : {}),
+    ...(result.course !== undefined ? { course: result.course } : {}),
+    ...(result.flipResult === true ? { flipResult: true } : {}),
+  });
+  return { ...kit, skin };
 }
 
 /** The skin timing of `kit`'s result view, which the session times the screen from. */
@@ -186,13 +204,16 @@ class FamilyResultScene extends SessionScene<ResultFrame, ResultIntent> implemen
  * The result screen for `kit`: the session plays the result's jingle, steps the screen as the player presses and says
  * where it leads; the kit's family view draws it. Show it with `PixiSceneHost.setScene`, and dispose it once it is gone.
  */
-export function createResultScene(kit: ResultSceneKit, options: ResultSceneOptions): ResultScene {
+export function createResultScene(loadedKit: ResultSceneKit, options: ResultSceneOptions): ResultScene {
+  const kit = sceneKitOf(loadedKit, options);
   const timing = resultTimingOf(kit);
   const session = new ResultSession({
     result: options.result,
     actions: resolveFamilyControlActions(kit.family, options.controls),
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
+    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
+    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
     ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
     sounds: options.sounds,
     ...chartSoundsOf(loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS)),
@@ -208,7 +229,7 @@ export function createResultScene(kit: ResultSceneKit, options: ResultSceneOptio
       ? kit.effects === 'off'
         ? 0
         : Math.max(0, kit.skin.result.entranceMs ?? 0)
-      : timing.inputDelayMs + (kit.family === 'lr2' ? RESULT_GRAPH_DRAW_MS : 0);
+      : Math.max(timing.inputDelayMs, timing.graphs?.endMs ?? 0);
   return new FamilyResultScene(
     session,
     createResultView(kit, session, options),

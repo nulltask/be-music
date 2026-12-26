@@ -1,184 +1,164 @@
-// `customEvents[]` / `customTimers[]` parser + per-frame evaluator (audit 2.2).
+// `customEvents[]` and `customTimers[]`: what a skin runs by itself each frame.
 //
-// Beatoraja's `JSONSkin.CustomEvent` pairs a `condition` (BooleanProperty — Lua function or
-// numeric op id) with an `action` (Event / Lua function fired when condition flips true)
-// and a `minInterval` rate-limiter. The reference renderer iterates `skin.customEvents` each
-// frame: when a condition just turned `false → true` AND enough ms have passed since the
-// last fire (per `minInterval`), invoke the action. Skin authors use this to bridge the gap
-// between engine state and skin-side side effects (full-combo voice, IR-rank update SE,
-// section-win/lose jingles, panel-toggle transitions).
-//
-// `customTimers[]` is the timer-shaped sibling — each entry's `timer` Lua function returns
-// the desired timer start (microseconds) per frame; when the value differs from the engine's
-// current stamp the host updates the timer slot.
+// beatoraja's `CustomEvent` runs its action on every frame whose condition holds, at most once per `minInterval`
+// milliseconds (`CustomEvent.java`). It does not look for the condition turning true; a skin that wants the edge uses
+// `event_util.event_observe_turn_true`. An event is also run by id, from `main_state.event_exec` or an image's `act`,
+// whatever its condition says. `CustomTimer` either computes its start each frame or, without a function, only holds
+// what `main_state.set_timer` gave it. Both run in id order, timers first, and a repeated id replaces the earlier one.
 
 import {
+  evaluateBeatorajaLuaBoolean,
+  evaluateBeatorajaLuaNumber,
   isBeatorajaLuaFunctionValue,
   type BeatorajaLuaFunctionValue,
   type BeatorajaLuaRuntimeContext,
 } from '../lua.ts';
-import { evaluateBeatorajaLuaBoolean, evaluateBeatorajaLuaNumber } from '../lua.ts';
 
-/**
- * Normalized custom-event entry. The host's per-frame evaluator (see
- * {@link evaluateBeatorajaCustomEvents}) tracks the per-entry edge-detection state in a
- * separate map — the entry itself stays read-only.
- */
+/** Normalized custom-event entry. When it last ran is the host's to keep ({@link BeatorajaCustomEventState}). */
 export interface BeatorajaCustomEvent {
-  /** Authoring id (mostly informational; the evaluator keys on declaration order). */
   id: number;
-  /**
-   * Boolean predicate evaluated each frame. Either:
-   *
-   *   - A numeric op-code id — true when `runtimeContext.option(id)` returns true.
-   *   - A `BeatorajaLuaFunctionValue` — true when the Lua function returns a truthy value.
-   *
-   * `undefined` means "no condition authored" — the action never fires.
-   */
+  /** An op id or a Lua function. Without one the event only runs by id. */
   condition?: number | BeatorajaLuaFunctionValue;
-  /**
-   * Action fired when {@link condition} flips false → true (and the rate-limit window has
-   * elapsed). A `BeatorajaLuaFunctionValue`; the host invokes it without arguments. Beatoraja
-   * also accepts numeric event ids (= "fire button-action N") but those are exotic — the
-   * common case is a Lua closure that calls `main_state.audio_play(...)` etc.
-   */
-  action?: BeatorajaLuaFunctionValue;
-  /**
-   * Minimum ms between successive fires. `0` (default) means "no rate limit". Higher values
-   * suppress the action when the condition pulses repeatedly (judge thresholds in dense
-   * streams, etc.).
-   */
+  /** A Lua function, or the id of another event (a button, or a custom event). */
+  action?: number | BeatorajaLuaFunctionValue;
+  /** Milliseconds between two runs that the condition starts; 0 runs every frame. */
   minInterval: number;
 }
 
-/** Normalized custom-timer entry — see file header. */
+/** Normalized custom-timer entry. */
 export interface BeatorajaCustomTimer {
   id: number;
   /**
-   * Lua function returning the timer's microsecond start (or `timer_off_value` for "not
-   * active"). The host's evaluator stamps the matching engine timer slot when the returned
-   * value differs from the prior frame's value.
+   * What the timer reads each frame: a Lua function returning microseconds (or `timer_off_value`), or another timer's
+   * id. Without one the timer is passive.
    */
-  timer?: BeatorajaLuaFunctionValue;
+  timer?: number | BeatorajaLuaFunctionValue;
 }
 
-/**
- * Convert a raw `customEvents[]` array (typed as `Record<string, unknown>[]` after JSON
- * parse / Lua eval) into typed entries. Drops entries that have neither a numeric id nor a
- * Lua function in `condition` / `action`.
- */
+/** Runs an event id that is not one of the skin's own: a built-in button. */
+export type BeatorajaRunEvent = (id: number, args: ReadonlyArray<number>) => void;
+
+/** Converts a raw `customEvents[]` array into entries in id order, dropping the ones that could never do anything. */
 export function normalizeBeatorajaCustomEvents(input: unknown): BeatorajaCustomEvent[] {
-  if (!Array.isArray(input)) return [];
-  const out: BeatorajaCustomEvent[] = [];
-  for (let i = 0; i < input.length; i += 1) {
-    const entry = input[i];
-    if (entry === null || typeof entry !== 'object') continue;
-    const obj = entry as Readonly<Record<string, unknown>>;
-    const id = typeof obj.id === 'number' && Number.isFinite(obj.id) ? obj.id : i;
-    const condition = booleanPropertyField(obj.condition);
-    const action = isBeatorajaLuaFunctionValue(obj.action) ? obj.action : undefined;
+  return entriesById(input, (obj, id): BeatorajaCustomEvent | undefined => {
+    const condition = propertyField(obj.condition);
+    const action = propertyField(obj.action);
+    if (condition === undefined && action === undefined) return undefined;
     const minInterval = typeof obj.minInterval === 'number' && Number.isFinite(obj.minInterval) ? obj.minInterval : 0;
-    if (condition === undefined && action === undefined) continue;
-    out.push({
+    return {
       id,
       ...(condition !== undefined ? { condition } : {}),
       ...(action !== undefined ? { action } : {}),
       minInterval,
-    });
-  }
-  return out;
+    };
+  });
 }
 
+/** Converts a raw `customTimers[]` array into entries in id order. A passive timer keeps its place. */
 export function normalizeBeatorajaCustomTimers(input: unknown): BeatorajaCustomTimer[] {
+  return entriesById(input, (obj, id) => {
+    const timer = propertyField(obj.timer);
+    return { id, ...(timer !== undefined ? { timer } : {}) };
+  });
+}
+
+function entriesById<T>(
+  input: unknown,
+  normalize: (obj: Readonly<Record<string, unknown>>, id: number) => T | undefined,
+): T[] {
   if (!Array.isArray(input)) return [];
-  const out: BeatorajaCustomTimer[] = [];
-  for (let i = 0; i < input.length; i += 1) {
-    const entry = input[i];
+  const byId = new Map<number, T>();
+  for (const entry of input) {
     if (entry === null || typeof entry !== 'object') continue;
     const obj = entry as Readonly<Record<string, unknown>>;
-    const id = typeof obj.id === 'number' && Number.isFinite(obj.id) ? obj.id : i;
-    const timer = isBeatorajaLuaFunctionValue(obj.timer) ? obj.timer : undefined;
-    if (timer === undefined) continue;
-    out.push({ id, timer });
+    const id = typeof obj.id === 'number' && Number.isFinite(obj.id) ? Math.trunc(obj.id) : 0;
+    const normalized = normalize(obj, id);
+    if (normalized !== undefined) byId.set(id, normalized);
   }
-  return out;
+  return [...byId].sort(([a], [b]) => a - b).map(([, value]) => value);
 }
 
-function booleanPropertyField(value: unknown): number | BeatorajaLuaFunctionValue | undefined {
+function propertyField(value: unknown): number | BeatorajaLuaFunctionValue | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (isBeatorajaLuaFunctionValue(value)) return value;
-  return undefined;
+  return isBeatorajaLuaFunctionValue(value) ? value : undefined;
 }
 
-/**
- * Per-event edge-detection state maintained ACROSS frames by the host. The host owns the
- * map's lifetime — typically allocated once per scene mount and discarded on tear-down. The
- * evaluator reads / writes via the entry's array index.
- */
+/** When an event last ran. The host keeps one array per scene, indexed like the events. */
 export interface BeatorajaCustomEventState {
-  /** True when the previous frame's condition was true. Edge detection compares against this. */
-  lastConditionWasTrue: boolean;
-  /** Wall-clock ms timestamp of the last action fire. `0` means "never fired". */
-  lastFireMs: number;
+  /** The scene time of the last run, or `undefined` before the first. */
+  lastRunMs: number | undefined;
 }
 
 /**
- * Walk the parsed `customEvents` and fire any whose condition just flipped false → true AND
- * whose `minInterval` has elapsed. Returns the count of actions fired (mostly for tests /
- * diagnostics).
- *
- * `state` is a per-evaluator array indexed by `events[i]` position — the host allocates it
- * once and re-uses across frames so the edge-detection logic stays consistent. Resizes
- * automatically when the events array grows (rare in practice).
- *
- * `nowMs` is the host's monotonic clock reading. The function reads / writes
- * `state[i].lastFireMs` against it for rate limiting.
+ * Runs the events whose condition holds and whose `minInterval` has passed, and returns how many ran. `nowMs` is the
+ * scene's clock; `state` is updated in place and grows to the events' length.
  */
 export function evaluateBeatorajaCustomEvents(
   events: ReadonlyArray<BeatorajaCustomEvent>,
   state: BeatorajaCustomEventState[],
   context: BeatorajaLuaRuntimeContext | undefined,
   nowMs: number,
+  runEvent?: BeatorajaRunEvent,
 ): number {
-  let fired = 0;
-  for (let i = 0; i < events.length; i += 1) {
-    const event = events[i]!;
-    let entryState = state[i];
-    if (entryState === undefined) {
-      entryState = { lastConditionWasTrue: false, lastFireMs: 0 };
-      state[i] = entryState;
-    }
-    // Resolve the condition. Numeric ids consult `context.option`; Lua functions evaluate
-    // through `evaluateBeatorajaLuaBoolean` (which already returns boolean | undefined).
-    let conditionValue = false;
-    if (typeof event.condition === 'number') {
-      conditionValue = context?.option?.(event.condition) === true;
-    } else if (event.condition !== undefined) {
-      conditionValue = evaluateBeatorajaLuaBoolean(event.condition, context) === true;
-    }
-    const justFlipped = conditionValue && !entryState.lastConditionWasTrue;
-    entryState.lastConditionWasTrue = conditionValue;
-    if (!justFlipped) continue;
-    if (event.action === undefined) continue;
-    // Rate-limit. `lastFireMs > 0` distinguishes "never fired" from "fired at t=0" — the
-    // latter is rare in practice (host clock starts above 0 once the scene has mounted) but
-    // the guard keeps the first-fire path unambiguous regardless. Subsequent fires are
-    // suppressed when their `nowMs - lastFireMs` falls below `minInterval`.
-    if (event.minInterval > 0 && entryState.lastFireMs > 0 && nowMs - entryState.lastFireMs < event.minInterval) {
-      continue;
-    }
-    // Fire — invoke the action without args. Action's return value is discarded.
-    event.action.evaluate(context);
-    entryState.lastFireMs = nowMs > 0 ? nowMs : 1;
-    fired += 1;
+  let count = 0;
+  for (const [index, event] of events.entries()) {
+    const { condition } = event;
+    if (condition === undefined) continue;
+    const holds =
+      typeof condition === 'number'
+        ? opHolds(context, condition)
+        : evaluateBeatorajaLuaBoolean(condition, context) === true;
+    if (!holds) continue;
+    const last = state[index]?.lastRunMs;
+    if (last !== undefined && nowMs - last < event.minInterval) continue;
+    runAction(event, state, index, [], context, nowMs, runEvent);
+    count += 1;
   }
-  return fired;
+  return count;
 }
 
 /**
- * Evaluate `customTimers[]` and call `setTimer(id, value)` on the host whenever the timer's
- * Lua function returns a value differing from the previous frame's. The host wires the
- * `setTimer` callback into its engine adapter so the timer slot stays live.
+ * Runs the event with this id at once, whatever its condition and interval, and returns whether there is one. The
+ * arguments reach its action.
+ */
+export function runBeatorajaCustomEvent(
+  events: ReadonlyArray<BeatorajaCustomEvent>,
+  state: BeatorajaCustomEventState[],
+  id: number,
+  args: ReadonlyArray<number>,
+  context: BeatorajaLuaRuntimeContext | undefined,
+  nowMs: number,
+  runEvent?: BeatorajaRunEvent,
+): boolean {
+  const index = events.findIndex((event) => event.id === id);
+  if (index === -1) return false;
+  runAction(events[index]!, state, index, args, context, nowMs, runEvent);
+  return true;
+}
+
+function runAction(
+  event: BeatorajaCustomEvent,
+  state: BeatorajaCustomEventState[],
+  index: number,
+  args: ReadonlyArray<number>,
+  context: BeatorajaLuaRuntimeContext | undefined,
+  nowMs: number,
+  runEvent: BeatorajaRunEvent | undefined,
+): void {
+  // Marked before the action, so an event that runs itself by id is not started again by its condition this frame.
+  state[index] = { lastRunMs: nowMs };
+  if (typeof event.action === 'number') runEvent?.(event.action, args);
+  else event.action?.evaluate(context, args);
+}
+
+function opHolds(context: BeatorajaLuaRuntimeContext | undefined, op: number): boolean {
+  if (context?.option === undefined) return false;
+  return op < 0 ? !context.option(-op) : context.option(op);
+}
+
+/**
+ * Reads each computed timer and calls `setTimer(id, value)` when its value moved. `state` keeps the previous values,
+ * indexed like the timers.
  */
 export function evaluateBeatorajaCustomTimers(
   timers: ReadonlyArray<BeatorajaCustomTimer>,
@@ -186,13 +166,11 @@ export function evaluateBeatorajaCustomTimers(
   context: BeatorajaLuaRuntimeContext | undefined,
   setTimer: (id: number, value: number) => void,
 ): void {
-  for (let i = 0; i < timers.length; i += 1) {
-    const timer = timers[i]!;
-    if (timer.timer === undefined) continue;
-    const value = evaluateBeatorajaLuaNumber(timer.timer, context);
-    if (value === undefined) continue;
-    if (state[i] === value) continue;
-    state[i] = value;
-    setTimer(timer.id, value);
+  for (const [index, { id, timer }] of timers.entries()) {
+    if (timer === undefined) continue;
+    const value = typeof timer === 'number' ? context?.timer?.(timer) : evaluateBeatorajaLuaNumber(timer, context);
+    if (value === undefined || state[index] === value) continue;
+    state[index] = value;
+    setTimer(id, value);
   }
 }

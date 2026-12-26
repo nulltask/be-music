@@ -1,11 +1,4 @@
-import { clamp } from '@be-music/shared-utils/core';
-import {
-  gaugePercent,
-  resolveLaneCover,
-  type GaugeHistorySample,
-  type LaneCoverState,
-  type ScoreHistorySample,
-} from '@be-music/player-scene-model';
+import { gaugePercent, resolveLaneCover, type LaneCoverState, type PlayJudgment } from '@be-music/player-scene-model';
 import { beatorajaGaugeModeFromString, type BeatorajaGaugeState } from '../elements/gauge.ts';
 import {
   JUDGE_LANE_REF_1P_BASE,
@@ -18,8 +11,13 @@ import {
   SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P,
   type BeatorajaSide,
 } from '../runtime-ids.ts';
-import type { BeatorajaGaugeInput, BeatorajaNoteBreakdown, BeatorajaScoreInput } from './inputs.ts';
+import { resolveBeatorajaScoreRateValue } from './comparison.ts';
+import type { BeatorajaComparison, BeatorajaGaugeInput, BeatorajaScoreInput } from './inputs.ts';
+import { playProgress } from './play-clock.ts';
 import type { BeatorajaPlayClock } from './play-numbers.ts';
+import type { BeatorajaVolumes } from './screen-numbers.ts';
+import { beatorajaJudgeRate, beatorajaVolumeRate } from './rates.ts';
+import { beatorajaNotesJudged } from './score.ts';
 
 /**
  * The gauge as a gauge element draws it (`SkinGauge`): its value, maximum and clear border, and its mode
@@ -36,198 +34,93 @@ export function resolveBeatorajaGaugeState(gauge: BeatorajaGaugeInput | undefine
 }
 
 /** What a play skin's bar graphs and sliders read. */
-export interface BeatorajaPlayGraphInput {
+export interface BeatorajaPlayGraphInput extends BeatorajaComparison {
   /** The engine's latest frame: absent before the first. */
   readonly clock?: BeatorajaPlayClock;
-  readonly gauge?: BeatorajaGaugeInput;
+  /** The running counts; absent before the first frame. */
+  readonly score?: BeatorajaScoreInput;
+  /** The longest combo so far. */
+  readonly maxCombo?: number;
   /** The 1P lane covers. */
   readonly cover?: LaneCoverState;
+  readonly volumes?: BeatorajaVolumes;
 }
 
 /**
- * A play skin's bar graph (`graph[].type`) as a fill ratio, or `undefined` for a type the play does not draw (or
- * before the first frame): the gauge (1, and 6 for 2P, which reads the same gauge), the song's progress (2) and the
- * loading progress (102, done: the play mounts once its assets are decoded).
+ * A play skin's bar graph (`graph[].type`) as a fill ratio, or `undefined` for a type the play does not draw. The ids
+ * are the ones the sliders use too (`FloatPropertyFactory.RateType`):
+ *
+ * - the lane cover (4, and 5 for 2P, which reads the 1P cover), as the part of the lane it hides above the LIFT, 0
+ *   while it is off;
+ * - the song's progress (6 and 101; 0 before the first frame) and the loading progress (102, done: the play mounts once
+ *   its assets are decoded);
+ * - the volumes (17 system, 18 key, 19 BGM);
+ * - the score, best and target bars (110-115, 147; {@link resolveBeatorajaScoreRateValue}), the judgments' share of the
+ *   notes (140 PERFECT … 144 POOR) and the longest combo's (145).
  */
 export function resolveBeatorajaPlayGraphValue(type: number, input: BeatorajaPlayGraphInput): number | undefined {
-  const { clock, gauge } = input;
-  if (clock === undefined) return undefined;
-  switch (type) {
-    case 1:
-    case 6:
-      return gauge !== undefined && gauge.max > 0 ? gauge.current / gauge.max : 0;
-    case 2:
-      return clock.totalSeconds > 0 ? clock.currentSeconds / clock.totalSeconds : 0;
-    case 102:
-      return 1;
-    default:
-      return undefined;
-  }
-}
-
-/**
- * A play skin's slider (`slider[].type`) position, 0..1, or `undefined` for a type the play does not move: the lane
- * cover (4, and 5 for 2P, which reads the 1P cover) and the song's progress (6; 0 before the first frame).
- */
-export function resolveBeatorajaPlaySliderValue(type: number, input: BeatorajaPlayGraphInput): number | undefined {
   switch (type) {
     case 4:
     case 5:
       return input.cover !== undefined ? resolveLaneCover(input.cover).sudden : 0;
-    case 6: {
-      const clock = input.clock;
-      if (clock === undefined || !Number.isFinite(clock.totalSeconds) || clock.totalSeconds <= 0) return 0;
-      if (!Number.isFinite(clock.currentSeconds)) return 0;
-      return Math.max(0, Math.min(1, clock.currentSeconds / clock.totalSeconds));
+    case 6:
+    case 101:
+      return playProgress(input.clock);
+    case 102:
+      return 1;
+    default: {
+      const { score } = input;
+      return (
+        beatorajaVolumeRate(type, input.volumes) ??
+        resolveBeatorajaScoreRateValue(type, score, score !== undefined ? beatorajaNotesJudged(score) : 0, input) ??
+        beatorajaJudgeRate(type, score, input.maxCombo ?? 0)
+      );
     }
-    default:
-      return undefined;
-  }
-}
-
-function clampUnit(value: number): number {
-  return clamp(value, 0, 1);
-}
-
-interface CachedPolyline {
-  readonly length: number;
-  readonly scale: number;
-  readonly points: readonly { x: number; y: number }[];
-}
-
-const SCORE_POLYLINES = new WeakMap<readonly ScoreHistorySample[], CachedPolyline>();
-
-/**
- * The EX-score graph (`graph[].type` 110) as points in the unit square: chart progress across, the EX score in
- * fraction of its maximum (twice `total`) up. `undefined` while the graph has no sample or the chart no notes. Kept per
- * graph while it has the same samples, so a frame that asks again gets the same points.
- */
-export function resolveBeatorajaScorePolyline(
-  history: readonly ScoreHistorySample[],
-  total: number,
-): readonly { x: number; y: number }[] | undefined {
-  if (history.length === 0) return undefined;
-  const maxExScore = total * 2;
-  if (maxExScore <= 0) return undefined;
-  const cached = SCORE_POLYLINES.get(history);
-  if (cached !== undefined && cached.length === history.length && cached.scale === maxExScore) return cached.points;
-  const points = history.map((sample) => ({
-    x: clampUnit(sample.progress),
-    y: clampUnit(sample.exScore / maxExScore),
-  }));
-  SCORE_POLYLINES.set(history, { length: history.length, scale: maxExScore, points });
-  return points;
-}
-
-/** The gauge graph (`graph[].type` 107, `gaugegraph[]`) as points: progress across, the gauge in percent up. */
-export function resolveBeatorajaGaugePolyline(
-  history: readonly GaugeHistorySample[],
-): readonly { x: number; y: number }[] | undefined {
-  if (history.length === 0) return undefined;
-  return history.map((sample) => ({ x: sample.progress, y: clampUnit(sample.value / 100) }));
-}
-
-const BREAKDOWN_BARS = new WeakMap<BeatorajaNoteBreakdown, readonly number[]>();
-
-/** The note-kind bars of the judge graph's type 0 (`[normal, ln, scratch, bss]`), the same array for one breakdown. */
-export function beatorajaNoteBreakdownBars(breakdown: BeatorajaNoteBreakdown): readonly number[] {
-  let bars = BREAKDOWN_BARS.get(breakdown);
-  if (bars === undefined) {
-    bars = [breakdown.normal, breakdown.ln, breakdown.scratch, breakdown.bss];
-    BREAKDOWN_BARS.set(breakdown, bars);
-  }
-  return bars;
-}
-
-/** The judgment counts bars (`[perfect, great, good, bad, poor]`). */
-export function beatorajaJudgeCountBars(score: BeatorajaScoreInput): number[] {
-  return [score.perfect, score.great, score.good, score.bad, score.poor];
-}
-
-/**
- * The timing histogram of the judge graph's type 2 (`SkinJudgeGraph` hit distribution): 21 bins of 10 ms from -100 ms
- * (early) to +100 ms (late), the outer ones taking every offset beyond. `undefined` before the first timed judgment.
- */
-export function beatorajaTimingHistogram(timings: readonly { readonly deltaMs: number }[]): number[] | undefined {
-  if (timings.length === 0) return undefined;
-  const BIN_COUNT = 21;
-  const BIN_WIDTH_MS = 10;
-  const RANGE_HALF_MS = ((BIN_COUNT - 1) / 2) * BIN_WIDTH_MS;
-  const bins = Array.from({ length: BIN_COUNT }, () => 0);
-  for (const timing of timings) {
-    let index = Math.floor((timing.deltaMs + RANGE_HALF_MS) / BIN_WIDTH_MS);
-    if (index < 0) index = 0;
-    else if (index >= BIN_COUNT) index = BIN_COUNT - 1;
-    bins[index] = bins[index]! + 1;
-  }
-  return bins;
-}
-
-/** What a play skin's judge graphs read. */
-export interface BeatorajaPlayJudgeGraphInput {
-  readonly breakdown?: BeatorajaNoteBreakdown;
-  /** The running counts; absent before the first frame. */
-  readonly score?: BeatorajaScoreInput;
-  /** The latest timed judgments, oldest first. */
-  readonly recentTimings: readonly { readonly deltaMs: number }[];
-}
-
-/**
- * A play skin's judge graph (`judgegraph[].type`) bars: the chart's note kinds (0), the judgment counts so far (1) and
- * the latest judgments' timing histogram (2). `undefined` for another type, without the data, or (1 and 2) before the
- * first frame.
- */
-export function resolveBeatorajaPlayJudgeGraph(
-  type: number,
-  input: BeatorajaPlayJudgeGraphInput,
-): readonly number[] | undefined {
-  if (type === 0) return input.breakdown !== undefined ? beatorajaNoteBreakdownBars(input.breakdown) : undefined;
-  if (input.score === undefined) return undefined;
-  switch (type) {
-    case 1:
-      return beatorajaJudgeCountBars(input.score);
-    case 2:
-      return beatorajaTimingHistogram(input.recentTimings);
-    default:
-      return undefined;
   }
 }
 
 /**
- * The judge-state graph (`judgegraph[].type` 1 on a play skin, `SkinNoteDistributionGraph` TYPE_JUDGE): per second of
- * chart time, how many of its notes are not judged yet and how many were judged PERFECT, GREAT, GOOD, BAD and POOR
- * (`[unjudged, pg, gr, gd, bd, pr]`), drawn against `maxCount` across `totalMs`.
+ * A play skin's slider (`slider[].type`) position, 0..1, or `undefined` for a type the play does not move: the same
+ * value as a graph of that type ({@link resolveBeatorajaPlayGraphValue}).
  */
-export interface BeatorajaJudgeStateGraph {
+export function resolveBeatorajaPlaySliderValue(type: number, input: BeatorajaPlayGraphInput): number | undefined {
+  return resolveBeatorajaPlayGraphValue(type, input);
+}
+
+/**
+ * The height of a note graph in notes (`SkinNoteDistributionGraph.updateData`): 20, and for a busier second the next
+ * ten above it, up to 100. The seconds are taken in order, as beatoraja does: one no higher than the graph already is
+ * leaves it.
+ */
+export function beatorajaNoteGraphHeight(totals: Iterable<number>): number {
+  let max = 20;
+  for (const total of totals) {
+    if (max < total) max = Math.min(Math.floor(total / 10) * 10 + 10, 100);
+  }
+  return max;
+}
+
+/** A graph over the seconds of a chart (`SkinNoteDistributionGraph`), drawn `maxCount` notes high. */
+export interface BeatorajaNoteGraph {
+  /** Each second's notes by kind or state, stacked from the first up. */
   readonly buckets: readonly (readonly number[])[];
   readonly maxCount: number;
+  /** The end of the chart, in ms. */
   readonly totalMs: number;
+  /** Whether the chart is for 9 keys, whose judge graphs have colours of their own. */
+  readonly popn?: boolean;
 }
 
 /**
- * The judge-state graph of a chart before any judgment, from its note distribution (per second, the seven note
- * categories of `SkinNoteDistributionGraph`): every judged note (taps and long-note ends, on keys and scratch; not the
- * long-note bodies or mines) waits in its second's first slot. The graph's height is the busiest second rounded up to
- * ten, from 20 to 100. `undefined` for a chart without seconds.
+ * A judged note of a chart: its lane and, for a long note judged once, the time to its end. A CN's or HCN's end is
+ * judged on its own and is a note of its own.
  */
-export function createBeatorajaJudgeStateGraph(distribution: {
-  readonly buckets: readonly (readonly number[])[];
-  readonly totalMs: number;
-}): BeatorajaJudgeStateGraph | undefined {
-  if (distribution.buckets.length === 0) return undefined;
-  let busiest = 0;
-  const buckets = distribution.buckets.map((bucket) => {
-    // SCRATCH_LN_END (0), SCRATCH_NORMAL (2), KEY_LN_END (3) and KEY_NORMAL (5) are judged; long-note bodies (1, 4) and
-    // mines (6) are not.
-    const judged = (bucket[0] ?? 0) + (bucket[2] ?? 0) + (bucket[3] ?? 0) + (bucket[5] ?? 0);
-    if (judged > busiest) busiest = judged;
-    return [judged, 0, 0, 0, 0, 0];
-  });
-  return {
-    buckets,
-    maxCount: Math.max(20, Math.min(100, Math.ceil(busiest / 10) * 10)),
-    totalMs: distribution.totalMs,
-  };
+export interface BeatorajaJudgeGraphNote {
+  readonly channel: string;
+  readonly startMs: number;
+  readonly endMs: number;
+  /** The head of a CN or HCN: its end is the lane's next note. */
+  readonly head?: boolean;
 }
 
 /** A judgment's slot in the judge-state graph (`Note.STATE_*`): 1 PERFECT … 4 BAD, 5 POOR or MISS; 0 for none. */
@@ -249,21 +142,154 @@ export function beatorajaJudgeStateSlot(judge: string): number {
   }
 }
 
+/** The slots of a second in the judge graph's type 1: unjudged, PERFECT, GREAT, GOOD, BAD and POOR. */
+const JUDGE_SLOTS = 6;
+/** The slots of a second in type 2: unjudged, PERFECT, the four other judgments early, and those four late. */
+const EARLY_LATE_SLOTS = 10;
+/** How far, in ms, a judgment may be from the note it is taken for. */
+const JUDGE_NOTE_REACH_MS = 1000;
+/** How far, in ms, a judgment without an offset may come before its note. */
+const UNTIMED_JUDGE_LEAD_MS = 100;
+
+interface TrackedNote extends BeatorajaJudgeGraphNote {
+  judged: boolean;
+}
+
 /**
- * Where a judgment moves a note in the judge-state graph: out of the unjudged slot of the second its note sits in
- * (`noteMs` of chart time: the judgment's time less its offset) into the judgment's slot. `undefined` when the judgment
- * is of no slot, falls outside the chart, or its second has no unjudged note left.
+ * The judge graphs of a play (`judgegraph[].type` 1 and 2, `SkinNoteDistributionGraph` TYPE_JUDGE and TYPE_EARLYLATE):
+ * per second of the chart, how many of its notes wait for a judgment and how many got each one. Type 2 parts the
+ * judgments under PERFECT into early and late.
  */
-export function resolveBeatorajaJudgeStateMove(
-  graph: BeatorajaJudgeStateGraph,
-  judge: string,
-  noteMs: number,
-): { readonly bucket: number; readonly slot: number } | undefined {
-  const slot = beatorajaJudgeStateSlot(judge);
-  if (slot < 1) return undefined;
-  const bucket = Math.floor(noteMs / 1000);
-  if (bucket < 0 || bucket >= graph.buckets.length) return undefined;
-  return graph.buckets[bucket]![0]! > 0 ? { bucket, slot } : undefined;
+export class BeatorajaJudgeStateTracker {
+  private readonly lanes = new Map<string, TrackedNote[]>();
+  private readonly graphs: { readonly 1: BeatorajaNoteGraph; readonly 2: BeatorajaNoteGraph };
+  private readonly judges: number[][];
+  private readonly earlyLate: number[][];
+  private followed: readonly PlayJudgment[] = [];
+
+  /** `seconds` is how many seconds the chart's graphs have; `totalMs` is its end; `popn` whether it is for 9 keys. */
+  public constructor(notes: readonly BeatorajaJudgeGraphNote[], seconds: number, totalMs: number, popn = false) {
+    const columns = (slots: number): number[][] =>
+      Array.from({ length: seconds }, () => Array.from({ length: slots }, () => 0));
+    this.judges = columns(JUDGE_SLOTS);
+    this.earlyLate = columns(EARLY_LATE_SLOTS);
+    for (const note of notes) {
+      if (this.secondOf(note) === undefined) continue;
+      const lane = this.lanes.get(note.channel);
+      if (lane === undefined) this.lanes.set(note.channel, [{ ...note, judged: false }]);
+      else lane.push({ ...note, judged: false });
+    }
+    for (const lane of this.lanes.values()) lane.sort((left, right) => left.startMs - right.startMs);
+    this.reset();
+    const maxCount = beatorajaNoteGraphHeight(this.judges.map((bucket) => bucket[0]!));
+    this.graphs = {
+      1: { buckets: this.judges, maxCount, totalMs, popn },
+      2: { buckets: this.earlyLate, maxCount, totalMs, popn },
+    };
+  }
+
+  /** The graph of a `judgegraph[].type`, updated in place; `undefined` for another type or a chart without seconds. */
+  public graph(type: number): BeatorajaNoteGraph | undefined {
+    if ((type !== 1 && type !== 2) || this.judges.length === 0) return undefined;
+    return this.graphs[type];
+  }
+
+  /**
+   * Brings the graphs to `judgments`, those of the play so far, oldest first: takes the ones added since the last call,
+   * and starts over for a list that does not continue the last one (after a seek).
+   */
+  public follow(judgments: readonly PlayJudgment[]): void {
+    const { followed } = this;
+    if (judgments === followed) return;
+    const taken = followed.length;
+    const continues = taken === 0 || judgments[taken - 1] === followed[taken - 1];
+    if (!continues) this.reset();
+    for (let index = continues ? taken : 0; index < judgments.length; index += 1) this.judge(judgments[index]!);
+    this.followed = judgments;
+  }
+
+  private reset(): void {
+    for (const bucket of [...this.judges, ...this.earlyLate]) bucket.fill(0);
+    for (const lane of this.lanes.values()) {
+      for (const note of lane) {
+        note.judged = false;
+        const second = this.secondOf(note)!;
+        this.judges[second]![0]! += 1;
+        this.earlyLate[second]![0]! += 1;
+      }
+    }
+  }
+
+  /**
+   * Moves the note a judgment is for into the judgment's slot: the waiting note of its lane nearest to the judgment
+   * less its offset, or, for one without an offset (AUTO PLAY), the lane's first note that is due. A judgment whose
+   * lane has no such note takes one of another lane, so the graph of a chart shown with its sides swapped still counts
+   * it. A CN or HCN whose head is missed is missed as a whole (`JudgeManager.update`), so its end goes with the head.
+   */
+  private judge(judgment: PlayJudgment): void {
+    const slot = beatorajaJudgeStateSlot(judgment.judge);
+    if (slot < 1) return;
+    const note = this.findNote(judgment);
+    if (note === undefined) return;
+    this.settle(note, slot, judgment.deltaMs);
+    if (note.head !== true || slot !== beatorajaJudgeStateSlot('POOR')) return;
+    const lane = this.lanes.get(note.channel)!;
+    const tail = lane[lane.indexOf(note) + 1];
+    if (tail !== undefined && !tail.judged) this.settle(tail, slot, judgment.deltaMs);
+  }
+
+  private settle(note: TrackedNote, slot: number, deltaMs: number | undefined): void {
+    note.judged = true;
+    const second = this.secondOf(note)!;
+    this.move(this.judges[second]!, slot);
+    // `getPlayTime` counts whole ms, > 0 early: a judgment less than 1 ms late is on time, which is not late.
+    const early = deltaMs !== undefined && deltaMs < 1;
+    this.move(this.earlyLate[second]!, slot <= 1 || early ? slot : slot + JUDGE_SLOTS - 2);
+  }
+
+  private move(bucket: number[], slot: number): void {
+    bucket[0]! -= 1;
+    bucket[slot]! += 1;
+  }
+
+  private secondOf(note: BeatorajaJudgeGraphNote): number | undefined {
+    const second = Math.floor(note.startMs / 1000);
+    return second >= 0 && second < this.judges.length ? second : undefined;
+  }
+
+  private findNote({ seconds, deltaMs, channel }: PlayJudgment): TrackedNote | undefined {
+    const atMs = seconds * 1000;
+    const lane = channel === undefined ? undefined : this.lanes.get(channel);
+    const own = lane === undefined ? undefined : findWaitingNote(lane, atMs, deltaMs);
+    if (own !== undefined) return own;
+    let nearest: TrackedNote | undefined;
+    for (const other of this.lanes.values()) {
+      if (other === lane) continue;
+      const note = findWaitingNote(other, atMs, deltaMs);
+      if (note !== undefined && (nearest === undefined || note.startMs < nearest.startMs)) nearest = note;
+    }
+    return nearest;
+  }
+}
+
+/** The waiting note of a lane, in time order, that a judgment `deltaMs` off (> 0 late) at `atMs` is for. */
+function findWaitingNote(lane: readonly TrackedNote[], atMs: number, deltaMs?: number): TrackedNote | undefined {
+  if (deltaMs === undefined) {
+    return lane.find((note) => !note.judged && note.startMs <= atMs + UNTIMED_JUDGE_LEAD_MS);
+  }
+  const noteMs = atMs - deltaMs;
+  let nearest: TrackedNote | undefined;
+  let distance = JUDGE_NOTE_REACH_MS;
+  for (const note of lane) {
+    if (note.startMs > noteMs + distance) break;
+    if (note.judged) continue;
+    const off = Math.max(note.startMs - noteMs, noteMs - note.endMs, 0);
+    if (off < distance) {
+      nearest = note;
+      distance = off;
+    }
+  }
+  return nearest;
 }
 
 /**
@@ -313,8 +339,8 @@ export interface BeatorajaPlayOffsetInput {
   readonly cover?: LaneCoverState;
   /** The lane's height in skin pixels: a cover moves across it. */
   readonly laneHeight: number;
-  /** The combo the judge popup shows, which shifts its word left by half its digits' width. */
-  readonly maxCombo: number;
+  /** The combo each judge plate shows, which shifts its word left by half the digits' width. */
+  readonly plateCombos?: readonly [number, number, number];
   /** The judge popup's combo digits, per side. */
   readonly comboDigits: { readonly 1: BeatorajaComboDigitMetric; readonly 2: BeatorajaComboDigitMetric };
 }
@@ -350,9 +376,10 @@ export function writeBeatorajaPlayOffset(
   out: BeatorajaLiveOffset,
 ): boolean {
   if (id === SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P || id === SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_2P) {
-    const combo = input.maxCombo;
+    const side = id === SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P ? 1 : 2;
+    const combo = input.plateCombos?.[side - 1] ?? 0;
     const digits = combo <= 0 ? 1 : Math.floor(Math.log10(combo)) + 1;
-    const { width, space } = input.comboDigits[id === SYNTHETIC_OFFSET_JUDGE_WORD_SHIFT_1P ? 1 : 2];
+    const { width, space } = input.comboDigits[side];
     return setOffset(out, -((width + space) * digits) / 2, 0, 0);
   }
   if (id === OFFSET_LIFT) {

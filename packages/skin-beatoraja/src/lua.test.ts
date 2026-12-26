@@ -4,6 +4,7 @@ import {
   evaluateBeatorajaLuaBoolean,
   evaluateBeatorajaLuaNumber,
   evaluateBeatorajaLuaSkin,
+  evaluateBeatorajaLuaString,
   isBeatorajaLuaFunctionValue,
 } from './lua.ts';
 
@@ -273,6 +274,26 @@ describe('evaluateBeatorajaLuaSkin', () => {
     value.value.dispose();
   });
 
+  it('reads what a property function returns as LuaJ does', () => {
+    const result = evaluateBeatorajaLuaSkin({
+      entry: enc(`return {
+        zero = function() return 0 end, none = function() return nil end, no = function() return false end,
+        fails = function() error("x") end, count = function() return 48 end, rate = function() return 98.76 end,
+      }`),
+      modules: [],
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    const value = result.value as Record<string, import('./lua.ts').BeatorajaLuaFunctionValue>;
+    // Only nil and false are false in Lua: a `draw` that answers 0 shows its object.
+    expect(evaluateBeatorajaLuaBoolean(value.zero!)).toBe(true);
+    expect(evaluateBeatorajaLuaBoolean(value.none!)).toBe(false);
+    expect(evaluateBeatorajaLuaBoolean(value.no!)).toBe(false);
+    expect(evaluateBeatorajaLuaBoolean(value.fails!)).toBeUndefined();
+    expect(evaluateBeatorajaLuaString(value.count!)).toBe('48');
+    expect(evaluateBeatorajaLuaString(value.rate!)).toBe('98.76');
+    expect(evaluateBeatorajaLuaString(value.none!)).toBeUndefined();
+  });
+
   it('main_state is empty during the header pass', () => {
     const result = evaluateBeatorajaLuaSkin({
       entry: enc('local m = require("main_state"); return { has_gauge = m.gauge ~= nil }'),
@@ -327,19 +348,20 @@ describe('evaluateBeatorajaLuaSkin', () => {
   it('require accepts both `/` and `.` separators (so `result/util` and `result.util` both resolve)', () => {
     // Both forms must hit the same canonical key in the module table — the loader normalizes `.` → `/`
     // before lookup. We register the module under the slash form (matching how
-    // `collectBeatorajaLuaModules` emits keys for nested files).
+    // `collectBeatorajaLuaModules` emits keys for nested files). As in LuaJ, `package.loaded` keeps a module
+    // under the name it was required by, so each spelling loads its own copy.
     const result = evaluateBeatorajaLuaSkin({
       entry: enc(
         [
           'local a = require("result/util")',
           'local b = require("result.util")',
-          'return { same = a == b, value = a.x }',
+          'return { same = a == b, again = b == require("result.util"), value = a.x, other = b.x }',
         ].join('\n'),
       ),
       modules: [{ name: 'result/util', source: enc('return { x = 42 }') }],
     });
     if (!result.ok) throw new Error(result.error.message);
-    expect(result.value).toEqual({ same: true, value: 42 });
+    expect(result.value).toEqual({ same: false, again: true, value: 42, other: 42 });
   });
 
   it('exposes sandboxed `os` / `io` / `dofile` so themes that reference them load without crashing', () => {
@@ -720,12 +742,13 @@ describe('evaluateBeatorajaLuaSkin', () => {
     value.fn.dispose();
   });
 
-  it('exposes timer_util.is_timer_on / is_timer_off keyed off main_state.timer', () => {
+  it('exposes timer_util.is_timer_on / is_timer_off on a timer value, not an id', () => {
     const result = evaluateBeatorajaLuaSkin({
       entry: enc(
         [
           'local timer_util = require("timer_util")',
-          'return { on = timer_util.is_timer_on(7), off = timer_util.is_timer_off(7) }',
+          'local value = require("main_state").timer(7)',
+          'return { on = timer_util.is_timer_on(value), off = timer_util.is_timer_off(value) }',
         ].join('\n'),
       ),
       modules: [],
@@ -754,7 +777,7 @@ describe('evaluateBeatorajaLuaSkin', () => {
         )
         for n = 1, 5 do
           frame = n
-          if event.condition() then event.action() end
+          event()
         end
         return fired`),
       modules: [],
@@ -772,12 +795,12 @@ describe('evaluateBeatorajaLuaSkin', () => {
       entry: enc(`local events = require("event_util")
         local state = require("main_state")
         local fired = {}
-        local watches = events.event_observe_timer(42, function() fired[#fired + 1] = state.time() end)
+        local timer = function() return state.timer(42) end
+        local note = function() fired[#fired + 1] = state.time() end
+        local watches = { events.event_observe_timer_on(timer, note), events.event_observe_timer_off(timer, note) }
         for frame = 1, 5 do
           state.option(frame)
-          for _, watch in ipairs(watches) do
-            if watch.condition() then watch.action() end
-          end
+          for _, watch in ipairs(watches) do watch() end
         end
         return fired`),
       modules: [],
@@ -801,8 +824,12 @@ describe('evaluateBeatorajaLuaSkin', () => {
     const result = evaluateBeatorajaLuaSkin({
       entry: enc(`local events = require("event_util")
         local fired = {}
-        local act = events.event_min_interval(function(value) fired[#fired + 1] = value end, 100)
-        for n = 1, 5 do act(n) end
+        local n = 0
+        local act = events.event_min_interval(100, function() fired[#fired + 1] = n end)
+        for frame = 1, 5 do
+          n = frame
+          act()
+        end
         return fired`),
       modules: [],
       skinConfig: {},

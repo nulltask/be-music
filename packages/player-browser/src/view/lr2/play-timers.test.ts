@@ -3,12 +3,7 @@ import { LR2_TIMER } from '@be-music/skin-lr2/ids';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
-import {
-  LR2_BOMB_FALLBACK_MS,
-  LR2_GAUGE_RISE_FALLBACK_MS,
-  LR2PlayTimers,
-  type LR2PlayTimerSource,
-} from './play-timers.ts';
+import { LR2_BOMB_FALLBACK_MS, LR2PlayTimers, type LR2PlayTimerSource } from './play-timers.ts';
 
 /** A running play the timers read: its play clock, intro, beat and key beams are the test's to set. */
 function createPlay(overrides: { variant?: ChartPlayVariant; footPedalChannel?: string } = {}) {
@@ -95,15 +90,60 @@ describe('LR2PlayTimers', () => {
     expect(timers.startedAt(LR2_TIMER.FULL_COMBO_2P)).toBe(50);
   });
 
-  test('a judge timer counts from the scene start until its side judges, then restarts on each judgment', () => {
+  test('a judge timer runs only once its side has judged, and restarts on each judgment', () => {
     const { timers, state } = createPlay();
     timers.handle({ kind: 'scene-start', atMs: 100 }, undefined);
     state.now = 400;
-    expect(timers.isActive(LR2_TIMER.JUDGE_1P)).toBe(true);
-    expect(timers.elapsed(LR2_TIMER.JUDGE_1P)).toBe(300);
+    expect(timers.isActive(LR2_TIMER.JUDGE_1P)).toBe(false);
     timers.handle({ kind: 'judge', judge: 'GREAT', side: '2P', atMs: 350 }, undefined);
     expect(timers.elapsed(LR2_TIMER.JUDGE_2P)).toBe(50);
-    expect(timers.elapsed(LR2_TIMER.JUDGE_1P)).toBe(300);
+    expect(timers.isActive(LR2_TIMER.JUDGE_1P)).toBe(false);
+    timers.handle({ kind: 'judge', judge: 'GREAT', side: '2P', atMs: 400 }, undefined);
+    expect(timers.elapsed(LR2_TIMER.JUDGE_2P)).toBe(0);
+  });
+
+  test("a judgment on a skin of beatoraja's dialect starts its place's timers, one of three on 9 keys", () => {
+    const plates = { perfect: { destination: { timer: 46 }, keyframes: [] } };
+    const skin = {
+      ...skinWithSpans([], 0),
+      dialect: 'beatoraja',
+      informationType: 4,
+      judges: plates,
+    } as unknown as LR2Skin;
+    const nine = createPlay({ variant: '9' });
+    nine.timers.setSpans({ ...skin, judges2P: plates, judges3P: plates } as unknown as LR2Skin);
+    nine.state.now = 400;
+    nine.timers.handle({ kind: 'judge', judge: 'GREAT', side: '1P', channel: '11', atMs: 350 }, undefined);
+    expect([46, 446, 47, 447].map((timer) => nine.timers.isActive(timer))).toEqual([true, true, false, false]);
+    nine.timers.handle({ kind: 'judge', judge: 'GREAT', side: '1P', channel: '25', atMs: 400 }, undefined);
+    // The other places' combos go out; their plates play on.
+    expect([46, 446, 247, 448].map((timer) => nine.timers.isActive(timer))).toEqual([true, false, true, true]);
+
+    const seven = createPlay();
+    seven.timers.setSpans({ ...skin, judges2P: plates, judges3P: plates } as unknown as LR2Skin);
+    seven.timers.handle({ kind: 'judge', judge: 'GREAT', side: '1P', channel: '19', atMs: 0 }, undefined);
+    expect([46, 47, 247].map((timer) => seven.timers.isActive(timer))).toEqual([true, false, false]);
+  });
+
+  test("a score past beatoraja's marks starts their timers on a skin of its dialect alone", () => {
+    const score = { exScore: 160, totalNotes: 100, hasJudgment: true, bestEXScore: 150, targetEXScore: 170 };
+    const { timers } = createPlay();
+    timers.setSpans({ ...skinWithSpans([], 0), dialect: 'beatoraja' } as LR2Skin);
+    timers.followScore(score, 40);
+    expect([348, 349, 350, 351, 352].map((timer) => timers.startedAt(timer))).toEqual([
+      40,
+      40,
+      undefined,
+      40,
+      undefined,
+    ]);
+    timers.followScore({ ...score, exScore: 180 }, 60);
+    expect([348, 350, 352].map((timer) => timers.startedAt(timer))).toEqual([40, 60, 60]);
+
+    const lr2 = createPlay();
+    lr2.timers.setSpans({ ...skinWithSpans([], 0), dialect: 'lr2' } as LR2Skin);
+    lr2.timers.followScore(score, 40);
+    expect(lr2.timers.isActive(348)).toBe(false);
   });
 
   test.each([
@@ -122,6 +162,18 @@ describe('LR2PlayTimers', () => {
     timers.setSpans({ ...skinWithSpans([], 0), informationType: 2 } as LR2Skin);
     expect(lanes.map((channel) => timers.laneTimer('bomb', channel))).toEqual([51, 56, 57, 60, 50]);
     expect(lanes.map((channel) => timers.laneTimer('key-on', channel))).toEqual([101, 106, 107, 110, 100]);
+  });
+
+  test("a 10KEYS chart's 2P lanes light keys 3 to 7 of a 14KEYS skin, next to its right scratch", () => {
+    const { timers } = createPlay({ variant: '10' });
+    timers.setSpans({
+      ...skinWithSpans([], 0),
+      informationType: 2,
+      scratchFlip: { scratchSide1P: 0, scratchSide2P: 1 },
+    } as LR2Skin);
+    expect(['11', '15', '21', '25', '26'].map((channel) => timers.laneTimer('bomb', channel))).toEqual([
+      51, 55, 63, 67, 60,
+    ]);
   });
 
   test('a bomb starts its lane bomb timer until the playfield retires it', () => {
@@ -179,16 +231,55 @@ describe('LR2PlayTimers', () => {
     expect(timers.isActive(LR2_TIMER.KEY_OFF_1P + 1)).toBe(false);
   });
 
-  test('a gauge rise starts timer 42 until the rise flash has played out; reaching 100 % starts 44', () => {
-    vi.useFakeTimers();
+  test('a gauge rise starts timer 42, which runs on; reaching 100 % starts 44 in its place until the gauge falls', () => {
     const { timers } = createPlay();
-    timers.handle({ kind: 'gauge', previous: 98, next: 100, atMs: 0 }, undefined);
-    expect(timers.isActive(LR2_TIMER.GAUGE_UP_1P)).toBe(true);
-    expect(timers.isActive(LR2_TIMER.GAUGE_MAX_1P)).toBe(true);
-    vi.advanceTimersByTime(LR2_GAUGE_RISE_FALLBACK_MS);
+    timers.handle({ kind: 'gauge', previous: 90, next: 92, atMs: 0 }, undefined);
+    expect(timers.startedAt(LR2_TIMER.GAUGE_UP_1P)).toBe(0);
+    expect(timers.isActive(LR2_TIMER.GAUGE_MAX_1P)).toBe(false);
+    timers.handle({ kind: 'gauge', previous: 98, next: 100, atMs: 200 }, undefined);
     expect(timers.isActive(LR2_TIMER.GAUGE_UP_1P)).toBe(false);
+    expect(timers.startedAt(LR2_TIMER.GAUGE_MAX_1P)).toBe(200);
     timers.handle({ kind: 'gauge', previous: 100, next: 96, atMs: 400 }, undefined);
     expect(timers.isActive(LR2_TIMER.GAUGE_MAX_1P)).toBe(false);
+  });
+
+  test('the last note starts timer 143 once, and again after a seek before it', () => {
+    const { timers } = createPlay();
+    const player = (notesDone: boolean) => ({ '1P': { notesDone, fullCombo: false, gauge: 80 } });
+    timers.follow(player(false), 0);
+    expect(timers.isActive(LR2_TIMER.LAST_NOTE_1P)).toBe(false);
+    timers.follow(player(true), 100);
+    timers.follow(player(true), 200);
+    expect(timers.startedAt(LR2_TIMER.LAST_NOTE_1P)).toBe(100);
+    expect(timers.isActive(LR2_TIMER.LAST_NOTE_2P)).toBe(false);
+    timers.handle({ kind: 'seek', seconds: 1, gauge: 80, judgments: [], atMs: 300 }, undefined);
+    expect(timers.isActive(LR2_TIMER.LAST_NOTE_1P)).toBe(false);
+    timers.follow(player(false), 400);
+    timers.follow(player(true), 500);
+    expect(timers.startedAt(LR2_TIMER.LAST_NOTE_1P)).toBe(500);
+  });
+
+  test('the 2P player of a two-player play has timers of their own', () => {
+    const { timers, play } = createPlay();
+    Object.assign(play, { secondPlayer: { playState: { gauge: 100 } } });
+    const first = { notesDone: false, fullCombo: false, gauge: 80 };
+    timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false, gauge: 90 } }, 0);
+    timers.follow({ '1P': first, '2P': { notesDone: false, fullCombo: false, gauge: 94 } }, 100);
+    expect(timers.startedAt(LR2_TIMER.GAUGE_UP_2P)).toBe(100);
+    expect(timers.isActive(LR2_TIMER.GAUGE_UP_1P)).toBe(false);
+    timers.follow({ '1P': first, '2P': { notesDone: true, fullCombo: true, gauge: 100 } }, 200);
+    expect(timers.startedAt(LR2_TIMER.GAUGE_MAX_2P)).toBe(200);
+    expect(timers.startedAt(LR2_TIMER.LAST_NOTE_2P)).toBe(200);
+    expect(timers.startedAt(LR2_TIMER.FULL_COMBO_2P)).toBe(200);
+    // The play's own full combo is the 1P player's alone then.
+    expect(timers.isActive(LR2_TIMER.FULL_COMBO_1P)).toBe(false);
+    timers.handle({ kind: 'full-combo', atMs: 300 }, undefined);
+    expect(timers.startedAt(LR2_TIMER.FULL_COMBO_1P)).toBe(300);
+    expect(timers.startedAt(LR2_TIMER.FULL_COMBO_2P)).toBe(200);
+    // A seek leaves the full gauge of either side running from there.
+    timers.handle({ kind: 'seek', seconds: 1, gauge: 80, judgments: [], atMs: 400 }, undefined);
+    expect(timers.isActive(LR2_TIMER.FULL_COMBO_2P)).toBe(false);
+    expect(timers.startedAt(LR2_TIMER.GAUGE_MAX_2P)).toBe(400);
   });
 
   test('a long-note hold runs its timer, and fades it out after the release', () => {
@@ -229,8 +320,8 @@ describe('LR2PlayTimers', () => {
     ]) {
       expect(timers.isActive(timer)).toBe(false);
     }
-    // The judge timer counts from the scene start again, as before the first judgment.
-    expect(timers.startedAt(LR2_TIMER.JUDGE_1P)).toBeUndefined();
+    // The judge timer stops too, as before the first judgment.
+    expect(timers.isActive(LR2_TIMER.JUDGE_1P)).toBe(false);
     expect(timers.releaseFadeAlpha(LR2_TIMER.LN_HOLD_1P + 3)).toBeUndefined();
     expect(timers.startedAt(LR2_TIMER.SCENE_START)).toBe(0);
     expect(timers.startedAt(LR2_TIMER.PLAY)).toBe(10);
@@ -306,17 +397,13 @@ describe('LR2PlayTimers', () => {
     expect(timers.releaseFadeAlpha(LR2_TIMER.KEY_ON_1P + 2)).toBeCloseTo(0.5);
   });
 
-  test("retires the full-combo timers once the skin's animation has played out", () => {
+  test("runs the full-combo timers on after the skin's animation has played out", () => {
     const { timers, state } = createPlay();
     timers.setSpans(skinWithSpans([LR2_TIMER.FULL_COMBO_1P], 1200));
     timers.handle({ kind: 'full-combo', atMs: 0 }, undefined);
-    state.now = 1199;
-    timers.retireFullCombo();
-    expect(timers.isActive(LR2_TIMER.FULL_COMBO_1P)).toBe(true);
-    state.now = 1200;
-    timers.retireFullCombo();
-    expect(timers.isActive(LR2_TIMER.FULL_COMBO_1P)).toBe(false);
-    expect(timers.isActive(LR2_TIMER.FULL_COMBO_2P)).toBe(false);
+    state.now = 5000;
+    expect(timers.elapsed(LR2_TIMER.FULL_COMBO_1P)).toBe(5000);
+    expect(timers.isActive(LR2_TIMER.FULL_COMBO_2P)).toBe(true);
   });
 
   test('the rhythm timer runs once the chart plays, one beat being 1000 ms', () => {

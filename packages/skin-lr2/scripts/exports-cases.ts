@@ -14,6 +14,16 @@ const BENCH_TGA = new Uint8Array([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0
 const BENCH_DDS = makeBGRA32DDS(2, 1, new Uint8Array([0x11, 0x22, 0x33, 0xff, 0x44, 0x55, 0x66, 0x80]));
 const BENCH_FONT_SOURCE = ['#S 22', '#M 1', '#T 0 font.png', '#R 65 0 0 0 10 22', ''].join('\n');
 const BENCH_SKIN = makeLR2Skin();
+const BENCH_CONDITIONAL_SKIN = lr2SkinAPI.loadLR2SkinFromSourceFiles(
+  new Map([
+    [
+      'skin/main.lr2skin',
+      new TextEncoder().encode(
+        '#IMAGE,a.png\n#IF,90\n#SRC_IMAGE,0,0,0,0,8,8,1,1,0,0\n#DST_IMAGE,0,0,0,0,8,8,0,255,255,255,255\n#ENDIF\n',
+      ),
+    ],
+  ]),
+)!;
 const BENCH_SONG = {
   chartPath: 'Songs/Bench/main.bms',
   chart: {
@@ -118,6 +128,11 @@ export function registerLR2SkinExportsCases(define: DefineBenchmarkCase): void {
       );
     },
   });
+  define('skin-lr2.loadedLR2Skin', {
+    run: () => {
+      lr2SkinAPI.loadedLR2Skin(BENCH_CONDITIONAL_SKIN);
+    },
+  });
   define('skin-lr2.loadLR2SystemSound', {
     run: async () => {
       await lr2SkinAPI.loadLR2SystemSound([BENCH_SYSTEM_SOUND_FILE], 'scratch');
@@ -180,6 +195,11 @@ export function registerLR2SkinExportsCases(define: DefineBenchmarkCase): void {
       lr2SkinAPI.readDxaArchive(BENCH_LR2_SKIN_BYTES);
     },
   });
+  define('skin-lr2.readLR2SkinForState', {
+    run: () => {
+      lr2SkinAPI.readLR2SkinForState(BENCH_CONDITIONAL_SKIN, new Set([90]));
+    },
+  });
   define('skin-lr2.resolveLR2AssetBytes', {
     run: () => {
       lr2SkinAPI.resolveLR2AssetBytes(BENCH_SKIN, 'parts.tga');
@@ -237,7 +257,7 @@ function makeBGRA32DDS(width: number, height: number, pixels: Uint8Array): Uint8
 function makeLR2Skin(): lr2SkinAPI.LR2Skin {
   return {
     name: 'bench',
-    scratchFlip: { flipResult: false, flipSide: false, disableFlip: false, reloadBanner: false },
+    scratchFlip: { scratchSide1P: 0, scratchSide2P: 0, flipSide: false, flipResult: false, reloadBanner: false },
     files: new Map([['parts.tga', BENCH_TGA]]),
   } as unknown as lr2SkinAPI.LR2Skin;
 }
